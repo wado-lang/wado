@@ -9,6 +9,7 @@ length.
 -/
 
 open Wado Translated TranslatedInflateTable TranslatedInflateTableRun
+open Zlib.Canonical (lft lft_le)
 
 namespace TranslatedInflateTablePre
 
@@ -251,18 +252,6 @@ theorem min_loop_yields (c : Nat → Nat) (mx J F : Nat) (H : Mem → Prop) (bod
   exact this (mx - J) J (by omega) (Nat.le_refl _) F (by omega)
 
 /-! ## The check that the lengths form a code -/
-
-/-- The codes of length `k` left unused once the lengths up to `k` take theirs:
-negative when they ask for more codes than there are. -/
-def lft (c : Nat → Nat) : Nat → Int
-  | 0 => 1
-  | k + 1 => 2 * lft c k - c (k + 1)
-
-theorem lft_le (c : Nat → Nat) : ∀ k, lft c k ≤ 2 ^ k
-  | 0 => by simp [lft]
-  | k + 1 => by
-    have := lft_le c k
-    simp only [lft]; push_cast [Nat.pow_succ]; omega
 
 /-- Where the counts are those of the sorted lengths `l`, all nonzero, `lft`
 is what the codes up to each length leave of its slots. -/

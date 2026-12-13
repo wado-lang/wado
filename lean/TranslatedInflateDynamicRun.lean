@@ -10,6 +10,7 @@ the loops read, and fails where the spec's checks do.
 open Wado Translated Zlib TranslatedInflateBits TranslatedInflateTable TranslatedInflateTableRun TranslatedInflateDecode
   TranslatedInflateTableEdge TranslatedInflateTableHuffman TranslatedInflateTableMain TranslatedInflateTablePre
   TranslatedInflateSymbol TranslatedInflateTableSort
+open Zlib.Canonical (lft)
 namespace TranslatedInflateDynamic
 
 /-- `dynTail` past the code lengths: the two codes, checked. -/
