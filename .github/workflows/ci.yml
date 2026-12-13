@@ -451,7 +451,7 @@ jobs:
       - parallel:
           - run: |
               mise run test-fuel
-              tools/dev-bin.sh wado test -O2 --format tap benchmark
+              tools/dev-bin.sh wado test -O2 --format tap ${RUNNER_DEBUG:+--explain-cache} benchmark
           - run: tools/dev-bin.sh wado publish --dry-run
       - if: ${{ !cancelled() }}
         uses: ./.github/actions/test-cache
