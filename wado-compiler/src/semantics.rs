@@ -33,7 +33,8 @@ use crate::kiln::InvocationIndex;
 use crate::kiln::import_check::inject_kiln_request_adapter;
 use crate::logger::Logger;
 use crate::marker::write_out_markers;
-use crate::module_path::{resolve_import_with_entry, resolve_import_with_invocations};
+use crate::loader::resolve_use_decl_source;
+use crate::module_path::resolve_import_with_entry;
 use crate::module_source::{ModuleSource, ModuleSourceInterner, ParseModules};
 use crate::pgo::{Applied, MarkMap};
 use crate::resolve::Resolutions;
@@ -1288,10 +1289,10 @@ impl Semantics {
     }
 
     /// The module `use_decl`, a `use` in `from`, imports, as the loader
-    /// loaded it.
+    /// loaded it. `None` for a malformed asset path.
     #[must_use]
-    pub fn resolve_use(&self, from: &ModuleSource, use_decl: &UseDecl) -> ModuleSource {
-        resolve_import_with_invocations(
+    pub fn resolve_use(&self, from: &ModuleSource, use_decl: &UseDecl) -> Option<ModuleSource> {
+        resolve_use_decl_source(
             &mut self.interner.borrow_mut(),
             from,
             use_decl,
@@ -2123,7 +2124,7 @@ mod tests {
         let Item::Use(clause) = &sem.modules[entry].items[0] else {
             unreachable!("the entry's first item is its clause");
         };
-        let resolved = sem.resolve_use(entry, clause);
+        let resolved = sem.resolve_use(entry, clause).expect("not an asset");
         assert!(sem.modules.contains_key(&resolved), "{resolved}");
     }
 

@@ -86,7 +86,10 @@ pub fn unportable_import_sites(
             let Item::Use(decl) = item else {
                 continue;
             };
-            let target = sem.resolve_use(src, decl);
+            // A malformed asset path is analysis's to report.
+            let Some(target) = sem.resolve_use(src, decl) else {
+                continue;
+            };
             if linted.contains(&target) || attrs_allow(&decl.attrs, lint::UNPORTABLE_IMPORT) {
                 continue;
             }
@@ -136,11 +139,10 @@ fn importers(sem: &Semantics) -> IndexMap<ModuleSource, Vec<&ModuleSource>> {
     let mut importers: IndexMap<ModuleSource, Vec<&ModuleSource>> = IndexMap::default();
     for (src, module) in &sem.modules {
         for item in &module.items {
-            if let Item::Use(decl) = item {
-                importers
-                    .entry(sem.resolve_use(src, decl))
-                    .or_default()
-                    .push(src);
+            if let Item::Use(decl) = item
+                && let Some(target) = sem.resolve_use(src, decl)
+            {
+                importers.entry(target).or_default().push(src);
             }
         }
     }

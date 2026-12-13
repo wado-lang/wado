@@ -1,6 +1,6 @@
 //! Test that the loader's Kiln invocation redirect correctly rewrites a
-//! `use { X } from "<schema>"` clause to the generator's emitted entry
-//! module.
+//! `use { X } from "<schema>" with { generator }` clause to the generator's
+//! emitted entry module.
 
 use crate::common::{block_on, in_memory_host};
 use wado_compiler::{
@@ -40,7 +40,7 @@ fn build_with_invocations(
 #[test]
 fn invocation_index_redirects_use_from_schema_to_generated_entry() {
     let entry = r#"
-use { greet } from "./sample.proto";
+use { greet } from "./sample.proto" with { generator: { module: "./gen.wado" } };
 
 export fn run() {
     greet();
@@ -82,7 +82,7 @@ pub fn greet() {}
 #[test]
 fn generated_module_imports_its_sibling_relative_to_itself() {
     let entry = r#"
-use { greet } from "./sample.proto";
+use { greet } from "./sample.proto" with { generator: { module: "./gen.wado" } };
 
 export fn run() {
     greet();
