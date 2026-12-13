@@ -26,7 +26,7 @@ use crate::kiln::runtime::{generate_for, probe_for};
 pub struct HostStubs {
     /// The compile-time environment `#[param(from_env = ...)]` reads.
     pub env: IndexMap<String, String>,
-    /// The `[dependencies]` a bare `use ... from "name"` binds to: name → the
+    /// The `[dependencies]` a `use ... from "<key>"` binds to: key → the
     /// dependency's `[package].lib` path, relative to the host's base.
     pub dependencies: IndexMap<String, String>,
     /// The directories, relative to the host's base, that stand where a

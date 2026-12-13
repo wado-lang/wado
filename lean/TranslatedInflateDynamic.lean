@@ -6,6 +6,7 @@ import TranslatedInflateCodesRun
 
 open Wado Translated Zlib TranslatedInflateBits TranslatedInflateTable TranslatedInflateTableRun
   TranslatedInflateTableMain TranslatedInflateTableHuffman
+open Zlib.Canonical (lft lft_neg)
 
 namespace TranslatedInflateDynamic
 

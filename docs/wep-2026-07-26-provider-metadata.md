@@ -67,7 +67,7 @@ Because selection can fall back, the attached binary is not a duplicate of the s
 
 ### Transitive dependencies
 
-A source package carries its own `wado.toml`, so a registry dependency now has transitive Wado dependencies — revising [Package Manifest](./wep-2026-02-14-package-manifest.md) §Registry backend, which states the opposite for prebuilt components. Resolution and locking reuse the git-dependency path unchanged.
+A source package carries its own `wado.toml`, so a registry dependency now has transitive Wado dependencies, where a prebuilt component has none. Resolution and locking reuse the git-dependency path unchanged.
 
 Single-file mode has no lock file, so a source package whose manifest carries a version range is an error there, with the same remedy as any other unlockable range: pin exactly, or add a `wado.toml`.
 
@@ -85,12 +85,12 @@ Single-file mode has no lock file, so a source package whose manifest carries a 
 
 ## Roadmap
 
-- [ ] Conformance test first: one fixture consumed through both paths, asserting identical observable behavior for `export` items. [Package Manifest](./wep-2026-02-14-package-manifest.md) §Wado-to-Wado Optimization claims this ("the optimization only affects performance"); until it is tested it is an assumption, and the rest of this WEP rests on it.
+- [ ] Conformance test first: one fixture consumed through both paths, asserting identical observable behavior for `export` items. [Package Manifest](./wep-2026-02-14-package-manifest.md) §Wado-to-Wado Optimization claims this ("only its cost differs"); until it is tested it is an assumption, and the rest of this WEP rests on it.
 - [ ] `wado:package` section format, with the determinism requirements.
 - [ ] Publish path: attach on `wado publish`, `--no-source` opt-out.
 - [ ] Consumer selection and the degradation diagnostics.
 - [ ] Strip composed dependencies' sections at final link.
-- [ ] Transitive resolution for registry source packages; revise Package Manifest §Registry backend.
+- [ ] Transitive resolution for registry source packages.
 - [ ] LSP reads the section for dependency navigation.
 
 ## Known gaps

@@ -6,6 +6,7 @@ use indexmap::IndexMap;
 use serde::Deserialize;
 use unicode_normalization::UnicodeNormalization;
 
+use crate::dependency::key_coordinate;
 use crate::validate;
 use crate::version::VersionSpecifier;
 use wado_path_pattern::{PathPattern, PathPatternError};
@@ -146,15 +147,7 @@ impl Manifest {
 
     #[must_use]
     pub fn warnings(&self) -> Vec<ManifestWarning> {
-        let keys = self
-            .dependencies
-            .keys()
-            .chain(self.dev_dependencies.keys())
-            .chain(self.build_dependencies.keys());
-        let mut warnings: Vec<ManifestWarning> = keys
-            .filter(|k| !k.contains(':'))
-            .map(|k| ManifestWarning::BareDependencyKey { key: k.clone() })
-            .collect();
+        let mut warnings = Vec::new();
         for field in &self.unknown_sections {
             warnings.push(ManifestWarning::UnknownField {
                 section: None,
@@ -189,8 +182,6 @@ impl Manifest {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ManifestWarning {
-    /// Bare key (no `:`); deprecated in favor of `ns:pkg` / `lib:nick` (WEP).
-    BareDependencyKey { key: String },
     /// Unknown key not recognized by the schema. `section` is the table it
     /// appeared in (`None` for a top-level key/section).
     UnknownField {
@@ -202,11 +193,6 @@ pub enum ManifestWarning {
 impl std::fmt::Display for ManifestWarning {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            ManifestWarning::BareDependencyKey { key } => write!(
-                f,
-                "dependency key {key:?} is a bare name (deprecated); use a coordinate \
-                 like \"ns:{key}\" or a \"lib:{key}\" indirection",
-            ),
             ManifestWarning::UnknownField {
                 section: Some(section),
                 field,
@@ -968,93 +954,82 @@ fn convert_deps(
 }
 
 fn convert_dep(name: &str, raw: RawDependency) -> Result<Dependency, ManifestError> {
-    // Count primary source types
-    let has_git = raw.git.is_some();
-    let has_package = raw.package.is_some();
-    let has_path = raw.path.is_some();
-    let has_workspace = raw.workspace == Some(true);
+    validate::validate_dep_key(name)?;
+    let conflict = |message: &str| ManifestError::ConflictingSource {
+        dep_name: name.to_string(),
+        message: message.to_string(),
+    };
 
-    // `directory` selects a subdirectory of a git repository; it is meaningless
-    // without a git source (a bare `path` already points at the directory).
-    if raw.directory.is_some() && !has_git {
-        return Err(ManifestError::ConflictingSource {
-            dep_name: name.to_string(),
-            message: "`directory` is only valid with a `git` source".to_string(),
-        });
-    }
-
-    // `workspace = true` is exclusive
-    if has_workspace {
-        if has_git || has_package || has_path {
-            return Err(ManifestError::ConflictingSource {
-                dep_name: name.to_string(),
-                message: "`workspace = true` cannot be combined with other source types"
-                    .to_string(),
-            });
-        }
+    if raw.workspace == Some(true) {
+        let RawDependency {
+            git: None,
+            version: None,
+            git_ref: None,
+            directory: None,
+            registry: None,
+            package: None,
+            path: None,
+            workspace: _,
+        } = raw
+        else {
+            return Err(conflict("`workspace = true` takes no other field"));
+        };
         return Ok(Dependency {
             source: DependencySource::Workspace,
         });
     }
+    if raw.package.is_some() && key_coordinate(name).is_some() {
+        return Err(conflict(
+            "a coordinate key is its own package, so it takes no `package`; a `lib:` key does",
+        ));
+    }
+    if raw.git.is_some() {
+        if raw.package.is_some() {
+            return Err(conflict("cannot have both `git` and `package` sources"));
+        }
+        if raw.registry.is_some() {
+            return Err(conflict("`registry` is only valid with a registry source"));
+        }
+    } else {
+        if raw.directory.is_some() {
+            return Err(conflict("`directory` is only valid with a `git` source"));
+        }
+        if raw.git_ref.is_some() {
+            return Err(conflict("`ref` is only valid with a `git` source"));
+        }
+    }
 
-    // Path can be combined with git or registry for publishing
-    if has_path {
-        let publish_source = if has_git {
-            Some(Box::new(build_git_source(name, &raw)?))
-        } else if has_package {
-            let package = raw.package.clone().expect("has_package checked");
-            Some(Box::new(build_registry_source(name, package, &raw)?))
-        } else {
-            None
+    // A path source builds from the directory; a git or registry source beside
+    // it is what publishing replaces it with.
+    let remote = if raw.git.is_some() {
+        Some(build_git_source(name, &raw)?)
+    } else if raw.package.is_some() || raw.version.is_some() || raw.registry.is_some() {
+        let package = match (&raw.package, key_coordinate(name)) {
+            (Some(package), _) => package.clone(),
+            (None, Some(coordinate)) => coordinate.to_string(),
+            (None, None) => {
+                return Err(conflict(
+                    "a `lib:` key with a registry source needs a `package = \"ns:pkg\"` field",
+                ));
+            }
         };
-        return Ok(Dependency {
-            source: DependencySource::Path {
-                path: raw.path.unwrap(),
-                publish_source,
-            },
-        });
-    }
-
-    if has_git && has_package {
-        return Err(ManifestError::ConflictingSource {
-            dep_name: name.to_string(),
-            message: "cannot have both `git` and `package` sources".to_string(),
-        });
-    }
-
-    if has_git {
-        return Ok(Dependency {
-            source: build_git_source(name, &raw)?,
-        });
-    }
-
-    if has_package {
-        return Ok(Dependency {
-            source: build_registry_source(name, raw.package.clone().expect("has_package"), &raw)?,
-        });
-    }
-
-    // Open coordinate: the key is its own registry identity, `package` omitted.
-    if is_open_coordinate(name) {
-        return Ok(Dependency {
-            source: build_registry_source(name, name.to_string(), &raw)?,
-        });
-    }
-
-    // Registry-shaped but the identity is unknown (non-coordinate key, no `package`).
-    if raw.registry.is_some() || raw.version.is_some() {
-        return Err(ManifestError::ConflictingSource {
-            dep_name: name.to_string(),
-            message: "registry dependency needs a coordinate key `ns:pkg` or a `package = \"ns:pkg\"` field"
-                .to_string(),
-        });
-    }
-
-    Err(ManifestError::ConflictingSource {
-        dep_name: name.to_string(),
-        message: "dependency must specify one of: `git`, `package`, `path`, or `workspace = true`"
-            .to_string(),
-    })
+        Some(build_registry_source(name, package, &raw)?)
+    } else {
+        None
+    };
+    let source = match (raw.path, remote) {
+        (Some(path), publish_source) => DependencySource::Path {
+            path,
+            publish_source: publish_source.map(Box::new),
+        },
+        (None, Some(source)) => source,
+        (None, None) => {
+            return Err(conflict(
+                "dependency must specify one of: `git`, `path`, `version`, or `workspace = true`",
+            ));
+        }
+    };
+    Ok(Dependency { source })
 }
 
 /// The URL a registry alias names. An omitted alias means `default`.
@@ -1064,20 +1039,6 @@ pub fn registry_url<'a>(
     alias: Option<&str>,
 ) -> Option<&'a String> {
     registries.get(alias.unwrap_or("default"))
-}
-
-// An open coordinate `ns:pkg` (two non-empty, non-reserved segments) is its own
-// registry identity, so `package` may be omitted.
-fn is_open_coordinate(key: &str) -> bool {
-    match key.split_once(':') {
-        Some((ns, pkg)) => {
-            !ns.is_empty()
-                && !pkg.is_empty()
-                && !pkg.contains(':')
-                && !matches!(ns, "wasi" | "core" | "lib")
-        }
-        None => false,
-    }
 }
 
 fn build_git_source(name: &str, raw: &RawDependency) -> Result<DependencySource, ManifestError> {
@@ -1412,10 +1373,10 @@ version = "0.1.0"
 "wasi:cli/command" = "main.wado"
 
 [dependencies]
-router = { git = "https://github.com/user/router.git", version = "^1.0.0" }
+"user:router" = { git = "https://github.com/user/router.git", version = "^1.0.0" }
 "#;
         let m = toml.parse::<Manifest>().unwrap();
-        let dep = &m.dependencies["router"];
+        let dep = &m.dependencies["user:router"];
         assert_matches!(
             &dep.source,
             DependencySource::Git {
@@ -1496,7 +1457,61 @@ default = "https://wa.dev"
     }
 
     #[test]
-    fn bare_dependency_key_warns_but_parses() {
+    fn a_key_neither_an_open_coordinate_nor_an_alias_is_rejected() {
+        let entries = [
+            r#"router = { path = "../router" }"#,
+            r#"router = { version = "^1.0.0" }"#,
+            r#""core:json" = { path = "../json" }"#,
+            r#""wasi:io" = { path = "../io" }"#,
+        ];
+        for section in ["dependencies", "dev-dependencies", "build-dependencies"] {
+            for entry in entries {
+                let toml = format!(
+                    r#"
+[package]
+namespace = "acme"
+name = "app"
+version = "0.1.0"
+
+[{section}]
+{entry}
+"#
+                );
+                assert_matches!(
+                    toml.parse::<Manifest>().unwrap_err(),
+                    ManifestError::InvalidName { ref field, .. } if field == "dependency key",
+                    "[{section}] {entry}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_field_the_source_does_not_take_is_rejected() {
+        let entries = [
+            r#""acme:geo" = { package = "evil:other", version = "^1.0.0" }"#,
+            r#""acme:geo" = { path = "../geo", package = "acme:geo", version = "^1.0.0" }"#,
+            r#""acme:geo" = { workspace = true, version = "^9.0.0" }"#,
+            r#""acme:geo" = { workspace = true, registry = "other" }"#,
+            r#""acme:geo" = { git = "https://example.com/g.git", ref = "main", registry = "other" }"#,
+            r#""acme:geo" = { version = "^1.0.0", ref = "main" }"#,
+            r#""lib:geo" = { path = "../geo", ref = "main" }"#,
+        ];
+        for entry in entries {
+            let toml = format!(
+                "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
+                 [registries]\ndefault = \"oci://ghcr.io/acme\"\n\n[dependencies]\n{entry}\n"
+            );
+            assert_matches!(
+                toml.parse::<Manifest>().unwrap_err(),
+                ManifestError::ConflictingSource { .. },
+                "{entry}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_coordinate_keys_path_publishes_as_that_coordinate() {
         let toml = r#"
 [package]
 namespace = "acme"
@@ -1504,19 +1519,37 @@ name = "app"
 version = "0.1.0"
 
 [dependencies]
-router = { git = "https://github.com/user/router.git", ref = "main" }
-"mizchi:brotli" = { version = "^0.2.0" }
-"lib:shared" = { path = "../shared" }
-
-[registries]
-default = "https://wa.dev"
+"acme:geo" = { path = "../geo", version = "^1.0.0" }
 "#;
         let m = toml.parse::<Manifest>().unwrap();
-        let warnings = m.warnings();
-        assert_eq!(warnings.len(), 1, "got {warnings:?}");
+        let DependencySource::Path {
+            publish_source: Some(publish),
+            ..
+        } = &m.dependencies["acme:geo"].source
+        else {
+            panic!("{:?}", m.dependencies["acme:geo"].source);
+        };
         assert_matches!(
-            &warnings[0],
-            ManifestWarning::BareDependencyKey { key } if key == "router"
+            publish.as_ref(),
+            DependencySource::Registry { package, version, .. }
+                if package == "acme:geo" && version == "^1.0.0"
+        );
+    }
+
+    #[test]
+    fn dependency_key_with_three_segments_rejected() {
+        let toml = r#"
+[package]
+namespace = "acme"
+name = "app"
+version = "0.1.0"
+
+[dependencies]
+"acme:router:x" = { path = "../router" }
+"#;
+        assert_matches!(
+            toml.parse::<Manifest>().unwrap_err(),
+            ManifestError::InvalidName { ref value, .. } if value == "acme:router:x"
         );
     }
 
@@ -1584,7 +1617,7 @@ default = "oci://ghcr.io/acme"
     }
 
     #[test]
-    fn registry_shaped_bare_key_reports_helpful_error() {
+    fn an_alias_with_a_registry_source_needs_a_package() {
         let toml = r#"
 [package]
 namespace = "acme"
@@ -1595,12 +1628,12 @@ version = "0.1.0"
 default = "oci://ghcr.io/acme"
 
 [dependencies]
-foo = { version = "^1.0.0" }
+"lib:foo" = { version = "^1.0.0" }
 "#;
         let err = toml.parse::<Manifest>().unwrap_err();
         assert_matches!(
             &err,
-            ManifestError::ConflictingSource { message, .. } if message.contains("coordinate key")
+            ManifestError::ConflictingSource { message, .. } if message.contains("`package = \"ns:pkg\"`")
         );
     }
 
@@ -1631,10 +1664,10 @@ version = "0.1.0"
 "wasi:cli/command" = "main.wado"
 
 [dependencies]
-router = { git = "https://github.com/user/router.git", ref = "main" }
+"user:router" = { git = "https://github.com/user/router.git", ref = "main" }
 "#;
         let m = toml.parse::<Manifest>().unwrap();
-        let dep = &m.dependencies["router"];
+        let dep = &m.dependencies["user:router"];
         assert_matches!(
             &dep.source,
             DependencySource::Git {
@@ -1656,7 +1689,7 @@ version = "0.1.0"
 "wasi:cli/command" = "main.wado"
 
 [dependencies]
-router = { git = "https://example.com/r.git", version = "^1.0.0", ref = "main" }
+"lib:router" = { git = "https://example.com/r.git", version = "^1.0.0", ref = "main" }
 "#;
         let err = toml.parse::<Manifest>().unwrap_err();
         assert_matches!(err, ManifestError::GitVersionRefConflict { .. });
@@ -1668,7 +1701,7 @@ router = { git = "https://example.com/r.git", version = "^1.0.0", ref = "main" }
             let toml = format!(
                 "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
                  [dependencies]\n\
-                 router = {{ git = \"https://example.com/r.git\", ref = \"main\", directory = \"{directory}\" }}\n"
+                 \"lib:router\" = {{ git = \"https://example.com/r.git\", ref = \"main\", directory = \"{directory}\" }}\n"
             );
             let err = toml.parse::<Manifest>().unwrap_err();
             assert_matches!(err, ManifestError::GitDirectoryOutsideRepository { .. });
@@ -1681,7 +1714,7 @@ router = { git = "https://example.com/r.git", version = "^1.0.0", ref = "main" }
     fn git_directory_separated_by_a_backslash_rejected() {
         let toml = "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
              [dependencies]\n\
-             router = { git = \"https://example.com/r.git\", ref = \"main\", directory = 'pkgs\\router' }\n";
+             \"lib:router\" = { git = \"https://example.com/r.git\", ref = \"main\", directory = 'pkgs\\router' }\n";
         let err = toml.parse::<Manifest>().unwrap_err();
         assert_matches!(err, ManifestError::GitDirectoryBackslash { .. });
     }
@@ -1698,7 +1731,7 @@ version = "0.1.0"
 "wasi:cli/command" = "main.wado"
 
 [dependencies]
-regex = { package = "docs:regex", version = "1.0.0" }
+"lib:regex" = { package = "docs:regex", version = "1.0.0" }
 "#;
         let err = toml.parse::<Manifest>().unwrap_err();
         assert_matches!(err, ManifestError::InvalidVersion { .. });
@@ -1716,10 +1749,10 @@ version = "0.1.0"
 "wasi:cli/command" = "main.wado"
 
 [dependencies]
-shared = { path = "../shared", package = "myorg:shared", version = "^0.1.0" }
+"lib:shared" = { path = "../shared", package = "myorg:shared", version = "^0.1.0" }
 "#;
         let m = toml.parse::<Manifest>().unwrap();
-        let dep = &m.dependencies["shared"];
+        let dep = &m.dependencies["lib:shared"];
         match &dep.source {
             DependencySource::Path {
                 path,
@@ -1839,10 +1872,13 @@ version = "0.1.0"
 lib = "src/lib.wado"
 
 [dependencies]
-json = { workspace = true }
+"acme:json" = { workspace = true }
 "#;
         let m = toml.parse::<Manifest>().unwrap();
-        assert_matches!(m.dependencies["json"].source, DependencySource::Workspace);
+        assert_matches!(
+            m.dependencies["acme:json"].source,
+            DependencySource::Workspace
+        );
     }
 
     #[test]

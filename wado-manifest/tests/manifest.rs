@@ -41,12 +41,12 @@ version = "0.1.0"
 default = "https://wa.dev"
 
 [dependencies]
-router = { git = "https://github.com/user/router.git", version = "^1.0.0" }
-regex = { package = "docs:regex", version = "^0.1.0" }
-shared = { path = "../shared" }
+"user:router" = { git = "https://github.com/user/router.git", version = "^1.0.0" }
+"lib:regex" = { package = "docs:regex", version = "^0.1.0" }
+"lib:shared" = { path = "../shared" }
 
 [dev-dependencies]
-bench = { git = "https://gitlab.com/user/bench.git", ref = "main" }
+"user:bench" = { git = "https://gitlab.com/user/bench.git", ref = "main" }
 "#;
     let m: Manifest = toml.parse().unwrap();
     let pkg = m.package.as_ref().unwrap();
@@ -60,7 +60,7 @@ bench = { git = "https://gitlab.com/user/bench.git", ref = "main" }
 
     // Git dep with version
     assert_matches!(
-        &m.dependencies["router"].source,
+        &m.dependencies["user:router"].source,
         DependencySource::Git {
             url,
             pin: GitPin::Version(v),
@@ -70,7 +70,7 @@ bench = { git = "https://gitlab.com/user/bench.git", ref = "main" }
 
     // Registry dep
     assert_matches!(
-        &m.dependencies["regex"].source,
+        &m.dependencies["lib:regex"].source,
         DependencySource::Registry {
             registry: None,
             package,
@@ -80,7 +80,7 @@ bench = { git = "https://gitlab.com/user/bench.git", ref = "main" }
 
     // Path dep
     assert_matches!(
-        &m.dependencies["shared"].source,
+        &m.dependencies["lib:shared"].source,
         DependencySource::Path {
             path,
             publish_source: None,
@@ -89,7 +89,7 @@ bench = { git = "https://gitlab.com/user/bench.git", ref = "main" }
 
     // Dev dep with ref
     assert_matches!(
-        &m.dev_dependencies["bench"].source,
+        &m.dev_dependencies["user:bench"].source,
         DependencySource::Git {
             url,
             pin: GitPin::Ref(r),
@@ -105,10 +105,10 @@ fn workspace_manifest() {
 members = ["packages/*"]
 
 [workspace.dependencies]
-json = { package = "std:json", version = "^1.0.0" }
+"std:json" = { version = "^1.0.0" }
 
 [workspace.dev-dependencies]
-bench = { git = "https://gitlab.com/user/bench.git", version = "^0.1.0" }
+"user:bench" = { git = "https://gitlab.com/user/bench.git", version = "^0.1.0" }
 
 [registries]
 default = "https://wa.dev"
@@ -116,9 +116,29 @@ default = "https://wa.dev"
     let m: WorkspaceManifest = toml.parse().unwrap();
     let ws = &m.workspace;
     assert_eq!(ws.members, vec!["packages/*"]);
-    assert!(ws.dependencies.contains_key("json"));
-    assert!(ws.dev_dependencies.contains_key("bench"));
+    assert!(ws.dependencies.contains_key("std:json"));
+    assert!(ws.dev_dependencies.contains_key("user:bench"));
     assert_eq!(m.registries["default"], "https://wa.dev");
+}
+
+#[test]
+fn a_workspace_dependency_key_is_a_coordinate_or_a_nickname() {
+    for section in ["dependencies", "dev-dependencies"] {
+        let toml = format!(
+            r#"
+[workspace]
+members = ["packages/*"]
+
+[workspace.{section}]
+json = {{ path = "json" }}
+"#
+        );
+        assert_matches!(
+            toml.parse::<WorkspaceManifest>(),
+            Err(ManifestError::InvalidName { ref value, .. }) if value == "json",
+            "[workspace.{section}]"
+        );
+    }
 }
 
 #[test]
@@ -245,7 +265,7 @@ version = "0.1.0"
 command = "main.wado"
 
 [dependencies]
-oops = {}
+"lib:oops" = {}
 "#;
     let err = toml.parse::<Manifest>().unwrap_err();
     assert_matches!(err, ManifestError::ConflictingSource { .. });
@@ -261,7 +281,7 @@ version = "0.1.0"
 command = "main.wado"
 
 [dependencies]
-x = { git = "https://example.com/x.git", package = "ns:x", version = "^1.0.0" }
+"lib:x" = { git = "https://example.com/x.git", package = "ns:x", version = "^1.0.0" }
 "#;
     let err = toml.parse::<Manifest>().unwrap_err();
     assert_matches!(err, ManifestError::ConflictingSource { .. });
@@ -277,7 +297,7 @@ version = "0.1.0"
 command = "main.wado"
 
 [dependencies]
-x = { workspace = true, path = "../x" }
+"ns:x" = { workspace = true, path = "../x" }
 "#;
     let err = toml.parse::<Manifest>().unwrap_err();
     assert_matches!(err, ManifestError::ConflictingSource { .. });
@@ -293,7 +313,7 @@ version = "0.1.0"
 command = "main.wado"
 
 [dependencies]
-x = { git = "https://example.com/x.git" }
+"ns:x" = { git = "https://example.com/x.git" }
 "#;
     let err = toml.parse::<Manifest>().unwrap_err();
     assert_matches!(err, ManifestError::GitVersionRefConflict { .. });
@@ -312,21 +332,21 @@ command = "main.wado"
 default = "https://wa.dev"
 
 [dependencies]
-a = { package = "ns:a", version = "^1.0.0" }
-b = { package = "ns:b", version = "~2.3.0" }
-c = { package = "ns:c", version = "=0.5.1" }
+"ns:a" = { version = "^1.0.0" }
+"ns:b" = { version = "~2.3.0" }
+"ns:c" = { version = "=0.5.1" }
 "#;
     let m: Manifest = toml.parse().unwrap();
     assert_matches!(
-        &m.dependencies["a"].source,
+        &m.dependencies["ns:a"].source,
         DependencySource::Registry { version, .. } if version == "^1.0.0"
     );
     assert_matches!(
-        &m.dependencies["b"].source,
+        &m.dependencies["ns:b"].source,
         DependencySource::Registry { version, .. } if version == "~2.3.0"
     );
     assert_matches!(
-        &m.dependencies["c"].source,
+        &m.dependencies["ns:c"].source,
         DependencySource::Registry { version, .. } if version == "=0.5.1"
     );
 }
@@ -341,10 +361,10 @@ version = "0.1.0"
 command = "main.wado"
 
 [dependencies]
-shared = { path = "../shared", git = "https://github.com/org/shared.git", version = "^0.1.0" }
+"org:shared" = { path = "../shared", git = "https://github.com/org/shared.git", version = "^0.1.0" }
 "#;
     let m: Manifest = toml.parse().unwrap();
-    match &m.dependencies["shared"].source {
+    match &m.dependencies["org:shared"].source {
         DependencySource::Path {
             path,
             publish_source,
@@ -372,11 +392,11 @@ command = "main.wado"
 custom = "https://registry.example.com"
 
 [dependencies]
-special = { registry = "custom", package = "ns:lib", version = "^1.0.0" }
+"lib:special" = { registry = "custom", package = "ns:lib", version = "^1.0.0" }
 "#;
     let m: Manifest = toml.parse().unwrap();
     assert_matches!(
-        &m.dependencies["special"].source,
+        &m.dependencies["lib:special"].source,
         DependencySource::Registry {
             registry: Some(reg),
             package,

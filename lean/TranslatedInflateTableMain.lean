@@ -13,6 +13,7 @@ decoder makes, the tables fit in the bound `inflate_table` asserts.
 
 open Wado Translated TranslatedInflateTable TranslatedInflateTableRun TranslatedInflateTablePre
   TranslatedInflateTableSort TranslatedInflateTableLoop
+open Zlib.Canonical (lft)
 
 namespace TranslatedInflateTableMain
 

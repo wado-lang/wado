@@ -2072,7 +2072,7 @@ name = "app"
 version = "0.1.0"
 
 [dependencies]
-json = { workspace = true }
+"acme:json" = { workspace = true }
 "#
             .parse()
             .unwrap();

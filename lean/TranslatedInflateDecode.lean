@@ -14,14 +14,6 @@ namespace TranslatedInflateDecode
 
 /-! ## Two codes never match the same bits -/
 
-theorem lft_blCount (lengths : Array Nat) (c : Nat → Nat) (hc : ∀ k, 1 ≤ k → blCount lengths k = c k) :
-    ∀ k, lft c k = 2 ^ k - ((firstCode (blCount lengths) k + blCount lengths k : Nat) : Int)
-  | 0 => by simp [lft, firstCode, blCount]
-  | k + 1 => by
-    rw [lft, lft_blCount lengths c hc k, ← hc (k + 1) (by omega), firstCode, Int.pow_succ]
-    push_cast
-    omega
-
 theorem code_rank (lengths : Array Nat) (s L : Nat) (hs : s < lengths.size) (hL : lengths[s]! = L) (hL1 : 1 ≤ L) :
     code lengths s = firstCode (blCount lengths) L + ((List.range s).filter (lengths[·]! == L)).length ∧
       ((List.range s).filter (lengths[·]! == L)).length < blCount lengths L := by

@@ -1,6 +1,6 @@
 //! `pub` impl members reach another package, and may themselves call the
 //! type's narrower members from inside.
-use { make_gadget, Gadget } from "xpkg";
+use { make_gadget, Gadget } from "lib:xpkg";
 
 test "a pub method reaches across packages" {
     assert make_gadget().open_method() == 34;
@@ -13,5 +13,5 @@ test "a pub associated constant reaches across packages" {
 __DATA__
 {
   "test": {},
-  "dependencies": { "xpkg": "sub/xpkg/lib.wado" }
+  "dependencies": { "lib:xpkg": "sub/xpkg/lib.wado" }
 }

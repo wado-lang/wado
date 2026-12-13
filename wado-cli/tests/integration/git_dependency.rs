@@ -43,14 +43,14 @@ fn git_dependency_resolves_fetches_and_runs() {
         format!(
             "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
              [world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
-             [dependencies]\ngreet = {{ git = \"{url}\", ref = \"main\" }}\n"
+             [dependencies]\n\"lib:greet\" = {{ git = \"{url}\", ref = \"main\" }}\n"
         ),
     )
     .unwrap();
     fs::write(
         app.join("src/main.wado"),
         "use { println, Stdout } from \"core:cli\";\n\
-         use { hello } from \"greet\";\n\n\
+         use { hello } from \"lib:greet\";\n\n\
          export fn run() with Stdout {\n    println(hello());\n}\n",
     )
     .unwrap();
@@ -1992,11 +1992,11 @@ fn git_dependency_materializes_the_submodules_its_packages_hold() {
         &mono.join("pkgs/greet"),
         "greet",
         &format!(
-            "[dependencies]\ninner = {{ path = \"../shared/pkgs/inner\" }}\n\
-             shared = {{ path = \"../whole\" }}\n\
-             extra = {{ path = \"src/../../../real/extra\" }}\n\
-             outer = {{ path = \"../far/pkgs/outer\" }}\n\
-             remote = {{ git = \"{shared_url}\", ref = \"main\", directory = \"pkgs/remote\" }}\n"
+            "[dependencies]\n\"lib:inner\" = {{ path = \"../shared/pkgs/inner\" }}\n\
+             \"lib:shared\" = {{ path = \"../whole\" }}\n\
+             \"lib:extra\" = {{ path = \"src/../../../real/extra\" }}\n\
+             \"lib:outer\" = {{ path = \"../far/pkgs/outer\" }}\n\
+             \"lib:remote\" = {{ git = \"{shared_url}\", ref = \"main\", directory = \"pkgs/remote\" }}\n"
         ),
     );
     package(&mono.join("real/extra"), "extra", "");
@@ -2021,7 +2021,7 @@ fn git_dependency_materializes_the_submodules_its_packages_hold() {
         format!(
             "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
              [dependencies]\n\
-             greet = {{ git = \"{url}\", ref = \"main\", directory = \"pkgs/greet\" }}\n"
+             \"lib:greet\" = {{ git = \"{url}\", ref = \"main\", directory = \"pkgs/greet\" }}\n"
         ),
     )
     .unwrap();
@@ -2129,7 +2129,7 @@ fn inline_git_directory_outside_the_repository_is_refused() {
     fs::create_dir_all(&script_dir).unwrap();
     fs::write(
         script_dir.join("main.wado"),
-        "use { hello } from \"greet\" with { git: \"file:///nowhere\", ref: \"main\", directory: \"../up\" };\n\n\
+        "use { hello } from \"lib:greet\" with { git: \"file:///nowhere\", ref: \"main\", directory: \"../up\" };\n\n\
          export fn run() {\n    hello();\n}\n",
     )
     .unwrap();
@@ -2177,7 +2177,7 @@ fn inline_git_source_in_a_single_file_script() {
         script_dir.join("main.wado"),
         format!(
             "use {{ println, Stdout }} from \"core:cli\";\n\
-             use {{ hello }} from \"greet\" with {{ git: \"{url}\", ref: \"main\" }};\n\n\
+             use {{ hello }} from \"lib:greet\" with {{ git: \"{url}\", ref: \"main\" }};\n\n\
              export fn run() with Stdout {{\n    println(hello());\n}}\n"
         ),
     )
@@ -2296,7 +2296,7 @@ fn inline_git_source_in_a_package_member_after_a_data_section() {
     fs::write(
         app.join("lib.wado"),
         format!(
-            "use {{ hello }} from \"greet\" with {{ git: \"{url}\", ref: \"main\" }};\n\n\
+            "use {{ hello }} from \"lib:greet\" with {{ git: \"{url}\", ref: \"main\" }};\n\n\
              pub fn greeting() -> String {{\n    return hello();\n}}\n"
         ),
     )
@@ -2431,7 +2431,7 @@ fn members_at_two_refs(root: &Path) -> (PathBuf, PathBuf) {
     .unwrap();
     let member = |git_ref: &str, body: &str| {
         format!(
-            "use {{ hello }} from \"greet\" with {{ git: \"{url}\", ref: \"{git_ref}\" }};\n\n{body}"
+            "use {{ hello }} from \"lib:greet\" with {{ git: \"{url}\", ref: \"{git_ref}\" }};\n\n{body}"
         )
     };
     fs::write(

@@ -74,7 +74,7 @@ impl Case {
 /// computes through a `Model` whose pools hold the experts that many bytes hold.
 fn computed(model: ByteList, case: &Case, budget: Option<i64>) -> String with EvalHost {
     let graph = read(model).unwrap();
-    let source = match generated(&graph) {
+    let source = match generated(graph) {
         Ok(source) => source,
         Err(reason) => {
             return `refused: ${reason}`;
@@ -894,6 +894,14 @@ test "PRelu takes its slope from a broadcast operand" {
     assert_agrees(#include_bytes("./operators/PRelu.onnx"), #include_str("./operators/PRelu.txt"));
 }
 
+test "PRelu over an int32 slopes by an int32 weight" {
+    assert_agrees(#include_bytes("./operators/PReluInt32Weight.onnx"), #include_str("./operators/PReluInt32Weight.txt"));
+}
+
+test "PRelu over int64 computes products past f32's mantissa exactly" {
+    assert_agrees(#include_bytes("./operators/PReluInt64.onnx"), #include_str("./operators/PReluInt64.txt"));
+}
+
 test "Elu" {
     assert_agrees(#include_bytes("./operators/Elu.onnx"), #include_str("./operators/Elu.txt"));
 }
@@ -992,4 +1000,124 @@ test "RMSNormalization from an axis counted from the front" {
 
 test "Less broadcasts its operands against each other" {
     assert_agrees(#include_bytes("./operators/LessBroadcast.onnx"), #include_str("./operators/LessBroadcast.txt"));
+}
+
+test "ReduceSumSquare over an axis named as an attribute" {
+    assert_agrees(
+        #include_bytes("./operators/ReduceSumSquareKept.onnx"),
+        #include_str("./operators/ReduceSumSquareKept.txt"),
+    );
+}
+
+test "ReduceSumSquare over an axis named as an operand, dropping it" {
+    assert_agrees(
+        #include_bytes("./operators/ReduceSumSquareOperand.onnx"),
+        #include_str("./operators/ReduceSumSquareOperand.txt"),
+    );
+}
+
+test "ReduceSumSquare over int64 sums exactly" {
+    assert_agrees(
+        #include_bytes("./operators/ReduceSumSquareInt64.onnx"),
+        #include_str("./operators/ReduceSumSquareInt64.txt"),
+    );
+}
+
+test "ReduceL1 over int64 sums the magnitudes exactly" {
+    assert_agrees(#include_bytes("./operators/ReduceL1Int64.onnx"), #include_str("./operators/ReduceL1Int64.txt"));
+}
+
+test "ReduceL2 over int64 truncates the root of an exact sum" {
+    assert_agrees(#include_bytes("./operators/ReduceL2Int64.onnx"), #include_str("./operators/ReduceL2Int64.txt"));
+}
+
+test "ReduceL2 over int64 takes the exact root of a sum past f32's mantissa" {
+    assert_agrees(
+        #include_bytes("./operators/ReduceL2Int64Wide.onnx"),
+        #include_str("./operators/ReduceL2Int64Wide.txt"),
+    );
+}
+
+test "ReduceLogSum over int64 truncates the log of an exact sum" {
+    assert_agrees(
+        #include_bytes("./operators/ReduceLogSumInt64.onnx"),
+        #include_str("./operators/ReduceLogSumInt64.txt"),
+    );
+}
+
+test "ReduceL1 over int32 sums the magnitudes exactly" {
+    assert_agrees(#include_bytes("./operators/ReduceL1Int32.onnx"), #include_str("./operators/ReduceL1Int32.txt"));
+}
+
+test "ReduceL1 over two axes" {
+    assert_agrees(#include_bytes("./operators/ReduceL1.onnx"), #include_str("./operators/ReduceL1.txt"));
+}
+
+test "ReduceL2 over every axis" {
+    assert_agrees(#include_bytes("./operators/ReduceL2All.onnx"), #include_str("./operators/ReduceL2All.txt"));
+}
+
+test "ReduceLogSum over an axis, dropping it" {
+    assert_agrees(#include_bytes("./operators/ReduceLogSum.onnx"), #include_str("./operators/ReduceLogSum.txt"));
+}
+
+test "ReduceLogSum over no axes takes the log of each element" {
+    assert_agrees(#include_bytes("./operators/ReduceLogSumNoop.onnx"), #include_str("./operators/ReduceLogSumNoop.txt"));
+}
+
+test "GlobalAveragePool over two spatial axes" {
+    assert_agrees(
+        #include_bytes("./operators/GlobalAveragePool.onnx"),
+        #include_str("./operators/GlobalAveragePool.txt"),
+    );
+}
+
+test "GlobalAveragePool over one spatial axis" {
+    assert_agrees(
+        #include_bytes("./operators/GlobalAveragePool1d.onnx"),
+        #include_str("./operators/GlobalAveragePool1d.txt"),
+    );
+}
+
+test "MeanVarianceNormalization over its default axes" {
+    assert_agrees(
+        #include_bytes("./operators/MeanVarianceNormalization.onnx"),
+        #include_str("./operators/MeanVarianceNormalization.txt"),
+    );
+}
+
+test "MeanVarianceNormalization over named axes" {
+    assert_agrees(
+        #include_bytes("./operators/MeanVarianceNormalizationAxes.onnx"),
+        #include_str("./operators/MeanVarianceNormalizationAxes.txt"),
+    );
+}
+
+test "MeanVarianceNormalization at opset 9, with no epsilon" {
+    assert_agrees(
+        #include_bytes("./operators/MeanVarianceNormalization9.onnx"),
+        #include_str("./operators/MeanVarianceNormalization9.txt"),
+    );
+}
+
+test "MeanVarianceNormalization over a constant channel at opset 13" {
+    assert_agrees(
+        #include_bytes("./operators/MeanVarianceNormalizationConstant.onnx"),
+        #include_str("./operators/MeanVarianceNormalizationConstant.txt"),
+    );
+}
+
+// onnxruntime divides 0 by 0. Loam's f32 mean of the channel's four 0.1s is an
+// ulp off, so each value lies an ulp from it and divides to ±1.
+
+#[TODO]
+test "MeanVarianceNormalization over a constant channel at opset 9" {
+    assert_agrees(
+        #include_bytes("./operators/MeanVarianceNormalization9Constant.onnx"),
+        #include_str("./operators/MeanVarianceNormalization9Constant.txt"),
+    );
+}
+
+test "ReduceL2 over halves whose squares pass a half's range" {
+    assert_agrees(#include_bytes("./operators/ReduceL2Half.onnx"), #include_str("./operators/ReduceL2Half.txt"));
 }

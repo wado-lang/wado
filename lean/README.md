@@ -26,8 +26,18 @@ the RFCs are the standard instead:
   fields (`gzipHeader`).
 - `Zlib/Utf8.lean` says which bytes are UTF-8 (RFC 3629), as `core:zlib` reads
   a gzip header's FNAME and FCOMMENT.
+- `Zlib/GzipWrite.lean` writes a gzip header (`headerBytes`), and proves that
+  `gzipHeader` reads back every field of one that is well-formed
+  (`gzipHeader_headerBytes`).
 - `Zlib/Canonical.lean` assigns Huffman codes by RFC 1951 section 3.2.2,
   apart from the decoder, and proves the decoder reads exactly those codes.
+- `Zlib/Encode.lean` packs bits into bytes as the decoder reads them, and
+  proves that a symbol's code, written there, reads back as the symbol.
+- `Zlib/BlockWrite.lean` writes tokens and blocks (`tokenBits`, `stream`),
+  and proves that the decoder inflates them to what the tokens expand to.
+- `Zlib/ContainerWrite.lean` writes zlib streams and gzip members around
+  blocks (`zlibBytes`, `gzipBytes`), and proves that `decode` and `decompress`
+  read them back.
 - `Zlib/Fuel.lean` proves the fuel never ends a loop of the decoder or of
   the containers.
 - `Zlib/Checksum.lean` defines Adler-32 and CRC-32.
@@ -147,6 +157,8 @@ the RFCs are the standard instead:
   member, and `decode` of the first.
 - `TranslatedInflateRaw.lean` runs `decompress` and `decode` of a raw DEFLATE
   stream.
+- `TranslatedGzipWrite.lean` runs `gzip_header_bytes`, the gzip header
+  `gzip_compress` writes.
 
 ### Running
 
@@ -211,6 +223,46 @@ to build if the translation stops matching them.
   is one whose code the input started with and holds whole, and it consumed
   exactly that code.
   The proofs use only Lean's standard axioms.
+- `Encode.code_fits` and `Encode.decode_written`: lengths `Huffman.check`
+  accepts give each symbol of length 1 to 15 a code that fits in that length.
+  The code's bits (`codeBits`), written among any others and packed into
+  bytes as section 3.1.1 says (`packBits`), are read back by `Huffman.decode`
+  as the symbol, consuming exactly the code. The proofs use only Lean's
+  standard axioms.
+- `BlockWrite.codes_runs`: tokens written with codes of two tables of lengths
+  that ask for no more codes than there are, followed by the end-of-block code,
+  are read back by `codes`, given more fuel than there are tokens, and its
+  output becomes what the tokens expand to (`Lz77.expandFrom`), where they
+  expand. A literal needs a code for its byte; a copy needs codes for its
+  length and distance symbols, a length from 3 to 258, and a distance from 1 to
+  32768 within the window. `data_runs` states it with the
+  fuel `blocks` gives `codes`.
+- `BlockWrite.stored_runs`: a stored block of fewer than 65536 bytes, its
+  padding, `LEN`, `NLEN` and bytes written from any bit position, is read back
+  by `stored`, which appends the bytes.
+- `BlockWrite.dynamicTables_reads`: a dynamic block's header (`Dyn`), its code
+  lengths written with codes 0 to 18 of the code length code, is read back by
+  `dynamicTables` as the two codes it describes. `Dyn.Ok` lists what it needs:
+  every count in its range; instructions that each have a code, fit, and write
+  exactly the lengths of both codes; a code for symbol 256; and complete codes,
+  except that the distance code may be one one-bit code or none.
+- `BlockWrite.inflate_stream`: a nonempty list of blocks (`stream`), stored,
+  fixed or dynamic, `BFINAL` set on the last, each meeting `Block.Ok` for a
+  32768-byte window, whose tokens expand, inflates to that expansion, a stored
+  block's bytes counting as literals, and the stream ends where the blocks do.
+  `inflate_explains` states it for tokens that explain an input
+  (`Lz77.Explains`): the stream inflates to the input.
+- `ContainerWrite.zlibAt_zlibBytes` and `gzipAt_gzipBytes`: a zlib stream
+  (`zlibBytes`: CMF and FLG that pass section 2.3's checks, blocks, ADLER32)
+  and a gzip member (`gzipBytes`: a well-formed header, blocks, CRC32 and
+  ISIZE) are read back by `zlibAt` and `gzipAt`, whatever follows them. The
+  blocks are those `inflate_stream` takes, with the zlib window CINFO's rather
+  than 32768 bytes, and the trailer is computed from their expansion. The
+  output is that expansion, and the stream ends after its trailer.
+  `decode_zlibBytes` and `decode_gzipBytes` state it for `decode`, which also
+  hands back the bytes after the stream, and `decompress_zlibBytes` and
+  `decompress_gzipBytes` for a stream that is the whole input. The proofs of
+  these and of the `BlockWrite` entries use only Lean's standard axioms.
 - `Fuel.decode_nofuel` and `Fuel.decompress_nofuel`: no input makes `decode` or
   `decompress` fail with `outOfFuel`, in any format. `codes`, `readLengths` and
   `blocks` each get at least one more unit of fuel than there are bits left,
@@ -486,6 +538,17 @@ to build if the translation stops matching them.
   and ends where `gzipHeaderEnd` does, or with both past the input, and that
   where `gzipHeader` reads a header, the fields it returns agree with it
   (`HeaderRes`). The proofs use only Lean's standard axioms.
+- `TranslatedGzipWrite.gzip_header_bytes_reads_back`: the translated
+  `gzip_header_bytes` returns bytes from which `gzipHeader`, followed by
+  anything, reads back the `GzipHeader` it was given (`specOf`, whose optional
+  fields hold Wado's bytes, and `HeaderAgrees`), and ends where those bytes
+  end. It needs OS
+  below 256, an extra field under 65536 bytes, no zero byte in FNAME or
+  FCOMMENT, the three fields under `2^27` bytes together, fuel past `2^28`,
+  and room for the header under 4 GiB. It leaves the blocks handed out as they
+  were: the copy FHCRC's CRC-32 reads is freed. `Zlib.gzipHeader_headerBytes`
+  states the same of the spec's writer, `headerBytes`. The proofs use only
+  Lean's standard axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it
@@ -573,7 +636,7 @@ input with nothing after it, and for gzip the header `compress` was given.
   and with a gzip header, so the translation holds what the goal states
 - [x] The decoder: the translated `decode` and `decompress` equal the spec's
   for every format (under Done)
-- [ ] The gzip header: the spec reads a member's header fields as RFC 1952
+- [x] The gzip header: the spec reads a member's header fields as RFC 1952
   section 2.3 lays them out (`FTEXT`, `MTIME`, `OS`, `FEXTRA`, `FNAME`,
   `FCOMMENT` and `FHCRC`), and `decode_gzip_eq` states that `Decoded.header`
   holds them
@@ -581,21 +644,22 @@ input with nothing after it, and for gzip the header `compress` was given.
     `gzipHeaderEnd` skips
   - [x] `gzip_parse_header` returns those fields, in the `GzipHeader` it builds,
     and `decode_gzip_eq` states that `Decoded.header` holds them
-  - [ ] `gzip_compress` writes a header from which the spec reads back the
+  - [x] `gzip_header_bytes` writes a header from which the spec reads back the
     `GzipHeader` it was given
-- [ ] The encoder, in the spec: what a block writer must write for `blocks`
-  to read its tokens back
+- [x] The encoder, in the spec: what a block writer must write for `blocks`
+  to inflate it to what its tokens expand to
   - [x] `Lz77.expand_of_explains`: genuine back-references expand to the input
     they explain
-  - [ ] Prove that lengths `Huffman.check` accepts give every symbol a code that
-    fits in its length, so `decode_canonical` covers every symbol (the encoder
-    side of Huffman)
-  - [ ] Writing a symbol's canonical code, then reading it with
+  - [x] Prove that lengths `Huffman.check` accepts give every symbol of length
+    1 to 15 a code that fits in that length, so `decode_canonical` covers every
+    such symbol (the encoder side of Huffman)
+  - [x] Writing a symbol's canonical code, then reading it with
     `Huffman.decode`, returns the symbol
-  - [ ] A stored, a fixed and a dynamic block that write tokens are read back
-    by `blocks` as those tokens, and a dynamic block's header by
-    `dynamicTables` as its code lengths (codes 16, 17 and 18 included)
-  - [ ] The zlib and gzip wrappers around blocks are read back by `zlibAt` and
+  - [x] A stored, a fixed and a dynamic block that write tokens inflate by
+    `blocks` to what the tokens expand to, and `dynamicTables` reads a dynamic
+    block's header as the codes of its code lengths (codes 16, 17 and 18
+    included)
+  - [x] The zlib and gzip wrappers around blocks are read back by `zlibAt` and
     `gzipAt`
 - [ ] The translated encoder runs the spec's
   - [ ] `BitWriter` and `bi_reverse` write the bits the spec's bit reader reads
@@ -611,7 +675,8 @@ input with nothing after it, and for gzip the header `compress` was given.
   - [ ] `deflate_lowered` splits the input into blocks whose tokens expand to
     it, the last one marked final
   - [ ] `zlib_wrap` and `gzip_compress` write the wrappers, with the checksums
-    `adler32` and `crc32` are proved to compute
+    `adler32` and `crc32` are proved to compute, and `gzip_compress` the header
+    `gzip_header_bytes` returns
 - [ ] Memory: `compress` from a fresh instance never traps where its output
   fits in memory, and leaves a heap from which `decode` runs as
   `decode_zlib_eq` and its siblings state from a fresh one

@@ -354,10 +354,10 @@ them all is taken. A clause naming `@<version>` requires exactly that version,
 of a git generator too. Requirements no one version meets are an error. A build
 that runs a generator records the version it takes, and the digest that version
 names, in the lock's `[[build-dependency]]` entries, and warns that it refreshed
-the lock, as it does for a [package pin](./spec-packages.md#what-the-lock-does-not-pin).
+the lock, as it does for a [package pin](./spec-packages.md#what-a-build-pins).
 A generator the build does not run is left to `wado update`, so its registry is
-not asked. The generator is pulled by the digest the lock records, so a tag moved to other
-content does not reach the build.
+not asked. The generator is pulled by the digest the lock records, so a tag
+moved to other content does not reach the build.
 
 The git generators and every package they depend on form one graph, which the
 solver resolves as it resolves `[dependencies]`. The lock pins all of it in its

@@ -119,8 +119,7 @@ impl PackageUseSite {
 }
 
 /// Whether `use_decl` may give a dependency's source inline: it names neither a
-/// path nor a bundled module, with a `with` clause or a `@version`. A git
-/// source may name the dependency by a bare name.
+/// path nor a bundled module, with a `with` clause or a `@version`.
 fn may_name_inline_source(use_decl: &UseDecl) -> bool {
     let import = use_decl.source.as_str();
     let names_dependency =

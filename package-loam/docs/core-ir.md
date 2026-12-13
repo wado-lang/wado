@@ -25,16 +25,17 @@ Adding operators this way multiplies the work and the risk alike: each new
 operator means a decision in every analysis.
 
 A few operators already take a shorter path. `Gelu`,
-`SimplifiedLayerNormalization` and `Clip`, among others, are read as their
-function bodies, as ONNX defines them, so no analysis sees them at all.
+`SimplifiedLayerNormalization` and `Clip`, among others, become their function
+bodies, as ONNX defines them, so no analysis after stage 0 sees them at all.
 
 ## Decision
 
 ### Two layers
 
-- An ONNX operator is a decomposition. The reader replaces each node by the
-  core operations that compute it, at the opset version the model imports.
-  Writing that decomposition is all that adding an operator takes.
+- An ONNX operator is a decomposition. Stage 0 replaces each node by the core
+  operations that compute it, at the opset version the model imports, once it
+  knows the element of each operand. Writing that decomposition is all that
+  adding an operator takes.
 - A core operation is one of a small set, a subset of StableHLO's operations.
   The `Graph` trait in `src/runtime/hlo.wado` is nearly that set already. Stage
   0, folding, rows, padding, lowering and emission read core operations only,

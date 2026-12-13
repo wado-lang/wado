@@ -29,7 +29,7 @@ enum Tool<'a> {
 
 impl<'a> Tool<'a> {
     /// An argument naming an existing file is that file. Anything else is a
-    /// dependency key, `:` or not, since a bare key is still accepted.
+    /// dependency key.
     fn of(input: &'a str) -> Self {
         if Path::new(input).is_file() {
             Self::File(input)

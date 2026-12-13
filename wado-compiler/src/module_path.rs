@@ -268,7 +268,7 @@ pub fn resolve_import_with_entry(
         }
     }
 
-    // Dependency name (`use { … } from "router"` / `from "ns:pkg"`), or a file
+    // Dependency key (`use { … } from "ns:pkg"` / `from "lib:router"`), or a file
     // one exports (`from "ns:pkg/src/x.wado"`): resolve against the
     // `[dependencies]` of the importer's own package, never the consumer's on
     // a dependency's behalf. A path dependency is Wado source; a registry
@@ -355,12 +355,13 @@ mod tests {
     use std::assert_matches;
 
     #[test]
-    fn bare_dep_resolves_only_for_consumer_not_inside_dependency() {
+    fn dep_resolves_only_for_consumer_not_inside_dependency() {
         let mut interner = ModuleSourceInterner::new();
         let mut index = DependencyIndex::default();
-        index
-            .resolved
-            .insert("logger".to_string(), "../logger/src/lib.wado".to_string());
+        index.resolved.insert(
+            "lib:logger".to_string(),
+            "../logger/src/lib.wado".to_string(),
+        );
         for lib in ["../logger/src/lib.wado", "../greet/src/lib.wado"] {
             index
                 .packages
@@ -368,13 +369,13 @@ mod tests {
         }
         interner.set_dependencies(index);
         let entry = interner.entry_point("main.wado");
-        // From the consuming project, a bare name binds to its dependency.
-        let from_entry = resolve_import_with_entry(&mut interner, &entry, "logger", None);
+        // From the consuming project, a key binds to its dependency.
+        let from_entry = resolve_import_with_entry(&mut interner, &entry, "lib:logger", None);
         assert_matches!(from_entry, ModuleSource::Dependency { .. });
-        // From inside a dependency, the same bare name must NOT bind to the
+        // From inside a dependency, the same key must NOT bind to the
         // consumer's deps — it falls through to the local fallback.
         let from_dep = interner.dependency("../greet/src/lib.wado");
-        let resolved = resolve_import_with_entry(&mut interner, &from_dep, "logger", None);
+        let resolved = resolve_import_with_entry(&mut interner, &from_dep, "lib:logger", None);
         let logger_dep = interner.dependency("../logger/src/lib.wado");
         assert_ne!(resolved, logger_dep);
     }

@@ -1,6 +1,6 @@
 //! A dependency's own modules see each other's `internal` items: the package
 //! boundary is the package, not the file.
-use { from_internal, secret_code, open_helper } from "xpkg";
+use { from_internal, secret_code, open_helper } from "lib:xpkg";
 
 test "a dependency reaches its own internal function" {
     assert from_internal() == 5;
@@ -17,5 +17,5 @@ test "a dependency's pub items still reach the consumer" {
 __DATA__
 {
   "test": {},
-  "dependencies": { "xpkg": "sub/xpkg/lib.wado" }
+  "dependencies": { "lib:xpkg": "sub/xpkg/lib.wado" }
 }

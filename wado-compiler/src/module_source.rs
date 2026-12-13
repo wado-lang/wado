@@ -179,7 +179,7 @@ impl<F: Fn(&str) -> Option<String>> PackageHost for TestPackages<F> {
 /// [`InternedStr`] as [`ModuleSource::prelude`].
 #[derive(Debug)]
 pub struct ModuleSourceInterner {
-    /// The dependencies the build imports, resolved, consulted for bare-name `use` clauses, plus
+    /// The dependencies the build imports, resolved, consulted for a `use` of a dependency key, plus
     /// declared-but-unresolved entries (with reasons) for precise errors.
     /// Empty for single-file compilation.
     dependencies: DependencyIndex,
@@ -574,7 +574,7 @@ impl ModuleSourceInterner {
         self.package_roots[path].clone()
     }
 
-    /// The dependencies a bare-name import in `importer` resolves against: its
+    /// The dependencies a dependency key imported in `importer` resolves against: its
     /// own package's, and none where it lies in no package but the entry does.
     fn dependencies_of(&self, importer: &ModuleSource) -> &DependencyIndex {
         match importer.package_id() {
@@ -598,7 +598,7 @@ impl ModuleSourceInterner {
             .expect("a host indexes the package of every source dependency it resolves")
     }
 
-    /// Resolve a bare dependency name imported by `importer` to its entry
+    /// Resolve a dependency key imported by `importer` to its entry
     /// module `ModuleSource`, if its package declares it among the dependencies
     /// the build imports and it resolved.
     pub fn resolve_dependency(
@@ -974,8 +974,8 @@ pub enum ModuleSource {
         /// package root. Not part of identity.
         package: PackageId,
     },
-    /// A module of a dependency package, resolved from a bare-name
-    /// `use { … } from "<dep>"` against the dependencies the build imports. Identity is `path`,
+    /// A module of a dependency package, resolved from a
+    /// `use { … } from "<key>"` against the dependencies the build imports. Identity is `path`,
     /// so one file reached two ways stays one module. Distinct from
     /// [`ModuleSource::Local`] to carry the package boundary, but loaded alike.
     Dependency {
@@ -1742,15 +1742,15 @@ mod tests {
         let mut index = DependencyIndex::default();
         index
             .resolved
-            .insert("greet".to_string(), "../greet/src/lib.wado".to_string());
+            .insert("lib:greet".to_string(), "../greet/src/lib.wado".to_string());
         index.unresolved.insert(
-            "broken".to_string(),
+            "lib:broken".to_string(),
             "declares no [package].lib".to_string(),
         );
         let mut greet = DependencyIndex::default();
         greet
             .resolved
-            .insert("leaf".to_string(), "../leaf/lib.wado".to_string());
+            .insert("lib:leaf".to_string(), "../leaf/lib.wado".to_string());
         index
             .packages
             .insert("../greet/src/lib.wado".to_string(), greet);
@@ -1758,23 +1758,23 @@ mod tests {
         let entry = interner.entry_point("main.wado");
         let greet = interner.dependency("../greet/src/lib.wado");
         assert_eq!(
-            interner.resolve_dependency(&entry, "greet"),
+            interner.resolve_dependency(&entry, "lib:greet"),
             Some(greet.clone())
         );
-        assert_eq!(interner.resolve_dependency(&entry, "missing"), None);
+        assert_eq!(interner.resolve_dependency(&entry, "lib:missing"), None);
         // Declared-but-unresolved entries surface their reason instead.
-        assert_eq!(interner.resolve_dependency(&entry, "broken"), None);
+        assert_eq!(interner.resolve_dependency(&entry, "lib:broken"), None);
         assert_eq!(
-            interner.unresolved_dependency(&entry, "broken"),
+            interner.unresolved_dependency(&entry, "lib:broken"),
             Some("declares no [package].lib")
         );
         // A dependency resolves against its own `[dependencies]` alone.
         assert_eq!(
-            interner.resolve_dependency(&greet, "leaf"),
+            interner.resolve_dependency(&greet, "lib:leaf"),
             Some(interner.dependency("../leaf/lib.wado"))
         );
-        assert_eq!(interner.resolve_dependency(&entry, "leaf"), None);
-        assert_eq!(interner.resolve_dependency(&greet, "greet"), None);
+        assert_eq!(interner.resolve_dependency(&entry, "lib:leaf"), None);
+        assert_eq!(interner.resolve_dependency(&greet, "lib:greet"), None);
     }
 
     #[test]

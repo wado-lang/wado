@@ -224,7 +224,7 @@ test "generate token kind" {
     let output = generate(&mut grammar, &DEFAULT_OPTIONS).source;
     assert output.contains(
         "impl TokenKind {
-    pub const _0: TokenKind = 0;
+    pub const type_0: TokenKind = 0;
     pub const NUMBER: TokenKind = 1;
     pub const WS: TokenKind = 2;
     pub const EOF: TokenKind = 3;
@@ -243,7 +243,7 @@ test "node kinds are pub constants of NodeKind, so re-exporting the type exports
 
 test "a rule's generated names keep its spelling, so rules a case change tells apart stay apart" {
     // ANTLR4 keeps a rule's name as written in what it generates (`RULE_valueInfo`
-    // beside `RULE_value_info`); a keyword-named rule's kind takes a `_`.
+    // beside `RULE_value_info`), a keyword-named rule's kind included.
     let grammar = "grammar T;
 s : valueInfo value_info match EOF ;
 valueInfo : 'a' # One ;
@@ -252,7 +252,7 @@ match : 'c' ;
 WS : ' '+ -> skip ;
 ";
     let got = printed(grammar, "let r = parse_s(\"a b c\");
-println(`${NodeKind::valueInfo:?} ${NodeKind::value_info:?} ${NodeKind::match_:?}`);
+println(`${NodeKind::valueInfo:?} ${NodeKind::value_info:?} ${NodeKind::match:?}`);
 println(`${parse_valueInfo(\"a\").cst.valueInfo_alt(0):?} ${parse_value_info(\"b\").cst.value_info_alt(0):?}`);
 println(to_string_tree(&r));
 ");
@@ -277,9 +277,8 @@ WS : [ \\t\\r\\n]+ -> skip ;
     assert got == "1+2 => Option::Some(EAlt::Bin)\n1-2 => Option::Some(EAlt::Bin)\n3 => Option::Some(EAlt::Num)\n";
 }
 
-test "reserved-word alt labels are escaped to valid identifiers" {
-    // A reserved-word label (`# else`) is escaped with `_` or it does not compile; a
-    // label the prelude also names (`# Add`) lives in its enum and stays unchanged.
+test "an alt label keeps its name, a keyword's or the prelude's" {
+    // A label is a case of its rule's enum, and a keyword may name a case.
     let input = "grammar Test;
 r : A # else | B # loop | C # Keep | D # Add ;
 A : 'a' ;
@@ -291,8 +290,8 @@ D : 'd' ;
     println(`${s} => ${parse_r(s).cst.r_alt(0):?}`);
 }
 ");
-    assert got == "a => Option::Some(RAlt::else_)
-b => Option::Some(RAlt::loop_)
+    assert got == "a => Option::Some(RAlt::else)
+b => Option::Some(RAlt::loop)
 c => Option::Some(RAlt::Keep)
 d => Option::Some(RAlt::Add)
 ";
@@ -8505,14 +8504,15 @@ A : 'a' -> type(05) ;
 test "a mode or token named after a Wado keyword names a constant" {
     let g4 = "lexer grammar K;
 options { language = Wado; }
-LT : '<' { lx.push_mode(LexerMode::match_) } ;
+LT : '<' { lx.push_mode(LexerMode::match) } ;
 Self : 'S' { lx.set_type(TokenKind::Self_) } ;
+Self_ : 'T' { lx.set_type(TokenKind::Self) } ;
 W : [a-z]+ ;
 mode match;
 GT : '>' { lx.pop_mode() } ;
 N : [0-9]+ ;
 ";
-    assert lexes(g4, ["a<1>b"]) == "a<1>b => W:a LT:< N:1 GT:> W:b\n";
+    assert lexes(g4, ["a<1>bST"]) == "a<1>bST => W:a LT:< N:1 GT:> W:b Self_:S Self:T\n";
 }
 
 // A kind id is the token type the jar assigns. Each expectation lists
@@ -8582,7 +8582,7 @@ D : 'd' -> type(9) ;
 ";
     let source = gen_source(g4);
     assert token_names_of(source) == "0 'b' 'a' 'c' 'd' 5 Eof Error\n";
-    assert run_beside(source, "println(`${TokenKind::_9 as i32} ${TokenKind::EOF as i32}`);\n").stdout == "9 6\n";
+    assert run_beside(source, "println(`${TokenKind::type_9 as i32} ${TokenKind::EOF as i32}`);\n").stdout == "9 6\n";
 }
 
 test "a split parser grammar numbers after its vocabulary" {

@@ -12,6 +12,7 @@ use {
     Node,
     Rank,
     ValueInfo,
+    function_cut,
     is_binary_elementwise,
     is_float,
     read_at,
@@ -141,10 +142,11 @@ pub fn keep_outputs(graph: &mut Graph, names: &List<String>) -> Result<(), Optio
         if !produces_any(&node, &needed) {
             continue;
         }
-        for let input of node.reads() {
+        let [kept, reads] = function_cut(&node, &needed, graph.opset).unwrap_or([node, node.reads()]);
+        for let input of reads {
             needed.insert(input);
         }
-        nodes.push(node);
+        nodes.push(kept);
     }
     nodes.reverse();
     graph.nodes = nodes;

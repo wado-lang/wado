@@ -5,8 +5,9 @@ use { read } from "../src/onnx_text.wado";
 use { Lowering, branches_of, lowerings } from "../src/lowering.wado";
 
 fn lowerings_of(source: String) -> List<Lowering> {
-    let graph = read(&source).unwrap();
-    return lowerings(&graph, &infer(&graph).unwrap());
+    let mut graph = read(&source).unwrap();
+    let checked = infer(&mut graph).unwrap();
+    return lowerings(&graph, &checked);
 }
 
 /// A language model's head: the hidden states by the token embedding's
@@ -140,8 +141,8 @@ test "a table read from another row than the past's end stays operations" {
 /// How many attentions of `model`, each `If`'s branches among them, are one
 /// composite.
 fn composites(model: ByteList) -> i32 {
-    let graph = read_model(&model).unwrap();
-    let checked = infer(&graph).unwrap();
+    let mut graph = read_model(&model).unwrap();
+    let checked = infer(&mut graph).unwrap();
     let mut count = composites_in(&graph, &checked);
     for let [branch, scope] of branches_of(&graph, &checked) {
         count += composites_in(&branch, &scope);

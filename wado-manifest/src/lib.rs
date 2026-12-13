@@ -27,6 +27,6 @@ pub use provider::{
     DependencyProvider, GitTagInfo, InMemoryDependencyProvider, ProviderError, RegistryPackageInfo,
 };
 pub use resolve::{ResolveError, Solution, resolve, resolve_with_beyond};
-pub use validate::{PublishError, validate_for_publish};
+pub use validate::{PublishError, validate_dep_key, validate_for_publish};
 pub use version::{Version, VersionError, VersionSpecifier};
 pub use workspace::{MANIFEST_FILENAME, WORKSPACE_FILENAME};

@@ -1578,14 +1578,14 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {\n\
         std::fs::create_dir(&generator).unwrap();
         std::fs::write(
             generator.join("wado.toml"),
-            "[package]\nnamespace = \"acme\"\nname = \"gen\"\nversion = \"0.1.0\"\n\n[dependencies]\nhelper = { path = \"../helper\" }\n",
+            "[package]\nnamespace = \"acme\"\nname = \"gen\"\nversion = \"0.1.0\"\n\n[dependencies]\n\"lib:helper\" = { path = \"../helper\" }\n",
         )
         .unwrap();
         std::fs::write(
             generator.join("generator.wado"),
             "\
 use { Request, Response, Error } from \"core:kiln\";\n\
-use { n } from \"helper\";\n\
+use { n } from \"lib:helper\";\n\
 \n\
 export struct Options {\n\
     pub verbose: bool,\n\

@@ -238,6 +238,48 @@ theorem withLength_rank (lengths : Array Nat) (s L : Nat) (hs : s < lengths.size
   rw [List.getElem_append_right (by simp)]
   simp
 
+/-! ## The check that the lengths form a code -/
+
+/-- The codes of length `k` left unused once the lengths up to `k` take theirs:
+negative when they ask for more codes than there are. -/
+def lft (c : Nat → Nat) : Nat → Int
+  | 0 => 1
+  | k + 1 => 2 * lft c k - c (k + 1)
+
+theorem lft_le (c : Nat → Nat) : ∀ k, lft c k ≤ 2 ^ k
+  | 0 => by simp [lft]
+  | k + 1 => by
+    have := lft_le c k
+    simp only [lft]; push_cast [Nat.pow_succ]; omega
+
+/-- Once negative, what is left stays negative. -/
+theorem lft_neg (c : Nat → Nat) (j : Nat) (h : lft c j < 0) : ∀ d, lft c (j + d) < 0
+  | 0 => h
+  | d + 1 => by
+    have := lft_neg c j h d
+    rw [show j + (d + 1) = j + d + 1 by omega, lft]; omega
+
+/-- `Huffman.left`'s loop, after `k` lengths. -/
+theorem left_foldl (h : Huffman) (c : Nat → Nat) (hc : ∀ L, 1 ≤ L → L ≤ maxBits → h.count[L]! = c L) :
+    ∀ k, k ≤ maxBits →
+      (List.range k).foldl (init := (1 : Int)) (fun (left : Int) l => left * 2 - (h.count[l + 1]! : Int)) =
+        lft c k
+  | 0, _ => rfl
+  | k + 1, hk => by
+    rw [List.range_succ, List.foldl_append, left_foldl h c hc k (by omega), List.foldl_cons, List.foldl_nil,
+      hc (k + 1) (by omega) hk, lft]
+    omega
+
+/-- What is left after length `k` is the slots past the last code of that
+length. -/
+theorem lft_blCount (lengths : Array Nat) (c : Nat → Nat) (hc : ∀ k, 1 ≤ k → blCount lengths k = c k) :
+    ∀ k, lft c k = 2 ^ k - ((firstCode (blCount lengths) k + blCount lengths k : Nat) : Int)
+  | 0 => by simp [lft, firstCode, blCount]
+  | k + 1 => by
+    rw [lft, lft_blCount lengths c hc k, ← hc (k + 1) (by omega), firstCode, Int.pow_succ]
+    push_cast
+    omega
+
 /-! ## Decoding reads the canonical codes -/
 
 /-- The input starts with the code of `s`, and `Huffman.decode` reads it. -/

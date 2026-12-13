@@ -10,6 +10,7 @@ a complete code from each.
 
 open Wado Translated Zlib TranslatedInflateBits TranslatedInflateTable TranslatedInflateTableRun TranslatedInflateDecode
   TranslatedInflateTableEdge TranslatedInflateTableHuffman TranslatedInflateTableMain TranslatedInflateTablePre
+open Zlib.Canonical (lft)
 
 namespace TranslatedInflateDynamic
 

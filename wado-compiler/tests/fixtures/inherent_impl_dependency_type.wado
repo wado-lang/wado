@@ -1,6 +1,6 @@
 // Only the package that owns a type may write an inherent impl on it, and a
 // dependency's type belongs to the dependency.
-use { Gadget } from "xpkg";
+use { Gadget } from "lib:xpkg";
 
 impl Gadget {
     fn extra(&self) -> i32 {
@@ -13,5 +13,5 @@ export fn run() {}
 __DATA__
 {
   "compile_error": "coherence violation",
-  "dependencies": { "xpkg": "sub/xpkg/lib.wado" }
+  "dependencies": { "lib:xpkg": "sub/xpkg/lib.wado" }
 }
