@@ -469,7 +469,6 @@ def Done (data : ByteArray) (Pi mi Q : Nat) (o : Output) (base s mx : Nat) (pre 
     (seek st data pos b).«$moved» = st.«$moved» := rfl
 @[simp] theorem seek_codes (st : St) (data : ByteArray) (pos b : Nat) : (seek st data pos b).codes = st.codes := rfl
 @[simp] theorem codesAt_moved (Q : Nat) : (codesAt Q).«$moved» = false := rfl
-@[simp] theorem codesAt_block_moved (Q : Nat) : (codesAt Q).block.«$moved» = false := rfl
 
 /-- Dropping the table block keeps the output in a block of the heap. -/
 theorem drop_reaches {X : Type} (v : X) {base s Pi mi Q : Nat} {pre : ByteArray} {Fr : Mem → Prop} {bytes : Arr}
@@ -480,7 +479,7 @@ theorem drop_reaches {X : Type} (v : X) {base s Pi mi Q : Nat} {pre : ByteArray}
   intro mem h
   obtain ⟨mem', hr, h'⟩ := OutG.free hpre h hFr (by simpa using hPQ) F (Int32.ofNat 5800) 16
   refine ⟨v, mem', ?_, rfl, h'⟩
-  simp only [«core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop», «core:linear/ALIGN», codesAt]
+  simp only [«core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop», «core:linear/ALIGN»]
   simp only [bind, StateT.bind, ReaderT.bind, Except.bind, pure, StateT.pure, ReaderT.pure, Except.pure, hr]
 
 section
@@ -677,7 +676,7 @@ theorem codes_tail (L : Loop input data Pi mi Q o base s mx Lc w F pre) {R : Exc
   | Err e =>
     obtain ⟨he, bytes'', out'', ⟨hc, hm, rfl⟩, hO⟩ := hq
     dsimp only at hc hm
-    simp only [tailOf, hc, hm, hB.hc, hB.hm, codesAt_moved, codesAt_block_moved, Bool.not_false, ↓reduceIte]
+    simp only [tailOf, hc, hm, hB.hc, hB.hm, codesAt_moved, Bool.not_false, ↓reduceIte]
     exact exit_err L _ bytes'' out'' e (errOk_stage hR hn hp (by rw [hspec]; exact he)) mem
       (OutG.imp hO fun h => (cc.hW mem h).1)
 
@@ -809,7 +808,7 @@ theorem raw_step (L : Loop input data Pi mi Q o base s mx Lc w F pre) (R : Excep
           (by have := L.hF; omega) hbad
         refine Reaches.bind_yields hy hH ?_
         dsimp only
-        simp only [seek_moved, seek_codes, hB.hm, hB.hc, codesAt_moved, codesAt_block_moved, Bool.not_false,
+        simp only [seek_moved, seek_codes, hB.hm, hB.hc, codesAt_moved, Bool.not_false,
           ↓reduceIte]
         refine exit_err L _ bytes out e (errOk_stage hR hn hp ?_)
         show ErrOk (Zlib.stored ⟨data, w⟩ ⟨pos + 3, out⟩) s mx e
@@ -848,15 +847,15 @@ theorem raw_step (L : Loop input data Pi mi Q o base s mx Lc w F pre) (R : Excep
         exact dyn_tail L hR hn hp hfin hB hRs hf' hb' hla' hwr hC hWl hO hD hs (by omega) hc mem rfl
       | Err e =>
         obtain ⟨hc, hm, hO, e', hRs⟩ := hq
-        simp only [hc, hm, hB.hm, hB.hc, codesAt_moved, codesAt_block_moved, Bool.not_false, ↓reduceIte]
+        simp only [hc, hm, hB.hm, hB.hc, codesAt_moved, Bool.not_false, ↓reduceIte]
         refine exit_err L _ bytes out e (errOk_stage hR hn hp ?_) mem hO
         simp only [blockOf, dec_bind, hRs]; trivial
     · simp only [show (Int32.ofNat 3 == 0) = false by decide, show (Int32.ofNat 3 == 1) = false by decide,
         show (Int32.ofNat 3 == 2) = false by decide, Bool.false_eq_true, ↓reduceIte, seek_moved, seek_codes, hB.hm,
-        hB.hc, codesAt_moved, codesAt_block_moved, Bool.not_false]
+        hB.hc, codesAt_moved, Bool.not_false]
       exact exit_err L _ bytes out _ (errOk_stage hR hn hp (by
         rw [show blockOf 3 ⟨data, w⟩ ⟨pos + 3, out⟩ = .error .reservedBlockType from throw_run _ _ _]; trivial))
-  · simp only [hp, ↓reduceIte, seek_moved, seek_codes, hB.hm, hB.hc, codesAt_moved, codesAt_block_moved,
+  · simp only [hp, ↓reduceIte, seek_moved, seek_codes, hB.hm, hB.hc, codesAt_moved,
       Bool.not_false]
     obtain ⟨f, rfl⟩ : ∃ f, n = f + 1 := ⟨n - 1, by omega⟩
     obtain ⟨e, he⟩ := blocks_short data w pos f out (by omega)
@@ -949,7 +948,7 @@ theorem raw_runs (input : Input) (data : ByteArray) (Pi mi start : Nat) (o : Out
       m2 hO'
     simp only [show ((0 : Nat) == 1) = false from rfl, Bool.false_eq_true, ↓reduceIte]
     refine Reaches.bind_yields (drop_to_byte_boundary_yields st data pos b F _ hf) (fun _ _ => trivial) ?_
-    simp only [seek_moved, seek_codes, hB'.hm, hB'.hc, codesAt_moved, codesAt_block_moved, Bool.not_false,
+    simp only [seek_moved, seek_codes, hB'.hm, hB'.hc, codesAt_moved, Bool.not_false,
       ↓reduceIte]
     intro m3 hO3
     obtain ⟨r, m4, hr, rfl, hO4⟩ := drop_reaches (base := base + wide 5800) (s := s)
