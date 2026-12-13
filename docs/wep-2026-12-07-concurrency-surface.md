@@ -103,12 +103,6 @@ holds decides whether a drop blocks.
 call, and a call settled without the host is `Returned`. A match on a
 `ReadyEvent::Call` handles two cases that never arrive.
 
-#### A declaration says one thing twice
-
-`async fn op(…) -> AsyncCall<T>` says twice that the operation is
-asynchronous. Its handler returns `T`, so the declaration and its handler
-disagree on the result type.
-
 #### A call nobody waits on is cancelled silently
 
 Dropping an `AsyncCall` cancels it. A call written as a statement, its result
@@ -153,20 +147,6 @@ copy and waits for the cancel to settle.
 
 `Starting` and `Started` go from `CallState`.
 
-### The declaration says `async` once
-
-An operation for an `async func` import is declared
-`fn op(…) -> AsyncCall<T>`. A promise-returning web member is declared
-`fn op(…) -> AsyncPromise<T>`. `async fn` marks only an export lifted
-asynchronously.
-
-- The compiler lowers an import asynchronously when the operation's result type
-  is `AsyncCall<T>` or `AsyncPromise<T>`. No WIT type maps to either, so the
-  result type says exactly what `async` said.
-- A handler has the declaration's signature. It answers with a settled call,
-  `AsyncCall::settled(value)`, as a stream handler answers with a settled copy.
-- The compiler no longer turns a handler's `T` into an `AsyncCall<T>`.
-
 ### A call dropped unwaited is warned
 
 A lint warns where an `AsyncCall<T>` or `AsyncPromise<T>` is dropped without
@@ -185,6 +165,11 @@ These were considered and left as they are:
   `backpressure.*`, `context.*`, `task.cancel` and the `thread.*` family. Each
   can be added on its own, in a WEP of its own.
 - What a copy answers stays: `StreamChunk<T>` and `StreamWrite<T>`.
+- An import operation stays declared `async fn op(…) -> AsyncCall<T>`, and its
+  handler stays `fn op(…) -> T`. The `async` says in the declaration that the
+  operation is lowered asynchronously. Without it, the compiler would decide
+  that from the result type, and the reader would have to know which types it
+  treats so.
 - An import call gets no synchronous form. Waiting at once costs the same as a
   synchronous call. A program read 256 MiB of stdin, every read blocking. One
   build lowered each read synchronously. The other started each read
@@ -201,13 +186,9 @@ These were considered and left as they are:
 2. `CallState` without `Starting` and `Started`.
 3. One drop for one copy. Done when `StartedRead` and `StartedWrite` are gone,
    and dropping a `ReadCopy` or `WriteCopy` in flight cancels and waits.
-4. The declaration says `async` once. Done when import operations are declared
-   `fn op(…) -> AsyncCall<T>`, the compiler lowers them by their result type,
-   handlers answer with `AsyncCall::settled`, and
-   [Async Operations](./spec-effects.md#async-operations) says so.
-5. `AsyncPromise<T>`. Done when web members return it and a set refuses it at
+4. `AsyncPromise<T>`. Done when web members return it and a set refuses it at
    compile time.
-6. The lint for a call dropped unwaited.
+5. The lint for a call dropped unwaited.
 
 ## Known gaps
 
