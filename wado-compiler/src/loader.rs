@@ -2069,10 +2069,7 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
                 if let ModuleSource::Remote { url, .. } = &resolved {
                     self.note_remote(url, use_decl, from_module_source, &site)?;
                 }
-                let declares_generator = use_decl
-                    .attributes
-                    .as_ref()
-                    .is_some_and(ImportAttributes::is_generated);
+                let declares_generator = use_decl.names_generator();
                 // A relative import from a generated module resolves into the
                 // output whether or not an invocation redirected it.
                 let generated_here = self

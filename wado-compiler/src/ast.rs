@@ -2918,6 +2918,17 @@ pub struct UseDecl {
     pub span: Span,
 }
 
+impl UseDecl {
+    /// Whether its `with` names a Kiln generator, the only `use` that reads
+    /// what the generator writes.
+    #[must_use]
+    pub fn names_generator(&self) -> bool {
+        self.attributes
+            .as_ref()
+            .is_some_and(ImportAttributes::is_generated)
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Function {
     pub id: AstId,

@@ -2,7 +2,7 @@
 //! representation, not a URI: normalized lexically ([`crate::path::normalize`]),
 //! never percent-encoded, and project-root-relative.
 
-use crate::ast::{ImportAttributes, UseDecl};
+use crate::ast::UseDecl;
 use crate::kiln::InvocationIndex;
 use crate::module_source::{CmNamespace, ModuleSource, ModuleSourceInterner, is_bundled_specifier};
 use crate::path::{is_cwd_relative, normalize, relative_path};
@@ -218,10 +218,7 @@ pub fn resolve_import_with_invocations(
     invocations: &InvocationIndex,
 ) -> ModuleSource {
     let import_source = use_decl.source.as_str();
-    if use_decl
-        .attributes
-        .as_ref()
-        .is_some_and(ImportAttributes::is_generated)
+    if use_decl.names_generator()
         && let Some(entry_uri) = invocations.redirect(decl_file_of(from_module), import_source)
     {
         return interner.redirected(entry_uri, from_module);

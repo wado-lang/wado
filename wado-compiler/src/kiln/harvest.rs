@@ -575,11 +575,7 @@ fn generated_imports(module: &Module) -> impl Iterator<Item = &UseDecl> {
         let Item::Use(use_decl) = item else {
             return None;
         };
-        use_decl
-            .attributes
-            .as_ref()
-            .is_some_and(ImportAttributes::is_generated)
-            .then_some(use_decl)
+        use_decl.names_generator().then_some(use_decl)
     })
 }
 
