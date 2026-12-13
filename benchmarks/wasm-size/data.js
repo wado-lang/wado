@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797148645151,
+  "lastUpdate": 1797153465405,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -91357,6 +91357,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/30197204115d2dae2ccabdaa9ce88877e9c4b87b"
         },
         "date": 1797148643982,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346775,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2d19dc99c76fd95fe79cfbc9dabc85d575fb439a",
+          "message": "Merge pull request #3000 from wado-lang/claude/tir-reference-layers-1797077138\n\nfeat: TIR spells the dereference a field is read through",
+          "timestamp": "2026-12-13T17:59:06+09:00",
+          "tree_id": "c6b003e789d456a2daf98c7d54cf87fce5f5400b",
+          "url": "https://github.com/wado-lang/wado/commit/2d19dc99c76fd95fe79cfbc9dabc85d575fb439a"
+        },
+        "date": 1797153464625,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
