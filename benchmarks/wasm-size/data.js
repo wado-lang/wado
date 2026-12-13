@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797163424363,
+  "lastUpdate": 1797199074446,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -91577,6 +91577,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/2e1b554b729b36f3d8c52b56c4944840cc3e628e"
         },
         "date": 1797163423577,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346775,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "555dc7ef115e460099fdb28b4be744ce593090f0",
+          "message": "Merge pull request #3010 from wado-lang/claude/lean-matcher-of\n\nfeat(lean): the LZ77 stage emits explained tokens from a heap holding the input",
+          "timestamp": "2026-12-14T06:41:10+09:00",
+          "tree_id": "bc75ef95701cf7cfdc16c3fc213722a402bedab8",
+          "url": "https://github.com/wado-lang/wado/commit/555dc7ef115e460099fdb28b4be744ce593090f0"
+        },
+        "date": 1797199074138,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
