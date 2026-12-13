@@ -233,8 +233,9 @@ to build if the translation stops matching them.
   that ask for no more codes than there are, followed by the end-of-block code,
   are read back by `codes`, given more fuel than there are tokens, and its
   output becomes what the tokens expand to (`Lz77.expandFrom`), where they
-  expand. Each token needs a code for its symbols, a length from 3 to 258, and
-  a distance from 1 to 32768 within the window. `data_runs` states it with the
+  expand. A literal needs a code for its byte; a copy needs codes for its
+  length and distance symbols, a length from 3 to 258, and a distance from 1 to
+  32768 within the window. `data_runs` states it with the
   fuel `blocks` gives `codes`.
 - `BlockWrite.stored_runs`: a stored block of fewer than 65536 bytes, its
   padding, `LEN`, `NLEN` and bytes written from any bit position, is read back
