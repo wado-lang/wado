@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797199074446,
+  "lastUpdate": 1797205700059,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -91621,6 +91621,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/555dc7ef115e460099fdb28b4be744ce593090f0"
         },
         "date": 1797199074138,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346775,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5df8177afb0f43f709fce2408ad530c28c932180",
+          "message": "Merge pull request #3012 from wado-lang/claude/explain-test-cache-1797198478\n\nfeat(test): explain why the result cache missed, on CI's debug re-run",
+          "timestamp": "2026-12-14T08:33:41+09:00",
+          "tree_id": "ea6a5ec62739ec422a4b27f9b96742d4f8e76528",
+          "url": "https://github.com/wado-lang/wado/commit/5df8177afb0f43f709fce2408ad530c28c932180"
+        },
+        "date": 1797205699382,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
