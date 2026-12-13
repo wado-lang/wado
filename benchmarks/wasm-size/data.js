@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797138004393,
+  "lastUpdate": 1797147078654,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -91269,6 +91269,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/f021863b928f9be7f528a2d7c3b2c6d0c072210d"
         },
         "date": 1797138003507,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346775,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "48e1006baf1544f6d4d1bcff0fed23de2e972b43",
+          "message": "Merge pull request #3004 from wado-lang/claude/incremental-gc-build-dir-17971333049615\n\nfix: read cargo 1.100's target layout in the session cache and the disk-space hook",
+          "timestamp": "2026-12-13T16:17:33+09:00",
+          "tree_id": "227479b49dec7dbd3af46ead0524ceb5b9811b63",
+          "url": "https://github.com/wado-lang/wado/commit/48e1006baf1544f6d4d1bcff0fed23de2e972b43"
+        },
+        "date": 1797147077769,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
