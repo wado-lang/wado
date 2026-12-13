@@ -90,6 +90,11 @@ pub(crate) fn hash_field(hasher: &mut Sha256, bytes: &[u8]) {
     hasher.update(bytes);
 }
 
+/// The head of a hex digest, enough for a reader to tell two apart.
+pub(crate) fn abbreviated(digest: &str) -> &str {
+    &digest[..12]
+}
+
 /// Something a compile looked up, by what it found.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(untagged)]
@@ -165,13 +170,13 @@ impl Input {
             Self::File(FileInput {
                 sha256: Some(sha256),
                 ..
-            }) => format!("sha256 {}", &sha256[..12]),
+            }) => format!("sha256 {}", abbreviated(sha256)),
             Self::File(FileInput { sha256: None, .. }) => "absent".to_string(),
             Self::Env {
                 value: Some(value), ..
             } => format!(
                 "set, sha256 {}",
-                &hex32(&Sha256::digest(value.as_bytes()).into())[..12]
+                abbreviated(&hex32(&Sha256::digest(value.as_bytes()).into()))
             ),
             Self::Env { value: None, .. } => "unset".to_string(),
         }

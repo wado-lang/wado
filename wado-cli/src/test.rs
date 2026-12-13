@@ -1010,7 +1010,7 @@ enum LoadOutcome {
     Loaded {
         module: Arc<LoadedModule>,
         /// What the compile read, where those reads decide every test's
-        /// outcome, so a pass can be cached. The load stage's alone: the
+        /// outcome, so a pass can be cached, or why they do not. The load stage's alone: the
         /// execute stage never reads it.
         cache_reads: Result<Vec<Input>, Uncached>,
     },

@@ -22,7 +22,7 @@ use wado_lsp::host::is_absent;
 
 use crate::cache::BuildOwner;
 use crate::compile::CompileFlags;
-use crate::fingerprint::{Input, InputKey, binary_digest, hash_field, write_entry};
+use crate::fingerprint::{Input, InputKey, abbreviated, binary_digest, hash_field, write_entry};
 use crate::kiln_provider::hex32;
 use wado_host::sync::lock;
 
@@ -103,8 +103,8 @@ impl InputCache {
     pub(crate) fn identity(&self) -> String {
         format!(
             "binary {} options {}",
-            &self.binary[..12],
-            &hex32(&self.options)[..12]
+            abbreviated(&self.binary),
+            abbreviated(&hex32(&self.options))
         )
     }
 
@@ -228,7 +228,7 @@ impl fmt::Display for Miss {
             Self::NoEntry => write!(f, "no entry"),
             Self::Unreadable(reason) => write!(f, "entry unreadable: {reason}"),
             Self::Binary { recorded } => {
-                write!(f, "made by binary {}", &recorded[..12])
+                write!(f, "made by binary {}", abbreviated(recorded))
             }
             Self::Changed {
                 subject,

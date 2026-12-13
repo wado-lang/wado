@@ -2789,10 +2789,9 @@ fn test_test_explains_why_a_file_was_not_cached() {
         .arg(&main)
         .assert()
         .success()
-        .stderr(
-            predicate::str::is_match("random_test.wado: not stored: imports wasi:random/random")
-                .unwrap(),
-        );
+        .stderr(predicate::str::contains(
+            "random_test.wado: not stored: imports wasi:random/random",
+        ));
 }
 
 #[test]
