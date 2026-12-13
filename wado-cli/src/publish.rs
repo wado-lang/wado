@@ -250,8 +250,7 @@ async fn publish_workspace(
     for w in workspace.warnings() {
         eprintln!("warning: {}: {w}", root.join(WORKSPACE_FILENAME).display());
     }
-    let member_dirs =
-        workspace_member_dirs(root, &workspace.workspace.members, &Disk).map_err(CliExit::error)?;
+    let member_dirs = workspace_member_dirs(root, &workspace.workspace.members, &Disk);
 
     // Keep each candidate's `ProjectManifest` so a non-dry-run publish can build it.
     let mut candidates: Vec<(String, ProjectManifest)> = Vec::new();

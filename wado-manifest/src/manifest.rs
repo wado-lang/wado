@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::fmt;
+use std::path::PathBuf;
 use std::str::FromStr;
 
 use indexmap::IndexMap;
@@ -9,7 +10,7 @@ use unicode_normalization::UnicodeNormalization;
 use crate::dependency::key_coordinate;
 use crate::validate;
 use crate::version::VersionSpecifier;
-use wado_path_pattern::{PathPattern, PathPatternError};
+use crate::workspace::{InvalidMember, member_dir};
 
 /// A parsed `wado.toml` manifest.
 #[derive(Debug, Clone, Default)]
@@ -473,11 +474,10 @@ pub enum ManifestError {
     InvalidWorldEntry { world: String, reason: String },
     /// A `[package].exports` entry names no file the package can offer.
     InvalidExport { entry: String, reason: &'static str },
-    /// A path pattern in the manifest does not parse.
-    InvalidPathPattern {
-        field: &'static str,
-        pattern: String,
-        source: PathPatternError,
+    /// A `[workspace].members` entry names no directory below the workspace.
+    InvalidWorkspaceMember {
+        member: String,
+        source: InvalidMember,
     },
 }
 
@@ -578,11 +578,9 @@ impl fmt::Display for ManifestError {
             ManifestError::InvalidExport { entry, reason } => {
                 write!(f, "[package].exports entry {entry:?} {reason}")
             }
-            ManifestError::InvalidPathPattern {
-                field,
-                pattern,
-                source,
-            } => write!(f, "{field} {pattern:?}: {source}"),
+            ManifestError::InvalidWorkspaceMember { member, source } => {
+                write!(f, "[workspace].members {member:?}: {source}")
+            }
         }
     }
 }
@@ -802,21 +800,20 @@ pub fn resolve_member(member_toml: &str, workspace_toml: &str) -> Result<Manifes
 /// Read `[workspace].members` from a `wado-workspace.toml` without full
 /// validation, so finding which workspace governs a member does not depend on
 /// the workspace file being valid; [`resolve_member`] reports what is wrong
-/// with it. Returns `None` when there is no `[workspace].members`.
+/// with it. Returns each member's directory, or `None` when `[workspace].members`
+/// is missing or an entry names no directory: such a workspace governs every
+/// directory under it, so the member's resolution reports the entry.
 #[must_use]
-pub fn read_workspace_members(content: &str) -> Option<Vec<String>> {
+pub fn read_workspace_members(content: &str) -> Option<Vec<PathBuf>> {
     let table: toml::Table = toml::from_str(content).ok()?;
-    let members = table
+    table
         .get("workspace")?
         .as_table()?
         .get("members")?
-        .as_array()?;
-    Some(
-        members
-            .iter()
-            .filter_map(|v| v.as_str().map(str::to_owned))
-            .collect(),
-    )
+        .as_array()?
+        .iter()
+        .map(|v| member_dir(v.as_str()?).ok())
+        .collect()
 }
 
 fn inherit_workspace_package(
@@ -912,10 +909,9 @@ fn convert_workspace(raw: RawWorkspace) -> Result<Workspace, ManifestError> {
         section: "workspace".to_string(),
         field: "members".to_string(),
     })?;
-    for pattern in &members {
-        PathPattern::parse(pattern).map_err(|source| ManifestError::InvalidPathPattern {
-            field: "[workspace].members",
-            pattern: pattern.clone(),
+    for member in &members {
+        member_dir(member).map_err(|source| ManifestError::InvalidWorkspaceMember {
+            member: member.clone(),
             source,
         })?;
     }
@@ -2104,7 +2100,7 @@ license = "Definitely Not A License"
 
     const ROOT_WS: &str = r#"
 [workspace]
-members = ["packages/*"]
+members = ["packages/core"]
 
 [workspace.package]
 version = "0.2.0"
@@ -2154,7 +2150,7 @@ lib = "src/lib.wado"
 
     #[test]
     fn a_member_with_a_workspace_table_points_to_the_workspace_file() {
-        let member = "[package]\nname = \"core\"\n\n[workspace]\nmembers = [\"*\"]\n";
+        let member = "[package]\nname = \"core\"\n\n[workspace]\nmembers = [\"a\"]\n";
         assert_matches!(
             resolve_member(member, ROOT_WS),
             Err(ManifestError::WorkspaceInManifest)
@@ -2193,7 +2189,7 @@ license-file = "LICENSE-CUSTOM"
     fn member_missing_version_without_workspace_version_errors() {
         let root = r#"
 [workspace]
-members = ["packages/*"]
+members = ["packages/core"]
 
 [workspace.package]
 repository = "https://github.com/org/monorepo"
@@ -2207,7 +2203,7 @@ repository = "https://github.com/org/monorepo"
     fn member_resolution_surfaces_root_workspace_package_typo() {
         let root = r#"
 [workspace]
-members = ["packages/*"]
+members = ["packages/core"]
 
 [workspace.package]
 version = "0.1.0"
@@ -2231,7 +2227,7 @@ licence = "MIT"
     fn workspace_package_conflicting_license_attributed_to_workspace() {
         let root = r#"
 [workspace]
-members = ["packages/*"]
+members = ["packages/core"]
 
 [workspace.package]
 version = "0.1.0"
@@ -2249,7 +2245,7 @@ license-file = "LICENSE"
     fn workspace_package_invalid_spdx_rejected() {
         let root = r#"
 [workspace]
-members = ["packages/*"]
+members = ["packages/core"]
 
 [workspace.package]
 version = "0.1.0"
@@ -2259,16 +2255,16 @@ license = "Not A License"
         assert_matches!(err, ManifestError::WorkspaceInvalidLicense { .. });
     }
 
-    // A malformed `members` pattern would govern nothing, and the member it
+    // A member that names no directory would govern nothing, and the package it
     // meant would silently fall outside the workspace.
     #[test]
-    fn a_malformed_members_pattern_is_rejected() {
-        let err = "[workspace]\nmembers = [\"packages/a**\"]\n"
+    fn a_members_pattern_is_rejected() {
+        let err = "[workspace]\nmembers = [\"packages/*\"]\n"
             .parse::<WorkspaceManifest>()
             .unwrap_err();
         assert_eq!(
             err.to_string(),
-            "[workspace].members \"packages/a**\": `**` must be a whole component, not part of `a**`"
+            "[workspace].members \"packages/*\": a member is a directory, not a pattern: list each one"
         );
     }
 
@@ -2276,7 +2272,7 @@ license = "Not A License"
     fn unknown_workspace_package_field_warns() {
         let toml = r#"
 [workspace]
-members = ["packages/*"]
+members = ["packages/core"]
 
 [workspace.package]
 version = "0.1.0"

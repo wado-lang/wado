@@ -5,7 +5,6 @@
 //! out what is there happens here, inside the host a browser never runs.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::ffi::OsString;
 use std::io;
 use std::path::{Component, Path, PathBuf, Prefix};
 use std::sync::{Arc, Mutex};
@@ -42,33 +41,6 @@ pub trait PackageFiles: Sync {
             read => Some(read),
         }
     }
-
-    /// The names of the directories in `dir`, as [`subdirs_of`] lists them.
-    ///
-    /// # Errors
-    ///
-    /// Whatever listing `dir` fails with.
-    fn subdirs(&self, dir: &Path) -> io::Result<Vec<OsString>> {
-        subdirs_of(dir)
-    }
-}
-
-/// The names of the directories in `dir`, folded as text, a symbolic link to
-/// one included, sorted.
-///
-/// # Errors
-///
-/// Whatever listing `dir` fails with.
-pub fn subdirs_of(dir: &Path) -> io::Result<Vec<OsString>> {
-    let mut names = Vec::new();
-    for entry in std::fs::read_dir(absolute(dir))? {
-        let entry = entry?;
-        if entry.path().is_dir() {
-            names.push(entry.file_name());
-        }
-    }
-    names.sort();
-    Ok(names)
 }
 
 /// The files as the disk holds them, recorded nowhere.
@@ -285,7 +257,7 @@ pub fn resolve_member_manifest(
 }
 
 /// The workspace governing the package at `member_dir` — its directory and
-/// `wado-workspace.toml` contents — if `members` covers `member_dir`. Only the
+/// `wado-workspace.toml` contents — if `members` names `member_dir`. Only the
 /// nearest workspace file above is asked. One that cannot be read, or whose
 /// `members` cannot, governs everything under it, so the member's parse
 /// reports what is wrong with it.
@@ -304,7 +276,7 @@ pub fn governing_workspace(
 }
 
 /// The nearest `wado-workspace.toml` strictly above `dir`, whether or not its
-/// `members` covers `dir`: its directory, and its contents or why they cannot
+/// `members` names `dir`: its directory, and its contents or why they cannot
 /// be read.
 #[must_use]
 pub fn nearest_workspace(
@@ -1286,23 +1258,14 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn the_disk_reads_and_lists_where_a_path_folds() {
+    fn the_disk_reads_where_a_path_folds() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
-        std::fs::create_dir_all(root.join("real/sub/inner")).unwrap();
-        std::fs::create_dir_all(root.join("spelled")).unwrap();
+        std::fs::create_dir_all(root.join("real/sub")).unwrap();
         std::fs::write(root.join("real/f.txt"), "real").unwrap();
         std::fs::write(root.join("f.txt"), "spelled").unwrap();
         std::os::unix::fs::symlink(root.join("real/sub"), root.join("link")).unwrap();
         assert_eq!(Disk.read(&root.join("link/../f.txt")).unwrap(), "spelled");
-        assert_eq!(
-            Disk.subdirs(&root.join("link/..")).unwrap(),
-            [
-                OsString::from("link"),
-                OsString::from("real"),
-                OsString::from("spelled")
-            ]
-        );
     }
 
     #[cfg(unix)]
@@ -1426,6 +1389,27 @@ mod tests {
         let outsider = tmp.path().join("outsider");
         std::fs::create_dir(&outsider).unwrap();
         assert!(governing_workspace(&outsider, &Disk).is_none());
+    }
+
+    // A `members` entry the workspace parse refuses leaves the workspace
+    // governing everything under it, so the member's parse reports the entry
+    // rather than reading the member as a package of its own.
+    #[test]
+    fn an_invalid_members_entry_is_reported_to_the_member() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::write(
+            tmp.path().join(WORKSPACE_FILENAME),
+            "[workspace]\nmembers = [\"packages/*\"]\n",
+        )
+        .unwrap();
+        let member = tmp.path().join("packages/core");
+        std::fs::create_dir_all(&member).unwrap();
+        let toml = "[package]\nname = \"core\"\n";
+        let err = resolve_member_manifest(&member, toml, &Disk).unwrap_err();
+        assert!(
+            matches!(err, ManifestError::InvalidWorkspaceMember { .. }),
+            "{err:?}"
+        );
     }
 
     #[test]

@@ -102,7 +102,7 @@ default = "https://wa.dev"
 fn workspace_manifest() {
     let toml = r#"
 [workspace]
-members = ["packages/*"]
+members = ["packages/core"]
 
 [workspace.dependencies]
 "std:json" = { version = "^1.0.0" }
@@ -115,7 +115,7 @@ default = "https://wa.dev"
 "#;
     let m: WorkspaceManifest = toml.parse().unwrap();
     let ws = &m.workspace;
-    assert_eq!(ws.members, vec!["packages/*"]);
+    assert_eq!(ws.members, vec!["packages/core"]);
     assert!(ws.dependencies.contains_key("std:json"));
     assert!(ws.dev_dependencies.contains_key("user:bench"));
     assert_eq!(m.registries["default"], "https://wa.dev");
@@ -127,7 +127,7 @@ fn a_workspace_dependency_key_is_a_coordinate_or_a_nickname() {
         let toml = format!(
             r#"
 [workspace]
-members = ["packages/*"]
+members = ["packages/core"]
 
 [workspace.{section}]
 json = {{ path = "json" }}
@@ -145,7 +145,7 @@ json = {{ path = "json" }}
 fn a_workspace_has_no_package() {
     let toml = r#"
 [workspace]
-members = ["packages/*"]
+members = ["packages/core"]
 
 [package]
 namespace = "acme"
@@ -162,7 +162,7 @@ version = "0.1.0"
 fn a_workspace_table_in_a_manifest_points_to_the_workspace_file() {
     let toml = r#"
 [workspace]
-members = ["packages/*"]
+members = ["packages/core"]
 "#;
     let err = toml.parse::<Manifest>().unwrap_err();
     assert_matches!(err, ManifestError::WorkspaceInManifest);
