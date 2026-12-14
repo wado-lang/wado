@@ -3,7 +3,7 @@
 use { HashMap } from "core:collections";
 use { CoreNode } from "../src/core.wado";
 use { Graph, Node, ValueInfo } from "../src/graph.wado";
-use { infer, reinfer } from "../src/infer.wado";
+use { Checked, infer, reinfer } from "../src/infer.wado";
 use { read } from "../src/onnx_text.wado";
 use { OptionConflict, bind_dims, keep_last, keep_outputs, take_arg_max } from "../src/specialize.wado";
 
@@ -305,6 +305,20 @@ test "an output ranked along an axis is the index of its greatest element there"
         }`,
     ).unwrap();
     assert ranked(graph, { Y: 1 }).unwrap() == "Y/scores=MatMul(X,W) Y=ArgMax(Y/scores) | Y int64 i64 N=N,Y1=1";
+}
+
+test "what a reshape owes survives the check that follows a ranking" {
+    let graph = read(
+        `g (float[N] X) => (float[M, 2] Y) <int64[2] S = {-1, 2}> {
+            Y = Reshape(X, S)
+        }`,
+    ).unwrap();
+    let reasons = |checked: &Checked| checked.owed.into_iter().map(|c| c.reason).collect();
+    let mut { graph, checked } = infer(graph).unwrap();
+    let owed: List<String> = reasons(&checked);
+    assert owed.into_iter().any(|r| r.contains("must divide"));
+    take_arg_max(&mut graph, &checked, &"Y", 1).unwrap();
+    assert reasons(&reinfer(&graph).unwrap()) == owed;
 }
 
 test "an output the ranking cannot take stops the build" {

@@ -3,7 +3,7 @@
 
 use { Applied, Graph, Known, Node, Origin } from "./graph.wado";
 use { OnnxOp } from "./onnx_op.wado";
-use { Poly } from "./poly.wado";
+use { Condition, Poly } from "./poly.wado";
 use { Axis, Shape } from "./shape.wado";
 use { Extent } from "./extent.wado";
 use { Binary, Comparison } from "./runtime/hlo.wado";
@@ -155,6 +155,9 @@ pub struct CoreNode {
     pub operands: List<String>,
     pub results: List<String>,
     pub origin: Origin,
+    /// What the operation relies on and the build cannot prove, as reading the
+    /// ONNX node into it found. Every check of the graph owes it again.
+    pub owed: List<Condition> = [],
 }
 
 impl CoreNode {
