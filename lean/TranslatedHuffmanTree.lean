@@ -39,6 +39,38 @@ theorem sumTo_single (k c M : Nat) (hk : k < M) : sumTo (fun x => if x = k then 
       simp [sumTo_zero]
     · rw [ih (by omega)]; simp; omega
 
+/-- Changing `g` at `x` alone changes its sum by what changed at `x`. -/
+theorem sumTo_put (g g' : Nat → Nat) (x M : Nat) (hx : x < M) (h : ∀ j, j ≠ x → g' j = g j) :
+    sumTo g' M + g x = sumTo g M + g' x := by
+  induction M with
+  | zero => omega
+  | succ M ih =>
+    simp only [sumTo]
+    by_cases e : x = M
+    · subst e
+      rw [sumTo_congr g' g x (fun j hj => h j (by omega))]
+      omega
+    · have := ih (by omega)
+      rw [h M (fun c => e c.symm)]
+      omega
+
+theorem sumTo_term (g : Nat → Nat) (x M : Nat) (hx : x < M) : g x ≤ sumTo g M := by
+  induction M with
+  | zero => omega
+  | succ M ih =>
+    simp only [sumTo]
+    by_cases e : x = M
+    · subst e; omega
+    · have := ih (by omega); omega
+
+theorem sumTo_prefix (g : Nat → Nat) (i M : Nat) (hi : i ≤ M) : sumTo g i ≤ sumTo g M := by
+  induction M with
+  | zero => rw [show i = 0 by omega]; exact Nat.le_refl _
+  | succ M ih =>
+    by_cases e : i = M + 1
+    · rw [e]; exact Nat.le_refl _
+    · have := ih (by omega); simp only [sumTo]; omega
+
 theorem sumTo_pos (f : Nat → Nat) (M : Nat) (h : sumTo f M ≠ 0) : ∃ x, x < M ∧ f x ≠ 0 := by
   induction M with
   | zero => exact absurd rfl h
@@ -211,21 +243,16 @@ def link : Option Nat → Int32
   | none => -1
   | some p => Int32.ofNat p
 
-/-- `P` with `x`'s parent replaced by `q`. -/
-def upd (P : Nat → Option Nat) (x : Nat) (q : Option Nat) : Nat → Option Nat :=
-  fun y => if y = x then q else P y
-
-/-- `l` holds the parents `P` of the `M` nodes. -/
-structure DadHolds (l : Ints) (P : Nat → Option Nat) (M : Nat) : Prop where
+/-- `l` holds `v x` at each `x` below `M`. -/
+structure IntsHold (l : Ints) (v : Nat → Int32) (M : Nat) : Prop where
   used : l.used = Int32.ofNat M
   size : l.repr.size = M
   small : M < 2 ^ 30
-  get : ∀ x, x < M → l.repr[x]! = link (P x)
-  below : ∀ x p, P x = some p → p < M
+  get : ∀ x, x < M → l.repr[x]! = v x
 
-theorem dad_get (l : Ints) (P : Nat → Option Nat) (M : Nat) (h : DadHolds l P M) (x : Nat) (hx : x < M) :
+theorem ints_get (l : Ints) (v : Nat → Int32) (M : Nat) (h : IntsHold l v M) (x : Nat) (hx : x < M) :
     «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value»
-      l (Int32.ofNat x) = pure (link (P x)) := by
+      l (Int32.ofNat x) = pure (v x) := by
   have hs := h.small
   have hz := h.size
   have hg := h.get x hx
@@ -239,11 +266,11 @@ theorem dad_get (l : Ints) (P : Nat → Option Nat) (M : Nat) (h : DadHolds l P 
     Nat.not_lt_zero]
   rfl
 
-theorem dad_set (l : Ints) (P : Nat → Option Nat) (M : Nat) (h : DadHolds l P M) (x : Nat) (hx : x < M)
-    (q : Option Nat) (hq : ∀ p, q = some p → p < M) :
+theorem ints_set (l : Ints) (v : Nat → Int32) (M : Nat) (h : IntsHold l v M) (x : Nat) (hx : x < M)
+    (w : Int32) (v' : Nat → Int32) (hv : ∀ y, y < M → v' y = if y = x then w else v y) :
     «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign»
-      l (Int32.ofNat x) (link q) = pure ((), { l with repr := l.repr.set! x (link q) }) ∧
-    DadHolds { l with repr := l.repr.set! x (link q) } (upd P x q) M := by
+      l (Int32.ofNat x) w = pure ((), { l with repr := l.repr.set! x w }) ∧
+    IntsHold { l with repr := l.repr.set! x w } v' M := by
   have hs := h.small
   have hz := h.size
   constructor
@@ -253,17 +280,31 @@ theorem dad_set (l : Ints) (P : Nat → Option Nat) (M : Nat) (h : DadHolds l P 
       i32_le 0 x (by omega) (by omega), i32_lt x M (by omega) (by omega), Nat.zero_le, hx, decide_true,
       Bool.and_self, Bool.not_true, Bool.false_eq_true, ↓reduceIte, show x < l.repr.size by omega, and_self]
     rfl
-  · refine ⟨h.used, by simp [hz], hs, fun y hy => ?_, fun y p hp => ?_⟩
-    · simp only [Array.set!_eq_setIfInBounds]
-      rw [getElem!_pos _ y (by simp; omega), Array.getElem_setIfInBounds (by omega)]
-      by_cases e : x = y
-      · subst e; simp [upd]
-      · simp only [e, ↓reduceIte, upd, show y ≠ x from fun h => e h.symm]
-        rw [← getElem!_pos l.repr y (by omega)]; exact h.get y hy
-    · simp only [upd] at hp
-      split at hp
-      · exact hq p hp
-      · exact h.below y p hp
+  · refine ⟨h.used, by simp [hz], hs, fun y hy => ?_⟩
+    simp only [Array.set!_eq_setIfInBounds]
+    rw [getElem!_pos _ y (by simp; omega), Array.getElem_setIfInBounds (by omega), hv y hy]
+    by_cases e : x = y
+    · subst e; simp
+    · simp only [e, ↓reduceIte, show y ≠ x from fun h => e h.symm]
+      rw [← getElem!_pos l.repr y (by omega)]; exact h.get y hy
+
+/-- `l` holds the parents `P` of the `M` nodes. -/
+structure DadHolds (l : Ints) (P : Nat → Option Nat) (M : Nat) : Prop where
+  ints : IntsHold l (fun x => link (P x)) M
+  below : ∀ x p, P x = some p → p < M
+
+theorem dad_set (l : Ints) (P : Nat → Option Nat) (M : Nat) (h : DadHolds l P M) (x : Nat) (hx : x < M)
+    (q : Option Nat) (hq : ∀ p, q = some p → p < M) :
+    «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign»
+      l (Int32.ofNat x) (link q) = pure ((), { l with repr := l.repr.set! x (link q) }) ∧
+    DadHolds { l with repr := l.repr.set! x (link q) } (upd P x q) M := by
+  obtain ⟨e, hi⟩ := ints_set l _ M h.ints x hx (link q) (fun y => link (upd P x q y))
+    (fun y _ => by simp only [upd]; split <;> rfl)
+  refine ⟨e, hi, fun y p hp => ?_⟩
+  simp only [upd] at hp
+  split at hp
+  · exact hq p hp
+  · exact h.below y p hp
 
 /-- Steps from `x` up to a node without a parent, `f` at most. -/
 def walk (P : Nat → Option Nat) : Nat → Nat → Nat
@@ -317,7 +358,7 @@ theorem walk_up (P : Nat → Option Nat) (M : Nat) (hP : Rising P M) (x p : Nat)
 theorem tree_depth_ok (l : Ints) (P : Nat → Option Nat) (M : Nat) (h : DadHolds l P M) (hP : Rising P M)
     (x : Nat) (hx : x < M) (F : Nat) (hF : M < F) (H : Mem → Prop) :
     Yields F («core:zlib/tree_depth» l (Int32.ofNat x)) (Int32.ofNat (walk P M x)) H := by
-  have hs := h.small
+  have hs := h.ints.small
   simp only [«core:zlib/tree_depth»]
   let I : Int32 × Int32 → Prop := fun s => ∃ y d, s = (Int32.ofNat d, Int32.ofNat y) ∧ y < M ∧
     d + walk P M y = walk P M x
@@ -337,7 +378,7 @@ theorem tree_depth_ok (l : Ints) (P : Nat → Option Nat) (M : Nat) (h : DadHold
           obtain ⟨f, hf⟩ : ∃ f, M = f + 1 := ⟨M - 1, by omega⟩
           rw [hf]; show (match P y with | none => 0 | some p => walk P f p + 1) = 0; rw [e]
         rw [← hd, this, Nat.add_zero]
-      · simp only [dad_get l P M h y hy, e, link, pure_bind, ge_iff_le, i32_lit, i32_le_m1 0 (by omega),
+      · simp only [ints_get l _ M h.ints y hy, e, link, pure_bind, ge_iff_le, i32_lit, i32_le_m1 0 (by omega),
           decide_false, Bool.not_false, ↓reduceIte]
         exact Yields.pure _ _ _
     | some p =>
@@ -345,7 +386,7 @@ theorem tree_depth_ok (l : Ints) (P : Nat → Option Nat) (M : Nat) (h : DadHold
       have hw := walk_up P M hP y p e
       refine ⟨.next (Int32.ofNat (d + 1), Int32.ofNat p), Or.inl ⟨_, rfl, ⟨p, d + 1, rfl, hp.2, by omega⟩, ?_⟩, ?_⟩
       · simp only [μ]; rw [toNat_ofNat _ (by omega), toNat_ofNat _ (by omega)]; omega
-      · simp only [dad_get l P M h y hy, e, link, pure_bind, ge_iff_le, i32_lit, i32_le 0 p (by omega) (by omega),
+      · simp only [ints_get l _ M h.ints y hy, e, link, pure_bind, ge_iff_le, i32_lit, i32_le 0 p (by omega) (by omega),
           Nat.zero_le, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte, i32_add]
         exact Yields.pure _ _ _
   · rintro ⟨e, d', n'⟩ hq
@@ -738,7 +779,7 @@ theorem dad_init (M : Nat) (hM : M < 2 ^ 30) :
   have hn' := Int32.toInt_ofNat_of_lt (show M < 2 ^ 31 by omega)
   obtain ⟨hs, hg⟩ := fill_get (-1) 0 (List.range M) (Array.replicate M default)
   refine ⟨⟨(List.range M).foldl (fun acc k => acc.set! (0 + k) (-1)) (Array.replicate M default),
-    Int32.ofNat M⟩, ?_, ⟨rfl, ?_, hM, fun x hx => ?_, fun _ _ e => by cases e⟩⟩
+    Int32.ofNat M⟩, ?_, ⟨⟨rfl, ?_, hM, fun x hx => ?_⟩, fun _ _ e => by cases e⟩⟩
   · simp only [«core:prelude/list.wado/core:prelude/list.wado/List<i32>::filled», Builtin.array_new,
       show ¬ Int32.ofNat M < 0 by rw [Int32.lt_iff_toInt_lt, hn']; simp, ↓reduceIte, hn',
       Int.toNat_natCast, pure_bind, Builtin.array_fill, Array.size_replicate,
