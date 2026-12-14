@@ -4,7 +4,7 @@
 use { HashMap } from "core:collections";
 use { EmitError, Operands, Symbols, axis_list, f32_literal, number_literal } from "./emit_symbols.wado";
 use { fill_of } from "./fold.wado";
-use { CoreNode } from "./core.wado";
+use { CoreNode, Reduction } from "./core.wado";
 use { Elements, Node, settled } from "./graph.wado";
 use { BACKEND_PARAM } from "./idents.wado";
 use {
@@ -14,19 +14,15 @@ use {
     QMOE_DOWN_ZERO_POINTS,
     QMOE_UP,
     QMOE_UP_ZERO_POINTS,
-    arg_max_axis,
     concat_axis,
     conv_group,
     expert_options,
     gather_axis,
     gemm_options,
     has_bias,
-    is_reduction,
     quantization,
     range_bounds,
-    reduced_axes,
     slice_cuts,
-    softmax_lane,
     split_axis,
     split_parts,
     transpose_perm,
@@ -45,7 +41,6 @@ internal fn built_call(
     checked: &Checked,
     exprs: &Operands,
     symbols: &mut Symbols,
-    opset: Option<i64>,
 ) -> Result<String, EmitError> {
     let shapes = &checked.shapes;
     let op = node.op;
@@ -86,30 +81,6 @@ internal fn built_call(
     if op == OnnxOp::MaxPool {
         return built_max_pool(node, &element, shapes, exprs, symbols);
     }
-    if op == OnnxOp::Softmax {
-        let lane = settled(softmax_lane(node, out.rank(), opset));
-        let helper = if lane.flattened { "softmax_flattened" } else { "softmax" };
-        let normalized: List<i32> = if lane.flattened {
-            (lane.axis..<out.rank()).into_iter().collect();
-        } else {
-            [lane.axis];
-        };
-        let mut x = operand(0);
-        for let axis of normalized {
-            x = masked_along(x, &element, &out, axis, f32::NEG_INFINITY, symbols)?;
-        }
-        return Result::Ok(`${helper}::<${BACKEND_PARAM}, ${element}, [${axes}]>(backend, ${x}, ${lane.axis})`);
-    }
-    if is_reduction(op) {
-        return built_reduction(node, checked, exprs, symbols);
-    }
-    if op == OnnxOp::ArgMax {
-        let x = shapes[node.inputs[0]];
-        let axis = settled(arg_max_axis(node, x.rank()));
-        let ranked_in = checked.elements[node.inputs[0]];
-        let a = masked_along(operand(0), &ranked_in, &x, axis, f32::NEG_INFINITY, symbols)?;
-        return ranked(node, checked, `backend.arg_max(${a}, ${axis})`, symbols);
-    }
     if op == OnnxOp::Concat {
         return built_concat(node, checked, exprs, symbols);
     }
@@ -137,9 +108,8 @@ internal fn built_call(
     unreachable();
 }
 
-/// One operation applying its operator to each element, as the operation of
-/// `Graph` that computes it.
-internal fn elementwise_call(
+/// One typed operation as the operations of `Graph` that compute it.
+internal fn typed_call(
     operation: &CoreNode,
     checked: &Checked,
     exprs: &Operands,
@@ -186,6 +156,25 @@ internal fn elementwise_call(
         Convert(_) => {
             let from = checked.elements[operation.operands[0]];
             Result::Ok(`backend.convert::<${from}, ${element}, [${axes}]>(${operand(0)})`);
+        },
+        Reduce(r) => built_reduction(operation, &r, checked, exprs, symbols),
+        ArgMax(r) => {
+            let x = checked.shapes[operation.operands[0]];
+            let ranked_in = checked.elements[operation.operands[0]];
+            let a = masked_along(operand(0), &ranked_in, &x, r.axis, f32::NEG_INFINITY, symbols)?;
+            // `arg_max` keeps the axis at extent 1 under the operand's axes.
+            let call = `backend.arg_max(${a}, ${r.axis})`;
+            Result::Ok(
+                `backend.reshape::<i64, [${axis_list(&x)}], [${axes}]>(&${call}, ${symbols.spell_shape(&out)?})`,
+            );
+        },
+        Softmax(lane) => {
+            let helper = if lane.flattened { "softmax_flattened" } else { "softmax" };
+            let mut x = operand(0);
+            for let axis of lane.axes(out.rank()) {
+                x = masked_along(x, &element, &out, axis, f32::NEG_INFINITY, symbols)?;
+            }
+            Result::Ok(`${helper}::<${BACKEND_PARAM}, ${element}, [${axes}]>(backend, ${x}, ${lane.axis})`);
         },
         Legacy(_) | If(_) => unreachable(),
     };
@@ -619,32 +608,31 @@ fn built_experts(node: &Node, checked: &Checked, exprs: &Operands) -> String {
     return `mixture_of_experts::<${turbofish.join(", ")}>(backend, ${operands.join(", ")})`;
 }
 
-/// A `ReduceMean` or `ReduceSum` as `reduce`, which drops the reduced axes, and
-/// a reshape where the node keeps them.
-fn built_reduction(node: &Node, checked: &Checked, exprs: &Operands, symbols: &mut Symbols) -> Result<String, EmitError> {
-    let x = checked.shapes[node.inputs[0]];
-    let out = checked.shapes[node.outputs[0]];
-    let reduced = settled(reduced_axes(node, &checked.known, x.rank()));
-    let mut kept = Shape { axes: [] };
-    for let [i, axis] of x.axes.into_iter().enumerate() {
-        if !reduced.contains(&i) {
-            kept.axes.push(axis);
-        }
-    }
-    let element = checked.elements[node.outputs[0]];
+/// A reduction as `reduce`, which drops the reduced axes, and a reshape where
+/// the operation keeps them.
+fn built_reduction(
+    operation: &CoreNode,
+    r: &Reduction,
+    checked: &Checked,
+    exprs: &Operands,
+    symbols: &mut Symbols,
+) -> Result<String, EmitError> {
+    let x = checked.shapes[operation.operands[0]];
+    let out = checked.shapes[operation.results[0]];
+    let kept = r.shape(&x, false);
+    let element = checked.elements[operation.results[0]];
     let types = `${element}, [${axis_list(&x)}], [${axis_list(&kept)}]`;
-    let mut a = exprs.reference(&node.inputs[0]);
-    let mut count = Poly::constant(1);
-    for let d of reduced {
+    let mut a = exprs.reference(&operation.operands[0]);
+    for let d of r.axes {
         a = masked_along(a, &element, &x, d, 0.0, symbols)?;
-        count = count.try_mul(&x.axes[d].extent.poly()).expect("a count of elements is within i64");
     }
-    let call = if node.op == OnnxOp::ReduceMean {
-        `reduce_mean::<${BACKEND_PARAM}, ${types}>(backend, ${a}, ${reduced}, &${symbols.scalar_value(&count)?})`;
-    } else {
-        `backend.reduce::<${types}>(${a}, Binary::Add, 0 as f32, ${reduced})`;
+    let call = match r.reducer {
+        _::Mean => `reduce_mean::<${BACKEND_PARAM}, ${types}>(backend, ${a}, ${r.axes}, &${symbols.scalar_value(
+            &r.count(&x),
+        )?})`,
+        _::Sum => `backend.reduce::<${types}>(${a}, Binary::Add, 0 as f32, ${r.axes})`,
     };
-    if axis_list(&kept) == axis_list(&out) {
+    if !r.keep || r.axes.is_empty() {
         return Result::Ok(call);
     }
     return Result::Ok(
@@ -861,16 +849,6 @@ fn reshaped(node: &Node, checked: &Checked, operand: &String, symbols: &mut Symb
     let extents = symbols.spell_shape(&to)?;
     return Result::Ok(
         `backend.reshape::<${element}, [${axis_list(&from)}], [${axis_list(&to)}]>(${operand}, ${extents})`,
-    );
-}
-
-/// `call`, an `ArgMax` keeping its axis at extent 1 under its operand's axes,
-/// reshaped to the node's.
-fn ranked(node: &Node, checked: &Checked, call: String, symbols: &mut Symbols) -> Result<String, EmitError> {
-    let from = checked.shapes[node.inputs[0]];
-    let to = checked.shapes[node.outputs[0]];
-    return Result::Ok(
-        `backend.reshape::<i64, [${axis_list(&from)}], [${axis_list(&to)}]>(&${call}, ${symbols.spell_shape(&to)?})`,
     );
 }
 

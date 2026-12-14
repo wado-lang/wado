@@ -13,17 +13,13 @@ use {
     HEAD_SINK,
     ROTARY_COS,
     ROTARY_SIN,
-    arg_max_axis,
     attention_options,
     concat_axis,
     gather_axis,
     gemm_options,
     is_gather,
-    is_reduction,
     range_bounds,
-    reduced_axes,
     slice_cuts,
-    softmax_lane,
 } from "./infer.wado";
 use { SpelledAttention, branches, lowerings } from "./lowering.wado";
 use { Poly } from "./poly.wado";
@@ -112,7 +108,7 @@ pub fn graph_operands(operation: &CoreNode) -> List<i32> {
     }
     return match node.op {
         _::ConstantOfShape | _::Range => [],
-        _::Reshape | _::Squeeze | _::Unsqueeze | _::Slice | _::Expand | _::Split | _::ReduceSum | _::ReduceMean => [0],
+        _::Reshape | _::Squeeze | _::Unsqueeze | _::Slice | _::Expand | _::Split => [0],
         _ => (0..<node.inputs.len()).into_iter().collect(),
     };
 }
@@ -262,7 +258,7 @@ impl Judge {
                 },
                 _::Operation => refused_at(
                     &operation,
-                    self.operation(&operation, checked, lifted, &transposed, graph.opset),
+                    self.operation(&operation, checked, lifted, &transposed),
                 )?,
                 Attention(a) => {
                     for let tensor of a.operands() {
@@ -365,7 +361,6 @@ impl Judge {
         checked: &Checked,
         lifted: &mut HashSet<String>,
         transposed: &HashMap<String, String>,
-        opset: Option<i64>,
     ) -> Option<String> {
         let shapes = &checked.shapes;
         let output = operation.results[0];
@@ -382,7 +377,7 @@ impl Judge {
             return self.value(&delta);
         }
         let read = lifted_operands(operation, lifted);
-        let Legacy(node) = &operation.op else {
+        if is_elementwise(&operation.op) {
             // An elementwise operation keeps the rows apart, and folds them
             // into the output's axis where it has one.
             if read.is_empty() {
@@ -400,21 +395,40 @@ impl Judge {
                 }
             }
             return null;
-        };
+        }
         if !read.is_empty() {
             if !keeps_lifted(operation, checked, &read) {
                 return lifted_read(lifted, &read[0]);
             }
             lifted.insert(output);
-            if is_gather(node.op) {
+            if let Legacy(node) = &operation.op && is_gather(node.op) {
                 return self.gathered(node, checked);
             }
             return null;
         }
-        if node.op == OnnxOp::ComMicrosoftGroupQueryAttention {
-            return self.operand(&shapes[node.inputs[3]].axes[2].extent.poly(), &shapes[node.inputs[0]]);
-        }
-        return self.built(node, checked, transposed, opset);
+        let x = || shapes[operation.operands[0]];
+        return match &operation.op {
+            Legacy(node) && node.op == OnnxOp::ComMicrosoftGroupQueryAttention => self.operand(
+                &shapes[node.inputs[3]].axes[2].extent.poly(),
+                &shapes[node.inputs[0]],
+            ),
+            Legacy(node) => self.built(node, checked, transposed),
+            Softmax(lane) => self.first_masked(&out, &lane.axes(out.rank())),
+            Reduce(r) => {
+                let x = x();
+                if let Some(why) = self.first_masked(&x, &r.axes) {
+                    return Option::Some(why);
+                }
+                if r.reducer matches { _::Sum } {
+                    return null;
+                }
+                self.scalar(&r.count(&x), "it averages over a valid length, which takes one for every row");
+            },
+            ArgMax(r) => self.masked(&x(), r.axis),
+            // The scope walk judges a branch, and an elementwise operation
+            // returned above.
+            _ => unreachable(),
+        };
     }
 
     /// Why a `Gather` cannot take its axis's length: one for every row.
@@ -429,13 +443,7 @@ impl Judge {
 
     /// Why the operations `build` adds for `node` refuse each row its own
     /// lengths, where no tensor they read is each row's.
-    fn built(
-        &self,
-        node: &Node,
-        checked: &Checked,
-        transposed: &HashMap<String, String>,
-        opset: Option<i64>,
-    ) -> Option<String> {
+    fn built(&self, node: &Node, checked: &Checked, transposed: &HashMap<String, String>) -> Option<String> {
         let shapes = &checked.shapes;
         let op = node.op;
         let out = shapes[node.outputs[0]];
@@ -468,34 +476,6 @@ impl Judge {
         if op == OnnxOp::ComMicrosoftMatMulNBits {
             let left = shapes[node.inputs[0]];
             return self.masked(&left, left.rank() - 1);
-        }
-        if op == OnnxOp::Softmax {
-            let lane = settled(softmax_lane(node, out.rank(), opset));
-            let normalized: List<i32> = if lane.flattened {
-                (lane.axis..<out.rank()).into_iter().collect();
-            } else {
-                [lane.axis];
-            };
-            return self.first_masked(&out, &normalized);
-        }
-        if is_reduction(op) {
-            let x = shapes[node.inputs[0]];
-            let reduced = settled(reduced_axes(node, &checked.known, x.rank()));
-            if let Some(why) = self.first_masked(&x, &reduced) {
-                return Option::Some(why);
-            }
-            if op != OnnxOp::ReduceMean {
-                return null;
-            }
-            let mut count = Poly::constant(1);
-            for let d of reduced {
-                count = count.try_mul(&x.axes[d].extent.poly()).expect("a count of elements is within i64");
-            }
-            return self.scalar(&count, "it averages over a valid length, which takes one for every row");
-        }
-        if op == OnnxOp::ArgMax {
-            let x = shapes[node.inputs[0]];
-            return self.masked(&x, settled(arg_max_axis(node, x.rank())));
         }
         if op == OnnxOp::Concat {
             return self.joined(node, checked);

@@ -4,9 +4,9 @@
 
 use { HashMap, HashSet } from "core:collections";
 use { Extent, spelled_poly } from "./extent.wado";
-use { CoreNode, is_elementwise } from "./core.wado";
-use { Attr, Dim, Graph, Located, Node, Rank, ValueInfo, function_cut, read_at } from "./graph.wado";
-use { Checked, is_reduction } from "./infer.wado";
+use { CoreNode, CoreOp, Ranking, is_elementwise } from "./core.wado";
+use { Attr, Dim, Graph, Located, Node, Origin, Rank, ValueInfo, function_cut, read_at } from "./graph.wado";
+use { Checked } from "./infer.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Shape } from "./shape.wado";
 
@@ -224,18 +224,12 @@ pub fn take_arg_max(
     let scores = `${*output}/scores`;
     let written = &mut graph.nodes[producer];
     written.rename_result(written.results.position(|o| o == *output).unwrap(), scores);
-    graph.nodes.push(added(Node {
-        op: _::ArgMax,
-        outputs: [*output],
-        inputs: [scores],
-        attrs: [
-            Attr {
-                name: "axis",
-                values: [`${axis}`],
-                is_list: false,
-            },
-        ],
-    }));
+    graph.nodes.push(CoreNode {
+        op: CoreOp::ArgMax(Ranking { axis, keep: true }),
+        operands: [scores],
+        results: [*output],
+        origin: Origin { name: *output, op: _::ArgMax },
+    });
     graph.outputs[at].dtype = "int64";
     declare_unit_axis(graph, at, axis);
     return Result::Ok(());
@@ -372,22 +366,22 @@ fn positional_reads(operation: &CoreNode, checked: &Checked, axis: i32) -> Optio
     if operation.results.len() != 1 || out.rank() < -axis {
         return null;
     }
-    let Legacy(node) = &operation.op else {
-        if !is_elementwise(&operation.op) {
-            return null;
-        }
+    if is_elementwise(&operation.op) {
         return Option::Some(operation.operands.into_iter().map(|_| true).collect());
+    }
+    if operation.op matches { Reduce(_) } {
+        let x = shapes.get(operation.operands[0]).unwrap();
+        if x.rank() == out.rank() && x.axes[x.rank() + axis].extent == out.axes[out.rank() + axis].extent {
+            return Option::Some([true]);
+        }
+        return null;
+    }
+    let Legacy(node) = &operation.op else {
+        return null;
     };
     let first_alone = || -> List<bool> {
         return (0..<node.inputs.len()).into_iter().map(|j| j == 0).collect();
     };
-    if is_reduction(node.op) {
-        let x = shapes.get(node.inputs[0]).unwrap();
-        if x.rank() == out.rank() && x.axes[x.rank() + axis].extent == out.axes[out.rank() + axis].extent {
-            return Option::Some(first_alone());
-        }
-        return null;
-    }
     let ranks = |j: i32| shapes.get(node.inputs[j]).unwrap().rank();
     // A quantized product's weight is a matrix whatever its packing's rank.
     let by_matrix = node.op == OnnxOp::MatMul && ranks(1) >= 2 || node.op == OnnxOp::ComMicrosoftMatMulNBits;

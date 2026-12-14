@@ -47,7 +47,7 @@ pub fn fold(
             }
             cast(x, to.number())?;
         },
-        Unary(_) | Binary(_) | Compare(_) | _::Select => null,
+        Unary(_) | Binary(_) | Compare(_) | _::Select | Reduce(_) | ArgMax(_) | Softmax(_) => null,
         Legacy(_) | If(_) => unreachable(),
     };
     return Result::Ok(found.map(|k| in_width(k, operation)));

@@ -236,7 +236,7 @@ test "a reduction's axes stay whole" {
             P = ReduceSum <keepdims = 1> (X, A)
         }`,
     ).unwrap();
-    assert cut(graph, { P: 2 }).unwrap() == "X/last-1=Slice(X,loam.last-1.starts) Y=MatMul(X,W) P=ReduceSum(X/last-1,A) | Y N,S,W1";
+    assert cut(graph, { P: 2 }).unwrap() == "X/last-1=Slice(X,loam.last-1.starts) Y=MatMul(X,W) P=ReduceSum(X/last-1) | Y N,S,W1";
 }
 
 test "a product by a vector computes no position of its batch alone" {
