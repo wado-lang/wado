@@ -1,9 +1,12 @@
 import TranslatedHuffmanLimit
 
 /-!
-# `clamped_depths` counts the tree's depths clamped to `max_bits`
+# `clamped_depths` and `assign_lengths`, which `build_huffman_tree` runs
 
-Depths that fill the Kraft sum exactly give counts that `limit_counts` takes.
+`clamped_depths` counts the tree's depths clamped to `max_bits`. Depths that
+fill the Kraft sum exactly give counts that `limit_counts` takes.
+`assign_lengths` hands the lengths of the counts `limit_counts` leaves to the
+ranked symbols, which then fill the Kraft sum as the counts do.
 -/
 
 open Wado Translated TranslatedStep TranslatedMatcher TranslatedHuffman TranslatedHuffmanTree TranslatedHuffmanLimit
@@ -298,7 +301,7 @@ theorem lens_set (l : Lens) (L : Nat → Nat) (S : Nat) (h : LensHold l L S) (x 
       rw [← getElem!_pos l.repr y (by omega)]; exact h.get y hy
 
 /-- Rank `k` falls in the band of length `b`: after every code shorter than
-`b`, and before every code of length `b` or longer. -/
+`b`, and before every code longer than `b`. -/
 def InBand (c : Nat → Nat) (k b : Nat) : Prop := 1 ≤ b ∧ total c (b - 1) ≤ k ∧ k < total c b
 
 theorem total_succ (c : Nat → Nat) (b : Nat) : total c (b + 1) = total c b + c (b + 1) := rfl
@@ -438,7 +441,8 @@ theorem band_count (c e : Nat → Nat) (n b : Nat) (hb : 1 ≤ b) (h : ∀ k, k 
       have : ¬ (total c (b - 1) ≤ k ∧ k < total c b) := fun hb' => e1 (band_unique c k _ _ hk ⟨hb, hb'⟩)
       omega
 
-/-- The lengths `assign_lengths` hands out fill the Kraft sum when the counts do. -/
+/-- The lengths `assign_lengths` hands to the ranks, one term per rank, fill the
+Kraft sum when the counts do. -/
 theorem assigned_kraft (c τ L : Nat → Nat) (S n m : Nat) (h : Assigned c τ L S n) (ht : total c m = n)
     (hK : kraftTo c m m = 2 ^ m) :
     (∀ k, k < n → 1 ≤ L (τ k) ∧ L (τ k) ≤ m) ∧ sumTo (fun k => 2 ^ (m - L (τ k))) n = 2 ^ m := by
