@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797258090899,
+  "lastUpdate": 1797261592494,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -92501,6 +92501,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/b5821dfd2daa35e7dc9fff6ba1cdc87113066ace"
         },
         "date": 1797258089940,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346778,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "962e79a0a3094cf48e5169a2810b29f7d35d1f4d",
+          "message": "Merge pull request #3032 from wado-lang/claude/lean-fixed-block\n\nfeat(lean): write_tokens and write_fixed_block write the blocks of RFC 1951",
+          "timestamp": "2026-12-15T00:06:19+09:00",
+          "tree_id": "3316e45ad579c9f8933a547c5e4f8728c9339d3e",
+          "url": "https://github.com/wado-lang/wado/commit/962e79a0a3094cf48e5169a2810b29f7d35d1f4d"
+        },
+        "date": 1797261591629,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
