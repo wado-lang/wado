@@ -737,8 +737,8 @@ to build if the translation stops matching them.
   a plan for header `d` (`PlanFor`) and packed tokens whose symbols the plan's
   frequencies count (`FreqOk`), writes a final dynamic block
   (`dynamicBlock true d ts`). It needs fewer than `2^28` tokens, fewer than
-  `2^30` bits written with the block, and fuel past the token count plus 400.
-  The plan's trees cover all 286 literal/length
+  `2^30` bits counting both those already written and the block's, and fuel
+  past the token count plus 400. The plan's trees cover all 286 literal/length
   and 30 distance symbols, and `codeBits_trunc` shows a symbol's code is the
   same over the header's fewer lengths. The proof uses only Lean's standard
   axioms.

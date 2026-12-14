@@ -7,11 +7,11 @@ open Zlib Encode BlockWrite
 
 `rleOps` cuts the lengths of a dynamic block's two codes into runs, as
 `plan_dynamic_block` does, and writes each run with the instructions of section
-3.2.7. For lengths below 16, `rle_opsOk` shows the instructions describe
-exactly those lengths (`OpsOk`), which is what `lengths_reads` needs for the
-decoder's `readLengths` to read them back. `rle_two` shows that at least four
-lengths, one of them not zero, take at least two symbols of the code length
-code, so the code `build_huffman_tree` builds for them is complete.
+3.2.7. `rle_opsOk` shows the instructions describe exactly those lengths
+(`OpsOk`), which `lengths_reads` turns into the decoder's `readLengths` reading
+them back. `rle_two` shows they take at least two symbols of the code length
+code, so the code `build_huffman_tree` builds for them is complete. Each
+theorem states the conditions it holds under.
 -/
 
 namespace TranslatedRle
