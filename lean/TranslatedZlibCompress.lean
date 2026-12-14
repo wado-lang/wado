@@ -40,7 +40,7 @@ theorem lowered_deflated {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
   have hl := h.core.tiles.length
   have h32 := h.core.hfr32
   obtain ⟨m1, P, bs1, bins1, fr1, e1, h1, hfr1, hbl, -, hd⟩ :=
-    lower_padded_from mem0 mem F hfirst input (bytesOf x) hin h (by omega) (by omega) (by rw [hsz]; omega)
+    lower_padded_ok mem0 mem F hfirst input (bytesOf x) hin h (by omega) (by omega) (by rw [hsz]; omega)
   rw [padded_size, hsz] at hd
   rw [hsz] at e1 hbl hfr1
   refine ⟨m1, P, e1, _, _, lowered_eq _ m1 F, rfl, rfl, rfl,

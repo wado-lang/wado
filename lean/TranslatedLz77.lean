@@ -190,9 +190,10 @@ def ReallocsAs (mem0 mem : Mem) (F : Nat) : Prop :=
 /-- `lower_padded`, run from `mem0`, whose `realloc` is the heap `mem`'s, hands
 out a block holding the input and 16 zeros, apart from every block handed out
 before. -/
-theorem lower_padded_from {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem0 mem : Mem) (F : Nat)
-    (hfirst : ReallocsAs mem0 mem F) (input : Bytes) (data : ByteArray) (hr : Rep input data) (h : Heap bs bins fr mem) (hF : bs.length + 33 < F)
-    (hFd : data.size < F) (hroom : fr + wide (data.size + 16) < 2 ^ 32) :
+theorem lower_padded_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem0 mem : Mem) (F : Nat)
+    (hfirst : ReallocsAs mem0 mem F) (input : Bytes) (data : ByteArray) (hr : Rep input data)
+    (h : Heap bs bins fr mem) (hF : bs.length + 33 < F) (hFd : data.size < F)
+    (hroom : fr + wide (data.size + 16) < 2 ^ 32) :
     ∃ mem' P bs' bins' fr', «core:zlib/lower_padded» input mem0 F = .ok (linAt P (data.size + 16), mem') ∧
       Heap bs' bins' fr' mem' ∧ fr' ≤ fr + wide (data.size + 16) ∧
       mem'.blocks = (P, data.size + 16) :: mem.blocks ∧ (∀ q m, (q, m) ∈ mem.blocks → q + m ≤ P ∨ P + data.size + 16 ≤ q) ∧
@@ -258,17 +259,6 @@ theorem lower_padded_from {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (
       rw [this.1, this.2, padded, append_zeros_get!, getElem!_neg data k hk']
       exact ⟨rfl, rfl⟩
 
-/-- `lower_padded` hands out a block holding the input and 16 zeros, apart from
-every block handed out before. -/
-theorem lower_padded_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem) (F : Nat) (input : Bytes)
-    (data : ByteArray) (hr : Rep input data) (h : Heap bs bins fr mem) (hF : bs.length + 33 < F)
-    (hFd : data.size < F) (hroom : fr + wide (data.size + 16) < 2 ^ 32) :
-    ∃ mem' P bs' bins' fr', «core:zlib/lower_padded» input mem F = .ok (linAt P (data.size + 16), mem') ∧
-      Heap bs' bins' fr' mem' ∧ fr' ≤ fr + wide (data.size + 16) ∧
-      mem'.blocks = (P, data.size + 16) :: mem.blocks ∧ (∀ q m, (q, m) ∈ mem.blocks → q + m ≤ P ∨ P + data.size + 16 ≤ q) ∧
-      Holds P (padded data) 0 (padded data).size mem' :=
-  lower_padded_from mem mem F (fun _ _ _ _ => rfl) input data hr h hF hFd hroom
-
 theorem input_padded (data : ByteArray) (n : Nat) : input (padded data) n = input data n := by
   simp only [input, padded, append_zeros_get!]
 
@@ -296,7 +286,7 @@ theorem lowered_tokens_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (
   have hl := h.core.tiles.length
   have h32 := h.core.hfr32
   obtain ⟨m1, P, bs1, bins1, fr1, e1, h1, hfr1, hbl, -, hd⟩ :=
-    lower_padded_ok mem F input' data hr h (by omega) (by omega) (by omega)
+    lower_padded_ok mem mem F (fun _ _ _ _ => rfl) input' data hr h (by omega) (by omega) (by omega)
   have hps := padded_size data
   obtain ⟨l, m2, e2, hex, hh2⟩ := lz77_tokens_ok m1 F config strategy P (padded data) data.size mc nice h1
     (by rw [hbl, hps]; exact List.mem_cons_self ..) hd hps (by omega) hmc hmc' hnice hnice' (by omega) (by omega)

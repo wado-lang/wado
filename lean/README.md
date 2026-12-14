@@ -654,15 +654,14 @@ to build if the translation stops matching them.
   that explain the input (`Explained`) whatever the strategy, and leaves a
   heap (`Heap`) with its frontier below 2 GiB. It needs what `of_ok` and
   `lazy_tokens_ok` need. The proofs use only Lean's standard axioms.
-- `TranslatedLz77.lower_padded_ok`: `lower_padded`, over a heap and an input
-  held as a `ByteArray` (`Rep`), hands out a new block apart from every block
-  handed out before, holding the input and 16 zero bytes (`padded`), and
-  leaves a heap. It needs room for the block under 4 GiB and fuel past the
-  input's length and the heap's block count plus 33. `lower_padded_from`
-  states the same of a run from `mem0`, whose `realloc` does what the heap's
-  does (`ReallocsAs`), as a fresh instance's does that of `started`.
-  `lowered_tokens_ok`:
-  `lz77_tokens` on what `lower_padded` returns gives tokens that explain the
+- `TranslatedLz77.lower_padded_ok`: `lower_padded`, run from `mem0` whose
+  `realloc` does what a heap's does (`ReallocsAs`: the heap itself, or a fresh
+  instance and `started`), over an input held as a `ByteArray` (`Rep`), hands
+  out a new block apart from every block the heap handed out before, holding
+  the input and 16 zero bytes (`padded`), and leaves a heap. It needs room for
+  the block under 4 GiB and fuel past the input's length and the heap's block
+  count plus 33. `lowered_tokens_ok`: `lz77_tokens` on what `lower_padded`
+  returns gives tokens that explain the
   input, with the input and its padding under `2^28` bytes and what
   `lz77_tokens_ok` needs besides. The proofs use only Lean's standard axioms.
 - `TranslatedHuffman.sort_ranked_ok`: `sort_ranked`, over a list of under

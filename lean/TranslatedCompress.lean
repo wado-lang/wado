@@ -34,7 +34,7 @@ theorem deflate_raw_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem
   have hl := h.core.tiles.length
   have h32 := h.core.hfr32
   obtain ⟨m1, P, bs1, bins1, fr1, e1, h1, hfr1, hbl, -, hd⟩ :=
-    lower_padded_from mem0 mem F hfirst input (bytesOf x) hin h (by omega) (by omega) (by rw [hsz]; omega)
+    lower_padded_ok mem0 mem F hfirst input (bytesOf x) hin h (by omega) (by omega) (by rw [hsz]; omega)
   rw [padded_size, hsz] at hd
   rw [hsz] at e1 hbl hfr1
   obtain ⟨out, m3, e3, hinf, bs3, bins3, fr3, h3, -⟩ := deflate_lowered_ok m1 F input x hin hx P h1
