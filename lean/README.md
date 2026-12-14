@@ -209,6 +209,8 @@ the RFCs are the standard instead:
 - `TranslatedZlibCompress.lean` runs `zlib_compress` and `gzip_compress`:
   lowering, the checksum, `deflate_lowered` and the container around the
   blocks.
+- `TranslatedCompress.lean` runs `compress` from a fresh instance, in each
+  format.
 
 ### Running
 
@@ -311,7 +313,9 @@ to build if the translation stops matching them.
   output is that expansion, and the stream ends after its trailer.
   `decode_zlibBytes` and `decode_gzipBytes` state it for `decode`, which also
   hands back the bytes after the stream, and `decompress_zlibBytes` and
-  `decompress_gzipBytes` for a stream that is the whole input. The proofs of
+  `decompress_gzipBytes` for a stream that is the whole input.
+  `decompress_rawBytes` states it for raw blocks, with a window of 32768
+  bytes, that are the whole input. The proofs of
   these and of the `BlockWrite` entries use only Lean's standard axioms.
 - `Fuel.decode_nofuel` and `Fuel.decompress_nofuel`: no input makes `decode` or
   `decompress` fail with `outOfFuel`, in any format. `codes`, `readLengths` and
@@ -805,6 +809,14 @@ to build if the translation stops matching them.
   hold under `2^26` bytes, returns bytes that `decompress .gzip` turns back into
   the input and from which `gzipHeader` reads that header back (`specOf`), and
   leaves a heap. The proofs use only Lean's standard axioms.
+- `TranslatedCompress.compress_raw_ok`, `compress_zlib_ok` and
+  `compress_gzip_ok`: run after `init` from a fresh instance, `compress`, at a
+  level from 0 to 9 and any strategy, over an input below `2^22` bytes and with
+  fuel past `2^28`, returns bytes that `decompress` of that format turns back
+  into the input. For gzip, under a header as `gzip_compress_ok` takes it,
+  `gzipHeader` reads that header back. `deflate_raw_ok`, which the raw format
+  calls, writes stored blocks at level 0 and runs `deflate_lowered` at the
+  others. The proofs use only Lean's standard axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it
@@ -888,8 +900,8 @@ input with nothing after it, and for gzip the header `compress` was given.
 
 - [ ] The round trip, from a fresh instance: `compress`, then `decode` on the
   heap `compress` leaves
-- [ ] `harness/zlib_entry.wado` calls `compress` for every format and strategy
-  and with a gzip header, so the translation holds what the goal states
+- [x] The translation holds `compress` whole, its format, strategy and gzip
+  header taken as arguments, so it holds what the goal states
 - [x] The decoder: the translated `decode` and `decompress` equal the spec's
   for every format (under Done)
 - [x] The gzip header: the spec reads a member's header fields as RFC 1952
@@ -968,6 +980,8 @@ input with nothing after it, and for gzip the header `compress` was given.
   - [x] `zlib_compress` writes a zlib stream that `decompress .zlib` reads back
   - [x] `gzip_compress` writes a gzip member that `decompress .gzip` reads
     back, under the header `gzip_header_bytes` returns
+  - [x] `compress`, from a fresh instance, writes what `decompress` reads back
+    in each format
 - [ ] Memory: `compress` from a fresh instance never traps where its output
   fits in memory, and leaves a heap from which `decode` runs as
   `decode_zlib_eq` and its siblings state from a fresh one
