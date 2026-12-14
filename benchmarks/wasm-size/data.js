@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797224048604,
+  "lastUpdate": 1797224990718,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -91885,6 +91885,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/e85f5b96c6ea2a3ca8cfedf0a624a9c52c2361ac"
         },
         "date": 1797224047593,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346778,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "93cf65a089072e8974af5da8ca5c0c19879bb1e3",
+          "message": "Merge pull request #3018 from wado-lang/refactor/loam-core-shape\n\nrefactor(loam): constants, shapes and ranges are core operations, and an int32 range stays int32",
+          "timestamp": "2026-12-14T13:45:00+09:00",
+          "tree_id": "f9f72a85faf04411ced77ab5b777905d5b365562",
+          "url": "https://github.com/wado-lang/wado/commit/93cf65a089072e8974af5da8ca5c0c19879bb1e3"
+        },
+        "date": 1797224989750,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
