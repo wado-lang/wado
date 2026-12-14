@@ -183,6 +183,10 @@ the RFCs are the standard instead:
   codes of those lengths.
 - `TranslatedCodeTables.lean` runs the tables of length and distance rows that
   `write_tokens` reads.
+- `TranslatedWriteTokens.lean` runs `write_tokens`, which writes a block's
+  tokens and its end-of-block code.
+- `TranslatedFixedBlock.lean` runs `write_fixed_block` and the fixed trees it
+  writes with.
 
 ### Running
 
@@ -687,6 +691,21 @@ to build if the translation stops matching them.
   `length_extra`, `length_base`, `dist_extra` and `dist_base`: the global tables
   hold the rows' `extra` and `low` fields. The proofs use only Lean's standard
   axioms.
+- `TranslatedWriteTokens.write_tokens_ok`: `write_tokens`, over fewer than
+  `2^28` packed tokens that each have codes (`TokenOk`), trees
+  `gen_huffman_codes` filled (`treeCode`) with a code for 256, and fuel past the
+  token count plus 5, writes `blockData`: each token's bits, then the
+  end-of-block code. The bits written before and these stay under `2^30`. The
+  proof uses only Lean's standard axioms.
+- `TranslatedFixedBlock.write_fixed_block_ok`: `write_fixed_block`, over fewer
+  than `2^28` packed tokens the fixed codes can write (`FixedOk`), the trees
+  `build_fixed_ltree` and `build_fixed_dtree` build (`fixed_ltree_ok`,
+  `fixed_dtree_ok`), and fuel past the token count plus 5, writes a final fixed
+  block (`fixedBlock true`). The bits written before and the block stay under
+  `2^30`. The
+  encoder's distance code has 30 symbols where section 3.2.6 has 32, and
+  `dist_code_eq` shows the 30 have the same codes. The proofs use only Lean's
+  standard axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it
@@ -835,8 +854,10 @@ input with nothing after it, and for gzip the header `compress` was given.
     `dynamicTables` reads, and `write_tokens` the tokens
     - [x] The tables `write_tokens` reads hold the rows of section 3.2.5, and
       `dist_code` reads a distance's row
+    - [x] `write_tokens` writes `blockData`
   - [ ] `write_fixed_block` and `deflate_stored` write the fixed and stored
     blocks
+    - [x] `write_fixed_block` writes a final fixed block
   - [ ] `deflate_lowered` splits the input into blocks whose tokens expand to
     it, the last one marked final
   - [ ] `zlib_wrap` and `gzip_compress` write the wrappers, with the checksums
