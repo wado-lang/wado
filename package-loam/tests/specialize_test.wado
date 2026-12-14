@@ -339,6 +339,17 @@ test "what a split owes survives the check that follows a ranking" {
     assert after == before;
 }
 
+test "what a function's unidirectional broadcast owes survives the check that follows a ranking" {
+    let [before, after] = owed_ranked(
+        `<ir_version: 10, opset_import: ["" : 23]> g (float[1, 8] X, float[K, 8] S) => (float[1, 8] Y) {
+            Y = PRelu(X, S)
+        }`,
+        1,
+    );
+    assert before.into_iter().any(|r| r.contains("must not widen"));
+    assert after == before;
+}
+
 test "an output the ranking cannot take stops the build" {
     let graph = read(
         "g (float[N, 4] X) => (float[N, 4] Y, int64[N, 4] I, float[N, 4] Z) { Y = Relu(X) I = Cast <to = 7> (X) Z = Neg(Y) }",

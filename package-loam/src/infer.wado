@@ -625,14 +625,20 @@ fn checked_node(node: &Node, scope: &mut Checked, opset: Option<i64>) -> Result<
             core.push(operation);
         }
     }
-    // Checked after the body, which reports an operand no tensor defines.
+    // Checked after the body, which reports an operand no tensor defines. What
+    // it owes goes with the body's last operation, which every later check
+    // owes again.
     if !stretched.is_empty() {
         materialize(&node.inputs[0], &scope.known, &mut scope.shapes, &mut scope.axes)?;
         let target = scope.shapes[node.inputs[0]];
+        let mut owed: List<Condition> = [];
         for let index of stretched {
             materialize(&node.inputs[index], &scope.known, &mut scope.shapes, &mut scope.axes)?;
-            unidirectional(node, index, &scope.shapes[node.inputs[index]], &target, scope)?;
+            unidirectional(node, index, &scope.shapes[node.inputs[index]], &target, &mut owed, &mut scope.axes)?;
         }
+        scope.owed.extend(&owed);
+        let last = core.len() - 1;
+        core[last].owed.extend(&owed);
     }
     return Result::Ok(core);
 }
@@ -1134,7 +1140,7 @@ fn typed_result(operation: &CoreNode, scope: &mut Checked) -> Result<[Shape, Opt
             let b = gemm_matrix(origin, operand(1), 1, g.trans_b)?;
             let product = at_node(origin, a.matmul(&b, origin.op.name(), &mut scope.owed, &mut scope.axes))?;
             if operation.operands.len() == 3 {
-                unidirectional(origin, 2, &operand(2), &product, scope)?;
+                unidirectional(origin, 2, &operand(2), &product, &mut scope.owed, &mut scope.axes)?;
             }
             Result::Ok([product, computed_in(false)?]);
         },
@@ -2720,7 +2726,8 @@ fn unidirectional<L: Located>(
     index: i32,
     operand: &Shape,
     target: &Shape,
-    scope: &mut Checked,
+    owed: &mut List<Condition>,
+    classes: &mut Axes,
 ) -> Result<(), InferError> {
     if operand.rank() > target.rank() {
         return Result::Err(operand_rank(node, index, operand.rank(), target.rank()));
@@ -2736,7 +2743,7 @@ fn unidirectional<L: Located>(
             if axis.extent matches { Symbolic(_) } {
                 owe_equal(
                     node,
-                    &mut scope.owed,
+                    owed,
                     &axis.extent.poly(),
                     &Poly::constant(1),
                     "an operand broadcast unidirectionally must not widen an axis of 1",
@@ -2748,7 +2755,7 @@ fn unidirectional<L: Located>(
                 `operand ${index} would widen what it is broadcast to, which takes its shape`,
             ));
         }
-        agree_at(node, onto, &axis, &mut scope.owed, &mut scope.axes)?;
+        agree_at(node, onto, &axis, owed, classes)?;
     }
     return Result::Ok(());
 }
