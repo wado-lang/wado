@@ -1895,10 +1895,10 @@ fn limit_counts(count: &mut List<i32>, max_bits: i32) {
     }
 }
 
-// Code lengths of at most `max_bits` for the symbols of nonzero frequency, and
-// in `bl_count` the number of codes of each length.
+// Code lengths of at most `max_bits` for the symbols of nonzero frequency, and 0
+// for the rest.
 
-fn build_huffman_tree(freqs: &List<i32>, max_sym: i32, max_bits: i32, bl_count: &mut List<i32>, lengths: &mut ByteList) {
+fn build_huffman_tree(freqs: &List<i32>, max_sym: i32, max_bits: i32) -> ByteList {
     let mut leaves: List<[i32, i32, i32]> = [];  // [0, freq, symbol]
     for let mut i = 0; i < max_sym; i += 1 {
         if freqs[i] > 0 {
@@ -1911,61 +1911,52 @@ fn build_huffman_tree(freqs: &List<i32>, max_sym: i32, max_bits: i32, bl_count: 
     // distance, and the code length tree always sees the literal lengths.
     assert n_syms > 0;
 
+    let mut lengths = ByteList::filled(max_sym, 0);
     if n_syms == 1 {
         // One code of length 1 and one unused: RFC 1951 section 3.2.7 allows
         // this of a distance code, the only tree with one symbol here.
-        for let mut i = 0; i < max_sym; i += 1 {
-            if freqs[i] > 0 {
-                lengths[i] = 1;
-                bl_count[1] += 1;
-            } else {
-                lengths[i] = 0;
-            }
-        }
-        return;
+        lengths[leaves[0].2] = 1;
+        return lengths;
     }
 
     sort_ranked(&mut leaves);
     let dad = huffman_parents(&leaves, max_sym);
-
-    // Each symbol's depth, clamped to max_bits, counted and ranked: shallower
-    // and then rarer symbols take the shorter lengths.
-    let mut count: List<i32> = List::filled(max_bits + 1, 0);
-    let mut ranked: List<[i32, i32, i32]> = [];  // [depth, freq, symbol]
-    for let mut i = 0; i < max_sym; i += 1 {
-        if freqs[i] > 0 {
-            let d = i32::min(tree_depth(&dad, i), max_bits);
-            count[d] += 1;
-            ranked.push([d, freqs[i], i]);
-        }
-    }
+    let mut [count, ranked] = clamped_depths(&leaves, &dad, max_bits);
     limit_counts(&mut count, max_bits);
+    // Shallower and then rarer symbols take the shorter lengths.
     sort_ranked(&mut ranked);
+    let assigned = assign_lengths(&count, &ranked, max_bits, &mut lengths);
+    // limit_counts moves codes between lengths without changing their number.
+    assert assigned == n_syms;
+    return lengths;
+}
 
-    let mut assign_idx = 0;
+// Each leaf's depth in the tree `dad`, clamped to max_bits: how many leaves
+// have each depth, and a [depth, freq, symbol] row per leaf.
+
+fn clamped_depths(leaves: &List<[i32, i32, i32]>, dad: &List<i32>, max_bits: i32) -> [List<i32>, List<[i32, i32, i32]>] {
+    let mut count: List<i32> = List::filled(max_bits + 1, 0);
+    let mut ranked: List<[i32, i32, i32]> = [];
+    for let mut p = 0; p < leaves.len(); p += 1 {
+        let d = i32::min(tree_depth(dad, leaves[p].2), max_bits);
+        count[d] += 1;
+        ranked.push([d, leaves[p].1, leaves[p].2]);
+    }
+    return [count, ranked];
+}
+
+// Gives `count[b]` symbols the length `b`, in the order of `ranked`, and returns
+// how many symbols it gave a length.
+
+fn assign_lengths(count: &List<i32>, ranked: &List<[i32, i32, i32]>, max_bits: i32, lengths: &mut ByteList) -> i32 {
+    let mut next = 0;
     for let mut bits = 1; bits <= max_bits; bits += 1 {
         for let mut c = 0; c < count[bits]; c += 1 {
-            lengths[ranked[assign_idx].2] = bits as u8;
-            assign_idx += 1;
+            lengths[ranked[next].2] = bits as u8;
+            next += 1;
         }
     }
-    // limit_counts moves codes between lengths without changing their number.
-    assert assign_idx == n_syms;
-
-    // Set zero-freq symbols to length 0
-    for let mut i = 0; i < max_sym; i += 1 {
-        if freqs[i] == 0 {
-            lengths[i] = 0;
-        }
-    }
-
-    // Fill bl_count
-    for let mut i = 0; i <= max_bits; i += 1 {
-        bl_count[i] = 0;
-    }
-    for let mut i = 0; i < max_sym; i += 1 {
-        bl_count[lengths[i] as i32] += 1;
-    }
+    return next;
 }
 
 // Generate canonical Huffman codes from code lengths
@@ -2094,14 +2085,8 @@ fn plan_dynamic_block(lit_freq: &List<i32>, dist_freq: &mut List<i32>) -> Dynami
         dist_freq[0] = 1;
     }
 
-    // Build trees
-    let mut lit_bl_count: List<i32> = List::filled(16, 0);
-    let mut lit_lengths = ByteList::filled(286, 0);
-    build_huffman_tree(lit_freq, 286, 15, &mut lit_bl_count, &mut lit_lengths);
-
-    let mut dist_bl_count: List<i32> = List::filled(16, 0);
-    let mut dist_lengths = ByteList::filled(30, 0);
-    build_huffman_tree(dist_freq, 30, 15, &mut dist_bl_count, &mut dist_lengths);
+    let lit_lengths = build_huffman_tree(lit_freq, 286, 15);
+    let dist_lengths = build_huffman_tree(dist_freq, 30, 15);
 
     if forced_dist {
         dist_freq[0] = 0;
@@ -2184,9 +2169,7 @@ fn plan_dynamic_block(lit_freq: &List<i32>, dist_freq: &mut List<i32>) -> Dynami
     for let mut j = 0; j < rle.len(); j += 1 {
         bl_freq[rle[j] as i32] += 1;
     }
-    let mut bl_bl_count: List<i32> = List::filled(MAX_BL_BITS + 1, 0);
-    let mut bl_lengths = ByteList::filled(19, 0);
-    build_huffman_tree(&bl_freq, 19, MAX_BL_BITS, &mut bl_bl_count, &mut bl_lengths);
+    let bl_lengths = build_huffman_tree(&bl_freq, 19, MAX_BL_BITS);
     let bl_tree = gen_huffman_codes(&bl_lengths, 19, MAX_BL_BITS);
 
     let mut nbl = 19;

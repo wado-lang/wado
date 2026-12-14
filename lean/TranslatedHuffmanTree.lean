@@ -71,6 +71,11 @@ theorem sumTo_prefix (g : Nat → Nat) (i M : Nat) (hi : i ≤ M) : sumTo g i �
     · rw [e]; exact Nat.le_refl _
     · have := ih (by omega); simp only [sumTo]; omega
 
+theorem sumTo_le (f g : Nat → Nat) (M : Nat) (h : ∀ x, x < M → f x ≤ g x) : sumTo f M ≤ sumTo g M := by
+  induction M with
+  | zero => exact Nat.le_refl _
+  | succ M ih => simp only [sumTo]; have := ih (fun x hx => h x (by omega)); have := h M (by omega); omega
+
 theorem sumTo_pos (f : Nat → Nat) (M : Nat) (h : sumTo f M ≠ 0) : ∃ x, x < M ∧ f x ≠ 0 := by
   induction M with
   | zero => exact absurd rfl h
@@ -772,14 +777,13 @@ theorem fill_get (v : Int32) (o : Nat) :
           · exact c ⟨d, ho⟩
         simp [c, this]
 
-/-- The parent list starts with no node holding a parent. -/
-theorem dad_init (M : Nat) (hM : M < 2 ^ 30) :
-    ∃ l, «core:prelude/list.wado/core:prelude/list.wado/List<i32>::filled» (Int32.ofNat M) (-1) = pure l ∧
-      DadHolds l (fun _ => none) M := by
+theorem ints_filled (M : Nat) (hM : M < 2 ^ 30) (v : Int32) :
+    ∃ l, «core:prelude/list.wado/core:prelude/list.wado/List<i32>::filled» (Int32.ofNat M) v = pure l ∧
+      IntsHold l (fun _ => v) M := by
   have hn' := Int32.toInt_ofNat_of_lt (show M < 2 ^ 31 by omega)
-  obtain ⟨hs, hg⟩ := fill_get (-1) 0 (List.range M) (Array.replicate M default)
-  refine ⟨⟨(List.range M).foldl (fun acc k => acc.set! (0 + k) (-1)) (Array.replicate M default),
-    Int32.ofNat M⟩, ?_, ⟨⟨rfl, ?_, hM, fun x hx => ?_⟩, fun _ _ e => by cases e⟩⟩
+  obtain ⟨hs, hg⟩ := fill_get v 0 (List.range M) (Array.replicate M default)
+  refine ⟨⟨(List.range M).foldl (fun acc k => acc.set! (0 + k) v) (Array.replicate M default),
+    Int32.ofNat M⟩, ?_, ⟨rfl, ?_, hM, fun x hx => ?_⟩⟩
   · simp only [«core:prelude/list.wado/core:prelude/list.wado/List<i32>::filled», Builtin.array_new,
       show ¬ Int32.ofNat M < 0 by rw [Int32.lt_iff_toInt_lt, hn']; simp, ↓reduceIte, hn',
       Int.toNat_natCast, pure_bind, Builtin.array_fill, Array.size_replicate,
@@ -787,7 +791,14 @@ theorem dad_init (M : Nat) (hM : M < 2 ^ 30) :
     rfl
   · simp only [Array.size_replicate] at hs; exact hs
   · simp only [Array.size_replicate] at hg
-    rw [hg x hx]; simp [hx, link]
+    rw [hg x hx]; simp [hx]
+
+/-- The parent list starts with no node holding a parent. -/
+theorem dad_init (M : Nat) (hM : M < 2 ^ 30) :
+    ∃ l, «core:prelude/list.wado/core:prelude/list.wado/List<i32>::filled» (Int32.ofNat M) (-1) = pure l ∧
+      DadHolds l (fun _ => none) M := by
+  obtain ⟨l, e, h⟩ := ints_filled M hM (-1)
+  exact ⟨l, e, h, fun _ _ e => by cases e⟩
 
 /-- The queue of merged nodes starts empty. -/
 theorem merged_init (S : Nat) :
