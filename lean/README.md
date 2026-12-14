@@ -826,15 +826,9 @@ input with nothing after it, and for gzip the header `compress` was given.
       leaves to the ranked symbols
     - [x] `build_huffman_tree` runs those pieces over the symbols of nonzero
       frequency
-<<<<<<< HEAD
-  - [x] `gen_huffman_codes` assigns the canonical codes of those lengths
-||||||| db024f05e32
-  - [ ] `gen_huffman_codes` assigns the canonical codes of those lengths
-=======
     - [ ] `Huffman.check` accepts the lengths `build_huffman_tree` returns,
       the single used symbol's length 1 included
-  - [ ] `gen_huffman_codes` assigns the canonical codes of those lengths
->>>>>>> origin/main
+  - [x] `gen_huffman_codes` assigns the canonical codes of those lengths
   - [ ] `plan_dynamic_block` and `write_dynamic_block` write the header
     `dynamicTables` reads, and `write_tokens` the tokens
     - [x] The tables `write_tokens` reads hold the rows of section 3.2.5, and
