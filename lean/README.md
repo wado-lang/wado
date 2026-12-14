@@ -183,6 +183,8 @@ the RFCs are the standard instead:
   codes of those lengths.
 - `TranslatedCodeTables.lean` runs the tables of length and distance rows that
   `write_tokens` reads.
+- `TranslatedWriteTokens.lean` runs `write_tokens`, which writes a block's
+  tokens and its end-of-block code.
 
 ### Running
 
@@ -680,6 +682,11 @@ to build if the translation stops matching them.
   to 32768 its row of `distanceRows`. `global_bind`, with `length_extra`,
   `length_base`, `dist_extra` and `dist_base`: the global tables hold the rows'
   `extra` and `low` fields. The proofs use only Lean's standard axioms.
+- `TranslatedWriteTokens.write_tokens_ok`: `write_tokens`, over packed tokens
+  that each have codes (`TokenOk`), trees `gen_huffman_codes` filled
+  (`treeCode`) with a code for 256, and fuel past the token count plus 5, writes
+  `blockData`: each token's bits, then the end-of-block code. The proof uses
+  only Lean's standard axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it
@@ -824,6 +831,7 @@ input with nothing after it, and for gzip the header `compress` was given.
     `dynamicTables` reads, and `write_tokens` the tokens
     - [x] The tables `write_tokens` reads hold the rows of section 3.2.5, and
       `dist_code` reads a distance's row
+    - [x] `write_tokens` writes `blockData`
   - [ ] `write_fixed_block` and `deflate_stored` write the fixed and stored
     blocks
   - [ ] `deflate_lowered` splits the input into blocks whose tokens expand to
