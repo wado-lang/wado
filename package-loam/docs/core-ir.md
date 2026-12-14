@@ -76,12 +76,12 @@ composite by its shape rule and does not see inside it.
 A composite is added where a benchmark shows the decomposition is slow, never
 before. Each row below runs one benchmark program twice, once as it is and once
 with the backend's kernel declined, so the method runs its default. Each figure
-is the time of the benchmark's 3 iterations of 32 tokens.
+is the decomposition's time over the kernel's.
 
-| Composite                                  | Program                      | Device                 | Kernel | Decomposition |
-| ------------------------------------------ | ---------------------------- | ---------------------- | ------ | ------------- |
-| GPT-2's attention                          | `gpt2_124m/gpt2_124m_webgpu` | llvmpipe (Vulkan, CPU) | 17.6 s | 18.1 s        |
-| `quantized_product` and `quantized_gather` | `gemma3_270m/q4_webgpu`      | llvmpipe (Vulkan, CPU) | 6.6 s  | 11.1 s        |
+| Composite                                  | Program                      | Device                 | Decomposition / kernel |
+| ------------------------------------------ | ---------------------------- | ---------------------- | ---------------------- |
+| GPT-2's attention                          | `gpt2_124m/gpt2_124m_webgpu` | llvmpipe (Vulkan, CPU) | 1.03                   |
+| `quantized_product` and `quantized_gather` | `gemma3_270m/q4_webgpu`      | llvmpipe (Vulkan, CPU) | 1.69                   |
 
 GPT-2's attention is measured with its pattern left unmatched, so its parts
 run as core operations. On `Cpu`, which has no kernel, the two take the same
