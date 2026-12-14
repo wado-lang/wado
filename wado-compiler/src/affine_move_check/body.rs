@@ -205,6 +205,7 @@ fn check_function(
         }],
         boxes: IndexMap::default(),
         operands: IndexMap::default(),
+        built_tuples: IndexMap::default(),
     };
     let drop_self = drop_self(sem, function);
     let mut walker = Walker::new(&mut shared, affine_params, drop_self, 0);
@@ -325,6 +326,8 @@ struct Shared<'t> {
     boxes: IndexMap<Var, Var>,
     /// The value each binding reify made for an operand holds.
     operands: IndexMap<Var, &'t TirExpr>,
+    /// The tuple each immutable binding was bound to as it was built.
+    built_tuples: IndexMap<Var, &'t [TirExpr]>,
 }
 
 /// The innermost owner open where a temporary was walked.
@@ -1768,7 +1771,7 @@ impl<'t, 's> Walker<'t, 's> {
                     .flow
                     .holders
                     .get(&var)
-                    .map(|held| self.settle(held.clone(), var))
+                    .map(|held| self.settle(self.element_held(var, &place, held), var))
                     .unwrap_or_default(),
                 Root::Global(_) => Owners::default(),
             };
@@ -1872,6 +1875,28 @@ impl<'t, 's> Walker<'t, 's> {
             | TirExprKind::GlobalVarGet { .. } => unreachable!("a place is read above"),
         }
         owners
+    }
+
+    /// What `held`, all `var` holds, holds at `place`: a field of a tuple
+    /// `var` was bound to as it was built holds only what that element
+    /// refers into, as it has since the binding.
+    fn element_held(&self, var: Var, place: &Place<'t>, held: &Owners) -> Owners {
+        let element = self.shared.built_tuples.get(&var).and_then(|elements| {
+            let index: usize = place.fields.first()?.parse().ok()?;
+            elements.get(index)
+        });
+        let Some(element) = element else {
+            return held.clone();
+        };
+        let refers = self.owners_of(element);
+        held.iter()
+            .filter(|(owner, _)| {
+                refers
+                    .keys()
+                    .any(|r| r.var == owner.var && r.path == owner.path)
+            })
+            .map(|(owner, site)| (owner.clone(), site.clone()))
+            .collect()
     }
 
     /// What the operands of a call of `callee` hand `destination`. A borrow
@@ -2262,12 +2287,23 @@ impl<'t, 's> Walker<'t, 's> {
     fn walk_stmt(&mut self, stmt: &'t TirStmt) -> bool {
         match &stmt.kind {
             TirStmtKind::Let {
-                local_index, value, ..
+                local_index,
+                value,
+                is_mut,
+                ..
             } => {
                 let var = Var::Local {
                     frame: self.frame,
                     index: *local_index,
                 };
+                if !is_mut
+                    && let Some(TirExpr {
+                        kind: TirExprKind::TupleLiteral { elements },
+                        ..
+                    }) = value
+                {
+                    self.shared.built_tuples.insert(var, elements);
+                }
                 if let Some(value) = value {
                     // The `&mut` making the box; a read through one is a
                     // dereference carrying the same mark.
