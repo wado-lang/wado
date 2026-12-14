@@ -174,6 +174,8 @@ the RFCs are the standard instead:
   proves that the leaves of a full binary tree fill the Kraft sum.
 - `TranslatedHuffmanLimit.lean` runs `limit_counts`, which moves codes between
   lengths until their Kraft sum is exactly 1.
+- `TranslatedHuffmanBuild.lean` runs `clamped_depths`, which clamps the tree's
+  depths to `max_bits` and counts them.
 
 ### Running
 
@@ -638,6 +640,12 @@ to build if the translation stops matching them.
   0. It needs `1 ≤ m ≤ 15`, `n * 2^m < 2^30`, `n ≤ 2^m`, `2^m ≤ K`, and
   either `K ≤ 2^m` or `K` less than `2^m` plus the count of length `m`, with
   fuel past `K + m + 2`. The proof uses only Lean's standard axioms.
+- `TranslatedHuffmanBuild.clamped_depths_ok`: `clamped_depths`, over `n`
+  leaves whose depths `tree_depth` reads, with `n < 2^28` and `m < 2^29`,
+  returns the counts of the depths clamped to `m` and the leaves paired with
+  them. `clamped_counts`: when the depths are at least 1 and fill the Kraft sum
+  exactly, the clamped counts hold `n` codes, none of length 0, with the Kraft
+  sum `limit_counts_ok` takes. The proofs use only Lean's standard axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it
@@ -772,6 +780,8 @@ input with nothing after it, and for gzip the header `compress` was given.
       `tree_depth` reaches, fill the Kraft sum exactly
     - [x] `limit_counts` ends with counts that fill the Kraft sum, none past
       `max_bits`
+    - [x] `clamped_depths` counts the depths clamped to `max_bits`, as
+      `limit_counts` takes them
     - [ ] `build_huffman_tree` assigns those counts' lengths to the symbols
   - [ ] `gen_huffman_codes` assigns the canonical codes of those lengths
   - [ ] `plan_dynamic_block` and `write_dynamic_block` write the header
