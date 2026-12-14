@@ -55,6 +55,25 @@ theorem lsbBits_length (v n : Nat) : (lsbBits v n).length = n := by
   | zero => rfl
   | succ n ih => simp [lsbBits, ih]
 
+theorem lsbBits_add (a b : Nat) : ∀ v, lsbBits v (a + b) = lsbBits v a ++ lsbBits (v / 2 ^ a) b := by
+  induction a with
+  | zero => intro v; simp [lsbBits]
+  | succ a ih =>
+    intro v
+    rw [show a + 1 + b = (a + b) + 1 by omega, lsbBits, lsbBits, ih, Nat.div_div_eq_div_mul, Nat.pow_succ,
+      Nat.mul_comm (2 ^ a) 2]
+    rfl
+
+theorem lsbBits_mod (n : Nat) : ∀ v, lsbBits (v % 2 ^ n) n = lsbBits v n := by
+  induction n with
+  | zero => intro v; rfl
+  | succ n ih =>
+    intro v
+    simp only [lsbBits]
+    congr 1
+    · rw [Nat.pow_succ', Nat.mod_mul_right_mod]
+    · rw [Nat.pow_succ', Nat.mod_mul_right_div_self, ih]
+
 theorem bool_toNat_mod (v : Nat) : (v % 2 == 1).toNat = v % 2 := by
   rcases Nat.mod_two_eq_zero_or_one v with h | h <;> simp [h]
 
@@ -431,6 +450,9 @@ theorem bytesBits_length (data : List UInt8) : (bytesBits data).length = 8 * dat
   induction data with
   | nil => rfl
   | cons b data ih => simp [bytesBits, lsbBits_length] at ih ⊢; omega
+
+theorem bytesBits_append (a b : List UInt8) : bytesBits (a ++ b) = bytesBits a ++ bytesBits b := by
+  simp [bytesBits]
 
 theorem bitsVal_lsbBits (v n : Nat) : bitsVal (lsbBits v n) = v % 2 ^ n := by
   induction n generalizing v with

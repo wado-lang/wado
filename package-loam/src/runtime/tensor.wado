@@ -343,16 +343,6 @@ fn dot(a: &List<f32>, b: &List<f32>, inner: i32, cols: i32, a_at: i32, b_at: i32
     return sum;
 }
 
-/// `extents` followed by `count` extents of 1, which broadcasting from the end
-/// stretches across the axes they stand for.
-pub fn followed_by_units(extents: &List<i32>, count: i32) -> List<i32> {
-    let mut out = *extents;
-    for let _ of 0..<count {
-        out.push(1);
-    }
-    return out;
-}
-
 /// Whether an operand of `extents`, broadcast to `out`, repeats one run of its
 /// elements across `out`'s leading axes: its extents past its leading ones of
 /// 1 are `out`'s trailing ones. Element `i` of the output then reads its

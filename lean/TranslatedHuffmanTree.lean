@@ -39,6 +39,43 @@ theorem sumTo_single (k c M : Nat) (hk : k < M) : sumTo (fun x => if x = k then 
       simp [sumTo_zero]
     · rw [ih (by omega)]; simp; omega
 
+/-- Changing `g` at `x` alone changes its sum by what changed at `x`. -/
+theorem sumTo_put (g g' : Nat → Nat) (x M : Nat) (hx : x < M) (h : ∀ j, j ≠ x → g' j = g j) :
+    sumTo g' M + g x = sumTo g M + g' x := by
+  induction M with
+  | zero => omega
+  | succ M ih =>
+    simp only [sumTo]
+    by_cases e : x = M
+    · subst e
+      rw [sumTo_congr g' g x (fun j hj => h j (by omega))]
+      omega
+    · have := ih (by omega)
+      rw [h M (fun c => e c.symm)]
+      omega
+
+theorem sumTo_term (g : Nat → Nat) (x M : Nat) (hx : x < M) : g x ≤ sumTo g M := by
+  induction M with
+  | zero => omega
+  | succ M ih =>
+    simp only [sumTo]
+    by_cases e : x = M
+    · subst e; omega
+    · have := ih (by omega); omega
+
+theorem sumTo_prefix (g : Nat → Nat) (i M : Nat) (hi : i ≤ M) : sumTo g i ≤ sumTo g M := by
+  induction M with
+  | zero => rw [show i = 0 by omega]; exact Nat.le_refl _
+  | succ M ih =>
+    by_cases e : i = M + 1
+    · rw [e]; exact Nat.le_refl _
+    · have := ih (by omega); simp only [sumTo]; omega
+
+theorem sumTo_le (f g : Nat → Nat) (M : Nat) (h : ∀ x, x < M → f x ≤ g x) : sumTo f M ≤ sumTo g M := by
+  induction M with
+  | zero => exact Nat.le_refl _
+  | succ M ih => simp only [sumTo]; have := ih (fun x hx => h x (by omega)); have := h M (by omega); omega
+
 theorem sumTo_pos (f : Nat → Nat) (M : Nat) (h : sumTo f M ≠ 0) : ∃ x, x < M ∧ f x ≠ 0 := by
   induction M with
   | zero => exact absurd rfl h
@@ -72,7 +109,8 @@ variable {M R : Nat} {node : Nat → Bool} {dad dep : Nat → Nat}
 abbrev leaf (node : Nat → Bool) (dad : Nat → Nat) (R M x : Nat) : Prop :=
   sumTo (fun y => if node y = true ∧ y ≠ R ∧ dad y = x then 1 else 0) M = 0
 
-/-- The nodes whose parent lies at or above `k`, below `k` or leaves. -/
+/-- The nodes that are the root or whose parent lies at or above `k`, and that
+lie below `k` or are leaves. -/
 abbrev front (node : Nat → Bool) (dad : Nat → Nat) (R M k x : Nat) : Prop :=
   node x = true ∧ (x = R ∨ k ≤ dad x) ∧ (x < k ∨ leaf node dad R M x)
 
@@ -210,16 +248,16 @@ def link : Option Nat → Int32
   | none => -1
   | some p => Int32.ofNat p
 
-/-- `P` with `x`'s parent replaced by `q`. -/
-def upd (P : Nat → Option Nat) (x : Nat) (q : Option Nat) : Nat → Option Nat :=
-  fun y => if y = x then q else P y
-
 /-- `l` holds `v x` at each `x` below `M`. -/
 structure IntsHold (l : Ints) (v : Nat → Int32) (M : Nat) : Prop where
   used : l.used = Int32.ofNat M
   size : l.repr.size = M
   small : M < 2 ^ 30
   get : ∀ x, x < M → l.repr[x]! = v x
+
+theorem IntsHold.congr {l : Ints} {v v' : Nat → Int32} {M : Nat} (h : IntsHold l v M)
+    (he : ∀ x, x < M → v x = v' x) : IntsHold l v' M :=
+  ⟨h.used, h.size, h.small, fun x hx => by rw [← he x hx]; exact h.get x hx⟩
 
 theorem ints_get (l : Ints) (v : Nat → Int32) (M : Nat) (h : IntsHold l v M) (x : Nat) (hx : x < M) :
     «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value»
@@ -367,7 +405,8 @@ theorem tree_depth_ok (l : Ints) (P : Nat → Option Nat) (M : Nat) (h : DadHold
 
 abbrev Pairs := «core:prelude/list.wado/List<[i32,i32]>»
 
-/-- `l` holds `t` merged nodes, `S + q` at place `q`, whatever their frequencies. -/
+/-- `l` holds `t` merged nodes, `Int32.ofNat (S + q)` at place `q`, whatever their
+frequencies. That names node `S + q` only where the caller bounds `S + q` below `2^31`. -/
 structure MergedHold (l : Pairs) (S t : Nat) : Prop where
   used : l.used = Int32.ofNat t
   size : t ≤ l.repr.size
