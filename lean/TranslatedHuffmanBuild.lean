@@ -1,7 +1,9 @@
 import TranslatedHuffmanLimit
 
 /-!
-# `build_huffman_tree` gives the symbols lengths whose Kraft sum is exactly 1
+# `clamped_depths` counts the tree's depths clamped to `max_bits`
+
+Depths that fill the Kraft sum exactly give counts that `limit_counts` takes.
 -/
 
 open Wado Translated TranslatedStep TranslatedMatcher TranslatedHuffman TranslatedHuffmanTree TranslatedHuffmanLimit
