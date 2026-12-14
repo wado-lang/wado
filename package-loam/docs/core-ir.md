@@ -66,7 +66,9 @@ of stage 0 or of folding is written for an ONNX operator.
 An operation whose speed needs a kernel of its own is a composite, as
 StableHLO's `composite` is. It is one core operation, `Attention`,
 `PackedMatMul`, `PackedGather` or `Experts`, and emission calls one method of
-the `Graph` trait for it. The method's default body is the decomposition, in
+the `Graph` trait for it. GPT-2's attention is the exception: a pattern in
+`lowering.wado` matches its parts, and emission calls `group_query_attention`
+for them. The method's default body is the decomposition, in
 `Graph`'s own operations: `decomposed_attention`, `decomposed_product`,
 `decomposed_gather`, `decomposed_mixture` and `decomposed_routing`. A backend
 with a kernel overrides the method, and one without runs the default. The
@@ -87,9 +89,9 @@ is the time of the benchmark's 3 iterations of 32 tokens.
 | `quantized_product` and `quantized_gather` | `gemma3_270m/q4_webgpu`      | llvmpipe (Vulkan, CPU) | 6.6 s  | 11.1 s        |
 
 GPT-2's attention is measured with its pattern left unmatched, so its parts
-run as core operations; on `Cpu`, which has no kernel, the two take the same
-time. llvmpipe stands in for a GPU here, and a GPU, where each dispatch costs
-more, decides whether GPT-2's attention stays a composite.
+run as core operations. On `Cpu`, which has no kernel, the two take the same
+time. llvmpipe stands in for a GPU here. A GPU, where each dispatch costs more,
+decides whether GPT-2's attention stays a composite.
 
 ### Schemas from the specification
 
