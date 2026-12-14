@@ -73,9 +73,21 @@ pub(crate) struct MethodDispatch {
     /// points to: the method is the referent's, not one of an impl written
     /// for the reference.
     pub(crate) self_out_of_reference: Option<TypeId>,
+    /// Where the `self` so read is a copyable value reached through a `&mut`:
+    /// the call would act on a copy, where the `&mut` names the value itself.
+    pub(crate) self_copied_out: Option<SelfCopiedOut>,
     /// The pending selection this call waits on, whose dispatch the body's
     /// sweep writes over `method_def` and `function_ref`.
     pub(crate) selection: Option<usize>,
+}
+
+/// A by-value `self` read out of a `&mut` to a copyable value.
+#[derive(Clone, Debug)]
+pub(crate) struct SelfCopiedOut {
+    pub(crate) method: String,
+    /// The receiver as written, a reference.
+    pub(crate) receiver: TypeId,
+    pub(crate) at: Span,
 }
 
 /// Which sub-coercion [`super::super::Elaborator::try_coerce`] applied at

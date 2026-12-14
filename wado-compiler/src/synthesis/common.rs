@@ -505,6 +505,7 @@ pub fn case_arm(
             case_index,
             bindings,
             payload_type,
+            span: synth_span(),
         },
         stmts,
     )

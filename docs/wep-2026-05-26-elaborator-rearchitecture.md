@@ -1150,6 +1150,23 @@ The steps, in order:
     is a temporary that drops as the `let`'s scope ends.
   - A parameter default is a position of the parameter's type, and no `let`
     keeps what it borrows.
+
+  The move check's part of it rests on these too:
+
+  - A take is a `Move`, and nothing else is. A taken read of an affine value
+    through a reference or out of a container is wrapped in one as well,
+    though it names no place the body owns, so the check refuses it without
+    deciding its position again.
+  - The check follows the paths the TIR spells: blocks, branches, loops,
+    labeled blocks and jumps. A loop reify built from a `for` is one like any
+    other.
+  - Each declaration is judged once: a function's body, a test's, its
+    parameter defaults in the declaration's holder, and a trait's default
+    body in the trait's copy. An impl's replay of that body, an `unchecked`
+    twin, and a default reify splices into a call are copies of one of those,
+    and the check skips them.
+  - A report points where the AST check pointed: a move and a read at the
+    place's root, a pattern at the pattern.
 - [ ] Port the scoped-place check to TIR.
 - [ ] Port the effect and purity checks to TIR.
 - [ ] Decide closure captures from the walk's record, and delete

@@ -180,9 +180,11 @@ async fn build(load: &LoadResult, host: &ErasedHost<'_>, key: &Key) -> Option<Se
         &IndexSet::default(),
     );
     // A compile seeded from the snapshot skips its modules in the move check.
+    let mut semantics = semantics;
     let clean = semantics.is_complete()
         && !build_host.failed.load(Ordering::Relaxed)
         && check_affine_moves_semantic(&semantics).is_empty();
+    semantics.prune_dead();
     clean.then_some(semantics)
 }
 

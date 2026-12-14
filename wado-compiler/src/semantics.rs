@@ -23,7 +23,7 @@ use crate::effect_check::BodyFacts;
 use crate::elaborator::Elaborator;
 use crate::elaborator::assert::render_plans;
 use crate::elaborator::liveness::{Liveness, LivenessScope};
-use crate::elaborator::orchestration::{AnnotateState, rt_unreachable_calls};
+use crate::elaborator::orchestration::{AnnotateState, live_defs, rt_unreachable_calls};
 use crate::elaborator::sem::types::{
     CoercionKind, DesugarKind, FallbackSite, MethodDispatch, TypeAnnotations,
 };
@@ -39,10 +39,12 @@ use crate::module_source::{ModuleSource, ModuleSourceInterner, ParseModules};
 use crate::pgo::{Applied, MarkMap};
 use crate::resolve::Resolutions;
 use crate::source_place::{self, Step};
-use crate::stdlib_snapshot::{get_or_init_snapshot, reparsed_snapshot_module, snapshot_sources};
+use crate::stdlib_snapshot::{
+    get_or_init_snapshot, kept_by, reparsed_snapshot_module, snapshot_sources,
+};
 use crate::symbol::{Symbol, SymbolTable};
 use crate::symbol_notation::SymbolNotation;
-use crate::tir::{EffectRows, ResolvedType, TemplateId, TirModule, TypeId};
+use crate::tir::{EffectRows, FunctionRef, ResolvedType, TemplateId, TirModule, TypeId};
 use crate::tir_visitor::TirMutVisitor;
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -188,6 +190,14 @@ impl Destination {
             Destination::Through(to) => Destination::Through(to.with_receiver_in_args()),
         }
     }
+}
+
+/// [`Destination`] where the operands are counted over every parameter, the
+/// receiver first.
+#[derive(Clone, Copy)]
+pub(crate) enum ParamDestination {
+    Result,
+    Through(usize),
 }
 
 /// What [`Semantics::write_target`] answers for a write.
@@ -856,6 +866,53 @@ impl Semantics {
                 };
                 callee.is_none_or(|def| tysys.borrow_reaches(def, operand, destination))
             })
+    }
+
+    /// Whether a borrow at parameter `operand` of a call of `callee` may reach
+    /// `destination`, counting the parameters as a TIR call lists its
+    /// arguments. A callee with no declaration, a closure or a fn value, may.
+    pub(crate) fn borrow_reaches_param(
+        &self,
+        callee: Option<DefId>,
+        operand: usize,
+        destination: ParamDestination,
+    ) -> bool {
+        let tysys = &self
+            .state
+            .as_ref()
+            .expect("the move check runs on annotated semantics")
+            .tysys;
+        callee.is_none_or(|def| tysys.borrow_reaches_param(def, operand, destination))
+    }
+
+    /// Drop the reified functions the program does not keep, once the checks
+    /// over the TIR, which judge every body, have run.
+    pub(crate) fn prune_dead(&mut self) {
+        let live = live_defs(&self.liveness, self.types.defs());
+        for (source, module) in &mut self.tir_modules {
+            // A snapshot's modules were pruned as they were rehydrated.
+            if !self.snapshot_modules.contains(source) {
+                module
+                    .functions
+                    .retain(|f| kept_by(live.as_ref(), &f.borrow()));
+            }
+        }
+    }
+
+    /// The declaration whose signature a call of `func` instantiates: the one
+    /// it selected, or, for a dispatch through a bound, which selects none,
+    /// the trait's own declaration of the method.
+    pub(crate) fn declared_callee(&self, func: &FunctionRef) -> Option<DefId> {
+        if let Some(template) = &func.template {
+            return template.def();
+        }
+        let method = func.method_info.as_ref()?;
+        let trait_ = method.trait_name.as_ref()?.canonical()?;
+        let defs = self.types.defs();
+        defs.members(trait_)
+            .iter()
+            .copied()
+            .find(|&member| defs.name(member) == method.declared_method_name())
     }
 
     /// Whether the method call at `id` takes its receiver as `&mut self`, in

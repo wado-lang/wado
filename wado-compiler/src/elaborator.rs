@@ -995,6 +995,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         method_type_args: Vec<TypeId>,
         consumes_self: bool,
         self_out_of_reference: Option<TypeId>,
+        self_copied_out: Option<sem::types::SelfCopiedOut>,
     ) {
         let Some(ast_id) = ast_id else { return };
         let key = ast_id;
@@ -1013,6 +1014,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 method_type_args,
                 consumes_self,
                 self_out_of_reference,
+                self_copied_out,
                 selection: None,
             },
         );

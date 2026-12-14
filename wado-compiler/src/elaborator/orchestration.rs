@@ -75,7 +75,7 @@ use crate::resolve::{Resolution, Resolutions, head_site};
 use crate::semantics::Semantics;
 use crate::signature_reach;
 use crate::stdlib_snapshot::{
-    Rehydrate, is_building, is_snapshot_kind, kept_by, rehydrate_tir_module, snapshot_sources,
+    Rehydrate, is_building, is_snapshot_kind, rehydrate_tir_module, snapshot_sources,
 };
 use crate::symbol::SymbolKind;
 use crate::tir::{StructDef, TirFunction, TraitRef};
@@ -2056,25 +2056,13 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             logger.remark(message.clone(), DiagnosticSpan::from_span(span, None));
         }
 
-        // Phase 2 — `reify`: rehydrate served TIR from the snapshot and reify
-        // the eligible user modules, then prune both to `emit_live`.
+        // Phase 2 — `reify`: rehydrate served TIR from the snapshot, pruned to
+        // `emit_live`, and reify the eligible user modules, which
+        // `Semantics::prune_dead` prunes once the checks ran.
         // Iterating `sorted_sources` keeps `result`'s insertion order identical
         // to the single-pass form downstream phases expect.
         let reify_span = logger.span("elaborate/reify");
-        // The snapshot caches every declaration it serves, being built before
-        // any program that could narrow the set; this compile's liveness is
-        // what narrows it. Building a snapshot itself prunes nothing. A
-        // `TirFunction` names its declaration, not the AST node liveness is
-        // keyed by, so the set is projected once per compile.
-        let live_defs: Option<IndexSet<DefId>> =
-            (!is_building() && !dependency_snapshot::is_building()).then(|| {
-                state
-                    .liveness
-                    .emit_live
-                    .iter()
-                    .filter_map(|id| state.tysys.resolutions.defs().of_ast_id(*id))
-                    .collect()
-            });
+        let live_defs = live_defs(&state.liveness, state.tysys.resolutions.defs());
         let prune_to = live_defs.as_ref();
         for module_source in &sorted_sources {
             if is_snapshot_hit(snapshot, module_source) {
@@ -2108,16 +2096,13 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 );
                 reify.coverage = state.coverage.as_ref();
                 reify.marks = state.marks.as_ref();
-                let mut reified = reify.reify_module(module, module_source.clone());
+                let reified = reify.reify_module(module, module_source.clone());
                 if reify.copied_left_out {
                     continue;
                 }
-                // Every clean body reifies, live or not, so a check over its
-                // TIR sees a dead function too; only then is it pruned. The
-                // liveness graph traces bodies, global initializers, parameter
-                // defaults, and struct field defaults, so every call site reify
-                // emits keeps its callee.
-                reified.functions.retain(|f| kept_by(prune_to, &f.borrow()));
+                // Every clean body reifies, live or not, so the checks over
+                // its TIR see a dead function too; `Semantics::prune_dead`
+                // prunes it once they ran.
                 result.insert(module_source.clone(), reified);
             }
         }
@@ -2732,6 +2717,19 @@ fn trait_method_impls(tysys: &TypeSystem) -> IndexMap<ast::AstId, IndexSet<ast::
         }
     }
     stands_for
+}
+
+/// The declarations a compile emits, which its TIR is pruned to. `None` while a
+/// snapshot builds: the snapshot caches every declaration, being built before
+/// any program that could narrow the set.
+pub(crate) fn live_defs(liveness: &Liveness, defs: &DefTable) -> Option<IndexSet<DefId>> {
+    (!is_building() && !dependency_snapshot::is_building()).then(|| {
+        liveness
+            .emit_live
+            .iter()
+            .filter_map(|id| defs.of_ast_id(*id))
+            .collect()
+    })
 }
 
 /// Fold component-dependency interfaces into `registry` (copy-on-write) so

@@ -989,6 +989,10 @@ impl MarkCell {
     const TAKEN: u16 = 64;
     const ELEMENT: u16 = 128;
     const FOLDED_LITERAL: u16 = 256;
+    const SPLICED_DEFAULT: u16 = 512;
+    const CAPTURE_BOX: u16 = 1024;
+    const FORWARDED: u16 = 2048;
+    const REPORTED: u16 = 4096;
 
     fn unpack(bits: u16) -> ExprMarks {
         ExprMarks {
@@ -1001,6 +1005,10 @@ impl MarkCell {
             taken: bits & Self::TAKEN != 0,
             element: bits & Self::ELEMENT != 0,
             folded_literal: bits & Self::FOLDED_LITERAL != 0,
+            spliced_default: bits & Self::SPLICED_DEFAULT != 0,
+            capture_box: bits & Self::CAPTURE_BOX != 0,
+            forwarded: bits & Self::FORWARDED != 0,
+            reported: bits & Self::REPORTED != 0,
         }
     }
 
@@ -1015,6 +1023,10 @@ impl MarkCell {
             (marks.taken, Self::TAKEN),
             (marks.element, Self::ELEMENT),
             (marks.folded_literal, Self::FOLDED_LITERAL),
+            (marks.spliced_default, Self::SPLICED_DEFAULT),
+            (marks.capture_box, Self::CAPTURE_BOX),
+            (marks.forwarded, Self::FORWARDED),
+            (marks.reported, Self::REPORTED),
         ]
         .into_iter()
         .filter(|(set, _)| *set)
@@ -1090,6 +1102,19 @@ pub struct ExprMarks {
     /// A labeled block reify folds a literal with a spread into, member by
     /// member: its `let` and its calls' arguments hold the literal's members.
     pub folded_literal: bool,
+    /// A parameter default reify spliced into a call. The checks judge the
+    /// default once, in its declaration's holder, and skip this copy.
+    pub spliced_default: bool,
+    /// The `&mut` of a binding a closure captures mutably, which the closure
+    /// holds and reads the binding through: the binding itself to the move
+    /// check, as is the dereference of it a read in the closure spells.
+    pub capture_box: bool,
+    /// A field a functional update `..base` forwards from its base.
+    pub forwarded: bool,
+    /// A value a failing `assert` quotes in its report. The value may have
+    /// moved by then, and the report says so rather than reading it, so the
+    /// move check takes the read for no use.
+    pub reported: bool,
 }
 
 impl TirExpr {
@@ -1780,6 +1805,7 @@ pub enum TirPattern {
         bindings: Vec<TirPattern>,
         /// Payload type for the matched variant case (unit for no-payload cases)
         payload_type: TypeId,
+        span: Span,
     },
     /// Enum case pattern (enums are simple i32 discriminants with no payload)
     Enum {
@@ -1792,6 +1818,7 @@ pub enum TirPattern {
         struct_type: TypeId,
         fields: Vec<TirStructPatternField>,
         has_rest: bool,
+        span: Span,
     },
     /// Or pattern: matches if any alternative matches
     Or(Vec<TirPattern>),

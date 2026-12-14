@@ -25,6 +25,8 @@ use crate::tir::TypeId;
 use crate::token::Span;
 use crate::unparse::unparse_type_into;
 
+mod body;
+
 #[derive(Debug, Clone)]
 pub struct AffineMoveError {
     kind: MoveError,
@@ -253,7 +255,44 @@ pub fn check_affine_moves_semantic(sem: &Semantics) -> Vec<AffineMoveError> {
             checker.check_item(item);
         }
     }
+    if sem.is_complete() {
+        let tir = body::check_bodies(sem, &drops);
+        if std::env::var_os("WADO_NO_DIFF").is_none() {
+            differential(sem, &out, tir);
+        }
+    }
     out
+}
+
+/// Temporary: the TIR walk must report what the AST walk reports.
+fn differential(sem: &Semantics, ast: &[AffineMoveError], tir: Vec<AffineMoveError>) {
+    let in_tir: IndexSet<String> = sem
+        .tir_modules
+        .keys()
+        .filter(|src| !sem.snapshot_modules.contains(*src))
+        .map(ModuleSource::source_path)
+        .collect();
+    let key = |e: &AffineMoveError| format!("{}:{:?} {:?} {:?}", e.module, e.span, e.kind, e.note);
+    let ast: IndexSet<String> = ast
+        .iter()
+        .filter(|e| in_tir.contains(&e.module))
+        .filter(|e| {
+            !matches!(
+                e.kind,
+                MoveError::AffineUndeclared { .. }
+                    | MoveError::AffineHoldsNothing { .. }
+                    | MoveError::UnmarkedTraitImpl { .. }
+                    | MoveError::DropOnCopyable { .. }
+            )
+        })
+        .map(key)
+        .collect();
+    let tir: IndexSet<String> = tir.iter().map(key).collect();
+    if ast != tir {
+        let only_ast: Vec<&String> = ast.difference(&tir).collect();
+        let only_tir: Vec<&String> = tir.difference(&ast).collect();
+        panic!("move check differential\nAST only: {only_ast:#?}\nTIR only: {only_tir:#?}");
+    }
 }
 
 /// The `Drop` trait and the declarations of the types implementing it.
