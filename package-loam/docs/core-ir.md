@@ -73,8 +73,8 @@ methods for a core operation:
 - `Attention`: `group_query_attention`.
 - `PackedMatMul`: `quantized_product`.
 - `PackedGather`: `quantized_gather`.
-- `Experts`: `mixture_of_experts`, which calls `routing` and then
-  `expert_mixture`.
+- `Experts`: the function `mixture_of_experts`, which calls the methods
+  `routing` and then `expert_mixture`.
 - GPT-2's attention, whose parts a pattern in `lowering.wado` matches:
   `group_query_attention`.
 
@@ -90,11 +90,13 @@ wado run-webgpu -O2 --no-spectre-mitigation --dir ../example/gpt2-124m gpt2_124m
 wado run-webgpu -O2 --no-spectre-mitigation --dir ../example/gemma3-270m gemma3_270m/q4_webgpu.wado
 ```
 
-The second run declines the kernel. For the quantized composites,
-`WebGpuBackend`'s `quantized_product` and `quantized_gather` skip their kernel
-call, so each falls through to its decomposition. For GPT-2's attention,
-`lowerings` leaves the pattern unmatched, so emission calls no method and the
-parts run as core operations. Each figure is the second run's time over the
+The second run declines the kernel by an edit made for it alone. For the
+quantized composites, `false &&` heads the condition of the kernel call in
+`WebGpuBackend`'s `quantized_product` and `quantized_gather`, so each falls
+through to its decomposition. For GPT-2's attention, `true ||` heads the
+condition that skips a node in `lowerings`' loop over `Softmax`, so the
+pattern goes unmatched, emission calls no method and the parts run as core
+operations. Each figure is the second run's time over the
 first's.
 
 | Composite                                  | Program                      | Device                 | Decomposition / kernel |
