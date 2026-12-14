@@ -128,12 +128,22 @@ waiting specially.
 - Each `builtin::waitable_*` and `builtin::subtask_*` call in `async.wado`
   becomes an operation of the resource whose handle it takes.
 - Each finishing method declares what its body performs, and nothing more.
+- The type of a value in flight holds every resource that finishing it needs,
+  the set it waits through included. A held effect implies the resources its
+  operations' signatures mention
+  ([Implied Resources](./spec-effects.md#implied-resources)), so whoever could
+  start a value can finish it. Waiting grants no capability beyond the call,
+  and a set is how the Component Model waits on one waitable, not something a
+  caller should name.
 
 ### A promise is a type of its own
 
 A web member that returns a `Promise<T>` returns an `AsyncPromise<T>`, not an
 `AsyncCall<T>`. `AsyncPromise<T>` does not implement `Waitable`, so a set
-refuses it at compile time. Waiting on one alone works as it does today.
+refuses it at compile time. Waiting on one alone works as it does today. A
+handler answers with `AsyncPromise::settled(value)`, as
+[A handler has its declaration's type](#a-handler-has-its-declarations-type)
+states for a call.
 
 One type for both was the alternative. It leaves the mistake to trap at run
 time.
@@ -142,7 +152,8 @@ time.
 
 `StartedRead` and `ReadCopy` become one type, `ReadCopy<T>`. `StartedWrite` and
 `WriteCopy` become one type, `WriteCopy<T>`. Dropping one in flight cancels the
-copy and waits for the cancel to settle.
+copy and waits for the cancel to settle. A `FutureReadCopy<T>` drops the same
+way.
 
 - A handler answers `begin_read` or `begin_write` with a settled copy.
 - The drop waits because the host may still write into the copy's buffer.
@@ -161,6 +172,10 @@ answers with a settled call, `AsyncCall::settled(value)`, as a stream handler
 answers with a settled copy. The compiler no longer wraps a handler's result.
 A handler may also answer with a call still in flight, such as one it started
 itself.
+
+Any code can then make a settled call, as any code can make a settled copy with
+`StartedRead::settled` today. A settled call is only a value already waited
+for, so forging one grants nothing.
 
 ### A call dropped unwaited is warned
 
@@ -196,16 +211,18 @@ These were considered and left as they are:
 
 1. Waiting by the base rules. Done when no `#[ambient]` waives a waiting
    demand, no `builtin::waitable_*` or `builtin::subtask_*` call remains
-   outside an operation of its resource, and each finishing method declares
-   what its body performs.
+   outside an operation of its resource, each finishing method declares what
+   its body performs, and each in-flight type holds the resources finishing it
+   needs.
 2. `CallState` without `Starting` and `Started`.
 3. One drop for one copy. Done when `StartedRead` and `StartedWrite` are gone,
-   and dropping a `ReadCopy` or `WriteCopy` in flight cancels and waits.
+   and dropping a `ReadCopy`, `WriteCopy` or `FutureReadCopy` in flight cancels
+   and waits.
 4. A handler has its declaration's type. Done when the compiler no longer
    wraps a handler's result, handlers answer with `AsyncCall::settled`, and
    [Async Operations](./spec-effects.md#async-operations) says so.
-5. `AsyncPromise<T>`. Done when web members return it and a set refuses it at
-   compile time.
+5. `AsyncPromise<T>`. Done when web members return it, a set refuses it at
+   compile time, and handlers answer with `AsyncPromise::settled`.
 6. The lint for a call dropped unwaited.
 
 ## Known gaps
