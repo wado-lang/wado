@@ -65,22 +65,6 @@ theorem flat3 (l : List Nat) : (l.flatMap (lsbBits · 3)).length = 3 * l.length 
   | nil => rfl
   | cons x l ih => simp only [List.flatMap_cons, List.length_append, lsbBits_length, ih, List.length_cons]; omega
 
-theorem ints_has_get (l : Ints) (vs : List Int32) (h : IntsHas l vs) (x : Nat) (hx : x < vs.length) :
-    «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value»
-      l (Int32.ofNat x) = pure vs[x] := by
-  have hs := h.cap
-  have hz := h.size
-  have hg := h.get x hx
-  rw [getElem!_pos l.repr x (by omega)] at hg
-  simp only [«core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value»,
-    «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$unchecked»,
-    «core:prelude/list.wado/core:prelude/list.wado/List<i32>::len», h.used, Builtin.array_get_value,
-    Int32.toInt_ofNat_of_lt (show x < 2 ^ 31 by omega), Int.toNat_natCast, getElem?_pos l.repr x (by omega), hg,
-    i32_lit, i32_le 0 x (by omega) (by omega), i32_lt x vs.length (by omega) (by omega), Nat.zero_le, hx,
-    decide_true, Bool.and_self, Bool.not_true, Bool.false_eq_true, ↓reduceIte, pure_bind,
-    i32_lt x 0 (by omega) (by omega), Nat.not_lt_zero]
-  rfl
-
 /-- Instructions that fit are fewer than the lengths they write, and each has a
 code and a count in range. -/
 theorem opsOk_at (clL : Array Nat) (total : Nat) : ∀ (ops : List LenOp) (acc : Array Nat),
@@ -109,9 +93,6 @@ theorem next_cps {σ : Type} {F : Nat} {H : Mem → Prop} {m : M (Step σ)} {Q :
 theorem codeBits_le_bits (clL : Array Nat) (o : LenOp) : (codeBits clL o.sym).length ≤ (o.bits clL).length := by
   cases o <;> simp [LenOp.bits, LenOp.sym]
 
-theorem length_rows_size : lengthRows.length = 29 := rfl
-theorem distance_rows_size : distanceRows.length = 30 := rfl
-
 /-- A counted token has codes in the trees `write_tokens` is given, and they
 send the bits of the header's shorter codes. -/
 theorem token_ok (LL DL fL fD : Nat → Nat) (nl nd W : Nat) (hnl : nl ≤ 286) (hnd : nd ≤ 30)
@@ -135,8 +116,8 @@ theorem token_ok (LL DL fL fD : Nat → Nat) (nl nd W : Nat) (hnl : nl ≤ 286) 
     obtain ⟨h3, h258, h1d, h32k, hw, hfl, hfd⟩ := ht
     obtain ⟨hr, -⟩ := length_row len h3 h258
     obtain ⟨hq, -⟩ := distance_row dist h1d h32k
-    rw [length_rows_size] at hr
-    rw [distance_rows_size] at hq
+    rw [lengthRows_cover.1] at hr
+    rw [distanceRows_cover.1] at hq
     refine ⟨⟨h3, h258, h1d, h32k, hw, hasCode_of LL fL 286 286 hfL (fun x h1 h2 => absurd h2 (by omega)) _
       (by omega) hfl, hasCode_of DL fD 30 30 hfitD (fun x h1 h2 => absurd h2 (by omega)) _ hq hfd⟩, ?_⟩
     simp only [tokenBits]

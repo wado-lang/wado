@@ -192,6 +192,22 @@ structure IntsHas (l : Ints) (vs : List Int32) : Prop where
   cap : l.repr.size < 2 ^ 30
   get : ∀ k (hk : k < vs.length), l.repr[k]! = vs[k]
 
+theorem ints_has_get (l : Ints) (vs : List Int32) (h : IntsHas l vs) (x : Nat) (hx : x < vs.length) :
+    «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value»
+      l (Int32.ofNat x) = pure vs[x] := by
+  have hs := h.cap
+  have hz := h.size
+  have hg := h.get x hx
+  rw [getElem!_pos l.repr x (by omega)] at hg
+  simp only [«core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value»,
+    «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$unchecked»,
+    «core:prelude/list.wado/core:prelude/list.wado/List<i32>::len», h.used, Builtin.array_get_value,
+    Int32.toInt_ofNat_of_lt (show x < 2 ^ 31 by omega), Int.toNat_natCast, getElem?_pos l.repr x (by omega), hg,
+    i32_lit, i32_le 0 x (by omega) (by omega), i32_lt x vs.length (by omega) (by omega), Nat.zero_le, hx,
+    decide_true, Bool.and_self, Bool.not_true, Bool.false_eq_true, ↓reduceIte, pure_bind,
+    i32_lt x 0 (by omega) (by omega), Nat.not_lt_zero]
+  rfl
+
 theorem ints_has_set (repr : Array Int32) (vs : List Int32) (v : Int32)
     (hd : ∀ k (hk : k < vs.length), repr[k]! = vs[k]) (hg : vs.length < repr.size) (hcap : repr.size < 2 ^ 30) :
     IntsHas ⟨repr.set! vs.length v, Int32.ofNat (vs.length + 1)⟩ (vs ++ [v]) := by
