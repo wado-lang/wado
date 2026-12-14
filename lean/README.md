@@ -172,6 +172,8 @@ the RFCs are the standard instead:
   gives the symbols their code lengths, starting with `sort_ranked`.
 - `TranslatedHuffmanTree.lean` runs `huffman_parents` and `tree_depth`, and
   proves that the leaves of a full binary tree fill the Kraft sum.
+- `TranslatedHuffmanLimit.lean` runs `limit_counts`, which moves codes between
+  lengths until their Kraft sum is exactly 1.
 
 ### Running
 
@@ -630,6 +632,12 @@ to build if the translation stops matching them.
   between 1 and `n - 1`, and the depths fill the Kraft sum exactly:
   `Σ 2^(N - depth) = 2^N` for any `N ≥ n`. The proofs use only Lean's standard
   axioms.
+- `TranslatedHuffmanLimit.limit_counts_ok`: `limit_counts`, over the counts of
+  `n` codes of lengths 1 to `m`, ends with counts of as many codes whose Kraft
+  sum `K`, in units of `2^-m`, is exactly `2^m`, and keeps the count of length
+  0. It needs `1 ≤ m ≤ 15`, `n * 2^m < 2^30`, `n ≤ 2^m`, `2^m ≤ K`, and
+  either `K ≤ 2^m` or `K` less than `2^m` plus the count of length `m`, with
+  fuel past `K + m + 2`. The proof uses only Lean's standard axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it
@@ -762,7 +770,7 @@ input with nothing after it, and for gzip the header `compress` was given.
     - [x] `sort_ranked` permutes its rows
     - [x] `huffman_parents` builds a tree whose leaves' depths, which
       `tree_depth` reaches, fill the Kraft sum exactly
-    - [ ] `limit_counts` ends with counts that fill the Kraft sum, none past
+    - [x] `limit_counts` ends with counts that fill the Kraft sum, none past
       `max_bits`
     - [ ] `build_huffman_tree` assigns those counts' lengths to the symbols
   - [ ] `gen_huffman_codes` assigns the canonical codes of those lengths
