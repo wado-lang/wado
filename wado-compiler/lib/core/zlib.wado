@@ -1921,29 +1921,42 @@ fn build_huffman_tree(freqs: &List<i32>, max_sym: i32, max_bits: i32) -> ByteLis
 
     sort_ranked(&mut leaves);
     let dad = huffman_parents(&leaves, max_sym);
+    let mut [count, ranked] = clamped_depths(&leaves, &dad, max_bits);
+    limit_counts(&mut count, max_bits);
+    // Shallower and then rarer symbols take the shorter lengths.
+    sort_ranked(&mut ranked);
+    let assigned = assign_lengths(&count, &ranked, max_bits, &mut lengths);
+    // limit_counts moves codes between lengths without changing their number.
+    assert assigned == n_syms;
+    return lengths;
+}
 
-    // Each leaf's depth, clamped to max_bits, counted and ranked: shallower and
-    // then rarer symbols take the shorter lengths.
+// Each leaf's depth in the tree `dad`, clamped to max_bits: how many leaves
+// have each depth, and a [depth, freq, symbol] row per leaf.
+
+fn clamped_depths(leaves: &List<[i32, i32, i32]>, dad: &List<i32>, max_bits: i32) -> [List<i32>, List<[i32, i32, i32]>] {
     let mut count: List<i32> = List::filled(max_bits + 1, 0);
-    let mut ranked: List<[i32, i32, i32]> = [];  // [depth, freq, symbol]
-    for let mut p = 0; p < n_syms; p += 1 {
-        let d = i32::min(tree_depth(&dad, leaves[p].2), max_bits);
+    let mut ranked: List<[i32, i32, i32]> = [];
+    for let mut p = 0; p < leaves.len(); p += 1 {
+        let d = i32::min(tree_depth(dad, leaves[p].2), max_bits);
         count[d] += 1;
         ranked.push([d, leaves[p].1, leaves[p].2]);
     }
-    limit_counts(&mut count, max_bits);
-    sort_ranked(&mut ranked);
+    return [count, ranked];
+}
 
-    let mut assign_idx = 0;
+// Gives `count[b]` symbols the length `b`, in the order of `ranked`, and returns
+// how many symbols it gave a length.
+
+fn assign_lengths(count: &List<i32>, ranked: &List<[i32, i32, i32]>, max_bits: i32, lengths: &mut ByteList) -> i32 {
+    let mut next = 0;
     for let mut bits = 1; bits <= max_bits; bits += 1 {
         for let mut c = 0; c < count[bits]; c += 1 {
-            lengths[ranked[assign_idx].2] = bits as u8;
-            assign_idx += 1;
+            lengths[ranked[next].2] = bits as u8;
+            next += 1;
         }
     }
-    // limit_counts moves codes between lengths without changing their number.
-    assert assign_idx == n_syms;
-    return lengths;
+    return next;
 }
 
 // Generate canonical Huffman codes from code lengths
