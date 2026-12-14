@@ -47,9 +47,6 @@ internal fn built_call(
     let axes = axis_list(&out);
     let element = checked.elements[node.outputs[0]];
     let operand = |index: i32| exprs.reference(&node.inputs[index]);
-    if op == OnnxOp::Reshape || op == OnnxOp::Flatten || op == OnnxOp::Unsqueeze || op == OnnxOp::Squeeze {
-        return reshaped(node, checked, &operand(0), symbols);
-    }
     if op == OnnxOp::Slice {
         return built_slice(node, checked, exprs, symbols);
     }
@@ -67,9 +64,6 @@ internal fn built_call(
     }
     if op == OnnxOp::Concat {
         return built_concat(node, checked, exprs, symbols);
-    }
-    if op == OnnxOp::Expand {
-        return broadcast_call(&element, &shapes[node.inputs[0]], &out, &operand(0), 0, symbols);
     }
     if op == OnnxOp::Transpose {
         let x = shapes[node.inputs[0]];
@@ -147,10 +141,7 @@ internal fn typed_call(
             let ranked_in = checked.elements[operation.operands[0]];
             let a = masked_along(operand(0), &ranked_in, &x, r.axis, f32::NEG_INFINITY, symbols)?;
             // `arg_max` keeps the axis at extent 1 under the operand's axes.
-            let call = `backend.arg_max(${a}, ${r.axis})`;
-            Result::Ok(
-                `backend.reshape::<i64, [${axis_list(&x)}], [${axes}]>(&${call}, ${symbols.spell_shape(&out)?})`,
-            );
+            reshape_call(&ElementKind::I64, &x, &out, &`&backend.arg_max(${a}, ${r.axis})`, symbols);
         },
         Softmax(lane) => {
             let helper = if lane.flattened { "softmax_flattened" } else { "softmax" };
@@ -174,6 +165,14 @@ internal fn typed_call(
                 `full::<${BACKEND_PARAM}, ${element}, [${axes}]>(backend, ${literal}, ${symbols.spell_shape(&out)?})`,
             );
         },
+        Reshape(_) | Carry(_) => reshape_call(
+            &element,
+            &checked.shapes[operation.operands[0]],
+            &out,
+            &operand(0),
+            symbols,
+        ),
+        _::Expand => broadcast_call(&element, &checked.shapes[operation.operands[0]], &out, &operand(0), 0, symbols),
         // `call_of` builds a `Legacy` operation's call, the lowering walk an
         // `If`'s, and stage 0 folds a constant and a shape.
         Legacy(_) | Constant(_) | ShapeOf(_) | If(_) => unreachable(),
@@ -849,14 +848,18 @@ internal fn built_split(
     return Result::Ok(calls);
 }
 
-/// `operand`, whose axes are `node`'s first input's, laid out as `node`'s output.
-fn reshaped(node: &Node, checked: &Checked, operand: &String, symbols: &mut Symbols) -> Result<String, EmitError> {
-    let element = checked.elements.get(node.inputs[0]).unwrap();
-    let from = checked.shapes.get(node.inputs[0]).unwrap();
-    let to = checked.shapes.get(node.outputs[0]).unwrap();
-    let extents = symbols.spell_shape(&to)?;
+/// `operand`, of `element` and axes `from`, laid out under `to`'s axes.
+fn reshape_call(
+    element: &ElementKind,
+    from: &Shape,
+    to: &Shape,
+    operand: &String,
+    symbols: &mut Symbols,
+) -> Result<String, EmitError> {
     return Result::Ok(
-        `backend.reshape::<${element}, [${axis_list(&from)}], [${axis_list(&to)}]>(${operand}, ${extents})`,
+        `backend.reshape::<${*element}, [${axis_list(from)}], [${axis_list(to)}]>(${*operand}, ${symbols.spell_shape(
+            to,
+        )?})`,
     );
 }
 

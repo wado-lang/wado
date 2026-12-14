@@ -60,6 +60,20 @@ pub fn fold(
         },
         _::Range => range(x, &operands[1], &operands[2])?,
         Fill(value) => constant_of_shape(&value, x)?,
+        // A symbolic extent leaves the run to check the count against it.
+        Reshape(targets) => match statics(&targets) {
+            Some(extents) => Option::Some(Known { ..*x, extents }),
+            null => null,
+        },
+        Carry(carried) => Option::Some(Known {
+            ..*x,
+            extents: carried.into_iter().map(|c| if let Some(i) = c {
+                x.extents[i];
+            } else {
+                1;
+            }).collect(),
+        }),
+        _::Expand => expand(x, &operands[1])?,
         Unary(_) | Binary(_) | Compare(_) | _::Select | Reduce(_) | ArgMax(_) | Softmax(_) => null,
         Legacy(_) | Constant(_) | ShapeOf(_) | If(_) => unreachable(),
     };
@@ -105,13 +119,7 @@ fn evaluated(node: &Node, known: &HashMap<String, Known>) -> Result<Option<Known
         _::Gather => {
             return gather(x, &operands[1], int_attr(node, "axis")?);
         },
-        _::Reshape | _::Unsqueeze | _::Squeeze => {
-            return regrouped(node, known, x);
-        },
         _::Concat => concat(&operands, int_attr(node, "axis")?)?,
-        _::Expand => {
-            return expand(x, &operands[1]);
-        },
         _::Slice => {
             return slice(x, node, known);
         },
@@ -122,50 +130,33 @@ fn evaluated(node: &Node, known: &HashMap<String, Known>) -> Result<Option<Known
     return Result::Ok(Option::Some(folded));
 }
 
-/// A known tensor regrouped, or `None` where the target leaves an extent
-/// symbolic, which the run checks the known count against.
-fn regrouped(node: &Node, known: &HashMap<String, Known>, x: &Known) -> Result<Option<Known>, String> {
-    let input: List<Extent> = x.extents.into_iter().map(|e| Extent::Static(e)).collect();
-    let mut extents: List<i32> = [];
-    // Only a symbolic target owes, and one leaves an extent symbolic below.
-    let mut owed: List<Condition> = [];
-    for let e of regrouped_extents(node, known, &input, &mut owed)? {
+/// Each of `extents` as a number, or `None` where one is symbolic.
+fn statics(extents: &List<Extent>) -> Option<List<i32>> {
+    let mut found: List<i32> = [];
+    for let e of *extents {
         let Static(n) = e else {
-            return Result::Ok(null);
+            return null;
         };
-        extents.push(n);
+        found.push(n);
     }
-    assert owed.is_empty();
-    return Result::Ok(Option::Some(Known { ..*x, extents }));
+    return Option::Some(found);
 }
 
-/// The extents a regrouping gives `input`: `Reshape`'s target, or `input` with
-/// the unit axes `Unsqueeze` adds or `Squeeze` drops. `owed` gains what the
-/// regrouping relies on and cannot prove.
-pub fn regrouped_extents(
+/// The extents `Reshape` gives `input`. `owed` gains what the regrouping
+/// relies on and cannot prove.
+pub fn reshape_target(
     node: &Node,
     known: &HashMap<String, Known>,
     input: &List<Extent>,
     owed: &mut List<Condition>,
 ) -> Result<List<Extent>, String> {
-    return match node.op {
-        _::Reshape => reshape_extents(
-            &polys_at(node, known, 1, "shape")?.ok_or("the target shape is absent")?,
-            input,
-            int_attr(node, "allowzero")? != 0,
-            owed,
-            &node.site(),
-        ),
-        _::Unsqueeze | _::Squeeze => {
-            let carried = carried_axes(node, known, input)?;
-            Result::Ok(carried.into_iter().map(|c| if let Some(i) = c {
-                input[i];
-            } else {
-                Extent::Static(1);
-            }).collect());
-        },
-        _ => unreachable(),
-    };
+    return reshape_extents(
+        &polys_at(node, known, 1, "shape")?.ok_or("the target shape is absent")?,
+        input,
+        int_attr(node, "allowzero")? != 0,
+        owed,
+        &node.site(),
+    );
 }
 
 /// A `Reshape` target as ONNX reads it: `0` copies the input's extent at that

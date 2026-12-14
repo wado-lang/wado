@@ -20,7 +20,7 @@ use {
     known_polys,
     operand_polys,
     polys_at,
-    regrouped_extents,
+    reshape_target,
     shape_span,
     slice_bounds,
 } from "./fold.wado";
@@ -721,6 +721,25 @@ fn decomposed(node: &Node, origin: &Origin, scope: &Checked, opset: Option<i64>)
             }
             return Result::Ok([typed(CoreOp::Range, node.inputs)]);
         },
+        _::Reshape => {
+            let input = extents_in(scope, &node.inputs[0]);
+            let mut owed: List<Condition> = [];
+            let targets = reshape_target(node, &scope.known, &input, &mut owed).map_err(|reason| refusal(node, reason))?;
+            return Result::Ok([
+                CoreNode { ..of_first(CoreOp::Reshape(targets)), owed },
+            ]);
+        },
+        _::Flatten => {
+            return Result::Ok([of_first(CoreOp::Reshape(flatten_target(node, &extents_in(scope, &node.inputs[0]))?))]);
+        },
+        _::Unsqueeze | _::Squeeze => {
+            let input = extents_in(scope, &node.inputs[0]);
+            let carried = carried_axes(node, &scope.known, &input).map_err(|reason| refusal(node, reason))?;
+            return Result::Ok([of_first(CoreOp::Carry(carried))]);
+        },
+        _::Expand => {
+            return Result::Ok([typed(CoreOp::Expand, node.inputs)]);
+        },
         _::Cast => {
             let to = int_attr(node, "to")?;
             let read = kind_of_number(to);
@@ -780,22 +799,20 @@ fn aligned(node: &Node, origin: &Origin, scope: &Checked, operation: CoreNode) -
     if trailing == 0 {
         return Result::Ok([operation]);
     }
-    let axes = `${node.outputs[0]}/aligned_axes`;
     let b = `${node.outputs[0]}/aligned`;
-    let units: List<i64> = (b_rank..<b_rank + trailing).into_iter().map(|i| i as i64).collect();
-    let unsqueeze = Node {
-        op: _::Unsqueeze,
-        outputs: [b],
-        inputs: [node.inputs[1], axes],
-        attrs: [],
+    let mut carried: List<Option<i32>> = (0..<b_rank).into_iter().map(|i| Option::Some(i)).collect();
+    for let _ of 0..<trailing {
+        carried.push(null);
+    }
+    let carry = CoreNode {
+        op: CoreOp::Carry(carried),
+        operands: [node.inputs[1]],
+        results: [b],
+        origin: *origin,
     };
     let mut stretched = operation;
     stretched.operands[1] = b;
-    return Result::Ok([
-        CoreNode::ints(axes, units, origin),
-        CoreNode::legacy(unsqueeze, origin),
-        stretched,
-    ]);
+    return Result::Ok([carry, stretched]);
 }
 
 /// The rank of `tensor`, which `scope` holds, folded or not.
@@ -803,6 +820,15 @@ fn rank_in(scope: &Checked, tensor: &String) -> i32 {
     return match scope.shapes.get(*tensor) {
         Some(s) => s.rank(),
         null => scope.known[*tensor].extents.len(),
+    };
+}
+
+/// The extents of `tensor`, which `scope` holds, folded or not, as
+/// `Axes::read_shape` reads them.
+fn extents_in(scope: &Checked, tensor: &String) -> List<Extent> {
+    return match scope.shapes.get(*tensor) {
+        Some(s) => scope.axes.read_shape(&s).extents(),
+        null => scope.known[*tensor].extents.into_iter().map(|e| Extent::Static(e)).collect(),
     };
 }
 
@@ -826,6 +852,7 @@ fn interpret(operation: &CoreNode, scope: &mut Checked) -> Result<(), InferError
         _ => operation.origin,
     };
     fresh(&site, &operation.results, &operation.operands, scope)?;
+    scope.owed.extend(&operation.owed);
     if let If(b) = &operation.op {
         return rebranched(operation, b, scope);
     }
@@ -844,8 +871,8 @@ fn interpret(operation: &CoreNode, scope: &mut Checked) -> Result<(), InferError
     if let Legacy(node) = &operation.op {
         return legacy(node, scope);
     }
-    if reads_elements(&operation.op) {
-        for let input of operation.operands {
+    for let [index, input] of operation.operands.into_iter().enumerate() {
+        if reads_elements(&operation.op, index) {
             materialize(&input, &scope.known, &mut scope.shapes, &mut scope.axes)?;
         }
     }
@@ -949,6 +976,28 @@ fn typed_result(operation: &CoreNode, scope: &mut Checked) -> Result<[Shape, Opt
         Fill(value) => Result::Ok([
             filled(origin, &operation.operands[0], &operation.results[0], scope)?,
             Option::Some(value.element()),
+        ]),
+        Reshape(targets) => Result::Ok([
+            regrouped(&operation.results[0], &operand(0), &targets, &mut scope.axes),
+            element(0),
+        ]),
+        Carry(picks) => {
+            let x = operand(0);
+            let mut axes: List<Axis> = [];
+            for let [i, pick] of picks.into_iter().enumerate() {
+                axes.push(match pick {
+                    Some(a) => x.axes[a],
+                    null => new_axis(&operation.results[0], i, Extent::Static(1), &mut scope.axes),
+                });
+            }
+            Result::Ok([
+                Shape { axes },
+                element(0),
+            ]);
+        },
+        _::Expand => Result::Ok([
+            expanded(operation, &operand(0), scope)?,
+            element(0),
         ]),
         // `interpret` checks a `Legacy` operation and an `If` apart, and a
         // constant and a shape always fold.
@@ -1251,7 +1300,7 @@ fn distinct(owed: List<Condition>) -> List<Condition> {
 }
 
 /// Whether operand `index` is one the operator reads when the build runs, as
-/// `Reshape` reads its target, rather than a tensor its kernel computes on.
+/// `Slice` reads its bounds, rather than a tensor its kernel computes on.
 fn read_at_build_time(node: &Node, index: i32) -> bool {
     if node.op == OnnxOp::Slice {
         return index >= 1;
@@ -1260,25 +1309,13 @@ fn read_at_build_time(node: &Node, index: i32) -> bool {
     if node.op == OnnxOp::ComMicrosoftGroupQueryAttention {
         return index == 5 || index == 6;
     }
-    return index == 1
-        && (node.op == OnnxOp::Reshape
-            || node.op == OnnxOp::Expand
-            || node.op == OnnxOp::Unsqueeze
-            || node.op == OnnxOp::Squeeze
-            || node.op == OnnxOp::Split);
+    return index == 1 && node.op == OnnxOp::Split;
 }
 
 /// The operators whose kernel moves elements without computing on them, so
 /// they carry any primitive through.
 fn is_layout(op: OnnxOp) -> bool {
-    return op == OnnxOp::Reshape
-        || op == OnnxOp::Expand
-        || op == OnnxOp::Flatten
-        || op == OnnxOp::Unsqueeze
-        || op == OnnxOp::Squeeze
-        || op == OnnxOp::Transpose
-        || op == OnnxOp::Split
-        || op == OnnxOp::Slice;
+    return op == OnnxOp::Transpose || op == OnnxOp::Split || op == OnnxOp::Slice;
 }
 
 /// The element a node's kernel produces: its operand's for a layout kernel,
@@ -1529,28 +1566,6 @@ fn infer_node(
     classes: &mut Axes,
 ) -> Result<Shape, InferError> {
     let op = node.op;
-    if op == OnnxOp::Unsqueeze || op == OnnxOp::Squeeze {
-        let operand = operand_at(node, shapes, 0);
-        let input = operand.extents();
-        let carried = carried_axes(node, known, &input).map_err(|reason| refusal(node, reason))?;
-        let mut axes: List<Axis> = [];
-        for let [i, from] of carried.into_iter().enumerate() {
-            axes.push(match from {
-                Some(a) => operand.axes[a],
-                null => new_axis(&node.outputs[0], i, Extent::Static(1), classes),
-            });
-        }
-        return Result::Ok(Shape { axes });
-    }
-    if op == OnnxOp::Reshape {
-        let operand = classes.read_shape(&operand_at(node, shapes, 0));
-        let input = operand.extents();
-        let targets = regrouped_extents(node, known, &input, owed).map_err(|reason| refusal(node, reason))?;
-        return Result::Ok(regrouped(node, &operand, &targets, classes));
-    }
-    if op == OnnxOp::Flatten {
-        return flatten(node, &operand_at(node, shapes, 0), classes);
-    }
     if op == OnnxOp::Slice {
         return sliced(node, &operand_at(node, shapes, 0), known, owed, classes);
     }
@@ -1624,9 +1639,6 @@ fn infer_node(
     }
     if op == OnnxOp::Concat {
         return joined(node, shapes, owed, classes);
-    }
-    if op == OnnxOp::Expand {
-        return expanded(node, &operand_at(node, shapes, 0), known, owed, classes);
     }
     builtin::cold_path();
     return Result::Err(InferError::UnknownOperator(op));
@@ -1752,10 +1764,8 @@ pub fn split_parts(
 
 /// `Flatten` regroups the axes ahead of `axis` into one and the rest into
 /// another, either of which may be empty and so extent 1.
-fn flatten(node: &Node, operand: &Shape, classes: &mut Axes) -> Result<Shape, InferError> {
-    let operand = classes.read_shape(operand);
-    let extents = operand.extents();
-    let axis = axis_attr(node, operand.rank(), operand.rank())?;
+fn flatten_target(node: &Node, extents: &List<Extent>) -> Result<List<Extent>, InferError> {
+    let axis = axis_attr(node, extents.len(), extents.len())?;
     let mut targets: List<Extent> = [];
     for let run of [
         extents[0..<axis].to_list(),
@@ -1767,7 +1777,7 @@ fn flatten(node: &Node, operand: &Shape, classes: &mut Axes) -> Result<Shape, In
         // `held` bounded the operand's elements, so either run's are an extent.
         targets.push(Extent::of(count).unwrap());
     }
-    return Result::Ok(regrouped(node, &operand, &targets, classes));
+    return Result::Ok(targets);
 }
 
 /// Every extent of an operand the operator reads as static.
@@ -1776,13 +1786,14 @@ fn static_extents_of(node: &Node, operand: &Shape, classes: &Axes) -> Result<Lis
 }
 
 /// The operand's axes, as `Axes::read_shape` reads them, regrouped onto
-/// `targets`. An axis no regrouping determines is new.
-fn regrouped(node: &Node, operand: &Shape, targets: &List<Extent>, classes: &mut Axes) -> Shape {
+/// `targets`. An axis of `output` no regrouping determines is new.
+fn regrouped(output: &String, operand: &Shape, targets: &List<Extent>, classes: &mut Axes) -> Shape {
+    let operand = classes.read_shape(operand);
     let mut axes: List<Axis> = [];
     for let [i, found] of operand.regroup(targets).into_iter().enumerate() {
         axes.push(match found {
             Some(axis) => axis,
-            null => new_axis(&node.outputs[0], i, targets[i], classes),
+            null => new_axis(output, i, targets[i], classes),
         });
     }
     return Shape { axes };
@@ -1902,20 +1913,15 @@ fn filled(origin: &Origin, shape: &String, output: &String, scope: &mut Checked)
 /// the end, as arithmetic broadcasts two operands. An axis the operand stretches
 /// from 1, or lacks, is new; one it keeps owes that the target's extent is 1 or
 /// its own.
-fn expanded(
-    node: &Node,
-    x: &Shape,
-    known: &HashMap<String, Known>,
-    owed: &mut List<Condition>,
-    classes: &mut Axes,
-) -> Result<Shape, InferError> {
-    let target = operand_polys(node, known, 1).map_err(|reason| refusal(node, reason))?;
+fn expanded(operation: &CoreNode, x: &Shape, scope: &mut Checked) -> Result<Shape, InferError> {
+    let node = &operation.origin;
+    let target = known_polys(&operation.operands[1], &scope.known).map_err(|reason| refusal(node, reason))?;
     let rank = i32::max(x.rank(), target.len());
     let mut axes: List<Axis> = [];
     for let i of 0..<rank {
         let at_target = i - (rank - target.len());
         let extent = if at_target >= 0 {
-            owe(node, owed, target[at_target], `the target's ${target[at_target]} must not be negative`)?;
+            owe(node, &mut scope.owed, target[at_target], `the target's ${target[at_target]} must not be negative`)?;
             counted(node, target[at_target])?;
         } else {
             Extent::Static(1);
@@ -1923,12 +1929,12 @@ fn expanded(
         let at_x = i - (rank - x.rank());
         let stretched = at_x < 0 || x.axes[at_x].extent matches { Static(1) } && !extent matches { Static(1) };
         if stretched {
-            axes.push(new_axis(&node.outputs[0], i, extent, classes));
+            axes.push(new_axis(&operation.results[0], i, extent, &mut scope.axes));
             continue;
         }
         let kept = x.axes[at_x];
         if !extent matches { Static(1) } {
-            agree_at(node, &kept, &Axis { ..kept, extent }, owed, classes)?;
+            agree_at(node, &kept, &Axis { ..kept, extent }, &mut scope.owed, &mut scope.axes)?;
         }
         axes.push(kept);
     }
