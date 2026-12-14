@@ -203,8 +203,9 @@ the RFCs are the standard instead:
   contract, level 0, the empty input and the LZ77 path.
 - `TranslatedZlibWrap.lean` proves `push_be<u32>` and `zlib_wrap`, which puts
   the zlib header and a checksum around the blocks.
-- `TranslatedZlibCompress.lean` runs `zlib_compress`: lowering, `adler32`,
-  `deflate_lowered` and `zlib_wrap`.
+- `TranslatedZlibCompress.lean` runs `zlib_compress` and `gzip_compress`:
+  lowering, the checksum, `deflate_lowered` and the container around the
+  blocks.
 
 ### Running
 
@@ -638,7 +639,8 @@ to build if the translation stops matching them.
 - `TranslatedLz77.of_ok`: `Matcher::of`, over a heap holding the input in a
   block it handed out, builds a matcher whose two tables lie apart from every
   block handed out before and from each other (`Apart`), every slot holding -1
-  (`Words`), as `MT` takes them. It needs room for both tables under 4 GiB and
+  (`Words`), as `MT` takes them. It needs room for both tables under 2 GiB,
+  which `InHeap` keeps for what runs after the matcher, and
   fuel past `2^27 + 33`. `lz77_tokens_ok`: `lz77_tokens`, given such a heap
   holding the input and 16 more bytes in the array it takes, returns tokens
   that explain the input (`Explained`) whatever the strategy, and leaves a
@@ -763,9 +765,12 @@ to build if the translation stops matching them.
   axioms.
 - `TranslatedZlibCompress.zlib_compress_ok`: `zlib_compress`, at a level from 0
   to 9 and a strategy other than `Z_FIXED`, over an input below `2^22` bytes
-  with room on the heap for its lowered copy and two 128 KiB blocks, returns
-  bytes that `decompress .zlib` turns back into the input. The proof uses only
-  Lean's standard axioms.
+  with room on the heap below 2 GiB for its lowered copy and two 128 KiB
+  blocks, returns bytes that `decompress .zlib` turns back into the input.
+  `gzip_compress_ok`: `gzip_compress`, under the same conditions and with a
+  header `gzip_header_bytes_reads_back` takes whose optional fields hold under
+  `2^26` bytes, returns bytes that `decompress .gzip` turns back into the
+  input. The proofs use only Lean's standard axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it
@@ -923,8 +928,7 @@ input with nothing after it, and for gzip the header `compress` was given.
   - [x] `zlib_wrap` puts the zlib header and a big-endian checksum around the
     blocks
   - [x] `zlib_compress` writes a zlib stream that `decompress .zlib` reads back
-  - [ ] `gzip_compress` writes a gzip member, with the `crc32` checksum and the
-    header `gzip_header_bytes` returns
+  - [x] `gzip_compress` writes a gzip member that `decompress .gzip` reads back
 - [ ] Memory: `compress` from a fresh instance never traps where its output
   fits in memory, and leaves a heap from which `decode` runs as
   `decode_zlib_eq` and its siblings state from a fresh one
