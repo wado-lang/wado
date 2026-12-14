@@ -189,6 +189,13 @@ the RFCs are the standard instead:
   writes with.
 - `TranslatedStored.lean` runs `deflate_stored`, which writes the input as
   stored blocks.
+- `TranslatedRle.lean` models the code length instructions
+  `plan_dynamic_block` writes, and shows they describe exactly the lengths
+  they were given.
+- `TranslatedDynamicPlan.lean` runs `plan_dynamic_block`, which builds a
+  dynamic block's codes and the header that sends them.
+- `TranslatedDynamicBlock.lean` runs `write_dynamic_block`, which writes a
+  dynamic block from such a plan.
 
 ### Running
 
@@ -675,8 +682,8 @@ to build if the translation stops matching them.
   `S ≤ 2^m`, `S * 2^m < 2^30` and fuel past `S * 2^m + 2 * S + m + 3`,
   returns lengths that give every symbol of nonzero frequency a length from 1
   to `m` and every other symbol 0. Over two or more such symbols, the lengths
-  fill the Kraft sum exactly: `Σ 2^(m - length) = 2^m`. The proof uses only
-  Lean's standard axioms.
+  fill the Kraft sum exactly: `Σ 2^(m - length) = 2^m`; over one, its length is
+  1. The proof uses only Lean's standard axioms.
 - `TranslatedHuffmanCodes.gen_huffman_codes_ok`: `gen_huffman_codes`, over the
   lengths of `S < 2^28` symbols, none past `m` with `1 ≤ m ≤ 15`, that
   `Huffman.check` does not call oversubscribed, with fuel past `S + m + 40`,
@@ -714,6 +721,27 @@ to build if the translation stops matching them.
   65536 bytes each (`chunks_short`) and make up the input (`chunks_flatten`).
   `stored_stream` shows those bytes are the bits `stream` writes for the
   blocks. The proofs use only Lean's standard axioms.
+- `TranslatedRle.rle_opsOk`: the instructions `rleOps` writes for lengths below
+  16 describe exactly those lengths (`OpsOk`), wherever the code length code
+  has a code for each symbol they use. `rle_two` shows they use at least two
+  symbols when there are at least four lengths and one is not zero. The proofs
+  use only Lean's standard axioms.
+- `TranslatedDynamicPlan.plan_dynamic_block_ok`: `plan_dynamic_block`, over
+  literal/length frequencies below `2^30` that use symbol 256 and at least one
+  other, and distance frequencies below `2^30`, with fuel past `10^7`, returns
+  a plan (`PlanOk`) whose header `dynamicTables` reads back (`Dyn.Ok`). The
+  plan's trees hold the codes of that header's lengths, and its `rle` and
+  `rle_extra` hold the header's code length instructions. The proof uses only
+  Lean's standard axioms.
+- `TranslatedDynamicBlock.write_dynamic_block_ok`: `write_dynamic_block`, over
+  a plan for header `d` (`PlanFor`) and packed tokens whose symbols the plan's
+  frequencies count (`FreqOk`), writes a final dynamic block
+  (`dynamicBlock true d ts`). It needs fewer than `2^28` tokens, fewer than
+  `2^30` bits counting both those already written and the block's, and fuel
+  past the token count plus 400. The plan's trees cover all 286 literal/length
+  and 30 distance symbols, and `codeBits_trunc` shows a symbol's code is the
+  same over the header's fewer lengths. The proof uses only Lean's standard
+  axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it
@@ -858,11 +886,15 @@ input with nothing after it, and for gzip the header `compress` was given.
     - [ ] `Huffman.check` accepts the lengths `build_huffman_tree` returns,
       the single used symbol's length 1 included
   - [x] `gen_huffman_codes` assigns the canonical codes of those lengths
-  - [ ] `plan_dynamic_block` and `write_dynamic_block` write the header
+  - [x] `plan_dynamic_block` and `write_dynamic_block` write the header
     `dynamicTables` reads, and `write_tokens` the tokens
     - [x] The tables `write_tokens` reads hold the rows of section 3.2.5, and
       `dist_code` reads a distance's row
     - [x] `write_tokens` writes `blockData`
+    - [x] The code length instructions, as `plan_dynamic_block` cuts the
+      lengths into runs, describe exactly those lengths
+    - [x] `plan_dynamic_block` plans a header `dynamicTables` reads back
+    - [x] `write_dynamic_block` writes that header and the tokens
   - [x] `write_fixed_block` and `deflate_stored` write the fixed and stored
     blocks, the stored ones of an input below `2^27` bytes
   - [ ] `deflate_lowered` splits the input into blocks whose tokens expand to

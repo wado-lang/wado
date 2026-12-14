@@ -100,20 +100,23 @@ theorem sumTo_const_le (g : Nat → Nat) (B n : Nat) (h : ∀ p, p < n → g p �
 
 /-- `build_huffman_tree` over the frequencies `f` of `S` symbols, at least one
 of them used, gives a length from 1 to `m` to every used symbol and 0 to the
-rest. Over two or more used symbols the lengths fill the Kraft sum exactly. -/
+rest. Over two or more used symbols the lengths fill the Kraft sum exactly;
+over one, its length is 1. -/
 theorem build_huffman_tree_ok (fl : Ints) (f : Nat → Nat) (S M m : Nat)
     (hf : IntsHold fl (fun x => Int32.ofNat (f x)) M) (hSM : S ≤ M) (hfb : ∀ x, x < S → f x < 2 ^ 31)
     (hS : S < 2 ^ 28) (hm1 : 1 ≤ m) (hm : m ≤ 15) (hSm : S ≤ 2 ^ m) (hSm' : S * 2 ^ m < 2 ^ 30)
     (hused : ∃ x, x < S ∧ 0 < f x) (F : Nat) (hF : S * 2 ^ m + 2 * S + m + 3 < F) (H : Mem → Prop) :
     ∃ ll L, Yields F («core:zlib/build_huffman_tree» fl (Int32.ofNat S) (Int32.ofNat m)) ll H ∧
       LensHold ll L S ∧ (∀ x, x < S → (0 < f x ↔ 1 ≤ L x) ∧ L x ≤ m) ∧
-      (2 ≤ (usedTo f S).length → sumTo (fun x => if 0 < f x then 2 ^ (m - L x) else 0) S = 2 ^ m) := by
+      (2 ≤ (usedTo f S).length → sumTo (fun x => if 0 < f x then 2 ^ (m - L x) else 0) S = 2 ^ m) ∧
+      ((usedTo f S).length = 1 → ∀ x, x < S → 0 < f x → L x = 1) := by
   let R : «core:prelude/list.wado/List<u8>» → Prop := fun ll => ∃ L, LensHold ll L S ∧
     (∀ x, x < S → (0 < f x ↔ 1 ≤ L x) ∧ L x ≤ m) ∧
-    (2 ≤ (usedTo f S).length → sumTo (fun x => if 0 < f x then 2 ^ (m - L x) else 0) S = 2 ^ m)
+    (2 ≤ (usedTo f S).length → sumTo (fun x => if 0 < f x then 2 ^ (m - L x) else 0) S = 2 ^ m) ∧
+    ((usedTo f S).length = 1 → ∀ x, x < S → 0 < f x → L x = 1)
   suffices hs : ∃ ll, R ll ∧ Yields F («core:zlib/build_huffman_tree» fl (Int32.ofNat S) (Int32.ofNat m)) ll H by
-    obtain ⟨ll, ⟨L, h1, h2, h3⟩, hy⟩ := hs
-    exact ⟨ll, L, hy, h1, h2, h3⟩
+    obtain ⟨ll, ⟨L, h1, h2, h3, h4⟩, hy⟩ := hs
+    exact ⟨ll, L, hy, h1, h2, h3, h4⟩
   have hr0 : «core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32,i32]>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2514>>::from» #[] =
       pure ⟨#[], 0⟩ := rfl
   simp only [«core:zlib/build_huffman_tree», hr0, pure_bind]
@@ -174,7 +177,7 @@ theorem build_huffman_tree_ok (fl : Ints) (f : Nat → Nat) (S M m : Nat)
       simp only [h1, i32_beq 1 1 (by omega) (by omega), decide_true, ↓reduceIte,
         rows_get lv _ hlv 0 hp0, pure_bind, hσ 0 (by omega)]
       rw [show (1 : UInt8) = (1 : Nat).toUInt8 from rfl, eset]
-      refine ⟨_, ⟨_, hl1, fun x hx => ?_, fun h2 => by omega⟩, ?_⟩
+      refine ⟨_, ⟨_, hl1, fun x hx => ?_, fun h2 => by omega, fun _ x hx hfx => ?_⟩, ?_⟩
       · by_cases e : x = σ 0
         · subst e; simp [upd, (hσS 0 (by omega)).2]; omega
         · simp only [upd, e, ↓reduceIte, Nat.zero_le, and_true]
@@ -182,6 +185,9 @@ theorem build_huffman_tree_ok (fl : Ints) (f : Nat → Nat) (S M m : Nat)
           obtain ⟨p, hp, hpx⟩ := hσ1 x hx hfx
           obtain rfl : p = 0 := by omega
           exact absurd hpx.symm e
+      · obtain ⟨p, hp, hpx⟩ := hσ1 x hx hfx
+        obtain rfl : p = 0 := by omega
+        simp [upd, hpx]
       · simp only [pure_bind]; exact Yields.pure _ _ _
     · have hn2 : 2 ≤ (usedTo f S).length := by omega
       simp only [i32_beq (usedTo f S).length 1 (by omega) (by omega), h1, decide_false, Bool.false_eq_true,
@@ -227,7 +233,7 @@ theorem build_huffman_tree_ok (fl : Ints) (f : Nat → Nat) (S M m : Nat)
       have hin : ∀ x, x < S → (0 < f x ↔ ∃ k, k < (usedTo f S).length ∧ τ k = x) := fun x hx =>
         ⟨fun hfx => by obtain ⟨k, hk, e⟩ := hτs x hx hfx; exact ⟨k, by omega, e⟩,
           fun ⟨k, hk, e⟩ => e ▸ (hτS k (by omega)).2⟩
-      refine ⟨_, ⟨L, hll', fun x hx => ?_, fun _ => ?_⟩, Yields.pure _ _ _⟩
+      refine ⟨_, ⟨L, hll', fun x hx => ?_, fun _ => ?_, fun h1' => absurd h1' h1⟩, Yields.pure _ _ _⟩
       · by_cases hfx : 0 < f x
         · obtain ⟨k, hk, e⟩ := (hin x hx).mp hfx
           have := hle k hk; rw [e] at this
