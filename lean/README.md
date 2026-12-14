@@ -672,19 +672,21 @@ to build if the translation stops matching them.
   fill the Kraft sum exactly: `Σ 2^(m - length) = 2^m`. The proof uses only
   Lean's standard axioms.
 - `TranslatedHuffmanCodes.gen_huffman_codes_ok`: `gen_huffman_codes`, over the
-  lengths of `S < 2^28` symbols, none past `m` with `1 ≤ m ≤ 15`, that `Huffman.check` does
-  not call oversubscribed, with fuel past `S + m + 40`, stores for each symbol
+  lengths of `S < 2^28` symbols, none past `m` with `1 ≤ m ≤ 15`, that
+  `Huffman.check` does not call oversubscribed, with fuel past `S + m + 40`,
+  stores for each symbol
   with a length its code of section 3.2.2 (`Canonical.code`), bits reversed and
   packed with the length, and 0 for the rest (`treeCode`). `kraft_left`:
   lengths whose Kraft sum is exactly 1 leave `Huffman.left` at 0, so
   `Huffman.check` accepts them. The proofs use only Lean's standard axioms.
 - `TranslatedCodeTables.length_codes_ok` and `dist_codes_ok`:
-  `build_length_codes` and `build_dist_codes`, with fuel of at least 300, build tables
-  whose entry for a length from 3 to 258 is its row of `lengthRows` (`lenL_row`).
-  `dist_code_ok`: `dist_code`, over that distance table, gives a distance from 1
-  to 32768 its row of `distanceRows`. `global_bind`, with `length_extra`,
-  `length_base`, `dist_extra` and `dist_base`: the global tables hold the rows'
-  `extra` and `low` fields. The proofs use only Lean's standard axioms.
+  `build_length_codes` and `build_dist_codes`, with fuel of at least 300, build
+  tables whose entry for a length from 3 to 258 is its row of `lengthRows`
+  (`lenL_row`). `dist_code_ok`: `dist_code`, over that distance table, gives a
+  distance from 1 to 32768 its row of `distanceRows`. `global_bind`, with
+  `length_extra`, `length_base`, `dist_extra` and `dist_base`: the global tables
+  hold the rows' `extra` and `low` fields. The proofs use only Lean's standard
+  axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it
