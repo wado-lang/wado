@@ -2,8 +2,10 @@
 
 use { HashMap } from "core:collections";
 use { Extent } from "../src/extent.wado";
-use { axis_indices, fold } from "../src/fold.wado";
-use { Attr, Elements, Known, Node, Stored } from "../src/graph.wado";
+use { axis_indices, fill_of, fold, shape_span } from "../src/fold.wado";
+use { CoreNode, CoreOp, elementwise_op } from "../src/core.wado";
+use { Attr, Elements, Known, Located, Node, Origin, Stored } from "../src/graph.wado";
+use { ElementKind } from "../src/runtime/tensor.wado";
 use { OnnxOp } from "../src/onnx_op.wado";
 use { Poly } from "../src/poly.wado";
 use { Axis, Shape } from "../src/shape.wado";
@@ -20,13 +22,50 @@ fn attr(name: String, values: List<String>) -> Attr {
     return Attr { name, values, is_list: false };
 }
 
-fn node(op: OnnxOp, inputs: List<String>, attrs: List<Attr>) -> Node {
+fn onnx_node(op: OnnxOp, inputs: List<String>, attrs: List<Attr>) -> Node {
     return Node {
         op,
         outputs: ["Y"],
         inputs,
         attrs,
     };
+}
+
+/// An operator stage 0 keeps as ONNX states it.
+fn node(op: OnnxOp, inputs: List<String>, attrs: List<Attr>) -> CoreNode {
+    let n = onnx_node(op, inputs, attrs);
+    return CoreNode::legacy(n, &n.origin());
+}
+
+/// `op`, written for an `onnx` node.
+fn typed(op: CoreOp, onnx: OnnxOp, inputs: List<String>) -> CoreNode {
+    return CoreNode {
+        op,
+        operands: inputs,
+        results: ["Y"],
+        origin: Origin { name: "Y", op: onnx },
+    };
+}
+
+/// An elementwise operator, as stage 0 writes it.
+fn elementwise(op: OnnxOp, inputs: List<String>) -> CoreNode {
+    return typed(elementwise_op(op).unwrap(), op, inputs);
+}
+
+/// A `Shape` of `X`, of rank `rank`, as stage 0 writes it.
+fn shape(rank: i32, attrs: List<Attr>) -> CoreNode {
+    let span = shape_span(&onnx_node(_::Shape, ["X"], attrs), rank).unwrap();
+    return typed(CoreOp::ShapeOf(span), _::Shape, ["X"]);
+}
+
+/// A `Range` of `S` to `L` by `D`, as stage 0 writes it.
+fn range() -> CoreNode {
+    return typed(CoreOp::Range, _::Range, ["S", "L", "D"]);
+}
+
+/// A `Cast` of `D` to `to`, as stage 0 writes it.
+fn convert(to: ElementKind) -> CoreNode {
+    return typed(CoreOp::Convert(to), _::Cast, ["D"]);
 }
 
 fn knowns(entries: List<[String, Known]>) -> HashMap<String, Known> {
@@ -49,16 +88,16 @@ fn runtime(extents: List<i32>) -> HashMap<String, Shape> {
     return shapes;
 }
 
-fn folded(n: Node, k: HashMap<String, Known>) -> Known {
+fn folded(n: CoreNode, k: HashMap<String, Known>) -> Known {
     return fold(&n, &k, &runtime([2, 3, 4])).unwrap().unwrap();
 }
 
 test "Shape reads a runtime tensor's static extents" {
-    assert folded(node(_::Shape, ["X"], []), knowns([])) == ints([3], [2, 3, 4]);
+    assert folded(shape(3, []), knowns([])) == ints([3], [2, 3, 4]);
 }
 
 test "Shape takes start and end" {
-    let n = node(_::Shape, ["X"], [
+    let n = shape(3, [
         attr("start", ["-2"]),
         attr("end", ["3"]),
     ]);
@@ -66,7 +105,7 @@ test "Shape takes start and end" {
 }
 
 test "Shape of a symbolic extent holds the symbol" {
-    let k = fold(&node(_::Shape, ["X"], []), &knowns([]), &runtime([-1, 3])).unwrap().unwrap();
+    let k = fold(&shape(2, []), &knowns([]), &runtime([-1, 3])).unwrap().unwrap();
     assert k == Known {
         extents: [2],
         elements: Elements::integers([
@@ -87,22 +126,13 @@ test "shape arithmetic over a symbol folds as a polynomial" {
         ],
         ["T", ints([1], [4])],
     ]);
-    let product = folded(node(_::Mul, ["S", "T"], []), k);
+    let product = folded(elementwise(_::Mul, ["S", "T"]), k);
     assert product == Known {
         extents: [1],
         elements: Elements::integers([Poly::symbol(&"N").try_mul(&Poly::constant(4)).unwrap()]),
     };
-    let gone = folded(node(_::Sub, ["S", "S"], []), k);
+    let gone = folded(elementwise(_::Sub, ["S", "S"]), k);
     assert gone == ints([1], [0]);
-}
-
-test "arithmetic aligned at an axis, as before opset 7, stretches B along the axes after it" {
-    let k = knowns([
-        ["A", ints([2, 3], [1, 2, 3, 4, 5, 6])],
-        ["B", ints([2], [10, 20])],
-    ]);
-    let aligned = folded(node(_::Add, ["A", "B"], [attr("axis", ["0"])]), k);
-    assert aligned == ints([2, 3], [11, 12, 13, 24, 25, 26]);
 }
 
 test "an integer quotient truncates toward zero, and one over a symbol only where that rounds down" {
@@ -119,15 +149,15 @@ test "an integer quotient truncates toward zero, and one over a symbol only wher
         ["U", ints([1], [-2])],
         ["Z", ints([1], [0])],
     ]);
-    let halved = folded(node(_::Div, ["S", "T"], []), k);
+    let halved = folded(elementwise(_::Div, ["S", "T"]), k);
     assert halved.elements == Elements::integers([Poly::floor_div(&Poly::symbol(&"N"), &Poly::constant(2), &"Y = Div")]);
-    assert folded(node(_::Div, ["M", "T"], []), k) == ints([1], [-3]);
-    assert folded(node(_::Div, ["T", "U"], []), k) == ints([1], [-1]);
-    assert folded(node(_::Div, ["M", "U"], []), k) == ints([1], [3]);
-    assert fold(&node(_::Div, ["M", "Z"], []), &k, &runtime([])).unwrap_err() == "-7 / 0 divides by zero";
+    assert folded(elementwise(_::Div, ["M", "T"]), k) == ints([1], [-3]);
+    assert folded(elementwise(_::Div, ["T", "U"]), k) == ints([1], [-1]);
+    assert folded(elementwise(_::Div, ["M", "U"]), k) == ints([1], [3]);
+    assert fold(&elementwise(_::Div, ["M", "Z"]), &k, &runtime([])).unwrap_err() == "-7 / 0 divides by zero";
     // N may be 0, where ONNX divides by zero.
-    assert fold(&node(_::Div, ["S", "S"], []), &k, &runtime([])).unwrap_err() == "N / N truncates, which the build computes only for a dividend never negative over a positive number";
-    assert fold(&node(_::Div, ["S", "U"], []), &k, &runtime([])).unwrap_err() == "N / -2 truncates, which the build computes only for a dividend never negative over a positive number";
+    assert fold(&elementwise(_::Div, ["S", "S"]), &k, &runtime([])).unwrap_err() == "N / N truncates, which the build computes only for a dividend never negative over a positive number";
+    assert fold(&elementwise(_::Div, ["S", "U"]), &k, &runtime([])).unwrap_err() == "N / -2 truncates, which the build computes only for a dividend never negative over a positive number";
 }
 
 fn half(v: f32, stored: Stored) -> Known {
@@ -146,8 +176,8 @@ test "half arithmetic rounds each result to the half it is stored as" {
         ["C", half(1.0, Stored::BFloat16)],
         ["D", half(tiny, Stored::BFloat16)],
     ]);
-    assert folded(node(_::Add, ["A", "B"], []), k) == half(1.0, Stored::Float16);
-    assert folded(node(_::Add, ["C", "D"], []), k) == half(1.0, Stored::BFloat16);
+    assert folded(elementwise(_::Add, ["A", "B"]), k) == half(1.0, Stored::Float16);
+    assert folded(elementwise(_::Add, ["C", "D"]), k) == half(1.0, Stored::BFloat16);
 }
 
 test "a half Range counts and steps in f32, then rounds each element to the half" {
@@ -158,7 +188,7 @@ test "a half Range counts and steps in f32, then rounds each element to the half
         ["L", half(1.0, Stored::Float16)],
         ["D", half(tenth, Stored::Float16)],
     ]);
-    let r = folded(node(_::Range, ["S", "L", "D"], []), k);
+    let r = folded(range(), k);
     assert r.stored == Stored::Float16;
     assert r.extents == [11];
     let Floats(v) = r.elements else {
@@ -167,28 +197,6 @@ test "a half Range counts and steps in f32, then rounds each element to the half
     // 3 and 5 tenths fall halfway between two halves, and round to even.
     assert v[3] == 0.2998046875;
     assert v[5] == 0.5;
-}
-
-test "a half Range stepping in the half, as stash_type 0 asks, stops the build" {
-    let k = knowns([
-        ["S", half(0.0, Stored::Float16)],
-        ["L", half(1.0, Stored::Float16)],
-        ["D", half(0.5, Stored::Float16)],
-    ]);
-    let stepped = |stash: String| fold(
-        &node(_::Range, ["S", "L", "D"], [attr("stash_type", [stash])]),
-        &k,
-        &runtime([]),
-    );
-    assert stepped("1").unwrap().unwrap().extents == [2];
-    assert stepped("0").unwrap_err() == "stash_type 0 steps in the half, which is not supported";
-    let f = knowns([
-        ["S", floats([], [0.0])],
-        ["L", floats([], [1.0])],
-        ["D", floats([], [0.5])],
-    ]);
-    let float = fold(&node(_::Range, ["S", "L", "D"], [attr("stash_type", ["0"])]), &f, &runtime([]));
-    assert float.unwrap().unwrap().extents == [2];
 }
 
 test "an axis list naming one axis twice, once from the end, stops the build" {
@@ -201,7 +209,7 @@ test "integer arithmetic past i64 stops the build rather than wrapping" {
         ["S", ints([1], [i64::MAX])],
         ["T", ints([1], [2])],
     ]);
-    assert fold(&node(_::Mul, ["S", "T"], []), &k, &runtime([])).unwrap_err() == "9223372036854775807 Mul 2 leaves i64";
+    assert fold(&elementwise(_::Mul, ["S", "T"]), &k, &runtime([])).unwrap_err() == "9223372036854775807 Multiply 2 leaves i64";
 }
 
 test "numbers beside a symbol divide as numbers do" {
@@ -218,7 +226,7 @@ test "numbers beside a symbol divide as numbers do" {
         ],
         ["T", ints([2], [1, 2])],
     ]);
-    let quotient = folded(node(_::Div, ["S", "T"], []), k);
+    let quotient = folded(elementwise(_::Div, ["S", "T"]), k);
     assert quotient == Known {
         extents: [2],
         elements: Elements::integers([
@@ -246,7 +254,8 @@ test "a Range or Slice bound only the run knows leaves the node to the run" {
         ["Starts", ints([1], [0])],
         ["M", ints([4], [1, 2, 3, 4])],
     ]);
-    assert fold(&node(_::Range, ["Zero", "N", "One"], []), &k, &runtime([])).unwrap() matches { null };
+    let symbolic = typed(CoreOp::Range, _::Range, ["Zero", "N", "One"]);
+    assert fold(&symbolic, &k, &runtime([])).unwrap() matches { null };
     assert fold(&node(_::Slice, ["M", "Starts", "Ends"], []), &k, &runtime([])).unwrap() matches { null };
 }
 
@@ -401,7 +410,7 @@ test "Slice of a bool mask takes the corner the ends name" {
 }
 
 test "Cast turns an extent into a float the scale is computed in" {
-    let d = folded(node(_::Cast, ["D"], [attr("to", ["1"])]), knowns([
+    let d = folded(convert(_::F32), knowns([
         ["D", ints([], [8])],
     ]));
     assert d == floats([], [8.0]);
@@ -409,7 +418,7 @@ test "Cast turns an extent into a float the scale is computed in" {
         ["D", d],
         ["H", floats([], [0.5])],
     ]);
-    assert folded(node(_::Pow, ["D", "H"], []), k2) == floats([], [f32::sqrt(8.0)]);
+    assert folded(elementwise(_::Pow, ["D", "H"]), k2) == floats([], [f32::sqrt(8.0)]);
 }
 
 test "Cast to int32 keeps a known integer's low 32 bits beside a symbolic one" {
@@ -423,7 +432,7 @@ test "Cast to int32 keeps a known integer's low 32 bits beside a symbolic one" {
             },
         ],
     ]);
-    assert folded(node(_::Cast, ["D"], [attr("to", ["6"])]), k) == Known {
+    assert folded(convert(_::I32), k) == Known {
         extents: [2],
         elements: Elements::Symbolic([n, Poly::constant(705032704)]),
         stored: Stored::Int32,
@@ -435,7 +444,7 @@ test "integer arithmetic broadcasts" {
         ["A", ints([2], [5, 7])],
         ["B", ints([], [2])],
     ]);
-    assert folded(node(_::Sub, ["A", "B"], []), k) == ints([2], [3, 5]);
+    assert folded(elementwise(_::Sub, ["A", "B"]), k) == ints([2], [3, 5]);
 }
 
 test "Range counts from start to limit" {
@@ -444,7 +453,7 @@ test "Range counts from start to limit" {
         ["L", ints([], [4])],
         ["D", ints([], [1])],
     ]);
-    assert folded(node(_::Range, ["S", "L", "D"], []), k) == ints([4], [0, 1, 2, 3]);
+    assert folded(range(), k) == ints([4], [0, 1, 2, 3]);
 }
 
 test "a step past the span takes one element, however large the step" {
@@ -453,13 +462,13 @@ test "a step past the span takes one element, however large the step" {
         ["L", ints([], [5])],
         ["D", ints([], [i64::MAX])],
     ]);
-    assert folded(node(_::Range, ["S", "L", "D"], []), up) == ints([1], [0]);
+    assert folded(range(), up) == ints([1], [0]);
     let down = knowns([
         ["S", ints([], [5])],
         ["L", ints([], [0])],
         ["D", ints([], [i64::MIN])],
     ]);
-    assert folded(node(_::Range, ["S", "L", "D"], []), down) == ints([1], [5]);
+    assert folded(range(), down) == ints([1], [5]);
     let sliced = knowns([
         ["X", ints([5], [0, 1, 2, 3, 4])],
         ["B", ints([1], [0])],
@@ -476,13 +485,13 @@ test "a Range longer than any list is refused before it is counted out" {
         ["L", ints([], [3_000_000_000])],
         ["D", ints([], [1])],
     ]);
-    assert fold(&node(_::Range, ["S", "L", "D"], []), &ints_range, &runtime([])).unwrap_err() == "3000000000 elements are more than a list holds";
+    assert fold(&range(), &ints_range, &runtime([])).unwrap_err() == "3000000000 elements are more than a list holds";
     let floats_range = knowns([
         ["S", floats([], [0.0])],
         ["L", floats([], [3.0e9])],
         ["D", floats([], [1.0])],
     ]);
-    assert fold(&node(_::Range, ["S", "L", "D"], []), &floats_range, &runtime([])).unwrap_err() == "3000000000 elements are more than a list holds";
+    assert fold(&range(), &floats_range, &runtime([])).unwrap_err() == "3000000000 elements are more than a list holds";
 }
 
 test "Range with a zero float delta is refused" {
@@ -491,14 +500,15 @@ test "Range with a zero float delta is refused" {
         ["L", floats([], [4.0])],
         ["D", floats([], [0.0])],
     ]);
-    assert fold(&node(_::Range, ["S", "L", "D"], []), &k, &runtime([])).unwrap_err() == "delta is 0";
+    assert fold(&range(), &k, &runtime([])).unwrap_err() == "delta is 0";
 }
 
 test "ConstantOfShape of an empty shape is a scalar" {
     let k = knowns([
         ["S", ints([0], [])],
     ]);
-    assert folded(node(_::ConstantOfShape, ["S"], []), k) == floats([], [0.0]);
+    let fill = fill_of(&onnx_node(_::ConstantOfShape, ["S"], [])).unwrap();
+    assert folded(typed(CoreOp::Fill(fill), _::ConstantOfShape, ["S"]), k) == floats([], [0.0]);
 }
 
 test "Reshape infers the one negative extent" {
@@ -532,7 +542,7 @@ test "an operator the build does not evaluate is left to the run" {
     let k = knowns([
         ["A", floats([1], [1.0])],
     ]);
-    assert fold(&node(_::Relu, ["A"], []), &k, &runtime([2])).unwrap() matches { null };
+    assert fold(&elementwise(_::Relu, ["A"]), &k, &runtime([2])).unwrap() matches { null };
 }
 
 test "an integer cast to a half is left to the run, which rounds it once" {
@@ -540,5 +550,20 @@ test "an integer cast to a half is left to the run, which rounds it once" {
     let k = knowns([
         ["D", ints([1], [16842753])],
     ]);
-    assert fold(&node(_::Cast, ["D"], [attr("to", ["16"])]), &k, &runtime([2])).unwrap() matches { null };
+    assert fold(&convert(_::BF16), &k, &runtime([2])).unwrap() matches { null };
+}
+
+test "an int32 cast to int64 is int64, and wraps no longer" {
+    let k = knowns([
+        [
+            "D",
+            Known {
+                extents: [1],
+                elements: Elements::Ints([5]),
+                stored: Stored::Int32,
+            },
+        ],
+    ]);
+    assert folded(convert(_::I64), k).stored == Stored::Computed;
+    assert folded(convert(_::I32), k).stored == Stored::Int32;
 }
