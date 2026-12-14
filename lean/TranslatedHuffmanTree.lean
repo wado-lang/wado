@@ -25,6 +25,9 @@ theorem sumTo_congr (f g : Nat → Nat) (M : Nat) (h : ∀ x, x < M → f x = g 
   | zero => rfl
   | succ M ih => simp only [sumTo, ih (fun x hx => h x (by omega)), h M (by omega)]
 
+theorem sumTo_zero (M : Nat) : sumTo (fun _ => 0) M = 0 := by
+  induction M <;> simp_all [sumTo]
+
 theorem sumTo_single (k c M : Nat) (hk : k < M) : sumTo (fun x => if x = k then c else 0) M = c := by
   induction M with
   | zero => omega
@@ -33,12 +36,8 @@ theorem sumTo_single (k c M : Nat) (hk : k < M) : sumTo (fun x => if x = k then 
     by_cases e : k = M
     · subst e
       rw [sumTo_congr _ (fun _ => 0) k (fun x hx => by simp; omega)]
-      have : ∀ n, sumTo (fun _ => 0) n = 0 := fun n => by induction n <;> simp_all [sumTo]
-      simp [this]
+      simp [sumTo_zero]
     · rw [ih (by omega)]; simp; omega
-
-theorem sumTo_zero (M : Nat) : sumTo (fun _ => 0) M = 0 := by
-  induction M <;> simp_all [sumTo]
 
 theorem sumTo_pos (f : Nat → Nat) (M : Nat) (h : sumTo f M ≠ 0) : ∃ x, x < M ∧ f x ≠ 0 := by
   induction M with
@@ -76,12 +75,6 @@ abbrev leaf (node : Nat → Bool) (dad : Nat → Nat) (R M x : Nat) : Prop :=
 /-- The nodes whose parent lies at or above `k`, below `k` or leaves. -/
 abbrev front (node : Nat → Bool) (dad : Nat → Nat) (R M k x : Nat) : Prop :=
   node x = true ∧ (x = R ∨ k ≤ dad x) ∧ (x < k ∨ leaf node dad R M x)
-
-end FullTree
-
-namespace FullTree
-
-variable {M R : Nat} {node : Nat → Bool} {dad dep : Nat → Nat}
 
 theorem front_top (h : FullTree M R node dad dep) (N : Nat) :
     sumTo (fun x => if front node dad R M (R + 1) x then 2 ^ (N - dep x) else 0) M = 2 ^ N := by
@@ -188,12 +181,6 @@ theorem front_step (h : FullTree M R node dad dep) (N : Nat) (hN : ∀ x, node x
     simp only [I, hnk, Bool.false_eq_true, false_and, ↓reduceIte, h0, Nat.mul_zero, Nat.add_zero] at hs
     omega
 
-end FullTree
-
-namespace FullTree
-
-variable {M R : Nat} {node : Nat → Bool} {dad dep : Nat → Nat}
-
 /-- The leaves of a full binary tree fill the Kraft sum exactly:
 `Σ 2^-dep = 1`, counted in units of `2^-N`. -/
 theorem kraft (h : FullTree M R node dad dep) (N : Nat) (hN : ∀ x, node x = true → dep x ≤ N) :
@@ -213,6 +200,7 @@ theorem kraft (h : FullTree M R node dad dep) (N : Nat) (hN : ∀ x, node x = tr
   simp only [front, Nat.sub_self, Nat.zero_le, or_true, true_and, Nat.not_lt_zero, false_or]
 
 end FullTree
+
 /-! ## Parent lists -/
 
 abbrev Ints := «core:prelude/list.wado/List<i32>»
@@ -325,18 +313,6 @@ theorem walk_up (P : Nat → Option Nat) (M : Nat) (hP : Rising P M) (x p : Nat)
   simp only
   rw [walk_stable P M hP p this.2 f (by omega), hf]
 
-theorem walk_le (P : Nat → Option Nat) (M : Nat) (hP : Rising P M) :
-    ∀ f x, walk P f x ≤ M - x := by
-  intro f
-  induction f with
-  | zero => intro x; simp [walk]
-  | succ f ih =>
-    intro x
-    show (match P x with | none => 0 | some p => walk P f p + 1) ≤ _
-    cases e : P x with
-    | none => exact Nat.zero_le _
-    | some p => have := hP x p e; have := ih p; simp only; omega
-
 theorem tree_depth_ok (l : Ints) (P : Nat → Option Nat) (M : Nat) (h : DadHolds l P M) (hP : Rising P M)
     (x : Nat) (hx : x < M) (F : Nat) (hF : M < F) (H : Mem → Prop) :
     Yields F («core:zlib/tree_depth» l (Int32.ofNat x)) (Int32.ofNat (walk P M x)) H := by
@@ -373,6 +349,7 @@ theorem tree_depth_ok (l : Ints) (P : Nat → Option Nat) (M : Nat) (h : DadHold
         exact Yields.pure _ _ _
   · rintro ⟨e, d', n'⟩ hq
     exact ⟨_, hq, Yields.pure _ _ _⟩
+
 /-! ## The queue of merged nodes -/
 
 abbrev Pairs := «core:prelude/list.wado/List<[i32,i32]>»
@@ -442,6 +419,7 @@ theorem merged_push (l : Pairs) (S t : Nat) (h : MergedHold l S t) (f : Int32) (
       rw [getElem!_pos repr q (by omega)]
       rw [getElem?_pos repr q (by omega)] at hgq
       exact congrArg _ (Option.some.inj hgq)
+
 /-! ## The forest the merges build -/
 
 /-- How many nodes below `M` have `y` as their parent. -/
@@ -688,14 +666,9 @@ theorem Forest.kraft {S n M : Nat} {σ : Nat → Nat} {P : Nat → Option Nat}
       · simp only [hs, ↓reduceIte]
         rcases of_decide_eq_true hp with ⟨p', hp', e⟩ | ⟨_, h2⟩
         · have := hl.below p' hp'; omega
-        · by_cases hpR : p = R
-          · -- The root is the last merge: its two children are the last two taken.
-            have := h.two (n - 2) (by omega)
-            rw [show S + (n - 2) = p by omega] at this
-            exact Or.inr this
-          · have := h.two (p - S) (by omega)
-            rw [show S + (p - S) = p by omega] at this
-            exact Or.inr this
+        · have := h.two (p - S) (by omega)
+          rw [show S + (p - S) = p by omega] at this
+          exact Or.inr this
       · simp [hs]
   have hk := FullTree.kraft ht N (fun x hx => by
     rcases of_decide_eq_true hx with ⟨p, hp, rfl⟩ | ⟨h1, _⟩
