@@ -42,8 +42,8 @@ theorem nth_index {l : List Nat} {x : Nat} (hx : x ∈ l) : ∃ i, i < l.length 
 def Near (A W : Nat → Nat) (x : Nat) : Prop := ∀ y, y ≠ x → A y = W y
 
 theorem Near.upd {A W : Nat → Nat} {x : Nat} (h : Near A W x) (a v : Nat) :
-    Near (TranslatedAllocator.upd A a v) (TranslatedAllocator.upd W a v) x := fun y hy => by
-  simp only [TranslatedAllocator.upd]; split
+    Near (Wado.upd A a v) (Wado.upd W a v) x := fun y hy => by
+  simp only [Wado.upd]; split
   · rfl
   · exact h y hy
 

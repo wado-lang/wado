@@ -1,0 +1,23 @@
+// A reborrow through a cast that reinterprets a reference lends the reference
+// itself, so a write through it reaches the place.
+
+use { log_stdout } from "core:cli";
+
+type Meters = f64;
+
+fn set(x: &mut f64) {
+    *x = 2.0;
+}
+
+fn via(h: &mut Meters) {
+    set(&mut *(h as &mut f64));
+}
+
+export fn run() {
+    let mut m: Meters = 1.0;
+    via(&mut m);
+    log_stdout(`${m}`);
+}
+
+__DATA__
+{"stdout": "2\n"}

@@ -42,7 +42,7 @@ mlp (float[N, 128] X) => (float[N, 10] Y)
     Y = Add(T, B2)
 }`;
 
-fn mlp() -> Graph {
+fn mlp() -> Graph<Node> {
     return read(&MLP).unwrap();
 }
 
@@ -397,7 +397,7 @@ test "a decomposition that leaves an attribute of its node unread is refused" {
 }
 
 /// `body`, a graph's nodes, read at the default domain's `opset`.
-fn read_at(opset: i32, body: String) -> Result<Graph, String> {
+fn read_at(opset: i32, body: String) -> Result<Graph<Node>, String> {
     return read(`<ir_version: 7, opset_import: ["" : ${opset}]> g ${body}`).map_err(|e| e.reason);
 }
 
