@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797216884050,
+  "lastUpdate": 1797219228472,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -91797,6 +91797,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/18f93633b6de1a7879dff04790b5d3c29801c8e3"
         },
         "date": 1797216883424,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346775,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "345aa85280bb1c94114b0d6a1f290926e177af26",
+          "message": "Merge pull request #3016 from wado-lang/refactor/loam-core-reduce\n\nrefactor(loam): reductions and softmax read typed fields, not ONNX attributes",
+          "timestamp": "2026-12-14T12:05:30+09:00",
+          "tree_id": "567b45ed12241627a578d906054fbb17535758ef",
+          "url": "https://github.com/wado-lang/wado/commit/345aa85280bb1c94114b0d6a1f290926e177af26"
+        },
+        "date": 1797219227513,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
