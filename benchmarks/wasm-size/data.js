@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797246908861,
+  "lastUpdate": 1797249241814,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -92325,6 +92325,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/639621b7090df75899b3bad92ea0b52f28be5ff7"
         },
         "date": 1797246908249,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346778,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a3ccf55ef2cb3a1053f064b5165cf4b7e442263b",
+          "message": "Merge pull request #3028 from wado-lang/refactor/loam-core-composites\n\nrefactor(loam): onnxruntime's operators are core operations, and Legacy is gone",
+          "timestamp": "2026-12-14T20:38:27+09:00",
+          "tree_id": "2b95f691d4ed2e00e7c0f6075b2157920e616f18",
+          "url": "https://github.com/wado-lang/wado/commit/a3ccf55ef2cb3a1053f064b5165cf4b7e442263b"
+        },
+        "date": 1797249241258,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
