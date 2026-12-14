@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797250238811,
+  "lastUpdate": 1797254187984,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -92413,6 +92413,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/333dbdbe1b6c3613d34d081039b771873e792bc0"
         },
         "date": 1797250238304,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346778,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2959c5a203cba46f6d7a47ec73851f8ed84cd2be",
+          "message": "Merge pull request #3029 from wado-lang/claude/lean-huffman-symbols\n\nfeat(lean): build_huffman_tree gives every used symbol a length, filling the Kraft sum",
+          "timestamp": "2026-12-14T21:59:54+09:00",
+          "tree_id": "fbd5c1a1e002a96357af42d6bde6bc00424fc33e",
+          "url": "https://github.com/wado-lang/wado/commit/2959c5a203cba46f6d7a47ec73851f8ed84cd2be"
+        },
+        "date": 1797254186860,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
