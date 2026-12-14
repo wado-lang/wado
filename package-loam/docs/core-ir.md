@@ -64,15 +64,32 @@ of stage 0 or of folding is written for an ONNX operator.
 ### Composites
 
 An operation whose speed needs a kernel of its own is a composite, as
-StableHLO's `composite` is: `CoreOp::Composite { kind, decomposition }`, which
-carries the core operations it stands for. `GroupQueryAttention`, `QMoE`,
-`MatMulNBits`, `GatherBlockQuantized` and the attention Loam finds in GPT-2's
-graph are composites. A backend with a kernel for one runs the kernel. One
-without it runs the decomposition. The decomposition is the reference the
-kernel is held to, so `Cpu` stays the reference for every backend.
+StableHLO's `composite` is. It is one core operation, `Attention`,
+`PackedMatMul`, `PackedGather` or `Experts`, and emission calls one method of
+the `Graph` trait for it. The method's default body is the decomposition, in
+`Graph`'s own operations: `decomposed_attention`, `decomposed_product`,
+`decomposed_gather`, `decomposed_mixture` and `decomposed_routing`. A backend
+with a kernel overrides the method, and one without runs the default. The
+decomposition is the reference the kernel is held to, so `Cpu` stays the
+reference for every backend.
+
+The decomposition lives in the runtime alone, so it is written once. Stage 0
+reads a composite by its shape rule and does not see inside it.
 
 A composite is added where a benchmark shows the decomposition is slow, never
-before.
+before. Each row below runs one benchmark program twice, once as it is and once
+with the backend's kernel declined, so the method runs its default. Each figure
+is the time of the benchmark's 3 iterations of 32 tokens.
+
+| Composite                                  | Program                      | Device                 | Kernel | Decomposition |
+| ------------------------------------------ | ---------------------------- | ---------------------- | ------ | ------------- |
+| GPT-2's attention                          | `gpt2_124m/gpt2_124m_webgpu` | llvmpipe (Vulkan, CPU) | 17.6 s | 18.1 s        |
+| `quantized_product` and `quantized_gather` | `gemma3_270m/q4_webgpu`      | llvmpipe (Vulkan, CPU) | 6.6 s  | 11.1 s        |
+
+GPT-2's attention is measured with its pattern left unmatched, so its parts
+run as core operations; on `Cpu`, which has no kernel, the two take the same
+time. llvmpipe stands in for a GPU here, and a GPU, where each dispatch costs
+more, decides whether GPT-2's attention stays a composite.
 
 ### Schemas from the specification
 
@@ -127,8 +144,12 @@ Each step leaves every test passing.
     `GatherBlockQuantized` and `QMoE`, each its kernel's operation with the
     attributes stage 0 read.
 - [x] `Legacy` is removed.
-- [ ] The kernels' operations become composites that carry their
-  decompositions, GPT-2's attention among them.
+- [x] The kernels' operations are composites, each decomposed by its `Graph`
+  method's default body.
+- [ ] A GPU measures whether GPT-2's attention stays a composite. If it does,
+  the pattern `lowering.wado` matches becomes a core operation of its own;
+  if not, the match is removed.
+- [ ] A GPU measures `Experts` against its decomposition on gpt-oss-20b.
 
 ## Open questions
 
@@ -136,5 +157,3 @@ Each step leaves every test passing.
   carry through a decomposition unchanged. Each StableHLO operation states how
   its result's axes relate to its operands', which suggests they do; the move
   of the shape family is where it is shown.
-- How a composite is recognized across several ONNX nodes, as GPT-2's attention
-  is, rather than from one node, as `GroupQueryAttention` is.
