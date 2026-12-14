@@ -193,6 +193,8 @@ the RFCs are the standard instead:
   `plan_dynamic_block` writes, and shows the decoder reads them back.
 - `TranslatedDynamicPlan.lean` runs `plan_dynamic_block`, which builds a
   dynamic block's codes and the header that sends them.
+- `TranslatedDynamicBlock.lean` runs `write_dynamic_block`, which writes a
+  dynamic block from such a plan.
 
 ### Running
 
@@ -720,6 +722,13 @@ to build if the translation stops matching them.
   `rle_extra` hold the header's code length instructions. Where no distance is
   used, it gives distance code 0 a length of 1, as section 3.2.7 allows. The
   proof uses only Lean's standard axioms.
+- `TranslatedDynamicBlock.write_dynamic_block_ok`: `write_dynamic_block`, over
+  a plan for header `d` (`PlanFor`) and packed tokens whose symbols the plan's
+  frequencies count (`FreqOk`), writes a final dynamic block
+  (`dynamicBlock true d ts`). The plan's trees cover all 286 literal/length
+  and 30 distance symbols, and `codeBits_trunc` shows a symbol's code is the
+  same over the header's fewer lengths. The proof uses only Lean's standard
+  axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it
@@ -860,7 +869,7 @@ input with nothing after it, and for gzip the header `compress` was given.
     - [x] `build_huffman_tree` runs those pieces over the symbols of nonzero
       frequency
   - [x] `gen_huffman_codes` assigns the canonical codes of those lengths
-  - [ ] `plan_dynamic_block` and `write_dynamic_block` write the header
+  - [x] `plan_dynamic_block` and `write_dynamic_block` write the header
     `dynamicTables` reads, and `write_tokens` the tokens
     - [x] The tables `write_tokens` reads hold the rows of section 3.2.5, and
       `dist_code` reads a distance's row
@@ -868,7 +877,7 @@ input with nothing after it, and for gzip the header `compress` was given.
     - [x] The code length instructions, as `plan_dynamic_block` cuts the
       lengths into runs, describe exactly those lengths
     - [x] `plan_dynamic_block` plans a header `dynamicTables` reads back
-    - [ ] `write_dynamic_block` writes that header and the tokens
+    - [x] `write_dynamic_block` writes that header and the tokens
   - [x] `write_fixed_block` and `deflate_stored` write the fixed and stored
     blocks
   - [ ] `deflate_lowered` splits the input into blocks whose tokens expand to
