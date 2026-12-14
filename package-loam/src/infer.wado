@@ -742,7 +742,7 @@ fn decomposed(
             return Result::Ok([of_first(CoreOp::Carry(carried))]);
         },
         _::Expand => {
-            return Result::Ok([typed(CoreOp::Expand, [node.inputs[0], node.inputs[1]])]);
+            return Result::Ok([typed(CoreOp::Expand, node.inputs)]);
         },
         _::Cast => {
             let to = int_attr(node, "to")?;
@@ -808,7 +808,7 @@ fn aligned(node: &Node, origin: &Origin, scope: &Checked, operation: CoreNode) -
     for let _ of 0..<trailing {
         carried.push(null);
     }
-    let unsqueeze = CoreNode {
+    let carry = CoreNode {
         op: CoreOp::Carry(carried),
         operands: [node.inputs[1]],
         results: [b],
@@ -816,7 +816,7 @@ fn aligned(node: &Node, origin: &Origin, scope: &Checked, operation: CoreNode) -
     };
     let mut stretched = operation;
     stretched.operands[1] = b;
-    return Result::Ok([unsqueeze, stretched]);
+    return Result::Ok([carry, stretched]);
 }
 
 /// The rank of `tensor`, which `scope` holds, folded or not.
