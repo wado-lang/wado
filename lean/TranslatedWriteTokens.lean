@@ -186,7 +186,7 @@ theorem write_tokens_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (tl : Transl
         refine bind_ex (lens_get _ _ 256 hold (len - 3) (by omega) F H) ?_
         have hrl29 : rowOf lengthRows len < 29 := hlen29 ▸ hrl
         have hrd30 : rowOf distanceRows dist < 30 := hdist30 ▸ hrd
-        simp only [TranslatedInflateCopy.cast_u8_i32, hlc, cast_lens (rowOf lengthRows len) (by omega), i32_add]
+        simp only [TranslatedInflateCopy.cast_u8_i32, hlc, toNat_toUInt8 (v := rowOf lengthRows len) (by omega), i32_add]
         have htb : tb (.copy len dist) = codeBits (lensArr LL SL) (257 + rowOf lengthRows len) ++
             (lsbBits (len - (rowAt lengthRows (rowOf lengthRows len)).low)
               (rowAt lengthRows (rowOf lengthRows len)).extra ++

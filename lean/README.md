@@ -684,13 +684,13 @@ to build if the translation stops matching them.
   lengths whose Kraft sum is exactly 1 leave `Huffman.left` at 0, so
   `Huffman.check` accepts them. The proofs use only Lean's standard axioms.
 - `TranslatedCodeTables.length_codes_ok` and `dist_codes_ok`:
-<<<<<<< HEAD
-  `build_length_codes` and `build_dist_codes`, with fuel past 300, build tables
-  whose entry for a length from 3 to 258 is its row of `lengthRows` (`lenL_row`).
-  `dist_code_ok`: `dist_code`, over that distance table, gives a distance from 1
-  to 32768 its row of `distanceRows`. `global_bind`, with `length_extra`,
-  `length_base`, `dist_extra` and `dist_base`: the global tables hold the rows'
-  `extra` and `low` fields. The proofs use only Lean's standard axioms.
+  `build_length_codes` and `build_dist_codes`, with fuel of at least 300, build
+  tables whose entry for a length from 3 to 258 is its row of `lengthRows`
+  (`lenL_row`). `dist_code_ok`: `dist_code`, over that distance table, gives a
+  distance from 1 to 32768 its row of `distanceRows`. `global_bind`, with
+  `length_extra`, `length_base`, `dist_extra` and `dist_base`: the global tables
+  hold the rows' `extra` and `low` fields. The proofs use only Lean's standard
+  axioms.
 - `TranslatedWriteTokens.write_tokens_ok`: `write_tokens`, over packed tokens
   that each have codes (`TokenOk`), trees `gen_huffman_codes` filled
   (`treeCode`) with a code for 256, and fuel past the token count plus 5, writes
@@ -703,22 +703,6 @@ to build if the translation stops matching them.
   encoder's distance code has 30 symbols where section 3.2.6 has 32, and
   `dist_code_eq` shows the 30 have the same codes. The proofs use only Lean's
   standard axioms.
-||||||| 8f7a818c13f
-  `build_length_codes` and `build_dist_codes`, with fuel past 300, build tables
-  whose entry for a length from 3 to 258 is its row of `lengthRows` (`lenL_row`).
-  `dist_code_ok`: `dist_code`, over that distance table, gives a distance from 1
-  to 32768 its row of `distanceRows`. `global_bind`, with `length_extra`,
-  `length_base`, `dist_extra` and `dist_base`: the global tables hold the rows'
-  `extra` and `low` fields. The proofs use only Lean's standard axioms.
-=======
-  `build_length_codes` and `build_dist_codes`, with fuel of at least 300, build
-  tables whose entry for a length from 3 to 258 is its row of `lengthRows`
-  (`lenL_row`). `dist_code_ok`: `dist_code`, over that distance table, gives a
-  distance from 1 to 32768 its row of `distanceRows`. `global_bind`, with
-  `length_extra`, `length_base`, `dist_extra` and `dist_base`: the global tables
-  hold the rows' `extra` and `low` fields. The proofs use only Lean's standard
-  axioms.
->>>>>>> origin/main
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it
