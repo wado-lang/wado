@@ -185,6 +185,8 @@ the RFCs are the standard instead:
   `write_tokens` reads.
 - `TranslatedWriteTokens.lean` runs `write_tokens`, which writes a block's
   tokens and its end-of-block code.
+- `TranslatedFixedBlock.lean` runs `write_fixed_block` and the fixed trees it
+  writes with.
 
 ### Running
 
@@ -687,6 +689,13 @@ to build if the translation stops matching them.
   (`treeCode`) with a code for 256, and fuel past the token count plus 5, writes
   `blockData`: each token's bits, then the end-of-block code. The proof uses
   only Lean's standard axioms.
+- `TranslatedFixedBlock.write_fixed_block_ok`: `write_fixed_block`, over packed
+  tokens the fixed codes can write (`FixedOk`) and the trees
+  `build_fixed_ltree` and `build_fixed_dtree` build (`fixed_ltree_ok`,
+  `fixed_dtree_ok`), writes a final fixed block (`fixedBlock true`). The
+  encoder's distance code has 30 symbols where section 3.2.6 has 32, and
+  `dist_code_eq` shows the 30 have the same codes. The proofs use only Lean's
+  standard axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it
@@ -834,6 +843,7 @@ input with nothing after it, and for gzip the header `compress` was given.
     - [x] `write_tokens` writes `blockData`
   - [ ] `write_fixed_block` and `deflate_stored` write the fixed and stored
     blocks
+    - [x] `write_fixed_block` writes a final fixed block
   - [ ] `deflate_lowered` splits the input into blocks whose tokens expand to
     it, the last one marked final
   - [ ] `zlib_wrap` and `gzip_compress` write the wrappers, with the checksums
