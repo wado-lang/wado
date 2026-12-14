@@ -761,17 +761,21 @@ to build if the translation stops matching them.
   0 and a strategy other than `Z_FIXED`, over a nonempty input below `2^22`
   bytes whose LZ77 pass returned tokens that explain it, with fuel past `10^8`,
   returns the bytes of blocks (`packBits (stream 0 bs)`) that each can be read
-  back (`Block.Ok 32768`) and whose tokens expand to the input, and leaves
-  memory as the LZ77 pass left it. Whichever of stored, fixed or dynamic it
-  picks, the blocks meet that. It takes what `get_deflate_config` returns for
-  the level as a hypothesis (`hcfg`), which only levels 1 to 9 meet. The proof uses only Lean's
-  standard axioms.
+  back (`Block.Ok 32768`) and whose tokens expand to the input (`Inflates`),
+  and leaves memory as the LZ77 pass left it. Whichever of stored, fixed or
+  dynamic it picks, the blocks meet that. It takes what `get_deflate_config`
+  returns for the level as a hypothesis (`hcfg`), which only levels 1 to 9
+  meet. `deflate_stored_inflates` shows the stored blocks of an input below
+  `2^27` bytes inflate to it. The proofs use only Lean's standard axioms.
 - `TranslatedDeflateLowered.deflate_lowered_ok`: `deflate_lowered`, at a level
   from 0 to 9 and a strategy other than `Z_FIXED`, over an input below `2^22`
-  bytes that `lower_padded` left in a block the heap owns, returns blocks that
-  inflate to the input (`Inflates`) and leaves a heap. Level 0 and the empty
-  input take their own paths, and the contract on the lowered length holds.
-  The proof uses only Lean's standard axioms.
+  bytes that `lower_padded` left in a block the heap owns, with room for the
+  LZ77 tables under 4 GiB and fuel past `2^28`, returns blocks that inflate to
+  the input (`Inflates`) and leaves a heap. Level 0 and the empty input take
+  their own paths, and the contract on the lowered length holds.
+  `deflate_config_ok` shows what `get_deflate_config` returns at levels 1 to 9
+  is within what `lz77_tokens_ok` takes. The proofs use only Lean's standard
+  axioms.
 - `TranslatedZlibWrap.zlib_wrap_ok`: `zlib_wrap`, at any level, over fewer than
   `2^28 - 6` bytes, with fuel past 4, returns CMF 120, an FLG that
   `ZlibHeaderOk` accepts and whose FLEVEL is the level's (`flevel`), the bytes
@@ -934,7 +938,8 @@ input with nothing after it, and for gzip the header `compress` was given.
   - [x] `write_fixed_block` and `deflate_stored` write the fixed and stored
     blocks, the stored ones of an input below `2^27` bytes
   - [x] `deflate_lowered` splits the input into blocks whose tokens expand to
-    it, the last one marked final, at every strategy but `Z_FIXED`
+    it, the last one marked final, at levels 0 to 9 and every strategy but
+    `Z_FIXED`, over an input below `2^22` bytes
   - [ ] `huffman_lowered`, which `Z_FIXED` takes, does the same
   - [x] `zlib_wrap` puts the zlib header and a big-endian checksum around the
     blocks
