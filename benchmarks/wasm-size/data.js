@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797243654847,
+  "lastUpdate": 1797246908861,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -92281,6 +92281,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/d84e55d2d95e1554ecaae9c9623ead4569f39460"
         },
         "date": 1797243654329,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346778,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "639621b7090df75899b3bad92ea0b52f28be5ff7",
+          "message": "Merge pull request #3027 from wado-lang/refactor/loam-core-window\n\nrefactor(loam): Conv and MaxPool are core operations",
+          "timestamp": "2026-12-14T19:55:06+09:00",
+          "tree_id": "e0e52088fdff5f955c024b5faf1bce0c2d711ec9",
+          "url": "https://github.com/wado-lang/wado/commit/639621b7090df75899b3bad92ea0b52f28be5ff7"
+        },
+        "date": 1797246908249,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
