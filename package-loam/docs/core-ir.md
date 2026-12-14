@@ -115,8 +115,9 @@ Each step leaves every test passing.
   - [x] Regroupings: `Reshape`, `Carry` and `Expand`, from `Reshape`,
     `Flatten`, `Unsqueeze`, `Squeeze` and `Expand`, and the `Unsqueeze` a
     broadcast aligns its operands with.
-  - [ ] Permutation and selection: `Transpose`, `Slice`, `Gather`, `Concat` and
-    `Split`.
+  - [x] Permutation and selection: `Transpose`, `Concat`, `Gather`, `Slice`
+    and `Part`, from `Transpose`, `Concat`, `Gather`, `Slice` and `Split`,
+    one `Part` for each output a `Split` names.
   - [ ] Products: `MatMul` and `Gemm`.
   - [ ] Convolution and pooling.
 - [ ] `Legacy` and every analysis's default arm are removed, and the
