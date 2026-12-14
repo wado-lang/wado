@@ -6,7 +6,8 @@
 use { HashMap, HashSet } from "core:collections";
 use { PlacedExperts } from "./emit_experts.wado";
 use { Extent, Solved, solved } from "./extent.wado";
-use { Graph, Node } from "./graph.wado";
+use { Graph } from "./graph.wado";
+use { CoreNode } from "./core.wado";
 use { Checked } from "./infer.wado";
 use { ElementKind } from "./runtime/tensor.wado";
 use { BACKEND_PARAM } from "./idents.wado";
@@ -233,8 +234,12 @@ impl Operands {
 
     /// `node`'s operand `index` as an `Option` argument: `null` where it is
     /// absent.
-    internal fn optional(&self, node: &Node, index: i32) -> String {
-        return if node.has_operand(index) { `Option::Some(${self.reference(&node.inputs[index])})` } else { "null" };
+    internal fn optional(&self, operation: &CoreNode, index: i32) -> String {
+        return if operation.has_operand(index) {
+            `Option::Some(${self.reference(&operation.operands[index])})`;
+        } else {
+            "null";
+        };
     }
 
     internal fn value(&self, tensor: &String) -> String {

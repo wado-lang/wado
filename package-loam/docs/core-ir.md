@@ -102,7 +102,7 @@ Each step leaves every test passing.
 - [x] `CoreOp` is added with a temporary `CoreOp::Legacy(Node)` case, through
   which every analysis runs as it did. The readers write a `Graph<Node>`, and
   stage 0 a `Graph<CoreNode>`, which every later pass reads.
-- [ ] The operators move from `Legacy` to core operations one family at a
+- [x] The operators move from `Legacy` to core operations one family at a
   time. Each family's ONNX rules in `infer.wado`, `fold.wado` and
   `emit_ops.wado` go with it.
   - [x] Elementwise: `Unary`, `Binary`, `Compare`, `Select` and `Convert`,
@@ -122,8 +122,13 @@ Each step leaves every test passing.
     half-precision one rounds once.
   - [x] Convolution and pooling: `Conv` and `MaxPool`, each holding the
     window stage 0 read.
-- [ ] `Legacy` and every analysis's default arm are removed, and the
-  composites are added, GPT-2's attention among them.
+  - [x] onnxruntime's operators: `Attention`, `PackedMatMul`, `PackedGather`
+    and `Experts`, from `GroupQueryAttention`, `MatMulNBits`,
+    `GatherBlockQuantized` and `QMoE`, each its kernel's operation with the
+    attributes stage 0 read.
+- [x] `Legacy` is removed.
+- [ ] The kernels' operations become composites that carry their
+  decompositions, GPT-2's attention among them.
 
 ## Open questions
 

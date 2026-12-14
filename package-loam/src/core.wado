@@ -1,7 +1,7 @@
 //! The core operations stage 0 writes each ONNX node in, which every analysis
 //! after it reads. See `docs/core-ir.md`.
 
-use { Applied, Graph, Known, Node, Origin } from "./graph.wado";
+use { Applied, Graph, Known, Located, Origin } from "./graph.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Condition, Poly } from "./poly.wado";
 use { Axis, Shape } from "./shape.wado";
@@ -12,8 +12,6 @@ use { ElementKind, UnaryOp } from "./runtime/tensor.wado";
 
 /// A core operation, each carrying its attributes typed.
 pub variant CoreOp {
-    /// An ONNX operator no family has moved yet, analysed as the node it is.
-    Legacy(Node),
     Unary(UnaryOp),
     /// Numpy's broadcast aligns the two operands at their ends.
     Binary(Binary),
@@ -73,7 +71,62 @@ pub variant CoreOp {
     /// The greatest element of each window the geometry slides over the
     /// operand's spatial axes, past its first two.
     MaxPool(Geometry),
+    /// onnxruntime's `GroupQueryAttention`: the attended queries, then the
+    /// present key and value, each optional result named `""` where it is
+    /// not computed.
+    Attention(AttentionOptions),
+    /// onnxruntime's `MatMulNBits`: the first operand by the packed weight's
+    /// rows.
+    PackedMatMul(PackedProduct),
+    /// onnxruntime's `GatherBlockQuantized`: the packed table's rows the
+    /// second operand's indices name.
+    PackedGather(Quantization),
+    /// onnxruntime's `QMoE`: each token through the experts its router picks.
+    Experts(ExpertMixture),
     If(Branches),
+}
+
+/// What a `GroupQueryAttention` computes beyond its operands, off its attributes.
+pub struct AttentionOptions {
+    pub heads: i32,
+    pub kv_heads: i32,
+    /// What the scores are multiplied by: the attribute, or 1/√head.
+    pub scale: Option<f32>,
+    /// Where above 0, each score `x` becomes `softcap · tanh(x / softcap)`.
+    pub softcap: f32,
+    /// Where above 0, a position reads only the `window` positions ending at itself.
+    pub window: i32,
+    pub causal: bool,
+    pub rotary: bool,
+}
+
+/// How a packed weight holds its values: each of `bits`, each run of `block`
+/// sharing a scale and a zero point.
+pub struct Quantization {
+    pub bits: i32,
+    pub block: i32,
+}
+
+/// A `MatMulNBits`'s packing, and its weight's `k` columns and `n` rows.
+pub struct PackedProduct {
+    pub q: Quantization,
+    pub k: i32,
+    pub n: i32,
+}
+
+/// What a `QMoE` computes beyond its operands, off its attributes.
+pub struct ExpertOptions {
+    pub k: i32,
+    pub normalized: bool,
+    pub alpha: f32,
+    pub beta: f32,
+    pub limit: f32,
+}
+
+/// A `QMoE`'s options, and how its experts' weights are packed.
+pub struct ExpertMixture {
+    pub options: ExpertOptions,
+    pub q: Quantization,
 }
 
 /// A `Conv`'s window, and the groups its channels split into.
@@ -198,7 +251,6 @@ pub struct Branches {
 impl Display for CoreOp {
     fn fmt(&self, f: &mut Formatter) {
         match self {
-            Legacy(node) => f.write_str(&node.op.name()),
             Unary(k) => f.write_str(`${k}`),
             Binary(k) => f.write_str(`${k}`),
             Compare(d) => f.write_str(`Compare${d}`),
@@ -223,6 +275,10 @@ impl Display for CoreOp {
             Gemm(_) => f.write_str("Gemm"),
             Conv(_) => f.write_str("Conv"),
             MaxPool(_) => f.write_str("MaxPool"),
+            Attention(_) => f.write_str("Attention"),
+            PackedMatMul(_) => f.write_str("PackedMatMul"),
+            PackedGather(_) => f.write_str("PackedGather"),
+            Experts(_) => f.write_str("Experts"),
             If(_) => f.write_str("If"),
         }
     }
@@ -240,44 +296,23 @@ pub struct CoreNode {
     pub owed: List<Condition> = [],
 }
 
-impl CoreNode {
-    /// `node` as the operation `Legacy` analyses, written for `origin`.
-    pub fn legacy(node: Node, origin: &Origin) -> CoreNode {
-        return CoreNode { op: CoreOp::Legacy(node), operands: node.inputs, results: node.outputs, origin: *origin };
+impl Located for CoreNode {
+    fn origin(&self) -> Origin {
+        return self.origin;
     }
+}
 
+impl CoreNode {
     /// Whether the operation was given operand `index`, as `Node::has_operand`
     /// reads one.
     pub fn has_operand(&self, index: i32) -> bool {
         return index < self.operands.len() && self.operands[index] != "";
     }
 
-    /// Whether this is a `Legacy` `op`.
-    pub fn is(&self, op: OnnxOp) -> bool {
-        return self.op matches { Legacy(node) && node.op == op };
-    }
-
-    /// Operand `index` named `name`, as a `Legacy` node reads it too.
-    pub fn rename_operand(&mut self, index: i32, name: String) {
-        self.operands[index] = name;
-        if let Legacy(node) = &mut self.op {
-            node.inputs[index] = name;
-        }
-    }
-
-    /// Result `index` named `name`, as a `Legacy` node writes it too.
-    pub fn rename_result(&mut self, index: i32, name: String) {
-        self.results[index] = name;
-        if let Legacy(node) = &mut self.op {
-            node.outputs[index] = name;
-        }
-    }
-
     /// Every tensor the operation reads: its operands, and what each branch
     /// reads from the graph around it.
     pub fn reads(&self) -> List<String> {
         return match &self.op {
-            Legacy(node) => node.reads(),
             If(b) => {
                 let mut read = self.operands;
                 read.extend(&b.then_branch.outer_reads());
@@ -288,19 +323,11 @@ impl CoreNode {
         };
     }
 
-    /// The ONNX operator a message names the operation by: a `Legacy` node's
-    /// own, and else the one it was written for.
-    pub fn operator(&self) -> OnnxOp {
-        return match &self.op {
-            Legacy(node) => node.op,
-            _ => self.origin.op,
-        };
-    }
-
     /// The operation as a message places something at it: its first result
-    /// and `operator`, which tell one operation from another of the same node.
+    /// and the operator it was written for, which tell one operation from
+    /// another of the same node.
     pub fn site(&self) -> String {
-        return `${self.results[0]} = ${self.operator()}`;
+        return `${self.results[0]} = ${self.origin.op}`;
     }
 }
 
@@ -309,7 +336,7 @@ impl CoreNode {
 pub fn is_elementwise(op: &CoreOp) -> bool {
     return match op {
         Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) => true,
-        Legacy(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | ShapeOf(_) | _::Range | Fill(_) | Reshape(_) | Carry(_) | _::Expand | Transpose(_) | Concat(_) | Gather(_) | Slice(_) | Part(_) | _::MatMul | Gemm(_) | Conv(_) | MaxPool(_) | If(_) => false,
+        Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | ShapeOf(_) | _::Range | Fill(_) | Reshape(_) | Carry(_) | _::Expand | Transpose(_) | Concat(_) | Gather(_) | Slice(_) | Part(_) | _::MatMul | Gemm(_) | Conv(_) | MaxPool(_) | Attention(_) | PackedMatMul(_) | PackedGather(_) | Experts(_) | If(_) => false,
     };
 }
 
@@ -319,21 +346,34 @@ pub fn is_elementwise(op: &CoreOp) -> bool {
 pub fn gather_axis(op: &CoreOp) -> Option<i32> {
     return match op {
         Gather(axis) => Option::Some(*axis),
-        Legacy(node) && node.op == OnnxOp::ComMicrosoftGatherBlockQuantized => Option::Some(0),
+        PackedGather(_) => Option::Some(0),
         _ => null,
     };
 }
 
-/// Whether a typed `op` reads its operand `index`'s elements, rather than
-/// read it as the build knows it, as a range reads its bounds.
+/// Whether `op` reads its operand `index`'s elements, rather than read it as
+/// the build knows it, as a range reads its bounds and an attention its
+/// sequence lengths.
 pub fn reads_elements(op: &CoreOp, index: i32) -> bool {
     return match op {
         ShapeOf(_) | _::Range | Fill(_) => false,
         _::Expand => index == 0,
-        Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | Reshape(_) | Carry(_) | Transpose(_) | Concat(_) | Gather(_) | Slice(_) | Part(_) | _::MatMul | Gemm(_) | Conv(_) | MaxPool(_) | If(_) => true,
-        Legacy(_) => unreachable(),
+        Attention(_) => index != SEQUENCE_LENGTHS && index != TOTAL_LENGTH,
+        Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | Reshape(_) | Carry(_) | Transpose(_) | Concat(_) | Gather(_) | Slice(_) | Part(_) | _::MatMul | Gemm(_) | Conv(_) | MaxPool(_) | PackedMatMul(_) | PackedGather(_) | Experts(_) | If(_) => true,
     };
 }
+
+/// The operands `GroupQueryAttention` reads past its query, key, value and
+/// past caches: the lengths each row's keys reach, then the total, then the
+/// rotary caches, the position ids, the bias, and a logit per query head that
+/// joins each softmax's denominator.
+pub global SEQUENCE_LENGTHS: i32 = 5;
+pub global TOTAL_LENGTH: i32 = 6;
+pub global ROTARY_COS: i32 = 7;
+pub global ROTARY_SIN: i32 = 8;
+pub global POSITION_IDS: i32 = 9;
+pub global ATTENTION_BIAS: i32 = 10;
+pub global HEAD_SINK: i32 = 11;
 
 impl Applied for CoreNode {
     fn reads(&self) -> List<String> {

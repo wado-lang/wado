@@ -18,7 +18,6 @@ use {
     fits,
     fold,
     known_polys,
-    operand_polys,
     polys_at,
     reshape_target,
     shape_span,
@@ -41,17 +40,29 @@ use {
     operands_short,
 } from "./graph.wado";
 use {
+    ATTENTION_BIAS,
+    AttentionOptions,
     Branches,
     CoreOp,
     CoreNode,
     ConvWindow,
     Cut,
+    ExpertMixture,
+    ExpertOptions,
     GemmOptions,
+    HEAD_SINK,
+    POSITION_IDS,
+    PackedProduct,
+    PartRun,
+    Quantization,
+    ROTARY_COS,
+    ROTARY_SIN,
     Ranking,
     Reducer,
     Reduction,
-    PartRun,
+    SEQUENCE_LENGTHS,
     SoftmaxLane,
+    TOTAL_LENGTH,
     elementwise_op,
     reads_elements,
 } from "./core.wado";
@@ -320,8 +331,14 @@ fn owe<L: Located>(node: &L, owed: &mut List<Condition>, slack: Poly, condition:
 }
 
 /// `owe_equal_at` the node.
-fn owe_equal(node: &Node, owed: &mut List<Condition>, a: &Poly, b: &Poly, condition: String) -> Result<(), InferError> {
-    return owe_equal_at(owed, &node.site(), a, b, condition).map_err(|reason| refusal(node, reason));
+fn owe_equal<L: Located>(
+    node: &L,
+    owed: &mut List<Condition>,
+    a: &Poly,
+    b: &Poly,
+    condition: String,
+) -> Result<(), InferError> {
+    return owe_equal_at(owed, &node.origin().site(), a, b, condition).map_err(|reason| refusal(node, reason));
 }
 
 /// A graph in core operations, and what checking it proved.
@@ -677,8 +694,7 @@ fn fresh<L: Located>(
     return Result::Ok(());
 }
 
-/// `node`, a core operator's, as core operations, for `origin`: the operation
-/// of a family that has one, and `Legacy` for every other.
+/// `node`, a core operator's, as core operations, for `origin`.
 fn decomposed(node: &Node, origin: &Origin, scope: &Checked, opset: Option<i64>) -> Result<List<CoreNode>, InferError> {
     let typed = |op: CoreOp, operands: List<String>| CoreNode { op, operands, results: node.outputs, origin: *origin };
     // Read only where the operator takes an operand: a `Constant` takes none.
@@ -828,9 +844,25 @@ fn decomposed(node: &Node, origin: &Origin, scope: &Checked, opset: Option<i64>)
         _::Where => {
             return Result::Ok([typed(CoreOp::Select, node.inputs)]);
         },
-        _ => {
-            return Result::Ok([CoreNode::legacy(*node, origin)]);
+        _::ComMicrosoftGroupQueryAttention => {
+            return Result::Ok([typed(CoreOp::Attention(attention_options(node)?), node.inputs)]);
         },
+        _::ComMicrosoftMatMulNBits => {
+            return Result::Ok([typed(CoreOp::PackedMatMul(packed_product(node)?), node.inputs)]);
+        },
+        _::ComMicrosoftGatherBlockQuantized => {
+            return Result::Ok([typed(CoreOp::PackedGather(packed_gather(node)?), node.inputs)]);
+        },
+        _::ComMicrosoftQMoE => {
+            let experts = ExpertMixture {
+                options: expert_options(node)?,
+                q: quantization(node)?,
+            };
+            return Result::Ok([typed(CoreOp::Experts(experts), node.inputs)]);
+        },
+        // `admitted` refuses an operator outside the core set, and
+        // `checked_node` writes an `If` apart.
+        _ => unreachable(),
     };
     return Result::Ok([of_first(CoreOp::Convert(to))]);
 }
@@ -921,10 +953,7 @@ fn trailing_axes(node: &Node, a_rank: i32, b_rank: i32) -> Result<i32, String> {
 
 /// Check `operation`, whose operands `scope` holds.
 fn interpret(operation: &CoreNode, scope: &mut Checked) -> Result<(), InferError> {
-    let site = match &operation.op {
-        Legacy(node) => node.origin(),
-        _ => operation.origin,
-    };
+    let site = operation.origin;
     fresh(&site, &operation.results, &operation.operands, scope)?;
     scope.owed.extend(&operation.owed);
     if let If(b) = &operation.op {
@@ -942,13 +971,28 @@ fn interpret(operation: &CoreNode, scope: &mut Checked) -> Result<(), InferError
             return Result::Err(refusal(&site, reason));
         },
     }
-    if let Legacy(node) = &operation.op {
-        return legacy(node, scope);
-    }
+    let mut computed: List<String> = [];
     for let [index, input] of operation.operands.into_iter().enumerate() {
         if reads_elements(&operation.op, index) {
             materialize(&input, &scope.known, &mut scope.shapes, &mut scope.axes)?;
+            computed.push(input);
         }
+    }
+    if let Attention(options) = &operation.op {
+        let produced = attention(operation, options, &scope.shapes, &scope.known, &mut scope.owed, &mut scope.axes)?;
+        let element = shared_element(&site, &computed, &scope.elements, false)?;
+        for let [i, shape] of produced.into_iter().enumerate() {
+            let output = operation.results[i];
+            // An optional output left unnamed is not computed.
+            if output == "" {
+                continue;
+            }
+            scope.shapes[output] = held(&output, shape)?;
+            if let Some(e) = element {
+                scope.elements[output] = e;
+            }
+        }
+        return Result::Ok(());
     }
     let [shape, element] = typed_result(operation, scope)?;
     let output = operation.results[0];
@@ -1170,9 +1214,28 @@ fn typed_result(operation: &CoreNode, scope: &mut Checked) -> Result<[Shape, Opt
                 computed_in(false)?,
             ]);
         },
-        // `interpret` checks a `Legacy` operation and an `If` apart, and a
-        // constant and a shape always fold.
-        Legacy(_) | Constant(_) | ShapeOf(_) | If(_) => unreachable(),
+        PackedMatMul(p) => {
+            let shape = packed_product_shape(operation, &p, scope)?;
+            Result::Ok([shape, packed_element(operation, &[1], &[3], 2, &scope.elements)?]);
+        },
+        PackedGather(q) => {
+            let shape = packed_gather_shape(operation, &q, scope)?;
+            Result::Ok([shape, packed_element(operation, &[0], &[3], 2, &scope.elements)?]);
+        },
+        Experts(m) => {
+            let shape = mixture(operation, &m, scope)?;
+            let computed = packed_element(
+                operation,
+                &[QMOE_UP, QMOE_DOWN],
+                &[QMOE_UP_ZERO_POINTS, QMOE_DOWN_ZERO_POINTS],
+                QMOE_UP + 1,
+                &scope.elements,
+            )?;
+            Result::Ok([shape, computed]);
+        },
+        // `interpret` checks an `If` and an attention apart, and a constant
+        // and a shape always fold.
+        Constant(_) | ShapeOf(_) | If(_) | Attention(_) => unreachable(),
     };
 }
 
@@ -1204,33 +1267,6 @@ fn shared_element(
         element = Option::Some(p);
     }
     return Result::Ok(element);
-}
-
-/// Check `node`, a `Legacy` operation's, whose operands `scope` holds and the
-/// build does not fold.
-fn legacy(node: &Node, scope: &mut Checked) -> Result<(), InferError> {
-    for let [index, input] of node.inputs.into_iter().enumerate() {
-        if !read_at_build_time(node, index) {
-            materialize(&input, &scope.known, &mut scope.shapes, &mut scope.axes)?;
-        }
-    }
-    let produced = if node.op == OnnxOp::ComMicrosoftGroupQueryAttention {
-        attention(node, &scope.shapes, &scope.known, &mut scope.owed, &mut scope.axes)?;
-    } else {
-        [infer_node(node, &scope.shapes, &mut scope.owed, &mut scope.axes)?] as List<Shape>;
-    };
-    let element = produced_element(node, &scope.elements)?;
-    for let [i, shape] of produced.into_iter().enumerate() {
-        // An optional output left unnamed is not computed.
-        if node.outputs[i] == "" {
-            continue;
-        }
-        scope.shapes[node.outputs[i]] = held(&node.outputs[i], shape)?;
-        if let Some(e) = element {
-            scope.elements[node.outputs[i]] = e;
-        }
-    }
-    return Result::Ok(());
 }
 
 /// An `If` as its core operation, each branch checked in a scope of its own.
@@ -1468,53 +1504,21 @@ fn distinct(owed: List<Condition>) -> List<Condition> {
     return kept;
 }
 
-/// Whether operand `index` is one the operator reads when the build runs, as
-/// `GroupQueryAttention` reads its sequence lengths, rather than a tensor its
-/// kernel computes on.
-fn read_at_build_time(node: &Node, index: i32) -> bool {
-    // `attention` checks the lengths against the shapes.
-    return node.op == OnnxOp::ComMicrosoftGroupQueryAttention && (index == 5 || index == 6);
-}
-
-/// The element a node's kernel produces: the one float its operands share;
-/// `None` for an element emit refuses.
-fn produced_element(node: &Node, elements: &HashMap<String, ElementKind>) -> Result<Option<ElementKind>, InferError> {
-    let op = node.op;
-    if op == OnnxOp::ComMicrosoftMatMulNBits
-        || op == OnnxOp::ComMicrosoftGatherBlockQuantized
-        || op == OnnxOp::ComMicrosoftQMoE {
-        return quantized_element(node, elements);
-    }
-    let mut computed: List<String> = [];
-    for let [index, input] of node.inputs.into_iter().enumerate() {
-        if !read_at_build_time(node, index) {
-            computed.push(input);
-        }
-    }
-    return shared_element(&node.origin(), &computed, elements, false);
-}
-
-/// A quantized operator's element, its scales': the packed weights and the zero
-/// points are `u8`, a gather's indices `i64` or `i32`, and every other operand
-/// that float.
-fn quantized_element(node: &Node, elements: &HashMap<String, ElementKind>) -> Result<Option<ElementKind>, InferError> {
-    let gathers = node.op == OnnxOp::ComMicrosoftGatherBlockQuantized;
-    let [packed, zero_points, scales_at]: [List<i32>, List<i32>, i32] = if node.op == OnnxOp::ComMicrosoftQMoE {
-        [
-            [QMOE_UP, QMOE_DOWN],
-            [QMOE_UP_ZERO_POINTS, QMOE_DOWN_ZERO_POINTS],
-            QMOE_UP + 1,
-        ];
-    } else {
-        [
-            [if gathers { 0 } else { 1 }],
-            [3],
-            2,
-        ];
-    };
-    let scales = node.inputs[scales_at];
+/// A packed operation's element, its scales', operand `scales_at`: the
+/// `packed` weights and the `zero_points` are `u8`, a gather's indices `i64`
+/// or `i32`, and every other operand that float.
+fn packed_element(
+    operation: &CoreNode,
+    packed: &List<i32>,
+    zero_points: &List<i32>,
+    scales_at: i32,
+    elements: &HashMap<String, ElementKind>,
+) -> Result<Option<ElementKind>, InferError> {
+    let op = operation.origin.op;
+    let gathers = operation.op matches { PackedGather(_) };
+    let scales = operation.operands[scales_at];
     let element = elements.get(scales);
-    for let [index, input] of node.inputs.into_iter().enumerate() {
+    for let [index, input] of operation.operands.into_iter().enumerate() {
         let Some(p) = elements.get(input) else {
             continue;
         };
@@ -1524,20 +1528,20 @@ fn quantized_element(node: &Node, elements: &HashMap<String, ElementKind>) -> Re
             [ElementKind::U8, "zero points are packed in"];
         } else if gathers && index == 1 {
             if !is_index(p) {
-                return Result::Err(refusal(node, `operand ${input} is ${p}, and ${node.op} indexes with i64 or i32`));
+                return Result::Err(refusal(operation, `operand ${input} is ${p}, and ${op} indexes with i64 or i32`));
             }
             continue;
         } else if let Some(e) = element {
-            [e, `${scales} is ${e}, and ${node.op} computes in`];
+            [e, `${scales} is ${e}, and ${op} computes in`];
         } else {
             continue;
         };
         if p != wanted {
-            return Result::Err(refusal(node, `operand ${input} is ${p}, and ${why} ${wanted}`));
+            return Result::Err(refusal(operation, `operand ${input} is ${p}, and ${why} ${wanted}`));
         }
     }
     if let Some(e) = element && !e.is_float() {
-        return Result::Err(refusal(node, `operand ${scales} is ${e}, and ${node.op} computes in a float`));
+        return Result::Err(refusal(operation, `operand ${scales} is ${e}, and ${op} computes in a float`));
     }
     return Result::Ok(element);
 }
@@ -1690,26 +1694,6 @@ fn param_of(dim: &Dim) -> Option<String> {
         Bound([s, _]) => Option::Some(*s),
         _ => null,
     };
-}
-
-fn infer_node(
-    node: &Node,
-    shapes: &HashMap<String, Shape>,
-    owed: &mut List<Condition>,
-    classes: &mut Axes,
-) -> Result<Shape, InferError> {
-    let op = node.op;
-    if op == OnnxOp::ComMicrosoftMatMulNBits {
-        return quantized_product(node, shapes, owed, classes);
-    }
-    if op == OnnxOp::ComMicrosoftGatherBlockQuantized {
-        return quantized_gather(node, shapes, owed, classes);
-    }
-    if op == OnnxOp::ComMicrosoftQMoE {
-        return mixture(node, shapes, owed, classes);
-    }
-    builtin::cold_path();
-    return Result::Err(InferError::UnknownOperator(op));
 }
 
 /// A `Concat` the run computes, since some operand is only known then. The
@@ -1978,32 +1962,9 @@ fn expanded(operation: &CoreNode, x: &Shape, scope: &mut Checked) -> Result<Shap
     return Result::Ok(Shape { axes });
 }
 
-/// What a `GroupQueryAttention` computes beyond its operands, off its attributes.
-pub struct AttentionOptions {
-    pub heads: i32,
-    pub kv_heads: i32,
-    /// What the scores are multiplied by: the attribute, or 1/√head.
-    pub scale: Option<f32>,
-    /// Where above 0, each score `x` becomes `softcap · tanh(x / softcap)`.
-    pub softcap: f32,
-    /// Where above 0, a position reads only the `window` positions ending at itself.
-    pub window: i32,
-    pub causal: bool,
-    pub rotary: bool,
-}
-
-/// The operands `GroupQueryAttention` reads past its first seven: the rotary
-/// caches, then the position ids, then the bias, then a logit per query head
-/// that joins each softmax's denominator.
-pub global ROTARY_COS: i32 = 7;
-pub global ROTARY_SIN: i32 = 8;
-global POSITION_IDS: i32 = 9;
-pub global ATTENTION_BIAS: i32 = 10;
-pub global HEAD_SINK: i32 = 11;
-
 /// A `GroupQueryAttention`'s options, refusing an attribute that asks for what
 /// the kernel does not compute.
-pub fn attention_options(node: &Node) -> Result<AttentionOptions, InferError> {
+fn attention_options(node: &Node) -> Result<AttentionOptions, InferError> {
     for let attr of ["rotary_interleaved", "smooth_softmax", "qk_output", "sliding_window_cache"] {
         if int_attr(node, attr)? != 0 {
             return Result::Err(refusal(node, `${attr} is not supported`));
@@ -2040,20 +2001,13 @@ pub fn attention_options(node: &Node) -> Result<AttentionOptions, InferError> {
     });
 }
 
-/// How a `MatMulNBits` or a `GatherBlockQuantized` packs its weight: values of
-/// `bits`, each run of `block` sharing a scale and a zero point.
-pub struct Quantization {
-    pub bits: i32,
-    pub block: i32,
-}
-
 /// The largest block Loam reads, whose bits a row's length in bits holds.
 global MAX_BLOCK: i64 = 1 << 24;
 
 /// A quantized operator's `bits` and `block_size`, which onnxruntime defines
 /// for 2, 4 or 8 bits in blocks of a power of two from 16. A `QMoE` names its
 /// bits `expert_weight_bits`.
-pub fn quantization(node: &Node) -> Result<Quantization, InferError> {
+fn quantization(node: &Node) -> Result<Quantization, InferError> {
     let named = if node.op == OnnxOp::ComMicrosoftQMoE { "expert_weight_bits" } else { "bits" };
     let bits = int_attr(node, named)?;
     if !(bits == 2 || bits == 4 || bits == 8) {
@@ -2077,15 +2031,9 @@ fn blocks_of(width: i32, q: &Quantization) -> [i32, i32] {
     return [blocks, (blocks * q.bits).div_ceil(8)];
 }
 
-/// A `MatMulNBits`'s output: its input with the last axis, `K` long, become
-/// the weight's `N` rows. The weight, its scales, its zero points and its bias
-/// must be laid out as `K`, `N` and the packing say.
-fn quantized_product(
-    node: &Node,
-    shapes: &HashMap<String, Shape>,
-    owed: &mut List<Condition>,
-    classes: &mut Axes,
-) -> Result<Shape, InferError> {
+/// A `MatMulNBits`'s packing and its `K` and `N`, refusing what Loam does not
+/// read: a weight laid out for one device, and `g_idx`.
+fn packed_product(node: &Node) -> Result<PackedProduct, InferError> {
     let q = quantization(node)?;
     let mut sizes: List<i32> = [];
     for let attr of ["K", "N"] {
@@ -2095,35 +2043,42 @@ fn quantized_product(
         }
         sizes.push(size as i32);
     }
-    let [k, n] = [sizes[0], sizes[1]];
     if int_attr(node, "weight_prepacked")? != 0 {
         return Result::Err(refusal(node, "a weight laid out for one device is not supported"));
     }
     if node.has_operand(4) {
         return Result::Err(refusal(node, "g_idx is deprecated, and not supported"));
     }
-    let a = operand_at(node, shapes, 0);
+    return Result::Ok(PackedProduct { q, k: sizes[0], n: sizes[1] });
+}
+
+/// A `MatMulNBits`'s output: its input with the last axis, `K` long, become
+/// the weight's `N` rows. The weight, its scales, its zero points and its bias
+/// must be laid out as `K`, `N` and the packing say.
+fn packed_product_shape(operation: &CoreNode, p: &PackedProduct, scope: &mut Checked) -> Result<Shape, InferError> {
+    let [q, k, n] = [p.q, p.k, p.n];
+    let a = scope.shapes[operation.operands[0]];
     if a.rank() == 0 {
         builtin::cold_path();
-        return Result::Err(InferError::ScalarOperand(node.name()));
+        return Result::Err(InferError::ScalarOperand(operation.origin.name));
     }
     // A symbol could be padded past K, which no packed row holds.
     let last = a.axes[a.rank() - 1].extent;
     if !last matches { Static(extent) && extent == k } {
-        return Result::Err(refusal(node, `the input's last axis is ${last} long, and K is ${k}`));
+        return Result::Err(refusal(operation, `the input's last axis is ${last} long, and K is ${k}`));
     }
     let [blocks, zero_bytes] = blocks_of(k, &q);
-    laid_out(node, shapes, 1, [n, blocks, q.block * q.bits / 8])?;
-    let weight = operand_at(node, shapes, 1);
-    laid_out(node, shapes, 2, [n, blocks])?;
-    shares_axes(node, shapes, 2, &weight.axes[0..<2].to_list(), owed, classes)?;
-    if node.has_operand(3) {
-        laid_out(node, shapes, 3, [n, zero_bytes])?;
-        shares_axes(node, shapes, 3, &[weight.axes[0]], owed, classes)?;
+    laid_out(operation, scope, 1, [n, blocks, q.block * q.bits / 8])?;
+    let weight = scope.shapes[operation.operands[1]];
+    laid_out(operation, scope, 2, [n, blocks])?;
+    shares_axes(operation, scope, 2, &weight.axes[0..<2].to_list())?;
+    if operation.has_operand(3) {
+        laid_out(operation, scope, 3, [n, zero_bytes])?;
+        shares_axes(operation, scope, 3, &[weight.axes[0]])?;
     }
-    if node.has_operand(5) {
-        laid_out(node, shapes, 5, [n])?;
-        shares_axes(node, shapes, 5, &[weight.axes[0]], owed, classes)?;
+    if operation.has_operand(5) {
+        laid_out(operation, scope, 5, [n])?;
+        shares_axes(operation, scope, 5, &[weight.axes[0]])?;
     }
     let mut axes = a.axes[0..<a.rank() - 1].to_list();
     axes.push(weight.axes[0]);
@@ -2132,35 +2087,18 @@ fn quantized_product(
 
 /// Operand `index`'s leading axes made `axes`, which its packing lays it out
 /// along.
-fn shares_axes(
-    node: &Node,
-    shapes: &HashMap<String, Shape>,
-    index: i32,
-    axes: &List<Axis>,
-    owed: &mut List<Condition>,
-    classes: &mut Axes,
-) -> Result<(), InferError> {
-    let own = operand_at(node, shapes, index);
+fn shares_axes(operation: &CoreNode, scope: &mut Checked, index: i32, axes: &List<Axis>) -> Result<(), InferError> {
+    let own = scope.shapes[operation.operands[index]];
     for let [i, axis] of axes.into_iter().enumerate() {
-        agree_at(node, &own.axes[i], axis, owed, classes)?;
+        agree_at(operation, &own.axes[i], axis, &mut scope.owed, &mut scope.axes)?;
     }
     return Result::Ok(());
 }
 
-/// A `GatherBlockQuantized`'s output: its indices' axes, then the values of
-/// the row each takes. Loam gathers a table packed in `u8` as onnxruntime
-/// defines one, along its rows and quantized along each.
-fn quantized_gather(
-    node: &Node,
-    shapes: &HashMap<String, Shape>,
-    owed: &mut List<Condition>,
-    classes: &mut Axes,
-) -> Result<Shape, InferError> {
+/// A `GatherBlockQuantized`'s packing, refusing a table gathered or quantized
+/// along any axis but its rows.
+fn packed_gather(node: &Node) -> Result<Quantization, InferError> {
     let q = quantization(node)?;
-    let data = operand_at(node, shapes, 0);
-    if data.rank() != 2 {
-        return Result::Err(operand_rank(node, 0, data.rank(), 2));
-    }
     for let [attr, along] of [
         ["gather_axis", 0],
         ["quantize_axis", 1],
@@ -2171,23 +2109,34 @@ fn quantized_gather(
             return Result::Err(attribute_error(node, attr, `is ${written}, and a packed table is ${what}`));
         }
     }
+    return Result::Ok(q);
+}
+
+/// A `GatherBlockQuantized`'s output: its indices' axes, then the values of
+/// the row each takes. Loam gathers a table packed in `u8` as onnxruntime
+/// defines one, along its rows and quantized along each.
+fn packed_gather_shape(operation: &CoreNode, q: &Quantization, scope: &mut Checked) -> Result<Shape, InferError> {
+    let data = scope.shapes[operation.operands[0]];
+    if data.rank() != 2 {
+        return Result::Err(operand_rank(operation, 0, data.rank(), 2));
+    }
     let [Static(rows), Static(bytes)] = [data.axes[0].extent, data.axes[1].extent] else {
-        return Result::Err(refusal(node, "a packed table's extents are static"));
+        return Result::Err(refusal(operation, "a packed table's extents are static"));
     };
     if rows == 0 {
-        return Result::Err(refusal(node, "a packed table holds a row"));
+        return Result::Err(refusal(operation, "a packed table holds a row"));
     }
     let width = bytes * (8 / q.bits);
-    let [blocks, zero_bytes] = blocks_of(width, &q);
-    laid_out(node, shapes, 2, [rows, blocks])?;
-    shares_axes(node, shapes, 2, &[data.axes[0]], owed, classes)?;
-    if node.has_operand(3) {
-        laid_out(node, shapes, 3, [rows, zero_bytes])?;
-        shares_axes(node, shapes, 3, &[data.axes[0]], owed, classes)?;
+    let [blocks, zero_bytes] = blocks_of(width, q);
+    laid_out(operation, scope, 2, [rows, blocks])?;
+    shares_axes(operation, scope, 2, &[data.axes[0]])?;
+    if operation.has_operand(3) {
+        laid_out(operation, scope, 3, [rows, zero_bytes])?;
+        shares_axes(operation, scope, 3, &[data.axes[0]])?;
     }
-    let indices = operand_at(node, shapes, 1);
+    let indices = scope.shapes[operation.operands[1]];
     let mut axes = indices.axes;
-    axes.push(new_axis(&node.outputs[0], indices.rank(), Extent::Static(width), classes));
+    axes.push(new_axis(&operation.results[0], indices.rank(), Extent::Static(width), &mut scope.axes));
     return Result::Ok(Shape { axes });
 }
 
@@ -2200,20 +2149,11 @@ global QMOE_GATED: i32 = 8;
 pub global QMOE_UP_ZERO_POINTS: i32 = 11;
 pub global QMOE_DOWN_ZERO_POINTS: i32 = 12;
 
-/// What a `QMoE` computes beyond its operands, off its attributes.
-pub struct ExpertOptions {
-    pub k: i32,
-    pub normalized: bool,
-    pub alpha: f32,
-    pub beta: f32,
-    pub limit: f32,
-}
-
 /// A `QMoE`'s options, refusing an attribute that asks for what the
 /// decomposition does not compute: anything but integer weights in blocks
 /// through an interleaved SwiGLU, routed by an unscaled softmax, the one form
 /// onnxruntime's CPU kernel runs.
-pub fn expert_options(node: &Node) -> Result<ExpertOptions, InferError> {
+fn expert_options(node: &Node) -> Result<ExpertOptions, InferError> {
     for let [attr, wanted] of [
         ["activation_type", "swiglu"],
         ["quant_type", "int"],
@@ -2265,63 +2205,67 @@ pub fn expert_options(node: &Node) -> Result<ExpertOptions, InferError> {
 /// expert's first projection gives a gate and an up value for each of `inner`
 /// values, interleaved, and its second gives `hidden` back, each packed as its
 /// operands' extents and the packing say.
-fn mixture(
-    node: &Node,
-    shapes: &HashMap<String, Shape>,
-    owed: &mut List<Condition>,
-    classes: &mut Axes,
-) -> Result<Shape, InferError> {
-    let options = expert_options(node)?;
-    let q = quantization(node)?;
+fn mixture(operation: &CoreNode, m: &ExpertMixture, scope: &mut Checked) -> Result<Shape, InferError> {
+    let [options, q] = [m.options, m.q];
     for let index of [QMOE_UP + 1, QMOE_DOWN, QMOE_DOWN + 1] {
-        if !node.has_operand(index) {
-            return Result::Err(refusal(node, `operand ${index} is absent, which only a weight without scales leaves`));
+        if !operation.has_operand(index) {
+            return Result::Err(refusal(
+                operation,
+                `operand ${index} is absent, which only a weight without scales leaves`,
+            ));
         }
     }
-    for let index of (QMOE_GATED..<node.inputs.len())
+    for let index of (QMOE_GATED..<operation.operands.len())
         .into_iter()
         .filter(|i| i != QMOE_UP_ZERO_POINTS && i != QMOE_DOWN_ZERO_POINTS) {
-        if node.has_operand(index) {
+        if operation.has_operand(index) {
             return Result::Err(
                 refusal(
-                    node,
+                    operation,
                     `operand ${index} is given, and separate gate weights, router weights and scales of other formats are not supported`,
                 ),
             );
         }
     }
-    let x = operand_at(node, shapes, 0);
+    let shape = |index: i32| scope.shapes[operation.operands[index]];
+    let x = shape(0);
     if !(x.rank() == 2 || x.rank() == 3) {
-        return Result::Err(operand_rank(node, 0, x.rank(), 2));
+        return Result::Err(operand_rank(operation, 0, x.rank(), 2));
     }
     let Static(hidden) = x.axes[x.rank() - 1].extent else {
-        return Result::Err(refusal(node, "the hidden width must be a number"));
+        return Result::Err(refusal(operation, "the hidden width must be a number"));
     };
-    let router = operand_at(node, shapes, 1);
+    let router = shape(1);
     if router.rank() != 2 {
-        return Result::Err(operand_rank(node, 1, router.rank(), 2));
+        return Result::Err(operand_rank(operation, 1, router.rank(), 2));
     }
     if x.rank() == 2 {
-        agree_at(node, &router.axes[0], &x.axes[0], owed, classes)?;
+        agree_at(operation, &router.axes[0], &x.axes[0], &mut scope.owed, &mut scope.axes)?;
     } else {
         let Some(tokens) = x.axes[0].extent.poly().try_mul(&x.axes[1].extent.poly()) else {
-            return Result::Err(refusal(node, "the tokens are more than a length holds"));
+            return Result::Err(refusal(operation, "the tokens are more than a length holds"));
         };
-        owe_equal(node, owed, &router.axes[0].extent.poly(), &tokens, "the router must hold a row for each token")?;
+        owe_equal(
+            operation,
+            &mut scope.owed,
+            &router.axes[0].extent.poly(),
+            &tokens,
+            "the router must hold a row for each token",
+        )?;
     }
     let Static(experts) = router.axes[1].extent else {
-        return Result::Err(refusal(node, "the experts must be a number"));
+        return Result::Err(refusal(operation, "the experts must be a number"));
     };
     if options.k > experts {
-        return Result::Err(attribute_error(node, "k", `is ${options.k}, and there are ${experts} experts`));
+        return Result::Err(attribute_error(operation, "k", `is ${options.k}, and there are ${experts} experts`));
     }
-    let Static(gated) = operand_at(node, shapes, QMOE_UP).axes[1].extent else {
-        return Result::Err(refusal(node, "the experts' widths must be numbers"));
+    let Static(gated) = shape(QMOE_UP).axes[1].extent else {
+        return Result::Err(refusal(operation, "the experts' widths must be numbers"));
     };
     let inner = gated / 2;
     if gated % 2 != 0 || hidden % q.block != 0 || inner % q.block != 0 {
         return Result::Err(refusal(
-            node,
+            operation,
             `a gate and up row of ${gated} into ${hidden} must be whole blocks of ${q.block}, and pairs`,
         ));
     }
@@ -2330,43 +2274,43 @@ fn mixture(
         [QMOE_DOWN, QMOE_DOWN_ZERO_POINTS, hidden, inner],
     ] {
         let [blocks, zero_bytes] = blocks_of(width, &q);
-        laid_out(node, shapes, at, [experts, rows, width * q.bits / 8])?;
-        let weight = operand_at(node, shapes, at);
-        laid_out(node, shapes, at + 1, [experts, rows, blocks])?;
-        shares_axes(node, shapes, at + 1, &weight.axes[0..<2].to_list(), owed, classes)?;
-        if node.has_operand(at + 2) {
-            laid_out(node, shapes, at + 2, [experts, rows])?;
-            shares_axes(node, shapes, at + 2, &weight.axes[0..<2].to_list(), owed, classes)?;
+        laid_out(operation, scope, at, [experts, rows, width * q.bits / 8])?;
+        let leading = shape(at).axes[0..<2].to_list();
+        laid_out(operation, scope, at + 1, [experts, rows, blocks])?;
+        shares_axes(operation, scope, at + 1, &leading)?;
+        if operation.has_operand(at + 2) {
+            laid_out(operation, scope, at + 2, [experts, rows])?;
+            shares_axes(operation, scope, at + 2, &leading)?;
         }
-        if node.has_operand(zeros) {
-            laid_out(node, shapes, zeros, [experts, rows, zero_bytes])?;
-            shares_axes(node, shapes, zeros, &weight.axes[0..<2].to_list(), owed, classes)?;
+        if operation.has_operand(zeros) {
+            laid_out(operation, scope, zeros, [experts, rows, zero_bytes])?;
+            shares_axes(operation, scope, zeros, &leading)?;
         }
     }
-    shares_axes(node, shapes, QMOE_UP, &[router.axes[1]], owed, classes)?;
-    shares_axes(node, shapes, QMOE_DOWN, &[router.axes[1], x.axes[x.rank() - 1]], owed, classes)?;
+    shares_axes(operation, scope, QMOE_UP, &[router.axes[1]])?;
+    shares_axes(operation, scope, QMOE_DOWN, &[router.axes[1], x.axes[x.rank() - 1]])?;
     return Result::Ok(x);
 }
 
-/// Why operand `index` of a quantized operator is not of `extents`, which its
+/// Why operand `index` of a packed operation is not of `extents`, which its
 /// packing makes it.
-fn laid_out(node: &Node, shapes: &HashMap<String, Shape>, index: i32, extents: List<i32>) -> Result<(), InferError> {
-    let own = operand_at(node, shapes, index).extents();
+fn laid_out(operation: &CoreNode, scope: &Checked, index: i32, extents: List<i32>) -> Result<(), InferError> {
+    let own = scope.shapes[operation.operands[index]].extents();
     if own.len() == extents.len() && (0..<own.len()).into_iter().all(|i| own[i].agrees(&Extent::Static(extents[i]))) {
         return Result::Ok(());
     }
     let written: List<String> = own.into_iter().map(|e| `${e}`).collect();
     let wanted: List<String> = extents.into_iter().map(|e| `${e}`).collect();
     return Result::Err(refusal(
-        node,
+        operation,
         `operand ${index} is [${written.join(", ")}], and its packing makes it [${wanted.join(", ")}]`,
     ));
 }
 
 /// The first present cache a `GroupQueryAttention` names, whose axis holds the
 /// positions both caches hold.
-pub fn named_present(node: &Node) -> Option<String> {
-    return node.outputs.into_iter().skip(1).find(|o| o != "");
+pub fn named_present(operation: &CoreNode) -> Option<String> {
+    return operation.results.into_iter().skip(1).find(|o| o != "");
 }
 
 /// A `GroupQueryAttention`'s outputs: the attended queries, of the queries'
@@ -2377,23 +2321,23 @@ pub fn named_present(node: &Node) -> Option<String> {
 /// be the ones its shapes say, as must the rotary caches', the bias's and the
 /// sinks' extents.
 fn attention(
-    node: &Node,
+    node: &CoreNode,
+    options: &AttentionOptions,
     shapes: &HashMap<String, Shape>,
     known: &HashMap<String, Known>,
     owed: &mut List<Condition>,
     classes: &mut Axes,
 ) -> Result<List<Shape>, InferError> {
-    let options = attention_options(node)?;
     for let index of [1, 2, 3, 4] {
         if !node.has_operand(index) {
             return Result::Err(refusal(node, `operand ${index} is absent, which only a packed or pastless form leaves`));
         }
     }
-    if node.has_operand(POSITION_IDS) || node.inputs.len() > HEAD_SINK + 1 {
+    if node.has_operand(POSITION_IDS) || node.operands.len() > HEAD_SINK + 1 {
         return Result::Err(refusal(node, "position ids, cache scales and norm weights are not supported"));
     }
     let ranked = |index: i32, rank: i32| -> Result<Shape, InferError> {
-        let shape = operand_at(node, shapes, index);
+        let shape = shapes[node.operands[index]];
         if shape.rank() != rank {
             return Result::Err(operand_rank(node, index, shape.rank(), rank));
         }
@@ -2432,19 +2376,19 @@ fn attention(
     let Some(total) = past_k.axes[2].extent.poly().try_add(&sequence) else {
         return Result::Err(refusal(node, "the past and the sequence are more than a length holds"));
     };
-    let given = |index: i32| operand_polys(node, known, index).map_err(|reason| refusal(node, reason));
-    for let t of given(6)? {
+    let given = |index: i32| known_polys(&node.operands[index], known).map_err(|reason| refusal(node, reason));
+    for let t of given(TOTAL_LENGTH)? {
         owe_equal(node, owed, &t, &total, "total_sequence_length must be the past and the sequence")?;
     }
     // Lengths computed at run time, as from a mask's values, bound each row's
     // keys there; known ones must be every position's.
-    if known.contains_key(node.inputs[5]) {
+    if known.contains_key(node.operands[SEQUENCE_LENGTHS]) {
         let last = difference(node, &total, &Poly::constant(1))?;
-        for let l of given(5)? {
+        for let l of given(SEQUENCE_LENGTHS)? {
             owe_equal(node, owed, &l, &last, "seqlens_k must be one short of the total")?;
         }
     } else {
-        let extents: List<Extent> = operand_at(node, shapes, 5).axes.into_iter().map(|a| a.extent).collect();
+        let extents = shapes[node.operands[SEQUENCE_LENGTHS]].extents();
         let count = count_of(&extents).expect("a count of elements is within i64");
         owe_equal(node, owed, &count, &q.axes[0].extent.poly(), "seqlens_k holds one length per row")?;
     }
@@ -2854,10 +2798,6 @@ fn required_operands(op: OnnxOp) -> Option<i32> {
 
 /// Operand `index`'s shape. `operands_given` proved it defined, and a folded one
 /// is materialized before any rule reads it.
-fn operand_at(node: &Node, shapes: &HashMap<String, Shape>, index: i32) -> Shape {
-    return shapes.get(node.inputs[index]).unwrap();
-}
-
 fn at_node<L: Located>(node: &L, result: Result<Shape, AxisConflict>) -> Result<Shape, InferError> {
     return match result {
         Ok(shape) => Result::Ok(shape),
