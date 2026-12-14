@@ -168,6 +168,8 @@ the RFCs are the standard instead:
   `Matcher`'s `insert` and `insert_run`.
 - `TranslatedLz77.lean` runs `Matcher::of` and `lz77_tokens`, which picks the
   strategy's token loop for `deflate_lowered`.
+- `TranslatedHuffman.lean` runs the pieces of `build_huffman_tree`, which
+  gives the symbols their code lengths, starting with `sort_ranked`.
 
 ### Running
 
@@ -615,6 +617,9 @@ to build if the translation stops matching them.
   `lz77_tokens` on what `lower_padded` returns gives tokens that explain the
   input, with the input and its padding under `2^28` bytes and what
   `lz77_tokens_ok` needs besides. The proofs use only Lean's standard axioms.
+- `TranslatedHuffman.sort_ranked_ok`: `sort_ranked`, over a list of under
+  `2^30` rows and with fuel past its length, returns a permutation of the rows
+  (`List.Perm`). The proof uses only Lean's standard axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it
@@ -744,6 +749,12 @@ input with nothing after it, and for gzip the header `compress` was given.
     as `lz77_tokens_ok` takes it
   - [ ] `build_huffman_tree` gives every symbol of nonzero frequency a length
     of at most `max_bits`, and lengths `Huffman.check` accepts
+    - [x] `sort_ranked` permutes its rows
+    - [ ] `huffman_parents` builds a tree whose leaves' depths, which
+      `tree_depth` reaches, fill the Kraft sum exactly
+    - [ ] `limit_counts` ends with counts that fill the Kraft sum, none past
+      `max_bits`
+    - [ ] `build_huffman_tree` assigns those counts' lengths to the symbols
   - [ ] `gen_huffman_codes` assigns the canonical codes of those lengths
   - [ ] `plan_dynamic_block` and `write_dynamic_block` write the header
     `dynamicTables` reads, and `write_tokens` the tokens
