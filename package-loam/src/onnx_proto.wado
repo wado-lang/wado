@@ -349,13 +349,13 @@ fn read_node(n: &onnx::NodeProto) -> Result<Node, String> {
 
 /// Read a graph out of a serialized `ModelProto`. What the subset does not
 /// cover names itself, as the textual reader's errors do.
-pub fn read<S: AsByteSlice>(bytes: S) -> Result<Graph, ReadError> {
+pub fn read<S: AsByteSlice>(bytes: S) -> Result<Graph<Node>, ReadError> {
     return read_with_external(bytes, &HashMap::<String, ByteList>::new());
 }
 
 /// Read a graph whose initializers may keep their data in other files: `files`
 /// holds each such file's bytes under the location the model names it by.
-pub fn read_with_external<S: AsByteSlice>(bytes: S, files: &HashMap<String, ByteList>) -> Result<Graph, ReadError> {
+pub fn read_with_external<S: AsByteSlice>(bytes: S, files: &HashMap<String, ByteList>) -> Result<Graph<Node>, ReadError> {
     return read_model(bytes, files).map_err(|reason| ReadError { reason });
 }
 
@@ -418,16 +418,16 @@ pub fn externalize<S: AsByteSlice>(bytes: S, location: String) -> Result<[ByteLi
 /// opset it imports: none read as a function body, and none upgraded. A graph
 /// printed for Loam to read again is this one, since a function body's nodes
 /// take forms the model's opset may not define.
-pub fn read_as_written<S: AsByteSlice>(bytes: S, files: &HashMap<String, ByteList>) -> Result<Graph, ReadError> {
+pub fn read_as_written<S: AsByteSlice>(bytes: S, files: &HashMap<String, ByteList>) -> Result<Graph<Node>, ReadError> {
     return written_model(bytes, files).map_err(|reason| ReadError { reason });
 }
 
-fn read_model<S: AsByteSlice>(bytes: S, files: &HashMap<String, ByteList>) -> Result<Graph, String> {
+fn read_model<S: AsByteSlice>(bytes: S, files: &HashMap<String, ByteList>) -> Result<Graph<Node>, String> {
     let written = written_model(bytes, files)?;
     return Result::Ok(Graph { ..written, nodes: upgraded(written.nodes, written.opset)? });
 }
 
-fn written_model<S: AsByteSlice>(bytes: S, files: &HashMap<String, ByteList>) -> Result<Graph, String> {
+fn written_model<S: AsByteSlice>(bytes: S, files: &HashMap<String, ByteList>) -> Result<Graph<Node>, String> {
     let model = grog::decode::<onnx::ModelProto, S>(bytes).map_err(|e| `${e}`)?;
     let Some(graph) = &model.graph else {
         return Result::Err("a model without a graph");
@@ -444,7 +444,7 @@ fn written_model<S: AsByteSlice>(bytes: S, files: &HashMap<String, ByteList>) ->
 }
 
 /// A `GraphProto` as written, its operators not yet read at an opset.
-fn read_graph(graph: &onnx::GraphProto, files: &HashMap<String, ByteList>) -> Result<Graph, String> {
+fn read_graph(graph: &onnx::GraphProto, files: &HashMap<String, ByteList>) -> Result<Graph<Node>, String> {
     let mut initializers: List<ValueInfo> = [];
     let mut in_place: Option<InPlace> = null;
     let mut constants = HashMap::<String, Known>::new();
@@ -485,6 +485,7 @@ fn read_graph(graph: &onnx::GraphProto, files: &HashMap<String, ByteList>) -> Re
         initializers,
         constants,
         nodes,
+        opset: null,
         in_place,
     });
 }

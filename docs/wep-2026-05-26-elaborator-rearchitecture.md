@@ -1159,21 +1159,25 @@ The steps, in order:
 
 Finishing it: the "Checks that match a sugar node" row reads 0.
 
-### Reify erases reference layers
+### Reference layers fold after the marks
 
-Reify erases layers in four places, against "TIR keeps every reference layer":
+Reify emits every layer: a receiver's `*&e`, a field read through a reference
+and a reborrow `&*r` each keep their `Deref`, and the ownership marks read
+them. Two folds follow the marks:
 
-- `deref_to_layers` folds a receiver's `*&e` to `e`.
-- The `&*r` reborrow is folded to `r` where the two have the same type.
-- A field read through a reference has no `Deref` node of its own.
-- A `&` or `&mut` reify leaves out survives only as the `via_reference` mark,
-  which does not say which kind of borrow it was.
+- The marks fold a reborrow `&*r` the source wrote into `r` where the two
+  have the same type. Lowering takes a `&mut *p` it meets for a fresh box of
+  `*p`, which a write through it is stored back from, so it must not meet the
+  source's.
+- Lowering folds a field's `Deref` into the handle it reads through, and keeps
+  `*&e`: a write through `*&mut x` reaches the box of a boxed `x`, where
+  `x = v` would not.
 
 Each question about a place walks the node shapes itself, reify's own included.
 A layer added to the tree changes what each walk answers, one walk at a time.
 Emitting the layers first and patching each walk to see past them adds a
-second answer beside every first one. So the walks become one first, while the
-tree is still the one they read today.
+second answer beside every first one. So the walks became one first, while the
+tree was still the one they read.
 
 The walks that take a place apart by its syntax:
 
@@ -1239,7 +1243,7 @@ a base is a `Reinterpret` of the reference, which the walks following a
 reference to its place read past.
 
 `lean::place_path` alone reads past a `Move`; every other walk stops at one.
-Whether a `Move` is a step is settled with the layers, in the third step below.
+Whether a `Move` is a step is not settled.
 
 The walks differ in which roots and steps they accept, not in what a step is.
 Each difference is the question its caller asks, so each stays a query of its
@@ -1259,7 +1263,7 @@ Each step below lands on its own pull request.
   reinterpretation along a newtype chain, which keeps the representation. Each
   is a root, as a cast is a value in Rust, so the base reify binds ahead is the
   `root`.
-- [ ] Emit every layer in reify, and delete `via_reference`. The decomposition
+- [x] Emit every layer in reify, and delete `via_reference`. The decomposition
   learns the layers once, as steps of their own.
 - [ ] Port the move check to TIR, as "The checks read sugar rather than TIR"
   lists. It reads the layers.
