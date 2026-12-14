@@ -90,7 +90,7 @@ theorem storedBytes_length (x : List UInt8) :
     (storedBytes (chunks x)).length ≤ x.length + 5 * (x.length / 65535) + 5 := by
   rw [chunks]
   split
-  · simp [storedBytes, hdr]; omega
+  · simp [storedBytes, hdr]
   · rw [storedBytes_cons _ _ (chunks_ne _)]
     have := storedBytes_length (x.drop 65535)
     simp [hdr] at this ⊢; omega

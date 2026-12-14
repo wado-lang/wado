@@ -54,12 +54,12 @@ theorem zlib_compress_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
     (hroom : fr + wide (x.length + 16) + 2 * wide 131072 < 2 ^ 31)
     (k : Nat) (hk : k ≤ 9) (strategy : Int32) (h4 : strategy ≠ 4) (hF : 2 ^ 28 < F) :
     ∃ out mem', «core:zlib/zlib_compress» input (Int32.ofNat k) strategy mem F = .ok (out, mem') ∧
-      ∃ D, Filled out D ∧ decompress .zlib D = .ok (bytesOf x) := by
+      (∃ D, Filled out D ∧ decompress .zlib D = .ok (bytesOf x)) ∧ ∃ bs' bins' fr', Heap bs' bins' fr' mem' := by
   have hsz := bytesOf_size x
   have hu := hin.hu
   rw [hsz] at hu
-  obtain ⟨m1, P, e1, view, m2, ev, hp, hl, hmv, hv, ed, out, m3, e3, ⟨bks, hfill, hlen, hne, hok, hex⟩, -⟩ :=
-    lowered_deflated mem F input x hin hx h hroom k hk strategy h4 hF
+  obtain ⟨m1, P, e1, view, m2, ev, hp, hl, hmv, hv, ed, out, m3, e3, ⟨bks, hfill, hlen, hne, hok, hex⟩,
+    bs3, bins3, fr3, h3, -⟩ := lowered_deflated mem F input x hin hx h hroom k hk strategy h4 hF
   have hadl : «core:zlib/adler32» 1 view 0 (Int32.ofNat x.length) m2 F = .ok (Zlib.adler32 (bytesOf x), m2) := by
     rw [TranslatedAdler32.spec_eq_G, hsz]
     exact TranslatedAdler32.checked_yields (bytesOf x) view P 1 0 0 x.length (x.length + 16) F hp hl
@@ -71,7 +71,7 @@ theorem zlib_compress_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
   rw [bind_ok _ _ _ _ _ _ ed, bind_ok _ _ _ _ _ _ e3]
   have hD : (packBits (stream 0 bks)).size + 6 < 2 ^ 28 := by rw [packBits_size]; omega
   obtain ⟨flg, hh, -, w, ew, hw⟩ := zlib_wrap_ok F (by omega) out _ hfill hD (Int32.ofNat k) (Zlib.adler32 (bytesOf x))
-  refine ⟨w, m3, ew _ trivial, _, hw, ?_⟩
+  refine ⟨w, m3, ew _ trivial, ⟨_, hw, ?_⟩, bs3, bins3, fr3, h3⟩
   have := Zlib.ContainerWrite.decompress_zlibBytes 120 flg hh bks hne hok x hex
   rwa [Zlib.ContainerWrite.zlibBytes] at this
 
@@ -86,7 +86,9 @@ theorem gzip_compress_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
     (he16 : e.size < 65536) (hn0 : ∀ k < n.size, n[k]! ≠ 0) (hc0 : ∀ k < c.size, c[k]! ≠ 0)
     (hsz : e.size + n.size + c.size < 2 ^ 26) :
     ∃ out mem', «core:zlib/gzip_compress» input (Int32.ofNat k) strategy w mem F = .ok (out, mem') ∧
-      ∃ D, Filled out D ∧ decompress .gzip D = .ok (bytesOf x) := by
+      (∃ D, Filled out D ∧ decompress .gzip D = .ok (bytesOf x) ∧
+        Zlib.gzipHeader D 0 = .ok (specOf w os e n c, (headerBytes (specOf w os e n c)).size)) ∧
+      ∃ bs' bins' fr', Heap bs' bins' fr' mem' := by
   have hbs := bytesOf_size x
   have hu := hin.hu
   rw [hbs] at hu
@@ -111,7 +113,7 @@ theorem gzip_compress_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
     unfold headerBytes; split <;> simp only [ByteArray.size_append, le16_size, specOf, hds] <;> omega
   have hD := packBits_size (stream 0 bks)
   rw [hdr.hu, show (64 : Int32) = Int32.ofNat 64 from rfl, i32_add]
-  obtain ⟨hb, m4, -, -, -, eh, hhf, -, -, -⟩ := gzip_header_bytes_ok w os e n c
+  obtain ⟨hb, m4, bs4, bins4, fr4, eh, hhf, h4', -, -⟩ := gzip_header_bytes_ok w os e n c
     ((packBits (stream 0 bks)).size + 64) hos hos8 he hn hc he16 (by omega) (by omega) m3 F h3 hF
     (by unfold wide; rw [specOf, hds]; omega)
   rw [bind_ok _ _ _ _ _ _ eh]
@@ -121,20 +123,22 @@ theorem gzip_compress_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
     (by rw [ByteArray.size_append]; omega)
   obtain ⟨l3, y3, h3'⟩ := push_le32_ok F (by omega) l2 _ (Wado.cast (Int32.ofNat x.length)) h2
     (by simp only [ByteArray.size_append, leBytes, byteRun_size]; omega)
-  refine ⟨l3, m4, ?_, _, h3', ?_⟩
+  have hw : Zlib.WellFormed (specOf w os e n c) :=
+    ⟨hos8, fun x hx => by rw [opt_some hx]; exact he16, fun x hx => by rw [opt_some hx]; exact hn0,
+      fun x hx => by rw [opt_some hx]; exact hc0⟩
+  refine ⟨l3, m4, ?_, ⟨_, h3', ?_, ?_⟩, bs4, bins4, fr4, h4'⟩
   · simp only [extend_eq, hdr.hu]
     simp only [Nat.zero_add] at e1'
     rw [show (0 : Int32) = Int32.ofNat 0 from rfl, e1']
     simp only [pure_bind]
     refine Yields.bind (H := fun _ => True) y2 ?_ m4 trivial
     exact Yields.bind y3 (Yields.pure F _ _)
-  · have hw : Zlib.WellFormed (specOf w os e n c) :=
-      ⟨hos8, fun x hx => by rw [opt_some hx]; exact he16, fun x hx => by rw [opt_some hx]; exact hn0,
-        fun x hx => by rw [opt_some hx]; exact hc0⟩
-    have := Zlib.ContainerWrite.decompress_gzipBytes _ hw bks hne hok x hex
+  · have := Zlib.ContainerWrite.decompress_gzipBytes _ hw bks hne hok x hex
     rw [Zlib.ContainerWrite.gzipBytes, ← ByteArray.append_assoc, hbs] at this
     rw [leBytes_le32, leBytes_le32, cast_i32_u32_bits]
     exact this
+  · simp only [ByteArray.append_assoc]
+    exact gzipHeader_headerBytes _ hw _
 
 /-- info: 'TranslatedZlibCompress.holds_unpadded' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in #print axioms holds_unpadded

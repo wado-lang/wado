@@ -632,11 +632,11 @@ to build if the translation stops matching them.
   32768 back (`Explained`, `BlockWrite.FixedOk`), and leaves memory as it was. `fast_tokens_ok` and
   `lazy_tokens_ok`: over a matcher whose bytes are the input and 16 more, and
   whose hash tables lie apart from them and from each other (`Apart`) and hold
-  a word, any word, in every slot, all three in blocks the heap has handed out
-  (`MT`, `InHeap`), each returns such tokens and the matcher as it was, with
-  memory again as `MT` says. They need the input under `2^28 - 16` bytes,
-  `max_chain` and `nice_length` under `2^31`, and fuel past the input's length,
-  `max_chain` and 258. The proofs use only Lean's standard axioms.
+  a word, any word, in every slot, all three in blocks a heap with its frontier
+  below 2 GiB has handed out (`MT`, `InHeap`), each returns such tokens and
+  the matcher as it was, with memory again as `MT` says. They need the input
+  under `2^28 - 16` bytes, `max_chain` and `nice_length` under `2^31`, and fuel
+  past the input's length, `max_chain` and 258. The proofs use only Lean's standard axioms.
 - `TranslatedLz77.of_ok`: `Matcher::of`, over a heap holding the input in a
   block it handed out, builds a matcher whose two tables lie apart from every
   block handed out before and from each other (`Apart`), every slot holding -1
@@ -645,8 +645,8 @@ to build if the translation stops matching them.
   fuel past `2^27 + 33`. `lz77_tokens_ok`: `lz77_tokens`, given such a heap
   holding the input and 16 more bytes in the array it takes, returns tokens
   that explain the input (`Explained`) whatever the strategy, and leaves a
-  heap (`Heap`). It needs what `of_ok` and `lazy_tokens_ok` need. The proofs
-  use only Lean's standard axioms.
+  heap (`Heap`) with its frontier below 2 GiB. It needs what `of_ok` and
+  `lazy_tokens_ok` need. The proofs use only Lean's standard axioms.
 - `TranslatedLz77.lower_padded_ok`: `lower_padded`, over a heap and an input
   held as a `ByteArray` (`Rep`), hands out a new block apart from every block
   handed out before, holding the input and 16 zero bytes (`padded`), and
@@ -770,8 +770,8 @@ to build if the translation stops matching them.
   Whichever of stored, fixed or dynamic it picks, the blocks meet that. It
   takes what `get_deflate_config` returns for the level as a hypothesis
   (`hcfg`), which only levels 1 to 9 meet. `deflate_stored_inflates` shows the
-  stored blocks of an input below `2^26` bytes inflate to it. The proofs use
-  only Lean's standard axioms.
+  stored blocks of an input below `2^27 - 2^15` bytes inflate to it. The
+  proofs use only Lean's standard axioms.
 - `TranslatedDeflateLowered.deflate_lowered_ok`: `deflate_lowered`, at a level
   from 0 to 9 and a strategy other than `Z_FIXED`, over an input below `2^22`
   bytes that `lower_padded` left in a block the heap owns, with room for the
@@ -791,11 +791,12 @@ to build if the translation stops matching them.
 - `TranslatedZlibCompress.zlib_compress_ok`: `zlib_compress`, at a level from 0
   to 9 and a strategy other than `Z_FIXED`, over an input below `2^22` bytes
   with room on the heap below 2 GiB for its lowered copy and two 128 KiB
-  blocks, returns bytes that `decompress .zlib` turns back into the input.
-  `gzip_compress_ok`: `gzip_compress`, under the same conditions and with a
-  header `gzip_header_bytes_reads_back` takes whose optional fields hold under
-  `2^26` bytes, returns bytes that `decompress .gzip` turns back into the
-  input. The proofs use only Lean's standard axioms.
+  blocks, returns bytes that `decompress .zlib` turns back into the input, and
+  leaves a heap. `gzip_compress_ok`: `gzip_compress`, under the same conditions
+  and with a header `gzip_header_bytes_reads_back` takes whose optional fields
+  hold under `2^26` bytes, returns bytes that `decompress .gzip` turns back into
+  the input and from which `gzipHeader` reads that header back (`specOf`), and
+  leaves a heap. The proofs use only Lean's standard axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it
@@ -950,7 +951,7 @@ input with nothing after it, and for gzip the header `compress` was given.
     - [x] `plan_dynamic_block` plans a header `dynamicTables` reads back
     - [x] `write_dynamic_block` writes that header and the tokens
   - [x] `write_fixed_block` and `deflate_stored` write the fixed and stored
-    blocks, the stored ones of an input below `2^26` bytes
+    blocks, the stored ones of an input below `2^27 - 2^15` bytes
   - [x] `deflate_lowered` splits the input into blocks whose tokens expand to
     it, the last one marked final, at levels 0 to 9 and every strategy but
     `Z_FIXED`, over an input below `2^22` bytes
@@ -958,7 +959,8 @@ input with nothing after it, and for gzip the header `compress` was given.
   - [x] `zlib_wrap` puts the zlib header and a big-endian checksum around the
     blocks
   - [x] `zlib_compress` writes a zlib stream that `decompress .zlib` reads back
-  - [x] `gzip_compress` writes a gzip member that `decompress .gzip` reads back
+  - [x] `gzip_compress` writes a gzip member that `decompress .gzip` reads
+    back, under the header `gzip_header_bytes` returns
 - [ ] Memory: `compress` from a fresh instance never traps where its output
   fits in memory, and leaves a heap from which `decode` runs as
   `decode_zlib_eq` and its siblings state from a fresh one

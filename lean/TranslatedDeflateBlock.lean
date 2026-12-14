@@ -144,7 +144,7 @@ def Inflates (out : «core:prelude/list.wado/List<u8>») (x : List UInt8) : Prop
     (∀ b ∈ bs, b.Ok 32768) ∧ Lz77.expand (bs.flatMap Block.tokens) = some x
 
 theorem deflate_stored_inflates (input : «core:prelude/list.wado/List<u8>») (x : List UInt8)
-    (hin : TranslatedInflateZlib.Rep input (bytesOf x)) (hx : x.length < 2 ^ 26) (F : Nat)
+    (hin : TranslatedInflateZlib.Rep input (bytesOf x)) (hx : x.length < 2 ^ 27 - 2 ^ 15) (F : Nat)
     (hF : x.length / 65535 + 3 < F) (H : Mem → Prop) :
     ∃ b, Inflates b x ∧ Yields F («core:zlib/deflate_stored» input) b H := by
   obtain ⟨out, hyo, hfo⟩ := deflate_stored_ok input x hin (by omega) F hF H
