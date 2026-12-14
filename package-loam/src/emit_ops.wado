@@ -619,12 +619,7 @@ fn built_reduction(
 ) -> Result<String, EmitError> {
     let x = checked.shapes[operation.operands[0]];
     let out = checked.shapes[operation.results[0]];
-    let mut kept = Shape { axes: [] };
-    for let [i, axis] of x.axes.into_iter().enumerate() {
-        if !r.axes.contains(&i) {
-            kept.axes.push(axis);
-        }
-    }
+    let kept = r.shape(&x, false);
     let element = checked.elements[operation.results[0]];
     let types = `${element}, [${axis_list(&x)}], [${axis_list(&kept)}]`;
     let mut a = exprs.reference(&operation.operands[0]);
@@ -637,7 +632,7 @@ fn built_reduction(
         )?})`,
         _::Sum => `backend.reduce::<${types}>(${a}, Binary::Add, 0 as f32, ${r.axes})`,
     };
-    if axis_list(&kept) == axis_list(&out) {
+    if !r.keep || r.axes.is_empty() {
         return Result::Ok(call);
     }
     return Result::Ok(

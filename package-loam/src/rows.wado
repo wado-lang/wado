@@ -415,13 +415,14 @@ impl Judge {
             Legacy(node) => self.built(node, checked, transposed),
             Softmax(lane) => self.first_masked(&out, &lane.axes(out.rank())),
             Reduce(r) => {
-                if let Some(why) = self.first_masked(&x(), &r.axes) {
+                let x = x();
+                if let Some(why) = self.first_masked(&x, &r.axes) {
                     return Option::Some(why);
                 }
                 if r.reducer matches { _::Sum } {
                     return null;
                 }
-                self.scalar(&r.count(&x()), "it averages over a valid length, which takes one for every row");
+                self.scalar(&r.count(&x), "it averages over a valid length, which takes one for every row");
             },
             ArgMax(r) => self.masked(&x(), r.axis),
             // The scope walk judges a branch, and an elementwise operation

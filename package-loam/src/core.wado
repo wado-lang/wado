@@ -4,7 +4,8 @@
 use { Applied, Graph, Node, Origin } from "./graph.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Poly } from "./poly.wado";
-use { Shape } from "./shape.wado";
+use { Axis, Shape } from "./shape.wado";
+use { Extent } from "./extent.wado";
 use { Binary, Comparison } from "./runtime/hlo.wado";
 use { ElementKind, UnaryOp } from "./runtime/tensor.wado";
 
@@ -40,6 +41,19 @@ pub struct Reduction {
 }
 
 impl Reduction {
+    /// `x` reduced: each reduced axis dropped, or where `keep`, at extent 1.
+    pub fn shape(&self, x: &Shape, keep: bool) -> Shape {
+        let mut axes: List<Axis> = [];
+        for let [i, axis] of x.axes.into_iter().enumerate() {
+            if !self.axes.contains(&i) {
+                axes.push(axis);
+            } else if keep {
+                axes.push(Axis { ..axis, extent: Extent::Static(1) });
+            }
+        }
+        return Shape { axes };
+    }
+
     /// How many elements of `x` each result element folds.
     pub fn count(&self, x: &Shape) -> Poly {
         let mut count = Poly::constant(1);

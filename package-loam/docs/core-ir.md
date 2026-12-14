@@ -41,7 +41,7 @@ bodies, as ONNX defines them, so no analysis after stage 0 sees them at all.
   core operations. It is the only code that reads an ONNX attribute.
 - The core IR. `CoreOp` is a `variant` written by hand, a subset of StableHLO's
   operations, each carrying its attributes as typed fields:
-  `Reduce { reducer, axes, keep }`, `Compare { direction }`,
+  `Reduce(Reduction { reducer, axes, keep })`, `Compare(Comparison)`,
   `Convolution { window }`. The `Graph` trait in `src/runtime/hlo.wado` is
   nearly that set already, so emission maps one to one. Each operation's shape
   rule is written from the StableHLO specification. Every analysis matches

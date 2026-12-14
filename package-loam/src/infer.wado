@@ -675,13 +675,11 @@ fn decomposed(node: &Node, origin: &Origin, scope: &Checked, opset: Option<i64>)
     }
     let rank = || rank_in(scope, &node.inputs[0]);
     let to = match node.op {
-        _::ReduceSum | _::ReduceMean => {
-            let reduction = Reduction {
-                reducer: if node.op == OnnxOp::ReduceSum { Reducer::Sum } else { Reducer::Mean },
-                axes: reduced_axes(node, &scope.known, rank())?,
-                keep: int_attr(node, "keepdims")? != 0,
-            };
-            return Result::Ok([of_first(CoreOp::Reduce(reduction))]);
+        _::ReduceSum => {
+            return Result::Ok([of_first(CoreOp::Reduce(reduction(node, Reducer::Sum, rank(), scope)?))]);
+        },
+        _::ReduceMean => {
+            return Result::Ok([of_first(CoreOp::Reduce(reduction(node, Reducer::Mean, rank(), scope)?))]);
         },
         _::ArgMax => {
             let ranking = Ranking {
@@ -720,6 +718,15 @@ fn decomposed(node: &Node, origin: &Origin, scope: &Checked, opset: Option<i64>)
         },
     };
     return Result::Ok([of_first(CoreOp::Convert(to))]);
+}
+
+/// `node`'s reduction by `reducer` of an operand of `rank`.
+fn reduction(node: &Node, reducer: Reducer, rank: i32, scope: &Checked) -> Result<Reduction, InferError> {
+    return Result::Ok(Reduction {
+        reducer,
+        axes: reduced_axes(node, &scope.known, rank)?,
+        keep: int_attr(node, "keepdims")? != 0,
+    });
 }
 
 /// The element of `node`'s operand `index`, which the build must know.
@@ -876,20 +883,10 @@ fn typed_result(operation: &CoreNode, scope: &mut Checked) -> Result<[Shape, Opt
             operand(0),
             Option::Some(to),
         ]),
-        Reduce(r) => {
-            let mut axes: List<Axis> = [];
-            for let [i, axis] of operand(0).axes.into_iter().enumerate() {
-                if !r.axes.contains(&i) {
-                    axes.push(axis);
-                } else if r.keep {
-                    axes.push(Axis { ..axis, extent: Extent::Static(1) });
-                }
-            }
-            Result::Ok([
-                Shape { axes },
-                computed_in(r.reducer matches { _::Sum })?,
-            ]);
-        },
+        Reduce(r) => Result::Ok([
+            r.shape(&operand(0), r.keep),
+            computed_in(r.reducer matches { _::Sum })?,
+        ]),
         ArgMax(r) => {
             if let Some(p) = element(0) && !p.is_float() {
                 return Result::Err(refusal(
