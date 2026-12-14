@@ -287,9 +287,7 @@ fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, axi
     }
     let mut nodes: List<CoreNode> = [];
     let sliced_name = |input: &String| `${*input}/last${axis}`;
-    // `whole` names `input`'s value where the output's producer writes it.
-    let slice = |input: &String, whole: &String, sliced: String| {
-        let x = shapes[*input].extents();
+    let slice = |operand: &String, x: &Shape, sliced: String| {
         let origin = Origin { name: sliced, op: _::Slice };
         let last = SliceBounds {
             starts: [Poly::constant(-1)],
@@ -298,8 +296,8 @@ fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, axi
             steps: [1],
         };
         return CoreNode {
-            op: CoreOp::Slice(slice_cuts(&origin, &last, &x).expect("the last position of an axis is a cut")),
-            operands: [*whole],
+            op: CoreOp::Slice(slice_cuts(&origin, &last, &x.extents()).expect("the last position of an axis is a cut")),
+            operands: [*operand],
             results: [sliced],
             origin,
         };
@@ -326,7 +324,7 @@ fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, axi
     let mut slice_written = |into: &mut List<CoreNode>, values: &List<String>| {
         for let v of *values {
             if wanted.remove(v) {
-                into.push(slice(&v, &v, sliced_name(&v)));
+                into.push(slice(&v, &shapes[v], sliced_name(&v)));
             }
         }
     };
@@ -339,7 +337,7 @@ fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, axi
             let mut renamed = operation;
             renamed.rename_result(operation.results.position(|o| o == *output).unwrap(), whole);
             nodes.push(renamed);
-            nodes.push(slice(output, &whole, *output));
+            nodes.push(slice(&whole, &shapes[*output], *output));
         } else {
             nodes.push(operation);
         }
