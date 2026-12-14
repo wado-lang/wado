@@ -306,6 +306,9 @@ def InBand (c : Nat → Nat) (k b : Nat) : Prop := 1 ≤ b ∧ total c (b - 1) �
 
 theorem total_succ (c : Nat → Nat) (b : Nat) : total c (b + 1) = total c b + c (b + 1) := rfl
 
+theorem total_pred (c : Nat → Nat) (b : Nat) (hb : 1 ≤ b) : total c b = total c (b - 1) + c b := by
+  rw [show b = b - 1 + 1 by omega, total_succ]; simp
+
 /-- What `assign_lengths` has done once it has handed out the first `k` ranks:
 each of their symbols has the length of its band, and every other symbol keeps 0. -/
 def Assigned (c : Nat → Nat) (τ L : Nat → Nat) (S k : Nat) : Prop :=
@@ -332,8 +335,8 @@ theorem assign_lengths_ok (cl : Ints) (c : Nat → Nat) (m : Nat) (hc : Counts c
   have hn := hr.small
   have hS := hl.small
   have hcb : ∀ b, 1 ≤ b → b ≤ m → total c (b - 1) + c b ≤ rs.length := fun b h1 h2 => by
-    rw [← ht, show c b = c (b - 1 + 1) by congr 1; omega, ← total_succ]
-    exact sumTo_prefix _ _ _ (by omega)
+    rw [← ht, ← total_pred c b h1]
+    exact sumTo_prefix _ _ _ h2
   suffices hs : ∃ r, (∃ ll' L, r = (Int32.ofNat rs.length, ll') ∧ LensHold ll' L S ∧ Assigned c τ L S rs.length) ∧
       Yields F («core:zlib/assign_lengths» cl rl (Int32.ofNat m) ll) r H by
     obtain ⟨_, ⟨ll', L, rfl, h1, h2⟩, hy⟩ := hs
@@ -358,8 +361,7 @@ theorem assign_lengths_ok (cl : Ints) (c : Nat → Nat) (m : Nat) (hc : Counts c
       let ν : Lens × Int32 × Int32 → Nat := fun s => c b - s.2.2.toBitVec.toNat
       let Q' : Nat × (Lens × Int32 × Int32) → Prop := fun r => ∃ L,
         r.2.2.1 = Int32.ofNat (total c b) ∧ LensHold r.2.1 L S ∧ Assigned c τ L S (total c b)
-      have htb : total c b = total c (b - 1) + c b := by
-        rw [show b = b - 1 + 1 by omega, total_succ]; simp
+      have htb := total_pred c b hb1
       simp only [i32_le b m (by omega) (by omega), hbm', decide_true, Bool.not_true, Bool.false_eq_true,
         ↓reduceIte]
       refine loop_bind_measure (ls, Int32.ofNat (total c (b - 1)), Int32.ofNat 0) _ _ J ν Q' F ?_
@@ -423,8 +425,7 @@ theorem band_unique (c : Nat → Nat) (k b b' : Nat) (h : InBand c k b) (h' : In
 
 theorem band_count (c e : Nat → Nat) (n b : Nat) (hb : 1 ≤ b) (h : ∀ k, k < n → InBand c k (e k)) :
     ∀ n', n' ≤ n → countOf e n' b = min (n' - total c (b - 1)) (c b) := by
-  have htb : total c b = total c (b - 1) + c b := by
-    rw [show b = b - 1 + 1 by omega, total_succ]; simp
+  have htb := total_pred c b hb
   intro n' hn'
   induction n' with
   | zero => simp [countOf, sumTo]
