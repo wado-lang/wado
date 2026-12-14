@@ -4,7 +4,7 @@
 use { HashMap, HashSet } from "core:collections";
 use { CoreNode } from "./core.wado";
 use { Graph, Node, read_at, settled } from "./graph.wado";
-use { Checked, concat_axis, owed_presumed, slice_cuts, transpose_perm } from "./infer.wado";
+use { Checked, concat_axis, owed_presumed, slice_cuts } from "./infer.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Poly } from "./poly.wado";
 use { Shape } from "./shape.wado";
@@ -108,16 +108,15 @@ pub fn lowerings(graph: &Graph<CoreNode>, checked: &Checked) -> List<Lowering> {
         let Some(t) = made.get(operation.operands[1]) else {
             continue;
         };
-        let Legacy(transpose) = graph.nodes[t].op else {
+        let transpose = &graph.nodes[t];
+        let Transpose(perm) = &transpose.op else {
             continue;
         };
-        let weight = &transpose.inputs[0];
-        if transpose.op == OnnxOp::Transpose
-            && lowered[t] matches { _::Operation }
-            && checked.shapes[*weight].rank() == 2
-            && settled(transpose_perm(&transpose, 2)) == [1, 0] as List<i32>
+        let weight = &transpose.operands[0];
+        if lowered[t] matches { _::Operation }
+            && *perm == [1, 0] as List<i32>
             && graph.initializers.into_iter().any(|vi| vi.name == *weight)
-            && reads.sole(&transpose.outputs[0]) == Option::Some(at) {
+            && reads.sole(&transpose.results[0]) == Option::Some(at) {
             lowered[t] = Lowering::Transposed;
         }
     }
@@ -163,6 +162,10 @@ fn reshapes(o: &CoreNode) -> bool {
     return o.op matches { Reshape(_) };
 }
 
+fn transposes(o: &CoreNode) -> bool {
+    return o.op matches { Transpose(_) };
+}
+
 impl Walk {
     /// The node of the `Legacy` operation at `at`, which the walk took as one.
     fn node(&self, at: i32) -> &Node {
@@ -189,8 +192,8 @@ impl Walk {
         }
         self.taken.push(softmax);
         let weighing = self.reader(&scores.results[0], onnx(_::MatMul))?;
-        let back = self.reader(&self.node(weighing).outputs[0], onnx(_::Transpose))?;
-        let merged = self.reader(&self.node(back).outputs[0], reshapes)?;
+        let back = self.reader(&self.operation(weighing).results[0], transposes)?;
+        let merged = self.reader(&self.operation(back).results[0], reshapes)?;
         if !self.permutes(back, [0, 2, 1, 3]) {
             return null;
         }
@@ -208,13 +211,13 @@ impl Walk {
         let scale = self.scalar(&self.operation(scaling).operands[1])?;
         let product = self.taking(&self.operation(scaling).operands[0], onnx(_::MatMul))?;
         let [queries, keys] = [
-            self.node(product).inputs[0],
-            self.node(product).inputs[1],
+            self.operation(product).operands[0],
+            self.operation(product).operands[1],
         ];
         let [query, heads, width] = self.split_heads(&queries, [0, 2, 1, 3])?;
-        let turned = self.taking(&keys, onnx(_::Transpose))?;
+        let turned = self.taking(&keys, transposes)?;
         let [key_past, key, present_key] = self.keys(turned, heads, width)?;
-        let present_value = self.node(weighing).inputs[1];
+        let present_value = self.operation(weighing).operands[1];
         let [value_past, value, value_heads, value_width] = self.present(&present_value)?;
         let both_join = key_past matches { Some(_) } == value_past matches { Some(_) };
         let joins_heads = heads_across(self.shape_of(merged), self.shape_of(back)) == Option::Some([heads, width]);
@@ -276,7 +279,7 @@ impl Walk {
     /// graph computes it. An exporter turns the present, or with no past the
     /// split it may turn into the present as well.
     fn keys(&mut self, turned: i32, heads: i32, width: i32) -> Option<[Option<String>, String, Option<String>]> {
-        let operand = self.node(turned).inputs[0];
+        let operand = self.operation(turned).operands[0];
         if self.permutes(turned, [0, 1, 3, 2]) {
             let [past, new, h, w] = self.present(&operand)?;
             return if h == heads && w == width { Option::Some([past, new, Option::Some(operand)]) } else { null };
@@ -336,18 +339,19 @@ impl Walk {
         return &self.checked.shapes[self.operation(at).results[0]];
     }
 
+    /// Whether the operation at `at` is a `Transpose` by `perm`.
     fn permutes(&self, at: i32, perm: List<i32>) -> bool {
-        return settled(transpose_perm(self.node(at), perm.len())) == perm;
+        return self.operation(at).op matches { Transpose(p) && p == perm };
     }
 
     /// The operand `tensor` holds turned by `perm` from `[batch, sequence,
     /// heads × width]`, with the heads and their width.
     fn split_heads(&mut self, tensor: &String, perm: List<i32>) -> Option<[String, i32, i32]> {
-        let turned = self.taking(tensor, onnx(_::Transpose))?;
+        let turned = self.taking(tensor, transposes)?;
         if !self.permutes(turned, perm) {
             return null;
         }
-        let split = self.taking(&self.node(turned).inputs[0], reshapes)?;
+        let split = self.taking(&self.operation(turned).operands[0], reshapes)?;
         let [heads, width] = self.head_split(split)?;
         return Option::Some([self.operation(split).operands[0], heads, width]);
     }
@@ -376,9 +380,9 @@ impl Walk {
     /// The present keys a split's other reader turns it into, where one does.
     fn present_beside(&mut self, split: i32) -> Option<String> {
         for let at of self.reads.nodes(&self.operation(split).results[0]) {
-            if !self.taken.contains(&at) && self.operation(at).is(_::Transpose) && self.permutes(at, [0, 2, 1, 3]) {
+            if !self.taken.contains(&at) && self.permutes(at, [0, 2, 1, 3]) {
                 self.taken.push(at);
-                return Option::Some(self.node(at).outputs[0]);
+                return Option::Some(self.operation(at).results[0]);
             }
         }
         return null;

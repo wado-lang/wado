@@ -744,6 +744,9 @@ fn decomposed(
         _::Expand => {
             return Result::Ok([typed(CoreOp::Expand, node.inputs)]);
         },
+        _::Transpose => {
+            return Result::Ok([of_first(CoreOp::Transpose(transpose_perm(node, rank_in(scope, &node.inputs[0]))?))]);
+        },
         _::Cast => {
             let to = int_attr(node, "to")?;
             let read = kind_of_number(to);
@@ -1000,6 +1003,10 @@ fn typed_result(operation: &CoreNode, scope: &mut Checked) -> Result<[Shape, Opt
         },
         _::Expand => Result::Ok([
             expanded(operation, &operand(0), scope)?,
+            element(0),
+        ]),
+        Transpose(perm) => Result::Ok([
+            operand(0).permute(&perm),
             element(0),
         ]),
         // `interpret` checks a `Legacy` operation and an `If` apart, and a
@@ -1318,7 +1325,7 @@ fn read_at_build_time(node: &Node, index: i32) -> bool {
 /// The operators whose kernel moves elements without computing on them, so
 /// they carry any primitive through.
 fn is_layout(op: OnnxOp) -> bool {
-    return op == OnnxOp::Transpose || op == OnnxOp::Split || op == OnnxOp::Slice;
+    return op == OnnxOp::Split || op == OnnxOp::Slice;
 }
 
 /// The element a node's kernel produces: its operand's for a layout kernel,
@@ -1634,11 +1641,6 @@ fn infer_node(
             return Result::Err(operand_rank(node, 2, c.rank(), product.rank()));
         }
         return at_node(node, product.elementwise(&c, op.name(), owed, classes));
-    }
-    if op == OnnxOp::Transpose {
-        let shape = operand_at(node, shapes, 0);
-        let perm = transpose_perm(node, shape.rank())?;
-        return Result::Ok(shape.permute(&perm));
     }
     if op == OnnxOp::Concat {
         return joined(node, shapes, owed, classes);
@@ -2766,7 +2768,7 @@ fn resolved_axis(node: &Node, written: i64, rank: i32, last: i32) -> Result<i32,
 
 /// `Transpose`'s `perm`: the axis order the output takes, which ONNX defaults
 /// to the reversed order. `emit` reads it again to pick the kernel.
-pub fn transpose_perm(node: &Node, rank: i32) -> Result<List<i32>, InferError> {
+fn transpose_perm(node: &Node, rank: i32) -> Result<List<i32>, InferError> {
     let Some(attr) = node.attr("perm") else {
         let mut reversed: List<i32> = [];
         for let mut i = rank - 1; i >= 0; i -= 1 {

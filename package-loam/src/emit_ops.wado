@@ -24,7 +24,6 @@ use {
     slice_cuts,
     split_axis,
     split_parts,
-    transpose_perm,
     window_of,
 } from "./infer.wado";
 use { OnnxOp } from "./onnx_op.wado";
@@ -43,10 +42,7 @@ internal fn built_call(
 ) -> Result<String, EmitError> {
     let shapes = &checked.shapes;
     let op = node.op;
-    let out = shapes[node.outputs[0]];
-    let axes = axis_list(&out);
     let element = checked.elements[node.outputs[0]];
-    let operand = |index: i32| exprs.reference(&node.inputs[index]);
     if op == OnnxOp::Slice {
         return built_slice(node, checked, exprs, symbols);
     }
@@ -64,14 +60,6 @@ internal fn built_call(
     }
     if op == OnnxOp::Concat {
         return built_concat(node, checked, exprs, symbols);
-    }
-    if op == OnnxOp::Transpose {
-        let x = shapes[node.inputs[0]];
-        let perm = settled(transpose_perm(node, x.rank()));
-        if is_identity(&perm) {
-            return Result::Ok(exprs.value(&node.inputs[0]));
-        }
-        return Result::Ok(`backend.transpose::<${element}, [${axis_list(&x)}], [${axes}]>(${operand(0)}, ${perm})`);
     }
     if op == OnnxOp::MatMul {
         return built_matmul(node, checked, exprs, symbols);
@@ -173,6 +161,13 @@ internal fn typed_call(
             symbols,
         ),
         _::Expand => broadcast_call(&element, &checked.shapes[operation.operands[0]], &out, &operand(0), 0, symbols),
+        Transpose(perm) => {
+            if is_identity(&perm) {
+                return Result::Ok(exprs.value(&operation.operands[0]));
+            }
+            let x = checked.shapes[operation.operands[0]];
+            Result::Ok(`backend.transpose::<${element}, [${axis_list(&x)}], [${axes}]>(${operand(0)}, ${perm})`);
+        },
         // `call_of` builds a `Legacy` operation's call, the lowering walk an
         // `If`'s, and stage 0 folds a constant and a shape.
         Legacy(_) | Constant(_) | ShapeOf(_) | If(_) => unreachable(),

@@ -7,7 +7,7 @@ use { HashMap } from "core:collections";
 use { CoreNode, is_elementwise } from "./core.wado";
 use { Graph, Node } from "./graph.wado";
 use { OnnxOp } from "./onnx_op.wado";
-use { Checked, attention_options, gemm_options, owed_presumed, split_axis, transpose_perm } from "./infer.wado";
+use { Checked, attention_options, gemm_options, owed_presumed, split_axis } from "./infer.wado";
 use { branches } from "./lowering.wado";
 use { Poly, equalities } from "./poly.wado";
 use { Shape, short_of } from "./shape.wado";
@@ -237,6 +237,12 @@ fn carried(
         if operation.op matches { Unary(_) | Convert(_) } {
             return Result::Ok(Option::Some(operands[0].1));
         }
+        if let Transpose(perm) = &operation.op {
+            for let [k, from] of perm.into_iter().enumerate() {
+                merges[k] = operands[0].1[*from];
+            }
+            return Result::Ok(Option::Some(merges));
+        }
         if !is_elementwise(&operation.op) {
             return reads();
         }
@@ -265,13 +271,6 @@ fn carried(
         return Result::Ok(Option::Some(merges));
     };
     let op = node.op;
-    if op == OnnxOp::Transpose {
-        let perm = transpose_perm(node, out.rank()).unwrap();
-        for let [k, from] of perm.into_iter().enumerate() {
-            merges[k] = operands[0].1[from];
-        }
-        return Result::Ok(Option::Some(merges));
-    }
     if op == OnnxOp::ComMicrosoftQMoE {
         // Each token runs apart, its experts picked by its own row of the
         // router, so the token axes carry what the input and the router agree on.

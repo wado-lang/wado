@@ -47,6 +47,8 @@ pub variant CoreOp {
     /// The first operand broadcast to the extents the second lists, aligned at
     /// their ends.
     Expand,
+    /// The operand's axes in the order the permutation names.
+    Transpose(List<i32>),
     If(Branches),
 }
 
@@ -143,6 +145,7 @@ impl Display for CoreOp {
             Reshape(_) => f.write_str("Reshape"),
             Carry(_) => f.write_str("Carry"),
             _::Expand => f.write_str("Expand"),
+            Transpose(_) => f.write_str("Transpose"),
             If(_) => f.write_str("If"),
         }
     }
@@ -236,7 +239,7 @@ impl CoreNode {
 pub fn is_elementwise(op: &CoreOp) -> bool {
     return match op {
         Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) => true,
-        Legacy(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | ShapeOf(_) | _::Range | Fill(_) | Reshape(_) | Carry(_) | _::Expand | If(_) => false,
+        Legacy(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | ShapeOf(_) | _::Range | Fill(_) | Reshape(_) | Carry(_) | _::Expand | Transpose(_) | If(_) => false,
     };
 }
 
@@ -246,7 +249,7 @@ pub fn reads_elements(op: &CoreOp, index: i32) -> bool {
     return match op {
         ShapeOf(_) | _::Range | Fill(_) => false,
         _::Expand => index == 0,
-        Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | Reshape(_) | Carry(_) | If(_) => true,
+        Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | Reshape(_) | Carry(_) | Transpose(_) | If(_) => true,
         Legacy(_) => unreachable(),
     };
 }
