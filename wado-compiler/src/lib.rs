@@ -2119,7 +2119,6 @@ fn build_after_load<H: CompilerHost>(
         options.lints,
         logger,
     )?;
-    sem.prune_dead();
 
     // === Phase 6c: Kiln `Options` descriptor extraction ===
     // An `Options` no descriptor describes fails here: no options table could

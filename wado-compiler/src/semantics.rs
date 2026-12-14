@@ -4,7 +4,7 @@
 //! emit Wasm bytes. The resulting [`Semantics`] carries every fact an editor
 //! query needs without paying for monomorphize / lower / codegen.
 
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -23,7 +23,7 @@ use crate::effect_check::BodyFacts;
 use crate::elaborator::Elaborator;
 use crate::elaborator::assert::render_plans;
 use crate::elaborator::liveness::{Liveness, LivenessScope};
-use crate::elaborator::orchestration::{AnnotateState, live_defs, rt_unreachable_calls};
+use crate::elaborator::orchestration::{AnnotateState, rt_unreachable_calls};
 use crate::elaborator::sem::types::{
     CoercionKind, DesugarKind, FallbackSite, MethodDispatch, TypeAnnotations,
 };
@@ -39,12 +39,10 @@ use crate::module_source::{ModuleSource, ModuleSourceInterner, ParseModules};
 use crate::pgo::{Applied, MarkMap};
 use crate::resolve::Resolutions;
 use crate::source_place::{self, Step};
-use crate::stdlib_snapshot::{
-    get_or_init_snapshot, kept_by, reparsed_snapshot_module, snapshot_sources,
-};
+use crate::stdlib_snapshot::{get_or_init_snapshot, reparsed_snapshot_module, snapshot_sources};
 use crate::symbol::{Symbol, SymbolTable};
 use crate::symbol_notation::SymbolNotation;
-use crate::tir::{EffectRows, FunctionRef, ResolvedType, TirModule, TypeId};
+use crate::tir::{EffectRows, FunctionRef, ResolvedType, TirFunction, TirModule, TypeId};
 use crate::tir_visitor::TirMutVisitor;
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -107,6 +105,10 @@ pub struct Semantics {
     /// Each module kept lacks the bodies such an error stands in, so its calls
     /// and reads may name a function or global no module holds.
     pub(crate) tir_modules: IndexMap<ModuleSource, TirModule>,
+    /// The functions reify made that the program does not emit, by module,
+    /// which `tir_modules` leaves out: the checks over the TIR judge every
+    /// body, and every other reader sees what is emitted.
+    pub(crate) unemitted: IndexMap<ModuleSource, Vec<Rc<RefCell<TirFunction>>>>,
     /// Source-level liveness produced between `annotate_bodies` and `reify`.
     /// `dead_items` feeds the unused-diagnostics emitter; `emit_live` is the
     /// set the reified TIR is pruned to. Empty when annotate did not complete.
@@ -373,6 +375,7 @@ impl Semantics {
             space_modules,
             fact_homes: FactHomes::default(),
             tir_modules: IndexMap::default(),
+            unemitted: IndexMap::default(),
             liveness: Liveness::default(),
             is_complete: false,
             wit_contract: None,
@@ -795,18 +798,17 @@ impl Semantics {
         callee.is_none_or(|def| tysys.borrow_reaches_param(def, operand, destination))
     }
 
-    /// Drop the reified functions the program does not keep, once the checks
-    /// over the TIR, which judge every body, have run.
-    pub(crate) fn prune_dead(&mut self) {
-        let live = live_defs(&self.liveness, self.types.defs());
-        for (source, module) in &mut self.tir_modules {
-            // A snapshot's modules were pruned as they were rehydrated.
-            if !self.snapshot_modules.contains(source) {
-                module
-                    .functions
-                    .retain(|f| kept_by(live.as_ref(), &f.borrow()));
-            }
-        }
+    /// Every function reify made of the module `source`, `module` in
+    /// `tir_modules`, emitted or not.
+    pub(crate) fn reified_functions<'s>(
+        &'s self,
+        source: &ModuleSource,
+        module: &'s TirModule,
+    ) -> impl Iterator<Item = &'s Rc<RefCell<TirFunction>>> {
+        module
+            .functions
+            .iter()
+            .chain(self.unemitted.get(source).into_iter().flatten())
     }
 
     /// The declaration whose signature a call of `func` instantiates: the one
@@ -1779,9 +1781,9 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
     // recorded, with no second lexical scan to drift out of sync. On Bail the
     // partial facts and TIR are still kept so cursor queries work against
     // whatever bodies were reached.
-    let (tir_modules, lower_ok) = {
+    let (tir_modules, unemitted, lower_ok) = {
         let _span = logger.span("elaborate/build_tir");
-        let (tir_modules, lowered) = Elaborator::build_tir_from_state(
+        let (tir_modules, unemitted, lowered) = Elaborator::build_tir_from_state(
             &mut state,
             &symbols,
             &load_result.modules,
@@ -1793,7 +1795,7 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
             liveness_scope,
             provided_import_fqs,
         );
-        (tir_modules, lowered.is_ok())
+        (tir_modules, unemitted, lowered.is_ok())
     };
     // Take an immutable snapshot of the type table at the end of lowering.
     // LSP queries read this snapshot; any further lowering (none today) would
@@ -1851,6 +1853,7 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
         space_modules,
         fact_homes,
         tir_modules,
+        unemitted,
         liveness,
         is_complete: cm_bound && no_syntax_errors,
         wit_contract: None,
@@ -2449,7 +2452,7 @@ mod tests {
         assert_eq!(markers["traps_after_a_loop"], ["cold_path"; 2]);
     }
 
-    /// The prune after the checks drops a function's `unchecked` twin with the
+    /// The prune after reify drops a function's `unchecked` twin with the
     /// function, so no kept function calls one that was pruned.
     #[test]
     fn a_dead_function_is_pruned_with_its_unchecked_twin() {
@@ -2461,14 +2464,13 @@ mod tests {
              fn dead(n: i32) -> i32 contract n > 0 { return helper(n); }
              pub fn live() {}",
         )]);
-        let mut sem = block_on(semantics(
+        let sem = block_on(semantics(
             r#"use { live } from "./lib.wado";
                export fn run() { live(); }"#,
             &host,
             Some("entry.wado"),
         ));
         assert!(sem.is_complete(), "{:?}", host.diagnostics());
-        sem.prune_dead();
         let (_, lib) = (sem.tir_modules.iter())
             .find(|(source, _)| source.to_string().ends_with("lib.wado"))
             .expect("the entry imports lib.wado");
@@ -2513,6 +2515,27 @@ mod tests {
                 .map(|f| f.borrow().name.clone())
                 .collect(),
         )
+    }
+
+    /// An error in one body leaves the others' moves judged, as the language
+    /// service shows them while the source is being edited.
+    #[test]
+    fn the_move_check_judges_clean_bodies_beside_a_faulted_one() {
+        let host = InMemoryCompilerHost::new();
+        let source = "affine struct Tok { id: i32 }
+             impl Drop for Tok { fn drop(self) {} }
+             fn eat(t: Tok) {}
+             fn broken() -> i32 { return missing; }
+             export fn run() { let t = Tok { id: 1 }; eat(t); eat(t); }";
+        let sem = block_on(semantics(source, &host, Some("entry.wado")));
+        assert!(!sem.is_complete());
+        let errors = check_affine_moves_semantic(&sem);
+        assert!(
+            errors
+                .iter()
+                .any(|e| format!("{e:?}").contains("UseAfterMove")),
+            "{errors:?}"
+        );
     }
 
     /// Each instance of an expanding declaration holds a larger one, so the

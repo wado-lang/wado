@@ -5920,6 +5920,7 @@ impl<'a> Reify<'a> {
             dispatch.return_type,
             span,
         );
+        swap.mark(|marks| marks.element_store = true);
         TirExpr::new(
             TirExprKind::Block(TirBlock::new(
                 vec![bind_j, TirStmt::new(TirStmtKind::Expr(swap), span)],

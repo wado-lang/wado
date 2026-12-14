@@ -204,8 +204,6 @@ fn build_snapshot(coverage: Option<CoverageScope>, profile: Option<Applied<'_>>)
         move_errors.is_empty(),
         "the stdlib moves no affine value twice: {move_errors:?}"
     );
-    let mut sem = sem;
-    sem.prune_dead();
     sem
 }
 

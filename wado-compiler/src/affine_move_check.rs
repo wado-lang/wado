@@ -221,8 +221,8 @@ impl From<AffineMoveError> for Diagnostic {
 }
 
 /// The declarations of every module outside the snapshots, and the bodies the
-/// TIR holds of them once the semantics are complete: until then no TIR is
-/// reified. The errors come in source order, the modules in `sem.modules`'s.
+/// TIR holds of them: on an incomplete analysis, every body reify reached. The
+/// errors come in source order, the modules in `sem.modules`'s.
 #[must_use]
 pub fn check_affine_moves_semantic(sem: &Semantics) -> Vec<AffineMoveError> {
     let drops = Drops::of(sem);
@@ -241,9 +241,7 @@ pub fn check_affine_moves_semantic(sem: &Semantics) -> Vec<AffineMoveError> {
             checker.visit_item(item);
         }
     }
-    if sem.is_complete() {
-        out.extend(body::check_bodies(sem, &drops));
-    }
+    out.extend(body::check_bodies(sem, &drops));
     let module_order: IndexMap<String, usize> = sem
         .modules
         .keys()

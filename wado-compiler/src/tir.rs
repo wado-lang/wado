@@ -1118,9 +1118,10 @@ pub struct ExprMarks {
     /// moved by then, and the report says so rather than reading it, so the
     /// move check takes the read for no use.
     pub reported: bool,
-    /// The `index_assign` call a subscript store `recv[i] = v` becomes. It
-    /// writes one element, so the move check takes it for an assignment to
-    /// that element, not a `&mut` use of the whole container.
+    /// A call writing elements of its receiver in place: the `index_assign` a
+    /// subscript store `recv[i] = v` becomes, or the `index_swap` of
+    /// `[c[i], c[j]] = [c[j], c[i]]`. The move check does not take it for a
+    /// `&mut` use of the whole container.
     pub element_store: bool,
 }
 
@@ -4622,23 +4623,73 @@ pub fn reinterpret(expr: TirExpr, to: TypeId, span: Span) -> TirExpr {
 
 /// Calls `visit` with the local and the type of each binding `pattern` makes.
 pub(crate) fn for_each_binding(pattern: &TirPattern, visit: &mut impl FnMut(u32, TypeId)) {
+    for_each_binding_in(pattern, (), &|(), _| (), &mut |local, ty, ()| {
+        visit(local, ty);
+    });
+}
+
+/// Where a sub-pattern stands in the pattern holding it.
+#[derive(Clone, Copy)]
+pub(crate) enum PatternPart {
+    /// Element `.0` of a tuple pattern.
+    Element(usize),
+    /// A variant case's payload, of the type it carries.
+    Payload(TypeId),
+    /// Field `field_index` of a struct pattern over `struct_type`.
+    Field {
+        struct_type: TypeId,
+        field_index: u32,
+    },
+}
+
+/// [`for_each_binding`], visiting each binding with what `part` derives for
+/// it: `at` for `pattern` itself, and for a sub-pattern what `part` makes of
+/// its holder's and where it stands. An `or` pattern's alternatives stand
+/// where it does.
+pub(crate) fn for_each_binding_in<C: Copy>(
+    pattern: &TirPattern,
+    at: C,
+    part: &impl Fn(C, PatternPart) -> C,
+    visit: &mut impl FnMut(u32, TypeId, C),
+) {
     if let Some((index, ty)) = pattern.declared_local() {
-        visit(index, ty);
+        visit(index, ty, at);
     }
     match pattern {
-        TirPattern::Tuple(elements, _) | TirPattern::Or(elements) => {
-            for element in elements {
-                for_each_binding(element, visit);
+        TirPattern::Tuple(elements, _) => {
+            for (index, element) in elements.iter().enumerate() {
+                for_each_binding_in(element, part(at, PatternPart::Element(index)), part, visit);
             }
         }
-        TirPattern::Variant { bindings, .. } => {
+        TirPattern::Or(alternatives) => {
+            for alternative in alternatives {
+                for_each_binding_in(alternative, at, part, visit);
+            }
+        }
+        TirPattern::Variant {
+            bindings,
+            payload_type,
+            ..
+        } => {
             for binding in bindings {
-                for_each_binding(binding, visit);
+                let payload = part(at, PatternPart::Payload(*payload_type));
+                for_each_binding_in(binding, payload, part, visit);
             }
         }
-        TirPattern::Struct { fields, .. } => {
+        TirPattern::Struct {
+            struct_type,
+            fields,
+            ..
+        } => {
             for field in fields {
-                for_each_binding(&field.pattern, visit);
+                let at = part(
+                    at,
+                    PatternPart::Field {
+                        struct_type: *struct_type,
+                        field_index: field.field_index,
+                    },
+                );
+                for_each_binding_in(&field.pattern, at, part, visit);
             }
         }
         TirPattern::Wildcard

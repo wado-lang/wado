@@ -24,12 +24,13 @@ use crate::type_table::TypeTable;
 
 use super::{AffineMoveError, Drops, Gone, MoveError};
 
-/// The errors of every body the TIR holds outside the snapshot modules.
+/// The errors of every body reify made outside the snapshot modules, emitted
+/// or not.
 pub(super) fn check_bodies(sem: &Semantics, drops: &Drops) -> Vec<AffineMoveError> {
     let trait_defaults: IndexSet<DefId> = sem
         .tir_modules
-        .values()
-        .flat_map(|module| &module.functions)
+        .iter()
+        .flat_map(|(source, module)| sem.reified_functions(source, module))
         .filter_map(|function| match function.borrow().kind {
             FunctionKind::TraitDefault { of } => Some(of),
             _ => None,
@@ -40,15 +41,14 @@ pub(super) fn check_bodies(sem: &Semantics, drops: &Drops) -> Vec<AffineMoveErro
         if sem.snapshot_modules.contains(source) {
             continue;
         }
-        let twins: IndexMap<DefId, _> = module
-            .functions
-            .iter()
+        let twins: IndexMap<DefId, _> = sem
+            .reified_functions(source, module)
             .filter_map(|function| match function.borrow().kind {
                 FunctionKind::UncheckedTwin { of } => Some((of, function)),
                 _ => None,
             })
             .collect();
-        for function in &module.functions {
+        for function in sem.reified_functions(source, module) {
             let function = function.borrow();
             if let Some(judged) = judged(&function, module, &trait_defaults) {
                 let twin = function
@@ -182,12 +182,16 @@ fn check_function(
         Judged::Defaults(of) => Some(of),
     };
     let affine_params = match declaration {
-        // A declaration no walk reached records no types, so nothing in it is
-        // known to be affine.
-        Some(def) => match sem.affine_params(sem.types.defs().ast_id(def)) {
-            Some(params) => params,
-            None => return,
-        },
+        Some(def) => {
+            let Some(params) = sem.affine_params(sem.types.defs().ast_id(def)) else {
+                assert!(
+                    !sem.is_complete(),
+                    "complete semantics walk every declaration reify reaches"
+                );
+                return;
+            };
+            params
+        }
         None => &[],
     };
     let mut shared = Shared {
@@ -1451,8 +1455,9 @@ impl<'t, 's> Walker<'t, 's> {
                 ..
             } => {
                 if self.type_implements_drop(*struct_type)
-                    && let Some(forwarded) =
-                        fields.iter().find(|field| field.value.marks().forwarded)
+                    && let Some(forwarded) = fields
+                        .iter()
+                        .find(|field| field.value.unmoved().marks().forwarded)
                 {
                     let base = forwarded_base(&forwarded.value);
                     let type_name = self.type_name(*struct_type);
@@ -2645,7 +2650,7 @@ fn constant_bool(condition: &TirExpr) -> Option<bool> {
 /// Whether the body leaves `expr` unjudged: a default reify spliced into a
 /// call, judged in its holder, or a value an assert's report quotes.
 fn unjudged(expr: &TirExpr) -> bool {
-    let marks = expr.marks();
+    let marks = expr.unmoved().marks();
     marks.spliced_default || marks.reported
 }
 
