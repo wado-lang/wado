@@ -1802,56 +1802,110 @@ fn huffman_lowered(input: &ByteList, lowered: LinearArray<u8>) -> ByteList
     return bw.output;
 }
 
-// Huffman tree node for building optimal trees
-
-struct HuffNode {
-    freq: i32,  // frequency count
-    code: u16,  // assigned Huffman code
-    len: u8,  // code length in bits
-    dad: i32,  // parent node index
-    left: i32,  // left child (-1 if none)
-    right: i32,  // right child (-1 if none)
-}
-
-// Deflate constants
-
-global L_CODES: i32 = 286;  // literal/length codes (256 literals + 1 EOB + 29 lengths)
-global D_CODES: i32 = 30;  // distance codes
-global BL_CODES: i32 = 19;  // bit-length codes
-global HEAP_SIZE: i32 = 573;  // 2 * L_CODES + 1
 global MAX_BL_BITS: i32 = 7;  // max bits for bit-length codes
 
-// Build a Huffman tree from frequency counts
-// Returns code lengths in bl_count format
+// Whether `a` sorts after `b`, by rank, then frequency, then symbol. The
+// symbols differ, so this orders `[rank, frequency, symbol]` triples totally.
+
+fn ranks_after(a: [i32, i32, i32], b: [i32, i32, i32]) -> bool {
+    return a.0 > b.0 || a.0 == b.0 && (a.1 > b.1 || a.1 == b.1 && a.2 > b.2);
+}
+
+// Insertion sort by `ranks_after`: the lists are at most 286 long.
+
+fn sort_ranked(list: &mut List<[i32, i32, i32]>) {
+    for let mut i = 1; i < list.len(); i += 1 {
+        let key = list[i];
+        let mut j = i;
+        while j > 0 && ranks_after(list[j - 1], key) {
+            list[j] = list[j - 1];
+            j -= 1;
+        }
+        list[j] = key;
+    }
+}
+
+// The parent of each node of a Huffman tree over `leaves`, sorted by frequency.
+// A leaf is its symbol, the internal nodes are numbered from `max_sym` in the
+// order they are made, and the root's parent is -1. The internal nodes are made
+// in order of frequency, so the two queues pick the two least frequent nodes.
+
+fn huffman_parents(leaves: &List<[i32, i32, i32]>, max_sym: i32) -> List<i32> {
+    let mut dad: List<i32> = List::filled(2 * max_sym + 1, -1);
+    let mut merged: List<[i32, i32]> = [];  // [freq, node]
+    let mut leaf_idx = 0;
+    let mut merged_idx = 0;
+    for let mut roots = leaves.len(); roots > 1; roots -= 1 {
+        let parent = max_sym + merged.len();
+        let mut freq = 0;
+        for let mut k = 0; k < 2; k += 1 {
+            let mut node: [i32, i32] = [0, 0];
+            if leaf_idx < leaves.len() && (merged_idx >= merged.len() || leaves[leaf_idx].1 <= merged[merged_idx].0) {
+                node = [leaves[leaf_idx].1, leaves[leaf_idx].2];
+                leaf_idx += 1;
+            } else {
+                node = merged[merged_idx];
+                merged_idx += 1;
+            }
+            freq += node.0;
+            dad[node.1] = parent;
+        }
+        merged.push([freq, parent]);
+    }
+    return dad;
+}
+
+// The number of edges from `node` to the root.
+
+fn tree_depth(dad: &List<i32>, node: i32) -> i32 {
+    let mut d = 0;
+    let mut n = node;
+    while dad[n] >= 0 {
+        d += 1;
+        n = dad[n];
+    }
+    return d;
+}
+
+// Moves codes between lengths, keeping their number, until the counts of each
+// length fit in `max_bits`: `count[max_bits]` holds the codes clamped from
+// deeper in the tree. Each step splits a shorter code into two one longer and
+// drops a code of `max_bits`, which lowers the Kraft sum by one unit of
+// `2^-max_bits`.
+
+fn limit_counts(count: &mut List<i32>, max_bits: i32) {
+    loop {
+        let mut kraft = 0;
+        for let mut bits = 1; bits <= max_bits; bits += 1 {
+            kraft += count[bits] << max_bits - bits;
+        }
+        if kraft <= 1 << max_bits {
+            break;
+        }
+        // Codes at max_bits alone cannot overflow it: that takes more codes than
+        // any alphabet here has.
+        let mut bits = max_bits - 1;
+        while bits > 0 && count[bits] == 0 {
+            bits -= 1;
+        }
+        assert bits > 0;
+        count[bits] -= 1;
+        count[bits + 1] += 2;
+        count[max_bits] -= 1;
+    }
+}
+
+// Code lengths of at most `max_bits` for the symbols of nonzero frequency, and
+// in `bl_count` the number of codes of each length.
 
 fn build_huffman_tree(freqs: &List<i32>, max_sym: i32, max_bits: i32, bl_count: &mut List<i32>, lengths: &mut ByteList) {
-    // frequency of each symbol
-    // number of symbols
-    // maximum code length
-    // output: count of codes at each length
-    // output: code length for each symbol
-
-    // Build min-heap of symbols with non-zero frequency
-    let mut heap: List<i32> = List::with_capacity(max_sym + 1);
-    let mut heap_len = 0;
-
-    // Track tree structure for depth computation
-    let mut depth: List<i32> = List::filled(2 * max_sym + 1, 0);
-    let mut dad: List<i32> = List::filled(2 * max_sym + 1, -1);
-    let mut node_freq: List<i32> = List::filled(2 * max_sym + 1, 0);
-
-    // Initialize leaf nodes
-    for let mut i = 0; i < max_sym; i += 1 {
-        node_freq[i] = freqs[i];
-    }
-
-    // Collect symbols with non-zero frequency
-    let mut n_syms = 0;
+    let mut leaves: List<[i32, i32, i32]> = [];  // [0, freq, symbol]
     for let mut i = 0; i < max_sym; i += 1 {
         if freqs[i] > 0 {
-            n_syms += 1;
+            leaves.push([0, freqs[i], i]);
         }
     }
+    let n_syms = leaves.len();
 
     // The literal tree always counts end-of-block, `plan_dynamic_block` forces a
     // distance, and the code length tree always sees the literal lengths.
@@ -1870,203 +1924,31 @@ fn build_huffman_tree(freqs: &List<i32>, max_sym: i32, max_bits: i32, bl_count: 
         return;
     }
 
-    // Build heap array (indices of symbols with freq > 0)
-    let mut items: List<[i32, i32]> = [];  // [freq, index]
+    sort_ranked(&mut leaves);
+    let dad = huffman_parents(&leaves, max_sym);
+
+    // Each symbol's depth, clamped to max_bits, counted and ranked: shallower
+    // and then rarer symbols take the shorter lengths.
+    let mut count: List<i32> = List::filled(max_bits + 1, 0);
+    let mut ranked: List<[i32, i32, i32]> = [];  // [depth, freq, symbol]
     for let mut i = 0; i < max_sym; i += 1 {
         if freqs[i] > 0 {
-            items.push([freqs[i], i]);
+            let d = i32::min(tree_depth(&dad, i), max_bits);
+            count[d] += 1;
+            ranked.push([d, freqs[i], i]);
         }
     }
+    limit_counts(&mut count, max_bits);
+    sort_ranked(&mut ranked);
 
-    // Sort by frequency (simple insertion sort — small N)
-    for let mut i = 1; i < items.len(); i += 1 {
-        let key_freq = items[i].0;
-        let key_idx = items[i].1;
-        let mut j = i - 1;
-        let mut done = false;
-        while !done {
-            if items[j].0 > key_freq || items[j].0 == key_freq && items[j].1 > key_idx {
-                items[j + 1] = items[j];
-                if j == 0 {
-                    items[0] = [key_freq, key_idx];
-                    done = true;
-                } else {
-                    j -= 1;
-                }
-            } else {
-                items[j + 1] = [key_freq, key_idx];
-                done = true;
-            }
-        }
-    }
-
-    // Build tree by combining two smallest nodes
-    let mut next_node = max_sym;  // internal nodes start at max_sym
-    // Use a simple priority queue with sorted list
-    // We'll use two queues: one for leaves (sorted), one for internal nodes (naturally sorted)
-    let mut leaf_idx = 0;
-    let mut int_nodes: List<[i32, i32]> = [];  // [freq, node_index]
-    let mut int_idx = 0;
-
-    // Helper: get next smallest from either queue
-    let mut nodes_remaining = items.len();
-    while nodes_remaining > 1 {
-        // Pick two smallest
-        let mut n1_freq = 0;
-        let mut n1_idx = 0;
-        let mut n2_freq = 0;
-        let mut n2_idx = 0;
-
-        // Pick first smallest
-        let leaf_avail = leaf_idx < items.len();
-        let int_avail = int_idx < int_nodes.len();
-        if leaf_avail && int_avail {
-            if items[leaf_idx].0 <= int_nodes[int_idx].0 {
-                n1_freq = items[leaf_idx].0;
-                n1_idx = items[leaf_idx].1;
-                leaf_idx += 1;
-            } else {
-                n1_freq = int_nodes[int_idx].0;
-                n1_idx = int_nodes[int_idx].1;
-                int_idx += 1;
-            }
-        } else if leaf_avail {
-            n1_freq = items[leaf_idx].0;
-            n1_idx = items[leaf_idx].1;
-            leaf_idx += 1;
-        } else {
-            n1_freq = int_nodes[int_idx].0;
-            n1_idx = int_nodes[int_idx].1;
-            int_idx += 1;
-        }
-
-        // Pick second smallest
-        let leaf_avail2 = leaf_idx < items.len();
-        let int_avail2 = int_idx < int_nodes.len();
-        if leaf_avail2 && int_avail2 {
-            if items[leaf_idx].0 <= int_nodes[int_idx].0 {
-                n2_freq = items[leaf_idx].0;
-                n2_idx = items[leaf_idx].1;
-                leaf_idx += 1;
-            } else {
-                n2_freq = int_nodes[int_idx].0;
-                n2_idx = int_nodes[int_idx].1;
-                int_idx += 1;
-            }
-        } else if leaf_avail2 {
-            n2_freq = items[leaf_idx].0;
-            n2_idx = items[leaf_idx].1;
-            leaf_idx += 1;
-        } else {
-            n2_freq = int_nodes[int_idx].0;
-            n2_idx = int_nodes[int_idx].1;
-            int_idx += 1;
-        }
-
-        // Create internal node
-        let parent = next_node;
-        node_freq[parent] = n1_freq + n2_freq;
-        dad[n1_idx] = parent;
-        dad[n2_idx] = parent;
-        int_nodes.push([n1_freq + n2_freq, parent]);
-        next_node += 1;
-        nodes_remaining -= 1;
-    }
-
-    // Compute depths (code lengths) by traversing from leaves to root
-    for let mut i = 0; i < max_sym; i += 1 {
-        if freqs[i] > 0 {
-            let mut d = 0;
-            let mut n = i;
-            while dad[n] >= 0 {
-                d += 1;
-                n = dad[n];
-            }
-            depth[i] = d;
-        }
-    }
-
-    // Enforce max_bits limit: clamp overflow depths to max_bits, then fix Kraft inequality
-    let mut raw_count: List<i32> = List::filled(max_bits + 2, 0);
-    for let mut i = 0; i < max_sym; i += 1 {
-        if freqs[i] > 0 {
-            let d = depth[i];
-            if d > max_bits {
-                raw_count[max_bits] += 1;
-            } else {
-                raw_count[d] += 1;
-            }
-        }
-    }
-
-    // Fix Kraft inequality by redistributing codes from max_bits to shorter lengths
-    loop {
-        let mut kraft = 0;
-        for let mut bits = 1; bits <= max_bits; bits += 1 {
-            kraft += raw_count[bits] << max_bits - bits;
-        }
-        if kraft <= 1 << max_bits {
-            break;
-        }
-        // Find longest non-max-bits length with codes available
-        // Codes at max_bits alone cannot overflow it: that takes more codes than
-        // any alphabet here has.
-        let mut bits = max_bits - 1;
-        while bits > 0 && raw_count[bits] == 0 {
-            bits -= 1;
-        }
-        assert bits > 0;
-        // Promote one code from bits to bits+1 (splits into 2) and remove one from max_bits
-        // Net effect: kraft decreases by exactly 1
-        raw_count[bits] -= 1;
-        raw_count[bits + 1] += 2;
-        raw_count[max_bits] -= 1;
-    }
-
-    // Assign code lengths based on fixed counts
-    // Sort symbols by (depth, frequency) and assign lengths from the count distribution
-    // Create sorted list of symbols with non-zero freq, sorted by depth then freq
-    let mut sym_list: List<[i32, i32, i32]> = [];  // [depth, freq, symbol]
-    for let mut i = 0; i < max_sym; i += 1 {
-        if freqs[i] > 0 {
-            let mut d = depth[i];
-            if d > max_bits {
-                d = max_bits;
-            }
-            sym_list.push([d, freqs[i], i]);
-        }
-    }
-    // Sort by depth ascending, then freq ascending
-    for let mut i = 1; i < sym_list.len(); i += 1 {
-        let key = sym_list[i];
-        let mut j = i - 1;
-        let mut placed = false;
-        while !placed {
-            let should_swap = sym_list[j].0 > key.0 || sym_list[j].0 == key.0 && sym_list[j].1 > key.1;
-            if should_swap {
-                sym_list[j + 1] = sym_list[j];
-                if j == 0 {
-                    sym_list[0] = key;
-                    placed = true;
-                } else {
-                    j -= 1;
-                }
-            } else {
-                sym_list[j + 1] = key;
-                placed = true;
-            }
-        }
-    }
-
-    // Assign from the counts
     let mut assign_idx = 0;
     for let mut bits = 1; bits <= max_bits; bits += 1 {
-        for let mut c = 0; c < raw_count[bits]; c += 1 {
-            lengths[sym_list[assign_idx].2] = bits as u8;
+        for let mut c = 0; c < count[bits]; c += 1 {
+            lengths[ranked[assign_idx].2] = bits as u8;
             assign_idx += 1;
         }
     }
-    // The Kraft fix moves codes between lengths without changing their number.
+    // limit_counts moves codes between lengths without changing their number.
     assert assign_idx == n_syms;
 
     // Set zero-freq symbols to length 0
