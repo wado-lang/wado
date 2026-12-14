@@ -1446,13 +1446,16 @@ impl<'a> Reify<'a> {
             return None;
         }
         assert_eq!(decl.params.len(), param_types.len());
+        let affine_params = self
+            .ann_fn_affine_params(decl.id)
+            .expect("a declaration's defaults are checked with its affine parameters recorded");
         let mut ctx = FunctionContext::new(TypeTable::UNIT, display_name.to_string());
         let mut stmts = Vec::new();
         let params = (decl.params.iter().zip(param_types))
             .map(|(param, &type_id)| {
                 if let Some(default) = &param.default {
                     let value = self.with_ownership(
-                        Vec::new(),
+                        affine_params.clone(),
                         |this| this.reify_expr(default, &mut ctx, Some(type_id)),
                         |value, facts| tir_ownership::mark_expr(value, Root::Stated, facts),
                     );
@@ -3146,6 +3149,8 @@ impl<'a> Reify<'a> {
         let ctx = &mut *frame;
 
         let stmts = match &w.condition {
+            // Only a `break` leaves it, as only one leaves a `loop`.
+            condition if condition.is_always_true() => self.reify_block(&w.body, ctx, None).stmts,
             ast::Condition::Expr(cond_expr) => {
                 let cond_span = cond_expr.span();
                 let cond_tir = self.reify_condition_expr(cond_expr, ctx);

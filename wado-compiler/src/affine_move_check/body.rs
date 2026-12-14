@@ -14,7 +14,7 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::name::{LocalMethodName, is_compiler_minted};
 use crate::semantics::{ParamDestination, Semantics};
 use crate::tir::{
-    CaptureSource, FunctionKind, TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal,
+    CaptureSource, FunctionKind, TirBlock, TirCapture, TirExpr, TirExprKind, TirFunction, TirLocal,
     TirMatchArm, TirModule, TirPattern, TirStmt, TirStmtKind, TirUnaryOp, TypeId, for_each_binding,
 };
 use crate::tir_ownership::held_elsewhere;
@@ -330,8 +330,9 @@ struct Shared<'t> {
     boxes: IndexMap<Var, Var>,
     /// The value each binding reify made for an operand holds.
     operands: IndexMap<Var, &'t TirExpr>,
-    /// The tuple each immutable binding was bound to as it was built.
-    built_tuples: IndexMap<Var, &'t [TirExpr]>,
+    /// What each element of the tuple an immutable binding was bound to as it
+    /// was built referred into there, in the frame that bound it.
+    built_tuples: IndexMap<Var, Vec<Owners>>,
 }
 
 /// The innermost owner open where a temporary was walked.
@@ -1529,7 +1530,7 @@ impl<'t, 's> Walker<'t, 's> {
         closure: &'t TirExpr,
         params: &'t [TirLocal],
         body: &'t TirExpr,
-        captures: &'t [crate::tir::TirCapture],
+        captures: &'t [TirCapture],
         body_locals: &'t [TirLocal],
     ) {
         let resolved: Vec<(Var, String)> = captures
@@ -1892,14 +1893,13 @@ impl<'t, 's> Walker<'t, 's> {
     /// `var` was bound to as it was built holds only what that element
     /// refers into, as it has since the binding.
     fn element_held(&self, var: Var, place: &Place<'t>, held: &Owners) -> Owners {
-        let element = self.shared.built_tuples.get(&var).and_then(|elements| {
+        let refers = self.shared.built_tuples.get(&var).and_then(|elements| {
             let index: usize = place.fields.first()?.parse().ok()?;
             elements.get(index)
         });
-        let Some(element) = element else {
+        let Some(refers) = refers else {
             return held.clone();
         };
-        let refers = self.owners_of(element);
         held.iter()
             .filter(|(owner, _)| {
                 refers
@@ -2307,14 +2307,6 @@ impl<'t, 's> Walker<'t, 's> {
                     frame: self.frame,
                     index: *local_index,
                 };
-                if !is_mut
-                    && let Some(TirExpr {
-                        kind: TirExprKind::TupleLiteral { elements },
-                        ..
-                    }) = value
-                {
-                    self.shared.built_tuples.insert(var, elements);
-                }
                 if let Some(value) = value {
                     // The `&mut` making the box; a read through one is a
                     // dereference carrying the same mark.
@@ -2338,6 +2330,10 @@ impl<'t, 's> Walker<'t, 's> {
                 }
                 self.bind_var(var);
                 if let Some(value) = value {
+                    if !is_mut && let TirExprKind::TupleLiteral { elements } = &value.kind {
+                        let held = elements.iter().map(|element| self.owners_of(element));
+                        self.shared.built_tuples.insert(var, held.collect());
+                    }
                     let owners = self.owners_of(value);
                     self.hold(var, &owners);
                 }
@@ -2529,20 +2525,6 @@ impl<'t, 's> Walker<'t, 's> {
         else_block: Option<&'t TirBlock>,
     ) -> bool {
         self.walk_value(condition);
-        // `while true` holds its loop's condition as `if !true { break; }`.
-        if let Some(taken) = constant_bool(condition) {
-            let (reached, unreached) = if taken {
-                (Some(then_block), else_block)
-            } else {
-                (else_block, Some(then_block))
-            };
-            if let Some(unreached) = unreached {
-                self.visit_unreachable(|dead| {
-                    dead.visit_block(unreached);
-                });
-            }
-            return reached.is_some_and(|block| self.visit_block(block));
-        }
         let before = self.flow.clone();
         let then_div = self.visit_block(then_block);
         self.form(node(then_block), |walker| walker.block_owners(then_block));
@@ -2631,19 +2613,6 @@ impl<'t, 's> Walker<'t, 's> {
                 tir_expr_always_exits(self.types(), expr)
             }
         }
-    }
-}
-
-/// The value of `condition`, where it is a constant: `true`, `false`, or `!`
-/// of one.
-fn constant_bool(condition: &TirExpr) -> Option<bool> {
-    match &condition.kind {
-        TirExprKind::BoolLiteral(value) => Some(*value),
-        TirExprKind::Unary {
-            op: TirUnaryOp::Not,
-            expr,
-        } => constant_bool(expr).map(|value| !value),
-        _ => None,
     }
 }
 

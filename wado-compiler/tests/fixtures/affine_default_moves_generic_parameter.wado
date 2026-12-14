@@ -1,0 +1,12 @@
+// A default reading an earlier parameter of an `affine` type parameter moves
+// it, as one of a declared affine type does.
+
+fn pair<affine T>(a: T, b: T = a) {
+    builtin::drop(a);
+    builtin::drop(b);
+}
+
+export fn run() {}
+
+__DATA__
+{"compile_error": ":4:19: analysis error: affine value `a` used after it was moved (moved at 4:32)"}

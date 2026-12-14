@@ -1,0 +1,25 @@
+// A source `if` joins its branches whatever its condition spells: a move
+// under `if false` still moves on the path that takes it.
+
+affine struct Tok {
+    id: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {}
+}
+
+fn eat(t: Tok) -> i32 {
+    return t.id;
+}
+
+export fn run() {
+    let t = Tok { id: 1 };
+    if false {
+        eat(t);
+    }
+    eat(t);
+}
+
+__DATA__
+{"compile_error": ":21:9: analysis error: affine value `t` used after it was moved (moved at 19:13)"}

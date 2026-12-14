@@ -1,0 +1,42 @@
+// An element of a tuple a body built refers into what it did where the tuple
+// was bound: read from a closure, or after the binding it was read from is
+// reassigned.
+
+affine struct Tok {
+    id: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {}
+}
+
+fn pass(t: &Tok) -> &Tok {
+    return t;
+}
+
+fn escape(ext: &Tok) -> &Tok {
+    let a = Tok { id: 1 };
+    let mut p = &a;
+    let pair = [p, 0];
+    p = ext;
+    let _q = p;
+    return pair.0;
+}
+
+export fn run() {
+    let a = Tok { id: 1 };
+    let t = [&a];
+    let f = || pass(t.0);
+    let r = f();
+    builtin::drop(a);
+    let _n = r.id;
+
+    let e = Tok { id: 2 };
+    let _s = escape(&e);
+}
+
+__DATA__
+{
+    "compile_error": ":19:17: analysis error: cannot return a reference into `a`, which drops as the body returns",
+    "compile_errors_contains": ["`r` refers into `a`, which moved at 31:19"]
+}
