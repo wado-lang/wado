@@ -267,6 +267,21 @@ structure LensHold (l : Lens) (L : Nat → Nat) (S : Nat) : Prop where
   small : S < 2 ^ 30
   get : ∀ x, x < S → l.repr[x]! = (L x).toUInt8
 
+theorem lens_get (l : Lens) (L : Nat → Nat) (S : Nat) (h : LensHold l L S) (x : Nat) (hx : x < S) (F : Nat)
+    (H : Mem → Prop) :
+    Yields F («core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value»
+      l (Int32.ofNat x)) (L x).toUInt8 H := by
+  have hs := h.small
+  have hz := h.size
+  simp (disch := omega) only [
+    «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value»,
+    «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$unchecked»,
+    «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len», h.used, i32_lit, i32_lt, i32_le,
+    Nat.zero_le, hx, decide_true, Bool.and_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+    pure_bind, Builtin.array_get_value, Int32.toInt_ofNat_of_lt, Int.toNat_natCast,
+    Nat.not_lt_zero, getElem?_pos l.repr x (by omega), ← h.get x hx, getElem!_pos l.repr x (by omega)]
+  exact Yields.pure _ _ _
+
 theorem lens_init (S : Nat) (hS : S < 2 ^ 30) :
     ∃ l, «core:prelude/list.wado/core:prelude/list.wado/List<u8>::filled» (Int32.ofNat S) 0 = pure l ∧
       LensHold l (fun _ => 0) S := by

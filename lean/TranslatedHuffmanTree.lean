@@ -255,6 +255,10 @@ structure IntsHold (l : Ints) (v : Nat → Int32) (M : Nat) : Prop where
   small : M < 2 ^ 30
   get : ∀ x, x < M → l.repr[x]! = v x
 
+theorem IntsHold.congr {l : Ints} {v v' : Nat → Int32} {M : Nat} (h : IntsHold l v M)
+    (he : ∀ x, x < M → v x = v' x) : IntsHold l v' M :=
+  ⟨h.used, h.size, h.small, fun x hx => by rw [← he x hx]; exact h.get x hx⟩
+
 theorem ints_get (l : Ints) (v : Nat → Int32) (M : Nat) (h : IntsHold l v M) (x : Nat) (hx : x < M) :
     «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value»
       l (Int32.ofNat x) = pure (v x) := by

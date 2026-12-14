@@ -9,21 +9,6 @@ open Wado Translated Zlib Canonical Encode TranslatedStep TranslatedMatcher Tran
 
 namespace TranslatedHuffmanCodes
 
-theorem lens_get (l : Lens) (L : Nat → Nat) (S : Nat) (h : LensHold l L S) (x : Nat) (hx : x < S) (F : Nat)
-    (H : Mem → Prop) :
-    Yields F («core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value»
-      l (Int32.ofNat x)) (L x).toUInt8 H := by
-  have hs := h.small
-  have hz := h.size
-  simp (disch := omega) only [
-    «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value»,
-    «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$unchecked»,
-    «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len», h.used, i32_lit, i32_lt, i32_le,
-    Nat.zero_le, hx, decide_true, Bool.and_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-    pure_bind, Builtin.array_get_value, Int32.toInt_ofNat_of_lt, Int.toNat_natCast,
-    Nat.not_lt_zero, getElem?_pos l.repr x (by omega), ← h.get x hx, getElem!_pos l.repr x (by omega)]
-  exact Yields.pure _ _ _
-
 /-- The lengths as the spec's decoder takes them. -/
 def lensArr (L : Nat → Nat) (S : Nat) : Array Nat := ((List.range S).map L).toArray
 
@@ -191,13 +176,6 @@ theorem U32Hold.congr {l : Table} {v v' : Nat → Nat} {M : Nat} (h : U32Hold l 
     (he : ∀ x, x < M → v x = v' x) : U32Hold l v' M :=
   ⟨h.used, h.size, h.small, fun x hx => by rw [← he x hx]; exact h.get x hx⟩
 
-theorem _root_.TranslatedHuffmanTree.IntsHold.congr {l : Ints} {v v' : Nat → Int32} {M : Nat} (h : IntsHold l v M)
-    (he : ∀ x, x < M → v x = v' x) : IntsHold l v' M :=
-  ⟨h.used, h.size, h.small, fun x hx => by rw [← he x hx]; exact h.get x hx⟩
-
-theorem cast_lens (n : Nat) (h : n < 256) : n.toUInt8.toNat = n := by
-  simp [Nat.toUInt8, Nat.mod_eq_of_lt h]
-
 /-- What `gen_huffman_codes` stores for symbol `x`: its code, reversed and
 packed with its length by `enc_pack`, or 0 for a symbol without one. -/
 def treeCode (L : Nat → Nat) (S x : Nat) : Int32 :=
@@ -240,7 +218,7 @@ theorem gen_huffman_codes_ok (ll : Lens) (L : Nat → Nat) (S m : Nat) (hl : Len
       · simp only [i32_lt i S (by omega) (by omega), hiS, decide_true, Bool.not_true, Bool.false_eq_true,
           ↓reduceIte]
         refine Yields.bind (lens_get ll L S hl i hiS F H) ?_
-        simp only [TranslatedInflateCopy.cast_u8_i32, cast_lens (L i) (by omega),
+        simp only [TranslatedInflateCopy.cast_u8_i32, toNat_toUInt8 (v := L i) (by omega),
           ints_get bl _ (m + 1) hbl (L i) (by omega), pure_bind, i32_lit, i32_add, eset]
         exact Yields.pure _ _ _
     · have hiS' : i = S := by omega
@@ -372,7 +350,7 @@ theorem gen_huffman_codes_ok (ll : Lens) (L : Nat → Nat) (S m : Nat) (hl : Len
                 · simp [h]
             · simp only [μ3]; rw [toNat_ofNat _ (by omega), toNat_ofNat _ (by omega)]; omega
             · refine hget _ _ ?_
-              simp only [TranslatedInflateCopy.cast_u8_i32, cast_lens (L i) (by omega), bne,
+              simp only [TranslatedInflateCopy.cast_u8_i32, toNat_toUInt8 (v := L i) (by omega), bne,
                 i32_beq (L i) 0 (by omega) (by omega), hL0, decide_false, Bool.not_false, ↓reduceIte]
               refine Yields.bind (u32_get nc _ (m + 1) hnc (L i) (by omega) F H) ?_
               simp only [hL1, hLi, and_self, ↓reduceIte]
