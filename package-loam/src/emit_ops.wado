@@ -15,7 +15,6 @@ use {
     QMOE_UP_ZERO_POINTS,
     conv_group,
     expert_options,
-    gather_axis,
     gemm_options,
     has_bias,
     quantization,
@@ -44,9 +43,6 @@ internal fn built_call(
     let element = checked.elements[node.outputs[0]];
     if op == OnnxOp::Slice {
         return built_slice(node, checked, exprs, symbols);
-    }
-    if op == OnnxOp::Gather {
-        return built_gather(node, checked, exprs, symbols);
     }
     if op == OnnxOp::ComMicrosoftMatMulNBits || op == OnnxOp::ComMicrosoftGatherBlockQuantized {
         return built_quantized(node, checked, exprs, symbols);
@@ -158,6 +154,7 @@ internal fn typed_call(
         ),
         _::Expand => broadcast_call(&element, &checked.shapes[operation.operands[0]], &out, &operand(0), 0, symbols),
         Concat(axis) => built_concat(operation, axis, checked, exprs, symbols),
+        Gather(axis) => built_gather(operation, axis, checked, exprs, symbols),
         Transpose(perm) => {
             if is_identity(&perm) {
                 return Result::Ok(exprs.value(&operation.operands[0]));
@@ -485,12 +482,18 @@ fn built_max_pool(
 /// A `Gather` as StableHLO's, each index counted from the end where negative:
 /// one start index per index element, the gathered axis collapsed, and the
 /// operand's other axes kept whole around the index's.
-fn built_gather(node: &Node, checked: &Checked, exprs: &Operands, symbols: &mut Symbols) -> Result<String, EmitError> {
+fn built_gather(
+    operation: &CoreNode,
+    axis: i32,
+    checked: &Checked,
+    exprs: &Operands,
+    symbols: &mut Symbols,
+) -> Result<String, EmitError> {
     let shapes = &checked.shapes;
-    let data = shapes[node.inputs[0]];
-    let indices = shapes[node.inputs[1]];
-    let out = shapes[node.outputs[0]];
-    let axis = settled(gather_axis(node, data.rank()));
+    let [table, by] = [operation.operands[0], operation.operands[1]];
+    let data = shapes[table];
+    let indices = shapes[by];
+    let out = shapes[operation.results[0]];
     let rank = indices.rank();
     let offset_dims: List<i32> = (0..<out.rank()).into_iter().filter(|d| d < axis || d >= axis + rank).collect();
     let mut sizes: List<String> = [];
@@ -499,16 +502,16 @@ fn built_gather(node: &Node, checked: &Checked, exprs: &Operands, symbols: &mut 
     }
     let index_axes = axis_list(&indices);
     let wrapped = `&from_end_indices::<${BACKEND_PARAM}, [${index_axes}]>(backend, ${exprs.indices(
-        &node.inputs[1],
+        &by,
         checked,
     )}, &${symbols.scalar_value(&data.axes[axis].extent.poly())?})`;
     let dims = `&GatherDims { offset_dims: ${offset_dims}, collapsed_slice_dims: [${axis}], start_index_map: [${axis}], index_vector_dim: ${rank}, slice_sizes: [${sizes.join(
         ", ",
     )}] }`;
-    let element = checked.elements[node.inputs[0]];
+    let element = checked.elements[table];
     return Result::Ok(
         `backend.gather::<${element}, [${axis_list(&data)}], [${index_axes}], [${axis_list(&out)}]>(${exprs.reference(
-            &node.inputs[0],
+            &table,
         )}, ${wrapped}, ${dims})`,
     );
 }

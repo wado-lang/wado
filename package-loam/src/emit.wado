@@ -2848,7 +2848,7 @@ fn lifted_call(
     if read.is_empty() {
         return Result::Ok(null);
     }
-    assert keeps_lifted(operation, checked, &read), "only a node keeping them apart reads what each row's lengths computed";
+    assert keeps_lifted(operation, &read), "only a node keeping them apart reads what each row's lengths computed";
     let folds = is_elementwise(&operation.op) && out.axes.into_iter().any(|a| a.name == rows);
     // A builder reads only the node's own tensors, so a scope of those stands in.
     let mut local = Checked {

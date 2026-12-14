@@ -31,9 +31,9 @@ fn onnx_node(op: OnnxOp, inputs: List<String>, attrs: List<Attr>) -> Node {
     };
 }
 
-/// An operator stage 0 keeps as ONNX states it.
-fn node(op: OnnxOp, inputs: List<String>, attrs: List<Attr>) -> CoreNode {
-    let n = onnx_node(op, inputs, attrs);
+/// A `Slice` of `inputs`, which stage 0 keeps as ONNX states it.
+fn slice(inputs: List<String>) -> CoreNode {
+    let n = onnx_node(_::Slice, inputs, []);
     return CoreNode::legacy(n, &n.origin());
 }
 
@@ -275,7 +275,7 @@ test "a Range or Slice bound only the run knows leaves the node to the run" {
     ]);
     let symbolic = typed(CoreOp::Range, _::Range, ["Zero", "N", "One"]);
     assert fold(&symbolic, &k, &runtime([])).unwrap() matches { null };
-    assert fold(&node(_::Slice, ["M", "Starts", "Ends"], []), &k, &runtime([])).unwrap() matches { null };
+    assert fold(&slice(["M", "Starts", "Ends"]), &k, &runtime([])).unwrap() matches { null };
 }
 
 test "a known tensor read through numbers only the run knows is left to the run" {
@@ -306,9 +306,16 @@ test "a known tensor read through numbers only the run knows is left to the run"
             Known { extents: [], elements: Elements::integers([Poly::symbol(&"N")]) },
         ],
     ]);
-    assert fold(&node(_::Expand, ["C", "S"], []), &k, &runtime([])).unwrap() matches { null };
-    assert fold(&node(_::Reshape, ["C", "R"], []), &k, &runtime([])).unwrap() matches { null };
-    assert fold(&node(_::Gather, ["C", "I"], [attr("axis", ["1"])]), &k, &runtime([])).unwrap() matches { null };
+    let mut owed: List<Condition> = [];
+    let n = onnx_node(_::Reshape, ["C", "R"], []);
+    let targets = reshape_target(&n, &k, &extents_of(&k, &"C"), &mut owed).unwrap();
+    for let operation of [
+        typed(CoreOp::Expand, _::Expand, ["C", "S"]),
+        typed(CoreOp::Reshape(targets), _::Reshape, ["C"]),
+        typed(CoreOp::Gather(1), _::Gather, ["C", "I"]),
+    ] {
+        assert fold(&operation, &k, &runtime([])).unwrap() matches { null };
+    }
 }
 
 test "Gather with a scalar index drops the axis" {
@@ -316,7 +323,7 @@ test "Gather with a scalar index drops the axis" {
         ["S", ints([3], [2, 3, 4])],
         ["I", ints([], [-2])],
     ]);
-    assert folded(node(_::Gather, ["S", "I"], [attr("axis", ["0"])]), k) == ints([], [3]);
+    assert folded(typed(CoreOp::Gather(0), _::Gather, ["S", "I"]), k) == ints([], [3]);
 }
 
 test "Gather along an inner axis keeps the index shape" {
@@ -324,14 +331,14 @@ test "Gather along an inner axis keeps the index shape" {
         ["D", ints([2, 3], [1, 2, 3, 4, 5, 6])],
         ["I", ints([2], [2, 0])],
     ]);
-    assert folded(node(_::Gather, ["D", "I"], [attr("axis", ["1"])]), k) == ints([2, 2], [3, 1, 6, 4]);
+    assert folded(typed(CoreOp::Gather(1), _::Gather, ["D", "I"]), k) == ints([2, 2], [3, 1, 6, 4]);
 }
 
 test "Gather reading a runtime tensor is left to the run" {
     let k = knowns([
         ["I", ints([1], [0])],
     ]);
-    assert fold(&node(_::Gather, ["X", "I"], []), &k, &runtime([2, 3, 4])).unwrap() matches { null };
+    assert fold(&typed(CoreOp::Gather(0), _::Gather, ["X", "I"]), &k, &runtime([2, 3, 4])).unwrap() matches { null };
 }
 
 test "Unsqueeze and Squeeze move extent-1 axes" {
@@ -370,7 +377,7 @@ test "Slice clamps an end past the axis" {
         ["E", ints([1], [i64::MAX])],
         ["X0", ints([1], [0])],
     ]);
-    assert folded(node(_::Slice, ["S", "B", "E", "X0"], []), k) == ints([1], [32]);
+    assert folded(slice(["S", "B", "E", "X0"]), k) == ints([1], [32]);
 }
 
 test "Slice steps backwards" {
@@ -381,7 +388,7 @@ test "Slice steps backwards" {
         ["X0", ints([1], [0])],
         ["St", ints([1], [-2])],
     ]);
-    assert folded(node(_::Slice, ["S", "B", "E", "X0", "St"], []), k) == ints([2], [4, 2]);
+    assert folded(slice(["S", "B", "E", "X0", "St"]), k) == ints([2], [4, 2]);
 }
 
 test "Slice steps backwards over an empty axis to nothing" {
@@ -392,7 +399,7 @@ test "Slice steps backwards over an empty axis to nothing" {
         ["X0", ints([1], [0])],
         ["St", ints([1], [-1])],
     ]);
-    assert folded(node(_::Slice, ["S", "B", "E", "X0", "St"], []), k) == ints([0], []);
+    assert folded(slice(["S", "B", "E", "X0", "St"]), k) == ints([0], []);
 }
 
 test "Slice of a bool mask takes the corner the ends name" {
@@ -417,7 +424,7 @@ test "Slice of a bool mask takes the corner the ends name" {
         extents: [2, 2],
         elements: Elements::Bools([true, false, true, true]),
     };
-    assert folded(node(_::Slice, ["M", "B", "E"], []), k) == want;
+    assert folded(slice(["M", "B", "E"]), k) == want;
 }
 
 test "Cast turns an extent into a float the scale is computed in" {
@@ -487,7 +494,7 @@ test "a step past the span takes one element, however large the step" {
         ["A", ints([1], [0])],
         ["P", ints([1], [i64::MAX])],
     ]);
-    assert folded(node(_::Slice, ["X", "B", "E", "A", "P"], []), sliced) == ints([1], [0]);
+    assert folded(slice(["X", "B", "E", "A", "P"]), sliced) == ints([1], [0]);
 }
 
 test "a Range longer than any list is refused before it is counted out" {

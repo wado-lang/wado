@@ -51,6 +51,9 @@ pub variant CoreOp {
     Transpose(List<i32>),
     /// The operands joined along the axis, every other axis theirs alike.
     Concat(i32),
+    /// The first operand's slices along the axis that the second's indices
+    /// name, each counted from the end where negative.
+    Gather(i32),
     If(Branches),
 }
 
@@ -149,6 +152,7 @@ impl Display for CoreOp {
             _::Expand => f.write_str("Expand"),
             Transpose(_) => f.write_str("Transpose"),
             Concat(_) => f.write_str("Concat"),
+            Gather(_) => f.write_str("Gather"),
             If(_) => f.write_str("If"),
         }
     }
@@ -242,7 +246,18 @@ impl CoreNode {
 pub fn is_elementwise(op: &CoreOp) -> bool {
     return match op {
         Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) => true,
-        Legacy(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | ShapeOf(_) | _::Range | Fill(_) | Reshape(_) | Carry(_) | _::Expand | Transpose(_) | Concat(_) | If(_) => false,
+        Legacy(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | ShapeOf(_) | _::Range | Fill(_) | Reshape(_) | Carry(_) | _::Expand | Transpose(_) | Concat(_) | Gather(_) | If(_) => false,
+    };
+}
+
+/// The axis of its first operand that `op` gathers along, where it gathers
+/// the slices its second operand's indices name: a packed table's rows, or
+/// `Gather`'s axis.
+pub fn gather_axis(op: &CoreOp) -> Option<i32> {
+    return match op {
+        Gather(axis) => Option::Some(*axis),
+        Legacy(node) && node.op == OnnxOp::ComMicrosoftGatherBlockQuantized => Option::Some(0),
+        _ => null,
     };
 }
 
@@ -252,7 +267,7 @@ pub fn reads_elements(op: &CoreOp, index: i32) -> bool {
     return match op {
         ShapeOf(_) | _::Range | Fill(_) => false,
         _::Expand => index == 0,
-        Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | Reshape(_) | Carry(_) | Transpose(_) | Concat(_) | If(_) => true,
+        Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | Reshape(_) | Carry(_) | Transpose(_) | Concat(_) | Gather(_) | If(_) => true,
         Legacy(_) => unreachable(),
     };
 }
