@@ -663,6 +663,22 @@ test "an operand a function broadcasts to its first one must not widen it" {
     }
 }
 
+test "an undefined operand of a function that broadcasts it is reported as undefined" {
+    let source = `<ir_version: 10, opset_import: ["" : 23]> g (float[2, 8] X) => (float[2, 8] Y) {
+        Y = PRelu(X, Missing)
+    }`;
+    assert y_axes(source).unwrap_err().contains("Missing");
+}
+
+test "an operand broadcast unidirectionally meets its target where the run settles their extents equal" {
+    let source = `<ir_version: 10, opset_import: ["" : 23]> g (float[N] X, float[8] M) => (float[N] Y) <int64[1] Z = {0}> {
+        S = Shape(X)
+        A = Slice(M, Z, S)
+        Y = PRelu(A, X)
+    }`;
+    assert y_axes(source).is_ok();
+}
+
 test "a Gemm operand that is not a matrix stops the build" {
     let source = `agraph (float[3] A, float[3, 4] B) => (float[4] Y) {
         Y = Gemm(A, B)

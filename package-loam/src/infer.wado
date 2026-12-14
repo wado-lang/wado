@@ -605,14 +605,6 @@ fn checked_node(node: &Node, scope: &mut Checked, opset: Option<i64>) -> Result<
         Some(written) => stretched_operands(node, written),
         null => [] as List<i32>,
     };
-    if !stretched.is_empty() {
-        materialize(&node.inputs[0], &scope.known, &mut scope.shapes, &mut scope.axes)?;
-        let target = scope.shapes[node.inputs[0]];
-        for let index of stretched {
-            materialize(&node.inputs[index], &scope.known, &mut scope.shapes, &mut scope.axes)?;
-            unidirectional(node, index, &scope.shapes[node.inputs[index]], &target, scope)?;
-        }
-    }
     let mut core: List<CoreNode> = [];
     // A body is written in core operators, so its nodes are not expanded
     // again.
@@ -625,6 +617,15 @@ fn checked_node(node: &Node, scope: &mut Checked, opset: Option<i64>) -> Result<
         for let operation of decomposed(&written, &node.origin(), scope, opset)? {
             interpret(&operation, scope)?;
             core.push(operation);
+        }
+    }
+    // Checked after the body, which reports an operand no tensor defines.
+    if !stretched.is_empty() {
+        materialize(&node.inputs[0], &scope.known, &mut scope.shapes, &mut scope.axes)?;
+        let target = scope.shapes[node.inputs[0]];
+        for let index of stretched {
+            materialize(&node.inputs[index], &scope.known, &mut scope.shapes, &mut scope.axes)?;
+            unidirectional(node, index, &scope.shapes[node.inputs[index]], &target, scope)?;
         }
     }
     return Result::Ok(core);
@@ -2718,10 +2719,19 @@ fn unidirectional<L: Located>(
     if operand.rank() > target.rank() {
         return Result::Err(operand_rank(node, index, operand.rank(), target.rank()));
     }
-    let op = node.origin().op.name();
-    let joined = at_node(node, target.elementwise(operand, op, &mut scope.owed, &mut scope.axes))?;
-    if !(0..<target.rank()).into_iter().all(|i| joined.axes[i].extent.agrees(&target.axes[i].extent)) {
-        return Result::Err(refusal(node, `operand ${index} would widen what it is broadcast to, which takes its shape`));
+    let lead = target.rank() - operand.rank();
+    for let [i, axis] of operand.axes.into_iter().enumerate() {
+        if axis.extent.is_one() {
+            continue;
+        }
+        let onto = &target.axes[lead + i];
+        if onto.extent.is_one() {
+            return Result::Err(refusal(
+                node,
+                `operand ${index} would widen what it is broadcast to, which takes its shape`,
+            ));
+        }
+        agree_at(node, onto, &axis, &mut scope.owed, &mut scope.axes)?;
     }
     return Result::Ok(());
 }
