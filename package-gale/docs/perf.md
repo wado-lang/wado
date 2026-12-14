@@ -309,8 +309,10 @@ Dart's expressions sit about 50 rules deep, and three decisions
   alternative, so the walk would stop at the next state anyway.
 
 The trees are unchanged on all 695 files, by
-`package-gale-dart/tools/corpus_check.wado --tree-hash`. Dev host, `-O2`, the
-arms alternating, two rounds each, after's time over before's:
+`package-gale-dart/tools/corpus_check.wado --tree-hash`. Each figure is after's
+time over before's for
+`wado run -O2 package-gale-dart/tools/corpus_check.wado -- --paths-from <the 695 paths>`
+on the dev host, the arms alternating, two rounds each:
 
 | Round | After / before |
 | ----- | -------------: |
@@ -957,7 +959,9 @@ more fuel than the old parser and took 10.5% longer.
 | 200k, closures when branched |              1101 |         316 |                        1 |
 | 300k, closures when branched |              1098 |         316 |                     1.33 |
 
-At 200k the four parse benchmarks match the old parser in an alternating A/B.
+"Rust gen" times `wado run -O2 benchmark/gale_gen/gale_gen.wado`, which
+generates the Rust grammar's parser. At 200k the four parse benchmarks match
+the old parser in an alternating A/B.
 The budget must stay below `SLL_MAX_STACKS / SLL_BOTTOMS` chains, which
 `stacks_full` asserts.
 
