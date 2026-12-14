@@ -1,3 +1,4 @@
+use { CoreNode } from "../src/core.wado";
 use { Graph } from "../src/graph.wado";
 use { Checked, infer } from "../src/infer.wado";
 use { read as read_model } from "../src/onnx_proto.wado";
@@ -5,8 +6,7 @@ use { read } from "../src/onnx_text.wado";
 use { Lowering, branches_of, lowerings } from "../src/lowering.wado";
 
 fn lowerings_of(source: String) -> List<Lowering> {
-    let mut graph = read(&source).unwrap();
-    let checked = infer(&mut graph).unwrap();
+    let { graph, checked } = infer(read(&source).unwrap()).unwrap();
     return lowerings(&graph, &checked);
 }
 
@@ -141,8 +141,7 @@ test "a table read from another row than the past's end stays operations" {
 /// How many attentions of `model`, each `If`'s branches among them, are one
 /// composite.
 fn composites(model: ByteList) -> i32 {
-    let mut graph = read_model(&model).unwrap();
-    let checked = infer(&mut graph).unwrap();
+    let { graph, checked } = infer(read_model(&model).unwrap()).unwrap();
     let mut count = composites_in(&graph, &checked);
     for let [branch, scope] of branches_of(&graph, &checked) {
         count += composites_in(&branch, &scope);
@@ -150,7 +149,7 @@ fn composites(model: ByteList) -> i32 {
     return count;
 }
 
-fn composites_in(graph: &Graph, checked: &Checked) -> i32 {
+fn composites_in(graph: &Graph<CoreNode>, checked: &Checked) -> i32 {
     return lowerings(graph, checked).into_iter().filter(|l| l matches { Attention(_) }).count();
 }
 

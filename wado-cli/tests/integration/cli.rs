@@ -2746,6 +2746,112 @@ fn test_test_never_caches_a_file_taking_input_at_run_time() {
 }
 
 #[test]
+fn test_test_explains_why_a_file_missed_the_cache() {
+    let tmp = tempfile::tempdir().unwrap();
+    let main = tmp.path().join("main_test.wado");
+    let helper = tmp.path().join("helper.wado");
+    std::fs::write(
+        &main,
+        "use { g } from \"./helper.wado\";\n\ntest \"t\" {\n    assert g() == 1;\n}\n",
+    )
+    .unwrap();
+    std::fs::write(&helper, "pub fn g() -> i32 {\n    return 1;\n}\n").unwrap();
+    let explain = || {
+        wado()
+            .args(["test", "--explain-cache"])
+            .arg(&main)
+            .assert()
+            .success()
+    };
+
+    explain()
+        .stderr(predicate::str::contains("test cache: binary "))
+        .stderr(predicate::str::contains("main_test.wado: missed: no entry"));
+    std::fs::write(&helper, "pub fn g() -> i32 {\n    return 2 - 1;\n}\n").unwrap();
+    explain()
+        .stderr(predicate::str::is_match("main_test.wado: missed: .*helper.wado changed").unwrap());
+    explain()
+        .stdout(predicate::str::contains("cached:  1 files"))
+        .stderr(predicate::str::contains("missed").not());
+}
+
+#[test]
+fn test_test_explains_why_a_file_was_not_cached() {
+    let tmp = tempfile::tempdir().unwrap();
+    let main = tmp.path().join("random_test.wado");
+    std::fs::write(
+        &main,
+        "use secure_random from \"core:secure_random\";\n\ntest \"draws\" {\n    assert secure_random::bytes(4).len() == 4;\n}\n",
+    )
+    .unwrap();
+    wado()
+        .args(["test", "--explain-cache"])
+        .arg(&main)
+        .assert()
+        .success()
+        .stderr(predicate::str::contains(
+            "random_test.wado: not stored: imports wasi:random/random",
+        ));
+}
+
+#[test]
+fn test_test_explains_a_file_that_failed_to_compile() {
+    let tmp = tempfile::tempdir().unwrap();
+    let main = tmp.path().join("broken_test.wado");
+    std::fs::write(&main, "test \"t\" {\n    assert undefined_name;\n}\n").unwrap();
+    wado()
+        .args(["test", "--explain-cache"])
+        .arg(&main)
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(
+            "broken_test.wado: not stored: it failed to compile",
+        ));
+}
+
+/// A variable a compile read may hold a secret, and the explanation lands in
+/// CI logs.
+#[test]
+fn test_test_explains_a_changed_variable_without_its_value() {
+    let tmp = tempfile::tempdir().unwrap();
+    let main = tmp.path().join("param_test.wado");
+    std::fs::write(
+        &main,
+        "#[param(from_env = \"EXPLAIN_TEST_TOKEN\")]\nglobal TOKEN: String = \"\";\n\ntest \"t\" {\n    assert TOKEN.len() >= 0;\n}\n",
+    )
+    .unwrap();
+    let run = |value: &str| {
+        wado()
+            .args(["test", "--explain-cache"])
+            .arg(&main)
+            .env("EXPLAIN_TEST_TOKEN", value)
+            .assert()
+            .success()
+    };
+    run("first-secret");
+    run("second-secret")
+        .stderr(predicate::str::contains("$EXPLAIN_TEST_TOKEN changed"))
+        .stderr(predicate::str::contains("secret").not());
+}
+
+/// A wrapper adds the flag to whatever run it makes, a coverage run included,
+/// so the flag must not decide whether a run succeeds.
+#[test]
+fn test_test_explains_a_run_that_uses_no_cache() {
+    let tmp = tempfile::tempdir().unwrap();
+    let main = tmp.path().join("main_test.wado");
+    std::fs::write(&main, "test \"t\" {\n    assert true;\n}\n").unwrap();
+    wado()
+        .args(["test", "--explain-cache", "--no-run"])
+        .arg(&main)
+        .assert()
+        .success()
+        .stderr(predicate::str::contains(
+            "test cache: off: this run neither reads nor records results",
+        ));
+}
+
+#[test]
 fn test_test_unexpectedly_passed_todo_says_what_the_mark_meant() {
     wado_test()
         .args(["wado-cli/tests/fixtures/test_todo_unexpected_pass.wado"])

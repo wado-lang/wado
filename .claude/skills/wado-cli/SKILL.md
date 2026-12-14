@@ -207,6 +207,7 @@ wado test --profile guest file.wado # guest profile over that file's tests
 wado test --coverage=lcov,json      # also report what ran, into build/coverage/
 wado test --pgo                     # record the #[workload] tests into pgo/default.pgo
 wado test --no-cache                # also rerun the files that passed before
+wado test --explain-cache           # say on stderr why each file missed or was not stored
 ```
 
 A file that passed, or that runs no test, is skipped while nothing it read has

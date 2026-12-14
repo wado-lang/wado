@@ -39,7 +39,7 @@ theorem raw_empty (input : Input) (o : Output) {bins : Nat → List Nat} {fr : N
     simp only [rawBody]
     rw [show (3 : Int32) = Int32.ofNat 3 from rfl, bind_ok _ _ _ _ _ _ hy]
     simp only [show ¬ (0 + 3 ≤ ByteArray.empty.size * 8) by decide, ↓reduceIte, seek_moved, seek_codes, st,
-      TranslatedInflateNew.newState, codesAt_moved, codesAt_block_moved, Bool.not_false]
+      TranslatedInflateNew.newState, codesAt_moved, Bool.not_false]
     simp only [«core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop», «core:linear/ALIGN»,
       TranslatedInflateNew.codesAt]
     simp only [bind, StateT.bind, ReaderT.bind, Except.bind, pure, StateT.pure, ReaderT.pure, Except.pure, hfree]

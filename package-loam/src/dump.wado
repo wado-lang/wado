@@ -6,9 +6,10 @@
 use { to_string } from "core:json";
 use { Serialize } from "core:serde";
 use { CodeWriter } from "wado-lang:wadopoet";
-use { Graph, Known, Node, ValueInfo } from "./graph.wado";
+use { CoreNode } from "./core.wado";
+use { Graph, Known, ValueInfo } from "./graph.wado";
 use { rows_judged } from "./emit.wado";
-use { Checked, cast_likes_resolved } from "./infer.wado";
+use { Checked } from "./infer.wado";
 use { Lowering, branches, lowerings } from "./lowering.wado";
 use { Judged, padding } from "./pad.wado";
 use { Shape } from "./shape.wado";
@@ -86,8 +87,7 @@ pub struct TensorReport {
 }
 
 /// The report for `graph`, checked as `checked`.
-pub fn report(graph: &Graph, checked: &Checked) -> Report {
-    let graph = &cast_likes_resolved(graph, checked);
+pub fn report(graph: &Graph<CoreNode>, checked: &Checked) -> Report {
     return Report {
         graph: graph.name,
         opset: graph.opset,
@@ -103,7 +103,7 @@ pub fn report(graph: &Graph, checked: &Checked) -> Report {
 }
 
 /// `report` as text.
-pub fn render_dump(graph: &Graph, checked: &Checked) -> String {
+pub fn render_dump(graph: &Graph<CoreNode>, checked: &Checked) -> String {
     let r = report(graph, checked);
     let mut w = CodeWriter::with_capacity(4096);
     let opset = match r.opset {
@@ -132,16 +132,16 @@ pub fn render_dump(graph: &Graph, checked: &Checked) -> String {
 }
 
 /// `report` as JSON.
-pub fn render_dump_json(graph: &Graph, checked: &Checked) -> String {
+pub fn render_dump_json(graph: &Graph<CoreNode>, checked: &Checked) -> String {
     // Every field is a string, a number, a list or an option of them.
     return to_string(&report(graph, checked)).unwrap();
 }
 
-fn scope(graph: &Graph, checked: &Checked) -> ScopeReport {
+fn scope(graph: &Graph<CoreNode>, checked: &Checked) -> ScopeReport {
     let lowered = lowerings(graph, checked);
     let mut nodes: List<NodeReport> = [];
-    for let [at, node] of graph.nodes.into_iter().enumerate() {
-        nodes.push(node_report(&node, lowered[at], checked));
+    for let [at, operation] of graph.nodes.into_iter().enumerate() {
+        nodes.push(node_report(&operation, lowered[at], checked));
     }
     let mut owed: List<[String, String]> = [];
     for let c of &checked.owed {
@@ -157,19 +157,19 @@ fn scope(graph: &Graph, checked: &Checked) -> ScopeReport {
     };
 }
 
-fn node_report(node: &Node, lowering: Lowering, checked: &Checked) -> NodeReport {
+fn node_report(operation: &CoreNode, lowering: Lowering, checked: &Checked) -> NodeReport {
     // An optional output left unnamed is not computed.
-    let computed = node.outputs.into_iter().filter(|o| o != "");
+    let computed = operation.results.into_iter().filter(|o| o != "");
     let outputs: List<TensorReport> = computed.map(|o| tensor(checked, &o)).collect();
-    let inputs: List<String> = node.inputs.into_iter().map(|i| if i == "" { "_" } else { i }).collect();
+    let inputs: List<String> = operation.operands.into_iter().map(|i| if i == "" { "_" } else { i }).collect();
     let mut r = NodeReport {
         lowering: reported(lowering),
-        op: node.op.name(),
+        op: `${operation.op}`,
         inputs,
         outputs,
     };
     if lowering matches { _::Branch } {
-        for let b of branches(node, checked) {
+        for let b of branches(operation, checked) {
             r.branches.push(BranchReport { attr: b.attr, scope: scope(&b.graph, &b.checked) });
         }
     }

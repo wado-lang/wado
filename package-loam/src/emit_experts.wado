@@ -3,6 +3,7 @@
 //! alike. A budget at load sets the slots, and which layers share a pool.
 
 use { HashMap, HashSet } from "core:collections";
+use { CoreNode } from "./core.wado";
 use { Graph, Node } from "./graph.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use {
@@ -64,7 +65,7 @@ impl ExpertPlan {
     /// The pools of `graph`, each slot marker minted in `taken`. A `QMoE` is
     /// pooled where each expert weight it reads is an initializer nothing else
     /// reads, whether the graph carries it or a checkpoint holds it.
-    internal fn of(graph: &Graph, checked: &Checked, taken: &mut NameRegistry) -> ExpertPlan {
+    internal fn of(graph: &Graph<CoreNode>, checked: &Checked, taken: &mut NameRegistry) -> ExpertPlan {
         let elsewhere = read_twice(graph, checked);
         let mut initializers = HashSet::<String>::new();
         for let vi of &graph.initializers {
@@ -76,7 +77,10 @@ impl ExpertPlan {
             pooled: HashSet::new(),
         };
         let mut layouts: List<String> = [];
-        for let node of &graph.nodes {
+        for let operation of &graph.nodes {
+            let Legacy(node) = &operation.op else {
+                continue;
+            };
             if node.op != OnnxOp::ComMicrosoftQMoE {
                 continue;
             }
@@ -167,11 +171,11 @@ fn layout_of(node: &Node, checked: &Checked) -> String {
 
 /// The tensors read but once by one operand of `graph`'s own nodes: those two
 /// operands read, a branch reads, or the graph returns.
-fn read_twice(graph: &Graph, checked: &Checked) -> HashSet<String> {
+fn read_twice(graph: &Graph<CoreNode>, checked: &Checked) -> HashSet<String> {
     let mut seen = HashSet::<String>::new();
     let mut twice = HashSet::<String>::new();
-    for let node of &graph.nodes {
-        for let t of node.inputs {
+    for let operation of &graph.nodes {
+        for let t of operation.operands {
             if !t.is_empty() && !seen.insert(t) {
                 twice.insert(t);
             }
@@ -184,8 +188,8 @@ fn read_twice(graph: &Graph, checked: &Checked) -> HashSet<String> {
         for let t of read_twice(&branch, &scope) {
             twice.insert(t);
         }
-        for let node of &branch.nodes {
-            for let t of node.inputs {
+        for let operation of &branch.nodes {
+            for let t of operation.operands {
                 twice.insert(t);
             }
         }

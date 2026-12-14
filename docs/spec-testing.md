@@ -195,6 +195,15 @@ or `core:eval` hands a test what no compile reads.
 `--no-cache` runs every file and still records the passes. `--coverage`,
 `--pgo`, `--profile`, `--report-fuel` and `--no-run` neither read nor record
 them.
+
+`--explain-cache` writes to stderr why each file was not skipped, and why its
+result was not recorded, a failed compile included. It first writes the binary
+and the options the run's results are kept under, so two runs' logs show
+whether the two could share results. For a miss it names the first input that
+changed, and it shows a variable's digest, never its value. The flag itself is
+not among those options. On a run that neither reads nor records results, it
+says only that.
+
 Results live in `build/test/` under the file's package root. A file in no
 package keeps them in the user cache, `$XDG_CACHE_HOME/wado/test/` (else
 `~/.cache/wado/test/`), so a test run writes nothing beside it.

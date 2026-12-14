@@ -50,6 +50,11 @@ pub fn is_computed(kind: ElementKind) -> bool {
     return !kind matches { _::U8 };
 }
 
+/// Whether a gather's indices may be of `kind`, as ONNX's `Tind` admits.
+pub fn is_index(kind: ElementKind) -> bool {
+    return kind matches { _::I64 | _::I32 };
+}
+
 impl Named for ElementKind {
     fn dtype(&self) -> String {
         return dtype_name(self.number() as i32).unwrap();

@@ -90,6 +90,11 @@ pub(crate) fn hash_field(hasher: &mut Sha256, bytes: &[u8]) {
     hasher.update(bytes);
 }
 
+/// The head of a hex digest, enough for a reader to tell two apart.
+pub(crate) fn abbreviated(digest: &str) -> &str {
+    &digest[..12]
+}
+
 /// Something a compile looked up, by what it found.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(untagged)]
@@ -140,6 +145,40 @@ impl Input {
         match self {
             Self::File(file) => InputKey::File(file.path.clone(), file.prefix),
             Self::Env { env, .. } => InputKey::Env(env.clone()),
+        }
+    }
+
+    /// What the input is of, for a reader.
+    pub(crate) fn subject(&self) -> String {
+        match self {
+            Self::File(FileInput {
+                path, prefix: None, ..
+            }) => path.display().to_string(),
+            Self::File(FileInput {
+                path,
+                prefix: Some(prefix),
+                ..
+            }) => format!("{} (first {prefix} bytes)", path.display()),
+            Self::Env { env, .. } => format!("${env}"),
+        }
+    }
+
+    /// What the input held, for a reader. A variable's value is never shown:
+    /// it may be a secret, and this reaches CI logs.
+    pub(crate) fn state(&self) -> String {
+        match self {
+            Self::File(FileInput {
+                sha256: Some(sha256),
+                ..
+            }) => format!("sha256 {}", abbreviated(sha256)),
+            Self::File(FileInput { sha256: None, .. }) => "absent".to_string(),
+            Self::Env {
+                value: Some(value), ..
+            } => format!(
+                "set, sha256 {}",
+                abbreviated(&hex32(&Sha256::digest(value.as_bytes()).into()))
+            ),
+            Self::Env { value: None, .. } => "unset".to_string(),
         }
     }
 
