@@ -205,7 +205,7 @@ impl<K: Hash, V> HashMap<K, V> {
                 return -1;
             }
             if self.fps[e] == fp && is_key(&self.log.keys[e]) {
-                return if self.log.alive[e] { e } else { -1 };
+                return if self.log.deleted_count == 0 || self.log.alive[e] { e } else { -1 };
             }
             s = s + 1 & mask;
         }
