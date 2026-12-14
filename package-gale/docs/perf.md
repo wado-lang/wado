@@ -292,6 +292,41 @@ under two numberings is two states. Renumbering a seed's slots in order on a
 miss made 2.4% fewer states (10,804 to 10,541) and slowed the walk overall, so
 the numbering is not what multiplies the states.
 
+### A walk binds its caller stack once per prefix (landed, 2026-12)
+
+Dart's expressions sit about 50 rules deep, and three decisions
+(`postfixExpression`'s two, `expression`'s) took 70% of the walks on Flutter's
+`packages/flutter/lib`. Four changes cut what each walk pays:
+
+- `RealStacks::caller_chain` keeps the stack it built for the last walk, and
+  builds a new walk's from the frames the two share.
+- A state's configurations sit in one flat column (`config_fields`), not a
+  `List` of structs per state, so a collection traces one array.
+- An open node whose stack reaches a single slot keeps its real stack per (node,
+  that slot's stack) in `slot_real`, which outlives the walk's epoch.
+- An edge whose moved configurations hold one alternative and no guard answers
+  that alternative without the closure (`edge_alt`). A closure adds no
+  alternative, so the walk would stop at the next state anyway.
+
+The trees are unchanged on all 695 files, by
+`package-gale-dart/tools/corpus_check.wado --tree-hash`. Dev host, `-O2`, the
+arms alternating, two rounds each:
+
+| Arm    | Round 1 | Round 2 |
+| ------ | ------: | ------: |
+| Before |  22.5 s |  22.8 s |
+| After  |  19.3 s |  19.1 s |
+
+These did not pay on the same input:
+
+- A per-walk memo of `state_of` by (seed, environment): it barely hit.
+- `ATN_DFA_NODE_CAP` at 1M: 1.3 times as slow, the cache refilling.
+- `SLL_MAX_DEPTH` at 6: walks fell 3%, time did not move.
+- The open-addressing `AtnKeyMap` again, a key and its value in adjacent
+  words: 19.2 s against 19.6 s for `HashMap`, inside one arm's spread.
+- `--gc-heap-initial 4g`: collections paused 0.6 s instead of 2.5 s, and the
+  run took longer.
+
 ### Nesting no longer doubles the scan (landed, 2026-09)
 
 Scan time used to double with each level of nesting. In Rust's `f(f(…))`, the

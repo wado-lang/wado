@@ -1,23 +1,51 @@
 //! Parse every `.dart` path given on the command line and print one `ok` /
-//! `ng` line each, with the first diagnostic and the rules open at it. Paths
-//! open relative to the first preopen, so run it from the repository root.
+//! `ng` line each, with the first diagnostic and the rules open at it.
+//! `--tree-hash` appends a hash of the tree to each line, so two runs can be
+//! diffed for a prediction change that moved a tree. Paths open relative to
+//! the first preopen, so run it from the repository root.
 
 use { parse } from "../src/lib.wado";
 use { check_corpus, collect_paths, CheckedFile } from "wado-lang:gale";
 use { args, Stdout, Stderr, Environment } from "core:cli";
 use { Preopens } from "core:fs";
 
+fn discriminant<T: ReflectEnum>(tag: &T) -> i32 {
+    return ReflectEnum::<T>::discriminant(tag);
+}
+
 export fn run() with (Stdout, Stderr, Environment, Preopens) {
-    check_corpus(&collect_paths(&args(), ".dart", []), |source| {
+    let argv = args();
+    let with_hash = argv.contains_str("--tree-hash");
+    check_corpus(&collect_paths(&argv, ".dart", ["--tree-hash"]), |source| {
         let result = parse(source);
+        let cst = &result.cst;
+        let mut suffix = "";
+        if with_hash {
+            let mut h: u64 = 14695981039346656037;
+            for let mut i = 0; i < cst.row_count(); i += 1 {
+                let span = cst.span(i);
+                for let field of [
+                    discriminant(&cst.tag[i]),
+                    cst.id[i],
+                    cst.alt(i),
+                    span.start,
+                    span.end,
+                    cst.is_error(i) as i32,
+                ] {
+                    h = (h ^ field as u32 as u64) * 1099511628211;
+                }
+            }
+            suffix = `${h:016x}`;
+        }
         let Some(first) = result.diagnostics.first() else {
-            return CheckedFile {};
+            return CheckedFile { suffix };
         };
         return CheckedFile {
             diagnostics: result.diagnostics.len(),
             at: first.span.start,
             message: first.message,
             detail: first.rule_path(),
+            suffix,
         };
     });
 }
