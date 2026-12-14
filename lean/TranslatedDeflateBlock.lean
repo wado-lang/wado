@@ -7,7 +7,7 @@ open Wado Translated Zlib Canonical Encode BlockWrite TranslatedStep TranslatedM
   TranslatedDynamicBlock TranslatedBlockFreqs TranslatedGzipWrite TranslatedStored TranslatedFixedBlock
 
 /-!
-# `deflate_lowered` writes one block that inflates to its input
+# `deflate_lowered` past its LZ77 pass writes blocks that inflate to its input
 
 Past the LZ77 pass, `deflate_lowered` writes the input as stored blocks, one
 fixed block or one dynamic block, whichever it counts as smallest. Each of the
@@ -99,8 +99,8 @@ theorem dyn_token_ok (LL DL fL fD : Nat → Nat) (nl nd W : Nat)
     obtain ⟨h3, h258, h1d, h32k, hw, hfl, hfd⟩ := ht
     obtain ⟨hr, -⟩ := length_row len h3 h258
     obtain ⟨hq, -⟩ := distance_row dist h1d h32k
-    rw [length_rows_size] at hr
-    rw [distance_rows_size] at hq
+    rw [lengthRows_cover.1] at hr
+    rw [distanceRows_cover.1] at hq
     exact ⟨h3, h258, h1d, h32k, hw, hasCode_of LL fL nl 286 hfL hzL _ (by omega) hfl,
       hasCode_of DL fD nd 30 hfitD hzD _ hq hfd⟩
 
@@ -118,7 +118,7 @@ theorem freqL_two (ts : List Lz77.Token) (hne : ts ≠ []) (hok : ∀ t ∈ ts, 
   | copy len dist =>
     obtain ⟨h3, h258, -, -, -, hfl, -⟩ := hf
     obtain ⟨hr, -⟩ := length_row len h3 h258
-    rw [length_rows_size] at hr
+    rw [lengthRows_cover.1] at hr
     exact two_le_length ((TranslatedHuffmanLengths.mem_usedTo _ _ _).mpr ⟨by omega, hfl⟩) h256 (by omega)
 
 theorem stored_tokens (x : List UInt8) : ((chunks x).map Block.stored).flatMap Block.tokens = x.map .lit := by
@@ -144,9 +144,10 @@ def Inflates (out : «core:prelude/list.wado/List<u8>») (x : List UInt8) : Prop
     (∀ b ∈ bs, b.Ok 32768) ∧ Lz77.expand (bs.flatMap Block.tokens) = some x
 
 theorem deflate_stored_inflates (input : «core:prelude/list.wado/List<u8>») (x : List UInt8)
-    (hin : TranslatedInflateZlib.Rep input (bytesOf x)) (hx : x.length < 2 ^ 22) (F : Nat) (hF : 10 ^ 8 < F)
-    (H : Mem → Prop) : ∃ b, Inflates b x ∧ Yields F («core:zlib/deflate_stored» input) b H := by
-  obtain ⟨out, hyo, hfo⟩ := deflate_stored_ok input x hin (by omega) F (by omega) H
+    (hin : TranslatedInflateZlib.Rep input (bytesOf x)) (hx : x.length < 2 ^ 27 - 2 ^ 15) (F : Nat)
+    (hF : x.length / 65535 + 3 < F) (H : Mem → Prop) :
+    ∃ b, Inflates b x ∧ Yields F («core:zlib/deflate_stored» input) b H := by
+  obtain ⟨out, hyo, hfo⟩ := deflate_stored_ok input x hin (by omega) F hF H
   refine ⟨out, ⟨(chunks x).map .stored, ?_, ?_, by simpa using chunks_ne x, ?_, ?_⟩, hyo⟩
   · rw [stored_stream, Zlib.ContainerWrite.packBits_bytesBits]; exact hfo
   · have := storedBytes_length x
@@ -200,7 +201,7 @@ theorem deflate_lowered_block (mem : Mem) (F : Nat) (input : «core:prelude/list
   simp only [«core:zlib/STORED_MAX», i32_lit, pure_bind, i32_div x.length 65535 (by omega) (by omega) (by omega)]
   obtain ⟨w0, hy0, hw0⟩ := new_ok F
   refine bind_ex hy0 ?_
-  have hstored := deflate_stored_inflates input x hin (by omega) F hF (fun _ => True)
+  have hstored := deflate_stored_inflates input x hin (by omega) F (by omega) (fun _ => True)
   have hd := hpf.1
   have hlitA := hpf.2.1
   have hdistA := hpf.2.2.1

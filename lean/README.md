@@ -173,7 +173,7 @@ the RFCs are the standard instead:
 - `TranslatedHuffmanTree.lean` runs `huffman_parents` and `tree_depth`, and
   proves that the leaves of a full binary tree fill the Kraft sum.
 - `TranslatedHuffmanLimit.lean` runs `limit_counts`, which moves codes between
-  lengths until their Kraft sum is exactly 1.
+  lengths of an oversubscribed code until its Kraft sum is exactly 1.
 - `TranslatedHuffmanBuild.lean` runs `clamped_depths`, which clamps the tree's
   depths to `max_bits` and counts them, and `assign_lengths`, which hands the
   counts' lengths to the symbols.
@@ -190,7 +190,8 @@ the RFCs are the standard instead:
 - `TranslatedStored.lean` runs `deflate_stored`, which writes the input as
   stored blocks.
 - `TranslatedRle.lean` models the code length instructions
-  `plan_dynamic_block` writes, and shows the decoder reads them back.
+  `plan_dynamic_block` writes, and shows they describe exactly the lengths
+  they were given.
 - `TranslatedDynamicPlan.lean` runs `plan_dynamic_block`, which builds a
   dynamic block's codes and the header that sends them.
 - `TranslatedDynamicBlock.lean` runs `write_dynamic_block`, which writes a
@@ -630,14 +631,15 @@ to build if the translation stops matching them.
   bytes of an array under `2^28` bytes, with fuel past `n` (and past 259 for
   RLE), each returns tokens, packed as `token_pack` packs them, that explain
   those bytes (`Lz77.Explains`) with every copy 3 to 258 bytes long and at most
-  32768 back (`Explained`, `BlockWrite.FixedOk`), and leaves memory as it was. `fast_tokens_ok` and
-  `lazy_tokens_ok`: over a matcher whose bytes are the input and 16 more, and
-  whose hash tables lie apart from them and from each other (`Apart`) and hold
-  a word, any word, in every slot, all three in blocks the heap has handed out
-  (`MT`, `InHeap`), each returns such tokens and the matcher as it was, with
-  memory again as `MT` says. They need the input under `2^28 - 16` bytes,
-  `max_chain` and `nice_length` under `2^31`, and fuel past the input's length,
-  `max_chain` and 258. The proofs use only Lean's standard axioms.
+  32768 back (`Explained`, `BlockWrite.FixedOk`), and leaves memory as it was.
+  `fast_tokens_ok` and `lazy_tokens_ok`: over a matcher whose bytes are the
+  input and 16 more, and whose hash tables lie apart from them and from each
+  other (`Apart`) and hold a word, any word, in every slot, all three in blocks
+  a heap with its frontier below 2 GiB has handed out (`MT`, `InHeap`), each
+  returns such tokens and the matcher as it was, with memory again as `MT`
+  says. They need the input under `2^28 - 16` bytes, `max_chain` and
+  `nice_length` under `2^31`, and fuel past the input's length, `max_chain`
+  and 258. The proofs use only Lean's standard axioms.
 - `TranslatedLz77.of_ok`: `Matcher::of`, over a heap holding the input in a
   block it handed out, builds a matcher whose two tables lie apart from every
   block handed out before and from each other (`Apart`), every slot holding -1
@@ -646,8 +648,8 @@ to build if the translation stops matching them.
   fuel past `2^27 + 33`. `lz77_tokens_ok`: `lz77_tokens`, given such a heap
   holding the input and 16 more bytes in the array it takes, returns tokens
   that explain the input (`Explained`) whatever the strategy, and leaves a
-  heap (`Heap`). It needs what `of_ok` and `lazy_tokens_ok` need. The proofs
-  use only Lean's standard axioms.
+  heap (`Heap`) with its frontier below 2 GiB. It needs what `of_ok` and
+  `lazy_tokens_ok` need. The proofs use only Lean's standard axioms.
 - `TranslatedLz77.lower_padded_ok`: `lower_padded`, over a heap and an input
   held as a `ByteArray` (`Rep`), hands out a new block apart from every block
   handed out before, holding the input and 16 zero bytes (`padded`), and
@@ -668,61 +670,72 @@ to build if the translation stops matching them.
   `Σ 2^(N - depth) = 2^N` for any `N ≥ n`. The proofs use only Lean's standard
   axioms.
 - `TranslatedHuffmanLimit.limit_counts_ok`: `limit_counts`, over the counts of
-  `n` codes of lengths 1 to `m`, ends with counts of as many codes whose Kraft
-  sum `K`, in units of `2^-m`, is exactly `2^m`, and keeps the count of length
-  0. It needs `1 ≤ m ≤ 15`, `n * 2^m < 2^30`, `n ≤ 2^m`, `2^m ≤ K`, and
-  either `K ≤ 2^m` or `K` less than `2^m` plus the count of length `m`, with
-  fuel past `K + m + 2`. The proof uses only Lean's standard axioms.
+  `n` codes of lengths 1 to `m` whose Kraft sum is `K`, in units of `2^-m`,
+  ends with counts of as many codes whose Kraft sum is exactly `2^m`, and keeps
+  the count of length 0. It needs `1 ≤ m ≤ 15`, `n * 2^m < 2^30`, `n ≤ 2^m`,
+  `2^m ≤ K`, and either `K ≤ 2^m` or `K` less than `2^m` plus the count of
+  length `m`, with fuel past `K + m + 2`. The proof uses only Lean's standard
+  axioms.
 - `TranslatedHuffmanBuild.clamped_depths_ok`: `clamped_depths`, over `n`
-  leaves whose depths `tree_depth` reads, with `n < 2^28` and `m < 2^29`,
-  returns the counts of the depths clamped to `m` and the leaves paired with
-  them. `clamped_counts`: when the depths are at least 1 and fill the Kraft sum
-  exactly, the clamped counts hold `n` codes, none of length 0, with the Kraft
-  sum `limit_counts_ok` takes. `assign_lengths_ok`: `assign_lengths`, over
-  those counts and `n` ranked rows naming distinct symbols below `S`, hands
-  the ranks in order the lengths the counts give, rank `k` the length `b`
-  whose codes, after every shorter one, cover `k` (`InBand`), and leaves every
-  other symbol at 0 (`Assigned`). `assigned_kraft`: when the counts fill the
-  Kraft sum exactly, so do the lengths handed out. The proofs use only Lean's
-  standard axioms.
+  leaves whose depths `tree_depth` reads, each below `2^30`, with `n < 2^28`,
+  `m < 2^29` and fuel past `n`, returns the counts of the depths clamped to `m`
+  and the leaves paired with them. `clamped_counts`: for `1 ≤ m ≤ N`, when the
+  depths are at least 1 and fill the Kraft sum `2^N` exactly, the clamped
+  counts hold `n` codes, none of length 0, with the Kraft sum
+  `limit_counts_ok` takes. `assign_lengths_ok`: `assign_lengths`, over counts
+  of `n` codes up to `m < 2^8`, such as `limit_counts` leaves, `n` ranked rows
+  naming distinct symbols below `S < 2^30`, a lengths list holding 0 for each
+  of the `S` symbols and fuel past `m + n`, hands the ranks in order the
+  lengths the counts give, rank `k` the length `b` whose codes, after every
+  shorter one, cover `k` (`InBand`), and leaves every other symbol at 0
+  (`Assigned`). `assigned_kraft`: when the counts fill the Kraft sum exactly,
+  so do the lengths handed to the ranks, one term per rank. The proofs use
+  only Lean's standard axioms.
 - `TranslatedHuffmanLengths.build_huffman_tree_ok`: `build_huffman_tree`, over
-  the frequencies of `S` symbols, at least one nonzero, with `1 ≤ m ≤ 15`,
+  the frequencies of `S` symbols in a list of at least `S` entries, each below
+  `2^31` and at least one nonzero, with `1 ≤ m ≤ 15`,
   `S ≤ 2^m`, `S * 2^m < 2^30` and fuel past `S * 2^m + 2 * S + m + 3`,
   returns lengths that give every symbol of nonzero frequency a length from 1
   to `m` and every other symbol 0. Over two or more such symbols, the lengths
   fill the Kraft sum exactly: `Σ 2^(m - length) = 2^m`; over one, its length is
   1. The proof uses only Lean's standard axioms.
 - `TranslatedHuffmanCodes.gen_huffman_codes_ok`: `gen_huffman_codes`, over the
-  lengths of `S < 2^28` symbols, none past `m ≤ 15`, that `Huffman.check` does
-  not call oversubscribed, with fuel past `S + m + 40`, stores for each symbol
+  lengths of `S < 2^28` symbols, none past `m` with `1 ≤ m ≤ 15`, that
+  `Huffman.check` does not call oversubscribed, with fuel past `S + m + 40`,
+  stores for each symbol
   with a length its code of section 3.2.2 (`Canonical.code`), bits reversed and
   packed with the length, and 0 for the rest (`treeCode`). `kraft_left`:
   lengths whose Kraft sum is exactly 1 leave `Huffman.left` at 0, so
   `Huffman.check` accepts them. The proofs use only Lean's standard axioms.
 - `TranslatedCodeTables.length_codes_ok` and `dist_codes_ok`:
-  `build_length_codes` and `build_dist_codes`, with fuel past 300, build tables
-  whose entry for a length from 3 to 258 is its row of `lengthRows` (`lenL_row`).
-  `dist_code_ok`: `dist_code`, over that distance table, gives a distance from 1
-  to 32768 its row of `distanceRows`. `global_bind`, with `length_extra`,
-  `length_base`, `dist_extra` and `dist_base`: the global tables hold the rows'
-  `extra` and `low` fields. The proofs use only Lean's standard axioms.
-- `TranslatedWriteTokens.write_tokens_ok`: `write_tokens`, over packed tokens
-  that each have codes (`TokenOk`), trees `gen_huffman_codes` filled
-  (`treeCode`) with a code for 256, and fuel past the token count plus 5, writes
-  `blockData`: each token's bits, then the end-of-block code. The proof uses
-  only Lean's standard axioms.
-- `TranslatedFixedBlock.write_fixed_block_ok`: `write_fixed_block`, over packed
-  tokens the fixed codes can write (`FixedOk`) and the trees
+  `build_length_codes` and `build_dist_codes`, with fuel of at least 300, build
+  tables whose entry for a length from 3 to 258 is its row of `lengthRows`
+  (`lenL_row`). `dist_code_ok`: `dist_code`, over that distance table, gives a
+  distance from 1 to 32768 its row of `distanceRows`. `global_bind`, with
+  `length_extra`, `length_base`, `dist_extra` and `dist_base`: the global tables
+  hold the rows' `extra` and `low` fields. The proofs use only Lean's standard
+  axioms.
+- `TranslatedWriteTokens.write_tokens_ok`: `write_tokens`, over fewer than
+  `2^28` packed tokens that each have codes (`TokenOk`), trees
+  `gen_huffman_codes` filled (`treeCode`) with a code for 256, and fuel past the
+  token count plus 5, writes `blockData`: each token's bits, then the
+  end-of-block code. The bits written before and these stay under `2^30`. The
+  proof uses only Lean's standard axioms.
+- `TranslatedFixedBlock.write_fixed_block_ok`: `write_fixed_block`, over fewer
+  than `2^28` packed tokens the fixed codes can write (`FixedOk`), the trees
   `build_fixed_ltree` and `build_fixed_dtree` build (`fixed_ltree_ok`,
-  `fixed_dtree_ok`), writes a final fixed block (`fixedBlock true`). The
+  `fixed_dtree_ok`), and fuel past the token count plus 5, writes a final fixed
+  block (`fixedBlock true`). The bits written before and the block stay under
+  `2^30`. The
   encoder's distance code has 30 symbols where section 3.2.6 has 32, and
   `dist_code_eq` shows the 30 have the same codes. The proofs use only Lean's
   standard axioms.
-- `TranslatedStored.deflate_stored_ok`: `deflate_stored`, over an input below
-  2^27 bytes, returns the bytes of stored blocks of its 65535-byte pieces
-  (`chunks`), the last one final. `stored_stream` shows those bytes are the
-  bits `stream` writes for the blocks. The proofs use only Lean's standard
-  axioms.
+- `TranslatedStored.deflate_stored_ok`: `deflate_stored`, over an input of
+  `n < 2^27` bytes with fuel past `n / 65535 + 3`, returns the bytes of stored
+  blocks of its pieces (`chunks`), the last one final. The pieces are under
+  65536 bytes each (`chunks_short`) and make up the input (`chunks_flatten`).
+  `stored_stream` shows those bytes are the bits `stream` writes for the
+  blocks. The proofs use only Lean's standard axioms.
 - `TranslatedRle.rle_opsOk`: the instructions `rleOps` writes for lengths below
   16 describe exactly those lengths (`OpsOk`), wherever the code length code
   has a code for each symbol they use. `rle_two` shows they use at least two
@@ -733,29 +746,37 @@ to build if the translation stops matching them.
   other, and distance frequencies below `2^30`, with fuel past `10^7`, returns
   a plan (`PlanOk`) whose header `dynamicTables` reads back (`Dyn.Ok`). The
   plan's trees hold the codes of that header's lengths, and its `rle` and
-  `rle_extra` hold the header's code length instructions. Where no distance is
-  used, it gives distance code 0 a length of 1, as section 3.2.7 allows. The
-  proof uses only Lean's standard axioms.
+  `rle_extra` hold the header's code length instructions. The proof uses only
+  Lean's standard axioms.
 - `TranslatedDynamicBlock.write_dynamic_block_ok`: `write_dynamic_block`, over
   a plan for header `d` (`PlanFor`) and packed tokens whose symbols the plan's
   frequencies count (`FreqOk`), writes a final dynamic block
-  (`dynamicBlock true d ts`). The plan's trees cover all 286 literal/length
+  (`dynamicBlock true d ts`). It needs fewer than `2^28` tokens, fewer than
+  `2^30` bits counting both those already written and the block's, and fuel
+  past the token count plus 400. The plan's trees cover all 286 literal/length
   and 30 distance symbols, and `codeBits_trunc` shows a symbol's code is the
   same over the header's fewer lengths. The proof uses only Lean's standard
   axioms.
 - `TranslatedBlockFreqs.count_block_freqs_ok`: `count_block_freqs`, over fewer
-  than `2^28` packed tokens whose copies are in range (`FixedOk 32768`), returns how often
-  they send each literal/length symbol, with one end-of-block code (`freqL`),
-  and each distance symbol (`freqD`). `freq_ok` shows every symbol a token
+  than `2^28` packed tokens whose copies are in range (`FixedOk 32768`), with
+  fuel past the token count plus 5, returns how often they send each
+  literal/length symbol, with one end-of-block code (`freqL`), and each
+  distance symbol (`freqD`). `freq_ok` shows every symbol a token
   sends is counted (`FreqOk`). The proofs use only Lean's standard axioms.
-- `TranslatedDeflateBlock.deflate_lowered_block`: `deflate_lowered`, at a level
-  other than 0 and a strategy other than `Z_FIXED` (4), over a nonempty input
-  below `2^22` bytes whose LZ77 pass returned tokens that explain it, returns
-  the bytes of blocks (`packBits (stream 0 bs)`) that each can be read back
-  (`Block.Ok 32768`) and whose tokens expand to the input. Whichever of stored,
-  fixed or dynamic it picks, the blocks meet that. The proof uses only Lean's
-  standard axioms.
+- `TranslatedDeflateBlock.deflate_lowered_block`: the body of `deflate_lowered`
+  past its contract check (`deflate_lowered$unchecked`), at a level other than
+  0 and a strategy other than `Z_FIXED`, over a nonempty input below `2^22`
+  bytes whose LZ77 pass returned tokens that explain it, with fuel past `10^8`,
+  returns the bytes of blocks (`packBits (stream 0 bs)`), fewer than `2^30`
+  bits, that each can be read back (`Block.Ok 32768`) and whose tokens expand
+  to the input (`Inflates`), and leaves memory as the LZ77 pass left it.
+  Whichever of stored, fixed or dynamic it picks, the blocks meet that. It
+  takes what `get_deflate_config` returns for the level as a hypothesis
+  (`hcfg`), which only levels 1 to 9 meet. `deflate_stored_inflates` shows the
+  stored blocks of an input below `2^27 - 2^15` bytes inflate to it. The
+  proofs use only Lean's standard axioms.
 - `TranslatedDeflateLowered.deflate_lowered_ok`: `deflate_lowered`, at a level
+<<<<<<< HEAD
   from 0 to 9 and any strategy, over an input below `2^22` bytes that
   `lower_padded` left in a block the heap owns, returns blocks that inflate to
   the input (`Inflates`) and leaves a heap. Level 0, `Z_FIXED` (4) and the
@@ -768,15 +789,41 @@ to build if the translation stops matching them.
 - `TranslatedZlibWrap.zlib_wrap_ok`: `zlib_wrap`, at any level, returns CMF 120,
   an FLG that `ZlibHeaderOk` accepts, the bytes it was given, then the checksum
   most significant byte first (`be32`). The proof uses only Lean's standard
+||||||| 6d184b52c7e
+  from 0 to 9 and a strategy other than `Z_FIXED`, over an input below `2^22`
+  bytes that `lower_padded` left in a block the heap owns, returns blocks that
+  inflate to the input (`Inflates`) and leaves a heap. Level 0 and the empty
+  input take their own paths, and the contract on the lowered length holds.
+  The proof uses only Lean's standard axioms.
+- `TranslatedZlibWrap.zlib_wrap_ok`: `zlib_wrap`, at any level, returns CMF 120,
+  an FLG that `ZlibHeaderOk` accepts, the bytes it was given, then the checksum
+  most significant byte first (`be32`). The proof uses only Lean's standard
+=======
+  from 0 to 9 and a strategy other than `Z_FIXED`, over an input below `2^22`
+  bytes that `lower_padded` left in a block the heap owns, with room for the
+  LZ77 tables under 2 GiB and fuel past `2^28`, returns blocks that inflate to
+  the input (`Inflates`) and leaves a heap with the upper 2 GiB free. Level 0
+  and the empty input take their own paths, and the contract on the lowered
+  length holds.
+  `deflate_config_ok` shows what `get_deflate_config` returns at levels 1 to 9
+  is within what `lz77_tokens_ok` takes. The proofs use only Lean's standard
+>>>>>>> claude/lean-zlib-compress
   axioms.
+- `TranslatedZlibWrap.zlib_wrap_ok`: `zlib_wrap`, at any level, over fewer than
+  `2^28 - 6` bytes, with fuel past 4, returns CMF 120, an FLG that
+  `ZlibHeaderOk` accepts and whose FLEVEL is the level's (`flevel`), the bytes
+  it was given, then the checksum most significant byte first (`be32`). It
+  takes any checksum; `zlib_compress` is what passes the input's `adler32`.
+  The proof uses only Lean's standard axioms.
 - `TranslatedZlibCompress.zlib_compress_ok`: `zlib_compress`, at a level from 0
   to 9 and any strategy, over an input below `2^22` bytes
   with room on the heap below 2 GiB for its lowered copy and two 128 KiB
-  blocks, returns bytes that `decompress .zlib` turns back into the input.
-  `gzip_compress_ok`: `gzip_compress`, under the same conditions and with a
-  header `gzip_header_bytes_reads_back` takes whose optional fields hold under
-  `2^26` bytes, returns bytes that `decompress .gzip` turns back into the
-  input. The proofs use only Lean's standard axioms.
+  blocks, returns bytes that `decompress .zlib` turns back into the input, and
+  leaves a heap. `gzip_compress_ok`: `gzip_compress`, under the same conditions
+  and with a header `gzip_header_bytes_reads_back` takes whose optional fields
+  hold under `2^26` bytes, returns bytes that `decompress .gzip` turns back into
+  the input and from which `gzipHeader` reads that header back (`specOf`), and
+  leaves a heap. The proofs use only Lean's standard axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it
@@ -909,13 +956,17 @@ input with nothing after it, and for gzip the header `compress` was given.
     - [x] `sort_ranked` permutes its rows
     - [x] `huffman_parents` builds a tree whose leaves' depths, which
       `tree_depth` reaches, fill the Kraft sum exactly
-    - [x] `limit_counts` ends with counts that fill the Kraft sum, none past
+    - [x] `limit_counts`, from counts that oversubscribe the Kraft sum by less
+      than the count at `max_bits`, ends with counts that fill it, none past
       `max_bits`
-    - [x] `clamped_depths` counts the depths clamped to `max_bits`, as
-      `limit_counts` takes them
-    - [x] `assign_lengths` hands those counts' lengths to the ranked symbols
+    - [x] `clamped_depths` counts the depths clamped to `max_bits`, and depths
+      that fill the Kraft sum give counts `limit_counts` takes
+    - [x] `assign_lengths` hands the lengths of the counts `limit_counts`
+      leaves to the ranked symbols
     - [x] `build_huffman_tree` runs those pieces over the symbols of nonzero
       frequency
+    - [ ] `Huffman.check` accepts the lengths `build_huffman_tree` returns,
+      the single used symbol's length 1 included
   - [x] `gen_huffman_codes` assigns the canonical codes of those lengths
   - [x] `plan_dynamic_block` and `write_dynamic_block` write the header
     `dynamicTables` reads, and `write_tokens` the tokens
@@ -927,13 +978,23 @@ input with nothing after it, and for gzip the header `compress` was given.
     - [x] `plan_dynamic_block` plans a header `dynamicTables` reads back
     - [x] `write_dynamic_block` writes that header and the tokens
   - [x] `write_fixed_block` and `deflate_stored` write the fixed and stored
-    blocks
+    blocks, the stored ones of an input below `2^27 - 2^15` bytes
   - [x] `deflate_lowered` splits the input into blocks whose tokens expand to
+<<<<<<< HEAD
     it, the last one marked final, at every strategy
+||||||| 6d184b52c7e
+    it, the last one marked final, at every strategy but `Z_FIXED`
+  - [ ] `huffman_lowered`, which `Z_FIXED` takes, does the same
+=======
+    it, the last one marked final, at levels 0 to 9 and every strategy but
+    `Z_FIXED`, over an input below `2^22` bytes
+  - [ ] `huffman_lowered`, which `Z_FIXED` takes, does the same
+>>>>>>> claude/lean-zlib-compress
   - [x] `zlib_wrap` puts the zlib header and a big-endian checksum around the
     blocks
   - [x] `zlib_compress` writes a zlib stream that `decompress .zlib` reads back
-  - [x] `gzip_compress` writes a gzip member that `decompress .gzip` reads back
+  - [x] `gzip_compress` writes a gzip member that `decompress .gzip` reads
+    back, under the header `gzip_header_bytes` returns
 - [ ] Memory: `compress` from a fresh instance never traps where its output
   fits in memory, and leaves a heap from which `decode` runs as
   `decode_zlib_eq` and its siblings state from a fresh one

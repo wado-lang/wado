@@ -111,7 +111,7 @@ use crate::tir::{
     TirHandlerBinding, TirLiteralPattern, TirMatchArm, TirStructField, TirStructPatternField,
     deref_to_layers, hold_hole, to_layers_of, wrapped_reference,
 };
-use crate::tir_place::{Step, base_through, local_index, root_mut, strip_casts};
+use crate::tir_place::{Step, base_through, local_index, reborrowed, root_mut, strip_casts};
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, remap_pattern_locals};
 use crate::token::{Quote, Span};
 use crate::unparse::{unparse_expr_source, unparse_pattern_source};
@@ -249,13 +249,6 @@ fn collect_hoists_of_base<'e>(base: &'e ast::Expr, out: &mut Vec<CompoundHoist<'
             index_ctx: None,
         });
     }
-}
-
-/// Whether a call takes the receiver reify hoists ahead of it, or borrows it.
-#[derive(Clone, Copy)]
-enum ReceiverUse {
-    Taken,
-    Lent,
 }
 
 /// Where an assignment writes, reified ahead of the value it takes.
@@ -2756,21 +2749,21 @@ impl<'a> Reify<'a> {
         );
         if let ast::Expr::Unary(unary) = expr
             && matches!(unary.op, ast::UnaryOp::Ref | ast::UnaryOp::MutRef)
-            && !matches!(
-                tir.kind,
+            && matches!(unary.expr, ast::Expr::Index(_))
+        {
+            // `&mut xs[i]` reifies to the accessor lending the element, or to
+            // a reborrow of what it lends.
+            let lent = match &tir.kind {
                 TirExprKind::Unary {
                     op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
                     ..
-                }
-            )
-        {
-            // `&mut xs[i]` reifies to the accessor lending the element.
-            let element = matches!(unary.expr, ast::Expr::Index(_))
-                && !matches!(tir.kind, TirExprKind::FieldAccess { .. });
-            tir.mark(|marks| {
-                marks.via_reference = true;
-                marks.element |= element;
-            });
+                } => reborrowed(&tir),
+                TirExprKind::FieldAccess { .. } => None,
+                _ => Some(&tir),
+            };
+            if let Some(lent) = lent {
+                lent.mark(|marks| marks.element = true);
+            }
         }
         let span = tir.span;
         if let Some(ListViewConversion {
@@ -2987,17 +2980,6 @@ impl<'a> Reify<'a> {
                     && let TirExprKind::Local { index, .. } = &inner.kind
                 {
                     ctx.address_taken_locals.insert(*index);
-                }
-                // `&*r` / `&mut *r` names the storage `r` already refers to;
-                // taking `&` of the deref would box a copy of a scalar.
-                if matches!(op, TirUnaryOp::Ref | TirUnaryOp::MutRef)
-                    && let TirExprKind::Unary {
-                        op: TirUnaryOp::Deref,
-                        expr: referent,
-                    } = &inner.kind
-                    && referent.type_id == recorded_type
-                {
-                    return *referent.clone();
                 }
                 TirExpr::new(
                     TirExprKind::Unary {
@@ -6543,14 +6525,9 @@ impl<'a> Reify<'a> {
     ) -> TirExpr {
         let span = index.span;
         let mut prefix = Vec::new();
-        let container = self.bind_receiver_ahead(ctx, container, ReceiverUse::Lent, &mut prefix);
-        // Bound even where it is a local: a later argument may assign it.
+        let container = self.bind_lent_ahead(ctx, container, &mut prefix);
         let key = self.reify_expr(&index.index, ctx, None);
-        let key = if is_literal(&key) {
-            key
-        } else {
-            bind_fresh(ctx, "scoped_key", key, &mut prefix)
-        };
+        let key = Self::hoist_once(ctx, key, "scoped_key", &mut prefix);
         let (temp, held, store) = self.hold_element(
             container,
             key,
@@ -6678,7 +6655,7 @@ impl<'a> Reify<'a> {
             }
             let value = arg.take();
             *arg = if has_receiver && position == 0 {
-                self.bind_receiver_ahead(ctx, value, ReceiverUse::Taken, &mut prefix)
+                self.bind_receiver_ahead(ctx, value, &mut prefix)
             } else if is_mut_ref(&value) && self.tysys.is_source_place(&value) {
                 self.bind_subscripts_ahead(ctx, value, "scoped_arg_index", &mut prefix)
             } else if is_literal(&value) {
@@ -7547,44 +7524,76 @@ impl<'a> Reify<'a> {
         Self::hoist_block(literal, stmts)
     }
 
-    /// Bind `expr` to a fresh temporary [`minted_name`] names from `what`
-    /// (pushed onto `stmts`) so it evaluates once in place, unless it is already
-    /// a local. Returns a reference.
+    /// `expr` read here, ahead of what follows it: bound to a fresh temporary
+    /// [`minted_name`] names from `what` (pushed onto `stmts`), unless it is a
+    /// literal or an immutable local, which nothing that follows can write.
     fn hoist_once(
         ctx: &mut FunctionContext,
         expr: TirExpr,
         what: &str,
         stmts: &mut Vec<TirStmt>,
     ) -> TirExpr {
-        if matches!(expr.kind, TirExprKind::Local { .. }) {
+        let unwritable = match expr.kind {
+            TirExprKind::Local { index, .. } => !ctx.locals[index as usize].is_mut,
+            _ => is_literal(&expr),
+        };
+        if unwritable {
             return expr;
         }
         let name = minted_name(what, ctx.fresh_serial());
         bind_to_local(ctx, name, expr, stmts)
     }
 
-    /// [`Self::hoist_once`] for a receiver, so it runs ahead of the arguments. A
-    /// place stays in its slot for `&mut self` to write; only its subscripts hoist.
-    /// A hoisted receiver the call takes by value is handed on to it.
+    /// A call's adjusted receiver, read ahead of its arguments: lent to
+    /// `&self` or `&mut self` as [`Self::bind_lent_ahead`] reads it, or taken
+    /// by value, read ahead whole and handed on to the call.
     fn bind_receiver_ahead(
         &self,
         ctx: &mut FunctionContext,
         receiver: TirExpr,
-        taken: ReceiverUse,
         stmts: &mut Vec<TirStmt>,
     ) -> TirExpr {
-        if !self.tysys.is_source_place(&receiver) {
-            let read = Self::hoist_once(ctx, receiver, "recv", stmts);
-            return match taken {
-                ReceiverUse::Taken => handed_on(read),
-                ReceiverUse::Lent => read,
-            };
+        let lent = self
+            .tysys
+            .type_table
+            .borrow()
+            .is_reference(receiver.type_id);
+        if lent {
+            self.bind_lent_ahead(ctx, receiver, stmts)
+        } else {
+            handed_on(bind_fresh(ctx, "recv", receiver, stmts))
         }
-        self.bind_subscripts_ahead(ctx, receiver, "recv_index", stmts)
     }
 
-    /// `place` with each subscript [`Self::hoist_once`]d in order, so the place
-    /// itself stays where it is written.
+    /// `lent`, read ahead of what follows it. A place stays where it is
+    /// written, for a write through the borrow to reach; only its subscripts
+    /// are read ahead.
+    fn bind_lent_ahead(
+        &self,
+        ctx: &mut FunctionContext,
+        lent: TirExpr,
+        stmts: &mut Vec<TirStmt>,
+    ) -> TirExpr {
+        if self.tysys.is_source_place(&lent) {
+            self.bind_subscripts_ahead(ctx, lent, "recv_index", stmts)
+        } else {
+            Self::hoist_once(ctx, lent, "recv", stmts)
+        }
+    }
+
+    /// The key and element a `&mut xs[i]` held for a call reads, moved onto
+    /// `stmts` where `value` takes that element, so they are read in call
+    /// order rather than after the defaults.
+    fn read_held_element_ahead(&mut self, value: &TirExpr, stmts: &mut Vec<TirStmt>) {
+        if let Some(temp) = scoped_temp(value)
+            && let Some(element) = self.scoped_elements.iter_mut().find(|e| e.temp == temp)
+        {
+            stmts.append(&mut element.prefix);
+        }
+    }
+
+    /// `place` with each subscript read ahead in order by
+    /// [`Self::hoist_once`], so the place itself stays where it is written.
     fn bind_subscripts_ahead(
         &self,
         ctx: &mut FunctionContext,
@@ -7986,21 +7995,9 @@ impl<'a> Reify<'a> {
                                         arg.expr.span,
                                     );
                                     let value = std::mem::replace(&mut arg.expr, unbound);
-                                    // A `&mut xs[i]` held for the call reads its key and
-                                    // element here, in call order, not after the defaults.
-                                    if let Some(temp) = scoped_temp(&value)
-                                        && let Some(element) =
-                                            this.scoped_elements.iter_mut().find(|e| e.temp == temp)
-                                    {
-                                        prelude.append(&mut element.prefix);
-                                    }
+                                    this.read_held_element_ahead(&value, &mut prelude);
                                     arg.expr = if name == RECEIVER {
-                                        this.bind_receiver_ahead(
-                                            ctx,
-                                            value,
-                                            ReceiverUse::Taken,
-                                            &mut prelude,
-                                        )
+                                        this.bind_receiver_ahead(ctx, value, &mut prelude)
                                     } else if is_mut_ref(&value)
                                         && this.tysys.is_source_place(&value)
                                         && !captured.contains(name)
@@ -8751,22 +8748,6 @@ impl<'a> Reify<'a> {
             method_call.span,
             ctx,
         );
-        let raw_receiver = if prelude.is_empty() {
-            raw_receiver
-        } else {
-            let mut bound = Vec::new();
-            let taken = match dispatch.self_kind {
-                ast::SelfKind::Value => ReceiverUse::Taken,
-                ast::SelfKind::None | ast::SelfKind::Ref | ast::SelfKind::MutRef => {
-                    ReceiverUse::Lent
-                }
-            };
-            let receiver = self.bind_receiver_ahead(ctx, raw_receiver, taken, &mut bound);
-            bound.append(&mut prelude);
-            prelude = bound;
-            receiver
-        };
-
         let raw_receiver = if dispatch.through_referent {
             wrapped_reference(raw_receiver, &self.tysys.type_table.borrow())
         } else {
@@ -8778,6 +8759,16 @@ impl<'a> Reify<'a> {
             &dispatch.function_ref,
             ctx,
         );
+        let adjusted_receiver = if prelude.is_empty() {
+            adjusted_receiver
+        } else {
+            let mut bound = Vec::new();
+            self.read_held_element_ahead(&adjusted_receiver, &mut bound);
+            let receiver = self.bind_receiver_ahead(ctx, adjusted_receiver, &mut bound);
+            bound.append(&mut prelude);
+            prelude = bound;
+            receiver
+        };
 
         // Monomorphization queues instances off exactly what annotate resolved;
         // `monomorph_info.method_type_args` is zeroed for a blanket-impl turbofish.
