@@ -168,6 +168,8 @@ the RFCs are the standard instead:
   `Matcher`'s `insert` and `insert_run`.
 - `TranslatedLz77.lean` runs `Matcher::of` and `lz77_tokens`, which picks the
   strategy's token loop for `deflate_lowered`.
+- `TranslatedHuffman.lean` runs the pieces of `build_huffman_tree`, which
+  gives the symbols their code lengths, starting with `sort_ranked`.
 
 ### Running
 

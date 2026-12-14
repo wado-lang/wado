@@ -1867,9 +1867,9 @@ fn tree_depth(dad: &List<i32>, node: i32) -> i32 {
     return d;
 }
 
-// Moves codes between lengths, keeping their number, until the counts of each
-// length fit in `max_bits`: `count[max_bits]` holds the codes clamped from
-// deeper in the tree. Each step splits a shorter code into two one longer and
+// Moves codes between lengths, keeping their number, until their Kraft sum is
+// at most 1, that is `2^max_bits` units of `2^-max_bits`: `count[max_bits]`
+// holds the codes clamped from deeper in the tree. Each step splits a shorter code into two one longer and
 // drops a code of `max_bits`, which lowers the Kraft sum by one unit of
 // `2^-max_bits`.
 
@@ -1912,7 +1912,8 @@ fn build_huffman_tree(freqs: &List<i32>, max_sym: i32, max_bits: i32, bl_count: 
     assert n_syms > 0;
 
     if n_syms == 1 {
-        // Only one symbol: give it length 1, add a dummy
+        // One code of length 1 and one unused: RFC 1951 section 3.2.7 allows
+        // this of a distance code, the only tree with one symbol here.
         for let mut i = 0; i < max_sym; i += 1 {
             if freqs[i] > 0 {
                 lengths[i] = 1;
