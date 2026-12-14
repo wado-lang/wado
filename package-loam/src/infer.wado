@@ -724,26 +724,12 @@ fn decomposed(node: &Node, origin: &Origin, scope: &Checked, opset: Option<i64>)
             return Result::Ok([typed(CoreOp::Range, node.inputs)]);
         },
         _::Reshape => {
-<<<<<<< HEAD
             let input = read_extents_in(scope, &node.inputs[0]);
-            let targets = reshape_target(node, &scope.known, &input, &mut scope.owed).map_err(
-                |reason| refusal(node, reason),
-            )?;
-            return Result::Ok([of_first(CoreOp::Reshape(targets))]);
-||||||| c2890fd7f18
-            let input = extents_in(scope, &node.inputs[0]);
-            let targets = reshape_target(node, &scope.known, &input, &mut scope.owed).map_err(
-                |reason| refusal(node, reason),
-            )?;
-            return Result::Ok([of_first(CoreOp::Reshape(targets))]);
-=======
-            let input = extents_in(scope, &node.inputs[0]);
             let mut owed: List<Condition> = [];
             let targets = reshape_target(node, &scope.known, &input, &mut owed).map_err(|reason| refusal(node, reason))?;
             return Result::Ok([
                 CoreNode { ..of_first(CoreOp::Reshape(targets)), owed },
             ]);
->>>>>>> refactor/loam-core-regroup
         },
         _::Flatten => {
             return Result::Ok([
@@ -772,7 +758,8 @@ fn decomposed(node: &Node, origin: &Origin, scope: &Checked, opset: Option<i64>)
             let axis = axis_within(node, x.len())?;
             let mut parts: List<CoreNode> = [];
             let mut start = Poly::constant(0);
-            for let [i, length] of split_parts(node, &scope.known, &x, axis, &mut scope.owed)?.into_iter().enumerate() {
+            let mut owed: List<Condition> = [];
+            for let [i, length] of split_parts(node, &scope.known, &x, axis, &mut owed)?.into_iter().enumerate() {
                 // An optional output left unnamed is not computed.
                 if node.outputs[i] != "" {
                     parts.push(CoreNode {
@@ -780,6 +767,7 @@ fn decomposed(node: &Node, origin: &Origin, scope: &Checked, opset: Option<i64>)
                         operands: [node.inputs[0]],
                         results: [node.outputs[i]],
                         origin: *origin,
+                        owed,
                     });
                 }
                 start = start.try_add(&length).expect("`split_parts` summed the parts within i64");
