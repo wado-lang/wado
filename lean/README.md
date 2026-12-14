@@ -191,6 +191,8 @@ the RFCs are the standard instead:
   stored blocks.
 - `TranslatedRle.lean` models the code length instructions
   `plan_dynamic_block` writes, and shows the decoder reads them back.
+- `TranslatedDynamicPlan.lean` runs `plan_dynamic_block`, which builds a
+  dynamic block's codes and the header that sends them.
 
 ### Running
 
@@ -672,8 +674,8 @@ to build if the translation stops matching them.
   `S ≤ 2^m`, `S * 2^m < 2^30` and fuel past `S * 2^m + 2 * S + m + 3`,
   returns lengths that give every symbol of nonzero frequency a length from 1
   to `m` and every other symbol 0. Over two or more such symbols, the lengths
-  fill the Kraft sum exactly: `Σ 2^(m - length) = 2^m`. The proof uses only
-  Lean's standard axioms.
+  fill the Kraft sum exactly: `Σ 2^(m - length) = 2^m`; over one, its length is
+  1. The proof uses only Lean's standard axioms.
 - `TranslatedHuffmanCodes.gen_huffman_codes_ok`: `gen_huffman_codes`, over the
   lengths of `S < 2^28` symbols, none past `m ≤ 15`, that `Huffman.check` does
   not call oversubscribed, with fuel past `S + m + 40`, stores for each symbol
@@ -710,6 +712,14 @@ to build if the translation stops matching them.
   has a code for each symbol they use. `rle_two` shows they use at least two
   symbols when there are at least four lengths and one is not zero. The proofs
   use only Lean's standard axioms.
+- `TranslatedDynamicPlan.plan_dynamic_block_ok`: `plan_dynamic_block`, over
+  literal/length frequencies below `2^30` that use symbol 256 and at least one
+  other, and distance frequencies below `2^30`, with fuel past `10^7`, returns
+  a plan (`PlanOk`) whose header `dynamicTables` reads back (`Dyn.Ok`). The
+  plan's trees hold the codes of that header's lengths, and its `rle` and
+  `rle_extra` hold the header's code length instructions. Where no distance is
+  used, it gives distance code 0 a length of 1, as section 3.2.7 allows. The
+  proof uses only Lean's standard axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it
@@ -857,6 +867,8 @@ input with nothing after it, and for gzip the header `compress` was given.
     - [x] `write_tokens` writes `blockData`
     - [x] The code length instructions, as `plan_dynamic_block` cuts the
       lengths into runs, describe exactly those lengths
+    - [x] `plan_dynamic_block` plans a header `dynamicTables` reads back
+    - [ ] `write_dynamic_block` writes that header and the tokens
   - [x] `write_fixed_block` and `deflate_stored` write the fixed and stored
     blocks
   - [ ] `deflate_lowered` splits the input into blocks whose tokens expand to
