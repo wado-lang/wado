@@ -17,7 +17,7 @@ theorem packBits_word (r : List Bool) (hr : 32 ≤ r.length) :
   intro k hk hk'
   have hk4 : k < 4 := by rw [packBits_size, hl] at hk; omega
   rw [packBits_get_val _ _ hk (by omega), bitsVal_take _ _ hr]
-  simp only [leBytes, leByte, ByteArray.getElem_eq_getElem_data, List.getElem_toArray, List.getElem_map,
+  simp only [leBytes, byteRun, leByte, ByteArray.getElem_eq_getElem_data, List.getElem_toArray, List.getElem_map,
     List.getElem_range, Nat.toUInt8_eq, Nat.pow_mul]
 
 /-! ## `bi_reverse` -/
