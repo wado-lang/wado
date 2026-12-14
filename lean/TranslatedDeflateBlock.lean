@@ -137,19 +137,21 @@ theorem reaches_ex {β : Type} {F : Nat} {m : M β} {P : Mem → Prop} {R : β �
   obtain ⟨b, hb, hy⟩ := h
   exact fun mem hm => ⟨b, mem, hy mem trivial, hm, hb⟩
 
-/-- `out` holds a stream of blocks that each can be read back and whose tokens
-expand to `x`. -/
+/-- `out` holds a stream of blocks, shorter than `2^30` bits, that each can be
+read back and whose tokens expand to `x`. -/
 def Inflates (out : «core:prelude/list.wado/List<u8>») (x : List UInt8) : Prop :=
-  ∃ bs, Filled out (packBits (stream 0 bs)) ∧ bs ≠ [] ∧ (∀ b ∈ bs, b.Ok 32768) ∧
-    Lz77.expand (bs.flatMap Block.tokens) = some x
+  ∃ bs, Filled out (packBits (stream 0 bs)) ∧ (stream 0 bs).length < 2 ^ 30 ∧ bs ≠ [] ∧
+    (∀ b ∈ bs, b.Ok 32768) ∧ Lz77.expand (bs.flatMap Block.tokens) = some x
 
 theorem deflate_stored_inflates (input : «core:prelude/list.wado/List<u8>») (x : List UInt8)
-    (hin : TranslatedInflateZlib.Rep input (bytesOf x)) (hx : x.length < 2 ^ 27) (F : Nat)
+    (hin : TranslatedInflateZlib.Rep input (bytesOf x)) (hx : x.length < 2 ^ 27 - 2 ^ 15) (F : Nat)
     (hF : x.length / 65535 + 3 < F) (H : Mem → Prop) :
     ∃ b, Inflates b x ∧ Yields F («core:zlib/deflate_stored» input) b H := by
-  obtain ⟨out, hyo, hfo⟩ := deflate_stored_ok input x hin hx F hF H
-  refine ⟨out, ⟨(chunks x).map .stored, ?_, by simpa using chunks_ne x, ?_, ?_⟩, hyo⟩
+  obtain ⟨out, hyo, hfo⟩ := deflate_stored_ok input x hin (by omega) F hF H
+  refine ⟨out, ⟨(chunks x).map .stored, ?_, ?_, by simpa using chunks_ne x, ?_, ?_⟩, hyo⟩
   · rw [stored_stream, Zlib.ContainerWrite.packBits_bytesBits]; exact hfo
+  · have := storedBytes_length x
+    rw [stored_stream, bytesBits_length]; omega
   · intro b hb
     obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hb
     exact chunks_short x c hc
@@ -229,7 +231,8 @@ theorem deflate_lowered_block (mem : Mem) (F : Nat) (input : «core:prelude/list
       obtain ⟨w2, hyf, -, -, hfill⟩ := flush_ok F (by omega) w1 _ hw1
         (by simp only [fixedBlock, List.nil_append, List.length_cons, List.length_append, lsbBits_length]; omega)
       refine bind_ex hyf ?_
-      exact ⟨_, ⟨[.fixed ts], by simpa [stream, Block.bits] using hfill, by simp, by simpa [Block.Ok] using hok,
+      exact ⟨_, ⟨[.fixed ts], by simpa [stream, Block.bits] using hfill,
+        by simp [stream, Block.bits, fixedBlock, lsbBits_length]; omega, by simp, by simpa [Block.Ok] using hok,
         by simpa [Block.tokens] using Lz77.expand_of_explains x ts hex.1⟩, Yields.pure _ _ _⟩
   have hdyn : ∃ b, Inflates b x ∧
       Yields F (do
@@ -245,7 +248,8 @@ theorem deflate_lowered_block (mem : Mem) (F : Nat) (input : «core:prelude/list
       obtain ⟨w2, hyf, -, -, hfill⟩ := flush_ok F (by omega) w1 _ hw1
         (by simp only [dynamicBlock, List.nil_append, List.length_cons, List.length_append, lsbBits_length]; omega)
       refine bind_ex hyf ?_
-      exact ⟨_, ⟨[.dynamic d ts], by simpa [stream, Block.bits] using hfill, by simp,
+      exact ⟨_, ⟨[.dynamic d ts], by simpa [stream, Block.bits] using hfill,
+        by simp [stream, Block.bits, dynamicBlock, lsbBits_length]; omega, by simp,
         by simpa [Block.Ok] using ⟨hd, htokd⟩,
         by simpa [Block.tokens] using Lz77.expand_of_explains x ts hex.1⟩, Yields.pure _ _ _⟩
   simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, bind_pure]

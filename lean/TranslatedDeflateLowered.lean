@@ -47,10 +47,10 @@ theorem deflate_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
     (h : TranslatedAllocator.Heap bs bins fr mem) (hb : (P, x.length + 16) ∈ mem.blocks)
     (hd : Wado.Holds P (TranslatedLz77.padded (bytesOf x)) 0 (x.length + 16) mem)
     (k : Nat) (hk : k ≤ 9) (strategy : Int32) (h4 : strategy ≠ 4)
-    (hroom : fr + 2 * TranslatedAllocator.wide 131072 < 2 ^ 32) (hF : 2 ^ 28 < F) :
+    (hroom : fr + 2 * TranslatedAllocator.wide 131072 < 2 ^ 31) (hF : 2 ^ 28 < F) :
     ∃ out mem', «core:zlib/deflate_lowered» input (TranslatedInflateZlib.linAt P (x.length + 16))
         (Int32.ofNat k) strategy mem F = .ok (out, mem') ∧ Inflates out x ∧
-      ∃ bs' bins' fr', TranslatedAllocator.Heap bs' bins' fr' mem' := by
+      ∃ bs' bins' fr', TranslatedAllocator.Heap bs' bins' fr' mem' ∧ fr' < 2 ^ 31 := by
   have hu := hin.hu
   rw [bytesOf_size] at hu
   rw [«core:zlib/deflate_lowered»]
@@ -61,7 +61,7 @@ theorem deflate_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
   · subst hk0
     obtain ⟨out, hi, hyo⟩ := deflate_stored_inflates input x hin (by omega) F (by omega) (fun _ => True)
     obtain ⟨mem', bs', bins', hdrop, hh', -⟩ := TranslatedInflateZlib.drop_ok mem F P (x.length + 16) h (Or.inl hb)
-    refine ⟨out, mem', ?_, hi, bs', bins', fr, hh'⟩
+    refine ⟨out, mem', ?_, hi, bs', bins', fr, hh', by omega⟩
     simp only [«core:zlib/deflate_lowered$unchecked», show (Int32.ofNat 0 == 0) = true from rfl, ↓reduceIte,
       Bool.not_false]
     rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ (hyo mem trivial)]
@@ -75,7 +75,7 @@ theorem deflate_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
     suffices hs : Reaches F («core:zlib/deflate_lowered$unchecked» input (TranslatedInflateZlib.linAt P (0 + 16))
         (Int32.ofNat k) strategy) (· = mem) (fun out m => m = mem' ∧ Inflates out []) by
       obtain ⟨out, m, e, rfl, hi⟩ := hs mem rfl
-      exact ⟨out, m, e, hi, bs', bins', fr, hh'⟩
+      exact ⟨out, m, e, hi, bs', bins', fr, hh', by omega⟩
     simp only [«core:zlib/deflate_lowered$unchecked», i32_lit, u32_lit, hl0, hs4, Bool.false_eq_true, ↓reduceIte,
       «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len», hu, pure_bind, List.length_nil,
       show (Int32.ofNat 0 == Int32.ofNat 0) = true from rfl]
@@ -104,16 +104,18 @@ theorem deflate_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
     refine Reaches.bind_yields hy4 (fun _ _ => trivial) ?_
     simp only [Bool.not_false, ↓reduceIte]
     refine Reaches.bind_runs (a := ()) (Q := (· = mem')) (fun m hm => ⟨mem', hm ▸ hdrop, rfl⟩) ?_
-    refine fun m hm => ⟨_, m, rfl, hm, [.fixed []], ?_, by simp, by simp [Block.Ok], rfl⟩
-    simpa [stream, Block.bits, fixedBlock, blockData, lsbBits, lit_arr] using hfill
-  obtain ⟨l, mem2, hlz, ⟨ts, htl, hex⟩, bs', bins', fr', hh2⟩ :=
+    refine fun m hm => ⟨_, m, rfl, hm, [.fixed []], ?_, ?_, by simp, by simp [Block.Ok], rfl⟩
+    · simpa [stream, Block.bits, fixedBlock, blockData, lsbBits, lit_arr] using hfill
+    · rw [lit_arr] at this
+      simp [stream, Block.bits, fixedBlock, blockData, lsbBits_length]; omega
+  obtain ⟨l, mem2, hlz, ⟨ts, htl, hex⟩, bs', bins', fr', hh2, hfr'⟩ :=
     lz77_tokens_ok mem F config strategy P (padded (bytesOf x)) x.length mc nice h (by rw [hps]; exact hb)
       (by rw [hps]; exact hd) hps (by omega) hmc (by omega) hnice (by omega) (by omega) (by omega) (by omega) hroom
   rw [hps, input_padded, input_bytesOf] at *
   obtain ⟨out, e, hi⟩ := deflate_lowered_block mem F input x hin hx0 hx _ (Int32.ofNat k) strategy
     (fun h => hk0 (i32_ofNat_inj (b := 0) h (by omega) (by omega))) h4 config hcfg l ts mem2 hlz
     htl hex (by omega)
-  exact ⟨out, mem2, e, hi, bs', bins', fr', hh2⟩
+  exact ⟨out, mem2, e, hi, bs', bins', fr', hh2, hfr'⟩
 
 /-- info: 'TranslatedDeflateLowered.deflate_config_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms deflate_config_ok

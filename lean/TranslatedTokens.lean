@@ -283,10 +283,11 @@ def Apart (P S Qh Qp : Nat) : Prop :=
   (P + S ≤ Qh ∨ Qh + 131072 ≤ P) ∧ (P + S ≤ Qp ∨ Qp + 131072 ≤ P) ∧ (Qh + 131072 ≤ Qp ∨ Qp + 131072 ≤ Qh) ∧
     Qh + 131072 ≤ 2 ^ 32 ∧ Qp + 131072 ≤ 2 ^ 32
 
-/-- The heap has handed out the matcher's bytes at `P` and its two tables. -/
+/-- The heap has handed out the matcher's bytes at `P` and its two tables, and
+has the upper half of the address space left for what runs after it. -/
 def InHeap (P S Qh Qp : Nat) (mem : Mem) : Prop :=
   ∃ bs bins fr, TranslatedAllocator.Heap bs bins fr mem ∧ (P, S) ∈ mem.blocks ∧ (Qh, 131072) ∈ mem.blocks ∧
-    (Qp, 131072) ∈ mem.blocks
+    (Qp, 131072) ∈ mem.blocks ∧ fr < 2 ^ 31
 
 /-- Memory holding a matcher's bytes, and in its tables a word in each slot,
 whatever word that is, all in blocks the heap has handed out. -/
@@ -329,8 +330,8 @@ theorem MT_stored {P Qh Qp : Nat} {data : ByteArray} {fh fp : Nat → Option Nat
   have ⟨s1, s2, s3, _⟩ := hs
   obtain ⟨d1, d2, d3, d4, d5⟩ := hap
   have hih' : InHeap P data.size Qh Qp mem' := by
-    obtain ⟨bs, bins, fr, hheap, i1, i2, i3⟩ := hih
-    refine ⟨bs, bins, fr, ?_, s3 ▸ i1, s3 ▸ i2, s3 ▸ i3⟩
+    obtain ⟨bs, bins, fr, hheap, i1, i2, i3, i4⟩ := hih
+    refine ⟨bs, bins, fr, ?_, s3 ▸ i1, s3 ▸ i2, s3 ▸ i3, i4⟩
     cases which
     · simp only [Bool.false_eq_true, ↓reduceIte] at hs
       exact hheap.touched (Stored.touched hs) i3 (by omega) (by omega)

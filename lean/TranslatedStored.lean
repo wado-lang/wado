@@ -86,6 +86,17 @@ theorem storedBytes_cons (c : List UInt8) (rest : List (List UInt8)) (h : rest �
   | nil => exact absurd rfl h
   | cons d r => rfl
 
+theorem storedBytes_length (x : List UInt8) :
+    (storedBytes (chunks x)).length ≤ x.length + 5 * (x.length / 65535) + 5 := by
+  rw [chunks]
+  split
+  · simp [storedBytes, hdr]
+  · rw [storedBytes_cons _ _ (chunks_ne _)]
+    have := storedBytes_length (x.drop 65535)
+    simp [hdr] at this ⊢; omega
+termination_by x.length
+decreasing_by simp; omega
+
 abbrev Bytes := «core:prelude/list.wado/List<u8>»
 
 theorem leBytes_two (v : Nat) : leBytes v 2 = bytesOf [leByte v 0, leByte v 1] := rfl
@@ -208,6 +219,8 @@ theorem deflate_stored_ok (input : Bytes) (x : List UInt8) (hin : TranslatedInfl
 #guard_msgs in #print axioms deflate_stored_ok
 /-- info: 'TranslatedStored.stored_stream' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms stored_stream
+/-- info: 'TranslatedStored.storedBytes_length' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in #print axioms storedBytes_length
 /-- info: 'TranslatedStored.chunks_short' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in #print axioms chunks_short
 /-- info: 'TranslatedStored.chunks_flatten' depends on axioms: [propext, Quot.sound] -/
