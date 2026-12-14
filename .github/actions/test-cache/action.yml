@@ -5,6 +5,9 @@ description: >-
   it by size and modification time, which the `prebuilt-wado` archive keeps
   while the build job does not link it again, and checks every input by
   content, so a run restores the latest entries whatever changed since.
+  Kiln's outputs and compiled generators travel with them: an entry reads the
+  generated files, and a fresh checkout lacks them. Kiln checks each against
+  its inputs, and remakes a stale one.
 
 inputs:
   mode:
@@ -24,6 +27,7 @@ runs:
       with:
         path: |
           **/build/test
+          **/build/kiln
           !target/**
           ~/.cache/wado/test
         key: wado-test-${{ inputs.name }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -33,6 +37,7 @@ runs:
       with:
         path: |
           **/build/test
+          **/build/kiln
           !target/**
           ~/.cache/wado/test
         key: wado-test-${{ inputs.name }}-${{ github.run_id }}-${{ github.run_attempt }}
