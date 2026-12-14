@@ -9,7 +9,8 @@ open Wado Translated Zlib Canonical Encode BlockWrite TranslatedStep TranslatedM
 # `write_dynamic_block` writes a dynamic block of section 3.2.7
 
 Given a plan for header `d` (`PlanFor`) and tokens whose symbols the
-frequencies counted (`FreqOk`), `write_dynamic_block` writes
+frequencies counted (`FreqOk`), within the bounds `write_dynamic_block_ok`
+states, `write_dynamic_block` writes
 `dynamicBlock true d ts`: the header, then the tokens in the codes of the
 plan's trees, which `write_tokens` holds to the header's shorter lengths.
 -/
@@ -19,7 +20,7 @@ namespace TranslatedDynamicBlock
 theorem cast_lens_u32 (n : Nat) (h : n < 256) : (Wado.cast n.toUInt8 : UInt32) = UInt32.ofNat n := by
   rw [cast_u8_u32]
   apply UInt32.toNat_inj.mp
-  simp only [UInt8.toNat_toUInt32, cast_lens n h, UInt32.toNat_ofNat']
+  simp only [UInt8.toNat_toUInt32, toNat_toUInt8 h, UInt32.toNat_ofNat']
   omega
 
 /-- The frequencies count every symbol a token sends. -/
@@ -65,25 +66,6 @@ theorem flat3 (l : List Nat) : (l.flatMap (lsbBits · 3)).length = 3 * l.length 
   | nil => rfl
   | cons x l ih => simp only [List.flatMap_cons, List.length_append, lsbBits_length, ih, List.length_cons]; omega
 
-theorem ints_has_get (l : Ints) (vs : List Int32) (h : IntsHas l vs) (x : Nat) (hx : x < vs.length) :
-    «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value»
-      l (Int32.ofNat x) = pure vs[x] := by
-  have hs := h.cap
-  have hz := h.size
-  have hg := h.get x hx
-  rw [getElem!_pos l.repr x (by omega)] at hg
-  simp only [«core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value»,
-    «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$unchecked»,
-    «core:prelude/list.wado/core:prelude/list.wado/List<i32>::len», h.used, Builtin.array_get_value,
-    Int32.toInt_ofNat_of_lt (show x < 2 ^ 31 by omega), Int.toNat_natCast, getElem?_pos l.repr x (by omega), hg,
-    i32_lit, i32_le 0 x (by omega) (by omega), i32_lt x vs.length (by omega) (by omega), Nat.zero_le, hx,
-    decide_true, Bool.and_self, Bool.not_true, Bool.false_eq_true, ↓reduceIte, pure_bind,
-    i32_lt x 0 (by omega) (by omega), Nat.not_lt_zero]
-  rfl
-
-theorem apply_size (acc : Array Nat) (o : LenOp) (h : o.Ok acc) : acc.size < (o.apply acc).size := by
-  cases o <;> simp_all [LenOp.apply, LenOp.Ok] <;> omega
-
 /-- Instructions that fit are fewer than the lengths they write, and each has a
 code and a count in range. -/
 theorem opsOk_at (clL : Array Nat) (total : Nat) : ∀ (ops : List LenOp) (acc : Array Nat),
@@ -92,7 +74,7 @@ theorem opsOk_at (clL : Array Nat) (total : Nat) : ∀ (ops : List LenOp) (acc :
   | [], acc, h => ⟨by simp only [OpsOk] at h; simp only [List.length_nil]; omega, fun i hi => absurd hi (by simp)⟩
   | o :: ops, acc, ⟨hc, hok, hlt, _, hr⟩ => by
     obtain ⟨ih1, ih2⟩ := opsOk_at clL total ops _ hr
-    have := apply_size acc o hok
+    have := TranslatedRle.apply_grows acc o hok
     refine ⟨by simp only [List.length_cons]; omega, fun i hi => ?_⟩
     cases i with
     | zero => exact ⟨hc, acc, hok⟩
@@ -111,9 +93,6 @@ theorem next_cps {σ : Type} {F : Nat} {H : Mem → Prop} {m : M (Step σ)} {Q :
 
 theorem codeBits_le_bits (clL : Array Nat) (o : LenOp) : (codeBits clL o.sym).length ≤ (o.bits clL).length := by
   cases o <;> simp [LenOp.bits, LenOp.sym]
-
-theorem length_rows_size : lengthRows.length = 29 := rfl
-theorem distance_rows_size : distanceRows.length = 30 := rfl
 
 /-- A counted token has codes in the trees `write_tokens` is given, and they
 send the bits of the header's shorter codes. -/
@@ -138,8 +117,8 @@ theorem token_ok (LL DL fL fD : Nat → Nat) (nl nd W : Nat) (hnl : nl ≤ 286) 
     obtain ⟨h3, h258, h1d, h32k, hw, hfl, hfd⟩ := ht
     obtain ⟨hr, -⟩ := length_row len h3 h258
     obtain ⟨hq, -⟩ := distance_row dist h1d h32k
-    rw [length_rows_size] at hr
-    rw [distance_rows_size] at hq
+    rw [lengthRows_cover.1] at hr
+    rw [distanceRows_cover.1] at hq
     refine ⟨⟨h3, h258, h1d, h32k, hw, hasCode_of LL fL 286 286 hfL (fun x h1 h2 => absurd h2 (by omega)) _
       (by omega) hfl, hasCode_of DL fD 30 30 hfitD (fun x h1 h2 => absurd h2 (by omega)) _ hq hfd⟩, ?_⟩
     simp only [tokenBits]
@@ -230,7 +209,7 @@ theorem write_dynamic_block_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (tl :
     simp only [filled_len _ _ hrle, symBytes_size, pure_bind, i32_lt i d.ops.length (by omega) (by omega), hi,
       decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
       filled_get _ _ hrle i (by rw [symBytes_size]; exact hi), symBytes_get _ _ hi, TranslatedInflateCopy.cast_u8_i32,
-      cast_lens _ (show d.ops[i].sym < 256 by omega), i32_add,
+      toNat_toUInt8 (show d.ops[i].sym < 256 by omega), i32_add,
       ints_has_get _ _ hext i (by simp [extInts]; exact hi), extInts, List.getElem_map]
     apply next_cps (Q := fun w => Holds w (B6 ++ (d.ops.take (i + 1)).flatMap (LenOp.bits d.clL)))
       (f := fun w => (w, Int32.ofNat (i + 1)))

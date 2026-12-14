@@ -2126,7 +2126,7 @@ pub fn "core:prelude/int128.wado/i128^core:prelude/traits.wado/Sub::sub"(self: &
 }
 
 pub fn "core:prelude/int128.wado/i128^core:prelude/traits.wado/Neg::neg"(self: &core:prelude/int128.wado/i128) -> core:prelude/int128.wado/i128 {
-    return "core:prelude/int128.wado::core:prelude/int128.wado/i128::zero"()."core:prelude/int128.wado/i128^core:prelude/traits.wado/Sub::sub"(&*self);
+    return "core:prelude/int128.wado::core:prelude/int128.wado/i128::zero"()."core:prelude/int128.wado/i128^core:prelude/traits.wado/Sub::sub"(self);
 }
 
 pub fn "core:prelude/list.wado/$tmpl$4432d2d1cbeba55c^core:prelude/reflect.wado/ReflectTemplate::members"() -> [core:prelude/reflect.wado/TemplateHole<core:prelude/list.wado/$tmpl$4432d2d1cbeba55c,i32>,core:prelude/reflect.wado/TemplateHole<core:prelude/list.wado/$tmpl$4432d2d1cbeba55c,i32>] {
@@ -3022,10 +3022,10 @@ fn "core:prelude/array.wado/seq_cmp<u8>"(a: &Array<u8>, a_start: i32, a_end: i32
             $for_0_body: {
                 let x: u8 = "core:builtin::array_get_value"::<u8>(a, (a_start + i));
                 let y: u8 = "core:builtin::array_get_value"::<u8>(b, (b_start + i));
-                if (x < y) {
+                if (&$Cell { value: x }.value < &$Cell { value: y }.value) {
                     return core:prelude/traits.wado/Ordering::Less;
                 }
-                if (x > y) {
+                if (&$Cell { value: x }.value > &$Cell { value: y }.value) {
                     return core:prelude/traits.wado/Ordering::Greater;
                 }
             }
@@ -3053,7 +3053,7 @@ fn "core:prelude/array.wado/seq_eq<u8>"(a: &Array<u8>, a_start: i32, a_end: i32,
                 break;
             }
             $for_0_body: {
-                if !("core:builtin::array_get_value"::<u8>(a, (a_start + i)) == "core:builtin::array_get_value"::<u8>(b, (b_start + i))) {
+                if !(&$Cell { value: "core:builtin::array_get_value"::<u8>(a, (a_start + i)) }.value == &$Cell { value: "core:builtin::array_get_value"::<u8>(b, (b_start + i)) }.value) {
                     return false;
                 }
             }

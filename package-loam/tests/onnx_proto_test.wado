@@ -4,7 +4,7 @@ use onnx from "../src/onnx.proto"
         generator: { module: "wado-lang:grog" },
     };
 use { HashMap } from "core:collections";
-use { Elements, Graph, Known, ReadError, WeightRange } from "../src/graph.wado";
+use { Elements, Graph, Known, Node, ReadError, WeightRange } from "../src/graph.wado";
 use { OnnxOp } from "../src/onnx_op.wado";
 use {
     external_locations,
@@ -22,7 +22,7 @@ fn typed(t: onnx::TensorProtoDataType) -> Option<i32> {
     return Option::Some(t.number());
 }
 
-fn graph_of(bytes: ByteList) -> Graph {
+fn graph_of(bytes: ByteList) -> Graph<Node> {
     return match read(bytes) {
         Ok(g) => g,
         Err(e) => {
@@ -313,7 +313,7 @@ fn dimension(value: onnx::TensorShapeProtoDimensionValue) -> onnx::TensorShapePr
     return onnx::TensorShapeProtoDimension { value: Option::Some(value) };
 }
 
-fn read_initializer_of(weight: onnx::TensorProto) -> Result<Graph, ReadError> {
+fn read_initializer_of(weight: onnx::TensorProto) -> Result<Graph<Node>, ReadError> {
     let model = onnx::ModelProto {
         graph: Option::Some(onnx::GraphProto {
             name: Option::Some("weights"),
@@ -381,7 +381,7 @@ fn external_weight(entries: List<[String, String]>) -> onnx::TensorProto {
     };
 }
 
-fn read_external(weight: onnx::TensorProto, files: &HashMap<String, ByteList>) -> Result<Graph, ReadError> {
+fn read_external(weight: onnx::TensorProto, files: &HashMap<String, ByteList>) -> Result<Graph<Node>, ReadError> {
     let model = onnx::ModelProto {
         graph: Option::Some(onnx::GraphProto {
             name: Option::Some("weights"),
@@ -469,7 +469,7 @@ test "a model whose weights are external already is not externalized again" {
     assert e.reason.ends_with(": external data already");
 }
 
-fn read_unread(weights: List<onnx::TensorProto>) -> Result<Graph, ReadError> {
+fn read_unread(weights: List<onnx::TensorProto>) -> Result<Graph<Node>, ReadError> {
     return read(grog::encode(&onnx::ModelProto {
         graph: Option::Some(onnx::GraphProto { initializer: weights }),
     }));

@@ -10,13 +10,6 @@ namespace TranslatedHuffmanLimit
 
 /-! ## The counts and their sums -/
 
-/-- `f` with `x` mapped to `v`. -/
-def put (f : Nat → Nat) (x v : Nat) : Nat → Nat := fun y => if y = x then v else f y
-
-theorem put_eq (f : Nat → Nat) (x v : Nat) : put f x v x = v := by simp [put]
-
-theorem put_ne (f : Nat → Nat) (x v y : Nat) (h : y ≠ x) : put f x v y = f y := by simp [put, h]
-
 /-- `Σ_{b=1}^{i} c b * 2^(m - b)`: the Kraft sum of the codes of length 1 to
 `i`, in units of `2^-m`. -/
 def kraftTo (c : Nat → Nat) (m i : Nat) : Nat := sumTo (fun j => c (j + 1) * 2 ^ (m - (j + 1))) i
@@ -24,48 +17,35 @@ def kraftTo (c : Nat → Nat) (m i : Nat) : Nat := sumTo (fun j => c (j + 1) * 2
 /-- How many codes have a length from 1 to `m`. -/
 def total (c : Nat → Nat) (m : Nat) : Nat := sumTo (fun j => c (j + 1)) m
 
-theorem sumTo_put (g g' : Nat → Nat) (x M : Nat) (hx : x < M) (h : ∀ j, j ≠ x → g' j = g j) :
-    sumTo g' M + g x = sumTo g M + g' x := by
-  induction M with
-  | zero => omega
-  | succ M ih =>
-    simp only [sumTo]
-    by_cases e : x = M
-    · subst e
-      rw [sumTo_congr g' g x (fun j hj => h j (by omega))]
-      omega
-    · have := ih (by omega)
-      rw [h M (fun c => e c.symm)]
-      omega
+/-- The first step of a fix-up: one code of length `j` goes. -/
+def fix1 (c : Nat → Nat) (j : Nat) : Nat → Nat := upd c j (c j - 1)
 
-/-- How `limit_counts` fixes up one code: one of length `j` becomes two of
-length `j + 1` (`fix2`), and one of length `m` goes. -/
-def fix1 (c : Nat → Nat) (j : Nat) : Nat → Nat := put c j (c j - 1)
+/-- The second: two codes of length `j + 1` take its place. -/
+def fix2 (c : Nat → Nat) (j : Nat) : Nat → Nat := upd (fix1 c j) (j + 1) (fix1 c j (j + 1) + 2)
 
-def fix2 (c : Nat → Nat) (j : Nat) : Nat → Nat := put (fix1 c j) (j + 1) (fix1 c j (j + 1) + 2)
-
-def fix (c : Nat → Nat) (j m : Nat) : Nat → Nat := put (fix2 c j) m (fix2 c j m - 1)
+/-- How `limit_counts` fixes up one code: after `fix2`, one code of length `m` goes. -/
+def fix (c : Nat → Nat) (j m : Nat) : Nat → Nat := upd (fix2 c j) m (fix2 c j m - 1)
 
 /-- A fix-up takes one unit off the Kraft sum and keeps the number of codes. -/
 theorem fix_sums (c : Nat → Nat) (j m : Nat) (hj : 1 ≤ j) (hjm : j < m) (hc : 1 ≤ c j)
     (hm : 1 ≤ c m ∨ j + 1 = m) :
     1 ≤ fix2 c j m ∧ c m ≤ fix c j m m + 1 ∧
     kraftTo (fix c j m) m m + 1 = kraftTo c m m ∧ total (fix c j m) m = total c m ∧ fix c j m 0 = c 0 := by
-  have t1 : fix1 c j j = c j - 1 := put_eq _ _ _
-  have e1 : fix1 c j (j + 1) = c (j + 1) := put_ne _ _ _ _ (by omega)
-  have t2 : fix2 c j (j + 1) = c (j + 1) + 2 := by rw [fix2, put_eq, e1]
-  have t3 : fix c j m m = fix2 c j m - 1 := put_eq _ _ _
+  have t1 : fix1 c j j = c j - 1 := upd_eq _ _ _
+  have e1 : fix1 c j (j + 1) = c (j + 1) := upd_ne _ _ _ _ (by omega)
+  have t2 : fix2 c j (j + 1) = c (j + 1) + 2 := by rw [fix2, upd_eq, e1]
+  have t3 : fix c j m m = fix2 c j m - 1 := upd_eq _ _ _
   have e2 : 1 ≤ fix2 c j m := by
     by_cases h : j + 1 = m
     · subst h; rw [t2]; omega
-    · rw [fix2, put_ne _ _ _ _ (fun e => h e.symm), fix1, put_ne _ _ _ _ (by omega)]; omega
-  have u1 : ∀ i, i + 1 ≠ j → fix1 c j (i + 1) = c (i + 1) := fun i hi => put_ne _ _ _ _ hi
-  have u2 : ∀ i, i + 1 ≠ j + 1 → fix2 c j (i + 1) = fix1 c j (i + 1) := fun i hi => put_ne _ _ _ _ hi
-  have u3 : ∀ i, i + 1 ≠ m → fix c j m (i + 1) = fix2 c j (i + 1) := fun i hi => put_ne _ _ _ _ hi
+    · rw [fix2, upd_ne _ _ _ _ (fun e => h e.symm), fix1, upd_ne _ _ _ _ (by omega)]; omega
+  have u1 : ∀ i, i + 1 ≠ j → fix1 c j (i + 1) = c (i + 1) := fun i hi => upd_ne _ _ _ _ hi
+  have u2 : ∀ i, i + 1 ≠ j + 1 → fix2 c j (i + 1) = fix1 c j (i + 1) := fun i hi => upd_ne _ _ _ _ hi
+  have u3 : ∀ i, i + 1 ≠ m → fix c j m (i + 1) = fix2 c j (i + 1) := fun i hi => upd_ne _ _ _ _ hi
   have e3 : c m ≤ fix2 c j m := by
     by_cases h : j + 1 = m
     · subst h; rw [t2]; omega
-    · rw [fix2, put_ne _ _ _ _ (fun e => h e.symm), fix1, put_ne _ _ _ _ (by omega)]; omega
+    · rw [fix2, upd_ne _ _ _ _ (fun e => h e.symm), fix1, upd_ne _ _ _ _ (by omega)]; omega
   refine ⟨e2, by omega, ?_, ?_, ?_⟩
   · have s1 := sumTo_put (fun i => c (i + 1) * 2 ^ (m - (i + 1))) (fun i => fix1 c j (i + 1) * 2 ^ (m - (i + 1)))
       (j - 1) m (by omega) (fun i hi => by rw [u1 i (by omega)])
@@ -89,24 +69,7 @@ theorem fix_sums (c : Nat → Nat) (j m : Nat) (hj : 1 ≤ j) (hjm : j < m) (hc 
     simp only [show j - 1 + 1 = j by omega, show m - 1 + 1 = m by omega, t1, e1, t2, t3] at s1 s2 s3
     simp only [total]
     omega
-  · rw [fix, put_ne _ _ _ _ (by omega), fix2, put_ne _ _ _ _ (by omega), fix1, put_ne _ _ _ _ (by omega)]
-
-theorem sumTo_term (g : Nat → Nat) (x M : Nat) (hx : x < M) : g x ≤ sumTo g M := by
-  induction M with
-  | zero => omega
-  | succ M ih =>
-    simp only [sumTo]
-    by_cases e : x = M
-    · subst e; omega
-    · have := ih (by omega); omega
-
-theorem sumTo_prefix (g : Nat → Nat) (i M : Nat) (hi : i ≤ M) : sumTo g i ≤ sumTo g M := by
-  induction M with
-  | zero => rw [show i = 0 by omega]; exact Nat.le_refl _
-  | succ M ih =>
-    by_cases e : i = M + 1
-    · rw [e]; exact Nat.le_refl _
-    · have := ih (by omega); simp only [sumTo]; omega
+  · rw [fix, upd_ne _ _ _ _ (by omega), fix2, upd_ne _ _ _ _ (by omega), fix1, upd_ne _ _ _ _ (by omega)]
 
 theorem kraft_le (c : Nat → Nat) (m : Nat) : ∀ M, kraftTo c m M ≤ total c M * 2 ^ m := by
   intro M
@@ -137,8 +100,8 @@ abbrev Counts (l : Ints) (c : Nat → Nat) (m : Nat) : Prop := IntsHold l (fun b
 theorem counts_put (l : Ints) (c : Nat → Nat) (m : Nat) (h : Counts l c m) (x : Nat) (hx : x ≤ m) (w : Nat) :
     «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign»
       l (Int32.ofNat x) (Int32.ofNat w) = pure ((), { l with repr := l.repr.set! x (Int32.ofNat w) }) ∧
-    Counts { l with repr := l.repr.set! x (Int32.ofNat w) } (put c x w) m :=
-  ints_set l _ (m + 1) h x (by omega) _ _ (fun y _ => by simp only [put]; split <;> rfl)
+    Counts { l with repr := l.repr.set! x (Int32.ofNat w) } (upd c x w) m :=
+  ints_set l _ (m + 1) h x (by omega) _ _ (fun y _ => by simp only [upd]; split <;> rfl)
 
 /-! ## `limit_counts` -/
 

@@ -158,9 +158,11 @@ until that step.
 A composite is a node that names a computation and carries its decomposition
 into the operations above, as StableHLO's `composite` does. A device that has a
 kernel for the composite runs that kernel, and any other device runs the
-decomposition. `Cpu` always runs the decomposition, so every kernel is held to
-it. In `Graph` a composite is a method whose default body is the
-decomposition, which a device with a kernel overrides.
+decomposition. In `Graph` a composite is a method whose default body is the
+decomposition, which a device with a kernel overrides. `PjrtBackend` runs
+every decomposition. `Cpu` runs each one except `quantized_product` and
+`quantized_gather`, which it computes a row of the weight at a time, rounded as
+the decomposition rounds.
 
 A computation is a composite only where its fastest kernel computes in an order
 that no fusion of its parts' kernels reaches. Where fusion reaches the fastest

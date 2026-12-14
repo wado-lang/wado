@@ -1,0 +1,28 @@
+// A receiver the call takes by value is read where it is written, before a
+// default the call fills in writes the place it is read from.
+
+use { log_stdout } from "core:cli";
+
+struct P {
+    v: i32,
+}
+
+impl P {
+    fn take_later(self, slot: &mut P, _n: i32 = reset(slot)) -> i32 {
+        return self.v;
+    }
+}
+
+fn reset(p: &mut P) -> i32 {
+    p.v = 5;
+    return 0;
+}
+
+export fn run() {
+    let mut b = P { v: 1 };
+    let got = b.take_later(&mut b);
+    log_stdout(`${got} ${b.v}`);
+}
+
+__DATA__
+{"stdout": "1 5\n"}

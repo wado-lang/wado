@@ -6,8 +6,7 @@ use { read } from "../src/onnx_text.wado";
 
 /// Each symbol `source`'s inputs read, as `loam dump` reports it.
 fn judged(source: String) -> List<String> {
-    let mut graph = read(&source).unwrap();
-    let checked = infer(&mut graph).unwrap();
+    let { graph, checked } = infer(read(&source).unwrap()).unwrap();
     return report(&graph, &checked).padding.into_iter().map(|j| `${j}`).collect();
 }
 
