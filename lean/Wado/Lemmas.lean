@@ -552,6 +552,26 @@ theorem i32_rem (a b : Nat) (ha : a < 2 ^ 31) (hb : b < 2 ^ 31) (h1 : 1 < b) :
     Int32.toInt_ofNat_of_lt (by have := Nat.mod_lt a (by omega : b > 0); omega)]
   simp [Int.tmod_eq_emod_of_nonneg]
 
+theorem i32_div (a b : Nat) (ha : a < 2 ^ 31) (hb : b < 2 ^ 31) (hb0 : 0 < b) :
+    (WDiv.div (Int32.ofNat a) (Int32.ofNat b) : M Int32) = pure (Int32.ofNat (a / b)) := by
+  have hne : Int32.ofNat b ≠ 0 := by
+    intro e; have := congrArg Int32.toInt e
+    rw [Int32.toInt_ofNat_of_lt hb] at this; simp at this; omega
+  have hmin : Int32.ofNat a ≠ Int32.minValue := by
+    intro e; have := congrArg Int32.toInt e
+    rw [Int32.toInt_ofNat_of_lt ha] at this; simp at this
+  have hmin' : (Int32.ofNat a == Int32.minValue) = false := by simp [hmin]
+  simp only [WDiv.div, beq_iff_eq, hne, ↓reduceIte, hmin', Bool.false_and, Bool.false_eq_true]
+  congr 1
+  apply Int32.toInt_inj.mp
+  rw [Int32.toInt_div, Int32.toInt_ofNat_of_lt ha, Int32.toInt_ofNat_of_lt hb,
+    Int32.toInt_ofNat_of_lt (Nat.lt_of_le_of_lt (Nat.div_le_self a b) ha)]
+  simp only [Int.tdiv]
+  have hq : a / b < 2 ^ 31 := Nat.lt_of_le_of_lt (Nat.div_le_self a b) ha
+  generalize a / b = q at hq ⊢
+  simp only [Int.bmod, Int.ofNat_eq_natCast]
+  split <;> omega
+
 theorem u64_rem (a b : Nat) (ha : a < 2 ^ 64) (hb : b < 2 ^ 64) (h0 : b ≠ 0) :
     WDiv.rem (UInt64.ofNat a) (UInt64.ofNat b) = (pure (UInt64.ofNat (a % b)) : M UInt64) := by
   have : (UInt64.ofNat b == 0) = false := by

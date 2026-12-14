@@ -187,6 +187,8 @@ the RFCs are the standard instead:
   tokens and its end-of-block code.
 - `TranslatedFixedBlock.lean` runs `write_fixed_block` and the fixed trees it
   writes with.
+- `TranslatedStored.lean` runs `deflate_stored`, which writes the input as
+  stored blocks.
 
 ### Running
 
@@ -706,6 +708,12 @@ to build if the translation stops matching them.
   encoder's distance code has 30 symbols where section 3.2.6 has 32, and
   `dist_code_eq` shows the 30 have the same codes. The proofs use only Lean's
   standard axioms.
+- `TranslatedStored.deflate_stored_ok`: `deflate_stored`, over an input of
+  `n < 2^27` bytes with fuel past `n / 65535 + 3`, returns the bytes of stored
+  blocks of its pieces (`chunks`), the last one final. The pieces are under
+  65536 bytes each (`chunks_short`) and make up the input (`chunks_flatten`).
+  `stored_stream` shows those bytes are the bits `stream` writes for the
+  blocks. The proofs use only Lean's standard axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it
@@ -855,9 +863,8 @@ input with nothing after it, and for gzip the header `compress` was given.
     - [x] The tables `write_tokens` reads hold the rows of section 3.2.5, and
       `dist_code` reads a distance's row
     - [x] `write_tokens` writes `blockData`
-  - [ ] `write_fixed_block` and `deflate_stored` write the fixed and stored
-    blocks
-    - [x] `write_fixed_block` writes a final fixed block
+  - [x] `write_fixed_block` and `deflate_stored` write the fixed and stored
+    blocks, the stored ones of an input below `2^27` bytes
   - [ ] `deflate_lowered` splits the input into blocks whose tokens expand to
     it, the last one marked final
   - [ ] `zlib_wrap` and `gzip_compress` write the wrappers, with the checksums
