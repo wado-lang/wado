@@ -629,14 +629,15 @@ to build if the translation stops matching them.
   bytes of an array under `2^28` bytes, with fuel past `n` (and past 259 for
   RLE), each returns tokens, packed as `token_pack` packs them, that explain
   those bytes (`Lz77.Explains`) with every copy 3 to 258 bytes long and at most
-  32768 back (`Explained`, `BlockWrite.FixedOk`), and leaves memory as it was. `fast_tokens_ok` and
-  `lazy_tokens_ok`: over a matcher whose bytes are the input and 16 more, and
-  whose hash tables lie apart from them and from each other (`Apart`) and hold
-  a word, any word, in every slot, all three in blocks a heap with its frontier
-  below 2 GiB has handed out (`MT`, `InHeap`), each returns such tokens and
-  the matcher as it was, with memory again as `MT` says. They need the input
-  under `2^28 - 16` bytes, `max_chain` and `nice_length` under `2^31`, and fuel
-  past the input's length, `max_chain` and 258. The proofs use only Lean's standard axioms.
+  32768 back (`Explained`, `BlockWrite.FixedOk`), and leaves memory as it was.
+  `fast_tokens_ok` and `lazy_tokens_ok`: over a matcher whose bytes are the
+  input and 16 more, and whose hash tables lie apart from them and from each
+  other (`Apart`) and hold a word, any word, in every slot, all three in blocks
+  a heap with its frontier below 2 GiB has handed out (`MT`, `InHeap`), each
+  returns such tokens and the matcher as it was, with memory again as `MT`
+  says. They need the input under `2^28 - 16` bytes, `max_chain` and
+  `nice_length` under `2^31`, and fuel past the input's length, `max_chain`
+  and 258. The proofs use only Lean's standard axioms.
 - `TranslatedLz77.of_ok`: `Matcher::of`, over a heap holding the input in a
   block it handed out, builds a matcher whose two tables lie apart from every
   block handed out before and from each other (`Apart`), every slot holding -1
@@ -786,8 +787,8 @@ to build if the translation stops matching them.
   `2^28 - 6` bytes, with fuel past 4, returns CMF 120, an FLG that
   `ZlibHeaderOk` accepts and whose FLEVEL is the level's (`flevel`), the bytes
   it was given, then the checksum most significant byte first (`be32`). It
-  takes any checksum; `zlib_compress` is what passes the input's `adler32`. The proof uses only Lean's standard
-  axioms.
+  takes any checksum; `zlib_compress` is what passes the input's `adler32`.
+  The proof uses only Lean's standard axioms.
 - `TranslatedZlibCompress.zlib_compress_ok`: `zlib_compress`, at a level from 0
   to 9 and a strategy other than `Z_FIXED`, over an input below `2^22` bytes
   with room on the heap below 2 GiB for its lowered copy and two 128 KiB
