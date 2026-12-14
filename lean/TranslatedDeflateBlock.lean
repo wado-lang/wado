@@ -137,6 +137,23 @@ theorem reaches_ex {β : Type} {F : Nat} {m : M β} {P : Mem → Prop} {R : β �
   obtain ⟨b, hb, hy⟩ := h
   exact fun mem hm => ⟨b, mem, hy mem trivial, hm, hb⟩
 
+/-- `out` holds a stream of blocks that each can be read back and whose tokens
+expand to `x`. -/
+def Inflates (out : «core:prelude/list.wado/List<u8>») (x : List UInt8) : Prop :=
+  ∃ bs, Filled out (packBits (stream 0 bs)) ∧ bs ≠ [] ∧ (∀ b ∈ bs, b.Ok 32768) ∧
+    Lz77.expand (bs.flatMap Block.tokens) = some x
+
+theorem deflate_stored_inflates (input : «core:prelude/list.wado/List<u8>») (x : List UInt8)
+    (hin : TranslatedInflateZlib.Rep input (bytesOf x)) (hx : x.length < 2 ^ 22) (F : Nat) (hF : 10 ^ 8 < F)
+    (H : Mem → Prop) : ∃ b, Inflates b x ∧ Yields F («core:zlib/deflate_stored» input) b H := by
+  obtain ⟨out, hyo, hfo⟩ := deflate_stored_ok input x hin (by omega) F (by omega) H
+  refine ⟨out, ⟨(chunks x).map .stored, ?_, by simpa using chunks_ne x, ?_, ?_⟩, hyo⟩
+  · rw [stored_stream, Zlib.ContainerWrite.packBits_bytesBits]; exact hfo
+  · intro b hb
+    obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hb
+    exact chunks_short x c hc
+  · rw [stored_tokens, Lz77.expand, expandFrom_lits, List.nil_append]
+
 open TranslatedTokens (pack) in
 theorem deflate_lowered_block (mem : Mem) (F : Nat) (input : «core:prelude/list.wado/List<u8>») (x : List UInt8)
     (hin : TranslatedInflateZlib.Rep input (bytesOf x)) (hx0 : x ≠ []) (hx : x.length < 2 ^ 22)
@@ -145,17 +162,15 @@ theorem deflate_lowered_block (mem : Mem) (F : Nat) (input : «core:prelude/list
     (tl : TranslatedTokens.Ints) (ts : List Lz77.Token) (mem2 : Mem)
     (hlz : «core:zlib/lz77_tokens» lowered (Int32.ofNat x.length) strategy config mem F = .ok (tl, mem2))
     (htl : TranslatedTokens.IntsHold tl (ts.map pack)) (hex : TranslatedTokens.Explained x ts) (hF : 10 ^ 8 < F) :
-    ∃ out bs, «core:zlib/deflate_lowered$unchecked» input lowered level strategy mem F = .ok (out, mem2) ∧
-      Filled out (packBits (stream 0 bs)) ∧ bs ≠ [] ∧ (∀ b ∈ bs, b.Ok 32768) ∧
-      Lz77.expand (bs.flatMap Block.tokens) = some x := by
+    ∃ out, «core:zlib/deflate_lowered$unchecked» input lowered level strategy mem F = .ok (out, mem2) ∧
+      Inflates out x := by
   have hsz := bytesOf_size x
   have hu := hin.hu
   rw [hsz] at hu
   suffices hs : Reaches F («core:zlib/deflate_lowered$unchecked» input lowered level strategy) (· = mem)
-      (fun out m => m = mem2 ∧ ∃ bs, Filled out (packBits (stream 0 bs)) ∧ bs ≠ [] ∧ (∀ b ∈ bs, b.Ok 32768) ∧
-        Lz77.expand (bs.flatMap Block.tokens) = some x) by
-    obtain ⟨out, m, e, rfl, bs, h⟩ := hs mem rfl
-    exact ⟨out, bs, e, h⟩
+      (fun out m => m = mem2 ∧ Inflates out x) by
+    obtain ⟨out, m, e, rfl, h⟩ := hs mem rfl
+    exact ⟨out, e, h⟩
   have hl0 : (level == Int32.ofNat 0) = false := by simpa using h0
   have hs4 : (strategy == Int32.ofNat 4) = false := by simpa using h4
   simp only [«core:zlib/deflate_lowered$unchecked», i32_lit, hl0, hs4, Bool.false_eq_true, ↓reduceIte,
@@ -166,9 +181,7 @@ theorem deflate_lowered_block (mem : Mem) (F : Nat) (input : «core:prelude/list
   refine reaches_bind2 (length_codes_ok F (by omega) _) (fun _ _ => trivial) ?_
   refine reaches_bind2 (dist_codes_ok F (by omega) _) (fun _ _ => trivial) ?_
   refine Reaches.bind_runs (a := tl) (Q := (· = mem2)) (fun m hm => ⟨mem2, hm ▸ hlz, rfl⟩) ?_
-  apply reaches_ex (P := (· = mem2))
-    (R := fun out => ∃ bs, Filled out (packBits (stream 0 bs)) ∧ bs ≠ [] ∧ (∀ b ∈ bs, b.Ok 32768) ∧
-      Lz77.expand (bs.flatMap Block.tokens) = some x)
+  apply reaches_ex (P := (· = mem2)) (R := (Inflates · x))
   have hok := hex.2
   have hne := explains_ne hex.1 hx0
   have hn := explains_length hex.1 hok
@@ -185,16 +198,7 @@ theorem deflate_lowered_block (mem : Mem) (F : Nat) (input : «core:prelude/list
   simp only [«core:zlib/STORED_MAX», i32_lit, pure_bind, i32_div x.length 65535 (by omega) (by omega) (by omega)]
   obtain ⟨w0, hy0, hw0⟩ := new_ok F
   refine bind_ex hy0 ?_
-  have hstored : ∃ b, (∃ bs, Filled b (packBits (stream 0 bs)) ∧ bs ≠ [] ∧ (∀ b ∈ bs, b.Ok 32768) ∧
-      Lz77.expand (bs.flatMap Block.tokens) = some x) ∧
-      Yields F («core:zlib/deflate_stored» input) b (fun _ => True) := by
-    obtain ⟨out, hyo, hfo⟩ := deflate_stored_ok input x hin (by omega) F (by omega) _
-    refine ⟨out, ⟨(chunks x).map .stored, ?_, by simpa using chunks_ne x, ?_, ?_⟩, hyo⟩
-    · rw [stored_stream, Zlib.ContainerWrite.packBits_bytesBits]; exact hfo
-    · intro b hb
-      obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hb
-      exact chunks_short x c hc
-    · rw [stored_tokens, Lz77.expand, expandFrom_lits, List.nil_append]
+  have hstored := deflate_stored_inflates input x hin (by omega) F hF (fun _ => True)
   have hd := hpf.1
   have hlitA := hpf.2.1
   have hdistA := hpf.2.2.1
@@ -206,8 +210,7 @@ theorem deflate_lowered_block (mem : Mem) (F : Nat) (input : «core:prelude/list
   have hdl := blockData_length _ _ 32768 ts htokd h256d
   have hdb := dyn_bits_length d hd
   have hfl := blockData_length _ _ 32768 ts (fun t ht => FixedOk.token (hok t ht)) (fixed_lit_code 256 (by decide))
-  have hfixed : ∃ b, (∃ bs, Filled b (packBits (stream 0 bs)) ∧ bs ≠ [] ∧ (∀ b ∈ bs, b.Ok 32768) ∧
-      Lz77.expand (bs.flatMap Block.tokens) = some x) ∧
+  have hfixed : ∃ b, Inflates b x ∧
       Yields F (do
         let lt ← «core:zlib/build_fixed_ltree»
         let dt ← «core:zlib/build_fixed_dtree»
@@ -227,8 +230,7 @@ theorem deflate_lowered_block (mem : Mem) (F : Nat) (input : «core:prelude/list
       refine bind_ex hyf ?_
       exact ⟨_, ⟨[.fixed ts], by simpa [stream, Block.bits] using hfill, by simp, by simpa [Block.Ok] using hok,
         by simpa [Block.tokens] using Lz77.expand_of_explains x ts hex.1⟩, Yields.pure _ _ _⟩
-  have hdyn : ∃ b, (∃ bs, Filled b (packBits (stream 0 bs)) ∧ bs ≠ [] ∧ (∀ b ∈ bs, b.Ok 32768) ∧
-      Lz77.expand (bs.flatMap Block.tokens) = some x) ∧
+  have hdyn : ∃ b, Inflates b x ∧
       Yields F (do
         let r ← «core:zlib/write_dynamic_block» w0 tl (Int32.ofNat ts.length) p ⟨lenTab, Int32.ofNat 256⟩
           ⟨distTab, Int32.ofNat 512⟩
@@ -248,6 +250,9 @@ theorem deflate_lowered_block (mem : Mem) (F : Nat) (input : «core:prelude/list
   simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, bind_pure]
   split <;> (try split) <;> (try split)
   all_goals first | with_reducible exact hstored | with_reducible exact hfixed | with_reducible exact hdyn
+
+/-- info: 'TranslatedDeflateBlock.deflate_stored_inflates' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms deflate_stored_inflates
 
 /-- info: 'TranslatedDeflateBlock.deflate_lowered_block' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms deflate_lowered_block

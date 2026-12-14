@@ -199,6 +199,8 @@ the RFCs are the standard instead:
   symbols a block's tokens send.
 - `TranslatedDeflateBlock.lean` runs `deflate_lowered` past its LZ77 pass,
   which writes the input as stored blocks, a fixed block or a dynamic block.
+- `TranslatedDeflateLowered.lean` runs the whole of `deflate_lowered`: its
+  contract, level 0, the empty input and the LZ77 path.
 - `TranslatedZlibWrap.lean` proves `push_be<u32>` and `zlib_wrap`, which puts
   the zlib header and a checksum around the blocks.
 
@@ -741,12 +743,18 @@ to build if the translation stops matching them.
   and each distance symbol (`freqD`). `freq_ok` shows every symbol a token
   sends is counted (`FreqOk`). The proofs use only Lean's standard axioms.
 - `TranslatedDeflateBlock.deflate_lowered_block`: `deflate_lowered`, at a level
-  other than 0 and a strategy other than Huffman-only, over a nonempty input
+  other than 0 and a strategy other than `Z_FIXED` (4), over a nonempty input
   below `2^22` bytes whose LZ77 pass returned tokens that explain it, returns
   the bytes of blocks (`packBits (stream 0 bs)`) that each can be read back
   (`Block.Ok 32768`) and whose tokens expand to the input. Whichever of stored,
   fixed or dynamic it picks, the blocks meet that. The proof uses only Lean's
   standard axioms.
+- `TranslatedDeflateLowered.deflate_lowered_ok`: `deflate_lowered`, at a level
+  from 0 to 9 and a strategy other than `Z_FIXED`, over an input below `2^22`
+  bytes that `lower_padded` left in a block the heap owns, returns blocks that
+  inflate to the input (`Inflates`) and leaves a heap. Level 0 and the empty
+  input take their own paths, and the contract on the lowered length holds.
+  The proof uses only Lean's standard axioms.
 - `TranslatedZlibWrap.zlib_wrap_ok`: `zlib_wrap`, at any level, returns CMF 120,
   an FLG that `ZlibHeaderOk` accepts, the bytes it was given, then the checksum
   most significant byte first (`be32`). The proof uses only Lean's standard
@@ -902,8 +910,9 @@ input with nothing after it, and for gzip the header `compress` was given.
     - [x] `write_dynamic_block` writes that header and the tokens
   - [x] `write_fixed_block` and `deflate_stored` write the fixed and stored
     blocks
-  - [ ] `deflate_lowered` splits the input into blocks whose tokens expand to
-    it, the last one marked final
+  - [x] `deflate_lowered` splits the input into blocks whose tokens expand to
+    it, the last one marked final, at every strategy but `Z_FIXED`
+  - [ ] `huffman_lowered`, which `Z_FIXED` takes, does the same
   - [x] `zlib_wrap` puts the zlib header and a big-endian checksum around the
     blocks
   - [ ] `zlib_compress` and `gzip_compress` write the wrappers, with the checksums

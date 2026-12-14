@@ -1,0 +1,124 @@
+import TranslatedDeflateBlock
+import TranslatedLz77
+
+open Wado Translated Zlib Canonical Encode BlockWrite TranslatedStep TranslatedTokens TranslatedBitWriter
+  TranslatedHuffmanCodes TranslatedCodeTables TranslatedWriteTokens TranslatedFixedBlock TranslatedDeflateBlock
+  TranslatedLz77
+
+/-!
+# `deflate_lowered` writes blocks that inflate to its input
+-/
+
+namespace TranslatedDeflateLowered
+
+/-- `get_deflate_config` at levels 1 to 9: a chain and a nice length within
+what `lz77_tokens_ok` takes. -/
+theorem deflate_config_ok (k : Nat) (h1 : 1 ≤ k) (h9 : k ≤ 9) (F : Nat) :
+    ∃ config mc nice, (∀ H, Yields F («core:zlib/get_deflate_config» (Int32.ofNat k)) config H) ∧
+      config.max_chain = Int32.ofNat mc ∧ mc ≤ 4096 ∧ config.nice_length = Int32.ofNat nice ∧ nice ≤ 258 := by
+  have : ∀ config, (∀ H, Yields F («core:zlib/get_deflate_config» (Int32.ofNat k)) config H) →
+      (∃ mc, config.max_chain = Int32.ofNat mc ∧ mc ≤ 4096) →
+      (∃ nice, config.nice_length = Int32.ofNat nice ∧ nice ≤ 258) →
+      ∃ config mc nice, (∀ H, Yields F («core:zlib/get_deflate_config» (Int32.ofNat k)) config H) ∧
+        config.max_chain = Int32.ofNat mc ∧ mc ≤ 4096 ∧ config.nice_length = Int32.ofNat nice ∧ nice ≤ 258 :=
+    fun config a ⟨mc, b, c⟩ ⟨nice, d, e⟩ => ⟨config, mc, nice, a, b, c, d, e⟩
+  rcases (show k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7 ∨ k = 8 ∨ k = 9 by omega) with
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  all_goals
+    apply this
+    · intro H
+      wado_step [«core:zlib/get_deflate_config»]
+      exact Yields.pure _ _ _
+    all_goals exact ⟨_, rfl, by decide⟩
+
+theorem input_bytesOf (x : List UInt8) : input (bytesOf x) x.length = x := by
+  apply List.ext_getElem (by rw [input_length])
+  intro i h1 h2
+  rw [input_get _ _ _ h1]
+  rw [getElem!_pos (bytesOf x) i (by rw [bytesOf_size]; exact h2)]
+  simp [bytesOf, ByteArray.getElem_eq_getElem_data]
+
+/-- `deflate_lowered`, at a level from 0 to 9 and a strategy other than
+`Z_FIXED` (4), over the input as `lower_padded` leaves it in a block the heap
+owns, writes blocks that inflate to the input and leaves a heap. -/
+theorem deflate_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem)
+    (F : Nat) (input : «core:prelude/list.wado/List<u8>») (x : List UInt8)
+    (hin : TranslatedInflateZlib.Rep input (bytesOf x)) (hx : x.length < 2 ^ 22) (P : Nat)
+    (h : TranslatedAllocator.Heap bs bins fr mem) (hb : (P, x.length + 16) ∈ mem.blocks)
+    (hd : Wado.Holds P (TranslatedLz77.padded (bytesOf x)) 0 (x.length + 16) mem)
+    (k : Nat) (hk : k ≤ 9) (strategy : Int32) (h4 : strategy ≠ 4)
+    (hroom : fr + 2 * TranslatedAllocator.wide 131072 < 2 ^ 32) (hF : 2 ^ 28 < F) :
+    ∃ out mem', «core:zlib/deflate_lowered» input (TranslatedInflateZlib.linAt P (x.length + 16))
+        (Int32.ofNat k) strategy mem F = .ok (out, mem') ∧ Inflates out x ∧
+      ∃ bs' bins' fr', TranslatedAllocator.Heap bs' bins' fr' mem' := by
+  have hu := hin.hu
+  rw [bytesOf_size] at hu
+  rw [«core:zlib/deflate_lowered»]
+  wado_step [«core:linear/core:linear/LinearArray<u8>::len», «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len»,
+    hu, «core:zlib/LOWERED_PAD»]
+  have hps : (padded (bytesOf x)).size = x.length + 16 := by rw [padded_size, bytesOf_size]
+  by_cases hk0 : k = 0
+  · subst hk0
+    obtain ⟨out, hi, hyo⟩ := deflate_stored_inflates input x hin hx F (by omega) (fun _ => True)
+    obtain ⟨mem', bs', bins', hdrop, hh', -⟩ := TranslatedInflateZlib.drop_ok mem F P (x.length + 16) h (Or.inl hb)
+    refine ⟨out, mem', ?_, hi, bs', bins', fr, hh'⟩
+    simp only [«core:zlib/deflate_lowered$unchecked», show (Int32.ofNat 0 == 0) = true from rfl, ↓reduceIte,
+      Bool.not_false]
+    rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ (hyo mem trivial)]
+    simp only [bind, StateT.bind, ReaderT.bind, Except.bind, hdrop, pure, StateT.pure, ReaderT.pure, Except.pure]
+  obtain ⟨config, mc, nice, hcfg, hmc, hmc', hnice, hnice'⟩ := deflate_config_ok k (by omega) hk F
+  have hl0 : (Int32.ofNat k == Int32.ofNat 0) = false := by rw [i32_beq k 0 (by omega) (by omega)]; simpa using hk0
+  have hs4 : (strategy == Int32.ofNat 4) = false := by simpa using h4
+  by_cases hx0 : x = []
+  · subst hx0
+    obtain ⟨mem', bs', bins', hdrop, hh', -⟩ := TranslatedInflateZlib.drop_ok mem F P (0 + 16) h (Or.inl hb)
+    suffices hs : Reaches F («core:zlib/deflate_lowered$unchecked» input (TranslatedInflateZlib.linAt P (0 + 16))
+        (Int32.ofNat k) strategy) (· = mem) (fun out m => m = mem' ∧ Inflates out []) by
+      obtain ⟨out, m, e, rfl, hi⟩ := hs mem rfl
+      exact ⟨out, m, e, hi, bs', bins', fr, hh'⟩
+    simp only [«core:zlib/deflate_lowered$unchecked», i32_lit, u32_lit, hl0, hs4, Bool.false_eq_true, ↓reduceIte,
+      «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len», hu, pure_bind, List.length_nil,
+      show (Int32.ofNat 0 == Int32.ofNat 0) = true from rfl]
+    refine Reaches.bind_yields (hcfg _) (fun _ _ => trivial) ?_
+    refine reaches_bind2 (length_codes_ok F (by omega) _) (fun _ _ => trivial) ?_
+    refine reaches_bind2 (dist_codes_ok F (by omega) _) (fun _ _ => trivial) ?_
+    obtain ⟨w0, hy0, hw0⟩ := new_ok F
+    refine Reaches.bind_yields hy0 (fun _ _ => trivial) ?_
+    obtain ⟨lt, hylt, hlt⟩ := fixed_ltree_ok F (by omega) (fun _ => True)
+    refine Reaches.bind_yields hylt (fun _ _ => trivial) ?_
+    obtain ⟨w1, hy1, hw1⟩ := write_bits_ok F (by omega) w0 [] hw0 1 1 (by decide) (by decide) (by simp)
+    refine Reaches.bind_yields hy1 (fun _ _ => trivial) ?_
+    obtain ⟨w2, hy2, hw2⟩ := write_bits_ok F (by omega) w1 _ hw1 1 2 (by decide) (by decide)
+      (by simp [lsbBits_length])
+    refine Reaches.bind_yields hy2 (fun _ _ => trivial) ?_
+    have hc256 : HasCode (lensArr fixLit 288) 256 := by rw [lit_arr]; exact fixed_lit_code 256 (by decide)
+    have := codeBits_length _ _ hc256
+    obtain ⟨⟨_, w3⟩, hw3, hy3⟩ := tree_code lt fixLit 288 256 hlt hc256 w2 _ hw2
+      (by simp [lsbBits_length]; omega) F (by omega) (fun _ => True) pure
+      (fun r => Holds r.2 ([] ++ lsbBits 1 1 ++ lsbBits 1 2 ++ codeBits (lensArr fixLit 288) 256))
+      (fun w' hw' => ⟨((), w'), hw', Yields.pure _ _ _⟩)
+    simp only [bind_pure] at hy3
+    refine reaches_bind2 hy3 (fun _ _ => trivial) ?_
+    obtain ⟨w4, hy4, -, -, hfill⟩ := flush_ok F (by omega) w3 _ hw3
+      (by simp [lsbBits_length]; omega)
+    refine Reaches.bind_yields hy4 (fun _ _ => trivial) ?_
+    simp only [Bool.not_false, ↓reduceIte]
+    refine Reaches.bind_runs (a := ()) (Q := (· = mem')) (fun m hm => ⟨mem', hm ▸ hdrop, rfl⟩) ?_
+    refine fun m hm => ⟨_, m, rfl, hm, [.fixed []], ?_, by simp, by simp [Block.Ok], rfl⟩
+    simpa [stream, Block.bits, fixedBlock, blockData, lsbBits, lit_arr] using hfill
+  obtain ⟨l, mem2, hlz, ⟨ts, htl, hex⟩, bs', bins', fr', hh2⟩ :=
+    lz77_tokens_ok mem F config strategy P (padded (bytesOf x)) x.length mc nice h (by rw [hps]; exact hb)
+      (by rw [hps]; exact hd) hps (by omega) hmc (by omega) hnice (by omega) (by omega) (by omega) (by omega) hroom
+  rw [hps, input_padded, input_bytesOf] at *
+  obtain ⟨out, e, hi⟩ := deflate_lowered_block mem F input x hin hx0 hx _ (Int32.ofNat k) strategy
+    (fun h => hk0 (i32_ofNat_inj (b := 0) h (by omega) (by omega))) h4 config hcfg l ts mem2 hlz
+    htl hex (by omega)
+  exact ⟨out, mem2, e, hi, bs', bins', fr', hh2⟩
+
+/-- info: 'TranslatedDeflateLowered.deflate_config_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms deflate_config_ok
+
+/-- info: 'TranslatedDeflateLowered.deflate_lowered_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms deflate_lowered_ok
+
+end TranslatedDeflateLowered
