@@ -72,7 +72,8 @@ variable {M R : Nat} {node : Nat → Bool} {dad dep : Nat → Nat}
 abbrev leaf (node : Nat → Bool) (dad : Nat → Nat) (R M x : Nat) : Prop :=
   sumTo (fun y => if node y = true ∧ y ≠ R ∧ dad y = x then 1 else 0) M = 0
 
-/-- The nodes whose parent lies at or above `k`, below `k` or leaves. -/
+/-- The nodes that are the root or whose parent lies at or above `k`, and that
+lie below `k` or are leaves. -/
 abbrev front (node : Nat → Bool) (dad : Nat → Nat) (R M k x : Nat) : Prop :=
   node x = true ∧ (x = R ∨ k ≤ dad x) ∧ (x < k ∨ leaf node dad R M x)
 
