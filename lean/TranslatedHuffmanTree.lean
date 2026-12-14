@@ -39,6 +39,38 @@ theorem sumTo_single (k c M : Nat) (hk : k < M) : sumTo (fun x => if x = k then 
       simp [sumTo_zero]
     · rw [ih (by omega)]; simp; omega
 
+/-- Changing `g` at `x` alone changes its sum by what changed at `x`. -/
+theorem sumTo_put (g g' : Nat → Nat) (x M : Nat) (hx : x < M) (h : ∀ j, j ≠ x → g' j = g j) :
+    sumTo g' M + g x = sumTo g M + g' x := by
+  induction M with
+  | zero => omega
+  | succ M ih =>
+    simp only [sumTo]
+    by_cases e : x = M
+    · subst e
+      rw [sumTo_congr g' g x (fun j hj => h j (by omega))]
+      omega
+    · have := ih (by omega)
+      rw [h M (fun c => e c.symm)]
+      omega
+
+theorem sumTo_term (g : Nat → Nat) (x M : Nat) (hx : x < M) : g x ≤ sumTo g M := by
+  induction M with
+  | zero => omega
+  | succ M ih =>
+    simp only [sumTo]
+    by_cases e : x = M
+    · subst e; omega
+    · have := ih (by omega); omega
+
+theorem sumTo_prefix (g : Nat → Nat) (i M : Nat) (hi : i ≤ M) : sumTo g i ≤ sumTo g M := by
+  induction M with
+  | zero => rw [show i = 0 by omega]; exact Nat.le_refl _
+  | succ M ih =>
+    by_cases e : i = M + 1
+    · rw [e]; exact Nat.le_refl _
+    · have := ih (by omega); simp only [sumTo]; omega
+
 theorem sumTo_pos (f : Nat → Nat) (M : Nat) (h : sumTo f M ≠ 0) : ∃ x, x < M ∧ f x ≠ 0 := by
   induction M with
   | zero => exact absurd rfl h
@@ -210,10 +242,6 @@ abbrev Ints := «core:prelude/list.wado/List<i32>»
 def link : Option Nat → Int32
   | none => -1
   | some p => Int32.ofNat p
-
-/-- `P` with `x`'s parent replaced by `q`. -/
-def upd (P : Nat → Option Nat) (x : Nat) (q : Option Nat) : Nat → Option Nat :=
-  fun y => if y = x then q else P y
 
 /-- `l` holds `v x` at each `x` below `M`. -/
 structure IntsHold (l : Ints) (v : Nat → Int32) (M : Nat) : Prop where
