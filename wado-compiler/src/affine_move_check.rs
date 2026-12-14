@@ -3,11 +3,11 @@
 //! `Semantics` layer and needs no instantiation: a generic body is checked
 //! once, over the TIR reify emits, with its `affine` parameters affine.
 
-use crate::ast::{AstId, ImplBlock, Item};
+use crate::ast::{AstId, AstVisitor, ImplBlock, Item, walk_item};
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::compiler_item::CompilerItem;
 use crate::defs::DefId;
-use crate::hashmap::IndexSet;
+use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::semantics::Semantics;
 use crate::tir::TypeId;
@@ -222,7 +222,7 @@ impl From<AffineMoveError> for Diagnostic {
 
 /// The declarations of every module outside the snapshots, and the bodies the
 /// TIR holds of them once the semantics are complete: until then no TIR is
-/// reified.
+/// reified. The errors come in source order, the modules in `sem.modules`'s.
 #[must_use]
 pub fn check_affine_moves_semantic(sem: &Semantics) -> Vec<AffineMoveError> {
     let drops = Drops::of(sem);
@@ -238,12 +238,19 @@ pub fn check_affine_moves_semantic(sem: &Semantics) -> Vec<AffineMoveError> {
             out: &mut out,
         };
         for item in &module.items {
-            checker.check_item(item);
+            checker.visit_item(item);
         }
     }
     if sem.is_complete() {
         out.extend(body::check_bodies(sem, &drops));
     }
+    let module_order: IndexMap<String, usize> = sem
+        .modules
+        .keys()
+        .enumerate()
+        .map(|(order, source)| (source.source_path(), order))
+        .collect();
+    out.sort_by_key(|error| (module_order[&error.module], error.span.start));
     out
 }
 
@@ -296,7 +303,7 @@ impl Drops {
     }
 }
 
-/// The checks of a module's declarations.
+/// The checks of a module's declarations, those local to a body included.
 struct Checker<'a> {
     sem: &'a Semantics,
     module: &'a ModuleSource,
@@ -312,13 +319,6 @@ impl Checker<'_> {
             module: self.module.source_path(),
             note: None,
         });
-    }
-
-    fn check_item(&mut self, item: &Item) {
-        self.check_affine_declaration(item);
-        if let Item::Impl(b) = item {
-            self.check_impl_trait(b);
-        }
     }
 
     /// A named struct or variant is declared `affine` exactly when a field or a
@@ -408,6 +408,16 @@ impl Checker<'_> {
                 .declaration_of(&b.ty)
                 .and_then(|decl| self.sem.types.type_of_symbol(&decl.id()))
                 .is_some_and(|ty| self.sem.is_affine(ty, &[]))
+    }
+}
+
+impl<'ast> AstVisitor<'ast> for Checker<'_> {
+    fn visit_item(&mut self, item: &'ast Item) {
+        self.check_affine_declaration(item);
+        if let Item::Impl(b) = item {
+            self.check_impl_trait(b);
+        }
+        walk_item(self, item);
     }
 }
 
