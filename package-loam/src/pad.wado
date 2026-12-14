@@ -7,7 +7,7 @@ use { HashMap } from "core:collections";
 use { CoreNode, is_elementwise } from "./core.wado";
 use { Graph } from "./graph.wado";
 use { OnnxOp } from "./onnx_op.wado";
-use { Checked, attention_options, gemm_options, owed_presumed } from "./infer.wado";
+use { Checked, attention_options, owed_presumed } from "./infer.wado";
 use { branches } from "./lowering.wado";
 use { Poly, equalities } from "./poly.wado";
 use { Shape, short_of } from "./shape.wado";
@@ -233,6 +233,46 @@ fn carried(
     };
     let out = shapes[operation.results[0]];
     let mut merges = List::<Option<List<Poly>>>::filled(out.rank(), null) as Merges;
+    if operation.op matches { _::MatMul | Gemm(_) } || operation.is(OnnxOp::ComMicrosoftMatMulNBits) {
+        // A product keeps the rows of its left operand apart, the axes before
+        // the one it contracts.
+        let [a, a_rank] = [operands[0], shapes[operation.operands[0]].rank()];
+        if operands.len() != 1 || a.0 != 0 || a_rank < 2 || a.1[a_rank - 1] matches { Some(_) } {
+            return reads();
+        }
+        return match &operation.op {
+            Gemm(g) => {
+                if g.trans_a {
+                    return reads();
+                }
+                merges[0] = a.1[0];
+                if operation.operands.len() == 3
+                    && rows_under(&merges, &shapes[operation.operands[2]], shapes[operation.operands[2]].rank(), 2) {
+                    return reads();
+                }
+                Result::Ok(Option::Some(merges));
+            },
+            _::MatMul => {
+                let b = shapes[operation.operands[1]];
+                // A vector on the right leaves no axis of its own in the product.
+                let lead = out.rank() - a_rank + if b.rank() == 1 { 1 } else { 0 };
+                for let i of 0..<a_rank - 1 {
+                    merges[lead + i] = a.1[i];
+                }
+                if rows_under(&merges, &b, i32::max(b.rank() - 2, 0), out.rank() - 2) {
+                    return reads();
+                }
+                Result::Ok(Option::Some(merges));
+            },
+            // A quantized product's weight is a matrix, which holds no rows.
+            _ => {
+                for let i of 0..<a_rank - 1 {
+                    merges[i] = a.1[i];
+                }
+                Result::Ok(Option::Some(merges));
+            },
+        };
+    }
     let Legacy(node) = &operation.op else {
         if operation.op matches { Unary(_) | Convert(_) } {
             return Result::Ok(Option::Some(operands[0].1));
@@ -287,42 +327,6 @@ fn carried(
                 return reads();
             }
             merges[k] = own(0, k);
-        }
-        return Result::Ok(Option::Some(merges));
-    }
-    // A product keeps the rows of its left operand apart, the axes before the
-    // one it contracts.
-    let [a, a_rank] = [operands[0], shapes[node.inputs[0]].rank()];
-    if operands.len() != 1 || a.0 != 0 || a_rank < 2 || a.1[a_rank - 1] matches { Some(_) } {
-        return reads();
-    }
-    if op == OnnxOp::Gemm {
-        let [_, _, trans_a, _] = gemm_options(node).unwrap();
-        if trans_a {
-            return reads();
-        }
-        merges[0] = a.1[0];
-        if node.has_operand(2) && shapes[node.inputs[2]] matches { c && rows_under(&merges, &c, c.rank(), 2) } {
-            return reads();
-        }
-        return Result::Ok(Option::Some(merges));
-    }
-    if op == OnnxOp::ComMicrosoftMatMulNBits {
-        // Its weight is a matrix, which holds no rows.
-        for let i of 0..<a_rank - 1 {
-            merges[i] = a.1[i];
-        }
-        return Result::Ok(Option::Some(merges));
-    }
-    if op == OnnxOp::MatMul {
-        let b = shapes[node.inputs[1]];
-        // A vector on the right leaves no axis of its own in the product.
-        let lead = out.rank() - a_rank + if b.rank() == 1 { 1 } else { 0 };
-        for let i of 0..<a_rank - 1 {
-            merges[lead + i] = a.1[i];
-        }
-        if rows_under(&merges, &b, i32::max(b.rank() - 2, 0), out.rank() - 2) {
-            return reads();
         }
         return Result::Ok(Option::Some(merges));
     }

@@ -45,6 +45,7 @@ use {
     CoreOp,
     CoreNode,
     Cut,
+    GemmOptions,
     Ranking,
     Reducer,
     Reduction,
@@ -774,6 +775,13 @@ fn decomposed(node: &Node, origin: &Origin, scope: &Checked, opset: Option<i64>)
             }
             return Result::Ok(parts);
         },
+        _::MatMul => {
+            return Result::Ok([typed(CoreOp::MatMul, [node.inputs[0], node.inputs[1]])]);
+        },
+        _::Gemm => {
+            let count = if has_bias(node) { 3 } else { 2 };
+            return Result::Ok([typed(CoreOp::Gemm(gemm_options(node)?), node.inputs[0..<count].to_list())]);
+        },
         _::Slice => {
             let bounds = slice_bounds(node, &scope.known).map_err(|reason| refusal(node, reason))?;
             let cuts = slice_cuts(node, &bounds, &extents_in(scope, &node.inputs[0]))?;
@@ -1088,6 +1096,34 @@ fn typed_result(operation: &CoreNode, scope: &mut Checked) -> Result<[Shape, Opt
                 Shape { axes },
                 element(0),
             ]);
+        },
+        _::MatMul => {
+            let [a, b] = [
+                operand(0),
+                operand(1),
+            ];
+            if a.rank() == 0 || b.rank() == 0 {
+                builtin::cold_path();
+                return Result::Err(InferError::ScalarOperand(origin.name));
+            }
+            let product = at_node(origin, a.matmul(&b, origin.op.name(), &mut scope.owed, &mut scope.axes))?;
+            Result::Ok([product, computed_in(false)?]);
+        },
+        Gemm(g) => {
+            let a = gemm_matrix(origin, operand(0), 0, g.trans_a)?;
+            let b = gemm_matrix(origin, operand(1), 1, g.trans_b)?;
+            let mut product = at_node(origin, a.matmul(&b, origin.op.name(), &mut scope.owed, &mut scope.axes))?;
+            if operation.operands.len() == 3 {
+                // ONNX broadcasts `C` into the product, so a bias of higher
+                // rank is refused rather than widening a `Gemm` past the two
+                // axes it has.
+                let c = operand(2);
+                if c.rank() > product.rank() {
+                    return Result::Err(operand_rank(origin, 2, c.rank(), product.rank()));
+                }
+                product = broadcast(&product, &c, scope)?;
+            }
+            Result::Ok([product, computed_in(false)?]);
         },
         // `interpret` checks a `Legacy` operation and an `If` apart, and a
         // constant and a shape always fold.
@@ -1647,30 +1683,6 @@ fn infer_node(
             agree_at(node, &w.axes[0], &b.axes[0], owed, classes)?;
         }
         return windowed(node, [x.axes[0], w.axes[0]], &window, classes);
-    }
-    if op == OnnxOp::MatMul {
-        let [a, b] = binary_operands(node, shapes)?;
-        if a.rank() == 0 || b.rank() == 0 {
-            builtin::cold_path();
-            return Result::Err(InferError::ScalarOperand(node.name()));
-        }
-        return at_node(node, a.matmul(&b, op.name(), owed, classes));
-    }
-    if op == OnnxOp::Gemm {
-        let [_, _, trans_a, trans_b] = gemm_options(node)?;
-        let a = gemm_matrix(node, shapes, 0, trans_a)?;
-        let b = gemm_matrix(node, shapes, 1, trans_b)?;
-        let product = at_node(node, a.matmul(&b, op.name(), owed, classes))?;
-        if !has_bias(node) {
-            return Result::Ok(product);
-        }
-        // ONNX broadcasts `C` into the product, so a bias of higher rank is
-        // refused rather than widening a `Gemm` past the two axes it has.
-        let c = operand_at(node, shapes, 2);
-        if c.rank() > product.rank() {
-            return Result::Err(operand_rank(node, 2, c.rank(), product.rank()));
-        }
-        return at_node(node, product.elementwise(&c, op.name(), owed, classes));
     }
     builtin::cold_path();
     return Result::Err(InferError::UnknownOperator(op));
@@ -2652,14 +2664,14 @@ pub fn has_bias(node: &Node) -> bool {
 }
 
 /// `Gemm`'s `alpha`, `beta`, `transA` and `transB`, each defaulted as ONNX
-/// defaults it. `emit` reads them again to pick its kernels.
-pub fn gemm_options(node: &Node) -> Result<[f32, f32, bool, bool], InferError> {
-    return Result::Ok([
-        float_attr(node, "alpha")?,
-        float_attr(node, "beta")?,
-        int_attr(node, "transA")? != 0,
-        int_attr(node, "transB")? != 0,
-    ]);
+/// defaults it.
+fn gemm_options(node: &Node) -> Result<GemmOptions, InferError> {
+    return Result::Ok(GemmOptions {
+        alpha: float_attr(node, "alpha")?,
+        beta: float_attr(node, "beta")?,
+        trans_a: int_attr(node, "transA")? != 0,
+        trans_b: int_attr(node, "transB")? != 0,
+    });
 }
 
 fn operand_rank<L: Located>(node: &L, index: i32, rank: i32, needed: i32) -> InferError {
@@ -2674,12 +2686,11 @@ fn operand_rank<L: Located>(node: &L, index: i32, rank: i32, needed: i32) -> Inf
     });
 }
 
-/// One `Gemm` matrix operand, transposed where its flag says so. ONNX defines
-/// `Gemm` over two-dimensional operands only.
-fn gemm_matrix(node: &Node, shapes: &HashMap<String, Shape>, index: i32, transposed: bool) -> Result<Shape, InferError> {
-    let shape = operand_at(node, shapes, index);
+/// `Gemm`'s matrix operand `index`, of `shape`, transposed where its flag says
+/// so. ONNX defines `Gemm` over two-dimensional operands only.
+fn gemm_matrix(origin: &Origin, shape: Shape, index: i32, transposed: bool) -> Result<Shape, InferError> {
     if shape.rank() != 2 {
-        return Result::Err(operand_rank(node, index, shape.rank(), 2));
+        return Result::Err(operand_rank(origin, index, shape.rank(), 2));
     }
     if transposed {
         return Result::Ok(shape.permute(&([1, 0] as List<i32>)));
@@ -2783,13 +2794,6 @@ fn attribute_error(node: &Node, attr: String, reason: String) -> InferError {
         attr,
         reason,
     });
-}
-
-fn binary_operands(node: &Node, shapes: &HashMap<String, Shape>) -> Result<[Shape, Shape], InferError> {
-    return Result::Ok([
-        operand_at(node, shapes, 0),
-        operand_at(node, shapes, 1),
-    ]);
 }
 
 /// How many leading operands `op` cannot do without, or `None` for an operator

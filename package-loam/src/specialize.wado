@@ -374,17 +374,11 @@ fn positional_reads(operation: &CoreNode, checked: &Checked, axis: i32) -> Optio
         }
         return null;
     }
-    let Legacy(node) = &operation.op else {
-        return null;
-    };
-    let first_alone = || -> List<bool> {
-        return (0..<node.inputs.len()).into_iter().map(|j| j == 0).collect();
-    };
-    let ranks = |j: i32| shapes.get(node.inputs[j]).unwrap().rank();
+    let ranks = |j: i32| shapes.get(operation.operands[j]).unwrap().rank();
     // A quantized product's weight is a matrix whatever its packing's rank.
-    let by_matrix = node.op == OnnxOp::MatMul && ranks(1) >= 2 || node.op == OnnxOp::ComMicrosoftMatMulNBits;
+    let by_matrix = operation.op matches { _::MatMul } && ranks(1) >= 2 || operation.is(OnnxOp::ComMicrosoftMatMulNBits);
     if by_matrix && axis == -2 && ranks(0) >= 2 {
-        return Option::Some(first_alone());
+        return Option::Some((0..<operation.operands.len()).into_iter().map(|j| j == 0).collect());
     }
     return null;
 }

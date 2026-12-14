@@ -58,7 +58,35 @@ pub variant CoreOp {
     Slice(List<Cut>),
     /// One part a `Split` cuts its operand's axis into.
     Part(PartRun),
+    /// The matrix product numpy's `matmul` computes: the batch axes broadcast,
+    /// and a vector operand read as one row or one column.
+    MatMul,
+    /// The product of two matrices, each transposed where its flag says,
+    /// scaled, plus a third operand broadcast to it and scaled, where given.
+    /// One operation rather than its parts, so a half-precision one rounds
+    /// once.
+    Gemm(GemmOptions),
     If(Branches),
+}
+
+/// `Gemm`'s scalars and whether it transposes each matrix.
+pub struct GemmOptions {
+    pub alpha: f32,
+    pub beta: f32,
+    pub trans_a: bool,
+    pub trans_b: bool,
+}
+
+impl GemmOptions {
+    /// The axis of the left matrix the product contracts.
+    pub fn contracted_a(&self) -> i32 {
+        return if self.trans_a { 0 } else { 1 };
+    }
+
+    /// The axis of the right matrix the product contracts.
+    pub fn contracted_b(&self) -> i32 {
+        return if self.trans_b { 1 } else { 0 };
+    }
 }
 
 /// One axis a `Slice` narrows: where it starts, the extent it keeps, and the
@@ -178,6 +206,8 @@ impl Display for CoreOp {
             Gather(_) => f.write_str("Gather"),
             Slice(_) => f.write_str("Slice"),
             Part(_) => f.write_str("Part"),
+            _::MatMul => f.write_str("MatMul"),
+            Gemm(_) => f.write_str("Gemm"),
             If(_) => f.write_str("If"),
         }
     }
@@ -264,7 +294,7 @@ impl CoreNode {
 pub fn is_elementwise(op: &CoreOp) -> bool {
     return match op {
         Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) => true,
-        Legacy(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | ShapeOf(_) | _::Range | Fill(_) | Reshape(_) | Carry(_) | _::Expand | Transpose(_) | Concat(_) | Gather(_) | Slice(_) | Part(_) | If(_) => false,
+        Legacy(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | ShapeOf(_) | _::Range | Fill(_) | Reshape(_) | Carry(_) | _::Expand | Transpose(_) | Concat(_) | Gather(_) | Slice(_) | Part(_) | _::MatMul | Gemm(_) | If(_) => false,
     };
 }
 
@@ -285,7 +315,7 @@ pub fn reads_elements(op: &CoreOp, index: i32) -> bool {
     return match op {
         ShapeOf(_) | _::Range | Fill(_) => false,
         _::Expand => index == 0,
-        Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | Reshape(_) | Carry(_) | Transpose(_) | Concat(_) | Gather(_) | Slice(_) | Part(_) | If(_) => true,
+        Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | Reshape(_) | Carry(_) | Transpose(_) | Concat(_) | Gather(_) | Slice(_) | Part(_) | _::MatMul | Gemm(_) | If(_) => true,
         Legacy(_) => unreachable(),
     };
 }

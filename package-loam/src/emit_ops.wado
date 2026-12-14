@@ -3,7 +3,7 @@
 
 use { HashMap } from "core:collections";
 use { EmitError, Operands, Symbols, axis_list, f32_literal, number_literal } from "./emit_symbols.wado";
-use { CoreNode, Cut, PartRun, Reduction } from "./core.wado";
+use { CoreNode, Cut, GemmOptions, PartRun, Reduction } from "./core.wado";
 use { Elements, Node, settled } from "./graph.wado";
 use { BACKEND_PARAM } from "./idents.wado";
 use {
@@ -14,7 +14,6 @@ use {
     QMOE_UP_ZERO_POINTS,
     conv_group,
     expert_options,
-    gemm_options,
     has_bias,
     quantization,
     range_bounds,
@@ -45,12 +44,6 @@ internal fn built_call(
     }
     if op == OnnxOp::MaxPool {
         return built_max_pool(node, &element, shapes, exprs, symbols);
-    }
-    if op == OnnxOp::MatMul {
-        return built_matmul(node, checked, exprs, symbols);
-    }
-    if op == OnnxOp::Gemm {
-        return built_gemm(node, checked, exprs, symbols);
     }
     if op == OnnxOp::Conv {
         return built_conv(node, checked, exprs, symbols);
@@ -150,6 +143,8 @@ internal fn typed_call(
         Gather(axis) => built_gather(operation, axis, checked, exprs, symbols),
         Slice(cuts) => built_slice(operation, &cuts, checked, exprs, symbols),
         Part(run) => built_part(operation, &run, checked, exprs, symbols),
+        _::MatMul => built_matmul(operation, checked, exprs, symbols),
+        Gemm(g) => built_gemm(operation, &g, checked, exprs, symbols),
         Transpose(perm) => {
             if is_identity(&perm) {
                 return Result::Ok(exprs.value(&operation.operands[0]));
@@ -296,18 +291,24 @@ fn dot_call(
 /// one of rank 1, leaves no batch axis; otherwise both stretch their batch
 /// axes to the output's. A weight's transpose is read as the weight, its rows
 /// the product's columns.
-fn built_matmul(node: &Node, checked: &Checked, exprs: &Operands, symbols: &mut Symbols) -> Result<String, EmitError> {
+fn built_matmul(
+    operation: &CoreNode,
+    checked: &Checked,
+    exprs: &Operands,
+    symbols: &mut Symbols,
+) -> Result<String, EmitError> {
     let shapes = &checked.shapes;
-    let out = shapes[node.outputs[0]];
-    let element = checked.elements[node.outputs[0]];
-    let left = shapes[node.inputs[0]];
-    let a = exprs.reference(&node.inputs[0]);
+    let [x, y] = [operation.operands[0], operation.operands[1]];
+    let out = shapes[operation.results[0]];
+    let element = checked.elements[operation.results[0]];
+    let left = shapes[x];
+    let a = exprs.reference(&x);
     let last = left.rank() - 1;
-    if let Some(weight) = exprs.transposed.get(node.inputs[1]) {
+    if let Some(weight) = exprs.transposed.get(y) {
         return dot_call(&element, &left, &shapes[weight], &out, &a, &exprs.reference(&weight), [], [last, 1], symbols);
     }
-    let right = shapes[node.inputs[1]];
-    let b = exprs.reference(&node.inputs[1]);
+    let right = shapes[y];
+    let b = exprs.reference(&y);
     if right.rank() <= 2 || left.rank() == 1 {
         let contracted = if right.rank() == 1 { 0 } else { right.rank() - 2 };
         return dot_call(&element, &left, &right, &out, &a, &b, [], [last, contracted], symbols);
@@ -327,8 +328,8 @@ fn built_matmul(node: &Node, checked: &Checked, exprs: &Operands, symbols: &mut 
         &lhs,
         &rhs,
         &out,
-        &stretched(checked, exprs, symbols, &node.inputs[0], &lhs, 0)?,
-        &stretched(checked, exprs, symbols, &node.inputs[1], &rhs, 0)?,
+        &stretched(checked, exprs, symbols, &x, &lhs, 0)?,
+        &stretched(checked, exprs, symbols, &y, &rhs, 0)?,
         (0..<batch).into_iter().collect(),
         [batch + 1, batch],
         symbols,
@@ -338,45 +339,55 @@ fn built_matmul(node: &Node, checked: &Checked, exprs: &Operands, symbols: &mut 
 /// `Gemm`'s `alpha * A' * B' + beta * C`: `dot_general` contracting the axes
 /// `transA` and `transB` choose, its scalars, and its bias broadcast to the
 /// output, whose axes the bias may rename where they meet at an extent of 1.
-fn built_gemm(node: &Node, checked: &Checked, exprs: &Operands, symbols: &mut Symbols) -> Result<String, EmitError> {
+fn built_gemm(
+    operation: &CoreNode,
+    g: &GemmOptions,
+    checked: &Checked,
+    exprs: &Operands,
+    symbols: &mut Symbols,
+) -> Result<String, EmitError> {
     let shapes = &checked.shapes;
-    let [alpha, beta, trans_a, trans_b] = settled(gemm_options(node));
-    let product = gemm_product(node, shapes);
-    let computed = Computed::new(checked.elements[node.outputs[0]], alpha != 1.0 || has_bias(node));
+    let [a, b] = [shapes[operation.operands[0]], shapes[operation.operands[1]]];
+    let product = Shape {
+        axes: [
+            a.axes[1 - g.contracted_a()],
+            b.axes[1 - g.contracted_b()],
+        ],
+    };
+    let biased = operation.operands.len() == 3;
+    let computed = Computed::new(checked.elements[operation.results[0]], g.alpha != 1.0 || biased);
     let element = computed.element();
-    let operand = |index: i32| computed.operand(exprs.reference(&node.inputs[index]), &shapes[node.inputs[index]]);
+    let operand = |index: i32| computed.operand(
+        exprs.reference(&operation.operands[index]),
+        &shapes[operation.operands[index]],
+    );
     let mut call = dot_call(
         &element,
-        &shapes[node.inputs[0]],
-        &shapes[node.inputs[1]],
+        &a,
+        &b,
         &product,
         &operand(0),
         &operand(1),
         [],
-        [if trans_a { 0 } else { 1 }, if trans_b { 1 } else { 0 }],
+        [
+            g.contracted_a(),
+            g.contracted_b(),
+        ],
         symbols,
     )?;
-    if alpha != 1.0 {
-        call = scaled(&`&${call}`, &product, alpha, symbols)?;
+    if g.alpha != 1.0 {
+        call = scaled(&`&${call}`, &product, g.alpha, symbols)?;
     }
     let mut out = product;
-    if has_bias(node) {
-        out = shapes[node.outputs[0]];
+    if biased {
+        out = shapes[operation.results[0]];
         if !same_axes(&product, &out) {
             call = broadcast_call(&element, &product, &out, &`&${call}`, 0, symbols)?;
         }
         // Widened at its own extents, before it is broadcast to the output's.
-        let c = shapes[node.inputs[2]];
-        let mut bias = stretched_operand(
-            &element,
-            &c,
-            &out,
-            computed.operand(exprs.reference(&node.inputs[2]), &c),
-            0,
-            symbols,
-        )?;
-        if beta != 1.0 {
-            bias = `&${scaled(&bias, &out, beta, symbols)?}`;
+        let mut bias = stretched_operand(&element, &shapes[operation.operands[2]], &out, operand(2), 0, symbols)?;
+        if g.beta != 1.0 {
+            bias = `&${scaled(&bias, &out, g.beta, symbols)?}`;
         }
         call = `backend.binary::<${element}, [${axis_list(&out)}]>(Binary::Add, &${call}, ${bias})`;
     }
@@ -869,17 +880,6 @@ fn element_literal(element: &ElementKind, elements: &Elements) -> String {
         Bools(v) => `${v[0]}`,
         // A tensor attribute holds numbers.
         Symbolic(_) => unreachable(),
-    };
-}
-
-/// The axes of `Gemm`'s matrix product, which its bias may rename where they
-/// meet at an extent of 1.
-fn gemm_product(node: &Node, shapes: &HashMap<String, Shape>) -> Shape {
-    let [_, _, trans_a, trans_b] = settled(gemm_options(node));
-    let rows = shapes[node.inputs[0]].axes[if trans_a { 1 } else { 0 }];
-    let cols = shapes[node.inputs[1]].axes[if trans_b { 0 } else { 1 }];
-    return Shape {
-        axes: [rows, cols],
     };
 }
 

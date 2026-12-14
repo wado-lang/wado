@@ -118,7 +118,8 @@ Each step leaves every test passing.
   - [x] Permutation and selection: `Transpose`, `Concat`, `Gather`, `Slice`
     and `Part`, from `Transpose`, `Concat`, `Gather`, `Slice` and `Split`,
     one `Part` for each output a `Split` names.
-  - [ ] Products: `MatMul` and `Gemm`.
+  - [x] Products: `MatMul` and `Gemm`, a `Gemm` one operation so that a
+    half-precision one rounds once.
   - [ ] Convolution and pooling.
 - [ ] `Legacy` and every analysis's default arm are removed, and the
   composites are added, GPT-2's attention among them.
