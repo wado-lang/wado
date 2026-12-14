@@ -33,10 +33,11 @@ theorem i32_hi16 (n : Nat) :
       exact Nat.lt_of_lt_of_le (by decide) (Nat.pow_le_pow_right (by decide) (by omega : 16 ≤ i))
     simp [this, h16]
 
-/-- `token_sym` and `token_dist` unpack what `token_pack` packed. -/
+/-- `token_sym` takes the low 16 bits of a packed token. -/
 theorem sym_pack (n : Nat) : «core:zlib/token_sym» (Int32.ofNat n) = pure (Int32.ofNat (n % 65536)) := by
   simp only [«core:zlib/token_sym», i32_lit, show (65535 : Nat) = 2 ^ 16 - 1 from rfl, i32_and_low n 16 (by omega)]
 
+/-- `token_dist` takes the high 16 bits of a packed token. -/
 theorem dist_pack (n : Nat) : «core:zlib/token_dist» (Int32.ofNat n) = pure (Int32.ofNat (n / 65536 % 65536)) := by
   simp only [«core:zlib/token_dist», i32_lit, i32_hi16]
 
