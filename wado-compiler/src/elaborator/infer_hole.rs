@@ -1912,7 +1912,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         sub_map(tt, &mut facts.local_types, subst);
         sub_map(tt, &mut facts.let_annotated_types, subst);
         sub_map(tt, &mut facts.pattern_ascriptions, subst);
-        sub_map(tt, &mut facts.destructured_types, subst);
         sub_map(tt, &mut facts.range_element_hints, subst);
         for c in facts.list_view_conversions.values_mut() {
             c.view = sub(tt, c.view, subst);

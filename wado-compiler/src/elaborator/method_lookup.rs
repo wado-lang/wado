@@ -4780,8 +4780,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             defaults_module,
             return_type,
             type_args,
-            false,
-            None,
             None,
         );
         self.record_desugar(method_call.id, DesugarKind::IndexMutMethodCall);

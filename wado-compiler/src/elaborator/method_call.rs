@@ -1319,6 +1319,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             defaults_module: defaults_module.clone(),
         });
         let dispatch = if method_found {
+            // The receiver, a reference, where that `self` is read out of what
+            // it points to: the method is the referent's, not one of an impl
+            // written for the reference.
             let self_out_of_reference = (consumes_self
                 && !is_ref_impl
                 && self
@@ -1352,8 +1355,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 callee_module,
                 return_type,
                 method_type_args,
-                consumes_self,
-                self_out_of_reference,
                 self_copied_out,
             );
             if waits_for_selection {

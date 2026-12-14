@@ -80,13 +80,15 @@ turn.
 The checks that judge what a body does never read what reify emits. They read
 the AST and the facts the walk recorded:
 
-| Check                                             | Where                    |
-| ------------------------------------------------- | ------------------------ |
-| Ownership modes, from which reify marks the moves | `ownership::body_modes`  |
-| Affine moves and dangling references              | `affine_move_check`      |
-| Writes a scoped `&mut` stores back over           | `scoped_places`          |
-| Effects and purity                                | `effect_check`           |
-| Which outer locals a closure writes               | `CaptureWritesCollector` |
+| Check                                             | Where                   |
+| ------------------------------------------------- | ----------------------- |
+| Ownership modes, from which reify marks the moves | `ownership::body_modes` |
+| Affine moves and dangling references              | `affine_move_check`     |
+| Writes a scoped `&mut` stores back over           | `scoped_places`         |
+
+The first two now read the TIR (Roadmap).
+| Effects and purity | `effect_check` |
+| Which outer locals a closure writes | `CaptureWritesCollector` |
 
 So each check interprets every sugar on its own, and nothing reports a check
 that was not taught one. When the in-place `for` changed what a loop does to
@@ -564,10 +566,10 @@ on these:
   element for the call reads `i` and the element in its own place in that
   order. A default is evaluated as a position of the parameter's type, so one
   naming a `&mut` reborrows it. A temporary it borrows drops as the call's
-  statement ends. The move check walks it as a statement of its own, and
-  refuses in it what it refuses in a body. Reify and the move check
-  read one answer for it (`ownership::default_modes`). A default that moves a
-  parameter, or leaves a `&mut` parameter a
+  statement ends. The move check judges it in the declaration's holder, as a
+  statement of its own, and refuses in it what it refuses in a body. A default
+  reify splices into a call is a copy it skips (`ExprMarks::spliced_default`).
+  A default that moves a parameter, or leaves a `&mut` parameter a
   reference into its temporary, is refused where it is declared, a trait's
   with or without a body, since the call still passes that parameter on.
 - The order each sugar evaluates its operands in is the specification's:
@@ -1103,7 +1105,7 @@ The steps, in order:
   an affine parameter read it after the call moved it, a default moving one
   went unrefused, and a binding of a closure's capture dropped it twice. The
   AST check judged the source, so nothing compared it with what reify emitted.
-- [ ] Compute the ownership modes over TIR, after reify, mark the moves and
+- [x] Compute the ownership modes over TIR, after reify, mark the moves and
   extended temporaries there, and port the affine move check to read them.
   `assert` asks the operand's TIR. The step deletes both AST ownership walks,
   `ownership::body_modes` and `ownership::expr_modes`, the
@@ -1150,29 +1152,41 @@ The steps, in order:
     is a temporary that drops as the `let`'s scope ends.
   - A parameter default is a position of the parameter's type, and no `let`
     keeps what it borrows.
-
-  The move check's part of it rests on these too:
-
-  - A take is a `Move`, and nothing else is. A taken read of an affine value
-    through a reference or out of a container is wrapped in one as well,
-    though it names no place the body owns, so the check refuses it without
-    deciding its position again.
-  - The check follows the paths the TIR spells: blocks, branches, loops,
-    labeled blocks and jumps. A loop reify built from a `for` is one like any
-    other.
-  - Each declaration is judged once: a function's body, a test's, its
-    parameter defaults in the declaration's holder, and a trait's default
-    body in the trait's copy. An impl's replay of that body, an `unchecked`
-    twin, and a default reify splices into a call are copies of one of those,
-    and the check skips them.
-  - A report points where the AST check pointed: a move and a read at the
-    place's root, a pattern at the pattern.
+  - The move check's part of it rests on these too:
+    - A take is a `Move`, and nothing else is. A taken read of an affine
+      value through a reference or out of a container is wrapped in one as
+      well, though it names no place the body owns, so the check refuses it
+      without deciding its position again.
+    - The check follows the paths the TIR spells: blocks, branches, loops,
+      labeled blocks and jumps. A loop reify built from a `for` is one like
+      any other.
+    - Each declaration is judged once: a function's body, a test's, its
+      parameter defaults in the declaration's holder, and a trait's default
+      body in the trait's copy. An impl's replay of that body, an
+      `unchecked` twin, and a default reify splices into a call are copies of
+      one of those, and the check skips them.
+    - A report points where the AST check it replaced pointed: a move and a
+      read at the place's root, a pattern at the pattern.
+    - What reify adds to a body is no use of its own. A value a failing
+      `assert` quotes in its report is no read (`ExprMarks::reported`), and a
+      subscript store `c[i] = v`, which reify spells as an `index_assign`
+      call, writes one element rather than taking `&mut` of the container
+      (`ExprMarks::element_store`). A binding reify makes of an operand is
+      that operand's place, and handing on a `&mut` it reborrowed takes the
+      reborrow, not the operand. The `&mut` a closure's mutable capture holds
+      is the binding it captures.
+    - A `&mut` use of a binding writes through only to what a value that can
+      hold a `&mut` holds.
+    - A borrow a call's parameter cannot keep counts only what its referent
+      holds, whether the source wrote `&place` or a call returned the
+      reference, as `&c[i]`'s `index_ref` does.
+    - A field of a tuple an immutable `let` bound as it was built holds what
+      that element refers into, as it has since the binding.
 - [ ] Port the scoped-place check to TIR.
 - [ ] Port the effect and purity checks to TIR.
 - [ ] Decide closure captures from the walk's record, and delete
   `CaptureWritesCollector`.
-- [ ] Delete what read a loop as sugar: `BodyFacts::walks_in_place`, and the
-  `Stmt::ForOf` arms of the checks.
+- [ ] Delete what read a loop as sugar: the `Stmt::ForOf` arms of the checks.
 
 Finishing it: the "Checks that match a sugar node" row reads 0.
 
@@ -1282,18 +1296,16 @@ Each step below lands on its own pull request.
   `root`.
 - [x] Emit every layer in reify, and delete `via_reference`. The decomposition
   learns the layers once, as steps of their own.
-- [ ] Port the move check to TIR, as "The checks read sugar rather than TIR"
+- [x] Port the move check to TIR, as "The checks read sugar rather than TIR"
   lists. It reads the layers.
 
 Finishing it: reify erases no layer, and one function takes a place apart.
 
 ### A default's reference is not traced into a later default
 
-The move check walks a function's defaults on the AST, apart from the
-bindings reify makes of them, and a parameter a default fills holds no owner
-there. So a later default that stores that parameter through a `&mut`
-parameter escapes the check. This declaration is accepted, and a call to it
-reads `t`'s temporary after it drops:
+A later default that stores a parameter an earlier default filled through a
+`&mut` parameter escapes the move check. This declaration is accepted, and a
+call to it reads `t`'s temporary after it drops:
 
 ```text
 fn keep(out: &mut &Tok, t: &Tok = &make(), _x: () = replace(out, t)) {}

@@ -993,8 +993,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         defaults_module: ModuleSource,
         return_type: TypeId,
         method_type_args: Vec<TypeId>,
-        consumes_self: bool,
-        self_out_of_reference: Option<TypeId>,
         self_copied_out: Option<sem::types::SelfCopiedOut>,
     ) {
         let Some(ast_id) = ast_id else { return };
@@ -1012,8 +1010,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 defaults_module,
                 return_type,
                 method_type_args,
-                consumes_self,
-                self_out_of_reference,
                 self_copied_out,
                 selection: None,
             },

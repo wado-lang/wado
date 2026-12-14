@@ -11,7 +11,7 @@ use crate::defs::DefId;
 use crate::divergence::{tir_expr_always_exits, tir_stmt_always_exits};
 use crate::elaborator::sem::types::DestructuringFallback;
 use crate::hashmap::{IndexMap, IndexSet};
-use crate::name::is_compiler_minted;
+use crate::name::{LocalMethodName, is_compiler_minted};
 use crate::semantics::{ParamDestination, Semantics};
 use crate::tir::{
     CaptureSource, FunctionKind, TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal,
@@ -240,7 +240,7 @@ fn drop_self(sem: &Semantics, function: &TirFunction) -> Option<Var> {
     let implements_drop = function
         .method_info
         .as_ref()
-        .and_then(|method| method.trait_decl())
+        .and_then(LocalMethodName::trait_decl)
         == Some(drop_trait);
     let receiver = function.params.first()?;
     (implements_drop && receiver.is_self() && !sem.types.is_reference(receiver.type_id)).then_some(
@@ -516,7 +516,11 @@ impl Flow {
 /// not see it or already had it past.
 fn join_owners(mut a: Owners, a_flow: &Flow, mut b: Owners, b_flow: &Flow) -> Owners {
     let past = |own: &Flow, other: &Flow, var: Var| -> IndexSet<u32> {
-        other.events(var).difference(&own.events(var)).copied().collect()
+        other
+            .events(var)
+            .difference(&own.events(var))
+            .copied()
+            .collect()
     };
     let owners: IndexSet<Owner> = a.keys().chain(b.keys()).cloned().collect();
     owners
@@ -642,12 +646,7 @@ impl<'t, 's> Walker<'t, 's> {
     /// A walker of the frame `frame`, nested in this one, which sees the state
     /// here.
     fn sub_walker(&mut self, frame: u32) -> Walker<'t, '_> {
-        let mut inner = Walker::new(
-            &mut *self.shared,
-            self.affine_params,
-            self.drop_self,
-            frame,
-        );
+        let mut inner = Walker::new(&mut *self.shared, self.affine_params, self.drop_self, frame);
         inner.flow.clone_from(&self.flow);
         inner.guard_bindings.clone_from(&self.guard_bindings);
         inner.instances.clone_from(&self.instances);
@@ -868,7 +867,9 @@ impl<'t, 's> Walker<'t, 's> {
         self.flow
             .moved
             .iter()
-            .filter(move |((moved, moved_path), _)| *moved == var && paths_overlap(moved_path, path))
+            .filter(move |((moved, moved_path), _)| {
+                *moved == var && paths_overlap(moved_path, path)
+            })
             .flat_map(|(_, events)| events.iter().copied())
     }
 
@@ -1403,11 +1404,10 @@ impl<'t, 's> Walker<'t, 's> {
             | TirExprKind::VariantPayload { expr: operand, .. }
             | TirExprKind::FieldAccess { expr: operand, .. }
             | TirExprKind::TypePackExpansion {
-                call_expr: operand,
-                ..
+                call_expr: operand, ..
             } => self.walk_value(operand),
             TirExprKind::Call { args, .. } => {
-                for arg in args.iter() {
+                for arg in args {
                     self.walk_value(&arg.expr);
                 }
                 self.store_through_call(expr);
@@ -1451,9 +1451,8 @@ impl<'t, 's> Walker<'t, 's> {
                 ..
             } => {
                 if self.type_implements_drop(*struct_type)
-                    && let Some(forwarded) = fields
-                        .iter()
-                        .find(|field| field.value.marks().forwarded)
+                    && let Some(forwarded) =
+                        fields.iter().find(|field| field.value.marks().forwarded)
                 {
                     let base = forwarded_base(&forwarded.value);
                     let type_name = self.type_name(*struct_type);
@@ -1506,7 +1505,10 @@ impl<'t, 's> Walker<'t, 's> {
                 // A bundle's bindings share the one handler value it evaluates.
                 let mut bundles = IndexSet::default();
                 for binding in bindings {
-                    if binding.bundle_group.is_none_or(|group| bundles.insert(group)) {
+                    if binding
+                        .bundle_group
+                        .is_none_or(|group| bundles.insert(group))
+                    {
                         self.walk_value(&binding.handler);
                     }
                 }
@@ -1798,8 +1800,7 @@ impl<'t, 's> Walker<'t, 's> {
             | TirExprKind::TupleZip { expr: operand }
             | TirExprKind::VariantPayload { expr: operand, .. }
             | TirExprKind::TypePackExpansion {
-                call_expr: operand,
-                ..
+                call_expr: operand, ..
             } => owners = self.owners_of(operand),
             TirExprKind::Call { .. } | TirExprKind::IndirectCall { .. } => {
                 let (callee, args) = call_operands(self.sem(), expr);
@@ -1851,7 +1852,12 @@ impl<'t, 's> Walker<'t, 's> {
             } => owners = self.if_owners(then_branch, else_branch.as_deref()),
             TirExprKind::Match { arms, .. } => owners = self.arms_owners(arms),
             TirExprKind::Closure { .. } => {
-                owners = self.flow.formed.get(&node(expr)).cloned().unwrap_or_default();
+                owners = self
+                    .flow
+                    .formed
+                    .get(&node(expr))
+                    .cloned()
+                    .unwrap_or_default();
             }
             TirExprKind::IntLiteral { .. }
             | TirExprKind::FloatLiteral { .. }
@@ -2581,7 +2587,8 @@ impl<'t, 's> Walker<'t, 's> {
         let mut merged: Option<Flow> = None;
         let own_self = self.is_drop_self(scrutinee.unmoved());
         for arm in arms {
-            self.flow.clone_from(if arm.consumes { &taken } else { &kept });
+            self.flow
+                .clone_from(if arm.consumes { &taken } else { &kept });
             let diverged = self.in_scope(|walker| {
                 walker.refuse_destructured_drop(&arm.pattern, own_self);
                 walker.bind_pattern(&arm.pattern);
