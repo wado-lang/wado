@@ -747,16 +747,20 @@ to build if the translation stops matching them.
   same over the header's fewer lengths. The proof uses only Lean's standard
   axioms.
 - `TranslatedBlockFreqs.count_block_freqs_ok`: `count_block_freqs`, over fewer
-  than `2^28` packed tokens whose copies are in range (`FixedOk 32768`), returns how often
-  they send each literal/length symbol, with one end-of-block code (`freqL`),
-  and each distance symbol (`freqD`). `freq_ok` shows every symbol a token
+  than `2^28` packed tokens whose copies are in range (`FixedOk 32768`), with
+  fuel past the token count plus 5, returns how often they send each
+  literal/length symbol, with one end-of-block code (`freqL`), and each
+  distance symbol (`freqD`). `freq_ok` shows every symbol a token
   sends is counted (`FreqOk`). The proofs use only Lean's standard axioms.
-- `TranslatedDeflateBlock.deflate_lowered_block`: `deflate_lowered`, at a level
-  other than 0 and a strategy other than Huffman-only, over a nonempty input
-  below `2^22` bytes whose LZ77 pass returned tokens that explain it, returns
-  the bytes of blocks (`packBits (stream 0 bs)`) that each can be read back
-  (`Block.Ok 32768`) and whose tokens expand to the input. Whichever of stored,
-  fixed or dynamic it picks, the blocks meet that. The proof uses only Lean's
+- `TranslatedDeflateBlock.deflate_lowered_block`: the body of `deflate_lowered`
+  past its contract check (`deflate_lowered$unchecked`), at a level other than
+  0 and a strategy other than `Z_FIXED`, over a nonempty input below `2^22`
+  bytes whose LZ77 pass returned tokens that explain it, with fuel past `10^8`,
+  returns the bytes of blocks (`packBits (stream 0 bs)`) that each can be read
+  back (`Block.Ok 32768`) and whose tokens expand to the input, and leaves
+  memory as the LZ77 pass left it. Whichever of stored, fixed or dynamic it
+  picks, the blocks meet that. It takes what `get_deflate_config` returns for
+  the level as a hypothesis (`hcfg`), which only levels 1 to 9 meet. The proof uses only Lean's
   standard axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with

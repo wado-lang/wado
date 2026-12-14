@@ -7,7 +7,7 @@ open Wado Translated Zlib Canonical Encode BlockWrite TranslatedStep TranslatedM
   TranslatedDynamicBlock TranslatedBlockFreqs TranslatedGzipWrite TranslatedStored TranslatedFixedBlock
 
 /-!
-# `deflate_lowered` writes one block that inflates to its input
+# `deflate_lowered` writes blocks that inflate to its input
 
 Past the LZ77 pass, `deflate_lowered` writes the input as stored blocks, one
 fixed block or one dynamic block, whichever it counts as smallest. Each of the
