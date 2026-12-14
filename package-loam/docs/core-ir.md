@@ -120,7 +120,8 @@ Each step leaves every test passing.
     one `Part` for each output a `Split` names.
   - [x] Products: `MatMul` and `Gemm`, a `Gemm` one operation so that a
     half-precision one rounds once.
-  - [ ] Convolution and pooling.
+  - [x] Convolution and pooling: `Conv` and `MaxPool`, each holding the
+    window stage 0 read.
 - [ ] `Legacy` and every analysis's default arm are removed, and the
   composites are added, GPT-2's attention among them.
 

@@ -1,9 +1,9 @@
 //! One node as the operations of `Graph` that compute it, as `build` spells
 //! them.
 
-use { HashMap } from "core:collections";
 use { EmitError, Operands, Symbols, axis_list, f32_literal, number_literal } from "./emit_symbols.wado";
-use { CoreNode, Cut, GemmOptions, PartRun, Reduction } from "./core.wado";
+use { ConvWindow, CoreNode, Cut, GemmOptions, PartRun, Reduction } from "./core.wado";
+use { Geometry } from "./window.wado";
 use { Elements, Node, settled } from "./graph.wado";
 use { BACKEND_PARAM } from "./idents.wado";
 use {
@@ -12,17 +12,14 @@ use {
     QMOE_DOWN_ZERO_POINTS,
     QMOE_UP,
     QMOE_UP_ZERO_POINTS,
-    conv_group,
     expert_options,
-    has_bias,
     quantization,
     range_bounds,
-    window_of,
 } from "./infer.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Poly } from "./poly.wado";
 use { ElementKind } from "./runtime/tensor.wado";
-use { Axes, Axis, Shape } from "./shape.wado";
+use { Axis, Shape } from "./shape.wado";
 
 /// One node as the operations of `Graph` that compute it, nested in one
 /// expression. The operand expressions are already in scope, since a graph's
@@ -33,20 +30,12 @@ internal fn built_call(
     exprs: &Operands,
     symbols: &mut Symbols,
 ) -> Result<String, EmitError> {
-    let shapes = &checked.shapes;
     let op = node.op;
-    let element = checked.elements[node.outputs[0]];
     if op == OnnxOp::ComMicrosoftMatMulNBits || op == OnnxOp::ComMicrosoftGatherBlockQuantized {
         return built_quantized(node, checked, exprs, symbols);
     }
     if op == OnnxOp::ComMicrosoftQMoE {
         return Result::Ok(built_experts(node, checked, exprs));
-    }
-    if op == OnnxOp::MaxPool {
-        return built_max_pool(node, &element, shapes, exprs, symbols);
-    }
-    if op == OnnxOp::Conv {
-        return built_conv(node, checked, exprs, symbols);
     }
     // Stage 0 refuses every operator the graph lowers no other way.
     unreachable();
@@ -145,6 +134,8 @@ internal fn typed_call(
         Part(run) => built_part(operation, &run, checked, exprs, symbols),
         _::MatMul => built_matmul(operation, checked, exprs, symbols),
         Gemm(g) => built_gemm(operation, &g, checked, exprs, symbols),
+        Conv(c) => built_conv(operation, &c, checked, exprs, symbols),
+        MaxPool(window) => built_max_pool(operation, &window, checked, exprs, symbols),
         Transpose(perm) => {
             if is_identity(&perm) {
                 return Result::Ok(exprs.value(&operation.operands[0]));
@@ -395,13 +386,17 @@ fn built_gemm(
 }
 
 /// A `Conv` as `convolution`, its bias broadcast along the output's channels.
-fn built_conv(node: &Node, checked: &Checked, exprs: &Operands, symbols: &mut Symbols) -> Result<String, EmitError> {
+fn built_conv(
+    operation: &CoreNode,
+    c: &ConvWindow,
+    checked: &Checked,
+    exprs: &Operands,
+    symbols: &mut Symbols,
+) -> Result<String, EmitError> {
     let shapes = &checked.shapes;
-    let x = shapes[node.inputs[0]];
-    let w = shapes[node.inputs[1]];
-    let y = shapes[node.outputs[0]];
-    // Stage 0 owed these already.
-    let window = settled(window_of(node, &x, shapes, &mut [], &Axes {}));
+    let [x, w] = [shapes[operation.operands[0]], shapes[operation.operands[1]]];
+    let y = shapes[operation.results[0]];
+    let window = &c.window;
     let spatial = x.rank() - 2;
     let mut pads: List<String> = [];
     for let i of 0..<spatial {
@@ -410,25 +405,21 @@ fn built_conv(node: &Node, checked: &Checked, exprs: &Operands, symbols: &mut Sy
     }
     let conv = `&Convolution { window_strides: ${window.strides}, padding: [${pads.join(
         ", ",
-    )}], rhs_dilation: ${window.dilations}, feature_group_count: ${settled(conv_group(node, &w))} }`;
-    let computed = Computed::new(checked.elements[node.outputs[0]], has_bias(node));
+    )}], rhs_dilation: ${window.dilations}, feature_group_count: ${c.group} }`;
+    let biased = operation.operands.len() == 3;
+    let computed = Computed::new(checked.elements[operation.results[0]], biased);
     let element = computed.element();
-    let call = `backend.convolution::<${element}, [${axis_list(&x)}], [${axis_list(&w)}], [${axis_list(&y)}]>(${computed.operand(
-        exprs.reference(&node.inputs[0]),
-        &x,
-    )}, ${computed.operand(exprs.reference(&node.inputs[1]), &w)}, ${conv})`;
-    if !has_bias(node) {
+    let operand = |index: i32| computed.operand(
+        exprs.reference(&operation.operands[index]),
+        &shapes[operation.operands[index]],
+    );
+    let call = `backend.convolution::<${element}, [${axis_list(&x)}], [${axis_list(&w)}], [${axis_list(&y)}]>(${operand(
+        0,
+    )}, ${operand(1)}, ${conv})`;
+    if !biased {
         return Result::Ok(call);
     }
-    let b = shapes[node.inputs[2]];
-    let bias = broadcast_call(
-        &element,
-        &b,
-        &y,
-        &computed.operand(exprs.reference(&node.inputs[2]), &b),
-        spatial,
-        symbols,
-    )?;
+    let bias = broadcast_call(&element, &shapes[operation.operands[2]], &y, &operand(2), spatial, symbols)?;
     let sum = `backend.binary::<${element}, [${axis_list(&y)}]>(Binary::Add, &${call}, &${bias})`;
     return Result::Ok(computed.result(sum, &y));
 }
@@ -438,16 +429,15 @@ fn built_conv(node: &Node, checked: &Checked, exprs: &Operands, symbols: &mut Sy
 /// input, which `ceil_mode` may take past the padding the node declares, or 0
 /// where the last window ends short of the input's end.
 fn built_max_pool(
-    node: &Node,
-    element: &ElementKind,
-    shapes: &HashMap<String, Shape>,
+    operation: &CoreNode,
+    window: &Geometry,
+    checked: &Checked,
     exprs: &Operands,
     symbols: &mut Symbols,
 ) -> Result<String, EmitError> {
-    let x = shapes[node.inputs[0]];
-    let y = shapes[node.outputs[0]];
-    // Stage 0 owed these already.
-    let window = settled(window_of(node, &x, shapes, &mut [], &Axes {}));
+    let x = checked.shapes[operation.operands[0]];
+    let y = checked.shapes[operation.results[0]];
+    let element = checked.elements[operation.results[0]];
     let mut dimensions: List<i32> = [1, 1];
     let mut strides: List<i32> = [1, 1];
     let mut dilations: List<i32> = [1, 1];
@@ -471,7 +461,7 @@ fn built_max_pool(
             .unwrap()
             .try_sub(&low)
             .unwrap();
-        let high = Poly::max_of(&reached, &Poly::constant(0), &node.site());
+        let high = Poly::max_of(&reached, &Poly::constant(0), &operation.origin.site());
         pads.push(symbols.spell_extent(&low)?);
         pads.push(symbols.spell_extent(&high)?);
     }
@@ -479,8 +469,8 @@ fn built_max_pool(
         ", ",
     )}] }`;
     return Result::Ok(
-        `backend.reduce_window::<${*element}, [${axis_list(&x)}], [${axis_list(&y)}]>(${exprs.reference(
-            &node.inputs[0],
+        `backend.reduce_window::<${element}, [${axis_list(&x)}], [${axis_list(&y)}]>(${exprs.reference(
+            &operation.operands[0],
         )}, Binary::Maximum, ${f32_literal(f32::NEG_INFINITY)}, ${reduce})`,
     );
 }

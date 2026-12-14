@@ -405,6 +405,7 @@ impl Judge {
             Gather(axis) => self.gathered(&x(), *axis),
             Slice(cuts) => self.sliced(&x(), &out, cuts),
             _::MatMul => self.multiplied(operation, &out, checked, transposed),
+            Conv(_) | MaxPool(_) => null,
             Gemm(g) => self.contracted(&x(), g.contracted_a(), &shapes[operation.operands[1]], g.contracted_b()),
             Fill(_) | Part(_) | Reshape(_) | Carry(_) | _::Expand | Transpose(_) => null,
             // The scope walk judges a branch, stage 0 folds a constant and a
