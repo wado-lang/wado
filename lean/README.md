@@ -190,7 +190,8 @@ the RFCs are the standard instead:
 - `TranslatedStored.lean` runs `deflate_stored`, which writes the input as
   stored blocks.
 - `TranslatedRle.lean` models the code length instructions
-  `plan_dynamic_block` writes, and shows the decoder reads them back.
+  `plan_dynamic_block` writes, and shows they describe exactly the lengths
+  they were given.
 - `TranslatedDynamicPlan.lean` runs `plan_dynamic_block`, which builds a
   dynamic block's codes and the header that sends them.
 - `TranslatedDynamicBlock.lean` runs `write_dynamic_block`, which writes a
@@ -735,7 +736,9 @@ to build if the translation stops matching them.
 - `TranslatedDynamicBlock.write_dynamic_block_ok`: `write_dynamic_block`, over
   a plan for header `d` (`PlanFor`) and packed tokens whose symbols the plan's
   frequencies count (`FreqOk`), writes a final dynamic block
-  (`dynamicBlock true d ts`). The plan's trees cover all 286 literal/length
+  (`dynamicBlock true d ts`). It needs fewer than `2^28` tokens, fewer than
+  `2^30` bits written with the block, and fuel past the token count plus 400.
+  The plan's trees cover all 286 literal/length
   and 30 distance symbols, and `codeBits_trunc` shows a symbol's code is the
   same over the header's fewer lengths. The proof uses only Lean's standard
   axioms.

@@ -13,7 +13,9 @@ open Wado Translated Zlib Canonical Encode BlockWrite TranslatedStep TranslatedM
 `plan_dynamic_block` builds the two codes of a dynamic block from the
 frequencies of its symbols, drops the trailing unused lengths, cuts the rest
 into the code length instructions of section 3.2.7, and builds the code length
-code for those. `plan_dynamic_block_ok` shows it returns without trapping, and
+code for those. `plan_dynamic_block_ok` shows that, over literal/length
+frequencies that use symbol 256 and at least one other, it returns without
+trapping, and
 that what it returns (`PlanOk`) is a header `dynamicTables` reads back
 (`Dyn.Ok`): its codes are those of the trees, and `rle` and `rle_extra` hold
 its instructions.

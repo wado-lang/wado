@@ -9,7 +9,7 @@ open Wado Translated Zlib Canonical Encode BlockWrite TranslatedStep TranslatedM
 # `write_dynamic_block` writes a dynamic block of section 3.2.7
 
 Given a plan for header `d` (`PlanFor`) and tokens whose symbols the
-frequencies counted (`FreqOk`), `write_dynamic_block` writes
+frequencies counted (`FreqOk`), fewer than `2^28` of them, `write_dynamic_block` writes
 `dynamicBlock true d ts`: the header, then the tokens in the codes of the
 plan's trees, which `write_tokens` holds to the header's shorter lengths.
 -/
