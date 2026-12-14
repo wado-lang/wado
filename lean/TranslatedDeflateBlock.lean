@@ -144,24 +144,11 @@ def Inflates (out : «core:prelude/list.wado/List<u8>») (x : List UInt8) : Prop
     (∀ b ∈ bs, b.Ok 32768) ∧ Lz77.expand (bs.flatMap Block.tokens) = some x
 
 theorem deflate_stored_inflates (input : «core:prelude/list.wado/List<u8>») (x : List UInt8)
-<<<<<<< HEAD
     (hin : TranslatedInflateZlib.Rep input (bytesOf x)) (hx : x.length < 2 ^ 26) (F : Nat)
     (hF : x.length / 65535 + 3 < F) (H : Mem → Prop) :
     ∃ b, Inflates b x ∧ Yields F («core:zlib/deflate_stored» input) b H := by
   obtain ⟨out, hyo, hfo⟩ := deflate_stored_ok input x hin (by omega) F hF H
   refine ⟨out, ⟨(chunks x).map .stored, ?_, ?_, by simpa using chunks_ne x, ?_, ?_⟩, hyo⟩
-||||||| merged common ancestors
-    (hin : TranslatedInflateZlib.Rep input (bytesOf x)) (hx : x.length < 2 ^ 22) (F : Nat) (hF : 10 ^ 8 < F)
-    (H : Mem → Prop) : ∃ b, Inflates b x ∧ Yields F («core:zlib/deflate_stored» input) b H := by
-  obtain ⟨out, hyo, hfo⟩ := deflate_stored_ok input x hin (by omega) F (by omega) H
-  refine ⟨out, ⟨(chunks x).map .stored, ?_, by simpa using chunks_ne x, ?_, ?_⟩, hyo⟩
-=======
-    (hin : TranslatedInflateZlib.Rep input (bytesOf x)) (hx : x.length < 2 ^ 27) (F : Nat)
-    (hF : x.length / 65535 + 3 < F) (H : Mem → Prop) :
-    ∃ b, Inflates b x ∧ Yields F («core:zlib/deflate_stored» input) b H := by
-  obtain ⟨out, hyo, hfo⟩ := deflate_stored_ok input x hin hx F hF H
-  refine ⟨out, ⟨(chunks x).map .stored, ?_, by simpa using chunks_ne x, ?_, ?_⟩, hyo⟩
->>>>>>> origin/main
   · rw [stored_stream, Zlib.ContainerWrite.packBits_bytesBits]; exact hfo
   · have := storedBytes_length x
     rw [stored_stream, bytesBits_length]; omega
