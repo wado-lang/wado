@@ -10,25 +10,6 @@ open Wado Translated Zlib Encode BlockWrite ContainerWrite TranslatedStep Transl
 
 namespace TranslatedStored
 
-theorem lsbBits_add (a b : Nat) : ∀ v, lsbBits v (a + b) = lsbBits v a ++ lsbBits (v / 2 ^ a) b := by
-  induction a with
-  | zero => intro v; simp [lsbBits]
-  | succ a ih =>
-    intro v
-    rw [show a + 1 + b = (a + b) + 1 by omega, lsbBits, lsbBits, ih, Nat.div_div_eq_div_mul, Nat.pow_succ,
-      Nat.mul_comm (2 ^ a) 2]
-    rfl
-
-theorem lsbBits_mod (n : Nat) : ∀ v, lsbBits (v % 2 ^ n) n = lsbBits v n := by
-  induction n with
-  | zero => intro v; rfl
-  | succ n ih =>
-    intro v
-    simp only [lsbBits]
-    congr 1
-    · rw [Nat.pow_succ', Nat.mod_mul_right_mod]
-    · rw [Nat.pow_succ', Nat.mod_mul_right_div_self, ih]
-
 theorem lsb16 (n : Nat) : lsbBits n 16 = bytesBits [leByte n 0, leByte n 1] := by
   have h0 : (leByte n 0).toNat = n % 2 ^ 8 := by
     simp [leByte, Nat.toUInt8, UInt8.toNat_ofNat']
@@ -64,9 +45,6 @@ def storedBytes : List (List UInt8) → List UInt8
   | [] => []
   | [c] => hdr true c ++ c
   | c :: rest => hdr false c ++ c ++ storedBytes rest
-
-theorem bytesBits_append (a b : List UInt8) : bytesBits (a ++ b) = bytesBits a ++ bytesBits b := by
-  simp [bytesBits]
 
 theorem stored_stream : ∀ cs : List (List UInt8), stream 0 (cs.map .stored) = bytesBits (storedBytes cs)
   | [] => by simp [stream, storedBytes, bytesBits]
@@ -111,18 +89,6 @@ theorem storedBytes_cons (c : List UInt8) (rest : List (List UInt8)) (h : rest �
 abbrev Bytes := «core:prelude/list.wado/List<u8>»
 
 theorem leBytes_two (v : Nat) : leBytes v 2 = bytesOf [leByte v 0, leByte v 1] := rfl
-
-/-- The range `[a, b)` of a list, as a slice over its array. -/
-theorem range_slice (input : Bytes) (n a b : Nat) (hu : input.used = Int32.ofNat n) (hab : a ≤ b) (hb : b ≤ n)
-    (hn : n < 2 ^ 31) :
-    «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/IndexValue<core:prelude/range.wado/RangeExclusive<i32>>::index_value»
-      input { start := Int32.ofNat a, «end» := Int32.ofNat b } = pure ⟨input.repr, Int32.ofNat a, Int32.ofNat b⟩ := by
-  simp only [«core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/IndexValue<core:prelude/range.wado/RangeExclusive<i32>>::index_value»,
-    «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/slice.wado/AsSlice::slice»,
-    «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/slice.wado/AsSlice::as_slice»,
-    «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::internal_new», hu, pure_bind, i32_lit]
-  rw [slice_slice _ 0 n a b hab (by omega) (by omega) hn]
-  simp
 
 /-- One stored block's bytes: its header byte `v`, LEN and NLEN, then `len`
 bytes of the input from `p`. -/
@@ -171,26 +137,6 @@ theorem chunk_write {β : Type} (out : Bytes) (A : List UInt8) (hA : Filled out 
   refine Yields.bind (y2.mono fun _ _ => trivial) (Yields.bind (y3.mono fun _ _ => trivial) ?_)
   rw [range_slice input x.length p (p + len) hin.hu (by omega) hpl (by omega), pure_bind, e4, pure_bind]
   exact hy
-
-theorem i32_div (a b : Nat) (ha : a < 2 ^ 31) (hb : b < 2 ^ 31) (hb0 : 0 < b) :
-    (WDiv.div (Int32.ofNat a) (Int32.ofNat b) : M Int32) = pure (Int32.ofNat (a / b)) := by
-  have hne : Int32.ofNat b ≠ 0 := by
-    intro e; have := congrArg Int32.toInt e
-    rw [Int32.toInt_ofNat_of_lt hb] at this; simp at this; omega
-  have hmin : Int32.ofNat a ≠ Int32.minValue := by
-    intro e; have := congrArg Int32.toInt e
-    rw [Int32.toInt_ofNat_of_lt ha] at this; simp at this
-  have hmin' : (Int32.ofNat a == Int32.minValue) = false := by simp [hmin]
-  simp only [WDiv.div, beq_iff_eq, hne, ↓reduceIte, hmin', Bool.false_and, Bool.false_eq_true]
-  congr 1
-  apply Int32.toInt_inj.mp
-  rw [Int32.toInt_div, Int32.toInt_ofNat_of_lt ha, Int32.toInt_ofNat_of_lt hb,
-    Int32.toInt_ofNat_of_lt (Nat.lt_of_le_of_lt (Nat.div_le_self a b) ha)]
-  simp only [Int.tdiv]
-  have hq : a / b < 2 ^ 31 := Nat.lt_of_le_of_lt (Nat.div_le_self a b) ha
-  generalize a / b = q at hq ⊢
-  simp only [Int.bmod, Int.ofNat_eq_natCast]
-  split <;> omega
 
 /-- `deflate_stored` writes the input as stored blocks of at most 65535 bytes
 each, the last one final. -/
@@ -262,5 +208,9 @@ theorem deflate_stored_ok (input : Bytes) (x : List UInt8) (hin : TranslatedInfl
 #guard_msgs in #print axioms deflate_stored_ok
 /-- info: 'TranslatedStored.stored_stream' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms stored_stream
+/-- info: 'TranslatedStored.chunks_short' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in #print axioms chunks_short
+/-- info: 'TranslatedStored.chunks_flatten' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in #print axioms chunks_flatten
 
 end TranslatedStored
