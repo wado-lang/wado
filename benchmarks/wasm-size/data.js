@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797205700059,
+  "lastUpdate": 1797208608876,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -91665,6 +91665,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/5df8177afb0f43f709fce2408ad530c28c932180"
         },
         "date": 1797205699382,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346775,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2376fa014dcb86eda030057c3c3503839bdc17d2",
+          "message": "Merge pull request #3013 from wado-lang/claude/lean-lower-padded\n\nfeat(lean): lower_padded hands lz77_tokens the padded input, proved",
+          "timestamp": "2026-12-14T09:18:20+09:00",
+          "tree_id": "d2bd6dc07ef7bbf1ca5ddc43e4aa813e6954e94b",
+          "url": "https://github.com/wado-lang/wado/commit/2376fa014dcb86eda030057c3c3503839bdc17d2"
+        },
+        "date": 1797208608283,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
