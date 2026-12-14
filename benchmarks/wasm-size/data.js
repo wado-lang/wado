@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797239988985,
+  "lastUpdate": 1797243654847,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -92237,6 +92237,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/c04c3fe7f1a562483193425ce66877fc08a1746c"
         },
         "date": 1797239987862,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346778,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d84e55d2d95e1554ecaae9c9623ead4569f39460",
+          "message": "Merge pull request #3025 from wado-lang/refactor/loam-core-products\n\nrefactor(loam): MatMul and Gemm are core operations",
+          "timestamp": "2026-12-14T19:02:31+09:00",
+          "tree_id": "73a1a66a7210565d4bfce55bc84c28e80100e33f",
+          "url": "https://github.com/wado-lang/wado/commit/d84e55d2d95e1554ecaae9c9623ead4569f39460"
+        },
+        "date": 1797243654329,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
