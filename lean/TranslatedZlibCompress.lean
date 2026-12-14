@@ -58,16 +58,8 @@ theorem zlib_compress_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
   have hsz := bytesOf_size x
   have hu := hin.hu
   rw [hsz] at hu
-<<<<<<< HEAD
-  obtain ⟨m1, P, e1, view, m2, ev, hp, hl, hmv, hv, ed, out, m3, e3, ⟨bks, hfill, hlen, hne, hok, hex⟩, -⟩ :=
-    lowered_deflated mem F input x hin hx h hroom k hk strategy hF
-||||||| 6d184b52c7e
-  obtain ⟨m1, P, e1, view, m2, ev, hp, hl, hmv, hv, ed, out, m3, e3, ⟨bks, hfill, hlen, hne, hok, hex⟩, -⟩ :=
-    lowered_deflated mem F input x hin hx h hroom k hk strategy h4 hF
-=======
   obtain ⟨m1, P, e1, view, m2, ev, hp, hl, hmv, hv, ed, out, m3, e3, ⟨bks, hfill, hlen, hne, hok, hex⟩,
-    bs3, bins3, fr3, h3, -⟩ := lowered_deflated mem F input x hin hx h hroom k hk strategy h4 hF
->>>>>>> claude/lean-zlib-compress
+    bs3, bins3, fr3, h3, -⟩ := lowered_deflated mem F input x hin hx h hroom k hk strategy hF
   have hadl : «core:zlib/adler32» 1 view 0 (Int32.ofNat x.length) m2 F = .ok (Zlib.adler32 (bytesOf x), m2) := by
     rw [TranslatedAdler32.spec_eq_G, hsz]
     exact TranslatedAdler32.checked_yields (bytesOf x) view P 1 0 0 x.length (x.length + 16) F hp hl

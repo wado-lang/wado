@@ -776,39 +776,18 @@ to build if the translation stops matching them.
   stored blocks of an input below `2^27 - 2^15` bytes inflate to it. The
   proofs use only Lean's standard axioms.
 - `TranslatedDeflateLowered.deflate_lowered_ok`: `deflate_lowered`, at a level
-<<<<<<< HEAD
   from 0 to 9 and any strategy, over an input below `2^22` bytes that
-  `lower_padded` left in a block the heap owns, returns blocks that inflate to
-  the input (`Inflates`) and leaves a heap. Level 0, `Z_FIXED` (4) and the
-  empty input take their own paths, and the contract on the lowered length
-  holds. The proof uses only Lean's standard axioms.
+  `lower_padded` left in a block the heap owns, with room for the LZ77 tables
+  under 2 GiB and fuel past `2^28`, returns blocks that inflate to the input
+  (`Inflates`) and leaves a heap with the upper 2 GiB free. Level 0, `Z_FIXED`
+  (4) and the empty input take their own paths, and the contract on the
+  lowered length holds. `deflate_config_ok` shows what `get_deflate_config`
+  returns at levels 1 to 9 is within what `lz77_tokens_ok` takes. The proofs
+  use only Lean's standard axioms.
 - `TranslatedHuffmanLowered.huffman_lowered_ok`: `huffman_lowered`, the path
   `Z_FIXED` takes, over the same input, writes one final fixed block of greedy
   matches that inflates to the input, and leaves a heap. The proof uses only
   Lean's standard axioms.
-- `TranslatedZlibWrap.zlib_wrap_ok`: `zlib_wrap`, at any level, returns CMF 120,
-  an FLG that `ZlibHeaderOk` accepts, the bytes it was given, then the checksum
-  most significant byte first (`be32`). The proof uses only Lean's standard
-||||||| 6d184b52c7e
-  from 0 to 9 and a strategy other than `Z_FIXED`, over an input below `2^22`
-  bytes that `lower_padded` left in a block the heap owns, returns blocks that
-  inflate to the input (`Inflates`) and leaves a heap. Level 0 and the empty
-  input take their own paths, and the contract on the lowered length holds.
-  The proof uses only Lean's standard axioms.
-- `TranslatedZlibWrap.zlib_wrap_ok`: `zlib_wrap`, at any level, returns CMF 120,
-  an FLG that `ZlibHeaderOk` accepts, the bytes it was given, then the checksum
-  most significant byte first (`be32`). The proof uses only Lean's standard
-=======
-  from 0 to 9 and a strategy other than `Z_FIXED`, over an input below `2^22`
-  bytes that `lower_padded` left in a block the heap owns, with room for the
-  LZ77 tables under 2 GiB and fuel past `2^28`, returns blocks that inflate to
-  the input (`Inflates`) and leaves a heap with the upper 2 GiB free. Level 0
-  and the empty input take their own paths, and the contract on the lowered
-  length holds.
-  `deflate_config_ok` shows what `get_deflate_config` returns at levels 1 to 9
-  is within what `lz77_tokens_ok` takes. The proofs use only Lean's standard
->>>>>>> claude/lean-zlib-compress
-  axioms.
 - `TranslatedZlibWrap.zlib_wrap_ok`: `zlib_wrap`, at any level, over fewer than
   `2^28 - 6` bytes, with fuel past 4, returns CMF 120, an FLG that
   `ZlibHeaderOk` accepts and whose FLEVEL is the level's (`flevel`), the bytes
@@ -980,16 +959,8 @@ input with nothing after it, and for gzip the header `compress` was given.
   - [x] `write_fixed_block` and `deflate_stored` write the fixed and stored
     blocks, the stored ones of an input below `2^27 - 2^15` bytes
   - [x] `deflate_lowered` splits the input into blocks whose tokens expand to
-<<<<<<< HEAD
-    it, the last one marked final, at every strategy
-||||||| 6d184b52c7e
-    it, the last one marked final, at every strategy but `Z_FIXED`
-  - [ ] `huffman_lowered`, which `Z_FIXED` takes, does the same
-=======
-    it, the last one marked final, at levels 0 to 9 and every strategy but
-    `Z_FIXED`, over an input below `2^22` bytes
-  - [ ] `huffman_lowered`, which `Z_FIXED` takes, does the same
->>>>>>> claude/lean-zlib-compress
+    it, the last one marked final, at levels 0 to 9 and every strategy, over an
+    input below `2^22` bytes
   - [x] `zlib_wrap` puts the zlib header and a big-endian checksum around the
     blocks
   - [x] `zlib_compress` writes a zlib stream that `decompress .zlib` reads back
