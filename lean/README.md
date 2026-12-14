@@ -189,6 +189,8 @@ the RFCs are the standard instead:
   writes with.
 - `TranslatedStored.lean` runs `deflate_stored`, which writes the input as
   stored blocks.
+- `TranslatedRle.lean` models the code length instructions
+  `plan_dynamic_block` writes, and shows the decoder reads them back.
 
 ### Running
 
@@ -703,6 +705,11 @@ to build if the translation stops matching them.
   (`chunks`), the last one final. `stored_stream` shows those bytes are the
   bits `stream` writes for the blocks. The proofs use only Lean's standard
   axioms.
+- `TranslatedRle.rle_opsOk`: the instructions `rleOps` writes for lengths below
+  16 describe exactly those lengths (`OpsOk`), wherever the code length code
+  has a code for each symbol they use. `rle_two` shows they use at least two
+  symbols when there are at least four lengths and one is not zero. The proofs
+  use only Lean's standard axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it
@@ -848,6 +855,8 @@ input with nothing after it, and for gzip the header `compress` was given.
     - [x] The tables `write_tokens` reads hold the rows of section 3.2.5, and
       `dist_code` reads a distance's row
     - [x] `write_tokens` writes `blockData`
+    - [x] The code length instructions, as `plan_dynamic_block` cuts the
+      lengths into runs, describe exactly those lengths
   - [x] `write_fixed_block` and `deflate_stored` write the fixed and stored
     blocks
   - [ ] `deflate_lowered` splits the input into blocks whose tokens expand to
