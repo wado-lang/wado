@@ -732,7 +732,7 @@ to build if the translation stops matching them.
   same over the header's fewer lengths. The proof uses only Lean's standard
   axioms.
 - `TranslatedBlockFreqs.count_block_freqs_ok`: `count_block_freqs`, over fewer
-  than `2^28` packed tokens whose copies are in range (`Wf`), returns how often
+  than `2^28` packed tokens whose copies are in range (`FixedOk 32768`), returns how often
   they send each literal/length symbol, with one end-of-block code (`freqL`),
   and each distance symbol (`freqD`). `freq_ok` shows every symbol a token
   sends is counted (`FreqOk`). The proofs use only Lean's standard axioms.

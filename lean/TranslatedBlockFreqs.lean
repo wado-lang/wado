@@ -32,11 +32,6 @@ def freqL (ts : List Lz77.Token) (x : Nat) : Nat := cntL ts x + if x = 256 then 
 /-- How often `ts` sends distance symbol `x`. -/
 def freqD (ts : List Lz77.Token) (x : Nat) : Nat := ts.countP (symD · == some x)
 
-/-- A token as LZ77 makes them: a copy's length and distance are in range. -/
-def Wf : Lz77.Token → Prop
-  | .lit _ => True
-  | .copy len dist => 3 ≤ len ∧ len ≤ 258 ∧ 1 ≤ dist ∧ dist ≤ 32768
-
 theorem bump (l : Ints) (c : Nat → Nat) (S : Nat) (h : IntsHold l (fun y => Int32.ofNat (c y)) S) (x : Nat)
     (hx : x < S) {β : Type} (k : Unit × Ints → M β) :
     ∃ l', IntsHold l' (fun y => Int32.ofNat (c y + if y = x then 1 else 0)) S ∧
@@ -62,7 +57,7 @@ theorem freqD_snoc (l : List Lz77.Token) (t : Lz77.Token) (x : Nat) :
 
 open TranslatedTokens (pack) in
 theorem count_block_freqs_ok (tl : TranslatedTokens.Ints) (ts : List Lz77.Token)
-    (htl : TranslatedTokens.IntsHold tl (ts.map pack)) (hwf : ∀ t ∈ ts, Wf t) (hn : ts.length < 2 ^ 28)
+    (htl : TranslatedTokens.IntsHold tl (ts.map pack)) (hwf : ∀ t ∈ ts, FixedOk 32768 t) (hn : ts.length < 2 ^ 28)
     (F : Nat) (hF : ts.length + 5 < F) (H : Mem → Prop) :
     ∃ lf df, Yields F («core:zlib/count_block_freqs» tl (Int32.ofNat ts.length) ⟨lenTab, 256⟩ ⟨distTab, 512⟩)
       (lf, df) H ∧ IntsHold lf (fun x => Int32.ofNat (freqL ts x)) 286 ∧
@@ -108,7 +103,7 @@ theorem count_block_freqs_ok (tl : TranslatedTokens.Ints) (ts : List Lz77.Token)
         · rw [htake, ht, freqD_snoc]; simp [symD]
       | copy len dist =>
         rw [ht] at hwi
-        obtain ⟨hl3, hl258, hd1, hd32⟩ := hwi
+        obtain ⟨hl3, hl258, hd1, hd32, -⟩ := hwi
         obtain ⟨hrl, -⟩ := length_row len hl3 hl258
         obtain ⟨hrd, -⟩ := distance_row dist hd1 hd32
         rw [length_rows_size] at hrl
@@ -151,14 +146,14 @@ theorem count_block_freqs_ok (tl : TranslatedTokens.Ints) (ts : List Lz77.Token)
     exact ⟨_, ⟨ha'.congr fun x _ => by simp [freqL], hb⟩, Yields.pure _ _ _⟩
 
 /-- The counts are positive for every symbol a token of `ts` sends. -/
-theorem freq_ok (ts : List Lz77.Token) (t : Lz77.Token) (ht : t ∈ ts) (hw : Wf t) :
+theorem freq_ok (ts : List Lz77.Token) (t : Lz77.Token) (ht : t ∈ ts) (hw : FixedOk 32768 t) :
     FreqOk (freqL ts) (freqD ts) 32768 t := by
   cases t with
   | lit c =>
     have : 0 < cntL ts c.toNat := List.countP_pos_iff.mpr ⟨_, ht, by simp [symL]⟩
     simp only [FreqOk, freqL]; omega
   | copy len dist =>
-    obtain ⟨h3, h258, h1, h32⟩ := hw
+    obtain ⟨h3, h258, h1, h32, -⟩ := hw
     have hl : 0 < cntL ts (257 + rowOf lengthRows len) := List.countP_pos_iff.mpr ⟨_, ht, by simp [symL]⟩
     have hd : 0 < freqD ts (rowOf distanceRows dist) := List.countP_pos_iff.mpr ⟨_, ht, by simp [symD]⟩
     exact ⟨h3, h258, h1, h32, h32, by simp only [freqL]; omega, hd⟩
