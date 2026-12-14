@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797208608876,
+  "lastUpdate": 1797210563873,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -91709,6 +91709,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/2376fa014dcb86eda030057c3c3503839bdc17d2"
         },
         "date": 1797208608283,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346775,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2e0710447cc2a2edbefe3beeecc3270f7b7333fc",
+          "message": "Merge pull request #3011 from wado-lang/refactor/loam-core-op\n\nrefactor(loam): stage 0 writes core operations, the elementwise family typed",
+          "timestamp": "2026-12-14T09:49:16+09:00",
+          "tree_id": "c1b8f57384b3304166f2c363682139d0dd3965a7",
+          "url": "https://github.com/wado-lang/wado/commit/2e0710447cc2a2edbefe3beeecc3270f7b7333fc"
+        },
+        "date": 1797210562675,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
