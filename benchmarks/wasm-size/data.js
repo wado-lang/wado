@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797284986214,
+  "lastUpdate": 1797289313419,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -92765,6 +92765,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/931194459729e5f81dbe6a581d83f977510e63dc"
         },
         "date": 1797284984883,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346778,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1927cc031fd3383000271099e533b682d4e18690",
+          "message": "Merge pull request #3038 from wado-lang/claude/lean-zlib-compress\n\nfeat(lean): zlib_compress and gzip_compress write what decompress reads back",
+          "timestamp": "2026-12-15T07:42:11+09:00",
+          "tree_id": "a668331f2fe85234c7d5cb918a7a248a4d3bb9c7",
+          "url": "https://github.com/wado-lang/wado/commit/1927cc031fd3383000271099e533b682d4e18690"
+        },
+        "date": 1797289312024,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
