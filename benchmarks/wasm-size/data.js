@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797231618341,
+  "lastUpdate": 1797233090206,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -92061,6 +92061,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/fc14f05a68217446e2cfa65c1b9f397f1b0fd1fc"
         },
         "date": 1797231617467,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346778,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1846b128dc4ac26028bdbeac1be667e3bcd7a364",
+          "message": "Merge pull request #3020 from wado-lang/refactor/loam-core-regroup\n\nrefactor(loam): reshapes, unit axes and Expand are core operations",
+          "timestamp": "2026-12-14T15:48:56+09:00",
+          "tree_id": "e3d843e1469ce20c28e2f10b36728adb36abef65",
+          "url": "https://github.com/wado-lang/wado/commit/1846b128dc4ac26028bdbeac1be667e3bcd7a364"
+        },
+        "date": 1797233088896,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
