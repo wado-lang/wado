@@ -11,6 +11,14 @@ on vectors whose lanes do not wrap.
 
 namespace Wado
 
+/-- `f` with `x` mapped to `v`. -/
+def upd {α : Type} (f : Nat → α) (x : Nat) (v : α) : Nat → α := fun y => if y = x then v else f y
+
+theorem upd_eq {α : Type} (f : Nat → α) (x : Nat) (v : α) : upd f x v x = v := by simp [upd]
+
+theorem upd_ne {α : Type} (f : Nat → α) (x : Nat) (v : α) (y : Nat) (h : y ≠ x) : upd f x v y = f y := by
+  simp [upd, h]
+
 /-! ## Running a translation -/
 
 /-- `m` returns `a` under fuel `F` from every memory `H` holds of, and leaves
