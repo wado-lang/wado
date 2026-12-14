@@ -2,7 +2,7 @@ import TranslatedGzipWrite
 import Zlib.ContainerWrite
 
 /-!
-# `zlib_wrap`, as `wado lean` translates it, writes the spec's zlib stream
+# `zlib_wrap` puts the zlib header and a big-endian checksum around its input
 -/
 
 open Wado Translated Zlib TranslatedInflateZlib TranslatedStep TranslatedGzip TranslatedGzipWrite
@@ -93,23 +93,40 @@ theorem wrap_tail (F : Nat) (hF : 4 < F) (deflated : Bytes) (D : ByteArray) (hD 
     rw [← this]
     exact h4
 
+/-- The FLEVEL of RFC 1950 section 2.2 for a compression level: 0 for the
+fastest levels, 1 for fast, 2 for the default level 6, 3 for the slowest. -/
+def flevel (level : Int32) : Nat :=
+  if level ≤ 1 then 0 else if level ≤ 5 then 1 else if level ≤ 6 then 2 else 3
+
 theorem zlib_wrap_ok (F : Nat) (hF : 4 < F) (deflated : Bytes) (D : ByteArray) (hD : Filled deflated D)
     (hs : D.size + 6 < 2 ^ 28) (level : Int32) (checksum : UInt32) :
-    ∃ flg, ZlibHeaderOk 120 flg ∧ ∃ out, Yields F («core:zlib/zlib_wrap» deflated level checksum) out ∧
-      Filled out (⟨#[(120 : Nat).toUInt8, flg.toUInt8]⟩ ++ D ++ be32 checksum) := by
+    ∃ flg, ZlibHeaderOk 120 flg ∧ flg / 64 = flevel level ∧
+      ∃ out, Yields F («core:zlib/zlib_wrap» deflated level checksum) out ∧
+        Filled out (⟨#[(120 : Nat).toUInt8, flg.toUInt8]⟩ ++ D ++ be32 checksum) := by
   rw [«core:zlib/zlib_wrap»]
   wado_step [«core:prelude/list.wado/core:prelude/list.wado/List<u8>::len», hD.rep.hu]
-  obtain ⟨k, hk, e⟩ : ∃ k, k ≤ 3 ∧ (if decide (level ≤ Int32.ofNat 1) = true then Int32.ofNat 0
+  have e : (if decide (level ≤ Int32.ofNat 1) = true then Int32.ofNat 0
       else if decide (level ≤ Int32.ofNat 5) = true then Int32.ofNat 1
-      else if decide (level ≤ Int32.ofNat 6) = true then Int32.ofNat 2 else Int32.ofNat 3) = Int32.ofNat k := by
+      else if decide (level ≤ Int32.ofNat 6) = true then Int32.ofNat 2 else Int32.ofNat 3) =
+      Int32.ofNat (flevel level) := by
+    unfold flevel
     repeat' split
-    all_goals exact ⟨_, by decide, rfl⟩
+    all_goals first | rfl | simp_all
+  have hk : flevel level ≤ 3 := by
+    unfold flevel
+    repeat' split
+    all_goals omega
   rw [e]
+  generalize flevel level = k at hk ⊢
   rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 by omega) with rfl | rfl | rfl | rfl
-  · exact ⟨1, by unfold ZlibHeaderOk; decide, wrap_tail F hF deflated D hD hs checksum _ _ _ _ rfl (by decide)⟩
-  · exact ⟨94, by unfold ZlibHeaderOk; decide, wrap_tail F hF deflated D hD hs checksum _ _ _ _ rfl (by decide)⟩
-  · exact ⟨156, by unfold ZlibHeaderOk; decide, wrap_tail F hF deflated D hD hs checksum _ _ _ _ rfl (by decide)⟩
-  · exact ⟨218, by unfold ZlibHeaderOk; decide, wrap_tail F hF deflated D hD hs checksum _ _ _ _ rfl (by decide)⟩
+  · exact ⟨1, by unfold ZlibHeaderOk; decide, rfl,
+      wrap_tail F hF deflated D hD hs checksum _ _ _ _ rfl (by decide)⟩
+  · exact ⟨94, by unfold ZlibHeaderOk; decide, rfl,
+      wrap_tail F hF deflated D hD hs checksum _ _ _ _ rfl (by decide)⟩
+  · exact ⟨156, by unfold ZlibHeaderOk; decide, rfl,
+      wrap_tail F hF deflated D hD hs checksum _ _ _ _ rfl (by decide)⟩
+  · exact ⟨218, by unfold ZlibHeaderOk; decide, rfl,
+      wrap_tail F hF deflated D hD hs checksum _ _ _ _ rfl (by decide)⟩
 
 /-- info: 'TranslatedZlibWrap.push_be32_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms push_be32_ok

@@ -33,10 +33,11 @@ theorem i32_hi16 (n : Nat) :
       exact Nat.lt_of_lt_of_le (by decide) (Nat.pow_le_pow_right (by decide) (by omega : 16 ≤ i))
     simp [this, h16]
 
-/-- `token_sym` and `token_dist` unpack what `token_pack` packed. -/
+/-- `token_sym` takes the low 16 bits of a packed token. -/
 theorem sym_pack (n : Nat) : «core:zlib/token_sym» (Int32.ofNat n) = pure (Int32.ofNat (n % 65536)) := by
   simp only [«core:zlib/token_sym», i32_lit, show (65535 : Nat) = 2 ^ 16 - 1 from rfl, i32_and_low n 16 (by omega)]
 
+/-- `token_dist` takes the high 16 bits of a packed token. -/
 theorem dist_pack (n : Nat) : «core:zlib/token_dist» (Int32.ofNat n) = pure (Int32.ofNat (n / 65536 % 65536)) := by
   simp only [«core:zlib/token_dist», i32_lit, i32_hi16]
 
@@ -173,8 +174,6 @@ theorem write_tokens_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (tl : Transl
         have hdr := distance_rows_facts _ (List.getElem_mem hrd)
         rw [← rowAt_eq _ _ hrl] at hlow hhigh hfit hlr
         rw [← rowAt_eq _ _ hrd] at hdlow hdhigh hdfit hdr
-        have hlen29 : lengthRows.length = 29 := rfl
-        have hdist30 : distanceRows.length = 30 := rfl
         have hold : LensHold ⟨lenTab, Int32.ofNat 256⟩ lenL 256 := lenTab_hold
         have hlc := lenL_row len hl3 hl258
         have hll := lenL_lt (len - 3) (by omega)
@@ -184,9 +183,9 @@ theorem write_tokens_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (tl : Transl
           Bool.false_eq_true, ↓reduceIte, i32_sub (len + 254) 257 (by omega),
           show len + 254 - 257 = len - 3 by omega]
         refine bind_ex (lens_get _ _ 256 hold (len - 3) (by omega) F H) ?_
-        have hrl29 : rowOf lengthRows len < 29 := hlen29 ▸ hrl
-        have hrd30 : rowOf distanceRows dist < 30 := hdist30 ▸ hrd
-        simp only [TranslatedInflateCopy.cast_u8_i32, hlc, cast_lens (rowOf lengthRows len) (by omega), i32_add]
+        have hrl29 : rowOf lengthRows len < 29 := lengthRows_cover.1 ▸ hrl
+        have hrd30 : rowOf distanceRows dist < 30 := distanceRows_cover.1 ▸ hrd
+        simp only [TranslatedInflateCopy.cast_u8_i32, hlc, toNat_toUInt8 (v := rowOf lengthRows len) (by omega), i32_add]
         have htb : tb (.copy len dist) = codeBits (lensArr LL SL) (257 + rowOf lengthRows len) ++
             (lsbBits (len - (rowAt lengthRows (rowOf lengthRows len)).low)
               (rowAt lengthRows (rowOf lengthRows len)).extra ++

@@ -140,4 +140,16 @@ theorem slice_slice (r : Array UInt8) (a b p e : Nat) (hp : p ≤ e) (he : e ≤
   wado_step [«core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::slice»,
     «core:prelude/numeric.wado/i32::clamp», «core:prelude/numeric.wado/i32::clamp$unchecked»]
 
+/-- The range `[a, b)` of a list, as a slice over its array. -/
+theorem range_slice (input : «core:prelude/list.wado/List<u8>») (n a b : Nat) (hu : input.used = Int32.ofNat n)
+    (hab : a ≤ b) (hb : b ≤ n) (hn : n < 2 ^ 31) :
+    «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/IndexValue<core:prelude/range.wado/RangeExclusive<i32>>::index_value»
+      input { start := Int32.ofNat a, «end» := Int32.ofNat b } = pure ⟨input.repr, Int32.ofNat a, Int32.ofNat b⟩ := by
+  simp only [«core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/IndexValue<core:prelude/range.wado/RangeExclusive<i32>>::index_value»,
+    «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/slice.wado/AsSlice::slice»,
+    «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/slice.wado/AsSlice::as_slice»,
+    «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::internal_new», hu, pure_bind, i32_lit]
+  rw [slice_slice _ 0 n a b hab (by omega) (by omega) hn]
+  simp
+
 end TranslatedStep
