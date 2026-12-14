@@ -4,18 +4,10 @@
 //! devices.md § "An extent that varies is a capacity".
 
 use { HashMap } from "core:collections";
-use { Graph, Node } from "./graph.wado";
+use { CoreNode, is_elementwise } from "./core.wado";
+use { Graph } from "./graph.wado";
 use { OnnxOp } from "./onnx_op.wado";
-use {
-    Checked,
-    attention_options,
-    gemm_options,
-    is_elementwise,
-    is_unary_elementwise,
-    owed_presumed,
-    split_axis,
-    transpose_perm,
-} from "./infer.wado";
+use { Checked, attention_options, gemm_options, owed_presumed } from "./infer.wado";
 use { branches } from "./lowering.wado";
 use { Poly, equalities } from "./poly.wado";
 use { Shape, short_of } from "./shape.wado";
@@ -84,8 +76,7 @@ impl Display for Judged {
 }
 
 /// Each symbol an input's axes read, in the order they first read it.
-pub fn padding(graph: &Graph, checked: &Checked) -> List<Judged> {
-    assert !graph.nodes.into_iter().any(|n| n.op == OnnxOp::CastLike), "a judged graph must have its CastLikes resolved";
+pub fn padding(graph: &Graph<CoreNode>, checked: &Checked) -> List<Judged> {
     let mut refusals = HashMap::<String, PadRefusal>::new();
     let mut ties: List<Poly> = [];
     judge_scope(graph, checked, &mut refusals, &mut ties, &mut HashMap::<String, Merged>::new());
@@ -139,25 +130,26 @@ struct Merged {
 /// it, so a node may only compute each of its elements apart until a
 /// regrouping splits it back.
 fn judge_scope(
-    graph: &Graph,
+    graph: &Graph<CoreNode>,
     checked: &Checked,
     refusals: &mut HashMap<String, PadRefusal>,
     ties: &mut List<Poly>,
     merged: &mut HashMap<String, Merged>,
 ) {
     ties.extend(&equalities(&checked.owed));
-    for let node of &graph.nodes {
+    for let operation of &graph.nodes {
+        let op = operation.operator().name();
         let mut refuse = |read: List<String>, why: Why| {
-            first_refusals(refusals, read, PadRefusal { node: node.outputs[0], op: node.op.name(), why });
+            first_refusals(refusals, read, PadRefusal { node: operation.results[0], op, why });
         };
-        let folded = node.outputs.into_iter().all(|t| checked.known.contains_key(t));
-        if !folded && let Some([read, why]) = refused_by(node, checked) {
+        let folded = operation.results.into_iter().all(|t| checked.known.contains_key(t));
+        if !folded && let Some([read, why]) = refused_by(operation, checked) {
             refuse(read, why);
         }
         if !folded {
-            match carried(node, checked, merged) {
+            match carried(operation, checked, merged) {
                 Ok(Some(merges)) && merges.into_iter().any(|m| m matches { Some(_) }) => {
-                    merged[node.outputs[0]] = Merged { merges, op: node.op.name() };
+                    merged[operation.results[0]] = Merged { merges, op };
                 },
                 Ok(_) => {
                 },
@@ -165,11 +157,11 @@ fn judge_scope(
             }
         }
         // A folded output is spelled at the capacity too.
-        refuse(shrinking(node, checked), Why::Shrinks);
-        if !folded && checked.branches.contains_key(node.outputs[0]) {
+        refuse(shrinking(&operation.results, checked), Why::Shrinks);
+        if !folded && operation.op matches { If(_) } {
             // Sibling branches may reuse a name, so each reads only what
             // merged around it.
-            for let b of branches(node, checked) {
+            for let b of branches(operation, checked) {
                 let mut around = *merged;
                 judge_scope(&b.graph, &b.checked, refusals, ties, &mut around);
             }
@@ -207,25 +199,24 @@ fn behind(merges: &Merges) -> List<String> {
     return read;
 }
 
-/// What `node`'s output merged, where it carries a merged axis, or why it
+/// What `operation`'s output merged, where it carries a merged axis, or why it
 /// refuses the lengths an operand merged: an output axis carries one only from
-/// an operand axis of the same elements, which `node` computes apart.
+/// an operand axis of the same elements, which `operation` computes apart.
 fn carried(
-    node: &Node,
+    operation: &CoreNode,
     checked: &Checked,
     merged: &HashMap<String, Merged>,
 ) -> Result<Option<Merges>, [List<String>, Why]> {
-    let op = node.op;
     let shapes = &checked.shapes;
-    if op == OnnxOp::Reshape || op == OnnxOp::Flatten || op == OnnxOp::Squeeze || op == OnnxOp::Unsqueeze {
+    if operation.op matches { Reshape(_) | Carry(_) } {
         return regrouped(
-            &shapes[node.inputs[0]],
-            merged.get(node.inputs[0]).map(|m| m.merges),
-            &shapes[node.outputs[0]],
+            &shapes[operation.operands[0]],
+            merged.get(operation.operands[0]).map(|m| m.merges),
+            &shapes[operation.results[0]],
         );
     }
     let mut operands: List<[i32, Merges]> = [];
-    for let [at, t] of node.inputs.into_iter().enumerate() {
+    for let [at, t] of operation.operands.into_iter().enumerate() {
         if let Some(m) = merged.get(t) {
             operands.push([at, m.merges]);
         }
@@ -240,23 +231,25 @@ fn carried(
         }
         return Result::<Option<Merges>, [List<String>, Why]>::Err([read, Why::ReadsMerged]);
     };
-    let out = shapes[node.outputs[0]];
+    let out = shapes[operation.results[0]];
     let mut merges = List::<Option<List<Poly>>>::filled(out.rank(), null) as Merges;
-    if is_unary_elementwise(op) {
-        return Result::Ok(Option::Some(operands[0].1));
-    }
-    if op == OnnxOp::Transpose {
-        let perm = transpose_perm(node, out.rank()).unwrap();
-        for let [k, from] of perm.into_iter().enumerate() {
-            merges[k] = operands[0].1[from];
+    let Legacy(node) = &operation.op else {
+        if operation.op matches { Unary(_) | Convert(_) } {
+            return Result::Ok(Option::Some(operands[0].1));
         }
-        return Result::Ok(Option::Some(merges));
-    }
-    if is_elementwise(node) {
+        if let Transpose(perm) = &operation.op {
+            for let [k, from] of perm.into_iter().enumerate() {
+                merges[k] = operands[0].1[*from];
+            }
+            return Result::Ok(Option::Some(merges));
+        }
+        if !is_elementwise(&operation.op) {
+            return reads();
+        }
         // Numpy's broadcast aligns the operands at their ends.
         for let k of 0..<out.rank() {
             let mut agreed: Option<Option<List<Poly>>> = null;
-            for let t of &node.inputs {
+            for let t of &operation.operands {
                 let shape = shapes[*t];
                 let at = k - (out.rank() - shape.rank());
                 if at < 0 || shape.axes[at].extent.is_one() {
@@ -276,7 +269,8 @@ fn carried(
             }
         }
         return Result::Ok(Option::Some(merges));
-    }
+    };
+    let op = node.op;
     if op == OnnxOp::ComMicrosoftQMoE {
         // Each token runs apart, its experts picked by its own row of the
         // router, so the token axes carry what the input and the router agree on.
@@ -343,12 +337,12 @@ fn rows_under(merges: &Merges, shape: &Shape, n: i32, end: i32) -> bool {
     return (0..<n).into_iter().any(|i| merges[end - n + i] matches { Some(_) } && !shape.axes[i].extent.is_one());
 }
 
-/// The symbols some extent of `node`'s outputs may fall as they rise. An
-/// extent is read as presumed where the scope owes every condition that
-/// presumes, so a bound a length is owed to stay within caps no extent.
-fn shrinking(node: &Node, checked: &Checked) -> List<String> {
+/// The symbols some extent of `outputs` may fall as they rise. An extent is
+/// read as presumed where the scope owes every condition that presumes, so a
+/// bound a length is owed to stay within caps no extent.
+fn shrinking(outputs: &List<String>, checked: &Checked) -> List<String> {
     let mut read: List<String> = [];
-    for let output of node.outputs {
+    for let output of *outputs {
         let Some(shape) = checked.shapes.get(output) else {
             continue;
         };
@@ -364,9 +358,16 @@ fn shrinking(node: &Node, checked: &Checked) -> List<String> {
     return read;
 }
 
-/// The symbols `node` keeps from being padded, and why, where it keeps any.
-fn refused_by(node: &Node, checked: &Checked) -> Option<[List<String>, Why]> {
+/// The symbols `operation` keeps from being padded, and why, where it keeps any.
+fn refused_by(operation: &CoreNode, checked: &Checked) -> Option<[List<String>, Why]> {
     let shapes = &checked.shapes;
+    if let Part(run) = &operation.op {
+        let x = shapes[operation.operands[0]];
+        return refusing(x.axes[run.axis].extent.poly().symbols(), Why::SplitAlong);
+    }
+    let Legacy(node) = &operation.op else {
+        return null;
+    };
     let op = node.op;
     // Stage 0 read the options already.
     if op == OnnxOp::ComMicrosoftGroupQueryAttention && !attention_options(node).unwrap().causal {
@@ -388,16 +389,10 @@ fn refused_by(node: &Node, checked: &Checked) -> Option<[List<String>, Why]> {
         }
         return refusing(read, Why::Acausal);
     }
-    let windowed = op == OnnxOp::Conv || op == OnnxOp::MaxPool;
-    if !(windowed || op == OnnxOp::Split) {
+    if !(op == OnnxOp::Conv || op == OnnxOp::MaxPool) {
         return null;
     }
     let x = shapes[node.inputs[0]];
-    if op == OnnxOp::Split {
-        // Stage 0 resolved the axis already.
-        let axis = split_axis(node, x.rank()).unwrap();
-        return refusing(x.axes[axis].extent.poly().symbols(), Why::SplitAlong);
-    }
     // A window runs over each row of the batch, axis 0, on its own.
     let mut read: List<String> = [];
     for let axis of x.axes.into_iter().skip(1) {

@@ -1,7 +1,9 @@
 import TranslatedHuffmanLimit
 
 /-!
-# `build_huffman_tree` gives the symbols lengths whose Kraft sum is exactly 1
+# `clamped_depths` counts the tree's depths clamped to `max_bits`
+
+Depths that fill the Kraft sum exactly give counts that `limit_counts` takes.
 -/
 
 open Wado Translated TranslatedStep TranslatedMatcher TranslatedHuffman TranslatedHuffmanTree TranslatedHuffmanLimit
@@ -88,11 +90,6 @@ theorem kraft_regroup (e : Nat → Nat) (m : Nat) :
     refine ⟨?_, by omega⟩
     simp only [sumTo]; omega
 
-theorem sumTo_le (f g : Nat → Nat) (M : Nat) (h : ∀ x, x < M → f x ≤ g x) : sumTo f M ≤ sumTo g M := by
-  induction M with
-  | zero => exact Nat.le_refl _
-  | succ M ih => simp only [sumTo]; have := ih (fun x hx => h x (by omega)); have := h M (by omega); omega
-
 /-- Clamping depths to `m` raises their Kraft sum from exactly 1 to at least 1,
 and by less than the number of depths clamped down to `m`. -/
 theorem clamp_kraft (d : Nat → Nat) (n m N : Nat) (hN : m ≤ N)
@@ -144,9 +141,9 @@ theorem clamp_kraft (d : Nat → Nat) (n m N : Nat) (hN : m ≤ N)
     omega
 
 theorem countOf_succ (e : Nat → Nat) (n : Nat) :
-    put (countOf e n) (e n) (countOf e n (e n) + 1) = countOf e (n + 1) := by
+    upd (countOf e n) (e n) (countOf e n (e n) + 1) = countOf e (n + 1) := by
   funext b
-  simp only [put, countOf, sumTo]
+  simp only [upd, countOf, sumTo]
   by_cases h : b = e n
   · subst h; simp
   · simp [h, show ¬ e n = b from fun c => h c.symm]

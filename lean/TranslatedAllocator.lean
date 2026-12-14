@@ -171,9 +171,6 @@ theorem u32_eq_iff (a b : Nat) (ha : a < 2 ^ 32) (hb : b < 2 ^ 32) : UInt32.ofNa
 Every record the allocator keeps is a word at an address that is a multiple
 of 4, so what it writes is told by the words at those addresses. -/
 
-/-- `W` with the word at `a` replaced by `v`. -/
-def upd (W : Nat → Nat) (a v : Nat) : Nat → Nat := fun c => if c = a then v else W c
-
 /-- Nothing but the bytes changed. -/
 def Same (mem mem' : Mem) : Prop :=
   mem'.bytes.size = mem.bytes.size ∧ mem'.written = mem.written ∧ mem'.blocks = mem.blocks ∧
