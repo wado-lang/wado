@@ -1168,9 +1168,10 @@ The steps, in order:
     - A report points where the AST check it replaced pointed: a move and a
       read at the place's root, a pattern at the pattern.
     - What reify adds to a body is no use of its own. A value a failing
-      `assert` quotes in its report is no read (`ExprMarks::reported`), and a
-      subscript store `c[i] = v`, which reify spells as an `index_assign`
-      call, writes one element rather than taking `&mut` of the container
+      `assert` quotes in its report is no read (`ExprMarks::reported`). A
+      subscript store `c[i] = v` and a swap `[c[i], c[j]] = [c[j], c[i]]`,
+      which reify spells as `index_assign` and `index_swap` calls, write
+      elements in place rather than taking `&mut` of the container
       (`ExprMarks::element_store`). A binding reify makes of an operand is
       that operand's place, and handing on a `&mut` it reborrowed takes the
       reborrow, not the operand. The `&mut` a closure's mutable capture holds
