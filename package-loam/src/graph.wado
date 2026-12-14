@@ -850,13 +850,15 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::MeanVarianceNormalization, needed: 1, stretched: [], write: mean_variance_normalization },
 ];
 
-/// The operands of `op` its specification broadcasts unidirectionally to its
-/// first: none for an operator that is not a function.
-pub fn stretched_operands(op: OnnxOp) -> List<i32> {
-    return match function_of(op) {
-        Some(f) => f.stretched,
-        null => [],
+/// The operands of `node`, whose body is `body`, that its specification
+/// broadcasts unidirectionally to its first and the body reads: an output left
+/// unnamed may leave one unread. None where `node` is not a function's.
+pub fn stretched_operands(node: &Node, body: &List<Node>) -> List<i32> {
+    let Some(function) = function_of(node.op) else {
+        return [];
     };
+    let read = undefined_reads(body, &mut HashSet::new());
+    return function.stretched.into_iter().filter(|i| node.has_operand(i) && read.contains(&node.inputs[i])).collect();
 }
 
 /// Every operator Loam lowers: the core ones and the functions of them. Each

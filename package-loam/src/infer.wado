@@ -601,7 +601,10 @@ fn unspell_unbound<N>(graph: &Graph<N>, shapes: &mut HashMap<String, Shape>) {
 /// body where its operator is a function, and its own otherwise.
 fn checked_node(node: &Node, scope: &mut Checked, opset: Option<i64>) -> Result<List<CoreNode>, InferError> {
     let body = function_body(node, opset, &scope.elements).map_err(|e| InferError::Decomposition(e))?;
-    let stretched: List<i32> = stretched_operands(node.op).into_iter().filter(|i| node.has_operand(i)).collect();
+    let stretched = match &body {
+        Some(written) => stretched_operands(node, written),
+        null => [] as List<i32>,
+    };
     if !stretched.is_empty() {
         materialize(&node.inputs[0], &scope.known, &mut scope.shapes, &mut scope.axes)?;
         let target = scope.shapes[node.inputs[0]];
