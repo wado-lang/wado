@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797227467630,
+  "lastUpdate": 1797231618341,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -92017,6 +92017,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/29a6fed5c4c011a70b24ac3494c304cd8dbe5582"
         },
         "date": 1797227466578,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346778,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "fc14f05a68217446e2cfa65c1b9f397f1b0fd1fc",
+          "message": "Merge pull request #3021 from wado-lang/claude/lean-huffman-limit\n\nfeat(lean): limit_counts ends with counts whose Kraft sum is exactly 1",
+          "timestamp": "2026-12-14T15:39:06+09:00",
+          "tree_id": "f7ba62930f4d758d76a39cb6f0784e0ad10de437",
+          "url": "https://github.com/wado-lang/wado/commit/fc14f05a68217446e2cfa65c1b9f397f1b0fd1fc"
+        },
+        "date": 1797231617467,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
