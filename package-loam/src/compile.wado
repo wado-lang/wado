@@ -9,9 +9,10 @@ use { emit_tokenizer } from "./emit_tokenizer.wado";
 use { read as read_tokenizer } from "./tokenizer_json.wado";
 use fs from "core:fs";
 use { kind_of_dtype } from "./element.wado";
-use { Graph, InPlace, ValueInfo, WeightRange, check_payload_len, static_extents } from "./graph.wado";
+use { Graph, InPlace, Node, ValueInfo, WeightRange, check_payload_len, static_extents } from "./graph.wado";
 use { leave_weights } from "./onnx_stream.wado";
-use { Checked, infer } from "./infer.wado";
+use { CoreNode } from "./core.wado";
+use { Checked, infer, reinfer } from "./infer.wado";
 use { declared_header_end, header_of } from "./runtime/checkpoint.wado";
 use { CheckpointFile, check_checkpoint, check_shards, placement, read_index } from "./safetensors.wado";
 use onnx_proto from "./onnx_proto.wado";
@@ -72,38 +73,38 @@ fn text_of(path: &String, bytes: ByteList) -> Result<String, String> {
     return String::try_from_utf8(bytes).map_err(|e| `loam: '${*path}' is not UTF-8: ${e}`);
 }
 
-fn read_graph(path: &String, spelling: Spelling, bytes: ByteList) -> Result<Graph, String> {
+fn read_graph(path: &String, spelling: Spelling, bytes: ByteList) -> Result<Graph<Node>, String> {
     if spelling matches { _::Proto } {
         return onnx_proto::read(bytes).map_err(|e| at(path, &e));
     }
     return onnx_text::read(&text_of(path, bytes)?).map_err(|e| at(path, &e));
 }
 
-/// A graph, and what checking it proved.
+/// A graph in core operations, and what checking it proved.
 pub struct Model {
-    pub graph: Graph,
+    pub graph: Graph<CoreNode>,
     pub checked: Checked,
     pub decode: Option<Decode> = null,
 }
 
 /// The graph at `path`, specialized by `options` and checked.
 pub fn check(path: &String, spelling: Spelling, bytes: ByteList, options: &Options) -> Result<Model, String> {
-    let mut graph = read_graph(path, spelling, bytes)?;
-    bind_dims(&mut graph, &options.dims).map_err(|e| at(path, &e))?;
-    keep_outputs(&mut graph, &options.outputs).map_err(|e| at(path, &e))?;
+    let mut read = read_graph(path, spelling, bytes)?;
+    bind_dims(&mut read, &options.dims).map_err(|e| at(path, &e))?;
+    keep_outputs(&mut read, &options.outputs).map_err(|e| at(path, &e))?;
     // An extent the algebra cannot discharge stops the build here. The one
     // tier below this is `compute`, which checks only an inequality over the
     // input symbols.
-    let mut checked = infer(&mut graph).map_err(|e| at(path, &e))?;
+    let mut { graph, checked } = infer(read).map_err(|e| at(path, &e))?;
     // Where a cut can move depends on each operand's rank and on which axes
     // broadcast, which only a check of the graph as it stands knows.
     for let [output, axis] of options.last.entries() {
         keep_last(&mut graph, &checked, output, *axis).map_err(|e| at(path, &e))?;
-        checked = infer(&mut graph).map_err(|e| at(path, &e))?;
+        checked = reinfer(&graph).map_err(|e| at(path, &e))?;
     }
     for let [output, axis] of options.arg_max.entries() {
         take_arg_max(&mut graph, &checked, output, *axis).map_err(|e| at(path, &e))?;
-        checked = infer(&mut graph).map_err(|e| at(path, &e))?;
+        checked = reinfer(&graph).map_err(|e| at(path, &e))?;
     }
     return Result::Ok(Model { graph, checked, decode: options.decode });
 }

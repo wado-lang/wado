@@ -179,8 +179,8 @@ theorem build_huffman_tree_ok (fl : Ints) (f : Nat → Nat) (S M m : Nat)
       rw [show (1 : UInt8) = (1 : Nat).toUInt8 from rfl, eset]
       refine ⟨_, ⟨_, hl1, fun x hx => ?_, fun h2 => by omega, fun _ x hx hfx => ?_⟩, ?_⟩
       · by_cases e : x = σ 0
-        · subst e; simp [put, (hσS 0 (by omega)).2]; omega
-        · simp only [put, e, ↓reduceIte, Nat.zero_le, and_true]
+        · subst e; simp [upd, (hσS 0 (by omega)).2]; omega
+        · simp only [upd, e, ↓reduceIte, Nat.zero_le, and_true]
           refine ⟨fun hfx => ?_, fun h => by omega⟩
           obtain ⟨p, hp, hpx⟩ := hσ1 x hx hfx
           obtain rfl : p = 0 := by omega

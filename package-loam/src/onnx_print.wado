@@ -24,7 +24,7 @@ fn fail<T>(reason: String) -> Result<T, PrintError> {
 }
 
 /// `graph` in the textual format.
-pub fn print(graph: &Graph) -> Result<String, PrintError> {
+pub fn print(graph: &Graph<Node>) -> Result<String, PrintError> {
     let mut out = String::with_capacity(4096);
     if let Some(version) = graph.opset {
         out.push_str(`<opset_import: ["" : ${version}]>\n`);
@@ -36,7 +36,7 @@ pub fn print(graph: &Graph) -> Result<String, PrintError> {
 
 /// `graph` without the model around it, as a subgraph attribute spells one.
 /// Each line after the first starts with `indent`.
-fn graph_text(graph: &Graph, indent: String) -> Result<String, PrintError> {
+fn graph_text(graph: &Graph<Node>, indent: String) -> Result<String, PrintError> {
     let mut out = String::with_capacity(4096);
     out.push_str(`${name(&graph.name)?} (${value_infos(&graph.inputs)?}) => (${value_infos(&graph.outputs)?})\n`);
     let mut declared: List<String> = [];
@@ -103,7 +103,7 @@ fn initializer(vi: &ValueInfo) -> Result<String, PrintError> {
 
 /// A graph constant's type.
 fn known_type(known: &Known) -> String {
-    let dtype = known.stored_element().dtype();
+    let dtype = known.element().dtype();
     if known.extents.is_empty() {
         return dtype;
     }

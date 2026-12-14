@@ -96,12 +96,12 @@ theorem dist_code_entry (l : Lens) (L : Nat → Nat) (hold : LensHold l L 512) (
   by_cases hd : dist - 1 < 256
   · simp only [i32_lt (dist - 1) 256 (by omega) (by omega), hd, decide_true, ↓reduceIte]
     refine Yields.bind (lens_get _ _ 512 hold (dist - 1) (by omega) F H) ?_
-    simp only [TranslatedInflateCopy.cast_u8_i32, cast_lens (L (dist - 1)) (hL _ (by omega))]
+    simp only [TranslatedInflateCopy.cast_u8_i32, toNat_toUInt8 (v := L (dist - 1)) (hL _ (by omega))]
     exact Yields.pure _ _ _
   · simp only [i32_lt (dist - 1) 256 (by omega) (by omega), hd, decide_false, Bool.false_eq_true, ↓reduceIte,
       i32_shr (dist - 1) 7 (by omega) (by omega), i32_add, Nat.reducePow]
     refine Yields.bind (lens_get _ _ 512 hold (256 + (dist - 1) / 128) (by omega) F H) ?_
-    simp only [TranslatedInflateCopy.cast_u8_i32, cast_lens (L (256 + (dist - 1) / 128)) (hL _ (by omega))]
+    simp only [TranslatedInflateCopy.cast_u8_i32, toNat_toUInt8 (v := L (256 + (dist - 1) / 128)) (hL _ (by omega))]
     exact Yields.pure _ _ _
 
 /-- `dist_code` reads the row of a distance from 1 to 32768. -/
@@ -156,5 +156,19 @@ theorem dist_base (F : Nat) (H : Mem → Prop) :
 #guard_msgs in #print axioms dist_code_ok
 /-- info: 'TranslatedCodeTables.global_bind' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in #print axioms global_bind
+/-- info: 'TranslatedCodeTables.lenL_row' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in #print axioms lenL_row
+/-- info: 'TranslatedCodeTables.lenL_lt' does not depend on any axioms -/
+#guard_msgs in #print axioms lenL_lt
+/-- info: 'TranslatedCodeTables.lenTab_hold' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in #print axioms lenTab_hold
+/-- info: 'TranslatedCodeTables.length_extra' depends on axioms: [propext] -/
+#guard_msgs in #print axioms length_extra
+/-- info: 'TranslatedCodeTables.length_base' depends on axioms: [propext] -/
+#guard_msgs in #print axioms length_base
+/-- info: 'TranslatedCodeTables.dist_extra' depends on axioms: [propext] -/
+#guard_msgs in #print axioms dist_extra
+/-- info: 'TranslatedCodeTables.dist_base' depends on axioms: [propext] -/
+#guard_msgs in #print axioms dist_base
 
 end TranslatedCodeTables
