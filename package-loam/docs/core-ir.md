@@ -68,15 +68,10 @@ StableHLO's `composite` is. It is one core operation, `Attention`,
 `PackedMatMul`, `PackedGather` or `Experts`, and emission calls one method of
 the `Graph` trait for it. GPT-2's attention is the exception: a pattern in
 `lowering.wado` matches its parts, and emission calls `group_query_attention`
-for them. The method's default body is the decomposition, in
-`Graph`'s own operations: `decomposed_attention`, `decomposed_product`,
-`decomposed_gather`, `decomposed_mixture` and `decomposed_routing`. A backend
-with a kernel overrides the method, and one without runs the default. The
-decomposition is the reference the kernel is held to, so `Cpu` stays the
-reference for every backend.
-
-The decomposition lives in the runtime alone, so it is written once. Stage 0
-reads a composite by its shape rule and does not see inside it.
+for them. The method's default body is the decomposition, as
+[devices.md](./devices.md#a-composite-is-a-computation-no-fusion-reaches)
+says, so the decomposition is written once, in the runtime. Stage 0 reads a
+composite by its shape rule and does not see inside it.
 
 A composite is added where a benchmark shows the decomposition is slow, never
 before. Each row below runs one benchmark program twice, once as it is and once
