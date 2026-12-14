@@ -137,9 +137,9 @@ theorem for_bind {σ β : Type} {H : Mem → Prop} (N : Nat) (hN : N < 2 ^ 31) (
     simp only at hst; subst hst
     exact hk e s hp
 
-theorem encoded_data_bits_ok (lf df : Ints) (ll dl : Lens) (vL vD : Nat → Int32) (LL DL : Nat → Nat)
-    (h1 : IntsHold lf vL 286) (h2 : IntsHold df vD 30) (h3 : LensHold ll LL 286) (h4 : LensHold dl DL 30)
-    (F : Nat) (hF : 300 < F) (H : Mem → Prop) :
+theorem encoded_data_bits_ok (lf df : Ints) (ll dl : Lens) (vL vD : Nat → Int32) (LL DL : Nat → Nat) (SL : Nat)
+    (h1 : IntsHold lf vL 286) (h2 : IntsHold df vD 30) (h3 : LensHold ll LL SL) (hSL : 286 ≤ SL)
+    (h4 : LensHold dl DL 30) (F : Nat) (hF : 300 < F) (H : Mem → Prop) :
     ∃ v, Yields F («core:zlib/encoded_data_bits» lf df ll dl) v H := by
   suffices hs : ∃ v, True ∧ Yields F («core:zlib/encoded_data_bits» lf df ll dl) v H by
     obtain ⟨v, _, hy⟩ := hs; exact ⟨v, hy⟩
@@ -148,7 +148,7 @@ theorem encoded_data_bits_ok (lf df : Ints) (ll dl : Lens) (vL vD : Nat → Int3
   · intro i s hi _
     simp only [i32_lt i 286 (by omega) (by omega), hi, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
       ints_get lf vL 286 h1 i hi, pure_bind]
-    exact ⟨_, trivial, Yields.bind (lens_get ll LL 286 h3 i hi _ H) (by rw [i32_add]; exact Yields.pure _ _ _)⟩
+    exact ⟨_, trivial, Yields.bind (lens_get ll LL SL h3 i (by omega) _ H) (by rw [i32_add]; exact Yields.pure _ _ _)⟩
   · intro s _
     simp only [i32_lt 286 286 (by omega) (by omega), Nat.lt_irrefl, decide_false, Bool.not_false, ↓reduceIte]
     exact ⟨_, Yields.pure _ _ _⟩
@@ -1051,7 +1051,7 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
             Bool.not_false, ↓reduceIte]
           exact ⟨_, Yields.pure _ _ _⟩
         intro _ bits _
-        obtain ⟨v, eyv⟩ := encoded_data_bits_ok lf dfr ll dl _ _ LL DL ‹IntsHold lf _ 286› hdfr hLL hDL F
+        obtain ⟨v, eyv⟩ := encoded_data_bits_ok lf dfr ll dl _ _ LL DL 286 ‹IntsHold lf _ 286› hdfr hLL (Nat.le_refl _) hDL F
           (by omega) H
         refine ⟨_, ⟨?_, hdfr⟩, Yields.bind eyv (Yields.pure _ _ _)⟩
         have hcBL : ∀ op ∈ rleOps cl, HasCode (lensArr BL 19) op.sym := fun op hop => by

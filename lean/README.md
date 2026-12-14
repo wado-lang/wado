@@ -197,6 +197,8 @@ the RFCs are the standard instead:
   dynamic block from such a plan.
 - `TranslatedBlockFreqs.lean` runs `count_block_freqs`, which counts the
   symbols a block's tokens send.
+- `TranslatedDeflateBlock.lean` runs `deflate_lowered` past its LZ77 pass,
+  which writes the input as stored blocks, a fixed block or a dynamic block.
 
 ### Running
 
@@ -736,6 +738,13 @@ to build if the translation stops matching them.
   they send each literal/length symbol, with one end-of-block code (`freqL`),
   and each distance symbol (`freqD`). `freq_ok` shows every symbol a token
   sends is counted (`FreqOk`). The proofs use only Lean's standard axioms.
+- `TranslatedDeflateBlock.deflate_lowered_block`: `deflate_lowered`, at a level
+  other than 0 and a strategy other than Huffman-only, over a nonempty input
+  below `2^22` bytes whose LZ77 pass returned tokens that explain it, returns
+  the bytes of blocks (`packBits (stream 0 bs)`) that each can be read back
+  (`Block.Ok 32768`) and whose tokens expand to the input. Whichever of stored,
+  fixed or dynamic it picks, the blocks meet that. The proof uses only Lean's
+  standard axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it
