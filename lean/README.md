@@ -179,6 +179,10 @@ the RFCs are the standard instead:
   counts' lengths to the symbols.
 - `TranslatedHuffmanLengths.lean` runs `build_huffman_tree`, which collects the
   used symbols and runs those pieces over them.
+- `TranslatedHuffmanCodes.lean` runs `gen_huffman_codes`, which assigns the
+  codes of those lengths.
+- `TranslatedCodeTables.lean` runs the tables of length and distance rows that
+  `write_tokens` reads.
 
 ### Running
 
@@ -667,6 +671,22 @@ to build if the translation stops matching them.
   to `m` and every other symbol 0. Over two or more such symbols, the lengths
   fill the Kraft sum exactly: `Σ 2^(m - length) = 2^m`. The proof uses only
   Lean's standard axioms.
+- `TranslatedHuffmanCodes.gen_huffman_codes_ok`: `gen_huffman_codes`, over the
+  lengths of `S < 2^28` symbols, none past `m` with `1 ≤ m ≤ 15`, that
+  `Huffman.check` does not call oversubscribed, with fuel past `S + m + 40`,
+  stores for each symbol
+  with a length its code of section 3.2.2 (`Canonical.code`), bits reversed and
+  packed with the length, and 0 for the rest (`treeCode`). `kraft_left`:
+  lengths whose Kraft sum is exactly 1 leave `Huffman.left` at 0, so
+  `Huffman.check` accepts them. The proofs use only Lean's standard axioms.
+- `TranslatedCodeTables.length_codes_ok` and `dist_codes_ok`:
+  `build_length_codes` and `build_dist_codes`, with fuel of at least 300, build
+  tables whose entry for a length from 3 to 258 is its row of `lengthRows`
+  (`lenL_row`). `dist_code_ok`: `dist_code`, over that distance table, gives a
+  distance from 1 to 32768 its row of `distanceRows`. `global_bind`, with
+  `length_extra`, `length_base`, `dist_extra` and `dist_base`: the global tables
+  hold the rows' `extra` and `low` fields. The proofs use only Lean's standard
+  axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it
@@ -810,9 +830,11 @@ input with nothing after it, and for gzip the header `compress` was given.
       frequency
     - [ ] `Huffman.check` accepts the lengths `build_huffman_tree` returns,
       the single used symbol's length 1 included
-  - [ ] `gen_huffman_codes` assigns the canonical codes of those lengths
+  - [x] `gen_huffman_codes` assigns the canonical codes of those lengths
   - [ ] `plan_dynamic_block` and `write_dynamic_block` write the header
     `dynamicTables` reads, and `write_tokens` the tokens
+    - [x] The tables `write_tokens` reads hold the rows of section 3.2.5, and
+      `dist_code` reads a distance's row
   - [ ] `write_fixed_block` and `deflate_stored` write the fixed and stored
     blocks
   - [ ] `deflate_lowered` splits the input into blocks whose tokens expand to
