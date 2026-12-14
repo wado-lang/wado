@@ -834,12 +834,18 @@ impl<'t, 's> Walker<'t, 's> {
     /// The value a binding reify made for an operand holds where it is a
     /// temporary, which a borrow of the binding borrows.
     fn operand_temporary(&self, expr: &TirExpr) -> Option<&'t TirExpr> {
+        self.operand_kept(expr)
+            .filter(|value| self.place_of(value).is_none())
+    }
+
+    /// The value a binding reify made for an operand holds where the binding
+    /// did not take it: a temporary, or a `&mut` it reborrowed.
+    fn operand_kept(&self, expr: &TirExpr) -> Option<&'t TirExpr> {
         let TirExprKind::Local { index, .. } = &expr.kind else {
             return None;
         };
         let value = *self.shared.operands.get(&self.local_var(*index))?;
-        (!matches!(value.kind, TirExprKind::Move { .. }) && self.place_of(value).is_none())
-            .then_some(value)
+        (!matches!(value.kind, TirExprKind::Move { .. })).then_some(value)
     }
 
     /// The moved place overlapping `var.path`, if any: the place itself, one
@@ -1049,7 +1055,11 @@ impl<'t, 's> Walker<'t, 's> {
             .unwrap_or_default();
         let at = self.event(expr.span);
         let mut places = vec![(via, path, false)];
-        if let Some(owners) = self.flow.holders.get(&via) {
+        // A value holding no `&mut` reads alone through what it holds.
+        let writes_through = self
+            .local_type(via)
+            .is_none_or(|ty| self.sem().reaches_mut_ref(ty));
+        if writes_through && let Some(owners) = self.flow.holders.get(&via) {
             places.extend(
                 owners
                     .iter()
@@ -1092,6 +1102,13 @@ impl<'t, 's> Walker<'t, 's> {
 
     /// The take a `Move` of `moved` makes.
     fn take(&mut self, moved: &'t TirExpr) {
+        // Taking what the binding reborrowed leaves its operand usable.
+        if self
+            .operand_kept(moved)
+            .is_some_and(|value| self.place_of(value).is_some())
+        {
+            return;
+        }
         if let Some(place) = self.place_of(moved) {
             self.consume(moved, &place);
             return;
@@ -1868,11 +1885,33 @@ impl<'t, 's> Walker<'t, 's> {
     ) -> Owners {
         let mut owners = Owners::default();
         for (i, arg) in args.iter().enumerate() {
-            let held = match borrowed(arg) {
-                Some(place) if !self.sem().borrow_reaches_param(callee, i, destination) => {
-                    self.contents_owners(place)
-                }
-                _ => self.owners_of(arg),
+            let held = if self.sem().borrow_reaches_param(callee, i, destination) {
+                self.owners_of(arg)
+            } else {
+                self.referent_contents(arg)
+            };
+            merge_owners(&mut owners, held);
+        }
+        owners
+    }
+
+    /// What the value `reference` refers to holds: what the place it borrows
+    /// holds, or, for a reference a call returns, what the call's operands
+    /// lend or hand it.
+    fn referent_contents(&self, reference: &'t TirExpr) -> Owners {
+        if let Some(place) = borrowed(reference) {
+            return self.contents_owners(place);
+        }
+        if !matches!(reference.kind, TirExprKind::Call { .. }) {
+            return self.owners_of(reference);
+        }
+        let (_, args) = call_operands(self.sem(), reference);
+        let mut owners = Owners::default();
+        for arg in args {
+            let held = if self.types().represented_ref_kind(arg.type_id).is_some() {
+                self.referent_contents(arg)
+            } else {
+                self.owners_of(arg)
             };
             merge_owners(&mut owners, held);
         }
@@ -2230,11 +2269,16 @@ impl<'t, 's> Walker<'t, 's> {
                     index: *local_index,
                 };
                 if let Some(value) = value {
-                    if value.marks().capture_box {
-                        let boxed = borrowed(value)
-                            .and_then(|place| self.place_of(place))
-                            .map(|place| place.root);
-                        let Some(Root::Var(boxed)) = boxed else {
+                    // The `&mut` making the box; a read through one is a
+                    // dereference carrying the same mark.
+                    if value.marks().capture_box
+                        && let Some(place) = borrowed(value)
+                    {
+                        let Some(Place {
+                            root: Root::Var(boxed),
+                            ..
+                        }) = self.place_of(place)
+                        else {
                             unreachable!("a capture box borrows a binding")
                         };
                         self.shared.boxes.insert(var, boxed);
