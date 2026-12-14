@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797249241814,
+  "lastUpdate": 1797250238811,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -92369,6 +92369,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/a3ccf55ef2cb3a1053f064b5165cf4b7e442263b"
         },
         "date": 1797249241258,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346778,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "333dbdbe1b6c3613d34d081039b771873e792bc0",
+          "message": "Merge pull request #3026 from wado-lang/claude/lean-huffman-assign\n\nfeat(lean): assign_lengths hands out the lengths its counts give",
+          "timestamp": "2026-12-14T20:45:30+09:00",
+          "tree_id": "f91b5ead27202218e28df0d5b43ca60dd80ecd01",
+          "url": "https://github.com/wado-lang/wado/commit/333dbdbe1b6c3613d34d081039b771873e792bc0"
+        },
+        "date": 1797250238304,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
