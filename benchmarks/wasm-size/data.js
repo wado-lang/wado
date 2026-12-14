@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797210563873,
+  "lastUpdate": 1797216884050,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -91753,6 +91753,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/2e0710447cc2a2edbefe3beeecc3270f7b7333fc"
         },
         "date": 1797210562675,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346775,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "18f93633b6de1a7879dff04790b5d3c29801c8e3",
+          "message": "Merge pull request #3015 from wado-lang/claude/lean-huffman-lengths\n\nfeat(lean): build_huffman_tree split into provable helpers; sort_ranked proved a permutation",
+          "timestamp": "2026-12-14T11:40:21+09:00",
+          "tree_id": "513fbc783e146737cfb7a953f29f6f13c3af71ff",
+          "url": "https://github.com/wado-lang/wado/commit/18f93633b6de1a7879dff04790b5d3c29801c8e3"
+        },
+        "date": 1797216883424,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
