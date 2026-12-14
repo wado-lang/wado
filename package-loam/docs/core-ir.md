@@ -64,15 +64,49 @@ of stage 0 or of folding is written for an ONNX operator.
 ### Composites
 
 An operation whose speed needs a kernel of its own is a composite, as
-StableHLO's `composite` is: `CoreOp::Composite { kind, decomposition }`, which
-carries the core operations it stands for. `GroupQueryAttention`, `QMoE`,
-`MatMulNBits`, `GatherBlockQuantized` and the attention Loam finds in GPT-2's
-graph are composites. A backend with a kernel for one runs the kernel. One
-without it runs the decomposition. The decomposition is the reference the
-kernel is held to, so `Cpu` stays the reference for every backend.
+StableHLO's `composite` is: a method of the `Graph` trait whose default body is
+the decomposition, as
+[devices.md](./devices.md#a-composite-is-a-computation-no-fusion-reaches)
+says, so the decomposition is written once, in the runtime. Emission calls the
+methods for a core operation:
+
+- `Attention`: `group_query_attention`.
+- `PackedMatMul`: `quantized_product`.
+- `PackedGather`: `quantized_gather`.
+- `Experts`: the function `mixture_of_experts`, which calls the methods
+  `routing` and then `expert_mixture`.
+- GPT-2's attention, whose parts a pattern in `lowering.wado` matches:
+  `group_query_attention`.
+
+Stage 0 reads a core operation by its shape rule and does not see inside the
+methods.
 
 A composite is added where a benchmark shows the decomposition is slow, never
-before.
+before. Each row below runs one program of `benchmark/` twice, from that
+directory, as `mise run` there does:
+
+```sh
+wado run-webgpu -O2 --no-spectre-mitigation --dir ../example/gpt2-124m gpt2_124m/gpt2_124m_webgpu.wado
+wado run-webgpu -O2 --no-spectre-mitigation --dir ../example/gemma3-270m gemma3_270m/q4_webgpu.wado
+```
+
+The second run declines the kernel by an edit made for it alone. For the
+quantized composites, `false &&` heads the condition of the kernel call in
+`WebGpuBackend`'s `quantized_product` and `quantized_gather`, so each falls
+through to its decomposition. For GPT-2's attention, `true ||` heads the
+condition that skips a node in `lowerings`' loop over `Softmax`, so the
+pattern goes unmatched, emission calls no method and the parts run as core
+operations. Each figure is the second run's time over the
+first's.
+
+| Composite                                  | Program                      | Device                 | Decomposition / kernel |
+| ------------------------------------------ | ---------------------------- | ---------------------- | ---------------------- |
+| GPT-2's attention                          | `gpt2_124m/gpt2_124m_webgpu` | llvmpipe (Vulkan, CPU) | 1.03                   |
+| `quantized_product` and `quantized_gather` | `gemma3_270m/q4_webgpu`      | llvmpipe (Vulkan, CPU) | 1.69                   |
+
+On `Cpu`, which has no kernel for attention, GPT-2 takes the same time either
+way. llvmpipe stands in for a GPU here. A GPU, where each dispatch costs more,
+decides whether GPT-2's attention stays a composite.
 
 ### Schemas from the specification
 
@@ -127,8 +161,12 @@ Each step leaves every test passing.
     `GatherBlockQuantized` and `QMoE`, each its kernel's operation with the
     attributes stage 0 read.
 - [x] `Legacy` is removed.
-- [ ] The kernels' operations become composites that carry their
-  decompositions, GPT-2's attention among them.
+- [x] The kernels' operations reach composites, `Graph` methods each
+  decomposed by its default body.
+- [ ] A GPU measures whether GPT-2's attention stays a composite. If it does,
+  the pattern `lowering.wado` matches becomes a core operation of its own;
+  if not, the match is removed.
+- [ ] A GPU measures `Experts` against its decomposition on gpt-oss-20b.
 
 ## Open questions
 
@@ -136,5 +174,3 @@ Each step leaves every test passing.
   carry through a decomposition unchanged. Each StableHLO operation states how
   its result's axes relate to its operands', which suggests they do; the move
   of the shape family is where it is shown.
-- How a composite is recognized across several ONNX nodes, as GPT-2's attention
-  is, rather than from one node, as `GroupQueryAttention` is.
