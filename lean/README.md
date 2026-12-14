@@ -756,21 +756,6 @@ to build if the translation stops matching them.
   literal/length symbol, with one end-of-block code (`freqL`), and each
   distance symbol (`freqD`). `freq_ok` shows every symbol a token
   sends is counted (`FreqOk`). The proofs use only Lean's standard axioms.
-<<<<<<< HEAD
-- `TranslatedDeflateBlock.deflate_lowered_block`: `deflate_lowered`, at a level
-  other than 0 and a strategy other than `Z_FIXED` (4), over a nonempty input
-  below `2^22` bytes whose LZ77 pass returned tokens that explain it, returns
-  the bytes of blocks (`packBits (stream 0 bs)`) that each can be read back
-  (`Block.Ok 32768`) and whose tokens expand to the input. Whichever of stored,
-  fixed or dynamic it picks, the blocks meet that. The proof uses only Lean's
-||||||| 95aff3235a1
-- `TranslatedDeflateBlock.deflate_lowered_block`: `deflate_lowered`, at a level
-  other than 0 and a strategy other than Huffman-only, over a nonempty input
-  below `2^22` bytes whose LZ77 pass returned tokens that explain it, returns
-  the bytes of blocks (`packBits (stream 0 bs)`) that each can be read back
-  (`Block.Ok 32768`) and whose tokens expand to the input. Whichever of stored,
-  fixed or dynamic it picks, the blocks meet that. The proof uses only Lean's
-=======
 - `TranslatedDeflateBlock.deflate_lowered_block`: the body of `deflate_lowered`
   past its contract check (`deflate_lowered$unchecked`), at a level other than
   0 and a strategy other than `Z_FIXED`, over a nonempty input below `2^22`
@@ -780,29 +765,18 @@ to build if the translation stops matching them.
   memory as the LZ77 pass left it. Whichever of stored, fixed or dynamic it
   picks, the blocks meet that. It takes what `get_deflate_config` returns for
   the level as a hypothesis (`hcfg`), which only levels 1 to 9 meet. The proof uses only Lean's
->>>>>>> origin/main
   standard axioms.
-<<<<<<< HEAD
 - `TranslatedDeflateLowered.deflate_lowered_ok`: `deflate_lowered`, at a level
   from 0 to 9 and a strategy other than `Z_FIXED`, over an input below `2^22`
   bytes that `lower_padded` left in a block the heap owns, returns blocks that
   inflate to the input (`Inflates`) and leaves a heap. Level 0 and the empty
   input take their own paths, and the contract on the lowered length holds.
   The proof uses only Lean's standard axioms.
-- `TranslatedZlibWrap.zlib_wrap_ok`: `zlib_wrap`, at any level, returns CMF 120,
-  an FLG that `ZlibHeaderOk` accepts, the bytes it was given, then the checksum
-  most significant byte first (`be32`). The proof uses only Lean's standard
-||||||| 95aff3235a1
-- `TranslatedZlibWrap.zlib_wrap_ok`: `zlib_wrap`, at any level, returns CMF 120,
-  an FLG that `ZlibHeaderOk` accepts, the bytes it was given, then the checksum
-  most significant byte first (`be32`). The proof uses only Lean's standard
-=======
 - `TranslatedZlibWrap.zlib_wrap_ok`: `zlib_wrap`, at any level, over fewer than
   `2^28 - 6` bytes, with fuel past 4, returns CMF 120, an FLG that
   `ZlibHeaderOk` accepts and whose FLEVEL is the level's (`flevel`), the bytes
   it was given, then the checksum most significant byte first (`be32`). It
   takes any checksum; `zlib_compress` is what passes the input's `adler32`. The proof uses only Lean's standard
->>>>>>> origin/main
   axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
@@ -958,20 +932,10 @@ input with nothing after it, and for gzip the header `compress` was given.
     - [x] `plan_dynamic_block` plans a header `dynamicTables` reads back
     - [x] `write_dynamic_block` writes that header and the tokens
   - [x] `write_fixed_block` and `deflate_stored` write the fixed and stored
-<<<<<<< HEAD
-    blocks
+    blocks, the stored ones of an input below `2^27` bytes
   - [x] `deflate_lowered` splits the input into blocks whose tokens expand to
     it, the last one marked final, at every strategy but `Z_FIXED`
   - [ ] `huffman_lowered`, which `Z_FIXED` takes, does the same
-||||||| 95aff3235a1
-    blocks
-  - [ ] `deflate_lowered` splits the input into blocks whose tokens expand to
-    it, the last one marked final
-=======
-    blocks, the stored ones of an input below `2^27` bytes
-  - [ ] `deflate_lowered` splits the input into blocks whose tokens expand to
-    it, the last one marked final
->>>>>>> origin/main
   - [x] `zlib_wrap` puts the zlib header and a big-endian checksum around the
     blocks
   - [ ] `zlib_compress` and `gzip_compress` write the wrappers, with the checksums
