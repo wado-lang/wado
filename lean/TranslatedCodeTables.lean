@@ -158,6 +158,10 @@ theorem dist_base (F : Nat) (H : Mem → Prop) :
 #guard_msgs in #print axioms global_bind
 /-- info: 'TranslatedCodeTables.lenL_row' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in #print axioms lenL_row
+/-- info: 'TranslatedCodeTables.lenL_lt' does not depend on any axioms -/
+#guard_msgs in #print axioms lenL_lt
+/-- info: 'TranslatedCodeTables.lenTab_hold' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in #print axioms lenTab_hold
 /-- info: 'TranslatedCodeTables.length_extra' depends on axioms: [propext] -/
 #guard_msgs in #print axioms length_extra
 /-- info: 'TranslatedCodeTables.length_base' depends on axioms: [propext] -/
