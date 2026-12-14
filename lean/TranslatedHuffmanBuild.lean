@@ -279,7 +279,7 @@ theorem lens_set (l : Lens) (L : Nat → Nat) (S : Nat) (h : LensHold l L S) (x 
     (w : Nat) :
     «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/IndexAssign<i32>::index_assign»
       l (Int32.ofNat x) w.toUInt8 = pure ((), { l with repr := l.repr.set! x w.toUInt8 }) ∧
-    LensHold { l with repr := l.repr.set! x w.toUInt8 } (put L x w) S := by
+    LensHold { l with repr := l.repr.set! x w.toUInt8 } (upd L x w) S := by
   have hs := h.small
   have hz := h.size
   constructor
@@ -293,8 +293,8 @@ theorem lens_set (l : Lens) (L : Nat → Nat) (S : Nat) (h : LensHold l L S) (x 
     simp only [Array.set!_eq_setIfInBounds]
     rw [getElem!_pos _ y (by simp; omega), Array.getElem_setIfInBounds (by omega)]
     by_cases e : x = y
-    · subst e; simp [put]
-    · simp only [e, ↓reduceIte, put, show y ≠ x from fun h => e h.symm]
+    · subst e; simp [upd]
+    · simp only [e, ↓reduceIte, upd, show y ≠ x from fun h => e h.symm]
       rw [← getElem!_pos l.repr y (by omega)]; exact h.get y hy
 
 /-- Rank `k` falls in the band of length `b`: after every code shorter than
@@ -308,13 +308,13 @@ each of their symbols has the length of its band, and every other symbol keeps 0
 def Assigned (c : Nat → Nat) (τ L : Nat → Nat) (S k : Nat) : Prop :=
   (∀ k', k' < k → InBand c k' (L (τ k'))) ∧ (∀ x, x < S → (∀ k', k' < k → τ k' ≠ x) → L x = 0)
 
-theorem assigned_put (c τ L : Nat → Nat) (S k b : Nat) (h : Assigned c τ L S k) (hb : InBand c k (b))
-    (hinj : ∀ i, i < k → τ i ≠ τ k) : Assigned c τ (put L (τ k) b) S (k + 1) := by
+theorem assigned_upd (c τ L : Nat → Nat) (S k b : Nat) (h : Assigned c τ L S k) (hb : InBand c k (b))
+    (hinj : ∀ i, i < k → τ i ≠ τ k) : Assigned c τ (upd L (τ k) b) S (k + 1) := by
   refine ⟨fun k' hk' => ?_, fun x hx hn => ?_⟩
   · by_cases e : k' = k
-    · subst e; simp only [put, ↓reduceIte]; exact hb
-    · rw [put_ne L _ _ _ (hinj k' (by omega))]; exact h.1 k' (by omega)
-  · rw [put_ne L _ _ _ (fun e => hn k (by omega) e.symm)]
+    · subst e; simp only [upd, ↓reduceIte]; exact hb
+    · rw [upd_ne L _ _ _ (hinj k' (by omega))]; exact h.1 k' (by omega)
+  · rw [upd_ne L _ _ _ (fun e => hn k (by omega) e.symm)]
     exact h.2 x hx (fun k' hk' => hn k' (by omega))
 
 /-- `assign_lengths` hands the ranked symbols, in rank order, the lengths the
@@ -371,7 +371,7 @@ theorem assign_lengths_ok (cl : Ints) (c : Nat → Nat) (m : Nat) (hc : Counts c
           refine ⟨.next (_, Int32.ofNat (total c (b - 1) + (i + 1)), Int32.ofNat (i + 1)),
             Or.inl ⟨_, rfl, ⟨i + 1, _, rfl, rfl, by omega, hls'', ?_⟩, ?_⟩, ?_⟩
           · rw [← Nat.add_assoc]
-            exact assigned_put c τ L' S _ b has' ⟨hb1, by omega, by omega⟩
+            exact assigned_upd c τ L' S _ b has' ⟨hb1, by omega, by omega⟩
               (fun j hj e => absurd (hinj j _ (by omega) hk e) (by omega))
           · simp only [ν]; rw [toNat_ofNat _ (by omega), toNat_ofNat _ (by omega)]; omega
           · simp only [ints_get cl _ (m + 1) hc b (by omega), i32_lt i (c b) (by omega) (by omega), hic,
