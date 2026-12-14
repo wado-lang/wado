@@ -170,6 +170,10 @@ the RFCs are the standard instead:
   strategy's token loop for `deflate_lowered`.
 - `TranslatedHuffman.lean` runs the pieces of `build_huffman_tree`, which
   gives the symbols their code lengths, starting with `sort_ranked`.
+- `TranslatedHuffmanTree.lean` runs `huffman_parents` and `tree_depth`, and
+  proves that the leaves of a full binary tree fill the Kraft sum.
+- `TranslatedHuffmanLimit.lean` runs `limit_counts`, which moves codes between
+  lengths of an oversubscribed code until its Kraft sum is exactly 1.
 
 ### Running
 
@@ -620,6 +624,21 @@ to build if the translation stops matching them.
 - `TranslatedHuffman.sort_ranked_ok`: `sort_ranked`, over a list of under
   `2^30` rows and with fuel past its length, returns a permutation of the rows
   (`List.Perm`). The proof uses only Lean's standard axioms.
+- `TranslatedHuffmanTree.huffman_parents_ok`: `huffman_parents`, over
+  `n ≥ 2` leaves naming distinct symbols below `S` (`Leaves`), with `n ≤ S`,
+  `S < 2^28` and fuel past `n`, returns parents that make one full binary tree
+  of the leaves and `n - 1` merged nodes (`Forest`). `huffman_depths`: with
+  fuel past `2 * S + 1`, `tree_depth` reads each leaf's depth off that tree,
+  between 1 and `n - 1`, and the depths fill the Kraft sum exactly:
+  `Σ 2^(N - depth) = 2^N` for any `N ≥ n`. The proofs use only Lean's standard
+  axioms.
+- `TranslatedHuffmanLimit.limit_counts_ok`: `limit_counts`, over the counts of
+  `n` codes of lengths 1 to `m` whose Kraft sum is `K`, in units of `2^-m`,
+  ends with counts of as many codes whose Kraft sum is exactly `2^m`, and keeps
+  the count of length 0. It needs `1 ≤ m ≤ 15`, `n * 2^m < 2^30`, `n ≤ 2^m`,
+  `2^m ≤ K`, and either `K ≤ 2^m` or `K` less than `2^m` plus the count of
+  length `m`, with fuel past `K + m + 2`. The proof uses only Lean's standard
+  axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it
@@ -750,11 +769,13 @@ input with nothing after it, and for gzip the header `compress` was given.
   - [ ] `build_huffman_tree` gives every symbol of nonzero frequency a length
     of at most `max_bits`, and lengths `Huffman.check` accepts
     - [x] `sort_ranked` permutes its rows
-    - [ ] `huffman_parents` builds a tree whose leaves' depths, which
+    - [x] `huffman_parents` builds a tree whose leaves' depths, which
       `tree_depth` reaches, fill the Kraft sum exactly
-    - [ ] `limit_counts` ends with counts that fill the Kraft sum, none past
+    - [x] `limit_counts`, from counts that oversubscribe the Kraft sum by less
+      than the count at `max_bits`, ends with counts that fill it, none past
       `max_bits`
-    - [ ] `build_huffman_tree` assigns those counts' lengths to the symbols
+    - [ ] `build_huffman_tree` hands `limit_counts` such counts and assigns
+      their lengths to the symbols
   - [ ] `gen_huffman_codes` assigns the canonical codes of those lengths
   - [ ] `plan_dynamic_block` and `write_dynamic_block` write the header
     `dynamicTables` reads, and `write_tokens` the tokens
