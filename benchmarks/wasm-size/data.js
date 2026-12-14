@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797219228472,
+  "lastUpdate": 1797224048604,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -91861,6 +91861,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 346775,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e85f5b96c6ea2a3ca8cfedf0a624a9c52c2361ac",
+          "message": "Merge pull request #3014 from wado-lang/claude/tir-unfolded-refs-1797152401\n\nrefactor(tir): TIR keeps every reference layer the source writes",
+          "timestamp": "2026-12-14T13:38:52+09:00",
+          "tree_id": "ab47283945bbedb3cad17e4fa893da17b4aa0941",
+          "url": "https://github.com/wado-lang/wado/commit/e85f5b96c6ea2a3ca8cfedf0a624a9c52c2361ac"
+        },
+        "date": 1797224047593,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346778,
             "unit": "bytes"
           }
         ]
