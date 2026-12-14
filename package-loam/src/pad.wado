@@ -5,9 +5,9 @@
 
 use { HashMap } from "core:collections";
 use { CoreNode, is_elementwise } from "./core.wado";
-use { Graph, Node } from "./graph.wado";
+use { Graph } from "./graph.wado";
 use { OnnxOp } from "./onnx_op.wado";
-use { Checked, attention_options, gemm_options, owed_presumed, split_axis } from "./infer.wado";
+use { Checked, attention_options, gemm_options, owed_presumed } from "./infer.wado";
 use { branches } from "./lowering.wado";
 use { Poly, equalities } from "./poly.wado";
 use { Shape, short_of } from "./shape.wado";
@@ -143,7 +143,7 @@ fn judge_scope(
             first_refusals(refusals, read, PadRefusal { node: operation.results[0], op, why });
         };
         let folded = operation.results.into_iter().all(|t| checked.known.contains_key(t));
-        if !folded && let Legacy(node) = &operation.op && let Some([read, why]) = refused_by(node, checked) {
+        if !folded && let Some([read, why]) = refused_by(operation, checked) {
             refuse(read, why);
         }
         if !folded {
@@ -358,9 +358,16 @@ fn shrinking(outputs: &List<String>, checked: &Checked) -> List<String> {
     return read;
 }
 
-/// The symbols `node` keeps from being padded, and why, where it keeps any.
-fn refused_by(node: &Node, checked: &Checked) -> Option<[List<String>, Why]> {
+/// The symbols `operation` keeps from being padded, and why, where it keeps any.
+fn refused_by(operation: &CoreNode, checked: &Checked) -> Option<[List<String>, Why]> {
     let shapes = &checked.shapes;
+    if let Part(run) = &operation.op {
+        let x = shapes[operation.operands[0]];
+        return refusing(x.axes[run.axis].extent.poly().symbols(), Why::SplitAlong);
+    }
+    let Legacy(node) = &operation.op else {
+        return null;
+    };
     let op = node.op;
     // Stage 0 read the options already.
     if op == OnnxOp::ComMicrosoftGroupQueryAttention && !attention_options(node).unwrap().causal {
@@ -382,16 +389,10 @@ fn refused_by(node: &Node, checked: &Checked) -> Option<[List<String>, Why]> {
         }
         return refusing(read, Why::Acausal);
     }
-    let windowed = op == OnnxOp::Conv || op == OnnxOp::MaxPool;
-    if !(windowed || op == OnnxOp::Split) {
+    if !(op == OnnxOp::Conv || op == OnnxOp::MaxPool) {
         return null;
     }
     let x = shapes[node.inputs[0]];
-    if op == OnnxOp::Split {
-        // Stage 0 resolved the axis already.
-        let axis = split_axis(node, x.rank()).unwrap();
-        return refusing(x.axes[axis].extent.poly().symbols(), Why::SplitAlong);
-    }
     // A window runs over each row of the batch, axis 0, on its own.
     let mut read: List<String> = [];
     for let axis of x.axes.into_iter().skip(1) {

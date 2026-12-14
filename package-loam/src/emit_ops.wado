@@ -3,7 +3,7 @@
 
 use { HashMap } from "core:collections";
 use { EmitError, Operands, Symbols, axis_list, f32_literal, number_literal } from "./emit_symbols.wado";
-use { CoreNode, Cut, Reduction } from "./core.wado";
+use { CoreNode, Cut, PartRun, Reduction } from "./core.wado";
 use { Elements, Node, settled } from "./graph.wado";
 use { BACKEND_PARAM } from "./idents.wado";
 use {
@@ -18,8 +18,6 @@ use {
     has_bias,
     quantization,
     range_bounds,
-    split_axis,
-    split_parts,
     window_of,
 } from "./infer.wado";
 use { OnnxOp } from "./onnx_op.wado";
@@ -151,6 +149,7 @@ internal fn typed_call(
         Concat(axis) => built_concat(operation, axis, checked, exprs, symbols),
         Gather(axis) => built_gather(operation, axis, checked, exprs, symbols),
         Slice(cuts) => built_slice(operation, &cuts, checked, exprs, symbols),
+        Part(run) => built_part(operation, &run, checked, exprs, symbols),
         Transpose(perm) => {
             if is_identity(&perm) {
                 return Result::Ok(exprs.value(&operation.operands[0]));
@@ -824,31 +823,26 @@ fn built_slice(
     return Result::Ok(bounds.sliced(&element, &x, &out, &operand));
 }
 
-/// A `Split` as one `slice` per output, each taking the next run of the axis.
-internal fn built_split(
-    node: &Node,
+/// A `Split`'s part as one `slice` taking its run of the axis.
+fn built_part(
+    operation: &CoreNode,
+    run: &PartRun,
     checked: &Checked,
     exprs: &Operands,
     symbols: &mut Symbols,
-) -> Result<List<String>, EmitError> {
-    let x = checked.shapes[node.inputs[0]];
-    // Stage 0 owed these already.
-    let parts = settled(split_parts(node, &checked.known, &x, &mut []));
-    let axis = settled(split_axis(node, x.rank()));
-    let element = checked.elements[node.inputs[0]];
-    let operand = exprs.reference(&node.inputs[0]);
+) -> Result<String, EmitError> {
+    let data = operation.operands[0];
+    let x = checked.shapes[data];
     let mut bounds = Bounds::whole(&x, symbols)?;
-    let mut calls: List<String> = [];
-    let mut start = Poly::constant(0);
-    for let [i, part] of parts.into_iter().enumerate() {
-        // The parts sum to the axis, so every running sum is within it.
-        let limit = start.try_add(&part).unwrap();
-        bounds.starts[axis] = symbols.spell_extent(&start)?;
-        bounds.limits[axis] = symbols.spell_extent(&limit)?;
-        calls.push(bounds.sliced(&element, &x, &checked.shapes[node.outputs[i]], &operand));
-        start = limit;
-    }
-    return Result::Ok(calls);
+    // Stage 0 owed that the parts sum to the axis, so every running sum is within it.
+    bounds.starts[run.axis] = symbols.spell_extent(&run.start)?;
+    bounds.limits[run.axis] = symbols.spell_extent(&run.start.try_add(&run.length).unwrap())?;
+    return Result::Ok(bounds.sliced(
+        &checked.elements[data],
+        &x,
+        &checked.shapes[operation.results[0]],
+        &exprs.reference(&data),
+    ));
 }
 
 /// `operand`, of `element` and axes `from`, laid out under `to`'s axes.

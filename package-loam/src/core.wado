@@ -56,6 +56,8 @@ pub variant CoreOp {
     Gather(i32),
     /// The operand narrowed along each cut's axis, every other axis whole.
     Slice(List<Cut>),
+    /// One part a `Split` cuts its operand's axis into.
+    Part(PartRun),
     If(Branches),
 }
 
@@ -68,6 +70,14 @@ pub struct Cut {
     pub start: Poly,
     pub extent: Extent,
     pub step: i64,
+}
+
+/// The positions of `axis` from `start`, `length` of them, where the parts
+/// before it end.
+pub struct PartRun {
+    pub axis: i32,
+    pub start: Poly,
+    pub length: Poly,
 }
 
 /// The axes from `start` up to `end`, resolved against the operand's rank.
@@ -167,6 +177,7 @@ impl Display for CoreOp {
             Concat(_) => f.write_str("Concat"),
             Gather(_) => f.write_str("Gather"),
             Slice(_) => f.write_str("Slice"),
+            Part(_) => f.write_str("Part"),
             If(_) => f.write_str("If"),
         }
     }
@@ -250,7 +261,7 @@ impl CoreNode {
 pub fn is_elementwise(op: &CoreOp) -> bool {
     return match op {
         Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) => true,
-        Legacy(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | ShapeOf(_) | _::Range | Fill(_) | Reshape(_) | Carry(_) | _::Expand | Transpose(_) | Concat(_) | Gather(_) | Slice(_) | If(_) => false,
+        Legacy(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | ShapeOf(_) | _::Range | Fill(_) | Reshape(_) | Carry(_) | _::Expand | Transpose(_) | Concat(_) | Gather(_) | Slice(_) | Part(_) | If(_) => false,
     };
 }
 
@@ -271,7 +282,7 @@ pub fn reads_elements(op: &CoreOp, index: i32) -> bool {
     return match op {
         ShapeOf(_) | _::Range | Fill(_) => false,
         _::Expand => index == 0,
-        Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | Reshape(_) | Carry(_) | Transpose(_) | Concat(_) | Gather(_) | Slice(_) | If(_) => true,
+        Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | Reshape(_) | Carry(_) | Transpose(_) | Concat(_) | Gather(_) | Slice(_) | Part(_) | If(_) => true,
         Legacy(_) => unreachable(),
     };
 }
