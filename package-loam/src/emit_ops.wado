@@ -1,190 +1,135 @@
 //! One node as the operations of `Graph` that compute it, as `build` spells
 //! them.
 
-use { HashMap } from "core:collections";
 use { EmitError, Operands, Symbols, axis_list, f32_literal, number_literal } from "./emit_symbols.wado";
-use { fill_of } from "./fold.wado";
-use { Elements, Node, binary_operator, case_named, settled, trailing_axes } from "./graph.wado";
+use { ConvWindow, CoreNode, Cut, ExpertMixture, GemmOptions, PartRun, Quantization, Reduction } from "./core.wado";
+use { Geometry } from "./window.wado";
+use { Elements, settled } from "./graph.wado";
 use { BACKEND_PARAM } from "./idents.wado";
-use {
-    Checked,
-    Cut,
-    QMOE_DOWN,
-    QMOE_DOWN_ZERO_POINTS,
-    QMOE_UP,
-    QMOE_UP_ZERO_POINTS,
-    arg_max_axis,
-    concat_axis,
-    conv_group,
-    expert_options,
-    gather_axis,
-    gemm_options,
-    has_bias,
-    is_reduction,
-    quantization,
-    range_bounds,
-    reduced_axes,
-    slice_cuts,
-    softmax_lane,
-    split_axis,
-    split_parts,
-    transpose_perm,
-    window_of,
-} from "./infer.wado";
-use { OnnxOp } from "./onnx_op.wado";
+use { Checked, QMOE_DOWN, QMOE_DOWN_ZERO_POINTS, QMOE_UP, QMOE_UP_ZERO_POINTS, range_bounds } from "./infer.wado";
 use { Poly } from "./poly.wado";
-use { ElementKind, UnaryOp } from "./runtime/tensor.wado";
-use { Axes, Axis, Shape } from "./shape.wado";
+use { ElementKind } from "./runtime/tensor.wado";
+use { Axis, Shape } from "./shape.wado";
 
-/// One node as the operations of `Graph` that compute it, nested in one
+/// One operation as the operations of `Graph` that compute it, nested in one
 /// expression. The operand expressions are already in scope, since a graph's
 /// nodes are in topological order.
-internal fn built_call(
-    node: &Node,
+internal fn typed_call(
+    operation: &CoreNode,
     checked: &Checked,
     exprs: &Operands,
     symbols: &mut Symbols,
-    opset: Option<i64>,
 ) -> Result<String, EmitError> {
-    let shapes = &checked.shapes;
-    let op = node.op;
-    let out = shapes[node.outputs[0]];
+    let out = checked.shapes[operation.results[0]];
     let axes = axis_list(&out);
-    let element = checked.elements[node.outputs[0]];
-    let operand = |index: i32| exprs.reference(&node.inputs[index]);
-    if op == OnnxOp::Reshape || op == OnnxOp::Flatten || op == OnnxOp::Unsqueeze || op == OnnxOp::Squeeze {
-        return reshaped(node, checked, &operand(0), symbols);
-    }
-    if op == OnnxOp::Slice {
-        return built_slice(node, checked, exprs, symbols);
-    }
-    if op == OnnxOp::ConstantOfShape {
-        let value = element_literal(&element, &fill_of(node).unwrap().elements);
-        return Result::Ok(
-            `full::<${BACKEND_PARAM}, ${element}, [${axes}]>(backend, ${value}, ${symbols.spell_shape(&out)?})`,
-        );
-    }
-    if op == OnnxOp::Range {
-        let [start, _, delta] = settled(range_bounds(node, &checked.known));
-        let count = symbols.spell_extent(&out.axes[0].extent.poly())?;
-        return Result::Ok(
-            `range_i64::<${BACKEND_PARAM}, ${axes}>(backend, &${symbols.value(&start)?}, ${count}, &${symbols.value(
-                &delta,
-            )?})`,
-        );
-    }
-    if op == OnnxOp::Cast {
-        let from = checked.elements[node.inputs[0]];
-        return Result::Ok(`backend.convert::<${from}, ${element}, [${axes}]>(${operand(0)})`);
-    }
-    if op == OnnxOp::Gather {
-        return built_gather(node, checked, exprs, symbols);
-    }
-    if op == OnnxOp::ComMicrosoftMatMulNBits || op == OnnxOp::ComMicrosoftGatherBlockQuantized {
-        return built_quantized(node, checked, exprs, symbols);
-    }
-    if op == OnnxOp::ComMicrosoftQMoE {
-        return Result::Ok(built_experts(node, checked, exprs));
-    }
-    if op == OnnxOp::MaxPool {
-        return built_max_pool(node, &element, shapes, exprs, symbols);
-    }
-    if op == OnnxOp::Where {
+    let element = checked.elements[operation.results[0]];
+    let operand = |index: i32| exprs.reference(&operation.operands[index]);
+    let mut stretched_all = || -> Result<String, EmitError> {
         let mut operands: List<String> = [];
-        for let tensor of node.inputs {
+        for let tensor of operation.operands {
             operands.push(stretched(checked, exprs, symbols, &tensor, &out, 0)?);
         }
-        return Result::Ok(`backend.select::<${element}, [${axes}]>(${operands.join(", ")})`);
-    }
-    if op == OnnxOp::Softmax {
-        let lane = settled(softmax_lane(node, out.rank(), opset));
-        let helper = if lane.flattened { "softmax_flattened" } else { "softmax" };
-        let normalized: List<i32> = if lane.flattened {
-            (lane.axis..<out.rank()).into_iter().collect();
-        } else {
-            [lane.axis];
-        };
-        let mut x = operand(0);
-        for let axis of normalized {
-            x = masked_along(x, &element, &out, axis, f32::NEG_INFINITY, symbols)?;
-        }
-        return Result::Ok(`${helper}::<${BACKEND_PARAM}, ${element}, [${axes}]>(backend, ${x}, ${lane.axis})`);
-    }
-    if is_reduction(op) {
-        return built_reduction(node, checked, exprs, symbols);
-    }
-    if op == OnnxOp::ArgMax {
-        let x = shapes[node.inputs[0]];
-        let axis = settled(arg_max_axis(node, x.rank()));
-        let ranked_in = checked.elements[node.inputs[0]];
-        let a = masked_along(operand(0), &ranked_in, &x, axis, f32::NEG_INFINITY, symbols)?;
-        return ranked(node, checked, `backend.arg_max(${a}, ${axis})`, symbols);
-    }
-    if op == OnnxOp::Concat {
-        return built_concat(node, checked, exprs, symbols);
-    }
-    if op == OnnxOp::Expand {
-        return broadcast_call(&element, &shapes[node.inputs[0]], &out, &operand(0), 0, symbols);
-    }
-    if op == OnnxOp::Transpose {
-        let x = shapes[node.inputs[0]];
-        let perm = settled(transpose_perm(node, x.rank()));
-        if is_identity(&perm) {
-            return Result::Ok(exprs.value(&node.inputs[0]));
-        }
-        return Result::Ok(`backend.transpose::<${element}, [${axis_list(&x)}], [${axes}]>(${operand(0)}, ${perm})`);
-    }
-    if op == OnnxOp::MatMul {
-        return built_matmul(node, checked, exprs, symbols);
-    }
-    if op == OnnxOp::Gemm {
-        return built_gemm(node, checked, exprs, symbols);
-    }
-    if op == OnnxOp::Conv {
-        return built_conv(node, checked, exprs, symbols);
-    }
-    if let Some(binary) = binary_operator(op) {
-        let trailing = settled(trailing_axes(node, shapes[node.inputs[0]].rank(), shapes[node.inputs[1]].rank()));
-        let a = stretched(checked, exprs, symbols, &node.inputs[0], &out, 0)?;
-        let b = stretched(checked, exprs, symbols, &node.inputs[1], &out, trailing)?;
-        let compared = checked.elements[node.inputs[0]];
-        let call = match binary {
-            _::Add => `binary::<${element}, [${axes}]>(Binary::Add`,
-            _::Sub => `binary::<${element}, [${axes}]>(Binary::Subtract`,
-            _::Mul => `binary::<${element}, [${axes}]>(Binary::Multiply`,
-            _::Div => `binary::<${element}, [${axes}]>(Binary::Divide`,
-            _::Pow => `binary::<${element}, [${axes}]>(Binary::Power`,
-            _::Maximum => `binary::<${element}, [${axes}]>(Binary::Maximum`,
-            _::Minimum => `binary::<${element}, [${axes}]>(Binary::Minimum`,
-            _::Eq => `compare::<${compared}, [${axes}]>(Comparison::Eq`,
-            _::Ne => `compare::<${compared}, [${axes}]>(Comparison::Ne`,
-            _::Lt => `compare::<${compared}, [${axes}]>(Comparison::Lt`,
-            _::Le => `compare::<${compared}, [${axes}]>(Comparison::Le`,
-            _::Gt => `compare::<${compared}, [${axes}]>(Comparison::Gt`,
-            _::Ge => `compare::<${compared}, [${axes}]>(Comparison::Ge`,
-        };
-        return Result::Ok(`backend.${call}, ${a}, ${b})`);
-    }
-    // Stage 0 refuses every operator the graph lowers no other way.
-    let unary = case_named::<UnaryOp>(&op.name()).unwrap();
-    if unary matches { _::Relu } {
-        let zero = `&full::<${BACKEND_PARAM}, ${element}, [${axes}]>(backend, ${number_literal(&element, 0.0)}, ${symbols.spell_shape(
-            &out,
-        )?})`;
-        return Result::Ok(`backend.binary::<${element}, [${axes}]>(Binary::Maximum, ${operand(0)}, ${zero})`);
-    }
-    let name = match unary {
-        _::Relu => unreachable(),
-        _::Sigmoid => "Logistic",
-        _::Tanh => "Tanh",
-        _::Erf => "Erf",
-        _::Exp => "Exponential",
-        _::Log => "Log",
-        _::Sqrt => "Sqrt",
-        _::Neg => "Negate",
-        _::Abs => "Abs",
+        return Result::Ok(operands.join(", "));
     };
-    return Result::Ok(`backend.unary::<${element}, [${axes}]>(Unary::${name}, ${operand(0)})`);
+    return match operation.op {
+        Unary(_::Relu) => {
+            let zero = `&full::<${BACKEND_PARAM}, ${element}, [${axes}]>(backend, ${number_literal(&element, 0.0)}, ${symbols.spell_shape(
+                &out,
+            )?})`;
+            Result::Ok(`backend.binary::<${element}, [${axes}]>(Binary::Maximum, ${operand(0)}, ${zero})`);
+        },
+        Unary(k) => {
+            let name = match k {
+                _::Relu => unreachable(),
+                _::Sigmoid => "Logistic",
+                _::Tanh => "Tanh",
+                _::Erf => "Erf",
+                _::Exp => "Exponential",
+                _::Log => "Log",
+                _::Sqrt => "Sqrt",
+                _::Neg => "Negate",
+                _::Abs => "Abs",
+            };
+            Result::Ok(`backend.unary::<${element}, [${axes}]>(Unary::${name}, ${operand(0)})`);
+        },
+        Binary(k) => Result::Ok(`backend.binary::<${element}, [${axes}]>(Binary::${k}, ${stretched_all()?})`),
+        Compare(d) => {
+            let compared = checked.elements[operation.operands[0]];
+            Result::Ok(`backend.compare::<${compared}, [${axes}]>(Comparison::${d}, ${stretched_all()?})`);
+        },
+        _::Select => Result::Ok(`backend.select::<${element}, [${axes}]>(${stretched_all()?})`),
+        Convert(_) => {
+            let from = checked.elements[operation.operands[0]];
+            Result::Ok(`backend.convert::<${from}, ${element}, [${axes}]>(${operand(0)})`);
+        },
+        Reduce(r) => built_reduction(operation, &r, checked, exprs, symbols),
+        ArgMax(r) => {
+            let x = checked.shapes[operation.operands[0]];
+            let ranked_in = checked.elements[operation.operands[0]];
+            let a = masked_along(operand(0), &ranked_in, &x, r.axis, f32::NEG_INFINITY, symbols)?;
+            // `arg_max` keeps the axis at extent 1 under the operand's axes.
+            reshape_call(&ElementKind::I64, &x, &out, &`&backend.arg_max(${a}, ${r.axis})`, symbols);
+        },
+        Softmax(lane) => {
+            let helper = if lane.flattened { "softmax_flattened" } else { "softmax" };
+            let mut x = operand(0);
+            for let axis of lane.axes(out.rank()) {
+                x = masked_along(x, &element, &out, axis, f32::NEG_INFINITY, symbols)?;
+            }
+            Result::Ok(`${helper}::<${BACKEND_PARAM}, ${element}, [${axes}]>(backend, ${x}, ${lane.axis})`);
+        },
+        _::Range => {
+            let [start, _, delta] = settled(range_bounds(&operation.origin, &operation.operands, &checked.known));
+            let count = symbols.spell_extent(&out.axes[0].extent.poly())?;
+            let call = `range_i64::<${BACKEND_PARAM}, ${axes}>(backend, &${symbols.value(&start)?}, ${count}, &${symbols.value(
+                &delta,
+            )?})`;
+            Result::Ok(from_i64(call, &element, &axes));
+        },
+        Fill(value) => {
+            let literal = element_literal(&element, &value.elements);
+            Result::Ok(
+                `full::<${BACKEND_PARAM}, ${element}, [${axes}]>(backend, ${literal}, ${symbols.spell_shape(&out)?})`,
+            );
+        },
+        Reshape(_) | Carry(_) => reshape_call(
+            &element,
+            &checked.shapes[operation.operands[0]],
+            &out,
+            &operand(0),
+            symbols,
+        ),
+        _::Expand => broadcast_call(&element, &checked.shapes[operation.operands[0]], &out, &operand(0), 0, symbols),
+        Concat(axis) => built_concat(operation, axis, checked, exprs, symbols),
+        Gather(axis) => built_gather(operation, axis, checked, exprs, symbols),
+        Slice(cuts) => built_slice(operation, &cuts, checked, exprs, symbols),
+        Part(run) => built_part(operation, &run, checked, exprs, symbols),
+        _::MatMul => built_matmul(operation, checked, exprs, symbols),
+        Gemm(g) => built_gemm(operation, &g, checked, exprs, symbols),
+        Conv(c) => built_conv(operation, &c, checked, exprs, symbols),
+        MaxPool(window) => built_max_pool(operation, &window, checked, exprs, symbols),
+        Transpose(perm) => {
+            if is_identity(&perm) {
+                return Result::Ok(exprs.value(&operation.operands[0]));
+            }
+            let x = checked.shapes[operation.operands[0]];
+            Result::Ok(`backend.transpose::<${element}, [${axis_list(&x)}], [${axes}]>(${operand(0)}, ${perm})`);
+        },
+        PackedMatMul(p) => built_quantized(operation, &p.q, checked, exprs, symbols),
+        PackedGather(q) => built_quantized(operation, &q, checked, exprs, symbols),
+        Experts(m) => Result::Ok(built_experts(operation, &m, checked, exprs)),
+        // `node_calls` binds an attention's results apart, the lowering walk
+        // builds an `If`'s call, and stage 0 folds a constant and a shape.
+        Attention(_) | Constant(_) | ShapeOf(_) | If(_) => unreachable(),
+    };
+}
+
+/// `call`, an i64 tensor of `axes`, as `element`: a range counts in i64.
+internal fn from_i64(call: String, element: &ElementKind, axes: &String) -> String {
+    if *element == ElementKind::I64 {
+        return call;
+    }
+    return `backend.convert::<i64, ${*element}, [${*axes}]>(&${call})`;
 }
 
 /// `operand`, of axes `from`, broadcast to `to`'s axes, its axes meeting
@@ -312,18 +257,24 @@ fn dot_call(
 /// one of rank 1, leaves no batch axis; otherwise both stretch their batch
 /// axes to the output's. A weight's transpose is read as the weight, its rows
 /// the product's columns.
-fn built_matmul(node: &Node, checked: &Checked, exprs: &Operands, symbols: &mut Symbols) -> Result<String, EmitError> {
+fn built_matmul(
+    operation: &CoreNode,
+    checked: &Checked,
+    exprs: &Operands,
+    symbols: &mut Symbols,
+) -> Result<String, EmitError> {
     let shapes = &checked.shapes;
-    let out = shapes[node.outputs[0]];
-    let element = checked.elements[node.outputs[0]];
-    let left = shapes[node.inputs[0]];
-    let a = exprs.reference(&node.inputs[0]);
+    let [x, y] = [operation.operands[0], operation.operands[1]];
+    let out = shapes[operation.results[0]];
+    let element = checked.elements[operation.results[0]];
+    let left = shapes[x];
+    let a = exprs.reference(&x);
     let last = left.rank() - 1;
-    if let Some(weight) = exprs.transposed.get(node.inputs[1]) {
+    if let Some(weight) = exprs.transposed.get(y) {
         return dot_call(&element, &left, &shapes[weight], &out, &a, &exprs.reference(&weight), [], [last, 1], symbols);
     }
-    let right = shapes[node.inputs[1]];
-    let b = exprs.reference(&node.inputs[1]);
+    let right = shapes[y];
+    let b = exprs.reference(&y);
     if right.rank() <= 2 || left.rank() == 1 {
         let contracted = if right.rank() == 1 { 0 } else { right.rank() - 2 };
         return dot_call(&element, &left, &right, &out, &a, &b, [], [last, contracted], symbols);
@@ -343,8 +294,8 @@ fn built_matmul(node: &Node, checked: &Checked, exprs: &Operands, symbols: &mut 
         &lhs,
         &rhs,
         &out,
-        &stretched(checked, exprs, symbols, &node.inputs[0], &lhs, 0)?,
-        &stretched(checked, exprs, symbols, &node.inputs[1], &rhs, 0)?,
+        &stretched(checked, exprs, symbols, &x, &lhs, 0)?,
+        &stretched(checked, exprs, symbols, &y, &rhs, 0)?,
         (0..<batch).into_iter().collect(),
         [batch + 1, batch],
         symbols,
@@ -354,45 +305,55 @@ fn built_matmul(node: &Node, checked: &Checked, exprs: &Operands, symbols: &mut 
 /// `Gemm`'s `alpha * A' * B' + beta * C`: `dot_general` contracting the axes
 /// `transA` and `transB` choose, its scalars, and its bias broadcast to the
 /// output, whose axes the bias may rename where they meet at an extent of 1.
-fn built_gemm(node: &Node, checked: &Checked, exprs: &Operands, symbols: &mut Symbols) -> Result<String, EmitError> {
+fn built_gemm(
+    operation: &CoreNode,
+    g: &GemmOptions,
+    checked: &Checked,
+    exprs: &Operands,
+    symbols: &mut Symbols,
+) -> Result<String, EmitError> {
     let shapes = &checked.shapes;
-    let [alpha, beta, trans_a, trans_b] = settled(gemm_options(node));
-    let product = gemm_product(node, shapes);
-    let computed = Computed::new(checked.elements[node.outputs[0]], alpha != 1.0 || has_bias(node));
+    let [a, b] = [shapes[operation.operands[0]], shapes[operation.operands[1]]];
+    let product = Shape {
+        axes: [
+            a.axes[1 - g.contracted_a()],
+            b.axes[1 - g.contracted_b()],
+        ],
+    };
+    let biased = operation.operands.len() == 3;
+    let computed = Computed::new(checked.elements[operation.results[0]], g.alpha != 1.0 || biased);
     let element = computed.element();
-    let operand = |index: i32| computed.operand(exprs.reference(&node.inputs[index]), &shapes[node.inputs[index]]);
+    let operand = |index: i32| computed.operand(
+        exprs.reference(&operation.operands[index]),
+        &shapes[operation.operands[index]],
+    );
     let mut call = dot_call(
         &element,
-        &shapes[node.inputs[0]],
-        &shapes[node.inputs[1]],
+        &a,
+        &b,
         &product,
         &operand(0),
         &operand(1),
         [],
-        [if trans_a { 0 } else { 1 }, if trans_b { 1 } else { 0 }],
+        [
+            g.contracted_a(),
+            g.contracted_b(),
+        ],
         symbols,
     )?;
-    if alpha != 1.0 {
-        call = scaled(&`&${call}`, &product, alpha, symbols)?;
+    if g.alpha != 1.0 {
+        call = scaled(&`&${call}`, &product, g.alpha, symbols)?;
     }
     let mut out = product;
-    if has_bias(node) {
-        out = shapes[node.outputs[0]];
+    if biased {
+        out = shapes[operation.results[0]];
         if !same_axes(&product, &out) {
             call = broadcast_call(&element, &product, &out, &`&${call}`, 0, symbols)?;
         }
         // Widened at its own extents, before it is broadcast to the output's.
-        let c = shapes[node.inputs[2]];
-        let mut bias = stretched_operand(
-            &element,
-            &c,
-            &out,
-            computed.operand(exprs.reference(&node.inputs[2]), &c),
-            0,
-            symbols,
-        )?;
-        if beta != 1.0 {
-            bias = `&${scaled(&bias, &out, beta, symbols)?}`;
+        let mut bias = stretched_operand(&element, &shapes[operation.operands[2]], &out, operand(2), 0, symbols)?;
+        if g.beta != 1.0 {
+            bias = `&${scaled(&bias, &out, g.beta, symbols)?}`;
         }
         call = `backend.binary::<${element}, [${axis_list(&out)}]>(Binary::Add, &${call}, ${bias})`;
     }
@@ -400,13 +361,17 @@ fn built_gemm(node: &Node, checked: &Checked, exprs: &Operands, symbols: &mut Sy
 }
 
 /// A `Conv` as `convolution`, its bias broadcast along the output's channels.
-fn built_conv(node: &Node, checked: &Checked, exprs: &Operands, symbols: &mut Symbols) -> Result<String, EmitError> {
+fn built_conv(
+    operation: &CoreNode,
+    c: &ConvWindow,
+    checked: &Checked,
+    exprs: &Operands,
+    symbols: &mut Symbols,
+) -> Result<String, EmitError> {
     let shapes = &checked.shapes;
-    let x = shapes[node.inputs[0]];
-    let w = shapes[node.inputs[1]];
-    let y = shapes[node.outputs[0]];
-    // Stage 0 owed these already.
-    let window = settled(window_of(node, &x, shapes, &mut [], &Axes {}));
+    let [x, w] = [shapes[operation.operands[0]], shapes[operation.operands[1]]];
+    let y = shapes[operation.results[0]];
+    let window = &c.window;
     let spatial = x.rank() - 2;
     let mut pads: List<String> = [];
     for let i of 0..<spatial {
@@ -415,25 +380,21 @@ fn built_conv(node: &Node, checked: &Checked, exprs: &Operands, symbols: &mut Sy
     }
     let conv = `&Convolution { window_strides: ${window.strides}, padding: [${pads.join(
         ", ",
-    )}], rhs_dilation: ${window.dilations}, feature_group_count: ${settled(conv_group(node, &w))} }`;
-    let computed = Computed::new(checked.elements[node.outputs[0]], has_bias(node));
+    )}], rhs_dilation: ${window.dilations}, feature_group_count: ${c.group} }`;
+    let biased = operation.operands.len() == 3;
+    let computed = Computed::new(checked.elements[operation.results[0]], biased);
     let element = computed.element();
-    let call = `backend.convolution::<${element}, [${axis_list(&x)}], [${axis_list(&w)}], [${axis_list(&y)}]>(${computed.operand(
-        exprs.reference(&node.inputs[0]),
-        &x,
-    )}, ${computed.operand(exprs.reference(&node.inputs[1]), &w)}, ${conv})`;
-    if !has_bias(node) {
+    let operand = |index: i32| computed.operand(
+        exprs.reference(&operation.operands[index]),
+        &shapes[operation.operands[index]],
+    );
+    let call = `backend.convolution::<${element}, [${axis_list(&x)}], [${axis_list(&w)}], [${axis_list(&y)}]>(${operand(
+        0,
+    )}, ${operand(1)}, ${conv})`;
+    if !biased {
         return Result::Ok(call);
     }
-    let b = shapes[node.inputs[2]];
-    let bias = broadcast_call(
-        &element,
-        &b,
-        &y,
-        &computed.operand(exprs.reference(&node.inputs[2]), &b),
-        spatial,
-        symbols,
-    )?;
+    let bias = broadcast_call(&element, &shapes[operation.operands[2]], &y, &operand(2), spatial, symbols)?;
     let sum = `backend.binary::<${element}, [${axis_list(&y)}]>(Binary::Add, &${call}, &${bias})`;
     return Result::Ok(computed.result(sum, &y));
 }
@@ -443,16 +404,15 @@ fn built_conv(node: &Node, checked: &Checked, exprs: &Operands, symbols: &mut Sy
 /// input, which `ceil_mode` may take past the padding the node declares, or 0
 /// where the last window ends short of the input's end.
 fn built_max_pool(
-    node: &Node,
-    element: &ElementKind,
-    shapes: &HashMap<String, Shape>,
+    operation: &CoreNode,
+    window: &Geometry,
+    checked: &Checked,
     exprs: &Operands,
     symbols: &mut Symbols,
 ) -> Result<String, EmitError> {
-    let x = shapes[node.inputs[0]];
-    let y = shapes[node.outputs[0]];
-    // Stage 0 owed these already.
-    let window = settled(window_of(node, &x, shapes, &mut [], &Axes {}));
+    let x = checked.shapes[operation.operands[0]];
+    let y = checked.shapes[operation.results[0]];
+    let element = checked.elements[operation.results[0]];
     let mut dimensions: List<i32> = [1, 1];
     let mut strides: List<i32> = [1, 1];
     let mut dilations: List<i32> = [1, 1];
@@ -476,7 +436,7 @@ fn built_max_pool(
             .unwrap()
             .try_sub(&low)
             .unwrap();
-        let high = Poly::max_of(&reached, &Poly::constant(0), &node.site());
+        let high = Poly::max_of(&reached, &Poly::constant(0), &operation.origin.site());
         pads.push(symbols.spell_extent(&low)?);
         pads.push(symbols.spell_extent(&high)?);
     }
@@ -484,8 +444,8 @@ fn built_max_pool(
         ", ",
     )}] }`;
     return Result::Ok(
-        `backend.reduce_window::<${*element}, [${axis_list(&x)}], [${axis_list(&y)}]>(${exprs.reference(
-            &node.inputs[0],
+        `backend.reduce_window::<${element}, [${axis_list(&x)}], [${axis_list(&y)}]>(${exprs.reference(
+            &operation.operands[0],
         )}, Binary::Maximum, ${f32_literal(f32::NEG_INFINITY)}, ${reduce})`,
     );
 }
@@ -493,12 +453,18 @@ fn built_max_pool(
 /// A `Gather` as StableHLO's, each index counted from the end where negative:
 /// one start index per index element, the gathered axis collapsed, and the
 /// operand's other axes kept whole around the index's.
-fn built_gather(node: &Node, checked: &Checked, exprs: &Operands, symbols: &mut Symbols) -> Result<String, EmitError> {
+fn built_gather(
+    operation: &CoreNode,
+    axis: i32,
+    checked: &Checked,
+    exprs: &Operands,
+    symbols: &mut Symbols,
+) -> Result<String, EmitError> {
     let shapes = &checked.shapes;
-    let data = shapes[node.inputs[0]];
-    let indices = shapes[node.inputs[1]];
-    let out = shapes[node.outputs[0]];
-    let axis = settled(gather_axis(node, data.rank()));
+    let [table, by] = [operation.operands[0], operation.operands[1]];
+    let data = shapes[table];
+    let indices = shapes[by];
+    let out = shapes[operation.results[0]];
     let rank = indices.rank();
     let offset_dims: List<i32> = (0..<out.rank()).into_iter().filter(|d| d < axis || d >= axis + rank).collect();
     let mut sizes: List<String> = [];
@@ -506,16 +472,17 @@ fn built_gather(node: &Node, checked: &Checked, exprs: &Operands, symbols: &mut 
         sizes.push(if a == axis { "1" } else { symbols.spell_extent(&extent.poly())? });
     }
     let index_axes = axis_list(&indices);
-    let wrapped = `&from_end_indices::<${BACKEND_PARAM}, [${index_axes}]>(backend, ${exprs.reference(
-        &node.inputs[1],
+    let wrapped = `&from_end_indices::<${BACKEND_PARAM}, [${index_axes}]>(backend, ${exprs.indices(
+        &by,
+        checked,
     )}, &${symbols.scalar_value(&data.axes[axis].extent.poly())?})`;
     let dims = `&GatherDims { offset_dims: ${offset_dims}, collapsed_slice_dims: [${axis}], start_index_map: [${axis}], index_vector_dim: ${rank}, slice_sizes: [${sizes.join(
         ", ",
     )}] }`;
-    let element = checked.elements[node.inputs[0]];
+    let element = checked.elements[table];
     return Result::Ok(
         `backend.gather::<${element}, [${axis_list(&data)}], [${index_axes}], [${axis_list(&out)}]>(${exprs.reference(
-            &node.inputs[0],
+            &table,
         )}, ${wrapped}, ${dims})`,
     );
 }
@@ -523,41 +490,48 @@ fn built_gather(node: &Node, checked: &Checked, exprs: &Operands, symbols: &mut 
 /// A `MatMulNBits` or a `GatherBlockQuantized` as its composite's call, and a
 /// product's bias added after it, both in f32 over halves. Without zero points the turbofish spells
 /// the scales' blocks for theirs.
-fn built_quantized(node: &Node, checked: &Checked, exprs: &Operands, symbols: &mut Symbols) -> Result<String, EmitError> {
+fn built_quantized(
+    operation: &CoreNode,
+    q: &Quantization,
+    checked: &Checked,
+    exprs: &Operands,
+    symbols: &mut Symbols,
+) -> Result<String, EmitError> {
     let shapes = &checked.shapes;
-    let out = shapes[node.outputs[0]];
-    let element = checked.elements[node.outputs[0]];
-    let q = settled(quantization(node));
-    let scales = shapes[node.inputs[2]];
-    let zeros = if node.has_operand(3) { shapes[node.inputs[3]].axes[1].name } else { scales.axes[1].name };
-    let zero_points = exprs.optional(node, 3);
+    let shape_of = |at: i32| shapes[operation.operands[at]];
+    let out = shapes[operation.results[0]];
+    let element = checked.elements[operation.results[0]];
+    let scales = shape_of(2);
+    let zeros = if operation.has_operand(3) { shape_of(3).axes[1].name } else { scales.axes[1].name };
+    let zero_points = exprs.optional(operation, 3);
     let quantized = `&Quantized { bits: ${q.bits}, block: ${q.block} }`;
-    let operands: List<String> = (0..<3).into_iter().map(|i| exprs.reference(&node.inputs[i])).collect();
-    if node.op == OnnxOp::ComMicrosoftGatherBlockQuantized {
-        let table = shapes[node.inputs[0]];
+    let mut operands: List<String> = (0..<3).into_iter().map(|i| exprs.reference(&operation.operands[i])).collect();
+    if operation.op matches { PackedGather(_) } {
+        operands[1] = exprs.indices(&operation.operands[1], checked);
+        let table = shape_of(0);
         return Result::Ok(
             `backend.quantized_gather::<${element}, ${table.axes[0].name}, ${table.axes[1].name}, [${axis_list(
-                &shapes[node.inputs[1]],
+                &shape_of(1),
             )}], ${scales.axes[1].name}, ${zeros}, [${axis_list(&out)}]>(${operands.join(", ")}, ${zero_points}, ${quantized})`,
         );
     }
-    let biased = node.has_operand(5);
+    let biased = operation.has_operand(5);
     let computed = Computed::new(element, biased);
     let wide = computed.element();
-    let a = shapes[node.inputs[0]];
+    let a = shape_of(0);
     let mut call = `backend.quantized_product::<${wide}, [${axis_list(&a)}], ${axis_list(
-        &shapes[node.inputs[1]],
+        &shape_of(1),
     )}, ${zeros}, [${axis_list(&out)}]>(${computed.operand(operands[0], &a)}, ${operands[1]}, ${computed.operand(
         operands[2],
         &scales,
     )}, ${zero_points}, ${quantized})`;
     if biased {
-        let c = shapes[node.inputs[5]];
+        let c = shape_of(5);
         let bias = stretched_operand(
             &wide,
             &c,
             &out,
-            computed.operand(exprs.reference(&node.inputs[5]), &c),
+            computed.operand(exprs.reference(&operation.operands[5]), &c),
             0,
             symbols,
         )?;
@@ -569,12 +543,11 @@ fn built_quantized(node: &Node, checked: &Checked, exprs: &Operands, symbols: &m
 /// A `QMoE` as its composite's call. An absent zero point's axes are spelled as
 /// its scales'. A pooled one reads its weights as pools, their first axis its
 /// layout's slots.
-fn built_experts(node: &Node, checked: &Checked, exprs: &Operands) -> String {
-    let element = checked.elements[node.outputs[0]];
-    let options = settled(expert_options(node));
-    let q = settled(quantization(node));
-    let placed = exprs.experts.get(node.outputs[0]);
-    let shape_of = |at: i32| checked.shapes[node.inputs[at]];
+fn built_experts(operation: &CoreNode, m: &ExpertMixture, checked: &Checked, exprs: &Operands) -> String {
+    let element = checked.elements[operation.results[0]];
+    let [options, q] = [m.options, m.q];
+    let placed = exprs.experts.get(operation.results[0]);
+    let shape_of = |at: i32| checked.shapes[operation.operands[at]];
     let [slots, step] = match &placed {
         Some(p) => [p.slots, `${p.step}`],
         null => [shape_of(QMOE_UP).axes[0].name, "0"],
@@ -587,8 +560,8 @@ fn built_experts(node: &Node, checked: &Checked, exprs: &Operands) -> String {
         slots,
     ];
     let mut operands: List<String> = [
-        exprs.reference(&node.inputs[0]),
-        exprs.reference(&node.inputs[1]),
+        exprs.reference(&operation.operands[0]),
+        exprs.reference(&operation.operands[1]),
     ];
     for let [at, zeros] of [
         [QMOE_UP, QMOE_UP_ZERO_POINTS],
@@ -596,13 +569,13 @@ fn built_experts(node: &Node, checked: &Checked, exprs: &Operands) -> String {
     ] {
         let weight = shape_of(at);
         let scales = shape_of(at + 1);
-        let zero_axis = if node.has_operand(zeros) { shape_of(zeros).axes[2].name } else { scales.axes[2].name };
+        let zero_axis = if operation.has_operand(zeros) { shape_of(zeros).axes[2].name } else { scales.axes[2].name };
         turbofish.extend(&([weight.axes[1].name, weight.axes[2].name, scales.axes[2].name, zero_axis] as List<String>));
         operands.extend(&([
-            exprs.reference(&node.inputs[at]),
-            exprs.reference(&node.inputs[at + 1]),
-            exprs.optional(node, at + 2),
-            exprs.optional(node, zeros),
+            exprs.reference(&operation.operands[at]),
+            exprs.reference(&operation.operands[at + 1]),
+            exprs.optional(operation, at + 2),
+            exprs.optional(operation, zeros),
         ] as List<String>));
     }
     operands.push(
@@ -613,32 +586,31 @@ fn built_experts(node: &Node, checked: &Checked, exprs: &Operands) -> String {
     return `mixture_of_experts::<${turbofish.join(", ")}>(backend, ${operands.join(", ")})`;
 }
 
-/// A `ReduceMean` or `ReduceSum` as `reduce`, which drops the reduced axes, and
-/// a reshape where the node keeps them.
-fn built_reduction(node: &Node, checked: &Checked, exprs: &Operands, symbols: &mut Symbols) -> Result<String, EmitError> {
-    let x = checked.shapes[node.inputs[0]];
-    let out = checked.shapes[node.outputs[0]];
-    let reduced = settled(reduced_axes(node, &checked.known, x.rank()));
-    let mut kept = Shape { axes: [] };
-    for let [i, axis] of x.axes.into_iter().enumerate() {
-        if !reduced.contains(&i) {
-            kept.axes.push(axis);
-        }
-    }
-    let element = checked.elements[node.outputs[0]];
+/// A reduction as `reduce`, which drops the reduced axes, and a reshape where
+/// the operation keeps them.
+fn built_reduction(
+    operation: &CoreNode,
+    r: &Reduction,
+    checked: &Checked,
+    exprs: &Operands,
+    symbols: &mut Symbols,
+) -> Result<String, EmitError> {
+    let x = checked.shapes[operation.operands[0]];
+    let out = checked.shapes[operation.results[0]];
+    let kept = r.shape(&x, false);
+    let element = checked.elements[operation.results[0]];
     let types = `${element}, [${axis_list(&x)}], [${axis_list(&kept)}]`;
-    let mut a = exprs.reference(&node.inputs[0]);
-    let mut count = Poly::constant(1);
-    for let d of reduced {
+    let mut a = exprs.reference(&operation.operands[0]);
+    for let d of r.axes {
         a = masked_along(a, &element, &x, d, 0.0, symbols)?;
-        count = count.try_mul(&x.axes[d].extent.poly()).expect("a count of elements is within i64");
     }
-    let call = if node.op == OnnxOp::ReduceMean {
-        `reduce_mean::<${BACKEND_PARAM}, ${types}>(backend, ${a}, ${reduced}, &${symbols.scalar_value(&count)?})`;
-    } else {
-        `backend.reduce::<${types}>(${a}, Binary::Add, 0 as f32, ${reduced})`;
+    let call = match r.reducer {
+        _::Mean => `reduce_mean::<${BACKEND_PARAM}, ${types}>(backend, ${a}, ${r.axes}, &${symbols.scalar_value(
+            &r.count(&x),
+        )?})`,
+        _::Sum => `backend.reduce::<${types}>(${a}, Binary::Add, 0 as f32, ${r.axes})`,
     };
-    if axis_list(&kept) == axis_list(&out) {
+    if !r.keep || r.axes.is_empty() {
         return Result::Ok(call);
     }
     return Result::Ok(
@@ -653,36 +625,42 @@ fn built_reduction(node: &Node, checked: &Checked, exprs: &Operands, symbols: &m
 /// length, the next part is written from it on, past which the join's padding
 /// lies. A grown past holds the present's capacity, so the rest is written
 /// into it.
-fn built_concat(node: &Node, checked: &Checked, exprs: &Operands, symbols: &mut Symbols) -> Result<String, EmitError> {
+fn built_concat(
+    operation: &CoreNode,
+    axis: i32,
+    checked: &Checked,
+    exprs: &Operands,
+    symbols: &mut Symbols,
+) -> Result<String, EmitError> {
     let shapes = &checked.shapes;
-    let out = axis_list(&shapes[node.outputs[0]]);
-    let axis = settled(concat_axis(node, shapes[node.outputs[0]].rank()));
-    let element = checked.elements[node.outputs[0]];
-    let past = shapes[node.inputs[0]];
+    let parts = &operation.operands;
+    let out = axis_list(&shapes[operation.results[0]]);
+    let element = checked.elements[operation.results[0]];
+    let past = shapes[parts[0]];
     if let Symbolic(length) = past.axes[axis].extent && symbols.grows(&length) {
-        assert node.inputs.len() == 2, "a past grows by one part";
-        let into = `backend.relabeled::<${element}, [${axis_list(&past)}], [${out}]>(${exprs.reference(&node.inputs[0])})`;
-        let types = `${element}, [${out}], [${axis_list(&shapes[node.inputs[1]])}]`;
+        assert parts.len() == 2, "a past grows by one part";
+        let into = `backend.relabeled::<${element}, [${axis_list(&past)}], [${out}]>(${exprs.reference(&parts[0])})`;
+        let types = `${element}, [${out}], [${axis_list(&shapes[parts[1]])}]`;
         return Result::Ok(
-            `written_at::<${BACKEND_PARAM}, ${types}>(backend, &${into}, ${exprs.reference(&node.inputs[1])}, ${axis}, ${symbols.lengths_along(
+            `written_at::<${BACKEND_PARAM}, ${types}>(backend, &${into}, ${exprs.reference(&parts[1])}, ${axis}, ${symbols.lengths_along(
                 &length,
                 &past,
             )?})`,
         );
     }
     // A single operand is joined to nothing, and every result is bound as a value.
-    let mut call = exprs.value(&node.inputs[0]);
-    let mut left = exprs.reference(&node.inputs[0]);
-    let mut left_axes = axis_list(&shapes[node.inputs[0]]);
-    let mut length = shapes[node.inputs[0]].axes[axis].extent.poly();
-    for let input of node.inputs[1..<node.inputs.len()].to_list() {
+    let mut call = exprs.value(&parts[0]);
+    let mut left = exprs.reference(&parts[0]);
+    let mut left_axes = axis_list(&past);
+    let mut length = past.axes[axis].extent.poly();
+    for let input of parts[1..<parts.len()].to_list() {
         let right = shapes[input];
         let types = `${element}, [${left_axes}], [${axis_list(&right)}], [${out}]`;
         let operands = `${left}, ${exprs.reference(&input)}, ${axis}`;
         call = if symbols.reads_lengths(&length) {
             `joined_at::<${BACKEND_PARAM}, ${types}>(backend, ${operands}, ${symbols.lengths_along(
                 &length,
-                &shapes[node.outputs[0]],
+                &shapes[operation.results[0]],
             )?})`;
         } else {
             `backend.concatenate::<${types}>(${operands})`;
@@ -749,22 +727,28 @@ impl Bounds {
 /// its cut starts at the mirror of its start; an empty cut starts at 0. A cut
 /// starting at a valid length is a `strided_gather` first, since a `slice`
 /// starts where the capacity says.
-fn built_slice(node: &Node, checked: &Checked, exprs: &Operands, symbols: &mut Symbols) -> Result<String, EmitError> {
-    let mut x = checked.shapes[node.inputs[0]];
-    let out = checked.shapes[node.outputs[0]];
-    let all = settled(slice_cuts(node, &checked.known, &x));
+fn built_slice(
+    operation: &CoreNode,
+    all: &List<Cut>,
+    checked: &Checked,
+    exprs: &Operands,
+    symbols: &mut Symbols,
+) -> Result<String, EmitError> {
+    let data = operation.operands[0];
+    let mut x = checked.shapes[data];
+    let out = checked.shapes[operation.results[0]];
     // A slice that narrows nothing is its operand, read as a value.
     if all.is_empty() {
-        return Result::Ok(exprs.value(&node.inputs[0]));
+        return Result::Ok(exprs.value(&data));
     }
-    let element = checked.elements[node.inputs[0]];
+    let element = checked.elements[data];
     let mut cuts: List<Cut> = [];
     let mut gathered: Option<String> = null;
     let operand_of = |so_far: &Option<String>| match so_far {
         Some(call) => `&${*call}`,
-        null => exprs.reference(&node.inputs[0]),
+        null => exprs.reference(&data),
     };
-    for let cut of all {
+    for let cut of *all {
         let length = cut.extent.poly();
         if !symbols.reads_lengths(&cut.start) || length.as_constant() == Option::Some(0) {
             cuts.push(cut);
@@ -820,51 +804,40 @@ fn built_slice(node: &Node, checked: &Checked, exprs: &Operands, symbols: &mut S
     return Result::Ok(bounds.sliced(&element, &x, &out, &operand));
 }
 
-/// A `Split` as one `slice` per output, each taking the next run of the axis.
-internal fn built_split(
-    node: &Node,
+/// A `Split`'s part as one `slice` taking its run of the axis.
+fn built_part(
+    operation: &CoreNode,
+    run: &PartRun,
     checked: &Checked,
     exprs: &Operands,
     symbols: &mut Symbols,
-) -> Result<List<String>, EmitError> {
-    let x = checked.shapes[node.inputs[0]];
-    // Stage 0 owed these already.
-    let parts = settled(split_parts(node, &checked.known, &x, &mut []));
-    let axis = settled(split_axis(node, x.rank()));
-    let element = checked.elements[node.inputs[0]];
-    let operand = exprs.reference(&node.inputs[0]);
+) -> Result<String, EmitError> {
+    let data = operation.operands[0];
+    let x = checked.shapes[data];
     let mut bounds = Bounds::whole(&x, symbols)?;
-    let mut calls: List<String> = [];
-    let mut start = Poly::constant(0);
-    for let [i, part] of parts.into_iter().enumerate() {
-        // The parts sum to the axis, so every running sum is within it.
-        let limit = start.try_add(&part).unwrap();
-        bounds.starts[axis] = symbols.spell_extent(&start)?;
-        bounds.limits[axis] = symbols.spell_extent(&limit)?;
-        calls.push(bounds.sliced(&element, &x, &checked.shapes[node.outputs[i]], &operand));
-        start = limit;
-    }
-    return Result::Ok(calls);
+    // Stage 0 owed that the parts sum to the axis, so every running sum is within it.
+    bounds.starts[run.axis] = symbols.spell_extent(&run.start)?;
+    bounds.limits[run.axis] = symbols.spell_extent(&run.start.try_add(&run.length).unwrap())?;
+    return Result::Ok(bounds.sliced(
+        &checked.elements[data],
+        &x,
+        &checked.shapes[operation.results[0]],
+        &exprs.reference(&data),
+    ));
 }
 
-/// `operand`, whose axes are `node`'s first input's, laid out as `node`'s output.
-fn reshaped(node: &Node, checked: &Checked, operand: &String, symbols: &mut Symbols) -> Result<String, EmitError> {
-    let element = checked.elements.get(node.inputs[0]).unwrap();
-    let from = checked.shapes.get(node.inputs[0]).unwrap();
-    let to = checked.shapes.get(node.outputs[0]).unwrap();
-    let extents = symbols.spell_shape(&to)?;
+/// `operand`, of `element` and axes `from`, laid out under `to`'s axes.
+fn reshape_call(
+    element: &ElementKind,
+    from: &Shape,
+    to: &Shape,
+    operand: &String,
+    symbols: &mut Symbols,
+) -> Result<String, EmitError> {
     return Result::Ok(
-        `backend.reshape::<${element}, [${axis_list(&from)}], [${axis_list(&to)}]>(${operand}, ${extents})`,
-    );
-}
-
-/// `call`, an `ArgMax` keeping its axis at extent 1 under its operand's axes,
-/// reshaped to the node's.
-fn ranked(node: &Node, checked: &Checked, call: String, symbols: &mut Symbols) -> Result<String, EmitError> {
-    let from = checked.shapes[node.inputs[0]];
-    let to = checked.shapes[node.outputs[0]];
-    return Result::Ok(
-        `backend.reshape::<i64, [${axis_list(&from)}], [${axis_list(&to)}]>(&${call}, ${symbols.spell_shape(&to)?})`,
+        `backend.reshape::<${*element}, [${axis_list(from)}], [${axis_list(to)}]>(${*operand}, ${symbols.spell_shape(
+            to,
+        )?})`,
     );
 }
 
@@ -877,17 +850,6 @@ fn element_literal(element: &ElementKind, elements: &Elements) -> String {
         Bools(v) => `${v[0]}`,
         // A tensor attribute holds numbers.
         Symbolic(_) => unreachable(),
-    };
-}
-
-/// The axes of `Gemm`'s matrix product, which its bias may rename where they
-/// meet at an extent of 1.
-fn gemm_product(node: &Node, shapes: &HashMap<String, Shape>) -> Shape {
-    let [_, _, trans_a, trans_b] = settled(gemm_options(node));
-    let rows = shapes[node.inputs[0]].axes[if trans_a { 1 } else { 0 }];
-    let cols = shapes[node.inputs[1]].axes[if trans_b { 0 } else { 1 }];
-    return Shape {
-        axes: [rows, cols],
     };
 }
 
