@@ -791,42 +791,73 @@ global CORE: List<OnnxOp> = [
 ];
 
 /// An operator defined as a function of the core ones: how many leading
-/// operands its body reads, and what writes it.
+/// operands its body reads, the operands its specification broadcasts
+/// unidirectionally to its first, and what writes it.
 struct Function {
     op: OnnxOp,
     needed: i32,
+    stretched: List<i32>,
     write: fn(&mut Decomposed, &mut FunctionBody) -> Result<(), String>,
 }
 
 global FUNCTIONS: List<Function> = [
-    Function { op: _::Gelu, needed: 1, write: gelu },
-    Function { op: _::SimplifiedLayerNormalization, needed: 2, write: rms_normalization },
-    Function { op: _::ComMicrosoftSkipSimplifiedLayerNormalization, needed: 3, write: skip_rms_normalization },
-    Function { op: _::Max, needed: 1, write: pairwise },
-    Function { op: _::Min, needed: 1, write: pairwise },
-    Function { op: _::Clip, needed: 1, write: clip },
-    Function { op: _::Sum, needed: 1, write: summed },
-    Function { op: _::Mean, needed: 1, write: summed },
-    Function { op: _::LayerNormalization, needed: 2, write: layer_normalization },
-    Function { op: _::RMSNormalization, needed: 2, write: rms_normalization },
-    Function { op: _::PRelu, needed: 2, write: activation },
-    Function { op: _::LeakyRelu, needed: 1, write: activation },
-    Function { op: _::Elu, needed: 1, write: activation },
-    Function { op: _::Selu, needed: 1, write: activation },
-    Function { op: _::Celu, needed: 1, write: activation },
-    Function { op: _::HardSigmoid, needed: 1, write: activation },
-    Function { op: _::HardSwish, needed: 1, write: activation },
-    Function { op: _::Softplus, needed: 1, write: activation },
-    Function { op: _::Softsign, needed: 1, write: activation },
-    Function { op: _::Mish, needed: 1, write: activation },
-    Function { op: _::Reciprocal, needed: 1, write: activation },
-    Function { op: _::ReduceSumSquare, needed: 1, write: composite_reduction },
-    Function { op: _::ReduceL1, needed: 1, write: composite_reduction },
-    Function { op: _::ReduceL2, needed: 1, write: composite_reduction },
-    Function { op: _::ReduceLogSum, needed: 1, write: composite_reduction },
-    Function { op: _::GlobalAveragePool, needed: 1, write: global_average_pool },
-    Function { op: _::MeanVarianceNormalization, needed: 1, write: mean_variance_normalization },
+    Function { op: _::Gelu, needed: 1, stretched: [], write: gelu },
+    Function { op: _::SimplifiedLayerNormalization, needed: 2, stretched: [], write: rms_normalization },
+    Function {
+        op: _::ComMicrosoftSkipSimplifiedLayerNormalization,
+        needed: 3,
+        stretched: [],
+        write: skip_rms_normalization,
+    },
+    Function { op: _::Max, needed: 1, stretched: [], write: pairwise },
+    Function { op: _::Min, needed: 1, stretched: [], write: pairwise },
+    Function { op: _::Clip, needed: 1, stretched: [], write: clip },
+    Function { op: _::Sum, needed: 1, stretched: [], write: summed },
+    Function { op: _::Mean, needed: 1, stretched: [], write: summed },
+    Function {
+        op: _::LayerNormalization,
+        needed: 2,
+        stretched: [1, 2],
+        write: layer_normalization,
+    },
+    Function {
+        op: _::RMSNormalization,
+        needed: 2,
+        stretched: [1],
+        write: rms_normalization,
+    },
+    Function {
+        op: _::PRelu,
+        needed: 2,
+        stretched: [1],
+        write: activation,
+    },
+    Function { op: _::LeakyRelu, needed: 1, stretched: [], write: activation },
+    Function { op: _::Elu, needed: 1, stretched: [], write: activation },
+    Function { op: _::Selu, needed: 1, stretched: [], write: activation },
+    Function { op: _::Celu, needed: 1, stretched: [], write: activation },
+    Function { op: _::HardSigmoid, needed: 1, stretched: [], write: activation },
+    Function { op: _::HardSwish, needed: 1, stretched: [], write: activation },
+    Function { op: _::Softplus, needed: 1, stretched: [], write: activation },
+    Function { op: _::Softsign, needed: 1, stretched: [], write: activation },
+    Function { op: _::Mish, needed: 1, stretched: [], write: activation },
+    Function { op: _::Reciprocal, needed: 1, stretched: [], write: activation },
+    Function { op: _::ReduceSumSquare, needed: 1, stretched: [], write: composite_reduction },
+    Function { op: _::ReduceL1, needed: 1, stretched: [], write: composite_reduction },
+    Function { op: _::ReduceL2, needed: 1, stretched: [], write: composite_reduction },
+    Function { op: _::ReduceLogSum, needed: 1, stretched: [], write: composite_reduction },
+    Function { op: _::GlobalAveragePool, needed: 1, stretched: [], write: global_average_pool },
+    Function { op: _::MeanVarianceNormalization, needed: 1, stretched: [], write: mean_variance_normalization },
 ];
+
+/// The operands of `op` its specification broadcasts unidirectionally to its
+/// first: none for an operator that is not a function.
+pub fn stretched_operands(op: OnnxOp) -> List<i32> {
+    return match function_of(op) {
+        Some(f) => f.stretched,
+        null => [],
+    };
+}
 
 /// Every operator Loam lowers: the core ones and the functions of them. Each
 /// reads every attribute its forms declare, or refuses a value it does not

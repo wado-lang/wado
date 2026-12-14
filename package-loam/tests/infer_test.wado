@@ -638,6 +638,31 @@ test "Gemm without its C operand is the product alone" {
     assert shapes["Y"].axes[1].extent.agrees(&Extent::Static(4));
 }
 
+test "a Gemm bias that would widen the product stops the build" {
+    let source = `agraph (float[1, 3] A, float[3, 1] B, float[2, 1] C) => (float[2, 1] Y) {
+        Y = Gemm(A, B, C)
+    }`;
+    assert refused(source) == "Y = Gemm: operand 2 would widen what it is broadcast to, which takes its shape";
+}
+
+test "a Gemm bias of extent 1 or none stretches to the product" {
+    for let c of ["float[1, 1] C", "float C"] {
+        let source = `agraph (float[2, 3] A, float[3, 4] B, ${c}) => (float[2, 4] Y) {
+            Y = Gemm(A, B, C)
+        }`;
+        assert y_axes(source).is_ok();
+    }
+}
+
+test "an operand a function broadcasts to its first one must not widen it" {
+    for let call of ["PRelu(X, S)", "LayerNormalization(X, S)", "RMSNormalization(X, S)"] {
+        let source = `<ir_version: 10, opset_import: ["" : 23]> g (float[1, 8] X, float[2, 8] S) => (float[2, 8] Y) {
+            Y = ${call}
+        }`;
+        assert y_axes(source).unwrap_err().contains("operand 1 would widen what it is broadcast to");
+    }
+}
+
 test "a Gemm operand that is not a matrix stops the build" {
     let source = `agraph (float[3] A, float[3, 4] B) => (float[4] Y) {
         Y = Gemm(A, B)

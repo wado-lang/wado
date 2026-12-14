@@ -37,6 +37,7 @@ use {
     absent,
     dims_of,
     function_body,
+    stretched_operands,
     is_lowered,
     operands_short,
 } from "./graph.wado";
@@ -600,6 +601,15 @@ fn unspell_unbound<N>(graph: &Graph<N>, shapes: &mut HashMap<String, Shape>) {
 /// body where its operator is a function, and its own otherwise.
 fn checked_node(node: &Node, scope: &mut Checked, opset: Option<i64>) -> Result<List<CoreNode>, InferError> {
     let body = function_body(node, opset, &scope.elements).map_err(|e| InferError::Decomposition(e))?;
+    let stretched: List<i32> = stretched_operands(node.op).into_iter().filter(|i| node.has_operand(i)).collect();
+    if !stretched.is_empty() {
+        materialize(&node.inputs[0], &scope.known, &mut scope.shapes, &mut scope.axes)?;
+        let target = scope.shapes[node.inputs[0]];
+        for let index of stretched {
+            materialize(&node.inputs[index], &scope.known, &mut scope.shapes, &mut scope.axes)?;
+            unidirectional(node, index, &scope.shapes[node.inputs[index]], &target, scope)?;
+        }
+    }
     let mut core: List<CoreNode> = [];
     // A body is written in core operators, so its nodes are not expanded
     // again.
@@ -1112,16 +1122,9 @@ fn typed_result(operation: &CoreNode, scope: &mut Checked) -> Result<[Shape, Opt
         Gemm(g) => {
             let a = gemm_matrix(origin, operand(0), 0, g.trans_a)?;
             let b = gemm_matrix(origin, operand(1), 1, g.trans_b)?;
-            let mut product = at_node(origin, a.matmul(&b, origin.op.name(), &mut scope.owed, &mut scope.axes))?;
+            let product = at_node(origin, a.matmul(&b, origin.op.name(), &mut scope.owed, &mut scope.axes))?;
             if operation.operands.len() == 3 {
-                // ONNX broadcasts `C` into the product, so a bias of higher
-                // rank is refused rather than widening a `Gemm` past the two
-                // axes it has.
-                let c = operand(2);
-                if c.rank() > product.rank() {
-                    return Result::Err(operand_rank(origin, 2, c.rank(), product.rank()));
-                }
-                product = broadcast(&product, &c, scope)?;
+                unidirectional(origin, 2, &operand(2), &product, scope)?;
             }
             Result::Ok([product, computed_in(false)?]);
         },
@@ -2696,6 +2699,28 @@ fn gemm_matrix(origin: &Origin, shape: Shape, index: i32, transposed: bool) -> R
         return Result::Ok(shape.permute(&([1, 0] as List<i32>)));
     }
     return Result::Ok(shape);
+}
+
+/// Operand `index`, of `operand`, broadcast to `target` as ONNX's
+/// unidirectional broadcasting reads it: the result takes `target`'s shape, so
+/// the operand's rank is at most `target`'s, and each of its extents is
+/// `target`'s or 1.
+fn unidirectional<L: Located>(
+    node: &L,
+    index: i32,
+    operand: &Shape,
+    target: &Shape,
+    scope: &mut Checked,
+) -> Result<(), InferError> {
+    if operand.rank() > target.rank() {
+        return Result::Err(operand_rank(node, index, operand.rank(), target.rank()));
+    }
+    let op = node.origin().op.name();
+    let joined = at_node(node, target.elementwise(operand, op, &mut scope.owed, &mut scope.axes))?;
+    if !(0..<target.rank()).into_iter().all(|i| joined.axes[i].extent.agrees(&target.axes[i].extent)) {
+        return Result::Err(refusal(node, `operand ${index} would widen what it is broadcast to, which takes its shape`));
+    }
+    return Result::Ok(());
 }
 
 fn float_attr(node: &Node, name: String) -> Result<f32, InferError> {
