@@ -1,0 +1,42 @@
+// An enumerate index nothing can write subscripts a pack tuple in place, where
+// a call with a default takes the element as its receiver or a match takes it.
+
+use { log_stdout } from "core:cli";
+
+fn bump(i: &mut i32) -> i32 {
+    *i += 1;
+    return 0;
+}
+
+trait Show with () {
+    fn show(&mut self, k: &mut i32, _n: i32 = bump(k)) -> i32;
+}
+
+impl Show for i32 {
+    fn show(&mut self, k: &mut i32, _n: i32) -> i32 {
+        *self += 10;
+        return *self;
+    }
+}
+
+impl Show for bool {
+    fn show(&mut self, k: &mut i32, _n: i32) -> i32 {
+        return 1;
+    }
+}
+
+fn walk<..T: Show>(mut t: [..T]) -> i32 {
+    let mut k = 0;
+    let mut sum = 0;
+    for let [i, _v] of t.enumerate() {
+        sum += t[i].show(&mut k);
+    }
+    return sum + k;
+}
+
+export fn run() {
+    log_stdout(`${walk([1, true])}`);
+}
+
+__DATA__
+{"stdout": "14\n"}

@@ -213,13 +213,32 @@ pub fn borrowed(expr: &TirExpr) -> Option<&TirExpr> {
 }
 
 /// The reference a reborrow `&*r` or `&mut *r` lends again, where it has the
-/// reborrow's own type.
+/// reborrow's own type. A cast reinterpreting `r` is part of it: `&mut *(h as
+/// &mut T)` lends `h as &mut T`.
 #[must_use]
 pub fn reborrowed(expr: &TirExpr) -> Option<&TirExpr> {
-    match step(borrowed(expr)?)? {
-        (Step::Deref, reference) if reference.type_id == expr.type_id => Some(reference),
+    match &borrowed(expr)?.kind {
+        TirExprKind::Unary {
+            op: TirUnaryOp::Deref,
+            expr: reference,
+        } if reference.type_id == expr.type_id => Some(reference),
         _ => None,
     }
+}
+
+/// [`reborrowed`], taken out of `expr`.
+pub fn take_reborrowed(expr: &mut TirExpr) -> Option<TirExpr> {
+    reborrowed(expr)?;
+    let Some((_, deref)) = step_mut(expr) else {
+        unreachable!("a reborrow borrows")
+    };
+    let TirExprKind::Unary {
+        expr: reference, ..
+    } = &mut deref.kind
+    else {
+        unreachable!("a reborrow borrows a dereference")
+    };
+    Some(reference.take())
 }
 
 /// The local `root` reads, where it is one.
