@@ -96,15 +96,7 @@ theorem deflate_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
     refine Reaches.bind_yields hy2 (fun _ _ => trivial) ?_
     have hc256 : HasCode (lensArr fixLit 288) 256 := by rw [lit_arr]; exact fixed_lit_code 256 (by decide)
     have := codeBits_length _ _ hc256
-    obtain ⟨⟨_, w3⟩, hw3, hy3⟩ := tree_code lt fixLit 288 256 hlt hc256 w2 _ hw2
-      (by simp [lsbBits_length]; omega) F (by omega) (fun _ => True) pure
-      (fun r => Holds r.2 ([] ++ lsbBits 1 1 ++ lsbBits 1 2 ++ codeBits (lensArr fixLit 288) 256))
-      (fun w' hw' => ⟨((), w'), hw', Yields.pure _ _ _⟩)
-    simp only [bind_pure] at hy3
-    refine reaches_bind2 hy3 (fun _ _ => trivial) ?_
-    obtain ⟨w4, hy4, -, -, hfill⟩ := flush_ok F (by omega) w3 _ hw3
-      (by simp [lsbBits_length]; omega)
-    refine Reaches.bind_yields hy4 (fun _ _ => trivial) ?_
+    refine end_block lt hlt w2 _ hw2 (by simp [lsbBits_length]) F hF _ _ _ fun w4 hfill => ?_
     simp only [Bool.not_false, ↓reduceIte]
     refine Reaches.bind_runs (a := ()) (Q := (· = mem')) (fun m hm => ⟨mem', hm ▸ hdrop, rfl⟩) ?_
     refine fun m hm => ⟨_, m, rfl, hm, [.fixed []], ?_, ?_, by simp, by simp [Block.Ok], rfl⟩

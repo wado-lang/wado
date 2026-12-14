@@ -34,6 +34,28 @@ theorem input_bytesOf (x : List UInt8) : input (bytesOf x) x.length = x := by
   rw [getElem!_pos (bytesOf x) i (by rw [bytesOf_size]; exact h2)]
   simp [bytesOf, ByteArray.getElem_eq_getElem_data]
 
+/-- The end-of-block code in the fixed literal tree, then `flush`: the bytes of
+the bits so far and that code. -/
+theorem end_block {β : Type} (lt : Ints) (hlt : TranslatedHuffmanTree.IntsHold lt (treeCode fixLit 288) 288)
+    (w : BW) (bs : List Bool) (hw : Holds w bs) (hs : bs.length + 15 < 2 ^ 30) (F : Nat) (hF : 2 ^ 28 < F)
+    (Pre : Mem → Prop) (Q : β → Mem → Prop) (k : Unit × BW → M β)
+    (hk : ∀ w', TranslatedGzipWrite.Filled w'.output (packBits (bs ++ codeBits (lensArr fixLit 288) 256)) →
+      Reaches F (k ((), w')) Pre Q) :
+    Reaches F
+      («core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value»
+        lt (Int32.ofNat 256) >>= fun c => «core:zlib/core:zlib/BitWriter::write_code» w c >>= fun r =>
+          «core:zlib/core:zlib/BitWriter::flush» r.snd >>= k) Pre Q := by
+  have hc256 : HasCode (lensArr fixLit 288) 256 := by rw [lit_arr]; exact fixed_lit_code 256 (by decide)
+  have h256 := codeBits_length _ _ hc256
+  obtain ⟨⟨_, w3⟩, hw3, hy3⟩ := tree_code lt fixLit 288 256 hlt hc256 w _ hw
+    (by rw [List.length_append]; omega) F (by omega) (fun _ => True) pure
+    (fun r => Holds r.2 (bs ++ codeBits (lensArr fixLit 288) 256))
+    (fun w' hw' => ⟨((), w'), hw', Yields.pure _ _ _⟩)
+  simp only [bind_pure] at hy3
+  refine reaches_bind2 hy3 (fun _ _ => trivial) ?_
+  obtain ⟨w4, hy4, -, -, hfill⟩ := flush_ok F (by omega) w3 _ hw3 (by rw [List.length_append]; omega)
+  exact Reaches.bind_yields hy4 (fun _ _ => trivial) (hk w4 hfill)
+
 /-- A literal of the fixed code: byte `p` of the input, then its code in the
 fixed literal tree. -/
 theorem lit_emit {σ : Type} (input : «core:prelude/list.wado/List<u8>») (d : ByteArray)
@@ -99,14 +121,7 @@ theorem huffman_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
     obtain ⟨mem', bs', bins', hdrop, hh', -⟩ := TranslatedInflateZlib.drop_ok mem F P (0 + 16) h (Or.inl hb)
     simp only [List.length_nil, show (Int32.ofNat 0 == Int32.ofNat 0) = true from rfl, ↓reduceIte,
       Bool.not_false]
-    obtain ⟨⟨_, w3⟩, hw3, hy3⟩ := tree_code lt fixLit 288 256 hlt hc256 w2 _ hw2
-      (by simp [lsbBits_length]; omega) F (by omega) (fun _ => True) pure
-      (fun r => Holds r.2 ([] ++ lsbBits 1 1 ++ lsbBits 1 2 ++ codeBits (lensArr fixLit 288) 256))
-      (fun w' hw' => ⟨((), w'), hw', Yields.pure _ _ _⟩)
-    simp only [bind_pure] at hy3
-    refine reaches_bind2 hy3 (fun _ _ => trivial) ?_
-    obtain ⟨w4, hy4, -, -, hfill⟩ := flush_ok F (by omega) w3 _ hw3 (by simp [lsbBits_length]; omega)
-    refine Reaches.bind_yields hy4 (fun _ _ => trivial) ?_
+    refine end_block lt hlt w2 _ hw2 (by simp [lsbBits_length]) F hF _ _ _ fun w4 hfill => ?_
     refine Reaches.bind_runs (a := ()) (Q := (· = mem')) (fun m hm => ⟨mem', hm ▸ hdrop, rfl⟩) ?_
     refine fun m hm => ⟨_, m, rfl, ⟨[.fixed []], ?_, ?_, by simp, by simp [Block.Ok], rfl⟩,
       bs', bins', fr, hm ▸ hh', by omega⟩
@@ -221,15 +236,8 @@ theorem huffman_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
     have := explains_length hex.1 hex.2
     simp only [xs, input_length] at this; exact this
   have hhdr : hdr.length = 3 := by simp [hdr, lsbBits_length]
-  obtain ⟨⟨_, w3⟩, hw3, hy3⟩ := tree_code lt fixLit 288 256 hlt hc256 w' _ hw'
-    (by simp only [List.length_append, hhdr] at hfl ⊢; omega) F (by omega) (fun _ => True) pure
-    (fun r => Holds r.2 (hdr ++ ts.flatMap tb ++ codeBits (lensArr fixLit 288) 256))
-    (fun w' hw' => ⟨((), w'), hw', Yields.pure _ _ _⟩)
-  simp only [bind_pure] at hy3
-  refine reaches_bind2 hy3 (fun _ _ => trivial) ?_
-  obtain ⟨w4, hy4, -, -, hfill⟩ := flush_ok F (by omega) w3 _ hw3
-    (by simp only [List.length_append, hhdr] at hfl ⊢; omega)
-  refine Reaches.bind_yields hy4 (fun _ _ => trivial) ?_
+  refine end_block lt hlt w' _ hw' (by simp only [List.length_append, hhdr] at hfl ⊢; omega) F hF _ _ _
+    fun w4 hfill => ?_
   intro m6 hm6
   subst hm6
   rw [hps] at e3
@@ -249,6 +257,9 @@ theorem huffman_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
 
 /-- info: 'TranslatedHuffmanLowered.rep_get' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in #print axioms rep_get
+
+/-- info: 'TranslatedHuffmanLowered.end_block' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms end_block
 
 /-- info: 'TranslatedHuffmanLowered.lit_emit' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms lit_emit
