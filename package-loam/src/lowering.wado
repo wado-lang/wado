@@ -3,8 +3,8 @@
 
 use { HashMap, HashSet } from "core:collections";
 use { CoreNode } from "./core.wado";
-use { Graph, Node, read_at, settled } from "./graph.wado";
-use { Checked, owed_presumed, slice_cuts } from "./infer.wado";
+use { Graph, Node, read_at } from "./graph.wado";
+use { Checked, owed_presumed } from "./infer.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Poly } from "./poly.wado";
 use { Shape } from "./shape.wado";
@@ -404,9 +404,11 @@ impl Walk {
         let mut starts = HashMap::<i32, Poly>::new();
         let mut extents = HashMap::<i32, Poly>::new();
         let mut tensor = *mask;
-        while let Some(cut) = self.taking(&tensor, onnx(_::Slice)) {
-            let operand = self.node(cut).inputs[0];
-            let cuts = settled(slice_cuts(self.node(cut), &self.checked.known, &self.checked.shapes[operand]));
+        while let Some(cut) = self.taking(&tensor, |o| o.op matches { Slice(_) }) {
+            let operation = self.operation(cut);
+            let Slice(cuts) = operation.op else {
+                unreachable();
+            };
             for let c of cuts {
                 if c.step != 1 || starts.contains_key(c.axis) {
                     return null;
@@ -414,7 +416,7 @@ impl Walk {
                 starts[c.axis] = owed_presumed(&c.start, self.checked)?;
                 extents[c.axis] = owed_presumed(&c.extent.poly(), self.checked)?;
             }
-            tensor = operand;
+            tensor = operation.operands[0];
         }
         let table = self.checked.known.get(tensor)?;
         let Bools(held) = table.elements else {

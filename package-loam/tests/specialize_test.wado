@@ -182,7 +182,7 @@ fn defined_before_read(graph: &Graph<CoreNode>) -> bool {
 
 test "a cut moves back through a norm and a product's rows" {
     let graph = head();
-    assert cut(graph, { Y: 1 }).unwrap() == "X/last-2=Slice(X,loam.last-2.starts) Q=Mul(X/last-2,X/last-2) M=ReduceMean(Q) R=Sqrt(M) D=Div(X/last-2,R) H=Mul(D,G) Y=MatMul(H,W) P=Softmax(X) | Y N,S,W1";
+    assert cut(graph, { Y: 1 }).unwrap() == "X/last-2=Slice(X) Q=Mul(X/last-2,X/last-2) M=ReduceMean(Q) R=Sqrt(M) D=Div(X/last-2,R) H=Mul(D,G) Y=MatMul(H,W) P=Softmax(X) | Y N,S,W1";
 }
 
 test "a cut moves back through a quantized product's rows, and its weights stay whole" {
@@ -192,7 +192,7 @@ test "a cut moves back through a quantized product's rows, and its weights stay 
             Y = com.microsoft.MatMulNBits<K = 40, N = 3, block_size = 32, bits = 4>(H, B, W, Z)
         }`,
     ).unwrap();
-    assert cut(graph, { Y: 1 }).unwrap() == "X/last-2=Slice(X,loam.last-2.starts) H=Mul(X/last-2,G) Y=com.microsoft.MatMulNBits(H,B) | Y N,S,Y2";
+    assert cut(graph, { Y: 1 }).unwrap() == "X/last-2=Slice(X) H=Mul(X/last-2,G) Y=com.microsoft.MatMulNBits(H,B) | Y N,S,Y2";
 }
 
 test "two outputs cut along one axis share the slices of what both read" {
@@ -203,17 +203,17 @@ test "two outputs cut along one axis share the slices of what both read" {
             P = Relu(X)
         }`,
     ).unwrap();
-    assert cut(graph, { Y: 1, P: 1 }).unwrap() == "X/last-2=Slice(X,loam.last-2.starts) H=Mul(X/last-2,G) Y=MatMul(H,W) P=Relu(X/last-2) | Y N,S,W1";
+    assert cut(graph, { Y: 1, P: 1 }).unwrap() == "X/last-2=Slice(X) H=Mul(X/last-2,G) Y=MatMul(H,W) P=Relu(X/last-2) | Y N,S,W1";
 }
 
-test "a second cut along one axis slices what the first did not after the bounds" {
+test "a second cut along one axis slices what the first did not" {
     let graph = read(
         `g (float[N, S, 4] X, float[N, S, 4] U, float[4, 3] W) => (float[N, S, 3] Y, float[N, S, 4] P) {
             Y = MatMul(X, W)
             P = Relu(U)
         }`,
     ).unwrap();
-    assert cut(graph, { Y: 1, P: 1 }).unwrap() == "U/last-2=Slice(U,loam.last-2.starts) X/last-2=Slice(X,loam.last-2.starts) Y=MatMul(X/last-2,W) P=Relu(U/last-2) | Y N,S,W1";
+    assert cut(graph, { Y: 1, P: 1 }).unwrap() == "U/last-2=Slice(U) X/last-2=Slice(X) Y=MatMul(X/last-2,W) P=Relu(U/last-2) | Y N,S,W1";
 }
 
 test "what a product reads as its right operand stays whole" {
@@ -223,7 +223,7 @@ test "what a product reads as its right operand stays whole" {
             Y = MatMul(X, V)
         }`,
     ).unwrap();
-    assert cut(graph, { Y: 1 }).unwrap() == "X/last-2=Slice(X,loam.last-2.starts) V=Relu(B) Y=MatMul(X/last-2,V) | Y N,S,B2";
+    assert cut(graph, { Y: 1 }).unwrap() == "X/last-2=Slice(X) V=Relu(B) Y=MatMul(X/last-2,V) | Y N,S,B2";
 }
 
 test "a reduction's axes stay whole" {
@@ -235,7 +235,7 @@ test "a reduction's axes stay whole" {
             P = ReduceSum <keepdims = 1> (X, A)
         }`,
     ).unwrap();
-    assert cut(graph, { P: 2 }).unwrap() == "X/last-1=Slice(X,loam.last-1.starts) Y=MatMul(X,W) P=ReduceSum(X/last-1) | Y N,S,W1";
+    assert cut(graph, { P: 2 }).unwrap() == "X/last-1=Slice(X) Y=MatMul(X,W) P=ReduceSum(X/last-1) | Y N,S,W1";
 }
 
 test "a product by a vector computes no position of its batch alone" {
@@ -244,7 +244,7 @@ test "a product by a vector computes no position of its batch alone" {
             Y = MatMul(X, G)
         }`,
     ).unwrap();
-    assert cut(graph, { Y: 0 }).unwrap() == "Y/whole=MatMul(X,G) Y=Slice(Y/whole,loam.last-2.starts) | Y N,S";
+    assert cut(graph, { Y: 0 }).unwrap() == "Y/whole=MatMul(X,G) Y=Slice(Y/whole) | Y N,S";
 }
 
 test "a value stage 0 folds stays whole where a cut node reads it" {
@@ -255,18 +255,18 @@ test "a value stage 0 folds stays whole where a cut node reads it" {
             Y = Add(X, U)
         }`,
     ).unwrap();
-    assert cut(graph, { Y: 1 }).unwrap() == "X/last-2=Slice(X,loam.last-2.starts) U=Cast(C) Y=Add(X/last-2,U) | Y N,S,X2";
+    assert cut(graph, { Y: 1 }).unwrap() == "X/last-2=Slice(X) U=Cast(C) Y=Add(X/last-2,U) | Y N,S,X2";
 }
 
 test "an output whose producer reads across the positions is cut where it is written" {
     let graph = head();
-    assert cut(graph, { P: 1 }).unwrap() == "Q=Mul(X,X) M=ReduceMean(Q) R=Sqrt(M) D=Div(X,R) H=Mul(D,G) Y=MatMul(H,W) P/whole=Softmax(X) P=Slice(P/whole,loam.last-2.starts) | Y N,S,W1";
+    assert cut(graph, { P: 1 }).unwrap() == "Q=Mul(X,X) M=ReduceMean(Q) R=Sqrt(M) D=Div(X,R) H=Mul(D,G) Y=MatMul(H,W) P/whole=Softmax(X) P=Slice(P/whole) | Y N,S,W1";
 }
 
 test "a cut along the axis a reduction folds stays at the output" {
     let graph = head();
     let cut_along_embed = cut(graph, { P: 2 }).unwrap();
-    assert cut_along_embed.contains("P=Slice(P/whole,loam.last-1.starts)");
+    assert cut_along_embed.contains("P=Slice(P/whole)");
 }
 
 test "an output the cut cannot take stops the build" {
@@ -338,5 +338,5 @@ test "a cut slices a constant the graph holds where it reads one at the cut posi
             Y = Add(S, D)
         }`,
     ).unwrap();
-    assert cut(graph, { Y: 0 }).unwrap() == "A/last-1=Slice(A,loam.last-1.starts) B/last-1=Slice(B,loam.last-1.starts) D/last-1=Slice(D,loam.last-1.starts) C/last-1=Slice(C,loam.last-1.starts) S=Where(C/last-1,A/last-1) Y=Add(S,D/last-1) | Y A0";
+    assert cut(graph, { Y: 0 }).unwrap() == "A/last-1=Slice(A) B/last-1=Slice(B) D/last-1=Slice(D) C/last-1=Slice(C) S=Where(C/last-1,A/last-1) Y=Add(S,D/last-1) | Y A0";
 }

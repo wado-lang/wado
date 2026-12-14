@@ -4,7 +4,7 @@
 
 use { HashMap, HashSet } from "core:collections";
 use { Extent } from "./extent.wado";
-use { CoreNode, gather_axis, is_elementwise, reads_elements } from "./core.wado";
+use { CoreNode, Cut, gather_axis, is_elementwise, reads_elements } from "./core.wado";
 use { Graph, Node, settled } from "./graph.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use {
@@ -16,7 +16,6 @@ use {
     attention_options,
     gemm_options,
     range_bounds,
-    slice_cuts,
 } from "./infer.wado";
 use { SpelledAttention, branches, lowerings } from "./lowering.wado";
 use { Poly } from "./poly.wado";
@@ -104,7 +103,7 @@ pub fn graph_operands(operation: &CoreNode) -> List<i32> {
         return read;
     }
     return match node.op {
-        _::Slice | _::Split => [0],
+        _::Split => [0],
         _ => (0..<node.inputs.len()).into_iter().collect(),
     };
 }
@@ -416,6 +415,7 @@ impl Judge {
             ArgMax(r) => self.masked(&x(), r.axis),
             Concat(axis) => self.joined(operation, *axis, checked),
             Gather(axis) => self.gathered(&x(), *axis),
+            Slice(cuts) => self.sliced(&x(), &out, cuts),
             Fill(_) | Reshape(_) | Carry(_) | _::Expand | Transpose(_) => null,
             // The scope walk judges a branch, stage 0 folds a constant and a
             // shape, and a range and an elementwise operation returned above.
@@ -432,35 +432,38 @@ impl Judge {
         );
     }
 
+    /// Why a slice of `x` into `out` by `cuts` cannot start each row's cut at
+    /// its own length.
+    fn sliced(&self, x: &Shape, out: &Shape, cuts: &List<Cut>) -> Option<String> {
+        let mut x = *x;
+        for let cut of *cuts {
+            if !self.reads(&cut.start) || cut.extent.poly().as_constant() == Option::Some(0) {
+                continue;
+            }
+            match self.rows_axis(&x, &cut.start) {
+                Err(why) => {
+                    return Option::Some(why);
+                },
+                Ok(Some(at)) && at == cut.axis => {
+                    return Option::Some("it slices the rows from a valid length of their own");
+                },
+                _ => {
+                },
+            }
+            if let Some(why) = self.value(&cut.start) {
+                return Option::Some(why);
+            }
+            x.axes[cut.axis] = out.axes[cut.axis];
+        }
+        return null;
+    }
+
     /// Why the operations `build` adds for `node` refuse each row its own
     /// lengths, where no tensor they read is each row's.
     fn built(&self, node: &Node, checked: &Checked, transposed: &HashMap<String, String>) -> Option<String> {
         let shapes = &checked.shapes;
         let op = node.op;
         let out = shapes[node.outputs[0]];
-        if op == OnnxOp::Slice {
-            let mut x = shapes[node.inputs[0]];
-            for let cut of settled(slice_cuts(node, &checked.known, &x)) {
-                if !self.reads(&cut.start) || cut.extent.poly().as_constant() == Option::Some(0) {
-                    continue;
-                }
-                match self.rows_axis(&x, &cut.start) {
-                    Err(why) => {
-                        return Option::Some(why);
-                    },
-                    Ok(Some(at)) && at == cut.axis => {
-                        return Option::Some("it slices the rows from a valid length of their own");
-                    },
-                    _ => {
-                    },
-                }
-                if let Some(why) = self.value(&cut.start) {
-                    return Option::Some(why);
-                }
-                x.axes[cut.axis] = out.axes[cut.axis];
-            }
-            return null;
-        }
         if op == OnnxOp::ComMicrosoftGatherBlockQuantized {
             return self.gathered(&shapes[node.inputs[0]], 0);
         }

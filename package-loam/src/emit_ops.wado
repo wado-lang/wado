@@ -3,12 +3,11 @@
 
 use { HashMap } from "core:collections";
 use { EmitError, Operands, Symbols, axis_list, f32_literal, number_literal } from "./emit_symbols.wado";
-use { CoreNode, Reduction } from "./core.wado";
+use { CoreNode, Cut, Reduction } from "./core.wado";
 use { Elements, Node, settled } from "./graph.wado";
 use { BACKEND_PARAM } from "./idents.wado";
 use {
     Checked,
-    Cut,
     QMOE_DOWN,
     QMOE_DOWN_ZERO_POINTS,
     QMOE_UP,
@@ -19,7 +18,6 @@ use {
     has_bias,
     quantization,
     range_bounds,
-    slice_cuts,
     split_axis,
     split_parts,
     window_of,
@@ -41,9 +39,6 @@ internal fn built_call(
     let shapes = &checked.shapes;
     let op = node.op;
     let element = checked.elements[node.outputs[0]];
-    if op == OnnxOp::Slice {
-        return built_slice(node, checked, exprs, symbols);
-    }
     if op == OnnxOp::ComMicrosoftMatMulNBits || op == OnnxOp::ComMicrosoftGatherBlockQuantized {
         return built_quantized(node, checked, exprs, symbols);
     }
@@ -155,6 +150,7 @@ internal fn typed_call(
         _::Expand => broadcast_call(&element, &checked.shapes[operation.operands[0]], &out, &operand(0), 0, symbols),
         Concat(axis) => built_concat(operation, axis, checked, exprs, symbols),
         Gather(axis) => built_gather(operation, axis, checked, exprs, symbols),
+        Slice(cuts) => built_slice(operation, &cuts, checked, exprs, symbols),
         Transpose(perm) => {
             if is_identity(&perm) {
                 return Result::Ok(exprs.value(&operation.operands[0]));
@@ -751,22 +747,28 @@ impl Bounds {
 /// its cut starts at the mirror of its start; an empty cut starts at 0. A cut
 /// starting at a valid length is a `strided_gather` first, since a `slice`
 /// starts where the capacity says.
-fn built_slice(node: &Node, checked: &Checked, exprs: &Operands, symbols: &mut Symbols) -> Result<String, EmitError> {
-    let mut x = checked.shapes[node.inputs[0]];
-    let out = checked.shapes[node.outputs[0]];
-    let all = settled(slice_cuts(node, &checked.known, &x));
+fn built_slice(
+    operation: &CoreNode,
+    all: &List<Cut>,
+    checked: &Checked,
+    exprs: &Operands,
+    symbols: &mut Symbols,
+) -> Result<String, EmitError> {
+    let data = operation.operands[0];
+    let mut x = checked.shapes[data];
+    let out = checked.shapes[operation.results[0]];
     // A slice that narrows nothing is its operand, read as a value.
     if all.is_empty() {
-        return Result::Ok(exprs.value(&node.inputs[0]));
+        return Result::Ok(exprs.value(&data));
     }
-    let element = checked.elements[node.inputs[0]];
+    let element = checked.elements[data];
     let mut cuts: List<Cut> = [];
     let mut gathered: Option<String> = null;
     let operand_of = |so_far: &Option<String>| match so_far {
         Some(call) => `&${*call}`,
-        null => exprs.reference(&node.inputs[0]),
+        null => exprs.reference(&data),
     };
-    for let cut of all {
+    for let cut of *all {
         let length = cut.extent.poly();
         if !symbols.reads_lengths(&cut.start) || length.as_constant() == Option::Some(0) {
             cuts.push(cut);

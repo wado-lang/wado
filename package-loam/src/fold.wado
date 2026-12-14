@@ -3,7 +3,7 @@
 
 use { HashMap } from "core:collections";
 use { Extent } from "./extent.wado";
-use { CoreNode, Span } from "./core.wado";
+use { CoreNode, Cut, Span } from "./core.wado";
 use { Named } from "./element.wado";
 use { AttrError, Elements, Known, Node, Stored, data_type } from "./graph.wado";
 use { Binary } from "./runtime/hlo.wado";
@@ -25,8 +25,8 @@ pub fn fold(
     known: &HashMap<String, Known>,
     shapes: &HashMap<String, Shape>,
 ) -> Result<Option<Known>, String> {
-    if let Legacy(node) = &operation.op {
-        return evaluated(node, known).map(|found| found.map(|k| in_width(k, operation)));
+    if operation.op matches { Legacy(_) } {
+        return Result::Ok(null);
     }
     // Neither reads an operand's elements, so each folds whatever the build
     // knows of its operands.
@@ -76,6 +76,7 @@ pub fn fold(
         _::Expand => expand(x, &operands[1])?,
         Concat(axis) => Option::Some(concat(&operands, axis)?),
         Gather(axis) => gather(x, &operands[1], axis)?,
+        Slice(cuts) => slice(x, &cuts),
         Unary(_) | Binary(_) | Compare(_) | _::Select | Reduce(_) | ArgMax(_) | Softmax(_) | Transpose(_) => null,
         Legacy(_) | Constant(_) | ShapeOf(_) | If(_) => unreachable(),
     };
@@ -99,28 +100,6 @@ fn in_width(k: Known, operation: &CoreNode) -> Known {
         _ => unreachable(),
     };
     return Known { ..k, elements };
-}
-
-fn evaluated(node: &Node, known: &HashMap<String, Known>) -> Result<Option<Known>, String> {
-    let op = node.op;
-    let mut operands: List<Known> = [];
-    for let input of node.inputs {
-        if input == "" {
-            continue;
-        }
-        let Some(k) = known.get(input) else {
-            return Result::Ok(null);
-        };
-        operands.push(k);
-    }
-    if operands.is_empty() {
-        return Result::Ok(null);
-    }
-    let x = &operands[0];
-    return match op {
-        _::Slice => slice(x, node, known),
-        _ => Result::Ok(null),
-    };
 }
 
 /// Each of `extents` as a number, or `None` where one is symbolic.
@@ -475,33 +454,20 @@ pub fn slice_bounds(node: &Node, known: &HashMap<String, Known>) -> Result<Slice
     return Result::Ok(SliceBounds { starts, ends, axes, steps });
 }
 
-/// `Slice` of a known tensor, or `None` where a bound only the run knows
-/// leaves the slice to it.
-fn slice(x: &Known, node: &Node, known: &HashMap<String, Known>) -> Result<Option<Known>, String> {
+/// A known tensor narrowed by `cuts`, or `None` where a cut only the run
+/// settles leaves the slice to it.
+fn slice(x: &Known, cuts: &List<Cut>) -> Option<Known> {
     let rank = x.extents.len();
-    let SliceBounds { starts, ends, axes, steps } = slice_bounds(node, known)?;
-    let [Some(starts), Some(ends)] = [
-        numbers(&starts),
-        numbers(&ends),
-    ] else {
-        return Result::Ok(null);
-    };
     let mut begin = List::<i64>::filled(rank, 0);
     let mut step = List::<i64>::filled(rank, 1);
     let mut extents = x.extents;
-    for let [i, a] of axis_indices(&axes, rank)?.into_iter().enumerate() {
-        let dim = x.extents[a] as i64;
-        let s = steps[i];
-        if s == 0 {
-            return Result::Err("a step is 0");
-        }
-        let b = if s > 0 { clamped(starts[i], dim, 0, dim) } else { clamped(starts[i], dim, 0, dim - 1) };
-        let e = if s > 0 { clamped(ends[i], dim, 0, dim) } else { clamped(ends[i], dim, -1, dim - 1) };
-        begin[a] = b;
-        step[a] = s;
-        let count = steps_over(b, e, s);
-        assert count <= dim as i128;
-        extents[a] = count as i32;
+    for let cut of *cuts {
+        let [Some(b), Static(n)] = [cut.start.as_constant(), cut.extent] else {
+            return null;
+        };
+        begin[cut.axis] = b;
+        step[cut.axis] = cut.step;
+        extents[cut.axis] = n;
     }
     let mut picks: List<i32> = [];
     let strides = stretched_strides(&x.extents, rank);
@@ -516,7 +482,7 @@ fn slice(x: &Known, node: &Node, known: &HashMap<String, Known>) -> Result<Optio
         }
         picks.push(at);
     }
-    return Result::Ok(Option::Some(Known { ..*x, extents, elements: picked(&x.elements, &picks) }));
+    return Option::Some(Known { ..*x, extents, elements: picked(&x.elements, &picks) });
 }
 
 /// `Cast` to a float, int32, int64 or bool. A float becomes an integer by
