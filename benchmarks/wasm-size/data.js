@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797254187984,
+  "lastUpdate": 1797258090899,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -92457,6 +92457,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/2959c5a203cba46f6d7a47ec73851f8ed84cd2be"
         },
         "date": 1797254186860,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346778,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b5821dfd2daa35e7dc9fff6ba1cdc87113066ace",
+          "message": "Merge pull request #3031 from wado-lang/claude/lean-huffman-tables\n\nfeat(lean): gen_huffman_codes assigns the canonical codes, and the token tables hold the rows of RFC 1951",
+          "timestamp": "2026-12-14T23:06:56+09:00",
+          "tree_id": "dc2969ca4cfdb5d3ba91805ee6113a2b9ecc269f",
+          "url": "https://github.com/wado-lang/wado/commit/b5821dfd2daa35e7dc9fff6ba1cdc87113066ace"
+        },
+        "date": 1797258089940,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
