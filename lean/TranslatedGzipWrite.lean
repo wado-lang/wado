@@ -98,38 +98,43 @@ theorem le_byte (x : UInt64) (i : Nat) (hi : i < 4) :
   generalize x.toNat / (2 ^ 8) ^ i = m
   omega
 
-/-- The first `i` bytes of `x`, least significant first. -/
-def leBytes (x : Nat) (i : Nat) : ByteArray := ⟨((List.range i).map (leByte x)).toArray⟩
+/-- Bytes `f 0`, …, `f (i - 1)`. -/
+def byteRun (f : Nat → UInt8) (i : Nat) : ByteArray := ⟨((List.range i).map f).toArray⟩
 
-theorem leBytes_size (x i : Nat) : (leBytes x i).size = i := by simp [leBytes, ByteArray.size]
+theorem byteRun_size (f : Nat → UInt8) (i : Nat) : (byteRun f i).size = i := by simp [byteRun, ByteArray.size]
 
-theorem leBytes_succ (x i : Nat) : leBytes x (i + 1) = leBytes x i ++ ⟨#[leByte x i]⟩ := by
+theorem byteRun_succ (f : Nat → UInt8) (i : Nat) : byteRun f (i + 1) = byteRun f i ++ ⟨#[f i]⟩ := by
   apply ByteArray.ext
-  simp [leBytes, List.range_succ, ByteArray.data_append]
+  simp [byteRun, List.range_succ, ByteArray.data_append]
 
-/-- The list after `push_within_capacity` wrote `i` bytes of `x` after `n`. -/
-def pushes (l : Bytes) (n x : Nat) : Nat → Bytes
+/-- The first `i` bytes of `x`, least significant first. -/
+abbrev leBytes (x : Nat) (i : Nat) : ByteArray := byteRun (leByte x) i
+
+theorem leBytes_size (x i : Nat) : (leBytes x i).size = i := byteRun_size _ _
+
+/-- The list after `push_within_capacity` wrote `f 0`, …, `f (i - 1)` after `n`. -/
+def pushes (l : Bytes) (n : Nat) (f : Nat → UInt8) : Nat → Bytes
   | 0 => l
-  | i + 1 => ⟨(pushes l n x i).repr.set! (n + i) (leByte x i), Int32.ofNat (n + i + 1)⟩
+  | i + 1 => ⟨(pushes l n f i).repr.set! (n + i) (f i), Int32.ofNat (n + i + 1)⟩
 
-theorem pushes_holds (l : Bytes) (d : ByteArray) (x : Nat) (h : Filled l d) :
-    ∀ i, d.size + i ≤ l.repr.size → Filled (pushes l d.size x i) (d ++ leBytes x i) ∧
-      (pushes l d.size x i).repr.size = l.repr.size := by
+theorem pushes_holds (l : Bytes) (d : ByteArray) (f : Nat → UInt8) (h : Filled l d) :
+    ∀ i, d.size + i ≤ l.repr.size → Filled (pushes l d.size f i) (d ++ byteRun f i) ∧
+      (pushes l d.size f i).repr.size = l.repr.size := by
   intro i
   induction i with
   | zero =>
     intro _
     refine ⟨?_, rfl⟩
-    have e : d ++ leBytes x 0 = d := by apply ByteArray.ext; simp [leBytes, ByteArray.data_append]
+    have e : d ++ byteRun f 0 = d := by apply ByteArray.ext; simp [byteRun, ByteArray.data_append]
     rw [e]; exact h
   | succ i ih =>
     intro hi
     obtain ⟨⟨⟨hu, hd, hsz, -⟩, hcap⟩, hrs⟩ := ih (by omega)
-    have hds : (d ++ leBytes x i).size = d.size + i := by simp [ByteArray.size_append, leBytes_size]
+    have hds : (d ++ byteRun f i).size = d.size + i := by simp [ByteArray.size_append, byteRun_size]
     rw [hds] at hd hsz
-    have := holds_set (pushes l d.size x i).repr (d ++ leBytes x i) (leByte x i)
+    have := holds_set (pushes l d.size f i).repr (d ++ byteRun f i) (f i)
       (by rw [hds]; exact hd) (by rw [hds]; omega) hcap
-    rw [hds, ByteArray.append_assoc, ← leBytes_succ] at this
+    rw [hds, ByteArray.append_assoc, ← byteRun_succ] at this
     refine ⟨?_, by simp [pushes, hrs]⟩
     simp only [pushes]
     rw [show d.size + i + 1 = d.size + (i + 1) by omega] at this
@@ -152,11 +157,11 @@ theorem le_loop (F w : Nat) (hw : w ≤ 4) (hF : w < F) (x : UInt64) (l : Bytes)
         let r ← «core:prelude/list.wado/core:prelude/list.wado/List<u8>::push_within_capacity$unchecked» s.fst
           (Wado.cast (x >>> Wado.cast (s.snd * Int32.ofNat 8)))
         pure (Step.next (r.snd, s.snd + Int32.ofNat 1)))
-      (0, (pushes l d.size x.toNat w, Int32.ofNat w)) := by
+      (0, (pushes l d.size (leByte x.toNat) w, Int32.ofNat w)) := by
   have hc := h.cap
-  refine loop_yields _ _ (fun i => (pushes l d.size x.toNat i, Int32.ofNat i)) w F rfl hF ?_ ?_
+  refine loop_yields _ _ (fun i => (pushes l d.size (leByte x.toNat) i, Int32.ofNat i)) w F rfl hF ?_ ?_
   · intro i hi
-    obtain ⟨⟨⟨hu, -, hsz, -⟩, -⟩, hrs⟩ := pushes_holds l d x.toNat h i (by omega)
+    obtain ⟨⟨⟨hu, -, hsz, -⟩, -⟩, hrs⟩ := pushes_holds l d (leByte x.toNat) h i (by omega)
     simp only [ByteArray.size_append, leBytes_size] at hu hsz
     wado_step [push_within_ok _ _ _ hu (by omega), hi, le_byte x i (by omega)]
     exact Yields.pure_of_eq rfl
@@ -171,7 +176,7 @@ theorem push_le16_ok (F : Nat) (hF : 2 < F) (l : Bytes) (d : ByteArray) (v : UIn
   have hv : (Wado.cast v : UInt64).toNat = v.toNat := by
     have := v.toNat_lt
     simp [Wado.cast, WInt.toInt, WInt.ofInt, UInt64.ofInt]; omega
-  refine ⟨pushes l1 d.size v.toNat 2, ?_, (pushes_holds l1 d v.toNat h1 2 hr1).1⟩
+  refine ⟨pushes l1 d.size (leByte v.toNat) 2, ?_, (pushes_holds l1 d _ h1 2 hr1).1⟩
   rw [«core:prelude/bytes.wado/core:prelude/bytes.wado/ByteList::push_le<u16>»]
   have hdiv : (WDiv.div (Int32.ofNat 16) (Int32.ofNat 8) : M Int32) = pure (Int32.ofNat 2) := rfl
   wado_step [«core:prelude/bytes.wado/u16^core:prelude/bytes.wado/ToBytes::to_bits_u64»,
@@ -188,7 +193,7 @@ theorem push_le32_ok (F : Nat) (hF : 4 < F) (l : Bytes) (d : ByteArray) (v : UIn
   have hv : (Wado.cast v : UInt64).toNat = v.toNat := by
     have := v.toNat_lt
     simp [Wado.cast, WInt.toInt, WInt.ofInt, UInt64.ofInt]; omega
-  refine ⟨pushes l1 d.size v.toNat 4, ?_, (pushes_holds l1 d v.toNat h1 4 hr1).1⟩
+  refine ⟨pushes l1 d.size (leByte v.toNat) 4, ?_, (pushes_holds l1 d _ h1 4 hr1).1⟩
   rw [«core:prelude/bytes.wado/core:prelude/bytes.wado/ByteList::push_le<u32>»]
   have hdiv : (WDiv.div (Int32.ofNat 32) (Int32.ofNat 8) : M Int32) = pure (Int32.ofNat 4) := rfl
   wado_step [«core:prelude/bytes.wado/u32^core:prelude/bytes.wado/ToBytes::to_bits_u64»,
@@ -258,12 +263,12 @@ theorem extend_eq (l o : Bytes) :
 
 theorem leBytes_le16 (v : Nat) : leBytes v 2 = le16 v := by
   apply ByteArray.ext
-  simp [leBytes, le16, leByte, List.range_succ]
+  simp [byteRun, le16, leByte, List.range_succ]
 
 theorem leBytes_le32 (v : UInt32) : leBytes v.toNat 4 = le32 v := by
   have := v.toNat_lt
   apply ByteArray.ext
-  simp [leBytes, le32, le16, leByte, ByteArray.data_append, List.range_succ]
+  simp [byteRun, le32, le16, leByte, ByteArray.data_append, List.range_succ]
   exact ⟨congrArg UInt8.ofNat (by omega), congrArg UInt8.ofNat (by omega)⟩
 
 theorem with_capacity_ok (cap : Nat) (hcap : cap < 2 ^ 30) :

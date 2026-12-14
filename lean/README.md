@@ -199,6 +199,8 @@ the RFCs are the standard instead:
   symbols a block's tokens send.
 - `TranslatedDeflateBlock.lean` runs `deflate_lowered` past its LZ77 pass,
   which writes the input as stored blocks, a fixed block or a dynamic block.
+- `TranslatedZlibWrap.lean` proves `push_be<u32>` and `zlib_wrap`, which puts
+  the zlib header and a checksum around the blocks.
 
 ### Running
 
@@ -745,6 +747,10 @@ to build if the translation stops matching them.
   (`Block.Ok 32768`) and whose tokens expand to the input. Whichever of stored,
   fixed or dynamic it picks, the blocks meet that. The proof uses only Lean's
   standard axioms.
+- `TranslatedZlibWrap.zlib_wrap_ok`: `zlib_wrap`, at any level, returns CMF 120,
+  an FLG that `ZlibHeaderOk` accepts, the bytes it was given, then the checksum
+  most significant byte first (`be32`). The proof uses only Lean's standard
+  axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it
@@ -898,7 +904,9 @@ input with nothing after it, and for gzip the header `compress` was given.
     blocks
   - [ ] `deflate_lowered` splits the input into blocks whose tokens expand to
     it, the last one marked final
-  - [ ] `zlib_wrap` and `gzip_compress` write the wrappers, with the checksums
+  - [x] `zlib_wrap` puts the zlib header and a big-endian checksum around the
+    blocks
+  - [ ] `zlib_compress` and `gzip_compress` write the wrappers, with the checksums
     `adler32` and `crc32` are proved to compute, and `gzip_compress` the header
     `gzip_header_bytes` returns
 - [ ] Memory: `compress` from a fresh instance never traps where its output
