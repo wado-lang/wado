@@ -355,7 +355,8 @@ theorem tree_depth_ok (l : Ints) (P : Nat → Option Nat) (M : Nat) (h : DadHold
 
 abbrev Pairs := «core:prelude/list.wado/List<[i32,i32]>»
 
-/-- `l` holds `t` merged nodes, `S + q` at place `q`, whatever their frequencies. -/
+/-- `l` holds `t` merged nodes, `Int32.ofNat (S + q)` at place `q`, whatever their
+frequencies. That names node `S + q` only where the caller bounds `S + q` below `2^31`. -/
 structure MergedHold (l : Pairs) (S t : Nat) : Prop where
   used : l.used = Int32.ofNat t
   size : t ≤ l.repr.size
