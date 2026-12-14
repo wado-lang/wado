@@ -760,53 +760,33 @@ to build if the translation stops matching them.
   literal/length symbol, with one end-of-block code (`freqL`), and each
   distance symbol (`freqD`). `freq_ok` shows every symbol a token
   sends is counted (`FreqOk`). The proofs use only Lean's standard axioms.
-<<<<<<< HEAD
-- `TranslatedDeflateBlock.deflate_lowered_block`: `deflate_lowered`, at a level
-  other than 0 and a strategy other than `Z_FIXED` (4), over a nonempty input
-  below `2^22` bytes whose LZ77 pass returned tokens that explain it, returns
-  the bytes of blocks (`packBits (stream 0 bs)`) that each can be read back
-  (`Block.Ok 32768`) and whose tokens expand to the input. Whichever of stored,
-  fixed or dynamic it picks, the blocks meet that. The proof uses only Lean's
-||||||| 95aff3235a1
-- `TranslatedDeflateBlock.deflate_lowered_block`: `deflate_lowered`, at a level
-  other than 0 and a strategy other than Huffman-only, over a nonempty input
-  below `2^22` bytes whose LZ77 pass returned tokens that explain it, returns
-  the bytes of blocks (`packBits (stream 0 bs)`) that each can be read back
-  (`Block.Ok 32768`) and whose tokens expand to the input. Whichever of stored,
-  fixed or dynamic it picks, the blocks meet that. The proof uses only Lean's
-=======
 - `TranslatedDeflateBlock.deflate_lowered_block`: the body of `deflate_lowered`
   past its contract check (`deflate_lowered$unchecked`), at a level other than
   0 and a strategy other than `Z_FIXED`, over a nonempty input below `2^22`
   bytes whose LZ77 pass returned tokens that explain it, with fuel past `10^8`,
-  returns the bytes of blocks (`packBits (stream 0 bs)`) that each can be read
-  back (`Block.Ok 32768`) and whose tokens expand to the input, and leaves
-  memory as the LZ77 pass left it. Whichever of stored, fixed or dynamic it
-  picks, the blocks meet that. It takes what `get_deflate_config` returns for
-  the level as a hypothesis (`hcfg`), which only levels 1 to 9 meet. The proof uses only Lean's
->>>>>>> origin/main
-  standard axioms.
-<<<<<<< HEAD
+  returns the bytes of blocks (`packBits (stream 0 bs)`), fewer than `2^30`
+  bits, that each can be read back (`Block.Ok 32768`) and whose tokens expand
+  to the input (`Inflates`), and leaves memory as the LZ77 pass left it.
+  Whichever of stored, fixed or dynamic it picks, the blocks meet that. It
+  takes what `get_deflate_config` returns for the level as a hypothesis
+  (`hcfg`), which only levels 1 to 9 meet. `deflate_stored_inflates` shows the
+  stored blocks of an input below `2^26` bytes inflate to it. The proofs use
+  only Lean's standard axioms.
 - `TranslatedDeflateLowered.deflate_lowered_ok`: `deflate_lowered`, at a level
   from 0 to 9 and a strategy other than `Z_FIXED`, over an input below `2^22`
-  bytes that `lower_padded` left in a block the heap owns, returns blocks that
-  inflate to the input (`Inflates`) and leaves a heap. Level 0 and the empty
-  input take their own paths, and the contract on the lowered length holds.
-  The proof uses only Lean's standard axioms.
-- `TranslatedZlibWrap.zlib_wrap_ok`: `zlib_wrap`, at any level, returns CMF 120,
-  an FLG that `ZlibHeaderOk` accepts, the bytes it was given, then the checksum
-  most significant byte first (`be32`). The proof uses only Lean's standard
-||||||| 95aff3235a1
-- `TranslatedZlibWrap.zlib_wrap_ok`: `zlib_wrap`, at any level, returns CMF 120,
-  an FLG that `ZlibHeaderOk` accepts, the bytes it was given, then the checksum
-  most significant byte first (`be32`). The proof uses only Lean's standard
-=======
+  bytes that `lower_padded` left in a block the heap owns, with room for the
+  LZ77 tables under 2 GiB and fuel past `2^28`, returns blocks that inflate to
+  the input (`Inflates`) and leaves a heap with the upper 2 GiB free. Level 0
+  and the empty input take their own paths, and the contract on the lowered
+  length holds.
+  `deflate_config_ok` shows what `get_deflate_config` returns at levels 1 to 9
+  is within what `lz77_tokens_ok` takes. The proofs use only Lean's standard
+  axioms.
 - `TranslatedZlibWrap.zlib_wrap_ok`: `zlib_wrap`, at any level, over fewer than
   `2^28 - 6` bytes, with fuel past 4, returns CMF 120, an FLG that
   `ZlibHeaderOk` accepts and whose FLEVEL is the level's (`flevel`), the bytes
   it was given, then the checksum most significant byte first (`be32`). It
   takes any checksum; `zlib_compress` is what passes the input's `adler32`. The proof uses only Lean's standard
->>>>>>> origin/main
   axioms.
 - `TranslatedZlibCompress.zlib_compress_ok`: `zlib_compress`, at a level from 0
   to 9 and a strategy other than `Z_FIXED`, over an input below `2^22` bytes
@@ -970,34 +950,15 @@ input with nothing after it, and for gzip the header `compress` was given.
     - [x] `plan_dynamic_block` plans a header `dynamicTables` reads back
     - [x] `write_dynamic_block` writes that header and the tokens
   - [x] `write_fixed_block` and `deflate_stored` write the fixed and stored
-<<<<<<< HEAD
-    blocks
+    blocks, the stored ones of an input below `2^26` bytes
   - [x] `deflate_lowered` splits the input into blocks whose tokens expand to
-    it, the last one marked final, at every strategy but `Z_FIXED`
+    it, the last one marked final, at levels 0 to 9 and every strategy but
+    `Z_FIXED`, over an input below `2^22` bytes
   - [ ] `huffman_lowered`, which `Z_FIXED` takes, does the same
-||||||| 95aff3235a1
-    blocks
-  - [ ] `deflate_lowered` splits the input into blocks whose tokens expand to
-    it, the last one marked final
-=======
-    blocks, the stored ones of an input below `2^27` bytes
-  - [ ] `deflate_lowered` splits the input into blocks whose tokens expand to
-    it, the last one marked final
->>>>>>> origin/main
   - [x] `zlib_wrap` puts the zlib header and a big-endian checksum around the
     blocks
-<<<<<<< HEAD
   - [x] `zlib_compress` writes a zlib stream that `decompress .zlib` reads back
   - [x] `gzip_compress` writes a gzip member that `decompress .gzip` reads back
-||||||| 95aff3235a1
-  - [ ] `zlib_compress` and `gzip_compress` write the wrappers, with the checksums
-    `adler32` and `crc32` are proved to compute, and `gzip_compress` the header
-    `gzip_header_bytes` returns
-=======
-  - [ ] `zlib_compress` and `gzip_compress` write the wrappers, with the checksums
-    that `adler32` and `crc32` are proved to compute, and `gzip_compress` the header
-    `gzip_header_bytes` returns
->>>>>>> origin/main
 - [ ] Memory: `compress` from a fresh instance never traps where its output
   fits in memory, and leaves a heap from which `decode` runs as
   `decode_zlib_eq` and its siblings state from a fresh one

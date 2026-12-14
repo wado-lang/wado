@@ -70,7 +70,7 @@ theorem zlib_compress_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
   simp only [hmv, Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte, bind_pure]
   rw [bind_ok _ _ _ _ _ _ ed, bind_ok _ _ _ _ _ _ e3]
   have hD : (packBits (stream 0 bks)).size + 6 < 2 ^ 28 := by rw [packBits_size]; omega
-  obtain ⟨flg, hh, w, ew, hw⟩ := zlib_wrap_ok F (by omega) out _ hfill hD (Int32.ofNat k) (Zlib.adler32 (bytesOf x))
+  obtain ⟨flg, hh, -, w, ew, hw⟩ := zlib_wrap_ok F (by omega) out _ hfill hD (Int32.ofNat k) (Zlib.adler32 (bytesOf x))
   refine ⟨w, m3, ew _ trivial, _, hw, ?_⟩
   have := Zlib.ContainerWrite.decompress_zlibBytes 120 flg hh bks hne hok x hex
   rwa [Zlib.ContainerWrite.zlibBytes] at this

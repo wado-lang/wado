@@ -59,7 +59,7 @@ theorem deflate_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
   have hps : (padded (bytesOf x)).size = x.length + 16 := by rw [padded_size, bytesOf_size]
   by_cases hk0 : k = 0
   · subst hk0
-    obtain ⟨out, hi, hyo⟩ := deflate_stored_inflates input x hin hx F (by omega) (fun _ => True)
+    obtain ⟨out, hi, hyo⟩ := deflate_stored_inflates input x hin (by omega) F (by omega) (fun _ => True)
     obtain ⟨mem', bs', bins', hdrop, hh', -⟩ := TranslatedInflateZlib.drop_ok mem F P (x.length + 16) h (Or.inl hb)
     refine ⟨out, mem', ?_, hi, bs', bins', fr, hh', by omega⟩
     simp only [«core:zlib/deflate_lowered$unchecked», show (Int32.ofNat 0 == 0) = true from rfl, ↓reduceIte,
