@@ -3,7 +3,6 @@
 
 use { HashMap } from "core:collections";
 use { EmitError, Operands, Symbols, axis_list, f32_literal, number_literal } from "./emit_symbols.wado";
-use { fill_of } from "./fold.wado";
 use { CoreNode, Reduction } from "./core.wado";
 use { Elements, Node, settled } from "./graph.wado";
 use { BACKEND_PARAM } from "./idents.wado";
@@ -53,21 +52,6 @@ internal fn built_call(
     }
     if op == OnnxOp::Slice {
         return built_slice(node, checked, exprs, symbols);
-    }
-    if op == OnnxOp::ConstantOfShape {
-        let value = element_literal(&element, &fill_of(node).unwrap().elements);
-        return Result::Ok(
-            `full::<${BACKEND_PARAM}, ${element}, [${axes}]>(backend, ${value}, ${symbols.spell_shape(&out)?})`,
-        );
-    }
-    if op == OnnxOp::Range {
-        let [start, _, delta] = settled(range_bounds(node, &checked.known));
-        let count = symbols.spell_extent(&out.axes[0].extent.poly())?;
-        return Result::Ok(
-            `range_i64::<${BACKEND_PARAM}, ${axes}>(backend, &${symbols.value(&start)?}, ${count}, &${symbols.value(
-                &delta,
-            )?})`,
-        );
     }
     if op == OnnxOp::Gather {
         return built_gather(node, checked, exprs, symbols);
@@ -176,8 +160,32 @@ internal fn typed_call(
             }
             Result::Ok(`${helper}::<${BACKEND_PARAM}, ${element}, [${axes}]>(backend, ${x}, ${lane.axis})`);
         },
-        Legacy(_) | If(_) => unreachable(),
+        _::Range => {
+            let [start, _, delta] = settled(range_bounds(&operation.origin, &operation.operands, &checked.known));
+            let count = symbols.spell_extent(&out.axes[0].extent.poly())?;
+            let call = `range_i64::<${BACKEND_PARAM}, ${axes}>(backend, &${symbols.value(&start)?}, ${count}, &${symbols.value(
+                &delta,
+            )?})`;
+            Result::Ok(from_i64(call, &element, &axes));
+        },
+        Fill(value) => {
+            let literal = element_literal(&element, &value.elements);
+            Result::Ok(
+                `full::<${BACKEND_PARAM}, ${element}, [${axes}]>(backend, ${literal}, ${symbols.spell_shape(&out)?})`,
+            );
+        },
+        // `call_of` builds a `Legacy` operation's call, the lowering walk an
+        // `If`'s, and stage 0 folds a constant and a shape.
+        Legacy(_) | Constant(_) | ShapeOf(_) | If(_) => unreachable(),
     };
+}
+
+/// `call`, an i64 tensor of `axes`, as `element`: a range counts in i64.
+internal fn from_i64(call: String, element: &ElementKind, axes: &String) -> String {
+    if *element == ElementKind::I64 {
+        return call;
+    }
+    return `backend.convert::<i64, ${*element}, [${*axes}]>(&${call})`;
 }
 
 /// `operand`, of axes `from`, broadcast to `to`'s axes, its axes meeting

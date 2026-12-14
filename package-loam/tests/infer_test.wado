@@ -877,6 +877,23 @@ test "ArgMax taking the last of equal greatest elements stops the build" {
     assert y_axes(source).unwrap_err() == "Y = ArgMax: attribute select_last_index is set, and the kernels take the first index";
 }
 
+test "a half Range stepping in the half, as stash_type 0 asks, stops the build" {
+    // 0, 1 and 0.5 as halves.
+    let ranged = |element: String, values: [String, String, String], stash: String| {
+        let source = `g (float[1] X) => (${element}[2] Y) {
+            S = Constant <value = ${element} {${values.0}}> ()
+            L = Constant <value = ${element} {${values.1}}> ()
+            D = Constant <value = ${element} {${values.2}}> ()
+            Y = Range <stash_type = ${stash}> (S, L, D)
+        }`;
+        return infer(read(&source).unwrap()).map(|_| ()).map_err(|e| `${e}`);
+    };
+    let halves: [String, String, String] = ["0", "15360", "14336"];
+    assert ranged("float16", halves, "1").is_ok();
+    assert ranged("float16", halves, "0").unwrap_err() == "Y = Range: stash_type 0 steps in the half, which is not supported";
+    assert ranged("float", ["0.0", "1.0", "0.5"], "0").is_ok();
+}
+
 test "ArgMax of an i64 operand stops the build" {
     let source = `g (int64[2, 4] X) => (int64[2, 1] Y) {
         Y = ArgMax <axis = 1> (X)
@@ -1243,7 +1260,7 @@ test "an output declared static that no symbol value produces stops the build" {
 }
 
 test "a symbolic integer cast to int32 wraps as the run does, where an extent cannot show it fits" {
-    let source = `g (float[N] X) => (int64[?] Y) <int64[1] Z = {0}, int64[1] Big = {100000}, int64[1] One = {1}> {
+    let source = `g (float[N] X) => (int32[?] Y) <int32[1] Z = {0}, int64[1] Big = {100000}, int32[1] One = {1}> {
         S = Shape(X)
         W = Cast<to = 6>(S)
         P = Mul(S, Big)

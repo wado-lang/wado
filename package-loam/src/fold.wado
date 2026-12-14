@@ -3,10 +3,9 @@
 
 use { HashMap } from "core:collections";
 use { Extent } from "./extent.wado";
-use { CoreNode } from "./core.wado";
+use { CoreNode, Span } from "./core.wado";
 use { Named } from "./element.wado";
 use { AttrError, Elements, Known, Node, Stored, data_type } from "./graph.wado";
-use { OnnxOp } from "./onnx_op.wado";
 use { Binary } from "./runtime/hlo.wado";
 use { Condition, Poly, owe } from "./poly.wado";
 use {
@@ -27,7 +26,19 @@ pub fn fold(
     shapes: &HashMap<String, Shape>,
 ) -> Result<Option<Known>, String> {
     if let Legacy(node) = &operation.op {
-        return evaluated(node, known, shapes).map(|found| found.map(|k| in_width(k, operation)));
+        return evaluated(node, known).map(|found| found.map(|k| in_width(k, operation)));
+    }
+    // Neither reads an operand's elements, so each folds whatever the build
+    // knows of its operands.
+    match &operation.op {
+        Constant(k) => {
+            return Result::Ok(Option::Some(in_width(*k, operation)));
+        },
+        ShapeOf(span) => {
+            return Result::Ok(Option::Some(shape_of(&operation.operands[0], span, known, shapes)));
+        },
+        _ => {
+        },
     }
     let mut operands: List<Known> = [];
     for let input of operation.operands {
@@ -47,8 +58,10 @@ pub fn fold(
             }
             cast(x, to.number())?;
         },
+        _::Range => range(x, &operands[1], &operands[2])?,
+        Fill(value) => constant_of_shape(&value, x)?,
         Unary(_) | Binary(_) | Compare(_) | _::Select | Reduce(_) | ArgMax(_) | Softmax(_) => null,
-        Legacy(_) | If(_) => unreachable(),
+        Legacy(_) | Constant(_) | ShapeOf(_) | If(_) => unreachable(),
     };
     return Result::Ok(found.map(|k| in_width(k, operation)));
 }
@@ -72,18 +85,8 @@ fn in_width(k: Known, operation: &CoreNode) -> Known {
     return Known { ..k, elements };
 }
 
-fn evaluated(
-    node: &Node,
-    known: &HashMap<String, Known>,
-    shapes: &HashMap<String, Shape>,
-) -> Result<Option<Known>, String> {
+fn evaluated(node: &Node, known: &HashMap<String, Known>) -> Result<Option<Known>, String> {
     let op = node.op;
-    if op == OnnxOp::Constant {
-        return constant(node).map(|k| Option::Some(k));
-    }
-    if op == OnnxOp::Shape {
-        return shape_of(node, known, shapes).map(|k| Option::Some(k));
-    }
     let mut operands: List<Known> = [];
     for let input of node.inputs {
         if input == "" {
@@ -106,22 +109,11 @@ fn evaluated(
             return regrouped(node, known, x);
         },
         _::Concat => concat(&operands, int_attr(node, "axis")?)?,
-        _::ConstantOfShape => {
-            return constant_of_shape(node, x);
-        },
         _::Expand => {
             return expand(x, &operands[1]);
         },
         _::Slice => {
             return slice(x, node, known);
-        },
-        _::Range => {
-            // A half range steps in f32 below, as stash_type 1 asks.
-            let stash = int_attr(node, "stash_type")?;
-            if stash != 1 && x.stored matches { _::Float16 | _::BFloat16 } {
-                return Result::Err(`stash_type ${stash} steps in the half, which is not supported`);
-            }
-            return range(x, &operands[1], &operands[2]);
         },
         _ => {
             return Result::Ok(null);
@@ -287,7 +279,8 @@ fn spelled(values: &List<Poly>) -> String {
     return `[${texts.join(", ")}]`;
 }
 
-fn constant(node: &Node) -> Result<Known, String> {
+/// The tensor a `Constant` holds.
+pub fn constant(node: &Node) -> Result<Known, String> {
     if let Some(a) = node.attr("value") && let Some(t) = a.tensor {
         return Result::Ok(t);
     }
@@ -295,11 +288,7 @@ fn constant(node: &Node) -> Result<Known, String> {
         return Result::Ok(Known { extents: [], elements: Elements::Ints([a.int().map_err(|e| `${e}`)?]) });
     }
     if let Some(a) = node.attr("value_ints") {
-        let values = a.ints().map_err(|e| `${e}`)?;
-        return Result::Ok(Known {
-            extents: [values.len()],
-            elements: Elements::Ints(values),
-        });
+        return Result::Ok(Known::ints(a.ints().map_err(|e| `${e}`)?));
     }
     if let Some(a) = node.attr("value_float") {
         return Result::Ok(Known { extents: [], elements: Elements::Floats([a.float().map_err(|e| `${e}`)?]) });
@@ -314,28 +303,29 @@ fn constant(node: &Node) -> Result<Known, String> {
     return Result::Err("the value is none this reader carries");
 }
 
-/// `Shape`, whose elements are symbolic where the operand's extents are.
-fn shape_of(node: &Node, known: &HashMap<String, Known>, shapes: &HashMap<String, Shape>) -> Result<Known, String> {
-    let input = node.inputs[0];
-    let extents: List<Poly> = match known.get(input) {
-        Some(k) => k.extents.into_iter().map(|e| Poly::constant(e as i64)).collect(),
-        null => shapes[input].polys(),
-    };
-    let rank = extents.len() as i64;
-    // An absent `end` takes every axis from `start` on.
+/// `Shape`'s span of an operand of `rank`. An absent `end` takes every axis
+/// from `start` on.
+pub fn shape_span(node: &Node, rank: i32) -> Result<Span, String> {
+    let r = rank as i64;
     let end = match node.attr("end") {
-        Some(a) => clamped(a.int().map_err(|e| `${e}`)?, rank, 0, rank),
-        null => rank,
+        Some(a) => clamped(a.int().map_err(|e| `${e}`)?, r, 0, r),
+        null => r,
     };
-    let start = clamped(int_attr(node, "start")?, rank, 0, rank);
-    let mut values: List<Poly> = [];
-    for let i of start..<i64::max(start, end) {
-        values.push(extents[i as i32]);
-    }
-    return Result::Ok(Known {
+    let start = clamped(int_attr(node, "start")?, r, 0, r);
+    return Result::Ok(Span { start: start as i32, end: i64::max(start, end) as i32 });
+}
+
+/// The extents of `input` along `span`, symbolic where its extents are.
+fn shape_of(input: &String, span: &Span, known: &HashMap<String, Known>, shapes: &HashMap<String, Shape>) -> Known {
+    let extents: List<Poly> = match known.get_ref_str(input) {
+        Some(k) => k.extents.into_iter().map(|e| Poly::constant(e as i64)).collect(),
+        null => shapes[*input].polys(),
+    };
+    let values = extents[span.start..<span.end].to_list();
+    return Known {
         extents: [values.len()],
         elements: Elements::integers(values),
-    });
+    };
 }
 
 /// `i` resolved against `extent`, then held within `[lo, hi]`. An empty axis
@@ -698,9 +688,9 @@ fn range(start: &Known, limit: &Known, delta: &Known) -> Result<Option<Known>, S
     };
 }
 
-/// `ConstantOfShape` of a shape the build knows every number of, or `None`
-/// where a symbol stands for one and the run fills it.
-fn constant_of_shape(node: &Node, shape: &Known) -> Result<Option<Known>, String> {
+/// `fill` over a shape the build knows every number of, or `None` where a
+/// symbol stands for one and the run fills it.
+fn constant_of_shape(fill: &Known, shape: &Known) -> Result<Option<Known>, String> {
     let Some(values) = numbers_of(shape)? else {
         return Result::Ok(null);
     };
@@ -711,9 +701,8 @@ fn constant_of_shape(node: &Node, shape: &Known) -> Result<Option<Known>, String
         }
         extents.push(e as i32);
     }
-    let fill = fill_of(node).map_err(|e| `${e}`)?;
     let count = element_count(&extents);
-    return Result::Ok(Option::Some(Known { ..fill, extents, elements: picked(&fill.elements, &List::<i32>::filled(
+    return Result::Ok(Option::Some(Known { ..*fill, extents, elements: picked(&fill.elements, &List::<i32>::filled(
         count,
         0,
     )) }));
@@ -959,7 +948,7 @@ pub fn axes_of(
     attr: String,
 ) -> Result<Option<List<i64>>, String> {
     if node.has_operand(index) {
-        return ints_of(&operand_known(node, known, index)?).map(|v| Option::Some(v));
+        return ints_of(&known_tensor(&node.inputs[index], known)?).map(|v| Option::Some(v));
     }
     let Some(a) = node.attr(attr) else {
         return Result::Ok(null);
@@ -970,7 +959,12 @@ pub fn axes_of(
 /// The integers operand `index` holds, which the operator requires and the
 /// build must know, symbolic or not.
 pub fn operand_polys(node: &Node, known: &HashMap<String, Known>, index: i32) -> Result<List<Poly>, String> {
-    return polys_of(&operand_known(node, known, index)?);
+    return known_polys(&node.inputs[index], known);
+}
+
+/// The integers `tensor` holds, which the build must know, symbolic or not.
+pub fn known_polys(tensor: &String, known: &HashMap<String, Known>) -> Result<List<Poly>, String> {
+    return polys_of(&known_tensor(tensor, known)?);
 }
 
 /// `axes_of` for an operand that may hold a symbol: a `Reshape` target, or a
@@ -989,10 +983,8 @@ pub fn polys_at(
     );
 }
 
-fn operand_known(node: &Node, known: &HashMap<String, Known>, index: i32) -> Result<Known, String> {
-    return known
-        .get(node.inputs[index])
-        .ok_or(`operand ${node.inputs[index]} is computed at run time, and the build reads it`);
+fn known_tensor(tensor: &String, known: &HashMap<String, Known>) -> Result<Known, String> {
+    return known.get(*tensor).ok_or(`operand ${*tensor} is computed at run time, and the build reads it`);
 }
 
 fn int_attr(node: &Node, name: String) -> Result<i64, String> {

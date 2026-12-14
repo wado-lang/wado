@@ -110,6 +110,8 @@ Each step leaves every test passing.
   - [x] Reductions: `Reduce`, `ArgMax` and `Softmax`, from `ReduceSum`,
     `ReduceMean`, `ArgMax` and `Softmax`, each axis resolved against the
     operand's rank.
+  - [x] Constants and shapes: `Constant`, `ShapeOf`, `Range` and `Fill`, from
+    `Constant`, `Shape`, `Range` and `ConstantOfShape`.
   - [ ] Shape and permutation: `Reshape`, `Transpose`, `Slice`, `Gather` and
     the like.
   - [ ] Convolution and pooling.

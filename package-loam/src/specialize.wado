@@ -5,7 +5,7 @@
 use { HashMap, HashSet } from "core:collections";
 use { Extent, spelled_poly } from "./extent.wado";
 use { CoreNode, CoreOp, Ranking, is_elementwise } from "./core.wado";
-use { Attr, Dim, Graph, Located, Node, Origin, Rank, ValueInfo, function_cut, read_at } from "./graph.wado";
+use { Dim, Graph, Located, Node, Origin, Rank, ValueInfo, function_cut, read_at } from "./graph.wado";
 use { Checked } from "./infer.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Shape } from "./shape.wado";
@@ -329,7 +329,7 @@ fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, axi
     };
     slice_written(&mut nodes, &graph.given());
     for let [i, operation] of written.into_iter().enumerate() {
-        if operation.is(_::Constant) && bounds.contains_str(&operation.results[0]) {
+        if operation.op matches { Constant(_) } && bounds.contains_str(&operation.results[0]) {
             continue;
         }
         if !cut.contains_key(i) && operation.results.contains_str(output) {
@@ -410,18 +410,7 @@ fn spans(shape: &Shape, axis: i32) -> bool {
 
 /// A `Constant` of the one `i64` `value`, named `name`.
 fn ints(name: &String, value: i64) -> CoreNode {
-    return added(Node {
-        op: _::Constant,
-        outputs: [*name],
-        inputs: [],
-        attrs: [
-            Attr {
-                name: "value_ints",
-                values: [`${value}`],
-                is_list: true,
-            },
-        ],
-    });
+    return CoreNode::ints(*name, [value], &Origin { name: *name, op: _::Constant });
 }
 
 /// `node`, which an option adds to a checked graph, as the operation it is.

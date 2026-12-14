@@ -2,7 +2,7 @@
 
 use { HashMap } from "core:collections";
 use { Extent } from "../src/extent.wado";
-use { axis_indices, fold } from "../src/fold.wado";
+use { axis_indices, fill_of, fold, shape_span } from "../src/fold.wado";
 use { CoreNode, CoreOp, elementwise_op } from "../src/core.wado";
 use { Attr, Elements, Known, Located, Node, Origin, Stored } from "../src/graph.wado";
 use { ElementKind } from "../src/runtime/tensor.wado";
@@ -37,24 +37,35 @@ fn node(op: OnnxOp, inputs: List<String>, attrs: List<Attr>) -> CoreNode {
     return CoreNode::legacy(n, &n.origin());
 }
 
-/// An elementwise operator, as stage 0 writes it.
-fn elementwise(op: OnnxOp, inputs: List<String>) -> CoreNode {
+/// `op`, written for an `onnx` node.
+fn typed(op: CoreOp, onnx: OnnxOp, inputs: List<String>) -> CoreNode {
     return CoreNode {
-        op: elementwise_op(op).unwrap(),
+        op,
         operands: inputs,
         results: ["Y"],
-        origin: Origin { name: "Y", op },
+        origin: Origin { name: "Y", op: onnx },
     };
+}
+
+/// An elementwise operator, as stage 0 writes it.
+fn elementwise(op: OnnxOp, inputs: List<String>) -> CoreNode {
+    return typed(elementwise_op(op).unwrap(), op, inputs);
+}
+
+/// A `Shape` of `X`, of rank `rank`, as stage 0 writes it.
+fn shape(rank: i32, attrs: List<Attr>) -> CoreNode {
+    let span = shape_span(&onnx_node(_::Shape, ["X"], attrs), rank).unwrap();
+    return typed(CoreOp::ShapeOf(span), _::Shape, ["X"]);
+}
+
+/// A `Range` of `S` to `L` by `D`, as stage 0 writes it.
+fn range() -> CoreNode {
+    return typed(CoreOp::Range, _::Range, ["S", "L", "D"]);
 }
 
 /// A `Cast` of `D` to `to`, as stage 0 writes it.
 fn convert(to: ElementKind) -> CoreNode {
-    return CoreNode {
-        op: CoreOp::Convert(to),
-        operands: ["D"],
-        results: ["Y"],
-        origin: Origin { name: "Y", op: _::Cast },
-    };
+    return typed(CoreOp::Convert(to), _::Cast, ["D"]);
 }
 
 fn knowns(entries: List<[String, Known]>) -> HashMap<String, Known> {
@@ -82,11 +93,11 @@ fn folded(n: CoreNode, k: HashMap<String, Known>) -> Known {
 }
 
 test "Shape reads a runtime tensor's static extents" {
-    assert folded(node(_::Shape, ["X"], []), knowns([])) == ints([3], [2, 3, 4]);
+    assert folded(shape(3, []), knowns([])) == ints([3], [2, 3, 4]);
 }
 
 test "Shape takes start and end" {
-    let n = node(_::Shape, ["X"], [
+    let n = shape(3, [
         attr("start", ["-2"]),
         attr("end", ["3"]),
     ]);
@@ -94,7 +105,7 @@ test "Shape takes start and end" {
 }
 
 test "Shape of a symbolic extent holds the symbol" {
-    let k = fold(&node(_::Shape, ["X"], []), &knowns([]), &runtime([-1, 3])).unwrap().unwrap();
+    let k = fold(&shape(2, []), &knowns([]), &runtime([-1, 3])).unwrap().unwrap();
     assert k == Known {
         extents: [2],
         elements: Elements::integers([
@@ -177,7 +188,7 @@ test "a half Range counts and steps in f32, then rounds each element to the half
         ["L", half(1.0, Stored::Float16)],
         ["D", half(tenth, Stored::Float16)],
     ]);
-    let r = folded(node(_::Range, ["S", "L", "D"], []), k);
+    let r = folded(range(), k);
     assert r.stored == Stored::Float16;
     assert r.extents == [11];
     let Floats(v) = r.elements else {
@@ -186,28 +197,6 @@ test "a half Range counts and steps in f32, then rounds each element to the half
     // 3 and 5 tenths fall halfway between two halves, and round to even.
     assert v[3] == 0.2998046875;
     assert v[5] == 0.5;
-}
-
-test "a half Range stepping in the half, as stash_type 0 asks, stops the build" {
-    let k = knowns([
-        ["S", half(0.0, Stored::Float16)],
-        ["L", half(1.0, Stored::Float16)],
-        ["D", half(0.5, Stored::Float16)],
-    ]);
-    let stepped = |stash: String| fold(
-        &node(_::Range, ["S", "L", "D"], [attr("stash_type", [stash])]),
-        &k,
-        &runtime([]),
-    );
-    assert stepped("1").unwrap().unwrap().extents == [2];
-    assert stepped("0").unwrap_err() == "stash_type 0 steps in the half, which is not supported";
-    let f = knowns([
-        ["S", floats([], [0.0])],
-        ["L", floats([], [1.0])],
-        ["D", floats([], [0.5])],
-    ]);
-    let float = fold(&node(_::Range, ["S", "L", "D"], [attr("stash_type", ["0"])]), &f, &runtime([]));
-    assert float.unwrap().unwrap().extents == [2];
 }
 
 test "an axis list naming one axis twice, once from the end, stops the build" {
@@ -265,7 +254,8 @@ test "a Range or Slice bound only the run knows leaves the node to the run" {
         ["Starts", ints([1], [0])],
         ["M", ints([4], [1, 2, 3, 4])],
     ]);
-    assert fold(&node(_::Range, ["Zero", "N", "One"], []), &k, &runtime([])).unwrap() matches { null };
+    let symbolic = typed(CoreOp::Range, _::Range, ["Zero", "N", "One"]);
+    assert fold(&symbolic, &k, &runtime([])).unwrap() matches { null };
     assert fold(&node(_::Slice, ["M", "Starts", "Ends"], []), &k, &runtime([])).unwrap() matches { null };
 }
 
@@ -463,7 +453,7 @@ test "Range counts from start to limit" {
         ["L", ints([], [4])],
         ["D", ints([], [1])],
     ]);
-    assert folded(node(_::Range, ["S", "L", "D"], []), k) == ints([4], [0, 1, 2, 3]);
+    assert folded(range(), k) == ints([4], [0, 1, 2, 3]);
 }
 
 test "a step past the span takes one element, however large the step" {
@@ -472,13 +462,13 @@ test "a step past the span takes one element, however large the step" {
         ["L", ints([], [5])],
         ["D", ints([], [i64::MAX])],
     ]);
-    assert folded(node(_::Range, ["S", "L", "D"], []), up) == ints([1], [0]);
+    assert folded(range(), up) == ints([1], [0]);
     let down = knowns([
         ["S", ints([], [5])],
         ["L", ints([], [0])],
         ["D", ints([], [i64::MIN])],
     ]);
-    assert folded(node(_::Range, ["S", "L", "D"], []), down) == ints([1], [5]);
+    assert folded(range(), down) == ints([1], [5]);
     let sliced = knowns([
         ["X", ints([5], [0, 1, 2, 3, 4])],
         ["B", ints([1], [0])],
@@ -495,13 +485,13 @@ test "a Range longer than any list is refused before it is counted out" {
         ["L", ints([], [3_000_000_000])],
         ["D", ints([], [1])],
     ]);
-    assert fold(&node(_::Range, ["S", "L", "D"], []), &ints_range, &runtime([])).unwrap_err() == "3000000000 elements are more than a list holds";
+    assert fold(&range(), &ints_range, &runtime([])).unwrap_err() == "3000000000 elements are more than a list holds";
     let floats_range = knowns([
         ["S", floats([], [0.0])],
         ["L", floats([], [3.0e9])],
         ["D", floats([], [1.0])],
     ]);
-    assert fold(&node(_::Range, ["S", "L", "D"], []), &floats_range, &runtime([])).unwrap_err() == "3000000000 elements are more than a list holds";
+    assert fold(&range(), &floats_range, &runtime([])).unwrap_err() == "3000000000 elements are more than a list holds";
 }
 
 test "Range with a zero float delta is refused" {
@@ -510,14 +500,15 @@ test "Range with a zero float delta is refused" {
         ["L", floats([], [4.0])],
         ["D", floats([], [0.0])],
     ]);
-    assert fold(&node(_::Range, ["S", "L", "D"], []), &k, &runtime([])).unwrap_err() == "delta is 0";
+    assert fold(&range(), &k, &runtime([])).unwrap_err() == "delta is 0";
 }
 
 test "ConstantOfShape of an empty shape is a scalar" {
     let k = knowns([
         ["S", ints([0], [])],
     ]);
-    assert folded(node(_::ConstantOfShape, ["S"], []), k) == floats([], [0.0]);
+    let fill = fill_of(&onnx_node(_::ConstantOfShape, ["S"], [])).unwrap();
+    assert folded(typed(CoreOp::Fill(fill), _::ConstantOfShape, ["S"]), k) == floats([], [0.0]);
 }
 
 test "Reshape infers the one negative extent" {

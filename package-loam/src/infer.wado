@@ -12,17 +12,19 @@ use {
     axes_of,
     axis_indices,
     carried_axes,
+    constant,
     count_of,
     fill_of,
     fits,
     fold,
+    known_polys,
     operand_polys,
     polys_at,
     regrouped_extents,
+    shape_span,
     slice_bounds,
 } from "./fold.wado";
 use {
-    Attr,
     AttrError,
     Dim,
     Graph,
@@ -38,7 +40,17 @@ use {
     is_lowered,
     operands_short,
 } from "./graph.wado";
-use { Branches, CoreOp, CoreNode, Ranking, Reducer, Reduction, SoftmaxLane, elementwise_op } from "./core.wado";
+use {
+    Branches,
+    CoreOp,
+    CoreNode,
+    Ranking,
+    Reducer,
+    Reduction,
+    SoftmaxLane,
+    elementwise_op,
+    reads_elements,
+} from "./core.wado";
 use { is_computed, is_index, kind_of_dtype, kind_of_number } from "./element.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Condition, Poly, equalities, owe as owe_at, owe_equal as owe_equal_at } from "./poly.wado";
@@ -299,8 +311,8 @@ pub fn owed_presumed(extent: &Poly, checked: &Checked) -> Option<Poly> {
 }
 
 /// `owe_at` the node, which a graph wrong for every input stops at.
-fn owe(node: &Node, owed: &mut List<Condition>, slack: Poly, condition: String) -> Result<(), InferError> {
-    return owe_at(owed, &node.site(), &slack, condition).map_err(|reason| refusal(node, reason));
+fn owe<L: Located>(node: &L, owed: &mut List<Condition>, slack: Poly, condition: String) -> Result<(), InferError> {
+    return owe_at(owed, &node.origin().site(), &slack, condition).map_err(|reason| refusal(node, reason));
 }
 
 /// `owe_equal_at` the node.
@@ -691,6 +703,24 @@ fn decomposed(node: &Node, origin: &Origin, scope: &Checked, opset: Option<i64>)
         _::Softmax => {
             return Result::Ok([of_first(CoreOp::Softmax(softmax_lane(node, rank(), opset)?))]);
         },
+        _::Constant => {
+            return Result::Ok([typed(CoreOp::Constant(constant(node).map_err(|reason| refusal(node, reason))?), [])]);
+        },
+        _::Shape => {
+            let span = shape_span(node, rank()).map_err(|reason| refusal(node, reason))?;
+            return Result::Ok([of_first(CoreOp::ShapeOf(span))]);
+        },
+        _::ConstantOfShape => {
+            return Result::Ok([of_first(CoreOp::Fill(attr_read(node, fill_of(node))?))]);
+        },
+        _::Range => {
+            // A half range steps in f32, as stash_type 1 asks.
+            let stash = int_attr(node, "stash_type")?;
+            if stash != 1 && scope.elements.get(node.inputs[0]) matches { Some(_::F16 | _::BF16) } {
+                return Result::Err(refusal(node, `stash_type ${stash} steps in the half, which is not supported`));
+            }
+            return Result::Ok([typed(CoreOp::Range, node.inputs)]);
+        },
         _::Cast => {
             let to = int_attr(node, "to")?;
             let read = kind_of_number(to);
@@ -752,15 +782,7 @@ fn aligned(node: &Node, origin: &Origin, scope: &Checked, operation: CoreNode) -
     }
     let axes = `${node.outputs[0]}/aligned_axes`;
     let b = `${node.outputs[0]}/aligned`;
-    let units: List<String> = (b_rank..<b_rank + trailing).into_iter().map(|i| `${i}`).collect();
-    let constant = Node {
-        op: _::Constant,
-        outputs: [axes],
-        inputs: [],
-        attrs: [
-            Attr { name: "value_ints", values: units, is_list: true },
-        ],
-    };
+    let units: List<i64> = (b_rank..<b_rank + trailing).into_iter().map(|i| i as i64).collect();
     let unsqueeze = Node {
         op: _::Unsqueeze,
         outputs: [b],
@@ -770,7 +792,7 @@ fn aligned(node: &Node, origin: &Origin, scope: &Checked, operation: CoreNode) -
     let mut stretched = operation;
     stretched.operands[1] = b;
     return Result::Ok([
-        CoreNode::legacy(constant, origin),
+        CoreNode::ints(axes, units, origin),
         CoreNode::legacy(unsqueeze, origin),
         stretched,
     ]);
@@ -822,8 +844,10 @@ fn interpret(operation: &CoreNode, scope: &mut Checked) -> Result<(), InferError
     if let Legacy(node) = &operation.op {
         return legacy(node, scope);
     }
-    for let input of operation.operands {
-        materialize(&input, &scope.known, &mut scope.shapes, &mut scope.axes)?;
+    if reads_elements(&operation.op) {
+        for let input of operation.operands {
+            materialize(&input, &scope.known, &mut scope.shapes, &mut scope.axes)?;
+        }
     }
     let [shape, element] = typed_result(operation, scope)?;
     let output = operation.results[0];
@@ -911,7 +935,24 @@ fn typed_result(operation: &CoreNode, scope: &mut Checked) -> Result<[Shape, Opt
             operand(0),
             computed_in(false)?,
         ]),
-        Legacy(_) | If(_) => unreachable(),
+        // Only an integer range reaches the run: `range_count` reads its
+        // bounds as integers, and a float one folds.
+        _::Range => {
+            let count = range_count(origin, &operation.operands, &scope.known, &mut scope.owed)?;
+            Result::Ok([
+                Shape {
+                    axes: [new_axis(&operation.results[0], 0, count, &mut scope.axes)],
+                },
+                computed_in(true)?,
+            ]);
+        },
+        Fill(value) => Result::Ok([
+            filled(origin, &operation.operands[0], &operation.results[0], scope)?,
+            Option::Some(value.element()),
+        ]),
+        // `interpret` checks a `Legacy` operation and an `If` apart, and a
+        // constant and a shape always fold.
+        Legacy(_) | Constant(_) | ShapeOf(_) | If(_) => unreachable(),
     };
 }
 
@@ -1212,9 +1253,6 @@ fn distinct(owed: List<Condition>) -> List<Condition> {
 /// Whether operand `index` is one the operator reads when the build runs, as
 /// `Reshape` reads its target, rather than a tensor its kernel computes on.
 fn read_at_build_time(node: &Node, index: i32) -> bool {
-    if node.op == OnnxOp::Range || node.op == OnnxOp::ConstantOfShape {
-        return true;
-    }
     if node.op == OnnxOp::Slice {
         return index >= 1;
     }
@@ -1248,13 +1286,6 @@ fn is_layout(op: OnnxOp) -> bool {
 /// element emit refuses.
 fn produced_element(node: &Node, elements: &HashMap<String, ElementKind>) -> Result<Option<ElementKind>, InferError> {
     let op = node.op;
-    if op == OnnxOp::Range {
-        // A float range folds, so only an integer one reaches the run.
-        return Result::Ok(Option::Some(ElementKind::I64));
-    }
-    if op == OnnxOp::ConstantOfShape {
-        return Result::Ok(Option::Some(attr_read(node, fill_of(node))?.element()));
-    }
     if op == OnnxOp::Gather {
         let indices = node.inputs[1];
         if let Some(p) = elements.get(indices) && !is_index(p) {
@@ -1522,15 +1553,6 @@ fn infer_node(
     }
     if op == OnnxOp::Slice {
         return sliced(node, &operand_at(node, shapes, 0), known, owed, classes);
-    }
-    if op == OnnxOp::ConstantOfShape {
-        return filled(node, known, owed, classes);
-    }
-    if op == OnnxOp::Range {
-        let count = range_count(node, known, owed)?;
-        return Result::Ok(Shape {
-            axes: [new_axis(&node.outputs[0], 0, count, classes)],
-        });
     }
     if op == OnnxOp::ComMicrosoftMatMulNBits {
         return quantized_product(node, shapes, owed, classes);
@@ -1853,29 +1875,25 @@ fn slice_bound(node: &Node, written: &Poly, dim: &Poly, floor: i64, top: &Poly) 
 
 /// `a - b`, of integers the graph computed, or the refusal where no polynomial
 /// holds it.
-fn difference(node: &Node, a: &Poly, b: &Poly) -> Result<Poly, InferError> {
+fn difference<L: Located>(node: &L, a: &Poly, b: &Poly) -> Result<Poly, InferError> {
     return a.try_sub(b).ok_or(refusal(node, `${*a} - ${*b} leaves i64`));
 }
 
 /// `count` as the extent of what the run computes, or the refusal where no
 /// list holds that many.
-fn counted(node: &Node, count: Poly) -> Result<Extent, InferError> {
+fn counted<L: Located>(node: &L, count: Poly) -> Result<Extent, InferError> {
     return Extent::of(count).ok_or(refusal(node, `${count} elements are more than a list holds`));
 }
 
-/// A `ConstantOfShape` the run fills, since a symbol stands for an extent of
-/// its shape. Each extent owes that it is not negative, and every axis is new.
-fn filled(
-    node: &Node,
-    known: &HashMap<String, Known>,
-    owed: &mut List<Condition>,
-    classes: &mut Axes,
-) -> Result<Shape, InferError> {
-    let written = operand_polys(node, known, 0).map_err(|reason| refusal(node, reason))?;
+/// A fill the run computes, since a symbol stands for an extent of `shape`, the
+/// tensor listing them. Each extent owes that it is not negative, and every
+/// axis of `output` is new.
+fn filled(origin: &Origin, shape: &String, output: &String, scope: &mut Checked) -> Result<Shape, InferError> {
+    let written = known_polys(shape, &scope.known).map_err(|reason| refusal(origin, reason))?;
     let mut axes: List<Axis> = [];
     for let [i, e] of written.into_iter().enumerate() {
-        owe(node, owed, e, `the shape's ${e} must not be negative`)?;
-        axes.push(new_axis(&node.outputs[0], i, counted(node, e)?, classes));
+        owe(origin, &mut scope.owed, e, `the shape's ${e} must not be negative`)?;
+        axes.push(new_axis(output, i, counted(origin, e)?, &mut scope.axes));
     }
     return Result::Ok(Shape { axes });
 }
@@ -2444,19 +2462,24 @@ fn attention(
     return Result::Ok([q, cache, cache]);
 }
 
-/// How many elements a `Range` the run computes yields. Its operands are one
+/// How many elements a range the run computes yields. Its `operands` are one
 /// element each, and the build knows them, symbolic or not.
-fn range_count(node: &Node, known: &HashMap<String, Known>, owed: &mut List<Condition>) -> Result<Extent, InferError> {
-    let [start, limit, delta] = range_bounds(node, known)?;
-    return counted(node, stepped_count(node, &start, &limit, &delta, owed)?);
+fn range_count(
+    origin: &Origin,
+    operands: &List<String>,
+    known: &HashMap<String, Known>,
+    owed: &mut List<Condition>,
+) -> Result<Extent, InferError> {
+    let [start, limit, delta] = range_bounds(origin, operands, known)?;
+    return counted(origin, stepped_count(origin, &start, &limit, &delta, owed)?);
 }
 
 /// How many steps of `step` fit from `from` to `to`, as ONNX counts them for
 /// `Slice` and `Range`: the last may fall short, and a span running against
 /// the step holds none. The step's sign must be one the build can tell, and a
 /// symbolic step owes that it is not 0.
-fn stepped_count(
-    node: &Node,
+fn stepped_count<L: Located>(
+    node: &L,
     from: &Poly,
     to: &Poly,
     step: &Poly,
@@ -2472,18 +2495,23 @@ fn stepped_count(
     }
     owe(node, owed, difference(node, &magnitude, &Poly::constant(1))?, `the step ${*step} must not be 0`)?;
     let span = if forward { difference(node, to, from)? } else { difference(node, from, to)? };
-    let site = node.site();
+    let site = node.origin().site();
     return Result::Ok(Poly::max_of(&Poly::ceil_div(&span, &magnitude, &site), &zero, &site));
 }
 
-/// A `Range`'s start, limit and delta, each one integer the build knows.
-pub fn range_bounds(node: &Node, known: &HashMap<String, Known>) -> Result<[Poly, Poly, Poly], InferError> {
+/// A range's start, limit and delta, its `operands`, each one integer the build
+/// knows.
+pub fn range_bounds(
+    origin: &Origin,
+    operands: &List<String>,
+    known: &HashMap<String, Known>,
+) -> Result<[Poly, Poly, Poly], InferError> {
     let mut bounds: List<Poly> = [];
-    let operands: List<String> = ["start", "limit", "delta"];
-    for let [i, operand] of operands.into_iter().enumerate() {
-        let values = operand_polys(node, known, i).map_err(|reason| refusal(node, reason))?;
+    let names: List<String> = ["start", "limit", "delta"];
+    for let [i, name] of names.into_iter().enumerate() {
+        let values = known_polys(&operands[i], known).map_err(|reason| refusal(origin, reason))?;
         if values.len() != 1 {
-            return Result::Err(refusal(node, `${operand} is not one integer`));
+            return Result::Err(refusal(origin, `${name} is not one integer`));
         }
         bounds.push(values[0]);
     }

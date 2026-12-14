@@ -4,7 +4,6 @@ use { HashMap } from "core:collections";
 use { CoreNode } from "../src/core.wado";
 use { Graph, Node, ValueInfo } from "../src/graph.wado";
 use { infer, reinfer } from "../src/infer.wado";
-use { OnnxOp } from "../src/onnx_op.wado";
 use { read } from "../src/onnx_text.wado";
 use { OptionConflict, bind_dims, keep_last, keep_outputs, take_arg_max } from "../src/specialize.wado";
 
@@ -159,7 +158,7 @@ fn cut(model: Graph<Node>, last: HashMap<String, i32>) -> Result<String, OptionC
     }
     let nodes: List<String> = graph.nodes
         .into_iter()
-        .filter(|n| !n.is(OnnxOp::Constant))
+        .filter(|n| !n.op matches { Constant(_) })
         .map(
             |n| `${n.results[0]}=${n.operator()}(${n.operands[0..<i32::min(n.operands.len(), 2)].to_list().join(",")})`,
         )
