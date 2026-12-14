@@ -72,7 +72,8 @@ variable {M R : Nat} {node : Nat → Bool} {dad dep : Nat → Nat}
 abbrev leaf (node : Nat → Bool) (dad : Nat → Nat) (R M x : Nat) : Prop :=
   sumTo (fun y => if node y = true ∧ y ≠ R ∧ dad y = x then 1 else 0) M = 0
 
-/-- The nodes whose parent lies at or above `k`, below `k` or leaves. -/
+/-- The nodes that are the root or whose parent lies at or above `k`, and that
+lie below `k` or are leaves. -/
 abbrev front (node : Nat → Bool) (dad : Nat → Nat) (R M k x : Nat) : Prop :=
   node x = true ∧ (x = R ∨ k ≤ dad x) ∧ (x < k ∨ leaf node dad R M x)
 
@@ -367,7 +368,8 @@ theorem tree_depth_ok (l : Ints) (P : Nat → Option Nat) (M : Nat) (h : DadHold
 
 abbrev Pairs := «core:prelude/list.wado/List<[i32,i32]>»
 
-/-- `l` holds `t` merged nodes, `S + q` at place `q`, whatever their frequencies. -/
+/-- `l` holds `t` merged nodes, `Int32.ofNat (S + q)` at place `q`, whatever their
+frequencies. That names node `S + q` only where the caller bounds `S + q` below `2^31`. -/
 structure MergedHold (l : Pairs) (S t : Nat) : Prop where
   used : l.used = Int32.ofNat t
   size : t ≤ l.repr.size

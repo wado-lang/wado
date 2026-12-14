@@ -1,7 +1,6 @@
 //! The build's check of a checkpoint's header against the graph it supplies.
 
-use { Graph } from "../src/graph.wado";
-use { Checked, infer } from "../src/infer.wado";
+use { CheckedGraph, infer } from "../src/infer.wado";
 use { read } from "../src/onnx_text.wado";
 use { header_of } from "../src/runtime/checkpoint.wado";
 use {
@@ -27,14 +26,12 @@ g (float[N, 2] X) => (float[N, 3] Y)
 }
 `;
 
-fn checked_graph() -> [Graph, Checked] {
-    let mut graph = read(&GRAPH).unwrap();
-    let checked = infer(&mut graph).unwrap();
-    return [graph, checked];
+fn checked_graph() -> CheckedGraph {
+    return infer(read(&GRAPH).unwrap()).unwrap();
 }
 
 fn check(stored: List<StoredTensor>) -> Result<(), String> {
-    let [graph, checked] = checked_graph();
+    let { graph, checked } = checked_graph();
     return check_checkpoint(&graph, &checked.shapes, &header_of(write_safetensors(&stored)).unwrap()).map_err(
         |e| `${e}`,
     );
@@ -89,7 +86,7 @@ test "a weight named as the format's metadata stays in the graph, which can name
 /// tensors it holds, which `index` at `index.json` places its weights in. A
 /// failure follows the path it blames.
 fn check_sharded(index: String, given: List<[String, List<StoredTensor>]>) -> Result<(), String> {
-    let [graph, checked] = checked_graph();
+    let { graph, checked } = checked_graph();
     let index = read_index(&index)?;
     let placed = placement(&graph, &index).map_err(|e| `${e}`)?;
     let mut shards: List<CheckpointFile> = [];

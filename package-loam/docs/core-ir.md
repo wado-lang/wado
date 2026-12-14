@@ -41,7 +41,7 @@ bodies, as ONNX defines them, so no analysis after stage 0 sees them at all.
   core operations. It is the only code that reads an ONNX attribute.
 - The core IR. `CoreOp` is a `variant` written by hand, a subset of StableHLO's
   operations, each carrying its attributes as typed fields:
-  `Reduce { kind, axes, keep_dims }`, `Compare { direction }`,
+  `Reduce(Reduction { reducer, axes, keep })`, `Compare(Comparison)`,
   `Convolution { window }`. The `Graph` trait in `src/runtime/hlo.wado` is
   nearly that set already, so emission maps one to one. Each operation's shape
   rule is written from the StableHLO specification. Every analysis matches
@@ -99,13 +99,22 @@ Each step leaves every test passing.
 - [x] The forms are generated, and the reader checks each node of a lowered
   operator against its form.
 - [x] `OnnxOp` is generated with the forms, and `Node.op` is one.
-- [ ] `CoreOp` is added with a temporary `CoreOp::Legacy(Node)` case, through
-  which every analysis runs as it does now.
+- [x] `CoreOp` is added with a temporary `CoreOp::Legacy(Node)` case, through
+  which every analysis runs as it did. The readers write a `Graph<Node>`, and
+  stage 0 a `Graph<CoreNode>`, which every later pass reads.
 - [ ] The operators move from `Legacy` to core operations one family at a
-  time: elementwise, reductions, shape and permutation (`Reshape`,
-  `Transpose`, `Slice`, `Gather` and the like), then convolution and
-  pooling. Each family's ONNX rules in `infer.wado` and `fold.wado` go with
-  it.
+  time. Each family's ONNX rules in `infer.wado`, `fold.wado` and
+  `emit_ops.wado` go with it.
+  - [x] Elementwise: `Unary`, `Binary`, `Compare`, `Select` and `Convert`,
+    from the arithmetic, `Less`, `Where`, `Cast`, `CastLike` and `Identity`.
+  - [x] Reductions: `Reduce`, `ArgMax` and `Softmax`, from `ReduceSum`,
+    `ReduceMean`, `ArgMax` and `Softmax`, each axis resolved against the
+    operand's rank.
+  - [x] Constants and shapes: `Constant`, `ShapeOf`, `Range` and `Fill`, from
+    `Constant`, `Shape`, `Range` and `ConstantOfShape`.
+  - [ ] Shape and permutation: `Reshape`, `Transpose`, `Slice`, `Gather` and
+    the like.
+  - [ ] Convolution and pooling.
 - [ ] `Legacy` and every analysis's default arm are removed, and the
   composites are added, GPT-2's attention among them.
 
