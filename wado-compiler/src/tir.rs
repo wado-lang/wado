@@ -555,34 +555,23 @@ pub fn hold_hole(field: &mut TirStructField, hole_ty: TypeId, tt: &mut TypeTable
     taken
 }
 
-/// `expr` dereferenced until `layers` references remain over its pointee,
-/// folding `*&e` to `e`: how a receiver reaches the impl of its pointee through
-/// however many references hold it.
+/// `expr` dereferenced until `layers` references remain over its pointee: how
+/// a receiver reaches the impl of its pointee through however many references
+/// hold it.
 pub fn deref_to_layers(mut expr: TirExpr, layers: usize, type_table: &TypeTable) -> TirExpr {
     while type_table.ref_depth(expr.type_id) > layers {
         let pointee = type_table
             .ref_pointee(expr.type_id)
             .expect("a type with a reference layer points at something");
-        expr = match expr.kind {
+        let span = expr.span;
+        expr = TirExpr::new(
             TirExprKind::Unary {
-                op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
-                expr: taken,
-            } => {
-                taken.mark(|marks| marks.via_reference = true);
-                *taken
-            }
-            kind => {
-                let span = expr.span;
-                TirExpr::new(
-                    TirExprKind::Unary {
-                        op: TirUnaryOp::Deref,
-                        expr: Box::new(TirExpr { kind, ..expr }),
-                    },
-                    pointee,
-                    span,
-                )
-            }
-        };
+                op: TirUnaryOp::Deref,
+                expr: Box::new(expr),
+            },
+            pointee,
+            span,
+        );
     }
     expr
 }
@@ -998,9 +987,8 @@ impl MarkCell {
     const OPERAND: u16 = 16;
     const KEPT: u16 = 32;
     const TAKEN: u16 = 64;
-    const VIA_REFERENCE: u16 = 128;
-    const ELEMENT: u16 = 256;
-    const FOLDED_LITERAL: u16 = 512;
+    const ELEMENT: u16 = 128;
+    const FOLDED_LITERAL: u16 = 256;
 
     fn unpack(bits: u16) -> ExprMarks {
         ExprMarks {
@@ -1011,7 +999,6 @@ impl MarkCell {
             operand: bits & Self::OPERAND != 0,
             kept: bits & Self::KEPT != 0,
             taken: bits & Self::TAKEN != 0,
-            via_reference: bits & Self::VIA_REFERENCE != 0,
             element: bits & Self::ELEMENT != 0,
             folded_literal: bits & Self::FOLDED_LITERAL != 0,
         }
@@ -1026,7 +1013,6 @@ impl MarkCell {
             (marks.operand, Self::OPERAND),
             (marks.kept, Self::KEPT),
             (marks.taken, Self::TAKEN),
-            (marks.via_reference, Self::VIA_REFERENCE),
             (marks.element, Self::ELEMENT),
             (marks.folded_literal, Self::FOLDED_LITERAL),
         ]
@@ -1098,10 +1084,6 @@ pub struct ExprMarks {
     /// though its receiver may lend it, and a read of a binding reify made
     /// that hands its value on.
     pub taken: bool,
-    /// A borrow the source wrote, reified without its `&` or `&mut`: `x` of
-    /// `(&mut x).f()` for a by-value `self`, or `r` of `&mut *r`. Reading it
-    /// empties no place.
-    pub via_reference: bool,
     /// An element a subscript reads, which its container keeps: a place in
     /// what it reads, never a temporary.
     pub element: bool,

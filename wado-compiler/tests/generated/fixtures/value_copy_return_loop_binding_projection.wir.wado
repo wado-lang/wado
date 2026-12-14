@@ -62,7 +62,7 @@ type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//value_copy_return_loop_binding_projection.wado/$cm_export__run" = fn();  // TypeId(18)
 
-type "functype//value_copy_return_loop_binding_projection.wado/find$specialized0" = fn(ref "core:prelude/list.wado//List<value_copy_return_loop_binding_projection.wado/Entry>", ref "core:prelude/string.wado//String") -> ref "core:prelude/list.wado//List<i32>";  // TypeId(19)
+type "functype//value_copy_return_loop_binding_projection.wado/find$specialized0$sroa[key.repr]" = fn(ref "core:prelude/list.wado//List<value_copy_return_loop_binding_projection.wado/Entry>", ref Array<u8>) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(19)
 
 type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(20)
 
@@ -112,7 +112,8 @@ import fn wasi/task-return from "wasi/task-return";
 
 global global:value_copy_return_loop_binding_projection.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(32);
 global global:value_copy_return_loop_binding_projection.wado::$const_obj_1: ref Array<i32> = array.new_fixed<i32>(1);
-global global:value_copy_return_loop_binding_projection.wado::$const_obj_2: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97), used: 1 };
+global global:value_copy_return_loop_binding_projection.wado::$const_obj_2: ref Array<u8> = array.new_fixed<u8>(97);
+global global:value_copy_return_loop_binding_projection.wado::$const_obj_3: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97), used: 1 };
 global global:core:prelude/array.wado::$const_obj_14: ref Array<u8> = array.new_fixed<u8>(46, 46, 46);
 global global:core:prelude/array.wado::$const_obj_15: ref Array<u8> = array.new_fixed<u8>(44, 32, 46, 46, 46);
 global global:core:prelude/array.wado::$const_obj_16: ref Array<u8> = array.new_fixed<u8>(44, 32);
@@ -132,7 +133,7 @@ fn "value_copy_return_loop_binding_projection.wado/$cm_export__run"() {
     let start_125: i32;
     let v_257: ref "core:prelude/list.wado//List<i32>";
     let $av_258: i32;
-    $av_258 = local.tee v_257("value_copy_return_loop_binding_projection.wado/find$specialized0"(struct.new "core:prelude/list.wado//List<value_copy_return_loop_binding_projection.wado/Entry>" { repr: array.new_fixed<ref "value_copy_return_loop_binding_projection.wado//Entry">(struct.new "value_copy_return_loop_binding_projection.wado//Entry" { key: global:value_copy_return_loop_binding_projection.wado::$const_obj_2, value: struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1), used: 1 } }), used: 1 }, global:value_copy_return_loop_binding_projection.wado::$const_obj_2)).used;
+    $av_258 = local.tee v_257("value_copy_return_loop_binding_projection.wado/find$specialized0$sroa[key.repr]"(struct.new "core:prelude/list.wado//List<value_copy_return_loop_binding_projection.wado/Entry>" { repr: array.new_fixed<ref "value_copy_return_loop_binding_projection.wado//Entry">(struct.new "value_copy_return_loop_binding_projection.wado//Entry" { key: global:value_copy_return_loop_binding_projection.wado::$const_obj_3, value: struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1), used: 1 } }), used: 1 }, global:value_copy_return_loop_binding_projection.wado::$const_obj_2)).used;
     v_257 = struct.new "core:prelude/list.wado//List<i32>" { repr: let $array_clone_src_1: ref Array<i32>; $array_clone_src_1 = v_257.repr; let $array_clone_dst_2: ref Array<i32>; builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>($av_258)), 0, $array_clone_src_1, 0, $av_258); $array_clone_dst_2, used: $av_258 };
     if @unlikely($av_258 >= builtin::array_len(v_257.repr)) {
         cold_path;
@@ -181,45 +182,43 @@ fn "value_copy_return_loop_binding_projection.wado/$cm_export__run"() {
     "wasi/task-return"(0);
 }
 
-fn "value_copy_return_loop_binding_projection.wado/find$specialized0"(es, key) {
+fn "value_copy_return_loop_binding_projection.wado/find$specialized0$sroa[key.repr]"(es, key) {
     let $load_2: ref "core:prelude/string.wado//String";
     let ref_val: ref "value_copy_return_loop_binding_projection.wado//Entry";
     let a_end: i32;
     let i: i32;
-    let $licm_repr_23: ref Array<u8>;
     let $licm_repr_24: ref Array<u8>;
-    let $sroa_$iter_0_repr_27: ref "Array<value_copy_return_loop_binding_projection.wado/Entry>";
-    let $sroa_$iter_0_index_28: i32;
-    $sroa_$iter_0_repr_27 = es.repr;
-    $sroa_$iter_0_index_28 = 0;
+    let $sroa_$iter_0_repr_28: ref "Array<value_copy_return_loop_binding_projection.wado/Entry>";
+    let $sroa_$iter_0_index_29: i32;
+    $sroa_$iter_0_repr_28 = es.repr;
+    $sroa_$iter_0_index_29 = 0;
     b7: block {
         l8: loop {
-            break_if b7 $sroa_$iter_0_index_28 >= 1;
-            ref_val = builtin::array_get_value<ref "value_copy_return_loop_binding_projection.wado//Entry">($sroa_$iter_0_repr_27, $sroa_$iter_0_index_28);
-            $sroa_$iter_0_index_28 = $sroa_$iter_0_index_28 + 1;
+            break_if b7 $sroa_$iter_0_index_29 >= 1;
+            ref_val = builtin::array_get_value<ref "value_copy_return_loop_binding_projection.wado//Entry">($sroa_$iter_0_repr_28, $sroa_$iter_0_index_29);
+            $sroa_$iter_0_index_29 = $sroa_$iter_0_index_29 + 1;
             if $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_3: block -> bool {
-                if local.tee a_end(local.tee $load_2(ref_val.key).used) != key.used {
+                if local.tee a_end(local.tee $load_2(ref_val.key).used) != 1 {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_3: 0;
                 }
                 i = 0;
-                $licm_repr_23 = key.repr;
                 $licm_repr_24 = $load_2.repr;
                 b11: block {
                     l12: loop {
                         break_if b11 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(a_end);
-                        if builtin::array_get_value<u8>($licm_repr_24, i) != builtin::array_get_value<u8>($licm_repr_23, i) {
+                        if builtin::array_get_value<u8>($licm_repr_24, i) != builtin::array_get_value<u8>(key, i) {
                             break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_3: 0;
                         }
                         i = i + 1;
-                        if builtin::array_get_value<u8>($licm_repr_24, i) != builtin::array_get_value<u8>($licm_repr_23, i) {
+                        if builtin::array_get_value<u8>($licm_repr_24, i) != builtin::array_get_value<u8>(key, i) {
                             break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_3: 0;
                         }
                         i = i + 1;
-                        if builtin::array_get_value<u8>($licm_repr_24, i) != builtin::array_get_value<u8>($licm_repr_23, i) {
+                        if builtin::array_get_value<u8>($licm_repr_24, i) != builtin::array_get_value<u8>(key, i) {
                             break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_3: 0;
                         }
                         i = i + 1;
-                        if builtin::array_get_value<u8>($licm_repr_24, i) != builtin::array_get_value<u8>($licm_repr_23, i) {
+                        if builtin::array_get_value<u8>($licm_repr_24, i) != builtin::array_get_value<u8>(key, i) {
                             break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_3: 0;
                         }
                         i = i + 1;
@@ -229,7 +228,7 @@ fn "value_copy_return_loop_binding_projection.wado/find$specialized0"(es, key) {
                 b17: block {
                     l18: loop {
                         break_if b17 i >= a_end;
-                        if builtin::array_get_value<u8>($licm_repr_24, i) != builtin::array_get_value<u8>($licm_repr_23, i) {
+                        if builtin::array_get_value<u8>($licm_repr_24, i) != builtin::array_get_value<u8>(key, i) {
                             break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_3: 0;
                         }
                         i = i + 1;

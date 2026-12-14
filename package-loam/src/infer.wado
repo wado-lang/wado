@@ -677,12 +677,7 @@ fn fresh<L: Located>(
 
 /// `node`, a core operator's, as core operations, for `origin`: the operation
 /// of a family that has one, and `Legacy` for every other.
-fn decomposed(
-    node: &Node,
-    origin: &Origin,
-    scope: &mut Checked,
-    opset: Option<i64>,
-) -> Result<List<CoreNode>, InferError> {
+fn decomposed(node: &Node, origin: &Origin, scope: &Checked, opset: Option<i64>) -> Result<List<CoreNode>, InferError> {
     let typed = |op: CoreOp, operands: List<String>| CoreNode { op, operands, results: node.outputs, origin: *origin };
     // Read only where the operator takes an operand: a `Constant` takes none.
     let of_first = |op: CoreOp| typed(op, [node.inputs[0]]);
@@ -729,11 +724,26 @@ fn decomposed(
             return Result::Ok([typed(CoreOp::Range, node.inputs)]);
         },
         _::Reshape => {
+<<<<<<< HEAD
             let input = read_extents_in(scope, &node.inputs[0]);
             let targets = reshape_target(node, &scope.known, &input, &mut scope.owed).map_err(
                 |reason| refusal(node, reason),
             )?;
             return Result::Ok([of_first(CoreOp::Reshape(targets))]);
+||||||| c2890fd7f18
+            let input = extents_in(scope, &node.inputs[0]);
+            let targets = reshape_target(node, &scope.known, &input, &mut scope.owed).map_err(
+                |reason| refusal(node, reason),
+            )?;
+            return Result::Ok([of_first(CoreOp::Reshape(targets))]);
+=======
+            let input = extents_in(scope, &node.inputs[0]);
+            let mut owed: List<Condition> = [];
+            let targets = reshape_target(node, &scope.known, &input, &mut owed).map_err(|reason| refusal(node, reason))?;
+            return Result::Ok([
+                CoreNode { ..of_first(CoreOp::Reshape(targets)), owed },
+            ]);
+>>>>>>> refactor/loam-core-regroup
         },
         _::Flatten => {
             return Result::Ok([
@@ -901,6 +911,7 @@ fn interpret(operation: &CoreNode, scope: &mut Checked) -> Result<(), InferError
         _ => operation.origin,
     };
     fresh(&site, &operation.results, &operation.operands, scope)?;
+    scope.owed.extend(&operation.owed);
     if let If(b) = &operation.op {
         return rebranched(operation, b, scope);
     }
