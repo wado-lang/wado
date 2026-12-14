@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797226075000,
+  "lastUpdate": 1797227467630,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -91973,6 +91973,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/4fa1f5f781dbb5ea94f1bd087b57ac3dfc5b1ac4"
         },
         "date": 1797226074387,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346778,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "29a6fed5c4c011a70b24ac3494c304cd8dbe5582",
+          "message": "Merge pull request #3019 from wado-lang/gfx/laughing-turing-dc87dn\n\nfix(ci): Kiln-generated imports hit wado test's cache in CI",
+          "timestamp": "2026-12-14T14:10:28+09:00",
+          "tree_id": "f22bc7522bf7366d7b6307854f424d88571b230c",
+          "url": "https://github.com/wado-lang/wado/commit/29a6fed5c4c011a70b24ac3494c304cd8dbe5582"
+        },
+        "date": 1797227466578,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
