@@ -177,6 +177,8 @@ the RFCs are the standard instead:
 - `TranslatedHuffmanBuild.lean` runs `clamped_depths`, which clamps the tree's
   depths to `max_bits` and counts them, and `assign_lengths`, which hands the
   counts' lengths to the symbols.
+- `TranslatedHuffmanLengths.lean` runs `build_huffman_tree`, which collects the
+  used symbols and runs those pieces over them.
 
 ### Running
 
@@ -657,6 +659,14 @@ to build if the translation stops matching them.
   (`Assigned`). `assigned_kraft`: when the counts fill the Kraft sum exactly,
   so do the lengths handed to the ranks, one term per rank. The proofs use
   only Lean's standard axioms.
+- `TranslatedHuffmanLengths.build_huffman_tree_ok`: `build_huffman_tree`, over
+  the frequencies of `S` symbols in a list of at least `S` entries, each below
+  `2^31` and at least one nonzero, with `1 ≤ m ≤ 15`,
+  `S ≤ 2^m`, `S * 2^m < 2^30` and fuel past `S * 2^m + 2 * S + m + 3`,
+  returns lengths that give every symbol of nonzero frequency a length from 1
+  to `m` and every other symbol 0. Over two or more such symbols, the lengths
+  fill the Kraft sum exactly: `Σ 2^(m - length) = 2^m`. The proof uses only
+  Lean's standard axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it
@@ -796,8 +806,10 @@ input with nothing after it, and for gzip the header `compress` was given.
       that fill the Kraft sum give counts `limit_counts` takes
     - [x] `assign_lengths` hands the lengths of the counts `limit_counts`
       leaves to the ranked symbols
-    - [ ] `build_huffman_tree` runs those pieces over the symbols of nonzero
+    - [x] `build_huffman_tree` runs those pieces over the symbols of nonzero
       frequency
+    - [ ] `Huffman.check` accepts the lengths `build_huffman_tree` returns,
+      the single used symbol's length 1 included
   - [ ] `gen_huffman_codes` assigns the canonical codes of those lengths
   - [ ] `plan_dynamic_block` and `write_dynamic_block` write the header
     `dynamicTables` reads, and `write_tokens` the tokens
