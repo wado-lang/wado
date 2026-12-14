@@ -6,33 +6,10 @@ open Wado Translated Zlib Canonical Encode BlockWrite TranslatedStep TranslatedM
   TranslatedLz77
 
 /-!
-# `huffman_lowered` writes a fixed block that inflates to its input
+# `huffman_lowered` writes blocks that inflate to its input
 -/
 
 namespace TranslatedHuffmanLowered
-
-/-- Entry `k` of a byte list that holds `d`. -/
-theorem rep_get (l : «core:prelude/list.wado/List<u8>») (d : ByteArray) (h : TranslatedInflateZlib.Rep l d)
-    (k : Nat) (hk : k < d.size) (F : Nat) (H : Mem → Prop) :
-    Yields F («core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value»
-      l (Int32.ofNat k)) d[k]! H := by
-  have hs := h.hsz
-  have hz := h.h30
-  simp (disch := omega) only [
-    «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value»,
-    «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$unchecked»,
-    «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len», h.hu, i32_lit, i32_lt, i32_le,
-    Nat.zero_le, hk, decide_true, Bool.and_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-    pure_bind, Builtin.array_get_value, Int32.toInt_ofNat_of_lt, Int.toNat_natCast,
-    Nat.not_lt_zero, getElem?_pos l.repr k (by omega), ← h.hd k hk, getElem!_pos l.repr k (by omega)]
-  exact Yields.pure _ _ _
-
-theorem input_bytesOf (x : List UInt8) : input (bytesOf x) x.length = x := by
-  apply List.ext_getElem (by rw [input_length])
-  intro i h1 h2
-  rw [input_get _ _ _ h1]
-  rw [getElem!_pos (bytesOf x) i (by rw [bytesOf_size]; exact h2)]
-  simp [bytesOf, ByteArray.getElem_eq_getElem_data]
 
 /-- The end-of-block code in the fixed literal tree, then `flush`: the bytes of
 the bits so far and that code. -/
@@ -77,12 +54,13 @@ theorem lit_emit {σ : Type} (input : «core:prelude/list.wado/List<u8>») (d : 
     (by simp only [List.length_append]; omega) F hF H (fun r => pure (Step.next (k r.snd)))
     (fun b => ∃ w', b = Step.next (k w') ∧ Holds w' (bs ++ codeBits (lensArr fixLit 288) d[p]!.toNat))
     (fun w' hw' => ⟨_, ⟨w', rfl, hw'⟩, Yields.pure _ _ _⟩)
-  refine ⟨w', hw', Yields.bind (rep_get input d hin p hp F H) ?_⟩
-  rw [TranslatedInflateCopy.cast_u8_i32]
+  refine ⟨w', hw', ?_⟩
+  rw [TranslatedHuffmanBuild.u8_index input d.size p hin.hu hin.hsz hin.h30 hp, hin.hd p hp, pure_bind,
+    TranslatedInflateCopy.cast_u8_i32]
   exact hy
 
-/-- `huffman_lowered`, which `Z_FIXED` takes, writes one final fixed block of
-greedy matches that inflates to the input. -/
+/-- `huffman_lowered` past its contract check, the path `Z_FIXED` takes, writes
+blocks that inflate to the input. -/
 theorem huffman_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem)
     (F : Nat) (input : «core:prelude/list.wado/List<u8>») (x : List UInt8)
     (hin : TranslatedInflateZlib.Rep input (bytesOf x)) (hx : x.length < 2 ^ 22) (P : Nat)
@@ -254,9 +232,6 @@ theorem huffman_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
     by simpa [Block.tokens] using Lz77.expand_of_explains x ts hex'⟩, bs5, bins5, fr2, hh5, ifr⟩
   simp only [hst, List.length_append, hhdr] at hfl ⊢
   omega
-
-/-- info: 'TranslatedHuffmanLowered.rep_get' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in #print axioms rep_get
 
 /-- info: 'TranslatedHuffmanLowered.end_block' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms end_block

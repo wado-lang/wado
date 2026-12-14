@@ -784,10 +784,12 @@ to build if the translation stops matching them.
   lowered length holds. `deflate_config_ok` shows what `get_deflate_config`
   returns at levels 1 to 9 is within what `lz77_tokens_ok` takes. The proofs
   use only Lean's standard axioms.
-- `TranslatedHuffmanLowered.huffman_lowered_ok`: `huffman_lowered`, the path
-  `Z_FIXED` takes, over the same input, writes one final fixed block of greedy
-  matches that inflates to the input, and leaves a heap. The proof uses only
-  Lean's standard axioms.
+- `TranslatedHuffmanLowered.huffman_lowered_ok`: the body of `huffman_lowered`
+  past its contract check (`huffman_lowered$unchecked`), the path `Z_FIXED`
+  takes, over the same input, with room for its two 128 KiB tables under 2 GiB
+  and fuel past `2^28`, returns blocks that inflate to the input (`Inflates`)
+  and leaves a heap with the upper 2 GiB free. The proof uses only Lean's
+  standard axioms.
 - `TranslatedZlibWrap.zlib_wrap_ok`: `zlib_wrap`, at any level, over fewer than
   `2^28 - 6` bytes, with fuel past 4, returns CMF 120, an FLG that
   `ZlibHeaderOk` accepts and whose FLEVEL is the level's (`flevel`), the bytes

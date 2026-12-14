@@ -492,17 +492,7 @@ theorem filled_get (l : «core:prelude/list.wado/List<u8>») (d : ByteArray) (h 
     (hk : k < d.size) :
     «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value»
       l (Int32.ofNat k) = pure d[k]! := by
-  have hs := h.rep.h30
-  have hz := h.rep.hsz
-  have hc := h.cap
-  simp (disch := omega) only [
-    «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value»,
-    «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$unchecked»,
-    «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len», h.rep.hu, i32_lit, i32_lt, i32_le,
-    Nat.zero_le, hk, decide_true, Bool.and_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-    pure_bind, Builtin.array_get_value, Int32.toInt_ofNat_of_lt, Int.toNat_natCast,
-    Nat.not_lt_zero, getElem?_pos l.repr k (by omega), ← h.rep.hd k hk, getElem!_pos l.repr k (by omega)]
-  rfl
+  rw [u8_index l d.size k h.rep.hu h.rep.hsz h.rep.h30 hk, h.rep.hd k hk]
 
 theorem symBytes_get (ops : List LenOp) (k : Nat) (hk : k < ops.length) :
     (symBytes ops)[k]! = ops[k].sym.toUInt8 := by

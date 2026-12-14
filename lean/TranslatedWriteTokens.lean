@@ -132,8 +132,8 @@ theorem write_match_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (lt dt : Ints
   have hdr := distance_rows_facts _ (List.getElem_mem hrd)
   rw [← rowAt_eq _ _ hrl] at hlow hhigh hfit hlr
   rw [← rowAt_eq _ _ hrd] at hdlow hdhigh hdfit hdr
-  have hrl29 : rowOf lengthRows len < 29 := hrl
-  have hrd30 : rowOf distanceRows dist < 30 := hrd
+  have hrl29 : rowOf lengthRows len < 29 := lengthRows_cover.1 ▸ hrl
+  have hrd30 : rowOf distanceRows dist < 30 := distanceRows_cover.1 ▸ hrd
   have hold : LensHold ⟨lenTab, Int32.ofNat 256⟩ lenL 256 := lenTab_hold
   have hlc := lenL_row len hl3 hl258
   have hll := lenL_lt (len - 3) (by omega)
