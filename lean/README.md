@@ -642,11 +642,12 @@ to build if the translation stops matching them.
   length `m`, with fuel past `K + m + 2`. The proof uses only Lean's standard
   axioms.
 - `TranslatedHuffmanBuild.clamped_depths_ok`: `clamped_depths`, over `n`
-  leaves whose depths `tree_depth` reads, with `n < 2^28` and `m < 2^29`,
-  returns the counts of the depths clamped to `m` and the leaves paired with
-  them. `clamped_counts`: when the depths are at least 1 and fill the Kraft sum
-  exactly, the clamped counts hold `n` codes, none of length 0, with the Kraft
-  sum `limit_counts_ok` takes. The proofs use only Lean's standard axioms.
+  leaves whose depths `tree_depth` reads, each below `2^30`, with `n < 2^28`,
+  `m < 2^29` and fuel past `n`, returns the counts of the depths clamped to `m`
+  and the leaves paired with them. `clamped_counts`: for `1 ≤ m ≤ N`, when the
+  depths are at least 1 and fill the Kraft sum `2^N` exactly, the clamped
+  counts hold `n` codes, none of length 0, with the Kraft sum
+  `limit_counts_ok` takes. The proofs use only Lean's standard axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it
@@ -782,8 +783,8 @@ input with nothing after it, and for gzip the header `compress` was given.
     - [x] `limit_counts`, from counts that oversubscribe the Kraft sum by less
       than the count at `max_bits`, ends with counts that fill it, none past
       `max_bits`
-    - [x] `clamped_depths` counts the depths clamped to `max_bits`, as
-      `limit_counts` takes them
+    - [x] `clamped_depths` counts the depths clamped to `max_bits`, and depths
+      that fill the Kraft sum give counts `limit_counts` takes
     - [ ] `build_huffman_tree` assigns those counts' lengths to the symbols
   - [ ] `gen_huffman_codes` assigns the canonical codes of those lengths
   - [ ] `plan_dynamic_block` and `write_dynamic_block` write the header

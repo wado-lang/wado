@@ -71,6 +71,11 @@ theorem sumTo_prefix (g : Nat → Nat) (i M : Nat) (hi : i ≤ M) : sumTo g i �
     · rw [e]; exact Nat.le_refl _
     · have := ih (by omega); simp only [sumTo]; omega
 
+theorem sumTo_le (f g : Nat → Nat) (M : Nat) (h : ∀ x, x < M → f x ≤ g x) : sumTo f M ≤ sumTo g M := by
+  induction M with
+  | zero => exact Nat.le_refl _
+  | succ M ih => simp only [sumTo]; have := ih (fun x hx => h x (by omega)); have := h M (by omega); omega
+
 theorem sumTo_pos (f : Nat → Nat) (M : Nat) (h : sumTo f M ≠ 0) : ∃ x, x < M ∧ f x ≠ 0 := by
   induction M with
   | zero => exact absurd rfl h

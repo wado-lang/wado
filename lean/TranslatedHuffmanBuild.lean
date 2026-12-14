@@ -88,11 +88,6 @@ theorem kraft_regroup (e : Nat → Nat) (m : Nat) :
     refine ⟨?_, by omega⟩
     simp only [sumTo]; omega
 
-theorem sumTo_le (f g : Nat → Nat) (M : Nat) (h : ∀ x, x < M → f x ≤ g x) : sumTo f M ≤ sumTo g M := by
-  induction M with
-  | zero => exact Nat.le_refl _
-  | succ M ih => simp only [sumTo]; have := ih (fun x hx => h x (by omega)); have := h M (by omega); omega
-
 /-- Clamping depths to `m` raises their Kraft sum from exactly 1 to at least 1,
 and by less than the number of depths clamped down to `m`. -/
 theorem clamp_kraft (d : Nat → Nat) (n m N : Nat) (hN : m ≤ N)
