@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797266016956,
+  "lastUpdate": 1797272094960,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -92589,6 +92589,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/a6d3f6395e0ccd95bae508007122b21d3a7366ad"
         },
         "date": 1797266016307,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346778,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "591de05cad6c90b5fd6cd1711293feb3a497b8b5",
+          "message": "Merge pull request #3034 from wado-lang/claude/lean-dynamic-block\n\nfeat(lean): plan_dynamic_block and write_dynamic_block write the dynamic block of RFC 1951",
+          "timestamp": "2026-12-15T02:56:09+09:00",
+          "tree_id": "2341f41c310fdec42bfc8b69dd84950f7bfd1099",
+          "url": "https://github.com/wado-lang/wado/commit/591de05cad6c90b5fd6cd1711293feb3a497b8b5"
+        },
+        "date": 1797272094309,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
