@@ -7,7 +7,7 @@ use { Deserialize } from "core:serde";
 use { CodeWriter, FnSpec, ImplSpec, ParamSpec, StructSpec, Vis, byte_string_literal, wado } from "wado-lang:wadopoet";
 use { ExpertPlan } from "./emit_experts.wado";
 use { CoreNode, is_elementwise } from "./core.wado";
-use { built_call, built_split, from_i64, typed_call } from "./emit_ops.wado";
+use { built_call, from_i64, typed_call } from "./emit_ops.wado";
 use {
     Carrier,
     Grown,
@@ -2770,7 +2770,8 @@ fn call_of(
     };
 }
 
-/// An operation's calls, each bound to the output it computes.
+/// An operation's call, bound to the output it computes, or the outputs of an
+/// attention.
 fn node_calls(
     operation: &CoreNode,
     checked: &Checked,
@@ -2781,12 +2782,7 @@ fn node_calls(
     if let Some(call) = lifted_call(operation, checked, exprs, symbols)? {
         return Result::Ok([bound_to(&operation.results[0], call, names, exprs)]);
     }
-    let Legacy(node) = &operation.op else {
-        return Result::Ok([
-            bound_to(&operation.results[0], typed_call(operation, checked, exprs, symbols)?, names, exprs),
-        ]);
-    };
-    if node.op == OnnxOp::ComMicrosoftGroupQueryAttention {
+    if let Legacy(node) = &operation.op && node.op == OnnxOp::ComMicrosoftGroupQueryAttention {
         let mut bound: List<String> = [];
         for let output of node.outputs {
             if output == "" {
@@ -2803,16 +2799,7 @@ fn node_calls(
         }
         return Result::Ok([`let [${bound.join(", ")}] = ${attention_call(node, checked, exprs, symbols)?};`]);
     }
-    let calls = if node.op == OnnxOp::Split {
-        built_split(node, checked, exprs, symbols)?;
-    } else {
-        [built_call(node, checked, exprs, symbols)?] as List<String>;
-    };
-    let mut lines: List<String> = [];
-    for let [i, call] of calls.into_iter().enumerate() {
-        lines.push(bound_to(&node.outputs[i], call, names, exprs));
-    }
-    return Result::Ok(lines);
+    return Result::Ok([bound_to(&operation.results[0], call_of(operation, checked, exprs, symbols)?, names, exprs)]);
 }
 
 /// `node`'s call where it reads a tensor each row's lengths computed, or
@@ -2848,7 +2835,7 @@ fn lifted_call(
     if read.is_empty() {
         return Result::Ok(null);
     }
-    assert keeps_lifted(operation, checked, &read), "only a node keeping them apart reads what each row's lengths computed";
+    assert keeps_lifted(operation, &read), "only a node keeping them apart reads what each row's lengths computed";
     let folds = is_elementwise(&operation.op) && out.axes.into_iter().any(|a| a.name == rows);
     // A builder reads only the node's own tensors, so a scope of those stands in.
     let mut local = Checked {

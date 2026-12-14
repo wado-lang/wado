@@ -4,7 +4,7 @@
 
 use { HashMap, HashSet } from "core:collections";
 use { Extent } from "./extent.wado";
-use { CoreNode, is_elementwise, reads_elements } from "./core.wado";
+use { CoreNode, Cut, gather_axis, is_elementwise, reads_elements } from "./core.wado";
 use { Graph, Node, settled } from "./graph.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use {
@@ -14,12 +14,8 @@ use {
     ROTARY_COS,
     ROTARY_SIN,
     attention_options,
-    concat_axis,
-    gather_axis,
     gemm_options,
-    is_gather,
     range_bounds,
-    slice_cuts,
 } from "./infer.wado";
 use { SpelledAttention, branches, lowerings } from "./lowering.wado";
 use { Poly } from "./poly.wado";
@@ -106,10 +102,7 @@ pub fn graph_operands(operation: &CoreNode) -> List<i32> {
         read.push(HEAD_SINK);
         return read;
     }
-    return match node.op {
-        _::Slice | _::Split => [0],
-        _ => (0..<node.inputs.len()).into_iter().collect(),
-    };
+    return (0..<node.inputs.len()).into_iter().collect();
 }
 
 /// The tensors among `operation`'s operands that each row's lengths computed.
@@ -154,13 +147,11 @@ pub fn folded_rows(shape: &Shape, out: &Shape, rows: &String) -> Option<Shape> {
 
 /// Whether `operation`, reading the tensors each row's lengths computed, keeps
 /// them apart: an elementwise operation, a regrouping, or a gather by them.
-pub fn keeps_lifted(operation: &CoreNode, checked: &Checked, read: &List<String>) -> bool {
-    let Legacy(node) = &operation.op else {
-        return is_elementwise(&operation.op) || operation.op matches { Reshape(_) | Carry(_) };
-    };
-    return is_gather(node.op)
-        && !read.contains(&node.inputs[0])
-        && settled(gather_axis(node, checked.shapes[node.inputs[0]].rank())) == 0;
+pub fn keeps_lifted(operation: &CoreNode, read: &List<String>) -> bool {
+    if let Some(axis) = gather_axis(&operation.op) {
+        return axis == 0 && !read.contains(&operation.operands[0]);
+    }
+    return is_elementwise(&operation.op) || operation.op matches { Reshape(_) | Carry(_) };
 }
 
 /// The rows' own lengths as one batch reads them: along `rows`, counted by
@@ -391,12 +382,12 @@ impl Judge {
             return null;
         }
         if !read.is_empty() {
-            if !keeps_lifted(operation, checked, &read) {
+            if !keeps_lifted(operation, &read) {
                 return lifted_read(lifted, &read[0]);
             }
             lifted.insert(output);
-            if let Legacy(node) = &operation.op && is_gather(node.op) {
-                return self.gathered(node, checked);
+            if let Some(axis) = gather_axis(&operation.op) {
+                return self.gathered(&shapes[operation.operands[0]], axis);
             }
             return null;
         }
@@ -419,21 +410,49 @@ impl Judge {
                 self.scalar(&r.count(&x), "it averages over a valid length, which takes one for every row");
             },
             ArgMax(r) => self.masked(&x(), r.axis),
-            Fill(_) | Reshape(_) | Carry(_) | _::Expand => null,
+            Concat(axis) => self.joined(operation, *axis, checked),
+            Gather(axis) => self.gathered(&x(), *axis),
+            Slice(cuts) => self.sliced(&x(), &out, cuts),
+            Fill(_) | Part(_) | Reshape(_) | Carry(_) | _::Expand | Transpose(_) => null,
             // The scope walk judges a branch, stage 0 folds a constant and a
             // shape, and a range and an elementwise operation returned above.
             _ => unreachable(),
         };
     }
 
-    /// Why a `Gather` cannot take its axis's length: one for every row.
-    fn gathered(&self, node: &Node, checked: &Checked) -> Option<String> {
-        let data = checked.shapes[node.inputs[0]];
-        let axis = settled(gather_axis(node, data.rank()));
+    /// Why a gather from `data` cannot take its `axis`'s length: one for every
+    /// row.
+    fn gathered(&self, data: &Shape, axis: i32) -> Option<String> {
         return self.scalar(
             &data.axes[axis].extent.poly(),
             "it gathers along a valid length, which takes one for every row",
         );
+    }
+
+    /// Why a slice of `x` into `out` by `cuts` cannot start each row's cut at
+    /// its own length.
+    fn sliced(&self, x: &Shape, out: &Shape, cuts: &List<Cut>) -> Option<String> {
+        let mut x = *x;
+        for let cut of *cuts {
+            if !self.reads(&cut.start) || cut.extent.poly().as_constant() == Option::Some(0) {
+                continue;
+            }
+            match self.rows_axis(&x, &cut.start) {
+                Err(why) => {
+                    return Option::Some(why);
+                },
+                Ok(Some(at)) && at == cut.axis => {
+                    return Option::Some("it slices the rows from a valid length of their own");
+                },
+                _ => {
+                },
+            }
+            if let Some(why) = self.value(&cut.start) {
+                return Option::Some(why);
+            }
+            x.axes[cut.axis] = out.axes[cut.axis];
+        }
+        return null;
     }
 
     /// Why the operations `build` adds for `node` refuse each row its own
@@ -442,38 +461,12 @@ impl Judge {
         let shapes = &checked.shapes;
         let op = node.op;
         let out = shapes[node.outputs[0]];
-        if op == OnnxOp::Slice {
-            let mut x = shapes[node.inputs[0]];
-            for let cut of settled(slice_cuts(node, &checked.known, &x)) {
-                if !self.reads(&cut.start) || cut.extent.poly().as_constant() == Option::Some(0) {
-                    continue;
-                }
-                match self.rows_axis(&x, &cut.start) {
-                    Err(why) => {
-                        return Option::Some(why);
-                    },
-                    Ok(Some(at)) && at == cut.axis => {
-                        return Option::Some("it slices the rows from a valid length of their own");
-                    },
-                    _ => {
-                    },
-                }
-                if let Some(why) = self.value(&cut.start) {
-                    return Option::Some(why);
-                }
-                x.axes[cut.axis] = out.axes[cut.axis];
-            }
-            return null;
-        }
-        if is_gather(op) {
-            return self.gathered(node, checked);
+        if op == OnnxOp::ComMicrosoftGatherBlockQuantized {
+            return self.gathered(&shapes[node.inputs[0]], 0);
         }
         if op == OnnxOp::ComMicrosoftMatMulNBits {
             let left = shapes[node.inputs[0]];
             return self.masked(&left, left.rank() - 1);
-        }
-        if op == OnnxOp::Concat {
-            return self.joined(node, checked);
         }
         if op == OnnxOp::MatMul {
             let left = shapes[node.inputs[0]];
@@ -526,16 +519,16 @@ impl Judge {
 
     /// Why a `Concat` cannot join its operands, each written after the valid
     /// length of the join so far, or into a past growing along its axis.
-    fn joined(&self, node: &Node, checked: &Checked) -> Option<String> {
+    fn joined(&self, operation: &CoreNode, axis: i32, checked: &Checked) -> Option<String> {
         let shapes = &checked.shapes;
-        let out = shapes[node.outputs[0]];
-        let axis = settled(concat_axis(node, out.rank()));
-        let past = shapes[node.inputs[0]];
+        let parts = &operation.operands;
+        let out = shapes[operation.results[0]];
+        let past = shapes[parts[0]];
         let mut length = past.axes[axis].extent.poly();
         if self.grown.into_iter().any(|g| length == Poly::symbol(&g)) {
             return self.along(&length, &past);
         }
-        for let input of node.inputs[1..<node.inputs.len()].to_list() {
+        for let input of parts[1..<parts.len()].to_list() {
             if self.reads(&length) && let Some(why) = self.along(&length, &out) {
                 return Option::Some(why);
             }

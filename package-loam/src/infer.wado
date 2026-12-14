@@ -44,9 +44,11 @@ use {
     Branches,
     CoreOp,
     CoreNode,
+    Cut,
     Ranking,
     Reducer,
     Reduction,
+    PartRun,
     SoftmaxLane,
     elementwise_op,
     reads_elements,
@@ -722,7 +724,7 @@ fn decomposed(node: &Node, origin: &Origin, scope: &Checked, opset: Option<i64>)
             return Result::Ok([typed(CoreOp::Range, node.inputs)]);
         },
         _::Reshape => {
-            let input = extents_in(scope, &node.inputs[0]);
+            let input = read_extents_in(scope, &node.inputs[0]);
             let mut owed: List<Condition> = [];
             let targets = reshape_target(node, &scope.known, &input, &mut owed).map_err(|reason| refusal(node, reason))?;
             return Result::Ok([
@@ -730,7 +732,9 @@ fn decomposed(node: &Node, origin: &Origin, scope: &Checked, opset: Option<i64>)
             ]);
         },
         _::Flatten => {
-            return Result::Ok([of_first(CoreOp::Reshape(flatten_target(node, &extents_in(scope, &node.inputs[0]))?))]);
+            return Result::Ok([
+                of_first(CoreOp::Reshape(flatten_target(node, &read_extents_in(scope, &node.inputs[0]))?)),
+            ]);
         },
         _::Unsqueeze | _::Squeeze => {
             let input = extents_in(scope, &node.inputs[0]);
@@ -739,6 +743,41 @@ fn decomposed(node: &Node, origin: &Origin, scope: &Checked, opset: Option<i64>)
         },
         _::Expand => {
             return Result::Ok([typed(CoreOp::Expand, node.inputs)]);
+        },
+        _::Transpose => {
+            return Result::Ok([of_first(CoreOp::Transpose(transpose_perm(node, rank())?))]);
+        },
+        _::Concat => {
+            return Result::Ok([typed(CoreOp::Concat(axis_within(node, rank())?), node.inputs)]);
+        },
+        _::Gather => {
+            return Result::Ok([typed(CoreOp::Gather(axis_within(node, rank())?), node.inputs)]);
+        },
+        _::Split => {
+            let x = extents_in(scope, &node.inputs[0]);
+            let axis = axis_within(node, x.len())?;
+            let mut parts: List<CoreNode> = [];
+            let mut start = Poly::constant(0);
+            let mut owed: List<Condition> = [];
+            for let [i, length] of split_parts(node, &scope.known, &x, axis, &mut owed)?.into_iter().enumerate() {
+                // An optional output left unnamed is not computed.
+                if node.outputs[i] != "" {
+                    parts.push(CoreNode {
+                        op: CoreOp::Part(PartRun { axis, start, length }),
+                        operands: [node.inputs[0]],
+                        results: [node.outputs[i]],
+                        origin: *origin,
+                        owed,
+                    });
+                }
+                start = start.try_add(&length).expect("`split_parts` summed the parts within i64");
+            }
+            return Result::Ok(parts);
+        },
+        _::Slice => {
+            let bounds = slice_bounds(node, &scope.known).map_err(|reason| refusal(node, reason))?;
+            let cuts = slice_cuts(node, &bounds, &extents_in(scope, &node.inputs[0]))?;
+            return Result::Ok([of_first(CoreOp::Slice(cuts))]);
         },
         _::Cast => {
             let to = int_attr(node, "to")?;
@@ -823,12 +862,20 @@ fn rank_in(scope: &Checked, tensor: &String) -> i32 {
     };
 }
 
-/// The extents of `tensor`, which `scope` holds, folded or not, as
-/// `Axes::read_shape` reads them.
+/// The extents of `tensor`, which `scope` holds, folded or not.
 fn extents_in(scope: &Checked, tensor: &String) -> List<Extent> {
     return match scope.shapes.get(*tensor) {
-        Some(s) => scope.axes.read_shape(&s).extents(),
+        Some(s) => s.extents(),
         null => scope.known[*tensor].extents.into_iter().map(|e| Extent::Static(e)).collect(),
+    };
+}
+
+/// The extents of `tensor`, which `scope` holds, folded or not, as
+/// `Axes::read_shape` reads them, which a regrouping divides among its axes.
+fn read_extents_in(scope: &Checked, tensor: &String) -> List<Extent> {
+    return match scope.shapes.get(*tensor) {
+        Some(s) => scope.axes.read_shape(&s).extents(),
+        null => extents_in(scope, tensor),
     };
 }
 
@@ -999,6 +1046,49 @@ fn typed_result(operation: &CoreNode, scope: &mut Checked) -> Result<[Shape, Opt
             expanded(operation, &operand(0), scope)?,
             element(0),
         ]),
+        Transpose(perm) => Result::Ok([
+            operand(0).permute(&perm),
+            element(0),
+        ]),
+        Concat(axis) => {
+            let e = joined_element(origin, &operation.operands, &scope.elements)?;
+            Result::Ok([joined(operation, axis, scope)?, e]);
+        },
+        Gather(axis) => {
+            if let Some(p) = element(1) && !is_index(p) {
+                return Result::Err(refusal(
+                    origin,
+                    `operand ${operation.operands[1]} is ${p}, and Gather indexes with i64 or i32`,
+                ));
+            }
+            let data = operand(0);
+            let mut axes = data.axes[0..<axis].to_list();
+            axes.extend(&operand(1).axes);
+            axes.extend(&data.axes[axis + 1..<data.rank()].to_list());
+            Result::Ok([
+                Shape { axes },
+                element(0),
+            ]);
+        },
+        Slice(cuts) => Result::Ok([
+            sliced(operation, &operand(0), &cuts, scope),
+            element(0),
+        ]),
+        Part(run) => {
+            let mut axes = operand(0).axes;
+            if run.length != axes[run.axis].extent.poly() {
+                axes[run.axis] = new_axis(
+                    &operation.results[0],
+                    run.axis,
+                    counted(origin, run.length)?,
+                    &mut scope.axes,
+                );
+            }
+            Result::Ok([
+                Shape { axes },
+                element(0),
+            ]);
+        },
         // `interpret` checks a `Legacy` operation and an `If` apart, and a
         // constant and a shape always fold.
         Legacy(_) | Constant(_) | ShapeOf(_) | If(_) => unreachable(),
@@ -1043,12 +1133,10 @@ fn legacy(node: &Node, scope: &mut Checked) -> Result<(), InferError> {
             materialize(&input, &scope.known, &mut scope.shapes, &mut scope.axes)?;
         }
     }
-    let produced = if node.op == OnnxOp::Split {
-        split(node, &scope.shapes, &scope.known, &mut scope.owed, &mut scope.axes)?;
-    } else if node.op == OnnxOp::ComMicrosoftGroupQueryAttention {
+    let produced = if node.op == OnnxOp::ComMicrosoftGroupQueryAttention {
         attention(node, &scope.shapes, &scope.known, &mut scope.owed, &mut scope.axes)?;
     } else {
-        [infer_node(node, &scope.shapes, &scope.known, &mut scope.owed, &mut scope.axes)?] as List<Shape>;
+        [infer_node(node, &scope.shapes, &mut scope.owed, &mut scope.axes)?] as List<Shape>;
     };
     let element = produced_element(node, &scope.elements)?;
     for let [i, shape] of produced.into_iter().enumerate() {
@@ -1300,56 +1388,21 @@ fn distinct(owed: List<Condition>) -> List<Condition> {
 }
 
 /// Whether operand `index` is one the operator reads when the build runs, as
-/// `Slice` reads its bounds, rather than a tensor its kernel computes on.
+/// `GroupQueryAttention` reads its sequence lengths, rather than a tensor its
+/// kernel computes on.
 fn read_at_build_time(node: &Node, index: i32) -> bool {
-    if node.op == OnnxOp::Slice {
-        return index >= 1;
-    }
-    // The sequence lengths, which `attention` checks against the shapes.
-    if node.op == OnnxOp::ComMicrosoftGroupQueryAttention {
-        return index == 5 || index == 6;
-    }
-    return index == 1 && node.op == OnnxOp::Split;
+    // `attention` checks the lengths against the shapes.
+    return node.op == OnnxOp::ComMicrosoftGroupQueryAttention && (index == 5 || index == 6);
 }
 
-/// The operators whose kernel moves elements without computing on them, so
-/// they carry any primitive through.
-fn is_layout(op: OnnxOp) -> bool {
-    return op == OnnxOp::Transpose || op == OnnxOp::Split || op == OnnxOp::Slice;
-}
-
-/// The element a node's kernel produces: its operand's for a layout kernel,
-/// and the one float its operands share for every other; `None` for an
-/// element emit refuses.
+/// The element a node's kernel produces: the one float its operands share;
+/// `None` for an element emit refuses.
 fn produced_element(node: &Node, elements: &HashMap<String, ElementKind>) -> Result<Option<ElementKind>, InferError> {
     let op = node.op;
-    if op == OnnxOp::Gather {
-        let indices = node.inputs[1];
-        if let Some(p) = elements.get(indices) && !is_index(p) {
-            return Result::Err(refusal(node, `operand ${indices} is ${p}, and Gather indexes with i64 or i32`));
-        }
-        return Result::Ok(elements.get(node.inputs[0]));
-    }
     if op == OnnxOp::ComMicrosoftMatMulNBits
         || op == OnnxOp::ComMicrosoftGatherBlockQuantized
         || op == OnnxOp::ComMicrosoftQMoE {
         return quantized_element(node, elements);
-    }
-    if op == OnnxOp::Concat {
-        let first = node.inputs[0];
-        let element = elements.get(first);
-        for let input of node.inputs {
-            if let Some(a) = element && let Some(b) = elements.get(input) && a != b {
-                return Result::Err(refusal(
-                    node,
-                    `operand ${input} is ${b} and ${first} is ${a}, and Concat joins one element`,
-                ));
-            }
-        }
-        return Result::Ok(element);
-    }
-    if is_layout(op) {
-        return Result::Ok(elements.get(node.inputs[0]));
     }
     let mut computed: List<String> = [];
     for let [index, input] of node.inputs.into_iter().enumerate() {
@@ -1561,14 +1614,10 @@ fn param_of(dim: &Dim) -> Option<String> {
 fn infer_node(
     node: &Node,
     shapes: &HashMap<String, Shape>,
-    known: &HashMap<String, Known>,
     owed: &mut List<Condition>,
     classes: &mut Axes,
 ) -> Result<Shape, InferError> {
     let op = node.op;
-    if op == OnnxOp::Slice {
-        return sliced(node, &operand_at(node, shapes, 0), known, owed, classes);
-    }
     if op == OnnxOp::ComMicrosoftMatMulNBits {
         return quantized_product(node, shapes, owed, classes);
     }
@@ -1577,15 +1626,6 @@ fn infer_node(
     }
     if op == OnnxOp::ComMicrosoftQMoE {
         return mixture(node, shapes, owed, classes);
-    }
-    if op == OnnxOp::Gather {
-        let data = operand_at(node, shapes, 0);
-        let indices = operand_at(node, shapes, 1);
-        let axis = gather_axis(node, data.rank())?;
-        let mut axes = data.axes[0..<axis].to_list();
-        axes.extend(&indices.axes);
-        axes.extend(&data.axes[axis + 1..<data.rank()].to_list());
-        return Result::Ok(Shape { axes });
     }
     if op == OnnxOp::MaxPool {
         let x = operand_at(node, shapes, 0);
@@ -1632,98 +1672,76 @@ fn infer_node(
         }
         return at_node(node, product.elementwise(&c, op.name(), owed, classes));
     }
-    if op == OnnxOp::Transpose {
-        let shape = operand_at(node, shapes, 0);
-        let perm = transpose_perm(node, shape.rank())?;
-        return Result::Ok(shape.permute(&perm));
-    }
-    if op == OnnxOp::Concat {
-        return joined(node, shapes, owed, classes);
-    }
     builtin::cold_path();
     return Result::Err(InferError::UnknownOperator(op));
-}
-
-/// `Split`'s outputs: the operand with the split axis cut to each part. A part
-/// narrower than the axis is a new axis.
-fn split(
-    node: &Node,
-    shapes: &HashMap<String, Shape>,
-    known: &HashMap<String, Known>,
-    owed: &mut List<Condition>,
-    classes: &mut Axes,
-) -> Result<List<Shape>, InferError> {
-    let x = operand_at(node, shapes, 0);
-    let parts = split_parts(node, known, &x, owed)?;
-    let axis = split_axis(node, x.rank())?;
-    let whole = x.axes[axis].extent.poly();
-    let mut produced: List<Shape> = [];
-    for let [i, part] of parts.into_iter().enumerate() {
-        let mut axes = x.axes;
-        if part != whole {
-            axes[axis] = new_axis(&node.outputs[i], axis, counted(node, part)?, classes);
-        }
-        produced.push(Shape { axes });
-    }
-    return Result::Ok(produced);
 }
 
 /// A `Concat` the run computes, since some operand is only known then. The
 /// operands meet on every other axis, and the joined axis, as long as their
 /// parts together, is new.
-fn joined(
-    node: &Node,
-    shapes: &HashMap<String, Shape>,
-    owed: &mut List<Condition>,
-    classes: &mut Axes,
-) -> Result<Shape, InferError> {
-    let first = operand_at(node, shapes, 0);
-    let axis = concat_axis(node, first.rank())?;
-    if node.inputs.len() == 1 {
+fn joined(operation: &CoreNode, axis: i32, scope: &mut Checked) -> Result<Shape, InferError> {
+    let origin = &operation.origin;
+    let first = scope.shapes[operation.operands[0]];
+    if operation.operands.len() == 1 {
         return Result::Ok(first);
     }
     let mut sum = Poly::constant(0);
-    for let index of 0..<node.inputs.len() {
-        let x = operand_at(node, shapes, index);
+    for let [index, input] of operation.operands.into_iter().enumerate() {
+        let x = scope.shapes[input];
         if x.rank() != first.rank() {
-            return Result::Err(operand_rank(node, index, x.rank(), first.rank()));
+            return Result::Err(operand_rank(origin, index, x.rank(), first.rank()));
         }
         for let i of 0..<x.rank() {
             if i == axis {
                 continue;
             }
-            agree_at(node, &first.axes[i], &x.axes[i], owed, classes)?;
+            agree_at(origin, &first.axes[i], &x.axes[i], &mut scope.owed, &mut scope.axes)?;
         }
         let part = x.axes[axis].extent.poly();
-        sum = sum.try_add(&part).ok_or(refusal(node, `${sum} + ${part} leaves i64`))?;
+        sum = sum.try_add(&part).ok_or(refusal(origin, `${sum} + ${part} leaves i64`))?;
     }
     let mut axes = first.axes;
-    axes[axis] = new_axis(&node.outputs[0], axis, counted(node, sum)?, classes);
+    axes[axis] = new_axis(&operation.results[0], axis, counted(origin, sum)?, &mut scope.axes);
     return Result::Ok(Shape { axes });
 }
 
-/// The axis `Concat` joins along, resolved against `rank`.
-pub fn concat_axis(node: &Node, rank: i32) -> Result<i32, InferError> {
+/// The one element `operands` share where the build knows theirs, which the
+/// join `origin` computes holds.
+fn joined_element(
+    origin: &Origin,
+    operands: &List<String>,
+    elements: &HashMap<String, ElementKind>,
+) -> Result<Option<ElementKind>, InferError> {
+    let first = operands[0];
+    let element = elements.get(first);
+    for let input of *operands {
+        if let Some(a) = element && let Some(b) = elements.get(input) && a != b {
+            return Result::Err(refusal(
+                origin,
+                `operand ${input} is ${b} and ${first} is ${a}, and ${origin.op} joins one element`,
+            ));
+        }
+    }
+    return Result::Ok(element);
+}
+
+/// The `axis` attribute, naming one of `rank` axes.
+fn axis_within(node: &Node, rank: i32) -> Result<i32, InferError> {
     return axis_attr(node, rank, rank - 1);
 }
 
-/// The axis `Split` cuts, resolved against `rank`.
-pub fn split_axis(node: &Node, rank: i32) -> Result<i32, InferError> {
-    return axis_attr(node, rank, rank - 1);
-}
-
-/// The extent of each part `Split` cuts its operand's axis into: the sizes it
-/// reads, or equal parts with the last taking what remains. `owed` gains what
-/// only the run can check: that each part lies within the axis, and that the
-/// parts sum to it.
-pub fn split_parts(
+/// The extent of each part `Split` cuts axis `axis` of an operand of extents
+/// `x` into: the sizes it reads, or equal parts with the last taking what
+/// remains. `owed` gains what only the run can check: that each part lies
+/// within the axis, and that the parts sum to it.
+fn split_parts(
     node: &Node,
     known: &HashMap<String, Known>,
-    x: &Shape,
+    x: &List<Extent>,
+    axis: i32,
     owed: &mut List<Condition>,
 ) -> Result<List<Poly>, InferError> {
-    let axis = split_axis(node, x.rank())?;
-    let whole = x.axes[axis].extent.poly();
+    let whole = x[axis].poly();
     let count = node.outputs.len();
     let sizes = match polys_at(node, known, 1, "split").map_err(|reason| refusal(node, reason))? {
         Some(given) => {
@@ -1803,49 +1821,32 @@ fn regrouped(output: &String, operand: &Shape, targets: &List<Extent>, classes: 
 /// An axis it narrows is new. One cut to one position keeps its class, as a
 /// reduction keeping its axis does. Where that position exists only for some
 /// inputs, as the last one of an axis that may be empty, the inputs owe it.
-fn sliced(
-    node: &Node,
-    x: &Shape,
-    known: &HashMap<String, Known>,
-    owed: &mut List<Condition>,
-    classes: &mut Axes,
-) -> Result<Shape, InferError> {
+fn sliced(operation: &CoreNode, x: &Shape, cuts: &List<Cut>, scope: &mut Checked) -> Shape {
     let mut axes = x.axes;
-    for let cut of slice_cuts(node, known, x)? {
+    for let cut of *cuts {
         if let Some(conditions) = cut.extent.oneness() {
-            owed.extend(&conditions);
+            scope.owed.extend(&conditions);
             axes[cut.axis] = Axis { ..x.axes[cut.axis], extent: Extent::Static(1) };
             continue;
         }
-        axes[cut.axis] = new_axis(&node.outputs[0], cut.axis, cut.extent, classes);
+        axes[cut.axis] = new_axis(&operation.results[0], cut.axis, cut.extent, &mut scope.axes);
     }
-    return Result::Ok(Shape { axes });
+    return Shape { axes };
 }
 
-/// One axis a `Slice` narrows: where it starts, the extent it keeps, and the
-/// step from one kept position to the next.
-pub struct Cut {
-    pub axis: i32,
-    /// At least -1, which only a backward cut of an empty axis starts at, and
-    /// it keeps nothing.
-    pub start: Poly,
-    pub extent: Extent,
-    pub step: i64,
-}
-
-/// The axes a `Slice` over `x` narrows, leaving out one it keeps whole. A bound
-/// may be symbolic, and a clamp the build cannot decide is a symbol the run
-/// derives.
-pub fn slice_cuts(node: &Node, known: &HashMap<String, Known>, x: &Shape) -> Result<List<Cut>, InferError> {
-    let SliceBounds { starts, ends, axes, steps } = slice_bounds(node, known).map_err(|reason| refusal(node, reason))?;
+/// The axes a `Slice` over an operand of extents `x` narrows by `bounds`,
+/// leaving out one it keeps whole. A bound may be symbolic, and a clamp the
+/// build cannot decide is a symbol the run derives, named for `node`.
+pub fn slice_cuts<L: Located>(node: &L, bounds: &SliceBounds, x: &List<Extent>) -> Result<List<Cut>, InferError> {
+    let SliceBounds { starts, ends, axes, steps } = *bounds;
     let mut cuts: List<Cut> = [];
-    let resolved = axis_indices(&axes, x.rank()).map_err(|reason| refusal(node, reason))?;
+    let resolved = axis_indices(&axes, x.len()).map_err(|reason| refusal(node, reason))?;
     for let [i, a] of resolved.into_iter().enumerate() {
         let step = steps[i];
         if step == 0 {
             return Result::Err(refusal(node, "a step is 0"));
         }
-        let dim = x.axes[a].extent.poly();
+        let dim = x[a].poly();
         // Walking backwards, the first position is the axis's last, and the
         // end may lie before the axis, at -1.
         let [top, floor] = if step > 0 {
@@ -1868,7 +1869,7 @@ pub fn slice_cuts(node: &Node, known: &HashMap<String, Known>, x: &Shape) -> Res
 
 /// A `Slice` bound as ONNX reads it against an axis of `dim`: counted from the
 /// end where negative, then clamped within `[floor, top]`.
-fn slice_bound(node: &Node, written: &Poly, dim: &Poly, floor: i64, top: &Poly) -> Result<Poly, InferError> {
+fn slice_bound<L: Located>(node: &L, written: &Poly, dim: &Poly, floor: i64, top: &Poly) -> Result<Poly, InferError> {
     // An exporter writes "to the end" as a constant past any axis. No extent is
     // past `i32::MAX`, so every constant beyond `i32::MAX + 1` clamps as that
     // one does, and the build can tell it lies past every axis.
@@ -1877,7 +1878,7 @@ fn slice_bound(node: &Node, written: &Poly, dim: &Poly, floor: i64, top: &Poly) 
         Some(c) => Poly::constant(i64::clamp(c, -limit, limit)),
         null => *written,
     };
-    let site = node.site();
+    let site = node.origin().site();
     let Some(resolved) = Poly::from_end(&bound, dim, &site) else {
         return Result::Err(refusal(node, `${bound} + ${*dim} leaves i64`));
     };
@@ -2661,11 +2662,12 @@ pub fn gemm_options(node: &Node) -> Result<[f32, f32, bool, bool], InferError> {
     ]);
 }
 
-fn operand_rank(node: &Node, index: i32, rank: i32, needed: i32) -> InferError {
+fn operand_rank<L: Located>(node: &L, index: i32, rank: i32, needed: i32) -> InferError {
     builtin::cold_path();
+    let origin = node.origin();
     return InferError::OperandRank(OperandRankConflict {
-        node: node.name(),
-        op: node.op,
+        node: origin.name,
+        op: origin.op,
         operand: index,
         rank,
         needed,
@@ -2697,25 +2699,10 @@ fn string_attr(node: &Node, name: String) -> Result<String, InferError> {
     return attr_read(node, node.string_attr(name));
 }
 
-/// The operand axis a gather indexes along: a packed table's rows, which stage
-/// 0 checked, or `Gather`'s `axis`.
-pub fn gather_axis(node: &Node, rank: i32) -> Result<i32, InferError> {
-    if node.op == OnnxOp::ComMicrosoftGatherBlockQuantized {
-        return Result::Ok(0);
-    }
-    return axis_attr(node, rank, rank - 1);
-}
-
-/// Whether `op` takes the slices its indices name along an axis of its first
-/// operand: `Gather`, or a gather of a packed table's rows.
-pub fn is_gather(op: OnnxOp) -> bool {
-    return op == OnnxOp::Gather || op == OnnxOp::ComMicrosoftGatherBlockQuantized;
-}
-
 /// Before opset 13 `Softmax` normalized every axis from `axis` on as one, which
 /// is a single axis only where `axis` is the last.
 pub fn softmax_lane(node: &Node, rank: i32, opset: Option<i64>) -> Result<SoftmaxLane, InferError> {
-    let axis = axis_attr(node, rank, rank - 1)?;
+    let axis = axis_within(node, rank)?;
     let flattened = opset matches { Some(version) && version < 13 } && axis < rank - 1;
     return Result::Ok(SoftmaxLane { axis, flattened });
 }
@@ -2743,7 +2730,7 @@ fn arg_max_axis(node: &Node, rank: i32) -> Result<i32, InferError> {
     if int_attr(node, "select_last_index")? != 0 {
         return Result::Err(attribute_error(node, "select_last_index", "is set, and the kernels take the first index"));
     }
-    return axis_attr(node, rank, rank - 1);
+    return axis_within(node, rank);
 }
 
 /// The `axis` attribute, where a negative one counts from `rank` and the
@@ -2762,8 +2749,8 @@ fn resolved_axis(node: &Node, written: i64, rank: i32, last: i32) -> Result<i32,
 }
 
 /// `Transpose`'s `perm`: the axis order the output takes, which ONNX defaults
-/// to the reversed order. `emit` reads it again to pick the kernel.
-pub fn transpose_perm(node: &Node, rank: i32) -> Result<List<i32>, InferError> {
+/// to the reversed order.
+fn transpose_perm(node: &Node, rank: i32) -> Result<List<i32>, InferError> {
     let Some(attr) = node.attr("perm") else {
         let mut reversed: List<i32> = [];
         for let mut i = rank - 1; i >= 0; i -= 1 {
