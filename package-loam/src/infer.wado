@@ -2691,7 +2691,7 @@ pub fn softmax_lane(node: &Node, rank: i32, opset: Option<i64>) -> Result<Softma
 
 /// The axes a reduction folds, resolved against `rank`. Naming none folds every
 /// axis, unless `noop_with_empty_axes` makes it fold none.
-pub fn reduced_axes(node: &Node, known: &HashMap<String, Known>, rank: i32) -> Result<List<i32>, InferError> {
+fn reduced_axes(node: &Node, known: &HashMap<String, Known>, rank: i32) -> Result<List<i32>, InferError> {
     let written = axes_of(node, known, 1, "axes").map_err(|reason| refusal(node, reason))?;
     let listed: List<i64> = written.unwrap_or([]);
     if !listed.is_empty() {
@@ -2708,7 +2708,7 @@ pub fn reduced_axes(node: &Node, known: &HashMap<String, Known>, rank: i32) -> R
 
 /// The axis `ArgMax` ranks along. The kernels take the first of equal greatest
 /// elements, so `select_last_index` is refused.
-pub fn arg_max_axis(node: &Node, rank: i32) -> Result<i32, InferError> {
+fn arg_max_axis(node: &Node, rank: i32) -> Result<i32, InferError> {
     if int_attr(node, "select_last_index")? != 0 {
         return Result::Err(attribute_error(node, "select_last_index", "is set, and the kernels take the first index"));
     }
