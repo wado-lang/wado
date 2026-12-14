@@ -195,6 +195,8 @@ the RFCs are the standard instead:
   dynamic block's codes and the header that sends them.
 - `TranslatedDynamicBlock.lean` runs `write_dynamic_block`, which writes a
   dynamic block from such a plan.
+- `TranslatedBlockFreqs.lean` runs `count_block_freqs`, which counts the
+  symbols a block's tokens send.
 
 ### Running
 
@@ -729,6 +731,11 @@ to build if the translation stops matching them.
   and 30 distance symbols, and `codeBits_trunc` shows a symbol's code is the
   same over the header's fewer lengths. The proof uses only Lean's standard
   axioms.
+- `TranslatedBlockFreqs.count_block_freqs_ok`: `count_block_freqs`, over fewer
+  than `2^28` packed tokens whose copies are in range (`Wf`), returns how often
+  they send each literal/length symbol, with one end-of-block code (`freqL`),
+  and each distance symbol (`freqD`). `freq_ok` shows every symbol a token
+  sends is counted (`FreqOk`). The proofs use only Lean's standard axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it
