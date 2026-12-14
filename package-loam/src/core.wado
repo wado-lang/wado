@@ -39,6 +39,14 @@ pub variant CoreOp {
     /// A tensor of the extents the operand lists, each element the one the
     /// `Known` holds.
     Fill(Known),
+    /// The operand's elements in order, under these extents.
+    Reshape(List<Extent>),
+    /// The operand with unit axes added or dropped: each result axis is the
+    /// operand's at the index it names, or a new one of extent 1.
+    Carry(List<Option<i32>>),
+    /// The first operand broadcast to the extents the second lists, aligned at
+    /// their ends.
+    Expand,
     If(Branches),
 }
 
@@ -132,6 +140,9 @@ impl Display for CoreOp {
             ShapeOf(_) => f.write_str("ShapeOf"),
             _::Range => f.write_str("Range"),
             Fill(_) => f.write_str("Fill"),
+            Reshape(_) => f.write_str("Reshape"),
+            Carry(_) => f.write_str("Carry"),
+            _::Expand => f.write_str("Expand"),
             If(_) => f.write_str("If"),
         }
     }
@@ -225,16 +236,17 @@ impl CoreNode {
 pub fn is_elementwise(op: &CoreOp) -> bool {
     return match op {
         Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) => true,
-        Legacy(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | ShapeOf(_) | _::Range | Fill(_) | If(_) => false,
+        Legacy(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | ShapeOf(_) | _::Range | Fill(_) | Reshape(_) | Carry(_) | _::Expand | If(_) => false,
     };
 }
 
-/// Whether a typed `op` computes on its operands' elements, rather than read
-/// them as the build knows them, as a range reads its bounds.
-pub fn reads_elements(op: &CoreOp) -> bool {
+/// Whether a typed `op` reads its operand `index`'s elements, rather than
+/// read it as the build knows it, as a range reads its bounds.
+pub fn reads_elements(op: &CoreOp, index: i32) -> bool {
     return match op {
         ShapeOf(_) | _::Range | Fill(_) => false,
-        Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | If(_) => true,
+        _::Expand => index == 0,
+        Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | Reshape(_) | Carry(_) | If(_) => true,
         Legacy(_) => unreachable(),
     };
 }

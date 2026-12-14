@@ -208,11 +208,7 @@ fn carried(
     merged: &HashMap<String, Merged>,
 ) -> Result<Option<Merges>, [List<String>, Why]> {
     let shapes = &checked.shapes;
-    let regroups = operation.op matches { Legacy(n) && n.op == OnnxOp::Reshape
-        || n.op == OnnxOp::Flatten
-        || n.op == OnnxOp::Squeeze
-        || n.op == OnnxOp::Unsqueeze };
-    if regroups {
+    if operation.op matches { Reshape(_) | Carry(_) } {
         return regrouped(
             &shapes[operation.operands[0]],
             merged.get(operation.operands[0]).map(|m| m.merges),

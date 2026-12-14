@@ -112,8 +112,12 @@ Each step leaves every test passing.
     operand's rank.
   - [x] Constants and shapes: `Constant`, `ShapeOf`, `Range` and `Fill`, from
     `Constant`, `Shape`, `Range` and `ConstantOfShape`.
-  - [ ] Shape and permutation: `Reshape`, `Transpose`, `Slice`, `Gather` and
-    the like.
+  - [x] Regroupings: `Reshape`, `Carry` and `Expand`, from `Reshape`,
+    `Flatten`, `Unsqueeze`, `Squeeze` and `Expand`, and the `Unsqueeze` a
+    broadcast aligns its operands with.
+  - [ ] Permutation and selection: `Transpose`, `Slice`, `Gather`, `Concat` and
+    `Split`.
+  - [ ] Products: `MatMul` and `Gemm`.
   - [ ] Convolution and pooling.
 - [ ] `Legacy` and every analysis's default arm are removed, and the
   composites are added, GPT-2's attention among them.

@@ -91,11 +91,10 @@ pub fn judged_rows(
 /// or axes, which the build reads from the folded values.
 pub fn graph_operands(operation: &CoreNode) -> List<i32> {
     let Legacy(node) = &operation.op else {
-        return match operation.op {
-            If(_) => [0],
-            op && !reads_elements(&op) => [],
-            _ => (0..<operation.operands.len()).into_iter().collect(),
-        };
+        if operation.op matches { If(_) } {
+            return [0];
+        }
+        return (0..<operation.operands.len()).into_iter().filter(|i| reads_elements(&operation.op, i)).collect();
     };
     if node.op == OnnxOp::ComMicrosoftGroupQueryAttention {
         let mut read: List<i32> = [0, 1, 2, 3, 4];
@@ -108,7 +107,7 @@ pub fn graph_operands(operation: &CoreNode) -> List<i32> {
         return read;
     }
     return match node.op {
-        _::Reshape | _::Squeeze | _::Unsqueeze | _::Slice | _::Expand | _::Split => [0],
+        _::Slice | _::Split => [0],
         _ => (0..<node.inputs.len()).into_iter().collect(),
     };
 }
@@ -157,16 +156,11 @@ pub fn folded_rows(shape: &Shape, out: &Shape, rows: &String) -> Option<Shape> {
 /// them apart: an elementwise operation, a regrouping, or a gather by them.
 pub fn keeps_lifted(operation: &CoreNode, checked: &Checked, read: &List<String>) -> bool {
     let Legacy(node) = &operation.op else {
-        return is_elementwise(&operation.op);
+        return is_elementwise(&operation.op) || operation.op matches { Reshape(_) | Carry(_) };
     };
-    let op = node.op;
-    return op == OnnxOp::Reshape
-        || op == OnnxOp::Flatten
-        || op == OnnxOp::Unsqueeze
-        || op == OnnxOp::Squeeze
-        || is_gather(op)
-            && !read.contains(&node.inputs[0])
-            && settled(gather_axis(node, checked.shapes[node.inputs[0]].rank())) == 0;
+    return is_gather(node.op)
+        && !read.contains(&node.inputs[0])
+        && settled(gather_axis(node, checked.shapes[node.inputs[0]].rank())) == 0;
 }
 
 /// The rows' own lengths as one batch reads them: along `rows`, counted by
@@ -425,7 +419,7 @@ impl Judge {
                 self.scalar(&r.count(&x), "it averages over a valid length, which takes one for every row");
             },
             ArgMax(r) => self.masked(&x(), r.axis),
-            Fill(_) => null,
+            Fill(_) | Reshape(_) | Carry(_) | _::Expand => null,
             // The scope walk judges a branch, stage 0 folds a constant and a
             // shape, and a range and an elementwise operation returned above.
             _ => unreachable(),

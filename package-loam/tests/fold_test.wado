@@ -2,12 +2,12 @@
 
 use { HashMap } from "core:collections";
 use { Extent } from "../src/extent.wado";
-use { axis_indices, fill_of, fold, shape_span } from "../src/fold.wado";
+use { axis_indices, carried_axes, fill_of, fold, reshape_target, shape_span } from "../src/fold.wado";
 use { CoreNode, CoreOp, elementwise_op } from "../src/core.wado";
 use { Attr, Elements, Known, Located, Node, Origin, Stored } from "../src/graph.wado";
 use { ElementKind } from "../src/runtime/tensor.wado";
 use { OnnxOp } from "../src/onnx_op.wado";
-use { Poly } from "../src/poly.wado";
+use { Condition, Poly } from "../src/poly.wado";
 use { Axis, Shape } from "../src/shape.wado";
 
 fn ints(extents: List<i32>, values: List<i64>) -> Known {
@@ -61,6 +61,25 @@ fn shape(rank: i32, attrs: List<Attr>) -> CoreNode {
 /// A `Range` of `S` to `L` by `D`, as stage 0 writes it.
 fn range() -> CoreNode {
     return typed(CoreOp::Range, _::Range, ["S", "L", "D"]);
+}
+
+/// The extents of the known tensor `k` names `tensor`.
+fn extents_of(k: &HashMap<String, Known>, tensor: &String) -> List<Extent> {
+    return k[*tensor].extents.into_iter().map(|e| Extent::Static(e)).collect();
+}
+
+/// A `Reshape` of `D` to the target `T`, as stage 0 writes it.
+fn reshape(k: &HashMap<String, Known>) -> Result<CoreNode, String> {
+    let mut owed: List<Condition> = [];
+    let n = onnx_node(_::Reshape, ["D", "T"], []);
+    let targets = reshape_target(&n, k, &extents_of(k, &"D"), &mut owed)?;
+    return Result::Ok(typed(CoreOp::Reshape(targets), _::Reshape, ["D"]));
+}
+
+/// An `Unsqueeze` or `Squeeze` of `S`, as stage 0 writes it.
+fn carry(op: OnnxOp, inputs: List<String>, attrs: List<Attr>, k: &HashMap<String, Known>) -> CoreNode {
+    let picks = carried_axes(&onnx_node(op, inputs, attrs), k, &extents_of(k, &inputs[0])).unwrap();
+    return typed(CoreOp::Carry(picks), op, [inputs[0]]);
 }
 
 /// A `Cast` of `D` to `to`, as stage 0 writes it.
@@ -320,20 +339,20 @@ test "Unsqueeze and Squeeze move extent-1 axes" {
         ["S", ints([], [7])],
         ["A", ints([1], [0])],
     ]);
-    let up = folded(node(_::Unsqueeze, ["S", "A"], []), k);
+    let up = folded(carry(_::Unsqueeze, ["S", "A"], [], &k), k);
     assert up == ints([1], [7]);
     let k2 = knowns([
         ["U", up],
         ["A", ints([1], [-1])],
     ]);
-    assert folded(node(_::Squeeze, ["U", "A"], []), k2) == ints([], [7]);
+    assert folded(carry(_::Squeeze, ["U", "A"], [], &k2), k2) == ints([], [7]);
 }
 
 test "Unsqueeze reads axes from an attribute before opset 13" {
     let k = knowns([
         ["S", ints([2], [7, 8])],
     ]);
-    assert folded(node(_::Unsqueeze, ["S"], [attr("axes", ["0", "2"])]), k) == ints([1, 2, 1], [7, 8]);
+    assert folded(carry(_::Unsqueeze, ["S"], [attr("axes", ["0", "2"])], &k), k) == ints([1, 2, 1], [7, 8]);
 }
 
 test "Concat joins along its axis" {
@@ -516,7 +535,7 @@ test "Reshape infers the one negative extent" {
         ["D", ints([4], [0, 1, 2, 3])],
         ["T", ints([2], [1, -1])],
     ]);
-    assert folded(node(_::Reshape, ["D", "T"], []), k) == ints([1, 4], [0, 1, 2, 3]);
+    assert folded(reshape(&k).unwrap(), k) == ints([1, 4], [0, 1, 2, 3]);
 }
 
 test "a Reshape -1 beside extents multiplying to 0 is refused, as ONNX leaves it no extent" {
@@ -524,7 +543,7 @@ test "a Reshape -1 beside extents multiplying to 0 is refused, as ONNX leaves it
         ["D", ints([0, 4], [])],
         ["T", ints([2], [0, -1])],
     ]);
-    let e = fold(&node(_::Reshape, ["D", "T"], []), &k, &runtime([2])).unwrap_err();
+    let e = reshape(&k).unwrap_err();
     assert e == "the target's extents besides -1 multiply to 0, which must not be 0, and it is not";
 }
 
@@ -534,7 +553,7 @@ test "a Reshape target no list can hold is refused, even where its product wraps
         ["D", ints([0], [])],
         ["T", ints([4], [65536, 65536, 65536, 65536])],
     ]);
-    let e = fold(&node(_::Reshape, ["D", "T"], []), &k, &runtime([2])).unwrap_err();
+    let e = reshape(&k).unwrap_err();
     assert e == "the target shape [65536, 65536, 65536, 65536] multiplies past what a list can hold";
 }
 
