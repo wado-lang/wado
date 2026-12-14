@@ -6,7 +6,7 @@ import TranslatedInflateNew
 -/
 
 open Wado Translated TranslatedStep TranslatedMatcher TranslatedTokens TranslatedAllocator TranslatedInflateNew
-  TranslatedInflateZlib Zlib.Lz77
+  TranslatedInflateZlib TranslatedInflateCopy Zlib.Lz77
 
 namespace TranslatedLz77
 
@@ -115,7 +115,7 @@ theorem lz77_tokens_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem
     refine ⟨l, m1, ?_, hex, bs1, bins1, fr, h1⟩
     simp only [«core:zlib/lz77_tokens», show ((2 : Int32) == 2) = true from rfl, ↓reduceIte]
     rw [bind_ok _ _ _ _ _ _ (hy mem hd)]
-    simp only [linAt, Bool.not_false, ↓reduceIte]
+    simp only [Bool.not_false, ↓reduceIte]
     rw [bind_ok _ _ _ _ _ _ hdrop]
     rfl
   by_cases h3 : strategy = 3
@@ -126,7 +126,7 @@ theorem lz77_tokens_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem
     simp only [«core:zlib/lz77_tokens», show ((3 : Int32) == 2) = false from rfl,
       show ((3 : Int32) == 3) = true from rfl, Bool.false_eq_true, ↓reduceIte]
     rw [bind_ok _ _ _ _ _ _ (hy mem hd)]
-    simp only [linAt, Bool.not_false, ↓reduceIte]
+    simp only [Bool.not_false, ↓reduceIte]
     rw [bind_ok _ _ _ _ _ _ hdrop]
     rfl
   obtain ⟨m1, Qh, Qp, hof, -, hap, hmt, -⟩ := of_ok mem F (linAt P data.size) (Int32.ofNat L) P data h hb hd hF hroom
@@ -167,9 +167,118 @@ theorem lz77_tokens_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem
   refine ⟨l, m5, ?_, hex, bs5, bins5, fr5, hh5⟩
   cases hu : config.use_lazy <;> simp only [hu, Bool.false_eq_true, ↓reduceIte] at e2 ⊢ <;>
   · rw [bind_ok _ _ _ _ _ _ e2]
-    simp only [m, linAt, filledAt, Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+    simp only [m, Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
     rw [bind_ok _ _ _ _ _ _ e3, bind_ok _ _ _ _ _ _ e4, bind_ok _ _ _ _ _ _ e5]
     rfl
+
+/-- The input and the zeros `lower_padded` puts after it. -/
+def padded (data : ByteArray) : ByteArray := data ++ ⟨Array.replicate 16 0⟩
+
+theorem padded_size (data : ByteArray) : (padded data).size = data.size + 16 := by
+  rw [padded, ByteArray.size_append]
+  rfl
+
+/-- `lower_padded` hands out a block holding the input and 16 zeros, apart from
+every block handed out before. -/
+theorem lower_padded_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem) (F : Nat) (input : Bytes)
+    (data : ByteArray) (hr : Rep input data) (h : Heap bs bins fr mem) (hF : bs.length + 33 < F)
+    (hFd : data.size < F) (hroom : fr + wide (data.size + 16) < 2 ^ 32) :
+    ∃ mem' P bs' bins' fr', «core:zlib/lower_padded» input mem F = .ok (linAt P (data.size + 16), mem') ∧
+      Heap bs' bins' fr' mem' ∧ fr' ≤ fr + wide (data.size + 16) ∧
+      mem'.blocks = (P, data.size + 16) :: mem.blocks ∧ (∀ q m, (q, m) ∈ mem.blocks → q + m ≤ P ∨ P + data.size + 16 ≤ q) ∧
+      Holds P (padded data) 0 (padded data).size mem' := by
+  have h30 := hr.h30
+  obtain ⟨m1, P, bs1, bins1, fr1, hR, h1, hfr1, hbl, hpb, -, hap, -, -, -, -⟩ :=
+    realloc_alloc_ok mem F (data.size + 16) h 0 16 (by omega) (by omega) hF hroom
+  have hP1 : (P, data.size + 16) ∈ m1.blocks := by rw [hbl]; exact List.mem_cons_self ..
+  have hblk := h1.block hP1
+  have hw1 := h1.hwsz
+  obtain ⟨m2, e2, hc⟩ := to_memory_runs input.repr data 0 P F m1 (by simpa using hr.hd) (by have := hr.hsz; omega)
+    (by omega) (by omega) hFd m1 ⟨⟨by omega, by omega, fun k _ hk => absurd hk (Nat.not_lt_zero _)⟩,
+      Touched.refl _ _ _, by omega, by omega⟩
+  obtain ⟨hcopy, ht2, -, -⟩ := hc
+  have hPd := address_ofNat (show P + data.size < 2 ^ 32 by omega)
+  have h16 := address_ofNat (show 16 < 2 ^ 32 by omega)
+  obtain ⟨m3, e3, f1, f2, f3, f4, f5, fj⟩ := Builtin.memory_fill_ok (Int32.ofNat (P + data.size)) 0
+    (Int32.ofNat 16) m2 F (by rw [hPd, h16, ht2.1]; omega) (by rw [hPd, h16, ht2.2.1]; omega)
+  rw [hPd, h16] at fj
+  have ht3 : Touched (P + data.size) 16 m2 m3 := ⟨f1, f2, f3, f4, f5, fun j hj => by
+    have := fj j
+    simp only [hj, ↓reduceIte] at this
+    exact this⟩
+  have ht := Touched.trans (Touched.widen ht2 (Nat.le_refl P) (by omega))
+    (Touched.widen ht3 (show P ≤ P + data.size by omega) (show P + data.size + 16 ≤ P + (data.size + 16) by omega))
+  refine ⟨m3, P, bs1, bins1, fr1, ?_, h1.touched ht hP1 (Nat.le_refl P) (Nat.le_refl _), hfr1,
+    ht.2.2.1 ▸ hbl, fun q m hq => by have := hap q m hq; omega, ?_⟩
+  · have e2' : «core:rt/gc_array_to_memory» input.repr (Int32.ofNat 0 + Int32.ofNat 0) (Int32.ofNat P)
+        (Int32.ofNat data.size) m1 F = .ok ((), m2) := by rw [i32_add]; exact e2
+    simp (disch := omega) only [«core:zlib/lower_padded», «core:zlib/LOWERED_PAD»,
+      «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len»,
+      «core:linear/core:linear/LinearArray<u8>::of_bytes<&core:prelude/bytes.wado/ByteList>»,
+      «core:linear/core:linear/LinearArray<u8>::of_bytes$unchecked<&core:prelude/bytes.wado/ByteList>»,
+      «core:prelude/bytes.wado/core:prelude/bytes.wado/ByteList^core:prelude/bytes.wado/AsByteSlice::as_byte_slice»,
+      «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/slice.wado/AsSlice::as_slice»,
+      «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::internal_new»,
+      «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::len»,
+      «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::internal_repr»,
+      «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::internal_start»,
+      «core:linear/core:linear/LinearArray<u8>::unwritten$unchecked», «core:linear/ALIGN», Builtin.size_of,
+      show Bits.width UInt8 = 1 from rfl, hr.hu, i32_lit, i32_le, i32_sub, i32_add, i32_mul, Nat.zero_le,
+      Nat.sub_zero, Nat.add_zero, Nat.mul_one, decide_true, Bool.true_and, Bool.and_self,
+      Bool.not_true, Bool.false_eq_true, ↓reduceIte, pure_bind, bind_assoc, Nat.le_refl,
+      show (16 ≤ 2147483647 - data.size) = True from eq_true (by omega)]
+    have hR' : Builtin.realloc «core:allocator/freelist_realloc» (Int32.ofNat 0) (Int32.ofNat 0) (Int32.ofNat 16)
+        (Int32.ofNat (data.size + 16)) mem F = .ok (Int32.ofNat P, m1) := by
+      have hR2 := hR
+      rw [cast_u32_i32] at hR2
+      exact hR2
+    rw [bind_ok _ _ _ _ _ _ hR', bind_ok _ _ _ _ _ _ e2, i32_add, bind_ok _ _ _ _ _ _ e3]
+    rfl
+  · have hs := ht.1
+    rw [padded_size]
+    refine ⟨by omega, by omega, fun k _ hk => ?_⟩
+    have := fj (P + k)
+    by_cases hk' : k < data.size
+    · simp only [show ¬ (P + data.size ≤ P + k ∧ P + k < P + data.size + 16) by omega, ↓reduceIte] at this
+      rw [this.1, this.2, (hcopy.2.2 k (Nat.zero_le _) hk').1, (hcopy.2.2 k (Nat.zero_le _) hk').2, padded,
+        append_zeros_get!]
+      exact ⟨rfl, rfl⟩
+    · simp only [show P + data.size ≤ P + k ∧ P + k < P + data.size + 16 by omega, and_self, ↓reduceIte] at this
+      rw [this.1, this.2, padded, append_zeros_get!, getElem!_neg data k hk']
+      exact ⟨rfl, rfl⟩
+
+theorem input_padded (data : ByteArray) (n : Nat) : input (padded data) n = input data n := by
+  simp only [input, padded, append_zeros_get!]
+
+/-- `lower_padded`, then `lz77_tokens` on what it hands out, as `deflate_raw`
+and `deflate_lowered` call them: tokens that expand to the input, whatever the
+strategy, and a heap. -/
+theorem lowered_tokens_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem) (F : Nat)
+    (input' : Bytes) (data : ByteArray) (hr : Rep input' data) (config : Config) (strategy : Int32) (mc nice : Nat)
+    (h : Heap bs bins fr mem) (hL : data.size + 16 < 2 ^ 28)
+    (hmc : config.max_chain = Int32.ofNat mc) (hmc' : mc < 2 ^ 31)
+    (hnice : config.nice_length = Int32.ofNat nice) (hnice' : nice < 2 ^ 31)
+    (hF : 2 ^ 28 < F) (hFmc : mc < F) (hroom : fr + wide (data.size + 16) + 2 * wide 131072 < 2 ^ 32) :
+    ∃ lowered mem1 l mem2, «core:zlib/lower_padded» input' mem F = .ok (lowered, mem1) ∧
+      «core:zlib/lz77_tokens» lowered (Int32.ofNat data.size) strategy config mem1 F = .ok (l, mem2) ∧
+      (∃ ts, IntsHold l (ts.map pack) ∧ Explained (input data data.size) ts) ∧
+      ∃ bs' bins' fr', Heap bs' bins' fr' mem2 := by
+  have hl := h.core.tiles.length
+  have h32 := h.core.hfr32
+  obtain ⟨m1, P, bs1, bins1, fr1, e1, h1, hfr1, hbl, -, hd⟩ :=
+    lower_padded_ok mem F input' data hr h (by omega) (by omega) (by omega)
+  have hps := padded_size data
+  obtain ⟨l, m2, e2, hex, hh2⟩ := lz77_tokens_ok m1 F config strategy P (padded data) data.size mc nice h1
+    (by rw [hbl, hps]; exact List.mem_cons_self ..) hd hps (by omega) hmc hmc' hnice hnice' (by omega) (by omega)
+    hFmc (by omega)
+  rw [hps, input_padded] at *
+  exact ⟨_, m1, l, m2, e1, e2, hex, hh2⟩
+
+/-- info: 'TranslatedLz77.lower_padded_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms lower_padded_ok
+
+/-- info: 'TranslatedLz77.lowered_tokens_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms lowered_tokens_ok
 
 /-- info: 'TranslatedLz77.of_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms of_ok

@@ -607,6 +607,14 @@ to build if the translation stops matching them.
   that explain the input (`Explained`) whatever the strategy, and leaves a
   heap (`Heap`). It needs what `of_ok` and `lazy_tokens_ok` need. The proofs
   use only Lean's standard axioms.
+- `TranslatedLz77.lower_padded_ok`: `lower_padded`, over a heap and an input
+  held as a `ByteArray` (`Rep`), hands out a new block apart from every block
+  handed out before, holding the input and 16 zero bytes (`padded`), and
+  leaves a heap. It needs room for the block under 4 GiB and fuel past the
+  input's length and the heap's block count plus 33. `lowered_tokens_ok`:
+  `lz77_tokens` on what `lower_padded` returns gives tokens that explain the
+  input, with the input and its padding under `2^28` bytes and what
+  `lz77_tokens_ok` needs besides. The proofs use only Lean's standard axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it
@@ -732,7 +740,7 @@ input with nothing after it, and for gzip the header `compress` was given.
     - [x] `Matcher::of` builds a matcher whose tables lie apart from its bytes
       (`Apart`), and `lz77_tokens`, which `deflate_lowered` calls, runs the
       token loops on it
-  - [ ] `lower_padded` hands out a block holding the input and 16 more bytes,
+  - [x] `lower_padded` hands out a block holding the input and 16 more bytes,
     as `lz77_tokens_ok` takes it
   - [ ] `build_huffman_tree` gives every symbol of nonzero frequency a length
     of at most `max_bits`, and lengths `Huffman.check` accepts

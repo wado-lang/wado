@@ -706,6 +706,29 @@ theorem memory_fill_none (dst : Int32) (v : UInt8) (mem : Mem) (F : Nat) (hin : 
     getThe, MonadStateOf.get, StateT.get, pure, StateT.pure, ReaderT.pure, Except.pure, modify, modifyGet,
     MonadStateOf.modifyGet, StateT.modifyGet, ↓reduceIte]
 
+theorem memory_fill_ok (dst : Int32) (v : UInt8) (n : Int32) (mem : Mem) (F : Nat)
+    (hin : address dst + address n ≤ mem.bytes.size) (hw : address dst + address n ≤ mem.written.size) :
+    ∃ mem', memory_fill dst v n mem F = .ok ((), mem') ∧
+      mem'.bytes.size = mem.bytes.size ∧ mem'.written.size = mem.written.size ∧
+      mem'.blocks = mem.blocks ∧ mem'.globals = mem.globals ∧ mem'.cells = mem.cells ∧
+      ∀ j, if address dst ≤ j ∧ j < address dst + address n then mem'.bytes[j]! = v ∧ mem'.written[j]! = 1
+        else mem'.bytes[j]! = mem.bytes[j]! ∧ mem'.written[j]! = mem.written[j]! := by
+  have hin' : ¬ address dst + address n > mem.bytes.size := by omega
+  obtain ⟨hbs, hbg⟩ := foldl_set! (address dst) (fun _ => v) (address n) mem.bytes
+  obtain ⟨hws, hwg⟩ := foldl_set! (address dst) (fun _ => 1) (address n) mem.written
+  refine ⟨{ mem with
+      bytes := (List.range (address n)).foldl (fun bytes k => bytes.set! (address dst + k) v) mem.bytes
+      written := mark 1 mem.written (address dst) (address n) }, ?_, hbs, hws, rfl, rfl, rfl, fun j => ?_⟩
+  · simp only [memory_fill, fill, inMemory, hin', ↓reduceIte, bind, StateT.bind, ReaderT.bind, Except.bind, get,
+      getThe, MonadStateOf.get, StateT.get, pure, StateT.pure, ReaderT.pure, Except.pure, modify, modifyGet,
+      MonadStateOf.modifyGet, StateT.modifyGet]
+  · simp only [mark, hbg, hwg]
+    by_cases h : address dst ≤ j ∧ j < address dst + address n
+    · simp only [h, and_self, ↓reduceIte, show j < mem.bytes.size by omega, show j < mem.written.size by omega]
+    · simp only [h, ↓reduceIte, show ¬ (address dst ≤ j ∧ j < address dst + address n ∧ j < mem.bytes.size)
+        by omega, show ¬ (address dst ≤ j ∧ j < address dst + address n ∧ j < mem.written.size) by omega,
+        and_self]
+
 /-! ### Bits of integers -/
 
 def i32_ctz (x : Int32) : M Int32 :=
