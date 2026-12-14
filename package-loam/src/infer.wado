@@ -320,8 +320,14 @@ fn owe<L: Located>(node: &L, owed: &mut List<Condition>, slack: Poly, condition:
 }
 
 /// `owe_equal_at` the node.
-fn owe_equal(node: &Node, owed: &mut List<Condition>, a: &Poly, b: &Poly, condition: String) -> Result<(), InferError> {
-    return owe_equal_at(owed, &node.site(), a, b, condition).map_err(|reason| refusal(node, reason));
+fn owe_equal<L: Located>(
+    node: &L,
+    owed: &mut List<Condition>,
+    a: &Poly,
+    b: &Poly,
+    condition: String,
+) -> Result<(), InferError> {
+    return owe_equal_at(owed, &node.origin().site(), a, b, condition).map_err(|reason| refusal(node, reason));
 }
 
 /// A graph in core operations, and what checking it proved.
@@ -2726,6 +2732,17 @@ fn unidirectional<L: Located>(
         }
         let onto = &target.axes[lead + i];
         if onto.extent.is_one() {
+            // A length only the run settles may be 1, which the inputs then owe.
+            if axis.extent matches { Symbolic(_) } {
+                owe_equal(
+                    node,
+                    &mut scope.owed,
+                    &axis.extent.poly(),
+                    &Poly::constant(1),
+                    "an operand broadcast unidirectionally must not widen an axis of 1",
+                )?;
+                continue;
+            }
             return Result::Err(refusal(
                 node,
                 `operand ${index} would widen what it is broadcast to, which takes its shape`,

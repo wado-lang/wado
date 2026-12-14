@@ -679,6 +679,22 @@ test "an operand broadcast unidirectionally meets its target where the run settl
     assert y_axes(source).is_ok();
 }
 
+test "an operand broadcast to an extent of 1 owes being 1 where only the run settles its extent" {
+    let source = `<ir_version: 10, opset_import: ["" : 23]> g (float[1] X, float[K] S) => (float[1] Y) {
+        Y = PRelu(X, S)
+    }`;
+    assert y_axes(source).is_ok();
+}
+
+test "an operand broadcast to an extent of 1 owes being 1 where the run derives its extent" {
+    let source = `<ir_version: 10, opset_import: ["" : 23]> g (float[1] X, float[N] M, float[K] L) => (float[1] Y) <int64[1] Z = {0}> {
+        E = Shape(L)
+        A = Slice(M, Z, E)
+        Y = PRelu(X, A)
+    }`;
+    assert y_axes(source).is_ok();
+}
+
 test "a Gemm operand that is not a matrix stops the build" {
     let source = `agraph (float[3] A, float[3, 4] B) => (float[4] Y) {
         Y = Gemm(A, B)
