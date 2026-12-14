@@ -81,9 +81,6 @@ theorem ints_has_get (l : Ints) (vs : List Int32) (h : IntsHas l vs) (x : Nat) (
     i32_lt x 0 (by omega) (by omega), Nat.not_lt_zero]
   rfl
 
-theorem apply_size (acc : Array Nat) (o : LenOp) (h : o.Ok acc) : acc.size < (o.apply acc).size := by
-  cases o <;> simp_all [LenOp.apply, LenOp.Ok] <;> omega
-
 /-- Instructions that fit are fewer than the lengths they write, and each has a
 code and a count in range. -/
 theorem opsOk_at (clL : Array Nat) (total : Nat) : ∀ (ops : List LenOp) (acc : Array Nat),
@@ -92,7 +89,7 @@ theorem opsOk_at (clL : Array Nat) (total : Nat) : ∀ (ops : List LenOp) (acc :
   | [], acc, h => ⟨by simp only [OpsOk] at h; simp only [List.length_nil]; omega, fun i hi => absurd hi (by simp)⟩
   | o :: ops, acc, ⟨hc, hok, hlt, _, hr⟩ => by
     obtain ⟨ih1, ih2⟩ := opsOk_at clL total ops _ hr
-    have := apply_size acc o hok
+    have := TranslatedRle.apply_grows acc o hok
     refine ⟨by simp only [List.length_cons]; omega, fun i hi => ?_⟩
     cases i with
     | zero => exact ⟨hc, acc, hok⟩

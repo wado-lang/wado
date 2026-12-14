@@ -730,9 +730,8 @@ to build if the translation stops matching them.
   other, and distance frequencies below `2^30`, with fuel past `10^7`, returns
   a plan (`PlanOk`) whose header `dynamicTables` reads back (`Dyn.Ok`). The
   plan's trees hold the codes of that header's lengths, and its `rle` and
-  `rle_extra` hold the header's code length instructions. Where no distance is
-  used, it gives distance code 0 a length of 1, as section 3.2.7 allows. The
-  proof uses only Lean's standard axioms.
+  `rle_extra` hold the header's code length instructions. The proof uses only
+  Lean's standard axioms.
 - `TranslatedDynamicBlock.write_dynamic_block_ok`: `write_dynamic_block`, over
   a plan for header `d` (`PlanFor`) and packed tokens whose symbols the plan's
   frequencies count (`FreqOk`), writes a final dynamic block
