@@ -2449,7 +2449,7 @@ mod tests {
         assert_eq!(markers["traps_after_a_loop"], ["cold_path"; 2]);
     }
 
-    /// The prune after reify drops a function's `unchecked` twin with the
+    /// The prune after the checks drops a function's `unchecked` twin with the
     /// function, so no kept function calls one that was pruned.
     #[test]
     fn a_dead_function_is_pruned_with_its_unchecked_twin() {
@@ -2461,13 +2461,14 @@ mod tests {
              fn dead(n: i32) -> i32 contract n > 0 { return helper(n); }
              pub fn live() {}",
         )]);
-        let sem = block_on(semantics(
+        let mut sem = block_on(semantics(
             r#"use { live } from "./lib.wado";
                export fn run() { live(); }"#,
             &host,
             Some("entry.wado"),
         ));
         assert!(sem.is_complete(), "{:?}", host.diagnostics());
+        sem.prune_dead();
         let (_, lib) = (sem.tir_modules.iter())
             .find(|(source, _)| source.to_string().ends_with("lib.wado"))
             .expect("the entry imports lib.wado");
