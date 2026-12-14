@@ -243,6 +243,14 @@ impl Elements {
 }
 
 impl Known {
+    /// The one-axis tensor of `values`.
+    pub fn ints(values: List<i64>) -> Known {
+        return Known {
+            extents: [values.len()],
+            elements: Elements::Ints(values),
+        };
+    }
+
     /// How many elements the tensor holds.
     pub fn len(&self) -> i32 {
         return match &self.elements {

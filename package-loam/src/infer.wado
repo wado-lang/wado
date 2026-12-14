@@ -935,21 +935,23 @@ fn typed_result(operation: &CoreNode, scope: &mut Checked) -> Result<[Shape, Opt
             operand(0),
             computed_in(false)?,
         ]),
-        // Only an integer range reaches the run: a float one folds.
+        // Only an integer range reaches the run: `range_count` reads its
+        // bounds as integers, and a float one folds.
         _::Range => {
             let count = range_count(origin, &operation.operands, &scope.known, &mut scope.owed)?;
             Result::Ok([
                 Shape {
                     axes: [new_axis(&operation.results[0], 0, count, &mut scope.axes)],
                 },
-                Option::Some(ElementKind::I64),
+                computed_in(true)?,
             ]);
         },
         Fill(value) => Result::Ok([
             filled(origin, &operation.operands[0], &operation.results[0], scope)?,
             Option::Some(value.element()),
         ]),
-        // Each folds whatever the run computes.
+        // `interpret` checks a `Legacy` operation and an `If` apart, and a
+        // constant and a shape always fold.
         Legacy(_) | Constant(_) | ShapeOf(_) | If(_) => unreachable(),
     };
 }

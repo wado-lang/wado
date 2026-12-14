@@ -1,7 +1,7 @@
 //! The core operations stage 0 writes each ONNX node in, which every analysis
 //! after it reads. See `docs/core-ir.md`.
 
-use { Applied, Elements, Graph, Known, Node, Origin } from "./graph.wado";
+use { Applied, Graph, Known, Node, Origin } from "./graph.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Poly } from "./poly.wado";
 use { Axis, Shape } from "./shape.wado";
@@ -154,12 +154,8 @@ impl CoreNode {
 
     /// The constant `values`, named `result`, written for `origin`.
     pub fn ints(result: String, values: List<i64>, origin: &Origin) -> CoreNode {
-        let k = Known {
-            extents: [values.len()],
-            elements: Elements::Ints(values),
-        };
         return CoreNode {
-            op: CoreOp::Constant(k),
+            op: CoreOp::Constant(Known::ints(values)),
             operands: [],
             results: [result],
             origin: *origin,

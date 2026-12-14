@@ -163,11 +163,10 @@ internal fn typed_call(
         _::Range => {
             let [start, _, delta] = settled(range_bounds(&operation.origin, &operation.operands, &checked.known));
             let count = symbols.spell_extent(&out.axes[0].extent.poly())?;
-            Result::Ok(
-                `range_i64::<${BACKEND_PARAM}, ${axes}>(backend, &${symbols.value(&start)?}, ${count}, &${symbols.value(
-                    &delta,
-                )?})`,
-            );
+            let call = `range_i64::<${BACKEND_PARAM}, ${axes}>(backend, &${symbols.value(&start)?}, ${count}, &${symbols.value(
+                &delta,
+            )?})`;
+            Result::Ok(from_i64(call, &element, &axes));
         },
         Fill(value) => {
             let literal = element_literal(&element, &value.elements);
@@ -175,9 +174,18 @@ internal fn typed_call(
                 `full::<${BACKEND_PARAM}, ${element}, [${axes}]>(backend, ${literal}, ${symbols.spell_shape(&out)?})`,
             );
         },
-        // Stage 0 folds each.
+        // `call_of` builds a `Legacy` operation's call, the lowering walk an
+        // `If`'s, and stage 0 folds a constant and a shape.
         Legacy(_) | Constant(_) | ShapeOf(_) | If(_) => unreachable(),
     };
+}
+
+/// `call`, an i64 tensor of `axes`, as `element`: a range counts in i64.
+internal fn from_i64(call: String, element: &ElementKind, axes: &String) -> String {
+    if *element == ElementKind::I64 {
+        return call;
+    }
+    return `backend.convert::<i64, ${*element}, [${*axes}]>(&${call})`;
 }
 
 /// `operand`, of axes `from`, broadcast to `to`'s axes, its axes meeting

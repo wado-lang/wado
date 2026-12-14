@@ -7,7 +7,7 @@ use { Deserialize } from "core:serde";
 use { CodeWriter, FnSpec, ImplSpec, ParamSpec, StructSpec, Vis, byte_string_literal, wado } from "wado-lang:wadopoet";
 use { ExpertPlan } from "./emit_experts.wado";
 use { CoreNode, is_elementwise } from "./core.wado";
-use { built_call, built_split, typed_call } from "./emit_ops.wado";
+use { built_call, built_split, from_i64, typed_call } from "./emit_ops.wado";
 use {
     Carrier,
     Grown,
@@ -2839,13 +2839,10 @@ fn lifted_call(
         }
         let axis = out.axes[0];
         exprs.lifted.insert(output);
-        return Result::Ok(
-            Option::Some(
-                `row_range::<${BACKEND_PARAM}, ${axis.name}>(backend, &${symbols.row_lengths(&start)?}, ${symbols.spell_extent(
-                    &axis.extent.poly(),
-                )?}, &${symbols.row_lengths(&delta)?})`,
-            ),
-        );
+        let call = `row_range::<${BACKEND_PARAM}, ${axis.name}>(backend, &${symbols.row_lengths(&start)?}, ${symbols.spell_extent(
+            &axis.extent.poly(),
+        )?}, &${symbols.row_lengths(&delta)?})`;
+        return Result::Ok(Option::Some(from_i64(call, &checked.elements[output], &axis_list(&lifted_shape(&out)))));
     }
     let read = lifted_operands(operation, &exprs.lifted);
     if read.is_empty() {

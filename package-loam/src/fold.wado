@@ -288,11 +288,7 @@ pub fn constant(node: &Node) -> Result<Known, String> {
         return Result::Ok(Known { extents: [], elements: Elements::Ints([a.int().map_err(|e| `${e}`)?]) });
     }
     if let Some(a) = node.attr("value_ints") {
-        let values = a.ints().map_err(|e| `${e}`)?;
-        return Result::Ok(Known {
-            extents: [values.len()],
-            elements: Elements::Ints(values),
-        });
+        return Result::Ok(Known::ints(a.ints().map_err(|e| `${e}`)?));
     }
     if let Some(a) = node.attr("value_float") {
         return Result::Ok(Known { extents: [], elements: Elements::Floats([a.float().map_err(|e| `${e}`)?]) });
@@ -321,7 +317,7 @@ pub fn shape_span(node: &Node, rank: i32) -> Result<Span, String> {
 
 /// The extents of `input` along `span`, symbolic where its extents are.
 fn shape_of(input: &String, span: &Span, known: &HashMap<String, Known>, shapes: &HashMap<String, Shape>) -> Known {
-    let extents: List<Poly> = match known.get(*input) {
+    let extents: List<Poly> = match known.get_ref_str(input) {
         Some(k) => k.extents.into_iter().map(|e| Poly::constant(e as i64)).collect(),
         null => shapes[*input].polys(),
     };
@@ -952,7 +948,7 @@ pub fn axes_of(
     attr: String,
 ) -> Result<Option<List<i64>>, String> {
     if node.has_operand(index) {
-        return ints_of(&operand_known(node, known, index)?).map(|v| Option::Some(v));
+        return ints_of(&known_tensor(&node.inputs[index], known)?).map(|v| Option::Some(v));
     }
     let Some(a) = node.attr(attr) else {
         return Result::Ok(null);
@@ -985,10 +981,6 @@ pub fn polys_at(
     return axes_of(node, known, index, attr).map(
         |read| read.map(|v| v.into_iter().map(|c| Poly::constant(c)).collect()),
     );
-}
-
-fn operand_known(node: &Node, known: &HashMap<String, Known>, index: i32) -> Result<Known, String> {
-    return known_tensor(&node.inputs[index], known);
 }
 
 fn known_tensor(tensor: &String, known: &HashMap<String, Known>) -> Result<Known, String> {
