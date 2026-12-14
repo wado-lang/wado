@@ -187,7 +187,7 @@ theorem build_huffman_tree_ok (fl : Ints) (f : Nat → Nat) (S M m : Nat)
           exact absurd hpx.symm e
       · obtain ⟨p, hp, hpx⟩ := hσ1 x hx hfx
         obtain rfl : p = 0 := by omega
-        simp [put, hpx]
+        simp [upd, hpx]
       · simp only [pure_bind]; exact Yields.pure _ _ _
     · have hn2 : 2 ≤ (usedTo f S).length := by omega
       simp only [i32_beq (usedTo f S).length 1 (by omega) (by omega), h1, decide_false, Bool.false_eq_true,

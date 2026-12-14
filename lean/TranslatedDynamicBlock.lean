@@ -19,7 +19,7 @@ namespace TranslatedDynamicBlock
 theorem cast_lens_u32 (n : Nat) (h : n < 256) : (Wado.cast n.toUInt8 : UInt32) = UInt32.ofNat n := by
   rw [cast_u8_u32]
   apply UInt32.toNat_inj.mp
-  simp only [UInt8.toNat_toUInt32, cast_lens n h, UInt32.toNat_ofNat']
+  simp only [UInt8.toNat_toUInt32, toNat_toUInt8 h, UInt32.toNat_ofNat']
   omega
 
 /-- The frequencies count every symbol a token sends. -/
@@ -230,7 +230,7 @@ theorem write_dynamic_block_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (tl :
     simp only [filled_len _ _ hrle, symBytes_size, pure_bind, i32_lt i d.ops.length (by omega) (by omega), hi,
       decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
       filled_get _ _ hrle i (by rw [symBytes_size]; exact hi), symBytes_get _ _ hi, TranslatedInflateCopy.cast_u8_i32,
-      cast_lens _ (show d.ops[i].sym < 256 by omega), i32_add,
+      toNat_toUInt8 (show d.ops[i].sym < 256 by omega), i32_add,
       ints_has_get _ _ hext i (by simp [extInts]; exact hi), extInts, List.getElem_map]
     apply next_cps (Q := fun w => Holds w (B6 ++ (d.ops.take (i + 1)).flatMap (LenOp.bits d.clL)))
       (f := fun w => (w, Int32.ofNat (i + 1)))
