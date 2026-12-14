@@ -203,6 +203,8 @@ the RFCs are the standard instead:
   contract, level 0, the empty input and the LZ77 path.
 - `TranslatedZlibWrap.lean` proves `push_be<u32>` and `zlib_wrap`, which puts
   the zlib header and a checksum around the blocks.
+- `TranslatedZlibCompress.lean` runs `zlib_compress`: lowering, `adler32`,
+  `deflate_lowered` and `zlib_wrap`.
 
 ### Running
 
@@ -759,6 +761,11 @@ to build if the translation stops matching them.
   an FLG that `ZlibHeaderOk` accepts, the bytes it was given, then the checksum
   most significant byte first (`be32`). The proof uses only Lean's standard
   axioms.
+- `TranslatedZlibCompress.zlib_compress_ok`: `zlib_compress`, at a level from 0
+  to 9 and a strategy other than `Z_FIXED`, over an input below `2^22` bytes
+  with room on the heap for its lowered copy and two 128 KiB blocks, returns
+  bytes that `decompress .zlib` turns back into the input. The proof uses only
+  Lean's standard axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it
@@ -915,9 +922,9 @@ input with nothing after it, and for gzip the header `compress` was given.
   - [ ] `huffman_lowered`, which `Z_FIXED` takes, does the same
   - [x] `zlib_wrap` puts the zlib header and a big-endian checksum around the
     blocks
-  - [ ] `zlib_compress` and `gzip_compress` write the wrappers, with the checksums
-    `adler32` and `crc32` are proved to compute, and `gzip_compress` the header
-    `gzip_header_bytes` returns
+  - [x] `zlib_compress` writes a zlib stream that `decompress .zlib` reads back
+  - [ ] `gzip_compress` writes a gzip member, with the `crc32` checksum and the
+    header `gzip_header_bytes` returns
 - [ ] Memory: `compress` from a fresh instance never traps where its output
   fits in memory, and leaves a heap from which `decode` runs as
   `decode_zlib_eq` and its siblings state from a fresh one

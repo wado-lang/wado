@@ -104,8 +104,10 @@ theorem deflate_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
     refine Reaches.bind_yields hy4 (fun _ _ => trivial) ?_
     simp only [Bool.not_false, ↓reduceIte]
     refine Reaches.bind_runs (a := ()) (Q := (· = mem')) (fun m hm => ⟨mem', hm ▸ hdrop, rfl⟩) ?_
-    refine fun m hm => ⟨_, m, rfl, hm, [.fixed []], ?_, by simp, by simp [Block.Ok], rfl⟩
-    simpa [stream, Block.bits, fixedBlock, blockData, lsbBits, lit_arr] using hfill
+    refine fun m hm => ⟨_, m, rfl, hm, [.fixed []], ?_, ?_, by simp, by simp [Block.Ok], rfl⟩
+    · simpa [stream, Block.bits, fixedBlock, blockData, lsbBits, lit_arr] using hfill
+    · rw [lit_arr] at this
+      simp [stream, Block.bits, fixedBlock, blockData, lsbBits_length]; omega
   obtain ⟨l, mem2, hlz, ⟨ts, htl, hex⟩, bs', bins', fr', hh2⟩ :=
     lz77_tokens_ok mem F config strategy P (padded (bytesOf x)) x.length mc nice h (by rw [hps]; exact hb)
       (by rw [hps]; exact hd) hps (by omega) hmc (by omega) hnice (by omega) (by omega) (by omega) (by omega) hroom
