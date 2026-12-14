@@ -2832,8 +2832,8 @@ fn lifted_call(
     let shapes = &checked.shapes;
     let output = operation.results[0];
     let out = shapes[output];
-    if let Legacy(node) = &operation.op && node.op == OnnxOp::Range {
-        let [start, _, delta] = settled(range_bounds(node, &checked.known));
+    if operation.op matches { _::Range } {
+        let [start, _, delta] = settled(range_bounds(&operation.origin, &operation.operands, &checked.known));
         if !symbols.reads_lengths(&start) && !symbols.reads_lengths(&delta) {
             return Result::Ok(null);
         }

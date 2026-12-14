@@ -4,7 +4,7 @@
 
 use { HashMap, HashSet } from "core:collections";
 use { Extent } from "./extent.wado";
-use { CoreNode, is_elementwise } from "./core.wado";
+use { CoreNode, is_elementwise, reads_elements } from "./core.wado";
 use { Graph, Node, settled } from "./graph.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use {
@@ -93,6 +93,7 @@ pub fn graph_operands(operation: &CoreNode) -> List<i32> {
     let Legacy(node) = &operation.op else {
         return match operation.op {
             If(_) => [0],
+            op && !reads_elements(&op) => [],
             _ => (0..<operation.operands.len()).into_iter().collect(),
         };
     };
@@ -107,7 +108,6 @@ pub fn graph_operands(operation: &CoreNode) -> List<i32> {
         return read;
     }
     return match node.op {
-        _::ConstantOfShape | _::Range => [],
         _::Reshape | _::Squeeze | _::Unsqueeze | _::Slice | _::Expand | _::Split => [0],
         _ => (0..<node.inputs.len()).into_iter().collect(),
     };
@@ -365,8 +365,8 @@ impl Judge {
         let shapes = &checked.shapes;
         let output = operation.results[0];
         let out = shapes[output];
-        if let Legacy(node) = &operation.op && node.op == OnnxOp::Range {
-            let [start, _, delta] = settled(range_bounds(node, &checked.known));
+        if operation.op matches { _::Range } {
+            let [start, _, delta] = settled(range_bounds(&operation.origin, &operation.operands, &checked.known));
             if !self.reads(&start) && !self.reads(&delta) {
                 return null;
             }
@@ -425,8 +425,9 @@ impl Judge {
                 self.scalar(&r.count(&x), "it averages over a valid length, which takes one for every row");
             },
             ArgMax(r) => self.masked(&x(), r.axis),
-            // The scope walk judges a branch, and an elementwise operation
-            // returned above.
+            Fill(_) => null,
+            // The scope walk judges a branch, stage 0 folds a constant and a
+            // shape, and a range and an elementwise operation returned above.
             _ => unreachable(),
         };
     }

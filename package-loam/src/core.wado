@@ -1,7 +1,7 @@
 //! The core operations stage 0 writes each ONNX node in, which every analysis
 //! after it reads. See `docs/core-ir.md`.
 
-use { Applied, Graph, Node, Origin } from "./graph.wado";
+use { Applied, Elements, Graph, Known, Node, Origin } from "./graph.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Poly } from "./poly.wado";
 use { Axis, Shape } from "./shape.wado";
@@ -28,7 +28,24 @@ pub variant CoreOp {
     /// The index along `axis` of each lane's first greatest element, an i64.
     ArgMax(Ranking),
     Softmax(SoftmaxLane),
+    /// A tensor the build holds.
+    Constant(Known),
+    /// The operand's extents along `span`, which the build knows, symbolic or
+    /// not.
+    ShapeOf(Span),
+    /// From the first operand, by the third, short of the second, each one
+    /// number the build knows.
+    Range,
+    /// A tensor of the extents the operand lists, each element the one the
+    /// `Known` holds.
+    Fill(Known),
     If(Branches),
+}
+
+/// The axes from `start` up to `end`, resolved against the operand's rank.
+pub struct Span {
+    pub start: i32,
+    pub end: i32,
 }
 
 /// What a reduction folds each lane of `axes` to, every axis resolved against
@@ -111,6 +128,10 @@ impl Display for CoreOp {
             Reduce(r) => f.write_str(`Reduce${r.reducer}`),
             ArgMax(_) => f.write_str("ArgMax"),
             Softmax(_) => f.write_str("Softmax"),
+            Constant(_) => f.write_str("Constant"),
+            ShapeOf(_) => f.write_str("ShapeOf"),
+            _::Range => f.write_str("Range"),
+            Fill(_) => f.write_str("Fill"),
             If(_) => f.write_str("If"),
         }
     }
@@ -129,6 +150,20 @@ impl CoreNode {
     /// `node` as the operation `Legacy` analyses, written for `origin`.
     pub fn legacy(node: Node, origin: &Origin) -> CoreNode {
         return CoreNode { op: CoreOp::Legacy(node), operands: node.inputs, results: node.outputs, origin: *origin };
+    }
+
+    /// The constant `values`, named `result`, written for `origin`.
+    pub fn ints(result: String, values: List<i64>, origin: &Origin) -> CoreNode {
+        let k = Known {
+            extents: [values.len()],
+            elements: Elements::Ints(values),
+        };
+        return CoreNode {
+            op: CoreOp::Constant(k),
+            operands: [],
+            results: [result],
+            origin: *origin,
+        };
     }
 
     /// Whether the operation was given operand `index`, as `Node::has_operand`
@@ -194,7 +229,17 @@ impl CoreNode {
 pub fn is_elementwise(op: &CoreOp) -> bool {
     return match op {
         Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) => true,
-        Legacy(_) | Reduce(_) | ArgMax(_) | Softmax(_) | If(_) => false,
+        Legacy(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | ShapeOf(_) | _::Range | Fill(_) | If(_) => false,
+    };
+}
+
+/// Whether a typed `op` computes on its operands' elements, rather than read
+/// them as the build knows them, as a range reads its bounds.
+pub fn reads_elements(op: &CoreOp) -> bool {
+    return match op {
+        ShapeOf(_) | _::Range | Fill(_) => false,
+        Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | If(_) => true,
+        Legacy(_) => unreachable(),
     };
 }
 

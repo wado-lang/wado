@@ -3,7 +3,6 @@
 
 use { HashMap } from "core:collections";
 use { EmitError, Operands, Symbols, axis_list, f32_literal, number_literal } from "./emit_symbols.wado";
-use { fill_of } from "./fold.wado";
 use { CoreNode, Reduction } from "./core.wado";
 use { Elements, Node, settled } from "./graph.wado";
 use { BACKEND_PARAM } from "./idents.wado";
@@ -53,21 +52,6 @@ internal fn built_call(
     }
     if op == OnnxOp::Slice {
         return built_slice(node, checked, exprs, symbols);
-    }
-    if op == OnnxOp::ConstantOfShape {
-        let value = element_literal(&element, &fill_of(node).unwrap().elements);
-        return Result::Ok(
-            `full::<${BACKEND_PARAM}, ${element}, [${axes}]>(backend, ${value}, ${symbols.spell_shape(&out)?})`,
-        );
-    }
-    if op == OnnxOp::Range {
-        let [start, _, delta] = settled(range_bounds(node, &checked.known));
-        let count = symbols.spell_extent(&out.axes[0].extent.poly())?;
-        return Result::Ok(
-            `range_i64::<${BACKEND_PARAM}, ${axes}>(backend, &${symbols.value(&start)?}, ${count}, &${symbols.value(
-                &delta,
-            )?})`,
-        );
     }
     if op == OnnxOp::Gather {
         return built_gather(node, checked, exprs, symbols);
@@ -176,7 +160,23 @@ internal fn typed_call(
             }
             Result::Ok(`${helper}::<${BACKEND_PARAM}, ${element}, [${axes}]>(backend, ${x}, ${lane.axis})`);
         },
-        Legacy(_) | If(_) => unreachable(),
+        _::Range => {
+            let [start, _, delta] = settled(range_bounds(&operation.origin, &operation.operands, &checked.known));
+            let count = symbols.spell_extent(&out.axes[0].extent.poly())?;
+            Result::Ok(
+                `range_i64::<${BACKEND_PARAM}, ${axes}>(backend, &${symbols.value(&start)?}, ${count}, &${symbols.value(
+                    &delta,
+                )?})`,
+            );
+        },
+        Fill(value) => {
+            let literal = element_literal(&element, &value.elements);
+            Result::Ok(
+                `full::<${BACKEND_PARAM}, ${element}, [${axes}]>(backend, ${literal}, ${symbols.spell_shape(&out)?})`,
+            );
+        },
+        // Stage 0 folds each.
+        Legacy(_) | Constant(_) | ShapeOf(_) | If(_) => unreachable(),
     };
 }
 
