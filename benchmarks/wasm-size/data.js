@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797224990718,
+  "lastUpdate": 1797226075000,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -91929,6 +91929,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/93cf65a089072e8974af5da8ca5c0c19879bb1e3"
         },
         "date": 1797224989750,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346778,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4fa1f5f781dbb5ea94f1bd087b57ac3dfc5b1ac4",
+          "message": "Merge pull request #3017 from wado-lang/claude/lean-huffman-tree\n\nfeat(lean): huffman_parents builds a full tree whose leaf depths fill the Kraft sum",
+          "timestamp": "2026-12-14T13:56:44+09:00",
+          "tree_id": "4d14ca8ea7ced26cf65acf426fb89161b533fb24",
+          "url": "https://github.com/wado-lang/wado/commit/4fa1f5f781dbb5ea94f1bd087b57ac3dfc5b1ac4"
+        },
+        "date": 1797226074387,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
