@@ -25,9 +25,6 @@ pub fn fold(
     known: &HashMap<String, Known>,
     shapes: &HashMap<String, Shape>,
 ) -> Result<Option<Known>, String> {
-    if operation.op matches { Legacy(_) } {
-        return Result::Ok(null);
-    }
     // Neither reads an operand's elements, so each folds whatever the build
     // knows of its operands.
     match &operation.op {
@@ -77,8 +74,8 @@ pub fn fold(
         Concat(axis) => Option::Some(concat(&operands, axis)?),
         Gather(axis) => gather(x, &operands[1], axis)?,
         Slice(cuts) => slice(x, &cuts),
-        Unary(_) | Binary(_) | Compare(_) | _::Select | Reduce(_) | ArgMax(_) | Softmax(_) | Transpose(_) | Part(_) | _::MatMul | Gemm(_) | Conv(_) | MaxPool(_) => null,
-        Legacy(_) | Constant(_) | ShapeOf(_) | If(_) => unreachable(),
+        Unary(_) | Binary(_) | Compare(_) | _::Select | Reduce(_) | ArgMax(_) | Softmax(_) | Transpose(_) | Part(_) | _::MatMul | Gemm(_) | Conv(_) | MaxPool(_) | Attention(_) | PackedMatMul(_) | PackedGather(_) | Experts(_) => null,
+        Constant(_) | ShapeOf(_) | If(_) => unreachable(),
     };
     return Result::Ok(found.map(|k| in_width(k, operation)));
 }

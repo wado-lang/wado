@@ -4,10 +4,19 @@
 
 use { HashMap, HashSet } from "core:collections";
 use { Extent } from "./extent.wado";
-use { CoreNode, Cut, gather_axis, is_elementwise, reads_elements } from "./core.wado";
-use { Graph, Node, settled } from "./graph.wado";
-use { OnnxOp } from "./onnx_op.wado";
-use { ATTENTION_BIAS, Checked, HEAD_SINK, ROTARY_COS, ROTARY_SIN, attention_options, range_bounds } from "./infer.wado";
+use {
+    ATTENTION_BIAS,
+    CoreNode,
+    Cut,
+    HEAD_SINK,
+    ROTARY_COS,
+    ROTARY_SIN,
+    gather_axis,
+    is_elementwise,
+    reads_elements,
+} from "./core.wado";
+use { Graph, settled } from "./graph.wado";
+use { Checked, range_bounds } from "./infer.wado";
 use { SpelledAttention, branches, lowerings } from "./lowering.wado";
 use { Poly } from "./poly.wado";
 use { Axis, Shape } from "./shape.wado";
@@ -77,23 +86,20 @@ pub fn judged_rows(
 /// The operands `operation` reads as tensors. The rest are extents, positions
 /// or axes, which the build reads from the folded values.
 pub fn graph_operands(operation: &CoreNode) -> List<i32> {
-    let Legacy(node) = &operation.op else {
-        if operation.op matches { If(_) } {
-            return [0];
-        }
-        return (0..<operation.operands.len()).into_iter().filter(|i| reads_elements(&operation.op, i)).collect();
+    return match &operation.op {
+        If(_) => [0],
+        Attention(options) => {
+            let mut read: List<i32> = [0, 1, 2, 3, 4];
+            if options.rotary {
+                read.push(ROTARY_COS);
+                read.push(ROTARY_SIN);
+            }
+            read.push(ATTENTION_BIAS);
+            read.push(HEAD_SINK);
+            read;
+        },
+        _ => (0..<operation.operands.len()).into_iter().filter(|i| reads_elements(&operation.op, i)).collect(),
     };
-    if node.op == OnnxOp::ComMicrosoftGroupQueryAttention {
-        let mut read: List<i32> = [0, 1, 2, 3, 4];
-        if settled(attention_options(node)).rotary {
-            read.push(ROTARY_COS);
-            read.push(ROTARY_SIN);
-        }
-        read.push(ATTENTION_BIAS);
-        read.push(HEAD_SINK);
-        return read;
-    }
-    return (0..<node.inputs.len()).into_iter().collect();
 }
 
 /// The tensors among `operation`'s operands that each row's lengths computed.
@@ -164,7 +170,7 @@ fn refused_at(operation: &CoreNode, why: Option<String>) -> Result<(), RowRefusa
 
 /// What a refusal names `operation` by: its first result and its operator.
 fn named_at(operation: &CoreNode) -> [String, String] {
-    return [operation.results[0], operation.operator().name()];
+    return [operation.results[0], operation.origin.op.name()];
 }
 
 /// Why a node cannot read `tensor`: each row's lengths computed it.
@@ -384,11 +390,13 @@ impl Judge {
         }
         let x = || shapes[operation.operands[0]];
         return match &operation.op {
-            Legacy(node) && node.op == OnnxOp::ComMicrosoftGroupQueryAttention => self.operand(
-                &shapes[node.inputs[3]].axes[2].extent.poly(),
-                &shapes[node.inputs[0]],
-            ),
-            Legacy(node) => self.built(node, checked),
+            Attention(_) => self.operand(&shapes[operation.operands[3]].axes[2].extent.poly(), &x()),
+            PackedGather(_) => self.gathered(&x(), 0),
+            PackedMatMul(_) => {
+                let left = x();
+                self.masked(&left, left.rank() - 1);
+            },
+            Experts(_) => null,
             Softmax(lane) => self.first_masked(&out, &lane.axes(out.rank())),
             Reduce(r) => {
                 let x = x();
@@ -445,21 +453,6 @@ impl Judge {
                 return Option::Some(why);
             }
             x.axes[cut.axis] = out.axes[cut.axis];
-        }
-        return null;
-    }
-
-    /// Why the operations `build` adds for `node` refuse each row its own
-    /// lengths, where no tensor they read is each row's.
-    fn built(&self, node: &Node, checked: &Checked) -> Option<String> {
-        let shapes = &checked.shapes;
-        let op = node.op;
-        if op == OnnxOp::ComMicrosoftGatherBlockQuantized {
-            return self.gathered(&shapes[node.inputs[0]], 0);
-        }
-        if op == OnnxOp::ComMicrosoftMatMulNBits {
-            let left = shapes[node.inputs[0]];
-            return self.masked(&left, left.rank() - 1);
         }
         return null;
     }

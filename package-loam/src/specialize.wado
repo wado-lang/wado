@@ -8,7 +8,6 @@ use { CoreNode, CoreOp, Ranking, is_elementwise } from "./core.wado";
 use { Dim, Graph, Node, Origin, Rank, ValueInfo, function_cut, read_at } from "./graph.wado";
 use { SliceBounds } from "./fold.wado";
 use { Checked, slice_cuts } from "./infer.wado";
-use { OnnxOp } from "./onnx_op.wado";
 use { Poly } from "./poly.wado";
 use { Shape } from "./shape.wado";
 
@@ -225,7 +224,7 @@ pub fn take_arg_max(
     };
     let scores = `${*output}/scores`;
     let written = &mut graph.nodes[producer];
-    written.rename_result(written.results.position(|o| o == *output).unwrap(), scores);
+    written.results[written.results.position(|o| o == *output).unwrap()] = scores;
     graph.nodes.push(CoreNode {
         op: CoreOp::ArgMax(Ranking { axis, keep: true }),
         operands: [scores],
@@ -315,7 +314,7 @@ fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, axi
                 continue;
             }
             let sliced = sliced_name(&input);
-            operation.rename_operand(j, sliced);
+            operation.operands[j] = sliced;
             if !producer.contains_key(sliced) {
                 wanted.insert(input);
             }
@@ -335,7 +334,7 @@ fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, axi
             // output is cut where it is written.
             let whole = `${*output}/whole`;
             let mut renamed = operation;
-            renamed.rename_result(operation.results.position(|o| o == *output).unwrap(), whole);
+            renamed.results[operation.results.position(|o| o == *output).unwrap()] = whole;
             nodes.push(renamed);
             nodes.push(slice(&whole, &shapes[*output], *output));
         } else {
@@ -376,7 +375,7 @@ fn positional_reads(operation: &CoreNode, checked: &Checked, axis: i32) -> Optio
     }
     let ranks = |j: i32| shapes.get(operation.operands[j]).unwrap().rank();
     // A quantized product's weight is a matrix whatever its packing's rank.
-    let by_matrix = operation.op matches { _::MatMul } && ranks(1) >= 2 || operation.is(OnnxOp::ComMicrosoftMatMulNBits);
+    let by_matrix = operation.op matches { _::MatMul } && ranks(1) >= 2 || operation.op matches { PackedMatMul(_) };
     if by_matrix && axis == -2 && ranks(0) >= 2 {
         return Option::Some((0..<operation.operands.len()).into_iter().map(|j| j == 0).collect());
     }

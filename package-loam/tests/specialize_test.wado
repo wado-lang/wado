@@ -160,7 +160,7 @@ fn cut(model: Graph<Node>, last: HashMap<String, i32>) -> Result<String, OptionC
         .into_iter()
         .filter(|n| !n.op matches { Constant(_) })
         .map(
-            |n| `${n.results[0]}=${n.operator()}(${n.operands[0..<i32::min(n.operands.len(), 2)].to_list().join(",")})`,
+            |n| `${n.results[0]}=${n.origin.op}(${n.operands[0..<i32::min(n.operands.len(), 2)].to_list().join(",")})`,
         )
         .collect();
     let out = checked.shapes.get("Y").unwrap();
@@ -290,7 +290,7 @@ fn ranked(model: Graph<Node>, arg_max: HashMap<String, i32>) -> Result<String, O
     }
     let nodes: List<String> = graph.nodes
         .into_iter()
-        .map(|n| `${n.results[0]}=${n.operator()}(${n.operands.join(",")})`)
+        .map(|n| `${n.results[0]}=${n.origin.op}(${n.operands.join(",")})`)
         .collect();
     let out = checked.shapes.get("Y").unwrap();
     let axes: List<String> = out.axes.into_iter().map(|a| `${a.name}=${a.extent}`).collect();

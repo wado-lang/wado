@@ -6,8 +6,7 @@
 use { HashMap } from "core:collections";
 use { CoreNode, is_elementwise } from "./core.wado";
 use { Graph } from "./graph.wado";
-use { OnnxOp } from "./onnx_op.wado";
-use { Checked, attention_options, owed_presumed } from "./infer.wado";
+use { Checked, owed_presumed } from "./infer.wado";
 use { branches } from "./lowering.wado";
 use { Poly, equalities } from "./poly.wado";
 use { Shape, short_of } from "./shape.wado";
@@ -138,7 +137,7 @@ fn judge_scope(
 ) {
     ties.extend(&equalities(&checked.owed));
     for let operation of &graph.nodes {
-        let op = operation.operator().name();
+        let op = operation.origin.op.name();
         let mut refuse = |read: List<String>, why: Why| {
             first_refusals(refusals, read, PadRefusal { node: operation.results[0], op, why });
         };
@@ -233,7 +232,7 @@ fn carried(
     };
     let out = shapes[operation.results[0]];
     let mut merges = List::<Option<List<Poly>>>::filled(out.rank(), null) as Merges;
-    if operation.op matches { _::MatMul | Gemm(_) } || operation.is(OnnxOp::ComMicrosoftMatMulNBits) {
+    if operation.op matches { _::MatMul | Gemm(_) | PackedMatMul(_) } {
         // A product keeps the rows of its left operand apart, the axes before
         // the one it contracts.
         let [a, a_rank] = [operands[0], shapes[operation.operands[0]].rank()];
@@ -273,52 +272,14 @@ fn carried(
             },
         };
     }
-    let Legacy(node) = &operation.op else {
-        if operation.op matches { Unary(_) | Convert(_) } {
-            return Result::Ok(Option::Some(operands[0].1));
-        }
-        if let Transpose(perm) = &operation.op {
-            for let [k, from] of perm.into_iter().enumerate() {
-                merges[k] = operands[0].1[*from];
-            }
-            return Result::Ok(Option::Some(merges));
-        }
-        if !is_elementwise(&operation.op) {
-            return reads();
-        }
-        // Numpy's broadcast aligns the operands at their ends.
-        for let k of 0..<out.rank() {
-            let mut agreed: Option<Option<List<Poly>>> = null;
-            for let t of &operation.operands {
-                let shape = shapes[*t];
-                let at = k - (out.rank() - shape.rank());
-                if at < 0 || shape.axes[at].extent.is_one() {
-                    continue;
-                }
-                let own = match merged.get(*t) {
-                    Some(m) => m.merges[at],
-                    null => null,
-                };
-                if agreed matches { Some(a) && a != own } {
-                    return reads();
-                }
-                agreed = Option::Some(own);
-            }
-            if let Some(a) = agreed {
-                merges[k] = a;
-            }
-        }
-        return Result::Ok(Option::Some(merges));
-    };
-    let op = node.op;
-    if op == OnnxOp::ComMicrosoftQMoE {
+    if operation.op matches { Experts(_) } {
         // Each token runs apart, its experts picked by its own row of the
         // router, so the token axes carry what the input and the router agree on.
-        let [x, router] = [shapes[node.inputs[0]], shapes[node.inputs[1]]];
+        let [x, router] = [shapes[operation.operands[0]], shapes[operation.operands[1]]];
         if operands.into_iter().any(|o| o.0 > 1) || x.rank() != router.rank() {
             return reads();
         }
-        let own = |at: i32, k: i32| match merged.get(node.inputs[at]) {
+        let own = |at: i32, k: i32| match merged.get(operation.operands[at]) {
             Some(m) => m.merges[k],
             null => null,
         };
@@ -330,7 +291,41 @@ fn carried(
         }
         return Result::Ok(Option::Some(merges));
     }
-    return reads();
+    if operation.op matches { Unary(_) | Convert(_) } {
+        return Result::Ok(Option::Some(operands[0].1));
+    }
+    if let Transpose(perm) = &operation.op {
+        for let [k, from] of perm.into_iter().enumerate() {
+            merges[k] = operands[0].1[*from];
+        }
+        return Result::Ok(Option::Some(merges));
+    }
+    if !is_elementwise(&operation.op) {
+        return reads();
+    }
+    // Numpy's broadcast aligns the operands at their ends.
+    for let k of 0..<out.rank() {
+        let mut agreed: Option<Option<List<Poly>>> = null;
+        for let t of &operation.operands {
+            let shape = shapes[*t];
+            let at = k - (out.rank() - shape.rank());
+            if at < 0 || shape.axes[at].extent.is_one() {
+                continue;
+            }
+            let own = match merged.get(*t) {
+                Some(m) => m.merges[at],
+                null => null,
+            };
+            if agreed matches { Some(a) && a != own } {
+                return reads();
+            }
+            agreed = Option::Some(own);
+        }
+        if let Some(a) = agreed {
+            merges[k] = a;
+        }
+    }
+    return Result::Ok(Option::Some(merges));
 }
 
 /// Whether the first `n` axes of `shape`, an operand broadcast into a product
@@ -377,13 +372,9 @@ fn refused_by(operation: &CoreNode, checked: &Checked) -> Option<[List<String>, 
         }
         return refusing(read, Why::Window);
     }
-    let Legacy(node) = &operation.op else {
-        return null;
-    };
-    // Stage 0 read the options already.
-    if node.op == OnnxOp::ComMicrosoftGroupQueryAttention && !attention_options(node).unwrap().causal {
+    if operation.op matches { Attention(options) && !options.causal } {
         let mut read: List<String> = [];
-        for let tensor of node.inputs.into_iter().chain(node.outputs.into_iter()) {
+        for let tensor of operation.operands.into_iter().chain(operation.results.into_iter()) {
             // The lengths it is given, the mask's total among them, are values.
             if let Some(known) = checked.known.get(tensor) && let Symbolic(values) = known.elements {
                 for let v of values {
