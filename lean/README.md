@@ -660,7 +660,8 @@ to build if the translation stops matching them.
   so do the lengths handed to the ranks, one term per rank. The proofs use
   only Lean's standard axioms.
 - `TranslatedHuffmanLengths.build_huffman_tree_ok`: `build_huffman_tree`, over
-  the frequencies of `S` symbols, at least one nonzero, with `1 ≤ m ≤ 15`,
+  the frequencies of `S` symbols in a list of at least `S` entries, each below
+  `2^31` and at least one nonzero, with `1 ≤ m ≤ 15`,
   `S ≤ 2^m`, `S * 2^m < 2^30` and fuel past `S * 2^m + 2 * S + m + 3`,
   returns lengths that give every symbol of nonzero frequency a length from 1
   to `m` and every other symbol 0. Over two or more such symbols, the lengths
@@ -807,6 +808,8 @@ input with nothing after it, and for gzip the header `compress` was given.
       leaves to the ranked symbols
     - [x] `build_huffman_tree` runs those pieces over the symbols of nonzero
       frequency
+    - [ ] `Huffman.check` accepts the lengths `build_huffman_tree` returns,
+      the single used symbol's length 1 included
   - [ ] `gen_huffman_codes` assigns the canonical codes of those lengths
   - [ ] `plan_dynamic_block` and `write_dynamic_block` write the header
     `dynamicTables` reads, and `write_tokens` the tokens
