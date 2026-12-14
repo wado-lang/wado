@@ -38,7 +38,7 @@ use {
     is_lowered,
     operands_short,
 } from "./graph.wado";
-use { Branches, CoreOp, CoreNode, elementwise_op } from "./core.wado";
+use { Branches, CoreOp, CoreNode, Ranking, Reducer, Reduction, SoftmaxLane, elementwise_op } from "./core.wado";
 use { is_computed, is_index, kind_of_dtype, kind_of_number } from "./element.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Condition, Poly, equalities, owe as owe_at, owe_equal as owe_equal_at } from "./poly.wado";
@@ -502,7 +502,7 @@ fn checked_graph(graph: Graph<Node>, scope: &mut Checked) -> Result<Graph<CoreNo
 fn rechecked_graph(graph: &Graph<CoreNode>, scope: &mut Checked) -> Result<(), InferError> {
     opened(graph, scope)?;
     for let operation of &graph.nodes {
-        interpret(operation, scope, graph.opset)?;
+        interpret(operation, scope)?;
     }
     return closed(graph, scope);
 }
@@ -594,8 +594,8 @@ fn checked_node(node: &Node, scope: &mut Checked, opset: Option<i64>) -> Result<
             core.push(branched(&written, scope)?);
             continue;
         }
-        for let operation of decomposed(&written, &node.origin(), scope)? {
-            interpret(&operation, scope, opset)?;
+        for let operation of decomposed(&written, &node.origin(), scope, opset)? {
+            interpret(&operation, scope)?;
             core.push(operation);
         }
     }
@@ -661,17 +661,38 @@ fn fresh<L: Located>(
     return Result::Ok(());
 }
 
-/// `node`, a core operator's, as core operations, for `origin`. One applying
-/// an operator to each element is that operation; every other is `Legacy`.
-fn decomposed(node: &Node, origin: &Origin, scope: &Checked) -> Result<List<CoreNode>, InferError> {
+/// `node`, a core operator's, as core operations, for `origin`: the operation
+/// of a family that has one, and `Legacy` for every other.
+fn decomposed(node: &Node, origin: &Origin, scope: &Checked, opset: Option<i64>) -> Result<List<CoreNode>, InferError> {
     let typed = |op: CoreOp, operands: List<String>| CoreNode { op, operands, results: node.outputs, origin: *origin };
+    // Read only where the operator takes an operand: a `Constant` takes none.
+    let of_first = |op: CoreOp| typed(op, [node.inputs[0]]);
     if let Some(op) = elementwise_op(node.op) {
         if !op matches { Binary(_) | Compare(_) } {
-            return Result::Ok([typed(op, [node.inputs[0]])]);
+            return Result::Ok([of_first(op)]);
         }
         return aligned(node, origin, scope, typed(op, [node.inputs[0], node.inputs[1]]));
     }
+    let rank = || rank_in(scope, &node.inputs[0]);
     let to = match node.op {
+        _::ReduceSum | _::ReduceMean => {
+            let reduction = Reduction {
+                reducer: if node.op == OnnxOp::ReduceSum { Reducer::Sum } else { Reducer::Mean },
+                axes: reduced_axes(node, &scope.known, rank())?,
+                keep: int_attr(node, "keepdims")? != 0,
+            };
+            return Result::Ok([of_first(CoreOp::Reduce(reduction))]);
+        },
+        _::ArgMax => {
+            let ranking = Ranking {
+                axis: arg_max_axis(node, rank())?,
+                keep: int_attr(node, "keepdims")? != 0,
+            };
+            return Result::Ok([of_first(CoreOp::ArgMax(ranking))]);
+        },
+        _::Softmax => {
+            return Result::Ok([of_first(CoreOp::Softmax(softmax_lane(node, rank(), opset)?))]);
+        },
         _::Cast => {
             let to = int_attr(node, "to")?;
             let read = kind_of_number(to);
@@ -698,7 +719,7 @@ fn decomposed(node: &Node, origin: &Origin, scope: &Checked) -> Result<List<Core
             return Result::Ok([CoreNode::legacy(*node, origin)]);
         },
     };
-    return Result::Ok([typed(CoreOp::Convert(to), [node.inputs[0]])]);
+    return Result::Ok([of_first(CoreOp::Convert(to))]);
 }
 
 /// The element of `node`'s operand `index`, which the build must know.
@@ -714,13 +735,9 @@ fn known_element(node: &Node, index: i32, scope: &Checked) -> Result<ElementKind
 /// that follows where the node aligns B at A's `axis`, as before opset 7, so
 /// that the broadcast stretches B from the end.
 fn aligned(node: &Node, origin: &Origin, scope: &Checked, operation: CoreNode) -> Result<List<CoreNode>, InferError> {
-    let ranks = |t: &String| match scope.shapes.get(*t) {
-        Some(s) => s.rank(),
-        null => scope.known[*t].extents.len(),
-    };
     let [a_rank, b_rank] = [
-        ranks(&node.inputs[0]),
-        ranks(&node.inputs[1]),
+        rank_in(scope, &node.inputs[0]),
+        rank_in(scope, &node.inputs[1]),
     ];
     let trailing = trailing_axes(node, a_rank, b_rank).map_err(|reason| refusal(node, reason))?;
     if trailing == 0 {
@@ -752,6 +769,14 @@ fn aligned(node: &Node, origin: &Origin, scope: &Checked, operation: CoreNode) -
     ]);
 }
 
+/// The rank of `tensor`, which `scope` holds, folded or not.
+fn rank_in(scope: &Checked, tensor: &String) -> i32 {
+    return match scope.shapes.get(*tensor) {
+        Some(s) => s.rank(),
+        null => scope.known[*tensor].extents.len(),
+    };
+}
+
 /// How many of A's axes follow B's where arithmetic aligns B at A's `axis`, or
 /// 0 where it aligns B at A's end, as numpy does.
 fn trailing_axes(node: &Node, a_rank: i32, b_rank: i32) -> Result<i32, String> {
@@ -766,7 +791,7 @@ fn trailing_axes(node: &Node, a_rank: i32, b_rank: i32) -> Result<i32, String> {
 }
 
 /// Check `operation`, whose operands `scope` holds.
-fn interpret(operation: &CoreNode, scope: &mut Checked, opset: Option<i64>) -> Result<(), InferError> {
+fn interpret(operation: &CoreNode, scope: &mut Checked) -> Result<(), InferError> {
     let site = match &operation.op {
         Legacy(node) => node.origin(),
         _ => operation.origin,
@@ -788,12 +813,12 @@ fn interpret(operation: &CoreNode, scope: &mut Checked, opset: Option<i64>) -> R
         },
     }
     if let Legacy(node) = &operation.op {
-        return legacy(node, scope, opset);
+        return legacy(node, scope);
     }
     for let input of operation.operands {
         materialize(&input, &scope.known, &mut scope.shapes, &mut scope.axes)?;
     }
-    let [shape, element] = elementwise(operation, scope)?;
+    let [shape, element] = typed_result(operation, scope)?;
     let output = operation.results[0];
     scope.shapes[output] = held(&output, shape)?;
     if let Some(e) = element {
@@ -802,9 +827,9 @@ fn interpret(operation: &CoreNode, scope: &mut Checked, opset: Option<i64>) -> R
     return Result::Ok(());
 }
 
-/// An operation applying its operator to each element: the shape its operands
-/// broadcast to, and the element it produces, `None` where emit refuses it.
-fn elementwise(operation: &CoreNode, scope: &mut Checked) -> Result<[Shape, Option<ElementKind>], InferError> {
+/// A typed operation's result: its shape, and the element it produces, `None`
+/// where emit refuses it. An elementwise one's operands broadcast to its shape.
+fn typed_result(operation: &CoreNode, scope: &mut Checked) -> Result<[Shape, Option<ElementKind>], InferError> {
     let origin = &operation.origin;
     let operand = |index: i32| scope.shapes[operation.operands[index]];
     let element = |index: i32| scope.elements.get(operation.operands[index]);
@@ -851,6 +876,44 @@ fn elementwise(operation: &CoreNode, scope: &mut Checked) -> Result<[Shape, Opti
             operand(0),
             Option::Some(to),
         ]),
+        Reduce(r) => {
+            let mut axes: List<Axis> = [];
+            for let [i, axis] of operand(0).axes.into_iter().enumerate() {
+                if !r.axes.contains(&i) {
+                    axes.push(axis);
+                } else if r.keep {
+                    axes.push(Axis { ..axis, extent: Extent::Static(1) });
+                }
+            }
+            Result::Ok([
+                Shape { axes },
+                computed_in(r.reducer matches { _::Sum })?,
+            ]);
+        },
+        ArgMax(r) => {
+            if let Some(p) = element(0) && !p.is_float() {
+                return Result::Err(refusal(
+                    origin,
+                    `operand ${operation.operands[0]} is ${p}, and ArgMax ranks a float`,
+                ));
+            }
+            let mut axes = operand(0).axes;
+            if r.keep {
+                // An index is no position along the axis it ranks, and an output
+                // sharing that axis's name would leave the name no single extent.
+                axes[r.axis] = new_axis(&operation.results[0], r.axis, Extent::Static(1), &mut scope.axes);
+            } else {
+                axes.remove(r.axis);
+            }
+            Result::Ok([
+                Shape { axes },
+                Option::Some(ElementKind::I64),
+            ]);
+        },
+        Softmax(_) => Result::Ok([
+            operand(0),
+            computed_in(false)?,
+        ]),
         Legacy(_) | If(_) => unreachable(),
     };
 }
@@ -887,7 +950,7 @@ fn shared_element(
 
 /// Check `node`, a `Legacy` operation's, whose operands `scope` holds and the
 /// build does not fold.
-fn legacy(node: &Node, scope: &mut Checked, opset: Option<i64>) -> Result<(), InferError> {
+fn legacy(node: &Node, scope: &mut Checked) -> Result<(), InferError> {
     for let [index, input] of node.inputs.into_iter().enumerate() {
         if !read_at_build_time(node, index) {
             materialize(&input, &scope.known, &mut scope.shapes, &mut scope.axes)?;
@@ -898,7 +961,7 @@ fn legacy(node: &Node, scope: &mut Checked, opset: Option<i64>) -> Result<(), In
     } else if node.op == OnnxOp::ComMicrosoftGroupQueryAttention {
         attention(node, &scope.shapes, &scope.known, &mut scope.owed, &mut scope.axes)?;
     } else {
-        [infer_node(node, &scope.shapes, &scope.known, opset, &mut scope.owed, &mut scope.axes)?] as List<Shape>;
+        [infer_node(node, &scope.shapes, &scope.known, &mut scope.owed, &mut scope.axes)?] as List<Shape>;
     };
     let element = produced_element(node, &scope.elements)?;
     for let [i, shape] of produced.into_iter().enumerate() {
@@ -1167,8 +1230,7 @@ fn read_at_build_time(node: &Node, index: i32) -> bool {
             || node.op == OnnxOp::Expand
             || node.op == OnnxOp::Unsqueeze
             || node.op == OnnxOp::Squeeze
-            || node.op == OnnxOp::Split
-            || is_reduction(node.op));
+            || node.op == OnnxOp::Split);
 }
 
 /// The operators whose kernel moves elements without computing on them, so
@@ -1191,13 +1253,6 @@ fn produced_element(node: &Node, elements: &HashMap<String, ElementKind>) -> Res
     let op = node.op;
     if op == OnnxOp::Range {
         // A float range folds, so only an integer one reaches the run.
-        return Result::Ok(Option::Some(ElementKind::I64));
-    }
-    if op == OnnxOp::ArgMax {
-        let x = node.inputs[0];
-        if let Some(p) = elements.get(x) && !p.is_float() {
-            return Result::Err(refusal(node, `operand ${x} is ${p}, and ArgMax ranks a float`));
-        }
         return Result::Ok(Option::Some(ElementKind::I64));
     }
     if op == OnnxOp::ConstantOfShape {
@@ -1237,7 +1292,7 @@ fn produced_element(node: &Node, elements: &HashMap<String, ElementKind>) -> Res
             computed.push(input);
         }
     }
-    return shared_element(&node.origin(), &computed, elements, op == OnnxOp::ReduceSum);
+    return shared_element(&node.origin(), &computed, elements, false);
 }
 
 /// A quantized operator's element, its scales': the packed weights and the zero
@@ -1442,7 +1497,6 @@ fn infer_node(
     node: &Node,
     shapes: &HashMap<String, Shape>,
     known: &HashMap<String, Known>,
-    opset: Option<i64>,
     owed: &mut List<Condition>,
     classes: &mut Axes,
 ) -> Result<Shape, InferError> {
@@ -1552,40 +1606,8 @@ fn infer_node(
     if op == OnnxOp::Concat {
         return joined(node, shapes, owed, classes);
     }
-    if op == OnnxOp::Softmax {
-        let x = operand_at(node, shapes, 0);
-        softmax_lane(node, x.rank(), opset)?;
-        return Result::Ok(x);
-    }
     if op == OnnxOp::Expand {
         return expanded(node, &operand_at(node, shapes, 0), known, owed, classes);
-    }
-    if op == OnnxOp::ArgMax {
-        let x = operand_at(node, shapes, 0);
-        let axis = arg_max_axis(node, x.rank())?;
-        let mut axes = x.axes;
-        if int_attr(node, "keepdims")? != 0 {
-            // An index is no position along the axis it ranks, and an output
-            // sharing that axis's name would leave the name no single extent.
-            axes[axis] = new_axis(&node.outputs[0], axis, Extent::Static(1), classes);
-        } else {
-            axes.remove(axis);
-        }
-        return Result::Ok(Shape { axes });
-    }
-    if is_reduction(op) {
-        let x = operand_at(node, shapes, 0);
-        let reduced = reduced_axes(node, known, x.rank())?;
-        let keep = int_attr(node, "keepdims")? != 0;
-        let mut axes: List<Axis> = [];
-        for let [i, axis] of x.axes.into_iter().enumerate() {
-            if !reduced.contains(&i) {
-                axes.push(axis);
-            } else if keep {
-                axes.push(Axis { ..axis, extent: Extent::Static(1) });
-            }
-        }
-        return Result::Ok(Shape { axes });
     }
     builtin::cold_path();
     return Result::Err(InferError::UnknownOperator(op));
@@ -2659,24 +2681,12 @@ pub fn is_gather(op: OnnxOp) -> bool {
     return op == OnnxOp::Gather || op == OnnxOp::ComMicrosoftGatherBlockQuantized;
 }
 
-/// The lane `Softmax` normalizes: `axis` alone, or where `flattened`, every
-/// axis from `axis` on as one.
-pub struct SoftmaxLane {
-    pub axis: i32,
-    pub flattened: bool,
-}
-
 /// Before opset 13 `Softmax` normalized every axis from `axis` on as one, which
 /// is a single axis only where `axis` is the last.
 pub fn softmax_lane(node: &Node, rank: i32, opset: Option<i64>) -> Result<SoftmaxLane, InferError> {
     let axis = axis_attr(node, rank, rank - 1)?;
     let flattened = opset matches { Some(version) && version < 13 } && axis < rank - 1;
     return Result::Ok(SoftmaxLane { axis, flattened });
-}
-
-/// Whether `op` is a reduction stage 0 reads.
-pub fn is_reduction(op: OnnxOp) -> bool {
-    return op == OnnxOp::ReduceMean || op == OnnxOp::ReduceSum;
 }
 
 /// The axes a reduction folds, resolved against `rank`. Naming none folds every
@@ -2770,9 +2780,6 @@ fn required_operands(op: OnnxOp) -> Option<i32> {
     if let Some(core) = elementwise_op(op) {
         return Option::Some(if core matches { Unary(_) } { 1 } else { 2 });
     }
-    if is_reduction(op) {
-        return Option::Some(1);
-    }
     if op == OnnxOp::ComMicrosoftGroupQueryAttention {
         return Option::Some(7);
     }
@@ -2784,7 +2791,7 @@ fn required_operands(op: OnnxOp) -> Option<i32> {
     }
     return match op {
         _::Constant => Option::Some(0),
-        _::Identity | _::Cast | _::Shape | _::Reshape | _::Unsqueeze | _::Squeeze | _::Flatten | _::Concat | _::Slice | _::ConstantOfShape | _::Transpose | _::Softmax | _::Split | _::MaxPool | _::ArgMax => Option::Some(
+        _::Identity | _::Cast | _::Shape | _::Reshape | _::Unsqueeze | _::Squeeze | _::Flatten | _::Concat | _::Slice | _::ConstantOfShape | _::Transpose | _::Softmax | _::Split | _::MaxPool | _::ArgMax | _::ReduceMean | _::ReduceSum => Option::Some(
             1,
         ),
         _::Gather | _::MatMul | _::Gemm | _::Conv | _::Expand | _::CastLike => Option::Some(2),

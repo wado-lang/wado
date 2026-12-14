@@ -7,7 +7,7 @@ use { Deserialize } from "core:serde";
 use { CodeWriter, FnSpec, ImplSpec, ParamSpec, StructSpec, Vis, byte_string_literal, wado } from "wado-lang:wadopoet";
 use { ExpertPlan } from "./emit_experts.wado";
 use { CoreNode, is_elementwise } from "./core.wado";
-use { built_call, built_split, elementwise_call } from "./emit_ops.wado";
+use { built_call, built_split, typed_call } from "./emit_ops.wado";
 use {
     Carrier,
     Grown,
@@ -2743,7 +2743,7 @@ fn scope_body(
                 exprs.unlifted(&operation.operands[0]);
                 body.extend(&branch_block(&operation, checked, names, exprs, symbols)?);
             },
-            _::Operation => body.extend(&node_calls(&operation, checked, names, exprs, symbols, graph.opset)?),
+            _::Operation => body.extend(&node_calls(&operation, checked, names, exprs, symbols)?),
             _::Attended => {
             },
             Attention(a) => {
@@ -2763,11 +2763,10 @@ fn call_of(
     checked: &Checked,
     exprs: &Operands,
     symbols: &mut Symbols,
-    opset: Option<i64>,
 ) -> Result<String, EmitError> {
     return match &operation.op {
-        Legacy(node) => built_call(node, checked, exprs, symbols, opset),
-        _ => elementwise_call(operation, checked, exprs, symbols),
+        Legacy(node) => built_call(node, checked, exprs, symbols),
+        _ => typed_call(operation, checked, exprs, symbols),
     };
 }
 
@@ -2778,14 +2777,13 @@ fn node_calls(
     names: &Names,
     exprs: &mut Operands,
     symbols: &mut Symbols,
-    opset: Option<i64>,
 ) -> Result<List<String>, EmitError> {
-    if let Some(call) = lifted_call(operation, checked, exprs, symbols, opset)? {
+    if let Some(call) = lifted_call(operation, checked, exprs, symbols)? {
         return Result::Ok([bound_to(&operation.results[0], call, names, exprs)]);
     }
     let Legacy(node) = &operation.op else {
         return Result::Ok([
-            bound_to(&operation.results[0], elementwise_call(operation, checked, exprs, symbols)?, names, exprs),
+            bound_to(&operation.results[0], typed_call(operation, checked, exprs, symbols)?, names, exprs),
         ]);
     };
     if node.op == OnnxOp::ComMicrosoftGroupQueryAttention {
@@ -2808,7 +2806,7 @@ fn node_calls(
     let calls = if node.op == OnnxOp::Split {
         built_split(node, checked, exprs, symbols)?;
     } else {
-        [built_call(node, checked, exprs, symbols, opset)?] as List<String>;
+        [built_call(node, checked, exprs, symbols)?] as List<String>;
     };
     let mut lines: List<String> = [];
     for let [i, call] of calls.into_iter().enumerate() {
@@ -2827,7 +2825,6 @@ fn lifted_call(
     checked: &Checked,
     exprs: &mut Operands,
     symbols: &mut Symbols,
-    opset: Option<i64>,
 ) -> Result<Option<String>, EmitError> {
     let Some(rows) = symbols.rows() else {
         return Result::Ok(null);
@@ -2896,7 +2893,7 @@ fn lifted_call(
         local.shapes[output] = lifted_shape(&out);
         exprs.lifted.insert(output);
     }
-    return Result::Ok(Option::Some(call_of(operation, &local, &operands, symbols, opset)?));
+    return Result::Ok(Option::Some(call_of(operation, &local, &operands, symbols)?));
 }
 
 /// `shape` with the rows of `[Slots]` ahead of its axes.

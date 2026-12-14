@@ -3,6 +3,8 @@
 
 use { Applied, Graph, Node, Origin } from "./graph.wado";
 use { OnnxOp } from "./onnx_op.wado";
+use { Poly } from "./poly.wado";
+use { Shape } from "./shape.wado";
 use { Binary, Comparison } from "./runtime/hlo.wado";
 use { ElementKind, UnaryOp } from "./runtime/tensor.wado";
 
@@ -21,7 +23,60 @@ pub variant CoreOp {
     /// Each element converted to the element type. To the operand's own, it is
     /// the operand.
     Convert(ElementKind),
+    Reduce(Reduction),
+    /// The index along `axis` of each lane's first greatest element, an i64.
+    ArgMax(Ranking),
+    Softmax(SoftmaxLane),
     If(Branches),
+}
+
+/// What a reduction folds each lane of `axes` to, every axis resolved against
+/// the operand's rank. `keep` keeps each at extent 1 where the result would
+/// drop it.
+pub struct Reduction {
+    pub reducer: Reducer,
+    pub axes: List<i32>,
+    pub keep: bool,
+}
+
+impl Reduction {
+    /// How many elements of `x` each result element folds.
+    pub fn count(&self, x: &Shape) -> Poly {
+        let mut count = Poly::constant(1);
+        for let d of self.axes {
+            count = count.try_mul(&x.axes[d].extent.poly()).expect("a count of elements is within i64");
+        }
+        return count;
+    }
+}
+
+pub enum Reducer {
+    Sum,
+    Mean,
+}
+
+/// The axis `ArgMax` ranks along, resolved against the operand's rank, which
+/// `keep` keeps at extent 1 where the result would drop it.
+pub struct Ranking {
+    pub axis: i32,
+    pub keep: bool,
+}
+
+/// The lane `Softmax` normalizes: `axis` alone, or where `flattened`, every
+/// axis from `axis` on as one.
+pub struct SoftmaxLane {
+    pub axis: i32,
+    pub flattened: bool,
+}
+
+impl SoftmaxLane {
+    /// The axes the lane spans, in an operand of `rank`.
+    pub fn axes(&self, rank: i32) -> List<i32> {
+        if self.flattened {
+            return (self.axis..<rank).into_iter().collect();
+        }
+        return [self.axis];
+    }
 }
 
 /// An `If`'s two graphs, checked.
@@ -39,6 +94,9 @@ impl Display for CoreOp {
             Compare(d) => f.write_str(`Compare${d}`),
             _::Select => f.write_str("Select"),
             Convert(e) => f.write_str(`Convert<${e}>`),
+            Reduce(r) => f.write_str(`Reduce${r.reducer}`),
+            ArgMax(_) => f.write_str("ArgMax"),
+            Softmax(_) => f.write_str("Softmax"),
             If(_) => f.write_str("If"),
         }
     }
@@ -122,7 +180,7 @@ impl CoreNode {
 pub fn is_elementwise(op: &CoreOp) -> bool {
     return match op {
         Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) => true,
-        Legacy(_) | If(_) => false,
+        Legacy(_) | Reduce(_) | ArgMax(_) | Softmax(_) | If(_) => false,
     };
 }
 
