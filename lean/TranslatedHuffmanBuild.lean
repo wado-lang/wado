@@ -256,4 +256,210 @@ theorem clamped_depths_ok (leaves : Rows) (vs : List Row) (hr : RowsHold leaves 
 /-- info: 'TranslatedHuffmanBuild.clamped_depths_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms clamped_depths_ok
 
+/-! ## `assign_lengths` -/
+
+abbrev Lens := «core:prelude/list.wado/List<u8>»
+
+/-- `l` holds the lengths `L` of the `S` symbols. -/
+structure LensHold (l : Lens) (L : Nat → Nat) (S : Nat) : Prop where
+  used : l.used = Int32.ofNat S
+  size : l.repr.size = S
+  small : S < 2 ^ 30
+  get : ∀ x, x < S → l.repr[x]! = (L x).toUInt8
+
+theorem lens_init (S : Nat) (hS : S < 2 ^ 30) :
+    ∃ l, «core:prelude/list.wado/core:prelude/list.wado/List<u8>::filled» (Int32.ofNat S) 0 = pure l ∧
+      LensHold l (fun _ => 0) S := by
+  have hn' := Int32.toInt_ofNat_of_lt (show S < 2 ^ 31 by omega)
+  refine ⟨⟨Array.replicate S 0, Int32.ofNat S⟩, ?_, ⟨rfl, by simp, hS, fun x hx => ?_⟩⟩
+  · simp only [«core:prelude/list.wado/core:prelude/list.wado/List<u8>::filled», Builtin.array_new,
+      show ¬ Int32.ofNat S < 0 by rw [Int32.lt_iff_toInt_lt, hn']; simp, ↓reduceIte, hn',
+      Int.toNat_natCast, pure_bind, Builtin.array_fill, Array.size_replicate, Builtin.inside_whole S (by omega),
+      show (default : UInt8) = 0 from rfl, show ∀ x : UInt8, Slot.write x = x from fun _ => rfl, fill_replicate]
+  · simp [hx]
+
+theorem lens_set (l : Lens) (L : Nat → Nat) (S : Nat) (h : LensHold l L S) (x : Nat) (hx : x < S)
+    (w : Nat) :
+    «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/IndexAssign<i32>::index_assign»
+      l (Int32.ofNat x) w.toUInt8 = pure ((), { l with repr := l.repr.set! x w.toUInt8 }) ∧
+    LensHold { l with repr := l.repr.set! x w.toUInt8 } (put L x w) S := by
+  have hs := h.small
+  have hz := h.size
+  constructor
+  · simp only [«core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/IndexAssign<i32>::index_assign»,
+      «core:prelude/array.wado/Array<u8>^core:prelude/traits.wado/IndexAssign<i32>::index_assign»,
+      Builtin.array_set, h.used, Int32.toInt_ofNat_of_lt (show x < 2 ^ 31 by omega), Int.toNat_natCast, i32_lit,
+      i32_le 0 x (by omega) (by omega), i32_lt x S (by omega) (by omega), Nat.zero_le, hx, decide_true,
+      Bool.and_self, Bool.not_true, Bool.false_eq_true, ↓reduceIte, show x < l.repr.size by omega, and_self]
+    rfl
+  · refine ⟨h.used, by simp [hz], hs, fun y hy => ?_⟩
+    simp only [Array.set!_eq_setIfInBounds]
+    rw [getElem!_pos _ y (by simp; omega), Array.getElem_setIfInBounds (by omega)]
+    by_cases e : x = y
+    · subst e; simp [put]
+    · simp only [e, ↓reduceIte, put, show y ≠ x from fun h => e h.symm]
+      rw [← getElem!_pos l.repr y (by omega)]; exact h.get y hy
+
+/-- Rank `k` falls in the band of length `b`: after every code shorter than
+`b`, and before every code of length `b` or longer. -/
+def InBand (c : Nat → Nat) (k b : Nat) : Prop := 1 ≤ b ∧ total c (b - 1) ≤ k ∧ k < total c b
+
+theorem total_succ (c : Nat → Nat) (b : Nat) : total c (b + 1) = total c b + c (b + 1) := rfl
+
+/-- What `assign_lengths` has done once it has handed out the first `k` ranks:
+each of their symbols has the length of its band, and every other symbol keeps 0. -/
+def Assigned (c : Nat → Nat) (τ L : Nat → Nat) (S k : Nat) : Prop :=
+  (∀ k', k' < k → InBand c k' (L (τ k'))) ∧ (∀ x, x < S → (∀ k', k' < k → τ k' ≠ x) → L x = 0)
+
+theorem assigned_put (c τ L : Nat → Nat) (S k b : Nat) (h : Assigned c τ L S k) (hb : InBand c k (b))
+    (hinj : ∀ i, i < k → τ i ≠ τ k) : Assigned c τ (put L (τ k) b) S (k + 1) := by
+  refine ⟨fun k' hk' => ?_, fun x hx hn => ?_⟩
+  · by_cases e : k' = k
+    · subst e; simp only [put, ↓reduceIte]; exact hb
+    · rw [put_ne L _ _ _ (hinj k' (by omega))]; exact h.1 k' (by omega)
+  · rw [put_ne L _ _ _ (fun e => hn k (by omega) e.symm)]
+    exact h.2 x hx (fun k' hk' => hn k' (by omega))
+
+/-- `assign_lengths` hands the ranked symbols, in rank order, the lengths the
+counts give: the first `c 1` length 1, the next `c 2` length 2, and so on. -/
+theorem assign_lengths_ok (cl : Ints) (c : Nat → Nat) (m : Nat) (hc : Counts cl c m) (hm : m < 2 ^ 8)
+    (rl : Rows) (rs : List Row) (hr : RowsHold rl rs) (τ : Nat → Nat) (S : Nat)
+    (hτ : ∀ k (hk : k < rs.length), rs[k].2.2 = Int32.ofNat (τ k)) (hτS : ∀ k, k < rs.length → τ k < S)
+    (hinj : ∀ i j, i < rs.length → j < rs.length → τ i = τ j → i = j) (ht : total c m = rs.length)
+    (ll : Lens) (hl : LensHold ll (fun _ => 0) S) (F : Nat) (hF : m + rs.length < F) (H : Mem → Prop) :
+    ∃ ll' L, Yields F («core:zlib/assign_lengths» cl rl (Int32.ofNat m) ll) (Int32.ofNat rs.length, ll') H ∧
+      LensHold ll' L S ∧ Assigned c τ L S rs.length := by
+  have hn := hr.small
+  have hS := hl.small
+  have hcb : ∀ b, 1 ≤ b → b ≤ m → total c (b - 1) + c b ≤ rs.length := fun b h1 h2 => by
+    rw [← ht, show c b = c (b - 1 + 1) by congr 1; omega, ← total_succ]
+    exact sumTo_prefix _ _ _ (by omega)
+  suffices hs : ∃ r, (∃ ll' L, r = (Int32.ofNat rs.length, ll') ∧ LensHold ll' L S ∧ Assigned c τ L S rs.length) ∧
+      Yields F («core:zlib/assign_lengths» cl rl (Int32.ofNat m) ll) r H by
+    obtain ⟨_, ⟨ll', L, rfl, h1, h2⟩, hy⟩ := hs
+    exact ⟨ll', L, hy, h1, h2⟩
+  simp only [«core:zlib/assign_lengths»]
+  let I : Lens × Int32 × Int32 → Prop := fun s => ∃ b L, s.2.1 = Int32.ofNat (total c (b - 1)) ∧
+    s.2.2 = Int32.ofNat b ∧ 1 ≤ b ∧ b ≤ m + 1 ∧ LensHold s.1 L S ∧ Assigned c τ L S (total c (b - 1))
+  let μ : Lens × Int32 × Int32 → Nat := fun s => m + 1 - s.2.2.toBitVec.toNat
+  let Q : Nat × (Lens × Int32 × Int32) → Prop := fun r => ∃ L, r.2.2.1 = Int32.ofNat rs.length ∧
+    LensHold r.2.1 L S ∧ Assigned c τ L S rs.length
+  refine loop_bind_measure (ll, Int32.ofNat 0, Int32.ofNat 1) _ _ I μ Q F ?_
+    ⟨1, fun _ => 0, rfl, rfl, Nat.le_refl _, by omega, hl,
+      fun k hk => absurd hk (by simp [total, sumTo]), fun _ _ _ => rfl⟩
+    (by show m + 1 - (Int32.ofNat 1).toBitVec.toNat < F; rw [toNat_ofNat 1 (by omega)]; omega) _ ?_
+  · rintro ⟨ls, nx, bt⟩ ⟨b, L, hnx, hbt, hb1, hbm, hls, has⟩
+    simp only at hnx hbt; subst hnx hbt
+    by_cases hbm' : b ≤ m
+    · have hcb' := hcb b hb1 hbm'
+      have hcm : c b < 2 ^ 30 := by omega
+      let J : Lens × Int32 × Int32 → Prop := fun s => ∃ i L, s.2.1 = Int32.ofNat (total c (b - 1) + i) ∧
+        s.2.2 = Int32.ofNat i ∧ i ≤ c b ∧ LensHold s.1 L S ∧ Assigned c τ L S (total c (b - 1) + i)
+      let ν : Lens × Int32 × Int32 → Nat := fun s => c b - s.2.2.toBitVec.toNat
+      let Q' : Nat × (Lens × Int32 × Int32) → Prop := fun r => ∃ L,
+        r.2.2.1 = Int32.ofNat (total c b) ∧ LensHold r.2.1 L S ∧ Assigned c τ L S (total c b)
+      have htb : total c b = total c (b - 1) + c b := by
+        rw [show b = b - 1 + 1 by omega, total_succ]; simp
+      simp only [i32_le b m (by omega) (by omega), hbm', decide_true, Bool.not_true, Bool.false_eq_true,
+        ↓reduceIte]
+      refine loop_bind_measure (ls, Int32.ofNat (total c (b - 1)), Int32.ofNat 0) _ _ J ν Q' F ?_
+        ⟨0, L, rfl, rfl, Nat.zero_le _, hls, has⟩
+        (by show c b - (Int32.ofNat 0).toBitVec.toNat < F; rw [toNat_ofNat 0 (by omega)]; omega) _ ?_
+      · rintro ⟨ls', nx', ci⟩ ⟨i, L', hnx', hci, hi, hls', has'⟩
+        simp only at hnx' hci; subst hnx' hci
+        by_cases hic : i < c b
+        · have hk : total c (b - 1) + i < rs.length := by omega
+          have hτk := hτS _ hk
+          obtain ⟨eset, hls''⟩ := lens_set ls' L' S hls' (τ (total c (b - 1) + i)) hτk b
+          refine ⟨.next (_, Int32.ofNat (total c (b - 1) + (i + 1)), Int32.ofNat (i + 1)),
+            Or.inl ⟨_, rfl, ⟨i + 1, _, rfl, rfl, by omega, hls'', ?_⟩, ?_⟩, ?_⟩
+          · rw [← Nat.add_assoc]
+            exact assigned_put c τ L' S _ b has' ⟨hb1, by omega, by omega⟩
+              (fun j hj e => absurd (hinj j _ (by omega) hk e) (by omega))
+          · simp only [ν]; rw [toNat_ofNat _ (by omega), toNat_ofNat _ (by omega)]; omega
+          · simp only [ints_get cl _ (m + 1) hc b (by omega), i32_lt i (c b) (by omega) (by omega), hic,
+              decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte, pure_bind,
+              rows_get rl rs hr _ hk, hτ _ hk, cast_i32_u8 b (by omega), i32_lit, i32_add]
+            rw [show UInt8.ofNat b = b.toUInt8 from rfl, eset]
+            simp only [pure_bind, Nat.add_assoc]
+            exact Yields.pure _ _ _
+        · have hie : i = c b := by omega
+          refine ⟨.done 0 _, Or.inr ⟨0, _, rfl, L', ?_, hls', ?_⟩, ?_⟩
+          · show Int32.ofNat (total c (b - 1) + i) = _; rw [htb, hie]
+          · rw [htb, ← hie]; exact has'
+          · simp only [ints_get cl _ (m + 1) hc b (by omega), i32_lt i (c b) (by omega) (by omega), hic,
+              decide_false, Bool.not_false, ↓reduceIte, pure_bind]
+            exact Yields.pure _ _ _
+      · rintro ⟨e', ls', nx', ci⟩ ⟨L', hnx', hls', has'⟩
+        simp only at hnx'; subst hnx'
+        refine ⟨.next (ls', Int32.ofNat (total c b), Int32.ofNat (b + 1)),
+          Or.inl ⟨_, rfl, ⟨b + 1, L', by simp, rfl, by omega, by omega, hls', by simpa using has'⟩, ?_⟩, ?_⟩
+        · simp only [μ]; rw [toNat_ofNat _ (by omega), toNat_ofNat _ (by omega)]; omega
+        · simp only [i32_lit, i32_add]
+          exact Yields.pure _ _ _
+    · have hbe : b = m + 1 := by omega
+      subst hbe
+      refine ⟨.done 0 _, Or.inr ⟨0, _, rfl, L, by simp [ht], hls, by simpa [ht] using has⟩, ?_⟩
+      simp only [i32_le (m + 1) m (by omega) (by omega), hbm', decide_false, Bool.not_false, ↓reduceIte]
+      exact Yields.pure _ _ _
+  · rintro ⟨e', ls, nx, bt⟩ ⟨L, hnx, hls, has⟩
+    simp only at hnx; subst hnx
+    exact ⟨_, ⟨ls, L, rfl, hls, has⟩, Yields.pure _ _ _⟩
+
+/-- info: 'TranslatedHuffmanBuild.assign_lengths_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms assign_lengths_ok
+
+theorem total_mono (c : Nat → Nat) (i j : Nat) (h : i ≤ j) : total c i ≤ total c j := sumTo_prefix _ _ _ h
+
+/-- Every rank lies in one band only. -/
+theorem band_unique (c : Nat → Nat) (k b b' : Nat) (h : InBand c k b) (h' : InBand c k b') : b = b' := by
+  obtain ⟨h1, h2, h3⟩ := h
+  obtain ⟨h1', h2', h3'⟩ := h'
+  by_cases e : b < b'
+  · have := total_mono c b (b' - 1) (by omega); omega
+  · by_cases e' : b' < b
+    · have := total_mono c b' (b - 1) (by omega); omega
+    · omega
+
+theorem band_count (c e : Nat → Nat) (n b : Nat) (hb : 1 ≤ b) (h : ∀ k, k < n → InBand c k (e k)) :
+    ∀ n', n' ≤ n → countOf e n' b = min (n' - total c (b - 1)) (c b) := by
+  have htb : total c b = total c (b - 1) + c b := by
+    rw [show b = b - 1 + 1 by omega, total_succ]; simp
+  intro n' hn'
+  induction n' with
+  | zero => simp [countOf, sumTo]
+  | succ k ih =>
+    have ih := ih (by omega)
+    simp only [countOf, sumTo] at ih ⊢
+    rw [ih]
+    have hk := h k (by omega)
+    by_cases e1 : e k = b
+    · rw [e1] at hk
+      obtain ⟨_, h2, h3⟩ := hk
+      simp only [e1, ↓reduceIte]; omega
+    · simp only [e1, ↓reduceIte, Nat.add_zero]
+      have : ¬ (total c (b - 1) ≤ k ∧ k < total c b) := fun hb' => e1 (band_unique c k _ _ hk ⟨hb, hb'⟩)
+      omega
+
+/-- The lengths `assign_lengths` hands out fill the Kraft sum when the counts do. -/
+theorem assigned_kraft (c τ L : Nat → Nat) (S n m : Nat) (h : Assigned c τ L S n) (ht : total c m = n)
+    (hK : kraftTo c m m = 2 ^ m) :
+    (∀ k, k < n → 1 ≤ L (τ k) ∧ L (τ k) ≤ m) ∧ sumTo (fun k => 2 ^ (m - L (τ k))) n = 2 ^ m := by
+  have hle : ∀ k, k < n → 1 ≤ L (τ k) ∧ L (τ k) ≤ m := fun k hk => by
+    obtain ⟨h1, h2, h3⟩ := h.1 k hk
+    refine ⟨h1, Nat.not_lt.mp fun e => ?_⟩
+    have := total_mono c m (L (τ k) - 1) (by omega); omega
+  refine ⟨hle, ?_⟩
+  rw [(kraft_regroup (fun k => L (τ k)) m n hle).1, ← hK]
+  apply sumTo_congr
+  intro j hj
+  rw [band_count c _ n (j + 1) (by omega) h.1 n (Nat.le_refl _)]
+  have := total_mono c (j + 1) m (by omega)
+  rw [total_succ] at this
+  simp only [Nat.add_sub_cancel]
+  congr 1; omega
+
+/-- info: 'TranslatedHuffmanBuild.assigned_kraft' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms assigned_kraft
+
 end TranslatedHuffmanBuild
