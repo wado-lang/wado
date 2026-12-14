@@ -1717,8 +1717,11 @@ impl<'t, 's> Walker<'t, 's> {
                 (self.write_targets(args[i]), owners)
             })
             .collect();
+        let receiver_kept = call.marks().element_store;
         for &i in &through {
-            self.disturb(args[i]);
+            if !(receiver_kept && i == 0) {
+                self.disturb(args[i]);
+            }
         }
         for (targets, owners) in stores {
             for target in targets {

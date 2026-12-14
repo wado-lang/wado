@@ -993,6 +993,7 @@ impl MarkCell {
     const CAPTURE_BOX: u16 = 1024;
     const FORWARDED: u16 = 2048;
     const REPORTED: u16 = 4096;
+    const ELEMENT_STORE: u16 = 8192;
 
     fn unpack(bits: u16) -> ExprMarks {
         ExprMarks {
@@ -1009,6 +1010,7 @@ impl MarkCell {
             capture_box: bits & Self::CAPTURE_BOX != 0,
             forwarded: bits & Self::FORWARDED != 0,
             reported: bits & Self::REPORTED != 0,
+            element_store: bits & Self::ELEMENT_STORE != 0,
         }
     }
 
@@ -1027,6 +1029,7 @@ impl MarkCell {
             (marks.capture_box, Self::CAPTURE_BOX),
             (marks.forwarded, Self::FORWARDED),
             (marks.reported, Self::REPORTED),
+            (marks.element_store, Self::ELEMENT_STORE),
         ]
         .into_iter()
         .filter(|(set, _)| *set)
@@ -1115,6 +1118,10 @@ pub struct ExprMarks {
     /// moved by then, and the report says so rather than reading it, so the
     /// move check takes the read for no use.
     pub reported: bool,
+    /// The `index_assign` call a subscript store `recv[i] = v` becomes. It
+    /// writes one element, so the move check takes it for an assignment to
+    /// that element, not a `&mut` use of the whole container.
+    pub element_store: bool,
 }
 
 impl TirExpr {

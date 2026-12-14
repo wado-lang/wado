@@ -277,14 +277,18 @@ impl WritePlace {
                 receiver,
                 index,
                 dispatch,
-            } => build_tir_method_call(
-                receiver,
-                dispatch.function_ref,
-                vec![],
-                vec![CallArg::new(*index, false), CallArg::new(value, false)],
-                dispatch.return_type,
-                span,
-            ),
+            } => {
+                let store = build_tir_method_call(
+                    receiver,
+                    dispatch.function_ref,
+                    vec![],
+                    vec![CallArg::new(*index, false), CallArg::new(value, false)],
+                    dispatch.return_type,
+                    span,
+                );
+                store.mark(|marks| marks.element_store = true);
+                store
+            }
             Self::Place(target) => tir::assign(target, value, span),
         }
     }
