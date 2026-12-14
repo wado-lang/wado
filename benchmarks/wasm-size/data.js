@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797280349389,
+  "lastUpdate": 1797284986214,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -92721,6 +92721,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/458b4d7f4b875bdbdfdefc4692fcea1d0d474981"
         },
         "date": 1797280348115,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346778,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "931194459729e5f81dbe6a581d83f977510e63dc",
+          "message": "Merge pull request #3037 from wado-lang/claude/lean-deflate-lowered\n\nfeat(lean): deflate_lowered returns blocks that inflate to its input",
+          "timestamp": "2026-12-15T06:29:13+09:00",
+          "tree_id": "bf86c819e9f015018bd62dc827a79ee131b74735",
+          "url": "https://github.com/wado-lang/wado/commit/931194459729e5f81dbe6a581d83f977510e63dc"
+        },
+        "date": 1797284984883,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
