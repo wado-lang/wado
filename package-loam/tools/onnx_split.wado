@@ -8,7 +8,7 @@ use { args, eprintln, exit, println, Environment, Exit, Stderr, Stdout } from "c
 use fs from "core:fs";
 use { Preopens } from "core:fs";
 use { HashMap } from "core:collections";
-use { Graph } from "../src/graph.wado";
+use { Graph, Node } from "../src/graph.wado";
 use { external_locations, externalize, read_as_written } from "../src/onnx_proto.wado";
 use { print } from "../src/onnx_print.wado";
 use {
@@ -33,7 +33,7 @@ fn or_exit<T, E: Display>(result: Result<T, E>, prefix: String) -> T with (Stder
 
 /// The graph `source` holds, its weights read from the external data files it
 /// names. Those files are dropped on return, before the checkpoint is built.
-fn read_model(source: &String) -> Graph with (Stderr, Exit, Preopens) {
+fn read_model(source: &String) -> Graph<Node> with (Stderr, Exit, Preopens) {
     let bytes = or_exit(fs::read(source), "");
     // An external data file's location is relative to the model's directory.
     let dir = fs::parent(source).map(|p| p.to_string()).unwrap_or("");

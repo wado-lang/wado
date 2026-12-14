@@ -36,11 +36,11 @@ use {
 
 /// Read a graph out of the ONNX textual format. A syntax error comes back as
 /// the first diagnostic; anything the reader does not cover names itself.
-pub fn read<S: AsStrSlice>(source: S) -> Result<Graph, ReadError> {
+pub fn read<S: AsStrSlice>(source: S) -> Result<Graph<Node>, ReadError> {
     return read_model(source).map_err(|reason| ReadError { reason });
 }
 
-fn read_model<S: AsStrSlice>(source: S) -> Result<Graph, String> {
+fn read_model<S: AsStrSlice>(source: S) -> Result<Graph<Node>, String> {
     let result = onnx::parse(source);
     if !result.ok() {
         let d = &result.diagnostics[0];
@@ -85,7 +85,7 @@ fn read_opset_imports(s: &onnx::CstStore, toks: &onnx::TokenStream) -> Result<Li
     return Result::Ok(imports);
 }
 
-fn read_graph(s: &onnx::CstStore, toks: &onnx::TokenStream, graph: i32) -> Result<Graph, String> {
+fn read_graph(s: &onnx::CstStore, toks: &onnx::TokenStream, graph: i32) -> Result<Graph<Node>, String> {
     let Some(name_node) = first_child_of_kind(s, graph, onnx::NodeKind::quotableId) else {
         return Result::Err("a graph without a name");
     };
@@ -126,6 +126,8 @@ fn read_graph(s: &onnx::CstStore, toks: &onnx::TokenStream, graph: i32) -> Resul
         initializers,
         constants,
         nodes,
+        opset: null,
+        in_place: null,
     });
 }
 

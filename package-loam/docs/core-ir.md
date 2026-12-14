@@ -99,13 +99,18 @@ Each step leaves every test passing.
 - [x] The forms are generated, and the reader checks each node of a lowered
   operator against its form.
 - [x] `OnnxOp` is generated with the forms, and `Node.op` is one.
-- [ ] `CoreOp` is added with a temporary `CoreOp::Legacy(Node)` case, through
-  which every analysis runs as it does now.
+- [x] `CoreOp` is added with a temporary `CoreOp::Legacy(Node)` case, through
+  which every analysis runs as it did. The readers write a `Graph<Node>`, and
+  stage 0 a `Graph<CoreNode>`, which every later pass reads.
 - [ ] The operators move from `Legacy` to core operations one family at a
-  time: elementwise, reductions, shape and permutation (`Reshape`,
-  `Transpose`, `Slice`, `Gather` and the like), then convolution and
-  pooling. Each family's ONNX rules in `infer.wado` and `fold.wado` go with
-  it.
+  time. Each family's ONNX rules in `infer.wado`, `fold.wado` and
+  `emit_ops.wado` go with it.
+  - [x] Elementwise: `Unary`, `Binary`, `Compare`, `Select` and `Convert`,
+    from the arithmetic, `Less`, `Where`, `Cast`, `CastLike` and `Identity`.
+  - [ ] Reductions.
+  - [ ] Shape and permutation: `Reshape`, `Transpose`, `Slice`, `Gather` and
+    the like.
+  - [ ] Convolution and pooling.
 - [ ] `Legacy` and every analysis's default arm are removed, and the
   composites are added, GPT-2's attention among them.
 
