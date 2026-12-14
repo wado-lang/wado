@@ -45,6 +45,7 @@ use {
     Branches,
     CoreOp,
     CoreNode,
+    ConvWindow,
     Cut,
     GemmOptions,
     Ranking,
@@ -808,6 +809,24 @@ fn decomposed(node: &Node, origin: &Origin, scope: &Checked, opset: Option<i64>)
             let count = if has_bias(node) { 3 } else { 2 };
             return Result::Ok([typed(CoreOp::Gemm(gemm_options(node)?), node.inputs[0..<count].to_list())]);
         },
+        _::MaxPool => {
+            let mut owed: List<Condition> = [];
+            let window = window_of(node, scope, &mut owed)?;
+            return Result::Ok([
+                CoreNode { ..of_first(CoreOp::MaxPool(window)), owed },
+            ]);
+        },
+        _::Conv => {
+            let mut owed: List<Condition> = [];
+            // `window_of` checks the weight's rank, which `conv_group` relies on.
+            let window = window_of(node, scope, &mut owed)?;
+            let group = conv_group(node, &extents_in(scope, &node.inputs[1])[0])?;
+            let count = if has_bias(node) { 3 } else { 2 };
+            let conv = typed(CoreOp::Conv(ConvWindow { window, group }), node.inputs[0..<count].to_list());
+            return Result::Ok([
+                CoreNode { ..conv, owed },
+            ]);
+        },
         _::Slice => {
             let bounds = slice_bounds(node, &scope.known).map_err(|reason| refusal(node, reason))?;
             let cuts = slice_cuts(node, &bounds, &extents_in(scope, &node.inputs[0]))?;
@@ -1143,6 +1162,32 @@ fn typed_result(operation: &CoreNode, scope: &mut Checked) -> Result<[Shape, Opt
                 unidirectional(origin, 2, &operand(2), &product, &mut scope.owed, &mut scope.axes)?;
             }
             Result::Ok([product, computed_in(false)?]);
+        },
+        MaxPool(window) => {
+            let x = operand(0);
+            Result::Ok([
+                windowed(operation, [x.axes[0], x.axes[1]], &window, &mut scope.axes)?,
+                computed_in(false)?,
+            ]);
+        },
+        Conv(c) => {
+            let [x, w] = [
+                operand(0),
+                operand(1),
+            ];
+            let read = grouped_inputs(origin, &x.axes[1], &w.axes[1], c.group)?;
+            agree_at(origin, &x.axes[1], &read, &mut scope.owed, &mut scope.axes)?;
+            if operation.operands.len() == 3 {
+                let b = operand(2);
+                if b.rank() != 1 {
+                    return Result::Err(operand_rank(origin, 2, b.rank(), 1));
+                }
+                agree_at(origin, &w.axes[0], &b.axes[0], &mut scope.owed, &mut scope.axes)?;
+            }
+            Result::Ok([
+                windowed(operation, [x.axes[0], w.axes[0]], &c.window, &mut scope.axes)?,
+                computed_in(false)?,
+            ]);
         },
         // `interpret` checks a `Legacy` operation and an `If` apart, and a
         // constant and a shape always fold.
@@ -1681,27 +1726,6 @@ fn infer_node(
     }
     if op == OnnxOp::ComMicrosoftQMoE {
         return mixture(node, shapes, owed, classes);
-    }
-    if op == OnnxOp::MaxPool {
-        let x = operand_at(node, shapes, 0);
-        let window = window_of(node, &x, shapes, owed, classes)?;
-        return windowed(node, [x.axes[0], x.axes[1]], &window, classes);
-    }
-    if op == OnnxOp::Conv {
-        let x = operand_at(node, shapes, 0);
-        let w = operand_at(node, shapes, 1);
-        // `window_of` checks the weight's rank, which `conv_group` relies on.
-        let window = window_of(node, &x, shapes, owed, classes)?;
-        let group = conv_group(node, &w)?;
-        agree_at(node, &x.axes[1], &grouped_inputs(node, &x.axes[1], &w.axes[1], group)?, owed, classes)?;
-        if has_bias(node) {
-            let b = operand_at(node, shapes, 2);
-            if b.rank() != 1 {
-                return Result::Err(operand_rank(node, 2, b.rank(), 1));
-            }
-            agree_at(node, &w.axes[0], &b.axes[0], owed, classes)?;
-        }
-        return windowed(node, [x.axes[0], w.axes[0]], &window, classes);
     }
     builtin::cold_path();
     return Result::Err(InferError::UnknownOperator(op));
@@ -2558,11 +2582,16 @@ pub fn range_bounds(
 
 /// A window's output: the two leading axes it carries through, and one axis
 /// per spatial position, each new.
-fn windowed(node: &Node, lead: [Axis, Axis], window: &Geometry, classes: &mut Axes) -> Result<Shape, InferError> {
+fn windowed(
+    operation: &CoreNode,
+    lead: [Axis, Axis],
+    window: &Geometry,
+    classes: &mut Axes,
+) -> Result<Shape, InferError> {
     let [batch, channels] = lead;
     let mut axes = [batch, channels] as List<Axis>;
     for let [i, e] of window.output.into_iter().enumerate() {
-        axes.push(new_axis(&node.outputs[0], 2 + i, counted(node, e)?, classes));
+        axes.push(new_axis(&operation.results[0], 2 + i, counted(&operation.origin, e)?, classes));
     }
     return Result::Ok(Shape { axes });
 }
@@ -2573,28 +2602,26 @@ fn new_axis(output: &String, index: i32, extent: Extent, classes: &mut Axes) -> 
     return classes.mint(`${*output}[${index}]`, extent);
 }
 
-/// The window a `Conv` or `MaxPool` slides over its first operand. `emit`
-/// reads it again to write the kernel's geometry.
-pub fn window_of(
-    node: &Node,
-    x: &Shape,
-    shapes: &HashMap<String, Shape>,
-    owed: &mut List<Condition>,
-    classes: &Axes,
-) -> Result<Geometry, InferError> {
-    if x.rank() < 3 {
-        return Result::Err(refusal(
-            node,
-            `the operand has rank ${x.rank()}, and a window slides over axes past the second`,
-        ));
+/// The window `node`, a `Conv` or a `MaxPool`, slides over its first operand,
+/// which `scope` holds. `owed` gains what only the run can check.
+fn window_of(node: &Node, scope: &Checked, owed: &mut List<Condition>) -> Result<Geometry, InferError> {
+    let x = extents_in(scope, &node.inputs[0]);
+    let rank = x.len();
+    if rank < 3 {
+        return Result::Err(refusal(node, `the operand has rank ${rank}, and a window slides over axes past the second`));
     }
-    let spatial: List<Poly> = x.extents()[2..<x.rank()].to_list().into_iter().map(|e| e.poly()).collect();
+    let spatial: List<Poly> = x[2..<rank].to_list().into_iter().map(|e| e.poly()).collect();
     let kernel = if node.op == OnnxOp::Conv {
-        let w = operand_at(node, shapes, 1);
-        if w.rank() != x.rank() {
-            return Result::Err(operand_rank(node, 1, w.rank(), x.rank()));
+        let w = node.inputs[1];
+        let w_rank = rank_in(scope, &w);
+        if w_rank != rank {
+            return Result::Err(operand_rank(node, 1, w_rank, rank));
         }
-        spatial_extents(&static_extents_of(node, &w, classes)?);
+        let extents = match scope.shapes.get(w) {
+            Some(s) => static_extents_of(node, &s, &scope.axes)?,
+            null => scope.known[w].extents,
+        };
+        spatial_extents(&extents);
     } else {
         if node.attr("kernel_shape") matches { null } {
             return attr_read(node, Result::Err(absent("kernel_shape")));
@@ -2632,13 +2659,14 @@ fn refusal<L: Located>(node: &L, reason: String) -> InferError {
     return InferError::Refused(Refusal::of(node, reason));
 }
 
-/// `Conv`'s `group`, which must divide the output channels, `w`'s first axis.
-pub fn conv_group(node: &Node, w: &Shape) -> Result<i32, InferError> {
+/// `Conv`'s `group`, which must divide the output channels, the weight's first
+/// extent.
+fn conv_group(node: &Node, output_channels: &Extent) -> Result<i32, InferError> {
     let group = int_attr(node, "group")?;
     if group == 1 {
         return Result::Ok(1);
     }
-    let Static(outputs) = w.axes[0].extent else {
+    let Static(outputs) = *output_channels else {
         return Result::Err(attribute_error(
             node,
             "group",
@@ -2659,7 +2687,7 @@ pub fn conv_group(node: &Node, w: &Shape) -> Result<i32, InferError> {
 /// `per_group` of them, as an axis to hold the input's, `input`, to. One group
 /// reads the input's own axis. Over several, a group's share is an axis of its
 /// own, so only the lengths meet and the input's name stands for the whole.
-fn grouped_inputs(node: &Node, input: &Axis, per_group: &Axis, group: i32) -> Result<Axis, InferError> {
+fn grouped_inputs(origin: &Origin, input: &Axis, per_group: &Axis, group: i32) -> Result<Axis, InferError> {
     if group == 1 {
         return Result::Ok(*per_group);
     }
@@ -2669,7 +2697,7 @@ fn grouped_inputs(node: &Node, input: &Axis, per_group: &Axis, group: i32) -> Re
     };
     let Some(extent) = read else {
         return Result::Err(attribute_error(
-            node,
+            origin,
             "group",
             `is ${group}, and so many groups of ${per_group.extent} channels pass what an axis holds`,
         ));
@@ -2849,10 +2877,11 @@ fn transpose_perm(node: &Node, rank: i32) -> Result<List<i32>, InferError> {
     return Result::Ok(perm);
 }
 
-fn attribute_error(node: &Node, attr: String, reason: String) -> InferError {
+fn attribute_error<L: Located>(node: &L, attr: String, reason: String) -> InferError {
+    let origin = node.origin();
     return InferError::Attribute(AttributeConflict {
-        node: node.name(),
-        op: node.op,
+        node: origin.name,
+        op: origin.op,
         attr,
         reason,
     });

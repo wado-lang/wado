@@ -6,6 +6,7 @@ use { OnnxOp } from "./onnx_op.wado";
 use { Condition, Poly } from "./poly.wado";
 use { Axis, Shape } from "./shape.wado";
 use { Extent } from "./extent.wado";
+use { Geometry } from "./window.wado";
 use { Binary, Comparison } from "./runtime/hlo.wado";
 use { ElementKind, UnaryOp } from "./runtime/tensor.wado";
 
@@ -66,7 +67,19 @@ pub variant CoreOp {
     /// One operation rather than its parts, so a half-precision one rounds
     /// once.
     Gemm(GemmOptions),
+    /// The first operand's spatial axes, past its first two, convolved with
+    /// the second's, plus a third along the output's channels where given.
+    Conv(ConvWindow),
+    /// The greatest element of each window the geometry slides over the
+    /// operand's spatial axes, past its first two.
+    MaxPool(Geometry),
     If(Branches),
+}
+
+/// A `Conv`'s window, and the groups its channels split into.
+pub struct ConvWindow {
+    pub window: Geometry,
+    pub group: i32,
 }
 
 /// `Gemm`'s scalars and whether it transposes each matrix.
@@ -208,6 +221,8 @@ impl Display for CoreOp {
             Part(_) => f.write_str("Part"),
             _::MatMul => f.write_str("MatMul"),
             Gemm(_) => f.write_str("Gemm"),
+            Conv(_) => f.write_str("Conv"),
+            MaxPool(_) => f.write_str("MaxPool"),
             If(_) => f.write_str("If"),
         }
     }
@@ -294,7 +309,7 @@ impl CoreNode {
 pub fn is_elementwise(op: &CoreOp) -> bool {
     return match op {
         Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) => true,
-        Legacy(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | ShapeOf(_) | _::Range | Fill(_) | Reshape(_) | Carry(_) | _::Expand | Transpose(_) | Concat(_) | Gather(_) | Slice(_) | Part(_) | _::MatMul | Gemm(_) | If(_) => false,
+        Legacy(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | ShapeOf(_) | _::Range | Fill(_) | Reshape(_) | Carry(_) | _::Expand | Transpose(_) | Concat(_) | Gather(_) | Slice(_) | Part(_) | _::MatMul | Gemm(_) | Conv(_) | MaxPool(_) | If(_) => false,
     };
 }
 
@@ -315,7 +330,7 @@ pub fn reads_elements(op: &CoreOp, index: i32) -> bool {
     return match op {
         ShapeOf(_) | _::Range | Fill(_) => false,
         _::Expand => index == 0,
-        Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | Reshape(_) | Carry(_) | Transpose(_) | Concat(_) | Gather(_) | Slice(_) | Part(_) | _::MatMul | Gemm(_) | If(_) => true,
+        Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | Reshape(_) | Carry(_) | Transpose(_) | Concat(_) | Gather(_) | Slice(_) | Part(_) | _::MatMul | Gemm(_) | Conv(_) | MaxPool(_) | If(_) => true,
         Legacy(_) => unreachable(),
     };
 }

@@ -369,12 +369,19 @@ fn refused_by(operation: &CoreNode, checked: &Checked) -> Option<[List<String>, 
         let x = shapes[operation.operands[0]];
         return refusing(x.axes[run.axis].extent.poly().symbols(), Why::SplitAlong);
     }
+    if operation.op matches { Conv(_) | MaxPool(_) } {
+        // A window runs over each row of the batch, axis 0, on its own.
+        let mut read: List<String> = [];
+        for let axis of shapes[operation.operands[0]].axes.into_iter().skip(1) {
+            read.extend(&axis.extent.poly().symbols());
+        }
+        return refusing(read, Why::Window);
+    }
     let Legacy(node) = &operation.op else {
         return null;
     };
-    let op = node.op;
     // Stage 0 read the options already.
-    if op == OnnxOp::ComMicrosoftGroupQueryAttention && !attention_options(node).unwrap().causal {
+    if node.op == OnnxOp::ComMicrosoftGroupQueryAttention && !attention_options(node).unwrap().causal {
         let mut read: List<String> = [];
         for let tensor of node.inputs.into_iter().chain(node.outputs.into_iter()) {
             // The lengths it is given, the mask's total among them, are values.
@@ -393,16 +400,7 @@ fn refused_by(operation: &CoreNode, checked: &Checked) -> Option<[List<String>, 
         }
         return refusing(read, Why::Acausal);
     }
-    if !(op == OnnxOp::Conv || op == OnnxOp::MaxPool) {
-        return null;
-    }
-    let x = shapes[node.inputs[0]];
-    // A window runs over each row of the batch, axis 0, on its own.
-    let mut read: List<String> = [];
-    for let axis of x.axes.into_iter().skip(1) {
-        read.extend(&axis.extent.poly().symbols());
-    }
-    return refusing(read, Why::Window);
+    return null;
 }
 
 fn refusing(read: List<String>, why: Why) -> Option<[List<String>, Why]> {
