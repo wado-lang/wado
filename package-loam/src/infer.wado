@@ -37,6 +37,7 @@ use {
     absent,
     dims_of,
     function_body,
+    stretched_operands,
     is_lowered,
     operands_short,
 } from "./graph.wado";
@@ -45,6 +46,7 @@ use {
     CoreOp,
     CoreNode,
     Cut,
+    GemmOptions,
     Ranking,
     Reducer,
     Reduction,
@@ -318,8 +320,14 @@ fn owe<L: Located>(node: &L, owed: &mut List<Condition>, slack: Poly, condition:
 }
 
 /// `owe_equal_at` the node.
-fn owe_equal(node: &Node, owed: &mut List<Condition>, a: &Poly, b: &Poly, condition: String) -> Result<(), InferError> {
-    return owe_equal_at(owed, &node.site(), a, b, condition).map_err(|reason| refusal(node, reason));
+fn owe_equal<L: Located>(
+    node: &L,
+    owed: &mut List<Condition>,
+    a: &Poly,
+    b: &Poly,
+    condition: String,
+) -> Result<(), InferError> {
+    return owe_equal_at(owed, &node.origin().site(), a, b, condition).map_err(|reason| refusal(node, reason));
 }
 
 /// A graph in core operations, and what checking it proved.
@@ -599,6 +607,10 @@ fn unspell_unbound<N>(graph: &Graph<N>, shapes: &mut HashMap<String, Shape>) {
 /// body where its operator is a function, and its own otherwise.
 fn checked_node(node: &Node, scope: &mut Checked, opset: Option<i64>) -> Result<List<CoreNode>, InferError> {
     let body = function_body(node, opset, &scope.elements).map_err(|e| InferError::Decomposition(e))?;
+    let stretched = match &body {
+        Some(written) => stretched_operands(node, written),
+        null => [] as List<i32>,
+    };
     let mut core: List<CoreNode> = [];
     // A body is written in core operators, so its nodes are not expanded
     // again.
@@ -612,6 +624,21 @@ fn checked_node(node: &Node, scope: &mut Checked, opset: Option<i64>) -> Result<
             interpret(&operation, scope)?;
             core.push(operation);
         }
+    }
+    // Checked after the body, which reports an operand no tensor defines. What
+    // it owes goes with the body's last operation, which every later check
+    // owes again.
+    if !stretched.is_empty() {
+        materialize(&node.inputs[0], &scope.known, &mut scope.shapes, &mut scope.axes)?;
+        let target = scope.shapes[node.inputs[0]];
+        let mut owed: List<Condition> = [];
+        for let index of stretched {
+            materialize(&node.inputs[index], &scope.known, &mut scope.shapes, &mut scope.axes)?;
+            unidirectional(node, index, &scope.shapes[node.inputs[index]], &target, &mut owed, &mut scope.axes)?;
+        }
+        scope.owed.extend(&owed);
+        let last = core.len() - 1;
+        core[last].owed.extend(&owed);
     }
     return Result::Ok(core);
 }
@@ -773,6 +800,13 @@ fn decomposed(node: &Node, origin: &Origin, scope: &Checked, opset: Option<i64>)
                 start = start.try_add(&length).expect("`split_parts` summed the parts within i64");
             }
             return Result::Ok(parts);
+        },
+        _::MatMul => {
+            return Result::Ok([typed(CoreOp::MatMul, [node.inputs[0], node.inputs[1]])]);
+        },
+        _::Gemm => {
+            let count = if has_bias(node) { 3 } else { 2 };
+            return Result::Ok([typed(CoreOp::Gemm(gemm_options(node)?), node.inputs[0..<count].to_list())]);
         },
         _::Slice => {
             let bounds = slice_bounds(node, &scope.known).map_err(|reason| refusal(node, reason))?;
@@ -1088,6 +1122,27 @@ fn typed_result(operation: &CoreNode, scope: &mut Checked) -> Result<[Shape, Opt
                 Shape { axes },
                 element(0),
             ]);
+        },
+        _::MatMul => {
+            let [a, b] = [
+                operand(0),
+                operand(1),
+            ];
+            if a.rank() == 0 || b.rank() == 0 {
+                builtin::cold_path();
+                return Result::Err(InferError::ScalarOperand(origin.name));
+            }
+            let product = at_node(origin, a.matmul(&b, origin.op.name(), &mut scope.owed, &mut scope.axes))?;
+            Result::Ok([product, computed_in(false)?]);
+        },
+        Gemm(g) => {
+            let a = gemm_matrix(origin, operand(0), 0, g.trans_a)?;
+            let b = gemm_matrix(origin, operand(1), 1, g.trans_b)?;
+            let product = at_node(origin, a.matmul(&b, origin.op.name(), &mut scope.owed, &mut scope.axes))?;
+            if operation.operands.len() == 3 {
+                unidirectional(origin, 2, &operand(2), &product, &mut scope.owed, &mut scope.axes)?;
+            }
+            Result::Ok([product, computed_in(false)?]);
         },
         // `interpret` checks a `Legacy` operation and an `If` apart, and a
         // constant and a shape always fold.
@@ -1647,30 +1702,6 @@ fn infer_node(
             agree_at(node, &w.axes[0], &b.axes[0], owed, classes)?;
         }
         return windowed(node, [x.axes[0], w.axes[0]], &window, classes);
-    }
-    if op == OnnxOp::MatMul {
-        let [a, b] = binary_operands(node, shapes)?;
-        if a.rank() == 0 || b.rank() == 0 {
-            builtin::cold_path();
-            return Result::Err(InferError::ScalarOperand(node.name()));
-        }
-        return at_node(node, a.matmul(&b, op.name(), owed, classes));
-    }
-    if op == OnnxOp::Gemm {
-        let [_, _, trans_a, trans_b] = gemm_options(node)?;
-        let a = gemm_matrix(node, shapes, 0, trans_a)?;
-        let b = gemm_matrix(node, shapes, 1, trans_b)?;
-        let product = at_node(node, a.matmul(&b, op.name(), owed, classes))?;
-        if !has_bias(node) {
-            return Result::Ok(product);
-        }
-        // ONNX broadcasts `C` into the product, so a bias of higher rank is
-        // refused rather than widening a `Gemm` past the two axes it has.
-        let c = operand_at(node, shapes, 2);
-        if c.rank() > product.rank() {
-            return Result::Err(operand_rank(node, 2, c.rank(), product.rank()));
-        }
-        return at_node(node, product.elementwise(&c, op.name(), owed, classes));
     }
     builtin::cold_path();
     return Result::Err(InferError::UnknownOperator(op));
@@ -2652,14 +2683,14 @@ pub fn has_bias(node: &Node) -> bool {
 }
 
 /// `Gemm`'s `alpha`, `beta`, `transA` and `transB`, each defaulted as ONNX
-/// defaults it. `emit` reads them again to pick its kernels.
-pub fn gemm_options(node: &Node) -> Result<[f32, f32, bool, bool], InferError> {
-    return Result::Ok([
-        float_attr(node, "alpha")?,
-        float_attr(node, "beta")?,
-        int_attr(node, "transA")? != 0,
-        int_attr(node, "transB")? != 0,
-    ]);
+/// defaults it.
+fn gemm_options(node: &Node) -> Result<GemmOptions, InferError> {
+    return Result::Ok(GemmOptions {
+        alpha: float_attr(node, "alpha")?,
+        beta: float_attr(node, "beta")?,
+        trans_a: int_attr(node, "transA")? != 0,
+        trans_b: int_attr(node, "transB")? != 0,
+    });
 }
 
 fn operand_rank<L: Located>(node: &L, index: i32, rank: i32, needed: i32) -> InferError {
@@ -2674,17 +2705,59 @@ fn operand_rank<L: Located>(node: &L, index: i32, rank: i32, needed: i32) -> Inf
     });
 }
 
-/// One `Gemm` matrix operand, transposed where its flag says so. ONNX defines
-/// `Gemm` over two-dimensional operands only.
-fn gemm_matrix(node: &Node, shapes: &HashMap<String, Shape>, index: i32, transposed: bool) -> Result<Shape, InferError> {
-    let shape = operand_at(node, shapes, index);
+/// `Gemm`'s matrix operand `index`, of `shape`, transposed where its flag says
+/// so. ONNX defines `Gemm` over two-dimensional operands only.
+fn gemm_matrix(origin: &Origin, shape: Shape, index: i32, transposed: bool) -> Result<Shape, InferError> {
     if shape.rank() != 2 {
-        return Result::Err(operand_rank(node, index, shape.rank(), 2));
+        return Result::Err(operand_rank(origin, index, shape.rank(), 2));
     }
     if transposed {
         return Result::Ok(shape.permute(&([1, 0] as List<i32>)));
     }
     return Result::Ok(shape);
+}
+
+/// Operand `index`, of `operand`, broadcast to `target` as ONNX's
+/// unidirectional broadcasting reads it: the result takes `target`'s shape, so
+/// the operand's rank is at most `target`'s, and each of its extents is
+/// `target`'s or 1.
+fn unidirectional<L: Located>(
+    node: &L,
+    index: i32,
+    operand: &Shape,
+    target: &Shape,
+    owed: &mut List<Condition>,
+    classes: &mut Axes,
+) -> Result<(), InferError> {
+    if operand.rank() > target.rank() {
+        return Result::Err(operand_rank(node, index, operand.rank(), target.rank()));
+    }
+    let lead = target.rank() - operand.rank();
+    for let [i, axis] of operand.axes.into_iter().enumerate() {
+        if axis.extent.is_one() {
+            continue;
+        }
+        let onto = &target.axes[lead + i];
+        if onto.extent.is_one() {
+            // A length only the run settles may be 1, which the inputs then owe.
+            if axis.extent matches { Symbolic(_) } {
+                owe_equal(
+                    node,
+                    owed,
+                    &axis.extent.poly(),
+                    &Poly::constant(1),
+                    "an operand broadcast unidirectionally must not widen an axis of 1",
+                )?;
+                continue;
+            }
+            return Result::Err(refusal(
+                node,
+                `operand ${index} would widen what it is broadcast to, which takes its shape`,
+            ));
+        }
+        agree_at(node, onto, &axis, owed, classes)?;
+    }
+    return Result::Ok(());
 }
 
 fn float_attr(node: &Node, name: String) -> Result<f32, InferError> {
@@ -2783,13 +2856,6 @@ fn attribute_error(node: &Node, attr: String, reason: String) -> InferError {
         attr,
         reason,
     });
-}
-
-fn binary_operands(node: &Node, shapes: &HashMap<String, Shape>) -> Result<[Shape, Shape], InferError> {
-    return Result::Ok([
-        operand_at(node, shapes, 0),
-        operand_at(node, shapes, 1),
-    ]);
 }
 
 /// How many leading operands `op` cannot do without, or `None` for an operator
