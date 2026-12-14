@@ -1,0 +1,20 @@
+# int32 indices, given at the run, folded at the build, and a length only the
+# run knows, and an int32 the run computes beside one the build holds. The
+# Reshape merges S behind an axis, so S is not padded and its value is spelled
+# where the build writes it. An int32 Range to that length stays int32.
+<ir_version: 8, opset_import: [ "" : 13 ]>
+indexed32 (int32[3] ids, float[2, S, 1] X) => (float[3, 2] T, float[1, 2] K, int32[3] P, float[?, 1] Z, float[1, 2] L, int32[?] R)
+<float[4, 2] wte = {0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5}, int32[1] one = {1}, int64[2] flat = {-1, 1}>
+{
+    T = Gather(wte, ids)
+    K = Gather(wte, one)
+    P = Add(ids, one)
+    Z = Reshape(X, flat)
+    N = Shape(X)
+    A = Constant<value_ints = [1]>()
+    S1 = Gather(N, A)
+    I = Cast<to = 6>(S1)
+    L = Gather(wte, I)
+    Zero = Constant<value = int32 {0}>()
+    R = Range(Zero, I, one)
+}
