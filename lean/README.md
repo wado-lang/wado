@@ -315,8 +315,8 @@ to build if the translation stops matching them.
   hands back the bytes after the stream, and `decompress_zlibBytes` and
   `decompress_gzipBytes` for a stream that is the whole input.
   `decompress_rawBytes` states it for raw blocks, with a window of 32768
-  bytes, that are the whole input. The proofs of
-  these and of the `BlockWrite` entries use only Lean's standard axioms.
+  bytes, that are the whole input. The proofs of these and of the `BlockWrite`
+  entries use only Lean's standard axioms.
 - `Fuel.decode_nofuel` and `Fuel.decompress_nofuel`: no input makes `decode` or
   `decompress` fail with `outOfFuel`, in any format. `codes`, `readLengths` and
   `blocks` each get at least one more unit of fuel than there are bits left,
@@ -658,7 +658,10 @@ to build if the translation stops matching them.
   held as a `ByteArray` (`Rep`), hands out a new block apart from every block
   handed out before, holding the input and 16 zero bytes (`padded`), and
   leaves a heap. It needs room for the block under 4 GiB and fuel past the
-  input's length and the heap's block count plus 33. `lowered_tokens_ok`:
+  input's length and the heap's block count plus 33. `lower_padded_from`
+  states the same of a run from `mem0`, whose `realloc` does what the heap's
+  does (`ReallocsAs`), as a fresh instance's does that of `started`.
+  `lowered_tokens_ok`:
   `lz77_tokens` on what `lower_padded` returns gives tokens that explain the
   input, with the input and its padding under `2^28` bytes and what
   `lz77_tokens_ok` needs besides. The proofs use only Lean's standard axioms.
@@ -801,10 +804,10 @@ to build if the translation stops matching them.
   takes any checksum; `zlib_compress` is what passes the input's `adler32`.
   The proof uses only Lean's standard axioms.
 - `TranslatedZlibCompress.zlib_compress_ok`: `zlib_compress`, at a level from 0
-  to 9 and any strategy, over an input below `2^22` bytes
-  with room on the heap below 2 GiB for its lowered copy and two 128 KiB
-  blocks, returns bytes that `decompress .zlib` turns back into the input, and
-  leaves a heap. `gzip_compress_ok`: `gzip_compress`, under the same conditions
+  to 9 and any strategy, over an input below `2^22` bytes, run from `mem0`
+  whose `realloc` does what a heap's does (`ReallocsAs`), with room on that
+  heap below 2 GiB for its lowered copy and two 128 KiB blocks, returns bytes
+  that `decompress .zlib` turns back into the input, and leaves a heap. `gzip_compress_ok`: `gzip_compress`, under the same conditions
   and with a header `gzip_header_bytes_reads_back` takes whose optional fields
   hold under `2^26` bytes, returns bytes that `decompress .gzip` turns back into
   the input and from which `gzipHeader` reads that header back (`specOf`), and
@@ -813,7 +816,8 @@ to build if the translation stops matching them.
   `compress_gzip_ok`: run after `init` from a fresh instance, `compress`, at a
   level from 0 to 9 and any strategy, over an input below `2^22` bytes and with
   fuel past `2^28`, returns bytes that `decompress` of that format turns back
-  into the input. For gzip, under a header as `gzip_compress_ok` takes it,
+  into the input, and leaves a heap, or for raw at level 0 the fresh instance
+  as it was. For gzip, under a header as `gzip_compress_ok` takes it,
   `gzipHeader` reads that header back. `deflate_raw_ok`, which the raw format
   calls, writes stored blocks at level 0 and runs `deflate_lowered` at the
   others. The proofs use only Lean's standard axioms.
@@ -981,7 +985,8 @@ input with nothing after it, and for gzip the header `compress` was given.
   - [x] `gzip_compress` writes a gzip member that `decompress .gzip` reads
     back, under the header `gzip_header_bytes` returns
   - [x] `compress`, from a fresh instance, writes what `decompress` reads back
-    in each format
+    in each format, at levels 0 to 9 and every strategy, over an input below
+    `2^22` bytes
 - [ ] Memory: `compress` from a fresh instance never traps where its output
   fits in memory, and leaves a heap from which `decode` runs as
   `decode_zlib_eq` and its siblings state from a fresh one

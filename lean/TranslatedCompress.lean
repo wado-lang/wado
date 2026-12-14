@@ -8,7 +8,8 @@ open Wado Translated Zlib Encode BlockWrite TranslatedStep TranslatedAllocator T
 # `compress`, from a fresh instance, writes what `decompress` reads back
 
 Each theorem runs `init` and then `compress` from a fresh instance, as an
-export of the Wasm build does, at every level from 0 to 9 and any strategy.
+export of the Wasm build does, at every level from 0 to 9 and any strategy,
+over an input below `2^22` bytes.
 -/
 
 namespace TranslatedCompress
@@ -22,12 +23,12 @@ theorem deflate_raw_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem
     (hroom : fr + wide (x.length + 16) + 2 * wide 131072 < 2 ^ 31)
     (k : Nat) (hk : k ≤ 9) (strategy : Int32) (hF : 2 ^ 28 < F) :
     ∃ out mem', «core:zlib/deflate_raw» input (Int32.ofNat k) strategy mem0 F = .ok (out, mem') ∧
-      Inflates out x := by
+      Inflates out x ∧ (mem' = mem0 ∨ ∃ bs' bins' fr', Heap bs' bins' fr' mem') := by
   have hsz := bytesOf_size x
   by_cases hk0 : k = 0
   · subst hk0
     obtain ⟨out, hinf, hy⟩ := deflate_stored_inflates input x hin (by omega) F (by omega) (fun _ => True)
-    refine ⟨out, mem0, ?_, hinf⟩
+    refine ⟨out, mem0, ?_, hinf, .inl rfl⟩
     simp only [«core:zlib/deflate_raw», show (Int32.ofNat 0 == (0 : Int32)) = true from rfl, ↓reduceIte]
     exact hy mem0 trivial
   have hl := h.core.tiles.length
@@ -36,10 +37,10 @@ theorem deflate_raw_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem
     lower_padded_from mem0 mem F hfirst input (bytesOf x) hin h (by omega) (by omega) (by rw [hsz]; omega)
   rw [padded_size, hsz] at hd
   rw [hsz] at e1 hbl hfr1
-  obtain ⟨out, m3, e3, hinf, -⟩ := deflate_lowered_ok m1 F input x hin hx P h1
+  obtain ⟨out, m3, e3, hinf, bs3, bins3, fr3, h3, -⟩ := deflate_lowered_ok m1 F input x hin hx P h1
     (by rw [hbl]; exact List.mem_cons_self ..) hd k hk strategy (by omega) hF
   have hl0 : (Int32.ofNat k == Int32.ofNat 0) = false := by rw [i32_beq k 0 (by omega) (by omega)]; simpa using hk0
-  refine ⟨out, m3, ?_, hinf⟩
+  refine ⟨out, m3, ?_, hinf, .inr ⟨bs3, bins3, fr3, h3⟩⟩
   simp only [«core:zlib/deflate_raw», i32_lit, hl0, Bool.false_eq_true, ↓reduceIte]
   rw [bind_ok _ _ _ _ _ _ e1]
   exact e3
@@ -60,11 +61,12 @@ theorem compress_raw_ok (input : «core:prelude/list.wado/List<u8>») (x : List 
     (hx : x.length < 2 ^ 22) (k : Nat) (hk : k ≤ 9) (strategy : Int32) (w : «core:zlib/GzipHeader»)
     (F : Nat) (hF : 2 ^ 28 < F) :
     ∃ out mem', (init *> «core:zlib/compress» input .Raw (Int32.ofNat k) strategy w) default F = .ok (out, mem') ∧
-      ∃ D, Filled out D ∧ decompress .raw D = .ok (bytesOf x) := by
-  obtain ⟨out, mem', e, bs, hfill, -, hne, hok, hex⟩ :=
+      (∃ D, Filled out D ∧ decompress .raw D = .ok (bytesOf x)) ∧
+      (mem' = default ∨ ∃ bs' bins' fr', Heap bs' bins' fr' mem') := by
+  obtain ⟨out, mem', e, ⟨bs, hfill, -, hne, hok, hex⟩, hm⟩ :=
     deflate_raw_ok default started F (realloc_first F) input x hin hx started_heap (started_room x hx) k hk
       strategy hF
-  refine ⟨out, mem', ?_, _, hfill, Zlib.ContainerWrite.decompress_rawBytes bs hne hok x hex⟩
+  refine ⟨out, mem', ?_, ⟨_, hfill, Zlib.ContainerWrite.decompress_rawBytes bs hne hok x hex⟩, hm⟩
   rw [after_init _ F (by omega)]
   exact e
 
@@ -74,11 +76,11 @@ theorem compress_zlib_ok (input : «core:prelude/list.wado/List<u8>») (x : List
     (hx : x.length < 2 ^ 22) (k : Nat) (hk : k ≤ 9) (strategy : Int32) (w : «core:zlib/GzipHeader»)
     (F : Nat) (hF : 2 ^ 28 < F) :
     ∃ out mem', (init *> «core:zlib/compress» input .Zlib (Int32.ofNat k) strategy w) default F = .ok (out, mem') ∧
-      ∃ D, Filled out D ∧ decompress .zlib D = .ok (bytesOf x) := by
-  obtain ⟨out, mem', e, hD, -⟩ :=
+      (∃ D, Filled out D ∧ decompress .zlib D = .ok (bytesOf x)) ∧ ∃ bs' bins' fr', Heap bs' bins' fr' mem' := by
+  obtain ⟨out, mem', e, hD, hm⟩ :=
     zlib_compress_ok default started F (realloc_first F) input x hin hx started_heap (started_room x hx) k hk
       strategy hF
-  refine ⟨out, mem', ?_, hD⟩
+  refine ⟨out, mem', ?_, hD, hm⟩
   rw [after_init _ F (by omega)]
   exact e
 
@@ -92,12 +94,13 @@ theorem compress_gzip_ok (input : «core:prelude/list.wado/List<u8>») (x : List
     (he16 : e.size < 65536) (hn0 : ∀ k < n.size, n[k]! ≠ 0) (hc0 : ∀ k < c.size, c[k]! ≠ 0)
     (hsz : e.size + n.size + c.size < 2 ^ 26) :
     ∃ out mem', (init *> «core:zlib/compress» input .Gzip (Int32.ofNat k) strategy w) default F = .ok (out, mem') ∧
-      ∃ D, Filled out D ∧ decompress .gzip D = .ok (bytesOf x) ∧
-        Zlib.gzipHeader D 0 = .ok (specOf w os e n c, (headerBytes (specOf w os e n c)).size) := by
-  obtain ⟨out, mem', ec, hD, -⟩ :=
+      (∃ D, Filled out D ∧ decompress .gzip D = .ok (bytesOf x) ∧
+        Zlib.gzipHeader D 0 = .ok (specOf w os e n c, (headerBytes (specOf w os e n c)).size)) ∧
+      ∃ bs' bins' fr', Heap bs' bins' fr' mem' := by
+  obtain ⟨out, mem', ec, hD, hm⟩ :=
     gzip_compress_ok default started F (realloc_first F) input x hin hx started_heap (started_room x hx) k hk
       strategy hF w os e n c hos hos8 he hn hc he16 hn0 hc0 hsz
-  refine ⟨out, mem', ?_, hD⟩
+  refine ⟨out, mem', ?_, hD, hm⟩
   rw [after_init _ F (by omega)]
   exact ec
 
