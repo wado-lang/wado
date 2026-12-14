@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797276987448,
+  "lastUpdate": 1797280349389,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -92677,6 +92677,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/c90e0fd6bc5a54e70da582e731ff1c875533d85d"
         },
         "date": 1797276986579,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346778,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "458b4d7f4b875bdbdfdefc4692fcea1d0d474981",
+          "message": "Merge pull request #3036 from wado-lang/claude/lean-zlib-wrap\n\nfeat(lean): zlib_wrap writes the zlib header and checksum of RFC 1950",
+          "timestamp": "2026-12-15T05:16:51+09:00",
+          "tree_id": "ea9603b6d5062e0854516fae56dda6b90a47c9a8",
+          "url": "https://github.com/wado-lang/wado/commit/458b4d7f4b875bdbdfdefc4692fcea1d0d474981"
+        },
+        "date": 1797280348115,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
