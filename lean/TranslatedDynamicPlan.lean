@@ -557,18 +557,21 @@ theorem lensArr_congr (L L' : Nat → Nat) (S : Nat) (h : ∀ x, x < S → L x =
 def symCount (ops : List LenOp) (i x : Nat) : Nat := (ops.take i).countP fun o => o.sym == x
 
 /-- What `write_dynamic_block` needs of a plan: a header `d` the decoder reads
-back, whose codes are those of the trees, and the instructions and counts it
-writes. -/
-def PlanOk (p : «core:zlib/DynamicPlan») (fL fD : Nat → Nat) : Prop :=
-  ∃ (d : Dyn) (LL DL BL : Nat → Nat),
+back, whose codes are those of the trees `LL`, `DL` and `BL`, and the
+instructions and counts it writes. -/
+abbrev PlanFor (p : «core:zlib/DynamicPlan») (fL fD : Nat → Nat) (d : Dyn) (LL DL BL : Nat → Nat) : Prop :=
     d.Ok ∧ d.litL = lensArr LL d.hlit ∧ d.distL = lensArr DL d.hdist ∧ d.clL = lensArr BL 19 ∧
     (∀ x, x < 286 → (0 < fL x ↔ 1 ≤ LL x) ∧ LL x ≤ 15) ∧ (∀ x, d.hlit ≤ x → x < 286 → LL x = 0) ∧
-    (∀ x, x < 30 → (0 < fD x → 1 ≤ DL x) ∧ DL x ≤ 15) ∧ (∀ x, d.hdist ≤ x → x < 30 → DL x = 0) ∧
+    (∀ x, x < 30 → (0 < fD x → 1 ≤ DL x) ∧ DL x ≤ 15) ∧ (∀ x, d.hdist ≤ x → x < 30 → DL x = 0) ∧ d.hdist ≤ 30 ∧
     IntsHold p.lit_tree (treeCode LL 286) 286 ∧ IntsHold p.dist_tree (treeCode DL 30) 30 ∧
     IntsHold p.bl_tree (treeCode BL 19) 19 ∧ LensHold p.bl_lengths BL 19 ∧
     Filled p.rle (symBytes d.ops) ∧ IntsHas p.rle_extra (extInts d.ops) ∧
     p.nlit = Int32.ofNat d.hlit ∧ p.ndist = Int32.ofNat d.hdist ∧ p.nbl = Int32.ofNat d.cl.length ∧
     d.cl = (List.range d.cl.length).map (fun j => BL codeLengthOrder[j]!)
+
+/-- A plan for some header and trees. -/
+def PlanOk (p : «core:zlib/DynamicPlan») (fL fD : Nat → Nat) : Prop :=
+  ∃ (d : Dyn) (LL DL BL : Nat → Nat), PlanFor p fL fD d LL DL BL
 
 /-- Whether every distance frequency below `i` is zero. -/
 abbrev NoDist (fD : Nat → Nat) (i : Nat) : Prop := ∀ j, j < i → fD j = 0
@@ -1091,7 +1094,7 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
         refine ⟨d, LL, DL, BL, ⟨show 257 ≤ nlit by omega, show nlit ≤ 286 by omega, show 1 ≤ ndist by omega,
           show ndist ≤ 32 by omega, by simp [d]; omega, by simp [d]; omega,
           ?_, ?_, ?_, ?_, ?_, ?_, hdistC⟩, hlitA, hdistA, hclL, hfitL, hzL,
-          fun x hx => ⟨fun h => (hfitD x hx).1.mp (forcedD_pos fD x h), (hfitD x hx).2⟩, hzD,
+          fun x hx => ⟨fun h => (hfitD x hx).1.mp (forcedD_pos fD x h), (hfitD x hx).2⟩, hzD, hd2,
           hlt, hdt, hbt, hBL, hrle, hext, rfl, rfl, by simp [d], by simp [d]⟩
         · intro x hx
           simp only [d, List.mem_map, List.mem_range] at hx
