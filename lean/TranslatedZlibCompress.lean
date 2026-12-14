@@ -25,7 +25,7 @@ theorem lowered_deflated {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
     (input : «core:prelude/list.wado/List<u8>») (x : List UInt8) (hin : Rep input (bytesOf x))
     (hx : x.length < 2 ^ 22) (h : Heap bs bins fr mem)
     (hroom : fr + wide (x.length + 16) + 2 * wide 131072 < 2 ^ 31)
-    (k : Nat) (hk : k ≤ 9) (strategy : Int32) (h4 : strategy ≠ 4) (hF : 2 ^ 28 < F) :
+    (k : Nat) (hk : k ≤ 9) (strategy : Int32) (hF : 2 ^ 28 < F) :
     ∃ m1 P, «core:zlib/lower_padded» input mem F = .ok (linAt P (x.length + 16), m1) ∧
       ∃ view m2, «core:linear/&core:linear/LinearArray<u8>^core:linear/ListArg<T#core:linear/460>::lowered»
           (linAt P (x.length + 16)) m1 F = .ok (view, m2) ∧
@@ -46,20 +46,20 @@ theorem lowered_deflated {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
     ⟨by rw [← hsz]; exact holds_unpadded (hsz ▸ hd), by simp⟩, ?_, ?_⟩
   · exact drop_view_eq _ _ F rfl (by simp)
   exact deflate_lowered_ok _ F input x hin hx P (heap_recell h1 ((m1.cells.push 0).set! m1.cells.size 1)) (by rw [hbl]; exact List.mem_cons_self ..) hd k
-    hk strategy h4 (by omega) hF
+    hk strategy (by omega) hF
 
 theorem zlib_compress_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem) (F : Nat)
     (input : «core:prelude/list.wado/List<u8>») (x : List UInt8) (hin : Rep input (bytesOf x))
     (hx : x.length < 2 ^ 22) (h : Heap bs bins fr mem)
     (hroom : fr + wide (x.length + 16) + 2 * wide 131072 < 2 ^ 31)
-    (k : Nat) (hk : k ≤ 9) (strategy : Int32) (h4 : strategy ≠ 4) (hF : 2 ^ 28 < F) :
+    (k : Nat) (hk : k ≤ 9) (strategy : Int32) (hF : 2 ^ 28 < F) :
     ∃ out mem', «core:zlib/zlib_compress» input (Int32.ofNat k) strategy mem F = .ok (out, mem') ∧
       ∃ D, Filled out D ∧ decompress .zlib D = .ok (bytesOf x) := by
   have hsz := bytesOf_size x
   have hu := hin.hu
   rw [hsz] at hu
   obtain ⟨m1, P, e1, view, m2, ev, hp, hl, hmv, hv, ed, out, m3, e3, ⟨bks, hfill, hlen, hne, hok, hex⟩, -⟩ :=
-    lowered_deflated mem F input x hin hx h hroom k hk strategy h4 hF
+    lowered_deflated mem F input x hin hx h hroom k hk strategy hF
   have hadl : «core:zlib/adler32» 1 view 0 (Int32.ofNat x.length) m2 F = .ok (Zlib.adler32 (bytesOf x), m2) := by
     rw [TranslatedAdler32.spec_eq_G, hsz]
     exact TranslatedAdler32.checked_yields (bytesOf x) view P 1 0 0 x.length (x.length + 16) F hp hl
@@ -79,7 +79,7 @@ theorem gzip_compress_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
     (input : «core:prelude/list.wado/List<u8>») (x : List UInt8) (hin : Rep input (bytesOf x))
     (hx : x.length < 2 ^ 22) (h : Heap bs bins fr mem)
     (hroom : fr + wide (x.length + 16) + 2 * wide 131072 < 2 ^ 31)
-    (k : Nat) (hk : k ≤ 9) (strategy : Int32) (h4 : strategy ≠ 4) (hF : 2 ^ 28 < F)
+    (k : Nat) (hk : k ≤ 9) (strategy : Int32) (hF : 2 ^ 28 < F)
     (w : «core:zlib/GzipHeader») (os : Nat) (e n c : ByteArray)
     (hos : w.os = Int32.ofNat os) (hos8 : os < 256) (he : HoldsBytes w.extra.repr w.extra.used e)
     (hn : HoldsBytes w.name.repr w.name.used n) (hc : HoldsBytes w.comment.repr w.comment.used c)
@@ -91,7 +91,7 @@ theorem gzip_compress_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
   have hu := hin.hu
   rw [hbs] at hu
   obtain ⟨m1, P, e1, view, m2, ev, hp, hl, hmv, hv, ed, out, m3, e3, ⟨bks, hfill, hlen, hne, hok, hex⟩,
-    bs3, bins3, fr3, h3, hfr3⟩ := lowered_deflated mem F input x hin hx h hroom k hk strategy h4 hF
+    bs3, bins3, fr3, h3, hfr3⟩ := lowered_deflated mem F input x hin hx h hroom k hk strategy hF
   have hcrc : «core:zlib/crc32» 0 view 0 (Int32.ofNat x.length) m2 F = .ok (Zlib.crc32 (bytesOf x), m2) := by
     rw [Zlib.crc32, foldl_go, show (0xFFFFFFFF : UInt32) = 0 ^^^ 0xFFFFFFFF from rfl, hbs]
     exact TranslatedCrc32.checked_yields (bytesOf x) view P 0 x.length (x.length + 16) F 0 hp hl
