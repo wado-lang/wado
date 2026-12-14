@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797235146606,
+  "lastUpdate": 1797238677680,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -92149,6 +92149,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/c842c01cbfe953ab6e3c47720e2447fc839375e8"
         },
         "date": 1797235146169,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346778,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5bb8071b148608170fc2f11d8f06d384f5b27971",
+          "message": "Merge pull request #3023 from wado-lang/refactor/loam-core-select\n\nrefactor(loam): Transpose, Concat, Gather, Slice and Split are core operations",
+          "timestamp": "2026-12-14T17:14:10+09:00",
+          "tree_id": "6a9c825b5b777d0d56b9ad6caaf2968fa56623c8",
+          "url": "https://github.com/wado-lang/wado/commit/5bb8071b148608170fc2f11d8f06d384f5b27971"
+        },
+        "date": 1797238677203,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
