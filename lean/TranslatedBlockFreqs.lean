@@ -1,8 +1,8 @@
 import TranslatedDynamicBlock
 
 open Wado Translated Zlib Canonical Encode BlockWrite TranslatedStep TranslatedMatcher TranslatedHuffmanTree
-  TranslatedHuffmanCodes TranslatedCodeTables TranslatedBitWriter TranslatedWriteTokens TranslatedDynamicPlan
-  TranslatedDynamicBlock
+  TranslatedHuffmanBuild TranslatedHuffmanCodes TranslatedCodeTables TranslatedBitWriter TranslatedWriteTokens
+  TranslatedDynamicPlan TranslatedDynamicBlock
 
 /-!
 # `count_block_freqs` counts the symbols a block's tokens send
@@ -106,8 +106,8 @@ theorem count_block_freqs_ok (tl : TranslatedTokens.Ints) (ts : List Lz77.Token)
         obtain ⟨hl3, hl258, hd1, hd32, -⟩ := hwi
         obtain ⟨hrl, -⟩ := length_row len hl3 hl258
         obtain ⟨hrd, -⟩ := distance_row dist hd1 hd32
-        rw [length_rows_size] at hrl
-        rw [distance_rows_size] at hrd
+        rw [lengthRows_cover.1] at hrl
+        rw [distanceRows_cover.1] at hrd
         have hlc := lenL_row len hl3 hl258
         simp only [TranslatedTokens.pack, sym_pack,
           show (len + 254 + 65536 * dist) % 65536 = len + 254 by omega, pure_bind,
@@ -115,7 +115,7 @@ theorem count_block_freqs_ok (tl : TranslatedTokens.Ints) (ts : List Lz77.Token)
           Bool.false_eq_true, ↓reduceIte, i32_sub (len + 254) 257 (by omega),
           show len + 254 - 257 = len - 3 by omega]
         refine bind_ex (lens_get _ _ 256 lenTab_hold (len - 3) (by omega) F H) ?_
-        simp only [TranslatedInflateCopy.cast_u8_i32, hlc, cast_lens (rowOf lengthRows len) (by omega), i32_add]
+        simp only [TranslatedInflateCopy.cast_u8_i32, hlc, toNat_toUInt8 (v := rowOf lengthRows len) (by omega), i32_add]
         obtain ⟨a', ha', he⟩ := bump a _ 286 ha (257 + rowOf lengthRows len) (by omega) (fun x => do
           let d ← «core:zlib/token_dist» (Int32.ofNat (len + 254 + 65536 * dist))
           let d ← «core:zlib/dist_code» { repr := distTab, used := Int32.ofNat 512 } d

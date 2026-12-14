@@ -13,10 +13,10 @@ open Wado Translated Zlib Canonical Encode BlockWrite TranslatedStep TranslatedM
 `plan_dynamic_block` builds the two codes of a dynamic block from the
 frequencies of its symbols, drops the trailing unused lengths, cuts the rest
 into the code length instructions of section 3.2.7, and builds the code length
-code for those. `plan_dynamic_block_ok` shows it returns without trapping, and
-that what it returns (`PlanOk`) is a header `dynamicTables` reads back
-(`Dyn.Ok`): its codes are those of the trees, and `rle` and `rle_extra` hold
-its instructions.
+code for those. Under the conditions its statement gives,
+`plan_dynamic_block_ok` shows it returns without trapping, and that what it
+returns (`PlanOk`) is a header `dynamicTables` reads back (`Dyn.Ok`): its codes
+are those of the trees, and `rle` and `rle_extra` hold its instructions.
 -/
 
 namespace TranslatedDynamicPlan
@@ -192,6 +192,22 @@ structure IntsHas (l : Ints) (vs : List Int32) : Prop where
   cap : l.repr.size < 2 ^ 30
   get : ∀ k (hk : k < vs.length), l.repr[k]! = vs[k]
 
+theorem ints_has_get (l : Ints) (vs : List Int32) (h : IntsHas l vs) (x : Nat) (hx : x < vs.length) :
+    «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value»
+      l (Int32.ofNat x) = pure vs[x] := by
+  have hs := h.cap
+  have hz := h.size
+  have hg := h.get x hx
+  rw [getElem!_pos l.repr x (by omega)] at hg
+  simp only [«core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value»,
+    «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$unchecked»,
+    «core:prelude/list.wado/core:prelude/list.wado/List<i32>::len», h.used, Builtin.array_get_value,
+    Int32.toInt_ofNat_of_lt (show x < 2 ^ 31 by omega), Int.toNat_natCast, getElem?_pos l.repr x (by omega), hg,
+    i32_lit, i32_le 0 x (by omega) (by omega), i32_lt x vs.length (by omega) (by omega), Nat.zero_le, hx,
+    decide_true, Bool.and_self, Bool.not_true, Bool.false_eq_true, ↓reduceIte, pure_bind,
+    i32_lt x 0 (by omega) (by omega), Nat.not_lt_zero]
+  rfl
+
 theorem ints_has_set (repr : Array Int32) (vs : List Int32) (v : Int32)
     (hd : ∀ k (hk : k < vs.length), repr[k]! = vs[k]) (hg : vs.length < repr.size) (hcap : repr.size < 2 ^ 30) :
     IntsHas ⟨repr.set! vs.length v, Int32.ofNat (vs.length + 1)⟩ (vs ++ [v]) := by
@@ -270,7 +286,7 @@ theorem trim_bind {β : Type} {H : Mem → Prop} (ll : Lens) (L : Nat → Nat) (
           simp only [beq_eq_false_iff_ne, ne_eq]
           intro e
           have := congrArg UInt8.toNat e
-          rw [cast_lens _ hL1] at this
+          rw [toNat_toUInt8 hL1] at this
           exact h0 this
         simp only [this, Bool.not_false, ↓reduceIte]
         exact Yields.pure _ _ _
@@ -504,7 +520,7 @@ theorem u8_beq (a b : Nat) (ha : a ≤ 15) (hb : b ≤ 15) : (a.toUInt8 == b.toU
   by_cases e : a = b
   · subst e; simp
   · have : a.toUInt8 ≠ b.toUInt8 := fun h => e (by
-      have := congrArg UInt8.toNat h; rwa [cast_lens a (by omega), cast_lens b (by omega)] at this)
+      have := congrArg UInt8.toNat h; rwa [toNat_toUInt8 (v := a) (by omega), toNat_toUInt8 (v := b) (by omega)] at this)
     simp [e, this]
 
 theorem two_le_length {l : List Nat} {a b : Nat} (ha : a ∈ l) (hb : b ∈ l) (hab : a ≠ b) : 2 ≤ l.length := by
@@ -697,7 +713,7 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
           ↓reduceIte, i32_add]
         obtain ⟨es, hs⟩ := lens_set c _ _ hc i (by omega) (LL i)
         refine ⟨_, lens_congr hs fun x _ => ?_, Yields.bind (lens_get ll LL 286 hLL i (by omega) F H) ?_⟩
-        · simp only [put]
+        · simp only [upd]
           by_cases e : x = i
           · simp [e]
           · by_cases hx : x < i
@@ -718,7 +734,7 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
           ↓reduceIte, i32_add]
         obtain ⟨es, hs⟩ := lens_set c _ _ hc (nlit + i) (by omega) (DL i)
         refine ⟨_, lens_congr hs fun x _ => ?_, Yields.bind (lens_get dl DL 30 hDL i (by omega) F H) ?_⟩
-        · simp only [put]
+        · simp only [upd]
           by_cases e : x = nlit + i
           · simp [e, show ¬ nlit + i < nlit by omega]
           · by_cases hx : x < nlit
@@ -959,7 +975,7 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
             Bool.false_eq_true, ↓reduceIte]
           have hsi := hsym ops[i] (List.getElem_mem hi)
           have hcast : (Wado.cast ops[i].sym.toUInt8 : Int32) = Int32.ofNat ops[i].sym := by
-            rw [TranslatedInflateCopy.cast_u8_i32, cast_lens _ (by omega)]
+            rw [TranslatedInflateCopy.cast_u8_i32, toNat_toUInt8 (by omega)]
           obtain ⟨es, hs⟩ := ints_set f _ 19 hf ops[i].sym (by omega)
             (Int32.ofNat (symCount ops i ops[i].sym) + Int32.ofNat 1)
             (fun x => Int32.ofNat (symCount ops (i + 1) x)) (fun y _ => by
@@ -1040,7 +1056,7 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
             Bool.false_eq_true, ↓reduceIte]
           have hsi := hsym ops[i] (List.getElem_mem hi)
           have hcast : (Wado.cast ops[i].sym.toUInt8 : Int32) = Int32.ofNat ops[i].sym := by
-            rw [TranslatedInflateCopy.cast_u8_i32, cast_lens _ (by omega)]
+            rw [TranslatedInflateCopy.cast_u8_i32, toNat_toUInt8 (by omega)]
           rw [filled_get rle _ hrle i (by rw [symBytes_size]; exact hi), pure_bind, symBytes_get ops i hi, hcast,
             ints_get bt _ 19 hbt _ (by omega), pure_bind]
           simp only [«core:zlib/enc_len», pure_bind, i32_add]
