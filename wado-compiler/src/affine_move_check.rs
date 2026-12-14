@@ -411,14 +411,6 @@ impl Checker<'_> {
     }
 }
 
-/// A move or a `&mut` use: where it happened, and which run of it, since a
-/// statement a loop runs again makes another at the same span.
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct Event {
-    span: Span,
-    serial: u32,
-}
-
 /// Why a local a value refers into no longer holds what the value reads.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Gone {
@@ -433,20 +425,4 @@ enum Gone {
     Disturbed(Span),
     /// An assignment to a place holding the object, which dropped it.
     Replaced(Span),
-}
-
-/// What a temporary borrowed in it lives as long as: the statement, a loop's
-/// iteration for one its head borrows, or the scope where a `let` keeps the
-/// borrow.
-#[derive(Clone, Copy, PartialEq)]
-struct Region {
-    serial: u32,
-    kind: RegionKind,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum RegionKind {
-    Statement,
-    Iteration,
-    Scope,
 }

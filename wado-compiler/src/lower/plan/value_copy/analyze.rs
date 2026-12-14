@@ -12,7 +12,7 @@ use crate::lower::plan::value_copy::{copied_element_type_arg, copy_value_type_ar
 use crate::optimize::pass_dump;
 use crate::tir::{
     BuiltinDeclarations, FunctionRef, LetStorage, TirBlock, TirExpr, TirExprKind, TirMatchArm,
-    TirPattern, TirStmt, TirStmtKind, TirUnaryOp, TypeId,
+    TirPattern, TirStmt, TirStmtKind, TirUnaryOp, TypeId, for_each_binding,
 };
 use crate::tir_place::past_deref;
 use crate::tir_visitor::TirRefVisitor;
@@ -301,19 +301,8 @@ fn match_result_is_fresh(
 /// Collect every local a pattern binds, so a fresh scrutinee's destructured
 /// parts can be treated as fresh in the arm body.
 pub(crate) fn collect_pattern_bindings(pattern: &TirPattern, out: &mut IndexSet<u32>) {
-    for_each_pattern_binding(pattern, &mut |local_index, _| {
+    for_each_binding(pattern, &mut |local_index, _| {
         out.insert(local_index);
-    });
-}
-
-/// Visit every local a pattern binds, with the type it is bound at.
-pub(crate) fn for_each_pattern_binding(pattern: &TirPattern, visit: &mut impl FnMut(u32, TypeId)) {
-    let scrutinee = Slot {
-        ty: None,
-        kind: PlaceKind::Storage,
-    };
-    for_each_pattern_binding_in(pattern, scrutinee, &UnknownSlots, &mut |local, ty, _| {
-        visit(local, ty);
     });
 }
 
@@ -333,20 +322,8 @@ pub(crate) trait SlotTypes {
     fn tuple_elements(&self, tuple: TypeId) -> Option<Vec<TypeId>>;
 }
 
-struct UnknownSlots;
-
-impl SlotTypes for UnknownSlots {
-    fn struct_fields(&self, _: TypeId) -> Option<Vec<TypeId>> {
-        None
-    }
-
-    fn tuple_elements(&self, _: TypeId) -> Option<Vec<TypeId>> {
-        None
-    }
-}
-
-/// [`for_each_pattern_binding`] over a pattern destructuring `slot`, visiting
-/// each binding with the slot it binds.
+/// [`for_each_binding`] over a pattern destructuring `slot`, visiting each
+/// binding with the slot it binds.
 pub(crate) fn for_each_pattern_binding_in(
     pattern: &TirPattern,
     slot: Slot,

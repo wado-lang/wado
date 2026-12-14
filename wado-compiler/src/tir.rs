@@ -4619,3 +4619,35 @@ pub fn reinterpret(expr: TirExpr, to: TypeId, span: Span) -> TirExpr {
         span,
     )
 }
+
+/// Calls `visit` with the local and the type of each binding `pattern` makes.
+pub(crate) fn for_each_binding(pattern: &TirPattern, visit: &mut impl FnMut(u32, TypeId)) {
+    if let Some((index, ty)) = pattern.declared_local() {
+        visit(index, ty);
+    }
+    match pattern {
+        TirPattern::Tuple(elements, _) | TirPattern::Or(elements) => {
+            for element in elements {
+                for_each_binding(element, visit);
+            }
+        }
+        TirPattern::Variant { bindings, .. } => {
+            for binding in bindings {
+                for_each_binding(binding, visit);
+            }
+        }
+        TirPattern::Struct { fields, .. } => {
+            for field in fields {
+                for_each_binding(&field.pattern, visit);
+            }
+        }
+        TirPattern::Wildcard
+        | TirPattern::Binding { .. }
+        | TirPattern::Literal(_)
+        | TirPattern::Enum { .. }
+        | TirPattern::ConstantValue { .. }
+        | TirPattern::Range { .. }
+        | TirPattern::Narrow { .. }
+        | TirPattern::PerInstance { .. } => {}
+    }
+}

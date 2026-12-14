@@ -80,15 +80,15 @@ turn.
 The checks that judge what a body does never read what reify emits. They read
 the AST and the facts the walk recorded:
 
-| Check                                             | Where                   |
-| ------------------------------------------------- | ----------------------- |
-| Ownership modes, from which reify marks the moves | `ownership::body_modes` |
-| Affine moves and dangling references              | `affine_move_check`     |
-| Writes a scoped `&mut` stores back over           | `scoped_places`         |
+| Check                                             | Where                    |
+| ------------------------------------------------- | ------------------------ |
+| Ownership modes, from which reify marks the moves | `ownership::body_modes`  |
+| Affine moves and dangling references              | `affine_move_check`      |
+| Writes a scoped `&mut` stores back over           | `scoped_places`          |
+| Effects and purity                                | `effect_check`           |
+| Which outer locals a closure writes               | `CaptureWritesCollector` |
 
 The first two now read the TIR (Roadmap).
-| Effects and purity | `effect_check` |
-| Which outer locals a closure writes | `CaptureWritesCollector` |
 
 So each check interprets every sugar on its own, and nothing reports a check
 that was not taught one. When the in-place `for` changed what a loop does to

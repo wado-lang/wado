@@ -138,10 +138,11 @@ non-method, and a call consumes its receiver iff the dispatch resolves to
 `affine_move_check.rs` gives resources their move-only semantics in one
 diagnostic pass.
 
-Layer — it runs on the `Semantics` layer (AST + type facts), a sibling of
-`effect_check::check_semantics`, so it has source spans, surfaces in both
+Layer — it judges the declarations on the `Semantics` layer (AST + type facts)
+and the bodies on the TIR reify emits, before monomorphization. Both run beside
+`effect_check::check_semantics`, so the check has source spans, surfaces in both
 `wado compile`/`check` and the editor, and sees every function. Post-mono TIR was
-rejected: it has neither diagnostic spans nor a call-site origin.
+rejected: it has no call-site origin.
 
 Analysis — a forward walker over each body (free / `impl` / `trait` / `test` /
 function-local). Each resource binding is live or moved-at-span; a by-value
@@ -154,8 +155,7 @@ It is independent of the value-copy client's last-use liveness
 future work, not a present fact.
 
 Done: use-after-move of a bare resource local, by-value `self` consumption (a
-bare `self` receiver moves it, via a `consumes_self` dispatch fact — the
-semantic-layer twin of `affine_drop`'s `owned_self`), and whole-move of a
+bare `self` receiver moves it, where reify marks the receiver moved), and whole-move of a
 resource-carrying struct / tuple / `Result`, and no-move-out-of-reference (a `&self`
 return rooted in the reference that carries a resource) — see below.
 

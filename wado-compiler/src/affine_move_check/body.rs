@@ -15,14 +15,14 @@ use crate::name::{LocalMethodName, is_compiler_minted};
 use crate::semantics::{ParamDestination, Semantics};
 use crate::tir::{
     CaptureSource, FunctionKind, TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal,
-    TirMatchArm, TirModule, TirPattern, TirStmt, TirStmtKind, TirUnaryOp, TypeId,
+    TirMatchArm, TirModule, TirPattern, TirStmt, TirStmtKind, TirUnaryOp, TypeId, for_each_binding,
 };
 use crate::tir_ownership::held_elsewhere;
 use crate::tir_place::{Step, borrowed, past_deref, step};
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
-use super::{AffineMoveError, Drops, Event, Gone, MoveError, Region, RegionKind};
+use super::{AffineMoveError, Drops, Gone, MoveError};
 
 /// The errors of every body the TIR holds outside the snapshot modules.
 pub(super) fn check_bodies(sem: &Semantics, drops: &Drops) -> Vec<AffineMoveError> {
@@ -2670,38 +2670,6 @@ fn forwarded_base(forwarded: &TirExpr) -> &TirExpr {
     past_deref(base)
 }
 
-/// Calls `visit` with the local and the type of each binding `pattern` makes.
-fn for_each_binding(pattern: &TirPattern, visit: &mut impl FnMut(u32, TypeId)) {
-    if let Some((index, ty)) = pattern.declared_local() {
-        visit(index, ty);
-    }
-    match pattern {
-        TirPattern::Tuple(elements, _) | TirPattern::Or(elements) => {
-            for element in elements {
-                for_each_binding(element, visit);
-            }
-        }
-        TirPattern::Variant { bindings, .. } => {
-            for binding in bindings {
-                for_each_binding(binding, visit);
-            }
-        }
-        TirPattern::Struct { fields, .. } => {
-            for field in fields {
-                for_each_binding(&field.pattern, visit);
-            }
-        }
-        TirPattern::Wildcard
-        | TirPattern::Binding { .. }
-        | TirPattern::Literal(_)
-        | TirPattern::Enum { .. }
-        | TirPattern::ConstantValue { .. }
-        | TirPattern::Range { .. }
-        | TirPattern::Narrow { .. }
-        | TirPattern::PerInstance { .. } => {}
-    }
-}
-
 /// Whether a value `pattern` matches stays whole: bound to one name, or dropped
 /// at once by `_`. A destructuring pattern takes it apart field by field.
 fn keeps_whole(pattern: &TirPattern) -> bool {
@@ -2738,4 +2706,28 @@ fn paths_overlap<M: AsRef<str>, R: AsRef<str>>(moved: &[M], read: &[R]) -> bool 
         .iter()
         .zip(read)
         .all(|(m, r)| m.as_ref() == r.as_ref())
+}
+
+/// A move or a `&mut` use: where it happened, and which run of it, since a
+/// statement a loop runs again makes another at the same span.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Event {
+    span: Span,
+    serial: u32,
+}
+
+/// What a temporary borrowed in it lives as long as: the statement, a loop's
+/// iteration for one its head borrows, or the scope where a `let` keeps the
+/// borrow.
+#[derive(Clone, Copy, PartialEq)]
+struct Region {
+    serial: u32,
+    kind: RegionKind,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RegionKind {
+    Statement,
+    Iteration,
+    Scope,
 }
