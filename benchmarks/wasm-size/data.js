@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797261592494,
+  "lastUpdate": 1797266016956,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -92545,6 +92545,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/962e79a0a3094cf48e5169a2810b29f7d35d1f4d"
         },
         "date": 1797261591629,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346778,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a6d3f6395e0ccd95bae508007122b21d3a7366ad",
+          "message": "Merge pull request #3033 from wado-lang/claude/lean-stored-block\n\nfeat(lean): deflate_stored writes the stored blocks of RFC 1951",
+          "timestamp": "2026-12-15T01:17:52+09:00",
+          "tree_id": "7cdc82954da8127ea656c81b7f81b297546ab3a3",
+          "url": "https://github.com/wado-lang/wado/commit/a6d3f6395e0ccd95bae508007122b21d3a7366ad"
+        },
+        "date": 1797266016307,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
