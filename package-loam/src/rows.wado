@@ -4,19 +4,19 @@
 
 use { HashMap, HashSet } from "core:collections";
 use { Extent } from "./extent.wado";
-use { CoreNode, Cut, gather_axis, is_elementwise, reads_elements } from "./core.wado";
-use { Graph, Node, settled } from "./graph.wado";
-use { OnnxOp } from "./onnx_op.wado";
 use {
     ATTENTION_BIAS,
-    Checked,
+    CoreNode,
+    Cut,
     HEAD_SINK,
     ROTARY_COS,
     ROTARY_SIN,
-    attention_options,
-    gemm_options,
-    range_bounds,
-} from "./infer.wado";
+    gather_axis,
+    is_elementwise,
+    reads_elements,
+} from "./core.wado";
+use { Graph, settled } from "./graph.wado";
+use { Checked, range_bounds } from "./infer.wado";
 use { SpelledAttention, branches, lowerings } from "./lowering.wado";
 use { Poly } from "./poly.wado";
 use { Axis, Shape } from "./shape.wado";
@@ -86,23 +86,20 @@ pub fn judged_rows(
 /// The operands `operation` reads as tensors. The rest are extents, positions
 /// or axes, which the build reads from the folded values.
 pub fn graph_operands(operation: &CoreNode) -> List<i32> {
-    let Legacy(node) = &operation.op else {
-        if operation.op matches { If(_) } {
-            return [0];
-        }
-        return (0..<operation.operands.len()).into_iter().filter(|i| reads_elements(&operation.op, i)).collect();
+    return match &operation.op {
+        If(_) => [0],
+        Attention(options) => {
+            let mut read: List<i32> = [0, 1, 2, 3, 4];
+            if options.rotary {
+                read.push(ROTARY_COS);
+                read.push(ROTARY_SIN);
+            }
+            read.push(ATTENTION_BIAS);
+            read.push(HEAD_SINK);
+            read;
+        },
+        _ => (0..<operation.operands.len()).into_iter().filter(|i| reads_elements(&operation.op, i)).collect(),
     };
-    if node.op == OnnxOp::ComMicrosoftGroupQueryAttention {
-        let mut read: List<i32> = [0, 1, 2, 3, 4];
-        if settled(attention_options(node)).rotary {
-            read.push(ROTARY_COS);
-            read.push(ROTARY_SIN);
-        }
-        read.push(ATTENTION_BIAS);
-        read.push(HEAD_SINK);
-        return read;
-    }
-    return (0..<node.inputs.len()).into_iter().collect();
 }
 
 /// The tensors among `operation`'s operands that each row's lengths computed.
@@ -173,7 +170,7 @@ fn refused_at(operation: &CoreNode, why: Option<String>) -> Result<(), RowRefusa
 
 /// What a refusal names `operation` by: its first result and its operator.
 fn named_at(operation: &CoreNode) -> [String, String] {
-    return [operation.results[0], operation.operator().name()];
+    return [operation.results[0], operation.origin.op.name()];
 }
 
 /// Why a node cannot read `tensor`: each row's lengths computed it.
@@ -393,11 +390,13 @@ impl Judge {
         }
         let x = || shapes[operation.operands[0]];
         return match &operation.op {
-            Legacy(node) && node.op == OnnxOp::ComMicrosoftGroupQueryAttention => self.operand(
-                &shapes[node.inputs[3]].axes[2].extent.poly(),
-                &shapes[node.inputs[0]],
-            ),
-            Legacy(node) => self.built(node, checked, transposed),
+            Attention(_) => self.operand(&shapes[operation.operands[3]].axes[2].extent.poly(), &x()),
+            PackedGather(_) => self.gathered(&x(), 0),
+            PackedMatMul(_) => {
+                let left = x();
+                self.masked(&left, left.rank() - 1);
+            },
+            Experts(_) => null,
             Softmax(lane) => self.first_masked(&out, &lane.axes(out.rank())),
             Reduce(r) => {
                 let x = x();
@@ -413,6 +412,9 @@ impl Judge {
             Concat(axis) => self.joined(operation, *axis, checked),
             Gather(axis) => self.gathered(&x(), *axis),
             Slice(cuts) => self.sliced(&x(), &out, cuts),
+            _::MatMul => self.multiplied(operation, &out, checked, transposed),
+            Conv(_) | MaxPool(_) => null,
+            Gemm(g) => self.contracted(&x(), g.contracted_a(), &shapes[operation.operands[1]], g.contracted_b()),
             Fill(_) | Part(_) | Reshape(_) | Carry(_) | _::Expand | Transpose(_) => null,
             // The scope walk judges a branch, stage 0 folds a constant and a
             // shape, and a range and an elementwise operation returned above.
@@ -455,47 +457,33 @@ impl Judge {
         return null;
     }
 
-    /// Why the operations `build` adds for `node` refuse each row its own
-    /// lengths, where no tensor they read is each row's.
-    fn built(&self, node: &Node, checked: &Checked, transposed: &HashMap<String, String>) -> Option<String> {
+    /// Why `operation`, a `MatMul` into `out`, cannot mask the axes it
+    /// contracts, its right operand read as the weight `transposed` names
+    /// where it names one.
+    fn multiplied(
+        &self,
+        operation: &CoreNode,
+        out: &Shape,
+        checked: &Checked,
+        transposed: &HashMap<String, String>,
+    ) -> Option<String> {
         let shapes = &checked.shapes;
-        let op = node.op;
-        let out = shapes[node.outputs[0]];
-        if op == OnnxOp::ComMicrosoftGatherBlockQuantized {
-            return self.gathered(&shapes[node.inputs[0]], 0);
+        let left = shapes[operation.operands[0]];
+        let last = left.rank() - 1;
+        if let Some(weight) = transposed.get(operation.operands[1]) {
+            return self.contracted(&left, last, &shapes[weight], 1);
         }
-        if op == OnnxOp::ComMicrosoftMatMulNBits {
-            let left = shapes[node.inputs[0]];
-            return self.masked(&left, left.rank() - 1);
+        let right = shapes[operation.operands[1]];
+        if right.rank() <= 2 || left.rank() == 1 {
+            return self.contracted(&left, last, &right, if right.rank() == 1 { 0 } else { right.rank() - 2 });
         }
-        if op == OnnxOp::MatMul {
-            let left = shapes[node.inputs[0]];
-            let last = left.rank() - 1;
-            if let Some(weight) = transposed.get(node.inputs[1]) {
-                return self.contracted(&left, last, &shapes[weight], 1);
-            }
-            let right = shapes[node.inputs[1]];
-            if right.rank() <= 2 || left.rank() == 1 {
-                return self.contracted(&left, last, &right, if right.rank() == 1 { 0 } else { right.rank() - 2 });
-            }
-            let batch = out.rank() - 2;
-            let under_batch = |matrix: &Shape| {
-                let mut axes = out.axes[0..<batch].to_list();
-                axes.extend(&matrix.axes[matrix.rank() - 2..<matrix.rank()].to_list());
-                return Shape { axes };
-            };
-            return self.contracted(&under_batch(&left), batch + 1, &under_batch(&right), batch);
-        }
-        if op == OnnxOp::Gemm {
-            let [_, _, trans_a, trans_b] = settled(gemm_options(node));
-            return self.contracted(
-                &shapes[node.inputs[0]],
-                if trans_a { 0 } else { 1 },
-                &shapes[node.inputs[1]],
-                if trans_b { 1 } else { 0 },
-            );
-        }
-        return null;
+        let batch = out.rank() - 2;
+        let under_batch = |matrix: &Shape| {
+            let mut axes = out.axes[0..<batch].to_list();
+            axes.extend(&matrix.axes[matrix.rank() - 2..<matrix.rank()].to_list());
+            return Shape { axes };
+        };
+        return self.contracted(&under_batch(&left), batch + 1, &under_batch(&right), batch);
     }
 
     /// Why a tensor of `shape` cannot be masked along each of `axes`.

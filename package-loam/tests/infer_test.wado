@@ -4,7 +4,6 @@ use { ElementKind } from "../src/runtime/tensor.wado";
 use { CoreNode } from "../src/core.wado";
 use { Extent } from "../src/extent.wado";
 use { Attr, Elements, Node } from "../src/graph.wado";
-use { OnnxOp } from "../src/onnx_op.wado";
 use {
     AttributeConflict,
     Checked,
@@ -638,6 +637,63 @@ test "Gemm without its C operand is the product alone" {
     assert shapes["Y"].axes[1].extent.agrees(&Extent::Static(4));
 }
 
+test "a Gemm bias that would widen the product stops the build" {
+    let source = `agraph (float[1, 3] A, float[3, 1] B, float[2, 1] C) => (float[2, 1] Y) {
+        Y = Gemm(A, B, C)
+    }`;
+    assert refused(source) == "Y = Gemm: operand 2 would widen what it is broadcast to, which takes its shape";
+}
+
+test "a Gemm bias of extent 1 or none stretches to the product" {
+    for let c of ["float[1, 1] C", "float C"] {
+        let source = `agraph (float[2, 3] A, float[3, 4] B, ${c}) => (float[2, 4] Y) {
+            Y = Gemm(A, B, C)
+        }`;
+        assert y_axes(source).is_ok();
+    }
+}
+
+test "an operand a function broadcasts to its first one must not widen it" {
+    for let call of ["PRelu(X, S)", "LayerNormalization(X, S)", "RMSNormalization(X, S)"] {
+        let source = `<ir_version: 10, opset_import: ["" : 23]> g (float[1, 8] X, float[2, 8] S) => (float[2, 8] Y) {
+            Y = ${call}
+        }`;
+        assert y_axes(source).unwrap_err().contains("operand 1 would widen what it is broadcast to");
+    }
+}
+
+test "an undefined operand of a function that broadcasts it is reported as undefined" {
+    let source = `<ir_version: 10, opset_import: ["" : 23]> g (float[2, 8] X) => (float[2, 8] Y) {
+        Y = PRelu(X, Missing)
+    }`;
+    assert y_axes(source).unwrap_err().contains("Missing");
+}
+
+test "an operand broadcast unidirectionally meets its target where the run settles their extents equal" {
+    let source = `<ir_version: 10, opset_import: ["" : 23]> g (float[N] X, float[8] M) => (float[N] Y) <int64[1] Z = {0}> {
+        S = Shape(X)
+        A = Slice(M, Z, S)
+        Y = PRelu(A, X)
+    }`;
+    assert y_axes(source).is_ok();
+}
+
+test "an operand broadcast to an extent of 1 owes being 1 where only the run settles its extent" {
+    let source = `<ir_version: 10, opset_import: ["" : 23]> g (float[1] X, float[K] S) => (float[1] Y) {
+        Y = PRelu(X, S)
+    }`;
+    assert y_axes(source).is_ok();
+}
+
+test "an operand broadcast to an extent of 1 owes being 1 where the run derives its extent" {
+    let source = `<ir_version: 10, opset_import: ["" : 23]> g (float[1] X, float[N] M, float[K] L) => (float[1] Y) <int64[1] Z = {0}> {
+        E = Shape(L)
+        A = Slice(M, Z, E)
+        Y = PRelu(X, A)
+    }`;
+    assert y_axes(source).is_ok();
+}
+
 test "a Gemm operand that is not a matrix stops the build" {
     let source = `agraph (float[3] A, float[3, 4] B) => (float[4] Y) {
         Y = Gemm(A, B)
@@ -803,7 +859,7 @@ test "a function is checked as its body, which stage 0 writes in place of the no
     let graph = read(&`agraph (float[2, 3] X) => (float[2, 3] Y) { Y = LeakyRelu(X) }`).unwrap();
     assert graph.nodes.len() == 1;
     let body = infer(graph).unwrap().graph;
-    assert body.nodes.into_iter().all(|n| !n.is(OnnxOp::LeakyRelu));
+    assert body.nodes.len() > 1;
     assert body.nodes[body.nodes.len() - 1].results == ["Y"];
 }
 
