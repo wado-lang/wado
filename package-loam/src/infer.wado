@@ -27,22 +27,19 @@ use {
     Dim,
     Graph,
     Known,
+    Located,
     Node,
+    Origin,
     Rank,
     ValueInfo,
     absent,
-    computes_integers,
     dims_of,
     function_body,
-    is_binary_elementwise,
-    is_comparison,
     is_lowered,
-    is_unary_operator,
     operands_short,
-    settled,
-    trailing_axes,
 } from "./graph.wado";
-use { Named, is_computed, kind_of_dtype, kind_of_number } from "./element.wado";
+use { Branches, CoreOp, CoreNode, elementwise_op } from "./core.wado";
+use { is_computed, is_index, kind_of_dtype, kind_of_number } from "./element.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Condition, Poly, equalities, owe as owe_at, owe_equal as owe_equal_at } from "./poly.wado";
 use { ElementKind, from_end, spatial_extents } from "./runtime/tensor.wado";
@@ -120,9 +117,10 @@ pub struct Refusal {
 
 impl Refusal {
     /// `node` refused for `reason`, named as every diagnostic names a node.
-    pub fn of(node: &Node, reason: String) -> Refusal {
+    pub fn of<L: Located>(node: &L, reason: String) -> Refusal {
         builtin::cold_path();
-        return Refusal { node: node.name(), op: node.op, reason };
+        let { name, op } = node.origin();
+        return Refusal { node: name, op, reason };
     }
 }
 
@@ -310,29 +308,53 @@ fn owe_equal(node: &Node, owed: &mut List<Condition>, a: &Poly, b: &Poly, condit
     return owe_equal_at(owed, &node.site(), a, b, condition).map_err(|reason| refusal(node, reason));
 }
 
+/// A graph in core operations, and what checking it proved.
+pub struct CheckedGraph {
+    pub graph: Graph<CoreNode>,
+    pub checked: Checked,
+}
+
 /// Check a graph. Producing a shape for every tensor an operation reads is
 /// what discharges the graph's extent conditions, so a successful return is the
-/// proof, save the conditions it hands `compute` to check. Each node of an
-/// operator defined as a function is replaced by its body as the check reaches
-/// it, once its operands' elements are known, and the body is checked in its
-/// place.
-pub fn infer(graph: &mut Graph) -> Result<Checked, InferError> {
-    let mut scope = Checked {
+/// proof, save the conditions it hands `compute` to check. Each node becomes
+/// core operations as the check reaches it, once its operands' elements are
+/// known, and those are checked in its place.
+pub fn infer(graph: Graph<Node>) -> Result<CheckedGraph, InferError> {
+    let mut scope = empty_scope();
+    let core = checked_graph(graph, &mut scope)?;
+    let checked = with_axis_names(&core, scope);
+    return Result::Ok(CheckedGraph { graph: core, checked });
+}
+
+/// Check a graph already in core operations, as `infer` does, once a change
+/// to it leaves what checking it proved stale.
+pub fn reinfer(graph: &Graph<CoreNode>) -> Result<Checked, InferError> {
+    let mut scope = empty_scope();
+    rechecked_graph(graph, &mut scope)?;
+    return Result::Ok(with_axis_names(graph, scope));
+}
+
+fn empty_scope() -> Checked {
+    return Checked {
         shapes: HashMap::new(),
         elements: HashMap::new(),
         known: HashMap::new(),
         owed: [],
     };
-    checked_graph(graph, &mut scope)?;
-    let axes = scope.axes;
+}
+
+/// `scope`, `graph`'s, with each axis named.
+fn with_axis_names(graph: &Graph<CoreNode>, scope: Checked) -> Checked {
+    let mut named = scope;
+    let axes = named.axes;
     let mut naming = Naming {
         names: HashMap::new(),
         taken: module_names(),
         words: HashMap::new(),
     };
-    name_axes(graph, &mut scope, &axes, &axes.roots(), &mut naming);
-    scope.names = naming.taken;
-    return Result::Ok(scope);
+    name_axes(graph, &mut named, &axes, &axes.roots(), &mut naming);
+    named.names = naming.taken;
+    return named;
 }
 
 /// The name each class took, from whichever scope reached it first, the one
@@ -376,7 +398,7 @@ fn pascal(text: &String) -> String {
 /// every class, in the order it was minted. The solver is spent once the names
 /// stand, so no scope keeps it. See WEP 2026-09-20 § "Axis Names Are Inferred
 /// From the Graph".
-fn name_axes(graph: &Graph, scope: &mut Checked, axes: &Axes, roots: &List<String>, naming: &mut Naming) {
+fn name_axes(graph: &Graph<CoreNode>, scope: &mut Checked, axes: &Axes, roots: &List<String>, naming: &mut Naming) {
     let mut sources: List<AxisName> = [];
     let mut tensors: List<String> = [];
     for let declared of [&graph.inputs, &graph.outputs, &graph.initializers] {
@@ -384,8 +406,8 @@ fn name_axes(graph: &Graph, scope: &mut Checked, axes: &Axes, roots: &List<Strin
             tensors.push(vi.name);
         }
     }
-    for let node of &graph.nodes {
-        tensors.extend(&node.outputs);
+    for let operation of &graph.nodes {
+        tensors.extend(&operation.results);
     }
     for let tensor of tensors {
         let Some(shape) = scope.shapes.get(tensor) else {
@@ -418,20 +440,15 @@ fn name_axes(graph: &Graph, scope: &mut Checked, axes: &Axes, roots: &List<Strin
     }
     scope.axis_names = sources;
     scope.axes = Axes {};
-    for let node of &graph.nodes {
-        let Some(pair) = scope.branches.get(node.outputs[0]) else {
+    for let operation of &graph.nodes {
+        let If(b) = &operation.op else {
             continue;
         };
-        let [mut then_scope, mut else_scope] = pair;
-        name_axes(&branch_graph(node, "then_branch"), &mut then_scope, axes, roots, naming);
-        name_axes(&branch_graph(node, "else_branch"), &mut else_scope, axes, roots, naming);
-        scope.branches[node.outputs[0]] = [then_scope, else_scope];
+        let [mut then_scope, mut else_scope] = scope.branches[operation.results[0]];
+        name_axes(&b.then_branch, &mut then_scope, axes, roots, naming);
+        name_axes(&b.else_branch, &mut else_scope, axes, roots, naming);
+        scope.branches[operation.results[0]] = [then_scope, else_scope];
     }
-}
-
-/// The graph an `If` holds as `attr`, which `checked_branch` has read.
-fn branch_graph(node: &Node, attr: String) -> Graph {
-    return node.attr(attr).unwrap().graph.unwrap();
 }
 
 /// Name `axis`'s class, read as `Axes::read` reads it, as `name_root` does. A
@@ -468,8 +485,30 @@ fn in_names(axis: &Axis, names: &HashMap<String, String>) -> Axis {
     return Axis::merged(axis.parts.into_iter().map(|p| in_names(&p, names)).collect(), axis.extent);
 }
 
-/// Check `graph` within `scope`, which gains its tensors and what it owes.
-fn checked_graph(graph: &mut Graph, scope: &mut Checked) -> Result<(), InferError> {
+/// `graph` in core operations, checked within `scope`, which gains its tensors
+/// and what it owes.
+fn checked_graph(graph: Graph<Node>, scope: &mut Checked) -> Result<Graph<CoreNode>, InferError> {
+    opened(&graph, scope)?;
+    let mut core: List<CoreNode> = [];
+    for let node of graph.nodes {
+        core.extend(&checked_node(&node, scope, graph.opset)?);
+    }
+    let checked = graph.with_nodes(core);
+    closed(&checked, scope)?;
+    return Result::Ok(checked);
+}
+
+/// `checked_graph` for a graph already in core operations.
+fn rechecked_graph(graph: &Graph<CoreNode>, scope: &mut Checked) -> Result<(), InferError> {
+    opened(graph, scope)?;
+    for let operation of &graph.nodes {
+        interpret(operation, scope, graph.opset)?;
+    }
+    return closed(graph, scope);
+}
+
+/// `scope` given what `graph` declares before its first node.
+fn opened<N>(graph: &Graph<N>, scope: &mut Checked) -> Result<(), InferError> {
     for let [name, k] of graph.constants.entries() {
         scope.known[*name] = *k;
         scope.elements[*name] = k.element();
@@ -487,17 +526,11 @@ fn checked_graph(graph: &mut Graph, scope: &mut Checked) -> Result<(), InferErro
         declare_dims(vi, &scope.shapes[vi.name], &mut scope.owed, &mut scope.axes)?;
     }
     unspell_unbound(graph, &mut scope.shapes);
-    let mut in_core: List<Node> = [];
-    for let node of graph.nodes {
-        let body = function_body(&node, graph.opset, &scope.elements).map_err(|e| InferError::Decomposition(e))?;
-        // A body is written in core operations, so its nodes are not expanded
-        // again.
-        for let mut checked of body.unwrap_or([node]) {
-            checked_node(&mut checked, scope, graph.opset)?;
-            in_core.push(checked);
-        }
-    }
-    graph.nodes = in_core;
+    return Result::Ok(());
+}
+
+/// `scope` given the outputs `graph` declares, once its nodes are checked.
+fn closed(graph: &Graph<CoreNode>, scope: &mut Checked) -> Result<(), InferError> {
     for let vi of &graph.outputs {
         materialize(&vi.name, &scope.known, &mut scope.shapes, &mut scope.axes)?;
         let Some(produced) = scope.shapes.get(vi.name) else {
@@ -523,7 +556,7 @@ fn checked_graph(graph: &mut Graph, scope: &mut Checked) -> Result<(), InferErro
 /// Each input axis whose `dim_param` spells arithmetic over a name no input
 /// binds (`solved`) read again as one symbol of its own, which the run reads
 /// from that axis.
-fn unspell_unbound(graph: &Graph, shapes: &mut HashMap<String, Shape>) {
+fn unspell_unbound<N>(graph: &Graph<N>, shapes: &mut HashMap<String, Shape>) {
     let mut extents: List<Extent> = [];
     for let vi of &graph.inputs {
         extents.extend(&shapes[vi.name].extents());
@@ -548,9 +581,30 @@ fn unspell_unbound(graph: &Graph, shapes: &mut HashMap<String, Shape>) {
     }
 }
 
-/// Check one node. An `If` takes its branches back expanded.
-fn checked_node(written: &mut Node, scope: &mut Checked, opset: Option<i64>) -> Result<(), InferError> {
-    let node: &Node = written;
+/// `node`'s core operations, each checked as it is written: its function's
+/// body where its operator is a function, and its own otherwise.
+fn checked_node(node: &Node, scope: &mut Checked, opset: Option<i64>) -> Result<List<CoreNode>, InferError> {
+    let body = function_body(node, opset, &scope.elements).map_err(|e| InferError::Decomposition(e))?;
+    let mut core: List<CoreNode> = [];
+    // A body is written in core operators, so its nodes are not expanded
+    // again.
+    for let written of body.unwrap_or([*node]) {
+        admitted(&written, scope)?;
+        if written.op == OnnxOp::If {
+            core.push(branched(&written, scope)?);
+            continue;
+        }
+        for let operation of decomposed(&written, &node.origin(), scope)? {
+            interpret(&operation, scope, opset)?;
+            core.push(operation);
+        }
+    }
+    return Result::Ok(core);
+}
+
+/// Whether `node` is one Loam reads, with the outputs it may name and the
+/// operands it needs.
+fn admitted(node: &Node, scope: &Checked) -> Result<(), InferError> {
     // The reader checks a node against its operator's form only for an
     // operator listed as lowered, so one missing from the list is not lowered.
     if !is_lowered(node.op) {
@@ -568,33 +622,276 @@ fn checked_node(written: &mut Node, scope: &mut Checked, opset: Option<i64>) -> 
             given: node.outputs.len(),
         }));
     }
-    for let output of node.outputs {
-        if scope.shapes.contains_key(output) || scope.known.contains_key(output) {
-            return Result::Err(refusal(node, `${output} is already defined in its graph`));
+    fresh(node, &node.outputs, &node.inputs, scope)?;
+    if let Some(needed) = required_operands(node.op) {
+        let given = node.leading_operands();
+        if given < needed {
+            builtin::cold_path();
+            return Result::Err(InferError::OperandCount(OperandCountConflict {
+                node: node.name(),
+                op: node.op,
+                given,
+                needed,
+            }));
         }
     }
-    operands_given(node, &scope.known, &scope.shapes)?;
-    // The graph keeps the `CastLike` until `cast_likes_resolved` rewrites it.
-    let node = if node.op == OnnxOp::CastLike { &cast_like(node, &scope.elements)? } else { node };
-    match fold(node, &scope.known, &scope.shapes) {
+    return Result::Ok(());
+}
+
+/// Whether `results` are new to `scope` and `operands` defined in it, so the
+/// rules after this read an operand by position. A hand-edited file breaks
+/// this. `site` is the node a refusal names.
+fn fresh<L: Located>(
+    site: &L,
+    results: &List<String>,
+    operands: &List<String>,
+    scope: &Checked,
+) -> Result<(), InferError> {
+    for let output of *results {
+        if scope.shapes.contains_key(output) || scope.known.contains_key(output) {
+            return Result::Err(refusal(site, `${output} is already defined in its graph`));
+        }
+    }
+    for let input of *operands {
+        if input != "" && !scope.known.contains_key(input) && !scope.shapes.contains_key(input) {
+            builtin::cold_path();
+            return Result::Err(InferError::Undefined(input));
+        }
+    }
+    return Result::Ok(());
+}
+
+/// `node`, a core operator's, as core operations, for `origin`. One applying
+/// an operator to each element is that operation; every other is `Legacy`.
+fn decomposed(node: &Node, origin: &Origin, scope: &Checked) -> Result<List<CoreNode>, InferError> {
+    let typed = |op: CoreOp, operands: List<String>| CoreNode { op, operands, results: node.outputs, origin: *origin };
+    if let Some(op) = elementwise_op(node.op) {
+        if !op matches { Binary(_) | Compare(_) } {
+            return Result::Ok([typed(op, [node.inputs[0]])]);
+        }
+        return aligned(node, origin, scope, typed(op, [node.inputs[0], node.inputs[1]]));
+    }
+    let to = match node.op {
+        _::Cast => {
+            let to = int_attr(node, "to")?;
+            let read = kind_of_number(to);
+            if !read matches { Some(e) && is_computed(e) } {
+                return Result::Err(refusal(node, `\`to\` is element type ${to}, which no kernel holds`));
+            }
+            read.unwrap();
+        },
+        _::CastLike => {
+            let p = known_element(node, 1, scope)?;
+            if !is_computed(p) {
+                return Result::Err(refusal(
+                    node,
+                    `operand ${node.inputs[1]} is ${p}, which CastLike does not convert to`,
+                ));
+            }
+            p;
+        },
+        _::Identity => known_element(node, 0, scope)?,
+        _::Where => {
+            return Result::Ok([typed(CoreOp::Select, node.inputs)]);
+        },
+        _ => {
+            return Result::Ok([CoreNode::legacy(*node, origin)]);
+        },
+    };
+    return Result::Ok([typed(CoreOp::Convert(to), [node.inputs[0]])]);
+}
+
+/// The element of `node`'s operand `index`, which the build must know.
+fn known_element(node: &Node, index: i32, scope: &Checked) -> Result<ElementKind, InferError> {
+    let operand = node.inputs[index];
+    let Some(p) = scope.elements.get(operand) else {
+        return Result::Err(refusal(node, `operand ${operand} has no element type the build knows`));
+    };
+    return Result::Ok(p);
+}
+
+/// `operation`, `node`'s, reading B with a unit axis after it for each of A's
+/// that follows where the node aligns B at A's `axis`, as before opset 7, so
+/// that the broadcast stretches B from the end.
+fn aligned(node: &Node, origin: &Origin, scope: &Checked, operation: CoreNode) -> Result<List<CoreNode>, InferError> {
+    let ranks = |t: &String| match scope.shapes.get(*t) {
+        Some(s) => s.rank(),
+        null => scope.known[*t].extents.len(),
+    };
+    let [a_rank, b_rank] = [
+        ranks(&node.inputs[0]),
+        ranks(&node.inputs[1]),
+    ];
+    let trailing = trailing_axes(node, a_rank, b_rank).map_err(|reason| refusal(node, reason))?;
+    if trailing == 0 {
+        return Result::Ok([operation]);
+    }
+    let axes = `${node.outputs[0]}/aligned_axes`;
+    let b = `${node.outputs[0]}/aligned`;
+    let units: List<String> = (b_rank..<b_rank + trailing).into_iter().map(|i| `${i}`).collect();
+    let constant = Node {
+        op: _::Constant,
+        outputs: [axes],
+        inputs: [],
+        attrs: [
+            Attr { name: "value_ints", values: units, is_list: true },
+        ],
+    };
+    let unsqueeze = Node {
+        op: _::Unsqueeze,
+        outputs: [b],
+        inputs: [node.inputs[1], axes],
+        attrs: [],
+    };
+    let mut stretched = operation;
+    stretched.operands[1] = b;
+    return Result::Ok([
+        CoreNode::legacy(constant, origin),
+        CoreNode::legacy(unsqueeze, origin),
+        stretched,
+    ]);
+}
+
+/// How many of A's axes follow B's where arithmetic aligns B at A's `axis`, or
+/// 0 where it aligns B at A's end, as numpy does.
+fn trailing_axes(node: &Node, a_rank: i32, b_rank: i32) -> Result<i32, String> {
+    let Some(written) = node.attr("axis") else {
+        return Result::Ok(0);
+    };
+    let axis = written.int().map_err(|e| `${e}`)?;
+    if !(0 <= axis <= (a_rank - b_rank) as i64) {
+        return Result::Err(`attribute axis is ${axis}, and B's ${b_rank} axes from there pass A's ${a_rank}`);
+    }
+    return Result::Ok(a_rank - b_rank - axis as i32);
+}
+
+/// Check `operation`, whose operands `scope` holds.
+fn interpret(operation: &CoreNode, scope: &mut Checked, opset: Option<i64>) -> Result<(), InferError> {
+    let site = match &operation.op {
+        Legacy(node) => node.origin(),
+        _ => operation.origin,
+    };
+    fresh(&site, &operation.results, &operation.operands, scope)?;
+    if let If(b) = &operation.op {
+        return rebranched(operation, b, scope);
+    }
+    match fold(operation, &scope.known, &scope.shapes) {
         Ok(Some(k)) => {
-            scope.elements[node.outputs[0]] = k.element();
-            scope.known[node.outputs[0]] = k;
+            scope.elements[operation.results[0]] = k.element();
+            scope.known[operation.results[0]] = k;
             return Result::Ok(());
         },
         Ok(null) => {
         },
         Err(reason) => {
-            return Result::Err(refusal(node, reason));
+            return Result::Err(refusal(&site, reason));
         },
     }
+    if let Legacy(node) = &operation.op {
+        return legacy(node, scope, opset);
+    }
+    for let input of operation.operands {
+        materialize(&input, &scope.known, &mut scope.shapes, &mut scope.axes)?;
+    }
+    let [shape, element] = elementwise(operation, scope)?;
+    let output = operation.results[0];
+    scope.shapes[output] = held(&output, shape)?;
+    if let Some(e) = element {
+        scope.elements[output] = e;
+    }
+    return Result::Ok(());
+}
+
+/// An operation applying its operator to each element: the shape its operands
+/// broadcast to, and the element it produces, `None` where emit refuses it.
+fn elementwise(operation: &CoreNode, scope: &mut Checked) -> Result<[Shape, Option<ElementKind>], InferError> {
+    let origin = &operation.origin;
+    let operand = |index: i32| scope.shapes[operation.operands[index]];
+    let element = |index: i32| scope.elements.get(operation.operands[index]);
+    let computed_in = |integers: bool| shared_element(origin, &operation.operands, &scope.elements, integers);
+    let broadcast = |a: &Shape, b: &Shape, scope: &mut Checked| at_node(
+        origin,
+        a.elementwise(b, origin.op.name(), &mut scope.owed, &mut scope.axes),
+    );
+    return match operation.op {
+        Unary(_) => Result::Ok([
+            operand(0),
+            computed_in(false)?,
+        ]),
+        Binary(k) => {
+            let e = computed_in(!k matches { _::Power })?;
+            Result::Ok([broadcast(&operand(0), &operand(1), scope)?, e]);
+        },
+        Compare(_) => {
+            computed_in(true)?;
+            Result::Ok([
+                broadcast(&operand(0), &operand(1), scope)?,
+                Option::Some(ElementKind::Bool),
+            ]);
+        },
+        _::Select => {
+            let [cond, x, y] = [operation.operands[0], operation.operands[1], operation.operands[2]];
+            if let Some(p) = element(0) && p != ElementKind::Bool {
+                return Result::Err(refusal(origin, `operand ${cond} is ${p}, and Where selects with bool`));
+            }
+            let [px, py] = [
+                element(1),
+                element(2),
+            ];
+            if let Some(a) = px && let Some(b) = py && a != b {
+                return Result::Err(refusal(
+                    origin,
+                    `operand ${x} is ${a} and ${y} is ${b}, and Where returns one of them`,
+                ));
+            }
+            let picked = broadcast(&operand(1), &operand(2), scope)?;
+            Result::Ok([broadcast(&picked, &operand(0), scope)?, px]);
+        },
+        Convert(to) => Result::Ok([
+            operand(0),
+            Option::Some(to),
+        ]),
+        Legacy(_) | If(_) => unreachable(),
+    };
+}
+
+/// The one element `operands` share where the build knows theirs, a float, or
+/// a signed integer where `integers` admits one; `origin` computes in it.
+fn shared_element(
+    origin: &Origin,
+    operands: &List<String>,
+    elements: &HashMap<String, ElementKind>,
+    integers: bool,
+) -> Result<Option<ElementKind>, InferError> {
+    let op = origin.op;
+    let mut first: Option<String> = null;
+    let mut element: Option<ElementKind> = null;
+    for let input of *operands {
+        let Some(p) = elements.get(input) else {
+            continue;
+        };
+        if !p.is_float() && !(p.is_signed_integer() && integers) {
+            return Result::Err(refusal(origin, `operand ${input} is ${p}, and ${op} computes in a float`));
+        }
+        if let Some(e) = element && e != p {
+            return Result::Err(refusal(
+                origin,
+                `operand ${input} is ${p} and ${first.unwrap()} is ${e}, and ${op} computes in one element`,
+            ));
+        }
+        first = Option::Some(input);
+        element = Option::Some(p);
+    }
+    return Result::Ok(element);
+}
+
+/// Check `node`, a `Legacy` operation's, whose operands `scope` holds and the
+/// build does not fold.
+fn legacy(node: &Node, scope: &mut Checked, opset: Option<i64>) -> Result<(), InferError> {
     for let [index, input] of node.inputs.into_iter().enumerate() {
         if !read_at_build_time(node, index) {
             materialize(&input, &scope.known, &mut scope.shapes, &mut scope.axes)?;
         }
-    }
-    if node.op == OnnxOp::If {
-        return branched(written, scope);
     }
     let produced = if node.op == OnnxOp::Split {
         split(node, &scope.shapes, &scope.known, &mut scope.owed, &mut scope.axes)?;
@@ -617,21 +914,55 @@ fn checked_node(written: &mut Node, scope: &mut Checked, opset: Option<i64>) -> 
     return Result::Ok(());
 }
 
-/// An `If`: each branch checked in a scope of its own, and each output the
-/// axes both branches give it. An axis the two give apart is new, and one of
-/// two lengths a length of its own, which nothing after the node can spell.
-fn branched(node: &mut Node, scope: &mut Checked) -> Result<(), InferError> {
-    branch_condition(node, scope)?;
-    let [then_graph, then_scope] = checked_branch(node, "then_branch", scope)?;
+/// An `If` as its core operation, each branch checked in a scope of its own.
+fn branched(node: &Node, scope: &mut Checked) -> Result<CoreNode, InferError> {
+    materialize(&node.inputs[0], &scope.known, &mut scope.shapes, &mut scope.axes)?;
+    branch_condition(node, &node.inputs[0], scope)?;
+    let [then_branch, then_scope] = checked_branch(node, "then_branch", scope)?;
     // The branches and the graph around them solve one set of classes, so a
     // weight a branch reads is named as the graph holds it.
     scope.axes = then_scope.axes;
-    let [else_graph, else_scope] = checked_branch(node, "else_branch", scope)?;
+    let [else_branch, else_scope] = checked_branch(node, "else_branch", scope)?;
     scope.axes = else_scope.axes;
+    let b = Branches { then_branch, else_branch };
+    joined_branches(node, &node.outputs, &b, then_scope, else_scope, scope)?;
+    return Result::Ok(CoreNode {
+        op: CoreOp::If(b),
+        operands: node.inputs,
+        results: node.outputs,
+        origin: node.origin(),
+    });
+}
+
+/// `branched` for an `If` already in core operations.
+fn rebranched(operation: &CoreNode, b: &Branches, scope: &mut Checked) -> Result<(), InferError> {
+    let origin = &operation.origin;
+    let condition = &operation.operands[0];
+    materialize(condition, &scope.known, &mut scope.shapes, &mut scope.axes)?;
+    branch_condition(origin, condition, scope)?;
+    let then_scope = rechecked_branch(&b.then_branch, scope)?;
+    scope.axes = then_scope.axes;
+    let else_scope = rechecked_branch(&b.else_branch, scope)?;
+    scope.axes = else_scope.axes;
+    return joined_branches(origin, &operation.results, b, then_scope, else_scope, scope);
+}
+
+/// Each of an `If`'s `results` the axes both branches give it. An axis the two
+/// give apart is new, and one of two lengths a length of its own, which
+/// nothing after the node can spell.
+fn joined_branches<L: Located>(
+    node: &L,
+    results: &List<String>,
+    arms: &Branches,
+    then_scope: Checked,
+    else_scope: Checked,
+    scope: &mut Checked,
+) -> Result<(), InferError> {
     for let branch of [&then_scope, &else_scope] {
         hoist_constants(node, scope, branch)?;
     }
-    for let [i, output] of node.outputs.into_iter().enumerate() {
+    let [then_graph, else_graph] = [&arms.then_branch, &arms.else_branch];
+    for let [i, output] of (*results).into_iter().enumerate() {
         let t = then_scope.shapes[then_graph.outputs[i].name];
         let e = else_scope.shapes[else_graph.outputs[i].name];
         if t.rank() != e.rank() {
@@ -668,14 +999,7 @@ fn branched(node: &mut Node, scope: &mut Checked) -> Result<(), InferError> {
             scope.elements[output] = p;
         }
     }
-    scope.branches[node.outputs[0]] = [then_scope, else_scope];
-    for let a of &mut node.attrs {
-        if a.name == "then_branch" {
-            a.graph = Option::Some(then_graph);
-        } else if a.name == "else_branch" {
-            a.graph = Option::Some(else_graph);
-        }
-    }
+    scope.branches[results[0]] = [then_scope, else_scope];
     return Result::Ok(());
 }
 
@@ -723,7 +1047,7 @@ fn owed_equal(a: &Poly, b: &Poly, ties: &List<Poly>) -> bool {
 /// Give `scope` the shape `branch` read each of `scope`'s constants under, so
 /// the constant is spelled once around the branches. It is one tensor, so where
 /// `scope` holds it already, the two shapes meet.
-fn hoist_constants(node: &Node, scope: &mut Checked, branch: &Checked) -> Result<(), InferError> {
+fn hoist_constants<L: Located>(node: &L, scope: &mut Checked, branch: &Checked) -> Result<(), InferError> {
     for let [name, shape] of branch.shapes.entries() {
         if !scope.known.contains_key(*name) {
             continue;
@@ -748,8 +1072,8 @@ fn held_name(element: &Option<ElementKind>) -> String {
 }
 
 /// An `If`'s condition, which is one bool.
-fn branch_condition(node: &Node, scope: &Checked) -> Result<(), InferError> {
-    let cond = node.inputs[0];
+fn branch_condition<L: Located>(node: &L, condition: &String, scope: &Checked) -> Result<(), InferError> {
+    let cond = *condition;
     let element = scope.elements.get(cond);
     if element != Option::Some(ElementKind::Bool) {
         return Result::Err(refusal(node, `operand ${cond} is ${held_name(&element)}, and If branches on bool`));
@@ -772,11 +1096,11 @@ fn branch_condition(node: &Node, scope: &Checked) -> Result<(), InferError> {
 
 /// The graph an `If` attribute holds, checked in a copy of `scope` that owes
 /// nothing yet.
-fn checked_branch(node: &Node, attr: String, scope: &Checked) -> Result<[Graph, Checked], InferError> {
+fn checked_branch(node: &Node, attr: String, scope: &Checked) -> Result<[Graph<CoreNode>, Checked], InferError> {
     let Some(a) = node.attr(attr) else {
         return attr_read(node, Result::Err(absent(attr)));
     };
-    let Some(mut graph) = a.graph else {
+    let Some(graph) = a.graph else {
         return Result::Err(attribute_error(node, attr, "holds no graph, and If branches into one"));
     };
     if !graph.inputs.is_empty() {
@@ -791,11 +1115,25 @@ fn checked_branch(node: &Node, attr: String, scope: &Checked) -> Result<[Graph, 
             `${attr} gives ${graph.outputs.len()} outputs, and the node names ${node.outputs.len()}`,
         ));
     }
+    let mut inner = branch_scope(scope);
+    let checked = checked_graph(graph, &mut inner)?;
+    inner.axes.depth -= 1;
+    return Result::Ok([checked, inner]);
+}
+
+/// The scope a branch of an already checked `graph` is checked in again.
+fn rechecked_branch(graph: &Graph<CoreNode>, scope: &Checked) -> Result<Checked, InferError> {
+    let mut inner = branch_scope(scope);
+    rechecked_graph(graph, &mut inner)?;
+    inner.axes.depth -= 1;
+    return Result::Ok(inner);
+}
+
+/// A copy of `scope` that owes nothing yet, a branch deeper.
+fn branch_scope(scope: &Checked) -> Checked {
     let mut inner = Checked { ..*scope, owed: [], branches: HashMap::new() };
     inner.axes.depth += 1;
-    checked_graph(&mut graph, &mut inner)?;
-    inner.axes.depth -= 1;
-    return Result::Ok([graph, inner]);
+    return inner;
 }
 
 /// `owed` with each slack kept once, as every layer slicing one mask owes the
@@ -841,24 +1179,16 @@ fn is_layout(op: OnnxOp) -> bool {
         || op == OnnxOp::Flatten
         || op == OnnxOp::Unsqueeze
         || op == OnnxOp::Squeeze
-        || op == OnnxOp::Identity
         || op == OnnxOp::Transpose
         || op == OnnxOp::Split
         || op == OnnxOp::Slice;
 }
 
 /// The element a node's kernel produces: its operand's for a layout kernel,
-/// `Cast`'s target, and the one float its operands share for every other;
-/// `None` for an element emit refuses.
+/// and the one float its operands share for every other; `None` for an
+/// element emit refuses.
 fn produced_element(node: &Node, elements: &HashMap<String, ElementKind>) -> Result<Option<ElementKind>, InferError> {
     let op = node.op;
-    if op == OnnxOp::Cast {
-        let to = int_attr(node, "to")?;
-        if let Some(element) = kind_of_number(to) && is_computed(element) {
-            return Result::Ok(Option::Some(element));
-        }
-        return Result::Err(refusal(node, `\`to\` is element type ${to}, which no kernel holds`));
-    }
     if op == OnnxOp::Range {
         // A float range folds, so only an integer one reaches the run.
         return Result::Ok(Option::Some(ElementKind::I64));
@@ -875,8 +1205,8 @@ fn produced_element(node: &Node, elements: &HashMap<String, ElementKind>) -> Res
     }
     if op == OnnxOp::Gather {
         let indices = node.inputs[1];
-        if let Some(p) = elements.get(indices) && p != ElementKind::I64 {
-            return Result::Err(refusal(node, `operand ${indices} is ${p}, and Gather indexes with i64`));
+        if let Some(p) = elements.get(indices) && !is_index(p) {
+            return Result::Err(refusal(node, `operand ${indices} is ${p}, and Gather indexes with i64 or i32`));
         }
         return Result::Ok(elements.get(node.inputs[0]));
     }
@@ -901,48 +1231,18 @@ fn produced_element(node: &Node, elements: &HashMap<String, ElementKind>) -> Res
     if is_layout(op) {
         return Result::Ok(elements.get(node.inputs[0]));
     }
-    if op == OnnxOp::Where {
-        let [cond, x, y] = [node.inputs[0], node.inputs[1], node.inputs[2]];
-        if let Some(p) = elements.get(cond) && p != ElementKind::Bool {
-            return Result::Err(refusal(node, `operand ${cond} is ${p}, and Where selects with bool`));
-        }
-        let px = elements.get(x);
-        let py = elements.get(y);
-        if let Some(a) = px && let Some(b) = py && a != b {
-            return Result::Err(refusal(node, `operand ${x} is ${a} and ${y} is ${b}, and Where returns one of them`));
-        }
-        return Result::Ok(px);
-    }
-    let mut first: Option<String> = null;
-    let mut element: Option<ElementKind> = null;
+    let mut computed: List<String> = [];
     for let [index, input] of node.inputs.into_iter().enumerate() {
-        if read_at_build_time(node, index) {
-            continue;
+        if !read_at_build_time(node, index) {
+            computed.push(input);
         }
-        let Some(p) = elements.get(input) else {
-            continue;
-        };
-        if !p.is_float() && !(p.is_signed_integer() && computes_integers(op)) {
-            return Result::Err(refusal(node, `operand ${input} is ${p}, and ${op} computes in a float`));
-        }
-        if let Some(e) = element && e != p {
-            return Result::Err(refusal(
-                node,
-                `operand ${input} is ${p} and ${first.unwrap()} is ${e}, and ${op} computes in one element`,
-            ));
-        }
-        first = Option::Some(input);
-        element = Option::Some(p);
     }
-    if is_comparison(op) {
-        return Result::Ok(Option::Some(ElementKind::Bool));
-    }
-    return Result::Ok(element);
+    return shared_element(&node.origin(), &computed, elements, op == OnnxOp::ReduceSum);
 }
 
 /// A quantized operator's element, its scales': the packed weights and the zero
-/// points are `u8`, a gather's indices `i64`, and every other operand that
-/// float.
+/// points are `u8`, a gather's indices `i64` or `i32`, and every other operand
+/// that float.
 fn quantized_element(node: &Node, elements: &HashMap<String, ElementKind>) -> Result<Option<ElementKind>, InferError> {
     let gathers = node.op == OnnxOp::ComMicrosoftGatherBlockQuantized;
     let [packed, zero_points, scales_at]: [List<i32>, List<i32>, i32] = if node.op == OnnxOp::ComMicrosoftQMoE {
@@ -969,7 +1269,10 @@ fn quantized_element(node: &Node, elements: &HashMap<String, ElementKind>) -> Re
         } else if zero_points.contains(&index) {
             [ElementKind::U8, "zero points are packed in"];
         } else if gathers && index == 1 {
-            [ElementKind::I64, `${node.op} indexes with`];
+            if !is_index(p) {
+                return Result::Err(refusal(node, `operand ${input} is ${p}, and ${node.op} indexes with i64 or i32`));
+            }
+            continue;
         } else if let Some(e) = element {
             [e, `${scales} is ${e}, and ${node.op} computes in`];
         } else {
@@ -983,60 +1286,6 @@ fn quantized_element(node: &Node, elements: &HashMap<String, ElementKind>) -> Re
         return Result::Err(refusal(node, `operand ${scales} is ${e}, and ${node.op} computes in a float`));
     }
     return Result::Ok(element);
-}
-
-/// `graph` with each `CastLike` the `Cast` it is, as everything that reads a
-/// checked graph's nodes takes it.
-pub fn cast_likes_resolved(graph: &Graph, checked: &Checked) -> Graph {
-    return Graph { ..*graph, nodes: resolved_nodes(graph.nodes, checked) };
-}
-
-/// `nodes`, their branches' among them, with each `CastLike` the `Cast` it
-/// is, by the element types `checked`, the scope that checked them, holds.
-fn resolved_nodes(nodes: List<Node>, checked: &Checked) -> List<Node> {
-    let mut out: List<Node> = [];
-    for let node of nodes {
-        let mut attrs: List<Attr> = [];
-        for let a of node.attrs {
-            attrs.push(match a.graph {
-                Some(g) => {
-                    let [then_scope, else_scope] = checked.branches[node.outputs[0]];
-                    let scope = if a.name == "then_branch" { then_scope } else { else_scope };
-                    Attr {
-                        ..a,
-                        graph: Option::Some(cast_likes_resolved(&g, &scope)),
-                    };
-                },
-                null => a,
-            });
-        }
-        let node = Node { ..node, attrs };
-        out.push(if node.op == OnnxOp::CastLike { settled(cast_like(&node, &checked.elements)) } else { node });
-    }
-    return out;
-}
-
-/// `CastLike` as the `Cast` it is, to the element its second operand has.
-fn cast_like(node: &Node, elements: &HashMap<String, ElementKind>) -> Result<Node, InferError> {
-    let like = node.inputs[1];
-    let Some(p) = elements.get(like) else {
-        return Result::Err(refusal(node, `operand ${like} has no element type the build knows`));
-    };
-    if !is_computed(p) {
-        return Result::Err(refusal(node, `operand ${like} is ${p}, which CastLike does not convert to`));
-    }
-    return Result::Ok(Node {
-        ..*node,
-        op: _::Cast,
-        inputs: [node.inputs[0]],
-        attrs: [
-            Attr {
-                name: "to",
-                values: [`${p.number()}`],
-                is_list: false,
-            },
-        ],
-    });
 }
 
 /// Give a folded tensor a kernel reads axes of its own.
@@ -1279,11 +1528,6 @@ fn infer_node(
         }
         return at_node(node, a.matmul(&b, op.name(), owed, classes));
     }
-    if is_binary_elementwise(op) {
-        let [a, b] = binary_operands(node, shapes)?;
-        let trailing = trailing_axes(node, a.rank(), b.rank()).map_err(|reason| refusal(node, reason))?;
-        return at_node(node, a.elementwise(&b.followed_by_units(&a, trailing), op.name(), owed, classes));
-    }
     if op == OnnxOp::Gemm {
         let [_, _, trans_a, trans_b] = gemm_options(node)?;
         let a = gemm_matrix(node, shapes, 0, trans_a)?;
@@ -1307,14 +1551,6 @@ fn infer_node(
     }
     if op == OnnxOp::Concat {
         return joined(node, shapes, owed, classes);
-    }
-    if is_unary_elementwise(op) {
-        return Result::Ok(operand_at(node, shapes, 0));
-    }
-    if op == OnnxOp::Where {
-        let picked = operand_at(node, shapes, 1).elementwise(&operand_at(node, shapes, 2), op.name(), owed, classes);
-        let branches = at_node(node, picked)?;
-        return at_node(node, branches.elementwise(&operand_at(node, shapes, 0), op.name(), owed, classes));
     }
     if op == OnnxOp::Softmax {
         let x = operand_at(node, shapes, 0);
@@ -2293,20 +2529,21 @@ fn attr_read<T>(node: &Node, read: Result<T, AttrError>) -> Result<T, InferError
     };
 }
 
-fn agree_at(
-    node: &Node,
+fn agree_at<L: Located>(
+    node: &L,
     left: &Axis,
     right: &Axis,
     owed: &mut List<Condition>,
     classes: &mut Axes,
 ) -> Result<(), InferError> {
-    return match Shape::agree(left, right, &node.op.name(), owed, classes) {
+    let origin = node.origin();
+    return match Shape::agree(left, right, &origin.op.name(), owed, classes) {
         Ok(_) => Result::Ok(()),
-        Err(e) => Result::Err(InferError::Node(NodeConflict { node: node.name(), error: e })),
+        Err(e) => Result::Err(InferError::Node(NodeConflict { node: origin.name, error: e })),
     };
 }
 
-fn refusal(node: &Node, reason: String) -> InferError {
+fn refusal<L: Located>(node: &L, reason: String) -> InferError {
     return InferError::Refused(Refusal::of(node, reason));
 }
 
@@ -2527,42 +2764,14 @@ fn binary_operands(node: &Node, shapes: &HashMap<String, Shape>) -> Result<[Shap
     ]);
 }
 
-/// Every operand `node` names is defined, and none it needs is absent, so the
-/// rules after this read an operand by position. A hand-edited file breaks this.
-fn operands_given(
-    node: &Node,
-    known: &HashMap<String, Known>,
-    shapes: &HashMap<String, Shape>,
-) -> Result<(), InferError> {
-    if let Some(needed) = required_operands(node.op) {
-        let given = node.leading_operands();
-        if given < needed {
-            builtin::cold_path();
-            return Result::Err(InferError::OperandCount(OperandCountConflict {
-                node: node.name(),
-                op: node.op,
-                given,
-                needed,
-            }));
-        }
-    }
-    for let input of node.inputs {
-        if input != "" && !known.contains_key(input) && !shapes.contains_key(input) {
-            builtin::cold_path();
-            return Result::Err(InferError::Undefined(input));
-        }
-    }
-    return Result::Ok(());
-}
-
 /// How many leading operands `op` cannot do without, or `None` for an operator
 /// Loam does not know. One an older opset wrote as an attribute is not counted.
 fn required_operands(op: OnnxOp) -> Option<i32> {
-    if is_unary_elementwise(op) || is_reduction(op) {
-        return Option::Some(1);
+    if let Some(core) = elementwise_op(op) {
+        return Option::Some(if core matches { Unary(_) } { 1 } else { 2 });
     }
-    if is_binary_elementwise(op) {
-        return Option::Some(2);
+    if is_reduction(op) {
+        return Option::Some(1);
     }
     if op == OnnxOp::ComMicrosoftGroupQueryAttention {
         return Option::Some(7);
@@ -2575,7 +2784,7 @@ fn required_operands(op: OnnxOp) -> Option<i32> {
     }
     return match op {
         _::Constant => Option::Some(0),
-        _::Shape | _::Reshape | _::Unsqueeze | _::Squeeze | _::Flatten | _::Concat | _::Slice | _::ConstantOfShape | _::Transpose | _::Softmax | _::Split | _::MaxPool | _::ArgMax => Option::Some(
+        _::Identity | _::Cast | _::Shape | _::Reshape | _::Unsqueeze | _::Squeeze | _::Flatten | _::Concat | _::Slice | _::ConstantOfShape | _::Transpose | _::Softmax | _::Split | _::MaxPool | _::ArgMax => Option::Some(
             1,
         ),
         _::Gather | _::MatMul | _::Gemm | _::Conv | _::Expand | _::CastLike => Option::Some(2),
@@ -2585,31 +2794,17 @@ fn required_operands(op: OnnxOp) -> Option<i32> {
     };
 }
 
-/// The operators whose output shape is their input's.
-pub fn is_unary_elementwise(op: OnnxOp) -> bool {
-    return op == OnnxOp::Identity || op == OnnxOp::Cast || is_unary_operator(op);
-}
-
-/// Whether `node` computes each element from its operands' at that position,
-/// which numpy's broadcast aligns at their ends.
-pub fn is_elementwise(node: &Node) -> bool {
-    let op = node.op;
-    return is_unary_elementwise(op)
-        || is_binary_elementwise(op) && node.attr("axis") matches { null }
-        || op == OnnxOp::Where;
-}
-
 /// Operand `index`'s shape. `operands_given` proved it defined, and a folded one
 /// is materialized before any rule reads it.
 fn operand_at(node: &Node, shapes: &HashMap<String, Shape>, index: i32) -> Shape {
     return shapes.get(node.inputs[index]).unwrap();
 }
 
-fn at_node(node: &Node, result: Result<Shape, AxisConflict>) -> Result<Shape, InferError> {
+fn at_node<L: Located>(node: &L, result: Result<Shape, AxisConflict>) -> Result<Shape, InferError> {
     return match result {
         Ok(shape) => Result::Ok(shape),
         Err(error) => Result::Err(InferError::Node(NodeConflict {
-            node: node.name(),
+            node: node.origin().name,
             error,
         })),
     };
