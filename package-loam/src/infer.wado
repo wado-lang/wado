@@ -747,6 +747,10 @@ fn decomposed(
         _::Transpose => {
             return Result::Ok([of_first(CoreOp::Transpose(transpose_perm(node, rank_in(scope, &node.inputs[0]))?))]);
         },
+        _::Concat => {
+            let axis = concat_axis(node, rank_in(scope, &node.inputs[0]))?;
+            return Result::Ok([typed(CoreOp::Concat(axis), node.inputs)]);
+        },
         _::Cast => {
             let to = int_attr(node, "to")?;
             let read = kind_of_number(to);
@@ -1009,6 +1013,10 @@ fn typed_result(operation: &CoreNode, scope: &mut Checked) -> Result<[Shape, Opt
             operand(0).permute(&perm),
             element(0),
         ]),
+        Concat(axis) => {
+            let e = joined_element(origin, &operation.operands, &scope.elements)?;
+            Result::Ok([joined(operation, axis, scope)?, e]);
+        },
         // `interpret` checks a `Legacy` operation and an `If` apart, and a
         // constant and a shape always fold.
         Legacy(_) | Constant(_) | ShapeOf(_) | If(_) => unreachable(),
@@ -1345,19 +1353,6 @@ fn produced_element(node: &Node, elements: &HashMap<String, ElementKind>) -> Res
         || op == OnnxOp::ComMicrosoftQMoE {
         return quantized_element(node, elements);
     }
-    if op == OnnxOp::Concat {
-        let first = node.inputs[0];
-        let element = elements.get(first);
-        for let input of node.inputs {
-            if let Some(a) = element && let Some(b) = elements.get(input) && a != b {
-                return Result::Err(refusal(
-                    node,
-                    `operand ${input} is ${b} and ${first} is ${a}, and Concat joins one element`,
-                ));
-            }
-        }
-        return Result::Ok(element);
-    }
     if is_layout(op) {
         return Result::Ok(elements.get(node.inputs[0]));
     }
@@ -1642,9 +1637,6 @@ fn infer_node(
         }
         return at_node(node, product.elementwise(&c, op.name(), owed, classes));
     }
-    if op == OnnxOp::Concat {
-        return joined(node, shapes, owed, classes);
-    }
     builtin::cold_path();
     return Result::Err(InferError::UnknownOperator(op));
 }
@@ -1676,39 +1668,54 @@ fn split(
 /// A `Concat` the run computes, since some operand is only known then. The
 /// operands meet on every other axis, and the joined axis, as long as their
 /// parts together, is new.
-fn joined(
-    node: &Node,
-    shapes: &HashMap<String, Shape>,
-    owed: &mut List<Condition>,
-    classes: &mut Axes,
-) -> Result<Shape, InferError> {
-    let first = operand_at(node, shapes, 0);
-    let axis = concat_axis(node, first.rank())?;
-    if node.inputs.len() == 1 {
+fn joined(operation: &CoreNode, axis: i32, scope: &mut Checked) -> Result<Shape, InferError> {
+    let origin = &operation.origin;
+    let first = scope.shapes[operation.operands[0]];
+    if operation.operands.len() == 1 {
         return Result::Ok(first);
     }
     let mut sum = Poly::constant(0);
-    for let index of 0..<node.inputs.len() {
-        let x = operand_at(node, shapes, index);
+    for let [index, input] of operation.operands.into_iter().enumerate() {
+        let x = scope.shapes[input];
         if x.rank() != first.rank() {
-            return Result::Err(operand_rank(node, index, x.rank(), first.rank()));
+            return Result::Err(operand_rank(origin, index, x.rank(), first.rank()));
         }
         for let i of 0..<x.rank() {
             if i == axis {
                 continue;
             }
-            agree_at(node, &first.axes[i], &x.axes[i], owed, classes)?;
+            agree_at(origin, &first.axes[i], &x.axes[i], &mut scope.owed, &mut scope.axes)?;
         }
         let part = x.axes[axis].extent.poly();
-        sum = sum.try_add(&part).ok_or(refusal(node, `${sum} + ${part} leaves i64`))?;
+        sum = sum.try_add(&part).ok_or(refusal(origin, `${sum} + ${part} leaves i64`))?;
     }
     let mut axes = first.axes;
-    axes[axis] = new_axis(&node.outputs[0], axis, counted(node, sum)?, classes);
+    axes[axis] = new_axis(&operation.results[0], axis, counted(origin, sum)?, &mut scope.axes);
     return Result::Ok(Shape { axes });
 }
 
+/// The one element `operands` share where the build knows theirs, which the
+/// join `origin` computes holds.
+fn joined_element(
+    origin: &Origin,
+    operands: &List<String>,
+    elements: &HashMap<String, ElementKind>,
+) -> Result<Option<ElementKind>, InferError> {
+    let first = operands[0];
+    let element = elements.get(first);
+    for let input of *operands {
+        if let Some(a) = element && let Some(b) = elements.get(input) && a != b {
+            return Result::Err(refusal(
+                origin,
+                `operand ${input} is ${b} and ${first} is ${a}, and ${origin.op} joins one element`,
+            ));
+        }
+    }
+    return Result::Ok(element);
+}
+
 /// The axis `Concat` joins along, resolved against `rank`.
-pub fn concat_axis(node: &Node, rank: i32) -> Result<i32, InferError> {
+fn concat_axis(node: &Node, rank: i32) -> Result<i32, InferError> {
     return axis_attr(node, rank, rank - 1);
 }
 
@@ -2666,11 +2673,12 @@ pub fn gemm_options(node: &Node) -> Result<[f32, f32, bool, bool], InferError> {
     ]);
 }
 
-fn operand_rank(node: &Node, index: i32, rank: i32, needed: i32) -> InferError {
+fn operand_rank<L: Located>(node: &L, index: i32, rank: i32, needed: i32) -> InferError {
     builtin::cold_path();
+    let origin = node.origin();
     return InferError::OperandRank(OperandRankConflict {
-        node: node.name(),
-        op: node.op,
+        node: origin.name,
+        op: origin.op,
         operand: index,
         rank,
         needed,
@@ -2767,7 +2775,7 @@ fn resolved_axis(node: &Node, written: i64, rank: i32, last: i32) -> Result<i32,
 }
 
 /// `Transpose`'s `perm`: the axis order the output takes, which ONNX defaults
-/// to the reversed order. `emit` reads it again to pick the kernel.
+/// to the reversed order.
 fn transpose_perm(node: &Node, rank: i32) -> Result<List<i32>, InferError> {
     let Some(attr) = node.attr("perm") else {
         let mut reversed: List<i32> = [];

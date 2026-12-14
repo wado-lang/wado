@@ -962,6 +962,14 @@ test "an int64 input keeps its element until Cast makes it a float" {
     assert y_axes(MASK).unwrap() == "M0=1,Y1=1,Y2=1,M1=4";
 }
 
+test "a Concat without an axis stops the build, folded or not" {
+    let runtime = `g (float[2] X) => (float[4] Y) { Y = Concat(X, X) }`;
+    let folded = `g (float[2] X) => (int64[2] Y) { C = Constant<value_ints = [1]>() Y = Concat(C, C) }`;
+    for let source of [runtime, folded] {
+        assert y_axes(source).unwrap_err() == "Y = Concat: attribute axis is absent and the operator reads it";
+    }
+}
+
 test "a Cast without `to` stops the build, folded or not" {
     let runtime = `g (float[2] X) => (float[2] Y) { Y = Cast(X) }`;
     let folded = `g (float[2] X) => (int64[1] Y) { C = Constant<value_ints = [1]>() Y = Cast(C) }`;

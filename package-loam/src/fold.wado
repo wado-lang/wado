@@ -74,6 +74,7 @@ pub fn fold(
             }).collect(),
         }),
         _::Expand => expand(x, &operands[1])?,
+        Concat(axis) => Option::Some(concat(&operands, axis)?),
         Unary(_) | Binary(_) | Compare(_) | _::Select | Reduce(_) | ArgMax(_) | Softmax(_) | Transpose(_) => null,
         Legacy(_) | Constant(_) | ShapeOf(_) | If(_) => unreachable(),
     };
@@ -115,19 +116,11 @@ fn evaluated(node: &Node, known: &HashMap<String, Known>) -> Result<Option<Known
         return Result::Ok(null);
     }
     let x = &operands[0];
-    let folded = match op {
-        _::Gather => {
-            return gather(x, &operands[1], int_attr(node, "axis")?);
-        },
-        _::Concat => concat(&operands, int_attr(node, "axis")?)?,
-        _::Slice => {
-            return slice(x, node, known);
-        },
-        _ => {
-            return Result::Ok(null);
-        },
+    return match op {
+        _::Gather => gather(x, &operands[1], int_attr(node, "axis")?),
+        _::Slice => slice(x, node, known),
+        _ => Result::Ok(null),
     };
-    return Result::Ok(Option::Some(folded));
 }
 
 /// Each of `extents` as a number, or `None` where one is symbolic.
@@ -420,10 +413,10 @@ fn squeezed(input: &List<Extent>, axes: Option<List<i64>>) -> Result<List<Option
     return Result::Ok(carried);
 }
 
-fn concat(parts: &List<Known>, axis: i64) -> Result<Known, String> {
+/// `parts` joined along axis `a`.
+fn concat(parts: &List<Known>, a: i32) -> Result<Known, String> {
     let first = &parts[0];
     let rank = first.extents.len();
-    let a = axis_index(axis, rank)?;
     let outer = element_count(&first.extents[0..<a].to_list());
     let mut offsets: List<i32> = [];
     let mut joined = 0;
@@ -433,7 +426,7 @@ fn concat(parts: &List<Known>, axis: i64) -> Result<Known, String> {
             || p.extents[0..<a] != first.extents[0..<a]
             || p.extents[a + 1..<rank] != first.extents[a + 1..<rank] {
             return Result::Err(
-                `operands of extents ${first.extents:?} and ${p.extents:?} do not join along axis ${axis}`,
+                `operands of extents ${first.extents:?} and ${p.extents:?} do not join along axis ${a}`,
             );
         }
         offsets.push(joined);

@@ -4,7 +4,7 @@
 use { HashMap, HashSet } from "core:collections";
 use { CoreNode } from "./core.wado";
 use { Graph, Node, read_at, settled } from "./graph.wado";
-use { Checked, concat_axis, owed_presumed, slice_cuts } from "./infer.wado";
+use { Checked, owed_presumed, slice_cuts } from "./infer.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Poly } from "./poly.wado";
 use { Shape } from "./shape.wado";
@@ -364,14 +364,13 @@ impl Walk {
     /// What a present holds: the past it joins, where it joins one, then the
     /// new positions' operand, the heads and their width.
     fn present(&mut self, tensor: &String) -> Option<[Option<String>, String, i32, i32]> {
-        if let Some(join) = self.taking(tensor, onnx(_::Concat)) {
-            let node = self.node(join);
-            let rank = self.shape_of(join).rank();
-            if node.inputs.len() != 2 || settled(concat_axis(node, rank)) != 2 {
+        if let Some(join) = self.taking(tensor, |o| o.op matches { Concat(_) }) {
+            let parts = self.operation(join).operands;
+            if parts.len() != 2 || !self.operation(join).op matches { Concat(2) } {
                 return null;
             }
-            let [new, heads, width] = self.split_heads(&node.inputs[1], [0, 2, 1, 3])?;
-            return Option::Some([Option::Some(node.inputs[0]), new, heads, width]);
+            let [new, heads, width] = self.split_heads(&parts[1], [0, 2, 1, 3])?;
+            return Option::Some([Option::Some(parts[0]), new, heads, width]);
         }
         let [new, heads, width] = self.split_heads(tensor, [0, 2, 1, 3])?;
         return Option::Some([null, new, heads, width]);

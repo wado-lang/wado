@@ -13,7 +13,6 @@ use {
     QMOE_DOWN_ZERO_POINTS,
     QMOE_UP,
     QMOE_UP_ZERO_POINTS,
-    concat_axis,
     conv_group,
     expert_options,
     gather_axis,
@@ -57,9 +56,6 @@ internal fn built_call(
     }
     if op == OnnxOp::MaxPool {
         return built_max_pool(node, &element, shapes, exprs, symbols);
-    }
-    if op == OnnxOp::Concat {
-        return built_concat(node, checked, exprs, symbols);
     }
     if op == OnnxOp::MatMul {
         return built_matmul(node, checked, exprs, symbols);
@@ -161,6 +157,7 @@ internal fn typed_call(
             symbols,
         ),
         _::Expand => broadcast_call(&element, &checked.shapes[operation.operands[0]], &out, &operand(0), 0, symbols),
+        Concat(axis) => built_concat(operation, axis, checked, exprs, symbols),
         Transpose(perm) => {
             if is_identity(&perm) {
                 return Result::Ok(exprs.value(&operation.operands[0]));
@@ -649,36 +646,42 @@ fn built_reduction(
 /// length, the next part is written from it on, past which the join's padding
 /// lies. A grown past holds the present's capacity, so the rest is written
 /// into it.
-fn built_concat(node: &Node, checked: &Checked, exprs: &Operands, symbols: &mut Symbols) -> Result<String, EmitError> {
+fn built_concat(
+    operation: &CoreNode,
+    axis: i32,
+    checked: &Checked,
+    exprs: &Operands,
+    symbols: &mut Symbols,
+) -> Result<String, EmitError> {
     let shapes = &checked.shapes;
-    let out = axis_list(&shapes[node.outputs[0]]);
-    let axis = settled(concat_axis(node, shapes[node.outputs[0]].rank()));
-    let element = checked.elements[node.outputs[0]];
-    let past = shapes[node.inputs[0]];
+    let parts = &operation.operands;
+    let out = axis_list(&shapes[operation.results[0]]);
+    let element = checked.elements[operation.results[0]];
+    let past = shapes[parts[0]];
     if let Symbolic(length) = past.axes[axis].extent && symbols.grows(&length) {
-        assert node.inputs.len() == 2, "a past grows by one part";
-        let into = `backend.relabeled::<${element}, [${axis_list(&past)}], [${out}]>(${exprs.reference(&node.inputs[0])})`;
-        let types = `${element}, [${out}], [${axis_list(&shapes[node.inputs[1]])}]`;
+        assert parts.len() == 2, "a past grows by one part";
+        let into = `backend.relabeled::<${element}, [${axis_list(&past)}], [${out}]>(${exprs.reference(&parts[0])})`;
+        let types = `${element}, [${out}], [${axis_list(&shapes[parts[1]])}]`;
         return Result::Ok(
-            `written_at::<${BACKEND_PARAM}, ${types}>(backend, &${into}, ${exprs.reference(&node.inputs[1])}, ${axis}, ${symbols.lengths_along(
+            `written_at::<${BACKEND_PARAM}, ${types}>(backend, &${into}, ${exprs.reference(&parts[1])}, ${axis}, ${symbols.lengths_along(
                 &length,
                 &past,
             )?})`,
         );
     }
     // A single operand is joined to nothing, and every result is bound as a value.
-    let mut call = exprs.value(&node.inputs[0]);
-    let mut left = exprs.reference(&node.inputs[0]);
-    let mut left_axes = axis_list(&shapes[node.inputs[0]]);
-    let mut length = shapes[node.inputs[0]].axes[axis].extent.poly();
-    for let input of node.inputs[1..<node.inputs.len()].to_list() {
+    let mut call = exprs.value(&parts[0]);
+    let mut left = exprs.reference(&parts[0]);
+    let mut left_axes = axis_list(&past);
+    let mut length = past.axes[axis].extent.poly();
+    for let input of parts[1..<parts.len()].to_list() {
         let right = shapes[input];
         let types = `${element}, [${left_axes}], [${axis_list(&right)}], [${out}]`;
         let operands = `${left}, ${exprs.reference(&input)}, ${axis}`;
         call = if symbols.reads_lengths(&length) {
             `joined_at::<${BACKEND_PARAM}, ${types}>(backend, ${operands}, ${symbols.lengths_along(
                 &length,
-                &shapes[node.outputs[0]],
+                &shapes[operation.results[0]],
             )?})`;
         } else {
             `backend.concatenate::<${types}>(${operands})`;
