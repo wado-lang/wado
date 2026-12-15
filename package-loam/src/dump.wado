@@ -168,7 +168,10 @@ fn node_report(operation: &CoreNode, checked: &Checked, sources: &AxisSources) -
     if lowering matches { _::Branch } {
         let [then_branch, else_branch] = branches(operation, checked);
         let [then_sources, else_sources] = sources.branches[operation.results[0]];
-        for let [b, named] of [[then_branch, then_sources], [else_branch, else_sources]] {
+        for let [b, named] of [
+            [then_branch, then_sources],
+            [else_branch, else_sources],
+        ] {
             r.branches.push(BranchReport { attr: b.attr, scope: scope(&b.graph, &b.checked, &named) });
         }
     }
