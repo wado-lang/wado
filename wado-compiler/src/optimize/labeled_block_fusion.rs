@@ -8,8 +8,10 @@
 //! instead be a `[tag, slots…]` tuple. Value-discarding fusion recognises that
 //! too — [`FusedValue`] is the only axis the two differ on.
 
+use cranelift_entity::EntityRef;
+
 use crate::hashmap::{IndexMap, IndexSet};
-use crate::name::{fused_block_label, serial_suffixed, threaded_block_label};
+use crate::name::{fused_block_label, minted_name, serial_suffixed, threaded_block_label};
 use crate::nir::{NirLiteralPattern, NirLocal};
 use crate::nir_arena::{
     ArmData, BlockId, Body, ExprId, ExprKind, NodeRef, Operand, PatKind, StmtId, StmtKind,
@@ -119,8 +121,154 @@ impl Rule for LabeledBlockFusionRule {
             engine.note_elided_local(temp);
             return true;
         }
-        (0..stmts.len() - 1).any(|i| thread_bound_block(engine, block, &stmts, i))
+        (0..stmts.len() - 1).any(|i| {
+            break_merged_cases(engine, stmts[i], stmts[i + 1])
+                || thread_bound_block(engine, block, &stmts, i)
+        })
     }
+}
+
+/// `let t = if c { A } else { B }; if t is Some …` → `let t = L: { if c {
+/// break L: A; } break L: B; }`, where every value the `if` hands over is a
+/// built case or an inlined callee's labeled block: one helper's `Option`
+/// picked by a condition. `break_block_splice` then splices each callee into
+/// `L`, and fusion reads the cases the callees build, which a merge hides.
+fn break_merged_cases(engine: &mut Engine, let_s: StmtId, consumer: StmtId) -> bool {
+    let body = &*engine.body;
+    let StmtKind::Let {
+        local_index: temp,
+        value: Some(Operand::Expr(merge)),
+        ..
+    } = body.stmts[let_s].kind
+    else {
+        return false;
+    };
+    if merged_if(body, merge).is_none()
+        || !tests_case_of(body, consumer, temp)
+        || !hands_over_cases(body, merge)
+    {
+        return false;
+    }
+    let (condition, then_block, else_block) = merged_if(body, merge).expect("checked above");
+    let span = body.exprs[merge].span;
+    let result_type = body.exprs[merge].type_id;
+    let labeled = engine.alloc_block(Vec::new(), span);
+    let label = minted_name("merged", labeled.index());
+    engine.replace_expr_kind(
+        merge,
+        ExprKind::LabeledBlock {
+            label: label.clone(),
+            block: labeled,
+            result_type,
+        },
+    );
+    let stmts = break_arms(engine, condition, then_block, else_block, &label, span);
+    engine.set_block_stmts(labeled, stmts);
+    true
+}
+
+/// The condition and arms of an `if` with an `else`.
+fn merged_if(body: &Body, e: ExprId) -> Option<(Operand, BlockId, BlockId)> {
+    match body.exprs[e].kind {
+        ExprKind::If {
+            condition,
+            then_branch,
+            else_branch: Some(else_branch),
+        } => Some((condition, then_branch, else_branch)),
+        _ => None,
+    }
+}
+
+/// Whether `consumer` dispatches on the case of `temp`.
+fn tests_case_of(body: &Body, consumer: StmtId, temp: u32) -> bool {
+    let tested = match &body.stmts[consumer].kind {
+        StmtKind::If { condition, .. } => match condition.as_expr().map(|c| &body.exprs[c].kind) {
+            Some(ExprKind::VariantTest { expr, .. }) => *expr,
+            _ => return false,
+        },
+        _ => match consumer_match(body, consumer).map(|m| &body.exprs[m].kind) {
+            Some(ExprKind::Match { expr, .. }) => *expr,
+            _ => return false,
+        },
+    };
+    is_local_operand(body, tested, temp)
+}
+
+/// Whether every value `merge` and the merges in its arms hand over is a built
+/// case or a labeled block that never falls through.
+fn hands_over_cases(body: &Body, merge: ExprId) -> bool {
+    let Some((_, then_block, else_block)) = merged_if(body, merge) else {
+        return false;
+    };
+    [then_block, else_block].into_iter().all(|arm| {
+        let Some(&last) = body.blocks[arm].stmts.last() else {
+            return false;
+        };
+        match body.stmts[last].kind {
+            StmtKind::Expr(Operand::Expr(e)) if merged_if(body, e).is_some() => {
+                hands_over_cases(body, e)
+            }
+            StmtKind::Expr(value) => {
+                body.built_case(value).is_some()
+                    || value.as_expr().is_some_and(|e| {
+                        matches!(body.exprs[e].kind, ExprKind::LabeledBlock { block, .. }
+                            if !body.falls_through(block))
+                    })
+            }
+            _ => body.terminates(last),
+        }
+    })
+}
+
+/// The statements of `if condition { then } else { else }` once each value it
+/// hands over breaks `label` instead: the `if` with no `else`, whose arm no
+/// longer falls through, and the else arm's statements after it.
+fn break_arms(
+    engine: &mut Engine,
+    condition: Operand,
+    then_block: BlockId,
+    else_block: BlockId,
+    label: &str,
+    span: Span,
+) -> Vec<StmtId> {
+    break_tail(engine, then_block, label);
+    break_tail(engine, else_block, label);
+    let mut stmts = vec![engine.alloc_stmt(
+        StmtKind::If {
+            condition,
+            then_block,
+            else_block: None,
+        },
+        span,
+    )];
+    stmts.extend(take_stmts(engine, else_block));
+    stmts
+}
+
+/// End `block` in a `break label` with the value it hands over, a nested merge
+/// broken the same way.
+fn break_tail(engine: &mut Engine, block: BlockId, label: &str) {
+    let Some(&last) = engine.body.blocks[block].stmts.last() else {
+        unreachable!("a merge arm hands over a value")
+    };
+    let StmtKind::Expr(value) = engine.body.stmts[last].kind else {
+        return;
+    };
+    let span = engine.body.stmts[last].span;
+    let with = match value.as_expr().and_then(|e| Some((e, merged_if(engine.body, e)?))) {
+        Some((nested, (condition, then_block, else_block))) => {
+            engine.replace_expr_kind(nested, ExprKind::Dead);
+            break_arms(engine, condition, then_block, else_block, label, span)
+        }
+        None => vec![engine.alloc_stmt(
+            StmtKind::Break {
+                label: Some(label.to_owned()),
+                value: Some(value),
+            },
+            span,
+        )],
+    };
+    replace_stmt(engine, last, with);
 }
 
 /// `let t = LB; let v = match t { … };` → `let v = match LB { … };`, threaded:
