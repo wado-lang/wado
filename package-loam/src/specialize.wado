@@ -5,7 +5,8 @@
 use { HashMap, HashSet } from "core:collections";
 use { Extent, spelled_poly } from "./extent.wado";
 use { CoreNode, CoreOp, Ranking, is_elementwise } from "./core.wado";
-use { Dim, Graph, Node, Origin, Rank, ValueInfo, function_cut, read_at } from "./graph.wado";
+use { Dim, Graph, Node, Origin, Rank, ValueInfo, function_cut } from "./graph.wado";
+use { Splice, Uses } from "./rewrite.wado";
 use { SliceBounds } from "./fold.wado";
 use { Checked, slice_cuts } from "./infer.wado";
 use { Poly } from "./poly.wado";
@@ -161,7 +162,8 @@ pub fn keep_last(
     axis: i32,
 ) -> Result<(), OptionConflict> {
     let [at, rank] = output_with_axis("last", graph, checked, output, axis)?;
-    if graph.nodes.into_iter().any(|n| n.reads().contains_str(output)) {
+    let uses = Uses::of(graph);
+    if !uses.readers(output).is_empty() {
         return conflict("last", `${*output} is read inside the graph, which needs all of it`);
     }
     if !computes(graph, output) {
@@ -216,7 +218,8 @@ pub fn take_arg_max(
     if !element.is_float() {
         return conflict("arg_max", `${*output} is ${element}, and ArgMax ranks a float`);
     }
-    if graph.nodes.into_iter().any(|n| n.reads().contains_str(output)) {
+    let uses = Uses::of(graph);
+    if !uses.readers(output).is_empty() {
         return conflict("arg_max", `${*output} is read inside the graph, which needs its elements`);
     }
     if !computes(graph, output) {
@@ -256,27 +259,12 @@ fn rename_computed(graph: &mut Graph<CoreNode>, tensor: &String, to: String) {
 /// `output` cut to its last position along `axis`, counted from the end.
 fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, axis: i32) {
     let shapes = &checked.shapes;
-    let mut readers: HashMap<String, List<i32>> = HashMap::new();
-    let mut producer: HashMap<String, i32> = HashMap::new();
-    for let [i, operation] of graph.nodes.into_iter().enumerate() {
-        for let input of operation.reads() {
-            read_at(&mut readers, &input, i);
-        }
-        for let o of operation.results {
-            producer[o] = i;
-        }
-    }
-    // The scope reads what it returns, at no node's position, so another
-    // output stays whole.
-    for let vi of &graph.outputs {
-        if vi.name != *output {
-            read_at(&mut readers, &vi.name, -1);
-        }
-    }
+    let uses = Uses::of(graph);
     // A node computes one position where every value it writes is read only at
-    // that position by nodes that do, or is the output itself. Readers come
-    // later, so a walk from the end decides them first. Each cut node maps to
-    // which of its operands it reads at that position.
+    // that position by nodes that do, or is the output itself; another output
+    // stays whole. Readers come later, so a walk from the end decides them
+    // first. Each cut node maps to which of its operands it reads at that
+    // position.
     let mut cut = HashMap::<i32, List<bool>>::new();
     for let mut i = graph.nodes.len() - 1; i >= 0; i -= 1 {
         let operation = &graph.nodes[i];
@@ -287,8 +275,9 @@ fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, axi
             if o == *output {
                 return true;
             }
-            let read = readers.get(o).unwrap_or([]);
-            return !read.is_empty()
+            let read = uses.readers(&o);
+            return !uses.returns(&o)
+                && !read.is_empty()
                 && read
                     .into_iter()
                     .all(|r| cut.get(r) matches { Some(p) && reads_only_at_position(
@@ -301,7 +290,6 @@ fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, axi
             cut[i] = positional;
         }
     }
-    let mut nodes: List<CoreNode> = [];
     let sliced_name = |input: &String| `${*input}/last${axis}`;
     let slice = |operand: &String, x: &Shape, sliced: String| {
         let origin = Origin { name: sliced, op: _::Slice };
@@ -323,48 +311,49 @@ fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, axi
     // Where the output's maker reads more than one position, or stage 0 folded
     // it, the output is cut where it is computed.
     let whole = `${*output}/whole`;
-    let maker = producer.get(*output);
+    let maker = uses.maker(output);
     let cut_after = !maker matches { Some(p) && cut.contains_key(p) };
     if cut_after {
         rename_computed(graph, output, whole);
     }
     let mut wanted = HashSet::<String>::new();
-    let mut written = graph.nodes;
+    let mut edits = Splice::new();
     for let [i, positional] of cut.entries() {
-        let operation = &mut written[*i];
+        let mut operation = graph.nodes[*i];
         for let j of 0..<operation.operands.len() {
             let input = operation.operands[j];
-            let from_cut = producer.get(input) matches { Some(p) && cut.contains_key(p) };
+            let from_cut = uses.maker(&input) matches { Some(p) && cut.contains_key(p) };
             if input == "" || from_cut || !positional[j] || !spans(&shapes.get(input).unwrap(), axis) {
                 continue;
             }
             let sliced = sliced_name(&input);
             operation.operands[j] = sliced;
-            if !producer.contains_key(sliced) {
+            if uses.maker(&sliced) matches { null } {
                 wanted.insert(input);
             }
         }
+        edits.replace(*i, operation);
     }
-    let mut slice_written = |into: &mut List<CoreNode>, values: &List<String>| {
-        for let v of *values {
+    for let v of graph.given() {
+        if wanted.remove(v) {
+            edits.insert_before(0, slice(&v, &shapes[v], sliced_name(&v)));
+        }
+    }
+    if cut_after && maker matches { null } {
+        edits.insert_before(0, slice(&whole, &shapes[*output], *output));
+    }
+    for let [i, operation] of graph.nodes.into_iter().enumerate() {
+        if cut_after && maker == Option::Some(i) {
+            edits.insert_after(i, slice(&whole, &shapes[*output], *output));
+        }
+        for let v of operation.results {
             if wanted.remove(v) {
-                into.push(slice(&v, &shapes[v], sliced_name(&v)));
+                edits.insert_after(i, slice(&v, &shapes[v], sliced_name(&v)));
             }
         }
-    };
-    slice_written(&mut nodes, &graph.given());
-    if cut_after && maker matches { null } {
-        nodes.push(slice(&whole, &shapes[*output], *output));
-    }
-    for let [i, operation] of written.into_iter().enumerate() {
-        nodes.push(operation);
-        if cut_after && maker == Option::Some(i) {
-            nodes.push(slice(&whole, &shapes[*output], *output));
-        }
-        slice_written(&mut nodes, &operation.results);
     }
     assert wanted.is_empty();
-    graph.nodes = nodes;
+    edits.apply(graph);
 }
 
 /// Where `node` computes each position along `axis`, counted from the end,

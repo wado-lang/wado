@@ -4,7 +4,8 @@
 
 use { HashMap, HashSet } from "core:collections";
 use { Branches, CoreNode, CoreOp, SpelledOptions } from "./core.wado";
-use { Graph, read_at } from "./graph.wado";
+use { Graph } from "./graph.wado";
+use { Splice, Uses } from "./rewrite.wado";
 use { Checked, owed_presumed } from "./infer.wado";
 use { Condition, Poly } from "./poly.wado";
 use { Shape } from "./shape.wado";
@@ -24,14 +25,15 @@ pub variant Lowering {
 
 /// How `build` lowers each of `graph`'s operations, by position.
 pub fn lowerings(graph: &Graph<CoreNode>, checked: &Checked) -> List<Lowering> {
-    let [mut lowered, made, reads] = tensor_uses(graph, checked);
+    let mut lowered = alone(graph, checked);
+    let uses = Uses::of(graph);
     for let [at, operation] of graph.nodes.into_iter().enumerate() {
         if !multiplies(&operation)
             || !lowered[at] matches { _::Operation }
             || checked.shapes[operation.operands[0]].rank() < 2 {
             continue;
         }
-        let Some(t) = made.get(operation.operands[1]) else {
+        let Some(t) = uses.maker(&operation.operands[1]) else {
             continue;
         };
         let transpose = &graph.nodes[t];
@@ -42,7 +44,7 @@ pub fn lowerings(graph: &Graph<CoreNode>, checked: &Checked) -> List<Lowering> {
         if lowered[t] matches { _::Operation }
             && *perm == [1, 0] as List<i32>
             && graph.initializers.into_iter().any(|vi| vi.name == *weight)
-            && reads.sole(&transpose.results[0]) == Option::Some(at) {
+            && uses.sole(&transpose.results[0]) == Option::Some(at) {
             lowered[t] = Lowering::Transposed;
         }
     }
@@ -65,9 +67,10 @@ pub fn spell_attentions(graph: &mut Graph<CoreNode>, checked: &Checked) -> bool 
         graph.nodes[at].op = CoreOp::If(Branches { then_branch: then_graph, else_branch: else_graph });
         spelled = spelled || then_spelled || else_spelled;
     }
-    let [lowered, made, reads] = tensor_uses(graph, checked);
+    let lowered = alone(graph, checked);
+    let uses = Uses::of(graph);
     let mut claimed = HashSet::<i32>::new();
-    let mut found = HashMap::<i32, List<CoreNode>>::new();
+    let mut edits = Splice::new();
     for let [at, operation] of graph.nodes.into_iter().enumerate() {
         if !operation.op matches { Softmax(_) } || !lowered[at] matches { _::Operation } || claimed.contains(at) {
             continue;
@@ -77,46 +80,32 @@ pub fn spell_attentions(graph: &mut Graph<CoreNode>, checked: &Checked) -> bool 
             checked,
             lowered: &lowered,
             claimed: &claimed,
-            made: &made,
-            reads: &reads,
+            uses: &uses,
             taken: [],
         };
         if let Some(attention) = walk.attention(at)
-            && let Some(before) = placement(graph, &made, &attention, &walk.taken) {
+            && let Some(before) = placement(graph, &uses, &attention, &walk.taken) {
             for let part of walk.taken {
                 claimed.insert(part);
+                edits.remove(part);
             }
-            found.update(before, [], |placed| placed.push(attention));
+            edits.insert_before(before, attention);
         }
     }
-    if found.is_empty() {
+    if edits.is_empty() {
         return spelled;
     }
-    let mut nodes: List<CoreNode> = [];
-    for let [at, operation] of graph.nodes.into_iter().enumerate() {
-        if let Some(placed) = found.get(at) {
-            nodes.extend(&placed);
-        }
-        if !claimed.contains(at) {
-            nodes.push(operation);
-        }
-    }
-    graph.nodes = nodes;
+    edits.apply(graph);
     return true;
 }
 
 /// The position `attention` goes before: the node after its last operand's
 /// maker, so a node the parts it replaces precede still reads what it made.
 /// None where a node before that, not among `taken`, reads one of its results.
-fn placement(
-    graph: &Graph<CoreNode>,
-    made: &HashMap<String, i32>,
-    attention: &CoreNode,
-    taken: &List<i32>,
-) -> Option<i32> {
+fn placement(graph: &Graph<CoreNode>, uses: &Uses, attention: &CoreNode, taken: &List<i32>) -> Option<i32> {
     let mut last = -1;
     for let o of &attention.operands {
-        if *o != "" && let Some(at) = made.get(*o) {
+        if *o != "" && let Some(at) = uses.maker(o) {
             last = i32::max(last, at);
         }
     }
@@ -133,46 +122,9 @@ fn placement(
     return Option::Some(last + 1);
 }
 
-/// How each of `graph`'s operations lowers on its own, where each tensor is
-/// made, by position, and who reads it.
-fn tensor_uses(graph: &Graph<CoreNode>, checked: &Checked) -> [List<Lowering>, HashMap<String, i32>, Reads] {
-    let lowered: List<Lowering> = graph.nodes.into_iter().map(|o| lowering_of(&o, checked)).collect();
-    let mut made = HashMap::<String, i32>::new();
-    let mut reads = Reads {
-        by: HashMap::new(),
-        returned: HashSet::new(),
-    };
-    for let [at, operation] of graph.nodes.into_iter().enumerate() {
-        for let o of operation.results {
-            made[o] = at;
-        }
-        for let t of operation.reads() {
-            read_at(&mut reads.by, &t, at);
-        }
-    }
-    for let vi of &graph.outputs {
-        reads.returned.insert(vi.name);
-    }
-    return [lowered, made, reads];
-}
-
-/// Who reads each tensor of a scope: the nodes, by position, and the scope
-/// itself, which reads what it returns.
-struct Reads {
-    by: HashMap<String, List<i32>>,
-    returned: HashSet<String>,
-}
-
-impl Reads {
-    fn nodes(&self, tensor: &String) -> List<i32> {
-        return self.by.get(*tensor).unwrap_or([]);
-    }
-
-    /// The node reading `tensor`, where nothing else does.
-    fn sole(&self, tensor: &String) -> Option<i32> {
-        let by = self.nodes(tensor);
-        return if by.len() == 1 && !self.returned.contains(*tensor) { Option::Some(by[0]) } else { null };
-    }
+/// How each of `graph`'s operations lowers on its own, by position.
+fn alone(graph: &Graph<CoreNode>, checked: &Checked) -> List<Lowering> {
+    return graph.nodes.into_iter().map(|o| lowering_of(&o, checked)).collect();
 }
 
 /// A walk over the parts of an attention from its softmax, which takes each
@@ -183,8 +135,7 @@ struct Walk {
     lowered: &List<Lowering>,
     /// The parts of the attentions found before this one.
     claimed: &HashSet<i32>,
-    made: &HashMap<String, i32>,
-    reads: &Reads,
+    uses: &Uses,
     taken: List<i32>,
 }
 
@@ -283,7 +234,7 @@ impl Walk {
             value_past.unwrap_or(""),
             bias.unwrap_or(""),
         ] as List<String>;
-        if operands.into_iter().any(|t| self.made.get(t) matches { Some(at) && self.taken.contains(&at) }) {
+        if operands.into_iter().any(|t| self.uses.maker(&t) matches { Some(at) && self.taken.contains(&at) }) {
             return null;
         }
         let mut owed: List<Condition> = [];
@@ -331,7 +282,7 @@ impl Walk {
     fn taking(&mut self, tensor: &String, wanted: fn(&CoreNode) -> bool) -> Option<i32> {
         let mut name = *tensor;
         let mut passed: List<i32> = [];
-        while let Some(at) = self.made.get(name) {
+        while let Some(at) = self.uses.maker(&name) {
             if self.lowered[at] matches { _::Alias } {
                 passed.push(at);
                 name = self.operation(at).operands[0];
@@ -351,7 +302,7 @@ impl Walk {
     fn reader(&mut self, tensor: &String, wanted: fn(&CoreNode) -> bool) -> Option<i32> {
         let mut name = *tensor;
         loop {
-            let at = self.reads.sole(&name)?;
+            let at = self.uses.sole(&name)?;
             if !self.lowered[at] matches { _::Alias } {
                 if !wanted(self.operation(at)) {
                     return null;
@@ -407,7 +358,7 @@ impl Walk {
 
     /// The present keys a split's other reader turns it into, where one does.
     fn present_beside(&mut self, split: i32) -> Option<String> {
-        for let at of self.reads.nodes(&self.operation(split).results[0]) {
+        for let at of self.uses.readers(&self.operation(split).results[0]) {
             if !self.taken.contains(&at) && self.permutes(at, [0, 2, 1, 3]) {
                 self.taken.push(at);
                 return Option::Some(self.operation(at).results[0]);
@@ -487,11 +438,11 @@ impl Walk {
         for let at of &self.taken {
             for let output of self.operation(*at).results {
                 if kept.contains(&output) {
-                    if self.reads.nodes(&output).into_iter().any(|r| !self.taken.contains(&r) && r < ending) {
+                    if self.uses.readers(&output).into_iter().any(|r| !self.taken.contains(&r) && r < ending) {
                         return false;
                     }
-                } else if self.reads.returned.contains(output)
-                    || self.reads.nodes(&output).into_iter().any(|r| !self.taken.contains(&r)) {
+                } else if self.uses.returns(&output)
+                    || self.uses.readers(&output).into_iter().any(|r| !self.taken.contains(&r)) {
                     return false;
                 }
             }
