@@ -836,8 +836,9 @@ to build if the translation stops matching them.
   `decode` of what it returned, with a `max_output` from the input's length to
   below `2^31` and fuel past `2^34`, returns the input with nothing after it
   (`ReadsBack`). The header is none for raw and zlib, and for gzip, under a
-  header as `gzip_compress_ok` takes it, the one `compress` was given
-  (`HeaderAgrees`). `decode_left` runs `decode` on the memory `compress`
+  header as `gzip_compress_ok` takes it, the one `compress` was given, the
+  name and comment where they are UTF-8 (`HeaderAgrees`, `TextAgrees`).
+  `decode_left` runs `decode` on the memory `compress`
   leaves: a `RoomyHeap` through `decode_from`, the fresh instance through
   `decode_started`. The proofs use only Lean's standard axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
@@ -1006,13 +1007,15 @@ input with nothing after it, and for gzip the header `compress` was given.
     back, under the header `gzip_header_bytes` returns
   - [x] `compress`, from a fresh instance, writes what `decompress` reads back
     in each format, at levels 0 to 9 and every strategy, over an input below
-    `2^22` bytes
-- [x] Memory, over an input below `2^22` bytes: `compress` from a fresh
-  instance never traps, and leaves a heap (`RoomyHeap`), or for raw at level 0
+    `2^22` bytes, and for gzip under a header whose optional fields hold under
+    `2^26` bytes
+- [x] Memory, over an input below `2^22` bytes and for gzip a header as
+  `gzip_compress_ok` takes it: `compress` from a fresh instance never traps, and leaves a heap (`RoomyHeap`), or for raw at level 0
   the fresh instance, on which `decode` of what it wrote runs as
   `decode_zlib_eq` and its siblings state from a fresh one (`decode_left`)
 - [ ] Lift the `2^22`-byte bound on the input that the round trip, `compress`
-  and `deflate_lowered` take
+  and `deflate_lowered` take, and the `2^26`-byte bound on the gzip header's
+  optional fields
 
 #### Done
 
