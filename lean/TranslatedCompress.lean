@@ -9,7 +9,7 @@ open Wado Translated Zlib Encode BlockWrite TranslatedStep TranslatedAllocator T
 
 Each `compress_*_ok` runs `init` and then `compress` from a fresh instance, as
 an export of the Wasm build does, at every level from 0 to 9 and any strategy,
-over an input below `2^22` bytes.
+over an input below `2^25` bytes.
 -/
 
 namespace TranslatedCompress
@@ -19,7 +19,7 @@ it was or a `RoomyHeap`. -/
 theorem deflate_raw_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem0 mem : Mem) (F : Nat)
     (hfirst : ReallocsAs mem0 mem F)
     (input : «core:prelude/list.wado/List<u8>») (x : List UInt8) (hin : Rep input (bytesOf x))
-    (hx : x.length < 2 ^ 22) (h : Heap bs bins fr mem)
+    (hx : x.length < 2 ^ 25) (h : Heap bs bins fr mem)
     (hroom : fr + wide (x.length + 16) + 2 * wide 131072 < 2 ^ 31)
     (k : Nat) (hk : k ≤ 9) (strategy : Int32) (hF : 2 ^ 28 < F) :
     ∃ out mem', «core:zlib/deflate_raw» input (Int32.ofNat k) strategy mem0 F = .ok (out, mem') ∧
@@ -51,14 +51,14 @@ theorem after_init {α : Type} (f : M α) (F : Nat) (hF : 256 < F) : (init *> f)
   rw [bind_ok _ _ _ _ _ _ (init_yields F hF default trivial)]
 
 /-- The input fits in what `started` leaves free. -/
-theorem started_room (x : List UInt8) (hx : x.length < 2 ^ 22) :
+theorem started_room (x : List UInt8) (hx : x.length < 2 ^ 25) :
     152 + wide (x.length + 16) + 2 * wide 131072 < 2 ^ 31 := by
   unfold wide; omega
 
 /-- `compress` to a raw DEFLATE stream writes one stream, the whole of its
 output, that holds the input. -/
 theorem compress_raw_ok (input : «core:prelude/list.wado/List<u8>») (x : List UInt8) (hin : Rep input (bytesOf x))
-    (hx : x.length < 2 ^ 22) (k : Nat) (hk : k ≤ 9) (strategy : Int32) (w : «core:zlib/GzipHeader»)
+    (hx : x.length < 2 ^ 25) (k : Nat) (hk : k ≤ 9) (strategy : Int32) (w : «core:zlib/GzipHeader»)
     (F : Nat) (hF : 2 ^ 28 < F) :
     ∃ out mem', (init *> «core:zlib/compress» input .Raw (Int32.ofNat k) strategy w) default F = .ok (out, mem') ∧
       (∃ D, Filled out D ∧ decodeAt .raw D 0 = .ok (bytesOf x, D.size)) ∧ (mem' = default ∨ RoomyHeap mem') := by
@@ -72,7 +72,7 @@ theorem compress_raw_ok (input : «core:prelude/list.wado/List<u8>») (x : List 
 /-- `compress` to a zlib stream writes one stream, the whole of its output,
 that holds the input. -/
 theorem compress_zlib_ok (input : «core:prelude/list.wado/List<u8>») (x : List UInt8) (hin : Rep input (bytesOf x))
-    (hx : x.length < 2 ^ 22) (k : Nat) (hk : k ≤ 9) (strategy : Int32) (w : «core:zlib/GzipHeader»)
+    (hx : x.length < 2 ^ 25) (k : Nat) (hk : k ≤ 9) (strategy : Int32) (w : «core:zlib/GzipHeader»)
     (F : Nat) (hF : 2 ^ 28 < F) :
     ∃ out mem', (init *> «core:zlib/compress» input .Zlib (Int32.ofNat k) strategy w) default F = .ok (out, mem') ∧
       (∃ D, Filled out D ∧ decodeAt .zlib D 0 = .ok (bytesOf x, D.size)) ∧ RoomyHeap mem' := by
@@ -86,7 +86,7 @@ theorem compress_zlib_ok (input : «core:prelude/list.wado/List<u8>») (x : List
 /-- `compress` to a gzip member writes one member, the whole of its output,
 that holds the input, under a header that reads back as the fields `w` holds. -/
 theorem compress_gzip_ok (input : «core:prelude/list.wado/List<u8>») (x : List UInt8) (hin : Rep input (bytesOf x))
-    (hx : x.length < 2 ^ 22) (k : Nat) (hk : k ≤ 9) (strategy : Int32) (F : Nat) (hF : 2 ^ 28 < F)
+    (hx : x.length < 2 ^ 25) (k : Nat) (hk : k ≤ 9) (strategy : Int32) (F : Nat) (hF : 2 ^ 28 < F)
     (w : «core:zlib/GzipHeader») (os : Nat) (e n c : ByteArray)
     (hos : w.os = Int32.ofNat os) (hos8 : os < 256) (he : HoldsBytes w.extra.repr w.extra.used e)
     (hn : HoldsBytes w.name.repr w.name.used n) (hc : HoldsBytes w.comment.repr w.comment.used c)

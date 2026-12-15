@@ -778,7 +778,7 @@ to build if the translation stops matching them.
   sends is counted (`FreqOk`). The proofs use only Lean's standard axioms.
 - `TranslatedDeflateBlock.deflate_lowered_block`: the body of `deflate_lowered`
   past its contract check (`deflate_lowered$unchecked`), at a level other than
-  0 and a strategy other than `Z_FIXED`, over a nonempty input below `2^22`
+  0 and a strategy other than `Z_FIXED`, over a nonempty input below `2^25`
   bytes whose LZ77 pass returned tokens that explain it, with fuel past `10^8`,
   returns the bytes of blocks (`packBits (stream 0 bs)`), fewer than `2^30`
   bits, that each can be read back (`Block.Ok 32768`) and whose tokens expand
@@ -786,10 +786,11 @@ to build if the translation stops matching them.
   Whichever of stored, fixed or dynamic it picks, the blocks meet that. It
   takes what `get_deflate_config` returns for the level as a hypothesis
   (`hcfg`), which only levels 1 to 9 meet. `deflate_stored_inflates` shows the
-  stored blocks of an input below `2^27 - 2^15` bytes inflate to it. The
-  proofs use only Lean's standard axioms.
+  stored blocks of an input below `2^27 - 2^15` bytes inflate to it, and
+  `tokensBits_length` that the tokens explaining an input take at most 19 bits
+  a byte. The proofs use only Lean's standard axioms.
 - `TranslatedDeflateLowered.deflate_lowered_ok`: `deflate_lowered`, at a level
-  from 0 to 9 and any strategy, over an input below `2^22` bytes that
+  from 0 to 9 and any strategy, over an input below `2^25` bytes that
   `lower_padded` left in a block the heap owns, with room for the LZ77 tables
   under 2 GiB and fuel past `2^28`, returns blocks that inflate to the input
   (`Inflates`) and leaves a heap with the upper 2 GiB free. Level 0, `Z_FIXED`
@@ -810,7 +811,7 @@ to build if the translation stops matching them.
   takes any checksum; `zlib_compress` is what passes the input's `adler32`.
   The proof uses only Lean's standard axioms.
 - `TranslatedZlibCompress.zlib_compress_ok`: `zlib_compress`, at a level from 0
-  to 9 and any strategy, over an input below `2^22` bytes, run from `mem0`
+  to 9 and any strategy, over an input below `2^25` bytes, run from `mem0`
   whose `realloc` does what a heap's does (`ReallocsAs`), with room on that
   heap below 2 GiB for its lowered copy and two 128 KiB blocks, returns one
   zlib stream that `zlibAt` reads back, whole, into the input, and leaves a
@@ -823,7 +824,7 @@ to build if the translation stops matching them.
   standard axioms.
 - `TranslatedCompress.compress_raw_ok`, `compress_zlib_ok` and
   `compress_gzip_ok`: run after `init` from a fresh instance, `compress`, at a
-  level from 0 to 9 and any strategy, over an input below `2^22` bytes and with
+  level from 0 to 9 and any strategy, over an input below `2^25` bytes and with
   fuel past `2^28`, returns one stream of that format that `decodeAt` reads
   back, whole, into the input, and leaves a `RoomyHeap`, or for raw the fresh
   instance as it was. For gzip, under a header as `gzip_compress_ok` takes it,
@@ -832,7 +833,7 @@ to build if the translation stops matching them.
   was or a `RoomyHeap`. The proofs use only Lean's standard axioms.
 - `TranslatedRoundTrip.round_trip_raw`, `round_trip_zlib` and
   `round_trip_gzip`: run after `init` from a fresh instance, `compress`, at a
-  level from 0 to 9 and any strategy, over an input below `2^22` bytes, then
+  level from 0 to 9 and any strategy, over an input below `2^25` bytes, then
   `decode` of what it returned, with a `max_output` from the input's length to
   below `2^31` and fuel past `2^34`, returns the input with nothing after it
   (`ReadsBack`). The header is none for raw and zlib, and for gzip, under a
@@ -923,7 +924,7 @@ input with nothing after it, and for gzip the header `compress` was given.
 #### Toward the goal
 
 - [x] The round trip, from a fresh instance: `compress`, then `decode` on the
-  heap `compress` leaves, over an input below `2^22` bytes
+  heap `compress` leaves, over an input below `2^25` bytes
 - [x] The translation holds `compress` whole, its format, strategy and gzip
   header taken as arguments, so it holds what the goal states
 - [x] The decoder: the translated `decode` and `decompress` equal the spec's
@@ -999,7 +1000,7 @@ input with nothing after it, and for gzip the header `compress` was given.
     blocks, the stored ones of an input below `2^27 - 2^15` bytes
   - [x] `deflate_lowered` splits the input into blocks whose tokens expand to
     it, the last one marked final, at levels 0 to 9 and every strategy, over an
-    input below `2^22` bytes
+    input below `2^25` bytes
   - [x] `zlib_wrap` puts the zlib header and a big-endian checksum around the
     blocks
   - [x] `zlib_compress` writes a zlib stream that `decompress .zlib` reads back
@@ -1007,15 +1008,18 @@ input with nothing after it, and for gzip the header `compress` was given.
     back, under the header `gzip_header_bytes` returns
   - [x] `compress`, from a fresh instance, writes what `decompress` reads back
     in each format, at levels 0 to 9 and every strategy, over an input below
-    `2^22` bytes, and for gzip under a header whose optional fields hold under
+    `2^25` bytes, and for gzip under a header whose optional fields hold under
     `2^26` bytes
-- [x] Memory, over an input below `2^22` bytes and for gzip a header as
+- [x] Memory, over an input below `2^25` bytes and for gzip a header as
   `gzip_compress_ok` takes it: `compress` from a fresh instance never traps, and leaves a heap (`RoomyHeap`), or for raw at level 0
   the fresh instance, on which `decode` of what it wrote runs as
   `decode_zlib_eq` and its siblings state from a fresh one (`decode_left`)
-- [ ] Lift the `2^22`-byte bound on the input that the round trip, `compress`
+- [ ] Lift the `2^25`-byte bound on the input that the round trip, `compress`
   and `deflate_lowered` take, and the `2^26`-byte bound on the gzip header's
-  optional fields
+  optional fields. At 19 bits a byte, `2^25` bytes keep a block below the
+  `2^30` bits the `BitWriter` proofs take. Past about `2^26` bytes,
+  `encoded_data_bits` and its siblings wrap their `i32` bit counts, which only
+  pick among stored, fixed and dynamic blocks
 
 #### Done
 
