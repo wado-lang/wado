@@ -352,11 +352,6 @@ fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, axi
 /// its rows are the inner axis, and a reduction its axes.
 fn positional_reads(operation: &CoreNode, checked: &Checked, axis: i32) -> Option<List<bool>> {
     let shapes = &checked.shapes;
-    // A value stage 0 folds is computed at the build, so a cut spares nothing
-    // of it, and its own operands have no shape to cut by.
-    if checked.known.contains_key(operation.results[0]) {
-        return null;
-    }
     let Some(out) = shapes.get(operation.results[0]) else {
         return null;
     };
