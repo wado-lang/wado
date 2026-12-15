@@ -3321,7 +3321,7 @@ fn lexer_tokenize_plan(
         actions,
     };
     let mode_count = if use_modes { grammar.mode_names.len() } else { 1 };
-    let mode_sequences = if use_modes { distinct_mode_sequences(lexer_rules) } else { [] };
+    let mode_sequences: List<List<ModeOp>> = if use_modes { distinct_mode_sequences(lexer_rules) } else { [] };
     let mut modes: List<LexerModeDispatch> = [];
     for let mi of 0..<mode_count {
         modes.push(
