@@ -329,6 +329,59 @@ These did not pay on the same input:
 - `--gc-heap-initial 4g`: collections paused a quarter as long, and the run
   took 1.07 times as long.
 
+### A parse that reads end of input lets the DFA past a group (landed, 2026-12)
+
+A lookahead DFA steps over a bracket group as one token. Past one, an
+alternative may have ended the parse, since the explorer assumes any rule may
+be the one a parse starts at. Only what the group holds tells whether that
+alternative stands, so the DFA asked the simulator there. On Dart that stopped
+`expression` and `postfixExpression` after `IDENT ( … )`, the bulk of their
+walks.
+
+A parse started at a rule that reads `EOF` on every path (`eof_anchored_rules`)
+never ends short of input. Dart's `startSymbol` is one. The entry sets
+`ATN_ANCHORED`, and at such a node an `SllNode::Anchored` drops the completed
+configurations and goes on where it is set. A parse started at any other rule
+asks as before. A grammar with no group, or no rule that reads `EOF`, emits
+none of it.
+
+The trees are unchanged on all 695 files. Fuel, measured as the next section
+says:
+
+| Arm    |   Fuel |
+| ------ | -----: |
+| Before | 82.6 G |
+| After  | 75.2 G |
+
+### The caller's continuation settles a decision before the simulator (landed, 2026-12)
+
+A lookahead DFA has no caller stack, so where a rule ends it reads on at the
+rule's global FOLLOW. Dart's `postfixExpression` loops over selectors, and some
+caller follows the rule with `(` or `.`. The DFA therefore could not tell a
+selector from the loop's exit on either token, and asked the simulator. Those
+walks were 29% of all walks on Flutter's `packages/flutter/lib`. The simulator,
+with the real stack, settled 98% of them on the first token.
+
+The parser already threads the caller's continuation (`follow`) through every
+rule that reads it. `SllExplorer::follow_gates` finds the first tokens one
+alternative alone reads inside the rule while another reads them only past
+the rule's end. Where the DFA leaves the decision open, `atn_decide_<n>` asks
+`follow_admits` before the simulator. A continuation that refuses the token
+leaves that one alternative. An unknown continuation admits every token, and
+the simulator decides as before.
+
+A decision gets a gate only in a rule that carries the continuation already,
+so no rule takes a new parameter.
+
+The trees are unchanged on all 695 files, by
+`package-gale-dart/tools/corpus_check.wado --tree-hash`. Fuel of
+`wado run -O2 --report-fuel package-gale-dart/tools/corpus_check.wado -- --paths-from lib.txt`:
+
+| Arm    |   Fuel |
+| ------ | -----: |
+| Before | 94.4 G |
+| After  | 82.6 G |
+
 ### Nesting no longer doubles the scan (landed, 2026-09)
 
 Scan time used to double with each level of nesting. In Rust's `f(f(…))`, the

@@ -155,10 +155,10 @@ theorem reaches_ex {β : Type} {F : Nat} {m : M β} {P : Mem → Prop} {R : β �
   obtain ⟨b, hb, hy⟩ := h
   exact fun mem hm => ⟨b, mem, hy mem trivial, hm, hb⟩
 
-/-- `out` holds a stream of blocks, shorter than `2^30` bits, that each can be
-read back and whose tokens expand to `x`. -/
+/-- `out` holds a stream of blocks, of at most 19 bits a byte of `x` and `2^13`
+more, that each can be read back and whose tokens expand to `x`. -/
 def Inflates (out : «core:prelude/list.wado/List<u8>») (x : List UInt8) : Prop :=
-  ∃ bs, Filled out (packBits (stream 0 bs)) ∧ (stream 0 bs).length < 2 ^ 30 ∧ bs ≠ [] ∧
+  ∃ bs, Filled out (packBits (stream 0 bs)) ∧ (stream 0 bs).length ≤ 19 * x.length + 2 ^ 13 ∧ bs ≠ [] ∧
     (∀ b ∈ bs, b.Ok 32768) ∧ Lz77.expand (bs.flatMap Block.tokens) = some x
 
 theorem deflate_stored_inflates (input : «core:prelude/list.wado/List<u8>») (x : List UInt8)
@@ -177,7 +177,7 @@ theorem deflate_stored_inflates (input : «core:prelude/list.wado/List<u8>») (x
 
 open TranslatedTokens (pack) in
 theorem deflate_lowered_block (mem : Mem) (F : Nat) (input : «core:prelude/list.wado/List<u8>») (x : List UInt8)
-    (hin : TranslatedInflateZlib.Rep input (bytesOf x)) (hx0 : x ≠ []) (hx : x.length < 2 ^ 25)
+    (hin : TranslatedInflateZlib.Rep input (bytesOf x)) (hx0 : x ≠ []) (hx : x.length < 2 ^ 26)
     (lowered : «core:linear/LinearArray<u8>») (level strategy : Int32) (h0 : level ≠ 0) (h4 : strategy ≠ 4)
     (config : TranslatedTokens.Config) (hcfg : ∀ H, Yields F («core:zlib/get_deflate_config» level) config H)
     (tl : TranslatedTokens.Ints) (ts : List Lz77.Token) (mem2 : Mem)
@@ -216,7 +216,8 @@ theorem deflate_lowered_block (mem : Mem) (F : Nat) (input : «core:prelude/list
     (fun x _ => by have := freqL_le ts x; omega) (fun x _ => by have := freqD_le ts x; omega)
     (by simp [freqL]) (freqL_two ts hne hok) F (by omega) _
   refine bind_ex hyp ?_
-  simp only [«core:zlib/STORED_MAX», i32_lit, pure_bind, i32_div x.length 65535 (by omega) (by omega) (by omega)]
+  simp only [«core:zlib/stored_bits», «core:zlib/STORED_MAX», i32_lit, pure_bind,
+    i32_div x.length 65535 (by omega) (by omega) (by omega)]
   obtain ⟨w0, hy0, hw0⟩ := new_ok F
   refine bind_ex hy0 ?_
   have hstored := deflate_stored_inflates input x hin (by omega) F (by omega) (fun _ => True)

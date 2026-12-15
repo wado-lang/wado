@@ -11,13 +11,11 @@ use {
     AttentionOptions,
     CoreNode,
     HEAD_SINK,
+    PAST_KEY,
+    PAST_VALUE,
     ROTARY_COS,
     ROTARY_SIN,
     SEQUENCE_LENGTHS,
-    SPELLED_BIAS,
-    SPELLED_PAST_KEY,
-    SPELLED_PAST_VALUE,
-    SpelledOptions,
     is_elementwise,
 } from "./core.wado";
 use { from_i64, typed_call } from "./emit_ops.wado";
@@ -61,7 +59,7 @@ use { Axis, Shape } from "./shape.wado";
 use { Elements, Graph, InPlace, Known, ValueInfo, settled } from "./graph.wado";
 use { kind_of_dtype } from "./element.wado";
 use { ElementKind } from "./runtime/tensor.wado";
-use { IfBranch, branches, branches_of, is_alias, lowerings } from "./lowering.wado";
+use { IfBranch, branches, branches_of, lowerings } from "./lowering.wado";
 use { Expected } from "./runtime/checkpoint.wado";
 use { RowRefusal, SLOTS, folded_rows, graph_operands, judged_rows, keeps_lifted, lifted_operands } from "./rows.wado";
 use { expected } from "./safetensors.wado";
@@ -419,11 +417,7 @@ fn named_tensors(
 /// two branches both name is one identifier, bound in each branch's block.
 fn scope_tensors(tensors: &mut List<String>, graph: &Graph<CoreNode>, checked: &Checked, literals: &List<String>) {
     for let operation of &graph.nodes {
-        for let output of operation.results {
-            if !checked.known.contains_key(output) {
-                tensors.push(output);
-            }
-        }
+        tensors.extend(&operation.results);
     }
     tensors.extend(literals);
     for let [branch_graph, branch] of branches_of(graph, checked) {
@@ -2725,8 +2719,6 @@ fn scope_body(
     for let [at, operation] of graph.nodes.into_iter().enumerate() {
         let output = &operation.results[0];
         match lowered[at] {
-            _::Folded => {
-            },
             _::Transposed => {
                 let weight = operation.operands[0];
                 exprs.transposed[*output] = weight;
@@ -2764,27 +2756,8 @@ fn node_calls(
     if let Some(call) = lifted_call(operation, checked, exprs, symbols)? {
         return Result::Ok([bound_to(&operation.results[0], call, names, exprs)]);
     }
-    if let SpelledAttention(options) = &operation.op {
-        return spelled_attention_call(operation, options, checked, names, exprs, symbols);
-    }
     if let Attention(options) = &operation.op {
-        let mut bound: List<String> = [];
-        for let output of operation.results {
-            if output == "" {
-                bound.push("_");
-                continue;
-            }
-            let ident = names.get(&output);
-            exprs.values[output] = ident;
-            bound.push(ident);
-        }
-        // The composite computes every output, so an unnamed one is dropped.
-        while bound.len() < 3 {
-            bound.push("_");
-        }
-        return Result::Ok([
-            `let [${bound.join(", ")}] = ${attention_call(operation, options, checked, exprs, symbols)?};`,
-        ]);
+        return attention_call(operation, options, checked, names, exprs, symbols);
     }
     return Result::Ok([bound_to(&operation.results[0], typed_call(operation, checked, exprs, symbols)?, names, exprs)]);
 }
@@ -2876,66 +2849,10 @@ fn lifted_shape(shape: &Shape) -> Shape {
     return Shape { axes };
 }
 
-/// A `GroupQueryAttention` as its composite's call. An optional operand absent
-/// still needs its axes named, so the turbofish spells the query's for it. The
-/// composite takes a padded past as a buffer of fixed capacity, with its valid
-/// length.
-fn attention_call(
-    operation: &CoreNode,
-    options: &AttentionOptions,
-    checked: &Checked,
-    exprs: &Operands,
-    symbols: &mut Symbols,
-) -> Result<String, EmitError> {
-    let shapes = &checked.shapes;
-    let shape_of = |index: i32| shapes[operation.operands[index]];
-    let q = shape_of(0);
-    let k = shape_of(1);
-    let past = shape_of(3);
-    let total = shapes[named_present(operation).unwrap()].axes[2].name;
-    let [pos, half] = if operation.has_operand(ROTARY_COS) {
-        let cache = shape_of(ROTARY_COS);
-        [cache.axes[0].name, cache.axes[1].name];
-    } else {
-        [q.axes[1].name, past.axes[3].name];
-    };
-    let [bias_batch, bias_heads] = if operation.has_operand(ATTENTION_BIAS) {
-        let bias = shape_of(ATTENTION_BIAS);
-        [bias.axes[0].name, bias.axes[1].name];
-    } else {
-        [q.axes[0].name, past.axes[1].name];
-    };
-    let sink_heads = if operation.has_operand(HEAD_SINK) { shape_of(HEAD_SINK).axes[0].name } else { q.axes[2].name };
-    let turbofish = [
-        `${checked.elements[operation.results[0]]}`, q.axes[0].name, q.axes[1].name, q.axes[2].name, k.axes[2].name,
-        past.axes[1].name, past.axes[2].name, total, past.axes[3].name, pos, half, bias_batch, bias_heads,
-        q.axes[1].name, sink_heads,
-    ] as List<String>;
-    let head = past.axes[3].static_extent();
-    let scale = options.scale.unwrap_or(1.0 / f32::sqrt(head as f32));
-    let attention = `&Attention { heads: ${options.heads}, kv_heads: ${options.kv_heads}, scale: ${f32_literal(scale)}, softcap: ${f32_literal(
-        options.softcap,
-    )}, window: ${options.window}, causal: ${options.causal} }`;
-    let mut operands: List<String> = [];
-    for let i of 0..<5 {
-        operands.push(exprs.reference(&operation.operands[i]));
-    }
-    operands.push(symbols.length_operand(&past.axes[2].extent.poly(), &q)?);
-    operands.push(reach_of_lengths(operation, checked, exprs, symbols, &q)?);
-    // The caches are read only where the attribute asks for rotation.
-    for let index of [ROTARY_COS, ROTARY_SIN] {
-        operands.push(if options.rotary { exprs.optional(operation, index) } else { "null" });
-    }
-    operands.push(exprs.optional(operation, ATTENTION_BIAS));
-    operands.push(exprs.optional(operation, HEAD_SINK));
-    operands.push(attention);
-    return Result::Ok(`backend.group_query_attention::<${turbofish.join(", ")}>(${operands.join(", ")})`);
-}
-
-/// The `reach` a `GroupQueryAttention` passes its composite: none where the
-/// build knows `seqlens_k`, which infer holds to every position, and otherwise
-/// each row's length one past it, as i64 over `[Slots]`, past which a key is
-/// padding.
+/// The `reach` an attention given its sequence lengths passes its composite:
+/// none where the build knows them, which infer holds to every position, and
+/// otherwise each row's length one past it, as i64 over `[Slots]`, past which
+/// a key is padding.
 fn reach_of_lengths(
     operation: &CoreNode,
     checked: &Checked,
@@ -2955,14 +2872,15 @@ fn reach_of_lengths(
     return Result::Ok(`Option::Some(&backend.binary::<i64, [Slots]>(Binary::Add, &${flat}, &${one}))`);
 }
 
-/// A spelled attention as the composite's call, computing the attended
-/// queries and the presents. The call names each axis once, so an operand or
-/// result the graph names otherwise crosses by `relabeled`. With no past it
-/// joins the new positions to an empty one, bound to the present value's
-/// name, which the call then binds to the present.
-fn spelled_attention_call(
+/// An attention as the composite's call, computing the attended queries and
+/// the presents. The call names each axis once, so an operand or result the
+/// graph names otherwise crosses by `relabeled`, and an optional operand absent
+/// still has its axes named. With no past it joins the new positions to an
+/// empty one, bound to the first present's name, which the call then binds to
+/// the present.
+fn attention_call(
     operation: &CoreNode,
-    a: &SpelledOptions,
+    a: &AttentionOptions,
     checked: &Checked,
     names: &Names,
     exprs: &mut Operands,
@@ -2970,12 +2888,11 @@ fn spelled_attention_call(
 ) -> Result<List<String>, EmitError> {
     let shapes = &checked.shapes;
     let [query, key, value] = [operation.operands[0], operation.operands[1], operation.operands[2]];
-    let [output, present_key_tensor, present_value_tensor] = [
-        operation.results[0], operation.results[1], operation.results[2],
-    ];
+    let output = operation.results[0];
+    let present_tensor = named_present(operation).unwrap();
     let element = checked.elements[output];
     let q = shapes[query];
-    let present = shapes[present_value_tensor];
+    let present = shapes[present_tensor];
     let [batch, sequence] = [q.axes[0].name, q.axes[1].name];
     let [heads, total, width] = [present.axes[1].name, present.axes[2].name, present.axes[3].name];
     let key_width = shapes[key].axes[2].name;
@@ -2989,20 +2906,21 @@ fn spelled_attention_call(
         return `&backend.relabeled::<${element}, [${from}], [${to}]>(${exprs.reference(tensor)})`;
     };
     let mut lines: List<String> = [];
-    let present_value = names.get(&present_value_tensor);
+    let given_lengths = operation.has_operand(SEQUENCE_LENGTHS);
     let mut operands = [
         exprs.reference(&query),
         as_axes(&key, &new_axes),
         as_axes(&value, &new_axes),
     ] as List<String>;
-    let positions = if operation.has_operand(SPELLED_PAST_KEY) {
-        let [past_k, past_v] = [operation.operands[SPELLED_PAST_KEY], operation.operands[SPELLED_PAST_VALUE]];
+    let positions = if operation.has_operand(PAST_KEY) {
+        let [past_k, past_v] = [operation.operands[PAST_KEY], operation.operands[PAST_VALUE]];
         let positions = shapes[past_k].axes[2];
         let held = held_axes(&positions.name);
         // The present is the past's buffer, written after its valid
         // positions, so a padded past takes the present's extent first: a
-        // cache arrives at it, and anything else at its own capacity.
-        let padded = symbols.reads_lengths(&positions.extent.poly());
+        // cache arrives at it, and anything else at its own capacity. Lengths
+        // the attention is given bound each row's keys in the buffer as it is.
+        let padded = !given_lengths && symbols.reads_lengths(&positions.extent.poly());
         let room = symbols.spell_extent(&present.axes[2].extent.poly())?;
         for let past of [past_k, past_v] {
             let operand = as_axes(&past, &held);
@@ -3017,23 +2935,37 @@ fn spelled_attention_call(
         operands.push(symbols.length_operand(&positions.extent.poly(), &q)?);
         positions.name;
     } else {
-        let extents = [symbols.spell_extent(&present.axes[0].extent.poly())?, `${a.heads}`, "0", `${a.width}`] as List<String>;
+        let empty = names.get(&present_tensor);
+        let extents = [symbols.spell_extent(&present.axes[0].extent.poly())?, `${a.kv_heads}`, "0", `${a.width}`] as List<String>;
         lines.push(
-            `let ${present_value} = backend.upload(&Tensor::<${element}, [${held_axes(&total)}]> { data: [], extents: [${extents.join(
+            `let ${empty} = backend.upload(&Tensor::<${element}, [${held_axes(&total)}]> { data: [], extents: [${extents.join(
                 ", ",
             )}] });`,
         );
-        operands.push(`&${present_value}`);
-        operands.push(`&${present_value}`);
+        operands.push(`&${empty}`);
+        operands.push(`&${empty}`);
         operands.push("null");
         total;
     };
-    operands.push(symbols.length_operand(&present.axes[2].extent.poly(), &q)?);
-    // No rotary tables.
-    operands.push("null");
-    operands.push("null");
-    let bias_axes = if operation.has_operand(SPELLED_BIAS) {
-        let bias = operation.operands[SPELLED_BIAS];
+    operands.push(
+        if given_lengths {
+            reach_of_lengths(operation, checked, exprs, symbols, &q)?;
+        } else {
+            symbols.length_operand(&present.axes[2].extent.poly(), &q)?;
+        },
+    );
+    // The caches are read only where the attention rotates.
+    for let index of [ROTARY_COS, ROTARY_SIN] {
+        operands.push(if a.rotary { exprs.optional(operation, index) } else { "null" });
+    }
+    let [pos, half] = if a.rotary {
+        let cache = shapes[operation.operands[ROTARY_COS]];
+        [cache.axes[0].name, cache.axes[1].name];
+    } else {
+        [sequence, width];
+    };
+    let bias_axes = if operation.has_operand(ATTENTION_BIAS) {
+        let bias = operation.operands[ATTENTION_BIAS];
         let own = shapes[bias];
         let axes = [own.axes[0].name, own.axes[1].name, own.axes[2].name] as List<String>;
         operands.push(`Option::Some(${as_axes(&bias, &`${axes.join(", ")}, ${total}`)})`);
@@ -3042,34 +2974,44 @@ fn spelled_attention_call(
         operands.push("null");
         [batch, heads, sequence] as List<String>;
     };
-    // No sinks.
-    operands.push("null");
+    operands.push(exprs.optional(operation, HEAD_SINK));
+    let sink_heads = if operation.has_operand(HEAD_SINK) {
+        shapes[operation.operands[HEAD_SINK]].axes[0].name;
+    } else {
+        heads;
+    };
+    let scale = a.scale.unwrap_or(1.0 / f32::sqrt(a.width as f32));
+    let hidden = match a.hidden {
+        Some(h) => `Option::Some(${f32_literal(h)})`,
+        null => "null",
+    };
     operands.push(
-        `&Attention { heads: ${a.heads}, kv_heads: ${a.heads}, scale: ${f32_literal(a.scale)}, divides: ${a.divides}, softcap: 0.0, window: -1, causal: true, hidden: Option::Some(${f32_literal(
-            a.hidden,
-        )}) }`,
+        `&Attention { heads: ${a.heads}, kv_heads: ${a.kv_heads}, scale: ${f32_literal(scale)}, divides: ${a.divides}, softcap: ${f32_literal(
+            a.softcap,
+        )}, window: ${a.window}, causal: ${a.causal}, hidden: ${hidden} }`,
     );
     let mut turbofish = [
-        `${element}`, batch, sequence, q.axes[2].name, key_width, heads, positions, total, width, sequence, width,
+        `${element}`, batch, sequence, q.axes[2].name, key_width, heads, positions, total, width, pos, half,
     ] as List<String>;
     turbofish.extend(&bias_axes);
-    turbofish.push(heads);
-    let attended = names.get(&output);
-    let computes_key = present_key_tensor != "";
-    let present_key = if computes_key { names.get(&present_key_tensor) } else { "_" };
-    lines.push(
-        `let [${attended}, ${present_key}, ${present_value}] = backend.group_query_attention::<${turbofish.join(", ")}>(${operands.join(
-            ", ",
-        )});`,
-    );
-    let mut results = [
-        [output, attended, axis_list(&q)],
-        [present_value_tensor, present_value, held_axes(&total)],
-    ] as List<[String, String, String]>;
-    if computes_key {
-        results.push([present_key_tensor, present_key, held_axes(&total)]);
+    turbofish.push(sink_heads);
+    let mut bound: List<String> = operation.results
+        .into_iter()
+        .map(|r| if r == "" { "_" } else { names.get(&r) })
+        .collect();
+    // The composite computes every output, so an unnamed one is dropped.
+    while bound.len() < 3 {
+        bound.push("_");
     }
-    for let [tensor, ident, from] of results {
+    lines.push(
+        `let [${bound.join(", ")}] = backend.group_query_attention::<${turbofish.join(", ")}>(${operands.join(", ")});`,
+    );
+    for let [at, tensor] of operation.results.into_iter().enumerate() {
+        if tensor == "" {
+            continue;
+        }
+        let ident = bound[at];
+        let from = if at == 0 { axis_list(&q) } else { held_axes(&total) };
         exprs.values[tensor] = ident;
         let to = axis_list(&shapes[tensor]);
         if from != to {
@@ -3205,9 +3147,9 @@ fn emit_outputs(w: &mut CodeWriter, returned: &List<String>, has_cache: bool, ch
 /// The folded tensors `build` binds as literals.
 struct Literals {
     spelled: List<String>,
-    /// A tensor a node names again under the same axes (`is_alias`), and the
-    /// spelled one it reads: a transformer names its mask once per layer, and
-    /// the mask is as large as the context.
+    /// A tensor holding a spelled one's values under its axes, and the spelled
+    /// one it reads: a transformer names its mask once per layer, and the mask
+    /// is as large as the context.
     aliases: HashMap<String, String>,
 }
 
@@ -3216,7 +3158,11 @@ struct Literals {
 fn graph_literals(graph: &Graph<CoreNode>, checked: &Checked) -> Literals {
     let mut read = HashSet::<String>::new();
     read_by_graph(&mut read, graph, checked);
-    return literal_tensors(graph, checked, |name| read.contains(*name));
+    return literal_tensors(
+        checked,
+        |name| read.contains(*name),
+        |name| graph.outputs.into_iter().any(|vi| vi.name == *name),
+    );
 }
 
 /// Into `read`, what the graph returns and what an operation `build` adds
@@ -3225,12 +3171,8 @@ fn read_by_graph(read: &mut HashSet<String>, graph: &Graph<CoreNode>, checked: &
     for let vi of &graph.outputs {
         read.insert(vi.name);
     }
-    let lowered = lowerings(graph, checked);
-    for let [at, operation] of graph.nodes.into_iter().enumerate() {
-        if lowered[at] matches { _::Folded } {
-            continue;
-        }
-        if lowered[at] matches { _::Branch } {
+    for let operation of graph.nodes {
+        if operation.op matches { If(_) } {
             for let b of branches(&operation, checked) {
                 read_by_graph(read, &b.graph, &b.checked);
             }
@@ -3244,30 +3186,20 @@ fn read_by_graph(read: &mut HashSet<String>, graph: &Graph<CoreNode>, checked: &
 }
 
 /// The folded tensors something reads as a tensor, those `wanted` keeps, each
-/// spelled once under its axes.
-fn literal_tensors(graph: &Graph<CoreNode>, checked: &Checked, wanted: fn(&String) -> bool) -> Literals {
-    let mut sources = HashMap::<String, String>::new();
-    for let operation of &graph.nodes {
-        if is_alias(operation, checked) && checked.known.contains_key(operation.results[0]) {
-            sources[operation.results[0]] = operation.operands[0];
-        }
-    }
+/// value spelled once under its axes. A `returned` tensor is spelled itself,
+/// since the pass returns it by its own name.
+fn literal_tensors(checked: &Checked, wanted: fn(&String) -> bool, returned: fn(&String) -> bool) -> Literals {
     let mut literals = Literals { spelled: [], aliases: HashMap::<String, String>::new() };
-    let mut spelled_for = HashMap::<String, String>::new();
-    for let [name, _] of checked.known.entries() {
+    for let [name, known] of checked.known.entries() {
         if !checked.shapes.contains_key(*name) || !wanted(name) {
             continue;
         }
-        let mut root = *name;
-        while let Some(source) = sources.get(root) {
-            root = source;
-        }
         let axes = axis_list(&checked.shapes[*name]);
-        if let Some(spelled) = spelled_for.get(root) && axis_list(&checked.shapes[spelled]) == axes {
+        let alike = |spelled: &String| axis_list(&checked.shapes[*spelled]) == axes && checked.known[*spelled] == *known;
+        if !returned(name) && let Some(spelled) = literals.spelled.into_iter().find(|s| alike(&s)) {
             literals.aliases[*name] = spelled;
             continue;
         }
-        spelled_for.try_insert(root, *name);
         literals.spelled.push(*name);
     }
     return literals;

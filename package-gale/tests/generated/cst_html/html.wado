@@ -5153,7 +5153,7 @@ fn _parse_htmlElements__inner(p: &mut Parser, follow: i64 = 0) {
     _parse_htmlElement(p, follow_push(FOLLOW_SITE_7, follow));
     loop {
         if p.recovering { break; }
-        let rs_pick_7 = atn_decide_8(&mut p.atn, &p.kinds, p.pos, 0);
+        let rs_pick_7 = atn_decide_8(&mut p.atn, &p.kinds, p.pos, 0, follow);
         if rs_pick_7 < 0 && rs_pick_7 != ATN_NOTHING_STARTS { p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED); }
         if rs_pick_7 != 0 { break; }
         p.site = 6;
@@ -5186,7 +5186,7 @@ fn _parse_htmlElement__inner(p: &mut Parser, follow: i64 = 0) {
         let grp_kind = p.peek_kind();
         if grp_kind == TokenKind::TAG_CLOSE {
             p.take();
-            let rs_pick_10 = atn_decide_12(&mut p.atn, &p.kinds, p.pos, 0);
+            let rs_pick_10 = atn_decide_12(&mut p.atn, &p.kinds, p.pos, 0, follow);
             if rs_pick_10 < 0 && rs_pick_10 != ATN_NOTHING_STARTS { p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED); }
             if rs_pick_10 == 0 {
                 p.site = 8;
@@ -5232,7 +5232,7 @@ fn _parse_htmlElement(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_htmlContent__inner(p: &mut Parser, follow: i64 = 0) {
-    let rs_pick_12 = atn_decide_13(&mut p.atn, &p.kinds, p.pos, 0);
+    let rs_pick_12 = atn_decide_13(&mut p.atn, &p.kinds, p.pos, 0, follow);
     if rs_pick_12 < 0 && rs_pick_12 != ATN_NOTHING_STARTS { p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED); }
     if rs_pick_12 == 0 {
         p.site = 11;
@@ -5241,7 +5241,7 @@ fn _parse_htmlContent__inner(p: &mut Parser, follow: i64 = 0) {
     }
     loop {
         if p.recovering { break; }
-        let rs_pick_13 = atn_decide_14(&mut p.atn, &p.kinds, p.pos, 0);
+        let rs_pick_13 = atn_decide_14(&mut p.atn, &p.kinds, p.pos, 0, follow);
         if rs_pick_13 < 0 && rs_pick_13 != ATN_NOTHING_STARTS { p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED); }
         if rs_pick_13 != 0 { break; }
         if !SYNC_9.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_9, &EXPECTED_9); }
@@ -5259,7 +5259,7 @@ fn _parse_htmlContent__inner(p: &mut Parser, follow: i64 = 0) {
         } else {
             p.no_viable("no viable alternative", p.peek_span(), &EXPECTED_9);
         }
-        let rs_pick_16 = atn_decide_16(&mut p.atn, &p.kinds, p.pos, 0);
+        let rs_pick_16 = atn_decide_16(&mut p.atn, &p.kinds, p.pos, 0, follow);
         if rs_pick_16 < 0 && rs_pick_16 != ATN_NOTHING_STARTS { p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED); }
         if rs_pick_16 == 0 {
             p.site = 14;
@@ -5637,7 +5637,7 @@ fn atn_decide_5(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, pos: i32, min
     return atn_predict_once(&ATN_SIM, 5, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_8(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_8(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
             == TokenKind::SCRIPTLET | == TokenKind::SCRIPT_OPEN | == TokenKind::STYLE_OPEN | == TokenKind::TAG_OPEN => {
@@ -5646,10 +5646,18 @@ fn atn_decide_8(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, pos: i32, min
             _ => {},
         };
     }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::HTML_COMMENT | == TokenKind::HTML_CONDITIONAL_COMMENT | == TokenKind::SEA_WS => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
+            },
+            _ => {},
+        };
+    }
     return atn_predict_once(&ATN_SIM, 8, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_12(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_12(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
             == TokenKind::HTML_COMMENT | == TokenKind::HTML_CONDITIONAL_COMMENT => {
@@ -5679,16 +5687,32 @@ fn atn_decide_12(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, pos: i32, mi
             _ => {},
         };
     }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::HTML_COMMENT | == TokenKind::HTML_CONDITIONAL_COMMENT | == TokenKind::CDATA | == TokenKind::SCRIPTLET | == TokenKind::SEA_WS | == TokenKind::SCRIPT_OPEN | == TokenKind::STYLE_OPEN | == TokenKind::TAG_OPEN | == TokenKind::HTML_TEXT => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
+            },
+            _ => {},
+        };
+    }
     return atn_predict_once(&ATN_SIM, 12, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_13(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_13(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     let alt = atn_dfa_25(tokens, pos);
     if alt >= 0 { return alt; }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::TAG_OPEN => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 1; }
+            },
+            _ => {},
+        };
+    }
     return atn_predict_once(&ATN_SIM, 13, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_14(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_14(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
             == TokenKind::HTML_COMMENT | == TokenKind::HTML_CONDITIONAL_COMMENT | == TokenKind::CDATA | == TokenKind::SCRIPTLET | == TokenKind::SCRIPT_OPEN | == TokenKind::STYLE_OPEN => {
@@ -5710,12 +5734,28 @@ fn atn_decide_14(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, pos: i32, mi
             _ => {},
         };
     }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::TAG_OPEN => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
+            },
+            _ => {},
+        };
+    }
     return atn_predict_once(&ATN_SIM, 14, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_16(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_16(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     let alt = atn_dfa_25(tokens, pos);
     if alt >= 0 { return alt; }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::TAG_OPEN => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 1; }
+            },
+            _ => {},
+        };
+    }
     return atn_predict_once(&ATN_SIM, 16, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 

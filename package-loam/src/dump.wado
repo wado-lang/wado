@@ -37,6 +37,8 @@ pub struct ScopeReport {
     pub named_axes: List<[String, String]>,
     pub inputs: List<TensorReport>,
     pub weights: List<TensorReport>,
+    /// The tensors the graph holds or stage 0 folded, each with its elements.
+    pub constants: List<TensorReport>,
     pub nodes: List<NodeReport>,
     pub outputs: List<TensorReport>,
     /// Each condition stage 0 left `compute` to check: its reason, and the
@@ -58,7 +60,6 @@ pub struct NodeReport {
 #[wire(name_policy = "snake_case")]
 pub enum Lowered {
     Operation,
-    Folded,
     Alias,
     Branch,
     Viewed,
@@ -124,7 +125,7 @@ pub fn render_dump(graph: &Graph<CoreNode>, checked: &Checked) -> String {
     }
     w.blank();
     w.line(
-        `${tally.operations} operations, ${tally.folded} folded, ${tally.aliases} aliases, ${tally.branches} branches, ${tally.viewed} transposes viewed`,
+        `${tally.operations} operations, ${tally.aliases} aliases, ${tally.branches} branches, ${tally.viewed} transposes viewed`,
     );
     return w.to_string();
 }
@@ -149,6 +150,7 @@ fn scope(graph: &Graph<CoreNode>, checked: &Checked) -> ScopeReport {
         named_axes: checked.axis_names.into_iter().map(|n| [n.name, n.source]).collect(),
         inputs: boundary(&graph.inputs, checked),
         weights: boundary(&graph.initializers, checked),
+        constants: graph.constants.keys().map(|name| tensor(checked, name)).collect(),
         nodes,
         outputs: boundary(&graph.outputs, checked),
         owed,
@@ -176,7 +178,6 @@ fn node_report(operation: &CoreNode, lowering: Lowering, checked: &Checked) -> N
 
 fn reported(lowering: Lowering) -> Lowered {
     return match lowering {
-        _::Folded => Lowered::Folded,
         _::Alias => Lowered::Alias,
         _::Branch => Lowered::Branch,
         _::Operation => Lowered::Operation,
@@ -188,7 +189,6 @@ fn reported(lowering: Lowering) -> Lowered {
 fn label(lowering: &Lowered) -> String {
     return match lowering {
         _::Operation => "operation",
-        _::Folded => "folded",
         _::Alias => "alias",
         _::Branch => "branch",
         _::Viewed => "viewed",
@@ -243,7 +243,6 @@ global SHOWN: i32 = 8;
 /// How many nodes each lowering took, over every scope.
 struct Tally {
     operations: i32 = 0,
-    folded: i32 = 0,
     aliases: i32 = 0,
     branches: i32 = 0,
     /// The `Transpose`s a product reads past, by the weight as stored.
@@ -261,12 +260,12 @@ fn write_scope(w: &mut CodeWriter, s: &ScopeReport, tally: &mut Tally) {
     }
     write_boundary(w, "inputs", &s.inputs);
     write_boundary(w, "weights", &s.weights);
+    write_boundary(w, "constants", &s.constants);
     w.line("nodes");
     w.indent();
     for let node of &s.nodes {
         match node.lowering {
             _::Operation => tally.operations += 1,
-            _::Folded => tally.folded += 1,
             _::Alias => tally.aliases += 1,
             _::Branch => tally.branches += 1,
             _::Viewed => tally.viewed += 1,

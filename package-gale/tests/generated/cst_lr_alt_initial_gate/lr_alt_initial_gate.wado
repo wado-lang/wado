@@ -4369,12 +4369,17 @@ fn _parse_e(p: &mut Parser, min_prec: i32 = 0) {
     p.close_lr_rule(NodeKind::e, "e", _row);
 }
 
-fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {
+global mut ATN_ANCHORED: bool = false;
+
+fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, anchored: bool, entry: fn(&mut Parser)) -> ParseResult {
     assert max_errors >= 1;
     let tokens = tokenize(input);
     let mut p = Parser::new(tokens);
     p.max_errors = max_errors;
+    let anchored_outer = ATN_ANCHORED;
+    ATN_ANCHORED = anchored;
     entry(&mut p);
+    ATN_ANCHORED = anchored_outer;
     if p.recovering && p.diagnostics.len() < max_errors {
         p.commit_pending();
     }
@@ -4388,15 +4393,15 @@ pub fn parse<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult
 }
 
 pub fn parse_start<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_start(p));
+    return _run_parse_entry(input, max_errors, true, |p: &mut Parser| _parse_start(p));
 }
 
 pub fn parse_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_stmt(p));
+    return _run_parse_entry(input, max_errors, false, |p: &mut Parser| _parse_stmt(p));
 }
 
 pub fn parse_e<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_e(p));
+    return _run_parse_entry(input, max_errors, false, |p: &mut Parser| _parse_e(p));
 }
 
 global CALL_FOLLOW_SETS: List<KindSet> = [[128], [32], [], [2], [16]];
@@ -4429,7 +4434,65 @@ global SYNC_1: KindSet = [2];
 global ATN_SIM: AtnSim = atn_decode(&b"\x03\x00\x03\x00\x26\x00\x09\x00\x00\x00\x02\x00\x04\x00\x0c\x00\x14\x00\x1f\x00\x02\x03\x02\x03\x02\x03\x04\x05\x01\x01\x01\x01\x04\x05\x01\x01\x01\x01\x01\x01\x04\x05\x01\x01\x01\x01\x01\x01\x01\x01\x01\x06\x09\x07\x01\x01\x01\x01\x01\x00\x00\x00\x01\x00\x00\x00\x01\x00\x00\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x00\x00\x00\x00\x00\x04\x00\x01\x00\x00\x00\x00\x04\x00\x01\x00\x04\x00\x00\x00\x00\x01\x00\x00\x01\x00\x04\x00\x01\x00\x05\x00\x00\x00\x01\x00\x04\x00\x07\x00\x0d\x00\x15\x00\x09\x00\x02\x00\x03\x00\x0b\x00\x0c\x00\x08\x00\x0f\x00\x13\x00\x04\x00\x05\x00\x11\x00\x12\x00\x0e\x00\x05\x00\x0e\x00\x19\x00\x1a\x00\x20\x00\x18\x00\x16\x00\x17\x00\x1b\x00\x1c\x00\x05\x00\x1e\x00\x1f\x00\x16\x00\x23\x00\x21\x00\x06\x00\x20\x00\x24\x00\x25\x00\x05\x00\x22\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x08\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x06\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x02\x00\x00\x04\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x05\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x0a\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x10\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x14\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x1d\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x26\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00");
 
 fn atn_gated_0(tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32) -> i32 {
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::LB => {
+                if ends[pos] >= 0 {
+                    let alt = atn_dfa_loop_0(tokens, ends, ends[pos] + 1, 2);
+                    if alt >= 0 { return alt; }
+                }
+            },
+            _ => {},
+        };
+    }
     return -1;
+}
+
+fn atn_dfa_loop_0(tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, at_node: i32) -> i32 {
+    let mut pos = pos;
+    let mut at_node = at_node;
+    loop {
+        if at_node == 0 {
+            if pos < tokens.len() {
+                match tokens[pos] {
+                    == TokenKind::LB => {
+                        if ends[pos] >= 0 {
+                            pos = ends[pos] + 1;
+                            at_node = 2;
+                            continue;
+                        }
+                    },
+                    _ => {},
+                };
+            }
+            return -1;
+        }
+        if at_node == 1 {
+            if pos < tokens.len() {
+                match tokens[pos] {
+                    == TokenKind::OP => {
+                        pos = pos + 1;
+                        at_node = 0;
+                        continue;
+                    },
+                    == TokenKind::SEMI => {
+                        return 0;
+                    },
+                    _ => {},
+                };
+            }
+            return -1;
+        }
+        if at_node == 2 {
+            if ATN_ANCHORED {
+                pos = pos;
+                at_node = 1;
+                continue;
+            }
+            return -1;
+        }
+        return -1;
+    }
 }
 
 global ATN_GROUP_CLOSERS: Array<i32> = [-1, -1, -1, 4, -1, -1, -1, -1, -1];

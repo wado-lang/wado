@@ -115,13 +115,6 @@ pub fn push_element(bytes: &mut ByteList, bits: u64, width: i32) {
     }
 }
 
-/// Records that the node at `at` reads `tensor`.
-pub fn read_at(readers: &mut HashMap<String, List<i32>>, tensor: &String, at: i32) {
-    let mut by = readers.get(*tensor).unwrap_or([]);
-    by.push(at);
-    readers[*tensor] = by;
-}
-
 /// The extents' product is how many elements the tensor says it has, and a
 /// payload of any other length is a file disagreeing with itself.
 pub fn check_element_count(tensor: &String, elements: i32, extents: &List<i32>) -> Result<(), String> {
@@ -226,6 +219,21 @@ pub variant Elements {
     Symbolic(List<Poly>),
     Floats(List<f32>),
     Bools(List<bool>),
+}
+
+/// Equal where one holds what the other does bit for bit: a zero and a negative
+/// zero are two values, which a divisor tells apart.
+impl Eq for Elements {
+    fn eq(&self, other: &Elements) -> bool {
+        return match [self, other] {
+            [Floats(a), Floats(b)] => a.len() == b.len()
+                && (0..<a.len()).into_iter().all(|i| a[i].to_bits() == b[i].to_bits()),
+            [Ints(a), Ints(b)] => *a == *b,
+            [Symbolic(a), Symbolic(b)] => *a == *b,
+            [Bools(a), Bools(b)] => *a == *b,
+            _ => false,
+        };
+    }
 }
 
 impl Elements {

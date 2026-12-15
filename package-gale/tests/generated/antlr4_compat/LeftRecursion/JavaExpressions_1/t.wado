@@ -5490,7 +5490,7 @@ fn scan_e_atom(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor, grou
                             }
                             break sg_0_1;
                         }
-                        while atn_decide_4(atn, tokens, group_ends, pos, min_prec) == 0 {
+                        while atn_decide_4(atn, tokens, group_ends, pos, min_prec, follow) == 0 {
                             let sp = pos;
                             sg_2_done: {
                                 sg_2: {
@@ -6091,7 +6091,7 @@ fn _parse_e__inner_atom(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0) {
             }
             loop {
                 if p.recovering { break; }
-                let rs_pick_6 = atn_decide_4(&mut p.atn, &p.kinds, &p.group_ends, p.pos, min_prec);
+                let rs_pick_6 = atn_decide_4(&mut p.atn, &p.kinds, &p.group_ends, p.pos, min_prec, follow);
                 if rs_pick_6 < 0 && rs_pick_6 != ATN_NOTHING_STARTS { p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED); }
                 if rs_pick_6 != 0 { break; }
                 p.expect(TokenKind::LIT_LBRACKET, &SYNC_0, false);
@@ -6408,13 +6408,18 @@ fn _parse_typespec(p: &mut Parser) {
     p.close_rule(NodeKind::typespec, "typespec");
 }
 
-fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {
+global mut ATN_ANCHORED: bool = false;
+
+fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, anchored: bool, entry: fn(&mut Parser)) -> ParseResult {
     assert max_errors >= 1;
     let follow_outer = follow_links_enter();
     let tokens = tokenize(input);
     let mut p = Parser::new(tokens);
     p.max_errors = max_errors;
+    let anchored_outer = ATN_ANCHORED;
+    ATN_ANCHORED = anchored;
     entry(&mut p);
+    ATN_ANCHORED = anchored_outer;
     follow_links_leave(follow_outer);
     if p.recovering && p.diagnostics.len() < max_errors {
         p.commit_pending();
@@ -6429,19 +6434,19 @@ pub fn parse<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult
 }
 
 pub fn parse_s<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_s(p, FOLLOW_SITE_10));
+    return _run_parse_entry(input, max_errors, true, |p: &mut Parser| _parse_s(p, FOLLOW_SITE_10));
 }
 
 pub fn parse_expressionList<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_expressionList(p, FOLLOW_SITE_11));
+    return _run_parse_entry(input, max_errors, false, |p: &mut Parser| _parse_expressionList(p, FOLLOW_SITE_11));
 }
 
 pub fn parse_e<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_e(p, FOLLOW_SITE_12));
+    return _run_parse_entry(input, max_errors, false, |p: &mut Parser| _parse_e(p, FOLLOW_SITE_12));
 }
 
 pub fn parse_typespec<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_typespec(p));
+    return _run_parse_entry(input, max_errors, false, |p: &mut Parser| _parse_typespec(p));
 }
 
 global CALL_FOLLOW_SETS: List<KindSet> = [[0, 2097152], [2], [8], [64], [], [516], [1024], [-99772, 131055], [0, 16]];
@@ -6560,6 +6565,12 @@ fn atn_decide_0(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<
 fn atn_decide_1(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
+            == TokenKind::LIT_LPAREN => {
+                if ends[pos] >= 0 {
+                    let alt = atn_dfa_24(tokens, ends, ends[pos] + 1);
+                    if alt >= 0 { return alt; }
+                }
+            },
             == TokenKind::LIT_this => {
                 return 1;
             },
@@ -6586,20 +6597,17 @@ fn atn_decide_1(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<
                                 return 4;
                             }
                         },
-                        == TokenKind::LIT_DOT => {
-                            if pos + 2 < tokens.len() {
-                                match tokens[pos + 2] {
-                                    == TokenKind::LIT_this | == TokenKind::LIT_super | == TokenKind::LIT_new | == TokenKind::ID => {
-                                        return 4;
-                                    },
-                                    == TokenKind::LIT_class => {
-                                        return 5;
-                                    },
-                                    _ => {},
-                                };
+                        == TokenKind::LIT_LBRACKET => {
+                            if ends[pos + 1] >= 0 {
+                                let alt = atn_dfa_11(tokens, ends, ends[pos + 1] + 1);
+                                if alt >= 0 { return alt; }
                             }
                         },
-                        == TokenKind::type_0 | == TokenKind::LIT_this | == TokenKind::LIT_super | == TokenKind::LIT_class | == TokenKind::LIT_new | == TokenKind::LIT_LBRACKET | == TokenKind::LIT_TILDE | == TokenKind::LIT_BANG | == TokenKind::LIT_int | == TokenKind::ID | == TokenKind::INT | == TokenKind::WS | == TokenKind::EOF | == TokenKind::ERROR => {},
+                        == TokenKind::LIT_DOT => {
+                            let alt = atn_dfa_9(tokens, ends, pos + 2);
+                            if alt >= 0 { return alt; }
+                        },
+                        == TokenKind::type_0 | == TokenKind::LIT_this | == TokenKind::LIT_super | == TokenKind::LIT_class | == TokenKind::LIT_new | == TokenKind::LIT_TILDE | == TokenKind::LIT_BANG | == TokenKind::LIT_int | == TokenKind::ID | == TokenKind::INT | == TokenKind::WS | == TokenKind::EOF | == TokenKind::ERROR => {},
                         _ => {
                             return 4;
                         },
@@ -6615,7 +6623,7 @@ fn atn_decide_1(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<
     return atn_predict_once(&ATN_SIM, 1, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_4(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_4(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() && tokens[pos] < 55 {
         match tokens[pos] {
             == TokenKind::LIT_LPAREN | == TokenKind::LIT_QUESTION => {
@@ -6627,6 +6635,14 @@ fn atn_decide_4(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<
             _ => {
                 return 1;
             },
+        };
+    }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::LIT_LPAREN | == TokenKind::LIT_DOT | == TokenKind::LIT_PLUSPLUS | == TokenKind::LIT_MINUSMINUS | == TokenKind::LIT_PLUS | == TokenKind::LIT_MINUS | == TokenKind::LIT_STAR | == TokenKind::LIT_SLASH | == TokenKind::LIT_PERCENT | == TokenKind::LIT_LTLT | == TokenKind::LIT_GTGTGT | == TokenKind::LIT_GTGT | == TokenKind::LIT_LTEQ | == TokenKind::LIT_GTEQ | == TokenKind::LIT_GT | == TokenKind::LIT_LT | == TokenKind::LIT_instanceof | == TokenKind::LIT_EQEQ | == TokenKind::LIT_BANGEQ | == TokenKind::LIT_AMP | == TokenKind::LIT_CARET | == TokenKind::LIT_PIPE | == TokenKind::LIT_AMPAMP | == TokenKind::LIT_PIPEPIPE | == TokenKind::LIT_QUESTION | == TokenKind::LIT_EQ | == TokenKind::LIT_PLUSEQ | == TokenKind::LIT_MINUSEQ | == TokenKind::LIT_STAREQ | == TokenKind::LIT_SLASHEQ | == TokenKind::LIT_AMPEQ | == TokenKind::LIT_PIPEEQ | == TokenKind::LIT_CARETEQ | == TokenKind::LIT_GTGTEQ | == TokenKind::LIT_GTGTGTEQ | == TokenKind::LIT_LTLTEQ | == TokenKind::LIT_PERCENTEQ => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 1; }
+            },
+            _ => {},
         };
     }
     return atn_predict_once(&ATN_SIM, 4, atn, tokens, pos, TokenKind::EOF, min_prec);
@@ -6641,6 +6657,12 @@ fn atn_decide_18(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array
                         == TokenKind::LIT_LPAREN => {
                             if ends[pos + 1] >= 0 {
                                 return 2;
+                            }
+                        },
+                        == TokenKind::LIT_LBRACKET => {
+                            if ends[pos + 1] >= 0 {
+                                let alt = atn_dfa_31(tokens, ends, ends[pos + 1] + 1);
+                                if alt >= 0 { return alt; }
                             }
                         },
                         == TokenKind::LIT_RPAREN | == TokenKind::LIT_DOT => {
@@ -6658,6 +6680,12 @@ fn atn_decide_18(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array
                                 return 0;
                             }
                         },
+                        == TokenKind::LIT_LBRACKET => {
+                            if ends[pos + 1] >= 0 {
+                                let alt = atn_dfa_37(tokens, ends, ends[pos + 1] + 1);
+                                if alt >= 0 { return alt; }
+                            }
+                        },
                         == TokenKind::LIT_RPAREN | == TokenKind::LIT_DOT => {
                             return 0;
                         },
@@ -6669,6 +6697,260 @@ fn atn_decide_18(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array
         };
     }
     return atn_predict_once(&ATN_SIM, 18, atn, tokens, pos, TokenKind::EOF, min_prec);
+}
+
+fn atn_dfa_9(tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32) -> i32 {
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::LIT_this | == TokenKind::LIT_super | == TokenKind::LIT_new | == TokenKind::ID => {
+                return 4;
+            },
+            == TokenKind::LIT_class => {
+                return 5;
+            },
+            _ => {},
+        };
+    }
+    return -1;
+}
+
+fn atn_dfa_11(tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32) -> i32 {
+    if ATN_ANCHORED {
+        if pos < tokens.len() && tokens[pos] < 55 {
+            match tokens[pos] {
+                == TokenKind::LIT_LPAREN | == TokenKind::LIT_LBRACKET | == TokenKind::LIT_QUESTION => {
+                    if ends[pos] >= 0 {
+                        return 4;
+                    }
+                },
+                == TokenKind::LIT_DOT => {
+                    let alt = atn_dfa_9(tokens, ends, pos + 1);
+                    if alt >= 0 { return alt; }
+                },
+                == TokenKind::type_0 | == TokenKind::LIT_this | == TokenKind::LIT_super | == TokenKind::LIT_class | == TokenKind::LIT_new | == TokenKind::LIT_TILDE | == TokenKind::LIT_BANG | == TokenKind::LIT_int | == TokenKind::ID | == TokenKind::INT | == TokenKind::WS | == TokenKind::EOF | == TokenKind::ERROR => {},
+                _ => {
+                    return 4;
+                },
+            };
+        }
+    }
+    return -1;
+}
+
+fn atn_dfa_18(tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32) -> i32 {
+    if ATN_ANCHORED {
+        if pos < tokens.len() {
+            match tokens[pos] {
+                == TokenKind::LIT_this | == TokenKind::LIT_super | == TokenKind::LIT_new | == TokenKind::LIT_TILDE | == TokenKind::LIT_BANG | == TokenKind::LIT_int | == TokenKind::ID | == TokenKind::INT => {
+                    return 7;
+                },
+                _ => {},
+            };
+        }
+    }
+    return -1;
+}
+
+fn atn_dfa_22(tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32) -> i32 {
+    if ATN_ANCHORED {
+        if pos < tokens.len() {
+            match tokens[pos] {
+                == TokenKind::LIT_LPAREN => {
+                    if ends[pos] >= 0 {
+                        let alt = atn_dfa_18(tokens, ends, ends[pos] + 1);
+                        if alt >= 0 { return alt; }
+                    }
+                },
+                == TokenKind::LIT_this | == TokenKind::LIT_super | == TokenKind::LIT_new | == TokenKind::LIT_TILDE | == TokenKind::LIT_BANG | == TokenKind::LIT_int | == TokenKind::ID | == TokenKind::INT => {
+                    return 7;
+                },
+                == TokenKind::LIT_PLUSPLUS | == TokenKind::LIT_MINUSMINUS => {
+                    let alt = atn_dfa_18(tokens, ends, pos + 1);
+                    if alt >= 0 { return alt; }
+                },
+                _ => {},
+            };
+        }
+    }
+    return -1;
+}
+
+fn atn_dfa_24(tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32) -> i32 {
+    if ATN_ANCHORED {
+        if pos < tokens.len() && tokens[pos] < 55 {
+            match tokens[pos] {
+                == TokenKind::LIT_LPAREN => {
+                    if ends[pos] >= 0 {
+                        let alt = atn_dfa_22(tokens, ends, ends[pos] + 1);
+                        if alt >= 0 { return alt; }
+                    }
+                },
+                == TokenKind::LIT_LBRACKET | == TokenKind::LIT_QUESTION => {
+                    if ends[pos] >= 0 {
+                        return 0;
+                    }
+                },
+                == TokenKind::LIT_this | == TokenKind::LIT_super | == TokenKind::LIT_new | == TokenKind::LIT_TILDE | == TokenKind::LIT_BANG | == TokenKind::LIT_int | == TokenKind::ID | == TokenKind::INT => {
+                    return 7;
+                },
+                == TokenKind::LIT_PLUSPLUS | == TokenKind::LIT_MINUSMINUS => {
+                    if ATN_ANCHORED {
+                        if pos + 1 < tokens.len() && tokens[pos + 1] < 55 {
+                            match tokens[pos + 1] {
+                                == TokenKind::LIT_LPAREN => {
+                                    if ends[pos + 1] >= 0 {
+                                        let alt = atn_dfa_18(tokens, ends, ends[pos + 1] + 1);
+                                        if alt >= 0 { return alt; }
+                                    }
+                                },
+                                == TokenKind::LIT_LBRACKET | == TokenKind::LIT_QUESTION => {
+                                    if ends[pos + 1] >= 0 {
+                                        return 0;
+                                    }
+                                },
+                                == TokenKind::LIT_this | == TokenKind::LIT_super | == TokenKind::LIT_new | == TokenKind::LIT_TILDE | == TokenKind::LIT_BANG | == TokenKind::LIT_int | == TokenKind::ID | == TokenKind::INT => {
+                                    return 7;
+                                },
+                                == TokenKind::LIT_PLUSPLUS | == TokenKind::LIT_MINUSMINUS => {
+                                    if ATN_ANCHORED {
+                                        if pos + 2 < tokens.len() && tokens[pos + 2] < 55 {
+                                            match tokens[pos + 2] {
+                                                == TokenKind::LIT_LBRACKET | == TokenKind::LIT_QUESTION => {
+                                                    if ends[pos + 2] >= 0 {
+                                                        return 0;
+                                                    }
+                                                },
+                                                == TokenKind::LIT_this | == TokenKind::LIT_super | == TokenKind::LIT_new | == TokenKind::LIT_TILDE | == TokenKind::LIT_BANG | == TokenKind::LIT_int | == TokenKind::ID | == TokenKind::INT => {
+                                                    return 7;
+                                                },
+                                                == TokenKind::type_0 | == TokenKind::LIT_LPAREN | == TokenKind::LIT_class | == TokenKind::LIT_PLUSPLUS | == TokenKind::LIT_MINUSMINUS | == TokenKind::LIT_PLUS | == TokenKind::LIT_MINUS | == TokenKind::WS | == TokenKind::EOF | == TokenKind::ERROR => {},
+                                                _ => {
+                                                    return 0;
+                                                },
+                                            };
+                                        }
+                                    }
+                                },
+                                == TokenKind::type_0 | == TokenKind::LIT_class | == TokenKind::LIT_PLUS | == TokenKind::LIT_MINUS | == TokenKind::WS | == TokenKind::EOF | == TokenKind::ERROR => {},
+                                _ => {
+                                    return 0;
+                                },
+                            };
+                        }
+                    }
+                },
+                == TokenKind::type_0 | == TokenKind::LIT_class | == TokenKind::LIT_PLUS | == TokenKind::LIT_MINUS | == TokenKind::WS | == TokenKind::EOF | == TokenKind::ERROR => {},
+                _ => {
+                    return 0;
+                },
+            };
+        }
+    }
+    return -1;
+}
+
+fn atn_dfa_31(tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32) -> i32 {
+    if ATN_ANCHORED {
+        if pos < tokens.len() && tokens[pos] < 55 {
+            match tokens[pos] {
+                == TokenKind::LIT_QUESTION => {
+                    if ends[pos] >= 0 {
+                        return 2;
+                    }
+                },
+                == TokenKind::LIT_RPAREN => {
+                    if ATN_ANCHORED {
+                        if pos + 1 < tokens.len() && tokens[pos + 1] < 55 {
+                            match tokens[pos + 1] {
+                                == TokenKind::LIT_LBRACKET | == TokenKind::LIT_QUESTION => {
+                                    if ends[pos + 1] >= 0 {
+                                        return 2;
+                                    }
+                                },
+                                == TokenKind::LIT_this | == TokenKind::LIT_super | == TokenKind::LIT_new | == TokenKind::LIT_TILDE | == TokenKind::LIT_BANG | == TokenKind::LIT_int | == TokenKind::ID | == TokenKind::INT => {
+                                    return 3;
+                                },
+                                == TokenKind::type_0 | == TokenKind::LIT_LPAREN | == TokenKind::LIT_class | == TokenKind::LIT_PLUSPLUS | == TokenKind::LIT_MINUSMINUS | == TokenKind::LIT_PLUS | == TokenKind::LIT_MINUS | == TokenKind::WS | == TokenKind::EOF | == TokenKind::ERROR => {},
+                                _ => {
+                                    return 2;
+                                },
+                            };
+                        }
+                    }
+                },
+                == TokenKind::LIT_DOT => {
+                    if pos + 1 < tokens.len() {
+                        match tokens[pos + 1] {
+                            == TokenKind::LIT_this | == TokenKind::LIT_super | == TokenKind::LIT_new | == TokenKind::ID => {
+                                return 2;
+                            },
+                            == TokenKind::LIT_class => {
+                                return 3;
+                            },
+                            _ => {},
+                        };
+                    }
+                },
+                == TokenKind::type_0 | == TokenKind::LIT_LPAREN | == TokenKind::LIT_this | == TokenKind::LIT_super | == TokenKind::LIT_class | == TokenKind::LIT_new | == TokenKind::LIT_LBRACKET | == TokenKind::LIT_TILDE | == TokenKind::LIT_BANG | == TokenKind::LIT_int | == TokenKind::ID | == TokenKind::INT | == TokenKind::WS | == TokenKind::EOF | == TokenKind::ERROR => {},
+                _ => {
+                    return 2;
+                },
+            };
+        }
+    }
+    return -1;
+}
+
+fn atn_dfa_37(tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32) -> i32 {
+    if ATN_ANCHORED {
+        if pos < tokens.len() && tokens[pos] < 55 {
+            match tokens[pos] {
+                == TokenKind::LIT_QUESTION => {
+                    if ends[pos] >= 0 {
+                        return 0;
+                    }
+                },
+                == TokenKind::LIT_RPAREN => {
+                    if ATN_ANCHORED {
+                        if pos + 1 < tokens.len() && tokens[pos + 1] < 55 {
+                            match tokens[pos + 1] {
+                                == TokenKind::LIT_LBRACKET | == TokenKind::LIT_QUESTION => {
+                                    if ends[pos + 1] >= 0 {
+                                        return 0;
+                                    }
+                                },
+                                == TokenKind::LIT_this | == TokenKind::LIT_super | == TokenKind::LIT_new | == TokenKind::LIT_TILDE | == TokenKind::LIT_BANG | == TokenKind::LIT_int | == TokenKind::ID | == TokenKind::INT => {
+                                    return 1;
+                                },
+                                == TokenKind::type_0 | == TokenKind::LIT_LPAREN | == TokenKind::LIT_class | == TokenKind::LIT_PLUSPLUS | == TokenKind::LIT_MINUSMINUS | == TokenKind::LIT_PLUS | == TokenKind::LIT_MINUS | == TokenKind::WS | == TokenKind::EOF | == TokenKind::ERROR => {},
+                                _ => {
+                                    return 0;
+                                },
+                            };
+                        }
+                    }
+                },
+                == TokenKind::LIT_DOT => {
+                    if pos + 1 < tokens.len() {
+                        match tokens[pos + 1] {
+                            == TokenKind::LIT_this | == TokenKind::LIT_super | == TokenKind::LIT_new | == TokenKind::ID => {
+                                return 0;
+                            },
+                            == TokenKind::LIT_class => {
+                                return 1;
+                            },
+                            _ => {},
+                        };
+                    }
+                },
+                == TokenKind::type_0 | == TokenKind::LIT_LPAREN | == TokenKind::LIT_this | == TokenKind::LIT_super | == TokenKind::LIT_class | == TokenKind::LIT_new | == TokenKind::LIT_LBRACKET | == TokenKind::LIT_TILDE | == TokenKind::LIT_BANG | == TokenKind::LIT_int | == TokenKind::ID | == TokenKind::INT | == TokenKind::WS | == TokenKind::EOF | == TokenKind::ERROR => {},
+                _ => {
+                    return 0;
+                },
+            };
+        }
+    }
+    return -1;
 }
 
 global ATN_GROUP_CLOSERS: Array<i32> = [-1, -1, 3, -1, -1, -1, -1, -1, -1, 10, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 36, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1];

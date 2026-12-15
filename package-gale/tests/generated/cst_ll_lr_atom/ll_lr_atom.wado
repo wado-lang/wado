@@ -4203,7 +4203,7 @@ fn scan_a_atom(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor, memo
     let mut pos = pos;
     if pos >= tokens.len() || tokens[pos] != TokenKind::X { return -1; }
     pos += 1;
-    if atn_decide_1(atn, tokens, pos, min_prec) == 0 {
+    if atn_decide_1(atn, tokens, pos, min_prec, follow) == 0 {
         pos += 1;
     }
     return pos;
@@ -4290,7 +4290,7 @@ fn _parse_a__inner_atom(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0) {
     let kind = p.peek_kind();
     if kind == TokenKind::X {
         p.take();
-        let rs_pick_1 = atn_decide_1(&mut p.atn, &p.kinds, p.pos, min_prec);
+        let rs_pick_1 = atn_decide_1(&mut p.atn, &p.kinds, p.pos, min_prec, follow);
         if rs_pick_1 < 0 && rs_pick_1 != ATN_NOTHING_STARTS { p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED); }
         if rs_pick_1 == 0 {
             p.expect(TokenKind::Y, &SYNC_1, true);
@@ -4441,7 +4441,7 @@ fn atn_decide_0(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, pos: i32, min
     return atn_predict_once(&ATN_SIM, 0, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_1(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_1(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
             == TokenKind::LIT_PLUS => {
@@ -4456,6 +4456,17 @@ fn atn_decide_1(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, pos: i32, min
                         _ => {},
                     };
                 }
+            },
+            _ => {},
+        };
+    }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::LIT_PLUS => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 1; }
+            },
+            == TokenKind::Y => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
             },
             _ => {},
         };

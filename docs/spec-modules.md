@@ -27,6 +27,20 @@ so a closure-typed parameter of an `export fn` is a compile error.
 `internal` combines with neither `pub` nor `export`; writing both is a compile
 error. `pub export` is accepted and means `export`.
 
+`export` marks a `fn`, a `use`, or a type declaration (`struct`, `enum`,
+`variant`, `flags`, `type`). On any other item it is a compile error:
+
+- A `global` and a `trait` have no Component Model counterpart.
+- An `impl` has none either, because a method has no boundary.
+- A `world` declares what a component exports, and an `interface` is exported
+  by a world that names it.
+- A guest-backed `resource` does not cross a component boundary
+  ([Components](./spec-components.md#backed-handles)).
+- A `test` is reached by `wado test` alone.
+
+`async` marks an `export fn` only. An `impl` and a `test` take no visibility:
+each member of an `impl` states its own.
+
 <!-- {"fixture":"spec_modules_visibility.wado"} -->
 
 ```wado

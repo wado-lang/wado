@@ -1,0 +1,10 @@
+# A folded zero and a folded negative zero: each is its own literal, so a
+# division by each takes its own sign.
+<ir_version: 8, opset_import: [ "" : 13 ]>
+signed_zero (float[2] X) => (float[2] Y, float[2] Z)
+{
+    A = Constant<value_float = 0.0>()
+    B = Constant<value_float = -0.0>()
+    Y = Div(X, A)
+    Z = Div(X, B)
+}

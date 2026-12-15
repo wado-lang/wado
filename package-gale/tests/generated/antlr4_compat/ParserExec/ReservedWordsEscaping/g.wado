@@ -4396,7 +4396,7 @@ fn scan_continue_atom(tokens: &Array<TokenKind>, pos: i32, gate: &mut ScanGate, 
         return -1;
     } else if kind == TokenKind::IF {
         pos = start + 1;
-        while atn_decide_5(atn, tokens, pos, min_prec) == 0 {
+        while atn_decide_5(atn, tokens, pos, min_prec, follow) == 0 {
             pos += 1;
         }
         return pos;
@@ -4536,7 +4536,7 @@ fn _parse_continue__inner_atom(p: &mut Parser, follow: i64 = 0, vals: ContinueVa
         p.take();
         loop {
             if p.recovering { break; }
-            let rs_pick_4 = atn_decide_5(&mut p.atn, &p.kinds, p.pos, min_prec);
+            let rs_pick_4 = atn_decide_5(&mut p.atn, &p.kinds, p.pos, min_prec, follow);
             if rs_pick_4 < 0 && rs_pick_4 != ATN_NOTHING_STARTS { p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED); }
             if rs_pick_4 != 0 { break; }
             p.expect(TokenKind::IF, &SYNC_3, true);
@@ -4709,11 +4709,19 @@ fn atn_decide_0(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, pos: i32, min
     return atn_predict_once(&ATN_SIM, 0, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_5(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_5(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
             == TokenKind::FOR | == TokenKind::BREAK | == TokenKind::CONTINUE_ => {
                 return 1;
+            },
+            _ => {},
+        };
+    }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::IF => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
             },
             _ => {},
         };

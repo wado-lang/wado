@@ -25,7 +25,7 @@ use crate::name::{
 };
 use crate::reach::{Reach, Reaches};
 use crate::resolve::{Resolution, Resolutions};
-use crate::tir::{ResolvedType, StructDef, TirLocal, TypeArgMap, TypeId};
+use crate::tir::{LocalFrame, ResolvedType, StructDef, TirLocal, TypeArgMap, TypeId};
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
@@ -3855,6 +3855,14 @@ impl Drop for LabeledBlockFrame<'_> {
 }
 
 impl FunctionContext {
+    /// The frame of the body this context reified.
+    pub(super) fn into_frame(self) -> LocalFrame {
+        LocalFrame {
+            locals: self.locals,
+            address_taken: self.address_taken_locals,
+        }
+    }
+
     pub(super) fn replacing<T: Default>(
         &mut self,
         field: fn(&mut FunctionContext) -> &mut T,

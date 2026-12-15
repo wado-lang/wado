@@ -4322,13 +4322,18 @@ fn _parse_targs(p: &mut Parser, follow: i64 = 0) {
     p.close_rule(NodeKind::targs, "targs");
 }
 
-fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {
+global mut ATN_ANCHORED: bool = false;
+
+fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, anchored: bool, entry: fn(&mut Parser)) -> ParseResult {
     assert max_errors >= 1;
     let follow_outer = follow_links_enter();
     let tokens = tokenize(input);
     let mut p = Parser::new(tokens);
     p.max_errors = max_errors;
+    let anchored_outer = ATN_ANCHORED;
+    ATN_ANCHORED = anchored;
     entry(&mut p);
+    ATN_ANCHORED = anchored_outer;
     follow_links_leave(follow_outer);
     if p.recovering && p.diagnostics.len() < max_errors {
         p.commit_pending();
@@ -4343,19 +4348,19 @@ pub fn parse<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult
 }
 
 pub fn parse_top<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_top(p, FOLLOW_SITE_4));
+    return _run_parse_entry(input, max_errors, true, |p: &mut Parser| _parse_top(p, FOLLOW_SITE_4));
 }
 
 pub fn parse_items<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_items(p, FOLLOW_SITE_4));
+    return _run_parse_entry(input, max_errors, false, |p: &mut Parser| _parse_items(p, FOLLOW_SITE_4));
 }
 
 pub fn parse_item<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_item(p, FOLLOW_SITE_5));
+    return _run_parse_entry(input, max_errors, false, |p: &mut Parser| _parse_item(p, FOLLOW_SITE_5));
 }
 
 pub fn parse_targs<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_targs(p, FOLLOW_SITE_5));
+    return _run_parse_entry(input, max_errors, false, |p: &mut Parser| _parse_targs(p, FOLLOW_SITE_5));
 }
 
 global CALL_FOLLOW_SETS: List<KindSet> = [[256], [2], [10], [], [34]];

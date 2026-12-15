@@ -614,10 +614,6 @@ impl<'a> WirEmitter<'a> {
                         },
                     );
                 }
-                WirImportDesc::Global { .. } => panic!(
-                    "[WIR emit] global import '{}::{}' is not implemented",
-                    import.module, import.field
-                ),
             }
         }
 
@@ -741,9 +737,6 @@ impl<'a> WirEmitter<'a> {
                 WirExportDesc::Func { func_id } => {
                     let wasm_idx = self.resolve_func_index(func_id.index());
                     exports.export(&export.name, ExportKind::Func, wasm_idx);
-                }
-                WirExportDesc::Global { .. } => {
-                    // TODO: global exports
                 }
                 WirExportDesc::Memory => {
                     assert_eq!(

@@ -2876,7 +2876,6 @@ pub struct WirImport {
 #[derive(Debug)]
 pub enum WirImportDesc {
     Func { type_id: WirTypeId, name: WirName },
-    Global { ty: WirType, mutable: bool },
     Memory { min: u32, max: Option<u32> },
 }
 
@@ -2935,7 +2934,6 @@ pub struct WirExport {
 #[derive(Debug)]
 pub enum WirExportDesc {
     Func { func_id: WirFuncId },
-    Global { name: WirName },
     Memory,
 }
 

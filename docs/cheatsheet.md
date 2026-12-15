@@ -1279,6 +1279,10 @@ no `pub` item. See [the spec](./spec-modules.md#path-scoped-reach).
 import site (file-private, or `internal` from another package) is a compile
 error. Struct fields take the same modifiers.
 
+`export` goes on a `fn`, a `use` or a type declaration only: a `global`, a
+`trait` or an `impl` has no Component Model counterpart, so `export` on one is
+an error. See [the spec](./spec-modules.md#visibility).
+
 A `use` with a visibility modifier re-exports at that reach. It may narrow what
 it names but never widen it, so `pub use { x }` requires a `pub` `x`. The facade
 pattern is the narrowing one: the entry module publishes the API under its own

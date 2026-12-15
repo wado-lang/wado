@@ -12,7 +12,7 @@ use { kind_of_dtype } from "./element.wado";
 use { Graph, InPlace, Node, ValueInfo, WeightRange, check_payload_len, static_extents } from "./graph.wado";
 use { leave_weights } from "./onnx_stream.wado";
 use { CoreNode } from "./core.wado";
-use { Checked, infer, reinfer } from "./infer.wado";
+use { Checked, CheckedGraph, infer, reinfer } from "./infer.wado";
 use { spell_attentions } from "./lowering.wado";
 use { declared_header_end, header_of } from "./runtime/checkpoint.wado";
 use { CheckpointFile, check_checkpoint, check_shards, placement, read_index } from "./safetensors.wado";
@@ -96,21 +96,31 @@ pub fn check(path: &String, spelling: Spelling, bytes: ByteList, options: &Optio
     // An extent the algebra cannot discharge stops the build here. The one
     // tier below this is `compute`, which checks only an inequality over the
     // input symbols.
-    let mut { graph, checked } = infer(read).map_err(|e| at(path, &e))?;
+    let mut core = infer(read).map_err(|e| at(path, &e))?;
     // Where a cut can move depends on each operand's rank and on which axes
     // broadcast, which only a check of the graph as it stands knows.
     for let [output, axis] of options.last.entries() {
-        keep_last(&mut graph, &checked, output, *axis).map_err(|e| at(path, &e))?;
-        checked = reinfer(&graph).map_err(|e| at(path, &e))?;
+        core = rewritten(core, path, |g, c| keep_last(g, c, output, *axis).map(|_| true))?;
     }
     for let [output, axis] of options.arg_max.entries() {
-        take_arg_max(&mut graph, &checked, output, *axis).map_err(|e| at(path, &e))?;
-        checked = reinfer(&graph).map_err(|e| at(path, &e))?;
+        core = rewritten(core, path, |g, c| take_arg_max(g, c, output, *axis).map(|_| true))?;
     }
-    if spell_attentions(&mut graph, &checked) {
-        checked = reinfer(&graph).map_err(|e| at(path, &e))?;
+    core = rewritten(core, path, |g, c| Result::<bool, String>::Ok(spell_attentions(g, c)))?;
+    return Result::Ok(Model { graph: core.graph, checked: core.checked, decode: options.decode });
+}
+
+/// `core` with `pass` run over it, checked again where the pass says it
+/// changed the graph, as a change leaves what checking it found stale.
+fn rewritten<E: Display>(
+    core: CheckedGraph,
+    path: &String,
+    pass: fn(&mut Graph<CoreNode>, &Checked) -> Result<bool, E>,
+) -> Result<CheckedGraph, String> {
+    let mut graph = core.graph;
+    if !pass(&mut graph, &core.checked).map_err(|e| at(path, &e))? {
+        return Result::Ok(core);
     }
-    return Result::Ok(Model { graph, checked, decode: options.decode });
+    return reinfer(graph).map_err(|e| at(path, &e));
 }
 
 /// The graph read off `content` with its weights' payloads left in the file at

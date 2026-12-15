@@ -14,7 +14,7 @@ namespace TranslatedHuffmanLowered
 /-- The end-of-block code in the fixed literal tree, then `flush`: the bytes of
 the bits so far and that code. -/
 theorem end_block {β : Type} (lt : Ints) (hlt : TranslatedHuffmanTree.IntsHold lt (treeCode fixLit 288) 288)
-    (w : BW) (bs : List Bool) (hw : Holds w bs) (hs : bs.length + 15 < 2 ^ 30) (F : Nat) (hF : 2 ^ 28 < F)
+    (w : BW) (bs : List Bool) (hw : Holds w bs) (hs : bs.length + 15 < 2 ^ 31) (F : Nat) (hF : 2 ^ 28 < F)
     (Pre : Mem → Prop) (Q : β → Mem → Prop) (k : Unit × BW → M β)
     (hk : ∀ w', TranslatedGzipWrite.Filled w'.output (packBits (bs ++ codeBits (lensArr fixLit 288) 256)) →
       Reaches F (k ((), w')) Pre Q) :
@@ -39,7 +39,7 @@ theorem lit_emit {σ : Type} (input : «core:prelude/list.wado/List<u8>») (d : 
     (hin : TranslatedInflateZlib.Rep input d) (lt : Ints)
     (hlt : TranslatedHuffmanTree.IntsHold lt (treeCode fixLit 288) 288)
     (w : BW) (bs : List Bool) (hw : Holds w bs) (p : Nat) (hp : p < d.size)
-    (hs : bs.length + 15 < 2 ^ 30) (F : Nat) (hF : 4 < F) (k : BW → σ) (H : Mem → Prop) :
+    (hs : bs.length + 15 < 2 ^ 31) (F : Nat) (hF : 4 < F) (k : BW → σ) (H : Mem → Prop) :
     ∃ w', Holds w' (bs ++ codeBits (lensArr fixLit 288) d[p]!.toNat) ∧ Yields F (do
         let b ← «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value»
           input (Int32.ofNat p)
@@ -63,7 +63,7 @@ theorem lit_emit {σ : Type} (input : «core:prelude/list.wado/List<u8>») (d : 
 blocks that inflate to the input. -/
 theorem huffman_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem)
     (F : Nat) (input : «core:prelude/list.wado/List<u8>») (x : List UInt8)
-    (hin : TranslatedInflateZlib.Rep input (bytesOf x)) (hx : x.length < 2 ^ 25) (P : Nat)
+    (hin : TranslatedInflateZlib.Rep input (bytesOf x)) (hx : x.length < 2 ^ 26) (P : Nat)
     (h : TranslatedAllocator.Heap bs bins fr mem) (hb : (P, x.length + 16) ∈ mem.blocks)
     (hd : Wado.Holds P (padded (bytesOf x)) 0 (x.length + 16) mem)
     (hroom : fr + 2 * TranslatedAllocator.wide 131072 < 2 ^ 31) (hF : 2 ^ 28 < F) :
