@@ -7,7 +7,7 @@
 //! `nir/cold_outline` moved a guard's tail into included.
 
 use crate::hashmap::{IndexMap, IndexSet};
-use crate::wir::{WirExportDesc, WirFunction, WirInstr, WirPackage};
+use crate::wir::{WirFunction, WirInstr, WirPackage};
 use crate::wir_visitor::WirMutVisitor;
 
 use super::cleanup::{clean_body, nonnull_result_functions};
@@ -182,8 +182,8 @@ fn once_guard_flag<'i>(instr: &'i WirInstr, setters: &IndexMap<u32, String>) -> 
     sets_only(rest, &flag.fq, setters).then_some(flag.fq.as_str())
 }
 
-/// Remove the once-guards whose flag no other instruction reads and no export
-/// names: setting such a flag changes nothing anyone can observe.
+/// Remove the once-guards whose flag no other instruction reads: setting such a
+/// flag changes nothing anyone can observe.
 fn remove_dead_once_guards(module: &mut WirPackage) -> bool {
     let setters = flag_setters(module);
     let mut guards: IndexMap<String, usize> = IndexMap::default();
@@ -192,11 +192,6 @@ fn remove_dead_once_guards(module: &mut WirPackage) -> bool {
             *guards.entry(flag.to_string()).or_default() += 1;
         }
     });
-    for export in &module.exports {
-        if let WirExportDesc::Global { name } = &export.desc {
-            guards.shift_remove(&name.fq);
-        }
-    }
     if guards.is_empty() {
         return false;
     }

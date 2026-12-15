@@ -68,12 +68,6 @@ pub fn mark_unreferenced_globals(module: &mut WirPackage) {
             collect_global_refs_recursive(offset, &mut referenced);
         }
     }
-    for export in &module.exports {
-        if let WirExportDesc::Global { name } = &export.desc {
-            referenced.insert(name.fq.clone());
-        }
-    }
-
     for (i, global) in module.globals.iter().enumerate() {
         let idx = i as u32;
         if !module.dead_global_indices.contains(&idx) && !referenced.contains(&global.name.fq) {
@@ -209,9 +203,6 @@ pub fn dce_unreachable_types(module: &mut WirPackage) {
         match &import.desc {
             WirImportDesc::Func { type_id, .. } => {
                 reachable.insert(type_id.index());
-            }
-            WirImportDesc::Global { ty, .. } => {
-                collect_wir_type_ref(ty, &mut reachable);
             }
             WirImportDesc::Memory { .. } => {}
         }
@@ -424,7 +415,6 @@ fn compact_types(module: &mut WirPackage) {
     for import in &mut module.imports {
         match &mut import.desc {
             WirImportDesc::Func { type_id, .. } => remap_type_id(type_id, &type_remap),
-            WirImportDesc::Global { ty, .. } => remap_wir_type(ty, &type_remap),
             WirImportDesc::Memory { .. } => {}
         }
     }
