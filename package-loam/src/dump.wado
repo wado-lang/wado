@@ -10,7 +10,7 @@ use { CoreNode } from "./core.wado";
 use { Graph, Known, ValueInfo } from "./graph.wado";
 use { rows_judged } from "./emit.wado";
 use { Checked } from "./infer.wado";
-use { Lowering, branches, lowerings } from "./lowering.wado";
+use { Lowering, branches, lowering_of } from "./lowering.wado";
 use { Judged, padding } from "./pad.wado";
 use { Shape } from "./shape.wado";
 
@@ -62,7 +62,6 @@ pub enum Lowered {
     Operation,
     Alias,
     Branch,
-    Viewed,
 }
 
 /// One branch of an `If`, by the attribute holding it.
@@ -125,7 +124,7 @@ pub fn render_dump(graph: &Graph<CoreNode>, checked: &Checked) -> String {
     }
     w.blank();
     w.line(
-        `${tally.operations} operations, ${tally.aliases} aliases, ${tally.branches} branches, ${tally.viewed} transposes viewed`,
+        `${tally.operations} operations, ${tally.aliases} aliases, ${tally.branches} branches`,
     );
     return w.to_string();
 }
@@ -137,11 +136,7 @@ pub fn render_dump_json(graph: &Graph<CoreNode>, checked: &Checked) -> String {
 }
 
 fn scope(graph: &Graph<CoreNode>, checked: &Checked) -> ScopeReport {
-    let lowered = lowerings(graph, checked);
-    let mut nodes: List<NodeReport> = [];
-    for let [at, operation] of graph.nodes.into_iter().enumerate() {
-        nodes.push(node_report(&operation, lowered[at], checked));
-    }
+    let nodes: List<NodeReport> = graph.nodes.into_iter().map(|o| node_report(&o, checked)).collect();
     let mut owed: List<[String, String]> = [];
     for let c of &checked.owed {
         owed.push([c.reason, `${c.slack}`]);
@@ -157,7 +152,8 @@ fn scope(graph: &Graph<CoreNode>, checked: &Checked) -> ScopeReport {
     };
 }
 
-fn node_report(operation: &CoreNode, lowering: Lowering, checked: &Checked) -> NodeReport {
+fn node_report(operation: &CoreNode, checked: &Checked) -> NodeReport {
+    let lowering = lowering_of(operation, checked);
     // An optional output left unnamed is not computed.
     let computed = operation.results.into_iter().filter(|o| o != "");
     let outputs: List<TensorReport> = computed.map(|o| tensor(checked, &o)).collect();
@@ -181,7 +177,6 @@ fn reported(lowering: Lowering) -> Lowered {
         _::Alias => Lowered::Alias,
         _::Branch => Lowered::Branch,
         _::Operation => Lowered::Operation,
-        _::Transposed => Lowered::Viewed,
     };
 }
 
@@ -191,7 +186,6 @@ fn label(lowering: &Lowered) -> String {
         _::Operation => "operation",
         _::Alias => "alias",
         _::Branch => "branch",
-        _::Viewed => "viewed",
     };
 }
 
@@ -245,8 +239,6 @@ struct Tally {
     operations: i32 = 0,
     aliases: i32 = 0,
     branches: i32 = 0,
-    /// The `Transpose`s a product reads past, by the weight as stored.
-    viewed: i32 = 0,
 }
 
 fn write_scope(w: &mut CodeWriter, s: &ScopeReport, tally: &mut Tally) {
@@ -268,7 +260,6 @@ fn write_scope(w: &mut CodeWriter, s: &ScopeReport, tally: &mut Tally) {
             _::Operation => tally.operations += 1,
             _::Alias => tally.aliases += 1,
             _::Branch => tally.branches += 1,
-            _::Viewed => tally.viewed += 1,
         }
         let outputs: List<String> = node.outputs.into_iter().map(|t| t.name).collect();
         // As wide as `operation`, the longest label.

@@ -61,6 +61,7 @@ use {
     Ranking,
     Reducer,
     Reduction,
+    RightMatrix,
     PAST_KEY,
     PAST_VALUE,
     SEQUENCE_LENGTHS,
@@ -849,7 +850,7 @@ fn decomposed(node: &Node, origin: &Origin, scope: &Checked, opset: Option<i64>)
             return Result::Ok(parts);
         },
         _::MatMul => {
-            return Result::Ok([typed(CoreOp::MatMul, [node.inputs[0], node.inputs[1]])]);
+            return Result::Ok([typed(CoreOp::MatMul(RightMatrix::AsGiven), [node.inputs[0], node.inputs[1]])]);
         },
         _::Gemm => {
             let count = if has_bias(node) { 3 } else { 2 };
@@ -1215,11 +1216,12 @@ fn typed_results(
                 element(0),
             ]);
         },
-        _::MatMul => {
-            let [a, b] = [
-                operand(0),
-                operand(1),
-            ];
+        MatMul(right) => {
+            let a = operand(0);
+            let b = match right {
+                _::AsGiven => operand(1),
+                _::Transposed => gemm_matrix(origin, operand(1), 1, true)?,
+            };
             if a.rank() == 0 || b.rank() == 0 {
                 builtin::cold_path();
                 return Result::Err(InferError::ScalarOperand(origin.name));
@@ -1248,8 +1250,8 @@ fn typed_results(
                 operand(0),
                 operand(1),
             ];
-            let read = grouped_inputs(origin, &x.axes[1], &w.axes[1], c.group)?;
-            agree_at(origin, &x.axes[1], &read, &mut scope.owed, &mut scope.axes)?;
+            let grouped = grouped_inputs(origin, &x.axes[1], &w.axes[1], c.group)?;
+            agree_at(origin, &x.axes[1], &grouped, &mut scope.owed, &mut scope.axes)?;
             if operation.operands.len() == 3 {
                 let b = operand(2);
                 if b.rank() != 1 {

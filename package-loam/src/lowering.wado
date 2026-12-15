@@ -1,9 +1,19 @@
 //! How `build` lowers each node of a checked graph, which emission and
-//! `loam dump` read, and the attentions a graph spells in parts, which `check`
-//! makes one operation each.
+//! `loam dump` read, and the rewrites `check` makes for it: the attentions a
+//! graph spells in parts made one operation each, and a product reading a
+//! weight's transpose made to read the weight as stored.
 
 use { HashMap, HashSet } from "core:collections";
-use { ATTENTION_BIAS, AttentionOptions, Branches, CoreNode, CoreOp, PAST_KEY, PAST_VALUE } from "./core.wado";
+use {
+    ATTENTION_BIAS,
+    AttentionOptions,
+    Branches,
+    CoreNode,
+    CoreOp,
+    PAST_KEY,
+    PAST_VALUE,
+    RightMatrix,
+} from "./core.wado";
 use { Graph } from "./graph.wado";
 use { Splice, Uses } from "./rewrite.wado";
 use { Checked, owed_presumed } from "./infer.wado";
@@ -18,67 +28,76 @@ pub variant Lowering {
     Branch,
     /// The operations of `Graph` that compute its outputs.
     Operation,
-    /// Nothing: a weight matrix's `Transpose` that only a `MatMul` reads, as
-    /// its right operand, which the product reads by the weight as stored.
-    Transposed,
 }
 
-/// How `build` lowers each of `graph`'s operations, by position.
-pub fn lowerings(graph: &Graph<CoreNode>, checked: &Checked) -> List<Lowering> {
-    let mut lowered = alone(graph, checked);
-    let uses = Uses::of(graph);
-    for let [at, operation] of graph.nodes.into_iter().enumerate() {
-        if !multiplies(&operation)
-            || !lowered[at] matches { _::Operation }
-            || checked.shapes[operation.operands[0]].rank() < 2 {
-            continue;
-        }
-        let Some(t) = uses.maker(&operation.operands[1]) else {
-            continue;
-        };
-        let transpose = &graph.nodes[t];
-        let Transpose(perm) = &transpose.op else {
-            continue;
-        };
-        let weight = &transpose.operands[0];
-        if lowered[t] matches { _::Operation }
-            && *perm == [1, 0] as List<i32>
-            && graph.initializers.into_iter().any(|vi| vi.name == *weight)
-            && uses.sole(&transpose.results[0]) == Option::Some(at) {
-            lowered[t] = Lowering::Transposed;
-        }
-    }
-    return lowered;
-}
-
-/// Each attention `graph` spells in parts, in its branches too, made one
-/// `Attention` where its parts stood: whether there was one. `checked`
-/// is `graph`'s scope, which the change leaves stale.
-pub fn spell_attentions(graph: &mut Graph<CoreNode>, checked: &Checked) -> bool {
-    let mut spelled = false;
+/// `pass` run over both branches of each `If` in `graph`: whether it changed
+/// one.
+fn in_branches(graph: &mut Graph<CoreNode>, checked: &Checked, pass: fn(&mut Graph<CoreNode>, &Checked) -> bool) -> bool {
+    let mut changed = false;
     for let at of 0..<graph.nodes.len() {
         if !graph.nodes[at].op matches { If(_) } {
             continue;
         }
         let [then_branch, else_branch] = branches(&graph.nodes[at], checked);
         let [mut then_graph, mut else_graph] = [then_branch.graph, else_branch.graph];
-        let then_spelled = spell_attentions(&mut then_graph, &then_branch.checked);
-        let else_spelled = spell_attentions(&mut else_graph, &else_branch.checked);
+        let then_changed = pass(&mut then_graph, &then_branch.checked);
+        let else_changed = pass(&mut else_graph, &else_branch.checked);
         graph.nodes[at].op = CoreOp::If(Branches { then_branch: then_graph, else_branch: else_graph });
-        spelled = spelled || then_spelled || else_spelled;
+        changed = changed || then_changed || else_changed;
     }
-    let lowered = alone(graph, checked);
+    return changed;
+}
+
+/// Each `MatMul` in `graph`, in its branches too, whose right operand is a
+/// weight matrix's `Transpose` nothing else reads, made to read the weight as
+/// stored: whether there was one. `checked` is `graph`'s scope, which the
+/// change leaves stale.
+pub fn read_weights_as_stored(graph: &mut Graph<CoreNode>, checked: &Checked) -> bool {
+    let changed = in_branches(graph, checked, read_weights_as_stored);
+    let uses = Uses::of(graph);
+    let mut edits = Splice::new();
+    for let [at, operation] of graph.nodes.into_iter().enumerate() {
+        if !operation.op matches { MatMul(_::AsGiven) } || checked.shapes[operation.operands[0]].rank() < 2 {
+            continue;
+        }
+        let Some(t) = uses.maker(&operation.operands[1]) else {
+            continue;
+        };
+        let transpose = &graph.nodes[t];
+        let weight = transpose.operands[0];
+        if transpose.op matches { Transpose(perm) && perm == [1, 0] as List<i32> }
+            && graph.initializers.into_iter().any(|vi| vi.name == weight)
+            && uses.sole(&transpose.results[0]) == Option::Some(at) {
+            let mut product = operation;
+            product.op = CoreOp::MatMul(RightMatrix::Transposed);
+            product.operands[1] = weight;
+            product.owed.extend(&transpose.owed);
+            edits.replace(at, product);
+            edits.remove(t);
+        }
+    }
+    if edits.is_empty() {
+        return changed;
+    }
+    edits.apply(graph);
+    return true;
+}
+
+/// Each attention `graph` spells in parts, in its branches too, made one
+/// `Attention` where its parts stood: whether there was one. `checked`
+/// is `graph`'s scope, which the change leaves stale.
+pub fn spell_attentions(graph: &mut Graph<CoreNode>, checked: &Checked) -> bool {
+    let spelled = in_branches(graph, checked, spell_attentions);
     let uses = Uses::of(graph);
     let mut claimed = HashSet::<i32>::new();
     let mut edits = Splice::new();
     for let [at, operation] of graph.nodes.into_iter().enumerate() {
-        if !operation.op matches { Softmax(_) } || !lowered[at] matches { _::Operation } || claimed.contains(at) {
+        if !operation.op matches { Softmax(_) } || claimed.contains(at) {
             continue;
         }
         let mut walk = Walk {
             graph,
             checked,
-            lowered: &lowered,
             claimed: &claimed,
             uses: &uses,
             taken: [],
@@ -122,17 +141,11 @@ fn placement(graph: &Graph<CoreNode>, uses: &Uses, attention: &CoreNode, taken: 
     return Option::Some(last + 1);
 }
 
-/// How each of `graph`'s operations lowers on its own, by position.
-fn alone(graph: &Graph<CoreNode>, checked: &Checked) -> List<Lowering> {
-    return graph.nodes.into_iter().map(|o| lowering_of(&o, checked)).collect();
-}
-
 /// A walk over the parts of an attention from its softmax, which takes each
 /// node the composite computes.
 struct Walk {
     graph: &Graph<CoreNode>,
     checked: &Checked,
-    lowered: &List<Lowering>,
     /// The parts of the attentions found before this one.
     claimed: &HashSet<i32>,
     uses: &Uses,
@@ -140,7 +153,7 @@ struct Walk {
 }
 
 fn multiplies(o: &CoreNode) -> bool {
-    return o.op matches { _::MatMul };
+    return o.op matches { MatMul(_::AsGiven) };
 }
 
 fn reshapes(o: &CoreNode) -> bool {
@@ -290,12 +303,12 @@ impl Walk {
         let mut name = *tensor;
         let mut passed: List<i32> = [];
         while let Some(at) = self.uses.maker(&name) {
-            if self.lowered[at] matches { _::Alias } {
+            if is_alias(self.operation(at), self.checked) {
                 passed.push(at);
                 name = self.operation(at).operands[0];
                 continue;
             }
-            if !wanted(self.operation(at)) || !self.lowered[at] matches { _::Operation } || self.claimed.contains(at) {
+            if !wanted(self.operation(at)) || self.claimed.contains(at) {
                 return null;
             }
             self.taken.extend(&passed);
@@ -310,7 +323,7 @@ impl Walk {
         let mut name = *tensor;
         loop {
             let at = self.uses.sole(&name)?;
-            if !self.lowered[at] matches { _::Alias } {
+            if !is_alias(self.operation(at), self.checked) {
                 if !wanted(self.operation(at)) {
                     return null;
                 }
@@ -475,8 +488,7 @@ fn heads_across(whole: &Shape, split: &Shape) -> Option<[i32, i32]> {
     return Option::Some([heads as i32, width as i32]);
 }
 
-/// How `build` lowers `operation`, in the scope `checked`, before a product
-/// reads a weight's transpose past it.
+/// How `build` lowers `operation`, in the scope `checked`.
 pub fn lowering_of(operation: &CoreNode, checked: &Checked) -> Lowering {
     if is_alias(operation, checked) {
         return Lowering::Alias;
