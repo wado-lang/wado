@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797358321099,
+  "lastUpdate": 1797371370986,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -93841,6 +93841,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 346828,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e8b70b89ece4827157bda9d3aaec1967760a5d94",
+          "message": "Merge pull request #3063 from wado-lang/gfx/confident-bell-gtof8o\n\nperf(optimizer): cut Gale's Dart parsing fuel by 0.43%",
+          "timestamp": "2026-12-16T06:30:57+09:00",
+          "tree_id": "49a0cc49b6a12bbc7241f3608725e2b586764f7a",
+          "url": "https://github.com/wado-lang/wado/commit/e8b70b89ece4827157bda9d3aaec1967760a5d94"
+        },
+        "date": 1797371370311,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346876,
             "unit": "bytes"
           }
         ]
