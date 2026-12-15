@@ -1938,6 +1938,15 @@ pub fn i8x16_eq(a: v128, b: v128) -> v128;
 
 pub fn i8x16_all_true(a: v128) -> bool;
 
+fn grown_capacity(capacity: i32, needed: i32) -> i32 {
+    let doubled: i32 = if (capacity > 1073741823) {
+        2147483647;
+    } else {
+        (capacity * 2);
+    };
+    return "core:prelude/numeric.wado::i32::max"(doubled, needed);
+}
+
 fn write_copy_is_final(result: core:prelude/async.wado/CopyResult, delivered: i32) -> bool {
     return ((result != core:prelude/async.wado/CopyResult::Completed) || (delivered <= 0));
 }
@@ -2600,7 +2609,7 @@ pub fn "core:prelude/string.wado/String::grow"(self: &mut core:prelude/string.wa
     if (min_capacity <= capacity) {
         return;
     }
-    self."core:prelude/string.wado/String::realloc_to"("core:prelude/numeric.wado::i32::max"("core:prelude/numeric.wado::i32::max"((capacity * 2), min_capacity), 8));
+    self."core:prelude/string.wado/String::realloc_to"("core:prelude/array.wado::grown_capacity"(capacity, "core:prelude/numeric.wado::i32::max"(min_capacity, 8)));
 }
 
 fn "core:prelude/string.wado/String::internal_reserve_uninit"(self: &mut core:prelude/string.wado/String, n: i32) -> i32 {

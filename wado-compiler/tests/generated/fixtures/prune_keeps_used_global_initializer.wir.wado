@@ -25,31 +25,41 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(8)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(9)
 
-type "functype//prune_keeps_used_global_initializer.wado/$cm_export__run" = fn();  // TypeId(10)
+type "functype//prune_keeps_used_global_initializer.wado/make_keyword" = fn() -> ref "core:prelude/string.wado//String";  // TypeId(10)
 
-type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(11)
+type "functype//prune_keeps_used_global_initializer.wado/$cm_export__run" = fn();  // TypeId(11)
 
-type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(12)
+type "functype//prune_keeps_used_global_initializer.wado/$initialize_module" = fn();  // TypeId(12)
 
-type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(13)
+type "functype//prune_keeps_used_global_initializer.wado/$initialize_modules$cold0" = fn();  // TypeId(13)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(14)
+type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(14)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(15)
+type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(15)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(16)
+type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(16)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(17)
+type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(17)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(18)
+type "functype//core:rt/unreachable" = fn();  // TypeId(18)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(19)
+type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(19)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(20)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(20)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(21)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(21)
 
-type "functype//prune_keeps_used_global_initializer.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(22)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte" = fn(ref "core:prelude/string.wado//String", u8);  // TypeId(22)
+
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(23)
+
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(24)
+
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(25)
+
+type "functype//wasi/task-return" = fn(i32);  // TypeId(26)
+
+type "functype//prune_keeps_used_global_initializer.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(27)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -64,8 +74,15 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-global global:prune_keeps_used_global_initializer.wado::KEYWORD: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(102, 110, 33), used: 3 };
+global mut global:prune_keeps_used_global_initializer.wado::KEYWORD: ref null "core:prelude/string.wado//String" = ref.null none;
+global mut global:prune_keeps_used_global_initializer.wado::$modules_initialized: bool = 0;
 global global:prune_keeps_used_global_initializer.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(32);
+
+fn "prune_keeps_used_global_initializer.wado/make_keyword"() {
+    let s: ref "core:prelude/string.wado//String";
+    "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(local.tee s(struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(102, 110), used: 2 }), 33);
+    return s;
+}
 
 fn "prune_keeps_used_global_initializer.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return if @unlikely(ref.is_null(ref.null eq) == 0) {
@@ -82,6 +99,16 @@ fn "prune_keeps_used_global_initializer.wado/$cm_export__run"() {
     let $cse_26: i32;
     let $cse_29: i32;
     let x_116: i64;
+    $inline__initialize_modules_0: block {
+        break_if $inline__initialize_modules_0 @likely(global:prune_keeps_used_global_initializer.wado::$modules_initialized);
+        cold_path;
+        "prune_keeps_used_global_initializer.wado/$initialize_modules$cold0"();
+    };
+    $inline__initialize_modules_2: block {
+        break_if $inline__initialize_modules_2 @likely(global:prune_keeps_used_global_initializer.wado::$modules_initialized);
+        cold_path;
+        "prune_keeps_used_global_initializer.wado/$initialize_modules$cold0"();
+    };
     let $match_scrut_0: ref "core:prelude/string.wado//String";
     $match_scrut_0 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(102, 110, 33), used: 3 };
     b_end_9 = $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: block -> bool {
@@ -252,6 +279,19 @@ fn "prune_keeps_used_global_initializer.wado/$cm_export__run"() {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(b_end_9);
     }
     "wasi/task-return"(0);
+}
+
+fn "prune_keeps_used_global_initializer.wado/$initialize_module"() {
+    global:prune_keeps_used_global_initializer.wado::KEYWORD = "prune_keeps_used_global_initializer.wado/make_keyword"();
+}
+
+fn "prune_keeps_used_global_initializer.wado/$initialize_modules$cold0"() {
+    "prune_keeps_used_global_initializer.wado/$initialize_module"();
+    global:prune_keeps_used_global_initializer.wado::$modules_initialized = 1;
+}
+
+fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
+    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
 }
 
 fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_count) {
@@ -451,7 +491,19 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
     if min_capacity <= capacity {
         return;
     }
-    "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, select i32(min_capacity > 8, local.tee min_capacity(select i32(capacity > min_capacity, local.tee capacity(capacity * 2), min_capacity)), 8));
+    "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, "core:prelude/array.wado/grown_capacity"(capacity, select i32(min_capacity > 8, min_capacity, 8)));
+}
+
+fn "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(self, byte) {
+    let new_used: i32;
+    let start_6: i32;
+    if @unlikely(local.tee new_used(self.used + 1) > builtin::array_len(self.repr)) {
+        cold_path;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, new_used);
+    }
+    start_6 = self.used;
+    self.used = new_used;
+    builtin::array_set_u8(self.repr, start_6, byte);
 }
 
 export fn "prune_keeps_used_global_initializer.wado/$cm_export__run" as "run"
