@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797297602062,
+  "lastUpdate": 1797302746940,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -92897,6 +92897,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/5bfdba7aff7f48c0a78a0d2066a5ff4d7f74aa8d"
         },
         "date": 1797297600792,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346828,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "23026f540032e533a39a26c867a7ba07a2a01c6f",
+          "message": "Merge pull request #3043 from wado-lang/refactor/loam-gpt2-attention\n\nrefactor(loam): GPT-2's attention is the core operation SpelledAttention",
+          "timestamp": "2026-12-15T11:20:31+09:00",
+          "tree_id": "f046c84e79e8315ccee3ac1b269033d55c45324e",
+          "url": "https://github.com/wado-lang/wado/commit/23026f540032e533a39a26c867a7ba07a2a01c6f"
+        },
+        "date": 1797302745871,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
