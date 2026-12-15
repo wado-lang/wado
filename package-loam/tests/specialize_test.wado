@@ -410,6 +410,16 @@ test "a name a specialization mints passes over one the graph holds" {
     assert c.graph.initializers.into_iter().any(|t| t.name == "Y/whole");
 }
 
+test "a cut slices anew where the slice the graph computes follows a reader" {
+    let graph = read(
+        `g (float[N, 4] X) => (float[N, 4] Y, float[N, 1] Z) <int64[1] S = {-1}, int64[1] E = {9223372036854775807}, int64[1] A = {1}> {
+            Y = Relu(X)
+            Z = Slice(X, S, E, A)
+        }`,
+    ).unwrap();
+    assert cut(graph, { Y: 1 }).unwrap() == "X/last-1=Slice(X) Y=Relu(X/last-1) Z=Slice(X) | Y N,X1";
+}
+
 test "a cut slices anew where the graph holds a tensor under the slice's name" {
     let graph = read(
         `g (float[N, 4] X) => (float[N, 4] Y, float[N, 4] Z) <float[1] "X/last-1" = {999.0}> {
