@@ -114,8 +114,7 @@ fn every_lowering(scope: &RowScope) -> List<RowLowering> {
 }
 
 test "the rows judged say how build writes each node reading what each row's lengths computed" {
-    let model = check(&"model.onnx", Spelling::Proto, #include_bytes("./models/tiny-gpt2/merged/model.onnx"), &{})
-        .unwrap();
+    let model = check(&"model.onnx", Spelling::Proto, #include_bytes("./models/tiny-gpt2/merged/model.onnx"), &{}).unwrap();
     let Ok(Some(rows)) = rows_judged(&model.graph, &model.checked) else {
         panic("each row of the batch holds lengths of its own");
     };
