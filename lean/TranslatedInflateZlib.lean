@@ -988,7 +988,7 @@ def Decodes (input : Bytes) (data : ByteArray) (mx : Nat) (Hd : HdrOpt → Prop)
 
 /-- `decode`, run from `start` as `Started` says, returns what the spec `S`
 does, as `Decodes` says, given that `decode_at` decodes the stream as the
-spec's `M` does. `L` bounds the output. -/
+spec's `M` does. `L` bounds the output, and `n` the heap `Started` leaves. -/
 theorem decode_started (input : Bytes) (data : ByteArray) (hr : Rep input data) (fmt : «core:zlib/Format»)
     (M : Except Error (ByteArray × Nat)) (S : Except Error (ByteArray × ByteArray)) (mx F L : Nat)
     (hmx : mx < 2 ^ 31) (hF : 2 ^ 30 + data.size * 8 < F)
@@ -998,13 +998,14 @@ theorem decode_started (input : Bytes) (data : ByteArray) (hr : Rep input data) 
     (hL : ∀ r, M = .ok r → r.1.size ≤ L)
     (hnone : data.size = 0 → ∀ r, M ≠ .ok r) (hempty : EmptyFails input data fmt mx F)
     (Q : Output → Prop) {Hd : HdrOpt → Prop} (hreach : FirstReaches input data fmt M mx F 0 L Q Hd)
-    (start : Mem) (fr1 : Nat) (hst : Started input data mx F start fr1)
-    (hroom : fr1 + wide 5800 + 8 * (min (clampMax mx) L + 273) + 1024 < 2 ^ 32) :
+    (start : Mem) (n fr1 : Nat) (hst : Started input data mx F start fr1) (hfr1 : fr1 ≤ n + 183)
+    (hmem : n + 8 * min mx L + 2 ^ 16 < 2 ^ 32) :
     ∃ r mem', «core:zlib/core:zlib/decode<&core:prelude/bytes.wado/ByteList>» input fmt (Int32.ofNat mx) start F =
       .ok (r, mem') ∧ Decodes input data mx Hd S r := by
   subst hS
   have h30 := hr.h30
   have hcm : clampMax mx ≤ mx ∧ clampMax mx + 273 < 2 ^ 31 := by unfold clampMax; omega
+  have hroom := fresh_room (K := 0) (L := L) hfr1 (by rw [Nat.add_zero]; exact hmem)
   obtain ⟨p, mem2, hob, hnew, hp32, hzero, hO⟩ := hst
   simp only [«core:zlib/core:zlib/decode<&core:prelude/bytes.wado/ByteList>», input_slice, pure_bind]
   rw [slice_len hr, pure_bind, bind_ok _ _ _ _ _ _ hob, bind_ok _ _ _ _ _ _ hnew]
@@ -1038,8 +1039,7 @@ theorem decode_started (input : Bytes) (data : ByteArray) (hr : Rep input data) 
     rcases hz : M with e | ⟨out, t⟩
     · exact ⟨_, rfl⟩
     · exact absurd hz (hnone hn0 _)
-  obtain ⟨res, mem3, hz3, hpost⟩ := hreach p fr1 (by omega) hp32 (by rw [Nat.add_zero]; exact hroom) mem2
-    (hO (by omega))
+  obtain ⟨res, mem3, hz3, hpost⟩ := hreach p fr1 (by omega) hp32 hroom mem2 (hO (by omega))
   rw [bind_ok _ _ _ _ _ _ hz3]
   obtain ⟨r0, o⟩ := res
   rcases r0 with ⟨k, hdr⟩ | e
@@ -1082,8 +1082,7 @@ theorem decode_of (input : Bytes) (data : ByteArray) (hr : Rep input data) (fmt 
   obtain ⟨hi, fr1, hfr1, hst⟩ := fresh_started input data hr mx F hmx (by omega)
   show ∃ r mem', (init >>= fun _ => _) default F = _ ∧ _
   rw [bind_ok _ _ _ _ _ _ hi]
-  exact decode_started input data hr fmt M S mx F L hmx hF hS hL hnone hempty Q hreach default fr1 hst
-    (by have := fresh_room (K := 0) (L := L) hfr1 (by rw [Nat.add_zero]; exact hmem); rwa [Nat.add_zero] at this)
+  exact decode_started input data hr fmt M S mx F L hmx hF hS hL hnone hempty Q hreach default _ fr1 hst hfr1 hmem
 
 /-- `decode` of a nonempty input, run from `start`, whose `realloc` does what
 the heap `mem`'s does, returns what the spec `S` does, as `decode_started`
@@ -1103,11 +1102,7 @@ theorem decode_from {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (start 
       .ok (r, mem') ∧ Decodes input data mx Hd S r := by
   obtain ⟨fr1, hfr1, hst⟩ := heap_started start mem F hfirst h input data hr mx hmx hpos (by omega) (by omega)
   exact decode_started input data hr fmt M S mx F L hmx hF hS hL (fun h0 => absurd h0 (by omega))
-    (fun h0 => absurd h0 (by omega)) Q hreach start fr1 hst
-    (by
-      have hmem' : (fr + data.size) + 0 + 8 * min mx L + 2 ^ 16 < 2 ^ 32 := by rw [Nat.add_zero]; exact hmem
-      have := fresh_room (fr := fr1) (n := fr + data.size) (K := 0) (L := L) (mx := mx) (by omega) hmem'
-      rwa [Nat.add_zero] at this)
+    (fun h0 => absurd h0 (by omega)) Q hreach start (fr + data.size) fr1 hst (by omega) hmem
 
 /-- info: 'TranslatedInflateZlib.decode_started' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms decode_started
