@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797318531163,
+  "lastUpdate": 1797323513507,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -93249,6 +93249,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/58ed7ede91fe17dcd65196376c518ef9158998fc"
         },
         "date": 1797318529882,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346828,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d3a4bf444097502e65ae84e3bf7809c49073a659",
+          "message": "Merge pull request #3049 from wado-lang/gfx/confident-bell-gtof8o\n\nperf(gale): settle more ATN decisions in the lookahead DFA, 20% less fuel on Dart",
+          "timestamp": "2026-12-15T17:08:21+09:00",
+          "tree_id": "73f88e304a9c96cc820d1900465b874f54bda7a9",
+          "url": "https://github.com/wado-lang/wado/commit/d3a4bf444097502e65ae84e3bf7809c49073a659"
+        },
+        "date": 1797323512546,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
