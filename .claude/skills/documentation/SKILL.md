@@ -1,25 +1,54 @@
 ---
 name: documentation
-description: "The rules for what docs and comments say, wherever they are: why rather than what, no implementation detail outside a WEP, nothing an agent can deduce, no example in a general rule. Read before writing or editing any doc, comment, AGENTS.md or skill. Markdown's form is the `markdown` skill's."
+description: "The rules for every doc and comment, Markdown or not: prose a reader understands on the first pass, MECE structure, why rather than what, no implementation detail outside a WEP, nothing an agent can deduce, no example in a general rule. Read before writing or editing any doc, comment, AGENTS.md, skill or Markdown (.md) file."
 ---
 
 # Documentation
 
-Write all documentation and comments in clear, simple English.
+The goal is text a reader understands on the first pass. Everything below
+serves that.
+
+## Prose
+
+- Clear, simple English. One idea per sentence. The plain statement first, the
+  reason for it after.
+- Three habits make a reader decode instead of read: a second clause hung off a
+  dash, an abstract noun standing where a verb would do, and the clever phrasing
+  of a point arriving before the obvious one. Undo each where you find it.
+- Cutting narration and redundancy is one way to get there. It is not the point.
+  A passage that came out shorter and harder to follow has failed.
 
 ## Content
 
+- Correct and fresh.
 - A doc states no implementation detail outside a WEP. It goes stale, and a
   reader that far from the code has no way to notice.
-- Cutting a doc or a comment cuts words, never a fact. A clause naming a pass, a
-  type, a literal, a condition, an exception, a measurement, a name to grep for,
-  or the bug behind the code is a fact, not detail.
+- Cutting cuts words, never a fact. A clause naming a pass, a type, a literal, a
+  condition, an exception, a measurement, a name to grep for, or the bug behind
+  the code is a fact, not detail.
 - Before removing a passage, grep for what links to it.
-- A code block runs on its own: every name it uses is defined in it, and every
-  command and path is real. Run only a block without side effects to check it.
 - An issue or pull request in another repository is written fully qualified,
   `org/repo#num`. A bare `#num` means this repository.
+
+## Numbers
+
 - No wall-clock seconds. This machine is the fastest one, so write the ratio.
+- A measured figure belongs in the table that holds its measurement, not in
+  prose beside it: the table gets refreshed and the prose does not.
+- A table whose refresh you cannot see is a reason to find how it was measured,
+  not to delete it. Name the command beside the table; deleting a measurement
+  loses a fact.
+- Name the shape to grep for, not how many sites there are. A count goes stale
+  with the next site.
+
+## Markdown
+
+- Keep a document simple and MECE.
+- Do not use `**...**` (bold) for sub-sections. Use Markdown sections instead.
+- Use a Markdown checklist for TODOs (`- [ ] ...`) and what's done (`- [x] ...`).
+- A code block runs on its own: every name it uses is defined in it, and every
+  command and path is real. Run only a block without side effects to check it.
+- Run `mise run format` after editing.
 
 ## Comments
 

@@ -63,8 +63,7 @@ bug fix, and a bug fix starts from a failing test.
 
 ### Docs and Comments
 
-Apply the `documentation` skill to every doc and comment in scope, and the
-`markdown` skill to every Markdown file.
+Apply the `documentation` skill to every doc and comment in scope.
 
 ## Sweep by shape
 

@@ -4,8 +4,8 @@ This is the documentation directory of Wado.
 
 ## Rules for Docs
 
-The `documentation` and `markdown` skills hold the rules for every doc. These
-add what is particular to `docs/`.
+The `documentation` skill holds the rules for every doc. These add what is
+particular to `docs/`.
 
 - A document's first `#` heading is its title in the index below.
 - After adding, removing, or retitling a document, run `mise run update-docs-index`.
