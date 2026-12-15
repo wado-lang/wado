@@ -82,10 +82,10 @@ every command and path real. Run only a block without side effects to check it.
 This covers an instruction file (an `AGENTS.md`, a skill) and every doc or
 comment written for an AI agent to act on.
 
-- Cut what follows from a fact or a principle already stated, in the file or in
-  the root `AGENTS.md`. The agent derives it, and the detail dilutes the rules
-  that matter. Keep a rule that fences a principle against a reading broader
-  than intended.
+- Cut what can be deduced from a fact or a principle already stated, in the
+  file or in the root `AGENTS.md`. The agent deduces it, and the detail dilutes
+  the rules that matter. Keep a rule that fences a principle against a reading
+  broader than intended.
 - A general rule carries no example. An LLM takes the example for the rule's
   whole extent and stops thinking past it. Cut the incident behind a rule too,
   as the root `AGENTS.md` § Instruction Files says.
