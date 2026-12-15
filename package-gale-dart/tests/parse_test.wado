@@ -48,6 +48,21 @@ test "a comparison takes one type test or cast on either side" {
     }
 }
 
+test "a `<` after a cast's type opens type arguments only where they close" {
+    for let [call, type_arguments] of [["g(x as Map<String, dynamic>)", 1], ["g(x as A < b, c > d)", 0]] as List<[String, i32]> {
+        let source = `f(x, d) => ${call};`;
+        let result = parse(&source);
+        assert result.diagnostics.is_empty(), source;
+        let mut count = 0;
+        for let i of 0..<result.cst.row_count() {
+            if result.cst.is_node(i) && result.cst.kind(i) == NodeKind::typeArguments {
+                count += 1;
+            }
+        }
+        assert count == type_arguments, source;
+    }
+}
+
 test "a function expression is an operand of any operator" {
     for let operand of [
         "a ?? () => print('default')", "a ?? (m) => '[$m]'", "a ?? () async => 1", "a || () => true", "a + () => 1",
