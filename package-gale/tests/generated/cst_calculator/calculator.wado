@@ -4757,13 +4757,18 @@ fn _parse_relop(p: &mut Parser) {
     p.close_rule(NodeKind::relop, "relop");
 }
 
-fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {
+global mut ATN_ANCHORED: bool = false;
+
+fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, anchored: bool, entry: fn(&mut Parser)) -> ParseResult {
     assert max_errors >= 1;
     let follow_outer = follow_links_enter();
     let tokens = tokenize(input);
     let mut p = Parser::new(tokens);
     p.max_errors = max_errors;
+    let anchored_outer = ATN_ANCHORED;
+    ATN_ANCHORED = anchored;
     entry(&mut p);
+    ATN_ANCHORED = anchored_outer;
     follow_links_leave(follow_outer);
     if p.recovering && p.diagnostics.len() < max_errors {
         p.commit_pending();
@@ -4778,51 +4783,51 @@ pub fn parse<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult
 }
 
 pub fn parse_equation<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_equation(p, FOLLOW_SITE_9));
+    return _run_parse_entry(input, max_errors, true, |p: &mut Parser| _parse_equation(p, FOLLOW_SITE_9));
 }
 
 pub fn parse_expression<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_expression(p, FOLLOW_SITE_10));
+    return _run_parse_entry(input, max_errors, false, |p: &mut Parser| _parse_expression(p, FOLLOW_SITE_10));
 }
 
 pub fn parse_multiplyingExpression<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_multiplyingExpression(p, FOLLOW_SITE_11));
+    return _run_parse_entry(input, max_errors, false, |p: &mut Parser| _parse_multiplyingExpression(p, FOLLOW_SITE_11));
 }
 
 pub fn parse_powExpression<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_powExpression(p, FOLLOW_SITE_12));
+    return _run_parse_entry(input, max_errors, false, |p: &mut Parser| _parse_powExpression(p, FOLLOW_SITE_12));
 }
 
 pub fn parse_signedAtom<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_signedAtom(p, FOLLOW_SITE_13));
+    return _run_parse_entry(input, max_errors, false, |p: &mut Parser| _parse_signedAtom(p, FOLLOW_SITE_13));
 }
 
 pub fn parse_atom<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_atom(p, FOLLOW_SITE_13));
+    return _run_parse_entry(input, max_errors, false, |p: &mut Parser| _parse_atom(p, FOLLOW_SITE_13));
 }
 
 pub fn parse_scientific<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_scientific(p));
+    return _run_parse_entry(input, max_errors, false, |p: &mut Parser| _parse_scientific(p));
 }
 
 pub fn parse_constant<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_constant(p));
+    return _run_parse_entry(input, max_errors, false, |p: &mut Parser| _parse_constant(p));
 }
 
 pub fn parse_variable<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_variable(p));
+    return _run_parse_entry(input, max_errors, false, |p: &mut Parser| _parse_variable(p));
 }
 
 pub fn parse_func_<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_func_(p, FOLLOW_SITE_13));
+    return _run_parse_entry(input, max_errors, false, |p: &mut Parser| _parse_func_(p, FOLLOW_SITE_13));
 }
 
 pub fn parse_funcname<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_funcname(p));
+    return _run_parse_entry(input, max_errors, false, |p: &mut Parser| _parse_funcname(p));
 }
 
 pub fn parse_relop<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_relop(p));
+    return _run_parse_entry(input, max_errors, false, |p: &mut Parser| _parse_relop(p));
 }
 
 global CALL_FOLLOW_SETS: List<KindSet> = [[458752], [130037758], [268435456], [12288], [49152], [2097152], [], [2048], [1024], [526336]];

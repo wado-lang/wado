@@ -4314,7 +4314,7 @@ B : 'b' ;
 // closing tests).
 // ===========================================================================
 
-use { atn_blob_bytes, Atn } from "../src/gir/atn.wado";
+use { atn_blob_bytes, eof_anchored_rules, Atn } from "../src/gir/atn.wado";
 use { build_atn, NON_GREEDY_G4, GREEDY_G4, LR_G4 } from "./support/fixtures.wado";
 use { TokenKinds } from "../src/token_kinds.wado";
 use {
@@ -6202,8 +6202,9 @@ test "groups: a pair some rule takes unmatched does not nest" {
 use { SllExplorer } from "../src/emit/atn_sll.wado";
 
 /// The alternative `dfa` settles reading `tokens`, or -1 where it asks. A
-/// group edge steps past the closer `closers` pairs its opener with.
-fn dfa_pick(dfa: &SllDfa, tokens: List<i32>, closers: &List<i32> = &[]) -> i32 {
+/// group edge steps past the closer `closers` pairs its opener with. The parse
+/// started at a rule that reads end of input on every path where `anchored`.
+fn dfa_pick(dfa: &SllDfa, tokens: List<i32>, closers: &List<i32> = &[], anchored: bool = false) -> i32 {
     let mut node = 0;
     let mut at = 0;
     loop {
@@ -6213,6 +6214,12 @@ fn dfa_pick(dfa: &SllDfa, tokens: List<i32>, closers: &List<i32> = &[]) -> i32 {
             },
             _::Ask => {
                 return -1;
+            },
+            Anchored(to) => {
+                if !anchored {
+                    return -1;
+                }
+                node = *to;
             },
             Branch(edges) => {
                 if at >= tokens.len() {
@@ -6322,6 +6329,23 @@ test "a lookahead DFA does not drop an alternative that completed past a group" 
     let groups = atn_groups(&atn);
     let dfa = SllExplorer::new(&atn, kind_id(&g, "Eof"), false, &groups).explore(rule_block_decision(&atn, 0));
     assert dfa_pick(&dfa, kind_ids(&g, "L ID A R X"), &groups.closers) != 1;
+}
+
+// `s` reads `EOF`, so a parse that starts there never ends inside `t`: past
+// the group, `a` can only go on to `EOF`, and `X` leaves `b`. Started at `t`,
+// `a` may have ended the parse, so only the simulator decides.
+
+test "a lookahead DFA goes on past a group where the parse reads end of input" {
+    let g = parse(
+        "grammar T;\ns : t EOF ;\nt : a | b X ;\na : L e A R ;\nb : L e B R ;\ne : ID | L e R ;\nL : '(' ;\nR : ')' ;\nA : 'a' ;\nB : 'b' ;\nX : 'x' ;\nID : 'i' ;\n",
+    ).unwrap();
+    let atn = build_atn(&g);
+    assert eof_anchored_rules(&atn, kind_id(&g, "Eof")) == [true, false, false, false, false];
+    let groups = atn_groups(&atn);
+    let dfa = SllExplorer::new(&atn, kind_id(&g, "Eof"), false, &groups, true).explore(rule_block_decision(&atn, 1));
+    let input = kind_ids(&g, "L ID B R X");
+    assert dfa_pick(&dfa, input, &groups.closers, true) == 1;
+    assert dfa_pick(&dfa, input, &groups.closers) == -1;
 }
 
 // Past the group the two alternatives stand at one place, but only what the

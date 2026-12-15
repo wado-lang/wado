@@ -9,7 +9,7 @@
 //! every parser and so cannot import from here. `atn_test.wado` pins the
 //! `atn_blob_bytes` -> `atn_decode` round-trip.
 
-use { ATN_STAR_LOOP_ENTRY, ATN_TR_PRECEDENCE } from "../runtime/atn.wado";
+use { ATN_STAR_LOOP_ENTRY, ATN_TR_ATOM, ATN_TR_PRECEDENCE, ATN_TR_RULE } from "../runtime/atn.wado";
 
 // A state is a *decision* iff its `decision` field is >= 0 (the simulator keys
 // on that, not on the kind); the kind tells the closure how to traverse
@@ -96,6 +96,49 @@ internal fn rule_body_decision(atn: &Atn, rule: i32) -> i32 {
     }
     let body = atn.states[start].transitions[0].target;
     return atn.states[body].decision;
+}
+
+/// Per rule, whether every path through it reads `eof`. A parse started at
+/// such a rule ends only where input does, so no lookahead outlives it.
+internal fn eof_anchored_rules(atn: &Atn, eof: i32) -> List<bool> {
+    let mut anchored = List::<bool>::filled(atn.rule_start.len(), true);
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for let r of 0..<anchored.len() {
+            if anchored[r] && ends_without_eof(atn, r, eof, &anchored) {
+                anchored[r] = false;
+                changed = true;
+            }
+        }
+    }
+    return anchored;
+}
+
+/// Whether rule `rule` reaches its stop on a path that reads no `eof` and
+/// calls no rule `anchored` marks.
+fn ends_without_eof(atn: &Atn, rule: i32, eof: i32, anchored: &List<bool>) -> bool {
+    let mut seen = List::<bool>::filled(atn.states.len(), false);
+    let mut work: List<i32> = [atn.rule_start[rule]];
+    while let Some(s) = work.pop() {
+        if s == atn.rule_stop[rule] {
+            return true;
+        }
+        if seen[s] {
+            continue;
+        }
+        seen[s] = true;
+        for let t of &atn.states[s].transitions {
+            if t.kind == ATN_TR_RULE {
+                if t.label < 0 || !anchored[t.label] {
+                    work.push(t.follow);
+                }
+            } else if t.kind != ATN_TR_ATOM || t.label != eof {
+                work.push(t.target);
+            }
+        }
+    }
+    return false;
 }
 
 /// The ATN of a grammar that needs none, so codegen holds an `Atn` without
