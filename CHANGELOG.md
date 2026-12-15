@@ -1,5 +1,54 @@
 # Changelog
 
+## [v0.0.54](https://github.com/wado-lang/wado/compare/v0.0.53...v0.0.54) - 2026-12-15
+
+- refactor(loam): name every ONNX operator by a generated enum, and refuse the unknown at read by @gfx in https://github.com/wado-lang/wado/pull/3008
+- feat(lean): the compressor's LZ77 tokens rebuild its input by @gfx in https://github.com/wado-lang/wado/pull/3007
+- feat(lean): the LZ77 stage emits explained tokens from a heap holding the input by @gfx in https://github.com/wado-lang/wado/pull/3010
+- feat(test): explain why the result cache missed, on CI's debug re-run by @gfx in https://github.com/wado-lang/wado/pull/3012
+- feat(lean): lower_padded hands lz77_tokens the padded input, proved by @gfx in https://github.com/wado-lang/wado/pull/3013
+- refactor(loam): stage 0 writes core operations, the elementwise family typed by @gfx in https://github.com/wado-lang/wado/pull/3011
+- feat(lean): build_huffman_tree split into provable helpers; sort_ranked proved a permutation by @gfx in https://github.com/wado-lang/wado/pull/3015
+- refactor(loam): reductions and softmax read typed fields, not ONNX attributes by @gfx in https://github.com/wado-lang/wado/pull/3016
+- refactor(tir): TIR keeps every reference layer the source writes by @gfx in https://github.com/wado-lang/wado/pull/3014
+- refactor(loam): constants, shapes and ranges are core operations, and an int32 range stays int32 by @gfx in https://github.com/wado-lang/wado/pull/3018
+- feat(lean): huffman_parents builds a full tree whose leaf depths fill the Kraft sum by @gfx in https://github.com/wado-lang/wado/pull/3017
+- fix(ci): Kiln-generated imports hit wado test's cache in CI by @gfx in https://github.com/wado-lang/wado/pull/3019
+- feat(lean): limit_counts ends with counts whose Kraft sum is exactly 1 by @gfx in https://github.com/wado-lang/wado/pull/3021
+- refactor(loam): reshapes, unit axes and Expand are core operations by @gfx in https://github.com/wado-lang/wado/pull/3020
+- chore(npm): regenerate lockfiles to clear npm audit advisories by @gfx in https://github.com/wado-lang/wado/pull/3022
+- refactor(loam): Transpose, Concat, Gather, Slice and Split are core operations by @gfx in https://github.com/wado-lang/wado/pull/3023
+- feat(lean): clamped_depths counts the depths limit_counts takes by @gfx in https://github.com/wado-lang/wado/pull/3024
+- refactor(loam): MatMul and Gemm are core operations by @gfx in https://github.com/wado-lang/wado/pull/3025
+- refactor(loam): Conv and MaxPool are core operations by @gfx in https://github.com/wado-lang/wado/pull/3027
+- refactor(loam): onnxruntime's operators are core operations, and Legacy is gone by @gfx in https://github.com/wado-lang/wado/pull/3028
+- feat(lean): assign_lengths hands out the lengths its counts give by @gfx in https://github.com/wado-lang/wado/pull/3026
+- feat(lean): build_huffman_tree gives every used symbol a length, filling the Kraft sum by @gfx in https://github.com/wado-lang/wado/pull/3029
+- feat(lean): gen_huffman_codes assigns the canonical codes, and the token tables hold the rows of RFC 1951 by @gfx in https://github.com/wado-lang/wado/pull/3031
+- feat(lean): write_tokens and write_fixed_block write the blocks of RFC 1951 by @gfx in https://github.com/wado-lang/wado/pull/3032
+- docs(loam): settle composites as Graph methods whose default body is the decomposition by @gfx in https://github.com/wado-lang/wado/pull/3030
+- feat(lean): deflate_stored writes the stored blocks of RFC 1951 by @gfx in https://github.com/wado-lang/wado/pull/3033
+- feat(lean): plan_dynamic_block and write_dynamic_block write the dynamic block of RFC 1951 by @gfx in https://github.com/wado-lang/wado/pull/3034
+- feat(lean): deflate_lowered writes blocks that inflate to its input by @gfx in https://github.com/wado-lang/wado/pull/3035
+- feat(lean): zlib_wrap writes the zlib header and checksum of RFC 1950 by @gfx in https://github.com/wado-lang/wado/pull/3036
+- feat(lean): deflate_lowered returns blocks that inflate to its input by @gfx in https://github.com/wado-lang/wado/pull/3037
+- feat(lean): zlib_compress and gzip_compress write what decompress reads back by @gfx in https://github.com/wado-lang/wado/pull/3038
+- feat(lean): deflate_lowered inflates to its input at Z_FIXED too by @gfx in https://github.com/wado-lang/wado/pull/3040
+- perf(gale): parse Dart's deep expressions with a cheaper simulator walk by @gfx in https://github.com/wado-lang/wado/pull/3041
+- refactor(loam): GPT-2's attention is the core operation SpelledAttention by @gfx in https://github.com/wado-lang/wado/pull/3043
+- feat(lean): compress from a fresh instance writes what decompress reads back by @gfx in https://github.com/wado-lang/wado/pull/3042
+- fix(gale-dart): parse every Flutter file the Dart SDK accepts by @gfx in https://github.com/wado-lang/wado/pull/3044
+- refactor(wir): remove the table IR nothing builds by @gfx in https://github.com/wado-lang/wado/pull/3045
+- refactor(compiler): the affine move check reads the TIR alone by @gfx in https://github.com/wado-lang/wado/pull/3039
+- feat(lean): compress then decode returns the input, from a fresh instance by @gfx in https://github.com/wado-lang/wado/pull/3046
+- feat(lean): compress and the round trip are proved for inputs below 32 MiB by @gfx in https://github.com/wado-lang/wado/pull/3047
+- refactor(loam): a core operation owes what checking it found, so a rewrite keeps every check by @gfx in https://github.com/wado-lang/wado/pull/3048
+- perf(gale): settle more ATN decisions in the lookahead DFA, 20% less fuel on Dart by @gfx in https://github.com/wado-lang/wado/pull/3049
+- feat(lean): prove the zlib round trip for inputs below 2^26 bytes by @gfx in https://github.com/wado-lang/wado/pull/3052
+- refactor(loam): a checked graph holds its folded values as constants by @gfx in https://github.com/wado-lang/wado/pull/3050
+- fix: refuse `export` on an item the Component Model cannot carry by @gfx in https://github.com/wado-lang/wado/pull/3053
+- refactor(loam): graph passes share one index of uses and one splice by @gfx in https://github.com/wado-lang/wado/pull/3051
+
 ## [v0.0.53](https://github.com/wado-lang/wado/compare/v0.0.52...v0.0.53) - 2026-12-13
 
 - feat(lean): prove written zlib and gzip streams decode to what their tokens expand to by @gfx in https://github.com/wado-lang/wado/pull/2997
