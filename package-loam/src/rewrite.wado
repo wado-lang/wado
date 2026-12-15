@@ -1,0 +1,128 @@
+//! What a pass over a checked graph reads and how it edits one: who makes and
+//! reads each tensor, and the nodes a pass inserts, replaces and removes, by
+//! position, applied in one walk.
+
+use { HashMap, HashSet } from "core:collections";
+use { CoreNode } from "./core.wado";
+use { Graph } from "./graph.wado";
+
+/// Who makes and who reads each tensor of one scope, by node position. The
+/// scope itself reads what it returns.
+pub struct Uses {
+    made: HashMap<String, i32>,
+    read_by: HashMap<String, List<i32>>,
+    returned: HashSet<String>,
+}
+
+impl Uses {
+    /// `graph`'s uses, a branch's read from the node holding it.
+    pub fn of(graph: &Graph<CoreNode>) -> Uses {
+        let mut u = Uses {
+            made: HashMap::new(),
+            read_by: HashMap::new(),
+            returned: HashSet::new(),
+        };
+        for let [at, operation] of graph.nodes.into_iter().enumerate() {
+            for let o of operation.results {
+                u.made[o] = at;
+            }
+            for let t of operation.reads() {
+                u.read_by.update(t, [], |by| by.push(at));
+            }
+        }
+        for let vi of &graph.outputs {
+            u.returned.insert(vi.name);
+        }
+        return u;
+    }
+
+    /// The position of the node making `tensor`, none for what the scope is
+    /// given.
+    pub fn maker(&self, tensor: &String) -> Option<i32> {
+        return self.made.get(*tensor);
+    }
+
+    /// The nodes reading `tensor`, by position.
+    pub fn readers(&self, tensor: &String) -> List<i32> {
+        return self.read_by.get(*tensor).unwrap_or([]);
+    }
+
+    pub fn returns(&self, tensor: &String) -> bool {
+        return self.returned.contains(*tensor);
+    }
+
+    /// The node reading `tensor`, where nothing else does.
+    pub fn sole(&self, tensor: &String) -> Option<i32> {
+        let by = self.readers(tensor);
+        return if by.len() == 1 && !self.returns(tensor) { Option::Some(by[0]) } else { null };
+    }
+}
+
+/// Edits to a scope's nodes by their positions before any edit, so one pass
+/// can plan them in any order.
+pub struct Splice {
+    before: HashMap<i32, List<CoreNode>>,
+    after: HashMap<i32, List<CoreNode>>,
+    replaced: HashMap<i32, CoreNode>,
+    removed: HashSet<i32>,
+}
+
+impl Splice {
+    pub fn new() -> Splice {
+        return Splice {
+            before: HashMap::new(),
+            after: HashMap::new(),
+            replaced: HashMap::new(),
+            removed: HashSet::new(),
+        };
+    }
+
+    /// `node` placed before the node at `at`, after those placed there
+    /// already. `at` may be the scope's length, which places it last.
+    pub fn insert_before(&mut self, at: i32, node: CoreNode) {
+        self.before.update(at, [], |placed| placed.push(node));
+    }
+
+    /// `node` placed after the node at `at`, after those placed there already.
+    pub fn insert_after(&mut self, at: i32, node: CoreNode) {
+        self.after.update(at, [], |placed| placed.push(node));
+    }
+
+    pub fn replace(&mut self, at: i32, node: CoreNode) {
+        assert !self.removed.contains(at);
+        self.replaced[at] = node;
+    }
+
+    pub fn remove(&mut self, at: i32) {
+        assert !self.replaced.contains_key(at);
+        self.removed.insert(at);
+    }
+
+    pub fn is_empty(&self) -> bool {
+        return self.before.is_empty() && self.after.is_empty() && self.replaced.is_empty() && self.removed.is_empty();
+    }
+
+    /// `graph`'s nodes with every edit made.
+    pub fn apply(&self, graph: &mut Graph<CoreNode>) {
+        let count = graph.nodes.len();
+        assert self.before.keys().all(|at| 0 <= *at <= count) && self.after.keys().all(|at| 0 <= *at < count);
+        let mut nodes: List<CoreNode> = [];
+        for let at of 0..=count {
+            if let Some(placed) = self.before.get(at) {
+                nodes.extend(&placed);
+            }
+            if at == count {
+                break;
+            }
+            if let Some(node) = self.replaced.get(at) {
+                nodes.push(node);
+            } else if !self.removed.contains(at) {
+                nodes.push(graph.nodes[at]);
+            }
+            if let Some(placed) = self.after.get(at) {
+                nodes.extend(&placed);
+            }
+        }
+        graph.nodes = nodes;
+    }
+}

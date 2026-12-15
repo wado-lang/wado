@@ -73,6 +73,7 @@ use {
 } from "./core.wado";
 use { is_computed, is_index, kind_of_dtype, kind_of_number } from "./element.wado";
 use { OnnxOp } from "./onnx_op.wado";
+use { Splice } from "./rewrite.wado";
 use { Condition, Poly, equalities, owe as owe_at, owe_equal as owe_equal_at } from "./poly.wado";
 use { ElementKind, from_end, spatial_extents } from "./runtime/tensor.wado";
 use { Geometry, ints, window_over } from "./window.wado";
@@ -383,27 +384,24 @@ fn closed_check(graph: Graph<CoreNode>, scope: Checked) -> CheckedGraph {
 /// does.
 fn with_folds_held(graph: Graph<CoreNode>, checked: &Checked) -> Graph<CoreNode> {
     let mut folded = graph;
-    let mut nodes: List<CoreNode> = [];
-    for let operation of graph.nodes {
+    let mut edits = Splice::new();
+    for let [at, operation] of graph.nodes.into_iter().enumerate() {
         if let If(b) = &operation.op {
             let [then_checked, else_checked] = checked.branches[operation.results[0]];
-            nodes.push(CoreNode {
+            edits.replace(at, CoreNode {
                 ..operation,
                 op: CoreOp::If(Branches {
                     then_branch: with_folds_held(b.then_branch, &then_checked),
                     else_branch: with_folds_held(b.else_branch, &else_checked),
                 }),
             });
-            continue;
+        } else if let Some(k) = checked.known.get(operation.results[0]) {
+            assert operation.results.len() == 1 && operation.owed.is_empty();
+            folded.constants[operation.results[0]] = k;
+            edits.remove(at);
         }
-        let Some(k) = checked.known.get(operation.results[0]) else {
-            nodes.push(operation);
-            continue;
-        };
-        assert operation.results.len() == 1 && operation.owed.is_empty();
-        folded.constants[operation.results[0]] = k;
     }
-    folded.nodes = nodes;
+    edits.apply(&mut folded);
     return folded;
 }
 
