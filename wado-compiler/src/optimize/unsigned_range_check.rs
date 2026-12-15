@@ -126,7 +126,7 @@ impl UnsignedRangeCheckRule {
             Shape::Outside => (right, left),
         };
         if !operand_same(engine, &self.binds, index, x) {
-            return None;
+            return self.widened_bound_side(engine, check, kind, index, bound, x, shape);
         }
         if is_non_negative(engine, &self.binds, bound) {
             return Some(Fused::Direct(left, kind, right));
@@ -143,6 +143,41 @@ impl UnsignedRangeCheckRule {
             bound,
             inclusive,
             shape,
+        })
+    }
+
+    /// `(x as i64) < c`, `c` a constant an `i32` holds, as `x < c`: a sign
+    /// extension keeps the order, so the check is the range check of `x`. A
+    /// contract bounding an `i32` against an `i64` constant reads so. A widening
+    /// a `let` holds stays there, so the check reads the local afresh.
+    #[expect(clippy::too_many_arguments)]
+    fn widened_bound_side(
+        &self,
+        engine: &mut Engine,
+        check: ExprId,
+        kind: NirBinaryOp,
+        index: Operand,
+        bound: Operand,
+        x: Operand,
+        shape: Shape,
+    ) -> Option<Fused> {
+        let c = parse_const_i64(engine, &self.binds, bound)
+            .filter(|c| (0..=i64::from(i32::MAX)).contains(c))?;
+        let narrowed = if let Some(narrowed) = sign_widened_i32(engine, index) {
+            narrowed
+        } else {
+            let held = sign_widened_i32(engine, resolve(engine, &self.binds, index))?;
+            let local = operand_local(engine.body, held)?;
+            let span = engine.body.exprs[check].span;
+            local_read(engine, local, span)
+        };
+        if !operand_same(engine, &self.binds, narrowed, x) {
+            return None;
+        }
+        let c = engine.const_operand(ValueKind::Int(c.cast_unsigned(), TypeTable::I32), TypeTable::I32);
+        Some(match shape {
+            Shape::Inside => Fused::Direct(narrowed, kind, c),
+            Shape::Outside => Fused::Direct(c, kind, narrowed),
         })
     }
 
@@ -250,6 +285,25 @@ fn hoisted_out_of_a_loop(engine: &mut Engine, bound: u32, check: ExprId) -> bool
         return false;
     };
     !ancestors(engine, NodeRef::Stmt(def)).any(|n| n == innermost_loop)
+}
+
+/// The `i32` that `op` sign-extends to an `i64`.
+fn sign_widened_i32(engine: &Engine, op: Operand) -> Option<Operand> {
+    let body = &*engine.body;
+    if body.operand_type(op) != TypeTable::I64 {
+        return None;
+    }
+    let inner = match op {
+        Operand::Expr(e) => match body.exprs[e].kind {
+            ExprKind::Cast { expr, .. } => expr,
+            _ => return None,
+        },
+        Operand::Value(v) => match body.values.kind(v) {
+            ValueKind::Cast { operand, .. } => Operand::Value(*operand),
+            _ => return None,
+        },
+    };
+    (body.operand_type(inner) == TypeTable::I32).then_some(inner)
 }
 
 /// The unsigned type of the same width as the signed `ty`.
