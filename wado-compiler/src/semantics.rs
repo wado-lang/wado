@@ -720,7 +720,7 @@ impl Semantics {
             .module_semantics
             .get(module)?
             .types
-            .fn_affine_params
+            .decl_affine_params
             .get(&func)
             .map(Vec::as_slice)
     }

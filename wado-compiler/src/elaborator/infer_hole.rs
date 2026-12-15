@@ -1874,7 +1874,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
         for (map, since) in [
             (&mut types.fn_param_types, since.fn_param_types),
-            (&mut types.fn_affine_params, since.fn_affine_params),
+            (&mut types.decl_affine_params, since.decl_affine_params),
             (&mut types.struct_field_types, since.struct_field_types),
         ] {
             for v in map.values_mut().skip(since) {
@@ -1997,7 +1997,7 @@ struct DeclFactsLens {
     fn_return_types: usize,
     function_task_returns: usize,
     fn_param_types: usize,
-    fn_affine_params: usize,
+    decl_affine_params: usize,
     struct_field_types: usize,
     impl_facts: usize,
 }
@@ -2008,7 +2008,7 @@ impl DeclFactsLens {
             fn_return_types: types.fn_return_types.len(),
             function_task_returns: types.function_task_returns.len(),
             fn_param_types: types.fn_param_types.len(),
-            fn_affine_params: types.fn_affine_params.len(),
+            decl_affine_params: types.decl_affine_params.len(),
             struct_field_types: types.struct_field_types.len(),
             impl_facts: types.impl_facts.len(),
         }

@@ -793,7 +793,7 @@ impl<'a> Reify<'a> {
             ann_pack_spread_subject => pack_spread_subjects: tir::TypeId,
             ann_method_impl_type_params => method_impl_type_params: Vec<TirTypeParam>,
             ann_fn_param_types => fn_param_types: Vec<tir::TypeId>,
-            ann_fn_affine_params => fn_affine_params: Vec<tir::TypeId>,
+            ann_decl_affine_params => decl_affine_params: Vec<tir::TypeId>,
             ann_fn_return_type => fn_return_types: tir::TypeId,
             ann_fn_declared_attrs => fn_declared_attrs: DeclaredAttrs,
             ann_effect_ops => effect_ops: Vec<TirEffectOp>,
@@ -1222,7 +1222,7 @@ impl<'a> Reify<'a> {
     ) -> Vec<TirField> {
         assert_eq!(field_types.len(), struct_decl.fields.len());
         let affine_params = self
-            .ann_fn_affine_params(struct_decl.id)
+            .ann_decl_affine_params(struct_decl.id)
             .expect("a struct's field defaults are resolved with its affine parameters recorded");
         // A default resolves with no `self` and no other field in scope, in a
         // context named as `resolve_struct` names it, so both see the same TIR.
@@ -1525,7 +1525,7 @@ impl<'a> Reify<'a> {
         }
         assert_eq!(decl.params.len(), param_types.len());
         let affine_params = self
-            .ann_fn_affine_params(decl.id)
+            .ann_decl_affine_params(decl.id)
             .expect("a declaration's defaults are checked with its affine parameters recorded");
         let mut ctx = FunctionContext::new(TypeTable::UNIT, display_name.to_string());
         let mut stmts = Vec::new();
@@ -1639,7 +1639,7 @@ impl<'a> Reify<'a> {
 
         let body = func.body.as_ref().map(|b| {
             let affine_params = self
-                .ann_fn_affine_params(func.id)
+                .ann_decl_affine_params(func.id)
                 .expect("a walked body records its affine parameters");
             self.with_ownership(
                 affine_params,

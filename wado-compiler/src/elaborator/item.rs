@@ -1344,7 +1344,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         let affine_params = self.annotate_ctx.trait_ctx.affine_params();
         self.sem
             .types
-            .fn_affine_params
+            .decl_affine_params
             .insert(func.id, affine_params);
         // A declaration without a body is an intrinsic, which returns nothing
         // it holds.
@@ -1804,7 +1804,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         let affine_params = self.annotate_ctx.trait_ctx.affine_params();
         self.sem
             .types
-            .fn_affine_params
+            .decl_affine_params
             .insert(struct_decl.id, affine_params);
         // A field default is standalone — no self, no sibling fields in
         // scope — and must be pure; `effect_check` enforces that.
@@ -2592,7 +2592,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         let affine_params = self.annotate_ctx.trait_ctx.affine_params();
         self.sem
             .types
-            .fn_affine_params
+            .decl_affine_params
             .entry(method.id)
             .or_insert(affine_params);
         let mut ctx = FunctionContext::new(TypeTable::UNIT, method.name.clone());
