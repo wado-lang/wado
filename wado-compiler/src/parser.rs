@@ -255,6 +255,17 @@ struct TurbofishHead {
     span: Span,
 }
 
+/// The modifiers written before an item's keyword, each at the span it was
+/// written: what [`Parser::reject_ignored_modifiers`] holds to the item.
+struct ItemModifiers {
+    visibility: Option<Span>,
+    export: Option<Span>,
+    /// `export(World::name)`, which names a function.
+    export_mapping: bool,
+    async_: Option<Span>,
+    affine: Option<Span>,
+}
+
 /// Groups of comparison operators for chain validation
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ComparisonChainGroup {
@@ -1614,9 +1625,7 @@ impl Parser {
         }
 
         // `export` implies `pub` (a CM export is part of the public API).
-        let export_span = self
-            .check(&TokenKind::Export)
-            .then(|| self.advance().span);
+        let export_span = self.check(&TokenKind::Export).then(|| self.advance().span);
         let has_export = export_span.is_some();
         let (export_fn_id, export_targets) = if has_export && self.check(&TokenKind::LParen) {
             let fn_id = self.alloc_ast_id();
@@ -1639,36 +1648,19 @@ impl Parser {
         let async_span = (has_export && self.check(&TokenKind::Async)).then(|| self.advance().span);
         let is_async = async_span.is_some();
 
-        let is_affine = self.check(&TokenKind::Affine);
-        if is_affine {
-            let span = self.advance().span;
-            if !matches!(
-                self.peek_kind(),
-                TokenKind::Struct | TokenKind::Variant | TokenKind::Trait
-            ) {
-                return Err(self.error_at_span(
-                    span,
-                    "`affine` declares a `struct`, a `variant` or a `trait`",
-                ));
-            }
-        }
+        let affine_span = self.check(&TokenKind::Affine).then(|| self.advance().span);
+        let is_affine = affine_span.is_some();
+        self.reject_ignored_modifiers(&ItemModifiers {
+            visibility: wrote_visibility.then_some(vis_span),
+            export: export_span,
+            export_mapping: !export_targets.is_empty(),
+            async_: async_span,
+            affine: affine_span,
+        })?;
 
         if !self.check(&TokenKind::Resource) {
             self.reject_resource_linearity(&attrs)?;
         }
-
-        if !export_targets.is_empty() && !self.check(&TokenKind::Fn) {
-            return Err(self.error_at_span(
-                self.peek().span,
-                "`export(…)` names the world export a function provides, \
-                    so a `fn` must follow it",
-            ));
-        }
-        self.reject_ignored_modifiers(
-            wrote_visibility.then_some(vis_span),
-            export_span,
-            async_span,
-        )?;
 
         // Check for contextual keyword "test" (identifier followed by string or block)
         if let TokenKind::Ident(name) = self.peek_kind()
@@ -1730,15 +1722,9 @@ impl Parser {
         item
     }
 
-    /// Refuses a modifier the item that follows would ignore, each given by
-    /// the span it was written at: a modifier an item does not read must not
-    /// read as one that took effect.
-    fn reject_ignored_modifiers(
-        &self,
-        visibility: Option<Span>,
-        export: Option<Span>,
-        async_: Option<Span>,
-    ) -> ParseResult<()> {
+    /// Refuses a modifier the item that follows would ignore: a modifier an
+    /// item does not read must not read as one that took effect.
+    fn reject_ignored_modifiers(&self, modifiers: &ItemModifiers) -> ParseResult<()> {
         const REFUSED_EXPORTS: [(TokenKind, &str); 6] = [
             (
                 TokenKind::Global,
@@ -1769,12 +1755,30 @@ impl Parser {
             ),
         ];
         let is_test = matches!(self.peek_kind(), TokenKind::Ident(name) if name == "test");
-        if let Some(span) = async_
+        if let Some(span) = modifiers.affine
+            && !matches!(
+                self.peek_kind(),
+                TokenKind::Struct | TokenKind::Variant | TokenKind::Trait
+            )
+        {
+            return Err(self.error_at_span(
+                span,
+                "`affine` declares a `struct`, a `variant` or a `trait`",
+            ));
+        }
+        if modifiers.export_mapping && !self.check(&TokenKind::Fn) {
+            return Err(self.error_at_span(
+                self.peek().span,
+                "`export(…)` names the world export a function provides, \
+                    so a `fn` must follow it",
+            ));
+        }
+        if let Some(span) = modifiers.async_
             && !self.check(&TokenKind::Fn)
         {
             return Err(self.error_at_span(span, "`async` marks an `export fn` only"));
         }
-        if let Some(span) = export {
+        if let Some(span) = modifiers.export {
             if is_test {
                 return Err(self.error_at_span(span, "`export` cannot mark a `test`"));
             }
@@ -1782,7 +1786,7 @@ impl Parser {
                 return Err(self.error_at_span(span, reason));
             }
         }
-        if let Some(span) = visibility {
+        if let Some(span) = modifiers.visibility {
             if is_test {
                 return Err(self.error_at_span(span, "a `test` takes no visibility"));
             }

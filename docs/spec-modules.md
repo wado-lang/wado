@@ -34,7 +34,7 @@ error. `pub export` is accepted and means `export`.
 - An `impl` has none either, because a method has no boundary.
 - A `world` declares what a component exports, and an `interface` is exported
   by a world that names it.
-- A `resource` is exported nowhere: a guest-backed one does not cross the
+- A `resource` cannot be exported: a guest-backed one does not cross the
   boundary.
 - A `test` is reached by `wado test` alone.
 
