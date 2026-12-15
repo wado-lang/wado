@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797347114974,
+  "lastUpdate": 1797354742046,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -93733,6 +93733,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/cde655d55000065b3944e9b9bce33833c501c297"
         },
         "date": 1797347114341,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346828,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8e005b4075ce1049b41018626fe11cab2d9e0e27",
+          "message": "Merge pull request #3062 from wado-lang/refactor/loam-lifted-rows\n\nrefactor(loam): the rows judge plans each node over per-row lengths, and emission writes the plan",
+          "timestamp": "2026-12-16T01:56:06+09:00",
+          "tree_id": "1e8153e9ce502bcfb63edddbbbc4341832914569",
+          "url": "https://github.com/wado-lang/wado/commit/8e005b4075ce1049b41018626fe11cab2d9e0e27"
+        },
+        "date": 1797354740881,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
