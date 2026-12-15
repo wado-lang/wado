@@ -325,7 +325,7 @@ fn tir_labeled_block_always_exits(tt: &TypeTable, block: &TirBlock, label: &str)
 }
 
 /// Whether evaluating `expr` never completes.
-fn tir_expr_always_exits(tt: &TypeTable, expr: &TirExpr) -> bool {
+pub(crate) fn tir_expr_always_exits(tt: &TypeTable, expr: &TirExpr) -> bool {
     if tt.is_never(expr.type_id) {
         return true;
     }

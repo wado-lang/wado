@@ -65,17 +65,23 @@ pub(crate) struct MethodDispatch {
     /// `function_ref.monomorph_info.method_type_args`, which the blanket-impl
     /// branch leaves empty even for a turbofish call.
     pub(crate) method_type_args: Vec<TypeId>,
-    /// True when the method takes its receiver `self` by value, so the call
-    /// transfers ownership of the receiver. The resource move check reads this
-    /// to flag a use of the receiver binding after a consuming call.
-    pub(crate) consumes_self: bool,
-    /// The receiver, a reference, where that `self` is read out of what it
-    /// points to: the method is the referent's, not one of an impl written
-    /// for the reference.
-    pub(crate) self_out_of_reference: Option<TypeId>,
+    /// Where the method takes `self` by value and reads it out of what a
+    /// receiver reference points to, a copyable value reached through a
+    /// `&mut`: the call would act on a copy, where the `&mut` names the value
+    /// itself.
+    pub(crate) self_copied_out: Option<SelfCopiedOut>,
     /// The pending selection this call waits on, whose dispatch the body's
     /// sweep writes over `method_def` and `function_ref`.
     pub(crate) selection: Option<usize>,
+}
+
+/// A by-value `self` read out of a `&mut` to a copyable value.
+#[derive(Clone, Debug)]
+pub(crate) struct SelfCopiedOut {
+    pub(crate) method: String,
+    /// The receiver as written, a reference.
+    pub(crate) receiver: TypeId,
+    pub(crate) at: Span,
 }
 
 /// Which sub-coercion [`super::super::Elaborator::try_coerce`] applied at
@@ -274,12 +280,6 @@ macro_rules! with_body_facts {
             /// The type a type pattern (`p: T`) ascribes, keyed by the
             /// pattern's [`AstId`] — the `LetStmt`'s for a `let … else`.
             ann_pattern_ascription => pattern_ascriptions: $crate::tir::TypeId,
-            /// The type a struct pattern's field or a case pattern takes
-            /// apart, keyed by the field's [`AstId`] or the case name's: what
-            /// the move check asks of a pattern moving a part out of a type
-            /// that implements `Drop`.
-            #[allow(dead_code, reason = "only the move check reads it, through `Semantics`")]
-            ann_destructured_type => destructured_types: $crate::tir::TypeId,
             /// The element a range's context expected, which typed its
             /// endpoints, keyed by the [`crate::ast::RangeExpr`]'s [`AstId`]: a
             /// numeric type, or the variable standing for one until it is

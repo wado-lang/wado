@@ -5,7 +5,7 @@
 
 use crate::hashmap::IndexMap;
 use crate::tir::{TirBlock, TirExpr, TirExprKind, TirStmt, TirStmtKind, TirUnaryOp, TypeId};
-use crate::tir_place::{field_root, past_deref, past_deref_mut, take_reborrowed};
+use crate::tir_place::{Step, field_root, past_deref, past_deref_mut, step, take_reborrowed};
 use crate::tir_visitor::TirMutVisitor;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -459,6 +459,40 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
             return;
         }
         let affine = self.affine(expr);
+        // The value stays with its owner, so the move check refuses the take.
+        let casts_affine = self.casts_affine(expr);
+        if (mode == Mode::Consume || casts_affine) && affine && held_elsewhere(expr) {
+            match &mut expr.kind {
+                TirExprKind::Convert { expr: operand, .. }
+                | TirExprKind::Reinterpret { expr: operand }
+                    if casts_affine =>
+                {
+                    self.expr(operand, Mode::Borrow);
+                }
+                _ => self.operands(expr, Mode::Borrow, affine),
+            }
+            wrap_moved(expr);
+            return;
+        }
+        self.operands(expr, mode, affine);
+    }
+
+    /// Whether `expr` is a cast taking its affine operand: a cast makes a
+    /// value of its own, and a `&mut` it passes on is reborrowed where its
+    /// result is.
+    fn casts_affine(&self, expr: &TirExpr) -> bool {
+        match &expr.kind {
+            TirExprKind::Convert { expr: operand, .. }
+            | TirExprKind::Reinterpret { expr: operand } => {
+                self.affine(operand) && !self.facts.mut_ref(operand.type_id)
+            }
+            _ => false,
+        }
+    }
+
+    /// Walk the operands of `expr`, a value no place holds, read in `mode`.
+    fn operands(&mut self, expr: &mut TirExpr, mode: Mode, affine: bool) {
+        let casts_affine = self.casts_affine(expr);
         match &mut expr.kind {
             TirExprKind::IntLiteral { .. }
             | TirExprKind::FloatLiteral { .. }
@@ -494,10 +528,8 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
             }
             TirExprKind::Convert { expr: operand, .. }
             | TirExprKind::Reinterpret { expr: operand }
-                if self.affine(operand) && !self.facts.mut_ref(operand.type_id) =>
+                if casts_affine =>
             {
-                // A cast makes a value of its own; a `&mut` it passes on is
-                // reborrowed where its result is.
                 self.expr(operand, Mode::Consume);
             }
             TirExprKind::Convert { expr: operand, .. }
@@ -615,6 +647,25 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
                 self.valued_block(body, Mode::Consume);
             }
         }
+    }
+}
+
+/// Whether `expr`, no place of the body, reads what another owner holds: a
+/// dereference, an element, or a field of either.
+pub(crate) fn held_elsewhere(expr: &TirExpr) -> bool {
+    if expr.marks().element {
+        return true;
+    }
+    // A cast reads its operand where it stands.
+    if let TirExprKind::Convert { expr: operand, .. } | TirExprKind::Reinterpret { expr: operand } =
+        &expr.kind
+    {
+        return held_elsewhere(operand);
+    }
+    match step(expr) {
+        Some((Step::Deref | Step::Index, _)) => true,
+        Some((Step::Field, base)) => held_elsewhere(base),
+        Some((Step::Payload | Step::Ref | Step::MutRef, _)) | None => false,
     }
 }
 

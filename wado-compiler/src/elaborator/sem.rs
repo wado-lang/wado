@@ -162,7 +162,6 @@ impl ModuleSemantics {
     pub(crate) const LOCAL_SYMBOLS: Fact<Symbol> = Fact::Bindings(|b| &b.local_symbols);
     pub(crate) const LOCAL_TYPES: Fact<TypeId> = Fact::Body(|t| &t.local_types);
     pub(crate) const EXPRESSION_TYPES: Fact<TypeId> = Fact::Body(|t| &t.expression_types);
-    pub(crate) const DESTRUCTURED_TYPES: Fact<TypeId> = Fact::Body(|t| &t.destructured_types);
     pub(crate) const METHOD_DISPATCH: Fact<types::MethodDispatch> =
         Fact::Body(|t| &t.method_dispatch);
     pub(crate) const STATIC_METHOD_DISPATCH: Fact<types::StaticMethodDispatch> =
@@ -183,7 +182,6 @@ impl ModuleSemantics {
             .chain(Self::LOCAL_SYMBOLS.sites(self))
             .chain(Self::LOCAL_TYPES.sites(self))
             .chain(Self::EXPRESSION_TYPES.sites(self))
-            .chain(Self::DESTRUCTURED_TYPES.sites(self))
             .chain(Self::METHOD_DISPATCH.sites(self))
             .chain(Self::STATIC_METHOD_DISPATCH.sites(self))
             .chain(Self::CALL_PARAM_TYPES.sites(self))

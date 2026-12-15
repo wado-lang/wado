@@ -4,7 +4,7 @@
 //! emit Wasm bytes. The resulting [`Semantics`] carries every fact an editor
 //! query needs without paying for monomorphize / lower / codegen.
 
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -42,7 +42,7 @@ use crate::source_place::{self, Step};
 use crate::stdlib_snapshot::{get_or_init_snapshot, reparsed_snapshot_module, snapshot_sources};
 use crate::symbol::{Symbol, SymbolTable};
 use crate::symbol_notation::SymbolNotation;
-use crate::tir::{EffectRows, ResolvedType, TemplateId, TirModule, TypeId};
+use crate::tir::{EffectRows, FunctionRef, ResolvedType, TirFunction, TirModule, TypeId};
 use crate::tir_visitor::TirMutVisitor;
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -105,6 +105,10 @@ pub struct Semantics {
     /// Each module kept lacks the bodies such an error stands in, so its calls
     /// and reads may name a function or global no module holds.
     pub(crate) tir_modules: IndexMap<ModuleSource, TirModule>,
+    /// The functions reify made that the program does not emit, by module,
+    /// which `tir_modules` leaves out: the checks over the TIR judge every
+    /// body, and every other reader sees what is emitted.
+    pub(crate) unemitted: IndexMap<ModuleSource, Vec<Rc<RefCell<TirFunction>>>>,
     /// Source-level liveness produced between `annotate_bodies` and `reify`.
     /// `dead_items` feeds the unused-diagnostics emitter; `emit_live` is the
     /// set the reified TIR is pruned to. Empty when annotate did not complete.
@@ -154,40 +158,12 @@ pub enum SymbolResolveError {
     SymbolNotFound,
 }
 
-/// Where an operand of a call stands among its callee's parameters.
+/// Where a call may put what it was handed: its result, or what the `&mut`
+/// parameter at an index points to, the parameters counted the receiver first.
 #[derive(Clone, Copy)]
-pub(crate) enum Operand {
-    Receiver,
-    Arg(usize),
-}
-
-impl Operand {
-    /// The operand where a static call spells the receiver as its first
-    /// argument (`Type::method(recv, ..)`).
-    fn with_receiver_in_args(self) -> Operand {
-        match self {
-            Operand::Arg(0) => Operand::Receiver,
-            Operand::Arg(i) => Operand::Arg(i - 1),
-            Operand::Receiver => unreachable!("such a call spells no receiver"),
-        }
-    }
-}
-
-/// Where a call may put what it was handed: its result, or what a `&mut`
-/// operand points to.
-#[derive(Clone, Copy)]
-pub(crate) enum Destination {
+pub(crate) enum ParamDestination {
     Result,
-    Through(Operand),
-}
-
-impl Destination {
-    fn with_receiver_in_args(self) -> Destination {
-        match self {
-            Destination::Result => Destination::Result,
-            Destination::Through(to) => Destination::Through(to.with_receiver_in_args()),
-        }
-    }
+    Through(usize),
 }
 
 /// What [`Semantics::write_target`] answers for a write.
@@ -399,6 +375,7 @@ impl Semantics {
             space_modules,
             fact_homes: FactHomes::default(),
             tir_modules: IndexMap::default(),
+            unemitted: IndexMap::default(),
             liveness: Liveness::default(),
             is_complete: false,
             wit_contract: None,
@@ -629,13 +606,6 @@ impl Semantics {
         self.fact_at(ModuleSemantics::EXPRESSION_TYPES, id).copied()
     }
 
-    /// The type the struct pattern field or case name pattern `id` takes
-    /// apart, as the body walk recorded it.
-    pub(crate) fn destructured_type(&self, id: AstId) -> Option<TypeId> {
-        self.fact_at(ModuleSemantics::DESTRUCTURED_TYPES, id)
-            .copied()
-    }
-
     /// [`Self::expression_type`] from every walk that reached the expression:
     /// a tuple `for-of`'s body is walked once per element.
     pub fn expression_types(&self, id: AstId) -> impl Iterator<Item = TypeId> + '_ {
@@ -810,52 +780,51 @@ impl Semantics {
             .may_hold_reference(type_id)
     }
 
-    /// Whether a borrow written at `operand` of `call` may reach `destination`,
-    /// in any of its recorded dispatches. A callee with no declaration, a
-    /// closure or a fn value, may.
-    pub(crate) fn borrow_reaches(
+    /// Whether a borrow at parameter `operand` of a call of `callee` may reach
+    /// `destination`, counting the parameters as a TIR call lists its
+    /// arguments, the receiver first. A callee with no declaration, a closure
+    /// or a fn value, may.
+    pub(crate) fn borrow_reaches_param(
         &self,
-        call: &Expr,
-        operand: Operand,
-        destination: Destination,
+        callee: Option<DefId>,
+        operand: usize,
+        destination: ParamDestination,
     ) -> bool {
         let tysys = &self
             .state
             .as_ref()
             .expect("the move check runs on annotated semantics")
             .tysys;
-        // `Type::method(..)` and a free function both record a static dispatch;
-        // a call of a closure or a fn value records none.
-        let callees: Vec<(Option<DefId>, bool)> = match call {
-            Expr::MethodCall(mc) => self
-                .method_dispatches_at(mc.id)
-                .map(|dispatch| (dispatch.method_def, false))
-                .collect(),
-            Expr::StaticMethodCall(_) | Expr::Call(_) => self
-                .facts_at(ModuleSemantics::STATIC_METHOD_DISPATCH, call.id())
-                .map(|dispatch| {
-                    let declared = dispatch
-                        .function_ref
-                        .template
-                        .as_ref()
-                        .and_then(TemplateId::def);
-                    (dispatch.method_def.or(declared), dispatch.self_in_args)
-                })
-                .collect(),
-            _ => unreachable!("only a call has operands"),
-        };
-        callees.is_empty()
-            || callees.into_iter().any(|(callee, receiver_in_args)| {
-                let (operand, destination) = if receiver_in_args {
-                    (
-                        operand.with_receiver_in_args(),
-                        destination.with_receiver_in_args(),
-                    )
-                } else {
-                    (operand, destination)
-                };
-                callee.is_none_or(|def| tysys.borrow_reaches(def, operand, destination))
-            })
+        callee.is_none_or(|def| tysys.borrow_reaches_param(def, operand, destination))
+    }
+
+    /// Every function reify made of the module `source`, `module` in
+    /// `tir_modules`, emitted or not.
+    pub(crate) fn reified_functions<'s>(
+        &'s self,
+        source: &ModuleSource,
+        module: &'s TirModule,
+    ) -> impl Iterator<Item = &'s Rc<RefCell<TirFunction>>> {
+        module
+            .functions
+            .iter()
+            .chain(self.unemitted.get(source).into_iter().flatten())
+    }
+
+    /// The declaration whose signature a call of `func` instantiates: the one
+    /// it selected, or, for a dispatch through a bound, which selects none,
+    /// the trait's own declaration of the method.
+    pub(crate) fn declared_callee(&self, func: &FunctionRef) -> Option<DefId> {
+        if let Some(template) = &func.template {
+            return template.def();
+        }
+        let method = func.method_info.as_ref()?;
+        let trait_ = method.trait_name.as_ref()?.canonical()?;
+        let defs = self.types.defs();
+        defs.members(trait_)
+            .iter()
+            .copied()
+            .find(|&member| defs.name(member) == method.declared_method_name())
     }
 
     /// Whether the method call at `id` takes its receiver as `&mut self`, in
@@ -863,24 +832,6 @@ impl Semantics {
     pub(crate) fn method_call_takes_mut_receiver(&self, id: AstId) -> bool {
         self.method_dispatches_at(id)
             .any(|dispatch| dispatch.self_kind == SelfKind::MutRef)
-    }
-
-    /// Whether the method call at `id` takes its receiver `self` by value,
-    /// transferring ownership — in any of its recorded dispatches. False for
-    /// a `&self` / `&mut self` receiver, a static call, or any call site with
-    /// no recorded dispatch. The resource move check uses this to treat the
-    /// receiver as consumed.
-    #[must_use]
-    pub fn method_call_consumes_receiver(&self, id: AstId) -> bool {
-        self.method_dispatches_at(id)
-            .any(|dispatch| dispatch.consumes_self)
-    }
-
-    /// Each reference the method call at `id` reads its by-value `self` out
-    /// of, one per walk that dispatched it so.
-    pub fn references_self_is_read_out_of(&self, id: AstId) -> impl Iterator<Item = TypeId> + '_ {
-        self.method_dispatches_at(id)
-            .filter_map(|dispatch| dispatch.self_out_of_reference)
     }
 
     /// Iterate every recorded method-dispatch decision keyed by the
@@ -925,13 +876,6 @@ impl Semantics {
     pub(crate) fn walks_by_index(&self, id: AstId) -> bool {
         self.fact_at(ModuleSemantics::FOR_OF_INDEX_WALKS, id)
             .is_some()
-    }
-
-    /// Whether the `for` at `id` advances the iterator its operand holds where
-    /// it is, rather than taking the operand.
-    pub(crate) fn walks_in_place(&self, id: AstId) -> bool {
-        self.facts_at(ModuleSemantics::FOR_OF_ITERATORS, id)
-            .any(|info| info.in_place.is_some())
     }
 
     /// WEP 2026-05-26: stable public view onto the recorded
@@ -1837,9 +1781,9 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
     // recorded, with no second lexical scan to drift out of sync. On Bail the
     // partial facts and TIR are still kept so cursor queries work against
     // whatever bodies were reached.
-    let (tir_modules, lower_ok) = {
+    let (tir_modules, unemitted, lower_ok) = {
         let _span = logger.span("elaborate/build_tir");
-        let (tir_modules, lowered) = Elaborator::build_tir_from_state(
+        let (tir_modules, unemitted, lowered) = Elaborator::build_tir_from_state(
             &mut state,
             &symbols,
             &load_result.modules,
@@ -1851,7 +1795,7 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
             liveness_scope,
             provided_import_fqs,
         );
-        (tir_modules, lowered.is_ok())
+        (tir_modules, unemitted, lowered.is_ok())
     };
     // Take an immutable snapshot of the type table at the end of lowering.
     // LSP queries read this snapshot; any further lowering (none today) would
@@ -1909,6 +1853,7 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
         space_modules,
         fact_homes,
         tir_modules,
+        unemitted,
         liveness,
         is_complete: cm_bound && no_syntax_errors,
         wit_contract: None,
@@ -2570,6 +2515,27 @@ mod tests {
                 .map(|f| f.borrow().name.clone())
                 .collect(),
         )
+    }
+
+    /// An error in one body leaves the others' moves judged, as the language
+    /// service shows them while the source is being edited.
+    #[test]
+    fn the_move_check_judges_clean_bodies_beside_a_faulted_one() {
+        let host = InMemoryCompilerHost::new();
+        let source = "affine struct Tok { id: i32 }
+             impl Drop for Tok { fn drop(self) {} }
+             fn eat(t: Tok) {}
+             fn broken() -> i32 { return missing; }
+             export fn run() { let t = Tok { id: 1 }; eat(t); eat(t); }";
+        let sem = block_on(semantics(source, &host, Some("entry.wado")));
+        assert!(!sem.is_complete());
+        let errors = check_affine_moves_semantic(&sem);
+        assert!(
+            errors
+                .iter()
+                .any(|e| format!("{e:?}").contains("UseAfterMove")),
+            "{errors:?}"
+        );
     }
 
     /// Each instance of an expanding declaration holds a larger one, so the

@@ -5445,6 +5445,7 @@ fn variant_case_pairs(
         case_index,
         bindings,
         payload_type,
+        span,
     };
     let pair = |pattern, body| {
         let otherwise = match &mismatch {
