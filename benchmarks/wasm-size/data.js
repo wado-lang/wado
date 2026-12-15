@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797332025636,
+  "lastUpdate": 1797333979595,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -93513,6 +93513,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/ebff2a128dab518c1c7d2cd2d231c49a2e51eaa5"
         },
         "date": 1797332024732,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346828,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7ed303c8b7115ed20fbc6f1aa19eb88a1d074fea",
+          "message": "Merge pull request #3055 from wado-lang/claude/zlib-wide-counts\n\nfix(zlib): pick deflate's cheapest block encoding on inputs past 2^28 bytes",
+          "timestamp": "2026-12-15T20:10:12+09:00",
+          "tree_id": "4a7d99be5e34c0c76587fb0a8feb17bc18bcdbd6",
+          "url": "https://github.com/wado-lang/wado/commit/7ed303c8b7115ed20fbc6f1aa19eb88a1d074fea"
+        },
+        "date": 1797333979150,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
