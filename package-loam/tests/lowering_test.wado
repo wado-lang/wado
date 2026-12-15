@@ -1,24 +1,30 @@
-use { CoreNode } from "../src/core.wado";
+use { AttentionOperands, CoreNode } from "../src/core.wado";
 use { Graph } from "../src/graph.wado";
 use { Checked, infer, reinfer } from "../src/infer.wado";
 use { read as read_model } from "../src/onnx_proto.wado";
 use { read } from "../src/onnx_text.wado";
-use { Lowering, branches_of, lowerings, spell_attentions } from "../src/lowering.wado";
+use { branches_of, read_weights_as_stored, spell_attentions } from "../src/lowering.wado";
+use { Poly } from "../src/poly.wado";
 
-fn lowerings_of(source: String) -> List<Lowering> {
+/// `source` checked, with each weight a product reads by its transpose read
+/// as stored, and checked again.
+fn weights_read(source: String) -> [Graph<CoreNode>, Checked] {
     let { graph, checked } = infer(read(&source).unwrap()).unwrap();
-    return lowerings(&graph, &checked);
+    let mut rewritten = graph;
+    read_weights_as_stored(&mut rewritten, &checked);
+    let r = reinfer(rewritten).unwrap();
+    return [r.graph, r.checked];
 }
 
 /// A language model's head: the hidden states by the token embedding's
 /// transpose. The embedding is a weight unless `input`, and the scope returns
 /// the transpose too where `returned`.
-fn head(input: bool, returned: bool) -> List<Lowering> {
+fn head(input: bool, returned: bool) -> [Graph<CoreNode>, Checked] {
     let embedding = "float[6, 4] E";
     let inputs = if input { `float[1, 2, 4] X, ${embedding}` } else { "float[1, 2, 4] X" };
     let outputs = if returned { "float[1, 2, 6] Y, float[4, 6] T" } else { "float[1, 2, 6] Y" };
     let weights = if input { "" } else { `<${embedding}>` };
-    return lowerings_of(`
+    return weights_read(`
 head (${inputs}) => (${outputs})
 ${weights}
 {
@@ -29,14 +35,26 @@ ${weights}
 }
 
 test "a weight's transpose only a product reads is read as the weight is stored" {
-    let lowered = head(false, false);
-    assert lowered[0] matches { _::Transposed };
-    assert lowered[1] matches { _::Operation };
+    let [graph, checked] = head(false, false);
+    assert graph.nodes.len() == 1;
+    assert graph.nodes[0].op matches { MatMul(_::Transposed) };
+    assert `${graph.nodes[0].op}` == "MatMul<transposed>";
+    assert graph.nodes[0].operands == ["X", "E"] as List<String>;
+    assert checked.shapes["Y"].polys() == [
+        Poly::constant(1),
+        Poly::constant(2),
+        Poly::constant(6),
+    ] as List<Poly>;
 }
 
-test "a transpose of an input, or one read again, is an operation" {
-    assert head(true, false)[0] matches { _::Operation };
-    assert head(false, true)[0] matches { _::Operation };
+test "a transpose of an input, or one read again, stays" {
+    for let [graph, _] of [
+        head(true, false),
+        head(false, true),
+    ] {
+        assert graph.nodes.len() == 2;
+        assert graph.nodes[1].op matches { MatMul(_::AsGiven) };
+    }
 }
 
 test "a product by an attention key's transpose, of rank 3, reads an operation's output" {
@@ -47,7 +65,7 @@ scores (float[1, 2, 4] Q, float[1, 3, 4] K) => (float[1, 2, 3] Y)
     Y = MatMul(Q, T)
 }
 `;
-    assert lowerings_of(source)[0] matches { _::Operation };
+    assert weights_read(source).0.nodes.len() == 2;
 }
 
 /// `graph` with the attentions it spells in parts made one operation each,
@@ -65,7 +83,7 @@ fn attentions_of(source: String) -> Graph<CoreNode> {
 }
 
 fn spells(graph: &Graph<CoreNode>) -> bool {
-    return graph.nodes.into_iter().any(|o| o.op matches { SpelledAttention(_) });
+    return graph.nodes.into_iter().any(|o| o.op matches { Attention(_) });
 }
 
 /// What `spelled` varies of GPT-2's attention over a past of two positions.
@@ -127,14 +145,17 @@ fn computed(graph: &Graph<CoreNode>) -> CoreNode {
 
 test "an attention spelled in parts over a causal table is one operation" {
     let a = computed(&spelled(Spelling {}));
-    let SpelledAttention(options) = a.op else {
+    let Attention(options) = a.op else {
         panic("the graph computes the spelled attention alone");
     };
-    assert a.operands == ["Q", "K", "V", "PastK", "PastV", "Bias"] as List<String>;
+    let operands = AttentionOperands::of(&a);
+    assert [operands.query, operands.key, operands.value] == ["Q", "K", "V"];
+    assert operands.past == Option::Some(["PastK", "PastV"]);
+    assert operands.bias == Option::Some("Bias");
     assert a.results == ["Out", "PresentK", "PresentV"] as List<String>;
-    assert [options.heads, options.width] == [2, 2];
-    assert options.scale == 2.0 && options.divides;
-    assert options.hidden == -1000.0;
+    assert [options.heads, options.kv_heads, options.width] == [2, 2, 2];
+    assert options.scale == Option::Some(2.0 as f32) && options.divides && options.causal;
+    assert options.hidden == Option::Some(-1000.0 as f32);
 }
 
 test "two attentions of the same operands are one operation each" {
@@ -204,10 +225,10 @@ attention (float[1, 1, 4] Q, float[1, 1, 4] K, float[1, 1, 4] V, float[1, 2, P, 
 }
 
 test "a scale applied by Mul keeps its operator" {
-    let SpelledAttention(options) = computed(&spelled(Spelling { scale: "Scaled = Mul(Raw, Scale)" })).op else {
+    let Attention(options) = computed(&spelled(Spelling { scale: "Scaled = Mul(Raw, Scale)" })).op else {
         panic("the graph computes the spelled attention alone");
     };
-    assert options.scale == 2.0 && !options.divides;
+    assert options.scale == Option::Some(2.0 as f32) && !options.divides;
 }
 
 test "a mask that is no causal table stays operations" {
@@ -231,7 +252,7 @@ fn attentions(model: ByteList) -> i32 {
 }
 
 fn attentions_in(graph: &Graph<CoreNode>) -> i32 {
-    return graph.nodes.into_iter().filter(|o| o.op matches { SpelledAttention(_) }).count();
+    return graph.nodes.into_iter().filter(|o| o.op matches { Attention(_) }).count();
 }
 
 test "the tiny GPT-2's attentions are one operation each, with a past, without one, and branching on one" {

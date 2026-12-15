@@ -1,0 +1,29 @@
+// A field default that walks a pack, filled in by `Deserialize`: the reflect
+// default slot renumbers the default's locals, the loop bindings included.
+
+use { println, Stdout } from "core:cli";
+use { from_string } from "core:json";
+
+fn make<..T: Default>() -> [..T] {
+    return [..T::default()];
+}
+
+struct Holder<..T: Default> {
+    name: String,
+    n: i32 = b: {
+        let mut count = 100;
+        let t: [..T] = make();
+        for let v of t { count += `${v:?}`.len(); }
+        let lens = [for let v of t { `${v:?}`.len() }];
+        for let len of lens { count += len * 10; }
+        count
+    },
+}
+
+export fn run() with Stdout {
+    let h = from_string::<Holder<[i32, String]>>("{\"name\":\"x\"}").unwrap();
+    println(`${h.name} ${h.n}`);
+}
+
+__DATA__
+{"stdout": "x 133\n"}

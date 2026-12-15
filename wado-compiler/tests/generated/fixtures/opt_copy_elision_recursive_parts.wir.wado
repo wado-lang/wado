@@ -418,41 +418,59 @@ fn "opt_copy_elision_recursive_parts.wado/suffix_size"(src, from) {
     let $licm_repr_35: ref "Array<opt_copy_elision_recursive_parts.wado/Tree>";
     let $sroa_rest_repr_39: ref "Array<opt_copy_elision_recursive_parts.wado/Tree>";
     let $sroa_rest_used_40: i32;
-    let $sroa_$iter_1_index_42: i32;
+    let $cse_47: bool;
     $sroa_rest_repr_39 = array.new_fixed<ref "opt_copy_elision_recursive_parts.wado//Tree">();
     $sroa_rest_used_40 = 0;
     $licm_repr_35 = src.repr;
-    b0: block {
-        l1: loop {
-            break_if b0 from >= 3;
-            if @unlikely(0 > from) {
-                cold_path;
-                "core:prelude/list.wado/core:prelude/list.wado/List<opt_copy_elision_recursive_parts.wado/Tree>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(from, 3, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("opt_copy_elision_recursive_parts.wado:16"), used: 40 });
-                unreachable;
-            }
-            value_15 = builtin::array_get_value<ref "opt_copy_elision_recursive_parts.wado//Tree">($licm_repr_35, from);
-            if @unlikely($sroa_rest_used_40 >= builtin::array_len($sroa_rest_repr_39)) {
-                cold_path;
-                "core:prelude/list.wado/core:prelude/list.wado/List<opt_copy_elision_recursive_parts.wado/Tree>::grow"(local.tee src(struct.new "core:prelude/list.wado//List<opt_copy_elision_recursive_parts.wado/Tree>" { repr: $sroa_rest_repr_39, used: $sroa_rest_used_40 }));
-                $sroa_rest_repr_39 = src.repr;
-            }
-            builtin::array_set<ref "opt_copy_elision_recursive_parts.wado//Tree">($sroa_rest_repr_39, $sroa_rest_used_40, value_15);
-            $sroa_rest_used_40 = $sroa_rest_used_40 + 1;
-            from = from + 1;
-            continue l1;
+    if from >= 0 {
+        b1: block {
+            l2: loop {
+                break_if b1 from >= 3;
+                value_15 = builtin::array_get_value<ref "opt_copy_elision_recursive_parts.wado//Tree">($licm_repr_35, from);
+                if @unlikely($sroa_rest_used_40 >= builtin::array_len($sroa_rest_repr_39)) {
+                    cold_path;
+                    "core:prelude/list.wado/core:prelude/list.wado/List<opt_copy_elision_recursive_parts.wado/Tree>::grow"(local.tee src(struct.new "core:prelude/list.wado//List<opt_copy_elision_recursive_parts.wado/Tree>" { repr: $sroa_rest_repr_39, used: $sroa_rest_used_40 }));
+                    $sroa_rest_repr_39 = src.repr;
+                }
+                builtin::array_set<ref "opt_copy_elision_recursive_parts.wado//Tree">($sroa_rest_repr_39, $sroa_rest_used_40, value_15);
+                $sroa_rest_used_40 = $sroa_rest_used_40 + 1;
+                from = from + 1;
+                continue l2;
+            };
         };
-    };
+    } else {
+        b4: block {
+            l5: loop {
+                break_if b4 from >= 3;
+                if @unlikely(0 > from) {
+                    cold_path;
+                    "core:prelude/list.wado/core:prelude/list.wado/List<opt_copy_elision_recursive_parts.wado/Tree>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(from, 3, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("opt_copy_elision_recursive_parts.wado:16"), used: 40 });
+                    unreachable;
+                }
+                value_15 = builtin::array_get_value<ref "opt_copy_elision_recursive_parts.wado//Tree">($licm_repr_35, from);
+                if @unlikely($sroa_rest_used_40 >= builtin::array_len($sroa_rest_repr_39)) {
+                    cold_path;
+                    "core:prelude/list.wado/core:prelude/list.wado/List<opt_copy_elision_recursive_parts.wado/Tree>::grow"(local.tee src(struct.new "core:prelude/list.wado//List<opt_copy_elision_recursive_parts.wado/Tree>" { repr: $sroa_rest_repr_39, used: $sroa_rest_used_40 }));
+                    $sroa_rest_repr_39 = src.repr;
+                }
+                builtin::array_set<ref "opt_copy_elision_recursive_parts.wado//Tree">($sroa_rest_repr_39, $sroa_rest_used_40, value_15);
+                $sroa_rest_used_40 = $sroa_rest_used_40 + 1;
+                from = from + 1;
+                continue l5;
+            };
+        };
+    }
     from = 0;
-    $sroa_$iter_1_index_42 = 0;
-    b4: block {
-        l5: loop {
-            break_if b4 $sroa_$iter_1_index_42 >= $sroa_rest_used_40;
-            value_15 = builtin::array_get_value<ref "opt_copy_elision_recursive_parts.wado//Tree">($sroa_rest_repr_39, $sroa_$iter_1_index_42);
-            $sroa_$iter_1_index_42 = $sroa_$iter_1_index_42 + 1;
+    $cse_47 = 0;
+    b8: block {
+        l9: loop {
+            break_if b8 $cse_47 >= $sroa_rest_used_40;
+            value_15 = builtin::array_get_value<ref "opt_copy_elision_recursive_parts.wado//Tree">($sroa_rest_repr_39, $cse_47);
+            $cse_47 = $cse_47 + 1;
             from = from + block -> i32 {
                 "opt_copy_elision_recursive_parts.wado/size$sroa[t.kids]"(local.tee src(value_15.kids).repr, src.used);
             };
-            continue l5;
+            continue l9;
         };
     };
     return from;
@@ -497,16 +515,16 @@ fn "opt_copy_elision_recursive_parts.wado/size$sroa[t.kids]"($mv$t$repr, $mv$t$u
     let $sroa_$iter_0_index_15: i32;
     n = 1;
     $sroa_$iter_0_index_15 = 0;
-    b11: block {
-        l12: loop {
-            break_if b11 $sroa_$iter_0_index_15 >= $mv$t$used;
+    b15: block {
+        l16: loop {
+            break_if b15 $sroa_$iter_0_index_15 >= $mv$t$used;
             ref_val = builtin::array_get_value<ref "opt_copy_elision_recursive_parts.wado//Tree">($mv$t$repr, $sroa_$iter_0_index_15);
             $sroa_$iter_0_index_15 = $sroa_$iter_0_index_15 + 1;
             n = n + block -> i32 {
                 let $mv_arg_1: ref "core:prelude/list.wado//List<opt_copy_elision_recursive_parts.wado/Tree>";
                 "opt_copy_elision_recursive_parts.wado/size$sroa[t.kids]"(local.tee $mv_arg_1(ref_val.kids).repr, $mv_arg_1.used);
             };
-            continue l12;
+            continue l16;
         };
     };
     return n;
@@ -561,16 +579,16 @@ fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_coun
     let pair: i32;
     let tens: i32;
     digit_count = offset + digit_count;
-    b20: block {
-        l21: loop {
-            break_if b20 (digit_count - offset) < 2;
+    b24: block {
+        l25: loop {
+            break_if b24 (digit_count - offset) < 2;
             q = val /u 100_i64;
             tens = local.tee pair(builtin::i32_wrap_i64(val - (q * 100_i64))) / 10;
             builtin::array_set_u8(arr, digit_count - 1, (48 + pair) - (tens * 10));
             builtin::array_set_u8(arr, digit_count - 2, 48 + tens);
             digit_count = digit_count - 2;
             val = q;
-            continue l21;
+            continue l25;
         };
     };
     if digit_count > offset {
@@ -712,12 +730,12 @@ fn "core:prelude/string.wado/utf8_prefix_end"(repr, start, len, char_count) {
     let seen: i32;
     end = 0;
     seen = 0;
-    b53: block {
-        l54: loop {
-            break_if b53 ((end < len) & (seen < char_count)) == 0;
+    b57: block {
+        l58: loop {
+            break_if b57 ((end < len) & (seen < char_count)) == 0;
             end = end + "core:prelude/string.wado/utf8_seq_len"(builtin::array_get_value<u8>(repr, start + end));
             seen = seen + 1;
-            continue l54;
+            continue l58;
         };
     };
     if end > len {
@@ -786,14 +804,14 @@ fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
-    b70: block {
-        l71: loop {
-            break_if b70 i > $licm_arith_9;
+    b74: block {
+        l75: loop {
+            break_if b74 i > $licm_arith_9;
             at_5 = src_start + i;
             v = i8x16.replace_lane(15, i8x16.replace_lane(14, i8x16.replace_lane(13, i8x16.replace_lane(12, i8x16.replace_lane(11, i8x16.replace_lane(10, i8x16.replace_lane(9, i8x16.replace_lane(8, i8x16.replace_lane(7, i8x16.replace_lane(6, i8x16.replace_lane(5, i8x16.replace_lane(4, i8x16.replace_lane(3, i8x16.replace_lane(2, i8x16.replace_lane(1, i8x16.splat(builtin::array_get_value_u8(arr, at_5)), builtin::array_get_value_u8(arr, at_5 + 1)), builtin::array_get_value_u8(arr, at_5 + 2)), builtin::array_get_value_u8(arr, at_5 + 3)), builtin::array_get_value_u8(arr, at_5 + 4)), builtin::array_get_value_u8(arr, at_5 + 5)), builtin::array_get_value_u8(arr, at_5 + 6)), builtin::array_get_value_u8(arr, at_5 + 7)), builtin::array_get_value_u8(arr, at_5 + 8)), builtin::array_get_value_u8(arr, at_5 + 9)), builtin::array_get_value_u8(arr, at_5 + 10)), builtin::array_get_value_u8(arr, at_5 + 11)), builtin::array_get_value_u8(arr, at_5 + 12)), builtin::array_get_value_u8(arr, at_5 + 13)), builtin::array_get_value_u8(arr, at_5 + 14)), builtin::array_get_value_u8(arr, at_5 + 15));
             builtin::store_v128(ptr + i, v);
             i = i + 16;
-            continue l71;
+            continue l75;
         };
     };
     if i <= (len - 8) {
@@ -802,9 +820,9 @@ fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
         builtin::store_i64(ptr + i, w);
         i = i + 8;
     }
-    b73: block {
-        l74: loop {
-            break_if b73 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
+    b77: block {
+        l78: loop {
+            break_if b77 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
             builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
             i = i + 1;
             builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
@@ -813,15 +831,15 @@ fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
             i = i + 1;
             builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
             i = i + 1;
-            continue l74;
+            continue l78;
         };
     };
-    b75: block {
-        l76: loop {
-            break_if b75 i >= len;
+    b79: block {
+        l80: loop {
+            break_if b79 i >= len;
             builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
             i = i + 1;
-            continue l76;
+            continue l80;
         };
     };
 }
@@ -899,7 +917,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
     ptr = builtin::i32_wrap_i64("core:rt/cm_lower_list_u8"($mv$data$repr, 0, $mv$data$end));
     taken = 0;
     block {
-        l85: loop {
+        l89: loop {
             delivered_6 = local.tee written("core:rt/cm_stream_write_once"(handle, ptr + taken, $mv$data$end - taken)) >>u 4;
             written = "core:prelude/async.wado/copy_result"(written);
             taken = taken + delivered_6;
@@ -907,7 +925,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
                 drop("mem/realloc"(ptr, $mv$data$end, 1, 0));
                 return written;
             }
-            continue l85;
+            continue l89;
         };
     };
 }
@@ -929,12 +947,12 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<opt_copy_e
     i = 0;
     self_7 = f.buf;
     $licm_arith_32 = limit >= 0;
-    b88: block {
-        l89: loop {
-            break_if b88 i >= end;
+    b92: block {
+        l93: loop {
+            break_if b92 i >= end;
             if select i32($licm_arith_32, start_33 >= limit, 0) {
                 truncated = 1;
-                break b88;
+                break b92;
             }
             if start_33 > 0 {
                 "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"(self_7, global:core:prelude/array.wado::$const_obj_6);
@@ -943,7 +961,7 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<opt_copy_e
             "core:prelude/traits.wado/opt_copy_elision_recursive_parts.wado/Tree^core:prelude/traits.wado/Inspect::inspect"(local.tee $mv_arg_1(builtin::array_get_value<ref "opt_copy_elision_recursive_parts.wado//Tree">(repr, i)).label, $mv_arg_1.kids, f);
             start_33 = start_33 + 1;
             i = i + 1;
-            continue l89;
+            continue l93;
         };
     };
     if truncated {
@@ -974,12 +992,12 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect_alt<opt_co
     i = 0;
     $licm_buf_23 = f.buf;
     $licm_arith_24 = limit >= 0;
-    b95: block {
-        l96: loop {
-            break_if b95 i >= end;
+    b99: block {
+        l100: loop {
+            break_if b99 i >= end;
             if select i32($licm_arith_24, shown >= limit, 0) {
                 truncated = 1;
-                break b95;
+                break b99;
             }
             "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_newline_indent"(f);
             let $mv_arg_1: ref "opt_copy_elision_recursive_parts.wado//Tree";
@@ -988,7 +1006,7 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect_alt<opt_co
             "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_unchecked"($licm_buf_23, start, 44);
             shown = shown + 1;
             i = i + 1;
-            continue l96;
+            continue l100;
         };
     };
     if truncated {
@@ -1216,12 +1234,12 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"($mv
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_indent"($mv$self$indent, $mv$self$buf) {
     let i: i32;
     i = 0;
-    b114: block {
-        l115: loop {
-            break_if b114 i >= $mv$self$indent;
+    b118: block {
+        l119: loop {
+            break_if b118 i >= $mv$self$indent;
             "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"($mv$self$buf, global:core:prelude/format.wado::$const_obj_0);
             i = i + 1;
-            continue l115;
+            continue l119;
         };
     };
 }
@@ -1275,17 +1293,17 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/i
 fn "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/iter.wado/Iterator::count"(self) {
     let n: i32;
     n = 0;
-    b121: block {
-        l122: loop {
+    b125: block {
+        l126: loop {
             let $mv$$match_2$0: i32;
             let $mv$$match_2$1: char;
             multivalue_bind [$mv$$match_2$0, $mv$$match_2$1] = "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/iter.wado/Iterator::next$sroa[return]"(self);
             if $mv$$match_2$0 == 1 {
                 n = n + 1;
             } else {
-                break b121;
+                break b125;
             }
-            continue l122;
+            continue l126;
         };
     };
     return n;
@@ -1953,12 +1971,12 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelud
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]"(self, c, n) {
     let i: i32;
     i = 0;
-    b219: block {
-        l220: loop {
-            break_if b219 i >= n;
+    b223: block {
+        l224: loop {
+            break_if b223 i >= n;
             "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c);
             i = i + 1;
-            continue l220;
+            continue l224;
         };
     };
 }
