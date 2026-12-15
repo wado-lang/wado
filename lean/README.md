@@ -211,6 +211,8 @@ the RFCs are the standard instead:
   blocks.
 - `TranslatedCompress.lean` runs `compress` from a fresh instance, in each
   format.
+- `TranslatedRoundTrip.lean` runs `compress` and then `decode` from a fresh
+  instance, in each format.
 
 ### Running
 
@@ -312,11 +314,11 @@ to build if the translation stops matching them.
   than 32768 bytes, and the trailer is computed from their expansion. The
   output is that expansion, and the stream ends after its trailer.
   `decode_zlibBytes` and `decode_gzipBytes` state it for `decode`, which also
-  hands back the bytes after the stream, and `decompress_zlibBytes` and
-  `decompress_gzipBytes` for a stream that is the whole input.
-  `decompress_rawBytes` states it for raw blocks, with a window of 32768
-  bytes, that are the whole input. The proofs of these and of the `BlockWrite`
-  entries use only Lean's standard axioms.
+  hands back the bytes after the stream. `zlibAt_whole`, `gzipAt_whole` and
+  `rawAt_whole` state it for a stream that is the whole input, raw blocks with
+  a window of 32768 bytes, and `reads_whole` turns that into what `decode` and
+  `decompress` return. The proofs of these and of the `BlockWrite` entries use
+  only Lean's standard axioms.
 - `Fuel.decode_nofuel` and `Fuel.decompress_nofuel`: no input makes `decode` or
   `decompress` fail with `outOfFuel`, in any format. `codes`, `readLengths` and
   `blocks` each get at least one more unit of fuel than there are bits left,
@@ -574,6 +576,10 @@ to build if the translation stops matching them.
   alone. `decode_of` and `decompress_of` take the same premises, as
   definitions: `FirstReaches` states what `decode_at` reaches for the first
   stream (`DPost`), and `EmptyFails` what it does on an empty input.
+  `decode_started` runs `decode` from any heap on which the input is copied
+  and the output allocated as from a fresh instance (`Started`), and
+  `decode_from` from any heap with room for the input, the output and the
+  tables below 4 GiB, so a nonempty input decodes there as `decode_of` states.
 - `TranslatedGzip.decompress_gzip_eq`: `decompress_eq` for a gzip input of any
   number of members, against `Zlib.decompress .gzip`, as another instance of
   `decompress_of`. It needs `4 * data.size + 8 < 2^30`, fuel past
@@ -805,21 +811,33 @@ to build if the translation stops matching them.
 - `TranslatedZlibCompress.zlib_compress_ok`: `zlib_compress`, at a level from 0
   to 9 and any strategy, over an input below `2^22` bytes, run from `mem0`
   whose `realloc` does what a heap's does (`ReallocsAs`), with room on that
-  heap below 2 GiB for its lowered copy and two 128 KiB blocks, returns bytes
-  that `decompress .zlib` turns back into the input, and leaves a heap. `gzip_compress_ok`: `gzip_compress`, under the same conditions
-  and with a header `gzip_header_bytes_reads_back` takes whose optional fields
-  hold under `2^26` bytes, returns bytes that `decompress .gzip` turns back into
-  the input and from which `gzipHeader` reads that header back (`specOf`), and
-  leaves a heap. The proofs use only Lean's standard axioms.
+  heap below 2 GiB for its lowered copy and two 128 KiB blocks, returns one
+  zlib stream that `zlibAt` reads back, whole, into the input, and leaves a
+  heap whose free pointer is below `2^31 + 2^28` (`RoomyHeap`).
+  `gzip_compress_ok`: `gzip_compress`, under the same conditions and with a
+  header `gzip_header_bytes_reads_back` takes whose optional fields hold under
+  `2^26` bytes, returns one gzip member below `2^28 - 2^24` bytes that `gzipAt`
+  reads back, whole, into the input and from which `gzipHeader` reads that
+  header back (`specOf`), and leaves such a heap. The proofs use only Lean's
+  standard axioms.
 - `TranslatedCompress.compress_raw_ok`, `compress_zlib_ok` and
   `compress_gzip_ok`: run after `init` from a fresh instance, `compress`, at a
   level from 0 to 9 and any strategy, over an input below `2^22` bytes and with
-  fuel past `2^28`, returns bytes that `decompress` of that format turns back
-  into the input, and leaves a heap, or for raw at level 0 the fresh instance
-  as it was. For gzip, under a header as `gzip_compress_ok` takes it,
-  `gzipHeader` reads that header back. `deflate_raw_ok`, which the raw format
-  calls, writes stored blocks at level 0 and runs `deflate_lowered` at the
-  others. The proofs use only Lean's standard axioms.
+  fuel past `2^28`, returns one stream of that format that `decodeAt` reads
+  back, whole, into the input, and leaves a `RoomyHeap`, or for raw at level 0
+  the fresh instance as it was. For gzip, under a header as `gzip_compress_ok`
+  takes it, `gzipHeader` reads that header back. `deflate_raw_ok`, which the
+  raw format calls, writes stored blocks at level 0 and runs `deflate_lowered`
+  at the others. The proofs use only Lean's standard axioms.
+- `TranslatedRoundTrip.round_trip_raw`, `round_trip_zlib` and
+  `round_trip_gzip`: run after `init` from a fresh instance, `compress`, at a
+  level from 0 to 9 and any strategy, over an input below `2^22` bytes, then
+  `decode` of what it returned, with a `max_output` from the input's length to
+  below `2^31` and fuel past `2^34`, returns the input with nothing after it
+  (`ReadsBack`). The header is none for raw and zlib, and for gzip the one
+  `compress` was given (`HeaderAgrees`). `decode_left` runs `decode` on the
+  heap `compress` leaves, through `decode_from`. The proofs use only Lean's
+  standard axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it
@@ -901,8 +919,8 @@ input with nothing after it, and for gzip the header `compress` was given.
 
 #### Toward the goal
 
-- [ ] The round trip, from a fresh instance: `compress`, then `decode` on the
-  heap `compress` leaves
+- [x] The round trip, from a fresh instance: `compress`, then `decode` on the
+  heap `compress` leaves, over an input below `2^22` bytes
 - [x] The translation holds `compress` whole, its format, strategy and gzip
   header taken as arguments, so it holds what the goal states
 - [x] The decoder: the translated `decode` and `decompress` equal the spec's
@@ -986,12 +1004,11 @@ input with nothing after it, and for gzip the header `compress` was given.
   - [x] `compress`, from a fresh instance, writes what `decompress` reads back
     in each format, at levels 0 to 9 and every strategy, over an input below
     `2^22` bytes
-- [ ] Memory: `compress` from a fresh instance never traps where its output
+- [x] Memory: `compress` from a fresh instance never traps where its output
   fits in memory, and leaves a heap from which `decode` runs as
-  `decode_zlib_eq` and its siblings state from a fresh one
-  - [ ] Prove `compress` leaves no block it allocated in the heap
-  - [ ] Prove the allocator reuses freed blocks, so a heap that holds only
-    freed blocks serves `decode` as a fresh one does
+  `decode_zlib_eq` and its siblings state from a fresh one, over an input
+  below `2^22` bytes: the heap keeps room below 4 GiB (`RoomyHeap`), and
+  `decode_from` runs `decode` on any such heap
 
 #### Done
 
