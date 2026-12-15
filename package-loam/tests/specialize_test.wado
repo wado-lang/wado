@@ -310,7 +310,7 @@ test "an output ranked along an axis is the index of its greatest element there"
 /// `axis`.
 fn owed_ranked(model: String, axis: i32) -> [List<String>, List<String>] {
     let reasons = |checked: &Checked| checked.owed.into_iter().map(|c| c.reason).collect();
-    let mut { graph, checked } = infer(read(&model).unwrap()).unwrap();
+    let mut { graph, checked, .. } = infer(read(&model).unwrap()).unwrap();
     let before: List<String> = reasons(&checked);
     take_arg_max(&mut graph, &checked, &"Y", axis).unwrap();
     return [before, reasons(&reinfer(graph).unwrap().checked)];

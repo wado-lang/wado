@@ -9,7 +9,7 @@ use { Poly } from "../src/poly.wado";
 /// `source` checked, with each weight a product reads by its transpose read
 /// as stored, and checked again.
 fn weights_read(source: String) -> [Graph<CoreNode>, Checked] {
-    let { graph, checked } = infer(read(&source).unwrap()).unwrap();
+    let { graph, checked, .. } = infer(read(&source).unwrap()).unwrap();
     let mut rewritten = graph;
     read_weights_as_stored(&mut rewritten, &checked);
     let r = reinfer(rewritten).unwrap();
@@ -78,7 +78,7 @@ fn spelled_graph(graph: Graph<CoreNode>, checked: &Checked) -> [Graph<CoreNode>,
 }
 
 fn attentions_of(source: String) -> Graph<CoreNode> {
-    let { graph, checked } = infer(read(&source).unwrap()).unwrap();
+    let { graph, checked, .. } = infer(read(&source).unwrap()).unwrap();
     return spelled_graph(graph, &checked).0;
 }
 
@@ -218,7 +218,7 @@ attention (float[1, 1, 4] Q, float[1, 1, 4] K, float[1, 1, 4] V, float[1, 2, P, 
     Out = Reshape(Back, Merged)
 }
 `;
-    let { graph, checked } = infer(read(&source).unwrap()).unwrap();
+    let { graph, checked, .. } = infer(read(&source).unwrap()).unwrap();
     let [rewritten, rechecked] = spelled_graph(graph, &checked);
     assert spells(&rewritten);
     assert rechecked.owed.len() == checked.owed.len();
@@ -242,7 +242,7 @@ test "a table read from another row than the past's end stays operations" {
 /// How many attentions of `model`, each `If`'s branches among them, are one
 /// operation.
 fn attentions(model: ByteList) -> i32 {
-    let { graph, checked } = infer(read_model(&model).unwrap()).unwrap();
+    let { graph, checked, .. } = infer(read_model(&model).unwrap()).unwrap();
     let [rewritten, rechecked] = spelled_graph(graph, &checked);
     let mut count = attentions_in(&rewritten);
     for let [branch, _] of branches_of(&rewritten, &rechecked) {

@@ -9,7 +9,7 @@ use { CodeWriter } from "wado-lang:wadopoet";
 use { CoreNode } from "./core.wado";
 use { Graph, Known, ValueInfo } from "./graph.wado";
 use { rows_judged } from "./emit.wado";
-use { Checked } from "./infer.wado";
+use { AxisSources, Checked } from "./infer.wado";
 use { Lowering, branches, lowering_of } from "./lowering.wado";
 use { Judged, padding } from "./pad.wado";
 use { Shape } from "./shape.wado";
@@ -84,12 +84,13 @@ pub struct TensorReport {
     pub more: i32 = 0,
 }
 
-/// The report for `graph`, checked as `checked`.
-pub fn report(graph: &Graph<CoreNode>, checked: &Checked) -> Report {
+/// The report for `graph`, checked as `checked`, its axes named as `sources`
+/// says.
+pub fn report(graph: &Graph<CoreNode>, checked: &Checked, sources: &AxisSources) -> Report {
     return Report {
         graph: graph.name,
         opset: graph.opset,
-        scope: scope(graph, checked),
+        scope: scope(graph, checked, sources),
         padding: padding(graph, checked),
         rows: match rows_judged(graph, checked) {
             Ok(Some(rows)) => Option::Some(`each its own, along ${rows.axis.name}`),
@@ -101,8 +102,8 @@ pub fn report(graph: &Graph<CoreNode>, checked: &Checked) -> Report {
 }
 
 /// `report` as text.
-pub fn render_dump(graph: &Graph<CoreNode>, checked: &Checked) -> String {
-    let r = report(graph, checked);
+pub fn render_dump(graph: &Graph<CoreNode>, checked: &Checked, sources: &AxisSources) -> String {
+    let r = report(graph, checked, sources);
     let mut w = CodeWriter::with_capacity(4096);
     let opset = match r.opset {
         Some(v) => `${v}`,
@@ -130,19 +131,19 @@ pub fn render_dump(graph: &Graph<CoreNode>, checked: &Checked) -> String {
 }
 
 /// `report` as JSON.
-pub fn render_dump_json(graph: &Graph<CoreNode>, checked: &Checked) -> String {
+pub fn render_dump_json(graph: &Graph<CoreNode>, checked: &Checked, sources: &AxisSources) -> String {
     // Every field is a string, a number, a list or an option of them.
-    return to_string(&report(graph, checked)).unwrap();
+    return to_string(&report(graph, checked, sources)).unwrap();
 }
 
-fn scope(graph: &Graph<CoreNode>, checked: &Checked) -> ScopeReport {
-    let nodes: List<NodeReport> = graph.nodes.into_iter().map(|o| node_report(&o, checked)).collect();
+fn scope(graph: &Graph<CoreNode>, checked: &Checked, sources: &AxisSources) -> ScopeReport {
+    let nodes: List<NodeReport> = graph.nodes.into_iter().map(|o| node_report(&o, checked, sources)).collect();
     let mut owed: List<[String, String]> = [];
     for let c of &checked.owed {
         owed.push([c.reason, `${c.slack}`]);
     }
     return ScopeReport {
-        named_axes: checked.axis_names.into_iter().map(|n| [n.name, n.source]).collect(),
+        named_axes: sources.named.into_iter().map(|n| [n.name, n.source]).collect(),
         inputs: boundary(&graph.inputs, checked),
         weights: boundary(&graph.initializers, checked),
         constants: graph.constants.keys().map(|name| tensor(checked, name)).collect(),
@@ -152,7 +153,7 @@ fn scope(graph: &Graph<CoreNode>, checked: &Checked) -> ScopeReport {
     };
 }
 
-fn node_report(operation: &CoreNode, checked: &Checked) -> NodeReport {
+fn node_report(operation: &CoreNode, checked: &Checked, sources: &AxisSources) -> NodeReport {
     let lowering = lowering_of(operation, checked);
     // An optional output left unnamed is not computed.
     let computed = operation.results.into_iter().filter(|o| o != "");
@@ -165,8 +166,13 @@ fn node_report(operation: &CoreNode, checked: &Checked) -> NodeReport {
         outputs,
     };
     if lowering matches { _::Branch } {
-        for let b of branches(operation, checked) {
-            r.branches.push(BranchReport { attr: b.attr, scope: scope(&b.graph, &b.checked) });
+        let [then_branch, else_branch] = branches(operation, checked);
+        let [then_sources, else_sources] = sources.branches[operation.results[0]];
+        for let [b, named] of [
+            [then_branch, then_sources],
+            [else_branch, else_sources],
+        ] {
+            r.branches.push(BranchReport { attr: b.attr, scope: scope(&b.graph, &b.checked, &named) });
         }
     }
     return r;

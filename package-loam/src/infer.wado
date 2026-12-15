@@ -294,12 +294,13 @@ pub struct Checked {
     pub branches: HashMap<String, [Checked, Checked]> = HashMap::new(),
     /// Which axes the meetings made one, while stage 0 solves them.
     pub axes: Axes = Axes {},
-    /// Each axis's name and where it took it from, once stage 0 has named them.
-    pub axis_names: List<AxisName> = [],
-    /// Every name the generated module declares so far, its own and the axes',
-    /// which the emit goes on minting from. See WEP 2026-09-20 § "Every Name
-    /// Is Minted From One Set".
-    pub names: NameRegistry = NameRegistry::new(),
+}
+
+/// Where each axis a scope names first took its name, and each `If`'s
+/// branches', keyed as `Checked.branches` keys them.
+pub struct AxisSources {
+    pub named: List<AxisName> = [],
+    pub branches: HashMap<String, [AxisSources, AxisSources]> = HashMap::new(),
 }
 
 /// An axis's name, and where it took it from: a `dim_param`, or the tensor axis
@@ -342,6 +343,7 @@ fn owe_equal<L: Located>(
 pub struct CheckedGraph {
     pub graph: Graph<CoreNode>,
     pub checked: Checked,
+    pub sources: AxisSources,
 }
 
 /// Check a graph. Producing a shape for every tensor an operation reads is
@@ -366,8 +368,8 @@ pub fn reinfer(graph: Graph<CoreNode>) -> Result<CheckedGraph, InferError> {
 /// `graph` with what checking it found in `scope`, its axes named and its
 /// folds held.
 fn closed_check(graph: Graph<CoreNode>, scope: Checked) -> CheckedGraph {
-    let checked = with_axis_names(&graph, scope);
-    return CheckedGraph { graph: with_folds_held(graph, &checked), checked };
+    let [checked, sources] = with_axis_names(&graph, scope);
+    return CheckedGraph { graph: with_folds_held(graph, &checked), checked, sources };
 }
 
 /// `graph`, its branches' included, with each operation the check folded held
@@ -405,8 +407,10 @@ fn empty_scope() -> Checked {
     };
 }
 
-/// `scope`, `graph`'s, with each axis named.
-fn with_axis_names(graph: &Graph<CoreNode>, scope: Checked) -> Checked {
+/// `scope`, `graph`'s, with each axis named, and where each name came from.
+/// Each name is minted past the generated module's own. See WEP 2026-09-20 §
+/// "Every Name Is Minted From One Set".
+fn with_axis_names(graph: &Graph<CoreNode>, scope: Checked) -> [Checked, AxisSources] {
     let mut named = scope;
     let axes = named.axes;
     let mut naming = Naming {
@@ -414,9 +418,8 @@ fn with_axis_names(graph: &Graph<CoreNode>, scope: Checked) -> Checked {
         taken: module_names(),
         words: HashMap::new(),
     };
-    name_axes(graph, &mut named, &axes, &axes.roots(), &mut naming);
-    named.names = naming.taken;
-    return named;
+    let sources = name_axes(graph, &mut named, &axes, &axes.roots(), &mut naming);
+    return [named, sources];
 }
 
 /// The name each class took, from whichever scope reached it first, the one
@@ -460,7 +463,13 @@ fn pascal(text: &String) -> String {
 /// every class, in the order it was minted. The solver is spent once the names
 /// stand, so no scope keeps it. See WEP 2026-09-20 § "Axis Names Are Inferred
 /// From the Graph".
-fn name_axes(graph: &Graph<CoreNode>, scope: &mut Checked, axes: &Axes, roots: &List<String>, naming: &mut Naming) {
+fn name_axes(
+    graph: &Graph<CoreNode>,
+    scope: &mut Checked,
+    axes: &Axes,
+    roots: &List<String>,
+    naming: &mut Naming,
+) -> AxisSources {
     let mut sources: List<AxisName> = [];
     let mut tensors: List<String> = [];
     for let declared of [&graph.inputs, &graph.outputs, &graph.initializers] {
@@ -500,17 +509,20 @@ fn name_axes(graph: &Graph<CoreNode>, scope: &mut Checked, axes: &Axes, roots: &
         let named: List<Axis> = shape.axes.into_iter().map(|a| in_names(&axes.read(&a), &naming.names)).collect();
         scope.shapes[*tensor] = Shape { axes: named };
     }
-    scope.axis_names = sources;
     scope.axes = Axes {};
+    let mut named = AxisSources { named: sources };
     for let operation of &graph.nodes {
         let If(b) = &operation.op else {
             continue;
         };
-        let [mut then_scope, mut else_scope] = scope.branches[operation.results[0]];
-        name_axes(&b.then_branch, &mut then_scope, axes, roots, naming);
-        name_axes(&b.else_branch, &mut else_scope, axes, roots, naming);
-        scope.branches[operation.results[0]] = [then_scope, else_scope];
+        let output = operation.results[0];
+        let [mut then_scope, mut else_scope] = scope.branches[output];
+        let then_sources = name_axes(&b.then_branch, &mut then_scope, axes, roots, naming);
+        let else_sources = name_axes(&b.else_branch, &mut else_scope, axes, roots, naming);
+        scope.branches[output] = [then_scope, else_scope];
+        named.branches[output] = [then_sources, else_sources];
     }
+    return named;
 }
 
 /// Name `axis`'s class, read as `Axes::read` reads it, as `name_root` does. A
