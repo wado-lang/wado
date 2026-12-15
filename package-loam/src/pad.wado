@@ -346,7 +346,7 @@ fn shrinking(outputs: &List<String>, checked: &Checked) -> List<String> {
             continue;
         };
         for let axis of shape.axes {
-            let extent = owed_presumed(&axis.extent.poly(), checked).unwrap_or(axis.extent.poly());
+            let extent = owed_presumed(&axis.extent.poly(), checked, &mut []).unwrap_or(axis.extent.poly());
             for let symbol of extent.symbols() {
                 if !extent.grows_with(&symbol) {
                     read.push(symbol);

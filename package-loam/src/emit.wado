@@ -14,6 +14,10 @@ use {
     ROTARY_COS,
     ROTARY_SIN,
     SEQUENCE_LENGTHS,
+    SPELLED_BIAS,
+    SPELLED_PAST_KEY,
+    SPELLED_PAST_VALUE,
+    SpelledOptions,
     is_elementwise,
 } from "./core.wado";
 use { from_i64, typed_call } from "./emit_ops.wado";
@@ -57,7 +61,7 @@ use { Axis, Shape } from "./shape.wado";
 use { Elements, Graph, InPlace, Known, ValueInfo, settled } from "./graph.wado";
 use { kind_of_dtype } from "./element.wado";
 use { ElementKind } from "./runtime/tensor.wado";
-use { IfBranch, SpelledAttention, branches, branches_of, is_alias, lowerings } from "./lowering.wado";
+use { IfBranch, branches, branches_of, is_alias, lowerings } from "./lowering.wado";
 use { Expected } from "./runtime/checkpoint.wado";
 use { RowRefusal, SLOTS, folded_rows, graph_operands, judged_rows, keeps_lifted, lifted_operands } from "./rows.wado";
 use { expected } from "./safetensors.wado";
@@ -2743,14 +2747,6 @@ fn scope_body(
                 body.extend(&branch_block(&operation, checked, names, exprs, symbols)?);
             },
             _::Operation => body.extend(&node_calls(&operation, checked, names, exprs, symbols)?),
-            _::Attended => {
-            },
-            Attention(a) => {
-                for let tensor of a.operands() {
-                    exprs.unlifted(&tensor);
-                }
-                body.extend(&spelled_attention_call(output, &a, checked, names, exprs, symbols)?);
-            },
         }
     }
     return Result::Ok(body);
@@ -2767,6 +2763,9 @@ fn node_calls(
 ) -> Result<List<String>, EmitError> {
     if let Some(call) = lifted_call(operation, checked, exprs, symbols)? {
         return Result::Ok([bound_to(&operation.results[0], call, names, exprs)]);
+    }
+    if let SpelledAttention(options) = &operation.op {
+        return spelled_attention_call(operation, options, checked, names, exprs, symbols);
     }
     if let Attention(options) = &operation.op {
         let mut bound: List<String> = [];
@@ -2956,26 +2955,32 @@ fn reach_of_lengths(
     return Result::Ok(`Option::Some(&backend.binary::<i64, [Slots]>(Binary::Add, &${flat}, &${one}))`);
 }
 
-/// An attention spelled in parts as the composite's call, computing what the
-/// node at its end returns and the presents. The call names each axis once,
-/// so an operand or result the graph names otherwise crosses by `relabeled`.
-/// With no past it joins the new positions to an empty one, bound to the
-/// present value's name, which the call then binds to the present.
+/// A spelled attention as the composite's call, computing the attended
+/// queries and the presents. The call names each axis once, so an operand or
+/// result the graph names otherwise crosses by `relabeled`. With no past it
+/// joins the new positions to an empty one, bound to the present value's
+/// name, which the call then binds to the present.
 fn spelled_attention_call(
-    output: &String,
-    a: &SpelledAttention,
+    operation: &CoreNode,
+    a: &SpelledOptions,
     checked: &Checked,
     names: &Names,
     exprs: &mut Operands,
     symbols: &mut Symbols,
 ) -> Result<List<String>, EmitError> {
     let shapes = &checked.shapes;
-    let element = checked.elements[*output];
-    let q = shapes[a.query];
-    let present = shapes[a.present_value];
+    let [query, key, value] = [operation.operands[0], operation.operands[1], operation.operands[2]];
+    let [output, present_key_tensor, present_value_tensor] = [
+        operation.results[0],
+        operation.results[1],
+        operation.results[2],
+    ];
+    let element = checked.elements[output];
+    let q = shapes[query];
+    let present = shapes[present_value_tensor];
     let [batch, sequence] = [q.axes[0].name, q.axes[1].name];
     let [heads, total, width] = [present.axes[1].name, present.axes[2].name, present.axes[3].name];
-    let key_width = shapes[a.key].axes[2].name;
+    let key_width = shapes[key].axes[2].name;
     let new_axes = ([batch, sequence, key_width] as List<String>).join(", ");
     let held_axes = |positions: &String| ([batch, heads, *positions, width] as List<String>).join(", ");
     let as_axes = |tensor: &String, to: &String| -> String {
@@ -2986,62 +2991,58 @@ fn spelled_attention_call(
         return `&backend.relabeled::<${element}, [${from}], [${to}]>(${exprs.reference(tensor)})`;
     };
     let mut lines: List<String> = [];
-    let present_value = names.get(&a.present_value);
+    let present_value = names.get(&present_value_tensor);
     let mut operands = [
-        exprs.reference(&a.query),
-        as_axes(&a.key, &new_axes),
-        as_axes(&a.value, &new_axes),
+        exprs.reference(&query),
+        as_axes(&key, &new_axes),
+        as_axes(&value, &new_axes),
     ] as List<String>;
-    let positions = match &a.past {
-        Some([past_k, past_v]) => {
-            let positions = shapes[*past_k].axes[2];
-            let held = held_axes(&positions.name);
-            // The present is the past's buffer, written after its valid
-            // positions, so a padded past takes the present's extent first: a
-            // cache arrives at it, and anything else at its own capacity.
-            let padded = symbols.reads_lengths(&positions.extent.poly());
-            let room = symbols.spell_extent(&present.axes[2].extent.poly())?;
-            for let past of [past_k, past_v] {
-                let operand = as_axes(past, &held);
-                operands.push(
-                    if padded {
-                        `&fitted::<${BACKEND_PARAM}, ${element}, [${held}]>(backend, ${operand}, 2, ${room})`;
-                    } else {
-                        operand;
-                    },
-                );
-            }
-            operands.push(symbols.length_operand(&positions.extent.poly(), &q)?);
-            positions.name;
-        },
-        null => {
-            let extents = [symbols.spell_extent(&present.axes[0].extent.poly())?, `${a.heads}`, "0", `${a.width}`] as List<String>;
-            lines.push(
-                `let ${present_value} = backend.upload(&Tensor::<${element}, [${held_axes(&total)}]> { data: [], extents: [${extents.join(
-                    ", ",
-                )}] });`,
+    let positions = if operation.has_operand(SPELLED_PAST_KEY) {
+        let [past_k, past_v] = [operation.operands[SPELLED_PAST_KEY], operation.operands[SPELLED_PAST_VALUE]];
+        let positions = shapes[past_k].axes[2];
+        let held = held_axes(&positions.name);
+        // The present is the past's buffer, written after its valid
+        // positions, so a padded past takes the present's extent first: a
+        // cache arrives at it, and anything else at its own capacity.
+        let padded = symbols.reads_lengths(&positions.extent.poly());
+        let room = symbols.spell_extent(&present.axes[2].extent.poly())?;
+        for let past of [past_k, past_v] {
+            let operand = as_axes(&past, &held);
+            operands.push(
+                if padded {
+                    `&fitted::<${BACKEND_PARAM}, ${element}, [${held}]>(backend, ${operand}, 2, ${room})`;
+                } else {
+                    operand;
+                },
             );
-            operands.push(`&${present_value}`);
-            operands.push(`&${present_value}`);
-            operands.push("null");
-            total;
-        },
+        }
+        operands.push(symbols.length_operand(&positions.extent.poly(), &q)?);
+        positions.name;
+    } else {
+        let extents = [symbols.spell_extent(&present.axes[0].extent.poly())?, `${a.heads}`, "0", `${a.width}`] as List<String>;
+        lines.push(
+            `let ${present_value} = backend.upload(&Tensor::<${element}, [${held_axes(&total)}]> { data: [], extents: [${extents.join(
+                ", ",
+            )}] });`,
+        );
+        operands.push(`&${present_value}`);
+        operands.push(`&${present_value}`);
+        operands.push("null");
+        total;
     };
     operands.push(symbols.length_operand(&present.axes[2].extent.poly(), &q)?);
     // No rotary tables.
     operands.push("null");
     operands.push("null");
-    let bias_axes = match &a.bias {
-        Some(b) => {
-            let own = shapes[*b];
-            let axes = [own.axes[0].name, own.axes[1].name, own.axes[2].name] as List<String>;
-            operands.push(`Option::Some(${as_axes(b, &`${axes.join(", ")}, ${total}`)})`);
-            axes;
-        },
-        null => {
-            operands.push("null");
-            [batch, heads, sequence] as List<String>;
-        },
+    let bias_axes = if operation.has_operand(SPELLED_BIAS) {
+        let bias = operation.operands[SPELLED_BIAS];
+        let own = shapes[bias];
+        let axes = [own.axes[0].name, own.axes[1].name, own.axes[2].name] as List<String>;
+        operands.push(`Option::Some(${as_axes(&bias, &`${axes.join(", ")}, ${total}`)})`);
+        axes;
+    } else {
+        operands.push("null");
+        [batch, heads, sequence] as List<String>;
     };
     // No sinks.
     operands.push("null");
@@ -3055,22 +3056,20 @@ fn spelled_attention_call(
     ] as List<String>;
     turbofish.extend(&bias_axes);
     turbofish.push(heads);
-    let attended = names.get(output);
-    let present_key = match &a.present_key {
-        Some(key) => names.get(key),
-        null => "_",
-    };
+    let attended = names.get(&output);
+    let computes_key = present_key_tensor != "";
+    let present_key = if computes_key { names.get(&present_key_tensor) } else { "_" };
     lines.push(
         `let [${attended}, ${present_key}, ${present_value}] = backend.group_query_attention::<${turbofish.join(", ")}>(${operands.join(
             ", ",
         )});`,
     );
     let mut results = [
-        [*output, attended, axis_list(&q)],
-        [a.present_value, present_value, held_axes(&total)],
+        [output, attended, axis_list(&q)],
+        [present_value_tensor, present_value, held_axes(&total)],
     ] as List<[String, String, String]>;
-    if let Some(key) = &a.present_key {
-        results.push([*key, present_key, held_axes(&total)]);
+    if computes_key {
+        results.push([present_key_tensor, present_key, held_axes(&total)]);
     }
     for let [tensor, ident, from] of results {
         exprs.values[tensor] = ident;
@@ -3230,13 +3229,7 @@ fn read_by_graph(read: &mut HashSet<String>, graph: &Graph<CoreNode>, checked: &
     }
     let lowered = lowerings(graph, checked);
     for let [at, operation] of graph.nodes.into_iter().enumerate() {
-        if lowered[at] matches { _::Folded | _::Attended } {
-            continue;
-        }
-        if let Attention(a) = lowered[at] {
-            for let t of a.operands() {
-                read.insert(t);
-            }
+        if lowered[at] matches { _::Folded } {
             continue;
         }
         if lowered[at] matches { _::Branch } {

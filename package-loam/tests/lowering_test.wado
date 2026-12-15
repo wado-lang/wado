@@ -1,9 +1,9 @@
 use { CoreNode } from "../src/core.wado";
 use { Graph } from "../src/graph.wado";
-use { Checked, infer } from "../src/infer.wado";
+use { Checked, infer, reinfer } from "../src/infer.wado";
 use { read as read_model } from "../src/onnx_proto.wado";
 use { read } from "../src/onnx_text.wado";
-use { Lowering, branches_of, lowerings } from "../src/lowering.wado";
+use { Lowering, branches_of, lowerings, spell_attentions } from "../src/lowering.wado";
 
 fn lowerings_of(source: String) -> List<Lowering> {
     let { graph, checked } = infer(read(&source).unwrap()).unwrap();
@@ -50,6 +50,24 @@ scores (float[1, 2, 4] Q, float[1, 3, 4] K) => (float[1, 2, 3] Y)
     assert lowerings_of(source)[0] matches { _::Operation };
 }
 
+/// `graph` with the attentions it spells in parts made one operation each,
+/// and checked again.
+fn spelled_graph(graph: Graph<CoreNode>, checked: &Checked) -> [Graph<CoreNode>, Checked] {
+    let mut rewritten = graph;
+    spell_attentions(&mut rewritten, checked);
+    let rechecked = reinfer(&rewritten).unwrap();
+    return [rewritten, rechecked];
+}
+
+fn attentions_of(source: String) -> Graph<CoreNode> {
+    let { graph, checked } = infer(read(&source).unwrap()).unwrap();
+    return spelled_graph(graph, &checked).0;
+}
+
+fn spells(graph: &Graph<CoreNode>) -> bool {
+    return graph.nodes.into_iter().any(|o| o.op matches { SpelledAttention(_) });
+}
+
 /// What `spelled` varies of GPT-2's attention over a past of two positions.
 struct Spelling {
     table: String = "1, 0, 0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 1, 1, 1, 1",
@@ -66,9 +84,9 @@ struct Spelling {
 
 /// One token attending two heads of two elements over a past of two positions,
 /// as GPT-2 spells it.
-fn spelled(s: Spelling) -> List<Lowering> {
+fn spelled(s: Spelling) -> Graph<CoreNode> {
     let b = s.key_batch;
-    return lowerings_of(
+    return attentions_of(
         `
 attention (float[1, 1, 4] Q, float[${b}, 1, 4] K, float[${b}, 1, 4] V, float[${b}, 2, 2, 2] PastK, float[${b}, 2, 2, 2] PastV, float[${s.bias_extents}] Bias)
     => (float[${s.merged}] Out, float[${b}, 2, 3, 2] PresentK, float[${b}, 2, 3, 2] PresentV${s.outputs})
@@ -101,62 +119,67 @@ attention (float[1, 1, 4] Q, float[${b}, 1, 4] K, float[${b}, 1, 4] V, float[${b
     );
 }
 
-test "an attention spelled in parts over a causal table is one composite" {
-    let lowered = spelled(Spelling {});
-    assert lowered[0] matches { _::Folded };
-    assert lowered[1] matches { _::Folded };
-    // The mask's table is cut at the build, so its `Slice`s fold.
-    assert !lowered[2..<lowered.len() - 1].to_list().into_iter().any(|l| l matches { _::Operation });
-    let Attention(a) = lowered[lowered.len() - 1] else {
-        panic("the last node computes the composite");
+/// The one operation `graph` computes, past what the build folds.
+fn computed(graph: &Graph<CoreNode>) -> CoreNode {
+    let checked = reinfer(graph).unwrap();
+    let lowered = lowerings(graph, &checked);
+    let mut operations: List<CoreNode> = [];
+    for let [at, operation] of graph.nodes.into_iter().enumerate() {
+        if lowered[at] matches { _::Operation } {
+            operations.push(operation);
+        }
+    }
+    assert operations.len() == 1;
+    return operations[0];
+}
+
+test "an attention spelled in parts over a causal table is one operation" {
+    let a = computed(&spelled(Spelling {}));
+    let SpelledAttention(options) = a.op else {
+        panic("the graph computes the spelled attention alone");
     };
-    assert [a.query, a.key, a.value] == ["Q", "K", "V"];
-    assert a.past == Option::Some(["PastK", "PastV"]);
-    assert a.bias == Option::Some("Bias");
-    assert a.present_key == Option::Some("PresentK");
-    assert a.present_value == "PresentV";
-    assert [a.heads, a.width] == [2, 2];
-    assert a.scale == 2.0 && a.divides;
-    assert a.hidden == -1000.0;
+    assert a.operands == ["Q", "K", "V", "PastK", "PastV", "Bias"] as List<String>;
+    assert a.results == ["Out", "PresentK", "PresentV"] as List<String>;
+    assert [options.heads, options.width] == [2, 2];
+    assert options.scale == 2.0 && options.divides;
+    assert options.hidden == -1000.0;
 }
 
 test "a scale applied by Mul keeps its operator" {
-    let lowered = spelled(Spelling { scale: "Scaled = Mul(Raw, Scale)" });
-    let Attention(a) = lowered[lowered.len() - 1] else {
-        panic("the last node computes the composite");
+    let SpelledAttention(options) = computed(&spelled(Spelling { scale: "Scaled = Mul(Raw, Scale)" })).op else {
+        panic("the graph computes the spelled attention alone");
     };
-    assert a.scale == 2.0 && !a.divides;
+    assert options.scale == 2.0 && !options.divides;
 }
 
 test "a mask that is no causal table stays operations" {
-    let lowered = spelled(Spelling { table: "1, 0, 0, 0, 1, 1, 0, 0, 1, 0, 1, 0, 1, 1, 1, 1" });
-    assert lowered[lowered.len() - 1] matches { _::Operation };
+    assert !spells(&spelled(Spelling { table: "1, 0, 0, 0, 1, 1, 0, 0, 1, 0, 1, 0, 1, 1, 1, 1" }));
 }
 
 test "a table read from another row than the past's end stays operations" {
-    let lowered = spelled(Spelling { row_start: 1 });
-    assert lowered[lowered.len() - 1] matches { _::Operation };
+    assert !spells(&spelled(Spelling { row_start: 1 }));
 }
 
 /// How many attentions of `model`, each `If`'s branches among them, are one
-/// composite.
-fn composites(model: ByteList) -> i32 {
+/// operation.
+fn attentions(model: ByteList) -> i32 {
     let { graph, checked } = infer(read_model(&model).unwrap()).unwrap();
-    let mut count = composites_in(&graph, &checked);
-    for let [branch, scope] of branches_of(&graph, &checked) {
-        count += composites_in(&branch, &scope);
+    let [rewritten, rechecked] = spelled_graph(graph, &checked);
+    let mut count = attentions_in(&rewritten);
+    for let [branch, _] of branches_of(&rewritten, &rechecked) {
+        count += attentions_in(&branch);
     }
     return count;
 }
 
-fn composites_in(graph: &Graph<CoreNode>, checked: &Checked) -> i32 {
-    return lowerings(graph, checked).into_iter().filter(|l| l matches { Attention(_) }).count();
+fn attentions_in(graph: &Graph<CoreNode>) -> i32 {
+    return graph.nodes.into_iter().filter(|o| o.op matches { SpelledAttention(_) }).count();
 }
 
-test "the tiny GPT-2's attentions are composites, with a past, without one, and branching on one" {
-    assert composites(#include_bytes("./models/tiny-gpt2/model.onnx")) == 5;
-    assert composites(#include_bytes("./models/tiny-gpt2/with-past/model.onnx")) == 5;
-    assert composites(#include_bytes("./models/tiny-gpt2/merged/model.onnx")) == 10;
+test "the tiny GPT-2's attentions are one operation each, with a past, without one, and branching on one" {
+    assert attentions(#include_bytes("./models/tiny-gpt2/model.onnx")) == 5;
+    assert attentions(#include_bytes("./models/tiny-gpt2/with-past/model.onnx")) == 5;
+    assert attentions(#include_bytes("./models/tiny-gpt2/merged/model.onnx")) == 10;
 }
 
 test "keys of another sequence than the queries' stay operations" {
@@ -181,32 +204,27 @@ attention (float[1, 1, 4] Q, float[1, 3, 4] K, float[1, 3, 4] V) => (float[1, 1,
     Out = Reshape(Back, Merged)
 }
 `;
-    assert !lowerings_of(source).into_iter().any(|l| l matches { Attention(_) });
+    assert !spells(&attentions_of(source));
 }
 
 test "a score another node reads stays operations" {
-    let lowered = spelled(Spelling { outputs: ", float[1, 2, 1, 3] Seen", after: "Seen = Identity(Biased)" });
-    assert !lowered.into_iter().any(|l| l matches { _::Attended });
+    assert !spells(&spelled(Spelling { outputs: ", float[1, 2, 1, 3] Seen", after: "Seen = Identity(Biased)" }));
 }
 
 test "heads merged into another shape than the queries' stay operations" {
-    let lowered = spelled(Spelling { merged: "1, 2, 2" });
-    assert !lowered.into_iter().any(|l| l matches { _::Attended });
+    assert !spells(&spelled(Spelling { merged: "1, 2, 2" }));
 }
 
 test "a bias of more rows than the queries stays operations" {
-    let lowered = spelled(Spelling { bias_extents: "1, 1, 2, 3", merged: "1, 2, 4" });
-    assert !lowered.into_iter().any(|l| l matches { _::Attended });
+    assert !spells(&spelled(Spelling { bias_extents: "1, 1, 2, 3", merged: "1, 2, 4" }));
 }
 
 test "queries a batch of keys broadcasts stay operations" {
-    let lowered = spelled(Spelling { key_batch: 2, merged: "2, 1, 4" });
-    assert !lowered.into_iter().any(|l| l matches { _::Attended });
+    assert !spells(&spelled(Spelling { key_batch: 2, merged: "2, 1, 4" }));
 }
 
 test "a bias the attention itself computes stays operations" {
-    let lowered = spelled(Spelling { bias: "Raw" });
-    assert !lowered.into_iter().any(|l| l matches { _::Attended });
+    assert !spells(&spelled(Spelling { bias: "Raw" }));
 }
 
 test "keys split for the scores that the scope returns stay operations" {
@@ -231,5 +249,5 @@ attention (float[1, 2, 4] Q, float[1, 2, 4] K, float[1, 2, 4] V) => (float[1, 2,
     Out = Reshape(Back, Merged)
 }
 `;
-    assert !lowerings_of(source).into_iter().any(|l| l matches { Attention(_) });
+    assert !spells(&attentions_of(source));
 }

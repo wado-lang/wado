@@ -13,6 +13,7 @@ use { Graph, InPlace, Node, ValueInfo, WeightRange, check_payload_len, static_ex
 use { leave_weights } from "./onnx_stream.wado";
 use { CoreNode } from "./core.wado";
 use { Checked, infer, reinfer } from "./infer.wado";
+use { spell_attentions } from "./lowering.wado";
 use { declared_header_end, header_of } from "./runtime/checkpoint.wado";
 use { CheckpointFile, check_checkpoint, check_shards, placement, read_index } from "./safetensors.wado";
 use onnx_proto from "./onnx_proto.wado";
@@ -104,6 +105,9 @@ pub fn check(path: &String, spelling: Spelling, bytes: ByteList, options: &Optio
     }
     for let [output, axis] of options.arg_max.entries() {
         take_arg_max(&mut graph, &checked, output, *axis).map_err(|e| at(path, &e))?;
+        checked = reinfer(&graph).map_err(|e| at(path, &e))?;
+    }
+    if spell_attentions(&mut graph, &checked) {
         checked = reinfer(&graph).map_err(|e| at(path, &e))?;
     }
     return Result::Ok(Model { graph, checked, decode: options.decode });

@@ -62,7 +62,11 @@ use {
     Reducer,
     Reduction,
     SEQUENCE_LENGTHS,
+    SPELLED_BIAS,
+    SPELLED_PAST_KEY,
+    SPELLED_PAST_VALUE,
     SoftmaxLane,
+    SpelledOptions,
     TOTAL_LENGTH,
     elementwise_op,
     reads_elements,
@@ -314,14 +318,12 @@ pub struct AxisName {
 }
 
 /// `extent` as `Poly::presumed` reads it, where `checked` owes every
-/// condition that reading takes.
-pub fn owed_presumed(extent: &Poly, checked: &Checked) -> Option<Poly> {
+/// condition that reading takes, which go to `relied`.
+pub fn owed_presumed(extent: &Poly, checked: &Checked, relied: &mut List<Condition>) -> Option<Poly> {
     let mut conditions: List<Condition> = [];
     let presumed = extent.presumed(&mut conditions)?;
     for let c of conditions {
-        if !checked.owed.into_iter().any(|o| o.slack == c.slack) {
-            return null;
-        }
+        relied.push(checked.owed.into_iter().find(|o| o.slack == c.slack)?);
     }
     return Option::Some(presumed);
 }
@@ -998,8 +1000,25 @@ fn interpret(operation: &CoreNode, scope: &mut Checked) -> Result<(), InferError
             computed.push(input);
         }
     }
-    if let Attention(options) = &operation.op {
-        let produced = attention(operation, options, &scope.shapes, &scope.known, &mut scope.owed, &mut scope.axes)?;
+    let attended = match &operation.op {
+        Attention(options) => Option::Some(attention(
+            operation,
+            options,
+            &scope.shapes,
+            &scope.known,
+            &mut scope.owed,
+            &mut scope.axes,
+        )?),
+        SpelledAttention(options) => Option::Some(spelled_attention(
+            operation,
+            options,
+            &scope.shapes,
+            &mut scope.owed,
+            &mut scope.axes,
+        )?),
+        _ => null,
+    };
+    if let Some(produced) = attended {
         let element = shared_element(&site, &computed, &scope.elements, false)?;
         for let [i, shape] of produced.into_iter().enumerate() {
             let output = operation.results[i];
@@ -1248,7 +1267,7 @@ fn typed_result(operation: &CoreNode, scope: &mut Checked) -> Result<[Shape, Opt
         },
         // `interpret` checks an `If` and an attention apart, and a constant
         // and a shape always fold.
-        Constant(_) | ShapeOf(_) | If(_) | Attention(_) => unreachable(),
+        Constant(_) | ShapeOf(_) | If(_) | Attention(_) | SpelledAttention(_) => unreachable(),
     };
 }
 
@@ -2349,13 +2368,7 @@ fn attention(
     if node.has_operand(POSITION_IDS) || node.operands.len() > HEAD_SINK + 1 {
         return Result::Err(refusal(node, "position ids, cache scales and norm weights are not supported"));
     }
-    let ranked = |index: i32, rank: i32| -> Result<Shape, InferError> {
-        let shape = shapes[node.operands[index]];
-        if shape.rank() != rank {
-            return Result::Err(operand_rank(node, index, shape.rank(), rank));
-        }
-        return Result::Ok(shape);
-    };
+    let ranked = |index: i32, rank: i32| ranked_operand(node, shapes, index, rank);
     let [q, k, v, past_k, past_v] = [
         ranked(0, 3)?,
         ranked(1, 3)?,
@@ -2366,13 +2379,13 @@ fn attention(
     let Static(dim) = past_k.axes[3].extent else {
         return Result::Err(refusal(node, "the head's extent must be a number"));
     };
-    // Wide, since heads times the head may pass any extent.
-    let stated = |axis: &Axis, extent: i64, into: &mut List<Condition>, solving: &mut Axes| -> Result<(), InferError> {
-        let Some(e) = Extent::of(Poly::constant(extent)) else {
-            return Result::Err(refusal(node, `axis ${solving.label(axis)} would be ${extent} long, which no axis is`));
-        };
-        return agree_at(node, axis, &Axis { ..*axis, extent: e }, into, solving);
-    };
+    let stated = |axis: &Axis, extent: i64, into: &mut List<Condition>, solving: &mut Axes| stated_extent(
+        node,
+        axis,
+        extent,
+        into,
+        solving,
+    );
     stated(&q.axes[2], options.heads as i64 * dim as i64, owed, classes)?;
     stated(&k.axes[2], options.kv_heads as i64 * dim as i64, owed, classes)?;
     stated(&past_k.axes[1], options.kv_heads as i64, owed, classes)?;
@@ -2436,22 +2449,7 @@ fn attention(
     if node.has_operand(ATTENTION_BIAS) {
         let bias = ranked(ATTENTION_BIAS, 4)?;
         agree_at(node, &bias.axes[2], &q.axes[1], owed, classes)?;
-        agree_at(node, &bias.axes[3], &positions, owed, classes)?;
-        // The batch stretches as a broadcast does, and no axis stands for the
-        // heads.
-        let [batch, heads] = [bias.axes[0], bias.axes[1]];
-        if !batch.extent.is_one() || q.axes[0].extent.is_one() {
-            agree_at(node, &batch, &q.axes[0], owed, classes)?;
-        }
-        if !heads.extent.is_one() {
-            owe_equal(
-                node,
-                owed,
-                &heads.extent.poly(),
-                &Poly::constant(options.heads as i64),
-                "the bias's second extent must be 1 or the heads'",
-            )?;
-        }
+        biased_scores(node, &bias, &q, &positions, options.heads, owed, classes)?;
     }
     if node.has_operand(HEAD_SINK) {
         stated(&ranked(HEAD_SINK, 1)?.axes[0], options.heads as i64, owed, classes)?;
@@ -2460,6 +2458,114 @@ fn attention(
         axes: [past_k.axes[0], past_k.axes[1], positions, past_k.axes[3]],
     };
     return Result::Ok([q, cache, cache]);
+}
+
+/// A spelled attention's outputs: the attended queries, of the queries' axes,
+/// then the present key and value, `[batch, heads, positions, width]`, the new
+/// positions after the past's where a past is given. The bias adds a score at
+/// each position, each other axis of it 1 or the scores'.
+fn spelled_attention(
+    node: &CoreNode,
+    options: &SpelledOptions,
+    shapes: &HashMap<String, Shape>,
+    owed: &mut List<Condition>,
+    classes: &mut Axes,
+) -> Result<List<Shape>, InferError> {
+    let ranked = |index: i32, rank: i32| ranked_operand(node, shapes, index, rank);
+    let [q, k, v] = [ranked(0, 3)?, ranked(1, 3)?, ranked(2, 3)?];
+    for let x of [q, k, v] {
+        stated_extent(node, &x.axes[2], options.heads as i64 * options.width as i64, owed, classes)?;
+    }
+    for let i of 0..<2 {
+        agree_at(node, &q.axes[i], &k.axes[i], owed, classes)?;
+        agree_at(node, &k.axes[i], &v.axes[i], owed, classes)?;
+    }
+    let present = node.results[2];
+    let past = node.has_operand(SPELLED_PAST_KEY);
+    assert past == node.has_operand(SPELLED_PAST_VALUE);
+    let cache: List<Axis> = if past {
+        let [past_k, past_v] = [ranked(SPELLED_PAST_KEY, 4)?, ranked(SPELLED_PAST_VALUE, 4)?];
+        for let i of 0..<4 {
+            agree_at(node, &past_k.axes[i], &past_v.axes[i], owed, classes)?;
+        }
+        stated_extent(node, &past_k.axes[1], options.heads as i64, owed, classes)?;
+        stated_extent(node, &past_k.axes[3], options.width as i64, owed, classes)?;
+        agree_at(node, &q.axes[0], &past_k.axes[0], owed, classes)?;
+        let total = past_k.axes[2].extent.poly().try_add(&q.axes[1].extent.poly());
+        let Some(total) = total.map(|p| Extent::of(p)).unwrap_or(null) else {
+            return Result::Err(refusal(node, "the past and the sequence are more than a list holds"));
+        };
+        [past_k.axes[0], past_k.axes[1], new_axis(&present, 2, total, classes), past_k.axes[3]];
+    } else {
+        [
+            q.axes[0],
+            new_axis(&present, 1, Extent::Static(options.heads), classes),
+            q.axes[1],
+            new_axis(&present, 3, Extent::Static(options.width), classes),
+        ];
+    };
+    if node.has_operand(SPELLED_BIAS) {
+        let bias = ranked(SPELLED_BIAS, 4)?;
+        if !bias.axes[2].extent.is_one() {
+            agree_at(node, &bias.axes[2], &q.axes[1], owed, classes)?;
+        }
+        biased_scores(node, &bias, &q, &cache[2], options.heads, owed, classes)?;
+    }
+    let present_shape = Shape { axes: cache };
+    return Result::Ok([q, present_shape, present_shape]);
+}
+
+/// Operand `index` of `node`, which must be of `rank`.
+fn ranked_operand(node: &CoreNode, shapes: &HashMap<String, Shape>, index: i32, rank: i32) -> Result<Shape, InferError> {
+    let shape = shapes[node.operands[index]];
+    if shape.rank() != rank {
+        return Result::Err(operand_rank(node, index, shape.rank(), rank));
+    }
+    return Result::Ok(shape);
+}
+
+/// `axis` held to `extent`, wide since heads times the head may pass any
+/// extent.
+fn stated_extent<L: Located>(
+    node: &L,
+    axis: &Axis,
+    extent: i64,
+    owed: &mut List<Condition>,
+    classes: &mut Axes,
+) -> Result<(), InferError> {
+    let Some(e) = Extent::of(Poly::constant(extent)) else {
+        return Result::Err(refusal(node, `axis ${classes.label(axis)} would be ${extent} long, which no axis is`));
+    };
+    return agree_at(node, axis, &Axis { ..*axis, extent: e }, owed, classes);
+}
+
+/// An attention's bias held to the scores it adds to, `[batch, heads,
+/// sequence, positions]` of the queries `q`: a score at each position, the
+/// batch stretching as a broadcast does, and no axis standing for the heads.
+fn biased_scores(
+    node: &CoreNode,
+    bias: &Shape,
+    q: &Shape,
+    positions: &Axis,
+    heads: i32,
+    owed: &mut List<Condition>,
+    classes: &mut Axes,
+) -> Result<(), InferError> {
+    agree_at(node, &bias.axes[3], positions, owed, classes)?;
+    let [batch, bias_heads] = [bias.axes[0], bias.axes[1]];
+    if !batch.extent.is_one() || q.axes[0].extent.is_one() {
+        agree_at(node, &batch, &q.axes[0], owed, classes)?;
+    }
+    if !bias_heads.extent.is_one() {
+        owe_equal(
+            node,
+            owed,
+            &bias_heads.extent.poly(),
+            &Poly::constant(heads as i64),
+            "the bias's second extent must be 1 or the heads'",
+        )?;
+    }
+    return Result::Ok(());
 }
 
 /// How many elements a range the run computes yields. Its `operands` are one
