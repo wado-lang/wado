@@ -719,7 +719,7 @@ fn gen_atn_decide_fns(w: &mut CodeWriter, ctx: &EmitContext, atn: &Atn, used: &H
     let starts = explore_used(atn, eof, false, sll_decide_fn_name, used, groups, &mut forest);
     let gated_starts = explore_used(atn, eof, true, sll_gated_fn_name, used, groups, &mut forest);
     for let [d, start] of starts {
-        gen_sll_decide_fn(w, d, start, &forest, &ctx.vocabulary);
+        gen_sll_decide_fn(w, d, start, &forest, &ctx.plan.follow_gates(d), &ctx.vocabulary);
     }
     for let [d, start] of gated_starts {
         gen_sll_gated_fn(w, d, start, &forest, &ctx.vocabulary);

@@ -1,4 +1,4 @@
-#![internal("./*.wado", "../codegen.wado", "../lexer_dump.wado", "../../tests/**", "../../tools/**")]
+#![internal("./*.wado", "../codegen.wado", "../lexer_dump.wado", "../parser_plan.wado", "../../tests/**", "../../tools/**")]
 //! A decision's lookahead DFA, explored while the parser is generated: the
 //! stack-free half of ALL(*) prediction, settled ahead of time.
 //!
@@ -36,7 +36,9 @@ use {
 } from "../runtime/atn.wado";
 use { HashMap } from "core:collections";
 use { CodeWriter, FnSpec, GlobalSpec, ImplSpec, StructSpec, Vis } from "wado-lang:wadopoet";
-use { constant_patterns, formatter } from "./gen_util.wado";
+use { constant_patterns, follow_admits_call, formatter } from "./gen_util.wado";
+use { FOLLOW_PARAM } from "../ident.wado";
+use { FollowGate } from "../parser_plan.wado";
 use { TokenVocabulary } from "../gir/token_vocabulary.wado";
 
 /// How many tokens a DFA reads before it leaves the decision to the simulator.
@@ -822,6 +824,44 @@ impl SllExplorer {
         return SllDfa { nodes: prune_asking(b.resolved_nodes()), kinds: self.atn.num_tokens };
     }
 
+    /// Per alternative, the first tokens it alone reads inside the decision's
+    /// rule while another alternative reads them only past the rule's end. Where
+    /// the caller's continuation cannot start with such a token, the others die
+    /// on it, so the alternative stands without the simulator.
+    pub fn follow_gates(&mut self, decision: i32) -> List<FollowGate> {
+        if self.stacks_full() {
+            self.drop_stacks();
+        }
+        self.budget = SLL_DECISION_BUDGET;
+        let Some(start) = self.start_closure(self.atn.decision_state[decision]) else {
+            return [];
+        };
+        let mut gates: List<FollowGate> = [];
+        for let [token, moved] of self.moves(&start) {
+            let mut inside = -1;
+            let mut alone = true;
+            let mut escapes = false;
+            for let key of &moved {
+                if bottom_of(*key / ALT_BITS) != SLL_NO_CALLER {
+                    escapes = true;
+                } else if inside < 0 || inside == alt_of(*key) {
+                    inside = alt_of(*key);
+                } else {
+                    alone = false;
+                }
+            }
+            if inside < 0 || !alone || !escapes {
+                continue;
+            }
+            let Some(at) = gates.iter_ref().position(|g| g.alt == inside) else {
+                gates.push(FollowGate { alt: inside, tokens: [token] });
+                continue;
+            };
+            gates[at].tokens.push(token);
+        }
+        return gates;
+    }
+
     /// Settle node `n`, or give it the edges the tokens after it take. A node
     /// whose closure an earlier one holds is that node, at whatever depth, so
     /// a chain that comes back to where it was loops. A closure no node holds
@@ -1361,21 +1401,38 @@ internal fn atn_verified_call<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice, S3:
 }
 
 /// Emit `sll_decide_fn_name(decision)`, which reads the DFA `forest` holds
-/// from node `start`.
+/// from node `start`, then hands the tokens of `gates` to the caller's
+/// continuation before it asks the simulator.
 internal fn gen_sll_decide_fn(
     w: &mut CodeWriter,
     decision: i32,
     start: i32,
     forest: &SllForest,
+    gates: &List<FollowGate>,
     vocabulary: &TokenVocabulary,
 ) {
     let mut f = FnSpec::new(sll_decide_fn_name(decision));
     f.add_param({ name: "atn", type: "&mut AtnPredictor" });
     forest.add_params(&mut f);
     f.add_param({ name: "min_prec", type: "i32" });
+    if !gates.is_empty() {
+        f.add_param({ name: FOLLOW_PARAM, type: "i64" });
+    }
     f.set_return_type("i32");
     f.emit(w, |w| {
         gen_sll_node(w, forest, start, 0, -1, vocabulary);
+        if !gates.is_empty() {
+            w.begin("if pos < tokens.len()");
+            w.begin("match tokens[pos]");
+            for let g of gates {
+                w.begin(`${constant_patterns(&vocabulary.token_names_of(&g.tokens))} =>`);
+                w.line(`if !${follow_admits_call("tokens", "pos")} { return ${g.alt}; }`);
+                w.end_with(",");
+            }
+            w.line("_ => {},");
+            w.end_with(";");
+            w.end();
+        }
         w.line(`return atn_predict_once(&ATN_SIM, ${decision}, atn, tokens, pos, TokenKind::EOF, min_prec);`);
     });
     w.blank();

@@ -12,6 +12,7 @@ use { push_unique } from "./list_util.wado";
 use { LowerMarks } from "./lower_context.wado";
 use { Atn, lr_loop_entry_decision, rule_body_decision } from "./gir/atn.wado";
 use { AtnGroups, atn_groups, no_atn_groups } from "./gir/atn_groups.wado";
+use { SllExplorer } from "./emit/atn_sll.wado";
 use { RecoverySets, empty_recovery_sets, recovery_sets } from "./recovery_sets.wado";
 use { action_reads_rule_member, rule_binding_reads } from "./action_translate.wado";
 use { HashMap, HashSet } from "core:collections";
@@ -86,12 +87,23 @@ internal struct ParserPlan {
     atn_decision_sites: List<i32> = [],
     /// The bracket pairs the lookahead DFAs step over. Empty without the ATN.
     pub atn_groups: AtnGroups = no_atn_groups(0),
+    /// By ATN decision, the tokens its lookahead DFA hands the caller's
+    /// continuation before the simulator (`SllExplorer::follow_gates`). Only a
+    /// decision in a rule that carries the FOLLOW slots has any.
+    atn_follow_gates: HashMap<i32, List<FollowGate>> = HashMap::new(),
     recovery: RecoverySets = empty_recovery_sets(),
     /// By rule name, the labeled rule calls whose capture an action reads.
     /// Their value-struct fields are what `$x.text` / `$x.ctx` resolve to.
     rule_captures: HashMap<String, RuleCaptures> = HashMap::new(),
     /// The binding bases each rule's actions read (`rule_binding_reads`).
     binding_reads: List<Option<List<String>>> = [],
+}
+
+/// Tokens on which alternative `alt` is the only one left once the caller's
+/// continuation refuses them (`SllExplorer::follow_gates`).
+internal struct FollowGate {
+    pub alt: i32,
+    pub tokens: List<i32>,
 }
 
 /// Decide the parser `lowered` emits to.
@@ -128,6 +140,21 @@ internal("./*.wado", "../tests/**", "../tools/**") fn plan_parser(
             body_decs.push(rule_body_decision(atn, r));
         }
     }
+    let groups = if needs_atn { atn_groups(atn) } else { no_atn_groups(atn.num_tokens) };
+    let follow_rules = name_set(&marks.follow_rule_names);
+    let mut follow_gates = HashMap::<i32, List<FollowGate>>::new();
+    if needs_atn && marks.caller_follow_gate {
+        let mut explorer = SllExplorer::new(atn, analysis.eof_kind_id(), false, &groups);
+        for let d of 0..<atn.decision_state.len() {
+            let r = atn.states[atn.decision_state[d]].rule;
+            if marks.rule_asks_simulator[r] && follow_rules.contains_str(&rule_header(&lowered.parser_rules[r]).name) {
+                let gates = explorer.follow_gates(d);
+                if !gates.is_empty() {
+                    follow_gates[d] = gates;
+                }
+            }
+        }
+    }
     let mut binding_reads: List<Option<List<String>>> = [];
     if settings.emit_actions {
         let attrs = analysis.actions().rule_attrs();
@@ -135,7 +162,7 @@ internal("./*.wado", "../tests/**", "../tools/**") fn plan_parser(
     }
     return ParserPlan {
         emit_follow: marks.caller_follow_gate,
-        follow_rule_names: name_set(&marks.follow_rule_names),
+        follow_rule_names: follow_rules,
         entry_follow_sites: marks.entry_follow_sites,
         lr_rule_names: name_set(&lr_names),
         needs_atn,
@@ -155,7 +182,8 @@ internal("./*.wado", "../tests/**", "../tools/**") fn plan_parser(
         atn_rule_body_decisions: body_decs,
         atn_call_site_returns: if needs_atn { atn.call_site_returns } else { [] },
         atn_decision_sites: if needs_atn { atn.decision_sites } else { [] },
-        atn_groups: if needs_atn { atn_groups(atn) } else { no_atn_groups(atn.num_tokens) },
+        atn_groups: groups,
+        atn_follow_gates: follow_gates,
         // Every grammar reads its recovery sets off the ATN; only the
         // simulator's grammars also embed it.
         recovery: recovery_sets(atn, analysis.eof_kind_id()),
@@ -198,6 +226,12 @@ impl ParserPlan {
     /// Whether a call to rule `name` passes `min_prec`: only a left-recursive rule takes one.
     pub fn rule_takes_min_prec_arg<S: AsStrSlice>(&self, name: S) -> bool {
         return self.lr_rule_names.contains_str(name);
+    }
+
+    /// The tokens decision `decision` hands the caller's continuation, empty
+    /// where it hands none.
+    pub fn follow_gates(&self, decision: i32) -> List<FollowGate> {
+        return self.atn_follow_gates.get(decision).unwrap_or([]);
     }
 
     /// Whether rule `rule` makes a decision the simulator decides.
