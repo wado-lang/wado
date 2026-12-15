@@ -41,7 +41,7 @@ use {
     operands_short,
 } from "./graph.wado";
 use {
-    ATTENTION_BIAS,
+    AttentionOperands,
     AttentionOptions,
     Branches,
     CoreOp,
@@ -51,22 +51,14 @@ use {
     ExpertMixture,
     ExpertOptions,
     GemmOptions,
-    HEAD_SINK,
-    POSITION_IDS,
     PackedProduct,
     PartRun,
     Quantization,
-    ROTARY_COS,
-    ROTARY_SIN,
     Ranking,
     Reducer,
     Reduction,
     RightMatrix,
-    PAST_KEY,
-    PAST_VALUE,
-    SEQUENCE_LENGTHS,
     SoftmaxLane,
-    TOTAL_LENGTH,
     elementwise_op,
     reads_elements,
 } from "./core.wado";
@@ -902,7 +894,8 @@ fn decomposed(node: &Node, origin: &Origin, scope: &Checked, opset: Option<i64>)
             return Result::Ok([typed(CoreOp::Select, node.inputs)]);
         },
         _::ComMicrosoftGroupQueryAttention => {
-            return Result::Ok([typed(CoreOp::Attention(attention_options(node, scope)?), node.inputs)]);
+            let [options, operands] = grouped_attention(node, scope)?;
+            return Result::Ok([typed(CoreOp::Attention(options), operands.listed())]);
         },
         _::ComMicrosoftMatMulNBits => {
             return Result::Ok([typed(CoreOp::PackedMatMul(packed_product(node)?), node.inputs)]);
@@ -2017,18 +2010,46 @@ fn expanded(operation: &CoreNode, x: &Shape, scope: &mut Checked) -> Result<Shap
     return Result::Ok(Shape { axes });
 }
 
-/// A `GroupQueryAttention`'s options, refusing an attribute that asks for what
-/// the kernel does not compute.
-fn attention_options(node: &Node, scope: &Checked) -> Result<AttentionOptions, InferError> {
+/// A `GroupQueryAttention`'s options and operands, refusing an input or an
+/// attribute that asks for what the kernel does not compute. onnxruntime
+/// documents its inputs in this order: the query, key and value, the past key
+/// and value, `seqlens_k`, `total_sequence_length`, the cos and sin caches,
+/// the position ids, the bias and the head sink.
+fn grouped_attention(node: &Node, scope: &Checked) -> Result<[AttentionOptions, AttentionOperands], InferError> {
     for let index of [1, 2, 3, 4] {
         if !node.has_operand(index) {
             return Result::Err(refusal(node, `operand ${index} is absent, which only a packed or pastless form leaves`));
         }
     }
-    let past = extents_in(scope, &node.inputs[PAST_KEY]);
-    if past.len() != 4 {
-        return Result::Err(operand_rank(node, PAST_KEY, past.len(), 4));
+    if node.has_operand(9) || node.inputs.len() > 12 {
+        return Result::Err(refusal(node, "position ids, cache scales and norm weights are not supported"));
     }
+    let given = |index: i32| if node.has_operand(index) { Option::Some(node.inputs[index]) } else { null };
+    let rotary = int_attr(node, "do_rotary")? != 0;
+    if rotary && !(node.has_operand(7) && node.has_operand(8)) {
+        return Result::Err(refusal(node, "do_rotary needs the cos and sin caches"));
+    }
+    let operands = AttentionOperands {
+        query: node.inputs[0],
+        key: node.inputs[1],
+        value: node.inputs[2],
+        past: Option::Some([node.inputs[3], node.inputs[4]]),
+        sequence_lengths: given(5),
+        total_length: given(6),
+        rotary: if rotary { Option::Some([node.inputs[7], node.inputs[8]]) } else { null },
+        bias: given(10),
+        head_sink: given(11),
+    };
+    let mut ranks = [[0, 3], [1, 3], [2, 3], [3, 4], [4, 4], [10, 4], [11, 1]] as List<[i32, i32]>;
+    if rotary {
+        ranks.extend(&[[7, 2], [8, 2]]);
+    }
+    for let [index, rank] of ranks {
+        if node.has_operand(index) && rank_in(scope, &node.inputs[index]) != rank {
+            return Result::Err(operand_rank(node, index, rank_in(scope, &node.inputs[index]), rank));
+        }
+    }
+    let past = extents_in(scope, &node.inputs[3]);
     let Static(width) = past[3] else {
         return Result::Err(refusal(node, "the head's extent must be a number"));
     };
@@ -2057,7 +2078,7 @@ fn attention_options(node: &Node, scope: &Checked) -> Result<AttentionOptions, I
         Some(a) => attr_read(node, a.float())?,
         null => 0.0,
     };
-    return Result::Ok(AttentionOptions {
+    let options = AttentionOptions {
         heads: heads as i32,
         kv_heads: kv_heads as i32,
         width,
@@ -2065,8 +2086,8 @@ fn attention_options(node: &Node, scope: &Checked) -> Result<AttentionOptions, I
         softcap: float_attr(node, "softcap")?,
         window: i32::max(window as i32, -1),
         causal,
-        rotary: int_attr(node, "do_rotary")? != 0,
-    });
+    };
+    return Result::Ok([options, operands]);
 }
 
 /// The largest block Loam reads, whose bits a row's length in bits holds.
@@ -2398,14 +2419,17 @@ fn attention(
     owed: &mut List<Condition>,
     classes: &mut Axes,
 ) -> Result<List<Shape>, InferError> {
-    if node.has_operand(POSITION_IDS) || node.operands.len() > HEAD_SINK + 1 {
-        return Result::Err(refusal(node, "position ids, cache scales and norm weights are not supported"));
-    }
-    let ranked = |index: i32, rank: i32| ranked_operand(node, shapes, index, rank);
+    let operands = AttentionOperands::of(node);
+    // The decomposition and `spell_attentions` hold each operand to its rank.
+    let ranked = |tensor: &String, rank: i32| -> Shape {
+        let shape = shapes[*tensor];
+        assert shape.rank() == rank;
+        return shape;
+    };
     let [q, k, v] = [
-        ranked(0, 3)?,
-        ranked(1, 3)?,
-        ranked(2, 3)?,
+        ranked(&operands.query, 3),
+        ranked(&operands.key, 3),
+        ranked(&operands.value, 3),
     ];
     let width = options.width as i64;
     stated_extent(node, &q.axes[2], options.heads as i64 * width, owed, classes)?;
@@ -2422,12 +2446,10 @@ fn attention(
         ));
     };
     let sequence = q.axes[1].extent.poly();
-    let past = node.has_operand(PAST_KEY);
-    assert past == node.has_operand(PAST_VALUE);
-    let [total, cache] = if past {
+    let [total, cache] = if let Some([key_past, value_past]) = &operands.past {
         let [past_k, past_v] = [
-            ranked(PAST_KEY, 4)?,
-            ranked(PAST_VALUE, 4)?,
+            ranked(key_past, 4),
+            ranked(value_past, 4),
         ];
         for let i of 0..<4 {
             agree_at(node, &past_k.axes[i], &past_v.axes[i], owed, classes)?;
@@ -2456,33 +2478,30 @@ fn attention(
             ] as List<Axis>,
         ];
     };
-    let given = |index: i32| known_polys(&node.operands[index], known).map_err(|reason| refusal(node, reason));
-    if node.has_operand(TOTAL_LENGTH) {
-        for let t of given(TOTAL_LENGTH)? {
+    let given = |tensor: &String| known_polys(tensor, known).map_err(|reason| refusal(node, reason));
+    if let Some(stated) = &operands.total_length {
+        for let t of given(stated)? {
             owe_equal(node, owed, &t, &total, "total_sequence_length must be the past and the sequence")?;
         }
     }
     // Lengths computed at run time, as from a mask's values, bound each row's
     // keys there; known ones must be every position's.
-    if node.has_operand(SEQUENCE_LENGTHS) {
-        if known.contains_key(node.operands[SEQUENCE_LENGTHS]) {
+    if let Some(lengths) = &operands.sequence_lengths {
+        if known.contains_key(*lengths) {
             let last = difference(node, &total, &Poly::constant(1))?;
-            for let l of given(SEQUENCE_LENGTHS)? {
+            for let l of given(lengths)? {
                 owe_equal(node, owed, &l, &last, "seqlens_k must be one short of the total")?;
             }
         } else {
-            let extents = shapes[node.operands[SEQUENCE_LENGTHS]].extents();
+            let extents = shapes[*lengths].extents();
             let count = count_of(&extents).expect("a count of elements is within i64");
             owe_equal(node, owed, &count, &q.axes[0].extent.poly(), "seqlens_k holds one length per row")?;
         }
     }
-    if options.rotary {
-        if !node.has_operand(ROTARY_COS) || !node.has_operand(ROTARY_SIN) {
-            return Result::Err(refusal(node, "do_rotary needs the cos and sin caches"));
-        }
+    if let Some([cos_cache, sin_cache]) = &operands.rotary {
         let [cos, sin] = [
-            ranked(ROTARY_COS, 2)?,
-            ranked(ROTARY_SIN, 2)?,
+            ranked(cos_cache, 2),
+            ranked(sin_cache, 2),
         ];
         stated_extent(node, &cos.axes[1], width / 2, owed, classes)?;
         let Some(slack) = cos.axes[0].extent.poly().try_sub(&total) else {
@@ -2494,27 +2513,18 @@ fn attention(
             agree_at(node, &cos.axes[i], &sin.axes[i], owed, classes)?;
         }
     }
-    if node.has_operand(ATTENTION_BIAS) {
-        let bias = ranked(ATTENTION_BIAS, 4)?;
+    if let Some(b) = &operands.bias {
+        let bias = ranked(b, 4);
         if !bias.axes[2].extent.is_one() {
             agree_at(node, &bias.axes[2], &q.axes[1], owed, classes)?;
         }
         biased_scores(node, &bias, &q, &cache[2], options.heads, owed, classes)?;
     }
-    if node.has_operand(HEAD_SINK) {
-        stated_extent(node, &ranked(HEAD_SINK, 1)?.axes[0], options.heads as i64, owed, classes)?;
+    if let Some(sink) = &operands.head_sink {
+        stated_extent(node, &ranked(sink, 1).axes[0], options.heads as i64, owed, classes)?;
     }
     let present_shape = Shape { axes: cache };
     return Result::Ok([q, present_shape, present_shape]);
-}
-
-/// Operand `index` of `node`, which must be of `rank`.
-fn ranked_operand(node: &CoreNode, shapes: &HashMap<String, Shape>, index: i32, rank: i32) -> Result<Shape, InferError> {
-    let shape = shapes[node.operands[index]];
-    if shape.rank() != rank {
-        return Result::Err(operand_rank(node, index, shape.rank(), rank));
-    }
-    return Result::Ok(shape);
 }
 
 /// `axis` held to `extent`, wide since heads times the head may pass any

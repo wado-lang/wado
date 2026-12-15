@@ -74,10 +74,8 @@ pub variant CoreOp {
     /// Attention over a cache: the attended queries, then the present key and
     /// value, each named `""` where it is not computed. onnxruntime's
     /// `GroupQueryAttention` is one, and so is an attention a graph spells in
-    /// parts, which `spell_attentions` finds. Its operands are the query,
-    /// `[batch, sequence, heads × width]`, the key and value, `[batch,
-    /// sequence, key heads × width]`, then those at `PAST_KEY` up to
-    /// `HEAD_SINK`, each `""` where absent.
+    /// parts, which `spell_attentions` finds. `AttentionOperands` reads its
+    /// operands.
     Attention(AttentionOptions),
     /// onnxruntime's `MatMulNBits`: the first operand by the packed weight's
     /// rows.
@@ -105,10 +103,76 @@ pub struct AttentionOptions {
     /// Where above 0, a position reads only the `window` positions ending at itself.
     pub window: i32 = -1,
     pub causal: bool,
-    pub rotary: bool = false,
     /// The score of a position the causal mask hides, where it is not -∞.
     pub hidden: Option<f32> = null,
 }
+
+/// The tensors an attention reads, by what each is to it.
+pub struct AttentionOperands {
+    /// `[batch, sequence, heads × width]`.
+    pub query: String,
+    /// `[batch, sequence, key heads × width]`, as is the value.
+    pub key: String,
+    pub value: String,
+    /// The past key and value, `[batch, key heads, positions, width]`, which
+    /// the new positions follow.
+    pub past: Option<[String, String]> = null,
+    /// The positions each row's keys reach, one short of its length.
+    pub sequence_lengths: Option<String> = null,
+    /// The past's positions and the sequence's.
+    pub total_length: Option<String> = null,
+    /// The cos and sin caches the query and key rotate by.
+    pub rotary: Option<[String, String]> = null,
+    /// A score added at each position.
+    pub bias: Option<String> = null,
+    /// A logit per query head that joins each softmax's denominator.
+    pub head_sink: Option<String> = null,
+}
+
+impl AttentionOperands {
+    /// The operands of `operation`, an attention, which `listed` wrote.
+    pub fn of(operation: &CoreNode) -> AttentionOperands {
+        assert operation.op matches { Attention(_) } && operation.operands.len() == ATTENTION_SLOTS;
+        let given = |slot: i32| if operation.has_operand(slot) { Option::Some(operation.operands[slot]) } else { null };
+        let pair = |slot: i32| -> Option<[String, String]> {
+            assert operation.has_operand(slot) == operation.has_operand(slot + 1);
+            return if operation.has_operand(slot) { Option::Some([operation.operands[slot], operation.operands[slot + 1]]) } else { null };
+        };
+        return AttentionOperands {
+            query: operation.operands[0],
+            key: operation.operands[1],
+            value: operation.operands[2],
+            past: pair(PAST),
+            sequence_lengths: given(SEQUENCE_LENGTHS),
+            total_length: given(TOTAL_LENGTH),
+            rotary: pair(ROTARY),
+            bias: given(BIAS),
+            head_sink: given(HEAD_SINK),
+        };
+    }
+
+    /// The operands as an attention's node holds them, `""` for each absent.
+    pub fn listed(&self) -> List<String> {
+        let [past_key, past_value] = self.past.unwrap_or(["", ""]);
+        let [cos, sin] = self.rotary.unwrap_or(["", ""]);
+        let absent = |t: &Option<String>| t.unwrap_or("");
+        let listed = [
+            self.query, self.key, self.value, past_key, past_value, absent(&self.sequence_lengths),
+            absent(&self.total_length), cos, sin, absent(&self.bias), absent(&self.head_sink),
+        ] as List<String>;
+        assert listed.len() == ATTENTION_SLOTS;
+        return listed;
+    }
+}
+
+/// Where an attention's node holds each operand past the query, key and value.
+global PAST: i32 = 3;
+global SEQUENCE_LENGTHS: i32 = 5;
+global TOTAL_LENGTH: i32 = 6;
+global ROTARY: i32 = 7;
+global BIAS: i32 = 9;
+global HEAD_SINK: i32 = 10;
+global ATTENTION_SLOTS: i32 = 11;
 
 /// How a packed weight holds its values: each of `bits`, each run of `block`
 /// sharing a scale and a zero point.
@@ -393,20 +457,6 @@ pub fn reads_elements(op: &CoreOp, index: i32) -> bool {
         Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | Reshape(_) | Carry(_) | Transpose(_) | Concat(_) | Gather(_) | Slice(_) | Part(_) | MatMul(_) | Gemm(_) | Conv(_) | MaxPool(_) | PackedMatMul(_) | PackedGather(_) | Experts(_) | If(_) => true,
     };
 }
-
-/// The operands an attention reads past its query, key and value: the past
-/// caches, the lengths each row's keys reach, then the total, then the rotary
-/// caches, the position ids, the bias, and a logit per query head that joins
-/// each softmax's denominator.
-pub global PAST_KEY: i32 = 3;
-pub global PAST_VALUE: i32 = 4;
-pub global SEQUENCE_LENGTHS: i32 = 5;
-pub global TOTAL_LENGTH: i32 = 6;
-pub global ROTARY_COS: i32 = 7;
-pub global ROTARY_SIN: i32 = 8;
-pub global POSITION_IDS: i32 = 9;
-pub global ATTENTION_BIAS: i32 = 10;
-pub global HEAD_SINK: i32 = 11;
 
 impl Applied for CoreNode {
     fn reads(&self) -> List<String> {

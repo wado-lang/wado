@@ -5,15 +5,10 @@
 use { HashMap, HashSet } from "core:collections";
 use { Extent } from "./extent.wado";
 use {
-    ATTENTION_BIAS,
+    AttentionOperands,
     CoreNode,
     Cut,
-    HEAD_SINK,
-    ROTARY_COS,
-    PAST_KEY,
-    ROTARY_SIN,
     RightMatrix,
-    SEQUENCE_LENGTHS,
     gather_axis,
     is_elementwise,
     reads_elements,
@@ -137,16 +132,6 @@ pub fn judged_rows(
 pub fn graph_operands(operation: &CoreNode) -> List<i32> {
     return match &operation.op {
         If(_) => [0],
-        Attention(options) => {
-            let mut read: List<i32> = [0, 1, 2, 3, 4];
-            if options.rotary {
-                read.push(ROTARY_COS);
-                read.push(ROTARY_SIN);
-            }
-            read.push(ATTENTION_BIAS);
-            read.push(HEAD_SINK);
-            read;
-        },
         _ => (0..<operation.operands.len()).into_iter().filter(|i| reads_elements(&operation.op, i)).collect(),
     };
 }
@@ -432,13 +417,14 @@ impl Judge {
         return match &operation.op {
             Attention(_) => {
                 let q = x();
-                if operation.has_operand(PAST_KEY)
-                    && let Some(why) = self.operand(&shapes[operation.operands[PAST_KEY]].axes[2].extent.poly(), &q) {
+                let operands = AttentionOperands::of(operation);
+                if let Some([key_past, _]) = &operands.past
+                    && let Some(why) = self.operand(&shapes[*key_past].axes[2].extent.poly(), &q) {
                     return Option::Some(why);
                 }
                 // Lengths it is given bound each row's keys; otherwise the
                 // positions the presents hold do.
-                if operation.has_operand(SEQUENCE_LENGTHS) {
+                if operands.sequence_lengths matches { Some(_) } {
                     return null;
                 }
                 self.operand(&shapes[named_present(operation).unwrap()].axes[2].extent.poly(), &q);

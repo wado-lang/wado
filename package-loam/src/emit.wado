@@ -6,17 +6,7 @@ use { HashMap, HashSet } from "core:collections";
 use { Deserialize } from "core:serde";
 use { CodeWriter, FnSpec, ImplSpec, ParamSpec, StructSpec, Vis, byte_string_literal, wado } from "wado-lang:wadopoet";
 use { ExpertPlan } from "./emit_experts.wado";
-use {
-    ATTENTION_BIAS,
-    AttentionOptions,
-    CoreNode,
-    HEAD_SINK,
-    PAST_KEY,
-    PAST_VALUE,
-    ROTARY_COS,
-    ROTARY_SIN,
-    SEQUENCE_LENGTHS,
-} from "./core.wado";
+use { AttentionOperands, AttentionOptions, CoreNode } from "./core.wado";
 use { from_i64, typed_call } from "./emit_ops.wado";
 use {
     Carrier,
@@ -2834,19 +2824,18 @@ fn lifted_shape(shape: &Shape) -> Shape {
 /// otherwise each row's length one past it, as i64 over `[Slots]`, past which
 /// a key is padding.
 fn reach_of_lengths(
-    operation: &CoreNode,
+    lengths: &String,
     checked: &Checked,
     exprs: &Operands,
     symbols: &mut Symbols,
     q: &Shape,
 ) -> Result<String, EmitError> {
-    let lengths = operation.operands[SEQUENCE_LENGTHS];
-    if checked.known.contains_key(lengths) {
+    if checked.known.contains_key(*lengths) {
         return Result::Ok("null");
     }
-    let axes = axis_list(&checked.shapes[lengths]);
+    let axes = axis_list(&checked.shapes[*lengths]);
     let rows = `[${symbols.spell_extent(&q.axes[0].extent.poly())?}]`;
-    let wide = `backend.convert::<${checked.elements[lengths]}, i64, [${axes}]>(${exprs.reference(&lengths)})`;
+    let wide = `backend.convert::<${checked.elements[*lengths]}, i64, [${axes}]>(${exprs.reference(lengths)})`;
     let flat = `backend.reshape::<i64, [${axes}], [Slots]>(&${wide}, ${rows})`;
     let one = `full::<${BACKEND_PARAM}, i64, [Slots]>(backend, 1 as i64, ${rows})`;
     return Result::Ok(`Option::Some(&backend.binary::<i64, [Slots]>(Binary::Add, &${flat}, &${one}))`);
@@ -2867,7 +2856,8 @@ fn attention_call(
     symbols: &mut Symbols,
 ) -> Result<List<String>, EmitError> {
     let shapes = &checked.shapes;
-    let [query, key, value] = [operation.operands[0], operation.operands[1], operation.operands[2]];
+    let given = AttentionOperands::of(operation);
+    let [query, key, value] = [given.query, given.key, given.value];
     let output = operation.results[0];
     let present_tensor = named_present(operation).unwrap();
     let element = checked.elements[output];
@@ -2886,21 +2876,19 @@ fn attention_call(
         return `&backend.relabeled::<${element}, [${from}], [${to}]>(${exprs.reference(tensor)})`;
     };
     let mut lines: List<String> = [];
-    let given_lengths = operation.has_operand(SEQUENCE_LENGTHS);
     let mut operands = [
         exprs.reference(&query),
         as_axes(&key, &new_axes),
         as_axes(&value, &new_axes),
     ] as List<String>;
-    let positions = if operation.has_operand(PAST_KEY) {
-        let [past_k, past_v] = [operation.operands[PAST_KEY], operation.operands[PAST_VALUE]];
+    let positions = if let Some([past_k, past_v]) = given.past {
         let positions = shapes[past_k].axes[2];
         let held = held_axes(&positions.name);
         // The present is the past's buffer, written after its valid
         // positions, so a padded past takes the present's extent first: a
         // cache arrives at it, and anything else at its own capacity. Lengths
         // the attention is given bound each row's keys in the buffer as it is.
-        let padded = !given_lengths && symbols.reads_lengths(&positions.extent.poly());
+        let padded = given.sequence_lengths == null && symbols.reads_lengths(&positions.extent.poly());
         let room = symbols.spell_extent(&present.axes[2].extent.poly())?;
         for let past of [past_k, past_v] {
             let operand = as_axes(&past, &held);
@@ -2928,36 +2916,35 @@ fn attention_call(
         total;
     };
     operands.push(
-        if given_lengths {
-            reach_of_lengths(operation, checked, exprs, symbols, &q)?;
-        } else {
-            symbols.length_operand(&present.axes[2].extent.poly(), &q)?;
+        match &given.sequence_lengths {
+            Some(lengths) => reach_of_lengths(lengths, checked, exprs, symbols, &q)?,
+            null => symbols.length_operand(&present.axes[2].extent.poly(), &q)?,
         },
     );
-    // The caches are read only where the attention rotates.
-    for let index of [ROTARY_COS, ROTARY_SIN] {
-        operands.push(if a.rotary { exprs.optional(operation, index) } else { "null" });
-    }
-    let [pos, half] = if a.rotary {
-        let cache = shapes[operation.operands[ROTARY_COS]];
+    let [pos, half] = if let Some([cos, sin]) = &given.rotary {
+        operands.push(`Option::Some(${exprs.reference(cos)})`);
+        operands.push(`Option::Some(${exprs.reference(sin)})`);
+        let cache = shapes[*cos];
         [cache.axes[0].name, cache.axes[1].name];
     } else {
+        operands.push("null");
+        operands.push("null");
         [sequence, width];
     };
-    let bias_axes = if operation.has_operand(ATTENTION_BIAS) {
-        let bias = operation.operands[ATTENTION_BIAS];
-        let own = shapes[bias];
+    let bias_axes = if let Some(bias) = &given.bias {
+        let own = shapes[*bias];
         let axes = [own.axes[0].name, own.axes[1].name, own.axes[2].name] as List<String>;
-        operands.push(`Option::Some(${as_axes(&bias, &`${axes.join(", ")}, ${total}`)})`);
+        operands.push(`Option::Some(${as_axes(bias, &`${axes.join(", ")}, ${total}`)})`);
         axes;
     } else {
         operands.push("null");
         [batch, heads, sequence] as List<String>;
     };
-    operands.push(exprs.optional(operation, HEAD_SINK));
-    let sink_heads = if operation.has_operand(HEAD_SINK) {
-        shapes[operation.operands[HEAD_SINK]].axes[0].name;
+    let sink_heads = if let Some(sink) = &given.head_sink {
+        operands.push(`Option::Some(${exprs.reference(sink)})`);
+        shapes[*sink].axes[0].name;
     } else {
+        operands.push("null");
         heads;
     };
     let scale = a.scale.unwrap_or(1.0 / f32::sqrt(a.width as f32));
