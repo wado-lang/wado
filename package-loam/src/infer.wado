@@ -1050,11 +1050,11 @@ fn interpret(operation: &CoreNode, scope: &mut Checked) -> Result<(), InferError
 }
 
 /// A typed operation's results: their shapes, and the element they produce,
-/// `None` where emit refuses it. `computed` are the operands it reads the
+/// `None` where emit refuses it. `read` are the operands it reads the
 /// elements of. An elementwise one's operands broadcast to its shape.
 fn typed_results(
     operation: &CoreNode,
-    computed: &List<String>,
+    read: &List<String>,
     scope: &mut Checked,
 ) -> Result<[List<Shape>, Option<ElementKind>], InferError> {
     let origin = &operation.origin;
@@ -1068,7 +1068,7 @@ fn typed_results(
     let one: Result<[Shape, Option<ElementKind>], InferError> = match operation.op {
         Attention(options) => {
             let shapes = attention(operation, &options, &scope.shapes, &scope.known, &mut scope.owed, &mut scope.axes)?;
-            return Result::Ok([shapes, shared_element(origin, computed, &scope.elements, false)?]);
+            return Result::Ok([shapes, shared_element(origin, read, &scope.elements, false)?]);
         },
         Unary(_) => Result::Ok([
             operand(0),
