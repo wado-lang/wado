@@ -74,9 +74,10 @@ pub variant CoreOp {
     /// Attention over a cache: the attended queries, then the present key and
     /// value, each named `""` where it is not computed. onnxruntime's
     /// `GroupQueryAttention` is one, and so is an attention a graph spells in
-    /// parts, which `spell_attentions` finds. Its operands are the query, key
-    /// and value, each `[batch, sequence, heads × width]`, then those at
-    /// `PAST_KEY` up to `HEAD_SINK`, each `""` where absent.
+    /// parts, which `spell_attentions` finds. Its operands are the query,
+    /// `[batch, sequence, heads × width]`, the key and value, `[batch,
+    /// sequence, key heads × width]`, then those at `PAST_KEY` up to
+    /// `HEAD_SINK`, each `""` where absent.
     Attention(AttentionOptions),
     /// onnxruntime's `MatMulNBits`: the first operand by the packed weight's
     /// rows.
