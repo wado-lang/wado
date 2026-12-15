@@ -12,6 +12,8 @@ serves that.
 
 - Clear, simple English. One idea per sentence. The plain statement first, the
   reason for it after.
+- A paragraph's first sentence states its one most important topic, simply, and
+  nothing else. The rest of the paragraph supports it.
 - Three habits make a reader decode instead of read: a second clause hung off a
   dash, an abstract noun standing where a verb would do, and the clever phrasing
   of a point arriving before the obvious one. Undo each where you find it.
@@ -71,7 +73,8 @@ comment written for an AI agent to act on.
 - Cut what can be deduced from a fact or a principle already stated, in the
   file or in the root `AGENTS.md`, and what is common knowledge. The agent
   deduces it, and the detail dilutes the rules that matter. Keep a rule that
-  fences a principle against a reading broader than intended.
+  fences a principle against a reading broader than intended, and one that
+  agents are seen to break although they could deduce it.
 - State the rule, never an example of it or the incident behind it. An LLM takes
   the example for the rule's whole extent and stops thinking past it.
 - A skill's description names what it applies to and says to read the skill
