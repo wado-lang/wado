@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797289313419,
+  "lastUpdate": 1797296008560,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -92809,6 +92809,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/1927cc031fd3383000271099e533b682d4e18690"
         },
         "date": 1797289312024,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346778,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0efa4243213a9140a5e9ce708225051aa979b8cf",
+          "message": "Merge pull request #3040 from wado-lang/claude/lean-huffman-lowered\n\nfeat(lean): deflate_lowered inflates to its input at Z_FIXED too",
+          "timestamp": "2026-12-15T09:35:22+09:00",
+          "tree_id": "3682a0434f8bb2a0b6d79d5f611b1f30f1d7f1de",
+          "url": "https://github.com/wado-lang/wado/commit/0efa4243213a9140a5e9ce708225051aa979b8cf"
+        },
+        "date": 1797296007515,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
