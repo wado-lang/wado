@@ -61,12 +61,10 @@ use {
     Ranking,
     Reducer,
     Reduction,
+    PAST_KEY,
+    PAST_VALUE,
     SEQUENCE_LENGTHS,
-    SPELLED_BIAS,
-    SPELLED_PAST_KEY,
-    SPELLED_PAST_VALUE,
     SoftmaxLane,
-    SpelledOptions,
     TOTAL_LENGTH,
     elementwise_op,
     reads_elements,
@@ -903,7 +901,7 @@ fn decomposed(node: &Node, origin: &Origin, scope: &Checked, opset: Option<i64>)
             return Result::Ok([typed(CoreOp::Select, node.inputs)]);
         },
         _::ComMicrosoftGroupQueryAttention => {
-            return Result::Ok([typed(CoreOp::Attention(attention_options(node)?), node.inputs)]);
+            return Result::Ok([typed(CoreOp::Attention(attention_options(node, scope)?), node.inputs)]);
         },
         _::ComMicrosoftMatMulNBits => {
             return Result::Ok([typed(CoreOp::PackedMatMul(packed_product(node)?), node.inputs)]);
@@ -1042,13 +1040,6 @@ fn interpret(operation: &CoreNode, scope: &mut Checked) -> Result<(), InferError
             options,
             &scope.shapes,
             &scope.known,
-            &mut scope.owed,
-            &mut scope.axes,
-        )?),
-        SpelledAttention(options) => Option::Some(spelled_attention(
-            operation,
-            options,
-            &scope.shapes,
             &mut scope.owed,
             &mut scope.axes,
         )?),
@@ -1303,7 +1294,7 @@ fn typed_result(operation: &CoreNode, scope: &mut Checked) -> Result<[Shape, Opt
         },
         // `interpret` checks an `If` and an attention apart, and a constant
         // and a shape always fold.
-        Constant(_) | ShapeOf(_) | If(_) | Attention(_) | SpelledAttention(_) => unreachable(),
+        Constant(_) | ShapeOf(_) | If(_) | Attention(_) => unreachable(),
     };
 }
 
@@ -2032,7 +2023,19 @@ fn expanded(operation: &CoreNode, x: &Shape, scope: &mut Checked) -> Result<Shap
 
 /// A `GroupQueryAttention`'s options, refusing an attribute that asks for what
 /// the kernel does not compute.
-fn attention_options(node: &Node) -> Result<AttentionOptions, InferError> {
+fn attention_options(node: &Node, scope: &Checked) -> Result<AttentionOptions, InferError> {
+    for let index of [1, 2, 3, 4] {
+        if !node.has_operand(index) {
+            return Result::Err(refusal(node, `operand ${index} is absent, which only a packed or pastless form leaves`));
+        }
+    }
+    let past = scope.shapes[node.inputs[PAST_KEY]];
+    if past.rank() != 4 {
+        return Result::Err(operand_rank(node, PAST_KEY, past.rank(), 4));
+    }
+    let Static(width) = past.axes[3].extent else {
+        return Result::Err(refusal(node, "the head's extent must be a number"));
+    };
     for let attr of ["rotary_interleaved", "smooth_softmax", "qk_output", "sliding_window_cache"] {
         if int_attr(node, attr)? != 0 {
             return Result::Err(refusal(node, `${attr} is not supported`));
@@ -2061,6 +2064,7 @@ fn attention_options(node: &Node) -> Result<AttentionOptions, InferError> {
     return Result::Ok(AttentionOptions {
         heads: heads as i32,
         kv_heads: kv_heads as i32,
+        width,
         scale: if scale == 0.0 { null } else { Option::Some(scale) },
         softcap: float_attr(node, "softcap")?,
         window: i32::max(window as i32, -1),
@@ -2375,19 +2379,19 @@ fn laid_out(operation: &CoreNode, scope: &Checked, index: i32, extents: List<i32
     ));
 }
 
-/// The first present cache a `GroupQueryAttention` names, whose axis holds the
-/// positions both caches hold.
+/// The first present cache an attention names, whose axis holds the positions
+/// both caches hold.
 pub fn named_present(operation: &CoreNode) -> Option<String> {
     return operation.results.into_iter().skip(1).find(|o| o != "");
 }
 
-/// A `GroupQueryAttention`'s outputs: the attended queries, of the queries'
-/// axes, then the present key and value, the past's axes with the new
-/// positions after the past ones, a new axis. The query,
-/// key and value are `[batch, sequence, heads × head]`, the past
-/// `[batch, key heads, past, head]`. The sequence lengths it is given must
-/// be the ones its shapes say, as must the rotary caches', the bias's and the
-/// sinks' extents.
+/// An attention's outputs: the attended queries, of the queries' axes, then
+/// the present key and value, `[batch, key heads, positions, width]`, the new
+/// positions after the past's where a past is given. The query is `[batch,
+/// sequence, heads × width]`, the key and value `[batch, sequence, key heads ×
+/// width]`. The sequence lengths it is given must be the ones its shapes say,
+/// as must the rotary caches' and the sinks' extents. The bias adds a score at
+/// each position, each other axis of it 1 or the scores'.
 fn attention(
     node: &CoreNode,
     options: &AttentionOptions,
@@ -2396,56 +2400,83 @@ fn attention(
     owed: &mut List<Condition>,
     classes: &mut Axes,
 ) -> Result<List<Shape>, InferError> {
-    for let index of [1, 2, 3, 4] {
-        if !node.has_operand(index) {
-            return Result::Err(refusal(node, `operand ${index} is absent, which only a packed or pastless form leaves`));
-        }
-    }
     if node.has_operand(POSITION_IDS) || node.operands.len() > HEAD_SINK + 1 {
         return Result::Err(refusal(node, "position ids, cache scales and norm weights are not supported"));
     }
     let ranked = |index: i32, rank: i32| ranked_operand(node, shapes, index, rank);
-    let [q, k, v, past_k, past_v] = [
+    let [q, k, v] = [
         ranked(0, 3)?,
         ranked(1, 3)?,
         ranked(2, 3)?,
-        ranked(3, 4)?,
-        ranked(4, 4)?,
     ];
-    let Static(dim) = past_k.axes[3].extent else {
-        return Result::Err(refusal(node, "the head's extent must be a number"));
-    };
-    stated_extent(node, &q.axes[2], options.heads as i64 * dim as i64, owed, classes)?;
-    stated_extent(node, &k.axes[2], options.kv_heads as i64 * dim as i64, owed, classes)?;
-    stated_extent(node, &past_k.axes[1], options.kv_heads as i64, owed, classes)?;
+    let width = options.width as i64;
+    stated_extent(node, &q.axes[2], options.heads as i64 * width, owed, classes)?;
+    stated_extent(node, &k.axes[2], options.kv_heads as i64 * width, owed, classes)?;
     for let i of 0..<3 {
         agree_at(node, &k.axes[i], &v.axes[i], owed, classes)?;
     }
-    for let i of 0..<4 {
-        agree_at(node, &past_k.axes[i], &past_v.axes[i], owed, classes)?;
-    }
     agree_at(node, &q.axes[0], &k.axes[0], owed, classes)?;
     agree_at(node, &q.axes[1], &k.axes[1], owed, classes)?;
-    agree_at(node, &q.axes[0], &past_k.axes[0], owed, classes)?;
+    let Some(present) = named_present(node) else {
+        return Result::Err(refusal(
+            node,
+            "neither present output is named, and the kernel's call spells their positions",
+        ));
+    };
     let sequence = q.axes[1].extent.poly();
-    let Some(total) = past_k.axes[2].extent.poly().try_add(&sequence) else {
-        return Result::Err(refusal(node, "the past and the sequence are more than a length holds"));
+    let past = node.has_operand(PAST_KEY);
+    assert past == node.has_operand(PAST_VALUE);
+    let [total, cache] = if past {
+        let [past_k, past_v] = [
+            ranked(PAST_KEY, 4)?,
+            ranked(PAST_VALUE, 4)?,
+        ];
+        for let i of 0..<4 {
+            agree_at(node, &past_k.axes[i], &past_v.axes[i], owed, classes)?;
+        }
+        stated_extent(node, &past_k.axes[1], options.kv_heads as i64, owed, classes)?;
+        stated_extent(node, &past_k.axes[3], width, owed, classes)?;
+        agree_at(node, &q.axes[0], &past_k.axes[0], owed, classes)?;
+        let Some(total) = past_k.axes[2].extent.poly().try_add(&sequence) else {
+            return Result::Err(refusal(node, "the past and the sequence are more than a length holds"));
+        };
+        let Some(total_extent) = Extent::of(total) else {
+            return Result::Err(refusal(node, "the past and the sequence are more than a list holds"));
+        };
+        [
+            total,
+            [past_k.axes[0], past_k.axes[1], new_axis(&present, 2, total_extent, classes), past_k.axes[3]] as List<Axis>,
+        ];
+    } else {
+        [
+            sequence,
+            [
+                q.axes[0],
+                new_axis(&present, 1, Extent::Static(options.kv_heads), classes),
+                q.axes[1],
+                new_axis(&present, 3, Extent::Static(options.width), classes),
+            ] as List<Axis>,
+        ];
     };
     let given = |index: i32| known_polys(&node.operands[index], known).map_err(|reason| refusal(node, reason));
-    for let t of given(TOTAL_LENGTH)? {
-        owe_equal(node, owed, &t, &total, "total_sequence_length must be the past and the sequence")?;
+    if node.has_operand(TOTAL_LENGTH) {
+        for let t of given(TOTAL_LENGTH)? {
+            owe_equal(node, owed, &t, &total, "total_sequence_length must be the past and the sequence")?;
+        }
     }
     // Lengths computed at run time, as from a mask's values, bound each row's
     // keys there; known ones must be every position's.
-    if known.contains_key(node.operands[SEQUENCE_LENGTHS]) {
-        let last = difference(node, &total, &Poly::constant(1))?;
-        for let l of given(SEQUENCE_LENGTHS)? {
-            owe_equal(node, owed, &l, &last, "seqlens_k must be one short of the total")?;
+    if node.has_operand(SEQUENCE_LENGTHS) {
+        if known.contains_key(node.operands[SEQUENCE_LENGTHS]) {
+            let last = difference(node, &total, &Poly::constant(1))?;
+            for let l of given(SEQUENCE_LENGTHS)? {
+                owe_equal(node, owed, &l, &last, "seqlens_k must be one short of the total")?;
+            }
+        } else {
+            let extents = shapes[node.operands[SEQUENCE_LENGTHS]].extents();
+            let count = count_of(&extents).expect("a count of elements is within i64");
+            owe_equal(node, owed, &count, &q.axes[0].extent.poly(), "seqlens_k holds one length per row")?;
         }
-    } else {
-        let extents = shapes[node.operands[SEQUENCE_LENGTHS]].extents();
-        let count = count_of(&extents).expect("a count of elements is within i64");
-        owe_equal(node, owed, &count, &q.axes[0].extent.poly(), "seqlens_k holds one length per row")?;
     }
     if options.rotary {
         if !node.has_operand(ROTARY_COS) || !node.has_operand(ROTARY_SIN) {
@@ -2455,7 +2486,7 @@ fn attention(
             ranked(ROTARY_COS, 2)?,
             ranked(ROTARY_SIN, 2)?,
         ];
-        stated_extent(node, &cos.axes[1], dim as i64 / 2, owed, classes)?;
+        stated_extent(node, &cos.axes[1], width / 2, owed, classes)?;
         let Some(slack) = cos.axes[0].extent.poly().try_sub(&total) else {
             return Result::Err(refusal(node, "the rotary cache must reach every position"));
         };
@@ -2465,87 +2496,15 @@ fn attention(
             agree_at(node, &cos.axes[i], &sin.axes[i], owed, classes)?;
         }
     }
-    let Some(total_extent) = Extent::of(total) else {
-        return Result::Err(refusal(node, "the past and the sequence are more than a list holds"));
-    };
-    let Some(present) = named_present(node) else {
-        return Result::Err(refusal(
-            node,
-            "neither present output is named, and the kernel's call spells their positions",
-        ));
-    };
-    let positions = new_axis(&present, 2, total_extent, classes);
     if node.has_operand(ATTENTION_BIAS) {
         let bias = ranked(ATTENTION_BIAS, 4)?;
-        agree_at(node, &bias.axes[2], &q.axes[1], owed, classes)?;
-        biased_scores(node, &bias, &q, &positions, options.heads, owed, classes)?;
-    }
-    if node.has_operand(HEAD_SINK) {
-        stated_extent(node, &ranked(HEAD_SINK, 1)?.axes[0], options.heads as i64, owed, classes)?;
-    }
-    let cache = Shape {
-        axes: [past_k.axes[0], past_k.axes[1], positions, past_k.axes[3]],
-    };
-    return Result::Ok([q, cache, cache]);
-}
-
-/// A spelled attention's outputs: the attended queries, of the queries' axes,
-/// then the present key and value, `[batch, heads, positions, width]`, the new
-/// positions after the past's where a past is given. The bias adds a score at
-/// each position, each other axis of it 1 or the scores'.
-fn spelled_attention(
-    node: &CoreNode,
-    options: &SpelledOptions,
-    shapes: &HashMap<String, Shape>,
-    owed: &mut List<Condition>,
-    classes: &mut Axes,
-) -> Result<List<Shape>, InferError> {
-    let ranked = |index: i32, rank: i32| ranked_operand(node, shapes, index, rank);
-    let [q, k, v] = [
-        ranked(0, 3)?,
-        ranked(1, 3)?,
-        ranked(2, 3)?,
-    ];
-    for let x of [q, k, v] {
-        stated_extent(node, &x.axes[2], options.heads as i64 * options.width as i64, owed, classes)?;
-    }
-    for let i of 0..<2 {
-        agree_at(node, &q.axes[i], &k.axes[i], owed, classes)?;
-        agree_at(node, &k.axes[i], &v.axes[i], owed, classes)?;
-    }
-    let present = node.results[2];
-    let past = node.has_operand(SPELLED_PAST_KEY);
-    assert past == node.has_operand(SPELLED_PAST_VALUE);
-    let cache: List<Axis> = if past {
-        let [past_k, past_v] = [
-            ranked(SPELLED_PAST_KEY, 4)?,
-            ranked(SPELLED_PAST_VALUE, 4)?,
-        ];
-        for let i of 0..<4 {
-            agree_at(node, &past_k.axes[i], &past_v.axes[i], owed, classes)?;
-        }
-        stated_extent(node, &past_k.axes[1], options.heads as i64, owed, classes)?;
-        stated_extent(node, &past_k.axes[3], options.width as i64, owed, classes)?;
-        agree_at(node, &q.axes[0], &past_k.axes[0], owed, classes)?;
-        let total = past_k.axes[2].extent.poly().try_add(&q.axes[1].extent.poly());
-        let Some(total) = total.map(|p| Extent::of(p)).unwrap_or(null) else {
-            return Result::Err(refusal(node, "the past and the sequence are more than a list holds"));
-        };
-        [past_k.axes[0], past_k.axes[1], new_axis(&present, 2, total, classes), past_k.axes[3]];
-    } else {
-        [
-            q.axes[0],
-            new_axis(&present, 1, Extent::Static(options.heads), classes),
-            q.axes[1],
-            new_axis(&present, 3, Extent::Static(options.width), classes),
-        ];
-    };
-    if node.has_operand(SPELLED_BIAS) {
-        let bias = ranked(SPELLED_BIAS, 4)?;
         if !bias.axes[2].extent.is_one() {
             agree_at(node, &bias.axes[2], &q.axes[1], owed, classes)?;
         }
         biased_scores(node, &bias, &q, &cache[2], options.heads, owed, classes)?;
+    }
+    if node.has_operand(HEAD_SINK) {
+        stated_extent(node, &ranked(HEAD_SINK, 1)?.axes[0], options.heads as i64, owed, classes)?;
     }
     let present_shape = Shape { axes: cache };
     return Result::Ok([q, present_shape, present_shape]);

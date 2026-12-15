@@ -3,7 +3,7 @@
 //! makes one operation each.
 
 use { HashMap, HashSet } from "core:collections";
-use { Branches, CoreNode, CoreOp, SpelledOptions } from "./core.wado";
+use { ATTENTION_BIAS, AttentionOptions, Branches, CoreNode, CoreOp, PAST_KEY, PAST_VALUE } from "./core.wado";
 use { Graph } from "./graph.wado";
 use { Splice, Uses } from "./rewrite.wado";
 use { Checked, owed_presumed } from "./infer.wado";
@@ -52,7 +52,7 @@ pub fn lowerings(graph: &Graph<CoreNode>, checked: &Checked) -> List<Lowering> {
 }
 
 /// Each attention `graph` spells in parts, in its branches too, made one
-/// `SpelledAttention` where its parts stood: whether there was one. `checked`
+/// `Attention` where its parts stood: whether there was one. `checked`
 /// is `graph`'s scope, which the change leaves stale.
 pub fn spell_attentions(graph: &mut Graph<CoreNode>, checked: &Checked) -> bool {
     let mut spelled = false;
@@ -226,14 +226,13 @@ impl Walk {
         if !self.reads_stay_inside(&kept, merged) {
             return null;
         }
-        let operands = [
-            query,
-            key,
-            value,
-            key_past.unwrap_or(""),
-            value_past.unwrap_or(""),
-            bias.unwrap_or(""),
-        ] as List<String>;
+        let mut operands: List<String> = [query, key, value];
+        while operands.len() <= ATTENTION_BIAS {
+            operands.push("");
+        }
+        operands[PAST_KEY] = key_past.unwrap_or("");
+        operands[PAST_VALUE] = value_past.unwrap_or("");
+        operands[ATTENTION_BIAS] = bias.unwrap_or("");
         if operands.into_iter().any(|t| self.uses.maker(&t) matches { Some(at) && self.taken.contains(&at) }) {
             return null;
         }
@@ -242,7 +241,15 @@ impl Walk {
             owed.extend(&self.operation(*at).owed);
         }
         return Option::Some(CoreNode {
-            op: CoreOp::SpelledAttention(SpelledOptions { heads, width, scale, divides, hidden }),
+            op: CoreOp::Attention(AttentionOptions {
+                heads,
+                kv_heads: heads,
+                width,
+                scale: Option::Some(scale),
+                divides,
+                causal: true,
+                hidden: Option::Some(hidden),
+            }),
             operands,
             results: [
                 self.operation(merged).results[0],
