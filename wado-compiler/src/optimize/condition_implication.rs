@@ -406,11 +406,10 @@ const MAX_BIND_CHAIN: usize = 8;
 pub(super) fn resolve(view: &impl BodyView, binds: &Binds, op: Operand) -> Operand {
     let mut cur = op;
     for _ in 0..MAX_BIND_CHAIN {
-        let Some(e) = cur.as_expr() else { break };
-        let ExprKind::Local { index, .. } = &view.body().exprs[e].kind else {
+        let Some(index) = operand_local(view.body(), cur) else {
             break;
         };
-        let Some(&b) = binds.get(index) else { break };
+        let Some(&b) = binds.get(&index) else { break };
         cur = b;
     }
     cur
