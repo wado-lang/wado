@@ -17,8 +17,9 @@ theorem holds_unpadded {P : Nat} {d : ByteArray} {mem : Mem} (h : Holds P (padde
     have := h'.2.2 k h1 h2
     rwa [padded, append_zeros_get!] at this⟩
 
-/-- A heap whose frontier leaves `decode` room for an input below 1 GiB and its
-output (`decode_from`). -/
+/-- A heap whose frontier stays below `2^31 + 2^28`, so `decode_from` has room
+for an input of `D` bytes and an output of `L` while `D + 8 * L` stays below
+`2^31 - 2^28 - 2^16`. -/
 def RoomyHeap (mem : Mem) : Prop := ∃ bs bins fr, Heap bs bins fr mem ∧ fr < 2 ^ 31 + 2 ^ 28
 
 /-- What both containers do before their checksum and after it: `lower_padded`

@@ -276,9 +276,7 @@ after it, and `decompress` its output. -/
 theorem reads_whole {fmt : Format} {D out : ByteArray} (h : decodeAt fmt D 0 = .ok (out, D.size)) :
     decode fmt D = .ok (out, .empty) ∧ decompress fmt D = .ok out := by
   constructor
-  · have := extract_rest D .empty
-    rw [ByteArray.append_empty, ByteArray.size_empty, Nat.add_zero] at this
-    simp [decode, h, bind, Except.bind, pure, Except.pure, this]
+  · simp [decode, h, bind, Except.bind, pure, Except.pure]
   · cases fmt <;> simp [decompress, h, members_end, bind, Except.bind, pure, Except.pure]
 
 /-- A zlib stream that is the whole input is read as one stream. -/

@@ -824,11 +824,10 @@ to build if the translation stops matching them.
   `compress_gzip_ok`: run after `init` from a fresh instance, `compress`, at a
   level from 0 to 9 and any strategy, over an input below `2^22` bytes and with
   fuel past `2^28`, returns one stream of that format that `decodeAt` reads
-  back, whole, into the input, and leaves a `RoomyHeap`, or for raw at level 0
-  the fresh instance as it was. For gzip, under a header as `gzip_compress_ok`
-  takes it, `gzipHeader` reads that header back. `deflate_raw_ok`, which the
-  raw format calls, writes stored blocks at level 0 and runs `deflate_lowered`
-  at the others. The proofs use only Lean's standard axioms.
+  back, whole, into the input, and leaves a `RoomyHeap`, or for raw the fresh
+  instance as it was. For gzip, under a header as `gzip_compress_ok` takes it,
+  `gzipHeader` reads that header back. `deflate_raw_ok` states the raw format's
+  blocks from any heap. The proofs use only Lean's standard axioms.
 - `TranslatedRoundTrip.round_trip_raw`, `round_trip_zlib` and
   `round_trip_gzip`: run after `init` from a fresh instance, `compress`, at a
   level from 0 to 9 and any strategy, over an input below `2^22` bytes, then
@@ -950,7 +949,7 @@ input with nothing after it, and for gzip the header `compress` was given.
     included)
   - [x] The zlib and gzip wrappers around blocks are read back by `zlibAt` and
     `gzipAt`
-- [ ] The translated encoder runs the spec's
+- [x] The translated encoder runs the spec's
   - [x] `BitWriter` and `bi_reverse` write the bits the spec's bit reader reads
   - [x] `Matcher`'s hash chains, `longest_match` and lazy matching emit only
     genuine back-references
@@ -965,7 +964,7 @@ input with nothing after it, and for gzip the header `compress` was given.
       token loops on it
   - [x] `lower_padded` hands out a block holding the input and 16 more bytes,
     as `lz77_tokens_ok` takes it
-  - [ ] `build_huffman_tree` gives every symbol of nonzero frequency a length
+  - [x] `build_huffman_tree` gives every symbol of nonzero frequency a length
     of at most `max_bits`, and lengths `Huffman.check` accepts
     - [x] `sort_ranked` permutes its rows
     - [x] `huffman_parents` builds a tree whose leaves' depths, which
@@ -979,8 +978,8 @@ input with nothing after it, and for gzip the header `compress` was given.
       leaves to the ranked symbols
     - [x] `build_huffman_tree` runs those pieces over the symbols of nonzero
       frequency
-    - [ ] `Huffman.check` accepts the lengths `build_huffman_tree` returns,
-      the single used symbol's length 1 included
+    - [x] `Huffman.check` accepts the lengths `build_huffman_tree` returns,
+      the single used symbol's length 1 included (`tree_left`, `one_code`)
   - [x] `gen_huffman_codes` assigns the canonical codes of those lengths
   - [x] `plan_dynamic_block` and `write_dynamic_block` write the header
     `dynamicTables` reads, and `write_tokens` the tokens
@@ -1004,11 +1003,12 @@ input with nothing after it, and for gzip the header `compress` was given.
   - [x] `compress`, from a fresh instance, writes what `decompress` reads back
     in each format, at levels 0 to 9 and every strategy, over an input below
     `2^22` bytes
-- [x] Memory: `compress` from a fresh instance never traps where its output
-  fits in memory, and leaves a heap from which `decode` runs as
-  `decode_zlib_eq` and its siblings state from a fresh one, over an input
-  below `2^22` bytes: the heap keeps room below 4 GiB (`RoomyHeap`), and
-  `decode_from` runs `decode` on any such heap
+- [x] Memory, over an input below `2^22` bytes: `compress` from a fresh
+  instance never traps, and leaves a heap (`RoomyHeap`) on which `decode` of
+  what it wrote runs as `decode_zlib_eq` and its siblings state from a fresh
+  one (`decode_left`, through `decode_from`)
+- [ ] Lift the `2^22`-byte bound on the input that the round trip, `compress`
+  and `deflate_lowered` take
 
 #### Done
 
@@ -1071,7 +1071,7 @@ input with nothing after it, and for gzip the header `compress` was given.
 #### Beside the goal
 
 - [ ] Prove `decompress` leaves no block it allocated in the heap
-- [ ] With the allocator's reuse of freed blocks above, drop
+- [ ] Prove the allocator reuses freed blocks, and with it drop
   `decompress_gzip_eq`'s allowance of heap per member
 - [ ] Where `zlibAt` fails, bound the output by what it writes before failing,
   not by 258 bytes per bit, so `decompress_eq` covers such an input past 2^18
