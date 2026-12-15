@@ -101,12 +101,18 @@ first's.
 
 | Composite                                  | Program                      | Device                 | Decomposition / kernel |
 | ------------------------------------------ | ---------------------------- | ---------------------- | ---------------------- |
+| GPT-2's attention                          | `gpt2_124m/gpt2_124m_webgpu` | RTX 4060 Ti            | 2.15                   |
 | GPT-2's attention                          | `gpt2_124m/gpt2_124m_webgpu` | llvmpipe (Vulkan, CPU) | 1.03                   |
 | `quantized_product` and `quantized_gather` | `gemma3_270m/q4_webgpu`      | llvmpipe (Vulkan, CPU) | 1.69                   |
 
 On `Cpu`, which has no kernel for attention, GPT-2 takes the same time either
-way. llvmpipe stands in for a GPU here. A GPU, where each dispatch costs more,
-decides whether GPT-2's attention stays a composite.
+way.
+
+`Experts` is a composite for a reason beyond speed. gpt-oss-20b's experts
+outgrow the RTX 4060 Ti's 8 GB, so the kernel computes the picks its pools do
+not hold on the host. The decomposition reads every pick from a pool, so with
+`expert_mixture` and `routing` declining their kernels,
+`gpt_oss_20b/gpt_oss_20b_webgpu` stops at a contract instead of running.
 
 ### Schemas from the specification
 
@@ -163,10 +169,9 @@ Each step leaves every test passing.
 - [x] `Legacy` is removed.
 - [x] The kernels' operations reach composites, `Graph` methods each
   decomposed by its default body.
-- [ ] A GPU measures whether GPT-2's attention stays a composite. If it does,
-  the pattern `lowering.wado` matches becomes a core operation of its own;
-  if not, the match is removed.
-- [ ] A GPU measures `Experts` against its decomposition on gpt-oss-20b.
+- [x] A GPU measures whether GPT-2's attention and `Experts` stay composites.
+- [ ] The pattern `lowering.wado` matches for GPT-2's attention becomes a core
+  operation of its own.
 
 ## Open questions
 
