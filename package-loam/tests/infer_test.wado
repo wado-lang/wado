@@ -391,6 +391,18 @@ test "a GroupQueryAttention bias of one row broadcasts over the sequence" {
     assert axes == Result::Ok("Q0=1,Q1=2,Q2=8"), `${axes:?}`;
 }
 
+test "a GroupQueryAttention reads a past stage 0 folds" {
+    let source = `g (float[1, 1, 8] Q, float[1, 1, 8] K, float[1, 1, 8] V) => (float[1, 1, 8] Y) {
+        PK = Constant<value = float[1, 1, 1, 8] {1, 2, 3, 4, 5, 6, 7, 8}>()
+        PV = Constant<value = float[1, 1, 1, 8] {1, 2, 3, 4, 5, 6, 7, 8}>()
+        L = Constant<value_ints = [1]>()
+        T = Constant<value_ints = [2]>()
+        Y, PY, VY = com.microsoft.GroupQueryAttention<num_heads = 1, kv_num_heads = 1>(Q, K, V, PK, PV, L, T)
+    }`;
+    let axes = y_axes(source);
+    assert axes == Result::Ok("Q0=1,Q1=1,Q2=8"), `${axes:?}`;
+}
+
 test "GroupQueryAttention's heads times the head are counted past i32" {
     // 536870913 heads of 8 are 2^32 + 8, which an i32 product wraps to 8.
     let e = y_axes(attention("536870913", "3")).unwrap_err();

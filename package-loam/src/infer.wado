@@ -2029,11 +2029,11 @@ fn attention_options(node: &Node, scope: &Checked) -> Result<AttentionOptions, I
             return Result::Err(refusal(node, `operand ${index} is absent, which only a packed or pastless form leaves`));
         }
     }
-    let past = scope.shapes[node.inputs[PAST_KEY]];
-    if past.rank() != 4 {
-        return Result::Err(operand_rank(node, PAST_KEY, past.rank(), 4));
+    let past = extents_in(scope, &node.inputs[PAST_KEY]);
+    if past.len() != 4 {
+        return Result::Err(operand_rank(node, PAST_KEY, past.len(), 4));
     }
-    let Static(width) = past.axes[3].extent else {
+    let Static(width) = past[3] else {
         return Result::Err(refusal(node, "the head's extent must be a number"));
     };
     for let attr of ["rotary_interleaved", "smooth_softmax", "qk_output", "sliding_window_cache"] {
