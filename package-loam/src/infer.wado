@@ -318,12 +318,14 @@ pub struct AxisName {
 }
 
 /// `extent` as `Poly::presumed` reads it, where `checked` owes every
-/// condition that reading takes, which go to `relied`.
-pub fn owed_presumed(extent: &Poly, checked: &Checked, relied: &mut List<Condition>) -> Option<Poly> {
+/// condition that reading takes.
+pub fn owed_presumed(extent: &Poly, checked: &Checked) -> Option<Poly> {
     let mut conditions: List<Condition> = [];
     let presumed = extent.presumed(&mut conditions)?;
     for let c of conditions {
-        relied.push(checked.owed.into_iter().find(|o| o.slack == c.slack)?);
+        if !checked.owed.into_iter().any(|o| o.slack == c.slack) {
+            return null;
+        }
     }
     return Option::Some(presumed);
 }
@@ -635,8 +637,9 @@ fn checked_node(node: &Node, scope: &mut Checked, opset: Option<i64>) -> Result<
             continue;
         }
         for let operation of decomposed(&written, &node.origin(), scope, opset)? {
+            let before = scope.owed.len();
             interpret(&operation, scope)?;
-            core.push(operation);
+            core.push(CoreNode { ..operation, owed: scope.owed[before..<scope.owed.len()].to_list() });
         }
     }
     // Checked after the body, which reports an operand no tensor defines. What

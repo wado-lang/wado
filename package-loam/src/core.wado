@@ -317,8 +317,9 @@ pub struct CoreNode {
     pub operands: List<String>,
     pub results: List<String>,
     pub origin: Origin,
-    /// What the operation relies on and the build cannot prove, as reading the
-    /// ONNX node into it found. Every check of the graph owes it again.
+    /// What the operation relies on and the build cannot prove, as checking it
+    /// found. Every check of the graph owes it again, and an operation that
+    /// replaces it owes it in its place.
     pub owed: List<Condition> = [],
 }
 
