@@ -1,0 +1,40 @@
+// A field default is judged once, at its declaration, whether or not a literal
+// fills it in, a local struct's as a module's.
+
+affine struct Tok {
+    id: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+    }
+}
+
+struct Holder {
+    n: i32 = init: {
+        let t = Tok { id: 1 };
+        let _a = t;
+        let _b = t;
+        0
+    },
+}
+
+export fn run() {
+    let _h = Holder {};
+    struct Local {
+        n: i32 = init: {
+            let t = Tok { id: 2 };
+            let _a = t;
+            let _b = t;
+            0
+        },
+    }
+    let _l = Local {};
+}
+
+__DATA__
+{
+  "compile_error": "affine value `t` used after it was moved",
+  "compile_error_count": 2,
+  "compile_errors_contains": ["(moved at 16:18)", "(moved at 27:22)"]
+}

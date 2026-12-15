@@ -191,6 +191,12 @@ pub fn defaults_holder_name(function: &str) -> String {
     format!("$defaults${function}")
 }
 
+/// The name of the function holding the field defaults the struct
+/// `struct_name` declares.
+pub fn field_defaults_holder_name(struct_name: &str) -> String {
+    format!("$field_defaults${struct_name}")
+}
+
 /// Whether `function_name` names a trait's `contract` clause holder.
 pub fn is_contract_holder(function_name: &str) -> bool {
     function_name.contains(CONTRACT_HOLDER_PREFIX)

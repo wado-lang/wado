@@ -128,6 +128,7 @@ pub trait TirMutVisitor {
             type_params,
             monomorph_info,
             fields,
+            default_frame,
             span: _,
             wire_name_policy: _,
             doc: _,
@@ -137,6 +138,7 @@ pub trait TirMutVisitor {
         if let Some(info) = monomorph_info {
             self.walk_monomorph_info(info);
         }
+        self.walk_locals(&mut default_frame.locals);
         for field in fields {
             self.visit_type_id(&mut field.type_id);
             if let Some(default) = &mut field.default_expr {
@@ -1297,12 +1299,21 @@ impl<F: Fn(u32) -> u32> TirMutVisitor for RemapLocals<F> {
                     capture.source = capture.source.map_local(&self.map);
                 }
             }
+            TirExprKind::VariadicTupleComprehension { binding_local, .. } => {
+                *binding_local = (self.map)(*binding_local);
+                self.walk_expr(expr);
+            }
             _ => self.walk_expr(expr),
         }
     }
 
     fn visit_stmt(&mut self, stmt: &mut TirStmt) {
-        if let TirStmtKind::Let { local_index, .. } = &mut stmt.kind {
+        if let TirStmtKind::Let { local_index, .. }
+        | TirStmtKind::VariadicForOf {
+            binding_local: local_index,
+            ..
+        } = &mut stmt.kind
+        {
             *local_index = (self.map)(*local_index);
         }
         self.walk_stmt(stmt);
