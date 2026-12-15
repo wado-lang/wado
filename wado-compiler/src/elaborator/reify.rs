@@ -3149,7 +3149,7 @@ impl<'a> Reify<'a> {
         let ctx = &mut *frame;
 
         let stmts = match &w.condition {
-            // Only a `break` leaves it, as only one leaves a `loop`.
+            // An always-true condition tests nothing: only a `break` leaves.
             condition if condition.is_always_true() => self.reify_block(&w.body, ctx, None).stmts,
             ast::Condition::Expr(cond_expr) => {
                 let cond_span = cond_expr.span();
@@ -4448,7 +4448,9 @@ impl<'a> Reify<'a> {
 
         let init = f.init.as_ref().and_then(|init| self.reify_stmt(init, ctx));
 
-        let iter_stmts: Vec<TirStmt> = match &f.condition {
+        // An always-true condition tests nothing: only a `break` leaves.
+        let condition = f.condition.as_ref().filter(|c| !c.is_always_true());
+        let iter_stmts: Vec<TirStmt> = match condition {
             None => {
                 let labeled_body = self.reify_for_labeled_body(&body_label, &f.body, ctx);
                 let mut s = vec![labeled_body];

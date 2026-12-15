@@ -1890,21 +1890,23 @@ impl<'t, 's> Walker<'t, 's> {
     }
 
     /// What `held`, all `var` holds, holds at `place`: a field of a tuple
-    /// `var` was bound to as it was built holds only what that element
-    /// refers into, as it has since the binding.
+    /// `var` was bound to as it was built does not hold what only its sibling
+    /// elements referred into there. What a store added since, it may hold.
     fn element_held(&self, var: Var, place: &Place<'t>, held: &Owners) -> Owners {
-        let refers = self.shared.built_tuples.get(&var).and_then(|elements| {
+        let bound = self.shared.built_tuples.get(&var).and_then(|elements| {
             let index: usize = place.fields.first()?.parse().ok()?;
-            elements.get(index)
+            Some((elements, elements.get(index)?))
         });
-        let Some(refers) = refers else {
+        let Some((elements, refers)) = bound else {
             return held.clone();
+        };
+        let names = |set: &Owners, owner: &Owner| {
+            set.keys()
+                .any(|r| r.var == owner.var && r.path == owner.path)
         };
         held.iter()
             .filter(|(owner, _)| {
-                refers
-                    .keys()
-                    .any(|r| r.var == owner.var && r.path == owner.path)
+                names(refers, owner) || !elements.iter().any(|element| names(element, owner))
             })
             .map(|(owner, site)| (owner.clone(), site.clone()))
             .collect()
