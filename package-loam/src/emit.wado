@@ -61,7 +61,7 @@ use { Axis, Shape } from "./shape.wado";
 use { Elements, Graph, InPlace, Known, ValueInfo, settled } from "./graph.wado";
 use { kind_of_dtype } from "./element.wado";
 use { ElementKind } from "./runtime/tensor.wado";
-use { IfBranch, branches, branches_of, is_alias, lowerings } from "./lowering.wado";
+use { IfBranch, branches, branches_of, lowerings } from "./lowering.wado";
 use { Expected } from "./runtime/checkpoint.wado";
 use { RowRefusal, SLOTS, folded_rows, graph_operands, judged_rows, keeps_lifted, lifted_operands } from "./rows.wado";
 use { expected } from "./safetensors.wado";
@@ -419,11 +419,7 @@ fn named_tensors(
 /// two branches both name is one identifier, bound in each branch's block.
 fn scope_tensors(tensors: &mut List<String>, graph: &Graph<CoreNode>, checked: &Checked, literals: &List<String>) {
     for let operation of &graph.nodes {
-        for let output of operation.results {
-            if !checked.known.contains_key(output) {
-                tensors.push(output);
-            }
-        }
+        tensors.extend(&operation.results);
     }
     tensors.extend(literals);
     for let [branch_graph, branch] of branches_of(graph, checked) {
@@ -2725,8 +2721,6 @@ fn scope_body(
     for let [at, operation] of graph.nodes.into_iter().enumerate() {
         let output = &operation.results[0];
         match lowered[at] {
-            _::Folded => {
-            },
             _::Transposed => {
                 let weight = operation.operands[0];
                 exprs.transposed[*output] = weight;
@@ -3205,9 +3199,9 @@ fn emit_outputs(w: &mut CodeWriter, returned: &List<String>, has_cache: bool, ch
 /// The folded tensors `build` binds as literals.
 struct Literals {
     spelled: List<String>,
-    /// A tensor a node names again under the same axes (`is_alias`), and the
-    /// spelled one it reads: a transformer names its mask once per layer, and
-    /// the mask is as large as the context.
+    /// A tensor holding a spelled one's values under its axes, and the spelled
+    /// one it reads: a transformer names its mask once per layer, and the mask
+    /// is as large as the context.
     aliases: HashMap<String, String>,
 }
 
@@ -3216,7 +3210,11 @@ struct Literals {
 fn graph_literals(graph: &Graph<CoreNode>, checked: &Checked) -> Literals {
     let mut read = HashSet::<String>::new();
     read_by_graph(&mut read, graph, checked);
-    return literal_tensors(graph, checked, |name| read.contains(*name));
+    return literal_tensors(
+        checked,
+        |name| read.contains(*name),
+        |name| graph.outputs.into_iter().any(|vi| vi.name == *name),
+    );
 }
 
 /// Into `read`, what the graph returns and what an operation `build` adds
@@ -3225,12 +3223,8 @@ fn read_by_graph(read: &mut HashSet<String>, graph: &Graph<CoreNode>, checked: &
     for let vi of &graph.outputs {
         read.insert(vi.name);
     }
-    let lowered = lowerings(graph, checked);
-    for let [at, operation] of graph.nodes.into_iter().enumerate() {
-        if lowered[at] matches { _::Folded } {
-            continue;
-        }
-        if lowered[at] matches { _::Branch } {
+    for let operation of graph.nodes {
+        if operation.op matches { If(_) } {
             for let b of branches(&operation, checked) {
                 read_by_graph(read, &b.graph, &b.checked);
             }
@@ -3244,30 +3238,20 @@ fn read_by_graph(read: &mut HashSet<String>, graph: &Graph<CoreNode>, checked: &
 }
 
 /// The folded tensors something reads as a tensor, those `wanted` keeps, each
-/// spelled once under its axes.
-fn literal_tensors(graph: &Graph<CoreNode>, checked: &Checked, wanted: fn(&String) -> bool) -> Literals {
-    let mut sources = HashMap::<String, String>::new();
-    for let operation of &graph.nodes {
-        if is_alias(operation, checked) && checked.known.contains_key(operation.results[0]) {
-            sources[operation.results[0]] = operation.operands[0];
-        }
-    }
+/// value spelled once under its axes. A `returned` tensor is spelled itself,
+/// since the pass returns it by its own name.
+fn literal_tensors(checked: &Checked, wanted: fn(&String) -> bool, returned: fn(&String) -> bool) -> Literals {
     let mut literals = Literals { spelled: [], aliases: HashMap::<String, String>::new() };
-    let mut spelled_for = HashMap::<String, String>::new();
-    for let [name, _] of checked.known.entries() {
+    for let [name, known] of checked.known.entries() {
         if !checked.shapes.contains_key(*name) || !wanted(name) {
             continue;
         }
-        let mut root = *name;
-        while let Some(source) = sources.get(root) {
-            root = source;
-        }
         let axes = axis_list(&checked.shapes[*name]);
-        if let Some(spelled) = spelled_for.get(root) && axis_list(&checked.shapes[spelled]) == axes {
+        let alike = |spelled: &String| axis_list(&checked.shapes[*spelled]) == axes && checked.known[*spelled] == *known;
+        if !returned(name) && let Some(spelled) = literals.spelled.into_iter().find(|s| alike(&s)) {
             literals.aliases[*name] = spelled;
             continue;
         }
-        spelled_for.try_insert(root, *name);
         literals.spelled.push(*name);
     }
     return literals;

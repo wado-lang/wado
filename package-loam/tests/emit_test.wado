@@ -22,6 +22,16 @@ test "a length the run would compute past i64 for some input stops the build" {
     assert `${e}` == "3 * M * N: the run computes this in i64, and some input carries it past";
 }
 
+test "two folded tensors holding one value under one set of axes are spelled once" {
+    let source = `g (float[N] X) => (float[N] Y, float[N] Z) {
+        A = Constant <value = float {7.25}> ()
+        B = Constant <value = float {7.25}> ()
+        Y = Mul(X, A)
+        Z = Add(X, B)
+    }`;
+    assert generate(source).unwrap().split("7.25").count() == 2;
+}
+
 test "two names that sanitize to one identifier stop the build" {
     let source = `
 g (float[N, 2] "a.b", float[N, 2] "a/b") => (float[N, 2] out)
@@ -170,12 +180,12 @@ fn decoded(
     last: Option<String> = null,
     source: String = DECODER,
 ) -> Result<String, EmitError> {
-    let mut { graph, checked } = infer(read(&source).unwrap()).unwrap();
+    let mut c = infer(read(&source).unwrap()).unwrap();
     if let Some(output) = last {
-        keep_last(&mut graph, &checked, &output, 1).unwrap();
-        checked = reinfer(&graph).unwrap();
+        keep_last(&mut c.graph, &c.checked, &output, 1).unwrap();
+        c = reinfer(c.graph).unwrap();
     }
-    return emit(&graph, &checked, &RUNTIME, CHECKPOINT, Option::Some(Decode { ids, mask, logits }));
+    return emit(&c.graph, &c.checked, &RUNTIME, CHECKPOINT, Option::Some(Decode { ids, mask, logits }));
 }
 
 /// `decoded` of `source`, an edit of `DECODER`, by its usual tensors.

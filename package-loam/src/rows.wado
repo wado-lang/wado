@@ -200,20 +200,12 @@ impl Judge {
         let lowered = lowerings(graph, checked);
         for let [at, operation] of graph.nodes.into_iter().enumerate() {
             let operands = &operation.operands;
-            let read = match lowered[at] {
-                _::Folded => [] as List<String>,
-                _ => graph_operands(&operation)
-                    .into_iter()
-                    .filter(|i| operation.has_operand(i))
-                    .map(|i| operands[i])
-                    .collect(),
-            };
-            for let tensor of read {
-                refused_at(&operation, self.literal(&scopes, &tensor))?;
+            for let i of graph_operands(&operation) {
+                if operation.has_operand(i) {
+                    refused_at(&operation, self.literal(&scopes, &operands[i]))?;
+                }
             }
             match lowered[at] {
-                _::Folded => {
-                },
                 _::Transposed => {
                     transposed[operation.results[0]] = operands[0];
                     refused_at(&operation, lifted_read(lifted, &operands[0]))?;

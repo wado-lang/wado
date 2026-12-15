@@ -96,21 +96,21 @@ pub fn check(path: &String, spelling: Spelling, bytes: ByteList, options: &Optio
     // An extent the algebra cannot discharge stops the build here. The one
     // tier below this is `compute`, which checks only an inequality over the
     // input symbols.
-    let mut { graph, checked } = infer(read).map_err(|e| at(path, &e))?;
+    let mut core = infer(read).map_err(|e| at(path, &e))?;
     // Where a cut can move depends on each operand's rank and on which axes
     // broadcast, which only a check of the graph as it stands knows.
     for let [output, axis] of options.last.entries() {
-        keep_last(&mut graph, &checked, output, *axis).map_err(|e| at(path, &e))?;
-        checked = reinfer(&graph).map_err(|e| at(path, &e))?;
+        keep_last(&mut core.graph, &core.checked, output, *axis).map_err(|e| at(path, &e))?;
+        core = reinfer(core.graph).map_err(|e| at(path, &e))?;
     }
     for let [output, axis] of options.arg_max.entries() {
-        take_arg_max(&mut graph, &checked, output, *axis).map_err(|e| at(path, &e))?;
-        checked = reinfer(&graph).map_err(|e| at(path, &e))?;
+        take_arg_max(&mut core.graph, &core.checked, output, *axis).map_err(|e| at(path, &e))?;
+        core = reinfer(core.graph).map_err(|e| at(path, &e))?;
     }
-    if spell_attentions(&mut graph, &checked) {
-        checked = reinfer(&graph).map_err(|e| at(path, &e))?;
+    if spell_attentions(&mut core.graph, &core.checked) {
+        core = reinfer(core.graph).map_err(|e| at(path, &e))?;
     }
-    return Result::Ok(Model { graph, checked, decode: options.decode });
+    return Result::Ok(Model { graph: core.graph, checked: core.checked, decode: options.decode });
 }
 
 /// The graph read off `content` with its weights' payloads left in the file at

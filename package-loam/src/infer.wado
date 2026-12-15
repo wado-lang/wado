@@ -360,16 +360,51 @@ pub struct CheckedGraph {
 pub fn infer(graph: Graph<Node>) -> Result<CheckedGraph, InferError> {
     let mut scope = empty_scope();
     let core = checked_graph(graph, &mut scope)?;
-    let checked = with_axis_names(&core, scope);
-    return Result::Ok(CheckedGraph { graph: core, checked });
+    return Result::Ok(closed_check(core, scope));
 }
 
 /// Check a graph already in core operations, as `infer` does, once a change
 /// to it leaves what checking it proved stale.
-pub fn reinfer(graph: &Graph<CoreNode>) -> Result<Checked, InferError> {
+pub fn reinfer(graph: Graph<CoreNode>) -> Result<CheckedGraph, InferError> {
     let mut scope = empty_scope();
-    rechecked_graph(graph, &mut scope)?;
-    return Result::Ok(with_axis_names(graph, scope));
+    rechecked_graph(&graph, &mut scope)?;
+    return Result::Ok(closed_check(graph, scope));
+}
+
+/// `graph` with what checking it found in `scope`, its axes named and its
+/// folds held.
+fn closed_check(graph: Graph<CoreNode>, scope: Checked) -> CheckedGraph {
+    let checked = with_axis_names(&graph, scope);
+    return CheckedGraph { graph: with_folds_held(graph, &checked), checked };
+}
+
+/// `graph`, its branches' included, with each operation the check folded held
+/// as the constant it folds to, so a checked graph computes only what the run
+/// does.
+fn with_folds_held(graph: Graph<CoreNode>, checked: &Checked) -> Graph<CoreNode> {
+    let mut folded = graph;
+    let mut nodes: List<CoreNode> = [];
+    for let operation of graph.nodes {
+        if let If(b) = &operation.op {
+            let [then_checked, else_checked] = checked.branches[operation.results[0]];
+            nodes.push(CoreNode {
+                ..operation,
+                op: CoreOp::If(Branches {
+                    then_branch: with_folds_held(b.then_branch, &then_checked),
+                    else_branch: with_folds_held(b.else_branch, &else_checked),
+                }),
+            });
+            continue;
+        }
+        let Some(k) = checked.known.get(operation.results[0]) else {
+            nodes.push(operation);
+            continue;
+        };
+        assert operation.results.len() == 1 && operation.owed.is_empty();
+        folded.constants[operation.results[0]] = k;
+    }
+    folded.nodes = nodes;
+    return folded;
 }
 
 fn empty_scope() -> Checked {

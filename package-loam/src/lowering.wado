@@ -11,9 +11,6 @@ use { Shape } from "./shape.wado";
 
 /// What `build` does for one node.
 pub variant Lowering {
-    /// Nothing: stage 0 computed its outputs, which `build` spells as
-    /// literals.
-    Folded,
     /// Nothing: its output is another name for its operand (`is_alias`).
     Alias,
     /// A conditional over the condition, each branch a block of its own.
@@ -85,7 +82,7 @@ pub fn spell_attentions(graph: &mut Graph<CoreNode>, checked: &Checked) -> bool 
             taken: [],
         };
         if let Some(attention) = walk.attention(at)
-            && let Some(before) = placement(graph, &lowered, &made, &attention, &walk.taken) {
+            && let Some(before) = placement(graph, &made, &attention, &walk.taken) {
             for let part of walk.taken {
                 claimed.insert(part);
             }
@@ -95,23 +92,12 @@ pub fn spell_attentions(graph: &mut Graph<CoreNode>, checked: &Checked) -> bool 
     if found.is_empty() {
         return spelled;
     }
-    let mut parts_made = HashSet::<String>::new();
-    for let at of claimed {
-        for let o of &graph.nodes[at].results {
-            parts_made.insert(*o);
-        }
-    }
     let mut nodes: List<CoreNode> = [];
     for let [at, operation] of graph.nodes.into_iter().enumerate() {
         if let Some(placed) = found.get(at) {
             nodes.extend(&placed);
         }
-        if claimed.contains(at) {
-            continue;
-        }
-        if lowered[at] matches { _::Folded } && operation.reads().into_iter().any(|t| parts_made.contains(t)) {
-            nodes.push(known_constant(operation, checked));
-        } else {
+        if !claimed.contains(at) {
             nodes.push(operation);
         }
     }
@@ -119,20 +105,11 @@ pub fn spell_attentions(graph: &mut Graph<CoreNode>, checked: &Checked) -> bool 
     return true;
 }
 
-/// `operation`, which the build folds, as the constant it folds to, which
-/// reads nothing.
-fn known_constant(operation: CoreNode, checked: &Checked) -> CoreNode {
-    assert operation.results.len() == 1;
-    return CoreNode { ..operation, op: CoreOp::Constant(checked.known[operation.results[0]]), operands: [] };
-}
-
 /// The position `attention` goes before: the node after its last operand's
-/// maker, so a node the parts it replaces precede, such as a folded `ShapeOf`
-/// of its present key, still reads what it made. None where a node before
-/// that, not among `taken` and not folded, reads one of its results.
+/// maker, so a node the parts it replaces precede still reads what it made.
+/// None where a node before that, not among `taken`, reads one of its results.
 fn placement(
     graph: &Graph<CoreNode>,
-    lowered: &List<Lowering>,
     made: &HashMap<String, i32>,
     attention: &CoreNode,
     taken: &List<i32>,
@@ -144,7 +121,7 @@ fn placement(
         }
     }
     for let at of 0..=last {
-        if taken.contains(&at) || lowered[at] matches { _::Folded } {
+        if taken.contains(&at) {
             continue;
         }
         for let t of graph.nodes[at].reads() {
@@ -157,7 +134,7 @@ fn placement(
 }
 
 /// How each of `graph`'s operations lowers on its own, where each tensor is
-/// made, by position, and who reads it, a folded operation reading nothing.
+/// made, by position, and who reads it.
 fn tensor_uses(graph: &Graph<CoreNode>, checked: &Checked) -> [List<Lowering>, HashMap<String, i32>, Reads] {
     let lowered: List<Lowering> = graph.nodes.into_iter().map(|o| lowering_of(&o, checked)).collect();
     let mut made = HashMap::<String, i32>::new();
@@ -168,9 +145,6 @@ fn tensor_uses(graph: &Graph<CoreNode>, checked: &Checked) -> [List<Lowering>, H
     for let [at, operation] of graph.nodes.into_iter().enumerate() {
         for let o of operation.results {
             made[o] = at;
-        }
-        if lowered[at] matches { _::Folded } {
-            continue;
         }
         for let t of operation.reads() {
             read_at(&mut reads.by, &t, at);
@@ -546,9 +520,6 @@ fn heads_across(whole: &Shape, split: &Shape) -> Option<[i32, i32]> {
 /// How `build` lowers `operation`, in the scope `checked`, before a product
 /// reads a weight's transpose past it.
 pub fn lowering_of(operation: &CoreNode, checked: &Checked) -> Lowering {
-    if checked.known.contains_key(operation.results[0]) {
-        return Lowering::Folded;
-    }
     if is_alias(operation, checked) {
         return Lowering::Alias;
     }
