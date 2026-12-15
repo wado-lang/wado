@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797314066631,
+  "lastUpdate": 1797317252192,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -93161,6 +93161,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/f053cb2053370681c0aaf6b1f2fe83022869a4e0"
         },
         "date": 1797314065660,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346828,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6892b19536fef6e692e03541dc2e442bc5c160c4",
+          "message": "Merge pull request #3047 from wado-lang/claude/lean-input-bound\n\nfeat(lean): compress and the round trip are proved for inputs below 32 MiB",
+          "timestamp": "2026-12-15T15:28:50+09:00",
+          "tree_id": "080eee2421eed1fb94205a8f3d4ec641962b92b7",
+          "url": "https://github.com/wado-lang/wado/commit/6892b19536fef6e692e03541dc2e442bc5c160c4"
+        },
+        "date": 1797317250894,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
