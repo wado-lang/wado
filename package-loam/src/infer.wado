@@ -2391,7 +2391,9 @@ pub fn named_present(operation: &CoreNode) -> Option<String> {
 /// sequence, heads × width]`, the key and value `[batch, sequence, key heads ×
 /// width]`. The sequence lengths it is given must be the ones its shapes say,
 /// as must the rotary caches' and the sinks' extents. The bias adds a score at
-/// each position, each other axis of it 1 or the scores'.
+/// each position, each other axis of it 1 or the scores'. ONNX's `Attention`
+/// broadcasts its mask so, and a `GroupQueryAttention` bias of one row, which
+/// onnxruntime documents at the sequence's extent, broadcasts the same.
 fn attention(
     node: &CoreNode,
     options: &AttentionOptions,
