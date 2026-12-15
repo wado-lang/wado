@@ -75,6 +75,13 @@ pub variant CoreOp {
     /// present key and value, each optional result named `""` where it is
     /// not computed.
     Attention(AttentionOptions),
+    /// A causal attention spelled in parts, as GPT-2's graph spells it, which
+    /// `spell_attentions` finds: the attended queries, then the present key,
+    /// named `""` where the graph does not compute it, then the present
+    /// value. Its operands are the query, key and value, each `[batch,
+    /// sequence, heads × width]`, then the past key and value and the bias,
+    /// each `""` where absent.
+    SpelledAttention(SpelledOptions),
     /// onnxruntime's `MatMulNBits`: the first operand by the packed weight's
     /// rows.
     PackedMatMul(PackedProduct),
@@ -99,6 +106,24 @@ pub struct AttentionOptions {
     pub causal: bool,
     pub rotary: bool,
 }
+
+/// What a spelled attention computes beyond its operands: the choices its
+/// parts make.
+pub struct SpelledOptions {
+    pub heads: i32,
+    /// One head's elements.
+    pub width: i32,
+    /// What the scores are divided by where `divides`, or multiplied by.
+    pub scale: f32,
+    pub divides: bool,
+    /// The score of a position the causal mask hides.
+    pub hidden: f32,
+}
+
+/// A spelled attention's operands past its query, key and value.
+pub global SPELLED_PAST_KEY: i32 = 3;
+pub global SPELLED_PAST_VALUE: i32 = 4;
+pub global SPELLED_BIAS: i32 = 5;
 
 /// How a packed weight holds its values: each of `bits`, each run of `block`
 /// sharing a scale and a zero point.
@@ -276,6 +301,7 @@ impl Display for CoreOp {
             Conv(_) => f.write_str("Conv"),
             MaxPool(_) => f.write_str("MaxPool"),
             Attention(_) => f.write_str("Attention"),
+            SpelledAttention(_) => f.write_str("SpelledAttention"),
             PackedMatMul(_) => f.write_str("PackedMatMul"),
             PackedGather(_) => f.write_str("PackedGather"),
             Experts(_) => f.write_str("Experts"),
@@ -336,7 +362,7 @@ impl CoreNode {
 pub fn is_elementwise(op: &CoreOp) -> bool {
     return match op {
         Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) => true,
-        Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | ShapeOf(_) | _::Range | Fill(_) | Reshape(_) | Carry(_) | _::Expand | Transpose(_) | Concat(_) | Gather(_) | Slice(_) | Part(_) | _::MatMul | Gemm(_) | Conv(_) | MaxPool(_) | Attention(_) | PackedMatMul(_) | PackedGather(_) | Experts(_) | If(_) => false,
+        Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | ShapeOf(_) | _::Range | Fill(_) | Reshape(_) | Carry(_) | _::Expand | Transpose(_) | Concat(_) | Gather(_) | Slice(_) | Part(_) | _::MatMul | Gemm(_) | Conv(_) | MaxPool(_) | Attention(_) | SpelledAttention(_) | PackedMatMul(_) | PackedGather(_) | Experts(_) | If(_) => false,
     };
 }
 
@@ -359,7 +385,7 @@ pub fn reads_elements(op: &CoreOp, index: i32) -> bool {
         ShapeOf(_) | _::Range | Fill(_) => false,
         _::Expand => index == 0,
         Attention(_) => index != SEQUENCE_LENGTHS && index != TOTAL_LENGTH,
-        Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | Reshape(_) | Carry(_) | Transpose(_) | Concat(_) | Gather(_) | Slice(_) | Part(_) | _::MatMul | Gemm(_) | Conv(_) | MaxPool(_) | PackedMatMul(_) | PackedGather(_) | Experts(_) | If(_) => true,
+        Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | Reshape(_) | Carry(_) | Transpose(_) | Concat(_) | Gather(_) | Slice(_) | Part(_) | _::MatMul | Gemm(_) | Conv(_) | MaxPool(_) | SpelledAttention(_) | PackedMatMul(_) | PackedGather(_) | Experts(_) | If(_) => true,
     };
 }
 

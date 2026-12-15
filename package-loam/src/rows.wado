@@ -11,13 +11,14 @@ use {
     HEAD_SINK,
     ROTARY_COS,
     ROTARY_SIN,
+    SPELLED_PAST_KEY,
     gather_axis,
     is_elementwise,
     reads_elements,
 } from "./core.wado";
 use { Graph, settled } from "./graph.wado";
 use { Checked, range_bounds } from "./infer.wado";
-use { SpelledAttention, branches, lowerings } from "./lowering.wado";
+use { branches, lowerings } from "./lowering.wado";
 use { Poly } from "./poly.wado";
 use { Axis, Shape } from "./shape.wado";
 
@@ -200,8 +201,7 @@ impl Judge {
         for let [at, operation] of graph.nodes.into_iter().enumerate() {
             let operands = &operation.operands;
             let read = match lowered[at] {
-                _::Folded | _::Attended => [] as List<String>,
-                Attention(a) => a.operands(),
+                _::Folded => [] as List<String>,
                 _ => graph_operands(&operation)
                     .into_iter()
                     .filter(|i| operation.has_operand(i))
@@ -212,7 +212,7 @@ impl Judge {
                 refused_at(&operation, self.literal(&scopes, &tensor))?;
             }
             match lowered[at] {
-                _::Folded | _::Attended => {
+                _::Folded => {
                 },
                 _::Transposed => {
                     transposed[operation.results[0]] = operands[0];
@@ -242,12 +242,6 @@ impl Judge {
                     &operation,
                     self.operation(&operation, checked, lifted, &transposed),
                 )?,
-                Attention(a) => {
-                    for let tensor of a.operands() {
-                        refused_at(&operation, lifted_read(lifted, &tensor))?;
-                    }
-                    refused_at(&operation, self.attention(&a, checked))?;
-                },
             }
         }
         for let vi of &graph.outputs {
@@ -391,6 +385,17 @@ impl Judge {
         let x = || shapes[operation.operands[0]];
         return match &operation.op {
             Attention(_) => self.operand(&shapes[operation.operands[3]].axes[2].extent.poly(), &x()),
+            SpelledAttention(_) => {
+                let q = x();
+                if operation.has_operand(SPELLED_PAST_KEY)
+                    && let Some(why) = self.operand(
+                        &shapes[operation.operands[SPELLED_PAST_KEY]].axes[2].extent.poly(),
+                        &q,
+                    ) {
+                    return Option::Some(why);
+                }
+                self.operand(&shapes[operation.results[2]].axes[2].extent.poly(), &q);
+            },
             PackedGather(_) => self.gathered(&x(), 0),
             PackedMatMul(_) => {
                 let left = x();
@@ -523,16 +528,5 @@ impl Judge {
             length = length.try_add(&shapes[input].axes[axis].extent.poly()).expect("a joined extent is within i64");
         }
         return null;
-    }
-
-    /// Why a spelled attention cannot take each row's past and present lengths.
-    fn attention(&self, a: &SpelledAttention, checked: &Checked) -> Option<String> {
-        let q = checked.shapes[a.query];
-        if let Some([past_k, _]) = &a.past {
-            if let Some(why) = self.operand(&checked.shapes[*past_k].axes[2].extent.poly(), &q) {
-                return Option::Some(why);
-            }
-        }
-        return self.operand(&checked.shapes[a.present_value].axes[2].extent.poly(), &q);
     }
 }
