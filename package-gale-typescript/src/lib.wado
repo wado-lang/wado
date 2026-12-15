@@ -88,7 +88,7 @@ impl TsBase {
     /// Whether the innermost embed is of `kind` and has none of its brackets
     /// open, so its closing bracket ends it.
     fn at_embed_end(&self, kind: EmbedKind) -> bool {
-        return self.embeds.last() matches { Some(e) && e.kind == kind && e.open == 0 };
+        return self.in_embed(kind) && self.embeds.last().unwrap().open == 0;
     }
 
     fn in_embed(&self, kind: EmbedKind) -> bool {
