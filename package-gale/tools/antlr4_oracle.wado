@@ -320,7 +320,7 @@ fn ident_at(s: &String, from: i32) -> String {
 /// Where `word` ends when it starts at `from` and at least one space follows.
 fn word_then_space(s: &String, from: i32, word: String) -> Option<i32> {
     let end = from + word.len();
-    if end < s.len() && s.substr_bytes(from, end) == word && s.byte_at(end).is_ascii_whitespace() {
+    if end < s.len() && s.as_bytes().slice(from, end) == word.as_bytes() && s.byte_at(end).is_ascii_whitespace() {
         return Some(end);
     }
     return null;

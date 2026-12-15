@@ -1,4 +1,5 @@
 use { merge_grammars, check_references } from "../../src/ir.wado";
+use { ModeOp } from "../../src/ir_vocab.wado";
 use { parse, assemble_grammar } from "../../src/g4/parser.wado";
 
 test "parse JSON.g4" {
@@ -118,17 +119,16 @@ test "parse HTMLLexer.g4" {
     for let rule of g.lexer_rules {
         if rule.name == "TAG_CLOSE" {
             assert g.mode_names[rule.mode] == "TAG";
-            assert rule.pop_mode == true;
+            assert rule.mode_ops == [ModeOp::Pop] as List<ModeOp>;
             found_tag_close = true;
         }
         if rule.name == "TAG_OPEN" {
             assert rule.mode == 0;  // DEFAULT_MODE
-            assert rule.push_mode >= 0, "TAG_OPEN should have pushMode(TAG)";
-            assert g.mode_names[rule.push_mode] == "TAG";
+            assert rule.mode_ops == [ModeOp::Push(g.mode_names.iter_ref().position(|m| *m == "TAG").unwrap())] as List<ModeOp>;
         }
         if rule.name == "SCRIPT_BODY" {
             assert g.mode_names[rule.mode] == "SCRIPT";
-            assert rule.pop_mode == true;
+            assert rule.mode_ops == [ModeOp::Pop] as List<ModeOp>;
         }
         if rule.name == "TAG_WHITESPACE" {
             // -> channel(HIDDEN) sets channel to 1 (HIDDEN's predefined id).
@@ -250,7 +250,7 @@ test "parse TypeScriptLexer.g4" {
             } else {
                 panic("BackTickInside should have type_override");
             }
-            assert rule.pop_mode == true;
+            assert rule.mode_ops == [ModeOp::Pop] as List<ModeOp>;
             found_back_tick_inside = true;
         }
     }

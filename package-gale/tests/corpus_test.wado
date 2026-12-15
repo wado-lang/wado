@@ -54,6 +54,14 @@ test "a run that names no path stops rather than checking nothing" {
 }
 
 #[expect_trap]
+test "a listed path without the extension stops the run" {
+    let list = `${scratch(SUITE, "paths-from-other")}/paths.txt`;
+    let text: String = "src/a.rs\nREADME.md\n";
+    fs::write(&list, &text).unwrap();
+    collect(["--paths-from", list], []);
+}
+
+#[expect_trap]
 test "an argument that is neither a path nor a flag stops the run" {
     collect(["--verbose"], []);
 }

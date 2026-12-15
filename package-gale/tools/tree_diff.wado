@@ -65,7 +65,7 @@ fn rule_name_end(text: &String, i: i32) -> Option<i32> {
 /// child: followed by a space, a `)` or the end.
 fn expected_end(text: &String, i: i32, expected: &String) -> Option<i32> {
     let j = i + expected.len();
-    if j > text.len() || text.substr_bytes(i, j) != *expected {
+    if j > text.len() || text.as_bytes().slice(i, j) != expected.as_bytes() {
         return null;
     }
     if j < text.len() && !(text.byte_at(j) == b' ' || text.byte_at(j) == b')') {
@@ -331,6 +331,11 @@ test "known terminals settle a paren the text cannot" {
     assert span_key(&t.spans[1]) == "e@0-1";
     assert span_key(&t.spans[2]) == "e@1-2";
     assert span_key(&t.spans[4]) == "e@3-4";
+}
+
+test "a known terminal is not matched into the middle of a character" {
+    let t = parse_tree_of(&"(s é)", ["a"]);
+    assert t.leaves == ["é"] as List<String>;
 }
 
 test "a moved subtree is one divergence" {

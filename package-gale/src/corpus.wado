@@ -11,15 +11,17 @@ use { line_starts, line_at } from "./runtime/lex.wado";
 
 /// The paths to process: every `--paths-from <file>` list, one path per line,
 /// plus any bare argument ending in one of `extensions`. `flags` are the
-/// arguments the caller reads itself. Any other argument stops the run, as does
-/// naming no path, and a list that cannot be read yields its own path so the
-/// run reports it: none may leave a run that checked nothing looking clean.
+/// arguments the caller reads itself. Any other argument stops the run, as do
+/// a listed path without one of `extensions` and naming no path, and a list
+/// that cannot be read yields its own path so the run reports it: none may
+/// leave a run that checked nothing looking clean.
 pub fn collect_paths(
     argv: &List<String>,
     extensions: List<String>,
     flags: List<String>,
 ) -> List<String> with (Stderr, Preopens) {
     let mut paths: List<String> = [];
+    let has_extension = |path: &String| extensions.iter_ref().any(|e| path.ends_with(e));
     for let mut i = 0; i < argv.len(); i += 1 {
         if argv[i] == "--paths-from" {
             assert i + 1 < argv.len(), "--paths-from needs a file";
@@ -28,6 +30,7 @@ pub fn collect_paths(
                 Ok(list) => {
                     for let line of list.lines() {
                         if !line.is_empty() {
+                            assert has_extension(&line), `a listed path ends in one of ${extensions:?}: ${line}`;
                             paths.push(line);
                         }
                     }
@@ -37,7 +40,7 @@ pub fn collect_paths(
                     paths.push(argv[i]);
                 },
             }
-        } else if extensions.into_iter().any(|e| argv[i].ends_with(e)) {
+        } else if has_extension(&argv[i]) {
             paths.push(argv[i]);
         } else if !flags.contains_str(&argv[i]) {
             panic(`unknown argument: ${argv[i]}`);

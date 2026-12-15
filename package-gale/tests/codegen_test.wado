@@ -8558,6 +8558,33 @@ CLOSE : '/' -> mode(TAG), popMode ;
 T : [a-z]+ ;
 ";
     assert lexes(g4, ["a<b>c/d!e"]) == "a<b>c/d!e => W:a LT:< N:b GT:> T:c CLOSE:/ W:d NOP:! W:e\n";
+    let stacked = "lexer grammar S;
+A : 'a' -> mode(Y), pushMode(X) ;
+D : 'd' -> pushMode(X), pushMode(Y) ;
+W : 'w' ;
+mode X;
+XE : 'e' -> popMode ;
+XX : 'x' ;
+mode Y;
+YE : 'e' -> popMode ;
+YY : 'y' ;
+";
+    assert lexes(stacked, ["dyexew", "aex"]) == "dyexew => D:d YY:y YE:e XX:x XE:e W:w\naex => A:a XE:e error:x\n";
+}
+
+test "a lexer action's mode command runs before the rule's commands" {
+    let g4 = "lexer grammar AC;
+options { language = Java; }
+X : 'x' {pushMode(A);} -> popMode ;
+P : 'p' -> pushMode(A) ;
+W : 'w' ;
+mode A;
+Q : 'q' {popMode();} -> pushMode(B) ;
+Y : 'y' ;
+mode B;
+Z : 'z' -> popMode ;
+";
+    assert lexes(g4, ["xwpqzy"]) == "xwpqzy => X:x W:w P:p Q:q Z:z error:y\n";
 }
 
 test "a Java lexer action reads and assigns the token type" {

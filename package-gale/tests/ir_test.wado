@@ -26,6 +26,7 @@ use {
     CharClass,
     CharRange,
     Visibility,
+    ModeOp,
     is_lexer_members,
     is_parser_members,
 } from "../src/ir_vocab.wado";
@@ -127,9 +128,8 @@ test "merge_grammars carries a mode command onto the merged mode table" {
     let parser = parse("parser grammar FooParser;\nr : A B ;").unwrap();
     let merged = merge_grammars([parser, lexer]);
     for let r of &merged.lexer_rules {
-        let target = merged.mode_names[r.set_mode];
         let want = if r.name == "A" { "M" } else { "DEFAULT_MODE" };
-        assert target == want;
+        assert r.mode_ops == [ModeOp::Set(merged.mode_names.iter_ref().position(|m| *m == want).unwrap())] as List<ModeOp>;
     }
 }
 
@@ -380,10 +380,10 @@ test "compose_grammars renumbers a mode command past a discarded mode" {
     assert g.mode_names == ["DEFAULT_MODE", "B"];
     for let r of &g.lexer_rules {
         if r.name == "GO" {
-            assert r.set_mode == 1;
+            assert r.mode_ops == [ModeOp::Set(1)] as List<ModeOp>;
         }
         if r.name == "PUSH" {
-            assert r.push_mode == 1;
+            assert r.mode_ops == [ModeOp::Push(1)] as List<ModeOp>;
         }
         if r.name == "IN_B" {
             assert r.mode == 1;
@@ -581,9 +581,6 @@ test "LexerRule construction" {
         type_override: null,
         channel: 0,
         mode: 0,
-        set_mode: -1,
-        push_mode: -1,
-        pop_mode: false,
         source: TokenSource::Rule,
         options: [],
         body: [

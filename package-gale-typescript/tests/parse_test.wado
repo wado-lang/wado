@@ -472,6 +472,12 @@ test "a .tsx file reads `<T,>` and `<T extends U>` as type parameters" {
     }
 }
 
+test "a .tsx generic function type spelled `<T,>` parses" {
+    for let source of ["type Id = <T,>(x: T) => T;", "const f: <T,>(x: T) => T = g;", "interface I { <T,>(x: T): T }"] as List<String> {
+        assert_program_parses(source, Dialect::Tsx);
+    }
+}
+
 test "a dialect follows the extension" {
     assert Dialect::of_path("a/b.tsx") matches { Some(_::Tsx) };
     assert Dialect::of_path("a/b.ts") matches { Some(_::Ts) };

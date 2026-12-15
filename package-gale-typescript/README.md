@@ -21,6 +21,11 @@ a `<` where an expression starts opens an element, so a `<T>expr` cast and a
 bare `<T>(x: T) => x` are not available there. A generic arrow is spelled
 `<T,>(x: T) => x` or `<T extends U>(x: T) => x`.
 
+The lexer chooses between JSX and type parameters before the parser knows
+whether a type or an expression comes next. So in `.tsx`, a generic function
+type such as `type Id = <T>(x: T) => T;`, which TypeScript accepts, reads as
+JSX. Spell its type parameters `<T,>` as well.
+
 `parse_typescript` returns the generated parser's result: a flat concrete
 syntax tree (`result.cst`), the tokens (`result.tokens`), and the diagnostics.
 `tokenize_typescript` returns the tokens alone. `tree_hash` folds a tree into

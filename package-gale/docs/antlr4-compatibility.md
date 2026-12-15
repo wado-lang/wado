@@ -160,15 +160,11 @@ One more is decided over the whole grammar, in `check_references`:
 
 ANTLR4 runs a rule's commands left to right. `popMode, pushMode(X)` replaces
 the mode on top of the stack, `pushMode(X), popMode` changes nothing, and
-`mode(X), popMode` leaves only the pop. Gale reduces what a rule writes to a
-pop, then a push, then a `mode`. Pinned by "lexer mode commands run in the
-order the rule writes them" in `tests/codegen_test.wado`.
-
-The orders that no such sequence expresses are rejected as the grammar is read,
-though the jar accepts them: a second `popMode`, and a `pushMode` after a
-`mode` or another `pushMode`. `mode(Y), pushMode(X)` would save `Y` rather than
-the current mode, and no grammar writes it. Pinned by "a mode command order no
-pop-push-set sequence expresses is rejected" in `tests/g4/parser_test.wado`.
+`mode(Y), pushMode(X)` saves `Y`. A rule's action runs before the commands
+written after it, so a `popMode()` in the action comes before the rule's
+`-> pushMode(X)`. Gale runs them in the same order. Pinned by "lexer mode
+commands run in the order the rule writes them" and "a lexer action's mode
+command runs before the rule's commands" in `tests/codegen_test.wado`.
 
 ### ICU is the source of truth for `\p{...}`
 
