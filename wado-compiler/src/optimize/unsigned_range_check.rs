@@ -163,20 +163,17 @@ impl UnsignedRangeCheckRule {
     ) -> Option<Fused> {
         let c = parse_const_i64(engine, &self.binds, bound)
             .filter(|c| (0..=i64::from(i32::MAX)).contains(c))?;
-        let narrowed = if let Some(narrowed) = sign_widened_i32(engine, index) {
-            if !operand_same(engine, &self.binds, narrowed, x) {
-                return None;
-            }
-            narrowed
+        let (inner, held) = if let Some(inner) = sign_widened_i32(engine, index) {
+            (inner, None)
         } else {
             let held = sign_widened_i32(engine, resolve(engine, &self.binds, index))?;
-            let local = operand_local(engine.body, held)?;
-            if !operand_same(engine, &self.binds, held, x) {
-                return None;
-            }
-            let span = engine.body.exprs[check].span;
-            local_read(engine, local, span)
+            (held, Some(operand_local(engine.body, held)?))
         };
+        if !operand_same(engine, &self.binds, inner, x) {
+            return None;
+        }
+        let span = engine.body.exprs[check].span;
+        let narrowed = held.map_or(inner, |local| local_read(engine, local, span));
         let c = engine.const_operand(
             ValueKind::Int(c.cast_unsigned(), TypeTable::I32),
             TypeTable::I32,
