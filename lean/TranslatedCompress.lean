@@ -61,13 +61,11 @@ theorem compress_raw_ok (input : «core:prelude/list.wado/List<u8>») (x : List 
     (hx : x.length < 2 ^ 26) (k : Nat) (hk : k ≤ 9) (strategy : Int32) (w : «core:zlib/GzipHeader»)
     (F : Nat) (hF : 2 ^ 28 < F) :
     ∃ out mem', (init *> «core:zlib/compress» input .Raw (Int32.ofNat k) strategy w) default F = .ok (out, mem') ∧
-      (∃ D, Filled out D ∧ D.size < 2 ^ 28 ∧ decodeAt .raw D 0 = .ok (bytesOf x, D.size)) ∧
-        (mem' = default ∨ RoomyHeap mem') := by
-  obtain ⟨out, mem', e, ⟨bs, hfill, hlen, hne, hok, hex⟩, hm⟩ :=
+      (∃ D, Filled out D ∧ decodeAt .raw D 0 = .ok (bytesOf x, D.size)) ∧ (mem' = default ∨ RoomyHeap mem') := by
+  obtain ⟨out, mem', e, ⟨bs, hfill, -, hne, hok, hex⟩, hm⟩ :=
     deflate_raw_ok default started F (realloc_first F) input x hin hx started_heap (started_room x hx) k hk
       strategy hF
-  refine ⟨out, mem', ?_, ⟨_, hfill, by rw [packBits_size]; omega, Zlib.ContainerWrite.rawAt_whole bs hne hok x hex⟩,
-    hm⟩
+  refine ⟨out, mem', ?_, ⟨_, hfill, Zlib.ContainerWrite.rawAt_whole bs hne hok x hex⟩, hm⟩
   rw [after_init _ F (by omega)]
   exact e
 
@@ -77,7 +75,7 @@ theorem compress_zlib_ok (input : «core:prelude/list.wado/List<u8>») (x : List
     (hx : x.length < 2 ^ 26) (k : Nat) (hk : k ≤ 9) (strategy : Int32) (w : «core:zlib/GzipHeader»)
     (F : Nat) (hF : 2 ^ 28 < F) :
     ∃ out mem', (init *> «core:zlib/compress» input .Zlib (Int32.ofNat k) strategy w) default F = .ok (out, mem') ∧
-      (∃ D, Filled out D ∧ D.size < 2 ^ 28 ∧ decodeAt .zlib D 0 = .ok (bytesOf x, D.size)) ∧ RoomyHeap mem' := by
+      (∃ D, Filled out D ∧ decodeAt .zlib D 0 = .ok (bytesOf x, D.size)) ∧ RoomyHeap mem' := by
   obtain ⟨out, mem', e, hD, hm⟩ :=
     zlib_compress_ok default started F (realloc_first F) input x hin hx started_heap (started_room x hx) k hk
       strategy hF

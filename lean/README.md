@@ -622,10 +622,11 @@ to build if the translation stops matching them.
   `flush_ok` leaves an output of `packBits` of the bits and an empty buffer,
   and `flush_holds` states that the writer then holds them padded to a byte
   (`padBits`), as `align_runs` skips them. All but `new` need fewer than
-  `2^31` bits and fuel past 4. `bi_reverse_ok`: `bi_reverse` of a code and a length from 1
-  to 32, with fuel past 32, is the value of the code's low bits, most significant first
-  (`msbBits`), and `BlockWrite.lsbBits_msbBits` states that written as that
-  many bits it is those bits. The proofs use only Lean's standard axioms.
+  `2^31` bits and fuel past 4. `bi_reverse_ok`: `bi_reverse` of a code and a
+  length from 1 to 32, with fuel past 32, is the value of the code's low bits,
+  most significant first (`msbBits`), and `BlockWrite.lsbBits_msbBits` states
+  that written as that many bits it is those bits. The proofs use only Lean's
+  standard axioms.
 - `TranslatedMatcher.match_len_ok`: `match_len` of positions `a` and `b` and a
   cap `m`, over bytes held from below both to 15 past each plus `m`, with
   `m + 16 ≤ 2^31` and fuel past `m`, returns the length of their common run
@@ -739,9 +740,9 @@ to build if the translation stops matching them.
   `build_fixed_ltree` and `build_fixed_dtree` build (`fixed_ltree_ok`,
   `fixed_dtree_ok`), and fuel past the token count plus 5, writes a final fixed
   block (`fixedBlock true`). The bits written before and the block stay under
-  `2^31`. The encoder's distance code has 30 symbols where section 3.2.6 has 32, and
-  `dist_code_eq` shows the 30 have the same codes. The proofs use only Lean's
-  standard axioms.
+  `2^31`. The encoder's distance code has 30 symbols where section 3.2.6 has
+  32, and `dist_code_eq` shows the 30 have the same codes. The proofs use only
+  Lean's standard axioms.
 - `TranslatedStored.deflate_stored_ok`: `deflate_stored`, over an input of
   `n < 2^27` bytes with fuel past `n / 65535 + 3`, returns the bytes of stored
   blocks of its pieces (`chunks`), the last one final. The pieces are under
@@ -780,8 +781,9 @@ to build if the translation stops matching them.
   0 and a strategy other than `Z_FIXED`, over a nonempty input below `2^26`
   bytes whose LZ77 pass returned tokens that explain it, with fuel past `10^8`,
   returns the bytes of blocks (`packBits (stream 0 bs)`), at most 19 bits a
-  byte of the input and `2^13` more, that each can be read back (`Block.Ok 32768`) and whose tokens expand
-  to the input (`Inflates`), and leaves memory as the LZ77 pass left it.
+  byte of the input and `2^13` more, that each can be read back
+  (`Block.Ok 32768`) and whose tokens expand to the input (`Inflates`), and
+  leaves memory as the LZ77 pass left it.
   Whichever of stored, fixed or dynamic it picks, the blocks meet that. It
   takes what `get_deflate_config` returns for the level as a hypothesis
   (`hcfg`), which only levels 1 to 9 meet. `deflate_stored_inflates` shows the
@@ -813,7 +815,7 @@ to build if the translation stops matching them.
   to 9 and any strategy, over an input below `2^26` bytes, run from `mem0`
   whose `realloc` does what a heap's does (`ReallocsAs`), with room on that
   heap below 2 GiB for its lowered copy and two 128 KiB blocks, returns one
-  zlib stream below `2^28` bytes that `zlibAt` reads back, whole, into the input, and leaves a
+  zlib stream that `zlibAt` reads back, whole, into the input, and leaves a
   heap whose free pointer is below `2^31 + 2^28` (`RoomyHeap`).
   `gzip_compress_ok`: `gzip_compress`, under the same conditions and with a
   header `gzip_header_bytes_reads_back` takes whose optional fields hold under
@@ -824,8 +826,7 @@ to build if the translation stops matching them.
 - `TranslatedCompress.compress_raw_ok`, `compress_zlib_ok` and
   `compress_gzip_ok`: run after `init` from a fresh instance, `compress`, at a
   level from 0 to 9 and any strategy, over an input below `2^26` bytes and with
-  fuel past `2^28`, returns one stream of that format below `2^28` bytes that
-  `decodeAt` reads
+  fuel past `2^28`, returns one stream of that format that `decodeAt` reads
   back, whole, into the input, and leaves a `RoomyHeap`, or for raw the fresh
   instance as it was. For gzip, under a header as `gzip_compress_ok` takes it,
   `gzipHeader` reads that header back. `deflate_raw_ok` states the raw format's
@@ -1011,15 +1012,15 @@ input with nothing after it, and for gzip the header `compress` was given.
     `2^26` bytes, and for gzip under a header whose optional fields hold under
     `2^26` bytes
 - [x] Memory, over an input below `2^26` bytes and for gzip a header as
-  `gzip_compress_ok` takes it: `compress` from a fresh instance never traps, and leaves a heap (`RoomyHeap`), or for raw at level 0
-  the fresh instance, on which `decode` of what it wrote runs as
-  `decode_zlib_eq` and its siblings state from a fresh one (`decode_left`)
+  `gzip_compress_ok` takes it: `compress` from a fresh instance never traps,
+  and leaves a heap (`RoomyHeap`), or for raw at level 0 the fresh instance, on
+  which `decode` of what it wrote runs as `decode_zlib_eq` and its siblings
+  state from a fresh one (`decode_left`)
 - [ ] Lift the `2^26`-byte bound on the input that the round trip, `compress`
   and `deflate_lowered` take, and the `2^26`-byte bound on the gzip header's
   optional fields. At 19 bits a byte, `2^26` bytes keep a block below the
-  `2^31` bits the `BitWriter` proofs take, and the stream below the `2^28`
-  bytes that `push_ok` grows a `List<u8>` to and `decode_left` reads. The
-  `i32` bit counts that pick among
+  `2^31` bits the `BitWriter` proofs take, and so below the `2^28` bytes
+  `push_ok` grows a `List<u8>` to. The `i32` bit counts that pick among
   stored, fixed and dynamic blocks can wrap further on: the fixed one near
   `2^31 / 9` bytes, at 9 bits a byte, and `stored_bits`, 8 bits a byte and the
   stored blocks' headers, just below `2^28`

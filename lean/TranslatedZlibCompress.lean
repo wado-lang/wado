@@ -61,7 +61,7 @@ theorem zlib_compress_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
     (hroom : fr + wide (x.length + 16) + 2 * wide 131072 < 2 ^ 31)
     (k : Nat) (hk : k ≤ 9) (strategy : Int32) (hF : 2 ^ 28 < F) :
     ∃ out mem', «core:zlib/zlib_compress» input (Int32.ofNat k) strategy mem0 F = .ok (out, mem') ∧
-      (∃ D, Filled out D ∧ D.size < 2 ^ 28 ∧ decodeAt .zlib D 0 = .ok (bytesOf x, D.size)) ∧ RoomyHeap mem' := by
+      (∃ D, Filled out D ∧ decodeAt .zlib D 0 = .ok (bytesOf x, D.size)) ∧ RoomyHeap mem' := by
   have hsz := bytesOf_size x
   have hu := hin.hu
   rw [hsz] at hu
@@ -78,10 +78,7 @@ theorem zlib_compress_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
   rw [bind_ok _ _ _ _ _ _ ed, bind_ok _ _ _ _ _ _ e3]
   have hD : (packBits (stream 0 bks)).size + 6 < 2 ^ 28 := by rw [packBits_size]; omega
   obtain ⟨flg, hh, -, w, ew, hw⟩ := zlib_wrap_ok F (by omega) out _ hfill hD (Int32.ofNat k) (Zlib.adler32 (bytesOf x))
-  have h2 : (⟨#[(120 : Nat).toUInt8, flg.toUInt8]⟩ : ByteArray).size = 2 := rfl
-  refine ⟨w, m3, ew _ trivial, ⟨_, hw, by
-    rw [ByteArray.size_append, ByteArray.size_append, h2, Zlib.ContainerWrite.be32_size]; omega, ?_⟩,
-    bs3, bins3, fr3, h3, by omega⟩
+  refine ⟨w, m3, ew _ trivial, ⟨_, hw, ?_⟩, bs3, bins3, fr3, h3, by omega⟩
   have := Zlib.ContainerWrite.zlibAt_whole 120 flg hh bks hne hok x hex
   rwa [Zlib.ContainerWrite.zlibBytes] at this
 
