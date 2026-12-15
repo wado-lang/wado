@@ -162,14 +162,8 @@ pub fn keep_last(
     axis: i32,
 ) -> Result<(), OptionConflict> {
     let [at, rank] = output_with_axis("last", graph, checked, output, axis)?;
-    let uses = Uses::of(graph);
-    if !uses.readers(output).is_empty() {
-        return conflict("last", `${*output} is read inside the graph, which needs all of it`);
-    }
-    if !computes(graph, output) {
-        return conflict("last", `no node computes ${*output}, which the graph is given`);
-    }
-    cut_last(graph, checked, output, axis - rank);
+    let whole = renamed_output("last", graph, output, "all of it", "whole")?;
+    cut_last(graph, checked, output, whole, axis - rank);
     declare_unit_axis(graph, at, axis);
     return Result::Ok(());
 }
@@ -218,14 +212,7 @@ pub fn take_arg_max(
     if !element.is_float() {
         return conflict("arg_max", `${*output} is ${element}, and ArgMax ranks a float`);
     }
-    let uses = Uses::of(graph);
-    if !uses.readers(output).is_empty() {
-        return conflict("arg_max", `${*output} is read inside the graph, which needs its elements`);
-    }
-    if !computes(graph, output) {
-        return conflict("arg_max", `no node computes ${*output}, which the graph is given`);
-    }
-    let scores = `${*output}/scores`;
+    let scores = renamed_output("arg_max", graph, output, "its elements", "scores")?;
     rename_computed(graph, output, scores);
     graph.nodes.push(CoreNode {
         op: CoreOp::ArgMax(Ranking { axis, keep: true }),
@@ -244,6 +231,35 @@ fn computes(graph: &Graph<CoreNode>, tensor: &String) -> bool {
     return graph.constants.contains_key(*tensor) || graph.nodes.into_iter().any(|n| n.results.contains_str(tensor));
 }
 
+/// Whether `tensor` names anything of `graph`: what it is given, or what it
+/// computes.
+fn names(graph: &Graph<CoreNode>, tensor: &String) -> bool {
+    return graph.given().contains_str(tensor) || computes(graph, tensor);
+}
+
+/// `<output>/<part>`, the name `option` renames what computes `output` to:
+/// `output` is computed and read by no node, which `needs` of it, and the
+/// name is new to the graph.
+fn renamed_output(
+    option: String,
+    graph: &Graph<CoreNode>,
+    output: &String,
+    needs: String,
+    part: String,
+) -> Result<String, OptionConflict> {
+    if !Uses::of(graph).readers(output).is_empty() {
+        return conflict(option, `${*output} is read inside the graph, which needs ${needs}`);
+    }
+    if !computes(graph, output) {
+        return conflict(option, `no node computes ${*output}, which the graph is given`);
+    }
+    let name = `${*output}/${part}`;
+    if names(graph, &name) {
+        return conflict(option, `${name} already names a tensor of the graph`);
+    }
+    return Result::Ok(name);
+}
+
 /// `tensor`, which `graph` computes, renamed `to` where it is computed.
 fn rename_computed(graph: &mut Graph<CoreNode>, tensor: &String, to: String) {
     if let Some(k) = graph.constants.get(*tensor) {
@@ -257,7 +273,7 @@ fn rename_computed(graph: &mut Graph<CoreNode>, tensor: &String, to: String) {
 }
 
 /// `output` cut to its last position along `axis`, counted from the end.
-fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, axis: i32) {
+fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, whole: String, axis: i32) {
     let shapes = &checked.shapes;
     let uses = Uses::of(graph);
     // A node computes one position where every value it writes is read only at
@@ -309,8 +325,7 @@ fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, axi
     // The cut nodes read their operands from outside the cut sliced, and each
     // slice follows what writes its operand, so it precedes every reader.
     // Where the output's maker reads more than one position, or stage 0 folded
-    // it, the output is cut where it is computed.
-    let whole = `${*output}/whole`;
+    // it, the output is cut where it is computed, its whole renamed `whole`.
     let maker = uses.maker(output);
     let cut_after = !maker matches { Some(p) && cut.contains_key(p) };
     if cut_after {
@@ -328,7 +343,9 @@ fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, axi
             }
             let sliced = sliced_name(&input);
             operation.operands[j] = sliced;
-            if uses.maker(&sliced) matches { null } {
+            // An earlier cut along the axis sliced it already, the slice
+            // folded where its operand was.
+            if !names(graph, &sliced) {
                 wanted.insert(input);
             }
         }
