@@ -1,10 +1,11 @@
 //! Prints the parse tree Gale's TypeScript parser builds for each file named,
-//! in the dialect its extension names, in the `toStringTree` form Gale's `tools/antlr4_oracle.wado` prints the
-//! jar's. Gale's `tools/tree_diff.wado` compares the two, and its
-//! `tools/oracle_typescript.wado` runs all three. Each diagnostic goes to
-//! stderr, with the rules it was raised inside. `--terminals` follows each tree
-//! with a line holding its terminals, in order and as the tree prints them, as
-//! a JSON array, so a reader can tell a terminal's `(` from a node's.
+//! in the dialect its extension names, in the `toStringTree` form Gale's
+//! `tools/antlr4_oracle.wado` prints the jar's. Gale's `tools/tree_diff.wado`
+//! compares the two, and its `tools/oracle_typescript.wado` runs all three.
+//! Each diagnostic goes to stderr, with the rules it was raised inside.
+//! `--terminals` follows each tree with a line holding its terminals, in order
+//! and as the tree prints them, as a JSON array, so a reader can tell a
+//! terminal's `(` from a node's.
 //!
 //! ```sh
 //! wado run package-gale-typescript/tools/tree.wado -- input.ts > gale.tree
@@ -33,10 +34,10 @@ export fn run() with (Stdout, Stderr, Environment, Preopens) {
             let mut terminals: List<String> = [];
             result.walk(|_, _, _| {
             }, || {
-            }, |_, _, start, end| {
-                terminals.push(
-                    source.substr_bytes(start, end).replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t"),
-                );
+            }, |i, _, _, _| {
+                let mut text = String::new();
+                result.tokens.push_token_text_escaped(&mut text, i);
+                terminals.push(text);
             });
             println(to_string(&terminals).unwrap());
         }

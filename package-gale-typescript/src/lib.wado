@@ -61,11 +61,11 @@ struct Embed {
 
 struct TsBase {
     jsx: bool,
-    embeds: List<Embed>,
+    embeds: List<Embed> = [],
     /// Where each open template's embeds start, so a closing backtick drops
     /// what its interpolations left behind.
-    template_marks: List<i32>,
-    strict: bool,
+    template_marks: List<i32> = [],
+    strict: bool = false,
     /// The last default-channel token's kind. Upstream tracks this by
     /// overriding `nextToken`.
     last_token: Option<TokenKind> = null,
@@ -253,7 +253,7 @@ pub fn with_typescript_bases<T>(
     dialect: Dialect,
     recognize: fn() -> T with (TypeScriptLexerBase, TypeScriptParserBase),
 ) -> T {
-    let mut base = TsBase { jsx: dialect matches { _::Tsx }, embeds: [], template_marks: [], strict: false };
+    let mut base = TsBase { jsx: dialect matches { _::Tsx } };
     let mut pbase = TsParserBase {};
     with TypeScriptLexerBase => &mut base, TypeScriptParserBase => &mut pbase do {
         return recognize();
