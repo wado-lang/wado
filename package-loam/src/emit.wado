@@ -59,7 +59,7 @@ use { Axis, Shape } from "./shape.wado";
 use { Elements, Graph, InPlace, Known, ValueInfo, settled } from "./graph.wado";
 use { kind_of_dtype } from "./element.wado";
 use { ElementKind } from "./runtime/tensor.wado";
-use { IfBranch, branches, branches_of, lowerings } from "./lowering.wado";
+use { IfBranch, branches, branches_of, lowering_of } from "./lowering.wado";
 use { Expected } from "./runtime/checkpoint.wado";
 use { RowRefusal, SLOTS, folded_rows, graph_operands, judged_rows, keeps_lifted, lifted_operands } from "./rows.wado";
 use { expected } from "./safetensors.wado";
@@ -2691,8 +2691,7 @@ fn branch_checks(
 }
 
 /// One scope's statements: the literals it spells that no scope around it
-/// did, then each node's operations, but for a weight's transpose, which the
-/// product reading it reads past.
+/// did, then each node's operations.
 fn scope_body(
     graph: &Graph<CoreNode>,
     checked: &Checked,
@@ -2715,15 +2714,9 @@ fn scope_body(
             exprs.values[*alias] = exprs.value(spelled);
         }
     }
-    let lowered = lowerings(graph, checked);
-    for let [at, operation] of graph.nodes.into_iter().enumerate() {
+    for let operation of &graph.nodes {
         let output = &operation.results[0];
-        match lowered[at] {
-            _::Transposed => {
-                let weight = operation.operands[0];
-                exprs.transposed[*output] = weight;
-                exprs.unlifted(&weight);
-            },
+        match lowering_of(operation, checked) {
             _::Alias => {
                 let operand = operation.operands[0];
                 exprs.values[*output] = exprs.values.get(operand).unwrap();
@@ -2736,9 +2729,9 @@ fn scope_body(
             },
             _::Branch => {
                 exprs.unlifted(&operation.operands[0]);
-                body.extend(&branch_block(&operation, checked, names, exprs, symbols)?);
+                body.extend(&branch_block(operation, checked, names, exprs, symbols)?);
             },
-            _::Operation => body.extend(&node_calls(&operation, checked, names, exprs, symbols)?),
+            _::Operation => body.extend(&node_calls(operation, checked, names, exprs, symbols)?),
         }
     }
     return Result::Ok(body);

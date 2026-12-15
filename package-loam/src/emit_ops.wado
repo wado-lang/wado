@@ -2,7 +2,7 @@
 //! them.
 
 use { EmitError, Operands, Symbols, axis_list, f32_literal, number_literal } from "./emit_symbols.wado";
-use { ConvWindow, CoreNode, Cut, ExpertMixture, GemmOptions, PartRun, Quantization, Reduction } from "./core.wado";
+use { ConvWindow, CoreNode, Cut, ExpertMixture, GemmOptions, PartRun, Quantization, Reduction, RightMatrix } from "./core.wado";
 use { Geometry } from "./window.wado";
 use { Elements, settled } from "./graph.wado";
 use { BACKEND_PARAM } from "./idents.wado";
@@ -104,7 +104,7 @@ internal fn typed_call(
         Gather(axis) => built_gather(operation, axis, checked, exprs, symbols),
         Slice(cuts) => built_slice(operation, &cuts, checked, exprs, symbols),
         Part(run) => built_part(operation, &run, checked, exprs, symbols),
-        _::MatMul => built_matmul(operation, checked, exprs, symbols),
+        MatMul(right) => built_matmul(operation, right, checked, exprs, symbols),
         Gemm(g) => built_gemm(operation, &g, checked, exprs, symbols),
         Conv(c) => built_conv(operation, &c, checked, exprs, symbols),
         MaxPool(window) => built_max_pool(operation, &window, checked, exprs, symbols),
@@ -255,10 +255,10 @@ fn dot_call(
 
 /// A `MatMul` as `dot_general`. A right operand of rank 2 or less, or a left
 /// one of rank 1, leaves no batch axis; otherwise both stretch their batch
-/// axes to the output's. A weight's transpose is read as the weight, its rows
-/// the product's columns.
+/// axes to the output's. A weight read `Transposed` contracts its columns.
 fn built_matmul(
     operation: &CoreNode,
+    right_matrix: RightMatrix,
     checked: &Checked,
     exprs: &Operands,
     symbols: &mut Symbols,
@@ -270,11 +270,11 @@ fn built_matmul(
     let left = shapes[x];
     let a = exprs.reference(&x);
     let last = left.rank() - 1;
-    if let Some(weight) = exprs.transposed.get(y) {
-        return dot_call(&element, &left, &shapes[weight], &out, &a, &exprs.reference(&weight), [], [last, 1], symbols);
-    }
     let right = shapes[y];
     let b = exprs.reference(&y);
+    if right_matrix matches { _::Transposed } {
+        return dot_call(&element, &left, &right, &out, &a, &b, [], [last, 1], symbols);
+    }
     if right.rank() <= 2 || left.rank() == 1 {
         let contracted = if right.rank() == 1 { 0 } else { right.rank() - 2 };
         return dot_call(&element, &left, &right, &out, &a, &b, [], [last, contracted], symbols);

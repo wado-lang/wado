@@ -6,8 +6,7 @@
 module. Only its `#![generated]` header differs, naming `loam` and the files
 it read. It is the entry point for profiling the generator. `loam dump` prints
 the checked graph: how `build` lowers each node (operations of the graph, an
-alias of its operand, a branch, or a weight's transpose viewed by the product
-reading it), where each axis took its name from, each tensor's element type
+alias of its operand, or a branch), where each axis took its name from, each tensor's element type
 and axes, the constants the graph holds and those stage 0 folded, what each scope
 leaves `compute` to check, which lengths the run may pad to a capacity or the
 node that refuses one, and whether each row of a batch holds those lengths of

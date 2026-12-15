@@ -59,7 +59,7 @@ pub variant CoreOp {
     Part(PartRun),
     /// The matrix product numpy's `matmul` computes: the batch axes broadcast,
     /// and a vector operand read as one row or one column.
-    MatMul,
+    MatMul(RightMatrix),
     /// The product of two matrices, each transposed where its flag says,
     /// scaled, plus a third operand broadcast to it and scaled, where given.
     /// One operation rather than its parts, so a half-precision one rounds
@@ -143,6 +143,15 @@ pub struct ExpertMixture {
 pub struct ConvWindow {
     pub window: Geometry,
     pub group: i32,
+}
+
+/// How a `MatMul` reads its right operand.
+pub enum RightMatrix {
+    AsGiven,
+    /// A weight matrix of rank 2 holding the product's columns as its rows:
+    /// the operand is its transpose, which the product reads by the weight as
+    /// stored.
+    Transposed,
 }
 
 /// `Gemm`'s scalars and whether it transposes each matrix.
@@ -281,7 +290,8 @@ impl Display for CoreOp {
             Gather(_) => f.write_str("Gather"),
             Slice(_) => f.write_str("Slice"),
             Part(_) => f.write_str("Part"),
-            _::MatMul => f.write_str("MatMul"),
+            MatMul(_::AsGiven) => f.write_str("MatMul"),
+            MatMul(_::Transposed) => f.write_str("MatMul(weight transposed)"),
             Gemm(_) => f.write_str("Gemm"),
             Conv(_) => f.write_str("Conv"),
             MaxPool(_) => f.write_str("MaxPool"),
@@ -347,7 +357,7 @@ impl CoreNode {
 pub fn is_elementwise(op: &CoreOp) -> bool {
     return match op {
         Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) => true,
-        Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | ShapeOf(_) | _::Range | Fill(_) | Reshape(_) | Carry(_) | _::Expand | Transpose(_) | Concat(_) | Gather(_) | Slice(_) | Part(_) | _::MatMul | Gemm(_) | Conv(_) | MaxPool(_) | Attention(_) | PackedMatMul(_) | PackedGather(_) | Experts(_) | If(_) => false,
+        Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | ShapeOf(_) | _::Range | Fill(_) | Reshape(_) | Carry(_) | _::Expand | Transpose(_) | Concat(_) | Gather(_) | Slice(_) | Part(_) | MatMul(_) | Gemm(_) | Conv(_) | MaxPool(_) | Attention(_) | PackedMatMul(_) | PackedGather(_) | Experts(_) | If(_) => false,
     };
 }
 
@@ -370,7 +380,7 @@ pub fn reads_elements(op: &CoreOp, index: i32) -> bool {
         ShapeOf(_) | _::Range | Fill(_) => false,
         _::Expand => index == 0,
         Attention(_) => index != SEQUENCE_LENGTHS && index != TOTAL_LENGTH,
-        Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | Reshape(_) | Carry(_) | Transpose(_) | Concat(_) | Gather(_) | Slice(_) | Part(_) | _::MatMul | Gemm(_) | Conv(_) | MaxPool(_) | PackedMatMul(_) | PackedGather(_) | Experts(_) | If(_) => true,
+        Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | Reshape(_) | Carry(_) | Transpose(_) | Concat(_) | Gather(_) | Slice(_) | Part(_) | MatMul(_) | Gemm(_) | Conv(_) | MaxPool(_) | PackedMatMul(_) | PackedGather(_) | Experts(_) | If(_) => true,
     };
 }
 
