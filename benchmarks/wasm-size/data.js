@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797326530733,
+  "lastUpdate": 1797327468016,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -93425,6 +93425,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/6551fe1e5b126cde9cfe760133e935c92e2723e0"
         },
         "date": 1797326529793,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346828,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "27f9cfd708f83174fa5826f64945e693a7fa6efb",
+          "message": "Merge pull request #3051 from wado-lang/refactor/loam-graph-rewrite\n\nrefactor(loam): graph passes share one index of uses and one splice",
+          "timestamp": "2026-12-15T18:06:55+09:00",
+          "tree_id": "e9a986efa68bcbbc9538c0478f85c273954a5fa4",
+          "url": "https://github.com/wado-lang/wado/commit/27f9cfd708f83174fa5826f64945e693a7fa6efb"
+        },
+        "date": 1797327467398,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
