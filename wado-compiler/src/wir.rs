@@ -209,8 +209,8 @@ pub struct WasmModuleInfo {
 /// A function in a `#![wasm_module]` separate core module.
 #[derive(Debug)]
 pub struct WasmModuleFunc {
-    /// The wasm export name for this function (e.g., "realloc").
-    pub export_name: String,
+    /// Its export name (e.g., "realloc") where it is exported, else its WIR name.
+    pub name: String,
     /// Parameter names.
     pub param_names: Vec<String>,
     /// Parameter types from the original function type.
@@ -267,7 +267,7 @@ impl WasmModuleInfo {
                 // The emitter's name section reads this off the live function
                 // list, so it stays correct after DCE compacts the list.
                 name: WirName {
-                    fq: func.export_name.clone(),
+                    fq: func.name.clone(),
                 },
                 type_id,
                 param_names: func.param_names.clone(),
@@ -288,7 +288,7 @@ impl WasmModuleInfo {
             // Only export functions that are marked as exported
             if func.is_exported {
                 wir.exports.push(WirExport {
-                    name: func.export_name.clone(),
+                    name: func.name.clone(),
                     desc: WirExportDesc::Func {
                         func_id: WirFuncId::new(
                             u32::try_from(i).unwrap(),
