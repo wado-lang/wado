@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797354742046,
+  "lastUpdate": 1797358321099,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -93777,6 +93777,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/8e005b4075ce1049b41018626fe11cab2d9e0e27"
         },
         "date": 1797354740881,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346828,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "75a04ba52c6f3f143675913c0c9b6539e55ee8ee",
+          "message": "Merge pull request #3064 from wado-lang/refactor/loam-typed-operands\n\nrefactor(loam): an attention's operands are named by what each is, not by onnxruntime's input positions",
+          "timestamp": "2026-12-16T02:57:01+09:00",
+          "tree_id": "5e31c9ce381b0a601ca35c12aee6087eb9fb8fea",
+          "url": "https://github.com/wado-lang/wado/commit/75a04ba52c6f3f143675913c0c9b6539e55ee8ee"
+        },
+        "date": 1797358320443,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
