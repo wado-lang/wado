@@ -3,6 +3,7 @@
 `wado-lang:websocket` is a WebSocket server for `ws://` on a `wasi:sockets` TCP
 listener. The `wado-package-standard` skill says where each kind of file goes,
 and [the design](./docs/design.md) says why the package is built this way.
+[`TODO.md`](./TODO.md) holds the open work.
 
 ## Architecture
 

@@ -37,6 +37,8 @@ pub global GOING_AWAY: u16 = 1001;
 pub global PROTOCOL_ERROR: u16 = 1002;
 pub global UNSUPPORTED_DATA: u16 = 1003;
 pub global INVALID_PAYLOAD: u16 = 1007;
+/// Only a client sends it: the server did not accept an extension it needs.
+pub global MANDATORY_EXTENSION: u16 = 1010;
 pub global POLICY_VIOLATION: u16 = 1008;
 pub global MESSAGE_TOO_BIG: u16 = 1009;
 pub global INTERNAL_ERROR: u16 = 1011;
@@ -62,12 +64,16 @@ impl Display for SendError {
 impl Error for SendError {
 }
 
-/// Bounds on what a client may send (§10.4).
+/// Bounds on what a client may send (§10.4), and on what it may leave unread.
 pub struct Limits {
-    /// The longest frame payload, in bytes.
+    /// The longest frame payload, in bytes: at least `MAX_CONTROL_PAYLOAD`,
+    /// since every control frame must fit.
     pub max_frame: i32 = 1 << 20,
     /// The longest message, all its fragments together, in bytes.
     pub max_message: i32 = 1 << 24,
+    /// The most bytes a `Server` queues for a client beyond what its socket
+    /// has taken. A client that reads too slowly to stay under it is cut off.
+    pub max_backlog: i32 = 1 << 26,
 }
 
 enum State {
@@ -156,7 +162,7 @@ impl Connection {
     /// Starts the closing handshake (§7.1.2) with `code` and `reason`. The
     /// connection is closed once the client's Close frame arrives.
     pub fn close<S: AsStrSlice>(&mut self, code: u16, reason: S) -> Result<(), SendError>
-        contract is_sendable_code(code), "the close code must be one an endpoint may send"
+        contract is_sendable_code(code) && code != MANDATORY_EXTENSION, "the close code must be one a server may send"
     {
         if self.state != State::Open {
             return Err(SendError::Closed);

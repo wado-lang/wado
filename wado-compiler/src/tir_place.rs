@@ -3,7 +3,8 @@
 //! accepts.
 
 use crate::compiler_item::{CompilerItem, CompilerItems};
-use crate::tir::{FunctionRef, TirExpr, TirExprKind, TirUnaryOp};
+use crate::tir::{FunctionRef, LetStorage, TirExpr, TirExprKind, TirUnaryOp};
+use crate::type_table::TypeTable;
 
 /// One step from a place toward its root.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -318,6 +319,67 @@ pub fn is_index_accessor(func: &FunctionRef, items: &CompilerItems) -> bool {
         None => return false,
     };
     method.declared_method_name() == accessor
+}
+
+/// Whether a `&mut` to `place` is a detached box: a replace type's. Only a
+/// `variant` is written so, and only a generic body hides the rest — the
+/// reference site refuses theirs where it can read the type. A field or an
+/// element boxed by [`TypeTable::boxes_slot`] is its own box, which `*r`
+/// reaches.
+#[must_use]
+pub fn mut_ref_detaches(type_table: &TypeTable, place: &TirExpr) -> bool {
+    type_table.is_boxed_reference_target(place.type_id)
+        && !(matches!(
+            place.kind,
+            TirExprKind::FieldAccess { .. }
+                | TirExprKind::Unary {
+                    op: TirUnaryOp::Deref,
+                    ..
+                }
+        ) && type_table.boxes_slot(place.type_id))
+}
+
+/// Hand every step of `place` that is not already a slot to `bind`, which
+/// moves it into a temp with the storage given and leaves a read of it behind,
+/// so spelling the place a second time re-runs no side effect. A global named
+/// whole is the slot the store lands on; as a base it is read once, as
+/// another argument may replace it.
+pub fn hoist_place(place: &mut TirExpr, bind: &mut impl FnMut(&mut TirExpr, LetStorage)) {
+    if !matches!(place.kind, TirExprKind::GlobalVarGet { .. }) {
+        hoist_steps(place, bind);
+    }
+}
+
+fn hoist_steps(place: &mut TirExpr, bind: &mut impl FnMut(&mut TirExpr, LetStorage)) {
+    match &mut place.kind {
+        TirExprKind::FieldAccess { expr, .. }
+        | TirExprKind::Unary {
+            op: TirUnaryOp::Deref,
+            expr,
+        } => hoist_steps(expr, bind),
+        TirExprKind::Index { expr, index } => {
+            hoist_steps(expr, bind);
+            hoist_operand(index, bind);
+        }
+        // A cast makes a value of its own, which the write lands on.
+        TirExprKind::Convert { .. } | TirExprKind::Reinterpret { .. } => {
+            bind(place, LetStorage::Planned);
+        }
+        _ => hoist_operand(place, bind),
+    }
+}
+
+/// Bind a step of a place, which stands in for the place's own storage, to
+/// a temp and leave a read of it behind — unless re-reading it costs
+/// nothing and still names the same thing: a slot, which the place's own
+/// assignment re-reads the same way.
+fn hoist_operand(expr: &mut TirExpr, bind: &mut impl FnMut(&mut TirExpr, LetStorage)) {
+    if !matches!(
+        expr.kind,
+        TirExprKind::Local { .. } | TirExprKind::Capture { .. }
+    ) {
+        bind(expr, LetStorage::Aliased);
+    }
 }
 
 /// Peel representation-preserving casts off a materialization: a newtype hands

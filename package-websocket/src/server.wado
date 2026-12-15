@@ -4,7 +4,8 @@
 
 use { TcpSocket, IpSocketAddress, IpAddressFamily, ErrorCode } from "wasi:sockets";
 use { Request, parse_request, head_end, reject } from "./handshake.wado";
-use { Connection, Event, Message, Closure, Limits, SendError } from "./connection.wado";
+use { Connection, Event, Message, Closure, Limits, SendError, POLICY_VIOLATION } from "./connection.wado";
+use { MAX_CONTROL_PAYLOAD } from "./frame.wado";
 
 /// The longest request head a client may send before the server refuses it.
 global MAX_HEAD: i32 = 16384;
@@ -50,11 +51,18 @@ variant Phase {
 affine struct Client {
     id: ClientId,
     socket: TcpSocket,
-    /// The identity of the receive stream, to find the client a finished read
-    /// belongs to.
+    /// The identities of the receive and send streams, to find the client a
+    /// finished read or write belongs to.
     reader: ResourceId,
-    /// The send stream; dropping it sends a FIN.
+    sender: ResourceId,
+    /// The send stream while no write is in flight on it. Dropping it sends a
+    /// FIN.
     writer: Option<StreamWritable<u8>>,
+    /// What waits to be written. A client that does not read lets it grow,
+    /// and is cut off past `Limits::max_backlog`.
+    outbox: ByteList,
+    /// The FIN is sent once the outbox is written, and nothing more is queued.
+    shutting: bool,
     /// The receive stream while no read is in flight on it.
     paused: Option<Stream<u8>>,
     phase: Phase,
@@ -63,6 +71,7 @@ affine struct Client {
 affine variant Pending {
     Accept(ReadCopy<TcpSocket>),
     Read(ReadCopy<u8>),
+    Write(WriteCopy<u8>),
 }
 
 impl Waitable for Pending;
@@ -83,7 +92,9 @@ pub affine struct Server {
 pub fn listen(
     address: IpSocketAddress,
     limits: Limits = Limits {},
-) -> Result<Server, ErrorCode> with (TcpSocket, Stream) {
+) -> Result<Server, ErrorCode> with (TcpSocket, Stream)
+    contract limits.max_frame >= MAX_CONTROL_PAYLOAD
+{
     let listener = TcpSocket::create(family_of(&address))?;
     listener.bind(address)?;
     let accepted = listener.listen()?;
@@ -132,6 +143,28 @@ impl Server {
                     let at = self.client_reading(ResourceId::of(&end));
                     self.clients[at].paused = Option::Some(end);
                     self.on_read(at, chunk.items as ByteList, chunk.result != CopyResult::Completed);
+                },
+                Write(copy) => {
+                    let [end, written] = copy.finish();
+                    // A client removed while its write was in flight has no
+                    // one left to write to.
+                    let Some(at) = self.client_sending(ResourceId::of(&end)) else {
+                        end.drop();
+                        continue;
+                    };
+                    let client = &mut self.clients[at];
+                    if written.result != CopyResult::Completed {
+                        // The client is gone; the read that ends says so.
+                        end.drop();
+                        client.outbox = [];
+                        client.shutting = true;
+                        continue;
+                    }
+                    let mut unwritten = written.rest as ByteList;
+                    unwritten.extend(&client.outbox);
+                    client.outbox = unwritten;
+                    client.writer = Option::Some(end);
+                    self.send_queued(at);
                 },
             }
         }
@@ -210,11 +243,15 @@ impl Server {
         let _sent_end = socket.send(sent);
         self.serials += 1;
         let reader = ResourceId::of(&received);
+        let sender = ResourceId::of(&writer);
         self.clients.push(Client {
             id: ClientId { serial: self.serials },
             socket,
             reader,
+            sender,
             writer: Option::Some(writer),
+            outbox: [],
+            shutting: false,
             paused: Option::Some(received),
             phase: Phase::Handshake([]),
         });
@@ -225,7 +262,11 @@ impl Server {
         match builtin::replace(&mut self.clients[at].phase, Phase::Draining) {
             Handshake(mut head) => {
                 head.extend(&bytes);
-                if let Some(end) = head_end(&head) {
+                let end = head_end(&head);
+                if end.unwrap_or(head.len()) > MAX_HEAD {
+                    self.write(at, reject(400));
+                    self.shut_down(at);
+                } else if let Some(end) = end {
                     let rest = head.slice(end, head.len()).to_list() as ByteList;
                     head.truncate(end);
                     match parse_request(&head) {
@@ -244,9 +285,6 @@ impl Server {
                             self.shut_down(at);
                         },
                     }
-                } else if head.len() > MAX_HEAD {
-                    self.write(at, reject(400));
-                    self.shut_down(at);
                 } else {
                     self.clients[at].phase = Phase::Handshake(head);
                 }
@@ -297,19 +335,50 @@ impl Server {
         }
     }
 
+    /// Queues `bytes` for the client, and cuts it off if it leaves more than
+    /// its backlog unread.
     fn write(&mut self, at: i32, bytes: ByteList) with StreamWritable {
-        if let Some(writer) = &self.clients[at].writer {
-            // A client gone mid-write is found by the read that ends.
-            let _ = writer.write_all(bytes as List<u8>);
+        let client = &mut self.clients[at];
+        if client.shutting {
+            return;
+        }
+        client.outbox.extend(&bytes);
+        if client.outbox.len() <= self.limits.max_backlog {
+            self.send_queued(at);
+            return;
+        }
+        if client.phase matches { Open(_) } {
+            let closure = Closure { code: POLICY_VIOLATION, reason: "the client reads too slowly", clean: false };
+            self.events.push(ServerEvent::Closed([client.id, closure]));
+        }
+        client.outbox = [];
+        self.shut_down(at);
+    }
+
+    /// Starts writing the outbox, unless a write is in flight, whose finish
+    /// writes the rest. Once the outbox is empty and the server is shutting
+    /// the connection down, sends the FIN.
+    fn send_queued(&mut self, at: i32) with StreamWritable {
+        let client = &mut self.clients[at];
+        let Some(writer) = client.writer.take() else {
+            return;
+        };
+        if !client.outbox.is_empty() {
+            let bytes = builtin::replace(&mut client.outbox, []);
+            self.pending.insert(Pending::Write(writer.start_write(bytes as List<u8>)));
+        } else if client.shutting {
+            writer.drop();
+        } else {
+            client.writer = Option::Some(writer);
         }
     }
 
-    /// Sends a FIN, and reads until the client sends its own (§7.1.1).
-    fn shut_down(&mut self, at: i32) {
+    /// Sends a FIN once what is queued is written, and reads until the client
+    /// sends its own (§7.1.1).
+    fn shut_down(&mut self, at: i32) with StreamWritable {
         self.clients[at].phase = Phase::Draining;
-        if let Some(writer) = self.clients[at].writer.take() {
-            writer.drop();
-        }
+        self.clients[at].shutting = true;
+        self.send_queued(at);
     }
 
     fn resume_read(&mut self, at: i32) with Stream {
@@ -329,6 +398,15 @@ impl Server {
             }
         }
         unreachable();
+    }
+
+    fn client_sending(&self, sender: ResourceId) -> Option<i32> {
+        for let mut at = 0; at < self.clients.len(); at += 1 {
+            if self.clients[at].sender == sender {
+                return Option::Some(at);
+            }
+        }
+        return null;
     }
 
     fn find(&self, id: &ClientId) -> Option<i32> {

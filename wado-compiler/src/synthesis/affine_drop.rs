@@ -35,7 +35,7 @@ use crate::tir::{
     TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirMatchArm, TirPattern, TirStmt,
     TirStmtKind, TirUnaryOp, TypeId, field_access,
 };
-use crate::tir_place::{Step, field_root, step_mut};
+use crate::tir_place::{Step, field_root, hoist_place, mut_ref_detaches, step_mut};
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
 use crate::token::Span;
 use crate::type_table::{TypeMemo, TypeTable};
@@ -1885,12 +1885,14 @@ fn elab_moving_builtin(expr: &mut TirExpr, builtin: MovingBuiltin, cx: &mut Cx) 
         unreachable!("a builtin is called");
     };
     let name = func.intrinsic().expect("a builtin").to_string();
-    if let MovingBuiltin::Replace = builtin
-        && let Some(place) = projected_place(&args[0].expr)
-        && !cx.carries_affine(place.type_id)
-    {
-        *expr = replace_projection(place.clone(), args[1].expr.clone(), span, cx);
-        return;
+    if let MovingBuiltin::Replace = builtin {
+        let detached = detached_projection(&args[0].expr, &cx.affine_types.tt.borrow()).cloned();
+        if let Some(place) = detached
+            && !cx.carries_affine(place.type_id)
+        {
+            *expr = replace_projection(place, args[1].expr.clone(), span, cx);
+            return;
+        }
     }
     let mut stmts = Vec::new();
     let args: Vec<TirExpr> = std::mem::take(args)
@@ -1964,10 +1966,10 @@ fn elab_moving_builtin(expr: &mut TirExpr, builtin: MovingBuiltin, cx: &mut Cx) 
     );
 }
 
-/// The field `reference` is `&mut` of, if it is one. A reference to a field of
-/// a type replaced on assignment is a copy of it, which a call argument stores
-/// back once the call returns; bound to a local, it would have no such point.
-fn projected_place(reference: &TirExpr) -> Option<&TirExpr> {
+/// The field `reference` is a detached `&mut` of, if it is one: a copy of the
+/// field, which a call argument stores back once the call returns. Bound to a
+/// local, it would have no such point.
+fn detached_projection<'e>(reference: &'e TirExpr, tt: &TypeTable) -> Option<&'e TirExpr> {
     let TirExprKind::Unary {
         op: TirUnaryOp::MutRef,
         expr: place,
@@ -1975,25 +1977,43 @@ fn projected_place(reference: &TirExpr) -> Option<&TirExpr> {
     else {
         return None;
     };
-    matches!(
+    (matches!(
         place.kind,
         TirExprKind::FieldAccess { .. } | TirExprKind::Index { .. }
-    )
+    ) && mut_ref_detaches(tt, place))
     .then_some(place)
 }
 
 /// `replace(&mut place, value)` as the copy in and out a call argument is:
-/// the place read, `value` evaluated, then stored to the place.
-fn replace_projection(place: TirExpr, value: TirExpr, span: Span, cx: &mut Cx) -> TirExpr {
+/// the place read, `value` evaluated, then stored to the place. The place is
+/// spelled twice, so its steps are hoisted first.
+fn replace_projection(mut place: TirExpr, value: TirExpr, span: Span, cx: &mut Cx) -> TirExpr {
     let type_id = place.type_id;
+    let mut stmts = Vec::new();
+    hoist_place(&mut place, &mut |step, storage| {
+        let step_type = step.type_id;
+        let (local, name) = cx.alloc_local(step_type, "place");
+        stmts.push(TirStmt::new(
+            TirStmtKind::Let {
+                name: name.clone(),
+                local_index: local,
+                is_mut: false,
+                type_id: step_type,
+                value: Some(step.take()),
+                storage,
+            },
+            synth_span(),
+        ));
+        *step = local_ref(local, &name, step_type);
+    });
     let (old, old_name) = cx.alloc_local(type_id, "replaced");
     let (new, new_name) = cx.alloc_local(type_id, "arg");
-    let stmts = vec![
+    stmts.extend([
         let_stmt(&old_name, old, type_id, place.clone()),
         let_stmt(&new_name, new, type_id, value),
         expr_stmt(assign(place, local_ref(new, &new_name, type_id))),
         expr_stmt(local_ref(old, &old_name, type_id)),
-    ];
+    ]);
     TirExpr::new(
         TirExprKind::Block(TirBlock::new(stmts, span)),
         type_id,

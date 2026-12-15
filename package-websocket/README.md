@@ -41,6 +41,10 @@ connection. `Server::close` starts the closing handshake, and a `Closed` event
 follows once the client answers. Each returns `SendError::Closed` once the
 connection is closing.
 
+Sending queues the bytes and returns at once. `Server::next` writes them while
+it waits, so a client that stops reading holds up no other. Keep calling `next`
+for as long as the server runs: a write still queued when you stop is lost.
+
 The server answers a Ping and echoes a Close by itself. It fails a connection
 that breaks the protocol, with the close code RFC 6455 gives for the fault, and
 reports it as a `Closed` event whose `clean` is false.
@@ -49,7 +53,13 @@ reports it as a `Closed` event whose `clean` is false.
 
 `Limits` bounds what a client may send: `max_frame` the payload of one frame,
 `max_message` a whole message. A client that sends more fails with close code
-1009. Pass your own as `listen`'s second argument.
+1009. `max_frame` is at least 125, the largest control frame.
+
+`max_backlog` bounds what a client may leave unread: the bytes queued for it
+beyond what its socket has taken. A client past it is cut off, and reported as
+a `Closed` event with code 1008 whose `clean` is false.
+
+Pass your own `Limits` as `listen`'s second argument.
 
 ## Without I/O
 

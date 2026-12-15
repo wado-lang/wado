@@ -36,6 +36,38 @@ test "a field reached through a reference" {
     assert h.phase matches { _::B };
 }
 
+fn next_index(cursor: &mut i32) -> i32 {
+    *cursor += 1;
+    return *cursor - 1;
+}
+
+test "the place is evaluated once" {
+    let mut holders: List<Holder> = [Holder { phase: Phase::A(0) }, Holder { phase: Phase::A(1) }];
+    let mut cursor = 0;
+    let old = builtin::replace(&mut holders[next_index(&mut cursor)].phase, Phase::B);
+    assert cursor == 1;
+    assert old matches { A(0) };
+    assert holders[0].phase matches { _::B } && holders[1].phase matches { A(1) };
+}
+
+struct Buffer {
+    bytes: List<i32>,
+}
+
+fn emptied_after_push(bytes: &mut List<i32>) -> List<i32> {
+    bytes.push(2);
+    return [];
+}
+
+// A `List` is not replaced on assignment: its `&mut` is the list itself, so
+// what the value's evaluation writes into it is what the call takes out.
+test "a field not replaced on assignment is read through the reference" {
+    let mut buffer = Buffer { bytes: [1] };
+    let old = builtin::replace(&mut buffer.bytes, emptied_after_push(&mut buffer.bytes));
+    assert old == [1, 2] as List<i32>;
+    assert buffer.bytes.is_empty();
+}
+
 test "a field of a list element" {
     let mut owners: List<Owner> = [Owner { held: null, phase: Phase::A(3) }];
     let old = builtin::replace(&mut owners[0].phase, Phase::B);

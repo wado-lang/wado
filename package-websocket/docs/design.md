@@ -34,8 +34,13 @@ the next. The server needs no callbacks and no concurrency from its user. A
 `Connecting` client is not read until the program accepts or rejects it, so a
 program can decide on its own time.
 
+Every read and every write is in flight in one waitable set, which `next`
+waits on. Nothing waits for one client alone, so a client that stops reading
+holds up no other. What it leaves unread queues up to `Limits::max_backlog`,
+past which the server cuts it off.
+
 ## Closing the TCP Connection
 
-After the Close frames are exchanged, the server shuts its side of the TCP
-connection down and reads until the client closes its side (§7.1.1). A
+After the Close frames are exchanged, the server writes what is queued, shuts
+its side of the TCP connection down and reads until the client closes its side (§7.1.1). A
 connection that fails is shut down the same way.

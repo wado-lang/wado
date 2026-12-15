@@ -210,6 +210,12 @@ test "the codes an endpoint may send" {
 }
 
 #[expect_trap]
+test "a server closing with 1010, which only a client sends, breaks the contract" {
+    let mut connection = Connection::new(Limits {});
+    let _ = connection.close(1010, "");
+}
+
+#[expect_trap]
 test "a ping past 125 bytes breaks the contract" {
     let mut connection = Connection::new(Limits {});
     let _ = connection.ping(ByteList::filled(126, 0));

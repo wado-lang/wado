@@ -1,6 +1,6 @@
 use { spawn_typed } from "core:worker";
 use { TcpSocket, IpAddressFamily, IpSocketAddress, Ipv4SocketAddress } from "wasi:sockets";
-use { Frame, FrameDecoder, Opcode, Sender, Server, ServerEvent, listen } from "../src/lib.wado";
+use { ClientId, Frame, FrameDecoder, Limits, Opcode, Sender, Server, ServerEvent, listen } from "../src/lib.wado";
 use { head_end } from "../src/handshake.wado";
 
 fn loopback(port: u16) -> IpSocketAddress {
@@ -10,30 +10,83 @@ fn loopback(port: u16) -> IpSocketAddress {
     });
 }
 
+fn port_of(server: &Server) -> u16 with TcpSocket {
+    let IpSocketAddress::Ipv4(address) = server.local_address().unwrap() else {
+        unreachable();
+    };
+    return address.port;
+}
+
+fn handshake(target: String) -> ByteList {
+    return `GET ${target} HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n`
+        .bytes()
+        .collect();
+}
+
 fn masked(opcode: Opcode, payload: ByteList) -> ByteList {
     return Frame { fin: true, opcode, payload }.encode_masked(0x37fa213d);
 }
 
-/// What one read of `received` brings, None once it has ended.
-fn read_some(received: &mut Option<Stream<u8>>) -> Option<ByteList> with Stream {
-    let [end, chunk] = received.take().unwrap().start_read(4096).finish();
-    *received = Option::Some(end);
-    if chunk.items.is_empty() && chunk.result != CopyResult::Completed {
-        return null;
-    }
-    return Option::Some(chunk.items as ByteList);
+/// A client's TCP connection, driven by hand.
+affine struct Peer {
+    socket: TcpSocket,
+    received: Option<Stream<u8>>,
+    writer: StreamWritable<u8>,
 }
 
-/// Reads from `received` until `decoder` holds a frame, or the stream ends.
-fn next_frame(received: &mut Option<Stream<u8>>, decoder: &mut FrameDecoder) -> Option<Frame> with Stream {
-    loop {
-        if let Some(frame) = decoder.next().unwrap() {
-            return Option::Some(frame);
-        }
-        let Some(bytes) = read_some(received) else {
+fn connect(port: u16) -> Peer with (TcpSocket, Stream) {
+    let socket = TcpSocket::create(IpAddressFamily::Ipv4).unwrap();
+    socket.connect(loopback(port)).wait().unwrap();
+    let [received, _received_end] = socket.receive();
+    let [sent, writer] = Stream::<u8>::new();
+    let _sent_end = socket.send(sent);
+    return Peer { socket, received: Option::Some(received), writer };
+}
+
+impl Peer {
+    fn send(&self, bytes: ByteList) with StreamWritable {
+        let _ = self.writer.write_all(bytes as List<u8>);
+    }
+
+    /// What one read brings, None once the server has closed its side.
+    fn read_some(&mut self) -> Option<ByteList> with Stream {
+        let [end, chunk] = self.received.take().unwrap().start_read(4096).finish();
+        self.received = Option::Some(end);
+        if chunk.items.is_empty() && chunk.result != CopyResult::Completed {
             return null;
+        }
+        return Option::Some(chunk.items as ByteList);
+    }
+
+    /// The response's status line, and the bytes that followed its head.
+    fn read_head(&mut self) -> [String, ByteList] with Stream {
+        let mut head: ByteList = [];
+        let end = found: {
+            loop {
+                if let Some(end) = head_end(&head) {
+                    break found: end;
+                }
+                head.extend(&self.read_some().unwrap());
+            }
         };
-        decoder.push(&bytes);
+        let text = String::from_utf8_lossy(head.slice(0, end) as ByteSlice);
+        return [
+            text.split("\r\n").next().unwrap().to_string(),
+            head.slice(end, head.len()).to_list() as ByteList,
+        ];
+    }
+
+    /// Reads until `decoder` holds a frame, or the server closes its side.
+    fn next_frame(&mut self, decoder: &mut FrameDecoder) -> Option<Frame> with Stream {
+        loop {
+            if let Some(frame) = decoder.next().unwrap() {
+                return Option::Some(frame);
+            }
+            let Some(bytes) = self.read_some() else {
+                return null;
+            };
+            decoder.push(&bytes);
+        }
     }
 }
 
@@ -41,62 +94,53 @@ fn next_frame(received: &mut Option<Stream<u8>>, decoder: &mut FrameDecoder) -> 
 /// are answered closes it. Says what came back: the status line, then each
 /// frame.
 fn client(port: u16) -> Result<List<String>, String> with (TcpSocket, Stream, StreamWritable) {
-    let socket = TcpSocket::create(IpAddressFamily::Ipv4).unwrap();
-    socket.connect(loopback(port)).wait().unwrap();
-    let [stream, _received_end] = socket.receive();
-    let mut received = Option::Some(stream);
-    let [sent, writer] = Stream::<u8>::new();
-    let _sent_end = socket.send(sent);
-
-    let mut bytes: ByteList = "GET /chat HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
-        .bytes()
-        .collect();
+    let mut peer = connect(port);
+    let mut bytes = handshake("/chat");
     bytes.extend(&masked(Opcode::Text, "hello".bytes().collect()));
     bytes.extend(&masked(Opcode::Ping, "p".bytes().collect()));
-    let _ = writer.write_all(bytes as List<u8>);
+    peer.send(bytes);
 
-    let mut head: ByteList = [];
-    let end = found: {
-        loop {
-            if let Some(end) = head_end(&head) {
-                break found: end;
-            }
-            head.extend(&read_some(&mut received).unwrap());
-        }
-    };
-    let status = String::from_utf8_lossy(head.slice(0, end) as ByteSlice);
-    let mut seen: List<String> = [status.split("\r\n").next().unwrap().to_string()];
+    let [status, rest] = peer.read_head();
+    let mut seen: List<String> = [status];
     let mut decoder = FrameDecoder::new(Sender::Server, 1 << 20);
-    decoder.push(&(head.slice(end, head.len()).to_list() as ByteList));
+    decoder.push(&rest);
     for let _ of 0..<2 {
-        let frame = next_frame(&mut received, &mut decoder).unwrap();
+        let frame = peer.next_frame(&mut decoder).unwrap();
         seen.push(`${frame.opcode:?} ${frame.payload:?}`);
     }
 
-    let _ = writer.write_all(masked(Opcode::Close, [0x03, 0xe8]) as List<u8>);
-    while let Some(frame) = next_frame(&mut received, &mut decoder) {
+    peer.send(masked(Opcode::Close, [0x03, 0xe8]));
+    while let Some(frame) = peer.next_frame(&mut decoder) {
         seen.push(`${frame.opcode:?} ${frame.payload:?}`);
     }
     // Closing this side only once the server has closed its own keeps it
     // from taking the client for gone before it answers.
-    writer.drop();
+    peer.writer.drop();
+    done(port);
     return Ok(seen);
 }
 
-test "a client's handshake, message, ping and close are each answered" {
-    let mut server = listen(loopback(0)).unwrap();
-    let IpSocketAddress::Ipv4(address) = server.local_address().unwrap() else {
-        unreachable();
-    };
-    let worker = spawn_typed(client).unwrap();
-    let reply = worker.request(&address.port);
+/// Opens a connection to `/done` and waits for it to be accepted: the
+/// server's cue that the worker has finished, once it has written all it had
+/// for the worker's other connections.
+fn done(port: u16) with (TcpSocket, Stream, StreamWritable) {
+    let mut peer = connect(port);
+    peer.send(handshake("/done"));
+    let _ = peer.read_head();
+}
 
+/// Serves `server` as an echo server until a connection to `/done` arrives,
+/// and says what happened before it.
+fn echo_until_done(server: &mut Server) -> List<String> with (TcpSocket, Stream, StreamWritable) {
     let mut events: List<String> = [];
     while let Some(event) = server.next() {
         match event {
             Connecting([id, request]) => {
-                events.push(`connecting ${request.target}`);
                 server.accept(&id, null);
+                if request.target == "/done" {
+                    break;
+                }
+                events.push(`connecting ${request.target}`);
             },
             Message([id, Text(text)]) => {
                 events.push(`text ${text}`);
@@ -104,19 +148,93 @@ test "a client's handshake, message, ping and close are each answered" {
             },
             Message([_, Binary(_)]) => unreachable(),
             Pong(_) => unreachable(),
-            Closed([_, closure]) => {
-                events.push(`closed ${closure.code} ${closure.clean}`);
-                break;
-            },
+            Closed([_, closure]) => events.push(`closed ${closure.code} ${closure.clean}`),
         }
     }
-    assert events == ["connecting /chat", "text hello", "closed 1000 true"];
-    assert reply.wait().unwrap() == [
-        "HTTP/1.1 101 Switching Protocols",
-        // The Pong is the connection's own answer, sent before the server
-        // reads the message.
-        "Opcode::Pong [112] as ByteList",
-        "Opcode::Text [101, 99, 104, 111, 32, 104, 101, 108, 108, 111] as ByteList",
-        "Opcode::Close [3, 232] as ByteList",
-    ];
+    return events;
+}
+
+global CHAT: List<String> = [
+    "HTTP/1.1 101 Switching Protocols",
+    // The Pong is the connection's own answer, sent before the server reads
+    // the message.
+    "Opcode::Pong [112] as ByteList",
+    "Opcode::Text [101, 99, 104, 111, 32, 104, 101, 108, 108, 111] as ByteList",
+    "Opcode::Close [3, 232] as ByteList",
+];
+
+test "a client's handshake, message, ping and close are each answered" {
+    let mut server = listen(loopback(0)).unwrap();
+    let worker = spawn_typed(client).unwrap();
+    let reply = worker.request(&port_of(&server));
+    assert echo_until_done(&mut server) == ["connecting /chat", "text hello", "closed 1000 true"];
+    assert reply.wait().unwrap() == CHAT;
+}
+
+/// Accepts the one client of `stalled`'s handshake.
+fn accept_stalled(server: &mut Server, stalled: &Peer) -> ClientId with (TcpSocket, Stream, StreamWritable) {
+    stalled.send(handshake("/stalled"));
+    let Some(Connecting([id, _])) = server.next() else {
+        unreachable();
+    };
+    server.accept(&id, null);
+    return id;
+}
+
+test "a client that never reads stalls no other" {
+    let mut server = listen(loopback(0), Limits { max_backlog: 1 << 26 }).unwrap();
+    let stalled = connect(port_of(&server));
+    let id = accept_stalled(&mut server, &stalled);
+    for let _ of 0..<32 {
+        server.send_binary(&id, ByteList::filled(1 << 20, 0)).unwrap();
+    }
+
+    let worker = spawn_typed(client).unwrap();
+    let reply = worker.request(&port_of(&server));
+    assert echo_until_done(&mut server) == ["connecting /chat", "text hello", "closed 1000 true"];
+    assert reply.wait().unwrap() == CHAT;
+}
+
+test "a client that leaves more than its backlog unread is cut off" {
+    let mut server = listen(loopback(0), Limits { max_backlog: 1 << 20 }).unwrap();
+    let stalled = connect(port_of(&server));
+    let id = accept_stalled(&mut server, &stalled);
+    let mut sent = 0;
+    while server.send_binary(&id, ByteList::filled(1 << 20, 0)) matches { Ok(_) } {
+        sent += 1;
+        assert sent < 64;
+    }
+    assert server.next() matches { Some(Closed([closed, closure])) && closed == id
+        && closure.code == 1008
+        && !closure.clean };
+}
+
+/// Sends `port` a request head past the server's limit in one write, and
+/// says what the server answered.
+fn oversized(port: u16) -> Result<String, String> with (TcpSocket, Stream, StreamWritable) {
+    let mut peer = connect(port);
+    let mut head: ByteList = "GET /big HTTP/1.1\r\nHost: localhost\r\nX-Padding: ".bytes().collect();
+    head.extend(&ByteList::filled(20000, b'a'));
+    head.extend(
+        &"\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+            .bytes()
+            .collect::<ByteList>(),
+    );
+    peer.send(head);
+    let [status, _] = peer.read_head();
+    done(port);
+    return Ok(status);
+}
+
+test "a request head past the limit is refused, whole or not" {
+    let mut server = listen(loopback(0)).unwrap();
+    let worker = spawn_typed(oversized).unwrap();
+    let reply = worker.request(&port_of(&server));
+    assert echo_until_done(&mut server).is_empty();
+    assert reply.wait().unwrap() == "HTTP/1.1 400 Bad Request";
+}
+
+#[expect_trap]
+test "limits too small for a control frame break listen's contract" {
+    let _ = listen(loopback(0), Limits { max_frame: 64 });
 }
