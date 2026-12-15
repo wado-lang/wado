@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797340850329,
+  "lastUpdate": 1797347114974,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -93689,6 +93689,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/9de1072a9f042d452e11adb4385f65a17d9522d7"
         },
         "date": 1797340849532,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346828,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "cde655d55000065b3944e9b9bce33833c501c297",
+          "message": "Merge pull request #3061 from wado-lang/refactor/loam-lowerings-once\n\nrefactor(loam): a product reading a weight's transpose is a MatMul option, set once at check",
+          "timestamp": "2026-12-15T23:47:22+09:00",
+          "tree_id": "23ef4243159bd29475b2bc863d1fedbbf1b1b30e",
+          "url": "https://github.com/wado-lang/wado/commit/cde655d55000065b3944e9b9bce33833c501c297"
+        },
+        "date": 1797347114341,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
