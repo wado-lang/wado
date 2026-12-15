@@ -947,7 +947,6 @@ impl<'a> WirContext<'a> {
         // Extract functions and globals from #![wasm_module("...")] sources
         // into separate standalone packages.
         let mut wasm_modules: IndexMap<String, WirPackage> = IndexMap::default();
-        let mut dead_type_indices: IndexSet<u32> = IndexSet::default();
         let mut dead_func_indices: IndexSet<u32> = IndexSet::default();
         let mut dead_global_indices: IndexSet<u32> = IndexSet::default();
 
@@ -956,14 +955,13 @@ impl<'a> WirContext<'a> {
             let mut mod_globals = Vec::new();
             let mut mod_global_name_to_index = IndexMap::default();
 
-            // Find functions belonging to this wasm module (keep in list, mark as dead)
+            // Its functions stay in the list, marked dead, until compaction.
             for (i, func) in functions.iter().enumerate() {
                 if func.meta.module_source.as_ref() != Some(source_ms) {
                     continue;
                 }
                 let func_idx = u32::try_from(i).unwrap();
                 dead_func_indices.insert(func_idx);
-                dead_type_indices.insert(func.type_id.index());
                 let body = func.body.clone().unwrap_or_default();
 
                 // Collect referenced globals
@@ -1026,7 +1024,9 @@ impl<'a> WirContext<'a> {
             component: WirComponent::default(),
             variant_case_info: self.variant_case_info,
             wasm_modules,
-            dead_type_indices,
+            // A moved function may share its type with one that stays, so type
+            // DCE alone decides which types die.
+            dead_type_indices: IndexSet::default(),
             dead_func_indices,
             dead_global_indices,
             needed_canonicals,
