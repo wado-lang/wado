@@ -4,16 +4,7 @@
 //! weight's transpose made to read the weight as stored.
 
 use { HashMap, HashSet } from "core:collections";
-use {
-    ATTENTION_BIAS,
-    AttentionOptions,
-    Branches,
-    CoreNode,
-    CoreOp,
-    PAST_KEY,
-    PAST_VALUE,
-    RightMatrix,
-} from "./core.wado";
+use { AttentionOperands, AttentionOptions, Branches, CoreNode, CoreOp, RightMatrix } from "./core.wado";
 use { Graph } from "./graph.wado";
 use { Splice, Uses } from "./rewrite.wado";
 use { Checked, owed_presumed } from "./infer.wado";
@@ -239,13 +230,12 @@ impl Walk {
         if !self.reads_stay_inside(&kept, merged) {
             return null;
         }
-        let mut operands: List<String> = [query, key, value];
-        while operands.len() <= ATTENTION_BIAS {
-            operands.push("");
-        }
-        operands[PAST_KEY] = key_past.unwrap_or("");
-        operands[PAST_VALUE] = value_past.unwrap_or("");
-        operands[ATTENTION_BIAS] = bias.unwrap_or("");
+        let past = if let Some(k) = key_past && let Some(v) = value_past {
+            Option::Some([k, v]);
+        } else {
+            null;
+        };
+        let operands = AttentionOperands { query, key, value, past, bias }.listed();
         if operands.into_iter().any(|t| self.uses.maker(&t) matches { Some(at) && self.taken.contains(&at) }) {
             return null;
         }

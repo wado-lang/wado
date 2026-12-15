@@ -1,4 +1,4 @@
-use { ATTENTION_BIAS, CoreNode, PAST_VALUE } from "../src/core.wado";
+use { AttentionOperands, CoreNode } from "../src/core.wado";
 use { Graph } from "../src/graph.wado";
 use { Checked, infer, reinfer } from "../src/infer.wado";
 use { read as read_model } from "../src/onnx_proto.wado";
@@ -148,8 +148,10 @@ test "an attention spelled in parts over a causal table is one operation" {
     let Attention(options) = a.op else {
         panic("the graph computes the spelled attention alone");
     };
-    assert a.operands[0..<PAST_VALUE + 1].to_list() == ["Q", "K", "V", "PastK", "PastV"] as List<String>;
-    assert a.operands[ATTENTION_BIAS] == "Bias";
+    let operands = AttentionOperands::of(&a);
+    assert [operands.query, operands.key, operands.value] == ["Q", "K", "V"];
+    assert operands.past == Option::Some(["PastK", "PastV"]);
+    assert operands.bias == Option::Some("Bias");
     assert a.results == ["Out", "PresentK", "PresentV"] as List<String>;
     assert [options.heads, options.kv_heads, options.width] == [2, 2, 2];
     assert options.scale == Option::Some(2.0 as f32) && options.divides && options.causal;
