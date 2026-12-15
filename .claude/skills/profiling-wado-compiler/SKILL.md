@@ -1,6 +1,6 @@
 ---
 name: profiling-wado-compiler
-description: Profile the native Rust `wado` binary (compile/serve/run) for host-side bottlenecks — wall time per phase with the span trace, CPU with a sampling profiler (samply, or perf where samply cannot run), memory with the span trace's RSS and valgrind DHAT. Use for native CPU or memory profiling, not guest wasm (see wado-performance for that).
+description: Applies to profiling the native `wado` binary's time, CPU or memory, but not the guest Wasm, which is wado-performance's. Read this skill every time, rather than relying on memory of it.
 ---
 
 # Profiling the native `wado` binary

@@ -1,6 +1,6 @@
 ---
 name: rust
-description: "Workspace-specific Rust rules that override common habits: panic instead of dummy or no-op fallbacks, never catch a panic outside tests, enums over unclear bool parameters, no wildcard match arms, dependencies managed in the workspace Cargo.toml, 2024 edition, zero warnings and clippy lints. Read before writing or editing Rust (.rs) code."
+description: "Applies to writing or editing any Rust (.rs) code or Cargo.toml in this workspace. Read this skill every time, rather than relying on memory of it."
 ---
 
 - Manage dependencies in the workspace `Cargo.toml`.

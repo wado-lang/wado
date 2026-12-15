@@ -1,6 +1,6 @@
 ---
 name: debugger
-description: Use rust-gdb to inspect variables and step through code without modifying it. Prefer it over print debugging for any investigation into what the compiler is actually doing (lldb is unavailable on Claude Code Web).
+description: Applies to any investigation into what the compiler is actually doing at run time, before reaching for print debugging. Read this skill every time, rather than relying on memory of it.
 ---
 
 # Debugger

@@ -1,6 +1,6 @@
 ---
 name: coverage-investigation
-description: Investigate and improve code coverage for the wado-compiler crate. Use for any question about what the tests do and do not reach, dead code included.
+description: Applies to any question about what the wado-compiler crate's tests do and do not reach, dead code included, and to improving that coverage. Read this skill every time, rather than relying on memory of it.
 ---
 
 ## Coverage Investigation Methodology

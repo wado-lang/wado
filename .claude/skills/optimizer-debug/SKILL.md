@@ -1,6 +1,6 @@
 ---
 name: optimizer-debug
-description: "Debug the Wado optimizer with the WADO_TRACE, WADO_DUMP_PASS_BEFORE/AFTER, WADO_LIST_PASSES, and WADO_SKIP_PASS env vars. Use whenever a NIR/WIR pass is in question — wrong code, a WIR pipeline ICE, or just to see what a pass did to the IR. For guest-side slowness see wado-performance."
+description: "Applies whenever a NIR/WIR optimizer pass is in question, but not to guest-side slowness, which is wado-performance's. Read this skill every time, rather than relying on memory of it."
 ---
 
 # Optimizer pass debugging

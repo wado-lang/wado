@@ -1,6 +1,6 @@
 ---
 name: wasm-opt
-description: Run binaryen's wasm-opt over the core Wasm that Wado generates, and read what it changes. Use for any question about wasm-opt or binaryen, or to find where Wado's codegen leaves size or speed on the table.
+description: Applies to any question about wasm-opt or binaryen, and to finding where Wado's codegen leaves size or speed on the table. Read this skill every time, rather than relying on memory of it.
 ---
 
 # wasm-opt over Wado output

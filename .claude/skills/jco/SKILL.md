@@ -1,6 +1,6 @@
 ---
 name: jco
-description: Transpile Wado Wasm components to JS with jco, then run, debug, and benchmark them on Node. Use for anything that involves jco, Node, or a browser as the host.
+description: Applies to anything that runs a Wado component through jco, on Node or in a browser. Read this skill every time, rather than relying on memory of it.
 ---
 
 # Running Wado on Node via jco

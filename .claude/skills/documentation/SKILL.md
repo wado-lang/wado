@@ -1,6 +1,6 @@
 ---
 name: documentation
-description: "The rules for every doc, comment, AGENTS.md, skill and Markdown (.md) file. Read this skill before writing or editing one, every time, rather than relying on memory of it."
+description: "Applies to writing or editing any doc, comment, AGENTS.md, skill or Markdown (.md) file. Read this skill every time, rather than relying on memory of it."
 ---
 
 # Documentation

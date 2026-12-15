@@ -1,6 +1,6 @@
 ---
 name: wasmtime-upgrade
-description: The procedure for moving the repository to a new wasmtime release. Use for any wasmtime version bump, major or patch.
+description: Applies to any wasmtime version bump, major or patch. Read this skill every time, rather than relying on memory of it.
 ---
 
 # wasmtime Upgrade

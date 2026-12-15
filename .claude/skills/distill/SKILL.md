@@ -1,6 +1,6 @@
 ---
 name: distill
-description: "Cut the branch down to what the code cannot say: reuse what exists, remove duplication, dead code, and wasted work, turn invariants into asserts, and delete the comments the code already speaks. Run it after answering review feedback too — a fix written to satisfy a reviewer is the least distilled code on the branch."
+description: "Applies to the whole branch once a change is written, and again after answering review feedback. Read this skill every time, rather than relying on memory of it."
 ---
 
 # Distill

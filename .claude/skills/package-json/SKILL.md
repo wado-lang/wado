@@ -1,6 +1,6 @@
 ---
 name: package-json
-description: "The rules for every package.json in the repository: each dependency follows the newest release by dist-tag (`latest`, or the tag that carries the newest line), a package another dependency names as a peer is left undeclared, `@types/vscode` follows `engines.vscode`, and a pin is only for a release with a bug that working around would bend this repository. Read before adding, changing or removing an npm dependency."
+description: "Applies to every package.json in the repository: adding, changing or removing an npm dependency. Read this skill every time, rather than relying on memory of it."
 ---
 
 # package.json

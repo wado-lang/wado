@@ -1,6 +1,6 @@
 ---
 name: wado-package-standard
-description: "Where a Wado package keeps each kind of file: the root files, docs/, tests/, tools/, assets/, and what AGENTS.md holds. Read before creating a package (`wado new`), or adding, moving or renaming a file or directory in a `package-*/` directory."
+description: "Applies to creating a package (`wado new`), and to adding, moving or renaming a file or directory in a `package-*/` directory. Read this skill every time, rather than relying on memory of it."
 ---
 
 # The Wado Package Standard

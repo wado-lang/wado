@@ -1,6 +1,6 @@
 ---
 name: wado-performance
-description: Analyze and improve the runtime speed of a Wado program's compiled guest Wasm — profile hot functions, read the generated WIR for allocations and copies, reason about the WasmGC cost model, and A/B-measure a fix. Use for any guest-side speed question, whatever the program does. For host-side native compiler profiling see profiling-wado-compiler; for wrong code out of an optimizer pass see optimizer-debug.
+description: Applies to the runtime speed of any Wado program's compiled guest Wasm, but not to the native compiler's, which is profiling-wado-compiler's, nor to wrong code out of an optimizer pass, which is optimizer-debug's. Read this skill every time, rather than relying on memory of it.
 ---
 
 # Wado Performance

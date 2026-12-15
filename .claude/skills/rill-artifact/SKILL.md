@@ -1,6 +1,6 @@
 ---
 name: rill-artifact
-description: Publish a Rill app as a Claude artifact, a private page on claude.ai that runs the app hydrated in the viewer's browser. Use when asked to share, publish or demo a Rill app (package-rill's to-do example, or another) as an artifact.
+description: Applies to sharing, publishing or demoing any Rill app as a Claude artifact. Read this skill every time, rather than relying on memory of it.
 ---
 
 # Publishing a Rill App as an Artifact

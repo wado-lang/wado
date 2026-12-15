@@ -1,6 +1,6 @@
 ---
 name: git-upstream-sync
-description: The only way to merge origin/main into a branch, conflicts or not. Use it every time main comes in — a PR reported conflicting or DIRTY, a branch behind origin/main, a CI failure to reproduce on the merged tree. Never run `git merge origin/main` or `git pull origin main` by hand.
+description: Applies to every merge of origin/main into a branch, whatever prompts it and whether or not it conflicts. Read this skill every time, rather than relying on memory of it.
 ---
 
 # Overview

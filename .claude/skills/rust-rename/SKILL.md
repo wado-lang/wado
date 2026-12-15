@@ -1,6 +1,6 @@
 ---
 name: rust-rename
-description: Rename a Rust symbol across the workspace (an item, a method, a field, a module, a local variable) with `wado-dev-tools rust-rename`, which edits where rust-analyzer resolves the name rather than where the text matches. Read before any Rust rename.
+description: Applies to renaming any Rust symbol. Read this skill every time, rather than relying on memory of it.
 ---
 
 # rust-rename

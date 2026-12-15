@@ -1,6 +1,6 @@
 ---
 name: pull-request
-description: The rules for opening a PR you must read before creating or editing any pull request.
+description: Applies to creating or editing any pull request. Read this skill every time, rather than relying on memory of it.
 ---
 
 ## Prerequisites

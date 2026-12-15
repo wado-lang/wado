@@ -1,6 +1,6 @@
 ---
 name: benchmark
-description: Measure Wado's performance or the size of the Wasm it generates, and refresh the benchmark/ and wasm-size/ README files. Use for any benchmarking or size-measurement request, whichever benchmark it names.
+description: Applies to measuring Wado's performance or the size of the Wasm it generates, whichever benchmark it names, and to refreshing the benchmark/ and wasm-size/ README files. Read this skill every time, rather than relying on memory of it.
 ---
 
 # Benchmark

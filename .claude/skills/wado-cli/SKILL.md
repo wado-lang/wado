@@ -1,6 +1,6 @@
 ---
 name: wado-cli
-description: How to drive the `wado` command — create a package or workspace (`wado new`, `wado workspace`), and compile, run, test, serve, format, and publish a Wado program, target a Wasm world, pick an allocator, grant directories, and inspect the compiler with dump and query. Read before invoking the `wado` binary.
+description: Applies to every invocation of the `wado` binary. Read this skill every time, rather than relying on memory of it.
 ---
 
 # The `wado` CLI

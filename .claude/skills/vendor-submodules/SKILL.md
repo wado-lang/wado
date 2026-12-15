@@ -1,6 +1,6 @@
 ---
 name: vendor-submodules
-description: Locate and sync the reference specs and runtimes vendored under vendor/ — the Wasm, WASI P3, and Component Model specs, and the wasm-tools and wasmtime sources. Use whenever an answer should come from one of those sources rather than memory, and whenever vendor/ is missing or stale.
+description: Applies whenever an answer should come from the specs or runtimes vendored under vendor/ (the Wasm, WASI P3 and Component Model specs, wasm-tools, wasmtime), and whenever vendor/ is missing or stale. Read this skill every time, rather than relying on memory of it.
 ---
 
 ## What is under `vendor/`
