@@ -13,7 +13,7 @@ use { ElementKind } from "./runtime/tensor.wado";
 use { BACKEND_PARAM } from "./idents.wado";
 use { NameRegistry } from "wado-lang:wadopoet";
 use { Lowers, Op, Poly } from "./poly.wado";
-use { RowRefusal, SLOTS } from "./rows.wado";
+use { RowRefusal, RowScope, SLOTS } from "./rows.wado";
 use { Shape } from "./shape.wado";
 
 /// A boundary tensor of an element type no kernel holds.
@@ -207,9 +207,9 @@ internal struct Operands {
     internal values: HashMap<String, String> = HashMap::new(),
     /// The tensors whose value is a reference already: `build`'s inputs.
     internal borrowed: HashSet<String> = HashSet::new(),
-    /// The tensors each row's lengths computed, held with the rows of
-    /// `[Slots]` ahead of their axes.
-    internal lifted: HashSet<String> = HashSet::new(),
+    /// How the scope's nodes reading or computing what each row's lengths
+    /// computed are written.
+    internal rows: RowScope = RowScope {},
     /// Where each pooled `QMoE` reads its experts, by its first output.
     internal experts: HashMap<String, PlacedExperts> = HashMap::new(),
 }
@@ -242,10 +242,6 @@ impl Operands {
     internal fn value(&self, tensor: &String) -> String {
         let named = self.values.get(*tensor).unwrap();
         return if self.borrowed.contains(*tensor) { `*${named}` } else { named };
-    }
-
-    internal fn unlifted(&self, tensor: &String) {
-        assert !self.lifted.contains(*tensor), "only a node keeping them apart reads what each row's lengths computed";
     }
 }
 
