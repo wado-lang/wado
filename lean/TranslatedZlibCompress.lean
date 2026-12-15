@@ -29,7 +29,7 @@ the upper half of the address space free. -/
 theorem lowered_deflated {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem0 mem : Mem) (F : Nat)
     (hfirst : ReallocsAs mem0 mem F)
     (input : «core:prelude/list.wado/List<u8>») (x : List UInt8) (hin : Rep input (bytesOf x))
-    (hx : x.length < 2 ^ 25) (h : Heap bs bins fr mem)
+    (hx : x.length < 2 ^ 26) (h : Heap bs bins fr mem)
     (hroom : fr + wide (x.length + 16) + 2 * wide 131072 < 2 ^ 31)
     (k : Nat) (hk : k ≤ 9) (strategy : Int32) (hF : 2 ^ 28 < F) :
     ∃ m1 P, «core:zlib/lower_padded» input mem0 F = .ok (linAt P (x.length + 16), m1) ∧
@@ -57,11 +57,11 @@ theorem lowered_deflated {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
 theorem zlib_compress_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem0 mem : Mem) (F : Nat)
     (hfirst : ReallocsAs mem0 mem F)
     (input : «core:prelude/list.wado/List<u8>») (x : List UInt8) (hin : Rep input (bytesOf x))
-    (hx : x.length < 2 ^ 25) (h : Heap bs bins fr mem)
+    (hx : x.length < 2 ^ 26) (h : Heap bs bins fr mem)
     (hroom : fr + wide (x.length + 16) + 2 * wide 131072 < 2 ^ 31)
     (k : Nat) (hk : k ≤ 9) (strategy : Int32) (hF : 2 ^ 28 < F) :
     ∃ out mem', «core:zlib/zlib_compress» input (Int32.ofNat k) strategy mem0 F = .ok (out, mem') ∧
-      (∃ D, Filled out D ∧ decodeAt .zlib D 0 = .ok (bytesOf x, D.size)) ∧ RoomyHeap mem' := by
+      (∃ D, Filled out D ∧ D.size < 2 ^ 28 ∧ decodeAt .zlib D 0 = .ok (bytesOf x, D.size)) ∧ RoomyHeap mem' := by
   have hsz := bytesOf_size x
   have hu := hin.hu
   rw [hsz] at hu
@@ -78,13 +78,16 @@ theorem zlib_compress_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
   rw [bind_ok _ _ _ _ _ _ ed, bind_ok _ _ _ _ _ _ e3]
   have hD : (packBits (stream 0 bks)).size + 6 < 2 ^ 28 := by rw [packBits_size]; omega
   obtain ⟨flg, hh, -, w, ew, hw⟩ := zlib_wrap_ok F (by omega) out _ hfill hD (Int32.ofNat k) (Zlib.adler32 (bytesOf x))
-  refine ⟨w, m3, ew _ trivial, ⟨_, hw, ?_⟩, bs3, bins3, fr3, h3, by omega⟩
+  have h2 : (⟨#[(120 : Nat).toUInt8, flg.toUInt8]⟩ : ByteArray).size = 2 := rfl
+  refine ⟨w, m3, ew _ trivial, ⟨_, hw, by
+    rw [ByteArray.size_append, ByteArray.size_append, h2, Zlib.ContainerWrite.be32_size]; omega, ?_⟩,
+    bs3, bins3, fr3, h3, by omega⟩
   have := Zlib.ContainerWrite.zlibAt_whole 120 flg hh bks hne hok x hex
   rwa [Zlib.ContainerWrite.zlibBytes] at this
 
 theorem gzip_compress_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem0 mem : Mem) (F : Nat)
     (hfirst : ReallocsAs mem0 mem F) (input : «core:prelude/list.wado/List<u8>») (x : List UInt8) (hin : Rep input (bytesOf x))
-    (hx : x.length < 2 ^ 25) (h : Heap bs bins fr mem)
+    (hx : x.length < 2 ^ 26) (h : Heap bs bins fr mem)
     (hroom : fr + wide (x.length + 16) + 2 * wide 131072 < 2 ^ 31)
     (k : Nat) (hk : k ≤ 9) (strategy : Int32) (hF : 2 ^ 28 < F)
     (w : «core:zlib/GzipHeader») (os : Nat) (e n c : ByteArray)
