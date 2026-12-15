@@ -213,13 +213,12 @@ pub(super) fn nest_dependencies(
     Some(CallbackTable { table, slots })
 }
 
-/// Fill the table with the main module's exports, now that it is instantiated.
+/// Fill the table with the exports of `main`, the main module's instance.
 pub(super) fn fill_callback_table(
     builder: &mut wasm_encoder::ComponentBuilder,
-    ctx: &mut ComponentModelContext,
+    main: u32,
     callback_table: &CallbackTable,
 ) {
-    let main = ctx.core_instance_idx("main");
     let mut args: Vec<(String, ExportKind, u32)> =
         vec![("table".to_string(), ExportKind::Table, callback_table.table)];
     for (slot, (name, _)) in callback_table.slots.iter().enumerate() {

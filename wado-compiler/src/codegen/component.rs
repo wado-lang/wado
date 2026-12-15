@@ -387,15 +387,15 @@ pub fn build_component(
         main_args.push((namespace.as_str(), ModuleArg::Instance(*instance)));
     }
     let main = builder.core_instantiate(Some("main"), main_module, main_args);
-    ctx.bind_core_instance("main", main);
     if let Some(callback_table) = &callback_table {
-        guest_callbacks::fill_callback_table(&mut builder, &mut ctx, callback_table);
+        guest_callbacks::fill_callback_table(&mut builder, main, callback_table);
     }
 
     // World exports
     emit_world_exports(
         &mut builder,
         &mut ctx,
+        main,
         project,
         component_plan,
         result_unit_type,
@@ -924,8 +924,7 @@ fn aliased_type_idx(
 /// The alias an import phase made from `interface_fq`'s export `cm_name`, for a
 /// reader whose declaration is bound to no index.
 fn export_alias_idx(ctx: &ComponentModelContext, interface_fq: &str, cm_name: &str) -> Option<u32> {
-    let key = resource_export_key(interface_fq, cm_name);
-    ctx.has_type(&key).then(|| ctx.type_idx(&key))
+    ctx.type_idx(&resource_export_key(interface_fq, cm_name))
 }
 
 /// A coordinate of this component's import surface: one interface spells one
@@ -1818,9 +1817,11 @@ impl CmTypeSink for TopLevelSink<'_> {
     }
 }
 
+/// Lift the world's exports out of `main`, the main module's instance.
 fn emit_world_exports(
     builder: &mut ComponentBuilder,
     ctx: &mut ComponentModelContext,
+    main: u32,
     project: &NirPackage,
     component_plan: &ComponentPlan,
     result_unit_type: u32,
@@ -1837,12 +1838,8 @@ fn emit_world_exports(
         let core_name = format!("{}-core", export.name);
         let func_type_name = format!("{}-func-type", export.name);
 
-        let core_func = builder.core_alias_export(
-            Some(&core_name),
-            ctx.core_instance_idx("main"),
-            &export.name,
-            ExportKind::Func,
-        );
+        let core_func =
+            builder.core_alias_export(Some(&core_name), main, &export.name, ExportKind::Func);
 
         let func_type = if export.is_lib {
             // `--lib` export: build the param/result CM value types (and any
@@ -1936,12 +1933,8 @@ fn emit_world_exports(
         lift_opts.push(CanonicalOption::Realloc(ctx.core_func_idx("realloc")));
         if let Some(post_return) = &export.post_return_core_name {
             let alias = format!("{post_return}-core");
-            let post_return = builder.core_alias_export(
-                Some(&alias),
-                ctx.core_instance_idx("main"),
-                post_return,
-                ExportKind::Func,
-            );
+            let post_return =
+                builder.core_alias_export(Some(&alias), main, post_return, ExportKind::Func);
             lift_opts.push(CanonicalOption::PostReturn(post_return));
         }
         let lifted = builder.lift_func(Some(cm_name), core_func, func_type, lift_opts);
@@ -1963,7 +1956,7 @@ fn emit_world_exports(
 
         let core_func = builder.core_alias_export(
             Some(&core_name),
-            ctx.core_instance_idx("main"),
+            main,
             &test.function_name,
             ExportKind::Func,
         );

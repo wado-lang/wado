@@ -73,9 +73,6 @@ pub struct ComponentModelContext {
     // Component-level function indices (lifted functions)
     comp_func_names: IndexMap<String, u32>,
 
-    // Core instance indices
-    core_instance_names: IndexMap<String, u32>,
-
     /// Named CM types `(cm_name, type_idx)` that a `--lib` default-interface
     /// export defines top-level, collected by `emit_world_exports` and
     /// re-exported into the default-interface instance by
@@ -95,7 +92,6 @@ impl ComponentModelContext {
             core_func_names: IndexMap::default(),
             core_memory_idx: None,
             comp_func_names: IndexMap::default(),
-            core_instance_names: IndexMap::default(),
             lib_export_types: Vec::new(),
         }
     }
@@ -144,17 +140,9 @@ impl ComponentModelContext {
         self.cm_type_interner.insert(key, idx);
     }
 
-    /// Get component type index by name
-    pub fn type_idx(&self, name: &str) -> u32 {
-        *self
-            .type_names
-            .get(name)
-            .unwrap_or_else(|| panic!("unknown component type: {name}"))
-    }
-
-    /// Check if a component type exists
-    pub fn has_type(&self, name: &str) -> bool {
-        self.type_names.contains_key(name)
+    /// The component type named `name`, if one is.
+    pub fn type_idx(&self, name: &str) -> Option<u32> {
+        self.type_names.get(name).copied()
     }
 
     /// Name the component instance the builder created at `idx`.
@@ -231,19 +219,6 @@ impl ComponentModelContext {
     /// Check if a component-level function exists
     pub fn has_comp_func(&self, name: &str) -> bool {
         self.comp_func_names.contains_key(name)
-    }
-
-    /// Name the core instance the builder created at `idx`.
-    pub fn bind_core_instance(&mut self, name: &str, idx: u32) {
-        self.core_instance_names.insert(name.to_string(), idx);
-    }
-
-    /// Get core instance index by name
-    pub fn core_instance_idx(&self, name: &str) -> u32 {
-        *self
-            .core_instance_names
-            .get(name)
-            .unwrap_or_else(|| panic!("unknown core instance: {name}"))
     }
 }
 
