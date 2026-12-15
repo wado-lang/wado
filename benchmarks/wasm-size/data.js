@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797324510696,
+  "lastUpdate": 1797325567947,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -93337,6 +93337,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/cfb84a0ee71bbb466e9be26f69ab6698d041188a"
         },
         "date": 1797324510216,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346828,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d897b1cc0f567eb509383b34c652917107b8877d",
+          "message": "Merge pull request #3050 from wado-lang/refactor/loam-fold-into-constants\n\nrefactor(loam): a checked graph holds its folded values as constants",
+          "timestamp": "2026-12-15T17:39:18+09:00",
+          "tree_id": "4e92859d8cec705fc9ff7a305cc9ea397dd97795",
+          "url": "https://github.com/wado-lang/wado/commit/d897b1cc0f567eb509383b34c652917107b8877d"
+        },
+        "date": 1797325567332,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
