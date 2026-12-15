@@ -388,7 +388,10 @@ impl Judge {
             SpelledAttention(_) => {
                 let q = x();
                 if operation.has_operand(SPELLED_PAST_KEY)
-                    && let Some(why) = self.operand(&shapes[operation.operands[SPELLED_PAST_KEY]].axes[2].extent.poly(), &q) {
+                    && let Some(why) = self.operand(
+                        &shapes[operation.operands[SPELLED_PAST_KEY]].axes[2].extent.poly(),
+                        &q,
+                    ) {
                     return Option::Some(why);
                 }
                 self.operand(&shapes[operation.results[2]].axes[2].extent.poly(), &q);

@@ -2379,16 +2379,9 @@ fn attention(
     let Static(dim) = past_k.axes[3].extent else {
         return Result::Err(refusal(node, "the head's extent must be a number"));
     };
-    let stated = |axis: &Axis, extent: i64, into: &mut List<Condition>, solving: &mut Axes| stated_extent(
-        node,
-        axis,
-        extent,
-        into,
-        solving,
-    );
-    stated(&q.axes[2], options.heads as i64 * dim as i64, owed, classes)?;
-    stated(&k.axes[2], options.kv_heads as i64 * dim as i64, owed, classes)?;
-    stated(&past_k.axes[1], options.kv_heads as i64, owed, classes)?;
+    stated_extent(node, &q.axes[2], options.heads as i64 * dim as i64, owed, classes)?;
+    stated_extent(node, &k.axes[2], options.kv_heads as i64 * dim as i64, owed, classes)?;
+    stated_extent(node, &past_k.axes[1], options.kv_heads as i64, owed, classes)?;
     for let i of 0..<3 {
         agree_at(node, &k.axes[i], &v.axes[i], owed, classes)?;
     }
@@ -2426,7 +2419,7 @@ fn attention(
             ranked(ROTARY_COS, 2)?,
             ranked(ROTARY_SIN, 2)?,
         ];
-        stated(&cos.axes[1], dim as i64 / 2, owed, classes)?;
+        stated_extent(node, &cos.axes[1], dim as i64 / 2, owed, classes)?;
         let Some(slack) = cos.axes[0].extent.poly().try_sub(&total) else {
             return Result::Err(refusal(node, "the rotary cache must reach every position"));
         };
@@ -2452,7 +2445,7 @@ fn attention(
         biased_scores(node, &bias, &q, &positions, options.heads, owed, classes)?;
     }
     if node.has_operand(HEAD_SINK) {
-        stated(&ranked(HEAD_SINK, 1)?.axes[0], options.heads as i64, owed, classes)?;
+        stated_extent(node, &ranked(HEAD_SINK, 1)?.axes[0], options.heads as i64, owed, classes)?;
     }
     let cache = Shape {
         axes: [past_k.axes[0], past_k.axes[1], positions, past_k.axes[3]],
@@ -2472,7 +2465,11 @@ fn spelled_attention(
     classes: &mut Axes,
 ) -> Result<List<Shape>, InferError> {
     let ranked = |index: i32, rank: i32| ranked_operand(node, shapes, index, rank);
-    let [q, k, v] = [ranked(0, 3)?, ranked(1, 3)?, ranked(2, 3)?];
+    let [q, k, v] = [
+        ranked(0, 3)?,
+        ranked(1, 3)?,
+        ranked(2, 3)?,
+    ];
     for let x of [q, k, v] {
         stated_extent(node, &x.axes[2], options.heads as i64 * options.width as i64, owed, classes)?;
     }
@@ -2484,7 +2481,10 @@ fn spelled_attention(
     let past = node.has_operand(SPELLED_PAST_KEY);
     assert past == node.has_operand(SPELLED_PAST_VALUE);
     let cache: List<Axis> = if past {
-        let [past_k, past_v] = [ranked(SPELLED_PAST_KEY, 4)?, ranked(SPELLED_PAST_VALUE, 4)?];
+        let [past_k, past_v] = [
+            ranked(SPELLED_PAST_KEY, 4)?,
+            ranked(SPELLED_PAST_VALUE, 4)?,
+        ];
         for let i of 0..<4 {
             agree_at(node, &past_k.axes[i], &past_v.axes[i], owed, classes)?;
         }
