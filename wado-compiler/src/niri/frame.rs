@@ -599,7 +599,7 @@ impl Interpreter<'_> {
         if !self.facts.callees.is_some_and(|c| c.contains_key(&key)) {
             return None;
         }
-        if self.exec_compound_args(body, &args).is_none() {
+        if self.exec_block_args(body, &args).is_none() {
             return Some(Flow::Bail);
         }
         let Some(run) = self.run_call(body, e, true) else {
@@ -621,7 +621,7 @@ impl Interpreter<'_> {
     /// this is declined: a reference to a boxed primitive reads as a value, so the
     /// operand's shape cannot say which earlier argument would see the write.
     /// `None` on a decline, or when a block reaches no constant.
-    fn exec_compound_args(&mut self, body: &mut Body, args: &[Operand]) -> Option<()> {
+    fn exec_block_args(&mut self, body: &mut Body, args: &[Operand]) -> Option<()> {
         let blocks: Vec<(usize, ExprId)> = args
             .iter()
             .enumerate()
@@ -1296,7 +1296,7 @@ impl Interpreter<'_> {
     /// retained past the callee's return is refused. An alias local passes its
     /// place's value, as `&place` does: the parameter reads through what it
     /// receives. A block argument reads as the value
-    /// [`Self::exec_compound_args`] ran it to, and a call argument as the
+    /// [`Self::exec_block_args`] ran it to, and a call argument as the
     /// value its callee computes, since folding one writes nothing.
     fn shared_ref_arg_value(&mut self, body: &Body, arg: Operand) -> Option<Value> {
         if let Some(e) = arg.as_expr()
