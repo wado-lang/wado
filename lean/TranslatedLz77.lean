@@ -252,6 +252,14 @@ theorem lower_padded_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (me
 theorem input_padded (data : ByteArray) (n : Nat) : input (padded data) n = input data n := by
   simp only [input, padded, append_zeros_get!]
 
+open Zlib.BlockWrite in
+theorem input_bytesOf (x : List UInt8) : input (bytesOf x) x.length = x := by
+  apply List.ext_getElem (by rw [input_length])
+  intro i h1 h2
+  rw [input_get _ _ _ h1]
+  rw [getElem!_pos (bytesOf x) i (by rw [bytesOf_size]; exact h2)]
+  simp [bytesOf, ByteArray.getElem_eq_getElem_data]
+
 /-- `lower_padded`, then `lz77_tokens` on what it hands out, as `deflate_raw`
 and `deflate_lowered` call them: tokens that expand to the input, whatever the
 strategy, and a heap. -/

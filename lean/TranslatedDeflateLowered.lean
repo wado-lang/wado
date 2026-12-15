@@ -1,9 +1,8 @@
-import TranslatedDeflateBlock
-import TranslatedLz77
+import TranslatedHuffmanLowered
 
 open Wado Translated Zlib Canonical Encode BlockWrite TranslatedStep TranslatedTokens TranslatedBitWriter
   TranslatedHuffmanCodes TranslatedCodeTables TranslatedWriteTokens TranslatedFixedBlock TranslatedDeflateBlock
-  TranslatedLz77
+  TranslatedLz77 TranslatedHuffmanLowered
 
 /-!
 # `deflate_lowered` writes blocks that inflate to its input
@@ -31,22 +30,15 @@ theorem deflate_config_ok (k : Nat) (h1 : 1 ≤ k) (h9 : k ≤ 9) (F : Nat) :
       exact Yields.pure _ _ _
     all_goals exact ⟨_, rfl, by decide⟩
 
-theorem input_bytesOf (x : List UInt8) : input (bytesOf x) x.length = x := by
-  apply List.ext_getElem (by rw [input_length])
-  intro i h1 h2
-  rw [input_get _ _ _ h1]
-  rw [getElem!_pos (bytesOf x) i (by rw [bytesOf_size]; exact h2)]
-  simp [bytesOf, ByteArray.getElem_eq_getElem_data]
-
-/-- `deflate_lowered`, at a level from 0 to 9 and a strategy other than
-`Z_FIXED` (4), over the input as `lower_padded` leaves it in a block the heap
-owns, writes blocks that inflate to the input and leaves a heap. -/
+/-- `deflate_lowered`, at a level from 0 to 9 and any strategy, over the input
+as `lower_padded` leaves it in a block the heap owns, writes blocks that
+inflate to the input and leaves a heap. -/
 theorem deflate_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem)
     (F : Nat) (input : «core:prelude/list.wado/List<u8>») (x : List UInt8)
     (hin : TranslatedInflateZlib.Rep input (bytesOf x)) (hx : x.length < 2 ^ 22) (P : Nat)
     (h : TranslatedAllocator.Heap bs bins fr mem) (hb : (P, x.length + 16) ∈ mem.blocks)
     (hd : Wado.Holds P (TranslatedLz77.padded (bytesOf x)) 0 (x.length + 16) mem)
-    (k : Nat) (hk : k ≤ 9) (strategy : Int32) (h4 : strategy ≠ 4)
+    (k : Nat) (hk : k ≤ 9) (strategy : Int32)
     (hroom : fr + 2 * TranslatedAllocator.wide 131072 < 2 ^ 31) (hF : 2 ^ 28 < F) :
     ∃ out mem', «core:zlib/deflate_lowered» input (TranslatedInflateZlib.linAt P (x.length + 16))
         (Int32.ofNat k) strategy mem F = .ok (out, mem') ∧ Inflates out x ∧
@@ -68,6 +60,17 @@ theorem deflate_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
     simp only [bind, StateT.bind, ReaderT.bind, Except.bind, hdrop, pure, StateT.pure, ReaderT.pure, Except.pure]
   obtain ⟨config, mc, nice, hcfg, hmc, hmc', hnice, hnice'⟩ := deflate_config_ok k (by omega) hk F
   have hl0 : (Int32.ofNat k == Int32.ofNat 0) = false := by rw [i32_beq k 0 (by omega) (by omega)]; simpa using hk0
+  by_cases h4 : strategy = 4
+  · subst h4
+    obtain ⟨out, mem', e, hi, hh⟩ := huffman_lowered_ok mem F input x hin hx P h hb hd hroom hF
+    refine ⟨out, mem', ?_, hi, hh⟩
+    simp only [«core:zlib/deflate_lowered$unchecked», hl0, Bool.false_eq_true, ↓reduceIte,
+      «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len», hu, pure_bind,
+      «core:zlib/huffman_lowered», i32_lit,
+      «core:linear/core:linear/LinearArray<u8>::len», «core:zlib/LOWERED_PAD», i32_add,
+      show (Int32.ofNat 4 == Int32.ofNat 4) = true from rfl, beq_self_eq_true, Bool.not_true]
+    rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ e]
+    rfl
   have hs4 : (strategy == Int32.ofNat 4) = false := by simpa using h4
   by_cases hx0 : x = []
   · subst hx0
@@ -93,15 +96,7 @@ theorem deflate_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
     refine Reaches.bind_yields hy2 (fun _ _ => trivial) ?_
     have hc256 : HasCode (lensArr fixLit 288) 256 := by rw [lit_arr]; exact fixed_lit_code 256 (by decide)
     have := codeBits_length _ _ hc256
-    obtain ⟨⟨_, w3⟩, hw3, hy3⟩ := tree_code lt fixLit 288 256 hlt hc256 w2 _ hw2
-      (by simp [lsbBits_length]; omega) F (by omega) (fun _ => True) pure
-      (fun r => Holds r.2 ([] ++ lsbBits 1 1 ++ lsbBits 1 2 ++ codeBits (lensArr fixLit 288) 256))
-      (fun w' hw' => ⟨((), w'), hw', Yields.pure _ _ _⟩)
-    simp only [bind_pure] at hy3
-    refine reaches_bind2 hy3 (fun _ _ => trivial) ?_
-    obtain ⟨w4, hy4, -, -, hfill⟩ := flush_ok F (by omega) w3 _ hw3
-      (by simp [lsbBits_length]; omega)
-    refine Reaches.bind_yields hy4 (fun _ _ => trivial) ?_
+    refine end_block lt hlt w2 _ hw2 (by simp [lsbBits_length]) F hF _ _ _ fun w4 hfill => ?_
     simp only [Bool.not_false, ↓reduceIte]
     refine Reaches.bind_runs (a := ()) (Q := (· = mem')) (fun m hm => ⟨mem', hm ▸ hdrop, rfl⟩) ?_
     refine fun m hm => ⟨_, m, rfl, hm, [.fixed []], ?_, ?_, by simp, by simp [Block.Ok], rfl⟩

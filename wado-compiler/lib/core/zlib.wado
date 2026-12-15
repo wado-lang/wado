@@ -1770,22 +1770,7 @@ fn huffman_lowered(input: &ByteList, lowered: LinearArray<u8>) -> ByteList
         }
 
         if best_len >= 3 {
-            // Emit length/distance pair (inlined lookup)
-            let lcode = length_codes[best_len - 3] as i32;
-            let len_symbol = 257 + lcode;
-            bw.write_code(ltree[len_symbol]);
-            let len_ebits = LENGTH_EXTRA[lcode];
-            if len_ebits > 0 {
-                bw.write_bits((best_len - LENGTH_BASE[lcode]) as u32, len_ebits);
-            }
-
-            let dcode = dist_code(&dist_codes, best_dist);
-            bw.write_code(dtree[dcode]);
-            let dist_ebits = DIST_EXTRA[dcode];
-            if dist_ebits > 0 {
-                bw.write_bits((best_dist - DIST_BASE[dcode]) as u32, dist_ebits);
-            }
-
+            write_match(&mut bw, best_len, best_dist, &ltree, &dtree, &length_codes, &dist_codes);
             matcher.insert_run(pos, h, best_len);
             pos += best_len;
         } else {
@@ -2286,24 +2271,37 @@ fn write_tokens(
         if sym < 256 {
             bw.write_code(lit_tree[sym]);
         } else {
-            let len_val = sym - 257;
-            let lcode = length_codes_table[len_val] as i32;
-            bw.write_code(lit_tree[257 + lcode]);
-            let len_ebits = LENGTH_EXTRA[lcode];
-            if len_ebits > 0 {
-                bw.write_bits((len_val - (LENGTH_BASE[lcode] - 3)) as u32, len_ebits);
-            }
-
-            let dist = token_dist(token);
-            let dcode = dist_code(dist_codes_table, dist);
-            bw.write_code(dist_tree[dcode]);
-            let dist_ebits = DIST_EXTRA[dcode];
-            if dist_ebits > 0 {
-                bw.write_bits((dist - DIST_BASE[dcode]) as u32, dist_ebits);
-            }
+            write_match(bw, sym - 254, token_dist(token), lit_tree, dist_tree, length_codes_table, dist_codes_table);
         }
     }
     bw.write_code(lit_tree[256]);
+}
+
+// The codes of a match of `len` bytes at `dist` (RFC 1951 section 3.2.5): the
+// length's code and extra bits, then the distance's.
+
+fn write_match(
+    bw: &mut BitWriter,
+    len: i32,
+    dist: i32,
+    lit_tree: &List<i32>,
+    dist_tree: &List<i32>,
+    length_codes_table: &ByteList,
+    dist_codes_table: &ByteList,
+) {
+    let lcode = length_codes_table[len - 3] as i32;
+    bw.write_code(lit_tree[257 + lcode]);
+    let len_ebits = LENGTH_EXTRA[lcode];
+    if len_ebits > 0 {
+        bw.write_bits((len - LENGTH_BASE[lcode]) as u32, len_ebits);
+    }
+
+    let dcode = dist_code(dist_codes_table, dist);
+    bw.write_code(dist_tree[dcode]);
+    let dist_ebits = DIST_EXTRA[dcode];
+    if dist_ebits > 0 {
+        bw.write_bits((dist - DIST_BASE[dcode]) as u32, dist_ebits);
+    }
 }
 
 // The distance code for a distance of 1 to 32768 (RFC 1951 section 3.2.5).

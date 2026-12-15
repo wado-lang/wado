@@ -70,7 +70,7 @@ theorem fixed_token {W : Nat} {t : Lz77.Token} (h : FixedOk W t) :
   | copy len d =>
     obtain ⟨h1, h2, h3, h4, h5, hl, -⟩ := ht
     obtain ⟨hj, -⟩ := distance_row d h3 h4
-    have hj30 : rowOf distanceRows d < 30 := hj
+    have hj30 : rowOf distanceRows d < 30 := distanceRows_cover.1 ▸ hj
     refine ⟨⟨h1, h2, h3, h4, h5, hl, by simpa [lensArr_size] using hj30, by rw [lensArr_get _ _ _ hj30]; simp [fixDist],
       by rw [lensArr_get _ _ _ hj30]; simp [fixDist, maxBits]⟩, ?_⟩
     simp only [tokenBits, dist_code_eq _ hj30]

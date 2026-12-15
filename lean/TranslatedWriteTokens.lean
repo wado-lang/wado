@@ -112,6 +112,64 @@ theorem extra_bits {β : Type} (g : Wado.M Ints) (rows : List Row) (n : Nat) (hn
 theorem length_rows_facts : ∀ r ∈ lengthRows, 3 ≤ r.low ∧ r.extra ≤ 13 := by decide
 theorem distance_rows_facts : ∀ r ∈ distanceRows, r.extra ≤ 13 := by decide
 
+/-- `write_match` writes a match's bits (`tokenBits`). -/
+theorem write_match_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (lt dt : Ints) (LL DL : Nat → Nat)
+    (SL SD W : Nat) (hlt : IntsHold lt (treeCode LL SL) SL) (hdt : IntsHold dt (treeCode DL SD) SD)
+    (len dist : Nat) (hok : TokenOk (lensArr LL SL) (lensArr DL SD) W (.copy len dist))
+    (hs : (bs ++ tokenBits (lensArr LL SL) (lensArr DL SD) (.copy len dist)).length < 2 ^ 30)
+    (F : Nat) (hF : 4 < F) (H : Mem → Prop) :
+    ∃ w', Yields F («core:zlib/write_match» w (Int32.ofNat len) (Int32.ofNat dist) lt dt ⟨lenTab, 256⟩
+      ⟨distTab, 512⟩) ((), w') H ∧ Holds w' (bs ++ tokenBits (lensArr LL SL) (lensArr DL SD) (.copy len dist)) := by
+  suffices hs' : ∃ r : Unit × BW, Holds r.2 (bs ++ tokenBits (lensArr LL SL) (lensArr DL SD) (.copy len dist)) ∧
+      Yields F («core:zlib/write_match» w (Int32.ofNat len) (Int32.ofNat dist) lt dt ⟨lenTab, 256⟩
+        ⟨distTab, 512⟩) r H by
+    obtain ⟨⟨_, w'⟩, hr, hy⟩ := hs'
+    exact ⟨w', hy, hr⟩
+  obtain ⟨hl3, hl258, hd1, hd32, -, hcl, hcd⟩ := hok
+  obtain ⟨hrl, hlow, hhigh, hfit⟩ := length_row len hl3 hl258
+  obtain ⟨hrd, hdlow, hdhigh, hdfit⟩ := distance_row dist hd1 hd32
+  have hlr := length_rows_facts _ (List.getElem_mem hrl)
+  have hdr := distance_rows_facts _ (List.getElem_mem hrd)
+  rw [← rowAt_eq _ _ hrl] at hlow hhigh hfit hlr
+  rw [← rowAt_eq _ _ hrd] at hdlow hdhigh hdfit hdr
+  have hrl29 : rowOf lengthRows len < 29 := lengthRows_cover.1 ▸ hrl
+  have hrd30 : rowOf distanceRows dist < 30 := distanceRows_cover.1 ▸ hrd
+  have hold : LensHold ⟨lenTab, Int32.ofNat 256⟩ lenL 256 := lenTab_hold
+  have hlc := lenL_row len hl3 hl258
+  have hll := lenL_lt (len - 3) (by omega)
+  have htb : tokenBits (lensArr LL SL) (lensArr DL SD) (.copy len dist) =
+      codeBits (lensArr LL SL) (257 + rowOf lengthRows len) ++
+        (lsbBits (len - (rowAt lengthRows (rowOf lengthRows len)).low)
+          (rowAt lengthRows (rowOf lengthRows len)).extra ++
+        (codeBits (lensArr DL SD) (rowOf distanceRows dist) ++
+          lsbBits (dist - (rowAt distanceRows (rowOf distanceRows dist)).low)
+            (rowAt distanceRows (rowOf distanceRows dist)).extra)) := rfl
+  rw [htb] at hs ⊢
+  simp only [List.length_append, lsbBits_length] at hs
+  simp only [«core:zlib/write_match», i32_lit, i32_sub len 3 (by omega)]
+  refine bind_ex (lens_get _ _ 256 hold (len - 3) (by omega) F H) ?_
+  simp only [TranslatedInflateCopy.cast_u8_i32, hlc, toNat_toUInt8 (v := rowOf lengthRows len) (by omega),
+    i32_add]
+  refine tree_code lt LL SL _ hlt hcl w _ hw (by simp only [List.length_append]; omega) F hF H _ _
+    fun w2 hw2 => ?_
+  refine global_bind _ lengthRows 29 Row.extra (by decide) length_extra _ hrl29 F (by omega) H _ _ ?_
+  refine extra_bits _ lengthRows 29 (by decide) length_base _ hrl29 _ w2 _ hw2 _
+    (rowAt lengthRows (rowOf lengthRows len)).extra ?_ hfit hlr.2
+    (by simp only [List.length_append]; omega) F hF H _ _ fun w3 hw3 => ?_
+  · generalize (rowAt lengthRows (rowOf lengthRows len)).low = lo at hlow hlr
+    simp only [i32_sub len lo hlow, cast_i32_u32 (len - lo) (by omega)]
+  refine bind_ex (dist_code_ok dist F hd1 hd32 H) ?_
+  refine tree_code dt DL SD _ hdt hcd w3 _ hw3 (by simp only [List.length_append, lsbBits_length]; omega) F
+    hF H _ _ fun w4 hw4 => ?_
+  refine global_bind _ distanceRows 30 Row.extra (by decide) dist_extra _ hrd30 F (by omega) H _ _ ?_
+  refine extra_bits _ distanceRows 30 (by decide) dist_base _ hrd30 _ w4 _ hw4 _
+    (rowAt distanceRows (rowOf distanceRows dist)).extra ?_ hdfit hdr
+    (by simp only [List.length_append, lsbBits_length]; omega) F hF H _ _
+    fun w5 hw5 => ⟨((), w5), ?_, Yields.pure _ _ _⟩
+  · generalize (rowAt distanceRows (rowOf distanceRows dist)).low = lo at hdlow
+    simp only [i32_sub dist lo hdlow, cast_i32_u32 (dist - lo) (by omega)]
+  · simpa [List.append_assoc] using hw5
+
 open TranslatedTokens (pack) in
 /-- `write_tokens` writes the tokens' bits and the end-of-block code (`blockData`). -/
 theorem write_tokens_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (tl : TranslatedTokens.Ints)
@@ -167,57 +225,18 @@ theorem write_tokens_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (tl : Transl
         simpa [htake, ht, tb, tokenBits] using hw'
       | copy len dist =>
         rw [ht] at hoki hb1
-        obtain ⟨hl3, hl258, hd1, hd32, -, hcl, hcd⟩ := hoki
-        obtain ⟨hrl, hlow, hhigh, hfit⟩ := length_row len hl3 hl258
-        obtain ⟨hrd, hdlow, hdhigh, hdfit⟩ := distance_row dist hd1 hd32
-        have hlr := length_rows_facts _ (List.getElem_mem hrl)
-        have hdr := distance_rows_facts _ (List.getElem_mem hrd)
-        rw [← rowAt_eq _ _ hrl] at hlow hhigh hfit hlr
-        rw [← rowAt_eq _ _ hrd] at hdlow hdhigh hdfit hdr
-        have hold : LensHold ⟨lenTab, Int32.ofNat 256⟩ lenL 256 := lenTab_hold
-        have hlc := lenL_row len hl3 hl258
-        have hll := lenL_lt (len - 3) (by omega)
-        simp only [TranslatedTokens.pack, sym_pack,
-          show (len + 254 + 65536 * dist) % 65536 = len + 254 by omega, pure_bind,
+        have hl3 := hoki.1
+        have hl258 := hoki.2.1
+        have hd32 := hoki.2.2.2.1
+        simp only [TranslatedTokens.pack, sym_pack, dist_pack,
+          show (len + 254 + 65536 * dist) % 65536 = len + 254 by omega,
+          show (len + 254 + 65536 * dist) / 65536 % 65536 = dist by omega, pure_bind,
           i32_lt (len + 254) 256 (by omega) (by omega), show ¬ len + 254 < 256 by omega, decide_false,
-          Bool.false_eq_true, ↓reduceIte, i32_sub (len + 254) 257 (by omega),
-          show len + 254 - 257 = len - 3 by omega]
-        refine bind_ex (lens_get _ _ 256 hold (len - 3) (by omega) F H) ?_
-        have hrl29 : rowOf lengthRows len < 29 := lengthRows_cover.1 ▸ hrl
-        have hrd30 : rowOf distanceRows dist < 30 := distanceRows_cover.1 ▸ hrd
-        simp only [TranslatedInflateCopy.cast_u8_i32, hlc, toNat_toUInt8 (v := rowOf lengthRows len) (by omega), i32_add]
-        have htb : tb (.copy len dist) = codeBits (lensArr LL SL) (257 + rowOf lengthRows len) ++
-            (lsbBits (len - (rowAt lengthRows (rowOf lengthRows len)).low)
-              (rowAt lengthRows (rowOf lengthRows len)).extra ++
-            (codeBits (lensArr DL SD) (rowOf distanceRows dist) ++
-              lsbBits (dist - (rowAt distanceRows (rowOf distanceRows dist)).low)
-                (rowAt distanceRows (rowOf distanceRows dist)).extra)) := rfl
-        rw [htb] at hb1
-        have hall' := hall
-        simp only [List.length_append, lsbBits_length] at hb1 hall'
-        refine tree_code lt LL SL _ hlt hcl w1 _ hw1 (by simp only [List.length_append]; omega) F (by omega) H _ _
-          fun w2 hw2 => ?_
-        refine global_bind _ lengthRows 29 Row.extra (by decide) length_extra _ hrl29 F (by omega) H _ _ ?_
-        simp only []
-        refine extra_bits _ lengthRows 29 (by decide) length_base _ hrl29 _ w2 _ hw2 _
-          (rowAt lengthRows (rowOf lengthRows len)).extra ?_ hfit hlr.2
-          (by simp only [List.length_append]; omega) F (by omega) H _ _ fun w3 hw3 => ?_
-        · generalize (rowAt lengthRows (rowOf lengthRows len)).low = lo at hlow hlr
-          simp only [i32_sub lo 3 hlr.1, i32_sub (len - 3) (lo - 3) (by omega),
-            show len - 3 - (lo - 3) = len - lo by omega, cast_i32_u32 (len - lo) (by omega)]
-        simp only [dist_pack, show (len + 254 + 65536 * dist) / 65536 % 65536 = dist by omega, pure_bind]
-        refine bind_ex (dist_code_ok dist F hd1 hd32 H) ?_
-        refine tree_code dt DL SD _ hdt hcd w3 _ hw3 (by simp only [List.length_append, lsbBits_length]; omega) F
-          (by omega) H _ _ fun w4 hw4 => ?_
-        refine global_bind _ distanceRows 30 Row.extra (by decide) dist_extra _ hrd30 F (by omega) H _ _ ?_
-        simp only []
-        refine extra_bits _ distanceRows 30 (by decide) dist_base _ hrd30 _ w4 _ hw4 _
-          (rowAt distanceRows (rowOf distanceRows dist)).extra ?_ hdfit hdr
-          (by simp only [List.length_append, lsbBits_length]; omega) F (by omega) H _ _
-          fun w5 hw5 => ⟨_, Or.inl ⟨_, rfl, ⟨i + 1, rfl, by omega, ?_⟩, hmeas⟩, Yields.pure _ _ _⟩
-        · generalize (rowAt distanceRows (rowOf distanceRows dist)).low = lo at hdlow
-          simp only [i32_sub dist lo hdlow, cast_i32_u32 (dist - lo) (by omega)]
-        · simpa [htake, ht, htb, List.append_assoc] using hw5
+          Bool.false_eq_true, ↓reduceIte, i32_sub (len + 254) 254 (by omega), Nat.add_sub_cancel]
+        obtain ⟨w2, hy, hw2⟩ := write_match_ok w1 _ hw1 lt dt LL DL SL SD W hlt hdt len dist hoki
+          (by have := hall; simp only [tb, List.length_append] at hb1 this ⊢; omega) F (by omega) H
+        exact ⟨_, Or.inl ⟨_, rfl, ⟨i + 1, rfl, by omega, by simpa [htake, ht, tb, List.append_assoc] using hw2⟩,
+          hmeas⟩, Yields.bind hy (Yields.pure _ _ _)⟩
     · have hie : i = ts.length := by omega
       subst hie
       refine ⟨.done 0 (w1, Int32.ofNat ts.length), Or.inr ⟨0, _, rfl, by simpa using hw1⟩, ?_⟩
@@ -232,5 +251,8 @@ theorem write_tokens_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (tl : Transl
 
 /-- info: 'TranslatedWriteTokens.write_tokens_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms write_tokens_ok
+
+/-- info: 'TranslatedWriteTokens.write_match_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms write_match_ok
 
 end TranslatedWriteTokens
