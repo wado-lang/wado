@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797325567947,
+  "lastUpdate": 1797326530733,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -93381,6 +93381,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/d897b1cc0f567eb509383b34c652917107b8877d"
         },
         "date": 1797325567332,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346828,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6551fe1e5b126cde9cfe760133e935c92e2723e0",
+          "message": "Merge pull request #3053 from wado-lang/gfx/exciting-noether-lunu8j\n\nfix: refuse `export` on an item the Component Model cannot carry",
+          "timestamp": "2026-12-15T17:48:43+09:00",
+          "tree_id": "12f4570cce4ac98314a96b491c0b94ab99750ee2",
+          "url": "https://github.com/wado-lang/wado/commit/6551fe1e5b126cde9cfe760133e935c92e2723e0"
+        },
+        "date": 1797326529793,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
