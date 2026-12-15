@@ -416,20 +416,18 @@ pub fn crc32_combine(crc1: u32, crc2: u32, len2: i32) -> u32
 /// Returns the maximum compressed size for a given source length.
 ///
 /// Uses the larger of the stored-block worst case and the classic
-/// `compressBound` formula to match zlib-rs/zlib-ng behavior.
+/// `compressBound` formula to match zlib-rs/zlib-ng behavior. Past
+/// `i32::MAX` it returns `i32::MAX`, the most any output can hold.
 pub fn compress_bound(source_len: i32) -> i32 {
+    let n = source_len as i64;
     // Conservative bound based on deflateBound (stored blocks worst case)
     // stored overhead: 5 bytes per 65535-byte block
-    let stored_bound = source_len + (source_len + 7 >> 3) + (source_len + 63 >> 6) + 5;
+    let stored_bound = n + (n + 7 >> 3) + (n + 63 >> 6) + 5;
     // zlib wrapper: 2 (header) + 4 (adler32)
     let deflate_bound = stored_bound + 6;
     // Classic compressBound formula
-    let classic_bound = source_len + (source_len >> 12) + (source_len >> 14) + (source_len >> 25) + 13;
-    // Return the larger of both to match zlib-rs/zlib-ng behavior
-    if deflate_bound > classic_bound {
-        return deflate_bound;
-    }
-    return classic_bound;
+    let classic_bound = n + (n >> 12) + (n >> 14) + (n >> 25) + 13;
+    return i64::min(i64::max(deflate_bound, classic_bound), i32::MAX as i64) as i32;
 }
 
 // A decoding table entry in one i32, so the table is a flat GC array rather
