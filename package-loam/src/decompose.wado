@@ -96,7 +96,12 @@ internal fn admitted(node: &Node, scope: &Checked) -> Result<(), InferError> {
 }
 
 /// `node`, a core operator's, as core operations, for `origin`.
-internal fn decomposed(node: &Node, origin: &Origin, scope: &Checked, opset: Option<i64>) -> Result<List<CoreNode>, InferError> {
+internal fn decomposed(
+    node: &Node,
+    origin: &Origin,
+    scope: &Checked,
+    opset: Option<i64>,
+) -> Result<List<CoreNode>, InferError> {
     let typed = |op: CoreOp, operands: List<String>| CoreNode { op, operands, results: node.outputs, origin: *origin };
     // Read only where the operator takes an operand: a `Constant` takes none.
     let of_first = |op: CoreOp| typed(op, [node.inputs[0]]);

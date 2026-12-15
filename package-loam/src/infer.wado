@@ -298,7 +298,12 @@ pub fn owed_presumed(extent: &Poly, checked: &Checked) -> Option<Poly> {
 }
 
 /// `owe_at` the node, which a graph wrong for every input stops at.
-internal fn owe<L: Located>(node: &L, owed: &mut List<Condition>, slack: Poly, condition: String) -> Result<(), InferError> {
+internal fn owe<L: Located>(
+    node: &L,
+    owed: &mut List<Condition>,
+    slack: Poly,
+    condition: String,
+) -> Result<(), InferError> {
     return owe_at(owed, &node.origin().site(), &slack, condition).map_err(|reason| refusal(node, reason));
 }
 
