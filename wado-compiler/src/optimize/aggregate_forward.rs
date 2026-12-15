@@ -132,7 +132,7 @@ impl Rule for AggregateForwardRule {
             let Some((read, forwarded)) = consumer(engine.body, pair[1], local, source) else {
                 continue;
             };
-            let sole_reader = engine.local_reads(local).len() == 1
+            let sole_reader = engine.local_reads(local).count() == 1
                 && engine.local_has_one_version(local)
                 && engine.promoted_read_count(local) == 0;
             // A declined forward leaves the body untouched, so a later window
