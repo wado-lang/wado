@@ -391,31 +391,25 @@ impl Server {
         builtin::drop(client);
     }
 
-    fn client_reading(&self, reader: ResourceId) -> i32 {
+    fn position(&self, wanted: fn(&Client) -> bool) -> Option<i32> {
         for let mut at = 0; at < self.clients.len(); at += 1 {
-            if self.clients[at].reader == reader {
-                return at;
+            if wanted(&self.clients[at]) {
+                return Option::Some(at);
             }
         }
-        unreachable();
+        return null;
+    }
+
+    fn client_reading(&self, reader: ResourceId) -> i32 {
+        return self.position(|client| client.reader == reader).unwrap();
     }
 
     fn client_sending(&self, sender: ResourceId) -> Option<i32> {
-        for let mut at = 0; at < self.clients.len(); at += 1 {
-            if self.clients[at].sender == sender {
-                return Option::Some(at);
-            }
-        }
-        return null;
+        return self.position(|client| client.sender == sender);
     }
 
     fn find(&self, id: &ClientId) -> Option<i32> {
-        for let mut at = 0; at < self.clients.len(); at += 1 {
-            if self.clients[at].id == *id {
-                return Option::Some(at);
-            }
-        }
-        return null;
+        return self.position(|client| client.id == *id);
     }
 
     /// Where the `Connecting` client `id` is.
