@@ -246,5 +246,5 @@
   (instance (;0;)
     (export "run" (func $run))
   )
-  (export (;1;) "wasi:cli/run@0.3.0" (instance 0))
+  (export $wasi:cli/run@0.3.0 (;1;) "wasi:cli/run@0.3.0" (instance 0))
 )
