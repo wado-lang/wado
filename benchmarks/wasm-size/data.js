@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797305094671,
+  "lastUpdate": 1797306318513,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -92985,6 +92985,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/6a202737fd6e2c158bf7563fd21decfcb30a82c9"
         },
         "date": 1797305094170,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346828,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "21cd582612bc741568d2623df130961fc2ca1ac1",
+          "message": "Merge pull request #3044 from wado-lang/gfx/confident-bell-gtof8o\n\nfix(gale-dart): parse every Flutter file the Dart SDK accepts",
+          "timestamp": "2026-12-15T12:06:25+09:00",
+          "tree_id": "563df001326e800b24d372c7d49d1241f2fbcd6f",
+          "url": "https://github.com/wado-lang/wado/commit/21cd582612bc741568d2623df130961fc2ca1ac1"
+        },
+        "date": 1797306317639,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
