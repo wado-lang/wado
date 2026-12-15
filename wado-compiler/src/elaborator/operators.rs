@@ -1589,7 +1589,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return;
         };
         let ids: Vec<AstId> = upgraded.iter().map(|index| index.id).collect();
-        self.resolve_index_access(outermost, &mut ctx.marking_mut_places(&ids), IndexAccess::Mutable);
+        self.resolve_index_access(
+            outermost,
+            &mut ctx.marking_mut_places(&ids),
+            IndexAccess::Mutable,
+        );
     }
 
     /// The subscripts of [`projected_subscripts_of_place`] the write lands in.
