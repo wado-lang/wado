@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797323513507,
+  "lastUpdate": 1797324510696,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -93293,6 +93293,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/d3a4bf444097502e65ae84e3bf7809c49073a659"
         },
         "date": 1797323512546,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346828,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "cfb84a0ee71bbb466e9be26f69ab6698d041188a",
+          "message": "Merge pull request #3052 from wado-lang/claude/lean-bits-bound\n\nfeat(lean): prove the zlib round trip for inputs below 2^26 bytes",
+          "timestamp": "2026-12-15T17:20:33+09:00",
+          "tree_id": "79c20b6ed2f63565550916745fd89a2f73262407",
+          "url": "https://github.com/wado-lang/wado/commit/cfb84a0ee71bbb466e9be26f69ab6698d041188a"
+        },
+        "date": 1797324510216,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
