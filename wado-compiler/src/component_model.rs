@@ -4165,41 +4165,52 @@ impl CmTypeSink for CmNameSink {
     }
 }
 
-/// [`CmTypeSink`] that emits into an interface [`InstanceType`], sharing the
-/// caller's type-index counter so the engine and any direct emissions stay in
-/// lockstep. Reproduces the historical `CmInstanceTypeGen` behavior exactly.
-pub struct InstanceSink<'a> {
-    pub it: &'a mut InstanceType,
-    pub next_idx: &'a mut u32,
+/// Add one type to `it` with `emit`, and return the index `it` gave it.
+pub(crate) fn add_instance_type(
+    it: &mut InstanceType,
+    emit: impl FnOnce(&mut InstanceType),
+) -> u32 {
+    let idx = it.type_count();
+    emit(it);
+    assert_eq!(it.type_count(), idx + 1, "`emit` adds exactly one type");
+    idx
 }
 
-impl InstanceSink<'_> {
-    fn alloc(&mut self) -> u32 {
-        let idx = *self.next_idx;
-        *self.next_idx += 1;
-        idx
-    }
+/// Define one type in `it` with `define`, and return the index `it` gave it.
+pub(crate) fn define_instance_type(
+    it: &mut InstanceType,
+    define: impl FnOnce(wasm_encoder::ComponentDefinedTypeEncoder<'_>),
+) -> u32 {
+    add_instance_type(it, |it| define(it.ty().defined_type()))
 }
+
+/// Export type `idx` of `it` as `cm_name`, and return the index the export took.
+pub(crate) fn export_instance_type(it: &mut InstanceType, cm_name: &str, idx: u32) -> u32 {
+    add_instance_type(it, |it| {
+        it.export(cm_name, ComponentTypeRef::Type(TypeBounds::Eq(idx)));
+    })
+}
+
+/// [`CmTypeSink`] that emits into an interface [`InstanceType`].
+pub struct InstanceSink<'a>(pub &'a mut InstanceType);
 
 impl CmTypeSink for InstanceSink<'_> {
     fn define(&mut self, defined: CmDefined<'_>) -> u32 {
-        emit_cm_defined(self.it.ty().defined_type(), defined);
-        self.alloc()
+        define_instance_type(self.0, |t| emit_cm_defined(t, defined))
     }
 
     fn name(&mut self, cm_name: &str, idx: u32) -> u32 {
-        self.it
-            .export(cm_name, ComponentTypeRef::Type(TypeBounds::Eq(idx)));
-        self.alloc()
+        export_instance_type(self.0, cm_name, idx)
     }
 
     fn alias_outer(&mut self, outer_idx: u32) -> u32 {
-        self.it.alias(Alias::Outer {
-            kind: ComponentOuterAliasKind::Type,
-            count: 1,
-            index: outer_idx,
-        });
-        self.alloc()
+        add_instance_type(self.0, |it| {
+            it.alias(Alias::Outer {
+                kind: ComponentOuterAliasKind::Type,
+                count: 1,
+                index: outer_idx,
+            });
+        })
     }
 }
 

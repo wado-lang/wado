@@ -41,10 +41,11 @@ impl CmTypeKey {
 
 /// Names component-level indices for types, instances, and core functions.
 pub struct ComponentModelContext {
-    /// Component types keyed by a spelling a later phase can rebuild: an
-    /// import's export coordinate. A declaration is never one, and
-    /// `decl_types` keys those by identity.
-    type_names: IndexMap<String, u32>,
+    /// The type aliased out of an imported instance, keyed by its export
+    /// coordinate `(interface_fq, cm_name)`: one interface spells one export
+    /// name once. A declaration is never one, and `decl_types` keys those by
+    /// identity.
+    export_aliases: IndexMap<(String, String), u32>,
 
     /// Outer-scope types that stand for a declaration, keyed by its identity.
     /// A name cannot key these: two interfaces of one package each declare an
@@ -76,7 +77,7 @@ pub struct ComponentModelContext {
     /// Named CM types `(cm_name, type_idx)` that a `--lib` default-interface
     /// export defines top-level, collected by `emit_world_exports` and
     /// re-exported into the default-interface instance by
-    /// `append_interface_instance_exports`. Empty for the WASI worlds, whose
+    /// `emit_interface_instance_exports`. Empty for the WASI worlds, whose
     /// interface types come from imported instances.
     lib_export_types: Vec<(String, u32)>,
 }
@@ -84,7 +85,7 @@ pub struct ComponentModelContext {
 impl ComponentModelContext {
     pub fn new() -> Self {
         Self {
-            type_names: IndexMap::default(),
+            export_aliases: IndexMap::default(),
             cm_type_interner: IndexMap::default(),
             decl_types: IndexMap::default(),
             instance_names: IndexMap::default(),
@@ -107,9 +108,18 @@ impl ComponentModelContext {
         &self.lib_export_types
     }
 
-    /// Name the component type the builder emitted at `idx`.
-    pub fn bind_type(&mut self, name: &str, idx: u32) {
-        self.type_names.insert(name.to_string(), idx);
+    /// Name the type the builder aliased at `idx` from `interface_fq`'s export
+    /// `cm_name`.
+    pub fn bind_export_alias(&mut self, interface_fq: &str, cm_name: &str, idx: u32) {
+        self.export_aliases
+            .insert((interface_fq.to_string(), cm_name.to_string()), idx);
+    }
+
+    /// The alias an import phase made from `interface_fq`'s export `cm_name`.
+    pub fn export_alias_idx(&self, interface_fq: &str, cm_name: &str) -> Option<u32> {
+        self.export_aliases
+            .get(&(interface_fq.to_string(), cm_name.to_string()))
+            .copied()
     }
 
     /// Bind a declaration's identity to an already-emitted outer type index.
@@ -138,11 +148,6 @@ impl ComponentModelContext {
 
     pub fn intern_record(&mut self, key: CmTypeKey, idx: u32) {
         self.cm_type_interner.insert(key, idx);
-    }
-
-    /// The component type named `name`, if one is.
-    pub fn type_idx(&self, name: &str) -> Option<u32> {
-        self.type_names.get(name).copied()
     }
 
     /// Name the component instance the builder created at `idx`.

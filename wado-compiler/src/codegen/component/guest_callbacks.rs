@@ -277,19 +277,20 @@ fn shim_module(slots: &[(String, CoreFuncType)]) -> Vec<u8> {
     tables.table(slot_table_type(slots));
     exports.export("table", ExportKind::Table, 0);
     for (slot, (_, (params, results))) in slots.iter().enumerate() {
-        let index = u32::try_from(slot).expect("a program declares few callbacks");
+        let ty = types.len();
         types
             .ty()
             .function(params.iter().copied(), results.iter().copied());
-        functions.function(index);
-        exports.export(&slot.to_string(), ExportKind::Func, index);
+        let func = functions.len();
+        functions.function(ty);
+        exports.export(&slot.to_string(), ExportKind::Func, func);
         let mut body = Function::new([]);
         let mut sink = body.instructions();
         for param in 0..params.len() {
             sink.local_get(u32::try_from(param).expect("a core signature has few params"));
         }
-        sink.i32_const(i32::try_from(index).expect("a program declares few callbacks"))
-            .call_indirect(0, index)
+        sink.i32_const(i32::try_from(slot).expect("a program declares few callbacks"))
+            .call_indirect(0, ty)
             .end();
         code.function(&body);
     }
@@ -309,12 +310,13 @@ fn fill_module(slots: &[(String, CoreFuncType)]) -> Vec<u8> {
     let mut imports = ImportSection::new();
     imports.import("", "table", slot_table_type(slots));
     for (slot, (_, (params, results))) in slots.iter().enumerate() {
+        let ty = types.len();
         types
             .ty()
             .function(params.iter().copied(), results.iter().copied());
-        let index = u32::try_from(slot).expect("a program declares few callbacks");
-        imports.import("", &slot.to_string(), EntityType::Function(index));
+        imports.import("", &slot.to_string(), EntityType::Function(ty));
     }
+    // The function imports are the module's only functions, slot by slot.
     let functions: Vec<u32> = (0..slots.len())
         .map(|slot| u32::try_from(slot).expect("a program declares few callbacks"))
         .collect();
