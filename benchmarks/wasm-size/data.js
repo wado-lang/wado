@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797339953243,
+  "lastUpdate": 1797340850329,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -93645,6 +93645,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/485b557138ed5ef4b3b033ce1762893a6812249a"
         },
         "date": 1797339951975,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346828,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9de1072a9f042d452e11adb4385f65a17d9522d7",
+          "message": "Merge pull request #3058 from wado-lang/gfx/exciting-noether-lunu8j\n\nrefactor(codegen): let each encoder alone number what it emits",
+          "timestamp": "2026-12-15T22:01:48+09:00",
+          "tree_id": "656f4e4fe34760841de6bf33774e83ecca546c4c",
+          "url": "https://github.com/wado-lang/wado/commit/9de1072a9f042d452e11adb4385f65a17d9522d7"
+        },
+        "date": 1797340849532,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
