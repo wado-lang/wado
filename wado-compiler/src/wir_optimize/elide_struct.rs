@@ -278,7 +278,6 @@ fn is_effect_barrier(instr: &WirInstr) -> bool {
     matches!(
         instr,
         WirInstr::Call { .. }
-            | WirInstr::CallIndirect { .. }
             | WirInstr::CallRef { .. }
             | WirInstr::LocalSet { .. }
             | WirInstr::LocalTee { .. }
@@ -290,7 +289,6 @@ fn is_effect_barrier(instr: &WirInstr) -> bool {
             | WirInstr::MemoryFill { .. }
             | WirInstr::MemoryCopy { .. }
             | WirInstr::MemoryGrow { .. }
-            | WirInstr::TableSet { .. }
             | WirInstr::MultiValueLocalBind { .. }
             | WirInstr::I32Store { .. }
             | WirInstr::I32Store8 { .. }

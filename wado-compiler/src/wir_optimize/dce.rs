@@ -146,11 +146,6 @@ pub fn mark_unreachable_defined_functions(module: &mut WirPackage) {
             seed(func_id.index(), &mut reachable, &mut queue);
         }
     }
-    for elem in &module.elements {
-        for fid in &elem.func_ids {
-            seed(fid.index(), &mut reachable, &mut queue);
-        }
-    }
     // Eager global initializers: a `ref.func` in a promoted const global
     // (e.g. a closure stored in a user-immutable global, whose vtable
     // wrappers `promote_const_global_inits` bakes into the global's `init`)
@@ -215,7 +210,7 @@ pub fn dce_unreachable_types(module: &mut WirPackage) {
             WirImportDesc::Func { type_id, .. } => {
                 reachable.insert(type_id.index());
             }
-            WirImportDesc::Global { ty, .. } | WirImportDesc::Table { ty, .. } => {
+            WirImportDesc::Global { ty, .. } => {
                 collect_wir_type_ref(ty, &mut reachable);
             }
             WirImportDesc::Memory { .. } => {}
@@ -377,15 +372,6 @@ fn compact_funcs(module: &mut WirPackage) {
         }
     }
 
-    // Remap elements
-    for elem in &mut module.elements {
-        for fid in &mut elem.func_ids {
-            if let Some(&new_id) = remap.get(&fid.index()) {
-                *fid = WirFuncId::new(new_id, Arc::from(fid.fq()));
-            }
-        }
-    }
-
     // Remap `ref.func` in eager global initializers (see the global-root
     // seeding in `mark_unreachable_defined_functions`).
     for global in &mut module.globals {
@@ -438,9 +424,7 @@ fn compact_types(module: &mut WirPackage) {
     for import in &mut module.imports {
         match &mut import.desc {
             WirImportDesc::Func { type_id, .. } => remap_type_id(type_id, &type_remap),
-            WirImportDesc::Global { ty, .. } | WirImportDesc::Table { ty, .. } => {
-                remap_wir_type(ty, &type_remap);
-            }
+            WirImportDesc::Global { ty, .. } => remap_wir_type(ty, &type_remap),
             WirImportDesc::Memory { .. } => {}
         }
     }

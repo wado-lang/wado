@@ -618,10 +618,6 @@ impl<'a> WirEmitter<'a> {
                     "[WIR emit] global import '{}::{}' is not implemented",
                     import.module, import.field
                 ),
-                WirImportDesc::Table { .. } => panic!(
-                    "[WIR emit] table import '{}::{}' is not implemented",
-                    import.module, import.field
-                ),
             }
         }
 
@@ -757,9 +753,6 @@ impl<'a> WirEmitter<'a> {
                          exactly one memory"
                     );
                     exports.export(&export.name, ExportKind::Memory, 0);
-                }
-                WirExportDesc::Table { index } => {
-                    exports.export(&export.name, ExportKind::Table, *index);
                 }
             }
         }
@@ -1741,22 +1734,6 @@ impl<'a> WirEmitter<'a> {
                 let wasm_idx = self.resolve_func_index(func_id.index());
                 f.instruction(&Instruction::RefFunc(wasm_idx));
             }
-            WirInstr::CallIndirect {
-                type_id,
-                table,
-                index,
-                args,
-            } => {
-                for arg in args {
-                    self.emit_instr(f, arg);
-                }
-                self.emit_instr(f, index);
-                let wasm_idx = self.resolve_type_index(type_id.index());
-                f.instruction(&Instruction::CallIndirect {
-                    type_index: wasm_idx,
-                    table_index: *table,
-                });
-            }
             WirInstr::CallRef {
                 type_id,
                 func_ref,
@@ -2088,21 +2065,6 @@ impl<'a> WirEmitter<'a> {
                 for instr in body {
                     self.emit_instr(f, instr);
                 }
-            }
-
-            // Table
-            WirInstr::TableGet { table, index } => {
-                self.emit_instr(f, index);
-                f.instruction(&Instruction::TableGet(*table));
-            }
-            WirInstr::TableSet {
-                table,
-                index,
-                value,
-            } => {
-                self.emit_instr(f, index);
-                self.emit_instr(f, value);
-                f.instruction(&Instruction::TableSet(*table));
             }
         }
     }
@@ -2465,7 +2427,6 @@ mod tests {
             functions: Vec::new(),
             globals: Vec::new(),
             exports: Vec::new(),
-            elements: Vec::new(),
             memories: Vec::new(),
             data: Vec::new(),
             names: WirNames::default(),

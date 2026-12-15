@@ -422,14 +422,6 @@ impl<'a> WirUnparser<'a> {
                 }
                 self.write(")");
             }
-            WirImportDesc::Table { ty, min, max } => {
-                self.write(&format!("table ({min}"));
-                if let Some(max) = max {
-                    self.write(&format!(", {max}"));
-                }
-                let ty_str = self.fmt_type(ty);
-                self.write(&format!(") {ty_str}"));
-            }
         }
         self.write(&format!(" from \"{}/{}\";", import.module, import.field));
         self.newline();
@@ -1613,23 +1605,6 @@ impl<'a> WirUnparser<'a> {
                 }
                 self.write(")");
             }
-            WirInstr::CallIndirect {
-                type_id,
-                table,
-                index,
-                args,
-            } => {
-                let tid = type_id.to_string();
-                self.write("call_indirect ");
-                self.write_name(&tid);
-                self.write(&format!(" table={table}("));
-                self.unparse_instr_inline(index);
-                for a in args {
-                    self.write(", ");
-                    self.unparse_instr_inline(a);
-                }
-                self.write(")");
-            }
             WirInstr::CallRef {
                 type_id,
                 func_ref,
@@ -1796,24 +1771,6 @@ impl<'a> WirUnparser<'a> {
                 self.write_mem_store(*memory, "store_v128", *offset, addr, value);
             }
 
-            // Table
-            WirInstr::TableGet { table, index } => {
-                self.write(&format!("table.get {table}("));
-                self.unparse_instr_inline(index);
-                self.write(")");
-            }
-            WirInstr::TableSet {
-                table,
-                index,
-                value,
-            } => {
-                self.write(&format!("table.set {table}("));
-                self.unparse_instr_inline(index);
-                self.write(", ");
-                self.unparse_instr_inline(value);
-                self.write(")");
-            }
-
             WirInstr::MultiValueLocalBind { instr, locals } => {
                 let names: Vec<_> = locals.iter().map(|l| l.as_deref().unwrap_or("_")).collect();
                 self.write(&format!("multivalue_bind [{}] = ", names.join(", ")));
@@ -1858,9 +1815,6 @@ impl<'a> WirUnparser<'a> {
             }
             WirExportDesc::Memory => {
                 self.write("memory");
-            }
-            WirExportDesc::Table { index } => {
-                self.write(&format!("table {index}"));
             }
         }
         self.write(&format!(" as \"{}\"", export.name));
