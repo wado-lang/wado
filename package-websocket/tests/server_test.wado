@@ -101,6 +101,27 @@ impl Peer {
             decoder.push(&bytes);
         }
     }
+
+    /// Each frame until the server closes its side, as `shown` writes it.
+    fn frames_until_closed(&mut self, decoder: &mut FrameDecoder) -> List<String> with Stream {
+        let mut seen: List<String> = [];
+        while let Some(frame) = self.next_frame(decoder) {
+            seen.push(shown(&frame));
+        }
+        return seen;
+    }
+}
+
+/// A decoder of what the server sends, holding the bytes that followed the
+/// response head.
+fn server_frames(rest: &ByteList) -> FrameDecoder {
+    let mut decoder = FrameDecoder::new(Sender::Server, 4 << 20);
+    decoder.push(rest);
+    return decoder;
+}
+
+fn shown(frame: &Frame) -> String {
+    return `${frame.opcode:?} ${frame.payload:?}`;
 }
 
 /// Opens a connection to `port`, sends a message and a Ping, and once both
@@ -115,17 +136,13 @@ fn client(port: u16) -> Result<List<String>, String> with (TcpSocket, Stream, St
 
     let [status, rest] = peer.read_head();
     let mut seen: List<String> = [status];
-    let mut decoder = FrameDecoder::new(Sender::Server, 1 << 20);
-    decoder.push(&rest);
+    let mut decoder = server_frames(&rest);
     for let _ of 0..<2 {
-        let frame = peer.next_frame(&mut decoder).unwrap();
-        seen.push(`${frame.opcode:?} ${frame.payload:?}`);
+        seen.push(shown(&peer.next_frame(&mut decoder).unwrap()));
     }
 
     peer.send(masked(Opcode::Close, [0x03, 0xe8]));
-    while let Some(frame) = peer.next_frame(&mut decoder) {
-        seen.push(`${frame.opcode:?} ${frame.payload:?}`);
-    }
+    seen.extend(&peer.frames_until_closed(&mut decoder));
     peer.close_side();
     done(port);
     return Ok(seen);
@@ -245,27 +262,20 @@ test "a request head past the limit is refused, whole or not" {
     assert reply.wait().unwrap() == "HTTP/1.1 400 Bad Request";
 }
 
-/// Opens `target`, sends a Close frame right behind the handshake and closes
+/// Opens `/chat`, sends a Close frame right behind the handshake and closes
 /// this side at once, then says what came back.
-fn close_at_once(port: u16, target: String) -> Result<List<String>, String> with (TcpSocket, Stream, StreamWritable) {
+fn close_chat_at_once(port: u16) -> Result<List<String>, String> with (TcpSocket, Stream, StreamWritable) {
     let mut peer = connect(port);
-    let mut bytes = handshake(target);
+    let mut bytes = handshake("/chat");
     bytes.extend(&masked(Opcode::Close, [0x03, 0xe8]));
     peer.send(bytes);
     peer.close_side();
     let [status, rest] = peer.read_head();
     let mut seen: List<String> = [status];
-    let mut decoder = FrameDecoder::new(Sender::Server, 1 << 20);
-    decoder.push(&rest);
-    while let Some(frame) = peer.next_frame(&mut decoder) {
-        seen.push(`${frame.opcode:?} ${frame.payload:?}`);
-    }
+    let mut decoder = server_frames(&rest);
+    seen.extend(&peer.frames_until_closed(&mut decoder));
     done(port);
     return Ok(seen);
-}
-
-fn close_chat_at_once(port: u16) -> Result<List<String>, String> with (TcpSocket, Stream, StreamWritable) {
-    return close_at_once(port, "/chat");
 }
 
 test "a client that closes its side right after its Close still gets the echo" {
@@ -289,12 +299,10 @@ fn receive_one(port: u16) -> Result<i32, String> with (TcpSocket, Stream, Stream
     let mut peer = connect(port);
     peer.send(handshake("/big"));
     let [_, rest] = peer.read_head();
-    let mut decoder = FrameDecoder::new(Sender::Server, 4 << 20);
-    decoder.push(&rest);
+    let mut decoder = server_frames(&rest);
     let length = peer.next_frame(&mut decoder).unwrap().payload.len();
     peer.send(masked(Opcode::Close, [0x03, 0xe8]));
-    while let Some(_) = peer.next_frame(&mut decoder) {
-    }
+    let _ = peer.frames_until_closed(&mut decoder);
     peer.close_side();
     done(port);
     return Ok(length);
