@@ -56,15 +56,12 @@ pub(super) fn nest_dependencies(
         .map(|name| (name.clone(), core_export_type(core_module, name)))
         .collect();
 
-    ctx.register_core_module("guest-callback-shim");
-    builder.core_module_raw(Some("guest-callback-shim"), &shim_module(&slots));
-    ctx.register_core_instance("guest-callback-shim");
-    builder.core_instantiate(
+    let shim_module = builder.core_module_raw(Some("guest-callback-shim"), &shim_module(&slots));
+    let shim = builder.core_instantiate(
         Some("guest-callback-shim"),
-        ctx.core_module_idx("guest-callback-shim"),
+        shim_module,
         Vec::<(&str, ModuleArg)>::new(),
     );
-    let shim = ctx.core_instance_idx("guest-callback-shim");
     let table = builder.core_alias_export(
         Some("guest-callback-table"),
         shim,
@@ -73,8 +70,9 @@ pub(super) fn nest_dependencies(
     );
     for (slot, (name, _)) in slots.iter().enumerate() {
         let alias = slot_alias(name);
-        ctx.register_core_func(&alias);
-        builder.core_alias_export(Some(&alias), shim, &slot.to_string(), ExportKind::Func);
+        let func =
+            builder.core_alias_export(Some(&alias), shim, &slot.to_string(), ExportKind::Func);
+        ctx.bind_core_func(&alias, func);
     }
 
     // One instance per interface the program defines, holding its operations'
@@ -94,29 +92,23 @@ pub(super) fn nest_dependencies(
             .or_insert_with(|| CmTypeGen::emitting_into(interface));
         let exports = instances.entry(interface).or_default();
         let mut val_type = |builder: &mut wasm_encoder::ComponentBuilder,
-                            ctx: &mut ComponentModelContext,
                             exports: &mut Vec<(String, ComponentExportKind, u32)>,
                             ty| {
             let resolved = registry.resolve_type_preserving_local_newtypes(ty);
-            let mut sink = InstanceExportSink {
-                builder,
-                ctx,
-                exports,
-            };
+            let mut sink = InstanceExportSink { builder, exports };
             type_gen.ast_type_to_cm(&mut sink, &resolved, registry, &no_resources)
         };
         let params: Vec<(&str, ComponentValType)> = func
             .params
             .iter()
-            .map(|(_, cm_name, ty)| (cm_name.as_str(), val_type(builder, ctx, exports, ty)))
+            .map(|(_, cm_name, ty)| (cm_name.as_str(), val_type(builder, exports, ty)))
             .collect();
         let result = func
             .return_type
             .as_ref()
-            .map(|ty| val_type(builder, ctx, exports, ty));
+            .map(|ty| val_type(builder, exports, ty));
         let func_type_name = format!("guest-callback-type:{}", callback.function_key);
-        let func_type = ctx.register_type(&func_type_name);
-        let (_, enc) = builder.ty(Some(&func_type_name));
+        let (func_type, enc) = builder.ty(Some(&func_type_name));
         enc.function().params(params).result(result);
 
         let mut options = vec![
@@ -129,8 +121,7 @@ pub(super) fn nest_dependencies(
             ));
         }
         let lift_name = format!("guest-callback:{}", callback.function_key);
-        let lifted = ctx.register_comp_func(&lift_name);
-        builder.lift_func(
+        let lifted = builder.lift_func(
             Some(&lift_name),
             ctx.core_func_idx(&slot_alias(&callback.core_func_name)),
             func_type,
@@ -157,11 +148,7 @@ pub(super) fn nest_dependencies(
             .or_insert_with(|| CmTypeGen::emitting_into(interface));
         let exports = instances.entry(interface).or_default();
         for (name, site) in registry.declared_types(interface) {
-            let mut sink = InstanceExportSink {
-                builder,
-                ctx,
-                exports,
-            };
+            let mut sink = InstanceExportSink { builder, exports };
             if let Some((cm_name, base)) = registry.newtype(interface, name) {
                 type_gen.define_alias(
                     &mut sink,
@@ -179,13 +166,13 @@ pub(super) fn nest_dependencies(
     }
     for (interface, exports) in &instances {
         let key = defined_instance_key(interface);
-        ctx.register_instance(&key);
-        builder.instantiate_exports(
+        let instance = builder.instantiate_exports(
             Some(&key),
             exports
                 .iter()
                 .map(|(name, kind, idx)| (name.as_str(), *kind, *idx)),
         );
+        ctx.bind_instance(&key, instance);
     }
 
     for (index, dependency) in nested.iter().enumerate() {
@@ -205,15 +192,14 @@ pub(super) fn nest_dependencies(
                 (fq.as_str(), ComponentExportKind::Instance, instance)
             })
             .collect();
-        let instance_key = format!("dependency-{index}");
-        ctx.register_instance(&instance_key);
-        builder.instantiate(Some(&instance_key), component, args);
-        let dependency_instance = ctx.instance_idx(&instance_key);
+        let dependency_instance =
+            builder.instantiate(Some(&format!("dependency-{index}")), component, args);
 
         for (export, import) in &dependency.provides {
             let interface = registry_interface(project, import);
-            ctx.register_instance(&interface.instance_key());
-            builder.alias_export(dependency_instance, export, ComponentExportKind::Instance);
+            let provided =
+                builder.alias_export(dependency_instance, export, ComponentExportKind::Instance);
+            ctx.bind_instance(&interface.instance_key(), provided);
             for func in interface
                 .functions
                 .iter()
@@ -238,25 +224,21 @@ pub(super) fn fill_callback_table(
         vec![("table".to_string(), ExportKind::Table, callback_table.table)];
     for (slot, (name, _)) in callback_table.slots.iter().enumerate() {
         let alias = format!("{name}-core");
-        let idx = ctx.register_core_func(&alias);
-        builder.core_alias_export(Some(&alias), main, name, ExportKind::Func);
+        let idx = builder.core_alias_export(Some(&alias), main, name, ExportKind::Func);
         args.push((slot.to_string(), ExportKind::Func, idx));
     }
-    ctx.register_core_instance("guest-callback-fill-args");
     let fill_args = builder.core_instantiate_exports(
         Some("guest-callback-fill-args"),
         args.iter()
             .map(|(name, kind, idx)| (name.as_str(), *kind, *idx)),
     );
-    ctx.register_core_module("guest-callback-fill");
-    builder.core_module_raw(
+    let fill_module = builder.core_module_raw(
         Some("guest-callback-fill"),
         &fill_module(&callback_table.slots),
     );
-    ctx.register_core_instance("guest-callback-fill");
     builder.core_instantiate(
         Some("guest-callback-fill"),
-        ctx.core_module_idx("guest-callback-fill"),
+        fill_module,
         [("", ModuleArg::Instance(fill_args))],
     );
 }
@@ -424,14 +406,12 @@ fn core_val_type(ty: wasmparser::ValType) -> ValType {
 /// level, and records each named one for the interface's instance to export.
 struct InstanceExportSink<'a> {
     builder: &'a mut wasm_encoder::ComponentBuilder,
-    ctx: &'a mut ComponentModelContext,
     exports: &'a mut Vec<(String, ComponentExportKind, u32)>,
 }
 
 impl CmTypeSink for InstanceExportSink<'_> {
     fn define(&mut self, defined: CmDefined<'_>) -> u32 {
-        let idx = self.ctx.register_anon_type();
-        let (_, enc) = self.builder.ty(None);
+        let (idx, enc) = self.builder.ty(None);
         emit_cm_defined(enc.defined_type(), defined);
         idx
     }

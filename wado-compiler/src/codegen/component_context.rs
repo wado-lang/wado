@@ -1,8 +1,9 @@
 //! Component Model index tracking context.
 //!
-//! Provides `ComponentModelContext`, which tracks component-level indices
-//! (types, instances, core functions, modules) to eliminate hardcoded magic
-//! numbers when building Wasm Components with wasm-encoder.
+//! Provides `ComponentModelContext`, which names the component-level indices
+//! (types, instances, functions, the memory) a later step looks up. Every
+//! index is the one wasm-encoder's `ComponentBuilder` returned for the item, so
+//! the builder is the only thing that counts.
 
 use wasm_encoder::PrimitiveValType;
 
@@ -38,14 +39,12 @@ impl CmTypeKey {
     }
 }
 
-/// Tracks component-level indices for types, instances, and core functions.
-/// Used alongside wasm-encoder's `ComponentBuilder` to eliminate magic numbers.
+/// Names component-level indices for types, instances, and core functions.
 pub struct ComponentModelContext {
-    /// Component types keyed by a spelling a later phase can rebuild: a
-    /// structure, an instance or func type, an import's export coordinate.
-    /// A declaration is never one, and `decl_types` keys those by identity.
+    /// Component types keyed by a spelling a later phase can rebuild: an
+    /// import's export coordinate. A declaration is never one, and
+    /// `decl_types` keys those by identity.
     type_names: IndexMap<String, u32>,
-    next_type_idx: u32,
 
     /// Outer-scope types that stand for a declaration, keyed by its identity.
     /// A name cannot key these: two interfaces of one package each declare an
@@ -58,7 +57,6 @@ pub struct ComponentModelContext {
 
     // Component instance indices
     instance_names: IndexMap<String, u32>,
-    next_instance_idx: u32,
 
     /// The CM name of the `error-code` each imported instance exports, recorded
     /// where the instance type is built. An alias reads it here rather than
@@ -68,22 +66,15 @@ pub struct ComponentModelContext {
 
     // Core function indices (at component level - aliased/lowered functions)
     core_func_names: IndexMap<String, u32>,
-    next_core_func_idx: u32,
 
     // Core memory index
     core_memory_idx: Option<u32>,
 
     // Component-level function indices (lifted functions)
     comp_func_names: IndexMap<String, u32>,
-    next_comp_func_idx: u32,
-
-    // Core module indices
-    core_module_names: IndexMap<String, u32>,
-    next_core_module_idx: u32,
 
     // Core instance indices
     core_instance_names: IndexMap<String, u32>,
-    next_core_instance_idx: u32,
 
     /// Named CM types `(cm_name, type_idx)` that a `--lib` default-interface
     /// export defines top-level, collected by `emit_world_exports` and
@@ -94,25 +85,17 @@ pub struct ComponentModelContext {
 }
 
 impl ComponentModelContext {
-    /// Create a new context with all indices starting at 0
     pub fn new() -> Self {
         Self {
             type_names: IndexMap::default(),
-            next_type_idx: 0,
             cm_type_interner: IndexMap::default(),
             decl_types: IndexMap::default(),
             instance_names: IndexMap::default(),
-            next_instance_idx: 0,
             instance_error_codes: IndexMap::default(),
             core_func_names: IndexMap::default(),
-            next_core_func_idx: 0,
             core_memory_idx: None,
             comp_func_names: IndexMap::default(),
-            next_comp_func_idx: 0,
-            core_module_names: IndexMap::default(),
-            next_core_module_idx: 0,
             core_instance_names: IndexMap::default(),
-            next_core_instance_idx: 0,
             lib_export_types: Vec::new(),
         }
     }
@@ -128,12 +111,9 @@ impl ComponentModelContext {
         &self.lib_export_types
     }
 
-    /// Register a component type and return its index
-    pub fn register_type(&mut self, name: &str) -> u32 {
-        let idx = self.next_type_idx;
+    /// Name the component type the builder emitted at `idx`.
+    pub fn bind_type(&mut self, name: &str, idx: u32) {
         self.type_names.insert(name.to_string(), idx);
-        self.next_type_idx += 1;
-        idx
     }
 
     /// Bind a declaration's identity to an already-emitted outer type index.
@@ -154,13 +134,6 @@ impl ComponentModelContext {
     /// Every declaration bound so far, with its outer type index.
     pub fn decl_types(&self) -> impl Iterator<Item = (DefId, u32)> + '_ {
         self.decl_types.iter().map(|(&def, &idx)| (def, idx))
-    }
-
-    /// Reserve a component type index without binding a name.
-    pub fn register_anon_type(&mut self) -> u32 {
-        let idx = self.next_type_idx;
-        self.next_type_idx += 1;
-        idx
     }
 
     pub fn intern_lookup(&self, key: &CmTypeKey) -> Option<u32> {
@@ -184,12 +157,9 @@ impl ComponentModelContext {
         self.type_names.contains_key(name)
     }
 
-    /// Register a component instance and return its index
-    pub fn register_instance(&mut self, name: &str) -> u32 {
-        let idx = self.next_instance_idx;
+    /// Name the component instance the builder created at `idx`.
+    pub fn bind_instance(&mut self, name: &str, idx: u32) {
         self.instance_names.insert(name.to_string(), idx);
-        self.next_instance_idx += 1;
-        idx
     }
 
     /// Get component instance index by name
@@ -217,17 +187,9 @@ impl ComponentModelContext {
         self.instance_error_codes.get(name).map(String::as_str)
     }
 
-    /// Get the current component instance count
-    pub fn instance_count(&self) -> u32 {
-        self.next_instance_idx
-    }
-
-    /// Register a core function (at component level) and return its index
-    pub fn register_core_func(&mut self, name: &str) -> u32 {
-        let idx = self.next_core_func_idx;
+    /// Name the component-level core function the builder created at `idx`.
+    pub fn bind_core_func(&mut self, name: &str, idx: u32) {
         self.core_func_names.insert(name.to_string(), idx);
-        self.next_core_func_idx += 1;
-        idx
     }
 
     /// Get core function index by name
@@ -253,12 +215,9 @@ impl ComponentModelContext {
         self.core_memory_idx.expect("memory not set")
     }
 
-    /// Register a component-level function (lifted) and return its index
-    pub fn register_comp_func(&mut self, name: &str) -> u32 {
-        let idx = self.next_comp_func_idx;
+    /// Name the component-level function the builder created at `idx`.
+    pub fn bind_comp_func(&mut self, name: &str, idx: u32) {
         self.comp_func_names.insert(name.to_string(), idx);
-        self.next_comp_func_idx += 1;
-        idx
     }
 
     /// Get component-level function index by name
@@ -274,34 +233,9 @@ impl ComponentModelContext {
         self.comp_func_names.contains_key(name)
     }
 
-    /// Skip a component-level function index without registering a name.
-    /// Use this when builder operations consume a function index (e.g., export).
-    pub fn skip_comp_func_idx(&mut self) {
-        self.next_comp_func_idx += 1;
-    }
-
-    /// Register a core module and return its index
-    pub fn register_core_module(&mut self, name: &str) -> u32 {
-        let idx = self.next_core_module_idx;
-        self.core_module_names.insert(name.to_string(), idx);
-        self.next_core_module_idx += 1;
-        idx
-    }
-
-    /// Get core module index by name
-    pub fn core_module_idx(&self, name: &str) -> u32 {
-        *self
-            .core_module_names
-            .get(name)
-            .unwrap_or_else(|| panic!("unknown core module: {name}"))
-    }
-
-    /// Register a core instance and return its index
-    pub fn register_core_instance(&mut self, name: &str) -> u32 {
-        let idx = self.next_core_instance_idx;
+    /// Name the core instance the builder created at `idx`.
+    pub fn bind_core_instance(&mut self, name: &str, idx: u32) {
         self.core_instance_names.insert(name.to_string(), idx);
-        self.next_core_instance_idx += 1;
-        idx
     }
 
     /// Get core instance index by name

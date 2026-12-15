@@ -73,11 +73,11 @@ pub fn build_component(
     generate_cm_world_func_imports(&mut builder, &mut ctx, project);
 
     // Type: result unit for run function (needed for task.return)
-    let result_unit_type = ctx.register_type("result-unit");
-    {
-        let (_, enc) = builder.ty(Some("result-unit"));
+    let result_unit_type = {
+        let (idx, enc) = builder.ty(Some("result-unit"));
         enc.defined_type().result(None, None);
-    }
+        idx
+    };
 
     // Emit the shared `core:kiln/types` instance before the canon and export
     // passes, which reference its `input-file`/`response`/`error` types.
@@ -104,30 +104,11 @@ pub fn build_component(
     // Core memory module
     let mem_info = wasm_modules.get("mem");
     let mem_module = build_memory_module(project.strip_names, mem_info, project.codegen_flags);
-    ctx.register_core_module("mem-mod");
-    builder.core_module_raw(Some("mem-mod"), &mem_module);
-
-    ctx.register_core_instance("mem");
-    builder.core_instantiate(
-        Some("mem"),
-        ctx.core_module_idx("mem-mod"),
-        Vec::<(&str, ModuleArg)>::new(),
-    );
-
-    ctx.set_memory(0);
-    builder.core_alias_export(
-        Some("memory"),
-        ctx.core_instance_idx("mem"),
-        "memory",
-        ExportKind::Memory,
-    );
-    ctx.register_core_func("realloc");
-    builder.core_alias_export(
-        Some("realloc"),
-        ctx.core_instance_idx("mem"),
-        "realloc",
-        ExportKind::Func,
-    );
+    let mem_module = builder.core_module_raw(Some("mem-mod"), &mem_module);
+    let mem = builder.core_instantiate(Some("mem"), mem_module, Vec::<(&str, ModuleArg)>::new());
+    ctx.set_memory(builder.core_alias_export(Some("memory"), mem, "memory", ExportKind::Memory));
+    let realloc = builder.core_alias_export(Some("realloc"), mem, "realloc", ExportKind::Func);
+    ctx.bind_core_func("realloc", realloc);
 
     let callback_table =
         guest_callbacks::nest_dependencies(&mut builder, &mut ctx, project, core_module, &nested);
@@ -208,8 +189,8 @@ pub fn build_component(
                         // interface's instance is already available to alias from.
                         let (instance_key, cm_name) = decl_export(project, decl);
                         let inst_idx = ctx.instance_idx(&instance_key);
-                        builder.alias_export(inst_idx, cm_name, ComponentExportKind::Type);
-                        let idx = ctx.register_anon_type();
+                        let idx =
+                            builder.alias_export(inst_idx, cm_name, ComponentExportKind::Type);
                         ctx.bind_decl_type(decl.def(), idx);
                         idx
                     });
@@ -219,8 +200,7 @@ pub fn build_component(
                     )
                 }
             };
-            let idx = ctx.register_anon_type();
-            let (_, enc) = builder.ty(Some(&type_key));
+            let (idx, enc) = builder.ty(Some(&type_key));
             enc.defined_type().stream(Some(val_type));
             map.insert(payload, idx);
         }
@@ -247,11 +227,10 @@ pub fn build_component(
         .copied()
         .unwrap_or_else(|| {
             // If no stream<u8> intrinsics are needed, define it anyway for HTTP
-            ctx.register_type("stream-u8");
-            let (_, enc) = builder.ty(Some("stream-u8"));
+            let (idx, enc) = builder.ty(Some("stream-u8"));
             enc.defined_type()
                 .stream(Some(ComponentValType::Primitive(PrimitiveValType::U8)));
-            ctx.type_idx("stream-u8")
+            idx
         });
 
     let mut transmission_future_types: IndexMap<DefId, u32> = IndexMap::default();
@@ -291,8 +270,7 @@ pub fn build_component(
     }
 
     // Build scalar future types (e.g., future<s32>) from structured metadata
-    let scalar_future_types =
-        build_scalar_future_types(&mut builder, &mut ctx, &all_canonical_intrinsics);
+    let scalar_future_types = build_scalar_future_types(&mut builder, &all_canonical_intrinsics);
 
     // Build general future types (e.g., future<string>, future<list<u32>>).
     let value_future_types =
@@ -336,8 +314,7 @@ pub fn build_component(
     }
 
     // Embed core module
-    ctx.register_core_module("main-mod");
-    builder.core_module_raw(Some("main-mod"), core_module);
+    let main_module = builder.core_module_raw(Some("main-mod"), core_module);
 
     // Build wasi instance
     let mut wasi_exports: Vec<(String, ExportKind, u32)> = Vec::new();
@@ -357,7 +334,6 @@ pub fn build_component(
         .map(|(name, kind, idx)| (name.as_str(), *kind, *idx))
         .collect();
     let wasi_instance = builder.core_instantiate_exports(Some("wasi-instance"), wasi_exports_refs);
-    ctx.register_core_instance("wasi");
 
     // Build mem instance
     let mem_exports: Vec<(&str, ExportKind, u32)> = vec![
@@ -365,14 +341,11 @@ pub fn build_component(
         ("realloc", ExportKind::Func, ctx.core_func_idx("realloc")),
     ];
     let mem_instance = builder.core_instantiate_exports(Some("mem-instance"), mem_exports);
-    ctx.register_core_instance("mem-inst");
 
     // Build per-namespace instances for each imported wasm module.
     // The main module's `(import "<namespace>" "<export>" ...)` directives
     // use the canonical namespace string (e.g. `wasm:core:libm.wat`), so
-    // each instance is keyed by the same string. Each
-    // `core_instantiate_exports` call bumps the builder's instance
-    // counter, so we must call `ctx.register_core_instance` in lockstep.
+    // each instance is keyed by the same string.
     let mut wasm_namespace_instances: Vec<(String, u32)> = Vec::new();
     for (namespace, used_exports) in &imported_wasm_module_uses {
         let instance_label = format!(
@@ -397,14 +370,12 @@ pub fn build_component(
             .map(|(name, kind, idx)| (name.as_str(), *kind, *idx))
             .collect();
         let instance = builder.core_instantiate_exports(Some(&instance_label), exports_refs);
-        ctx.register_core_instance(&instance_label);
         wasm_namespace_instances.push((namespace.clone(), instance));
     }
 
-    let extern_instance = embed_extern_import_stubs(&mut builder, &mut ctx, wir_package);
+    let extern_instance = embed_extern_import_stubs(&mut builder, wir_package);
 
     // Instantiate core module
-    ctx.register_core_instance("main");
     let mut main_args: Vec<(&str, ModuleArg)> = vec![
         ("wasi", ModuleArg::Instance(wasi_instance)),
         ("mem", ModuleArg::Instance(mem_instance)),
@@ -415,7 +386,8 @@ pub fn build_component(
     for (namespace, instance) in &wasm_namespace_instances {
         main_args.push((namespace.as_str(), ModuleArg::Instance(*instance)));
     }
-    builder.core_instantiate(Some("main"), ctx.core_module_idx("main-mod"), main_args);
+    let main = builder.core_instantiate(Some("main"), main_module, main_args);
+    ctx.bind_core_instance("main", main);
     if let Some(callback_table) = &callback_table {
         guest_callbacks::fill_callback_table(&mut builder, &mut ctx, callback_table);
     }
@@ -475,12 +447,19 @@ pub fn build_component(
         builder.append_names();
     }
 
+    let instance_count = builder.instance_count();
     let mut component_bytes = builder.finish();
 
     // Emit the per-interface CM instance exports (`wasi:cli/run`,
     // `wasi:http/handler`) for the lifted funcs `emit_world_exports` created;
     // freestanding world functions stay bare. See the function doc.
-    append_interface_instance_exports(&mut component_bytes, &ctx, project, component_plan);
+    append_interface_instance_exports(
+        &mut component_bytes,
+        instance_count,
+        &ctx,
+        project,
+        component_plan,
+    );
 
     // Compose in imported CM component dependencies so the result is standalone.
     compose_dependency_components(
@@ -587,13 +566,12 @@ fn alias_provided_types(
         if ctx.has_decl_type(def) {
             continue;
         }
-        let idx = ctx.register_anon_type();
-        ctx.bind_decl_type(def, idx);
-        builder.alias_export(
+        let idx = builder.alias_export(
             ctx.instance_idx(instance_key),
             cm_name,
             ComponentExportKind::Type,
         );
+        ctx.bind_decl_type(def, idx);
     }
 }
 
@@ -745,32 +723,18 @@ fn embed_imported_wasm_modules(
         )
         .unwrap_or_else(|e| panic!("failed to process wasm asset {namespace:?}: {e}"));
 
-        ctx.register_core_module(&module_label);
-        builder.core_module_raw(Some(&module_label), &embedded);
-
-        // Order matters: builder.core_instantiate{,_exports}() each create a
-        // new core instance and bump the builder's instance counter. We
-        // call `ctx.register_core_instance` immediately after each so the
-        // `ctx`-side counter stays in lockstep with the builder's.
+        let module = builder.core_module_raw(Some(&module_label), &embedded);
         let env_exports = [("memory", ExportKind::Memory, ctx.memory_idx())];
         let env_instance = builder.core_instantiate_exports(Some(&env_instance_label), env_exports);
-        ctx.register_core_instance(&env_instance_label);
-
-        builder.core_instantiate(
+        let instance = builder.core_instantiate(
             Some(&instance_label),
-            ctx.core_module_idx(&module_label),
+            module,
             [("env", ModuleArg::Instance(env_instance))],
         );
-        ctx.register_core_instance(&instance_label);
-
         for func_name in used_exports {
-            ctx.register_core_func(&wasm_export_label(namespace, func_name));
-            builder.core_alias_export(
-                Some(func_name),
-                ctx.core_instance_idx(&instance_label),
-                func_name,
-                ExportKind::Func,
-            );
+            let func =
+                builder.core_alias_export(Some(func_name), instance, func_name, ExportKind::Func);
+            ctx.bind_core_func(&wasm_export_label(namespace, func_name), func);
         }
     }
 }
@@ -782,7 +746,6 @@ fn embed_imported_wasm_modules(
 /// `None` when the program imports none.
 fn embed_extern_import_stubs(
     builder: &mut ComponentBuilder,
-    ctx: &mut ComponentModelContext,
     wir_package: &WirPackage,
 ) -> Option<u32> {
     use wasm_encoder::{
@@ -848,16 +811,9 @@ fn embed_extern_import_stubs(
         .section(&exports)
         .section(&code);
 
-    ctx.register_core_module("extern-stubs");
-    builder.core_module_raw(Some("extern-stubs"), &module.finish());
+    let module = builder.core_module_raw(Some("extern-stubs"), &module.finish());
     let no_args: [(&str, ModuleArg); 0] = [];
-    let instance = builder.core_instantiate(
-        Some("extern-stubs"),
-        ctx.core_module_idx("extern-stubs"),
-        no_args,
-    );
-    ctx.register_core_instance("extern-stubs");
-    Some(instance)
+    Some(builder.core_instantiate(Some("extern-stubs"), module, no_args))
 }
 
 /// Build the `future<result<_, error-code>>` type for one `ErrorCode`
@@ -937,15 +893,15 @@ fn alias_resource_type(
     if let Some(idx) = aliased_type_idx(ctx, project, interface_fq, resource_name, cm_name) {
         return idx;
     }
-    let idx = ctx.register_type(&resource_export_key(interface_fq, cm_name));
-    if let Some(def) = cm_decl_def(project, interface_fq, resource_name) {
-        ctx.bind_decl_type(def, idx);
-    }
-    builder.alias_export(
+    let idx = builder.alias_export(
         ctx.instance_idx(instance_key),
         cm_name,
         ComponentExportKind::Type,
     );
+    ctx.bind_type(&resource_export_key(interface_fq, cm_name), idx);
+    if let Some(def) = cm_decl_def(project, interface_fq, resource_name) {
+        ctx.bind_decl_type(def, idx);
+    }
     idx
 }
 
@@ -1101,21 +1057,12 @@ fn emit_kiln_world_types(
     emit_export(&mut instance_type, &mut next_idx, "error", error_local);
 
     // Register the instance type at the component level.
-    let instance_type_idx = ctx.register_type("kiln-types-instance-type");
-    {
-        let (_, enc) = builder.ty(Some("kiln-types-instance-type"));
-        enc.instance(&instance_type);
-    }
-
-    // Import the instance as `core:kiln/types@0.1.0`.
-    ctx.register_instance("kiln-types");
-    builder.import(
+    let instance_type_idx = builder.type_instance(Some("kiln-types-instance-type"), &instance_type);
+    let kiln_types = builder.import(
         "core:kiln/types@0.1.0",
         wasm_encoder::ComponentTypeRef::Instance(instance_type_idx),
     );
 
-    // Reserving an index per alias keeps the component's type counter in lockstep
-    // with the encoder's, so downstream registrations stay in sync.
     let mut aliased: IndexMap<&str, u32> = IndexMap::default();
     for (export_name, wado_name) in [
         ("input-file", "InputFile"),
@@ -1123,12 +1070,7 @@ fn emit_kiln_world_types(
         ("response", "Response"),
         ("error", "Error"),
     ] {
-        builder.alias_export(
-            ctx.instance_idx("kiln-types"),
-            export_name,
-            ComponentExportKind::Type,
-        );
-        let idx = ctx.register_anon_type();
+        let idx = builder.alias_export(kiln_types, export_name, ComponentExportKind::Type);
         aliased.insert(export_name, idx);
         if let Some(def) = cm_decl_def(project, KILN_TYPES_INTERFACE, wado_name) {
             ctx.bind_decl_type(def, idx);
@@ -1200,8 +1142,7 @@ fn intern_cm_type(
         ),
     };
 
-    let idx = ctx.register_anon_type();
-    let (_, enc) = builder.ty(debug_name);
+    let (idx, enc) = builder.ty(debug_name);
     match resolved {
         ResolvedCmType::Own(resource) => {
             enc.defined_type().own(resource);
@@ -1314,11 +1255,10 @@ fn build_future_intrinsic_types(
 
 /// Build component-level `future<T>` types for scalar CM types (e.g., `future<s32>`).
 ///
-/// Collects unique scalar payload types from the canonical intrinsics and registers
+/// Collects unique scalar payload types from the canonical intrinsics and emits
 /// the corresponding component types. Returns a map from `CmScalarType` to type index.
 fn build_scalar_future_types(
     builder: &mut ComponentBuilder,
-    ctx: &mut ComponentModelContext,
     canonical_intrinsics: &[CanonicalIntrinsic],
 ) -> IndexSet<(CmScalarType, u32)> {
     let mut scalars: IndexSet<CmScalarType> = IndexSet::default();
@@ -1332,12 +1272,9 @@ fn build_scalar_future_types(
     for scalar in &scalars {
         let prim = cm_scalar_to_primitive(*scalar);
         let type_name = format!("future-{scalar}");
-        let future_type = ctx.register_type(&type_name);
-        {
-            let (_, enc) = builder.ty(Some(&type_name));
-            enc.defined_type()
-                .future(Some(ComponentValType::Primitive(prim)));
-        }
+        let (future_type, enc) = builder.ty(Some(&type_name));
+        enc.defined_type()
+            .future(Some(ComponentValType::Primitive(prim)));
         result.insert((*scalar, future_type));
     }
 
@@ -1538,130 +1475,63 @@ fn emit_canonical_intrinsics(
     lib_type_gen: &mut Option<CmTypeGen>,
 ) {
     for intrinsic in canonical_intrinsics {
-        ctx.register_core_func(&intrinsic.import_name());
-
-        match intrinsic {
-            CanonicalIntrinsic::StreamNew(payload) => {
-                let st = stream_types[payload];
-                builder.stream_new(st);
-            }
+        let future_type = |payload: &CmFuturePayload| {
+            resolve_future_type(
+                payload.clone(),
+                trailers_future_type,
+                transmission_future_types,
+                scalar_future_types,
+                value_future_types,
+            )
+        };
+        let async_memory = [
+            CanonicalOption::Async,
+            CanonicalOption::Memory(ctx.memory_idx()),
+            CanonicalOption::Realloc(ctx.core_func_idx("realloc")),
+        ];
+        let utf8_memory = [
+            CanonicalOption::UTF8,
+            CanonicalOption::Memory(ctx.memory_idx()),
+            CanonicalOption::Realloc(ctx.core_func_idx("realloc")),
+        ];
+        let core_func = match intrinsic {
+            CanonicalIntrinsic::StreamNew(payload) => builder.stream_new(stream_types[payload]),
             CanonicalIntrinsic::StreamWrite(payload) => {
-                let st = stream_types[payload];
-                builder.stream_write(
-                    st,
-                    [
-                        CanonicalOption::Async,
-                        CanonicalOption::Memory(ctx.memory_idx()),
-                        CanonicalOption::Realloc(ctx.core_func_idx("realloc")),
-                    ],
-                );
+                builder.stream_write(stream_types[payload], async_memory)
             }
             CanonicalIntrinsic::StreamRead(payload) => {
-                let st = stream_types[payload];
-                builder.stream_read(
-                    st,
-                    [
-                        CanonicalOption::Async,
-                        CanonicalOption::Memory(ctx.memory_idx()),
-                        CanonicalOption::Realloc(ctx.core_func_idx("realloc")),
-                    ],
-                );
+                builder.stream_read(stream_types[payload], async_memory)
             }
             CanonicalIntrinsic::StreamDropWritable(payload) => {
-                builder.stream_drop_writable(stream_types[payload]);
+                builder.stream_drop_writable(stream_types[payload])
             }
             CanonicalIntrinsic::StreamDropReadable(payload) => {
-                builder.stream_drop_readable(stream_types[payload]);
+                builder.stream_drop_readable(stream_types[payload])
             }
             CanonicalIntrinsic::StreamCancelRead(payload) => {
-                builder.stream_cancel_read(stream_types[payload], false);
+                builder.stream_cancel_read(stream_types[payload], false)
             }
             CanonicalIntrinsic::StreamCancelWrite(payload) => {
-                builder.stream_cancel_write(stream_types[payload], false);
+                builder.stream_cancel_write(stream_types[payload], false)
             }
-            CanonicalIntrinsic::FutureNew(payload) => {
-                let ft = resolve_future_type(
-                    payload.clone(),
-                    trailers_future_type,
-                    transmission_future_types,
-                    scalar_future_types,
-                    value_future_types,
-                );
-                builder.future_new(ft);
-            }
+            CanonicalIntrinsic::FutureNew(payload) => builder.future_new(future_type(payload)),
             CanonicalIntrinsic::FutureWrite(payload) => {
-                let ft = resolve_future_type(
-                    payload.clone(),
-                    trailers_future_type,
-                    transmission_future_types,
-                    scalar_future_types,
-                    value_future_types,
-                );
-                builder.future_write(
-                    ft,
-                    [
-                        CanonicalOption::Async,
-                        CanonicalOption::Memory(ctx.memory_idx()),
-                        CanonicalOption::Realloc(ctx.core_func_idx("realloc")),
-                    ],
-                );
+                builder.future_write(future_type(payload), async_memory)
             }
             CanonicalIntrinsic::FutureRead(payload) => {
-                let ft = resolve_future_type(
-                    payload.clone(),
-                    trailers_future_type,
-                    transmission_future_types,
-                    scalar_future_types,
-                    value_future_types,
-                );
-                builder.future_read(
-                    ft,
-                    [
-                        CanonicalOption::Async,
-                        CanonicalOption::Memory(ctx.memory_idx()),
-                        CanonicalOption::Realloc(ctx.core_func_idx("realloc")),
-                    ],
-                );
+                builder.future_read(future_type(payload), async_memory)
             }
             CanonicalIntrinsic::FutureCancelRead(payload) => {
-                let ft = resolve_future_type(
-                    payload.clone(),
-                    trailers_future_type,
-                    transmission_future_types,
-                    scalar_future_types,
-                    value_future_types,
-                );
-                builder.future_cancel_read(ft, false);
+                builder.future_cancel_read(future_type(payload), false)
             }
             CanonicalIntrinsic::FutureCancelWrite(payload) => {
-                let ft = resolve_future_type(
-                    payload.clone(),
-                    trailers_future_type,
-                    transmission_future_types,
-                    scalar_future_types,
-                    value_future_types,
-                );
-                builder.future_cancel_write(ft, false);
+                builder.future_cancel_write(future_type(payload), false)
             }
             CanonicalIntrinsic::FutureDropWritable(payload) => {
-                let ft = resolve_future_type(
-                    payload.clone(),
-                    trailers_future_type,
-                    transmission_future_types,
-                    scalar_future_types,
-                    value_future_types,
-                );
-                builder.future_drop_writable(ft);
+                builder.future_drop_writable(future_type(payload))
             }
             CanonicalIntrinsic::FutureDropReadable(payload) => {
-                let ft = resolve_future_type(
-                    payload.clone(),
-                    trailers_future_type,
-                    transmission_future_types,
-                    scalar_future_types,
-                    value_future_types,
-                );
-                builder.future_drop_readable(ft);
+                builder.future_drop_readable(future_type(payload))
             }
             CanonicalIntrinsic::TaskReturn(key) => {
                 let memory_idx = ctx.memory_idx();
@@ -1688,50 +1558,25 @@ fn emit_canonical_intrinsics(
                             }),
                     ),
                 };
-                builder.task_return(result_ty, [CanonicalOption::Memory(memory_idx)]);
+                builder.task_return(result_ty, [CanonicalOption::Memory(memory_idx)])
             }
-            CanonicalIntrinsic::WaitableSetNew => {
-                builder.waitable_set_new();
-            }
-            CanonicalIntrinsic::WaitableJoin => {
-                builder.waitable_join();
-            }
-            CanonicalIntrinsic::WaitableSetWait => {
-                builder.waitable_set_wait(ctx.memory_idx());
-            }
-            CanonicalIntrinsic::WaitableSetPoll => {
-                builder.waitable_set_poll(ctx.memory_idx());
-            }
-            CanonicalIntrinsic::WaitableSetDrop => {
-                builder.waitable_set_drop();
-            }
-            CanonicalIntrinsic::SubtaskDrop => {
-                builder.subtask_drop();
-            }
-            CanonicalIntrinsic::SubtaskCancel => {
-                builder.subtask_cancel(false);
-            }
-            CanonicalIntrinsic::ErrorContextNew => {
-                builder.error_context_new([
-                    CanonicalOption::UTF8,
-                    CanonicalOption::Memory(ctx.memory_idx()),
-                    CanonicalOption::Realloc(ctx.core_func_idx("realloc")),
-                ]);
-            }
+            CanonicalIntrinsic::WaitableSetNew => builder.waitable_set_new(),
+            CanonicalIntrinsic::WaitableJoin => builder.waitable_join(),
+            CanonicalIntrinsic::WaitableSetWait => builder.waitable_set_wait(ctx.memory_idx()),
+            CanonicalIntrinsic::WaitableSetPoll => builder.waitable_set_poll(ctx.memory_idx()),
+            CanonicalIntrinsic::WaitableSetDrop => builder.waitable_set_drop(),
+            CanonicalIntrinsic::SubtaskDrop => builder.subtask_drop(),
+            CanonicalIntrinsic::SubtaskCancel => builder.subtask_cancel(false),
+            CanonicalIntrinsic::ErrorContextNew => builder.error_context_new(utf8_memory),
             CanonicalIntrinsic::ErrorContextDebugMessage => {
-                builder.error_context_debug_message([
-                    CanonicalOption::UTF8,
-                    CanonicalOption::Memory(ctx.memory_idx()),
-                    CanonicalOption::Realloc(ctx.core_func_idx("realloc")),
-                ]);
+                builder.error_context_debug_message(utf8_memory)
             }
-            CanonicalIntrinsic::ErrorContextDrop => {
-                builder.error_context_drop();
-            }
+            CanonicalIntrinsic::ErrorContextDrop => builder.error_context_drop(),
             CanonicalIntrinsic::ResourceDrop(decl) => {
-                builder.resource_drop(canonical_decl_type_idx(ctx, project, decl));
+                builder.resource_drop(canonical_decl_type_idx(ctx, project, decl))
             }
-        }
+        };
+        ctx.bind_core_func(&intrinsic.import_name(), core_func);
     }
 }
 
@@ -1955,10 +1800,7 @@ struct TopLevelSink<'a> {
 
 impl CmTypeSink for TopLevelSink<'_> {
     fn define(&mut self, defined: CmDefined<'_>) -> u32 {
-        // Reserve the ctx index first (mirrors `intern_cm_type`) so it matches
-        // the builder's appended type index.
-        let idx = self.ctx.register_anon_type();
-        let (_, enc) = self.builder.ty(None);
+        let (idx, enc) = self.builder.ty(None);
         emit_cm_defined(enc.defined_type(), defined);
         idx
     }
@@ -1995,8 +1837,7 @@ fn emit_world_exports(
         let core_name = format!("{}-core", export.name);
         let func_type_name = format!("{}-func-type", export.name);
 
-        ctx.register_core_func(&core_name);
-        builder.core_alias_export(
+        let core_func = builder.core_alias_export(
             Some(&core_name),
             ctx.core_instance_idx("main"),
             &export.name,
@@ -2044,8 +1885,7 @@ fn emit_world_exports(
                 )
             });
 
-            let func_type = ctx.register_type(&func_type_name);
-            let (_, enc) = builder.ty(Some(&func_type_name));
+            let (func_type, enc) = builder.ty(Some(&func_type_name));
             let param_refs: Vec<(&str, ComponentValType)> =
                 param_vals.iter().map(|(n, v)| (n.as_str(), *v)).collect();
             enc.function()
@@ -2054,37 +1894,32 @@ fn emit_world_exports(
                 .result(result_val);
             func_type
         } else {
-            let func_type = ctx.register_type(&func_type_name);
-            {
-                let (_, enc) = builder.ty(Some(&func_type_name));
-
-                let param_vals: Vec<(String, ComponentValType)> = export
-                    .cm_params
-                    .iter()
-                    .map(|(name, cm_ty)| {
-                        (
-                            name.clone(),
-                            cm_export_type_to_valtype(ctx, project, cm_ty, result_unit_type),
-                        )
-                    })
-                    .collect();
-                let param_refs: Vec<(&str, ComponentValType)> = param_vals
-                    .iter()
-                    .map(|(n, val)| (n.as_str(), *val))
-                    .collect();
-                let result_val = export
-                    .cm_result
-                    .as_ref()
-                    .map(|ty| cm_export_type_to_valtype(ctx, project, ty, result_unit_type));
-                enc.function()
-                    .async_(export.is_async)
-                    .params(param_refs)
-                    .result(result_val);
-            }
+            let (func_type, enc) = builder.ty(Some(&func_type_name));
+            let param_vals: Vec<(String, ComponentValType)> = export
+                .cm_params
+                .iter()
+                .map(|(name, cm_ty)| {
+                    (
+                        name.clone(),
+                        cm_export_type_to_valtype(ctx, project, cm_ty, result_unit_type),
+                    )
+                })
+                .collect();
+            let param_refs: Vec<(&str, ComponentValType)> = param_vals
+                .iter()
+                .map(|(n, val)| (n.as_str(), *val))
+                .collect();
+            let result_val = export
+                .cm_result
+                .as_ref()
+                .map(|ty| cm_export_type_to_valtype(ctx, project, ty, result_unit_type));
+            enc.function()
+                .async_(export.is_async)
+                .params(param_refs)
+                .result(result_val);
             func_type
         };
 
-        ctx.register_comp_func(&export.name);
         // `realloc` is always supplied to the canon. The Wado runtime always
         // exports a `realloc` (the chosen allocator), and wasm-tools accepts
         // the option even on canons whose lift code never calls back into it
@@ -2101,33 +1936,22 @@ fn emit_world_exports(
         lift_opts.push(CanonicalOption::Realloc(ctx.core_func_idx("realloc")));
         if let Some(post_return) = &export.post_return_core_name {
             let alias = format!("{post_return}-core");
-            ctx.register_core_func(&alias);
-            builder.core_alias_export(
+            let post_return = builder.core_alias_export(
                 Some(&alias),
                 ctx.core_instance_idx("main"),
                 post_return,
                 ExportKind::Func,
             );
-            lift_opts.push(CanonicalOption::PostReturn(ctx.core_func_idx(&alias)));
+            lift_opts.push(CanonicalOption::PostReturn(post_return));
         }
-        builder.lift_func(
-            Some(cm_name),
-            ctx.core_func_idx(&core_name),
-            func_type,
-            lift_opts,
-        );
+        let lifted = builder.lift_func(Some(cm_name), core_func, func_type, lift_opts);
+        ctx.bind_comp_func(&export.name, lifted);
 
         // Interface exports go in an instance export (added by
         // `append_interface_instance_exports`), not bare; only a function the
         // world exports directly, outside any interface, is exported bare here.
         if export.from_interface_fq.is_none() {
-            builder.export(
-                cm_name,
-                ComponentExportKind::Func,
-                ctx.comp_func_idx(&export.name),
-                None,
-            );
-            ctx.skip_comp_func_idx();
+            builder.export(cm_name, ComponentExportKind::Func, lifted, None);
         }
     }
 
@@ -2137,41 +1961,29 @@ fn emit_world_exports(
         let core_name = format!("{export_name}-core");
         let test_func_type_name = format!("{export_name}-func-type");
 
-        ctx.register_core_func(&core_name);
-        builder.core_alias_export(
+        let core_func = builder.core_alias_export(
             Some(&core_name),
             ctx.core_instance_idx("main"),
             &test.function_name,
             ExportKind::Func,
         );
 
-        let test_func_type = ctx.register_type(&test_func_type_name);
-        {
-            let (_, enc) = builder.ty(Some(&test_func_type_name));
-            enc.function()
-                .async_(true)
-                .params::<[(&str, ComponentValType); 0], ComponentValType>([])
-                .result(Some(ComponentValType::Type(result_unit_type)));
-        }
+        let (test_func_type, enc) = builder.ty(Some(&test_func_type_name));
+        enc.function()
+            .async_(true)
+            .params::<[(&str, ComponentValType); 0], ComponentValType>([])
+            .result(Some(ComponentValType::Type(result_unit_type)));
 
-        ctx.register_comp_func(export_name);
-        builder.lift_func(
+        let lifted = builder.lift_func(
             Some(export_name),
-            ctx.core_func_idx(&core_name),
+            core_func,
             test_func_type,
             [
                 CanonicalOption::Async,
                 CanonicalOption::Memory(ctx.memory_idx()),
             ],
         );
-
-        builder.export(
-            export_name,
-            ComponentExportKind::Func,
-            ctx.comp_func_idx(export_name),
-            None,
-        );
-        ctx.skip_comp_func_idx();
+        builder.export(export_name, ComponentExportKind::Func, lifted, None);
     }
 }
 
@@ -2259,37 +2071,29 @@ fn import_cli_types(
         .cm_interface_registry
         .get_enum_variants_by_source(&cli_types_interface, ERROR_CODE_WADO_NAME)
         .expect("ErrorCode enum not found in wasi:cli/types");
-    let types_instance_type = ctx.register_type("types-instance-type");
-    {
-        let (_, enc) = builder.ty(Some("types-instance-type"));
-        let mut instance_type = InstanceType::new();
-        instance_type
-            .ty()
-            .defined_type()
-            .enum_type(error_code_variants.iter().map(String::as_str));
-        instance_type.export(
-            error_code_cm_name,
-            wasm_encoder::ComponentTypeRef::Type(TypeBounds::Eq(0)),
-        );
-        enc.instance(&instance_type);
-    }
+    let mut instance_type = InstanceType::new();
+    instance_type
+        .ty()
+        .defined_type()
+        .enum_type(error_code_variants.iter().map(String::as_str));
+    instance_type.export(
+        error_code_cm_name,
+        wasm_encoder::ComponentTypeRef::Type(TypeBounds::Eq(0)),
+    );
+    let types_instance_type = builder.type_instance(Some("types-instance-type"), &instance_type);
 
-    ctx.register_instance("cli-types");
-    ctx.record_instance_error_code("cli-types", error_code_cm_name);
-    builder.import(
+    let cli_types = builder.import(
         &cli_types_interface,
         wasm_encoder::ComponentTypeRef::Instance(types_instance_type),
     );
+    ctx.bind_instance("cli-types", cli_types);
+    ctx.record_instance_error_code("cli-types", error_code_cm_name);
 
-    let error_code_idx = ctx.register_anon_type();
+    let error_code_idx =
+        builder.alias_export(cli_types, error_code_cm_name, ComponentExportKind::Type);
     if let Some(def) = error_code_def(project, &cli_types_interface) {
         ctx.bind_decl_type(def, error_code_idx);
     }
-    builder.alias_export(
-        ctx.instance_idx("cli-types"),
-        error_code_cm_name,
-        ComponentExportKind::Type,
-    );
 }
 
 /// Import a function-bearing interface. A resource it defines is declared in
@@ -2329,11 +2133,9 @@ fn import_function_interface(
     );
 
     let instance_type_name = format!("{}-instance-type", interface_info.interface);
-    let instance_type_idx = ctx.register_type(&instance_type_name);
     let mut type_gen = import_type_gen(&interface_info.path, project, ctx);
     let exported_error_code: Option<String>;
-    {
-        let (_, enc) = builder.ty(Some(&instance_type_name));
+    let instance_type = {
         let mut instance_type = InstanceType::new();
         let mut local_type_idx = 0u32;
 
@@ -2401,17 +2203,18 @@ fn import_function_interface(
             .filter(|cm_name| type_gen.exported(cm_name))
             .map(str::to_string);
 
-        enc.instance(&instance_type);
-    }
+        instance_type
+    };
+    let instance_type_idx = builder.type_instance(Some(&instance_type_name), &instance_type);
 
-    ctx.register_instance(&interface_info.instance_key());
-    if let Some(cm_name) = &exported_error_code {
-        ctx.record_instance_error_code(&interface_info.instance_key(), cm_name);
-    }
-    builder.import(
+    let instance = builder.import(
         &interface_info.path,
         wasm_encoder::ComponentTypeRef::Instance(instance_type_idx),
     );
+    ctx.bind_instance(&interface_info.instance_key(), instance);
+    if let Some(cm_name) = &exported_error_code {
+        ctx.record_instance_error_code(&interface_info.instance_key(), cm_name);
+    }
 
     expose_self_owned_resources(builder, ctx, project, interface_info, &needed_resources);
     alias_own_error_code(
@@ -2519,13 +2322,12 @@ fn alias_own_error_code(
     if ctx.has_decl_type(def) {
         return;
     }
-    let idx = ctx.register_anon_type();
-    ctx.bind_decl_type(def, idx);
-    builder.alias_export(
+    let idx = builder.alias_export(
         ctx.instance_idx(instance_key),
         &cm_name,
         ComponentExportKind::Type,
     );
+    ctx.bind_decl_type(def, idx);
 }
 
 /// The outer type index standing for `def`, which an alias must already have
@@ -2637,11 +2439,9 @@ fn import_resource_defining_interface(
         .collect();
 
     let instance_type_name = format!("{pkg}-types-instance-type");
-    let http_types_instance_type = ctx.register_type(&instance_type_name);
     let mut type_gen = import_type_gen(types_fq, project, ctx);
     let exported_error_code: Option<String>;
-    {
-        let (_, enc) = builder.ty(Some(&instance_type_name));
+    let instance_type = {
         let mut instance_type = InstanceType::new();
         let resource_exports = export_own_resources(&mut instance_type, types_fq, &http_resources);
         // The sink shares this counter with the func-type allocations below.
@@ -2676,18 +2476,19 @@ fn import_resource_defining_interface(
             .filter(|cm_name| type_gen.exported(cm_name))
             .map(str::to_string);
 
-        enc.instance(&instance_type);
-    }
+        instance_type
+    };
+    let http_types_instance_type = builder.type_instance(Some(&instance_type_name), &instance_type);
 
     let types_instance = format!("{pkg}-types");
-    ctx.register_instance(&types_instance);
-    if let Some(cm_name) = &exported_error_code {
-        ctx.record_instance_error_code(&types_instance, cm_name);
-    }
-    builder.import(
+    let instance = builder.import(
         types_fq,
         wasm_encoder::ComponentTypeRef::Instance(http_types_instance_type),
     );
+    ctx.bind_instance(&types_instance, instance);
+    if let Some(cm_name) = &exported_error_code {
+        ctx.record_instance_error_code(&types_instance, cm_name);
+    }
 
     let mut resource_type_indices: Vec<u32> = Vec::with_capacity(http_resources.len());
     for (wado_name, cm_name) in &http_resources {
@@ -2728,12 +2529,8 @@ fn import_resource_defining_interface(
             .map(|f| (f.wasi_func_name.clone(), f.local_alias_name()))
             .collect();
         for (cm_name, local_name) in &used_funcs {
-            ctx.register_comp_func(local_name);
-            builder.alias_export(
-                ctx.instance_idx(&types_instance),
-                cm_name,
-                ComponentExportKind::Func,
-            );
+            let func = builder.alias_export(instance, cm_name, ComponentExportKind::Func);
+            ctx.bind_comp_func(local_name, func);
         }
     }
 
@@ -2790,9 +2587,7 @@ fn import_interface_with_resource(
     );
 
     let instance_type_name = format!("{}-instance-type", interface_info.interface);
-    let instance_type_idx = ctx.register_type(&instance_type_name);
-    {
-        let (_, enc) = builder.ty(Some(&instance_type_name));
+    let instance_type = {
         let mut instance_type = InstanceType::new();
 
         if let Some(outer_type_idx) = outer_resource_idx {
@@ -2825,14 +2620,15 @@ fn import_interface_with_resource(
             wasm_encoder::ComponentTypeRef::Func(3),
         );
 
-        enc.instance(&instance_type);
-    }
+        instance_type
+    };
+    let instance_type_idx = builder.type_instance(Some(&instance_type_name), &instance_type);
 
-    ctx.register_instance(&interface_info.instance_key());
-    builder.import(
+    let instance = builder.import(
         &interface_info.path,
         wasm_encoder::ComponentTypeRef::Instance(instance_type_idx),
     );
+    ctx.bind_instance(&interface_info.instance_key(), instance);
 
     // Expose the resource at outer scope, keyed by the interface that declares
     // it: that is the coordinate every other reader asks for.
@@ -2848,12 +2644,8 @@ fn import_interface_with_resource(
         );
     }
 
-    ctx.register_comp_func(&local_name);
-    builder.alias_export(
-        ctx.instance_idx(&interface_info.instance_key()),
-        &func.wasi_func_name,
-        ComponentExportKind::Func,
-    );
+    let getter = builder.alias_export(instance, &func.wasi_func_name, ComponentExportKind::Func);
+    ctx.bind_comp_func(&local_name, getter);
 }
 
 /// Import `interface` for its types alone, and alias them into the outer
@@ -2890,33 +2682,29 @@ fn import_type_source(
         spelled.insert(ERROR_CODE_WADO_NAME.to_string());
     }
 
-    let instance_type_idx = ctx.register_type(&instance_type_name);
     let mut type_gen = import_type_gen(interface, project, ctx);
-    {
-        let (_, enc) = builder.ty(Some(&instance_type_name));
-        let mut instance_type = InstanceType::new();
-        let resource_exports = export_own_resources(&mut instance_type, interface, &resources);
-        let mut type_idx = resources.len() as u32;
-        export_provided_types(
-            &mut instance_type,
-            &mut type_idx,
-            &mut type_gen,
-            project,
-            &resource_exports,
-            interface,
-            &spelled,
-        );
-        enc.instance(&instance_type);
-    }
+    let mut instance_type = InstanceType::new();
+    let resource_exports = export_own_resources(&mut instance_type, interface, &resources);
+    let mut type_idx = resources.len() as u32;
+    export_provided_types(
+        &mut instance_type,
+        &mut type_idx,
+        &mut type_gen,
+        project,
+        &resource_exports,
+        interface,
+        &spelled,
+    );
+    let instance_type_idx = builder.type_instance(Some(&instance_type_name), &instance_type);
 
-    ctx.register_instance(&instance_name);
-    if let Some(cm_name) = &error_code_cm_name {
-        ctx.record_instance_error_code(&instance_name, cm_name);
-    }
-    builder.import(
+    let instance = builder.import(
         interface,
         wasm_encoder::ComponentTypeRef::Instance(instance_type_idx),
     );
+    ctx.bind_instance(&instance_name, instance);
+    if let Some(cm_name) = &error_code_cm_name {
+        ctx.record_instance_error_code(&instance_name, cm_name);
+    }
 
     for (wado_name, cm_name) in &resources {
         alias_resource_type(
@@ -3223,19 +3011,16 @@ fn generate_cm_world_func_imports(
             .as_ref()
             .map(|ty| val_type(builder, ctx, ty));
 
-        let func_type = ctx.register_type(&func_type_name);
-        {
-            let (_, enc) = builder.ty(Some(&func_type_name));
-            let param_refs: Vec<(&str, ComponentValType)> =
-                param_vals.iter().map(|(n, v)| (n.as_str(), *v)).collect();
-            enc.function()
-                .async_(func.is_async)
-                .params(param_refs)
-                .result(result_val);
-        }
+        let (func_type, enc) = builder.ty(Some(&func_type_name));
+        let param_refs: Vec<(&str, ComponentValType)> =
+            param_vals.iter().map(|(n, v)| (n.as_str(), *v)).collect();
+        enc.function()
+            .async_(func.is_async)
+            .params(param_refs)
+            .result(result_val);
 
-        ctx.register_comp_func(&local_name);
-        builder.import(&label, wasm_encoder::ComponentTypeRef::Func(func_type));
+        let imported = builder.import(&label, wasm_encoder::ComponentTypeRef::Func(func_type));
+        ctx.bind_comp_func(&local_name, imported);
     }
 }
 
@@ -3246,12 +3031,12 @@ fn alias_interface_func(
     interface_info: &CmInterfaceInfo,
     func: &CmFunctionInfo,
 ) {
-    ctx.register_comp_func(&func.local_alias_name());
-    builder.alias_export(
+    let aliased = builder.alias_export(
         ctx.instance_idx(&interface_info.instance_key()),
         &func.wasi_func_name,
         ComponentExportKind::Func,
     );
+    ctx.bind_comp_func(&func.local_alias_name(), aliased);
 }
 
 fn lower_wasi_functions(
@@ -3267,7 +3052,6 @@ fn lower_wasi_functions(
         if !ctx.has_comp_func(&local_name) {
             continue;
         }
-        ctx.register_core_func(&local_name);
         let returns_via_outptr = func.return_type.as_ref().is_some_and(|ty| {
             let resolved = project.cm_interface_registry.resolve_type(ty);
             cm_return_needs_outptr(&resolved, &project.cm_interface_registry)
@@ -3282,7 +3066,9 @@ fn lower_wasi_functions(
             options.push(CanonicalOption::Memory(ctx.memory_idx()));
             options.push(CanonicalOption::Realloc(ctx.core_func_idx("realloc")));
         }
-        builder.lower_func(Some(&local_name), ctx.comp_func_idx(&local_name), options);
+        let lowered =
+            builder.lower_func(Some(&local_name), ctx.comp_func_idx(&local_name), options);
+        ctx.bind_core_func(&local_name, lowered);
     }
 
     for interface_info in project.cm_interface_registry.interfaces() {
@@ -3292,8 +3078,6 @@ fn lower_wasi_functions(
             if !ctx.has_comp_func(&local_name) {
                 continue;
             }
-
-            ctx.register_core_func(&local_name);
 
             let mut options: Vec<CanonicalOption> = Vec::new();
 
@@ -3322,7 +3106,9 @@ fn lower_wasi_functions(
                 options.push(CanonicalOption::Realloc(ctx.core_func_idx("realloc")));
             }
 
-            builder.lower_func(Some(&local_name), ctx.comp_func_idx(&local_name), options);
+            let lowered =
+                builder.lower_func(Some(&local_name), ctx.comp_func_idx(&local_name), options);
+            ctx.bind_core_func(&local_name, lowered);
         }
     }
 }
@@ -3331,9 +3117,11 @@ fn lower_wasi_functions(
 /// `from_interface_fq` collapse into one instance holding every lifted func plus
 /// the named CM types their signatures reference. A freestanding export has no
 /// instance — `emit_world_exports` already emitted it bare. Runs after
-/// `builder.finish()`, so the instance index space continues from `ctx`.
+/// `builder.finish()`, so the instance index space continues from
+/// `base_instance_idx`, the builder's instance count.
 fn append_interface_instance_exports(
     component_bytes: &mut Vec<u8>,
+    base_instance_idx: u32,
     ctx: &ComponentModelContext,
     project: &NirPackage,
     component_plan: &ComponentPlan,
@@ -3390,7 +3178,6 @@ fn append_interface_instance_exports(
 
     let mut instances = ComponentInstanceSection::new();
     let mut exports = ComponentExportSection::new();
-    let base_instance_idx = ctx.instance_count();
 
     for (i, (&fq, group)) in groups.iter().enumerate() {
         let instance_idx = base_instance_idx + i as u32;
@@ -3450,25 +3237,22 @@ mod tests {
         let mut builder = ComponentBuilder::default();
         let mut ctx = ComponentModelContext::new();
 
-        let leaf = ctx.register_type("leaf");
-        {
-            let (_, enc) = builder.ty(Some("leaf"));
-            enc.defined_type().result(None, None);
-        }
+        let (leaf, enc) = builder.ty(Some("leaf"));
+        enc.defined_type().result(None, None);
 
         let key = CmTypeKey::Result {
             ok: None,
             err: Some(Box::new(CmTypeKey::Leaf(leaf))),
         };
         let first = intern_cm_type(&mut builder, &mut ctx, &key, Some("composite"));
-        let reserved_after_first = ctx.register_anon_type();
+        let count_after_first = builder.type_count();
         let second = intern_cm_type(&mut builder, &mut ctx, &key, Some("composite"));
 
         assert_eq!(first, second, "equal keys resolve to one type index");
         assert_eq!(
-            reserved_after_first,
-            first + 1,
-            "re-interning consumes no new type index"
+            builder.type_count(),
+            count_after_first,
+            "re-interning emits no type"
         );
     }
 
@@ -3476,22 +3260,17 @@ mod tests {
     fn intern_cm_type_leaf_is_passthrough() {
         let mut builder = ComponentBuilder::default();
         let mut ctx = ComponentModelContext::new();
-        let before = ctx.register_anon_type();
         let got = intern_cm_type(&mut builder, &mut ctx, &CmTypeKey::Leaf(7), None);
-        let after = ctx.register_anon_type();
         assert_eq!(got, 7, "Leaf returns its index");
-        assert_eq!(after, before + 1, "Leaf consumes no type index");
+        assert_eq!(builder.type_count(), 0, "Leaf emits no type");
     }
 
     #[test]
     fn intern_cm_type_distinct_keys_distinct_indices() {
         let mut builder = ComponentBuilder::default();
         let mut ctx = ComponentModelContext::new();
-        let leaf = ctx.register_type("leaf");
-        {
-            let (_, enc) = builder.ty(Some("leaf"));
-            enc.defined_type().result(None, None);
-        }
+        let (leaf, enc) = builder.ty(Some("leaf"));
+        enc.defined_type().result(None, None);
         let own = intern_cm_type(
             &mut builder,
             &mut ctx,
