@@ -2024,18 +2024,36 @@ fn encoded_data_bits(
     dist_freq: &List<i32>,
     lit_lengths: &ByteList,
     dist_lengths: &ByteList,
-) -> i32 {
-    let mut bits = 0;
+) -> i64 {
+    let mut bits = 0 as i64;
     for let mut sym = 0; sym < 286; sym += 1 {
-        bits += lit_freq[sym] * lit_lengths[sym] as i32;
+        bits += lit_freq[sym] as i64 * lit_lengths[sym] as i64;
     }
     for let mut lcode = 0; lcode < 29; lcode += 1 {
-        bits += lit_freq[257 + lcode] * LENGTH_EXTRA[lcode];
+        bits += lit_freq[257 + lcode] as i64 * LENGTH_EXTRA[lcode] as i64;
     }
     for let mut dcode = 0; dcode < 30; dcode += 1 {
-        bits += dist_freq[dcode] * (dist_lengths[dcode] as i32 + DIST_EXTRA[dcode]);
+        bits += dist_freq[dcode] as i64 * (dist_lengths[dcode] as i32 + DIST_EXTRA[dcode]) as i64;
     }
     return bits;
+}
+
+fn stored_bits(input_len: i32) -> i64 {
+    return input_len as i64 * 8 + (input_len / STORED_MAX + 1) as i64 * 40 + 3;
+}
+
+test "encoded_data_bits prices past 2^31 bits" {
+    let mut lit_freq: List<i32> = List::filled(286, 0);
+    lit_freq[0] = 1 << 28;
+    let dist_freq: List<i32> = List::filled(30, 0);
+    let [lit_lengths, dist_lengths] = build_fixed_lengths();
+    let bits = encoded_data_bits(&lit_freq, &dist_freq, &lit_lengths, &dist_lengths);
+    assert bits == (1 as i64 << 28) * 8;
+}
+
+test "stored_bits prices past 2^31 bits" {
+    // 2^28 bytes in 4097 stored blocks, a 40-bit header each, and BFINAL/BTYPE.
+    assert stored_bits(1 << 28) == 2_147_647_531 as i64;
 }
 
 // Everything a dynamic block needs, derived once from the frequencies.
@@ -2051,7 +2069,7 @@ struct DynamicPlan {
     nlit: i32,
     ndist: i32,
     nbl: i32,
-    bits: i32,
+    bits: i64,
 }
 
 global BL_ORDER: List<i32> = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
@@ -2163,19 +2181,19 @@ fn plan_dynamic_block(lit_freq: &List<i32>, dist_freq: &mut List<i32>) -> Dynami
     }
 
     // BFINAL(1) + BTYPE(2) + HLIT(5) + HDIST(5) + HCLEN(4) + nbl*3
-    let mut bits = 17 + nbl * 3;
+    let mut header_bits = 17 + nbl * 3;
     for let mut j = 0; j < rle.len(); j += 1 {
         let sym = rle[j] as i32;
-        bits += enc_len(bl_tree[sym]);
+        header_bits += enc_len(bl_tree[sym]);
         if sym == 16 {
-            bits += 2;
+            header_bits += 2;
         } else if sym == 17 {
-            bits += 3;
+            header_bits += 3;
         } else if sym == 18 {
-            bits += 7;
+            header_bits += 7;
         }
     }
-    bits += encoded_data_bits(lit_freq, dist_freq, &lit_lengths, &dist_lengths);
+    let bits = header_bits as i64 + encoded_data_bits(lit_freq, dist_freq, &lit_lengths, &dist_lengths);
 
     return DynamicPlan {
         lit_tree: lit_tree,
@@ -2568,11 +2586,11 @@ fn deflate_lowered(input: &ByteList, lowered: LinearArray<u8>, level: i32, strat
 
     let plan = plan_dynamic_block(&lit_freq, &mut dist_freq);
     let dynamic_bits = plan.bits;
-    let stored_bits = input_len * 8 + (input_len / STORED_MAX + 1) * 40 + 3;
+    let stored = stored_bits(input_len);
 
     let mut bw = BitWriter::new();
 
-    if stored_bits <= fixed_bits && stored_bits <= dynamic_bits {
+    if stored <= fixed_bits && stored <= dynamic_bits {
         // Stored only wins on incompressible data.
         return deflate_stored(input);
     } else if fixed_bits <= dynamic_bits {
