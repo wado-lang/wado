@@ -2146,7 +2146,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// non-place receiver (call result, literal) stays legal — mutating an
     /// owned temporary is well-defined.
     pub(super) fn check_mut_receiver(
-        &self,
+        &mut self,
         receiver: TypeId,
         receiver_ast: Option<&ast::Expr>,
         method_name: &str,
@@ -2155,6 +2155,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) {
         if let Some(place) = receiver_ast {
             self.record_mut_ref(place, ctx);
+            self.reach_shared_subscripts_mutably(place, ctx);
         }
         let immutable = self.reference_mutability(receiver) == Some(false)
             || receiver_ast.is_some_and(|e| self.place_roots_at_immutable_ref(e));

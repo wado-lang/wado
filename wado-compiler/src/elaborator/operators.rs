@@ -1073,6 +1073,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         if unary.op == UnaryOp::MutRef {
             self.record_mut_ref(&unary.expr, ctx);
+            self.reach_shared_subscripts_mutably(&unary.expr, ctx);
             if self.place_roots_at_immutable_ref(&unary.expr) {
                 let _ = self.emit(TypeError::CannotMutate {
                     message: "cannot take &mut through immutable reference".to_string(),
@@ -1557,6 +1558,38 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return Err(());
         }
         Ok(resolved)
+    }
+
+    /// Re-resolve as `&mut` each subscript a write into `place` lands in that
+    /// resolved to `IndexRef`'s shared alias, which a read of an element
+    /// `IndexValue` cannot copy (an affine one) takes. A `&mut` of the place, or
+    /// a `&mut self` call on it, writes the element as an assignment to the
+    /// place does, so it takes the `IndexRefMut` subscript the assignment takes.
+    pub(super) fn reach_shared_subscripts_mutably(
+        &mut self,
+        place: &ast::Expr,
+        ctx: &mut FunctionContext,
+    ) {
+        let shared: Vec<&ast::IndexExpr> = place_bases(place)
+            .take_while(|expr| !self.is_reference_expr(expr))
+            .filter_map(|expr| match expr {
+                ast::Expr::Index(index) if self.subscript_shares(index.id) => Some(&**index),
+                _ => None,
+            })
+            .collect();
+        let mut upgraded = Vec::new();
+        for index in shared {
+            if !self.index_element_denies_ref_mut(index, ctx) {
+                upgraded.push(index);
+            }
+        }
+        // Resolving the outermost resolves the ones inside it, which the marks
+        // turn into `&mut` places too.
+        let Some(outermost) = upgraded.first() else {
+            return;
+        };
+        let ids: Vec<AstId> = upgraded.iter().map(|index| index.id).collect();
+        self.resolve_index_access(outermost, &mut ctx.marking_mut_places(&ids), IndexAccess::Mutable);
     }
 
     /// The subscripts of [`projected_subscripts_of_place`] the write lands in.

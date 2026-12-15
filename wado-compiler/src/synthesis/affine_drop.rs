@@ -1885,6 +1885,13 @@ fn elab_moving_builtin(expr: &mut TirExpr, builtin: MovingBuiltin, cx: &mut Cx) 
         unreachable!("a builtin is called");
     };
     let name = func.intrinsic().expect("a builtin").to_string();
+    if let MovingBuiltin::Replace = builtin
+        && let Some(place) = projected_place(&args[0].expr)
+        && !cx.carries_affine(place.type_id)
+    {
+        *expr = replace_projection(place.clone(), args[1].expr.clone(), span, cx);
+        return;
+    }
     let mut stmts = Vec::new();
     let args: Vec<TirExpr> = std::mem::take(args)
         .into_vec()
@@ -1955,6 +1962,43 @@ fn elab_moving_builtin(expr: &mut TirExpr, builtin: MovingBuiltin, cx: &mut Cx) 
         type_id,
         span,
     );
+}
+
+/// The field `reference` is `&mut` of, if it is one. A reference to a field of
+/// a type replaced on assignment is a copy of it, which a call argument stores
+/// back once the call returns; bound to a local, it would have no such point.
+fn projected_place(reference: &TirExpr) -> Option<&TirExpr> {
+    let TirExprKind::Unary {
+        op: TirUnaryOp::MutRef,
+        expr: place,
+    } = &reference.kind
+    else {
+        return None;
+    };
+    matches!(
+        place.kind,
+        TirExprKind::FieldAccess { .. } | TirExprKind::Index { .. }
+    )
+    .then_some(place)
+}
+
+/// `replace(&mut place, value)` as the copy in and out a call argument is:
+/// the place read, `value` evaluated, then stored to the place.
+fn replace_projection(place: TirExpr, value: TirExpr, span: Span, cx: &mut Cx) -> TirExpr {
+    let type_id = place.type_id;
+    let (old, old_name) = cx.alloc_local(type_id, "replaced");
+    let (new, new_name) = cx.alloc_local(type_id, "arg");
+    let stmts = vec![
+        let_stmt(&old_name, old, type_id, place.clone()),
+        let_stmt(&new_name, new, type_id, value),
+        expr_stmt(assign(place, local_ref(new, &new_name, type_id))),
+        expr_stmt(local_ref(old, &old_name, type_id)),
+    ];
+    TirExpr::new(
+        TirExprKind::Block(TirBlock::new(stmts, span)),
+        type_id,
+        span,
+    )
 }
 
 /// `array_get_value(array, index)`: the slot's value, which stays in it.
