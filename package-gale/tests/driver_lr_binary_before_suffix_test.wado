@@ -1,0 +1,34 @@
+//! A left-recursive loop takes a binary alternative over a suffix one where
+//! both read the input, as the jar does.
+
+use g from "./grammars/lr_binary_before_suffix.g4"
+    with {
+        generator: { module: "../src/generator.wado", output_dir: "./generated/lr_binary_before_suffix" },
+    };
+
+fn call_tree<S: AsStrSlice>(input: S) -> String {
+    let r = g::parse_call(input);
+    assert r.ok();
+    return g::to_string_tree(&r);
+}
+
+fn bang_tree<S: AsStrSlice>(input: S) -> String {
+    let r = g::parse_bang(input);
+    assert r.ok();
+    return g::to_string_tree(&r);
+}
+
+test "a binary alternative written after a suffix one takes the input both read" {
+    assert call_tree("a < b > (c);") == "(call (c (c (c a) < (c b)) > (c ( (c c) ))) ;)";
+    assert call_tree("a < b > c;") == "(call (c (c (c a) < (c b)) > (c c)) ;)";
+}
+
+test "a suffix alternative takes the input no binary one reads" {
+    assert call_tree("f(c) < b;") == "(call (c (c (c f) (args ( (c c) ))) < (c b)) ;)";
+    assert call_tree("f<a>();") == "(call (c (c f) (targs < a >) (args ( ))) ;)";
+}
+
+test "a binary alternative over an atom beats a suffix spelling the same tokens" {
+    assert bang_tree("a ! ?;") == "(bang (b (b a) ! (b ?)) ;)";
+    assert bang_tree("a ! ? ! b;") == "(bang (b (b (b a) ! (b ?)) ! (b b)) ;)";
+}

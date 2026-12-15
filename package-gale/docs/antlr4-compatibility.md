@@ -969,6 +969,14 @@ the same rule makes it prefer exiting). So a greedy decision yields to the
 continuation, and a non-greedy one takes another iteration, only when the
 preferred reading could not have survived.
 
+A left-recursive rule's loop numbers its alternatives in its own way. Every
+binary alternative (`e op e`) comes before every suffix alternative (`e ...`,
+ending in something other than `e`), whatever their written order, and each
+kind keeps its written order. The jar reads `a < b > (c)` as `(a < b) > (c)` under
+`e : e targs? args | e '<' e | e '>' e | …`, and reads `f < a > ()` as a call
+only because no binary reading survives `()`. Precedence still follows the
+written order.
+
 A static approximation that yields whenever the sets overlap therefore gets the
 tree wrong in exactly the cases where entering was viable, and one that always
 enters breaks the cases where it was not (invariant 2 below). Viability is not a

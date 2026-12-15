@@ -94,6 +94,7 @@ use {
     compute_prefix_self_ref_min_prec,
     element_is_self_ref,
     lr_alt_has_suffix,
+    lr_alt_is_binary,
     rule_is_left_recursive,
 } from "./lr_util.wado";
 use {
@@ -504,6 +505,17 @@ fn lower_lr_rule(rule: &ParserRule, ctx: &mut LowerContext) -> LeftRecursiveRule
         lr_alts.push(lower_lr_alt(rule, *lr_idx, own_prec, conflict_min, ctx, &case_names, &alt_gc_starts));
         lr_position += 1;
     }
+    // The jar's loop ranks every binary alternative ahead of every suffix one,
+    // each kind in written order, so an input both read goes to the binary.
+    let mut ranked: List<LrAlt> = [];
+    for let binary of [true, false] {
+        for let a of &lr_alts {
+            if lr_alt_is_binary(&rule.alternatives[a.alt_index], &rule.name) == binary {
+                ranked.push(*a);
+            }
+        }
+    }
+    lr_alts = ranked;
     let mut loop_edges = 0;
     for let a of &mut lr_alts {
         if lr_alt_has_suffix(&rule.alternatives[a.alt_index]) {
@@ -605,6 +617,30 @@ fn lr_rule_is_atn_class(
                 analysis,
             ) {
                 return true;
+            }
+        }
+    }
+
+    // A binary and a suffix whose second token does not separate them: the jar
+    // takes the binary only where the rest of the input still parses
+    // (`a < b > (c)`, but not `f < a > ()`), which no scan of either suffix
+    // alone sees. An empty second set cannot separate.
+    for let a of lr_alts {
+        if !lr_alt_is_binary(&rule.alternatives[a.alt_index], &rule.name) {
+            continue;
+        }
+        for let b of lr_alts {
+            if b.loop_edge < 0 || lr_alt_is_binary(&rule.alternatives[b.alt_index], &rule.name) {
+                continue;
+            }
+            for let t of &a.suffix_first {
+                if !b.suffix_first.contains(t) {
+                    continue;
+                }
+                let [sa, sb] = [a.second_token(*t), b.second_token(*t)];
+                if sa.is_empty() || sb.is_empty() || sets_overlap(sa, sb) {
+                    return true;
+                }
             }
         }
     }
