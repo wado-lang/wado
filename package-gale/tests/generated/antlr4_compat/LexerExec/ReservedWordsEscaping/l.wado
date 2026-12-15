@@ -1060,15 +1060,13 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
         let mut best_kind = TokenKind::ERROR;
         let mut end: i32 = -1;
         let first_char = char_at(&lexer.src, start);
-        let mut best_push_mode: i32 = -1;
-        let mut best_pop_mode = false;
-        let mut best_set_mode: i32 = -1;
+        let mut best_mode_ops: i32 = -1;
         let mut best_channel: i32 = 0;
         if current_mode == 0 {
             match first_char {
                 'a' => {
                     end = try_A(&lexer.src, start);
-                    if end > best_end { best_end = end; best_kind = TokenKind::A; best_push_mode = -1; best_pop_mode = false; best_set_mode = 1; best_channel = 0; }
+                    if end > best_end { best_end = end; best_kind = TokenKind::A; best_mode_ops = 0; best_channel = 0; }
                 },
                 _ => {},
             }
@@ -1076,12 +1074,12 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
             match first_char {
                 'b' => {
                     end = try_B(&lexer.src, start);
-                    if end > best_end { best_end = end; best_kind = TokenKind::B; best_push_mode = -1; best_pop_mode = false; best_set_mode = -1; best_channel = 2; }
+                    if end > best_end { best_end = end; best_kind = TokenKind::B; best_mode_ops = -1; best_channel = 2; }
                 },
                 _ => {},
             }
         }
-        if best_end < start || (best_end == start && best_push_mode < 0 && !best_pop_mode && best_set_mode < 0) {
+        if best_end < start || (best_end == start && best_mode_ops < 0) {
             let error_end = lexer.src.ceil_char_boundary(start + 1);
             let _ = ts.push_token_flagged(TokenKind::ERROR, start, error_end, triv_lo, ts.trivia_mark(), TokenFlags::LexError);
             triv_lo = ts.trivia_mark();
@@ -1094,23 +1092,8 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
                 ts.push_token(best_kind, tok_start, best_end, triv_lo, ts.trivia_mark());
                 triv_lo = ts.trivia_mark();
             }
-            if best_pop_mode {
-                if mode_stack.is_empty() {
-                    current_mode = 0;
-                } else {
-                    current_mode = mode_stack[mode_stack.len() - 1];
-                    mode_stack.pop();
-                }
-                best_pop_mode = false;
-            }
-            if best_push_mode >= 0 {
-                mode_stack.push(current_mode);
-                current_mode = best_push_mode;
-                best_push_mode = -1;
-            }
-            if best_set_mode >= 0 {
-                current_mode = best_set_mode;
-                best_set_mode = -1;
+            if best_mode_ops == 0 {
+                current_mode = 1;
             }
             lexer.pos = best_end;
         }
