@@ -94,7 +94,9 @@ internal struct ParserPlan {
     atn_follow_gates: HashMap<i32, List<FollowGate>> = HashMap::new(),
     /// By rule, whether a parse started at it reads end of input on every path
     /// (`eof_anchored_rules`). Empty unless a lookahead DFA may step over a
-    /// group and some rule does.
+    /// group and some rule does: that is the feature, decided ahead of the
+    /// DFAs, so a parser may carry it with no DFA reading it. The entries are
+    /// emitted before the DFAs exist, and pruning needs them as its roots.
     entry_anchored: List<bool> = [],
     recovery: RecoverySets = empty_recovery_sets(),
     /// By rule name, the labeled rule calls whose capture an action reads.
