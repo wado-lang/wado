@@ -10,14 +10,15 @@ use {
     Cut,
     HEAD_SINK,
     ROTARY_COS,
+    PAST_KEY,
     ROTARY_SIN,
-    SPELLED_PAST_KEY,
+    SEQUENCE_LENGTHS,
     gather_axis,
     is_elementwise,
     reads_elements,
 } from "./core.wado";
 use { Graph, settled } from "./graph.wado";
-use { Checked, range_bounds } from "./infer.wado";
+use { Checked, named_present, range_bounds } from "./infer.wado";
 use { branches, lowerings } from "./lowering.wado";
 use { Poly } from "./poly.wado";
 use { Axis, Shape } from "./shape.wado";
@@ -376,17 +377,18 @@ impl Judge {
         }
         let x = || shapes[operation.operands[0]];
         return match &operation.op {
-            Attention(_) => self.operand(&shapes[operation.operands[3]].axes[2].extent.poly(), &x()),
-            SpelledAttention(_) => {
+            Attention(_) => {
                 let q = x();
-                if operation.has_operand(SPELLED_PAST_KEY)
-                    && let Some(why) = self.operand(
-                        &shapes[operation.operands[SPELLED_PAST_KEY]].axes[2].extent.poly(),
-                        &q,
-                    ) {
+                if operation.has_operand(PAST_KEY)
+                    && let Some(why) = self.operand(&shapes[operation.operands[PAST_KEY]].axes[2].extent.poly(), &q) {
                     return Option::Some(why);
                 }
-                self.operand(&shapes[operation.results[2]].axes[2].extent.poly(), &q);
+                // Lengths it is given bound each row's keys; otherwise the
+                // positions the presents hold do.
+                if operation.has_operand(SEQUENCE_LENGTHS) {
+                    return null;
+                }
+                self.operand(&shapes[named_present(operation).unwrap()].axes[2].extent.poly(), &q);
             },
             PackedGather(_) => self.gathered(&x(), 0),
             PackedMatMul(_) => {
