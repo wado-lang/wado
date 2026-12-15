@@ -1154,10 +1154,15 @@ equalityOperator
     |    '!='
     ;
 
+// LOCAL: upstream takes a type test, a type cast or a comparison, never two.
+// The Dart SDK takes one test or cast before or after one comparison, and
+// applies them left to right: `x as int < 5` and `5 < x as bool`.
 relationalExpression
     :    bitwiseOrExpression
-         (typeTest | typeCast | relationalOperator bitwiseOrExpression)?
-    |    SUPER relationalOperator bitwiseOrExpression
+         (    (typeTest | typeCast) (relationalOperator bitwiseOrExpression)?
+         |    relationalOperator bitwiseOrExpression (typeTest | typeCast)?
+         )?
+    |    SUPER relationalOperator bitwiseOrExpression (typeTest | typeCast)?
     ;
 
 relationalOperator
@@ -1682,8 +1687,10 @@ partDirective
     :    metadata PART configurableUri ';'
     ;
 
+// LOCAL: upstream takes only a URI after `part of`. The Dart SDK also takes the
+// library's name, as `part of foo.bar;`, at every language version.
 partHeader
-    :    metadata PART OF uri ';'
+    :    metadata PART OF (uri | dottedIdentifierList) ';'
     ;
 
 partDeclaration
