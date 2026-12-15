@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797302746940,
+  "lastUpdate": 1797305094671,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -92941,6 +92941,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/23026f540032e533a39a26c867a7ba07a2a01c6f"
         },
         "date": 1797302745871,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346828,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6a202737fd6e2c158bf7563fd21decfcb30a82c9",
+          "message": "Merge pull request #3042 from wado-lang/claude/lean-compress\n\nfeat(lean): compress from a fresh instance writes what decompress reads back",
+          "timestamp": "2026-12-15T12:01:37+09:00",
+          "tree_id": "14ff848b0a0843d8e508bed4f7a5122ad07f393d",
+          "url": "https://github.com/wado-lang/wado/commit/6a202737fd6e2c158bf7563fd21decfcb30a82c9"
+        },
+        "date": 1797305094170,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
