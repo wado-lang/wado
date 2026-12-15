@@ -1341,8 +1341,10 @@ FORMAT_SPEC
     : (FORMAT_FILL? [<^>])? '+'? '#'? '0'? [0-9]* ('.' [0-9]+)? [boxXeEf?]?
     ;
 
+// A set, not a literal: a parser `'}'` names the one rule that spells exactly
+// it, and RBRACE does.
 FORMAT_CLOSE
-    : '}' { lx.close_hole() } -> type(RBRACE), popMode
+    : [}] { lx.close_hole() } -> type(RBRACE), popMode
     ;
 
 FORMAT_WS

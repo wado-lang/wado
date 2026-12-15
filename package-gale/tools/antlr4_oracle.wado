@@ -416,6 +416,8 @@ internal struct Request {
     supers: List<String>,
     /// The name TestRig loads the recognizer by: a split pair's shared `<N>`.
     testrig_name: String,
+    /// `-D` system properties for TestRig's JVM, which a base class may read.
+    properties: List<String>,
 }
 
 fn usage() -> String {
@@ -428,6 +430,7 @@ Options:
   --probe-super     report what the input does against a synthesized base
                     class; diagnostic only, always exits 3
   --lexer <file>    the lexer grammar of a split parser grammar
+  --define <k=v>    set a system property a base class reads (repeatable)
 ";
 }
 
@@ -464,6 +467,7 @@ internal fn parse_request(arguments: List<String>) -> Result<Request, String> wi
     let mut probe_super = false;
     let mut lexer_path: Option<String> = null;
     let mut supers: List<String> = [];
+    let mut properties: List<String> = [];
     let mut i = 0;
     while i < arguments.len() {
         let a = arguments[i];
@@ -472,14 +476,16 @@ internal fn parse_request(arguments: List<String>) -> Result<Request, String> wi
             tokens = true;
         } else if a == "--probe-super" {
             probe_super = true;
-        } else if a == "--super" || a == "--lexer" {
+        } else if a == "--super" || a == "--lexer" || a == "--define" {
             let Some(v) = value else {
                 return Err(usage());
             };
             if a == "--super" {
                 supers.push(v);
-            } else {
+            } else if a == "--lexer" {
                 lexer_path = Some(v);
+            } else {
+                properties.push(`-D${v}`);
             }
             i += 1;
         } else if let Some(v) = a.strip_prefix("--super=") {
@@ -544,7 +550,7 @@ internal fn parse_request(arguments: List<String>) -> Result<Request, String> wi
     if probe_super && grammar.super_class matches { null } {
         return Err(`oracle: --probe-super given but ${grammar.name} declares no superClass\n`);
     }
-    return Ok(Request { mode, probe_super, grammar, lexer, supers, testrig_name });
+    return Ok(Request { mode, probe_super, grammar, lexer, supers, testrig_name, properties });
 }
 
 // ===== Running the jar =====
@@ -708,6 +714,7 @@ internal fn parse<T: AsByteSlice>(recognizer: &Recognizer, input: &T) -> Ran wit
         // locale, or a non-ASCII character comes back as `?`.
         return match Command::new("java")
             .args(["-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8"])
+            .args(request.properties)
             .args(props)
             .args(["-cp", classpath, "org.antlr.v4.gui.TestRig", request.testrig_name, start, flag, input_path])
             .capture_limit(TREE_CAPTURE_LIMIT)

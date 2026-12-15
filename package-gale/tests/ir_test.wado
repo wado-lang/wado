@@ -776,12 +776,21 @@ test "alias_parser_literals: a rule of another mode aliases" {
     assert sole_element(&moded) matches { TokenRef(_) };
 }
 
-test "alias_parser_literals: the first rule with the text wins" {
-    let mut g = parsed("grammar T; s : 'kw'; J : 'kw'; K : 'kw'; WS : ' ' -> skip;");
-    alias_parser_literals(&mut g);
-    if let TokenRef(t) = sole_element(&g) {
-        assert t.name == "J";
-    } else {
-        panic("expected a TokenRef");
-    }
+// The jar refuses a parser literal two lexer rules spell exactly (error 126),
+// in a combined grammar as in a split one, and whether or not the second
+// `type()`s itself to the first: the literal names no single token.
+
+test "check_references: a literal two lexer rules spell names no token" {
+    let err = check_references(&parsed("grammar T; s : 'kw'; J : 'kw'; K : 'kw'; WS : ' ' -> skip;")).unwrap_err();
+    assert err.message.contains("'kw'");
+    let typed = parsed("grammar T; s : 'kw'; J : 'kw' -> pushMode(M); mode M; K : 'kw' -> type(J), popMode;");
+    assert check_references(&typed).is_err();
+}
+
+test "check_references: a literal no parser rule uses may be spelled twice" {
+    assert check_references(&parsed("grammar T; s : J; J : 'kw'; K : 'kw'; WS : ' ' -> skip;")).is_ok();
+}
+
+test "check_references: a rule a predicate leads does not spell its literal" {
+    assert check_references(&parsed("grammar T; s : 'kw'; P : {true}? 'kw'; K : 'kw';")).is_ok();
 }

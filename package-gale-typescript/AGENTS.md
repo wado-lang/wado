@@ -26,7 +26,9 @@ the reason.
 
 The Java base classes under `tools/java/` are the twins of the Wado ports in
 `src/lib.wado`, so `antlr4_oracle.wado --super` runs ANTLR4 against the base
-class Gale runs against. Edit both or neither.
+class Gale runs against. Edit both or neither. The Java lexer base reads the
+dialect from the system property `typescript.jsx`, which
+`oracle_typescript.wado` sets from the file's extension.
 
 ## Running tests
 

@@ -1,5 +1,5 @@
 //! Prints the parse tree Gale's TypeScript parser builds for each file named,
-//! in the `toStringTree` form Gale's `tools/antlr4_oracle.wado` prints the
+//! in the dialect its extension names, in the `toStringTree` form Gale's `tools/antlr4_oracle.wado` prints the
 //! jar's. Gale's `tools/tree_diff.wado` compares the two, and its
 //! `tools/oracle_typescript.wado` runs all three. Each diagnostic goes to
 //! stderr, with the rules it was raised inside. `--terminals` follows each tree
@@ -14,7 +14,7 @@ use { println, eprintln, args, Stdout, Stderr, Environment } from "core:cli";
 use fs from "core:fs";
 use { Preopens } from "core:fs";
 use { to_string } from "core:json";
-use { parse_typescript, to_string_tree } from "../src/lib.wado";
+use { parse_typescript, to_string_tree, Dialect } from "../src/lib.wado";
 
 export fn run() with (Stdout, Stderr, Environment, Preopens) {
     let mut terminals_too = false;
@@ -24,7 +24,7 @@ export fn run() with (Stdout, Stderr, Environment, Preopens) {
             continue;
         }
         let source = fs::read_to_string(&arg).unwrap();
-        let result = parse_typescript(&source);
+        let result = parse_typescript(&source, Dialect::of_path(&arg).expect("a TypeScript path"));
         for let d of &result.diagnostics {
             eprintln(`${arg}:${d.line}:${d.col}: ${d.message} [${d.rule_path()}]`);
         }

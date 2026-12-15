@@ -1094,11 +1094,6 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
                 ts.push_token(best_kind, tok_start, best_end, triv_lo, ts.trivia_mark());
                 triv_lo = ts.trivia_mark();
             }
-            if best_push_mode >= 0 {
-                mode_stack.push(current_mode);
-                current_mode = best_push_mode;
-                best_push_mode = -1;
-            }
             if best_pop_mode {
                 if mode_stack.is_empty() {
                     current_mode = 0;
@@ -1107,6 +1102,11 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
                     mode_stack.pop();
                 }
                 best_pop_mode = false;
+            }
+            if best_push_mode >= 0 {
+                mode_stack.push(current_mode);
+                current_mode = best_push_mode;
+                best_push_mode = -1;
             }
             if best_set_mode >= 0 {
                 current_mode = best_set_mode;

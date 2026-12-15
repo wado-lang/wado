@@ -55,8 +55,10 @@ bindingPattern
 
 // TypeScript SPart
 // A.1 Types
+// LOCAL: tsc takes a trailing comma after the last type parameter, and `.tsx`
+// spells a generic arrow `<T,>(x: T) => x` so that `<T>` does not open JSX.
 typeParameters
-    : '<' typeParameterList? '>'
+    : '<' (typeParameterList ','?)? '>'
     ;
 
 typeParameterList
@@ -180,10 +182,13 @@ tupleElementTypes
 // `type Range = [start: number, end: number];`, and "the syntax for rest
 // elements and optional elements mirrors the syntax for parameter lists", as in
 // `type Foo = [first: number, second?: string, ...rest: any[]];`. That every
-// element is labeled once one is, is a check after the parse.
+// element is labeled once one is, is a check after the parse. An unlabeled
+// element takes `?` too, from the TypeScript 3.0 release notes: "Tuple types
+// now permit a `?` postfix on element types to indicate that the element is
+// optional", as in `let t: [number, string?, boolean?];`.
 tupleElement
     : Ellipsis? identifierName '?'? ':' type_
-    | Ellipsis? type_
+    | Ellipsis? type_ '?'?
     ;
 
 functionType
@@ -815,6 +820,11 @@ singleExpression
     | literal                                                         # LiteralExpression
     | arrayLiteral                                                    # ArrayLiteralExpression
     | objectLiteral                                                   # ObjectLiteralExpression
+    // LOCAL: JSX, absent upstream. The JSX specification (1.1): "JSX extends
+    // the PrimaryExpression in the ECMAScript (ECMA-262) grammar:
+    // `PrimaryExpression : JSXElement JSXFragment`".
+    | jsxElement                                                      # JsxElementExpression
+    | jsxFragment                                                     # JsxFragmentExpression
     | '(' expressionSequence ')'                                      # ParenthesizedExpression
     | typeArguments expressionSequence?                               # GenericTypes
     | singleExpression As asExpression                                # CastAsExpression
@@ -830,6 +840,67 @@ asExpression
     : predefinedType ('[' ']')?
     | type_
     | singleExpression
+    ;
+
+// LOCAL: the JSX specification's syntax (1.2 to 1.4). `JSXSelfClosingElement`
+// and `JSXOpeningElement JSXChildren? JSXClosingElement` share their head, so
+// one rule takes both, and the end of the head tells them apart; "It is a
+// Syntax Error if the source text matched by the JSXElementName of
+// JSXOpeningElement does not equal to the source text matched by the
+// JSXElementName of JSXClosingElement" is a check after the parse.
+jsxElement
+    : JsxTagOpen jsxElementName jsxAttributes? (JsxTagSelfClose | JsxTagClose jsxChildren? jsxClosingElement)
+    ;
+
+jsxClosingElement
+    : JsxClosingOpen jsxElementName JsxClosingClose
+    ;
+
+jsxFragment
+    : JsxTagOpen JsxTagClose jsxChildren? JsxClosingOpen JsxClosingClose
+    ;
+
+// `JSXElementName : JSXIdentifier | JSXNamespacedName | JSXMemberExpression`.
+jsxElementName
+    : JsxIdentifier (':' JsxIdentifier | ('.' JsxIdentifier)*)
+    ;
+
+jsxAttributes
+    : (jsxSpreadAttribute | jsxAttribute)+
+    ;
+
+jsxSpreadAttribute
+    : '{' '...' singleExpression '}'
+    ;
+
+jsxAttribute
+    : jsxAttributeName ('=' jsxAttributeValue)?
+    ;
+
+jsxAttributeName
+    : JsxIdentifier (':' JsxIdentifier)?
+    ;
+
+jsxAttributeValue
+    : JsxString
+    | '{' singleExpression '}'
+    | jsxElement
+    | jsxFragment
+    ;
+
+jsxChildren
+    : jsxChild+
+    ;
+
+jsxChild
+    : JsxText
+    | jsxElement
+    | jsxFragment
+    | '{' jsxChildExpression? '}'
+    ;
+
+jsxChildExpression
+    : '...'? singleExpression
     ;
 
 assignable

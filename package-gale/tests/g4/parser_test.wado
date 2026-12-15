@@ -1448,6 +1448,18 @@ GT   : '>' -> popMode ;";
     assert g.mode_names[name_rule.mode as i32] == "INTAG", "NAME should live in INTAG mode";
 }
 
+test "a mode command order no pop-push-set sequence expresses is rejected" {
+    for let commands of ["mode(A), pushMode(B)", "pushMode(A), pushMode(B)", "popMode, popMode"] {
+        let input = `lexer grammar T;
+X : 'x' -> ${commands} ;
+mode A;
+Y : 'y' ;
+mode B;
+Z : 'z' ;`;
+        assert parse(input) matches { Err(_) };
+    }
+}
+
 test "tilde applied to rule reference is rejected" {
     let input = "grammar Test;
 a : ~b ;

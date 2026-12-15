@@ -100,6 +100,14 @@ impl AltLabel {
     }
 }
 
+fn unordered_mode_command(span: Span) -> ParseError {
+    return ParseError::new(
+        "a mode command after `mode` or `pushMode`, or a second `popMode`, is not supported",
+        span,
+        ["`popMode` before `pushMode` before `mode`"],
+    );
+}
+
 fn label_mismatch_error(label: &AltLabel) -> ParseError {
     return ParseError::new(`label ${label.name} type mismatch with previous definition`, label.span, [
         "a label of the same kind",
@@ -127,6 +135,33 @@ impl LexerCommands {
             push_mode: NO_MODE,
             pop_mode: false,
         };
+    }
+
+    // ANTLR4 runs a rule's commands in the order written; the lexer applies
+    // these fields as pop, then push, then set. Each step folds the next
+    // written command into that shape, and false means none expresses it:
+    // a second pop, or a push after a set or another push (the stack would
+    // have to save a mode other than the current one).
+
+    fn then_pop(&mut self) -> bool {
+        self.set_mode = NO_MODE;
+        if self.push_mode != NO_MODE {
+            self.push_mode = NO_MODE;
+            return true;
+        }
+        if self.pop_mode {
+            return false;
+        }
+        self.pop_mode = true;
+        return true;
+    }
+
+    fn then_push(&mut self, mode: i32) -> bool {
+        if self.set_mode != NO_MODE || self.push_mode != NO_MODE {
+            return false;
+        }
+        self.push_mode = mode;
+        return true;
     }
 }
 
@@ -1395,10 +1430,14 @@ impl G4Parser {
                 },
                 "pushMode" => {
                     let mode_name = self.parse_lexer_command_arg("pushMode", false)?;
-                    actions.push_mode = intern_str(mode_names, &mode_name);
+                    if !actions.then_push(intern_str(mode_names, &mode_name)) {
+                        return Result::Err(unordered_mode_command(action_span));
+                    }
                 },
                 "popMode" => {
-                    actions.pop_mode = true;
+                    if !actions.then_pop() {
+                        return Result::Err(unordered_mode_command(action_span));
+                    }
                 },
                 "mode" => {
                     let mode_name = self.parse_lexer_command_arg("mode", false)?;

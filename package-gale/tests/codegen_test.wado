@@ -8466,6 +8466,23 @@ LIT_PLUS : 'p' ;
     assert parses(combined, "s", ["p+"]) == "p+ => (s p +)\n";
 }
 
+// ANTLR4 runs a rule's lexer commands in the order written.
+
+test "lexer mode commands run in the order the rule writes them" {
+    let g4 = "lexer grammar O;
+LT : '<' -> pushMode(TAG) ;
+NOP : '!' -> pushMode(TAG), popMode ;
+W : [a-z]+ ;
+mode TAG;
+GT : '>' -> popMode, pushMode(BODY) ;
+N : [a-z]+ ;
+mode BODY;
+CLOSE : '/' -> mode(TAG), popMode ;
+T : [a-z]+ ;
+";
+    assert lexes(g4, ["a<b>c/d!e"]) == "a<b>c/d!e => W:a LT:< N:b GT:> T:c CLOSE:/ W:d NOP:! W:e\n";
+}
+
 test "a Java lexer action reads and assigns the token type" {
     let g4 = "lexer grammar J;
 options { language = Java; }

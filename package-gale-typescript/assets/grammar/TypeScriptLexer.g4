@@ -65,6 +65,8 @@ OpenParen                  : '(';
 CloseParen                 : ')';
 OpenBrace                  : '{' {this.ProcessOpenBrace();};
 TemplateCloseBrace         :     {this.IsInTemplateString()}? '}' -> popMode;
+// LOCAL: the `}` that closes a JSX attribute or child expression.
+JsxCloseBrace              :     {this.IsInJsxExpression()}? '}' {this.EndJsxExpression();} -> type(CloseBrace), popMode;
 CloseBrace                 : '}' {this.ProcessCloseBrace();};
 SemiColon                  : ';';
 Comma                      : ',';
@@ -91,6 +93,11 @@ LeftShiftArithmetic        : '<<';
 // types like Map<string, Map<string, string>>
 // RightShiftArithmetic       : '>>';
 // RightShiftLogical          : '>>>';
+// LOCAL: JSX, absent upstream, and only where the base turns it on: a `.tsx`
+// file. The JSX specification (1.1) extends ECMA-262's `PrimaryExpression` by
+// `JSXElement` and `JSXFragment`, each opening with `<`, so a `<` that starts
+// an expression opens one.
+JsxTagOpen                 : [<] {this.IsJsxPossible()}? -> pushMode(JSX_TAG);
 LessThan                   : '<';
 MoreThan                   : '>';
 LessThanEquals             : '<=';
@@ -264,7 +271,54 @@ BackTickInside                : '`'  {this.DecreaseTemplateDepth();} -> type(Bac
 TemplateStringStartExpression : '${' {this.StartTemplateString();} -> pushMode(DEFAULT_MODE);
 TemplateStringAtom            : ~[`\\];
 
+// LOCAL: the inside of a JSX opening tag, after its `<`. The JSX specification
+// (1.2, 1.3): `JSXOpeningElement : < JSXElementName JSXAttributes? >`,
+// `JSXSelfClosingElement : < JSXElementName JSXAttributes? / >`, an attribute
+// value is a string, `{ AssignmentExpression }`, an element or a fragment, and
+// a `JSXString`'s characters take no `\` escape (1.5.1).
+//
+// Punctuation in the JSX modes is written as a one-character set: a parser
+// literal names the token of the one rule that spells exactly it, and two
+// rules spelling `'>'` would leave `'>'` naming none.
+mode JSX_TAG;
+
+JsxTagNestedOpen  : [<] -> type(JsxTagOpen), pushMode(JSX_TAG);
+JsxTagClose       : [>] -> popMode, pushMode(JSX_CHILDREN);
+JsxTagSelfClose   : '/' JsxSpace* '>' -> popMode;
+JsxAssign         : [=] -> type(Assign);
+JsxColon          : [:] -> type(Colon);
+JsxDot            : [.] -> type(Dot);
+JsxTagOpenBrace   : [{] {this.StartJsxExpression();} -> type(OpenBrace), pushMode(DEFAULT_MODE);
+JsxIdentifier     : IdentifierStart (IdentifierPart | '-')*;
+JsxString         : '"' ~["]* '"' | '\'' ~[']* '\'';
+JsxTagSpace       : JsxSpace+ -> channel(HIDDEN);
+JsxTagComment     : ('/*' .*? '*/' | '//' ~[\r\n\u2028\u2029]*) -> channel(HIDDEN);
+
+// LOCAL: a JSX element's children. The JSX specification (1.4): `JSXChild :
+// JSXText | JSXElement | JSXFragment | { JSXChildExpression? }`, where
+// `JSXTextCharacter :: JSXStringCharacter but not one of { or < or > or }`.
+mode JSX_CHILDREN;
+
+JsxText            : ~[{<>}]+;
+JsxClosingOpen     : '<' JsxSpace* '/' -> popMode, pushMode(JSX_CLOSING);
+JsxChildOpen       : [<] -> type(JsxTagOpen), pushMode(JSX_TAG);
+JsxChildOpenBrace  : [{] {this.StartJsxExpression();} -> type(OpenBrace), pushMode(DEFAULT_MODE);
+
+// LOCAL: a JSX closing tag, after its `</`. The JSX specification (1.2):
+// `JSXClosingElement : < / JSXElementName >`, and a fragment closes with
+// `< / >`.
+mode JSX_CLOSING;
+
+JsxClosingClose      : [>] -> popMode;
+JsxClosingColon      : [:] -> type(Colon);
+JsxClosingDot        : [.] -> type(Dot);
+JsxClosingIdentifier : IdentifierStart (IdentifierPart | '-')* -> type(JsxIdentifier);
+JsxClosingSpace      : JsxSpace+ -> channel(HIDDEN);
+JsxClosingComment    : ('/*' .*? '*/' | '//' ~[\r\n\u2028\u2029]*) -> channel(HIDDEN);
+
 // Fragment rules
+
+fragment JsxSpace: [\t\u000B\u000C\u0020\u00A0\r\n\u2028\u2029];
 
 fragment DoubleStringCharacter: ~["\\\r\n] | '\\' EscapeSequence | LineContinuation;
 

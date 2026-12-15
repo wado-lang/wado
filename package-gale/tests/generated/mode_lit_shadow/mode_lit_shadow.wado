@@ -1065,7 +1065,8 @@ fn try_WORD(src: &StrSlice, start: i32) -> i32 {
 
 fn try_LBRACE(src: &StrSlice, start: i32) -> i32 {
     let mut pos = start;
-    if pos >= src.len() || unchecked src.byte_at(pos) != b'{' { return -1; }
+    if pos >= src.len() { return -1; }
+    if !(unchecked src.byte_at(pos) matches { b'{' }) { return -1; }
     pos += 1;
     return pos;
 }
@@ -1173,11 +1174,6 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
                 ts.push_token(best_kind, tok_start, best_end, triv_lo, ts.trivia_mark());
                 triv_lo = ts.trivia_mark();
             }
-            if best_push_mode >= 0 {
-                mode_stack.push(current_mode);
-                current_mode = best_push_mode;
-                best_push_mode = -1;
-            }
             if best_pop_mode {
                 if mode_stack.is_empty() {
                     current_mode = 0;
@@ -1186,6 +1182,11 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
                     mode_stack.pop();
                 }
                 best_pop_mode = false;
+            }
+            if best_push_mode >= 0 {
+                mode_stack.push(current_mode);
+                current_mode = best_push_mode;
+                best_push_mode = -1;
             }
             lexer.pos = best_end;
         }
@@ -1657,7 +1658,7 @@ global CALL_FOLLOW_SETS: List<KindSet> = [[2], [256]];
 global CALL_FOLLOW: List<i32> = [0, 1, 0];
 global CALL_FOLLOW_ENDS: List<bool> = [false, false, false];
 
-global TOKEN_NAMES: List<String> = ["0", "'`'", "WORD", "'{'", "'}'", "WS", "'{'", "'`'", "Eof", "Error"];
+global TOKEN_NAMES: List<String> = ["0", "'`'", "WORD", "LBRACE", "'}'", "WS", "'{'", "'`'", "Eof", "Error"];
 
 pub fn to_string_tree(result: &ParseResult) -> String {
     return result.cst.to_string_tree(0, &result.tokens, &RULE_NAMES, &TOKEN_NAMES);

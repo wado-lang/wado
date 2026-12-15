@@ -52,17 +52,89 @@ impl TypeScriptParserBase for TsParserBase {
 // `IsStrictMode` still sees only the `'use strict'` literal the lexer passes,
 // not the parser's notion of scope.
 
+/// An expression embedded in a template's `${ }` or a JSX `{ }`, still open.
+struct Embed {
+    jsx: bool,
+    /// How many plain `{` are open inside it. A `}` ends it only at 0.
+    braces: i32,
+}
+
 struct TsBase {
-    /// One entry per `${` interpolation still open: how many plain `{` are open
-    /// inside it. A `}` ends the interpolation only at count 0.
-    interp_braces: List<i32>,
-    /// Where each open template's interpolation entries start, so a closing
-    /// backtick drops what its interpolations left behind.
+    jsx: bool,
+    embeds: List<Embed>,
+    /// Where each open template's embeds start, so a closing backtick drops
+    /// what its interpolations left behind.
     template_marks: List<i32>,
     strict: bool,
     /// The last default-channel token's kind. Upstream tracks this by
     /// overriding `nextToken`.
     last_token: Option<TokenKind> = null,
+}
+
+impl TsBase {
+    /// Whether the innermost embed is of the kind `jsx` names and has no
+    /// plain `{` open, so a `}` ends it.
+    fn at_embed_end(&self, jsx: bool) -> bool {
+        return self.embeds.last() matches { Some(e) && e.jsx == jsx && e.braces == 0 };
+    }
+}
+
+/// Whether an expression may start after a token, so a `<` there opens JSX
+/// rather than comparing.
+fn starts_expression(kind: TokenKind) -> bool {
+    return kind matches { == TokenKind::Assign | == TokenKind::Colon | == TokenKind::Comma | == TokenKind::Default | == TokenKind::QuestionMark | == TokenKind::Return | == TokenKind::OpenBrace | == TokenKind::OpenParen | == TokenKind::OpenBracket | == TokenKind::Yield | == TokenKind::ARROW | == TokenKind::And | == TokenKind::Or | == TokenKind::NullCoalesce | == TokenKind::Not };
+}
+
+/// Whether the text after a `<` opens a generic arrow's type parameters, as
+/// tsc reads `.tsx`: a name followed by `,`, or by `extends` and then neither
+/// `=`, `/` nor `>`, which would make `extends` a JSX attribute.
+fn opens_type_parameters(view: &LexerView) -> bool {
+    let mut k = skip_space(view, 1);
+    if !is_name_start(view.la(k)) {
+        return false;
+    }
+    while is_name_part(view.la(k)) {
+        k += 1;
+    }
+    k = skip_space(view, k);
+    if view.la(k) == b',' as i32 {
+        return true;
+    }
+    for let c of "extends".bytes() {
+        if view.la(k) != c as i32 {
+            return false;
+        }
+        k += 1;
+    }
+    if is_name_part(view.la(k)) {
+        return false;
+    }
+    let next = view.la(skip_space(view, k));
+    return next != b'=' as i32 && next != b'/' as i32 && next != b'>' as i32;
+}
+
+fn skip_space(view: &LexerView, from: i32) -> i32 {
+    let mut k = from;
+    while is_space(view.la(k)) {
+        k += 1;
+    }
+    return k;
+}
+
+fn is_space(c: i32) -> bool {
+    return c == b' ' as i32 || c == b'\t' as i32 || c == b'\n' as i32 || c == b'\r' as i32;
+}
+
+fn is_name_start(c: i32) -> bool {
+    return c >= b'a' as i32 && c <= b'z' as i32
+        || c >= b'A' as i32 && c <= b'Z' as i32
+        || c == b'_' as i32
+        || c == b'$' as i32
+        || c > 127;
+}
+
+fn is_name_part(c: i32) -> bool {
+    return is_name_start(c) || c >= b'0' as i32 && c <= b'9' as i32;
 }
 
 /// Whether a token ends an operand, so a following `/` is a division rather
@@ -88,10 +160,15 @@ impl TypeScriptLexerBase for TsBase {
     }
 
     fn is_in_template_string(&self, view: LexerView) -> bool {
-        if self.template_marks.is_empty() {
-            resume false;
-        }
-        resume self.interp_braces.last() matches { Some(n) && n == 0 };
+        resume self.at_embed_end(false);
+    }
+
+    fn is_jsx_possible(&self, view: LexerView) -> bool {
+        resume self.jsx && self.last_token matches { Some(k) && starts_expression(k) } && !opens_type_parameters(&view);
+    }
+
+    fn is_in_jsx_expression(&self, view: LexerView) -> bool {
+        resume self.at_embed_end(true);
     }
 
     fn is_strict_mode(&self, view: LexerView) -> bool {
@@ -99,18 +176,28 @@ impl TypeScriptLexerBase for TsBase {
     }
 
     fn process_open_brace(&mut self, view: LexerView, lx: &mut Lexer) {
-        let n = self.interp_braces.len();
+        let n = self.embeds.len();
         if n > 0 {
-            self.interp_braces[n - 1] += 1;
+            self.embeds[n - 1].braces += 1;
         }
         resume ();
     }
 
     fn process_close_brace(&mut self, view: LexerView, lx: &mut Lexer) {
-        let n = self.interp_braces.len();
-        if n > 0 && self.interp_braces[n - 1] > 0 {
-            self.interp_braces[n - 1] -= 1;
+        let n = self.embeds.len();
+        if n > 0 && self.embeds[n - 1].braces > 0 {
+            self.embeds[n - 1].braces -= 1;
         }
+        resume ();
+    }
+
+    fn start_jsx_expression(&mut self, view: LexerView, lx: &mut Lexer) {
+        self.embeds.push(Embed { jsx: true, braces: 0 });
+        resume ();
+    }
+
+    fn end_jsx_expression(&mut self, view: LexerView, lx: &mut Lexer) {
+        self.embeds.pop();
         resume ();
     }
 
@@ -123,26 +210,50 @@ impl TypeScriptLexerBase for TsBase {
     }
 
     fn increase_template_depth(&mut self, view: LexerView, lx: &mut Lexer) {
-        self.template_marks.push(self.interp_braces.len());
+        self.template_marks.push(self.embeds.len());
         resume ();
     }
 
     fn decrease_template_depth(&mut self, view: LexerView, lx: &mut Lexer) {
         if let Some(mark) = self.template_marks.pop() {
-            self.interp_braces.truncate(mark);
+            self.embeds.truncate(mark);
         }
         resume ();
     }
 
     fn start_template_string(&mut self, view: LexerView, lx: &mut Lexer) {
-        self.interp_braces.push(0);
+        self.embeds.push(Embed { jsx: false, braces: 0 });
         resume ();
     }
 }
 
+/// Which TypeScript a source is written in: `.ts` has no JSX, and `.tsx` reads
+/// a `<` that starts an expression as JSX, so a `<T>` cast is not available.
+export enum Dialect {
+    Ts,
+    Tsx,
+}
+
+impl Dialect {
+    /// The dialect a file's extension names, if it names one.
+    pub fn of_path<S: AsStrSlice>(path: S) -> Option<Dialect> {
+        let p = path.as_str_slice();
+        if p.ends_with(".tsx") {
+            return Some(Dialect::Tsx);
+        }
+        if p.ends_with(".ts") || p.ends_with(".mts") || p.ends_with(".cts") {
+            return Some(Dialect::Ts);
+        }
+        return null;
+    }
+}
+
 /// Runs `recognize` with the base ports installed.
-pub fn with_typescript_bases<T>(recognize: fn() -> T with (TypeScriptLexerBase, TypeScriptParserBase)) -> T {
-    let mut base = TsBase { interp_braces: [], template_marks: [], strict: false };
+pub fn with_typescript_bases<T>(
+    dialect: Dialect,
+    recognize: fn() -> T with (TypeScriptLexerBase, TypeScriptParserBase),
+) -> T {
+    let mut base = TsBase { jsx: dialect matches { _::Tsx }, embeds: [], template_marks: [], strict: false };
     let mut pbase = TsParserBase {};
     with TypeScriptLexerBase => &mut base, TypeScriptParserBase => &mut pbase do {
         return recognize();
@@ -159,13 +270,13 @@ pub fn sources() -> List<String> {
 }
 
 /// Splits a TypeScript source into tokens.
-pub fn tokenize_typescript<S: AsStrSlice>(source: S) -> ts::TokenStream {
-    return with_typescript_bases(|| ts::tokenize(source));
+pub fn tokenize_typescript<S: AsStrSlice>(source: S, dialect: Dialect) -> ts::TokenStream {
+    return with_typescript_bases(dialect, || ts::tokenize(source));
 }
 
 /// Parses a whole TypeScript source file.
-pub fn parse_typescript<S: AsStrSlice>(source: S) -> ParseResult {
-    return with_typescript_bases(|| ts::parse_program(source));
+pub fn parse_typescript<S: AsStrSlice>(source: S, dialect: Dialect) -> ParseResult {
+    return with_typescript_bases(dialect, || ts::parse_program(source));
 }
 
 /// The parse tree of `result` in the `toStringTree` form ANTLR4 prints.
@@ -175,8 +286,8 @@ pub fn to_string_tree(result: &ParseResult) -> String {
 
 /// The syntax errors in TypeScript `source`, one rendered message each; empty
 /// when it parses. The component's public entry point.
-export fn diagnose(source: String) -> List<String> {
-    return parse_typescript(source).diagnostics.into_iter().map(|d| `${d}`).collect();
+export fn diagnose(source: String, dialect: Dialect) -> List<String> {
+    return parse_typescript(source, dialect).diagnostics.into_iter().map(|d| `${d}`).collect();
 }
 
 /// FNV-1a over every row of the tree: what it is, where it sits, and the

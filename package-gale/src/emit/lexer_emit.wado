@@ -641,11 +641,7 @@ fn gen_tokenize_fn<S: AsStrSlice>(
             }
 
             if use_modes {
-                w.begin("if best_push_mode >= 0");
-                w.line("mode_stack.push(current_mode);");
-                w.line("current_mode = best_push_mode;");
-                w.line("best_push_mode = -1;");
-                w.end();
+                // The `.g4` parser reduces a rule's commands to this order.
                 w.begin("if best_pop_mode");
                 w.begin("if mode_stack.is_empty()");
                 w.line("current_mode = 0;");
@@ -654,6 +650,11 @@ fn gen_tokenize_fn<S: AsStrSlice>(
                 w.line("mode_stack.pop();");
                 w.end();
                 w.line("best_pop_mode = false;");
+                w.end();
+                w.begin("if best_push_mode >= 0");
+                w.line("mode_stack.push(current_mode);");
+                w.line("current_mode = best_push_mode;");
+                w.line("best_push_mode = -1;");
                 w.end();
                 if commits.set_mode {
                     // `mode(X)` replaces the current mode directly — no stack push.

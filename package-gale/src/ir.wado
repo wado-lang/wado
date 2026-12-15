@@ -299,7 +299,71 @@ internal fn check_references(grammar: &Grammar) -> Result<(), ParseError> {
             );
         }
     }
+    if grammar.kind matches { _::Parser } {
+        return Result::Ok(());
+    }
+    return check_literal_aliases(grammar);
+}
+
+/// Reject a parser literal two lexer rules spell exactly: ANTLR4 maps it to no
+/// token (error 126), whichever modes the rules sit in and whatever type they
+/// emit.
+fn check_literal_aliases(grammar: &Grammar) -> Result<(), ParseError> {
+    let mut spelled: List<String> = [];
+    let mut twice: List<String> = [];
+    for let rule of &grammar.lexer_rules {
+        if let Some(text) = lexer_alias_text(rule) {
+            if spelled.contains_str(&text) {
+                push_unique(&mut twice, text);
+            } else {
+                spelled.push(text);
+            }
+        }
+    }
+    for let rule of &grammar.parser_rules {
+        for let alt of &rule.alternatives {
+            if let Some(text) = literal_among(&alt.elements, &twice) {
+                return Result::Err(
+                    ParseError::new(
+                        `'${text}' in "${rule.name}" names no single token: more than one lexer rule spells exactly it`,
+                        Span::new(0, 0),
+                        ["a token name, or a literal one lexer rule spells"],
+                    ),
+                );
+            }
+        }
+    }
     return Result::Ok(());
+}
+
+/// The first literal in `elements`, at any depth, whose text is one of `texts`.
+fn literal_among(elements: &List<Element>, texts: &List<String>) -> Option<String> {
+    for let elem of elements {
+        let inner: List<Element> = match elem {
+            Literal(l) => {
+                if texts.contains_str(&l.text) {
+                    return Some(l.text);
+                }
+                [];
+            },
+            Repeat(rep) => [rep.element],
+            Group(g) => {
+                for let alt of &g.alternatives {
+                    if let Some(text) = literal_among(&alt.elements, texts) {
+                        return Some(text);
+                    }
+                }
+                [];
+            },
+            Label(lab) => [lab.element],
+            Not(n) => [n.element],
+            _ => [],
+        };
+        if let Some(text) = literal_among(&inner, texts) {
+            return Some(text);
+        }
+    }
+    return null;
 }
 
 /// Whether `-> type(target)` names a kind: a token of the grammar, `EOF`, or a
@@ -1717,7 +1781,8 @@ internal fn alias_parser_literals(grammar: &mut Grammar) {
     let mut names: List<String> = [];
     for let rule of &grammar.lexer_rules {
         if let Some(t) = lexer_alias_text(rule) {
-            // First rule wins; a later duplicate is already unreachable.
+            // A text two rules spell is refused where a parser rule uses it
+            // (`check_literal_aliases`), so which one stays never matters.
             if !texts.contains_str(&t) {
                 texts.push(t);
                 names.push(rule.name);

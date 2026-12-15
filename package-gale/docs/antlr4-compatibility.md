@@ -147,6 +147,29 @@ Four more are decided as the text is read, so each carries a span:
   reads it. Pinned by "a prequel reading a label of labelled alternatives is
   rejected" in `tests/g4/parser_test.wado`.
 
+One more is decided over the whole grammar, in `check_references`:
+
+- **A parser literal that two lexer rules spell** — ANTLR4 error 126. A
+  literal names the token of the one lexer rule whose whole body is that
+  literal. Where two rules are, in any modes and even when one `type()`s to the
+  other, the literal names no token. A rule that opens with a predicate or an
+  action is not such a rule. Pinned by the `check_references` tests in
+  `tests/ir_test.wado`.
+
+### Lexer commands run in the order written
+
+ANTLR4 runs a rule's commands left to right. `popMode, pushMode(X)` replaces
+the mode on top of the stack, `pushMode(X), popMode` changes nothing, and
+`mode(X), popMode` leaves only the pop. Gale reduces what a rule writes to a
+pop, then a push, then a `mode`. Pinned by "lexer mode commands run in the
+order the rule writes them" in `tests/codegen_test.wado`.
+
+The orders that no such sequence expresses are rejected as the grammar is read,
+though the jar accepts them: a second `popMode`, and a `pushMode` after a
+`mode` or another `pushMode`. `mode(Y), pushMode(X)` would save `Y` rather than
+the current mode, and no grammar writes it. Pinned by "a mode command order no
+pop-push-set sequence expresses is rejected" in `tests/g4/parser_test.wado`.
+
 ### ICU is the source of truth for `\p{...}`
 
 `\p{...}` resolves through [`core:icu`](../../docs/stdlib-core-icu.md), so its

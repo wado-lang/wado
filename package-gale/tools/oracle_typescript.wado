@@ -77,9 +77,10 @@ export fn run() with (Stdout, Stderr, Environment, Preopens, Exit, Process, Syst
     }
 
     let request = match parse_request([
-        "--lexer", `${PACKAGE}/assets/grammar/TypeScriptLexer.g4`, "--super",
-        `${PACKAGE}/tools/java/TypeScriptLexerBase.java`, "--super", `${PACKAGE}/tools/java/TypeScriptParserBase.java`,
-        `${PACKAGE}/assets/grammar/TypeScriptParser.g4`, "program",
+        "--define", `typescript.jsx=${input.ends_with(".tsx")}`, "--lexer",
+        `${PACKAGE}/assets/grammar/TypeScriptLexer.g4`, "--super", `${PACKAGE}/tools/java/TypeScriptLexerBase.java`,
+        "--super", `${PACKAGE}/tools/java/TypeScriptParserBase.java`, `${PACKAGE}/assets/grammar/TypeScriptParser.g4`,
+        "program",
     ]) {
         Ok(request) => request,
         Err(message) => {

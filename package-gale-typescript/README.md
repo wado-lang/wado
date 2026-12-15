@@ -6,11 +6,20 @@ TypeScript grammar, built by [Gale](../package-gale/README.md), with the base
 classes its predicates and actions call ported to Wado.
 
 ```wado
-use { parse_typescript } from "wado-lang:gale-typescript";
+use { Dialect, parse_typescript } from "wado-lang:gale-typescript";
 
-let result = parse_typescript("const x: number = 1;");
+let result = parse_typescript("const x: number = 1;", Dialect::Ts);
 assert result.diagnostics.is_empty();
 ```
+
+## Dialects
+
+A `.tsx` file reads JSX and a `.ts` file does not; `Dialect::of_path` picks the
+dialect by the file's extension. JSX follows the
+[JSX specification](https://facebook.github.io/jsx/). In `.tsx`, as in TypeScript,
+a `<` where an expression starts opens an element, so a `<T>expr` cast and a
+bare `<T>(x: T) => x` are not available there. A generic arrow is spelled
+`<T,>(x: T) => x` or `<T extends U>(x: T) => x`.
 
 `parse_typescript` returns the generated parser's result: a flat concrete
 syntax tree (`result.cst`), the tokens (`result.tokens`), and the diagnostics.
