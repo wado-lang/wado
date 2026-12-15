@@ -1055,11 +1055,14 @@ fn emit_kiln_world_types(
     );
     emit_export(&mut instance_type, &mut next_idx, "error", error_local);
 
-    // Register the instance type at the component level.
-    let instance_type_idx = builder.type_instance(Some("kiln-types-instance-type"), &instance_type);
-    let kiln_types = builder.import(
+    let kiln_types = import_instance(
+        builder,
+        ctx,
         "core:kiln/types@0.1.0",
-        wasm_encoder::ComponentTypeRef::Instance(instance_type_idx),
+        "kiln-types",
+        "kiln-types-instance-type",
+        &instance_type,
+        None,
     );
 
     let mut aliased: IndexMap<&str, u32> = IndexMap::default();
@@ -2043,6 +2046,30 @@ fn generate_cm_imports(
     }
 }
 
+/// Import `interface` as an instance of `instance_type`, which `type_name`
+/// labels, and name the instance `key`. `error_code` is the CM name the
+/// instance type exports its `error-code` under, if it does.
+fn import_instance(
+    builder: &mut ComponentBuilder,
+    ctx: &mut ComponentModelContext,
+    interface: &str,
+    key: &str,
+    type_name: &str,
+    instance_type: &InstanceType,
+    error_code: Option<&str>,
+) -> u32 {
+    let instance_type_idx = builder.type_instance(Some(type_name), instance_type);
+    let instance = builder.import(
+        interface,
+        wasm_encoder::ComponentTypeRef::Instance(instance_type_idx),
+    );
+    ctx.bind_instance(key, instance);
+    if let Some(cm_name) = error_code {
+        ctx.record_instance_error_code(key, cm_name);
+    }
+    instance
+}
+
 /// Import `wasi:cli/types` for the shared `error-code` enum, which the plan
 /// asks for where a used interface references it or an async-export
 /// transmission future resolves to it.
@@ -2073,14 +2100,15 @@ fn import_cli_types(
         error_code_cm_name,
         wasm_encoder::ComponentTypeRef::Type(TypeBounds::Eq(0)),
     );
-    let types_instance_type = builder.type_instance(Some("types-instance-type"), &instance_type);
-
-    let cli_types = builder.import(
+    let cli_types = import_instance(
+        builder,
+        ctx,
         &cli_types_interface,
-        wasm_encoder::ComponentTypeRef::Instance(types_instance_type),
+        "cli-types",
+        "types-instance-type",
+        &instance_type,
+        Some(error_code_cm_name),
     );
-    ctx.bind_instance("cli-types", cli_types);
-    ctx.record_instance_error_code("cli-types", error_code_cm_name);
 
     let error_code_idx =
         builder.alias_export(cli_types, error_code_cm_name, ComponentExportKind::Type);
@@ -2198,16 +2226,15 @@ fn import_function_interface(
 
         instance_type
     };
-    let instance_type_idx = builder.type_instance(Some(&instance_type_name), &instance_type);
-
-    let instance = builder.import(
+    import_instance(
+        builder,
+        ctx,
         &interface_info.path,
-        wasm_encoder::ComponentTypeRef::Instance(instance_type_idx),
+        &interface_info.instance_key(),
+        &instance_type_name,
+        &instance_type,
+        exported_error_code.as_deref(),
     );
-    ctx.bind_instance(&interface_info.instance_key(), instance);
-    if let Some(cm_name) = &exported_error_code {
-        ctx.record_instance_error_code(&interface_info.instance_key(), cm_name);
-    }
 
     expose_self_owned_resources(builder, ctx, project, interface_info, &needed_resources);
     alias_own_error_code(
@@ -2471,17 +2498,16 @@ fn import_resource_defining_interface(
 
         instance_type
     };
-    let http_types_instance_type = builder.type_instance(Some(&instance_type_name), &instance_type);
-
     let types_instance = format!("{pkg}-types");
-    let instance = builder.import(
+    let instance = import_instance(
+        builder,
+        ctx,
         types_fq,
-        wasm_encoder::ComponentTypeRef::Instance(http_types_instance_type),
+        &types_instance,
+        &instance_type_name,
+        &instance_type,
+        exported_error_code.as_deref(),
     );
-    ctx.bind_instance(&types_instance, instance);
-    if let Some(cm_name) = &exported_error_code {
-        ctx.record_instance_error_code(&types_instance, cm_name);
-    }
 
     let mut resource_type_indices: Vec<u32> = Vec::with_capacity(http_resources.len());
     for (wado_name, cm_name) in &http_resources {
@@ -2615,13 +2641,15 @@ fn import_interface_with_resource(
 
         instance_type
     };
-    let instance_type_idx = builder.type_instance(Some(&instance_type_name), &instance_type);
-
-    let instance = builder.import(
+    let instance = import_instance(
+        builder,
+        ctx,
         &interface_info.path,
-        wasm_encoder::ComponentTypeRef::Instance(instance_type_idx),
+        &interface_info.instance_key(),
+        &instance_type_name,
+        &instance_type,
+        None,
     );
-    ctx.bind_instance(&interface_info.instance_key(), instance);
 
     // Expose the resource at outer scope, keyed by the interface that declares
     // it: that is the coordinate every other reader asks for.
@@ -2688,16 +2716,15 @@ fn import_type_source(
         interface,
         &spelled,
     );
-    let instance_type_idx = builder.type_instance(Some(&instance_type_name), &instance_type);
-
-    let instance = builder.import(
+    import_instance(
+        builder,
+        ctx,
         interface,
-        wasm_encoder::ComponentTypeRef::Instance(instance_type_idx),
+        &instance_name,
+        &instance_type_name,
+        &instance_type,
+        error_code_cm_name.as_deref(),
     );
-    ctx.bind_instance(&instance_name, instance);
-    if let Some(cm_name) = &error_code_cm_name {
-        ctx.record_instance_error_code(&instance_name, cm_name);
-    }
 
     for (wado_name, cm_name) in &resources {
         alias_resource_type(
