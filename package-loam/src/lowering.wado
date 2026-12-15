@@ -4,7 +4,16 @@
 //! weight's transpose made to read the weight as stored.
 
 use { HashMap, HashSet } from "core:collections";
-use { ATTENTION_BIAS, AttentionOptions, Branches, CoreNode, CoreOp, PAST_KEY, PAST_VALUE, RightMatrix } from "./core.wado";
+use {
+    ATTENTION_BIAS,
+    AttentionOptions,
+    Branches,
+    CoreNode,
+    CoreOp,
+    PAST_KEY,
+    PAST_VALUE,
+    RightMatrix,
+} from "./core.wado";
 use { Graph } from "./graph.wado";
 use { Splice, Uses } from "./rewrite.wado";
 use { Checked, owed_presumed } from "./infer.wado";
@@ -23,11 +32,7 @@ pub variant Lowering {
 
 /// `pass` run over both branches of each `If` in `graph`: whether it changed
 /// one.
-fn in_branches(
-    graph: &mut Graph<CoreNode>,
-    checked: &Checked,
-    pass: fn(&mut Graph<CoreNode>, &Checked) -> bool,
-) -> bool {
+fn in_branches(graph: &mut Graph<CoreNode>, checked: &Checked, pass: fn(&mut Graph<CoreNode>, &Checked) -> bool) -> bool {
     let mut changed = false;
     for let at of 0..<graph.nodes.len() {
         if !graph.nodes[at].op matches { If(_) } {

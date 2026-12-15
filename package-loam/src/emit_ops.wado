@@ -2,7 +2,17 @@
 //! them.
 
 use { EmitError, Operands, Symbols, axis_list, f32_literal, number_literal } from "./emit_symbols.wado";
-use { ConvWindow, CoreNode, Cut, ExpertMixture, GemmOptions, PartRun, Quantization, Reduction, RightMatrix } from "./core.wado";
+use {
+    ConvWindow,
+    CoreNode,
+    Cut,
+    ExpertMixture,
+    GemmOptions,
+    PartRun,
+    Quantization,
+    Reduction,
+    RightMatrix,
+} from "./core.wado";
 use { Geometry } from "./window.wado";
 use { Elements, settled } from "./graph.wado";
 use { BACKEND_PARAM } from "./idents.wado";
@@ -272,12 +282,18 @@ fn built_matmul(
     let last = left.rank() - 1;
     let right = shapes[y];
     let b = exprs.reference(&y);
-    if right_matrix matches { _::Transposed } {
-        return dot_call(&element, &left, &right, &out, &a, &b, [], [last, 1], symbols);
-    }
     if right.rank() <= 2 || left.rank() == 1 {
-        let contracted = if right.rank() == 1 { 0 } else { right.rank() - 2 };
-        return dot_call(&element, &left, &right, &out, &a, &b, [], [last, contracted], symbols);
+        return dot_call(
+            &element,
+            &left,
+            &right,
+            &out,
+            &a,
+            &b,
+            [],
+            [last, right_matrix.contracted(right.rank())],
+            symbols,
+        );
     }
     let batch = out.rank() - 2;
     let under_batch = |matrix: &Shape| {

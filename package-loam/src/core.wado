@@ -154,6 +154,16 @@ pub enum RightMatrix {
     Transposed,
 }
 
+impl RightMatrix {
+    /// The axis of a right operand of `rank` the product contracts.
+    pub fn contracted(&self, rank: i32) -> i32 {
+        return match self {
+            _::AsGiven => i32::max(rank - 2, 0),
+            _::Transposed => 1,
+        };
+    }
+}
+
 /// `Gemm`'s scalars and whether it transposes each matrix.
 pub struct GemmOptions {
     pub alpha: f32,

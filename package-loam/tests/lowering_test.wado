@@ -19,7 +19,7 @@ fn weights_read(source: String) -> [Graph<CoreNode>, Checked] {
 /// A language model's head: the hidden states by the token embedding's
 /// transpose. The embedding is a weight unless `input`, and the scope returns
 /// the transpose too where `returned`.
-fn head(input: bool, returned: bool) -> Graph<CoreNode> {
+fn head(input: bool, returned: bool) -> [Graph<CoreNode>, Checked] {
     let embedding = "float[6, 4] E";
     let inputs = if input { `float[1, 2, 4] X, ${embedding}` } else { "float[1, 2, 4] X" };
     let outputs = if returned { "float[1, 2, 6] Y, float[4, 6] T" } else { "float[1, 2, 6] Y" };
@@ -31,26 +31,26 @@ ${weights}
     T = Transpose(E)
     Y = MatMul(X, T)
 }
-`).0;
+`);
 }
 
 test "a weight's transpose only a product reads is read as the weight is stored" {
-    let [graph, checked] = weights_read(`
-head (float[1, 2, 4] X) => (float[1, 2, 6] Y)
-<float[6, 4] E>
-{
-    T = Transpose(E)
-    Y = MatMul(X, T)
-}
-`);
+    let [graph, checked] = head(false, false);
     assert graph.nodes.len() == 1;
     assert graph.nodes[0].op matches { MatMul(_::Transposed) };
     assert graph.nodes[0].operands == ["X", "E"] as List<String>;
-    assert checked.shapes["Y"].polys() == [Poly::constant(1), Poly::constant(2), Poly::constant(6)] as List<Poly>;
+    assert checked.shapes["Y"].polys() == [
+        Poly::constant(1),
+        Poly::constant(2),
+        Poly::constant(6),
+    ] as List<Poly>;
 }
 
 test "a transpose of an input, or one read again, stays" {
-    for let graph of [head(true, false), head(false, true)] {
+    for let [graph, _] of [
+        head(true, false),
+        head(false, true),
+    ] {
         assert graph.nodes.len() == 2;
         assert graph.nodes[1].op matches { MatMul(_::AsGiven) };
     }
