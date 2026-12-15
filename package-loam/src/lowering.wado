@@ -1,11 +1,12 @@
-//! How `build` lowers each node of a checked graph. Emission and `loam dump`
-//! read the one answer.
+//! How `build` lowers each node of a checked graph, which emission and
+//! `loam dump` read, and the attentions a graph spells in parts, which `check`
+//! makes one operation each.
 
 use { HashMap, HashSet } from "core:collections";
-use { CoreNode } from "./core.wado";
+use { Branches, CoreNode, CoreOp, SpelledOptions } from "./core.wado";
 use { Graph, read_at } from "./graph.wado";
 use { Checked, owed_presumed } from "./infer.wado";
-use { Poly } from "./poly.wado";
+use { Condition, Poly } from "./poly.wado";
 use { Shape } from "./shape.wado";
 
 /// What `build` does for one node.
@@ -22,82 +23,11 @@ pub variant Lowering {
     /// Nothing: a weight matrix's `Transpose` that only a `MatMul` reads, as
     /// its right operand, which the product reads by the weight as stored.
     Transposed,
-    /// Nothing: a part of an attention the node ending it computes.
-    Attended,
-    /// The attention composite, whose attended queries are this node's output.
-    Attention(SpelledAttention),
-}
-
-/// A graph's attention in parts, as GPT-2 spells it, as the composite's
-/// operands and the choices its decomposition keeps.
-pub struct SpelledAttention {
-    pub query: String,
-    pub key: String,
-    pub value: String,
-    /// The keys and values the present joins, where a past is given.
-    pub past: Option<[String, String]>,
-    pub bias: Option<String>,
-    /// The present keys, where the graph computes them: with no past, an
-    /// exporter may turn the split keys only for the scores.
-    pub present_key: Option<String>,
-    pub present_value: String,
-    pub heads: i32,
-    /// One head's elements.
-    pub width: i32,
-    pub scale: f32,
-    pub divides: bool,
-    /// The score of a position the causal mask hides.
-    pub hidden: f32,
-}
-
-impl SpelledAttention {
-    /// The tensors the composite reads.
-    pub fn operands(&self) -> List<String> {
-        let mut read = [self.query, self.key, self.value] as List<String>;
-        if let Some([k, v]) = &self.past {
-            read.extend(&[*k, *v]);
-        }
-        if let Some(b) = &self.bias {
-            read.push(*b);
-        }
-        return read;
-    }
 }
 
 /// How `build` lowers each of `graph`'s operations, by position.
 pub fn lowerings(graph: &Graph<CoreNode>, checked: &Checked) -> List<Lowering> {
-    let mut lowered: List<Lowering> = graph.nodes.into_iter().map(|o| lowering_of(&o, checked)).collect();
-    let mut made = HashMap::<String, i32>::new();
-    let mut reads = Reads {
-        by: HashMap::new(),
-        returned: HashSet::new(),
-    };
-    for let [at, operation] of graph.nodes.into_iter().enumerate() {
-        for let o of operation.results {
-            made[o] = at;
-        }
-        if lowered[at] matches { _::Folded } {
-            continue;
-        }
-        for let t of operation.reads() {
-            read_at(&mut reads.by, &t, at);
-        }
-    }
-    for let vi of &graph.outputs {
-        reads.returned.insert(vi.name);
-    }
-    for let [at, operation] of graph.nodes.into_iter().enumerate() {
-        if !operation.op matches { Softmax(_) } || !lowered[at] matches { _::Operation } {
-            continue;
-        }
-        let mut walk = Walk { graph, checked, lowered: &lowered, made: &made, reads: &reads, taken: [] };
-        if let Some([ending, attention]) = walk.attention(at) {
-            for let part of walk.taken {
-                lowered[part] = Lowering::Attended;
-            }
-            lowered[ending] = Lowering::Attention(attention);
-        }
-    }
+    let [mut lowered, made, reads] = tensor_uses(graph, checked);
     for let [at, operation] of graph.nodes.into_iter().enumerate() {
         if !multiplies(&operation)
             || !lowered[at] matches { _::Operation }
@@ -120,6 +50,137 @@ pub fn lowerings(graph: &Graph<CoreNode>, checked: &Checked) -> List<Lowering> {
         }
     }
     return lowered;
+}
+
+/// Each attention `graph` spells in parts, in its branches too, made one
+/// `SpelledAttention` where its parts stood: whether there was one. `checked`
+/// is `graph`'s scope, which the change leaves stale.
+pub fn spell_attentions(graph: &mut Graph<CoreNode>, checked: &Checked) -> bool {
+    let mut spelled = false;
+    for let at of 0..<graph.nodes.len() {
+        if !graph.nodes[at].op matches { If(_) } {
+            continue;
+        }
+        let [then_branch, else_branch] = branches(&graph.nodes[at], checked);
+        let [mut then_graph, mut else_graph] = [then_branch.graph, else_branch.graph];
+        let then_spelled = spell_attentions(&mut then_graph, &then_branch.checked);
+        let else_spelled = spell_attentions(&mut else_graph, &else_branch.checked);
+        graph.nodes[at].op = CoreOp::If(Branches { then_branch: then_graph, else_branch: else_graph });
+        spelled = spelled || then_spelled || else_spelled;
+    }
+    let [lowered, made, reads] = tensor_uses(graph, checked);
+    let mut claimed = HashSet::<i32>::new();
+    let mut found = HashMap::<i32, List<CoreNode>>::new();
+    for let [at, operation] of graph.nodes.into_iter().enumerate() {
+        if !operation.op matches { Softmax(_) } || !lowered[at] matches { _::Operation } || claimed.contains(at) {
+            continue;
+        }
+        let mut walk = Walk {
+            graph,
+            checked,
+            lowered: &lowered,
+            claimed: &claimed,
+            made: &made,
+            reads: &reads,
+            taken: [],
+            presumed: [],
+        };
+        if let Some(attention) = walk.attention(at)
+            && let Some(before) = placement(graph, &lowered, &made, &attention, &walk.taken) {
+            for let part of walk.taken {
+                claimed.insert(part);
+            }
+            found.update(before, [], |placed| placed.push(attention));
+        }
+    }
+    if found.is_empty() {
+        return spelled;
+    }
+    let mut parts_made = HashSet::<String>::new();
+    for let at of claimed {
+        for let o of &graph.nodes[at].results {
+            parts_made.insert(*o);
+        }
+    }
+    let mut nodes: List<CoreNode> = [];
+    for let [at, operation] of graph.nodes.into_iter().enumerate() {
+        if let Some(placed) = found.get(at) {
+            nodes.extend(&placed);
+        }
+        if claimed.contains(at) {
+            continue;
+        }
+        if lowered[at] matches { _::Folded } && operation.reads().into_iter().any(|t| parts_made.contains(t)) {
+            nodes.push(known_constant(operation, checked));
+        } else {
+            nodes.push(operation);
+        }
+    }
+    graph.nodes = nodes;
+    return true;
+}
+
+/// `operation`, which the build folds, as the constant it folds to, which
+/// reads nothing.
+fn known_constant(operation: CoreNode, checked: &Checked) -> CoreNode {
+    assert operation.results.len() == 1;
+    return CoreNode { ..operation, op: CoreOp::Constant(checked.known[operation.results[0]]), operands: [] };
+}
+
+/// The position `attention` goes before: the node after its last operand's
+/// maker, so a node the parts it replaces precede, such as a folded `ShapeOf`
+/// of its present key, still reads what it made. None where a node before
+/// that, not among `taken` and not folded, reads one of its results.
+fn placement(
+    graph: &Graph<CoreNode>,
+    lowered: &List<Lowering>,
+    made: &HashMap<String, i32>,
+    attention: &CoreNode,
+    taken: &List<i32>,
+) -> Option<i32> {
+    let mut last = -1;
+    for let o of &attention.operands {
+        if *o != "" && let Some(at) = made.get(*o) {
+            last = i32::max(last, at);
+        }
+    }
+    for let at of 0..=last {
+        if taken.contains(&at) || lowered[at] matches { _::Folded } {
+            continue;
+        }
+        for let t of graph.nodes[at].reads() {
+            if t != "" && attention.results.contains_str(t.as_str_slice()) {
+                return null;
+            }
+        }
+    }
+    return Option::Some(last + 1);
+}
+
+/// How each of `graph`'s operations lowers on its own, where each tensor is
+/// made, by position, and who reads it, a folded operation reading nothing.
+fn tensor_uses(graph: &Graph<CoreNode>, checked: &Checked) -> [List<Lowering>, HashMap<String, i32>, Reads] {
+    let lowered: List<Lowering> = graph.nodes.into_iter().map(|o| lowering_of(&o, checked)).collect();
+    let mut made = HashMap::<String, i32>::new();
+    let mut reads = Reads {
+        by: HashMap::new(),
+        returned: HashSet::new(),
+    };
+    for let [at, operation] of graph.nodes.into_iter().enumerate() {
+        for let o of operation.results {
+            made[o] = at;
+        }
+        if lowered[at] matches { _::Folded } {
+            continue;
+        }
+        for let t of operation.reads() {
+            read_at(&mut reads.by, &t, at);
+        }
+    }
+    for let vi of &graph.outputs {
+        reads.returned.insert(vi.name);
+    }
+    return [lowered, made, reads];
 }
 
 /// Who reads each tensor of a scope: the nodes, by position, and the scope
@@ -147,9 +208,14 @@ struct Walk {
     graph: &Graph<CoreNode>,
     checked: &Checked,
     lowered: &List<Lowering>,
+    /// The parts of the attentions found before this one.
+    claimed: &HashSet<i32>,
     made: &HashMap<String, i32>,
     reads: &Reads,
     taken: List<i32>,
+    /// What the scope owes that reading the taken parts as the composite
+    /// presumes, which the composite owes in their place.
+    presumed: List<Condition>,
 }
 
 fn multiplies(o: &CoreNode) -> bool {
@@ -169,9 +235,8 @@ impl Walk {
         return &self.graph.nodes[at];
     }
 
-    /// The composite the softmax at `softmax` ends in, with the node computing
-    /// its attended queries.
-    fn attention(&mut self, softmax: i32) -> Option<[i32, SpelledAttention]> {
+    /// The attention the softmax at `softmax` is a part of.
+    fn attention(&mut self, softmax: i32) -> Option<CoreNode> {
         let scores = self.operation(softmax);
         let Softmax(lane) = scores.op else {
             unreachable();
@@ -240,28 +305,32 @@ impl Walk {
         if !self.reads_stay_inside(&kept, merged) {
             return null;
         }
-        let past = match [key_past, value_past] {
-            [Some(k), Some(v)] => Option::Some([k, v]),
-            _ => null,
-        };
-        let spelled = SpelledAttention {
+        let operands = [
             query,
             key,
             value,
-            past,
-            bias,
-            present_key,
-            present_value,
-            heads,
-            width,
-            scale,
-            divides,
-            hidden,
-        };
-        if spelled.operands().into_iter().any(|t| self.made.get(t) matches { Some(at) && self.taken.contains(&at) }) {
+            key_past.unwrap_or(""),
+            value_past.unwrap_or(""),
+            bias.unwrap_or(""),
+        ] as List<String>;
+        if operands.into_iter().any(|t| self.made.get(t) matches { Some(at) && self.taken.contains(&at) }) {
             return null;
         }
-        return Option::Some([merged, spelled]);
+        let mut owed = self.presumed;
+        for let at of &self.taken {
+            owed.extend(&self.operation(*at).owed);
+        }
+        return Option::Some(CoreNode {
+            op: CoreOp::SpelledAttention(SpelledOptions { heads, width, scale, divides, hidden }),
+            operands,
+            results: [
+                self.operation(merged).results[0],
+                present_key.unwrap_or(""),
+                present_value,
+            ],
+            origin: self.operation(merged).origin,
+            owed,
+        });
     }
 
     /// What the `Transpose` turning the keys for the scores reads: the past the
@@ -298,7 +367,7 @@ impl Walk {
                 name = self.operation(at).operands[0];
                 continue;
             }
-            if !wanted(self.operation(at)) || !self.lowered[at] matches { _::Operation } {
+            if !wanted(self.operation(at)) || !self.lowered[at] matches { _::Operation } || self.claimed.contains(at) {
                 return null;
             }
             self.taken.extend(&passed);
@@ -403,8 +472,8 @@ impl Walk {
                 if c.step != 1 || starts.contains_key(c.axis) {
                     return null;
                 }
-                starts[c.axis] = owed_presumed(&c.start, self.checked)?;
-                extents[c.axis] = owed_presumed(&c.extent.poly(), self.checked)?;
+                starts[c.axis] = owed_presumed(&c.start, self.checked, &mut self.presumed)?;
+                extents[c.axis] = owed_presumed(&c.extent.poly(), self.checked, &mut self.presumed)?;
             }
             tensor = operation.operands[0];
         }

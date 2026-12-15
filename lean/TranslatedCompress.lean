@@ -15,7 +15,14 @@ over an input below `2^22` bytes.
 namespace TranslatedCompress
 
 /-- `deflate_raw` writes blocks that inflate to its input, and leaves `mem0` as
+<<<<<<< HEAD
 it was or a `RoomyHeap`. -/
+||||||| 588ccafb64c
+/-- `deflate_raw` writes blocks that inflate to its input: stored blocks at
+level 0, and past `lower_padded` from `mem0` at any other level. -/
+=======
+it was or a heap. -/
+>>>>>>> origin/main
 theorem deflate_raw_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem0 mem : Mem) (F : Nat)
     (hfirst : ReallocsAs mem0 mem F)
     (input : «core:prelude/list.wado/List<u8>») (x : List UInt8) (hin : Rep input (bytesOf x))

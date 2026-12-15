@@ -118,9 +118,9 @@ internal fn typed_call(
         PackedMatMul(p) => built_quantized(operation, &p.q, checked, exprs, symbols),
         PackedGather(q) => built_quantized(operation, &q, checked, exprs, symbols),
         Experts(m) => Result::Ok(built_experts(operation, &m, checked, exprs)),
-        // `node_calls` binds an attention's results apart, the lowering walk
+        // `node_calls` binds each attention's results apart, the lowering walk
         // builds an `If`'s call, and stage 0 folds a constant and a shape.
-        Attention(_) | Constant(_) | ShapeOf(_) | If(_) => unreachable(),
+        Attention(_) | SpelledAttention(_) | Constant(_) | ShapeOf(_) | If(_) => unreachable(),
     };
 }
 

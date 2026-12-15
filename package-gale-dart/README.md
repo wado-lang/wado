@@ -21,5 +21,6 @@ assert result.diagnostics.is_empty();
 ## Tools
 
 - `tools/corpus_check.wado` parses a list of Dart files and reports the ones
-  that fail.
+  that fail. `--tree-hash` adds a hash of each tree, so two builds can be
+  compared file by file.
 - `benchmark/parse.wado` times the parser on `benchmark/input.dart`.

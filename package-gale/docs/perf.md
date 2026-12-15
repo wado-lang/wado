@@ -292,6 +292,43 @@ under two numberings is two states. Renumbering a seed's slots in order on a
 miss made 2.4% fewer states (10,804 to 10,541) and slowed the walk overall, so
 the numbering is not what multiplies the states.
 
+### A walk binds its caller stack once per prefix (landed, 2026-12)
+
+Dart's expressions sit about 50 rules deep, and three decisions
+(`postfixExpression`'s two, `expression`'s) took 70% of the walks on Flutter's
+`packages/flutter/lib`. Four changes cut what each walk pays:
+
+- `RealStacks::caller_chain` keeps the stack it built for the last walk, and
+  builds a new walk's from the frames the two share.
+- A state's configurations sit in one flat column (`config_fields`), not a
+  `List` of structs per state, so a collection traces one array.
+- An open node whose stack reaches a single slot keeps its real stack per (node,
+  that slot's stack) in `slot_real`, which outlives the walk's epoch.
+- An edge whose moved configurations hold one alternative and no guard answers
+  that alternative without the closure (`edge_alt`). A closure adds no
+  alternative, so the walk would stop at the next state anyway.
+
+The trees are unchanged on all 695 files, by
+`package-gale-dart/tools/corpus_check.wado --tree-hash`. Each figure is after's
+time over before's for
+`wado run -O2 package-gale-dart/tools/corpus_check.wado -- --paths-from lib.txt`,
+where `lib.txt` lists the 695 paths one per line, on the dev host, the arms alternating, two rounds each:
+
+| Round | After / before |
+| ----- | -------------: |
+| 1     |           0.86 |
+| 2     |           0.84 |
+
+These did not pay on the same input:
+
+- A per-walk memo of `state_of` by (seed, environment): it barely hit.
+- `ATN_DFA_NODE_CAP` at 1M: 1.3 times as slow, the cache refilling.
+- `SLL_MAX_DEPTH` at 6: walks fell 3%, time did not move.
+- The open-addressing `AtnKeyMap` again, a key and its value in adjacent
+  words: 0.98 of `HashMap`'s time, inside one arm's spread.
+- `--gc-heap-initial 4g`: collections paused a quarter as long, and the run
+  took 1.07 times as long.
+
 ### Nesting no longer doubles the scan (landed, 2026-09)
 
 Scan time used to double with each level of nesting. In Rust's `f(f(…))`, the
@@ -441,15 +478,15 @@ nearly every statement. Two changes let the explorer settle them statically:
 `.dart` files of `flutter/samples` three times, the trees
 hashed and compared with the generator before the change:
 
-| Dart parser       | before |  after |
-| ----------------- | -----: | -----: |
-| first pass        | 10.8 s |  6.0 s |
-| later passes      |  9.7 s |  1.4 s |
-| source            | 3.2 MB | 4.9 MB |
-| Wasm at `-O2`     | 1.6 MB | 2.1 MB |
-| trees that differ |        |      0 |
+| Dart parser                 | before |  after |
+| --------------------------- | -----: | -----: |
+| first pass, time × before   |      1 |   0.56 |
+| later passes, time × before |      1 |   0.14 |
+| source                      | 3.2 MB | 4.9 MB |
+| Wasm at `-O2`               | 1.6 MB | 2.1 MB |
+| trees that differ           |        |      0 |
 
-Raising `SLL_MAX_DEPTH` from 4 to 6 took the later passes to 1.67 s from 1.90 s
+Raising `SLL_MAX_DEPTH` from 4 to 6 took the later passes to 0.88 of their time
 at the time, for 8.1 MB of source and 2.9 MB of Wasm, so it stays at 4.
 
 ### A tournament scans its fallback only once another candidate won (landed, 2026-11)
@@ -653,12 +690,13 @@ re-measure before committing. Candidates read off the profile above:
   covers a field and then a call.
 
 - **The Dart parser's first pass is mostly the collector (2026-12).** Across
-  the passes above, 57 collections pause 4.2 s, nearly all in the first. The
-  simulator's caches and a 2.6 MB file hold about 250 MiB live in a 512 MiB
-  copying heap, and wasmtime grows the heap only when an allocation does not fit
-  in what the last collection left. That leaves a few MiB per cycle, so 35
-  collections of about 70 ms follow each other. `--gc-heap-initial 2g` takes
-  the first pass to 3.9 s. The levers are a smaller live set for the simulator,
+  the passes above, 57 collections pause for over half the run, nearly all in
+  the first pass. The simulator's caches and a 2.6 MB file hold about 250 MiB
+  live in a 512 MiB copying heap, and wasmtime grows the heap only when an
+  allocation does not fit in what the last collection left. That leaves a few
+  MiB per cycle, so 35 collections follow each other, each pausing about 1% of
+  the first pass. `--gc-heap-initial 2g` takes the first pass to 0.65 of its
+  time. The levers are a smaller live set for the simulator,
   or a host that grows the heap ahead of the live set.
 - **Four Dart decisions still ask the simulator 70k times over the samples.**
   These are `expression` (`a.b(…)` then `,` is five tokens), `type` and its
@@ -913,24 +951,26 @@ misses, the `atn_predict_once` calls the verdict cache cannot answer. Fuel is
 not a good guide here, because a miss costs mostly GC. A 150k arm ran 1.3%
 more fuel than the old parser and took 10.5% longer.
 
-| `SLL_DECISION_BUDGET`        | TypeScript misses | Rust misses | Rust gen (dev host) |
-| ---------------------------- | ----------------: | ----------: | ------------------: |
-| 2M, before the changes       |              1135 |         319 |              13.8 s |
-| 800k, closures on creation   |              1125 |         316 |              1.53 s |
-| 120k, closures when branched |              1273 |         321 |              0.31 s |
-| 200k, closures when branched |              1101 |         316 |              0.43 s |
-| 300k, closures when branched |              1098 |         316 |              0.57 s |
+| `SLL_DECISION_BUDGET`        | TypeScript misses | Rust misses | Rust gen, × the 200k row |
+| ---------------------------- | ----------------: | ----------: | -----------------------: |
+| 2M, before the changes       |              1135 |         319 |                       32 |
+| 800k, closures on creation   |              1125 |         316 |                      3.6 |
+| 120k, closures when branched |              1273 |         321 |                     0.72 |
+| 200k, closures when branched |              1101 |         316 |                        1 |
+| 300k, closures when branched |              1098 |         316 |                     1.33 |
 
-At 200k the four parse benchmarks match the old parser in an alternating A/B.
+"Rust gen" times `wado run -O2 benchmark/gale_gen/gale_gen.wado`, which
+generates the Rust grammar's parser. At 200k the four parse benchmarks match
+the old parser in an alternating A/B.
 The budget must stay below `SLL_MAX_STACKS / SLL_BOTTOMS` chains, which
 `stacks_full` asserts.
 
 These did not pay, measured on the same harness:
 
-- A closure relative to its stack, rooted per use: 6.9–7.1 s against 5.1 s. The
+- A closure relative to its stack, rooted per use: 1.35–1.39 times as long. The
   kept places mostly sit on distinct relative stacks, so rooting cost more than
   sharing saved.
-- The stamped set in place of `push_stack`'s `HashMap`: 4.31 s against 4.06 s.
+- The stamped set in place of `push_stack`'s `HashMap`: 1.06 times as long.
 - Grouping a closure's seeds by place, so that one merge run covers every
   alternative, and sorting each moved set first: both slower.
 - A node keyed by its moved set rather than its closure: the TypeScript DFAs

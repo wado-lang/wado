@@ -377,6 +377,7 @@ struct core:collections/entries.wado//EntryLog<core:prelude/string.wado/String,i
     mut values: ref Array<i32>,
     mut alive: ref Array<bool>,
     mut count: i32,
+    mut deleted_count: i32,
 }
 
 struct core:prelude/slice.wado//SliceValueIter<[core:prelude/string.wado/String,i32]> {  // TypeId(33)
@@ -736,7 +737,7 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<scoped_mut_ref_call_argument.wado/$tmpl$49915f07b98ca520,[core:prelude/option.wado/Option<i32>,core:prelude/option.wado/Option<i32>,bool,core:prelude/string.wado/String,core:prelude/string.wado/String]>" = fn(ref "scoped_mut_ref_call_argument.wado//$tmpl$49915f07b98ca520") -> ref "core:prelude/string.wado//String";  // TypeId(197)
 
-type "functype//core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<core:prelude/string.wado/String,i32>^core:prelude/traits.wado/From<Array<[core:prelude/string.wado/String,V#core:collections/hashmap.wado/1944]>>::from" = fn(ref "Array<[core:prelude/string.wado/String,i32]>") -> ref "core:collections/hashmap.wado//HashMap<core:prelude/string.wado/String,i32>";  // TypeId(198)
+type "functype//core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<core:prelude/string.wado/String,i32>^core:prelude/traits.wado/From<Array<[core:prelude/string.wado/String,V#core:collections/hashmap.wado/1952]>>::from" = fn(ref "Array<[core:prelude/string.wado/String,i32]>") -> ref "core:collections/hashmap.wado//HashMap<core:prelude/string.wado/String,i32>";  // TypeId(198)
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<scoped_mut_ref_call_argument.wado/$tmpl$d4320ebd8f0a0a56,[core:prelude/option.wado/Option<i32>,core:prelude/option.wado/Option<i32>]>" = fn(ref "scoped_mut_ref_call_argument.wado//$tmpl$d4320ebd8f0a0a56") -> ref "core:prelude/string.wado//String";  // TypeId(199)
 
@@ -1391,7 +1392,7 @@ fn "scoped_mut_ref_call_argument.wado/$cm_export__$test_3_a_map_s_value"() {
         cold_path;
         "scoped_mut_ref_call_argument.wado/$initialize_modules$cold0"();
     };
-    m = "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<core:prelude/string.wado/String,i32>^core:prelude/traits.wado/From<Array<[core:prelude/string.wado/String,V#core:collections/hashmap.wado/1944]>>::from"(array.new_fixed<ref "tuple//[core:prelude/string.wado/String, i32]">(struct.new "tuple//[core:prelude/string.wado/String, i32]" { 0: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97), used: 1 }, 1: 1 }));
+    m = "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<core:prelude/string.wado/String,i32>^core:prelude/traits.wado/From<Array<[core:prelude/string.wado/String,V#core:collections/hashmap.wado/1952]>>::from"(array.new_fixed<ref "tuple//[core:prelude/string.wado/String, i32]">(struct.new "tuple//[core:prelude/string.wado/String, i32]" { 0: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97), used: 1 }, 1: 1 }));
     if @unlikely(local.tee $arg_spill_2(block -> i32 {
         let $arg_spill_2: i32;
         "core:collections/hashmap.wado/core:collections/hashmap.wado/SeededHasher^core:prelude/traits.wado/Hasher::write_bytes$specialized0$sroa[bytes.repr]"(local.tee h_16(struct.new "core:collections/hashmap.wado//SeededHasher" { state: local.tee self_14(m.seed).k0, key: (self_14.k1 ^ -7046029254386353131_i64) | 1_i64, words: 0 }), global:scoped_mut_ref_call_argument.wado::$const_obj_2);
@@ -3325,7 +3326,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<scoped_mut_
     return $mv_arg_1;
 }
 
-fn "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<core:prelude/string.wado/String,i32>^core:prelude/traits.wado/From<Array<[core:prelude/string.wado/String,V#core:collections/hashmap.wado/1944]>>::from"(entries) {
+fn "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<core:prelude/string.wado/String,i32>^core:prelude/traits.wado/From<Array<[core:prelude/string.wado/String,V#core:collections/hashmap.wado/1952]>>::from"(entries) {
     let $load_6: i32;
     let map: ref "core:collections/hashmap.wado//HashMap<core:prelude/string.wado/String,i32>";
     let $iter_0: ref "core:prelude/slice.wado//SliceValueIter<[core:prelude/string.wado/String,i32]>";
@@ -3336,7 +3337,7 @@ fn "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<core:pre
     let v_22: ref "core:prelude/string.wado//String";
     let $hfs_index_23: i32;
     v_20 = struct.new "core:collections/hashmap.wado//HashSeed" { k0: local.tee v_20(global:core:collections/hashmap.wado::DEFAULT_HASH_SEED).k0, k1: v_20.k1 };
-    map = struct.new "core:collections/hashmap.wado//HashMap<core:prelude/string.wado/String,i32>" { log: struct.new "core:collections/entries.wado//EntryLog<core:prelude/string.wado/String,i32>" { keys: builtin::array_new<ref "core:prelude/string.wado//String">(0), values: builtin::array_new<i32>(0), alive: builtin::array_new<bool>(0), count: 0 }, fps: builtin::array_new<i32>(0), table: builtin::array_new<i32>(0), shift: 32, seed: v_20 };
+    map = struct.new "core:collections/hashmap.wado//HashMap<core:prelude/string.wado/String,i32>" { log: struct.new "core:collections/entries.wado//EntryLog<core:prelude/string.wado/String,i32>" { keys: builtin::array_new<ref "core:prelude/string.wado//String">(0), values: builtin::array_new<i32>(0), alive: builtin::array_new<bool>(0), count: 0, deleted_count: 0 }, fps: builtin::array_new<i32>(0), table: builtin::array_new<i32>(0), shift: 32, seed: v_20 };
     end = builtin::array_len(entries);
     entries = local.tee $iter_0(struct.new "core:prelude/slice.wado//SliceValueIter<[core:prelude/string.wado/String,i32]>" { repr: entries, index: 0, end: end }).repr;
     $hfs_index_23 = 0;
@@ -4674,7 +4675,11 @@ fn "scoped_mut_ref_call_argument.wado/core:collections/hashmap.wado/HashMap<core
                     };
                     break $inline_scoped_mut_ref_call_argument_wado__Closure_4___call_4: 1;
                 } {
-                    return select i32(builtin::array_get_value<bool>($mv$self$log.alive, e), e, -1);
+                    return select i32((if $mv$self$log.deleted_count == 0 -> i32 {
+                        1;
+                    } else {
+                        builtin::array_get_value<bool>($mv$self$log.alive, e);
+                    }), e, -1);
                 }
             }
             $mv$self$shift = ($mv$self$shift + 1) & mask;
