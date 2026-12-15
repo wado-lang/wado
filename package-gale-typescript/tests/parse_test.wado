@@ -475,7 +475,7 @@ test "a .tsx file reads `<T,>` and `<T extends U>` as type parameters" {
 test "a .tsx element starts wherever an expression may" {
     for let source of [
         "<div />;", "const x = 1; <div />;", "async function f() { await <div />; }", "const s = `a${<b />}c`;",
-        "if (c) {} <div />;",
+        "if (c) {} <div />;", "const t = a + <A />;",
     ] as List<String> {
         assert_program_parses(source, Dialect::Tsx);
     }
