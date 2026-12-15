@@ -49,7 +49,10 @@ test "a comparison takes one type test or cast on either side" {
 }
 
 test "a `<` after a cast's type opens type arguments only where they close" {
-    for let [call, type_arguments] of [["g(x as Map<String, dynamic>)", 1], ["g(x as A < b, c > d)", 0]] as List<[String, i32]> {
+    for let [call, type_arguments] of [
+        ["g(x as Map<String, dynamic>)", 1],
+        ["g(x as A < b, c > d)", 0],
+    ] as List<[String, i32]> {
         let source = `f(x, d) => ${call};`;
         let result = parse(&source);
         assert result.diagnostics.is_empty(), source;
