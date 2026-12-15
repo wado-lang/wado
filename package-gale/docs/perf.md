@@ -329,6 +329,30 @@ These did not pay on the same input:
 - `--gc-heap-initial 4g`: collections paused a quarter as long, and the run
   took 1.07 times as long.
 
+### A parse that reads end of input lets the DFA past a group (landed, 2026-12)
+
+A lookahead DFA steps over a bracket group as one token. Past one, an
+alternative may have ended the parse, since the explorer assumes any rule may
+be the one a parse starts at. Only what the group holds tells whether that
+alternative stands, so the DFA asked the simulator there. On Dart that stopped
+`expression` and `postfixExpression` after `IDENT ( … )`, the bulk of their
+walks.
+
+A parse started at a rule that reads `EOF` on every path (`eof_anchored_rules`)
+never ends short of input. Dart's `startSymbol` is one. The entry sets
+`ATN_ANCHORED`, and at such a node an `SllNode::Anchored` drops the completed
+configurations and goes on where it is set. A parse started at any other rule
+asks as before. A grammar with no group, or no rule that reads `EOF`, emits
+none of it.
+
+The trees are unchanged on all 695 files. Fuel, measured as the next section
+says:
+
+| Arm    |   Fuel |
+| ------ | -----: |
+| Before | 82.6 G |
+| After  | 75.2 G |
+
 ### The caller's continuation settles a decision before the simulator (landed, 2026-12)
 
 A lookahead DFA has no caller stack, so where a rule ends it reads on at the

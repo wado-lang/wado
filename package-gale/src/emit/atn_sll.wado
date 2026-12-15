@@ -974,7 +974,8 @@ impl SllExplorer {
 /// group. A completed configuration never moves, so every edge would drop it;
 /// read token by token, the group's content might have ruled out every other
 /// configuration before it completed, and another configuration of its
-/// alternative says nothing of that content, so only the simulator may drop it.
+/// alternative says nothing of that content, so only the simulator may drop it,
+/// or a parse that cannot have completed (`SllNode::Anchored`).
 fn holds_unchecked_completion(configs: &List<i64>) -> bool {
     return configs.iter_ref().any(|key| config_of(*key).state == SLL_END && is_skipped(*key));
 }

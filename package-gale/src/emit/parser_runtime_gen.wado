@@ -96,21 +96,26 @@ internal fn gen_recover_helpers(w: &mut CodeWriter, entries: &List<RecoverFragme
         w.line("let _was = p.recovering;");
         w.line("p.recovering = false;");
         // A fragment ends where recovery resumes, not where input does.
-        let anchors = ctx.plan.anchors_entries();
-        if anchors {
-            w.line(`let _anchored = ${ATN_ANCHORED};`);
-            w.line(`${ATN_ANCHORED} = false;`);
-        }
-        w.line("let _did = _recover_fragment(p);");
-        if anchors {
-            w.line(`${ATN_ANCHORED} = _anchored;`);
-        }
+        gen_anchored_while(w, ctx, "false", "let _did = _recover_fragment(p);");
         w.line("p.recovering = _was;");
         w.begin("if !_did || p.pos == _before");
         w.line("p.skip_one();");
         w.end();
     });
     w.blank();
+}
+
+/// `stmt`, with `ATN_ANCHORED` holding `value` while it runs where the parser
+/// carries it.
+fn gen_anchored_while(w: &mut CodeWriter, ctx: &EmitContext, value: String, stmt: String) {
+    if !ctx.plan.anchors_entries() {
+        w.line(&stmt);
+        return;
+    }
+    w.line(`let anchored_outer = ${ATN_ANCHORED};`);
+    w.line(`${ATN_ANCHORED} = ${value};`);
+    w.line(&stmt);
+    w.line(`${ATN_ANCHORED} = anchored_outer;`);
 }
 
 /// The same clause in function-type position, for the rule entry
@@ -215,14 +220,7 @@ fn gen_run_parse_entry(w: &mut CodeWriter, ctx: &EmitContext) {
                 w.line("let tokens = tokenize(input);");
                 w.line("let mut p = Parser::new(tokens);");
                 w.line("p.max_errors = max_errors;");
-                if anchors {
-                    w.line(`let anchored_outer = ${ATN_ANCHORED};`);
-                    w.line(`${ATN_ANCHORED} = anchored;`);
-                }
-                w.line("entry(&mut p);");
-                if anchors {
-                    w.line(`${ATN_ANCHORED} = anchored_outer;`);
-                }
+                gen_anchored_while(w, ctx, "anchored", "entry(&mut p);");
                 if ctx.plan.lr_frames {
                     w.line("lr_frames_leave(lr_outer);");
                 }
