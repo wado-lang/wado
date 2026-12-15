@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797371370986,
+  "lastUpdate": 1797377057033,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -93865,6 +93865,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/e8b70b89ece4827157bda9d3aaec1967760a5d94"
         },
         "date": 1797371370311,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346876,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ef424d8b160d1edfe06dfc7156480acf20867967",
+          "message": "Merge pull request #3065 from wado-lang/refactor/loam-checked-facts\n\nrefactor(loam): Checked holds only what checking proved; axis naming lives beside it",
+          "timestamp": "2026-12-16T08:06:01+09:00",
+          "tree_id": "a20ed9aee56c321cd4ade1131032d80e6e485725",
+          "url": "https://github.com/wado-lang/wado/commit/ef424d8b160d1edfe06dfc7156480acf20867967"
+        },
+        "date": 1797377055778,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
