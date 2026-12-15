@@ -98,6 +98,8 @@ LeftShiftArithmetic        : '<<';
 // `JSXElement` and `JSXFragment`, each opening with `<`, so a `<` that starts
 // an expression opens one.
 JsxTagOpen                 : [<] {this.IsJsxPossible()}? -> pushMode(JSX_TAG);
+// LOCAL: the `>` that closes a JSX tag name's type arguments (see JSX_TAG).
+JsxTypeArgumentsClose      : [>] {this.IsJsxTypeArgumentsEnd()}? {this.EndJsxTypeArguments();} -> popMode;
 LessThan                   : '<';
 MoreThan                   : '>';
 LessThanEquals             : '<=';
@@ -282,6 +284,10 @@ TemplateStringAtom            : ~[`\\];
 // rules spelling `'>'` would leave `'>'` naming none.
 mode JSX_TAG;
 
+// A `<` right after the tag's name opens its type arguments, which the JSX
+// specification lacks and tsc takes (`<Select<string> />`). They are a type,
+// so the default mode lexes them, up to the `>` that balances this `<`.
+JsxTypeArgumentsOpen : [<] {this.IsJsxTypeArgumentsPossible()}? {this.StartJsxTypeArguments();} -> pushMode(DEFAULT_MODE);
 JsxTagNestedOpen  : [<] -> type(JsxTagOpen), pushMode(JSX_TAG);
 JsxTagClose       : [>] -> popMode, pushMode(JSX_CHILDREN);
 JsxTagSelfClose   : '/' JsxSpace* '>' -> popMode;

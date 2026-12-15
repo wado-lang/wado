@@ -2,7 +2,7 @@
 
 use ts from "../src/grammar.wado";
 use { normalize_tree } from "wado-lang:gale";
-use { parse_typescript, with_typescript_bases, Dialect } from "../src/lib.wado";
+use { parse_typescript, tokenize_typescript, with_typescript_bases, Dialect } from "../src/lib.wado";
 
 fn ts_tokenize<S: AsStrSlice>(input: S) -> ts::TokenStream {
     return with_typescript_bases(Dialect::Ts, || ts::tokenize(input));
@@ -467,6 +467,56 @@ test "a .tsx file reads `<T,>` and `<T extends U>` as type parameters" {
     for let source of [
         "const f = <T,>(x: T) => x;", "const g = <T extends object>(x: T): T => x;",
         "const h = <K, V>(k: K, v: V) => [k, v];", "const a = <T extends={1} />;", "const c = <T extends />;",
+    ] as List<String> {
+        assert_program_parses(source, Dialect::Tsx);
+    }
+}
+
+test "a .tsx element starts wherever an expression may" {
+    for let source of [
+        "<div />;", "const x = 1; <div />;", "async function f() { await <div />; }", "const s = `a${<b />}c`;",
+        "if (c) {} <div />;",
+    ] as List<String> {
+        assert_program_parses(source, Dialect::Tsx);
+    }
+}
+
+/// How many `/` in `source` divide; the parse accepts `/ 2 /` read as a
+/// regular expression too, so only the tokens tell the two apart.
+fn divisions(source: String, dialect: Dialect) -> i32 {
+    let tokens = tokenize_typescript(&source, dialect);
+    let mut n = 0;
+    for let mut i = 0; i < tokens.len(); i += 1 {
+        assert tokens.kinds[i] != ts::TokenKind::RegularExpressionLiteral, `a division was tokenized as a regex: ${source}`;
+        if tokens.kinds[i] == ts::TokenKind::Divide {
+            n += 1;
+        }
+    }
+    return n;
+}
+
+test "a .tsx element is an operand, so a slash after it divides" {
+    for let source of ["const x = <A /> / 2 / 3;", "const y = <A></A> / 2 / 3;", "const z = <></> / 2 / 3;"] as List<String> {
+        assert divisions(source, Dialect::Tsx) == 2;
+    }
+}
+
+test "a name after a dot is an operand, whatever token it lexes as" {
+    for let dialect of [Dialect::Tsx, Dialect::Ts] as List<Dialect> {
+        assert_program_parses("x.get<T>(); y.set<string>(1);", dialect);
+        assert divisions("const q = x.default / 2 / 3;", dialect) == 2;
+        assert divisions("const q = x?.from / 2 / 3;", dialect) == 2;
+    }
+}
+
+test "a contextual keyword that names a binding is an operand" {
+    assert divisions("const q = type / 2 / from;", Dialect::Ts) == 2;
+}
+
+test "a .tsx component tag takes type arguments" {
+    for let source of [
+        "const el = <Select<string> value=\"x\" />;", "const el = <Select<string>>x</Select>;",
+        "const el = <Grid<Map<K, Set<V>>> rows={r} />;",
     ] as List<String> {
         assert_program_parses(source, Dialect::Tsx);
     }

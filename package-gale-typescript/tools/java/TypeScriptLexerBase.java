@@ -8,14 +8,28 @@ import org.antlr.v4.runtime.Lexer;
 import org.antlr.v4.runtime.Token;
 
 public abstract class TypeScriptLexerBase extends Lexer {
-    // An expression embedded in a template's `${ }` or a JSX `{ }`, still
-    // open, and how many plain `{` are open inside it. A `}` ends it only at 0.
-    private static final class Embed {
-        final boolean jsx;
-        int braces = 0;
+    // What an embed holds: a template's `${ }`, a JSX attribute's or child's
+    // `{ }`, or a JSX tag name's `< >`. The default mode lexes each.
+    private enum EmbedKind {
+        TEMPLATE,
+        JSX_EXPRESSION,
+        JSX_TYPE_ARGUMENTS;
 
-        Embed(boolean jsx) {
-            this.jsx = jsx;
+        boolean nestsAngles() {
+            return this == JSX_TYPE_ARGUMENTS;
+        }
+    }
+
+    // A stretch the default mode lexes inside a template or a JSX tag, still
+    // open, and how many of the brackets it nests are open: `{` in an
+    // expression, `<` in type arguments. Its own closing bracket ends it only
+    // at 0.
+    private static final class Embed {
+        final EmbedKind kind;
+        int open = 0;
+
+        Embed(EmbedKind kind) {
+            this.kind = kind;
         }
     }
 
@@ -26,75 +40,116 @@ public abstract class TypeScriptLexerBase extends Lexer {
     private final ArrayList<Integer> templateMarks = new ArrayList<>();
     private boolean strict = false;
     private int lastToken = -1;
+    // Whether the last default-channel token ends an operand.
+    private boolean operandEnded = false;
 
     public TypeScriptLexerBase(CharStream input) {
         super(input);
     }
 
+    // A name after `.` or `?.` is a property, so it ends an operand whatever
+    // token it lexes as: `x.default / 2` divides.
     @Override
     public Token emit() {
         Token t = super.emit();
         if (t.getChannel() == Token.DEFAULT_CHANNEL) {
-            lastToken = t.getType();
+            int ty = t.getType();
+            boolean afterDot = lastToken == TypeScriptLexer.Dot || lastToken == TypeScriptLexer.QuestionMarkDot;
+            operandEnded = endsOperand(ty) || afterDot && isNameStart(t.getText().codePointAt(0));
+            lastToken = ty;
+            if (ty == TypeScriptLexer.LessThan) {
+                nest(true, 1);
+            } else if (ty == TypeScriptLexer.MoreThan) {
+                nest(true, -1);
+            }
         }
         return t;
     }
 
-    // Whether a token ends an operand, so a following `/` is a division rather
-    // than the start of a regular expression.
+    // Whether a token ends an operand wherever it stands: a name, a literal, a
+    // closing bracket, a template's closing backtick, the end of a JSX
+    // element, or a postfix `++` / `--`. A contextual keyword that may name a
+    // binding counts as a name; one that may start an expression (`async`,
+    // `as`, `of`, `keyof`, `yield`, `await`) does not.
     private static boolean endsOperand(int kind) {
         switch (kind) {
             case TypeScriptLexer.Identifier:
             case TypeScriptLexer.NullLiteral:
             case TypeScriptLexer.BooleanLiteral:
             case TypeScriptLexer.This:
+            case TypeScriptLexer.Super:
             case TypeScriptLexer.CloseBracket:
             case TypeScriptLexer.CloseParen:
             case TypeScriptLexer.OctalIntegerLiteral:
             case TypeScriptLexer.DecimalLiteral:
             case TypeScriptLexer.HexIntegerLiteral:
+            case TypeScriptLexer.BinaryIntegerLiteral:
+            case TypeScriptLexer.BigHexIntegerLiteral:
+            case TypeScriptLexer.BigOctalIntegerLiteral:
+            case TypeScriptLexer.BigBinaryIntegerLiteral:
+            case TypeScriptLexer.BigDecimalIntegerLiteral:
             case TypeScriptLexer.StringLiteral:
+            case TypeScriptLexer.BackTick:
+            case TypeScriptLexer.JsxTagSelfClose:
+            case TypeScriptLexer.JsxClosingClose:
             case TypeScriptLexer.PlusPlus:
             case TypeScriptLexer.MinusMinus:
+            case TypeScriptLexer.From:
+            case TypeScriptLexer.ReadOnly:
+            case TypeScriptLexer.Any:
+            case TypeScriptLexer.Number:
+            case TypeScriptLexer.Never:
+            case TypeScriptLexer.Boolean:
+            case TypeScriptLexer.String:
+            case TypeScriptLexer.Unique:
+            case TypeScriptLexer.Symbol:
+            case TypeScriptLexer.Undefined:
+            case TypeScriptLexer.Object:
+            case TypeScriptLexer.TypeAlias:
+            case TypeScriptLexer.Constructor:
+            case TypeScriptLexer.Namespace:
+            case TypeScriptLexer.Require:
+            case TypeScriptLexer.Module:
+            case TypeScriptLexer.Declare:
+            case TypeScriptLexer.Abstract:
+            case TypeScriptLexer.Is:
                 return true;
             default:
                 return false;
         }
     }
 
-    // Whether an expression may start after a token, so a `<` there opens JSX
-    // rather than comparing.
-    private static boolean startsExpression(int kind) {
-        switch (kind) {
-            case TypeScriptLexer.Assign:
-            case TypeScriptLexer.Colon:
-            case TypeScriptLexer.Comma:
-            case TypeScriptLexer.Default:
-            case TypeScriptLexer.QuestionMark:
-            case TypeScriptLexer.Return:
-            case TypeScriptLexer.OpenBrace:
-            case TypeScriptLexer.OpenParen:
-            case TypeScriptLexer.OpenBracket:
-            case TypeScriptLexer.Yield:
-            case TypeScriptLexer.ARROW:
-            case TypeScriptLexer.And:
-            case TypeScriptLexer.Or:
-            case TypeScriptLexer.NullCoalesce:
-            case TypeScriptLexer.Not:
-                return true;
-            default:
-                return false;
-        }
+    private boolean inEmbed(EmbedKind kind) {
+        return !embeds.isEmpty() && embeds.get(embeds.size() - 1).kind == kind;
     }
 
-    // Whether the innermost embed is of the kind `jsx` names and has no plain
-    // `{` open, so a `}` ends it.
-    private boolean atEmbedEnd(boolean jsx) {
+    // Whether the innermost embed is of `kind` and has none of its brackets
+    // open, so its closing bracket ends it.
+    private boolean atEmbedEnd(EmbedKind kind) {
+        return inEmbed(kind) && embeds.get(embeds.size() - 1).open == 0;
+    }
+
+    // Counts a bracket opening (`delta` 1) or closing (-1) inside the
+    // innermost embed, if it is the bracket that embed nests. A closing one at
+    // 0 never reaches here: the rule that ends the embed takes it.
+    private void nest(boolean angle, int delta) {
         if (embeds.isEmpty()) {
-            return false;
+            return;
         }
         Embed e = embeds.get(embeds.size() - 1);
-        return e.jsx == jsx && e.braces == 0;
+        if (e.kind.nestsAngles() == angle) {
+            e.open += delta;
+            if (e.open < 0) {
+                throw new IllegalStateException("a closing bracket at depth 0 must end its embed");
+            }
+        }
+    }
+
+    // Whether an expression may start here: what decides both that a `/`
+    // opens a regular expression and that a `<` opens JSX. Type arguments
+    // hold no expression.
+    private boolean expressionMayStart() {
+        return !operandEnded && !inEmbed(EmbedKind.JSX_TYPE_ARGUMENTS);
     }
 
     protected boolean IsStartOfFile() {
@@ -102,15 +157,15 @@ public abstract class TypeScriptLexerBase extends Lexer {
     }
 
     protected boolean IsRegexPossible() {
-        return !endsOperand(lastToken);
+        return expressionMayStart();
     }
 
     protected boolean IsInTemplateString() {
-        return atEmbedEnd(false);
+        return atEmbedEnd(EmbedKind.TEMPLATE);
     }
 
     protected boolean IsJsxPossible() {
-        return jsx && startsExpression(lastToken) && !opensTypeParameters();
+        return jsx && expressionMayStart() && !opensTypeParameters();
     }
 
     // Whether the text after a `<` opens a generic arrow's type parameters, as
@@ -158,7 +213,24 @@ public abstract class TypeScriptLexerBase extends Lexer {
     }
 
     protected boolean IsInJsxExpression() {
-        return atEmbedEnd(true);
+        return atEmbedEnd(EmbedKind.JSX_EXPRESSION);
+    }
+
+    // A `<` right after a JSX tag's name opens its type arguments.
+    protected boolean IsJsxTypeArgumentsPossible() {
+        return lastToken == TypeScriptLexer.JsxIdentifier;
+    }
+
+    protected boolean IsJsxTypeArgumentsEnd() {
+        return atEmbedEnd(EmbedKind.JSX_TYPE_ARGUMENTS);
+    }
+
+    protected void StartJsxTypeArguments() {
+        embeds.add(new Embed(EmbedKind.JSX_TYPE_ARGUMENTS));
+    }
+
+    protected void EndJsxTypeArguments() {
+        embeds.remove(embeds.size() - 1);
     }
 
     protected boolean IsStrictMode() {
@@ -166,19 +238,15 @@ public abstract class TypeScriptLexerBase extends Lexer {
     }
 
     protected void ProcessOpenBrace() {
-        if (!embeds.isEmpty()) {
-            embeds.get(embeds.size() - 1).braces++;
-        }
+        nest(false, 1);
     }
 
     protected void ProcessCloseBrace() {
-        if (!embeds.isEmpty() && embeds.get(embeds.size() - 1).braces > 0) {
-            embeds.get(embeds.size() - 1).braces--;
-        }
+        nest(false, -1);
     }
 
     protected void StartJsxExpression() {
-        embeds.add(new Embed(true));
+        embeds.add(new Embed(EmbedKind.JSX_EXPRESSION));
     }
 
     protected void EndJsxExpression() {
@@ -206,6 +274,6 @@ public abstract class TypeScriptLexerBase extends Lexer {
     }
 
     protected void StartTemplateString() {
-        embeds.add(new Embed(false));
+        embeds.add(new Embed(EmbedKind.TEMPLATE));
     }
 }

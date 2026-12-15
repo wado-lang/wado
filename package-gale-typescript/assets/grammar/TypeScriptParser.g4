@@ -849,7 +849,13 @@ asExpression
 // JSXOpeningElement does not equal to the source text matched by the
 // JSXElementName of JSXClosingElement" is a check after the parse.
 jsxElement
-    : JsxTagOpen jsxElementName jsxAttributes? (JsxTagSelfClose | JsxTagClose jsxChildren? jsxClosingElement)
+    : JsxTagOpen jsxElementName jsxTypeArguments? jsxAttributes? (JsxTagSelfClose | JsxTagClose jsxChildren? jsxClosingElement)
+    ;
+
+// The type arguments of a generic component, which tsc takes:
+// `<Select<string> value="x" />`.
+jsxTypeArguments
+    : JsxTypeArgumentsOpen typeArgumentList JsxTypeArgumentsClose
     ;
 
 jsxClosingElement
