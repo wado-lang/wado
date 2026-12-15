@@ -1,0 +1,122 @@
+use { spawn_typed } from "core:worker";
+use { TcpSocket, IpAddressFamily, IpSocketAddress, Ipv4SocketAddress } from "wasi:sockets";
+use { Frame, FrameDecoder, Opcode, Sender, Server, ServerEvent, listen } from "../src/lib.wado";
+use { head_end } from "../src/handshake.wado";
+
+fn loopback(port: u16) -> IpSocketAddress {
+    return IpSocketAddress::Ipv4(Ipv4SocketAddress {
+        port,
+        address: [127, 0, 0, 1],
+    });
+}
+
+fn masked(opcode: Opcode, payload: ByteList) -> ByteList {
+    return Frame { fin: true, opcode, payload }.encode_masked(0x37fa213d);
+}
+
+/// What one read of `received` brings, None once it has ended.
+fn read_some(received: &mut Option<Stream<u8>>) -> Option<ByteList> with Stream {
+    let [end, chunk] = received.take().unwrap().start_read(4096).finish();
+    *received = Option::Some(end);
+    if chunk.items.is_empty() && chunk.result != CopyResult::Completed {
+        return null;
+    }
+    return Option::Some(chunk.items as ByteList);
+}
+
+/// Reads from `received` until `decoder` holds a frame, or the stream ends.
+fn next_frame(received: &mut Option<Stream<u8>>, decoder: &mut FrameDecoder) -> Option<Frame> with Stream {
+    loop {
+        if let Some(frame) = decoder.next().unwrap() {
+            return Option::Some(frame);
+        }
+        let Some(bytes) = read_some(received) else {
+            return null;
+        };
+        decoder.push(&bytes);
+    }
+}
+
+/// Opens a connection to `port`, sends a message and a Ping, and once both
+/// are answered closes it. Says what came back: the status line, then each
+/// frame.
+fn client(port: u16) -> Result<List<String>, String> with (TcpSocket, Stream, StreamWritable) {
+    let socket = TcpSocket::create(IpAddressFamily::Ipv4).unwrap();
+    socket.connect(loopback(port)).wait().unwrap();
+    let [stream, _received_end] = socket.receive();
+    let mut received = Option::Some(stream);
+    let [sent, writer] = Stream::<u8>::new();
+    let _sent_end = socket.send(sent);
+
+    let mut bytes: ByteList = "GET /chat HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+        .bytes()
+        .collect();
+    bytes.extend(&masked(Opcode::Text, "hello".bytes().collect()));
+    bytes.extend(&masked(Opcode::Ping, "p".bytes().collect()));
+    let _ = writer.write_all(bytes as List<u8>);
+
+    let mut head: ByteList = [];
+    let end = found: {
+        loop {
+            if let Some(end) = head_end(&head) {
+                break found: end;
+            }
+            head.extend(&read_some(&mut received).unwrap());
+        }
+    };
+    let status = String::from_utf8_lossy(head.slice(0, end) as ByteSlice);
+    let mut seen: List<String> = [status.split("\r\n").next().unwrap().to_string()];
+    let mut decoder = FrameDecoder::new(Sender::Server, 1 << 20);
+    decoder.push(&(head.slice(end, head.len()).to_list() as ByteList));
+    for let _ of 0..<2 {
+        let frame = next_frame(&mut received, &mut decoder).unwrap();
+        seen.push(`${frame.opcode:?} ${frame.payload:?}`);
+    }
+
+    let _ = writer.write_all(masked(Opcode::Close, [0x03, 0xe8]) as List<u8>);
+    while let Some(frame) = next_frame(&mut received, &mut decoder) {
+        seen.push(`${frame.opcode:?} ${frame.payload:?}`);
+    }
+    // Closing this side only once the server has closed its own keeps it
+    // from taking the client for gone before it answers.
+    writer.drop();
+    return Ok(seen);
+}
+
+test "a client's handshake, message, ping and close are each answered" {
+    let mut server = listen(loopback(0)).unwrap();
+    let IpSocketAddress::Ipv4(address) = server.local_address().unwrap() else {
+        unreachable();
+    };
+    let worker = spawn_typed(client).unwrap();
+    let reply = worker.request(&address.port);
+
+    let mut events: List<String> = [];
+    while let Some(event) = server.next() {
+        match event {
+            Connecting([id, request]) => {
+                events.push(`connecting ${request.target}`);
+                server.accept(&id, null);
+            },
+            Message([id, Text(text)]) => {
+                events.push(`text ${text}`);
+                server.send_text(&id, `echo ${text}`).unwrap();
+            },
+            Message([_, Binary(_)]) => unreachable(),
+            Pong(_) => unreachable(),
+            Closed([_, closure]) => {
+                events.push(`closed ${closure.code} ${closure.clean}`);
+                break;
+            },
+        }
+    }
+    assert events == ["connecting /chat", "text hello", "closed 1000 true"];
+    assert reply.wait().unwrap() == [
+        "HTTP/1.1 101 Switching Protocols",
+        // The Pong is the connection's own answer, sent before the server
+        // reads the message.
+        "Opcode::Pong [112] as ByteList",
+        "Opcode::Text [101, 99, 104, 111, 32, 104, 101, 108, 108, 111] as ByteList",
+        "Opcode::Close [3, 232] as ByteList",
+    ];
+}

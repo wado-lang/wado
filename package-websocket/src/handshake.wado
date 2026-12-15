@@ -1,0 +1,274 @@
+//! The server's side of the opening handshake (RFC 6455 §4.2): reading the
+//! client's HTTP/1.1 upgrade request, and the response that accepts or
+//! refuses it.
+
+use base64 from "core:base64";
+use { sha1 } from "./sha1.wado";
+
+/// The GUID §4.2.2 appends to the client's key.
+global ACCEPT_GUID: String = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
+
+/// The protocol version this package speaks, and the one
+/// `Sec-WebSocket-Version` must name (§4.2.1).
+pub global VERSION: String = "13";
+
+/// A client's opening handshake that §4.2.1 admits.
+pub struct Request {
+    /// The request-target of the GET: the resource name, or an absolute URI
+    /// holding one.
+    pub target: String,
+    /// The header fields in the order sent, names as sent.
+    pub headers: List<[String, String]>,
+    key: String,
+}
+
+impl Request {
+    /// The value of the field `name`, matched case-insensitively. Repeated
+    /// fields are joined with `, `, as a list-valued field may be.
+    pub fn header<S: AsStrSlice>(&self, name: S) -> Option<String> {
+        let mut joined: Option<String> = null;
+        for let [field, value] of self.headers.iter_ref() {
+            if !field.eq_ignore_ascii_case(name) {
+                continue;
+            }
+            joined = match joined {
+                Some(before) => Option::Some(`${before}, ${value}`),
+                null => Option::Some(*value),
+            };
+        }
+        return joined;
+    }
+
+    /// The `Origin` field, which every browser sends (§4.2.1 item 7). A
+    /// server that serves browsers checks it (§10.2).
+    pub fn origin(&self) -> Option<String> {
+        return self.header("Origin");
+    }
+
+    /// The subprotocols the client offers, most preferred first (§4.2.1 item
+    /// 8).
+    pub fn protocols(&self) -> List<String> {
+        return match self.header("Sec-WebSocket-Protocol") {
+            Some(value) => tokens(&value),
+            null => [],
+        };
+    }
+
+    /// Whether `protocol` is one the client offered, or None, which is always
+    /// acceptable (§4.2.2 item 4, /subprotocol/).
+    pub fn offers(&self, protocol: &Option<String>) -> bool {
+        let Some(name) = protocol else {
+            return true;
+        };
+        return self.protocols().contains_str(name);
+    }
+
+    /// The `101 Switching Protocols` response accepting the connection, with
+    /// `protocol` as the subprotocol (§4.2.2 item 5).
+    pub fn accept(&self, protocol: Option<String>) -> ByteList
+        contract self.offers(&protocol), "the subprotocol must be one the client offered"
+    {
+        let mut head = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n";
+        head.push_str(`Sec-WebSocket-Accept: ${accept_key(&self.key)}\r\n`);
+        if let Some(name) = protocol {
+            head.push_str(`Sec-WebSocket-Protocol: ${name}\r\n`);
+        }
+        head.push_str("\r\n");
+        return head.bytes().collect();
+    }
+}
+
+/// The `Sec-WebSocket-Accept` value for the client's `key` (§4.2.2 item 5.4).
+pub fn accept_key<S: AsStrSlice>(key: S) -> String {
+    let mut text = key.to_string();
+    text.push_str(&ACCEPT_GUID);
+    return base64::encode(&sha1(&text));
+}
+
+/// Why a request is no opening handshake §4.2.1 admits.
+pub variant HandshakeError {
+    /// The request breaks §4.2.1; the text says how.
+    Malformed(String),
+    /// `Sec-WebSocket-Version` names a version other than `VERSION`.
+    UnsupportedVersion(String),
+}
+
+impl HandshakeError {
+    /// The response that refuses the request: `400 Bad Request`, or `426
+    /// Upgrade Required` naming the version this server speaks (§4.2.2 item 4,
+    /// /version/).
+    pub fn response(&self) -> ByteList {
+        return match self {
+            Malformed(_) => reject(400),
+            UnsupportedVersion(_) => {
+                let mut head = status_line(426);
+                head.push_str(`Sec-WebSocket-Version: ${VERSION}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+                head.bytes().collect();
+            },
+        };
+    }
+}
+
+impl Display for HandshakeError {
+    fn fmt(&self, f: &mut Formatter) {
+        match self {
+            Malformed(why) => f.write_str(`not a WebSocket handshake: ${why}`),
+            UnsupportedVersion(version) => f.write_str(`unsupported WebSocket version ${version:?}`),
+        }
+    }
+}
+
+impl Error for HandshakeError {
+}
+
+/// A response refusing the handshake with `status`, such as 403 for an origin
+/// the server does not serve or 404 for an unknown resource (§4.2.2 item 4).
+pub fn reject(status: u16) -> ByteList
+    contract status >= 400 && status < 600, "a refusal is a client or server error"
+{
+    let mut head = status_line(status);
+    head.push_str("Connection: close\r\nContent-Length: 0\r\n\r\n");
+    return head.bytes().collect();
+}
+
+fn status_line(status: u16) -> String {
+    let phrase = match status {
+        400 => "Bad Request",
+        401 => "Unauthorized",
+        403 => "Forbidden",
+        404 => "Not Found",
+        426 => "Upgrade Required",
+        429 => "Too Many Requests",
+        500 => "Internal Server Error",
+        503 => "Service Unavailable",
+        _ => "",
+    };
+    return `HTTP/1.1 ${status} ${phrase}\r\n`;
+}
+
+/// Where the request head ends in `bytes`: the index just past the blank line
+/// that closes it, or None while it has not arrived.
+internal fn head_end(bytes: &ByteList) -> Option<i32> {
+    for let mut i = 3; i < bytes.len(); i += 1 {
+        if bytes[i - 3] == b'\r' && bytes[i - 2] == b'\n' && bytes[i - 1] == b'\r' && bytes[i] == b'\n' {
+            return Option::Some(i + 1);
+        }
+    }
+    return null;
+}
+
+/// Reads a client's opening handshake from `head`, the request line and
+/// header fields with or without the blank line that ends them.
+pub fn parse_request(head: &ByteList) -> Result<Request, HandshakeError> {
+    let Ok(text) = String::try_from_utf8(head) else {
+        return Err(malformed("the request is not UTF-8"));
+    };
+    let mut lines = text.split("\r\n");
+    let Some(request_line) = lines.next() else {
+        return Err(malformed("the request is empty"));
+    };
+    let parts: List<String> = request_line.split(" ").map(|part| part.to_string()).collect();
+    if parts.len() != 3 {
+        return Err(malformed("the request line is not `GET <target> HTTP/1.1`"));
+    }
+    if parts[0] != "GET" {
+        return Err(malformed(`the method is ${parts[0]}, not GET`));
+    }
+    if parts[1].is_empty() {
+        return Err(malformed("the request-target is empty"));
+    }
+    if !is_http_1_1_or_higher(&parts[2]) {
+        return Err(malformed(`${parts[2]} is older than HTTP/1.1`));
+    }
+
+    let mut headers: List<[String, String]> = [];
+    for let line of lines {
+        if line.is_empty() {
+            break;
+        }
+        let Some(colon) = line.find(":") else {
+            return Err(malformed(`a header line has no colon: ${line.to_string():?}`));
+        };
+        let name = line.slice(0, colon);
+        if name.is_empty() || name.to_string() != name.trim().to_string() {
+            return Err(malformed(`a header name is empty or has whitespace: ${line.to_string():?}`));
+        }
+        headers.push([
+            name.to_string(),
+            line.slice(colon + 1, line.len()).trim().to_string(),
+        ]);
+    }
+    let mut request = Request { target: parts[1], headers, key: "" };
+
+    if request.header("Host") matches { null } {
+        return Err(malformed("the Host field is missing"));
+    }
+    if !has_token(&request.header("Upgrade"), "websocket") {
+        return Err(malformed("the Upgrade field does not name websocket"));
+    }
+    if !has_token(&request.header("Connection"), "Upgrade") {
+        return Err(malformed("the Connection field does not include Upgrade"));
+    }
+    let Some(version) = request.header("Sec-WebSocket-Version") else {
+        return Err(malformed("the Sec-WebSocket-Version field is missing"));
+    };
+    if version != VERSION {
+        return Err(HandshakeError::UnsupportedVersion(version));
+    }
+    let Some(key) = request.header("Sec-WebSocket-Key") else {
+        return Err(malformed("the Sec-WebSocket-Key field is missing"));
+    };
+    if !base64::decode(&key) matches { Some(nonce) && nonce.len() == 16 } {
+        return Err(malformed("the Sec-WebSocket-Key field is not 16 bytes in base64"));
+    }
+    request.key = key;
+    return Ok(request);
+}
+
+fn malformed(why: String) -> HandshakeError {
+    return HandshakeError::Malformed(why);
+}
+
+/// Whether `version` is `HTTP/<major>.<minor>` at 1.1 or above (§4.2.1 item
+/// 1).
+fn is_http_1_1_or_higher(version: &String) -> bool {
+    let Some(numbers) = version.strip_prefix("HTTP/") else {
+        return false;
+    };
+    let Some(dot) = numbers.find(".") else {
+        return false;
+    };
+    let Ok(major) = i32::from_str(numbers.slice(0, dot)) else {
+        return false;
+    };
+    let Ok(minor) = i32::from_str(numbers.slice(dot + 1, numbers.len())) else {
+        return false;
+    };
+    return major > 1 || major == 1 && minor >= 1;
+}
+
+/// The comma-separated elements of a list-valued field, trimmed, the empty
+/// ones left out.
+fn tokens(value: &String) -> List<String> {
+    let mut out: List<String> = [];
+    for let element of value.split(",") {
+        let token = element.trim();
+        if !token.is_empty() {
+            out.push(token.to_string());
+        }
+    }
+    return out;
+}
+
+/// Whether the list-valued `field` holds `token`, compared case-insensitively.
+fn has_token(field: &Option<String>, token: String) -> bool {
+    let Some(value) = field else {
+        return false;
+    };
+    for let element of tokens(value) {
+        if element.eq_ignore_ascii_case(&token) {
+            return true;
+        }
+    }
+    return false;
+}

@@ -1,0 +1,41 @@
+# Design
+
+## A TCP Listener, Not `wasi:http`
+
+The opening handshake is an HTTP request that asks to upgrade the connection.
+`wasi:http` cannot carry it: wasmtime refuses the `Connection` and `Upgrade`
+headers as hop-by-hop, and a handler hands back a response, not the connection.
+So the server listens on a `wasi:sockets` TCP socket and reads the HTTP request
+head itself.
+
+## `ws://` Only
+
+`wasi:tls` offers a client and no server, so the server cannot terminate TLS.
+A `wss://` endpoint is served by a proxy in front of it.
+
+## Layers
+
+Each layer is usable without the one above it.
+
+1. `frame.wado` encodes and decodes frames (§5). It enforces each rule a single
+   frame can break: reserved bits, opcodes, masking, minimal lengths, and the
+   size of control frames.
+2. `handshake.wado` reads the client's opening handshake and writes the
+   server's answer (§4.2).
+3. `connection.wado` is one open connection without I/O. It reassembles
+   fragments, answers Pings, runs the closing handshake, and fails the
+   connection on a protocol error (§5.4, §5.5, §7).
+4. `server.wado` moves bytes between the sockets and the connections.
+
+## One Event at a Time
+
+`Server::next` returns one event, and the program answers it before asking for
+the next. The server needs no callbacks and no concurrency from its user. A
+`Connecting` client is not read until the program accepts or rejects it, so a
+program can decide on its own time.
+
+## Closing the TCP Connection
+
+After the Close frames are exchanged, the server shuts its side of the TCP
+connection down and reads until the client closes its side (§7.1.1). A
+connection that fails is shut down the same way.

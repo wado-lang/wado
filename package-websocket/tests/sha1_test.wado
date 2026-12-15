@@ -1,0 +1,35 @@
+use { sha1 } from "../src/sha1.wado";
+
+fn hex(text: String) -> String {
+    return sha1(&text).to_hex();
+}
+
+// The test vectors of RFC 3174 §7.3.
+
+test "an input shorter than one block" {
+    assert hex("abc") == "a9993e364706816aba3e25717850c26c9cd0d89d";
+}
+
+test "an input whose padding takes a second block" {
+    assert hex("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq") == "84983e441c3bd26ebaae4aa1f95129e5e54670f1";
+}
+
+test "an input of a million bytes" {
+    let mut text = String::with_capacity(1_000_000);
+    for let _ of 0..<1_000_000 {
+        text.push_str("a");
+    }
+    assert hex(text) == "34aa973cd4c4daa4f61eeb2bdbad27316534016f";
+}
+
+test "an input an exact multiple of the block" {
+    let mut text = "";
+    for let _ of 0..<80 {
+        text.push_str("01234567");
+    }
+    assert hex(text) == "dea356a2cddd90c7a7ecedc5ebb563934f460452";
+}
+
+test "the empty input" {
+    assert hex("") == "da39a3ee5e6b4b0d3255bfef95601890afd80709";
+}

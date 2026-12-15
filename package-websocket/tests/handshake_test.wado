@@ -1,0 +1,90 @@
+use { parse_request, accept_key, reject, HandshakeError, Request } from "../src/lib.wado";
+
+fn request(lines: String) -> Result<Request, HandshakeError> {
+    return parse_request(&lines.bytes().collect::<ByteList>());
+}
+
+fn text(bytes: ByteList) -> String {
+    return String::from_utf8(bytes);
+}
+
+global SAMPLE: String = "GET /chat HTTP/1.1\r\nHost: server.example.com\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nOrigin: http://example.com\r\nSec-WebSocket-Protocol: chat, superchat\r\nSec-WebSocket-Version: 13\r\n\r\n";
+
+test "the accept key of RFC 6455 §4.2.2's example" {
+    assert accept_key("dGhlIHNhbXBsZSBub25jZQ==") == "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=";
+}
+
+test "the handshake of RFC 6455 §1.2 is accepted" {
+    let Ok(req) = request(SAMPLE) else {
+        unreachable();
+    };
+    assert req.target == "/chat";
+    assert req.origin() == Option::Some("http://example.com");
+    assert req.protocols() == ["chat", "superchat"] as List<String>;
+    assert req.header("host") == Option::Some("server.example.com");
+    assert text(req.accept(Option::Some("chat"))) == "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\nSec-WebSocket-Protocol: chat\r\n\r\n";
+    assert text(req.accept(null)) == "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n\r\n";
+}
+
+test "field names and token values match case-insensitively, and lists may be split" {
+    let req = request(
+        "GET / HTTP/1.1\r\nhost: h\r\nUPGRADE: WebSocket\r\nconnection: keep-alive, upgrade\r\nsec-websocket-key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-Websocket-Version: 13\r\nSec-WebSocket-Protocol: a\r\nSec-WebSocket-Protocol: b\r\n",
+    );
+    assert req matches { Ok(r) && r.protocols() == ["a", "b"] as List<String> };
+}
+
+test "a subprotocol the client did not offer is refused" {
+    let Ok(req) = request(SAMPLE) else {
+        unreachable();
+    };
+    assert req.offers(&Option::Some("chat"));
+    assert !req.offers(&Option::Some("other"));
+    assert req.offers(&null);
+}
+
+fn without(field: String) -> String {
+    let mut out = "";
+    for let line of SAMPLE.split("\r\n") {
+        if !line.starts_with(field.as_str_slice()) {
+            out.push_str(line);
+            out.push_str("\r\n");
+        }
+    }
+    return out;
+}
+
+test "a request missing a required field is malformed" {
+    for let field of ["Host:", "Upgrade:", "Connection:", "Sec-WebSocket-Key:", "Sec-WebSocket-Version:"] as List<String> {
+        assert request(without(field)) matches { Err(HandshakeError::Malformed(_)) };
+    }
+}
+
+test "a request that is not a GET over HTTP/1.1 or later is malformed" {
+    let post = SAMPLE.replace("GET /chat", "POST /chat");
+    assert request(post) matches { Err(HandshakeError::Malformed(_)) };
+    let old = SAMPLE.replace("HTTP/1.1", "HTTP/1.0");
+    assert request(old) matches { Err(HandshakeError::Malformed(_)) };
+    let later = SAMPLE.replace("HTTP/1.1", "HTTP/2.0");
+    assert request(later) matches { Ok(_) };
+}
+
+test "a key that is not 16 bytes in base64 is malformed" {
+    let short = SAMPLE.replace("dGhlIHNhbXBsZSBub25jZQ==", "c2hvcnQ=");
+    assert request(short) matches { Err(HandshakeError::Malformed(_)) };
+    let garbage = SAMPLE.replace("dGhlIHNhbXBsZSBub25jZQ==", "!!!!");
+    assert request(garbage) matches { Err(HandshakeError::Malformed(_)) };
+}
+
+test "another version is refused with 426 naming version 13" {
+    let v8 = SAMPLE.replace("Sec-WebSocket-Version: 13", "Sec-WebSocket-Version: 8");
+    let Err(error) = request(v8) else {
+        unreachable();
+    };
+    assert error matches { UnsupportedVersion(v) && v == "8" };
+    assert text(error.response()) == "HTTP/1.1 426 Upgrade Required\r\nSec-WebSocket-Version: 13\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
+}
+
+test "a refusal is a bodiless HTTP response" {
+    assert text(reject(403)) == "HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
+    assert text(reject(418)) == "HTTP/1.1 418 \r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
+}
