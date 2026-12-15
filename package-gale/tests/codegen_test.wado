@@ -5975,6 +5975,27 @@ WS : ' ' -> skip ;
     assert source.contains("if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }"), source;
 }
 
+test "a lookahead DFA goes on past a group where the parse reads end of input" {
+    // Past `( … )` no token tells whether `a` ended the parse there. One
+    // started at `s`, which reads `EOF`, cannot have, so `x` settles `b`
+    // without the simulator; one started at `t` asks it.
+    let grammar = "grammar G;
+s : t* EOF ;
+t : a | b X ;
+a : L e A R ;
+b : L e B R ;
+e : ID | L e R ;
+L : '(' ; R : ')' ; A : 'a' ; B : 'b' ; X : 'x' ; ID : 'i' ;
+WS : ' ' -> skip ;
+";
+    let got = parses(grammar, "s", ["(ib)x(ia)", "((i)a)(ib)x"]);
+    assert got == "(ib)x(ia) => (s (t (b ( (e i) b )) x) (t (a ( (e i) a ))))\n((i)a)(ib)x => (s (t (a ( (e ( (e i) )) a ))) (t (b ( (e i) b )) x))\n";
+    assert parses(grammar, "t", ["(ia)"]) == "(ia) => (t (a ( (e i) a )))\n";
+    let source = gen_source(grammar);
+    assert source.contains("if ATN_ANCHORED {"), source;
+    assert source.contains("_run_parse_entry(input, max_errors, true, "), source;
+}
+
 test "a loop the caller's continuation may start keeps looping where the iteration parses" {
     // `;` starts both another iteration of `l`'s loop and the next `l` in `s`.
     // The jar loops wherever the iteration parses, and the parse tries the

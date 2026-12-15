@@ -10,7 +10,7 @@ use { GrammarAnalysis, close_over_callers } from "./grammar_analysis.wado";
 use { GenSettings } from "./gen_settings.wado";
 use { push_unique } from "./list_util.wado";
 use { LowerMarks } from "./lower_context.wado";
-use { Atn, lr_loop_entry_decision, rule_body_decision } from "./gir/atn.wado";
+use { Atn, eof_anchored_rules, lr_loop_entry_decision, rule_body_decision } from "./gir/atn.wado";
 use { AtnGroups, atn_groups, no_atn_groups } from "./gir/atn_groups.wado";
 use { SllExplorer } from "./emit/atn_sll.wado";
 use { FollowGate } from "./emit/follow_gate.wado";
@@ -92,6 +92,10 @@ internal struct ParserPlan {
     /// continuation before the simulator (`SllExplorer::follow_gates`). Only a
     /// decision in a rule that carries the FOLLOW slots has any.
     atn_follow_gates: HashMap<i32, List<FollowGate>> = HashMap::new(),
+    /// By rule, whether a parse started at it reads end of input on every path
+    /// (`eof_anchored_rules`). Empty unless a lookahead DFA may step over a
+    /// group and some rule does.
+    entry_anchored: List<bool> = [],
     recovery: RecoverySets = empty_recovery_sets(),
     /// By rule name, the labeled rule calls whose capture an action reads.
     /// Their value-struct fields are what `$x.text` / `$x.ctx` resolve to.
@@ -135,6 +139,7 @@ internal("./*.wado", "../tests/**", "../tools/**") fn plan_parser(
         }
     }
     let groups = if needs_atn { atn_groups(atn) } else { no_atn_groups(atn.num_tokens) };
+    let anchored: List<bool> = if groups.is_empty() { [] } else { eof_anchored_rules(atn, analysis.eof_kind_id()) };
     let follow_rules = name_set(&marks.follow_rule_names);
     let mut follow_gates = HashMap::<i32, List<FollowGate>>::new();
     if needs_atn && marks.caller_follow_gate {
@@ -178,6 +183,7 @@ internal("./*.wado", "../tests/**", "../tools/**") fn plan_parser(
         atn_decision_sites: if needs_atn { atn.decision_sites } else { [] },
         atn_groups: groups,
         atn_follow_gates: follow_gates,
+        entry_anchored: if anchored.contains(&true) { anchored } else { [] },
         // Every grammar reads its recovery sets off the ATN; only the
         // simulator's grammars also embed it.
         recovery: recovery_sets(atn, analysis.eof_kind_id()),
@@ -226,6 +232,17 @@ impl ParserPlan {
     /// where it hands none.
     pub fn follow_gates(&self, decision: i32) -> List<FollowGate> {
         return self.atn_follow_gates.get(decision).unwrap_or([]);
+    }
+
+    /// Whether the parser tells its lookahead DFAs that the parse started at a
+    /// rule that reads end of input on every path.
+    pub fn anchors_entries(&self) -> bool {
+        return !self.entry_anchored.is_empty();
+    }
+
+    /// Whether a parse started at rule `rule` reads end of input on every path.
+    pub fn entry_anchored(&self, rule: i32) -> bool {
+        return self.anchors_entries() && self.entry_anchored[rule];
     }
 
     /// Whether rule `rule` makes a decision the simulator decides.

@@ -697,6 +697,7 @@ fn explore_used(
     fn_name: fn(i32) -> String,
     used: &HashSet<String>,
     groups: &AtnGroups,
+    anchoring: bool,
     forest: &mut SllForest,
 ) -> List<[i32, i32]> {
     let decisions: List<i32> = (0..<atn.decision_state.len())
@@ -706,7 +707,7 @@ fn explore_used(
     if decisions.is_empty() {
         return [];
     }
-    let mut explorer = SllExplorer::new(atn, eof, guarded, groups);
+    let mut explorer = SllExplorer::new(atn, eof, guarded, groups, anchoring);
     return decisions.iter_ref().map(|d| [*d, forest.add(&explorer.explore(*d))]).collect();
 }
 
@@ -716,8 +717,9 @@ fn gen_atn_decide_fns(w: &mut CodeWriter, ctx: &EmitContext, atn: &Atn, used: &H
     let eof = ctx.vocabulary.eof_kind_id();
     let groups = &ctx.plan.atn_groups;
     let mut forest = SllForest::new(atn.num_tokens, !groups.is_empty());
-    let starts = explore_used(atn, eof, false, sll_decide_fn_name, used, groups, &mut forest);
-    let gated_starts = explore_used(atn, eof, true, sll_gated_fn_name, used, groups, &mut forest);
+    let anchoring = ctx.plan.anchors_entries();
+    let starts = explore_used(atn, eof, false, sll_decide_fn_name, used, groups, anchoring, &mut forest);
+    let gated_starts = explore_used(atn, eof, true, sll_gated_fn_name, used, groups, anchoring, &mut forest);
     for let [d, start] of starts {
         gen_sll_decide_fn(w, d, start, &forest, &ctx.plan.follow_gates(d), &ctx.vocabulary);
     }
