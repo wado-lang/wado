@@ -23,7 +23,6 @@ use crate::type_table::TypeTable;
 use super::call::{CallSolve, bind_nearer};
 use super::callee::StaticMethodRef;
 use super::coercion::ExpectedReturn;
-use super::expr::IndexAccess;
 use super::instantiate::{InstanceKind, Instantiation};
 use super::method_lookup::{MethodInferenceInput, settled_impl_args};
 use super::pending_selection::{DispatchSite, PendingCall};
@@ -190,7 +189,6 @@ pub(super) struct MethodCallOutcome {
 /// trait-qualified static path, which file their own record.
 pub(super) struct DispatchedMethod {
     pub self_kind: ast::SelfKind,
-    pub is_ref_impl: bool,
     pub func: FunctionRef,
     /// The declaration dispatch chose. `None` for a builtin or an
     /// auto-derived method, which no declaration backs.
@@ -405,8 +403,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return result;
         }
 
-        let mut dispatch = None;
-        let type_id = self.resolve_projection(
+        self.resolve_projection(
             &method_call.receiver,
             ctx,
             expected_type,
@@ -415,7 +412,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             },
             |this, receiver, ctx| {
                 let type_args: Vec<TypeId> = this.resolve_turbofish_args(&method_call.type_args);
-                let outcome = this.resolve_method_call_with(
+                this.resolve_method_call_with(
                     MethodCallInput {
                         receiver,
                         receiver_ast: Some(&method_call.receiver),
@@ -430,28 +427,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         required_trait: None,
                     },
                     ctx,
-                );
-                dispatch = outcome.dispatch;
-                outcome.type_id
+                )
+                .type_id
             },
-        );
-
-        // A `&mut self` method mutates the element `xs[i]` names, so the
-        // receiver has to be that element. The desugar above owns every element
-        // a `&mut` writes through; for the rest a by-value copy would take the
-        // mutation and be thrown away. Record the aliasing subscript instead,
-        // which is the reference `&mut xs[i]` takes, and leave the write-back pass
-        // to write it back or refuse it.
-        if let ast::Expr::Index(index_expr) = &method_call.receiver
-            && dispatch.is_some_and(|dispatch| {
-                dispatch.self_kind == ast::SelfKind::MutRef && !dispatch.is_ref_impl
-            })
-            && self.index_element_denies_ref_mut(index_expr, ctx)
-        {
-            self.resolve_index_access(index_expr, ctx, IndexAccess::Mutable);
-        }
-
-        type_id
+        )
     }
 
     /// The `&mut T` a receiver that is a `Shared<T>`, a newtype over one or a
@@ -1379,7 +1358,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // from leaking into the returned dispatch.
             Some(DispatchedMethod {
                 self_kind,
-                is_ref_impl,
                 func,
                 method_def: dispatched_method_def,
             })
