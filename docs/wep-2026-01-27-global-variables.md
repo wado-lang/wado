@@ -41,6 +41,10 @@ pub global mut state: bool = false;
 
 Every type is allowed, including `String`, `List<T>`, and structs.
 
+A global cannot be `export`. The Component Model has no global to carry one
+across the boundary, and values (🪙) are a gated feature wasmtime does not
+implement. A function that returns the global is the way to expose it.
+
 ### Assignment
 
 Only a `global mut` may be assigned. Immutability is a Wado-level property and
@@ -262,5 +266,4 @@ there rather than reasoning about it.
 
 ## Future work
 
-- Component Model export (`export global`).
 - Thread-safe mutable globals, once Wasm threads are in scope.

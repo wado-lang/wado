@@ -2,10 +2,10 @@
 //! promotes one apiece however many share a value: each group of
 //! byte-identical init and slot metadata collapses to one. A `ref_eq` between
 //! two of them turns true, which the specification allows: identity is
-//! guaranteed only where it holds. An exported global never merges away.
+//! guaranteed only where it holds.
 
-use crate::hashmap::{IndexMap, IndexSet};
-use crate::wir::{WirExportDesc, WirFuncId, WirInstr, WirPackage, WirType, WirTypeId};
+use crate::hashmap::IndexMap;
+use crate::wir::{WirFuncId, WirInstr, WirPackage, WirType, WirTypeId};
 
 /// Structural identity over the const-expressible `WirInstr` subset (see
 /// [`WirInstr::is_const_expressible`]), distinguishing float payloads by their
@@ -57,26 +57,16 @@ fn const_keys(instrs: &[WirInstr]) -> Option<Vec<ConstKey>> {
 }
 
 pub(super) fn dedupe_const_globals(module: &mut WirPackage) {
-    // Globals named by an export must not be merged away.
-    let exported: IndexSet<String> = module
-        .exports
-        .iter()
-        .filter_map(|e| match &e.desc {
-            WirExportDesc::Global { name } => Some(name.fq.clone()),
-            _ => None,
-        })
-        .collect();
-
     // Group eligible globals by a structural key of (slot metadata, type, init).
-    // Only immutable, value(reference)-typed, const-expressible, non-exported
-    // globals qualify; metadata is in the key so reads keep identical
-    // nullability after the merge.
+    // Only immutable, value(reference)-typed, const-expressible globals qualify;
+    // metadata is in the key so reads keep identical nullability after the
+    // merge.
     // The type carries no float payload, so its `Debug` string is a safe key
     // component; the init uses the bit-exact [`ConstKey`].
     type Key = (bool, bool, String, ConstKey);
     let mut groups: IndexMap<Key, Vec<usize>> = IndexMap::default();
     for (i, g) in module.globals.iter().enumerate() {
-        if g.mutable || exported.contains(g.name.fq.as_str()) || !is_reference_type(&g.ty) {
+        if g.mutable || !is_reference_type(&g.ty) {
             continue;
         }
         let Some(init_key) = const_key(&g.init) else {

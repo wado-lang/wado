@@ -408,13 +408,6 @@ impl<'a> WirUnparser<'a> {
                 self.write("fn ");
                 self.write(&name.fq);
             }
-            WirImportDesc::Global { ty, mutable } => {
-                self.write("global ");
-                if *mutable {
-                    self.write("mut ");
-                }
-                self.write(&self.fmt_type(ty));
-            }
             WirImportDesc::Memory { min, max } => {
                 self.write(&format!("memory ({min}"));
                 if let Some(max) = max {
@@ -1809,9 +1802,6 @@ impl<'a> WirUnparser<'a> {
                 let fid = func_id.to_string();
                 self.write("fn ");
                 self.write_name(&fid);
-            }
-            WirExportDesc::Global { name } => {
-                self.write(&format!("global {}", name.fq));
             }
             WirExportDesc::Memory => {
                 self.write("memory");
