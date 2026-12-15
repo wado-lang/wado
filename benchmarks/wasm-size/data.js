@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797307442102,
+  "lastUpdate": 1797312309298,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -93073,6 +93073,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/9dadc06f677c385abb5227fa2ce27160e5380e27"
         },
         "date": 1797307441349,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346828,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "61a62cc5d6197b49b556feedbb4168dc31e7ab93",
+          "message": "Merge pull request #3039 from wado-lang/claude/tir-move-check-1797224296\n\nrefactor(compiler): the affine move check reads the TIR alone",
+          "timestamp": "2026-12-15T14:06:15+09:00",
+          "tree_id": "e12ba8f2a2755c48c384ba554a3a1653ba1be8bc",
+          "url": "https://github.com/wado-lang/wado/commit/61a62cc5d6197b49b556feedbb4168dc31e7ab93"
+        },
+        "date": 1797312308430,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
