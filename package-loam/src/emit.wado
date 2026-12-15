@@ -3242,7 +3242,7 @@ fn literal_tensors(checked: &Checked, wanted: fn(&String) -> bool) -> Literals {
             continue;
         }
         let axes = axis_list(&checked.shapes[*name]);
-        let alike = |spelled: &String| checked.known[*spelled] == *known && axis_list(&checked.shapes[*spelled]) == axes;
+        let alike = |spelled: &String| axis_list(&checked.shapes[*spelled]) == axes && checked.known[*spelled] == *known;
         if let Some(spelled) = literals.spelled.into_iter().find(|s| alike(&s)) {
             literals.aliases[*name] = spelled;
             continue;

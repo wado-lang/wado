@@ -360,8 +360,7 @@ pub struct CheckedGraph {
 pub fn infer(graph: Graph<Node>) -> Result<CheckedGraph, InferError> {
     let mut scope = empty_scope();
     let core = checked_graph(graph, &mut scope)?;
-    let checked = with_axis_names(&core, scope);
-    return Result::Ok(CheckedGraph { graph: with_folds_held(core, &checked), checked });
+    return Result::Ok(closed_check(core, scope));
 }
 
 /// Check a graph already in core operations, as `infer` does, once a change
@@ -369,8 +368,14 @@ pub fn infer(graph: Graph<Node>) -> Result<CheckedGraph, InferError> {
 pub fn reinfer(graph: Graph<CoreNode>) -> Result<CheckedGraph, InferError> {
     let mut scope = empty_scope();
     rechecked_graph(&graph, &mut scope)?;
+    return Result::Ok(closed_check(graph, scope));
+}
+
+/// `graph` with what checking it found in `scope`, its axes named and its
+/// folds held.
+fn closed_check(graph: Graph<CoreNode>, scope: Checked) -> CheckedGraph {
     let checked = with_axis_names(&graph, scope);
-    return Result::Ok(CheckedGraph { graph: with_folds_held(graph, &checked), checked });
+    return CheckedGraph { graph: with_folds_held(graph, &checked), checked };
 }
 
 /// `graph`, its branches' included, with each operation the check folded held
