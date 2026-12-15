@@ -20,7 +20,7 @@ use { Preopens } from "core:fs";
 use { Command, ExitStatus, Process } from "core:process";
 use { Random } from "wasi:random";
 use { SystemClock } from "wasi:clocks";
-use { jar_or_exit, parse_request, run_request } from "./antlr4_oracle.wado";
+use { jar_or_exit, parse_request, run_request, TREE_CAPTURE_LIMIT } from "./antlr4_oracle.wado";
 use { parse_tree_of, report_divergences } from "./tree_diff.wado";
 use { from_string } from "core:json";
 
@@ -36,6 +36,7 @@ fn gale_tree(input: &String) -> [String, List<String>] with (Environment, Proces
     };
     let ran = match Command::new(wado_bin)
         .args(["run", `${PACKAGE}/tools/tree.wado`, "--", "--terminals", *input])
+        .capture_limit(TREE_CAPTURE_LIMIT)
         .output() {
         Ok(ran) => ran,
         Err(e) => {

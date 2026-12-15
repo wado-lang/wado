@@ -196,12 +196,27 @@ public abstract class TypeScriptLexerBase extends Lexer {
         return next != '=' && next != '/' && next != '>';
     }
 
+    // Skips spaces and comments, as tsc's lookahead does.
     private int skipSpace(int from) {
         int k = from;
-        while (_input.LA(k) == ' ' || _input.LA(k) == '\t' || _input.LA(k) == '\n' || _input.LA(k) == '\r') {
-            k++;
+        while (true) {
+            int c = _input.LA(k);
+            if (c == ' ' || c == '\t' || c == '\n' || c == '\r') {
+                k++;
+            } else if (c == '/' && _input.LA(k + 1) == '*') {
+                k += 2;
+                while (_input.LA(k) != -1 && !(_input.LA(k) == '*' && _input.LA(k + 1) == '/')) {
+                    k++;
+                }
+                k += 2;
+            } else if (c == '/' && _input.LA(k + 1) == '/') {
+                while (_input.LA(k) != -1 && _input.LA(k) != '\n') {
+                    k++;
+                }
+            } else {
+                return k;
+            }
         }
-        return k;
     }
 
     private static boolean isNameStart(int c) {

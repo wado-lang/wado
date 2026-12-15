@@ -467,6 +467,8 @@ test "a .tsx file reads `<T,>` and `<T extends U>` as type parameters" {
     for let source of [
         "const f = <T,>(x: T) => x;", "const g = <T extends object>(x: T): T => x;",
         "const h = <K, V>(k: K, v: V) => [k, v];", "const a = <T extends={1} />;", "const c = <T extends />;",
+        "const i = <T /*c*/,>(x: T) => x;", "const j = <T // c\n,>(x: T) => x;",
+        "const k = <T /*c*/ extends object>(x: T) => x;", "const b = <A /*c*/ b='1' />;",
     ] as List<String> {
         assert_program_parses(source, Dialect::Tsx);
     }

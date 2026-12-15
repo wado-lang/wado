@@ -156,12 +156,26 @@ fn opens_type_parameters(view: &LexerView) -> bool {
     return next != b'=' as i32 && next != b'/' as i32 && next != b'>' as i32;
 }
 
+/// Skips spaces and comments, as tsc's lookahead does.
 fn skip_space(view: &LexerView, from: i32) -> i32 {
     let mut k = from;
-    while is_space(view.la(k)) {
-        k += 1;
+    loop {
+        if is_space(view.la(k)) {
+            k += 1;
+        } else if view.la(k) == b'/' as i32 && view.la(k + 1) == b'*' as i32 {
+            k += 2;
+            while view.la(k) != -1 && !(view.la(k) == b'*' as i32 && view.la(k + 1) == b'/' as i32) {
+                k += 1;
+            }
+            k += 2;
+        } else if view.la(k) == b'/' as i32 && view.la(k + 1) == b'/' as i32 {
+            while view.la(k) != -1 && view.la(k) != b'\n' as i32 {
+                k += 1;
+            }
+        } else {
+            return k;
+        }
     }
-    return k;
 }
 
 fn is_space(c: i32) -> bool {
