@@ -1,6 +1,6 @@
 ---
 name: documentation
-description: "The rules for every doc and comment, Markdown or not: prose a reader understands on the first pass, MECE structure, why rather than what, no implementation detail outside a WEP, nothing an agent can deduce, no example in a general rule. Read before writing or editing any doc, comment, AGENTS.md, skill or Markdown (.md) file."
+description: "The rules for every doc, comment, AGENTS.md, skill and Markdown (.md) file. Read this skill before writing or editing one, every time, rather than relying on memory of it."
 ---
 
 # Documentation
@@ -74,3 +74,6 @@ comment written for an AI agent to act on.
   fences a principle against a reading broader than intended.
 - State the rule, never an example of it or the incident behind it. An LLM takes
   the example for the rule's whole extent and stops thinking past it.
+- A skill's description names what it applies to and says to read the skill
+  rather than rely on memory, and holds none of its rules. An agent that finds
+  rules in a description acts on them and never loads the skill.
