@@ -233,14 +233,14 @@ fn computes(graph: &Graph<CoreNode>, tensor: &String) -> bool {
 
 /// Whether `tensor` names anything of `graph`: what it is given, or what it
 /// computes.
-fn names(graph: &Graph<CoreNode>, tensor: &String) -> bool {
+fn is_taken(graph: &Graph<CoreNode>, tensor: &String) -> bool {
     return graph.given().contains_str(tensor) || computes(graph, tensor);
 }
 
 /// `base`, suffixed where needed to name nothing of `graph` nor of `minted`.
 fn fresh(graph: &Graph<CoreNode>, base: String, minted: &HashSet<String>) -> String {
     let mut name = base;
-    for let mut k = 1; names(graph, &name) || minted.contains(name); k += 1 {
+    for let mut k = 1; is_taken(graph, &name) || minted.contains(name); k += 1 {
         name = `${base}_${k}`;
     }
     return name;
