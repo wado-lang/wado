@@ -4598,13 +4598,18 @@ fn _parse_expr(p: &mut Parser, min_prec: i32 = 0) {
     p.close_lr_rule(NodeKind::expr, "expr", _row);
 }
 
-fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {
+global mut ATN_ANCHORED: bool = false;
+
+fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, anchored: bool, entry: fn(&mut Parser)) -> ParseResult {
     assert max_errors >= 1;
     let follow_outer = follow_links_enter();
     let tokens = tokenize(input);
     let mut p = Parser::new(tokens);
     p.max_errors = max_errors;
+    let anchored_outer = ATN_ANCHORED;
+    ATN_ANCHORED = anchored;
     entry(&mut p);
+    ATN_ANCHORED = anchored_outer;
     follow_links_leave(follow_outer);
     if p.recovering && p.diagnostics.len() < max_errors {
         p.commit_pending();
@@ -4619,27 +4624,27 @@ pub fn parse<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult
 }
 
 pub fn parse_start<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_start(p, FOLLOW_SITE_6));
+    return _run_parse_entry(input, max_errors, true, |p: &mut Parser| _parse_start(p, FOLLOW_SITE_6));
 }
 
 pub fn parse_block<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_block(p, FOLLOW_SITE_6));
+    return _run_parse_entry(input, max_errors, false, |p: &mut Parser| _parse_block(p, FOLLOW_SITE_6));
 }
 
 pub fn parse_stmts<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_stmts(p, FOLLOW_SITE_7));
+    return _run_parse_entry(input, max_errors, false, |p: &mut Parser| _parse_stmts(p, FOLLOW_SITE_7));
 }
 
 pub fn parse_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_stmt(p, FOLLOW_SITE_8));
+    return _run_parse_entry(input, max_errors, false, |p: &mut Parser| _parse_stmt(p, FOLLOW_SITE_8));
 }
 
 pub fn parse_blk<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_blk(p));
+    return _run_parse_entry(input, max_errors, false, |p: &mut Parser| _parse_blk(p));
 }
 
 pub fn parse_expr<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_expr(p));
+    return _run_parse_entry(input, max_errors, false, |p: &mut Parser| _parse_expr(p));
 }
 
 global CALL_FOLLOW_SETS: List<KindSet> = [[2048], [256], [642], [], [16], [4]];
@@ -4697,6 +4702,12 @@ global ATN_SIM: AtnSim = atn_decode(&b"\x06\x00\x07\x00\x51\x00\x0d\x00\x00\x00\
 fn atn_decide_0(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
+            == TokenKind::LB => {
+                if ends[pos] >= 0 {
+                    let alt = atn_dfa_3(tokens, ends, ends[pos] + 1);
+                    if alt >= 0 { return alt; }
+                }
+            },
             == TokenKind::LET => {
                 return 0;
             },
@@ -4712,6 +4723,12 @@ fn atn_decide_0(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<
 fn atn_decide_1(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
+            == TokenKind::LB => {
+                if ends[pos] >= 0 {
+                    let alt = atn_dfa_3(tokens, ends, ends[pos] + 1);
+                    if alt >= 0 { return alt; }
+                }
+            },
             == TokenKind::LET => {
                 return 0;
             },
@@ -4762,6 +4779,28 @@ fn atn_decide_4(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<
         };
     }
     return atn_predict_once(&ATN_SIM, 4, atn, tokens, pos, TokenKind::EOF, min_prec);
+}
+
+fn atn_dfa_3(tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32) -> i32 {
+    if ATN_ANCHORED {
+        if pos < tokens.len() {
+            match tokens[pos] {
+                == TokenKind::LB => {
+                    if ends[pos] >= 0 {
+                        return 0;
+                    }
+                },
+                == TokenKind::LET | == TokenKind::SEMI | == TokenKind::ID => {
+                    return 0;
+                },
+                == TokenKind::DOT => {
+                    return 1;
+                },
+                _ => {},
+            };
+        }
+    }
+    return -1;
 }
 
 global ATN_GROUP_CLOSERS: Array<i32> = [-1, -1, -1, -1, -1, -1, -1, 8, -1, -1, -1, -1, -1];

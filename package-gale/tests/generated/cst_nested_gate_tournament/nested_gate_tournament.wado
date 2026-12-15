@@ -5096,13 +5096,18 @@ fn _parse_expr(p: &mut Parser, min_prec: i32 = 0) {
     p.close_lr_rule(NodeKind::expr, "expr", _row);
 }
 
-fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {
+global mut ATN_ANCHORED: bool = false;
+
+fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, anchored: bool, entry: fn(&mut Parser)) -> ParseResult {
     assert max_errors >= 1;
     let follow_outer = follow_links_enter();
     let tokens = tokenize(input);
     let mut p = Parser::new(tokens);
     p.max_errors = max_errors;
+    let anchored_outer = ATN_ANCHORED;
+    ATN_ANCHORED = anchored;
     entry(&mut p);
+    ATN_ANCHORED = anchored_outer;
     follow_links_leave(follow_outer);
     if p.recovering && p.diagnostics.len() < max_errors {
         p.commit_pending();
@@ -5117,27 +5122,27 @@ pub fn parse<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult
 }
 
 pub fn parse_start<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_start(p, FOLLOW_SITE_6));
+    return _run_parse_entry(input, max_errors, true, |p: &mut Parser| _parse_start(p, FOLLOW_SITE_6));
 }
 
 pub fn parse_block<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_block(p, FOLLOW_SITE_6));
+    return _run_parse_entry(input, max_errors, false, |p: &mut Parser| _parse_block(p, FOLLOW_SITE_6));
 }
 
 pub fn parse_stmts<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_stmts(p, FOLLOW_SITE_7));
+    return _run_parse_entry(input, max_errors, false, |p: &mut Parser| _parse_stmts(p, FOLLOW_SITE_7));
 }
 
 pub fn parse_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_stmt(p));
+    return _run_parse_entry(input, max_errors, false, |p: &mut Parser| _parse_stmt(p));
 }
 
 pub fn parse_blk<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_blk(p));
+    return _run_parse_entry(input, max_errors, false, |p: &mut Parser| _parse_blk(p));
 }
 
 pub fn parse_expr<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_expr(p));
+    return _run_parse_entry(input, max_errors, false, |p: &mut Parser| _parse_expr(p));
 }
 
 global CALL_FOLLOW_SETS: List<KindSet> = [[256], [32], [10], [], [64], [4], [16]];
@@ -5187,6 +5192,10 @@ global ATN_SIM: AtnSim = atn_with_lr_tables(atn_decode(&b"\x06\x00\x05\x00\x4f\x
 fn atn_gated_0(tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
+            == TokenKind::IF => {
+                let alt = atn_dfa_7(tokens, ends, pos + 1);
+                if alt >= 0 { return alt; }
+            },
             == TokenKind::ID => {
                 if pos + 1 < tokens.len() {
                     match tokens[pos + 1] {
@@ -5213,11 +5222,15 @@ fn atn_gated_0(tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32) -> i32 {
 fn atn_gated_1(tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
+            == TokenKind::IF => {
+                let alt = atn_dfa_7(tokens, ends, pos + 1);
+                if alt >= 0 { return alt; }
+            },
             == TokenKind::ID => {
                 if pos + 1 < tokens.len() {
                     match tokens[pos + 1] {
                         == TokenKind::EQ => {
-                            let alt = atn_dfa_loop_1(tokens, ends, pos + 2, 7);
+                            let alt = atn_dfa_loop_1(tokens, ends, pos + 2, 11);
                             if alt >= 0 { return alt; }
                         },
                         == TokenKind::RB => {
@@ -5286,6 +5299,45 @@ fn atn_gated_3(tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32) -> i32 {
     return -1;
 }
 
+fn atn_dfa_5(tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32) -> i32 {
+    if ATN_ANCHORED {
+        if pos < tokens.len() {
+            match tokens[pos] {
+                == TokenKind::RB => {
+                    return 1;
+                },
+                == TokenKind::SEMI => {
+                    return 0;
+                },
+                _ => {},
+            };
+        }
+    }
+    return -1;
+}
+
+fn atn_dfa_7(tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32) -> i32 {
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::ID => {
+                if pos + 1 < tokens.len() {
+                    match tokens[pos + 1] {
+                        == TokenKind::LB => {
+                            if ends[pos + 1] >= 0 {
+                                let alt = atn_dfa_5(tokens, ends, ends[pos + 1] + 1);
+                                if alt >= 0 { return alt; }
+                            }
+                        },
+                        _ => {},
+                    };
+                }
+            },
+            _ => {},
+        };
+    }
+    return -1;
+}
+
 fn atn_dfa_loop_0(tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, at_node: i32) -> i32 {
     let mut pos = pos;
     let mut at_node = at_node;
@@ -5330,12 +5382,12 @@ fn atn_dfa_loop_1(tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, at_nod
     let mut pos = pos;
     let mut at_node = at_node;
     loop {
-        if at_node == 6 {
+        if at_node == 10 {
             if pos < tokens.len() {
                 match tokens[pos] {
                     == TokenKind::EQ => {
                         pos = pos + 1;
-                        at_node = 7;
+                        at_node = 11;
                         continue;
                     },
                     == TokenKind::RB => {
@@ -5349,12 +5401,12 @@ fn atn_dfa_loop_1(tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, at_nod
             }
             return -1;
         }
-        if at_node == 7 {
+        if at_node == 11 {
             if pos < tokens.len() {
                 match tokens[pos] {
                     == TokenKind::ID => {
                         pos = pos + 1;
-                        at_node = 6;
+                        at_node = 10;
                         continue;
                     },
                     _ => {},

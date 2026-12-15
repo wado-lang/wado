@@ -4547,14 +4547,19 @@ fn _parse_e(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0, lr_cont: i64 = 0
     p.close_lr_rule(NodeKind::e, "e", _row);
 }
 
-fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {
+global mut ATN_ANCHORED: bool = false;
+
+fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, anchored: bool, entry: fn(&mut Parser)) -> ParseResult {
     assert max_errors >= 1;
     let lr_outer = lr_frames_enter();
     let follow_outer = follow_links_enter();
     let tokens = tokenize(input);
     let mut p = Parser::new(tokens);
     p.max_errors = max_errors;
+    let anchored_outer = ATN_ANCHORED;
+    ATN_ANCHORED = anchored;
     entry(&mut p);
+    ATN_ANCHORED = anchored_outer;
     lr_frames_leave(lr_outer);
     follow_links_leave(follow_outer);
     if p.recovering && p.diagnostics.len() < max_errors {
@@ -4570,11 +4575,11 @@ pub fn parse<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult
 }
 
 pub fn parse_prog<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_prog(p, FOLLOW_SITE_3));
+    return _run_parse_entry(input, max_errors, true, |p: &mut Parser| _parse_prog(p, FOLLOW_SITE_3));
 }
 
 pub fn parse_e<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_e(p, FOLLOW_SITE_4));
+    return _run_parse_entry(input, max_errors, false, |p: &mut Parser| _parse_e(p, FOLLOW_SITE_4));
 }
 
 global CALL_FOLLOW_SETS: List<KindSet> = [[128], [4], [24], [16], []];
