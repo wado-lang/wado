@@ -216,7 +216,8 @@ theorem deflate_lowered_block (mem : Mem) (F : Nat) (input : «core:prelude/list
     (fun x _ => by have := freqL_le ts x; omega) (fun x _ => by have := freqD_le ts x; omega)
     (by simp [freqL]) (freqL_two ts hne hok) F (by omega) _
   refine bind_ex hyp ?_
-  simp only [«core:zlib/STORED_MAX», i32_lit, pure_bind, i32_div x.length 65535 (by omega) (by omega) (by omega)]
+  simp only [«core:zlib/stored_bits», «core:zlib/STORED_MAX», i32_lit, pure_bind,
+    i32_div x.length 65535 (by omega) (by omega) (by omega)]
   obtain ⟨w0, hy0, hw0⟩ := new_ok F
   refine bind_ex hy0 ?_
   have hstored := deflate_stored_inflates input x hin (by omega) F (by omega) (fun _ => True)
