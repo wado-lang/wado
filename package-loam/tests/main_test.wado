@@ -223,6 +223,8 @@ inputs
 weights
     W: f32 [X1=2, Y1=3]
     B: f32 [Y1=3]
+constants
+    S: i64 [2] = [N, 2]
 nodes
     operation H = MatMul(X, W)
         H: f32 [N=N, Y1=3]
@@ -230,15 +232,13 @@ nodes
         Y: f32 [N=N, Y1=3]
     alias     Z = Convert<f32>(Y)
         Z: f32 [N=N, Y1=3]
-    folded    S = ShapeOf(X)
-        S: i64 [2] = [N, 2]
 outputs
     Y: f32 [N=N, Y1=3]
     Z: f32 [N=N, Y1=3]
 padding
     N: padded
 
-2 operations, 1 folded, 1 aliases, 0 branches, 0 transposes viewed
+2 operations, 1 aliases, 0 branches, 0 transposes viewed
 ";
 }
 
@@ -278,7 +278,7 @@ axes
                 operation E = Relu(X)
 ");
     assert report.ends_with(
-        "\n6 operations, 1 folded, 0 aliases, 1 branches, 0 transposes viewed\n",
+        "\n6 operations, 0 aliases, 1 branches, 0 transposes viewed\n",
     );
 }
 
@@ -294,8 +294,8 @@ test "dump reports as JSON, every node with its lowering" {
     let nodes = from_string::<Report>(&json).unwrap().scope.nodes;
     assert nodes[0].lowering matches { _::Operation } && nodes[0].inputs == ["X", "W"] as List<String>;
     assert nodes[2].lowering matches { _::Alias };
-    assert nodes[3].lowering matches { _::Folded }
-        && nodes[3].outputs[0].values == Option::Some(["N", "2"] as List<String>);
+    let constants = from_string::<Report>(&json).unwrap().scope.constants;
+    assert constants.len() == 1 && constants[0].values == Option::Some(["N", "2"] as List<String>);
     let padding = from_string::<Report>(&json).unwrap().padding;
     assert padding.len() == 1 && padding[0].symbol == "N" && padding[0].refused matches { null };
 }

@@ -2725,8 +2725,6 @@ fn scope_body(
     for let [at, operation] of graph.nodes.into_iter().enumerate() {
         let output = &operation.results[0];
         match lowered[at] {
-            _::Folded => {
-            },
             _::Transposed => {
                 let weight = operation.operands[0];
                 exprs.transposed[*output] = weight;
@@ -3225,12 +3223,8 @@ fn read_by_graph(read: &mut HashSet<String>, graph: &Graph<CoreNode>, checked: &
     for let vi of &graph.outputs {
         read.insert(vi.name);
     }
-    let lowered = lowerings(graph, checked);
-    for let [at, operation] of graph.nodes.into_iter().enumerate() {
-        if lowered[at] matches { _::Folded } {
-            continue;
-        }
-        if lowered[at] matches { _::Branch } {
+    for let operation of graph.nodes {
+        if operation.op matches { If(_) } {
             for let b of branches(&operation, checked) {
                 read_by_graph(read, &b.graph, &b.checked);
             }

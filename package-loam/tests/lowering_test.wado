@@ -55,8 +55,8 @@ scores (float[1, 2, 4] Q, float[1, 3, 4] K) => (float[1, 2, 3] Y)
 fn spelled_graph(graph: Graph<CoreNode>, checked: &Checked) -> [Graph<CoreNode>, Checked] {
     let mut rewritten = graph;
     spell_attentions(&mut rewritten, checked);
-    let rechecked = reinfer(&rewritten).unwrap();
-    return [rewritten, rechecked];
+    let r = reinfer(rewritten).unwrap();
+    return [r.graph, r.checked];
 }
 
 fn attentions_of(source: String) -> Graph<CoreNode> {
@@ -119,18 +119,10 @@ attention (float[1, 1, 4] Q, float[${b}, 1, 4] K, float[${b}, 1, 4] V, float[${b
     );
 }
 
-/// The one operation `graph` computes, past what the build folds.
+/// The one operation `graph` computes.
 fn computed(graph: &Graph<CoreNode>) -> CoreNode {
-    let checked = reinfer(graph).unwrap();
-    let lowered = lowerings(graph, &checked);
-    let mut operations: List<CoreNode> = [];
-    for let [at, operation] of graph.nodes.into_iter().enumerate() {
-        if lowered[at] matches { _::Operation } {
-            operations.push(operation);
-        }
-    }
-    assert operations.len() == 1;
-    return operations[0];
+    assert graph.nodes.len() == 1;
+    return graph.nodes[0];
 }
 
 test "an attention spelled in parts over a causal table is one operation" {
