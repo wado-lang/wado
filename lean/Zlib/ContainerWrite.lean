@@ -281,6 +281,15 @@ theorem decompress_zlibBytes (cmf flg : Nat) (hh : ZlibHeaderOk cmf flg) (bs : L
   simp [decompress, decodeAt, h, bind, Except.bind, pure, Except.pure, show (Format.zlib == Format.gzip) = false by
     decide]
 
+/-- `decompress` reads a raw DEFLATE stream that is the whole input back. -/
+theorem decompress_rawBytes (bs : List Block) (hne : bs ≠ []) (hok : ∀ b ∈ bs, b.Ok 32768) (res : List UInt8)
+    (hex : Lz77.expand (bs.flatMap Block.tokens) = some res) :
+    decompress .raw (packBits (stream 0 bs)) = .ok (bytesOf res) := by
+  have h := rawAt_between .empty .empty bs hne 32768 hok res hex
+  simp only [ByteArray.empty_append, ByteArray.append_empty, ByteArray.size_empty, Nat.zero_add] at h
+  simp [decompress, decodeAt, h, bind, Except.bind, pure, Except.pure, show (Format.raw == Format.gzip) = false by
+    decide]
+
 /-- `decompress` reads a gzip member that is the whole input back. -/
 theorem decompress_gzipBytes (h : GzipHeader) (hw : WellFormed h) (bs : List Block) (hne : bs ≠ [])
     (hok : ∀ b ∈ bs, b.Ok 32768) (res : List UInt8) (hex : Lz77.expand (bs.flatMap Block.tokens) = some res) :
@@ -306,5 +315,8 @@ theorem decompress_gzipBytes (h : GzipHeader) (hw : WellFormed h) (bs : List Blo
 
 /-- info: 'Zlib.ContainerWrite.decompress_gzipBytes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms decompress_gzipBytes
+
+/-- info: 'Zlib.ContainerWrite.decompress_rawBytes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms decompress_rawBytes
 
 end Zlib.ContainerWrite
