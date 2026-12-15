@@ -75,6 +75,19 @@ impl Rule for ElideRule<'_> {
         if changed {
             engine.set_block_stmts(id, new_stmts);
         }
+        // A self-update in a nested block, already visited, still reads a local
+        // whose binding just went; revisiting its block drops it too.
+        for &local in &elided {
+            let blocks: Vec<NodeRef> = engine
+                .local_reads(local)
+                .filter_map(|read| {
+                    ancestors(engine, NodeRef::Expr(read)).find(|n| matches!(n, NodeRef::Block(_)))
+                })
+                .collect();
+            for block in blocks {
+                engine.enqueue(block);
+            }
+        }
         // The session end audits these; checking here would walk the whole body
         // per block. See `Engine::note_elided_local`.
         for local in elided {

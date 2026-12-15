@@ -466,12 +466,12 @@ fn "sroa_split_loop_rebound_local.wado/sroa_split_loop_rebound_local.wado/statem
     let $match_5: ref null "core:prelude/string.wado//String";
     let $sroa_out_repr_44: ref "Array<core:prelude/string.wado/String>";
     let $sroa_out_used_45: i32;
-    let $sroa_write_back_46: ref "core:prelude/list.wado//List<core:prelude/string.wado/String>";
-    let $sroa_sep_repr_47: ref Array<u8>;
+    let $sroa_sep_repr_46: ref Array<u8>;
+    let $sroa_write_back_48: ref "core:prelude/list.wado//List<core:prelude/string.wado/String>";
     $sroa_out_repr_44 = array.new_fixed<ref "core:prelude/string.wado//String">();
     $sroa_out_used_45 = 0;
-    $sroa_sep_repr_47 = array.new_fixed<u8>(59);
-    $iter_0 = struct.new "core:prelude/string.wado//StrSplitIter" { repr: $mv$text$repr, used: $mv$text$used, pos: 0, sep_repr: $sroa_sep_repr_47, sep_at: 0, sep_len: 1, finished: 0 };
+    $sroa_sep_repr_46 = array.new_fixed<u8>(59);
+    $iter_0 = struct.new "core:prelude/string.wado//StrSplitIter" { repr: $mv$text$repr, used: $mv$text$used, pos: 0, sep_repr: $sroa_sep_repr_46, sep_at: 0, sep_len: 1, finished: 0 };
     b37: block {
         l38: loop {
             if ref.is_null(local.tee $match_5("core:prelude/string.wado/core:prelude/string.wado/StrSplitIter^core:prelude/iter.wado/Iterator::next$specialized0"($iter_0))) == 0 {
@@ -479,12 +479,12 @@ fn "sroa_split_loop_rebound_local.wado/sroa_split_loop_rebound_local.wado/statem
                 let $mv$stmt$end: i32;
                 multivalue_bind [$mv$text$repr, $mv$text$used, $mv$stmt$end] = ($mv$text$repr = part_3.repr; $mv$text$used = part_3.used; "core:prelude/string.wado/core:prelude/string.wado/StrSlice::trim"($mv$text$repr, $mv$text$used));
                 if $mv$stmt$end != $mv$text$used {
-                    builtin::array_copy<u8>(local.tee $sroa_sep_repr_47(builtin::array_new<u8>(local.tee $mv$stmt$end($mv$stmt$end - $mv$text$used))), 0, $mv$text$repr, $mv$text$used, $mv$stmt$end);
-                    part_3 = struct.new "core:prelude/string.wado//String" { repr: $sroa_sep_repr_47, used: $mv$stmt$end };
+                    builtin::array_copy<u8>(local.tee $sroa_sep_repr_46(builtin::array_new<u8>(local.tee $mv$stmt$end($mv$stmt$end - $mv$text$used))), 0, $mv$text$repr, $mv$text$used, $mv$stmt$end);
+                    part_3 = struct.new "core:prelude/string.wado//String" { repr: $sroa_sep_repr_46, used: $mv$stmt$end };
                     if @unlikely($sroa_out_used_45 >= builtin::array_len($sroa_out_repr_44)) {
                         cold_path;
-                        "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>::grow"(local.tee $sroa_write_back_46(struct.new "core:prelude/list.wado//List<core:prelude/string.wado/String>" { repr: $sroa_out_repr_44, used: $sroa_out_used_45 }));
-                        $sroa_out_repr_44 = $sroa_write_back_46.repr;
+                        "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>::grow"(local.tee $sroa_write_back_48(struct.new "core:prelude/list.wado//List<core:prelude/string.wado/String>" { repr: $sroa_out_repr_44, used: $sroa_out_used_45 }));
+                        $sroa_out_repr_44 = $sroa_write_back_48.repr;
                     }
                     builtin::array_set<ref "core:prelude/string.wado//String">($sroa_out_repr_44, $sroa_out_used_45, part_3);
                     $sroa_out_used_45 = $sroa_out_used_45 + 1;

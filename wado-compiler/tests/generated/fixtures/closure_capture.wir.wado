@@ -780,9 +780,9 @@ fn "closure_capture.wado/$cm_export__$test_7_compound_assignment_to_a_captured_f
 
 fn "closure_capture.wado/$cm_export__$test_8_assignment_through_a_captured_index"() {
     let $v_0: i32;
-    let $sroa_arr_repr_32: ref Array<i32>;
-    builtin::array_set<i32>(local.tee $sroa_arr_repr_32(array.new_fixed<i32>(10, 20, 30)), 0, 99);
-    if @unlikely(local.tee $v_0(builtin::array_get_value<i32>($sroa_arr_repr_32, 0)) != 99) {
+    let $sroa_arr_repr_31: ref Array<i32>;
+    builtin::array_set<i32>(local.tee $sroa_arr_repr_31(array.new_fixed<i32>(10, 20, 30)), 0, 99);
+    if @unlikely(local.tee $v_0(builtin::array_get_value<i32>($sroa_arr_repr_31, 0)) != 99) {
         cold_path;
         "closure_capture.wado/$test_8_assignment_through_a_captured_index$cold0"($v_0);
         unreachable;
@@ -796,20 +796,20 @@ fn "closure_capture.wado/$cm_export__$test_9_assignment_down_a_nested_field_path
 
 fn "closure_capture.wado/$cm_export__$test_10_mutation_inside_a_c_style_for"() {
     let i: i32;
-    let $sroa_count_value_9: i32;
-    $sroa_count_value_9 = 0;
+    let $sroa_count_value_8: i32;
+    $sroa_count_value_8 = 0;
     i = 0;
     b26: block {
         l27: loop {
             break_if b26 i >= 3;
-            $sroa_count_value_9 = $sroa_count_value_9 + 1;
+            $sroa_count_value_8 = $sroa_count_value_8 + 1;
             i = i + 1;
             continue l27;
         };
     };
-    if @unlikely($sroa_count_value_9 != 3) {
+    if @unlikely($sroa_count_value_8 != 3) {
         cold_path;
-        "closure_capture.wado/$test_10_mutation_inside_a_c_style_for$cold0"(struct.new "core:prelude//$Cell<i32>" { value: $sroa_count_value_9 });
+        "closure_capture.wado/$test_10_mutation_inside_a_c_style_for$cold0"(struct.new "core:prelude//$Cell<i32>" { value: $sroa_count_value_8 });
         unreachable;
     }
     "wasi/task-return"(0);
@@ -817,20 +817,20 @@ fn "closure_capture.wado/$cm_export__$test_10_mutation_inside_a_c_style_for"() {
 
 fn "closure_capture.wado/$cm_export__$test_11_mutation_inside_a_while"() {
     let n: i32;
-    let $sroa_total_value_10: i32;
-    $sroa_total_value_10 = 0;
+    let $sroa_total_value_9: i32;
+    $sroa_total_value_9 = 0;
     n = 0;
     b29: block {
         l30: loop {
             break_if b29 n >= 4;
-            $sroa_total_value_10 = $sroa_total_value_10 + n;
+            $sroa_total_value_9 = $sroa_total_value_9 + n;
             n = n + 1;
             continue l30;
         };
     };
-    if @unlikely($sroa_total_value_10 != 6) {
+    if @unlikely($sroa_total_value_9 != 6) {
         cold_path;
-        "closure_capture.wado/$test_11_mutation_inside_a_while$cold0"(struct.new "core:prelude//$Cell<i32>" { value: $sroa_total_value_10 });
+        "closure_capture.wado/$test_11_mutation_inside_a_while$cold0"(struct.new "core:prelude//$Cell<i32>" { value: $sroa_total_value_9 });
         unreachable;
     }
     "wasi/task-return"(0);
@@ -1057,21 +1057,21 @@ fn "closure_capture.wado/$cm_export__$test_32_a_closure_over_one_local_leaves_a_
 fn "closure_capture.wado/$cm_export__$test_33_a_parameter_the_callee_stores_is_copied_at_the_call"() {
     let xs: ref "core:prelude/list.wado//List<i32>";
     let self_36: i32;
-    let $sroa_src_repr_45: ref Array<i32>;
-    let $sroa_kept_repr_49: ref "Array<core:prelude/list.wado/List<i32>>";
-    let $sroa_write_back_51: ref "core:prelude/list.wado//List<core:prelude/list.wado/List<i32>>";
-    $sroa_kept_repr_49 = array.new_fixed<ref "core:prelude/list.wado//List<i32>">();
-    $sroa_src_repr_45 = array.new_fixed<i32>(1);
-    xs = struct.new "core:prelude/list.wado//List<i32>" { repr: let $array_clone_dst_2: ref Array<i32>; builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>(1)), 0, $sroa_src_repr_45, 0, 1); $array_clone_dst_2, used: 1 };
-    "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/list.wado/List<i32>>::grow"(local.tee $sroa_write_back_51(struct.new "core:prelude/list.wado//List<core:prelude/list.wado/List<i32>>" { repr: $sroa_kept_repr_49, used: 0 }));
-    builtin::array_set<ref "core:prelude/list.wado//List<i32>">(local.tee $sroa_kept_repr_49($sroa_write_back_51.repr), 0, xs);
-    if @unlikely(1 >= builtin::array_len($sroa_src_repr_45)) {
+    let $sroa_kept_repr_45: ref "Array<core:prelude/list.wado/List<i32>>";
+    let $sroa_src_repr_47: ref Array<i32>;
+    let $sroa_write_back_50: ref "core:prelude/list.wado//List<core:prelude/list.wado/List<i32>>";
+    $sroa_kept_repr_45 = array.new_fixed<ref "core:prelude/list.wado//List<i32>">();
+    $sroa_src_repr_47 = array.new_fixed<i32>(1);
+    xs = struct.new "core:prelude/list.wado//List<i32>" { repr: let $array_clone_dst_2: ref Array<i32>; builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>(1)), 0, $sroa_src_repr_47, 0, 1); $array_clone_dst_2, used: 1 };
+    "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/list.wado/List<i32>>::grow"(local.tee $sroa_write_back_50(struct.new "core:prelude/list.wado//List<core:prelude/list.wado/List<i32>>" { repr: $sroa_kept_repr_45, used: 0 }));
+    builtin::array_set<ref "core:prelude/list.wado//List<i32>">(local.tee $sroa_kept_repr_45($sroa_write_back_50.repr), 0, xs);
+    if @unlikely(1 >= builtin::array_len($sroa_src_repr_47)) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee xs(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_src_repr_45, used: 1 }));
-        $sroa_src_repr_45 = xs.repr;
+        "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee xs(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_src_repr_47, used: 1 }));
+        $sroa_src_repr_47 = xs.repr;
     }
-    builtin::array_set<i32>($sroa_src_repr_45, 1, 3);
-    if @unlikely(local.tee self_36(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">($sroa_kept_repr_49, 0).used) != 1) {
+    builtin::array_set<i32>($sroa_src_repr_47, 1, 3);
+    if @unlikely(local.tee self_36(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">($sroa_kept_repr_45, 0).used) != 1) {
         cold_path;
         "closure_capture.wado/$test_33_a_parameter_the_callee_stores_is_copied_at_the_call$cold1"(self_36);
         unreachable;
@@ -1089,27 +1089,27 @@ fn "closure_capture.wado/$cm_export__$test_34_a_parameter_the_callee_only_reads_
 fn "closure_capture.wado/$cm_export__$test_35_a_parameter_both_captured_and_stored_is_copied_at_the_call"() {
     let xs: ref "core:prelude/list.wado//List<i32>";
     let self_28: i32;
-    let $sroa_src_repr_45: ref Array<i32>;
-    let $sroa_kept_repr_49: ref "Array<core:prelude/list.wado/List<i32>>";
-    let $sroa_write_back_51: ref "core:prelude/list.wado//List<core:prelude/list.wado/List<i32>>";
-    $sroa_kept_repr_49 = array.new_fixed<ref "core:prelude/list.wado//List<i32>">();
-    $sroa_src_repr_45 = array.new_fixed<i32>(1);
-    xs = struct.new "core:prelude/list.wado//List<i32>" { repr: let $array_clone_dst_2: ref Array<i32>; builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>(1)), 0, $sroa_src_repr_45, 0, 1); $array_clone_dst_2, used: 1 };
-    "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/list.wado/List<i32>>::grow"(local.tee $sroa_write_back_51(struct.new "core:prelude/list.wado//List<core:prelude/list.wado/List<i32>>" { repr: $sroa_kept_repr_49, used: 0 }));
-    builtin::array_set<ref "core:prelude/list.wado//List<i32>">(local.tee $sroa_kept_repr_49($sroa_write_back_51.repr), 0, xs);
+    let $sroa_kept_repr_45: ref "Array<core:prelude/list.wado/List<i32>>";
+    let $sroa_src_repr_47: ref Array<i32>;
+    let $sroa_write_back_50: ref "core:prelude/list.wado//List<core:prelude/list.wado/List<i32>>";
+    $sroa_kept_repr_45 = array.new_fixed<ref "core:prelude/list.wado//List<i32>">();
+    $sroa_src_repr_47 = array.new_fixed<i32>(1);
+    xs = struct.new "core:prelude/list.wado//List<i32>" { repr: let $array_clone_dst_2: ref Array<i32>; builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>(1)), 0, $sroa_src_repr_47, 0, 1); $array_clone_dst_2, used: 1 };
+    "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/list.wado/List<i32>>::grow"(local.tee $sroa_write_back_50(struct.new "core:prelude/list.wado//List<core:prelude/list.wado/List<i32>>" { repr: $sroa_kept_repr_45, used: 0 }));
+    builtin::array_set<ref "core:prelude/list.wado//List<i32>">(local.tee $sroa_kept_repr_45($sroa_write_back_50.repr), 0, xs);
     self_28 = xs.used;
-    if @unlikely(1 >= builtin::array_len($sroa_src_repr_45)) {
+    if @unlikely(1 >= builtin::array_len($sroa_src_repr_47)) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee xs(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_src_repr_45, used: 1 }));
-        $sroa_src_repr_45 = xs.repr;
+        "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee xs(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_src_repr_47, used: 1 }));
+        $sroa_src_repr_47 = xs.repr;
     }
-    builtin::array_set<i32>($sroa_src_repr_45, 1, 3);
+    builtin::array_set<i32>($sroa_src_repr_47, 1, 3);
     if @unlikely(self_28 != 1) {
         cold_path;
         "closure_capture.wado/$test_35_a_parameter_both_captured_and_stored_is_copied_at_the_call$cold2"(self_28);
         unreachable;
     }
-    if @unlikely(local.tee self_28(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">($sroa_kept_repr_49, 0).used) != 1) {
+    if @unlikely(local.tee self_28(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">($sroa_kept_repr_45, 0).used) != 1) {
         cold_path;
         "closure_capture.wado/$test_35_a_parameter_both_captured_and_stored_is_copied_at_the_call$cold1"(self_28);
         unreachable;

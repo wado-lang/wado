@@ -293,12 +293,12 @@ fn "opt_capacity_known_across_pure_call.wado/sign_of"(t) {
     let hi_14: i64;
     let new_used_50: i32;
     let start_51: i32;
-    let $sroa_out_repr_72: ref Array<u8>;
-    let $sroa_out_used_73: i32;
+    let $sroa_out_repr_74: ref Array<u8>;
+    let $sroa_out_used_75: i32;
     let $sroa_write_back_77: ref "core:prelude/string.wado//String";
     let $sroa_slot_154: u64;
-    $sroa_out_repr_72 = builtin::array_new<u8>(16);
-    $sroa_out_used_73 = 0;
+    $sroa_out_repr_74 = builtin::array_new<u8>(16);
+    $sroa_out_used_75 = 0;
     $inline_core_prelude_int128_wado_i128__abs_u128_1: block {
         if local.tee $load_0(t.high) < 0_i64 {
             multivalue_bind [$load_0, hi_14] = i64.sub128(0_i64, 0_i64, t.low, $load_0);
@@ -337,20 +337,20 @@ fn "opt_capacity_known_across_pure_call.wado/sign_of"(t) {
         }
         break $inline_core_prelude_int128_wado_i128_core_prelude_traits_wado_Ord__cmp_9: 1;
     } == 0 {
-        $sroa_out_used_73 = 1;
-        builtin::array_set_u8($sroa_out_repr_72, 0, 45);
+        $sroa_out_used_75 = 1;
+        builtin::array_set_u8($sroa_out_repr_74, 0, 45);
     }
     if (h.low == 0_i64) & (h.high == 0_i64) {
-        if @unlikely(local.tee new_used_50($sroa_out_used_73 + 1) > 16) {
+        if @unlikely(local.tee new_used_50($sroa_out_used_75 + 1) > 16) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_77(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_72, used: $sroa_out_used_73 }), new_used_50);
-            $sroa_out_repr_72 = $sroa_write_back_77.repr;
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_77(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_74, used: $sroa_out_used_75 }), new_used_50);
+            $sroa_out_repr_74 = $sroa_write_back_77.repr;
         }
-        start_51 = $sroa_out_used_73;
-        $sroa_out_used_73 = new_used_50;
-        builtin::array_set_u8($sroa_out_repr_72, start_51, 48);
+        start_51 = $sroa_out_used_75;
+        $sroa_out_used_75 = new_used_50;
+        builtin::array_set_u8($sroa_out_repr_74, start_51, 48);
     }
-    return struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_72, used: $sroa_out_used_73 };
+    return struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_74, used: $sroa_out_used_75 };
 }
 
 fn "opt_capacity_known_across_pure_call.wado/$hole_fmt$opt_capacity_known_across_pure_call.wado/$tmpl$4ef8d0d92aabf756"($mv$t$h0, $mv$t$h1, index, f) {

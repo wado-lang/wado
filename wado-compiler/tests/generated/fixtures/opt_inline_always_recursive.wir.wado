@@ -137,7 +137,7 @@ fn "opt_inline_always_recursive.wado/run"() with Stdout {
     let arr: ref Array<u8>;
     let q: u64;
     let tens: i32;
-    let start_200: i32;
+    let start_194: i32;
     acc = 0;
     $sroa_$iter_0_next_120 = 1;
     b1: block {
@@ -220,22 +220,22 @@ fn "opt_inline_always_recursive.wado/run"() with Stdout {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_23, $sroa_$iter_0_next_120);
         }
-        start_200 = out_23.used;
+        start_194 = out_23.used;
         out_23.used = $sroa_$iter_0_next_120;
-        builtin::array_set_u8(out_23.repr, start_200, 45);
+        builtin::array_set_u8(out_23.repr, start_194, 45);
     } else {
     }
     if @unlikely(local.tee $sroa_$iter_0_next_120(out_23.used + current) > builtin::array_len(out_23.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_23, $sroa_$iter_0_next_120);
     }
-    start_200 = out_23.used;
+    start_194 = out_23.used;
     out_23.used = $sroa_$iter_0_next_120;
     arr = out_23.repr;
-    $sroa_$iter_0_next_120 = start_200 + current;
+    $sroa_$iter_0_next_120 = start_194 + current;
     b25: block {
         l26: loop {
-            break_if b25 ($sroa_$iter_0_next_120 - start_200) < 2;
+            break_if b25 ($sroa_$iter_0_next_120 - start_194) < 2;
             q = x /u 100_i64;
             tens = local.tee current(builtin::i32_wrap_i64(x - (q * 100_i64))) / 10;
             builtin::array_set_u8(arr, $sroa_$iter_0_next_120 - 1, (48 + current) - (tens * 10));
@@ -245,8 +245,8 @@ fn "opt_inline_always_recursive.wado/run"() with Stdout {
             continue l26;
         };
     };
-    if $sroa_$iter_0_next_120 > start_200 {
-        builtin::array_set_u8(arr, start_200, 48 + builtin::i32_wrap_i64(x %u 10_i64));
+    if $sroa_$iter_0_next_120 > start_194 {
+        builtin::array_set_u8(arr, start_194, 48 + builtin::i32_wrap_i64(x %u 10_i64));
     }
     $inline_core_prelude_string_wado_String__internal_push_view_45: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_45;
@@ -254,14 +254,14 @@ fn "opt_inline_always_recursive.wado/run"() with Stdout {
     $sroa_$iter_0_next_120 = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
     current = builtin::i32_wrap_i64(x >> 32_i64);
     $sroa_$iter_0_next_120 = "opt_inline_always_recursive.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$iter_0_next_120);
-    builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(local.tee start_200(out_23.used) + 1)), 0, out_23.repr, 0, start_200);
-    builtin::array_set_u8(arr, start_200, 10);
+    builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(local.tee start_194(out_23.used) + 1)), 0, out_23.repr, 0, start_194);
+    builtin::array_set_u8(arr, start_194, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
         }
-        start_200 = start_200 + 1;
-        "core:rt/cm_stream_write_raw_all_u8"(current, arr, start_200);
+        start_194 = start_194 + 1;
+        "core:rt/cm_stream_write_raw_all_u8"(current, arr, start_194);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {

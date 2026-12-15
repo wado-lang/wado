@@ -83,7 +83,7 @@ fn "opt_licm_immut_ref_multi.wado/run"() with Stdout {
     let elements_18: ref "Array<opt_licm_immut_ref_multi.wado/Stats>";
     let out_46: ref "core:prelude/string.wado//String";
     let x: i64;
-    let $licm_arith_153: i32;
+    let $licm_arith_158: i32;
     let arr: ref Array<u8>;
     let q: u64;
     let tens: i32;
@@ -93,11 +93,11 @@ fn "opt_licm_immut_ref_multi.wado/run"() with Stdout {
     sr = builtin::array_get_value<ref "opt_licm_immut_ref_multi.wado//Stats">(elements_18, 0);
     sum = 0;
     i = 0;
-    $licm_arith_153 = cr.threshold * sr.count;
+    $licm_arith_158 = cr.threshold * sr.count;
     b0: block {
         l1: loop {
             break_if b0 i >= 4;
-            sum = sum + ($licm_arith_153 * i);
+            sum = sum + ($licm_arith_158 * i);
             i = i + 1;
             continue l1;
         };
@@ -174,22 +174,22 @@ fn "opt_licm_immut_ref_multi.wado/run"() with Stdout {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_46, i);
         }
-        $licm_arith_153 = out_46.used;
+        $licm_arith_158 = out_46.used;
         out_46.used = i;
-        builtin::array_set_u8(out_46.repr, $licm_arith_153, 45);
+        builtin::array_set_u8(out_46.repr, $licm_arith_158, 45);
     } else {
     }
     if @unlikely(local.tee i(out_46.used + sum) > builtin::array_len(out_46.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_46, i);
     }
-    $licm_arith_153 = out_46.used;
+    $licm_arith_158 = out_46.used;
     out_46.used = i;
     arr = out_46.repr;
-    sum = $licm_arith_153 + sum;
+    sum = $licm_arith_158 + sum;
     b24: block {
         l25: loop {
-            break_if b24 (sum - $licm_arith_153) < 2;
+            break_if b24 (sum - $licm_arith_158) < 2;
             q = x /u 100_i64;
             tens = local.tee i(builtin::i32_wrap_i64(x - (q * 100_i64))) / 10;
             builtin::array_set_u8(arr, sum - 1, (48 + i) - (tens * 10));
@@ -199,8 +199,8 @@ fn "opt_licm_immut_ref_multi.wado/run"() with Stdout {
             continue l25;
         };
     };
-    if sum > $licm_arith_153 {
-        builtin::array_set_u8(arr, $licm_arith_153, 48 + builtin::i32_wrap_i64(x %u 10_i64));
+    if sum > $licm_arith_158 {
+        builtin::array_set_u8(arr, $licm_arith_158, 48 + builtin::i32_wrap_i64(x %u 10_i64));
     }
     $inline_core_prelude_string_wado_String__internal_push_view_48: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_48;
@@ -208,14 +208,14 @@ fn "opt_licm_immut_ref_multi.wado/run"() with Stdout {
     sum = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
     i = builtin::i32_wrap_i64(x >> 32_i64);
     sum = "opt_licm_immut_ref_multi.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(sum);
-    builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(local.tee $licm_arith_153(out_46.used) + 1)), 0, out_46.repr, 0, $licm_arith_153);
-    builtin::array_set_u8(arr, $licm_arith_153, 10);
+    builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(local.tee $licm_arith_158(out_46.used) + 1)), 0, out_46.repr, 0, $licm_arith_158);
+    builtin::array_set_u8(arr, $licm_arith_158, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
         }
-        $licm_arith_153 = $licm_arith_153 + 1;
-        "core:rt/cm_stream_write_raw_all_u8"(i, arr, $licm_arith_153);
+        $licm_arith_158 = $licm_arith_158 + 1;
+        "core:rt/cm_stream_write_raw_all_u8"(i, arr, $licm_arith_158);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {
