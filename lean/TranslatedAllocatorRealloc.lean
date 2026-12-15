@@ -199,11 +199,16 @@ theorem freelist_realloc_first (F : Nat) (old os al ns : Int32) :
     show ((0 : Int32) &&& 15 != 0) = false by decide, decide_true, decide_false, ↓reduceIte, Bool.false_eq_true,
     List.filter_nil, beq_self_eq_true, show WInt.toInt (152 : UInt32) = 152 from rfl]
 
+/-- `realloc` from `mem0` does what it does from `mem`: `mem0` is `mem`, or a
+fresh instance (`default`) and `mem` the heap its first `realloc` starts from
+(`started`). -/
+def ReallocsAs (mem0 mem : Mem) (F : Nat) : Prop :=
+  ∀ old os al ns, Builtin.realloc «core:allocator/freelist_realloc» old os al ns mem0 F =
+    Builtin.realloc «core:allocator/freelist_realloc» old os al ns mem F
+
 /-- The first `realloc` from the memory a module starts with runs as from
 `started`, whose records `started_heap` states. -/
-theorem realloc_first (F : Nat) (old os al ns : Int32) :
-    Builtin.realloc «core:allocator/freelist_realloc» old os al ns default F =
-      Builtin.realloc «core:allocator/freelist_realloc» old os al ns started F := by
+theorem realloc_first (F : Nat) : ReallocsAs default started F := fun old os al ns => by
   simp only [Builtin.realloc, bind, StateT.bind, ReaderT.bind, Except.bind, get, getThe, MonadStateOf.get,
     StateT.get, pure, ReaderT.pure, Except.pure]
   rw [freelist_realloc_first]
