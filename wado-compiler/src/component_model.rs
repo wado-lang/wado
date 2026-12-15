@@ -4184,10 +4184,32 @@ pub(crate) fn define_instance_type(
     add_instance_type(it, |it| define(it.ty().defined_type()))
 }
 
+/// Define `defined` at the component's top level, and return its index.
+pub(crate) fn define_component_type(
+    builder: &mut wasm_encoder::ComponentBuilder,
+    defined: CmDefined<'_>,
+) -> u32 {
+    let (idx, enc) = builder.ty(None);
+    emit_cm_defined(enc.defined_type(), defined);
+    idx
+}
+
 /// Export type `idx` of `it` as `cm_name`, and return the index the export took.
 pub(crate) fn export_instance_type(it: &mut InstanceType, cm_name: &str, idx: u32) -> u32 {
     add_instance_type(it, |it| {
         it.export(cm_name, ComponentTypeRef::Type(TypeBounds::Eq(idx)));
+    })
+}
+
+/// Bring `outer_idx`, a type of the enclosing component, into `it`, and return
+/// the index the alias took.
+pub(crate) fn alias_outer_instance_type(it: &mut InstanceType, outer_idx: u32) -> u32 {
+    add_instance_type(it, |it| {
+        it.alias(Alias::Outer {
+            kind: ComponentOuterAliasKind::Type,
+            count: 1,
+            index: outer_idx,
+        });
     })
 }
 
@@ -4204,22 +4226,12 @@ impl CmTypeSink for InstanceSink<'_> {
     }
 
     fn alias_outer(&mut self, outer_idx: u32) -> u32 {
-        add_instance_type(self.0, |it| {
-            it.alias(Alias::Outer {
-                kind: ComponentOuterAliasKind::Type,
-                count: 1,
-                index: outer_idx,
-            });
-        })
+        alias_outer_instance_type(self.0, outer_idx)
     }
 }
 
-/// Write one [`CmDefined`] shape into a defined-type encoder. Shared by every
-/// [`CmTypeSink`] so the shape → wasm-encoder mapping lives in one place.
-pub(crate) fn emit_cm_defined(
-    enc: wasm_encoder::ComponentDefinedTypeEncoder<'_>,
-    defined: CmDefined<'_>,
-) {
+/// Write one [`CmDefined`] shape into a defined-type encoder.
+fn emit_cm_defined(enc: wasm_encoder::ComponentDefinedTypeEncoder<'_>, defined: CmDefined<'_>) {
     match defined {
         CmDefined::Record(fields) => enc.record(fields.iter().copied()),
         CmDefined::Variant(cases) => enc.variant(cases.iter().copied()),

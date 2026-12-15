@@ -19,7 +19,7 @@ use crate::ast::CmImport;
 use crate::codegen::component_context::ComponentModelContext;
 use crate::component_model::{
     CmDefined, CmInterfaceInfo, CmTypeGen, CmTypeSink, ResourceExports, cm_instance_key,
-    emit_cm_defined,
+    define_component_type,
 };
 use crate::hashmap::IndexMap;
 use crate::nir_package::{NestedDependency, NirPackage};
@@ -412,9 +412,7 @@ struct InstanceExportSink<'a> {
 
 impl CmTypeSink for InstanceExportSink<'_> {
     fn define(&mut self, defined: CmDefined<'_>) -> u32 {
-        let (idx, enc) = self.builder.ty(None);
-        emit_cm_defined(enc.defined_type(), defined);
-        idx
+        define_component_type(self.builder, defined)
     }
 
     fn name(&mut self, cm_name: &str, idx: u32) -> u32 {

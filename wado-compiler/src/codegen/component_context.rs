@@ -42,10 +42,10 @@ impl CmTypeKey {
 /// Names component-level indices for types, instances, and core functions.
 pub struct ComponentModelContext {
     /// The type aliased out of an imported instance, keyed by its export
-    /// coordinate `(interface_fq, cm_name)`: one interface spells one export
+    /// coordinate, interface then CM name: one interface spells one export
     /// name once. A declaration is never one, and `decl_types` keys those by
     /// identity.
-    export_aliases: IndexMap<(String, String), u32>,
+    export_aliases: IndexMap<String, IndexMap<String, u32>>,
 
     /// Outer-scope types that stand for a declaration, keyed by its identity.
     /// A name cannot key these: two interfaces of one package each declare an
@@ -112,14 +112,14 @@ impl ComponentModelContext {
     /// `cm_name`.
     pub fn bind_export_alias(&mut self, interface_fq: &str, cm_name: &str, idx: u32) {
         self.export_aliases
-            .insert((interface_fq.to_string(), cm_name.to_string()), idx);
+            .entry(interface_fq.to_string())
+            .or_default()
+            .insert(cm_name.to_string(), idx);
     }
 
     /// The alias an import phase made from `interface_fq`'s export `cm_name`.
     pub fn export_alias_idx(&self, interface_fq: &str, cm_name: &str) -> Option<u32> {
-        self.export_aliases
-            .get(&(interface_fq.to_string(), cm_name.to_string()))
-            .copied()
+        self.export_aliases.get(interface_fq)?.get(cm_name).copied()
     }
 
     /// Bind a declaration's identity to an already-emitted outer type index.

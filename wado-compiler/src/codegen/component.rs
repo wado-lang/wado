@@ -18,10 +18,10 @@ use crate::compiler_item::CompilerItem;
 use crate::component_model::{
     CmDefined, CmFunctionInfo, CmInterfaceInfo, CmInterfaceRegistry, CmTypeGen, CmTypeSink,
     ERROR_CODE_WADO_NAME, FIELDS_WADO_NAME, InstanceSink, RESPONSE_WADO_NAME, ResourceExports,
-    WorldFunctionSite, add_instance_type, classify_future_payload_from_ast,
-    classify_stream_payload_from_ast, cm_decl_in_interface, cm_instance_key,
-    cm_return_needs_outptr, define_instance_type, emit_cm_defined, export_instance_type,
-    one_per_cm_name, parse_resource_func,
+    WorldFunctionSite, add_instance_type, alias_outer_instance_type,
+    classify_future_payload_from_ast, classify_stream_payload_from_ast, cm_decl_in_interface,
+    cm_instance_key, cm_return_needs_outptr, define_component_type, define_instance_type,
+    export_instance_type, one_per_cm_name, parse_resource_func,
 };
 use crate::coverage;
 use crate::defs::DefId;
@@ -42,8 +42,8 @@ use crate::world_registry::fq_name_package;
 use crate::{ProviderComponent, ast};
 use wasm_compose::graph::Component as GraphComponent;
 use wasm_encoder::{
-    Alias, CanonicalOption, ComponentBuilder, ComponentExportKind, ComponentOuterAliasKind,
-    ComponentValType, ExportKind, InstanceType, ModuleArg, PrimitiveValType, TypeBounds,
+    CanonicalOption, ComponentBuilder, ComponentExportKind, ComponentValType, ExportKind,
+    InstanceType, ModuleArg, PrimitiveValType, TypeBounds,
 };
 
 /// Build a complete Wasm Component from a pre-built core module and project
@@ -1709,9 +1709,7 @@ struct TopLevelSink<'a> {
 
 impl CmTypeSink for TopLevelSink<'_> {
     fn define(&mut self, defined: CmDefined<'_>) -> u32 {
-        let (idx, enc) = self.builder.ty(None);
-        emit_cm_defined(enc.defined_type(), defined);
-        idx
+        define_component_type(self.builder, defined)
     }
 
     fn name(&mut self, cm_name: &str, idx: u32) -> u32 {
@@ -1999,14 +1997,10 @@ fn import_cli_types(
         .get_enum_variants_by_source(&cli_types_interface, ERROR_CODE_WADO_NAME)
         .expect("ErrorCode enum not found in wasi:cli/types");
     let mut instance_type = InstanceType::new();
-    instance_type
-        .ty()
-        .defined_type()
-        .enum_type(error_code_variants.iter().map(String::as_str));
-    instance_type.export(
-        error_code_cm_name,
-        wasm_encoder::ComponentTypeRef::Type(TypeBounds::Eq(0)),
-    );
+    let error_code = define_instance_type(&mut instance_type, |t| {
+        t.enum_type(error_code_variants.iter().map(String::as_str));
+    });
+    export_instance_type(&mut instance_type, error_code_cm_name, error_code);
     let cli_types = import_instance(
         builder,
         ctx,
@@ -2078,7 +2072,7 @@ fn import_function_interface(
             } else {
                 let outer_idx = aliased_type_idx(ctx, project, source, resource_name, cm_name)
                     .unwrap_or_else(|| unaliased(&format!("resource `{cm_name}` of `{source}`")));
-                InstanceSink(&mut instance_type).alias_outer(outer_idx)
+                alias_outer_instance_type(&mut instance_type, outer_idx)
             };
             resource_handles.insert(
                 source,
@@ -2493,34 +2487,23 @@ fn import_interface_with_resource(
     let instance_type = {
         let mut instance_type = InstanceType::new();
 
-        if let Some(outer_type_idx) = outer_resource_idx {
-            instance_type.alias(Alias::Outer {
-                kind: ComponentOuterAliasKind::Type,
-                count: 1,
-                index: outer_type_idx,
-            });
-        } else {
-            instance_type.export(
-                &resource.cm_name,
-                wasm_encoder::ComponentTypeRef::Type(TypeBounds::SubResource),
-            );
-        }
-
-        instance_type.ty().defined_type().own(0);
-        instance_type
-            .ty()
-            .defined_type()
-            .option(ComponentValType::Type(1));
-
-        instance_type
-            .ty()
-            .function()
-            .params::<[(&str, ComponentValType); 0], _>([])
-            .result(Some(ComponentValType::Type(2)));
-
+        let resource_idx = match outer_resource_idx {
+            Some(outer_type_idx) => alias_outer_instance_type(&mut instance_type, outer_type_idx),
+            None => export_resource(&mut instance_type, &resource.cm_name),
+        };
+        let own = define_instance_type(&mut instance_type, |t| t.own(resource_idx));
+        let option = define_instance_type(&mut instance_type, |t| {
+            t.option(ComponentValType::Type(own));
+        });
+        let getter = add_instance_type(&mut instance_type, |it| {
+            it.ty()
+                .function()
+                .params::<[(&str, ComponentValType); 0], _>([])
+                .result(Some(ComponentValType::Type(option)));
+        });
         instance_type.export(
             &func.wasi_func_name,
-            wasm_encoder::ComponentTypeRef::Func(3),
+            wasm_encoder::ComponentTypeRef::Func(getter),
         );
 
         instance_type
