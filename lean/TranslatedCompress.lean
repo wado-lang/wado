@@ -7,15 +7,15 @@ open Wado Translated Zlib Encode BlockWrite TranslatedStep TranslatedAllocator T
 /-!
 # `compress`, from a fresh instance, writes what `decompress` reads back
 
-Each theorem runs `init` and then `compress` from a fresh instance, as an
-export of the Wasm build does, at every level from 0 to 9 and any strategy,
+Each `compress_*_ok` runs `init` and then `compress` from a fresh instance, as
+an export of the Wasm build does, at every level from 0 to 9 and any strategy,
 over an input below `2^22` bytes.
 -/
 
 namespace TranslatedCompress
 
-/-- `deflate_raw` writes blocks that inflate to its input: stored blocks at
-level 0, and past `lower_padded` from `mem0` at any other level. -/
+/-- `deflate_raw` writes blocks that inflate to its input, and leaves `mem0` as
+it was or a heap. -/
 theorem deflate_raw_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem0 mem : Mem) (F : Nat)
     (hfirst : ReallocsAs mem0 mem F)
     (input : «core:prelude/list.wado/List<u8>») (x : List UInt8) (hin : Rep input (bytesOf x))

@@ -815,11 +815,10 @@ to build if the translation stops matching them.
   `compress_gzip_ok`: run after `init` from a fresh instance, `compress`, at a
   level from 0 to 9 and any strategy, over an input below `2^22` bytes and with
   fuel past `2^28`, returns bytes that `decompress` of that format turns back
-  into the input, and leaves a heap, or for raw at level 0 the fresh instance
-  as it was. For gzip, under a header as `gzip_compress_ok` takes it,
-  `gzipHeader` reads that header back. `deflate_raw_ok`, which the raw format
-  calls, writes stored blocks at level 0 and runs `deflate_lowered` at the
-  others. The proofs use only Lean's standard axioms.
+  into the input, and leaves a heap, or for raw the fresh instance as it was.
+  For gzip, under a header as `gzip_compress_ok` takes it, `gzipHeader` reads
+  that header back. `deflate_raw_ok` states the raw format's blocks from any
+  heap. The proofs use only Lean's standard axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it
