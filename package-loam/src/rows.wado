@@ -4,15 +4,7 @@
 
 use { HashMap, HashSet } from "core:collections";
 use { Extent } from "./extent.wado";
-use {
-    AttentionOperands,
-    CoreNode,
-    Cut,
-    RightMatrix,
-    gather_axis,
-    is_elementwise,
-    reads_elements,
-} from "./core.wado";
+use { AttentionOperands, CoreNode, Cut, RightMatrix, gather_axis, is_elementwise, reads_elements } from "./core.wado";
 use { Graph, settled } from "./graph.wado";
 use { Checked, named_present, range_bounds } from "./infer.wado";
 use { branches, lowering_of } from "./lowering.wado";
@@ -424,7 +416,7 @@ impl Judge {
                 }
                 // Lengths it is given bound each row's keys; otherwise the
                 // positions the presents hold do.
-                if operands.sequence_lengths matches { Some(_) } {
+                if operands.sequence_lengths != null {
                     return null;
                 }
                 self.operand(&shapes[named_present(operation).unwrap()].axes[2].extent.poly(), &q);

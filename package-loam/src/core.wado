@@ -136,7 +136,11 @@ impl AttentionOperands {
         let given = |slot: i32| if operation.has_operand(slot) { Option::Some(operation.operands[slot]) } else { null };
         let pair = |slot: i32| -> Option<[String, String]> {
             assert operation.has_operand(slot) == operation.has_operand(slot + 1);
-            return if operation.has_operand(slot) { Option::Some([operation.operands[slot], operation.operands[slot + 1]]) } else { null };
+            return if operation.has_operand(slot) {
+                Option::Some([operation.operands[slot], operation.operands[slot + 1]]);
+            } else {
+                null;
+            };
         };
         return AttentionOperands {
             query: operation.operands[0],
@@ -157,8 +161,17 @@ impl AttentionOperands {
         let [cos, sin] = self.rotary.unwrap_or(["", ""]);
         let absent = |t: &Option<String>| t.unwrap_or("");
         let listed = [
-            self.query, self.key, self.value, past_key, past_value, absent(&self.sequence_lengths),
-            absent(&self.total_length), cos, sin, absent(&self.bias), absent(&self.head_sink),
+            self.query,
+            self.key,
+            self.value,
+            past_key,
+            past_value,
+            absent(&self.sequence_lengths),
+            absent(&self.total_length),
+            cos,
+            sin,
+            absent(&self.bias),
+            absent(&self.head_sink),
         ] as List<String>;
         assert listed.len() == ATTENTION_SLOTS;
         return listed;
