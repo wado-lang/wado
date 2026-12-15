@@ -5996,6 +5996,45 @@ WS : ' ' -> skip ;
     assert source.contains("_run_parse_entry(input, max_errors, true, "), source;
 }
 
+// A parse started at `t` may end after `a`, leaving `x`. The predicate runs a
+// parse from `s`, which reads `EOF`; once it returns, `t`'s parse must again
+// ask the simulator past the group rather than drop `a`.
+
+test "a parse a predicate runs leaves the outer parse's start rule as it was" {
+    let grammar = "grammar N;
+options { superClass = NBase; language = Wado; }
+s : t* EOF ;
+t : { this.nest() }? u ;
+u : a | b X ;
+a : L e A R ;
+b : L e B R ;
+e : ID | L e R ;
+L : '(' ; R : ')' ; A : 'a' ; B : 'b' ; X : 'x' ; ID : 'i' ;
+";
+    let items = `${SHOW_FN}
+struct Nesting {}
+
+impl NBase for Nesting {
+    fn nest(&self, p: &Parser) -> bool {
+        let mut inner = Nesting {};
+        with NBase => &mut inner do {
+            let _ = parse_s(\"\");
+        }
+        resume true;
+    }
+}
+`;
+    let body = "let mut base = Nesting {};
+with NBase => &mut base do {
+    show(\"(ia)x\", parse_t(\"(ia)x\"));
+}
+";
+    let src = gen_source(grammar);
+    let got = run_beside(src, body, items).stdout;
+    assert got == "(ia)x => (t (u (a ( (e i) a ))))\n";
+    assert src.contains("if ATN_ANCHORED {"), src;
+}
+
 test "a loop the caller's continuation may start keeps looping where the iteration parses" {
     // `;` starts both another iteration of `l`'s loop and the next `l` in `s`.
     // The jar loops wherever the iteration parses, and the parse tries the
