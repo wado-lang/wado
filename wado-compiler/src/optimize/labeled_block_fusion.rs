@@ -8,10 +8,8 @@
 //! instead be a `[tag, slots…]` tuple. Value-discarding fusion recognises that
 //! too — [`FusedValue`] is the only axis the two differ on.
 
-use cranelift_entity::EntityRef;
-
 use crate::hashmap::{IndexMap, IndexSet};
-use crate::name::{fused_block_label, minted_name, serial_suffixed, threaded_block_label};
+use crate::name::{fused_block_label, merged_cases_label, serial_suffixed, threaded_block_label};
 use crate::nir::{NirLiteralPattern, NirLocal};
 use crate::nir_arena::{
     ArmData, BlockId, Body, ExprId, ExprKind, NodeRef, Operand, PatKind, StmtId, StmtKind,
@@ -94,15 +92,7 @@ impl Rule for LabeledBlockFusionRule {
             else {
                 continue;
             };
-            // `perform_fusion` deletes the `let temp = LB` binding, so the temp
-            // is dead afterwards. The precondition check only inspects the
-            // consumer's arms; a use of the temp anywhere else in the function
-            // (a later statement, another branch) would then read a deleted
-            // local. Fuse only when every mention of the temp lives inside the
-            // consumer statement.
-            let consumer_uses =
-                count_local_uses_in_stmt(engine.body, stmts[i + 1], info.temp_local);
-            if body_uses(engine, info.temp_local) != consumer_uses {
+            if !read_only_by(engine, info.temp_local, stmts[i + 1]) {
                 continue;
             }
             // As the block's tail, or bound by a `let`, a `match` hands its
@@ -146,13 +136,20 @@ fn break_merged_cases(engine: &mut Engine, let_s: StmtId, consumer: StmtId) -> b
     let Some((condition, then_block, else_block)) = merged_if(body, merge) else {
         return false;
     };
-    if !tests_case_of(body, consumer, temp) || !hands_over_cases(body, merge) {
+    if !tests_case_of(body, consumer, temp)
+        || !read_only_by(engine, temp, consumer)
+        || !hands_over_cases(body, merge)
+    {
         return false;
     }
     let span = body.exprs[merge].span;
     let result_type = body.exprs[merge].type_id;
+    let label = fresh_label(
+        body,
+        merged_cases_label(),
+        &[NodeRef::Block(then_block), NodeRef::Block(else_block)],
+    );
     let labeled = engine.alloc_block(Vec::new(), span);
-    let label = minted_name("merged", labeled.index());
     engine.replace_expr_kind(
         merge,
         ExprKind::LabeledBlock {
@@ -164,6 +161,13 @@ fn break_merged_cases(engine: &mut Engine, let_s: StmtId, consumer: StmtId) -> b
     let stmts = break_arms(engine, condition, then_block, else_block, &label, span);
     engine.set_block_stmts(labeled, stmts);
     true
+}
+
+/// Whether every read of `temp` lies in `consumer`. Fusion deletes the `let`
+/// binding `temp`, so a read elsewhere (a later statement, another branch)
+/// would read a deleted local.
+fn read_only_by(engine: &Engine, temp: u32, consumer: StmtId) -> bool {
+    body_uses(engine, temp) == count_local_uses_in_stmt(engine.body, consumer, temp)
 }
 
 /// The condition and arms of an `if` with an `else`.

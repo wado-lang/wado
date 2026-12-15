@@ -1211,6 +1211,12 @@ pub fn fused_block_label(label: &str) -> String {
     format!("{INTERNAL_PREFIX}fused_{label}")
 }
 
+/// The label of a block whose exits hand over the value an `if` merged.
+#[must_use]
+pub fn merged_cases_label() -> String {
+    format!("{INTERNAL_PREFIX}merged")
+}
+
 /// The label of a `match` that labeled block `label`'s exits are threaded into.
 #[must_use]
 pub fn threaded_block_label(label: &str) -> String {
