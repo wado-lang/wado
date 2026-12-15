@@ -11,6 +11,7 @@ use {
     Lexer,
     Parser,
     TokenKind,
+    resolve_positions,
 } from "./grammar.wado";
 pub use { token_kind_name, NodeKind, ParseResult, TokenKind } from "./grammar.wado";
 
@@ -402,19 +403,14 @@ fn check_closing_tags(result: &mut ParseResult) {
         if src.slice(span.start, span.end) == name {
             continue;
         }
-        let line_start = match src.slice(0, span.start).rfind("\n") {
-            Some(at) => at + 1,
-            null => 0,
-        };
         found.push(Diagnostic {
             code: DiagnosticCode::UnexpectedToken,
             message: `Expected corresponding JSX closing tag for '${name}'`,
             span,
-            line: src.slice(0, span.start).bytes().filter(|b| b == b'\n').count() + 1,
-            col: src.slice(line_start, span.start).chars().count(),
             found: TokenKind::JsxIdentifier,
         });
     }
+    resolve_positions(&mut found, src);
     result.diagnostics.extend(&found);
     result.diagnostics.sort_by(|a, b| a.span.start.cmp(&b.span.start));
 }
