@@ -1452,42 +1452,30 @@ impl BoundValue {
 
 /// The locals `arm` binds, and `binding` where it is the arm's pattern binding,
 /// that a copy of the arm may bind afresh: every read of one lies in the arm,
-/// in the skeleton, which a copy renames, and nothing else binds it, as
-/// [`Engine::local_bindings`] counts a binding.
+/// in the skeleton, which a copy renames, and nothing else in the body binds it.
 fn renamable_locals(engine: &Engine, arm: BlockId, binding: Option<u32>) -> Vec<u32> {
-    let mut bound: IndexMap<u32, u32> = IndexMap::default();
-    engine
-        .body
-        .for_each_node_under(NodeRef::Block(arm), |node| match node {
-            NodeRef::Stmt(s) => {
-                if let StmtKind::Let { local_index, .. } = engine.body.stmts[s].kind {
-                    *bound.entry(local_index).or_default() += 1;
-                }
-            }
-            NodeRef::Pat(p) => {
-                if let PatKind::Binding { local_index, .. } = engine.body.pats[p].kind {
-                    *bound.entry(local_index).or_default() += 1;
-                }
-            }
-            NodeRef::Expr(_) | NodeRef::Block(_) => {}
-        });
+    let mut bound = bindings_under(engine, NodeRef::Block(arm));
     // Bound by the consumer's pattern, outside the arm.
     if let Some(binding) = binding {
         *bound.entry(binding).or_default() += 1;
     }
+    // A binding or a read the body no longer holds stays in the use index; no
+    // copy reaches it, so the census counts the body alone.
+    let root = NodeRef::Block(engine.body.root());
+    let everywhere = bindings_under(engine, root);
     let under_arm = |mut node: NodeRef| loop {
         if node == NodeRef::Block(arm) {
             return true;
         }
         let Some(parent) = engine.parent_of(node) else {
-            return false;
+            return node != root;
         };
         node = parent;
     };
     bound
         .into_iter()
         .filter(|&(local, lets)| {
-            engine.local_bindings(local) == lets
+            everywhere.get(&local) == Some(&lets)
                 && engine.promoted_read_count(local) == 0
                 && engine
                     .local_reads(local)
@@ -1496,6 +1484,25 @@ fn renamable_locals(engine: &Engine, arm: BlockId, binding: Option<u32>) -> Vec<
         })
         .map(|(local, _)| local)
         .collect()
+}
+
+/// How many `let`s and pattern bindings under `node` bind each local.
+fn bindings_under(engine: &Engine, node: NodeRef) -> IndexMap<u32, u32> {
+    let mut bound: IndexMap<u32, u32> = IndexMap::default();
+    engine.body.for_each_node_under(node, |n| match n {
+        NodeRef::Stmt(s) => {
+            if let StmtKind::Let { local_index, .. } = engine.body.stmts[s].kind {
+                *bound.entry(local_index).or_default() += 1;
+            }
+        }
+        NodeRef::Pat(p) => {
+            if let PatKind::Binding { local_index, .. } = engine.body.pats[p].kind {
+                *bound.entry(local_index).or_default() += 1;
+            }
+        }
+        NodeRef::Expr(_) | NodeRef::Block(_) => {}
+    });
+    bound
 }
 
 fn perform_fusion(
