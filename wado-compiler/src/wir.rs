@@ -2875,18 +2875,9 @@ pub struct WirImport {
 /// Import descriptor.
 #[derive(Debug)]
 pub enum WirImportDesc {
-    Func {
-        type_id: WirTypeId,
-        name: WirName,
-    },
-    Global {
-        ty: WirType,
-        mutable: bool,
-    },
-    Memory {
-        min: u32,
-        max: Option<u32>,
-    },
+    Func { type_id: WirTypeId, name: WirName },
+    Global { ty: WirType, mutable: bool },
+    Memory { min: u32, max: Option<u32> },
 }
 
 /// A defined linear memory.
