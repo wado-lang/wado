@@ -31,8 +31,12 @@ export fn run() with (Stdout, Stderr, Environment, Preopens) {
         println(to_string_tree(&result));
         if terminals_too {
             let mut terminals: List<String> = [];
-            result.walk(|_, _, _| {}, || {}, |_, _, start, end| {
-                terminals.push(source.substr_bytes(start, end).replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t"));
+            result.walk(|_, _, _| {
+            }, || {
+            }, |_, _, start, end| {
+                terminals.push(
+                    source.substr_bytes(start, end).replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t"),
+                );
             });
             println(to_string(&terminals).unwrap());
         }

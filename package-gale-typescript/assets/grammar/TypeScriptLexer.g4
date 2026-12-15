@@ -52,7 +52,7 @@ options {
 // SingleLineCommentChars?`; it is "location-sensitive and like other types of
 // comments are discarded from the stream of input elements for the syntactic
 // grammar", and only a Script or Module starts with one.
-HashBangLine      : {this.IsStartOfFile()}? '#!' ~[\r\n  ]* -> channel(HIDDEN);
+HashBangLine      : {this.IsStartOfFile()}? '#!' ~[\r\n\u2028\u2029]* -> channel(HIDDEN);
 MultiLineComment  : '/*' .*? '*/'             -> channel(HIDDEN);
 SingleLineComment : '//' ~[\r\n\u2028\u2029]* -> channel(HIDDEN);
 RegularExpressionLiteral:

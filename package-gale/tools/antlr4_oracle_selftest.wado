@@ -188,16 +188,7 @@ fn checks() -> List<Check> {
             input: "if (a) { b; }",
             code: 0,
             stdout: "(statement (ifStatement if (",
-            args: [
-                "--lexer",
-                ts_lexer,
-                "--super",
-                ts_lexer_base,
-                "--super",
-                ts_parser_base,
-                ts_parser,
-                "program",
-            ],
+            args: ["--lexer", ts_lexer, "--super", ts_lexer_base, "--super", ts_parser_base, ts_parser, "program"],
         },
         Check {
             name: "split pair misnamed",
@@ -205,14 +196,7 @@ fn checks() -> List<Check> {
             code: 1,
             stdout: "",
             stderr: ["must be named <N>Parser and <N>Lexer"],
-            args: [
-                "--lexer",
-                grammar("JSON.g4"),
-                "--super",
-                ts_parser_base,
-                ts_parser,
-                "program",
-            ],
+            args: ["--lexer", grammar("JSON.g4"), "--super", ts_parser_base, ts_parser, "program"],
         },
         Check {
             name: "split pair takes no --tokens",
@@ -220,12 +204,7 @@ fn checks() -> List<Check> {
             code: 1,
             stdout: "",
             stderr: ["takes neither --tokens"],
-            args: [
-                "--tokens",
-                "--lexer",
-                ts_lexer,
-                ts_parser,
-            ],
+            args: ["--tokens", "--lexer", ts_lexer, ts_parser],
         },
         // Stub-generation shapes no corpus grammar reaches today. Each is one
         // `.g4` line away, so they are pinned here rather than in tests/grammars/.

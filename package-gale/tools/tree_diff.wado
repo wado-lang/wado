@@ -110,8 +110,7 @@ internal fn parse_tree_of(text: &String, terminals: List<String>) -> Tree {
             && text.byte_at(i - 1) == b' '
             && !after_blank_leaf
             && let Some(expected) = terminals.get(known)
-            && let Some(j) = expected_end(text, i, &expected)
-        {
+            && let Some(j) = expected_end(text, i, &expected) {
             leaves.push(expected);
             i = j;
             known += 1;
@@ -131,8 +130,7 @@ internal fn parse_tree_of(text: &String, terminals: List<String>) -> Tree {
             i += 1;
             continue;
         }
-        let closes = b == b')'
-            && (after_blank_leaf || i == known_end || !is_space(text.byte_at(i - 1)));
+        let closes = b == b')' && (after_blank_leaf || i == known_end || !is_space(text.byte_at(i - 1)));
         after_blank_leaf = false;
         if b == b'(' && let Some(j) = rule_name_end(text, i) {
             open.push(spans.len());

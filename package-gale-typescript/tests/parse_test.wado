@@ -439,8 +439,7 @@ test "a file may open with a hashbang, and only a file" {
 
 test "an object literal method takes a call signature" {
     for let source of [
-        "const p = { m(): string { return 'a'; } };",
-        "const p = { async m(u: U): Promise<string> { return 'a'; } };",
+        "const p = { m(): string { return 'a'; } };", "const p = { async m(u: U): Promise<string> { return 'a'; } };",
         "const p = { m<T>(t: T): T { return t; } };",
     ] as List<String> {
         assert_program_parses(source);
@@ -449,9 +448,7 @@ test "an object literal method takes a call signature" {
 
 test "a for-of iterates any expression" {
     for let source of [
-        "for (const n of xs) {}",
-        "for (const n of f(1)) {}",
-        "for (n of f(1)) {}",
+        "for (const n of xs) {}", "for (const n of f(1)) {}", "for (n of f(1)) {}",
         "for (const n of new Set([...a.keys(), ...b.keys()])) {}",
     ] as List<String> {
         assert_program_parses(source);
@@ -459,19 +456,14 @@ test "a for-of iterates any expression" {
 }
 
 test "`as` takes a type" {
-    for let source of [
-        "const s = x as Series[];",
-        "const m = x as Map<string, number>;",
-        "const n = x as number;",
-    ] as List<String> {
+    for let source of ["const s = x as Series[];", "const m = x as Map<string, number>;", "const n = x as number;"] as List<String> {
         assert_program_parses(source);
     }
 }
 
 test "a tuple element takes a label, and a label `?` or `...`" {
     for let source of [
-        "type R = [from: A, to: B][];",
-        "type F = [first: number, second?: string, ...rest: any[]];",
+        "type R = [from: A, to: B][];", "type F = [first: number, second?: string, ...rest: any[]];",
         "type S = [number, ...string[]];",
     ] as List<String> {
         assert_program_parses(source);
