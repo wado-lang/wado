@@ -72,16 +72,23 @@ deleted outright.
 
 Apply the `markdown` skill to every Markdown file in scope.
 
-In an instruction file (an `AGENTS.md`, a skill), also cut a rule that is
-trivially deduced from a principle the file or the root `AGENTS.md` already
-states: detail dilutes the rules that matter. Keep one that fences a principle
-against a reading broader than intended. Cut an example of a rule and the
-incident behind one, as the root `AGENTS.md` § Instruction Files says.
-
 Cut words, never a fact. A measurement, a name to grep for, a condition or an
 exception are facts, not detail. Before removing a passage, grep for what links
 to it. Keep a code block runnable on its own: every name it uses defined in it,
 every command and path real. Run only a block without side effects to check it.
+
+### Text for agents
+
+This covers an instruction file (an `AGENTS.md`, a skill) and every doc or
+comment written for an AI agent to act on.
+
+- Cut what follows from a fact or a principle already stated, in the file or in
+  the root `AGENTS.md`. The agent derives it, and the detail dilutes the rules
+  that matter. Keep a rule that fences a principle against a reading broader
+  than intended.
+- A general rule carries no example. An LLM takes the example for the rule's
+  whole extent and stops thinking past it. Cut the incident behind a rule too,
+  as the root `AGENTS.md` § Instruction Files says.
 
 ## Sweep by shape
 
