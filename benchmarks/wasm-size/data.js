@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797333979595,
+  "lastUpdate": 1797335651513,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -93557,6 +93557,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/7ed303c8b7115ed20fbc6f1aa19eb88a1d074fea"
         },
         "date": 1797333979150,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346828,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e48fc9436232529848253f78f61a7c84e0b7bbe1",
+          "message": "Merge pull request #3054 from wado-lang/claude/field-default-affine-1797311376\n\nfix(compiler): a struct field default may move an affine value",
+          "timestamp": "2026-12-15T20:15:08+09:00",
+          "tree_id": "8bcd19b5a4bff8093286326b45e44a978deab0c2",
+          "url": "https://github.com/wado-lang/wado/commit/e48fc9436232529848253f78f61a7c84e0b7bbe1"
+        },
+        "date": 1797335650631,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
