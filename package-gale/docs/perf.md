@@ -329,6 +329,35 @@ These did not pay on the same input:
 - `--gc-heap-initial 4g`: collections paused a quarter as long, and the run
   took 1.07 times as long.
 
+### The caller's continuation settles a decision before the simulator (landed, 2026-12)
+
+A lookahead DFA has no caller stack, so where a rule ends it reads on at the
+rule's global FOLLOW. Dart's `postfixExpression` loops over selectors, and some
+caller follows the rule with `(` or `.`. The DFA therefore could not tell a
+selector from the loop's exit on either token, and asked the simulator. Those
+walks were 29% of all walks on Flutter's `packages/flutter/lib`. The simulator,
+with the real stack, settled 98% of them on the first token.
+
+The parser already threads the caller's continuation (`follow`) through every
+rule that reads it. `SllExplorer::follow_gates` finds the first tokens one
+alternative alone reads inside the rule while another reads them only past
+the rule's end. Where the DFA leaves the decision open, `atn_decide_<n>` asks
+`follow_admits` before the simulator. A continuation that refuses the token
+leaves that one alternative. An unknown continuation admits every token, and
+the simulator decides as before.
+
+A decision gets a gate only in a rule that carries the continuation already,
+so no rule takes a new parameter.
+
+The trees are unchanged on all 695 files, by
+`package-gale-dart/tools/corpus_check.wado --tree-hash`. Fuel of
+`wado run -O2 --report-fuel package-gale-dart/tools/corpus_check.wado -- --paths-from lib.txt`:
+
+| Arm    |   Fuel |
+| ------ | -----: |
+| Before | 94.4 G |
+| After  | 82.6 G |
+
 ### Nesting no longer doubles the scan (landed, 2026-09)
 
 Scan time used to double with each level of nesting. In Rust's `f(f(…))`, the

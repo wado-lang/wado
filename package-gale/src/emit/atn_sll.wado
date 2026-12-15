@@ -797,24 +797,29 @@ impl SllExplorer {
         return Option::Some(lowest);
     }
 
-    /// The DFA of decision `decision`, which only asks where its alternatives
-    /// outnumber the indices below `SKIPPED`.
-    pub fn explore(&mut self, decision: i32) -> SllDfa {
-        let entry = &self.atn.states[self.atn.decision_state[decision]];
-        assert entry.transitions.len() > 1, "a decision the parser asks must offer alternatives";
-        let asking = SllDfa {
-            nodes: [SllNode::Ask],
-            kinds: self.atn.num_tokens,
-        };
-        if entry.transitions.len() > SKIPPED {
-            return asking;
+    /// Decision `decision`'s start closure, on a fresh budget; `null` where its
+    /// alternatives outnumber the indices below `SKIPPED` or the budget runs out.
+    fn decision_start(&mut self, decision: i32) -> Option<List<i64>> {
+        if self.atn.states[self.atn.decision_state[decision]].transitions.len() > SKIPPED {
+            return null;
         }
         if self.stacks_full() {
             self.drop_stacks();
         }
         self.budget = SLL_DECISION_BUDGET;
-        let Some(start) = self.start_closure(self.atn.decision_state[decision]) else {
-            return asking;
+        return self.start_closure(self.atn.decision_state[decision]);
+    }
+
+    /// The DFA of decision `decision`, which only asks where its alternatives
+    /// outnumber the indices below `SKIPPED`.
+    pub fn explore(&mut self, decision: i32) -> SllDfa {
+        let entry = &self.atn.states[self.atn.decision_state[decision]];
+        assert entry.transitions.len() > 1, "a decision the parser asks must offer alternatives";
+        let Some(start) = self.decision_start(decision) else {
+            return SllDfa {
+                nodes: [SllNode::Ask],
+                kinds: self.atn.num_tokens,
+            };
         };
         let [start, step] = relabeled(start);
         let mut b = DfaBuild::new(start, step);
@@ -829,11 +834,7 @@ impl SllExplorer {
     /// the caller's continuation cannot start with such a token, the others die
     /// on it, so the alternative stands without the simulator.
     pub fn follow_gates(&mut self, decision: i32) -> List<FollowGate> {
-        if self.stacks_full() {
-            self.drop_stacks();
-        }
-        self.budget = SLL_DECISION_BUDGET;
-        let Some(start) = self.start_closure(self.atn.decision_state[decision]) else {
+        let Some(start) = self.decision_start(decision) else {
             return [];
         };
         let mut gates: List<FollowGate> = [];
@@ -854,7 +855,10 @@ impl SllExplorer {
                 continue;
             }
             let Some(at) = gates.iter_ref().position(|g| g.alt == inside) else {
-                gates.push(FollowGate { alt: inside, tokens: [token] });
+                gates.push(FollowGate {
+                    alt: inside,
+                    tokens: [token],
+                });
                 continue;
             };
             gates[at].tokens.push(token);
