@@ -2,7 +2,16 @@
 //! reading TypeScript.
 
 use ts from "./grammar.wado";
-use { TypeScriptLexerBase, TypeScriptParserBase, LexerView, Lexer, Parser, TokenKind } from "./grammar.wado";
+use {
+    Diagnostic,
+    DiagnosticCode,
+    TypeScriptLexerBase,
+    TypeScriptParserBase,
+    LexerView,
+    Lexer,
+    Parser,
+    TokenKind,
+} from "./grammar.wado";
 pub use { token_kind_name, NodeKind, ParseResult, TokenKind } from "./grammar.wado";
 
 // The Wado twin of `tools/java/TypeScriptParserBase.java`, which
@@ -129,8 +138,9 @@ impl EmbedKind {
 }
 
 /// Whether the text after a `<` opens a generic arrow's type parameters, as
-/// tsc reads `.tsx`: a name followed by `,`, or by `extends` and then neither
-/// `=`, `/` nor `>`, which would make `extends` a JSX attribute.
+/// tsc reads `.tsx`: a name followed by `,` or by a default's `=` (no JSX
+/// attribute is unnamed), or by `extends` and then neither `=`, `/` nor `>`,
+/// which would make `extends` a JSX attribute.
 fn opens_type_parameters(view: &LexerView) -> bool {
     let mut k = skip_space(view, 1);
     if !is_name_start(view.la(k)) {
@@ -140,7 +150,7 @@ fn opens_type_parameters(view: &LexerView) -> bool {
         k += 1;
     }
     k = skip_space(view, k);
-    if view.la(k) == b',' as i32 {
+    if view.la(k) == b',' as i32 || view.la(k) == b'=' as i32 {
         return true;
     }
     for let c of "extends".bytes() {
@@ -358,7 +368,55 @@ pub fn tokenize_typescript<S: AsStrSlice>(source: S, dialect: Dialect) -> ts::To
 
 /// Parses a whole TypeScript source file.
 pub fn parse_typescript<S: AsStrSlice>(source: S, dialect: Dialect) -> ParseResult {
-    return with_typescript_bases(dialect, || ts::parse_program(source));
+    let mut result = with_typescript_bases(dialect, || ts::parse_program(source));
+    check_closing_tags(&mut result);
+    return result;
+}
+
+/// Reports a JSX closing tag that names another element than its opening
+/// tag, which no grammar rule can tell. The JSX specification (1.2): "It is a
+/// Syntax Error if the source text matched by the JSXElementName of
+/// JSXOpeningElement does not equal to the source text matched by the
+/// JSXElementName of JSXClosingElement."
+fn check_closing_tags(result: &mut ParseResult) {
+    let cst = &result.cst;
+    let src = &result.tokens.src;
+    let mut found: List<Diagnostic> = [];
+    for let mut i = 0; i < cst.row_count(); i += 1 {
+        if !cst.is_node(i) || cst.kind(i) != NodeKind::jsxElement {
+            continue;
+        }
+        let closing = cst.find_child(i, NodeKind::jsxClosingElement);
+        let opened = cst.find_child(i, NodeKind::jsxElementName);
+        // An element the parse recovered from may lack either name; its error
+        // is reported already.
+        if closing < 0 || opened < 0 {
+            continue;
+        }
+        let closed = cst.find_child(closing, NodeKind::jsxElementName);
+        if closed < 0 {
+            continue;
+        }
+        let name = src.slice(cst.span(opened).start, cst.span(opened).end);
+        let span = cst.span(closed);
+        if src.slice(span.start, span.end) == name {
+            continue;
+        }
+        let line_start = match src.slice(0, span.start).rfind("\n") {
+            Some(at) => at + 1,
+            null => 0,
+        };
+        found.push(Diagnostic {
+            code: DiagnosticCode::UnexpectedToken,
+            message: `Expected corresponding JSX closing tag for '${name}'`,
+            span,
+            line: src.slice(0, span.start).bytes().filter(|b| b == b'\n').count() + 1,
+            col: src.slice(line_start, span.start).chars().count(),
+            found: TokenKind::JsxIdentifier,
+        });
+    }
+    result.diagnostics.extend(&found);
+    result.diagnostics.sort_by(|a, b| a.span.start.cmp(&b.span.start));
 }
 
 /// The parse tree of `result` in the `toStringTree` form ANTLR4 prints.

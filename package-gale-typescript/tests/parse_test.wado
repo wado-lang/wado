@@ -2,7 +2,7 @@
 
 use ts from "../src/grammar.wado";
 use { normalize_tree } from "wado-lang:gale";
-use { parse_typescript, tokenize_typescript, with_typescript_bases, Dialect } from "../src/lib.wado";
+use { diagnose, parse_typescript, tokenize_typescript, with_typescript_bases, Dialect } from "../src/lib.wado";
 
 fn ts_tokenize<S: AsStrSlice>(input: S) -> ts::TokenStream {
     return with_typescript_bases(Dialect::Ts, || ts::tokenize(input));
@@ -469,6 +469,7 @@ test "a .tsx file reads `<T,>` and `<T extends U>` as type parameters" {
         "const h = <K, V>(k: K, v: V) => [k, v];", "const a = <T extends={1} />;", "const c = <T extends />;",
         "const i = <T /*c*/,>(x: T) => x;", "const j = <T // c\n,>(x: T) => x;",
         "const k = <T /*c*/ extends object>(x: T) => x;", "const b = <A /*c*/ b='1' />;",
+        "const l = <T = number>(x: T) => x;", "const m = <T=number,>(x: T) => x;",
     ] as List<String> {
         assert_program_parses(source, Dialect::Tsx);
     }
@@ -522,6 +523,30 @@ test "a .tsx component tag takes type arguments" {
     ] as List<String> {
         assert_program_parses(source, Dialect::Tsx);
     }
+}
+
+test "a call takes type arguments" {
+    for let source of ["const x = f<T>();", "const y = f<T, U>(a);"] as List<String> {
+        let result = parse_typescript(&source, Dialect::Ts);
+        assert result.diagnostics.is_empty(), source;
+        assert ts::to_string_tree(&result).contains(
+            "(singleExpression (singleExpression (identifierName (identifier f))) (typeArguments",
+        ), source;
+    }
+    let relational = parse_typescript("const z = f<T>(a);", Dialect::Ts);
+    assert relational.diagnostics.is_empty();
+    assert !ts::to_string_tree(&relational).contains("typeArguments");
+}
+
+test "a .tsx closing tag names its opening tag" {
+    for let source of ["const a = <A></A>;", "const b = <a.b>x</a.b>;", "const c = <a:b></a:b>;"] as List<String> {
+        assert_program_parses(source, Dialect::Tsx);
+    }
+    for let source of ["const a = <A></B>;", "const b = <a.b></a.c>;", "const c = <A><B></A></B>;"] as List<String> {
+        let diagnostics = diagnose(source, Dialect::Tsx);
+        assert diagnostics.len() >= 1 && diagnostics[0].contains("Expected corresponding JSX closing tag"), source;
+    }
+    assert diagnose("const a =\n  <é></B>;", Dialect::Tsx)[0].contains("at 2:7:");
 }
 
 test "a .tsx generic function type spelled `<T,>` parses" {

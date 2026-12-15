@@ -169,8 +169,9 @@ public abstract class TypeScriptLexerBase extends Lexer {
     }
 
     // Whether the text after a `<` opens a generic arrow's type parameters, as
-    // tsc reads `.tsx`: a name followed by `,`, or by `extends` and then
-    // neither `=`, `/` nor `>`, which would make `extends` a JSX attribute.
+    // tsc reads `.tsx`: a name followed by `,` or by a default's `=` (no JSX
+    // attribute is unnamed), or by `extends` and then neither `=`, `/` nor
+    // `>`, which would make `extends` a JSX attribute.
     private boolean opensTypeParameters() {
         int k = skipSpace(1);
         if (!isNameStart(_input.LA(k))) {
@@ -180,7 +181,7 @@ public abstract class TypeScriptLexerBase extends Lexer {
             k++;
         }
         k = skipSpace(k);
-        if (_input.LA(k) == ',') {
+        if (_input.LA(k) == ',' || _input.LA(k) == '=') {
             return true;
         }
         for (char c : "extends".toCharArray()) {

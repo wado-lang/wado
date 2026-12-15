@@ -182,7 +182,8 @@ tupleElementTypes
 // `type Range = [start: number, end: number];`, and "the syntax for rest
 // elements and optional elements mirrors the syntax for parameter lists", as in
 // `type Foo = [first: number, second?: string, ...rest: any[]];`. That every
-// element is labeled once one is, is a check after the parse. An unlabeled
+// element is labeled once one is, is a type checker's rule: tsc's parser
+// takes `[a: number, string]` without a diagnostic. An unlabeled
 // element takes `?` too, from the TypeScript 3.0 release notes: "Tuple types
 // now permit a `?` postfix on element types to indicate that the element is
 // optional", as in `let t: [number, string?, boolean?];`.
@@ -775,7 +776,11 @@ singleExpression
     // Split to try `new Date()` first, then `new Date`.
     | New singleExpression typeArguments? arguments                   # NewExpression
     | New singleExpression typeArguments?                             # NewExpression
-    | singleExpression arguments                                      # ArgumentsExpression
+    // LOCAL: type arguments, absent upstream, which reached a call only
+    // through the optional expression after a name dropped below. tsc reads
+    // `f<T>()` and `f<T, U>(a)` as calls. `f<T>(a)` stays `(f < T) > (a)`:
+    // where a binary reading parses, ANTLR4 takes it over a suffix one.
+    | singleExpression typeArguments? arguments                       # ArgumentsExpression
     | singleExpression {this.notLineTerminator()}? '++'               # PostIncrementExpression
     | singleExpression {this.notLineTerminator()}? '--'               # PostDecreaseExpression
     | Delete singleExpression                                         # DeleteExpression
@@ -847,7 +852,8 @@ asExpression
 // one rule takes both, and the end of the head tells them apart; "It is a
 // Syntax Error if the source text matched by the JSXElementName of
 // JSXOpeningElement does not equal to the source text matched by the
-// JSXElementName of JSXClosingElement" is a check after the parse.
+// JSXElementName of JSXClosingElement" is `check_closing_tags` in
+// `src/lib.wado`, after the parse.
 jsxElement
     : JsxTagOpen jsxElementName jsxTypeArguments? jsxAttributes? (JsxTagSelfClose | JsxTagClose jsxChildren? jsxClosingElement)
     ;
