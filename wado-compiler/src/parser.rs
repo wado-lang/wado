@@ -1745,8 +1745,8 @@ impl Parser {
             ),
             (
                 TokenKind::Resource,
-                "`export` on a `resource` is not supported yet: a guest cannot export a \
-                 resource across the Component Model boundary",
+                "`export` on a `resource` is not supported: a guest-backed resource does \
+                 not cross a component boundary",
             ),
             (
                 TokenKind::Interface,

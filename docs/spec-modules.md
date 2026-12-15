@@ -34,8 +34,8 @@ error. `pub export` is accepted and means `export`.
 - An `impl` has none either, because a method has no boundary.
 - A `world` declares what a component exports, and an `interface` is exported
   by a world that names it.
-- A `resource` cannot be exported: a guest-backed one does not cross the
-  boundary.
+- A guest-backed `resource` does not cross a component boundary
+  ([Components](./spec-components.md#backed-handles)).
 - A `test` is reached by `wado test` alone.
 
 `async` marks an `export fn` only. An `impl` and a `test` take no visibility:
