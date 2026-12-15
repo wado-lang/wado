@@ -1027,7 +1027,6 @@ impl<'a> WirContext<'a> {
             functions,
             globals,
             exports: self.exports,
-            elements: Vec::new(), // TODO: element section
             memories: Vec::new(),
             data: self.data,
             names: self.names,

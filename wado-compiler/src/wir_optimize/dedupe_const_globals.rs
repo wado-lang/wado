@@ -129,9 +129,6 @@ pub(super) fn dedupe_const_globals(module: &mut WirPackage) {
             rewrite(offset, &rename);
         }
     }
-    for e in &mut module.elements {
-        rewrite(&mut e.offset, &rename);
-    }
 
     // Mark the merged-away globals dead; phase-8 `compact_globals` removes them
     // together with any other dead globals, keeping indices consistent.

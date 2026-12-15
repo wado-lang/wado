@@ -105,8 +105,6 @@ pub struct WirPackage {
     pub globals: Vec<WirGlobal>,
     /// Export section.
     pub exports: Vec<WirExport>,
-    /// Element section (for funcref tables).
-    pub elements: Vec<WirElement>,
     /// Defined memories (for standalone modules like the memory module).
     pub memories: Vec<WirMemory>,
     /// Data section (string literals, etc.).
@@ -340,7 +338,6 @@ impl WirPackage {
             functions: Vec::new(),
             globals: Vec::new(),
             exports: Vec::new(),
-            elements: Vec::new(),
             memories: Vec::new(),
             data: Vec::new(),
             names: WirNames::default(),
@@ -1780,12 +1777,6 @@ pub enum WirInstr {
         func_id: WirFuncId,
         args: Vec<WirInstr>,
     },
-    CallIndirect {
-        type_id: WirTypeId,
-        table: u32,
-        index: Box<WirInstr>,
-        args: Vec<WirInstr>,
-    },
     CallRef {
         type_id: WirTypeId,
         func_ref: Box<WirInstr>,
@@ -1893,17 +1884,6 @@ pub enum WirInstr {
         offset: u64,
         align: u32,
         addr: Box<WirInstr>,
-        value: Box<WirInstr>,
-    },
-
-    // === Table ===
-    TableGet {
-        table: u32,
-        index: Box<WirInstr>,
-    },
-    TableSet {
-        table: u32,
-        index: Box<WirInstr>,
         value: Box<WirInstr>,
     },
 
@@ -2765,11 +2745,6 @@ macro_rules! visit_children {
             Self::MultiValueLocalBind { instr, .. } => {
                 f(instr);
             }
-            Self::TableGet { index, .. } => f(index),
-            Self::TableSet { index, value, .. } => {
-                f(index);
-                f(value);
-            }
             // Memory operations
             Self::I32Load { addr, .. }
             | Self::I32Load8U { addr, .. }
@@ -2810,12 +2785,6 @@ macro_rules! visit_children {
                 for arg in args {
                     f(arg);
                 }
-            }
-            Self::CallIndirect { args, index, .. } => {
-                for arg in args {
-                    f(arg);
-                }
-                f(index);
             }
             Self::CallRef { args, func_ref, .. } => {
                 for arg in args {
@@ -2918,11 +2887,6 @@ pub enum WirImportDesc {
         min: u32,
         max: Option<u32>,
     },
-    Table {
-        ty: WirType,
-        min: u32,
-        max: Option<u32>,
-    },
 }
 
 /// A defined linear memory.
@@ -2982,18 +2946,6 @@ pub enum WirExportDesc {
     Func { func_id: WirFuncId },
     Global { name: WirName },
     Memory,
-    Table { index: u32 },
-}
-
-/// An element segment (for funcref tables).
-#[derive(Debug)]
-pub struct WirElement {
-    /// Table index (usually 0).
-    pub table: u32,
-    /// Offset expression.
-    pub offset: WirInstr,
-    /// Function references.
-    pub func_ids: Vec<WirFuncId>,
 }
 
 /// A data segment.
