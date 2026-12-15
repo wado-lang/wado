@@ -1,0 +1,30 @@
+// Loop-versioned BCE where CSE has bound the loop guard to a temp. The guard
+// `i < xs.len()` and the index's own upper half are one comparison, so CSE
+// names it `let $cse = i < used; if !$cse { break; }`, and the value graph
+// then reads the temp as a promoted local. The guard is still the loop's, and
+// the floor `0 <= i` versions on `from >= 0`, leaving the fast arm the bare
+// `array_get`.
+
+use { println, Stdout } from "core:cli";
+
+fn hash_from(xs: &List<i64>, from: i32) -> i64 {
+    let mut h: i64 = 1469598103934665603;
+    for let mut i = from; i < xs.len(); i += 1 {
+        h = (h ^ xs[i] + 16) * 1099511628211;
+    }
+    return h;
+}
+
+export fn run() with Stdout {
+    let xs: List<i64> = builtin::black_box([1, 2, 3, 4]);
+    println(`${hash_from(&xs, builtin::black_box(1))}`);
+}
+
+__DATA__
+{
+    "stdout": "2500941793397814412\n",
+    "wir_pass": {"O2": ["nir/loop_version_bce"]},
+    "wir_expect:O2": [
+        "if from >= 0 {"
+    ]
+}
