@@ -416,8 +416,8 @@ pub fn crc32_combine(crc1: u32, crc2: u32, len2: i32) -> u32
 /// Returns the maximum compressed size for a given source length.
 ///
 /// Uses the larger of the stored-block worst case and the classic
-/// `compressBound` formula to match zlib-rs/zlib-ng behavior. Past
-/// `i32::MAX` it returns `i32::MAX`, the most any output can hold.
+/// `compressBound` formula to match zlib-rs/zlib-ng behavior. Where that
+/// passes `i32::MAX` it returns `i32::MAX`, the most any output can hold.
 pub fn compress_bound(source_len: i32) -> i32
     contract source_len >= 0
 {

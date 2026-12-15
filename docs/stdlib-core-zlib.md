@@ -168,8 +168,8 @@ Combines two CRC-32 checksums into one for concatenated data.
 Returns the maximum compressed size for a given source length.
 
 Uses the larger of the stored-block worst case and the classic
-`compressBound` formula to match zlib-rs/zlib-ng behavior. Past
-`i32::MAX` it returns `i32::MAX`, the most any output can hold.
+`compressBound` formula to match zlib-rs/zlib-ng behavior. Where that
+passes `i32::MAX` it returns `i32::MAX`, the most any output can hold.
 
 ### `pub fn decode<B: AsByteSlice>(input: B, format: Format, max_output: i32 = i32::MAX) -> Result<Decoded, ZlibError>`
 
