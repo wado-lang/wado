@@ -311,8 +311,8 @@ Dart's expressions sit about 50 rules deep, and three decisions
 The trees are unchanged on all 695 files, by
 `package-gale-dart/tools/corpus_check.wado --tree-hash`. Each figure is after's
 time over before's for
-`wado run -O2 package-gale-dart/tools/corpus_check.wado -- --paths-from <the 695 paths>`
-on the dev host, the arms alternating, two rounds each:
+`wado run -O2 package-gale-dart/tools/corpus_check.wado -- --paths-from lib.txt`,
+where `lib.txt` lists the 695 paths one per line, on the dev host, the arms alternating, two rounds each:
 
 | Round | After / before |
 | ----- | -------------: |
