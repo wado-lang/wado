@@ -2,7 +2,7 @@
 
 use { HashMap } from "core:collections";
 use { CoreNode } from "../src/core.wado";
-use { Graph, Node, ValueInfo } from "../src/graph.wado";
+use { Elements, Graph, Node, ValueInfo } from "../src/graph.wado";
 use { Checked, infer, reinfer } from "../src/infer.wado";
 use { read } from "../src/onnx_text.wado";
 use { OptionConflict, bind_dims, keep_last, keep_outputs, take_arg_max } from "../src/specialize.wado";
@@ -359,6 +359,30 @@ test "an output the ranking cannot take stops the build" {
     assert `${ranked(graph, { Y: 1 }).unwrap_err()}` == "arg_max: Y is read inside the graph, which needs its elements";
     let given = read("g (float[N, 4] X) => (float[N, 4] X) { }").unwrap();
     assert `${ranked(given, { X: 1 }).unwrap_err()}` == "arg_max: no node computes X, which the graph is given";
+}
+
+/// A graph whose output `Y` stage 0 folds.
+fn folded_output() -> Graph<Node> {
+    return read(
+        `g (float[2] X) => (float[2] Z, float[2, 3] Y) {
+            Z = Relu(X)
+            C = Constant <value = int64[2, 3] {1, 5, 3, 4, 2, 0}> ()
+            Y = Cast <to = 1> (C)
+        }`,
+    ).unwrap();
+}
+
+test "an output stage 0 folds is cut where the graph holds it" {
+    let mut c = infer(folded_output()).unwrap();
+    keep_last(&mut c.graph, &c.checked, &"Y", 1).unwrap();
+    c = reinfer(c.graph).unwrap();
+    let y = c.graph.constants["Y"];
+    assert y.extents == [2, 1] as List<i32>;
+    assert y.elements == Elements::Floats([3.0, 0.0]);
+}
+
+test "an output stage 0 folds is ranked where the graph holds it" {
+    assert ranked(folded_output(), { Y: 1 }).unwrap() == "Z=Relu(X) Y=ArgMax(Y/scores) | Y int64 i64 Y0=2,Y1=1";
 }
 
 test "keeping an If's output keeps what its branches read from around them" {

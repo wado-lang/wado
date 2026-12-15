@@ -164,7 +164,7 @@ pub fn keep_last(
     if graph.nodes.into_iter().any(|n| n.reads().contains_str(output)) {
         return conflict("last", `${*output} is read inside the graph, which needs all of it`);
     }
-    if !graph.nodes.into_iter().any(|n| n.results.contains_str(output)) {
+    if !computes(graph, output) {
         return conflict("last", `no node computes ${*output}, which the graph is given`);
     }
     cut_last(graph, checked, output, axis - rank);
@@ -219,12 +219,11 @@ pub fn take_arg_max(
     if graph.nodes.into_iter().any(|n| n.reads().contains_str(output)) {
         return conflict("arg_max", `${*output} is read inside the graph, which needs its elements`);
     }
-    let Some(producer) = graph.nodes.position(|n| n.results.contains_str(output)) else {
+    if !computes(graph, output) {
         return conflict("arg_max", `no node computes ${*output}, which the graph is given`);
-    };
+    }
     let scores = `${*output}/scores`;
-    let written = &mut graph.nodes[producer];
-    written.results[written.results.position(|o| o == *output).unwrap()] = scores;
+    rename_computed(graph, output, scores);
     graph.nodes.push(CoreNode {
         op: CoreOp::ArgMax(Ranking { axis, keep: true }),
         operands: [scores],
@@ -234,6 +233,24 @@ pub fn take_arg_max(
     graph.outputs[at].dtype = "int64";
     declare_unit_axis(graph, at, axis);
     return Result::Ok(());
+}
+
+/// Whether `graph` computes `tensor`: a node writes it, or stage 0 folded it
+/// into a constant the graph holds.
+fn computes(graph: &Graph<CoreNode>, tensor: &String) -> bool {
+    return graph.constants.contains_key(*tensor) || graph.nodes.into_iter().any(|n| n.results.contains_str(tensor));
+}
+
+/// `tensor`, which `graph` computes, renamed `to` where it is computed.
+fn rename_computed(graph: &mut Graph<CoreNode>, tensor: &String, to: String) {
+    if let Some(k) = graph.constants.get(*tensor) {
+        graph.constants.remove(*tensor);
+        graph.constants[to] = k;
+        return;
+    }
+    let at = graph.nodes.position(|n| n.results.contains_str(tensor)).unwrap();
+    let results = &mut graph.nodes[at].results;
+    results[results.position(|o| o == *tensor).unwrap()] = to;
 }
 
 /// `output` cut to its last position along `axis`, counted from the end.
@@ -303,6 +320,14 @@ fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, axi
     };
     // The cut nodes read their operands from outside the cut sliced, and each
     // slice follows what writes its operand, so it precedes every reader.
+    // Where the output's maker reads more than one position, or stage 0 folded
+    // it, the output is cut where it is computed.
+    let whole = `${*output}/whole`;
+    let maker = producer.get(*output);
+    let cut_after = !maker matches { Some(p) && cut.contains_key(p) };
+    if cut_after {
+        rename_computed(graph, output, whole);
+    }
     let mut wanted = HashSet::<String>::new();
     let mut written = graph.nodes;
     for let [i, positional] of cut.entries() {
@@ -328,17 +353,13 @@ fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, axi
         }
     };
     slice_written(&mut nodes, &graph.given());
+    if cut_after && maker matches { null } {
+        nodes.push(slice(&whole, &shapes[*output], *output));
+    }
     for let [i, operation] of written.into_iter().enumerate() {
-        if !cut.contains_key(i) && operation.results.contains_str(output) {
-            // The output's producer reads more than one position, so its
-            // output is cut where it is written.
-            let whole = `${*output}/whole`;
-            let mut renamed = operation;
-            renamed.results[operation.results.position(|o| o == *output).unwrap()] = whole;
-            nodes.push(renamed);
+        nodes.push(operation);
+        if cut_after && maker == Option::Some(i) {
             nodes.push(slice(&whole, &shapes[*output], *output));
-        } else {
-            nodes.push(operation);
         }
         slice_written(&mut nodes, &operation.results);
     }

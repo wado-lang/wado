@@ -228,6 +228,21 @@ pub variant Elements {
     Bools(List<bool>),
 }
 
+/// Equal where one holds what the other does bit for bit: a zero and a negative
+/// zero are two values, which a divisor tells apart.
+impl Eq for Elements {
+    fn eq(&self, other: &Elements) -> bool {
+        return match [self, other] {
+            [Floats(a), Floats(b)] => a.len() == b.len()
+                && (0..<a.len()).into_iter().all(|i| a[i].to_bits() == b[i].to_bits()),
+            [Ints(a), Ints(b)] => *a == *b,
+            [Symbolic(a), Symbolic(b)] => *a == *b,
+            [Bools(a), Bools(b)] => *a == *b,
+            _ => false,
+        };
+    }
+}
+
 impl Elements {
     /// `values` as the one case that holds them.
     pub fn integers(values: List<Poly>) -> Elements {

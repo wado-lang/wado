@@ -32,6 +32,17 @@ test "two folded tensors holding one value under one set of axes are spelled onc
     assert generate(source).unwrap().split("7.25").count() == 2;
 }
 
+test "a folded zero and a folded negative zero are each spelled" {
+    let source = `g (float[N] X) => (float[N] Y, float[N] Z) {
+        A = Constant <value = float {0.0}> ()
+        B = Constant <value = float {-0.0}> ()
+        Y = Div(X, A)
+        Z = Div(X, B)
+    }`;
+    let module = generate(source).unwrap();
+    assert module.contains("-0 as f32") && module.contains("[0 as f32]");
+}
+
 test "two names that sanitize to one identifier stop the build" {
     let source = `
 g (float[N, 2] "a.b", float[N, 2] "a/b") => (float[N, 2] out)
