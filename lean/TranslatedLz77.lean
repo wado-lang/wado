@@ -180,13 +180,6 @@ theorem padded_size (data : ByteArray) : (padded data).size = data.size + 16 := 
   rw [padded, ByteArray.size_append]
   rfl
 
-/-- `realloc` from `mem0` does what it does from `mem`: `mem0` is `mem`, or a
-fresh instance (`default`) and `mem` the heap its first `realloc` starts from
-(`started`). -/
-def ReallocsAs (mem0 mem : Mem) (F : Nat) : Prop :=
-  ∀ old os al ns, Builtin.realloc «core:allocator/freelist_realloc» old os al ns mem0 F =
-    Builtin.realloc «core:allocator/freelist_realloc» old os al ns mem F
-
 /-- `lower_padded`, run from `mem0`, whose `realloc` is the heap `mem`'s, hands
 out a block holding the input and 16 zeros, apart from every block handed out
 before. -/
