@@ -163,40 +163,16 @@ impl Server {
     }
 
     pub fn send_text<S: AsStrSlice>(&mut self, id: &ClientId, text: S) -> Result<(), SendError> with StreamWritable {
-        let Some(at) = self.open(id) else {
-            return Err(SendError::Closed);
-        };
-        let Open(connection) = &mut self.clients[at].phase else {
-            unreachable();
-        };
-        connection.send_text(text)?;
-        self.flush(at);
-        return Ok(());
+        return self.send(id, |connection| connection.send_text(text));
     }
 
     pub fn send_binary(&mut self, id: &ClientId, data: ByteList) -> Result<(), SendError> with StreamWritable {
-        let Some(at) = self.open(id) else {
-            return Err(SendError::Closed);
-        };
-        let Open(connection) = &mut self.clients[at].phase else {
-            unreachable();
-        };
-        connection.send_binary(data)?;
-        self.flush(at);
-        return Ok(());
+        return self.send(id, |connection| connection.send_binary(data));
     }
 
     /// Sends a Ping; the client's Pong comes back as a `Pong` event.
     pub fn ping(&mut self, id: &ClientId, data: ByteList) -> Result<(), SendError> with StreamWritable {
-        let Some(at) = self.open(id) else {
-            return Err(SendError::Closed);
-        };
-        let Open(connection) = &mut self.clients[at].phase else {
-            unreachable();
-        };
-        connection.ping(data)?;
-        self.flush(at);
-        return Ok(());
+        return self.send(id, |connection| connection.ping(data));
     }
 
     /// Starts the closing handshake; a `Closed` event follows once the client
@@ -207,13 +183,23 @@ impl Server {
         code: u16,
         reason: S,
     ) -> Result<(), SendError> with StreamWritable {
+        return self.send(id, |connection| connection.close(code, reason));
+    }
+
+    /// Hands the open connection of client `id` to `queue`, and writes what it
+    /// queued.
+    fn send(
+        &mut self,
+        id: &ClientId,
+        queue: fn(&mut Connection) -> Result<(), SendError>,
+    ) -> Result<(), SendError> with StreamWritable {
         let Some(at) = self.open(id) else {
             return Err(SendError::Closed);
         };
         let Open(connection) = &mut self.clients[at].phase else {
             unreachable();
         };
-        connection.close(code, reason)?;
+        queue(connection)?;
         self.flush(at);
         return Ok(());
     }

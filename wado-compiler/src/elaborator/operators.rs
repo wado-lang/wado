@@ -1577,12 +1577,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 _ => None,
             })
             .collect();
-        let mut upgraded = Vec::new();
-        for index in shared {
-            if !self.index_element_denies_ref_mut(index, ctx) {
-                upgraded.push(index);
-            }
-        }
+        let upgraded: Vec<&ast::IndexExpr> = shared
+            .into_iter()
+            .filter(|index| !self.index_element_denies_ref_mut(index, ctx))
+            .collect();
         // Resolving the outermost resolves the ones inside it, which the marks
         // turn into `&mut` places too.
         let Some(outermost) = upgraded.first() else {
