@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797335651513,
+  "lastUpdate": 1797339953243,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -93601,6 +93601,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/e48fc9436232529848253f78f61a7c84e0b7bbe1"
         },
         "date": 1797335650631,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346828,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "485b557138ed5ef4b3b033ce1762893a6812249a",
+          "message": "Merge pull request #3059 from wado-lang/refactor/loam-shape-rule-results\n\nrefactor(loam): every operation's shape rule gives all its results",
+          "timestamp": "2026-12-15T21:48:06+09:00",
+          "tree_id": "d29c4b36367485665ace31890cbb28a992e0c883",
+          "url": "https://github.com/wado-lang/wado/commit/485b557138ed5ef4b3b033ce1762893a6812249a"
+        },
+        "date": 1797339951975,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
