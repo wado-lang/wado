@@ -21,18 +21,22 @@ use { Command, ExitStatus, Process } from "core:process";
 use { Random } from "wasi:random";
 use { SystemClock } from "wasi:clocks";
 use { jar_or_exit, parse_request, run_request } from "./antlr4_oracle.wado";
-use { parse_tree, report_divergences } from "./tree_diff.wado";
+use { parse_tree_of, report_divergences } from "./tree_diff.wado";
+use { from_string } from "core:json";
 
 global PACKAGE: String = "package-gale-typescript";
 global OUT_DIR: String = "package-gale/build/oracle-typescript";
 
-/// Gale's tree for the file at `input`, its diagnostics passed on to stderr.
-fn gale_tree(input: &String) -> String with (Environment, Process, Stderr, Exit) {
+/// Gale's tree for the file at `input` and its terminals, the diagnostics
+/// passed on to stderr.
+fn gale_tree(input: &String) -> [String, List<String>] with (Environment, Process, Stderr, Exit) {
     let wado_bin = match env("WADO") {
         Some(path) => path,
         null => "target/debug/wado",
     };
-    let ran = match Command::new(wado_bin).args(["run", `${PACKAGE}/tools/tree.wado`, "--", *input]).output() {
+    let ran = match Command::new(wado_bin)
+        .args(["run", `${PACKAGE}/tools/tree.wado`, "--", "--terminals", *input])
+        .output() {
         Ok(ran) => ran,
         Err(e) => {
             eprintln(`oracle-typescript: ${e}`);
@@ -44,7 +48,10 @@ fn gale_tree(input: &String) -> String with (Environment, Process, Stderr, Exit)
         eprintln(`oracle-typescript: ${PACKAGE}/tools/tree.wado did not run on ${*input}`);
         exit(1);
     }
-    return String::from_utf8_lossy(&ran.stdout);
+    let out = String::from_utf8_lossy(&ran.stdout);
+    let lines: List<String> = out.lines().map(|l| l.to_string()).collect();
+    assert lines.len() == 2, "tree.wado prints the tree, then its terminals";
+    return [lines[0], from_string::<List<String>>(&lines[1]).unwrap()];
 }
 
 fn write_or_exit(path: String, text: &String) with (Preopens, Stderr, Exit) {
@@ -88,11 +95,11 @@ export fn run() with (Stdout, Stderr, Environment, Preopens, Exit, Process, Syst
         exit(1);
     }
     let jar_tree = String::from_utf8_lossy(&ran.stdout);
-    let gale = gale_tree(&input);
+    let [gale, terminals] = gale_tree(&input);
     write_or_exit(fs::join(OUT_DIR, "jar.tree"), &jar_tree);
     write_or_exit(fs::join(OUT_DIR, "gale.tree"), &gale);
 
-    if !report_divergences(&parse_tree(&jar_tree), &parse_tree(&gale)) {
+    if !report_divergences(&parse_tree_of(&jar_tree, terminals), &parse_tree_of(&gale, terminals)) {
         exit(1);
     }
 }

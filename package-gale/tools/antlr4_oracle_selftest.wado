@@ -83,6 +83,13 @@ fn checks() -> List<Check> {
             args: [grammar("JSON.g4"), "json"],
         },
         Check {
+            name: "a non-ASCII character comes back as itself",
+            input: "{\"a\":\"—\"}",
+            code: 0,
+            stdout: "\"—\"",
+            args: [grammar("JSON.g4"), "json"],
+        },
+        Check {
             name: "json parse error",
             input: "{\"a\":",
             code: 2,

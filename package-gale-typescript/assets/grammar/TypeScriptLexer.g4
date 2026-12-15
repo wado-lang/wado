@@ -47,6 +47,12 @@ options {
     superClass = TypeScriptLexerBase;
 }
 
+// LOCAL: a hashbang, absent upstream, as the grammars-v4 JavaScript lexer has
+// one. ECMA-262 (12.5, "Hashbang Comments"): `HashbangComment :: #!
+// SingleLineCommentChars?`; it is "location-sensitive and like other types of
+// comments are discarded from the stream of input elements for the syntactic
+// grammar", and only a Script or Module starts with one.
+HashBangLine      : {this.IsStartOfFile()}? '#!' ~[\r\n  ]* -> channel(HIDDEN);
 MultiLineComment  : '/*' .*? '*/'             -> channel(HIDDEN);
 SingleLineComment : '//' ~[\r\n\u2028\u2029]* -> channel(HIDDEN);
 RegularExpressionLiteral:

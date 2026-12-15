@@ -79,6 +79,10 @@ impl TypeScriptLexerBase for TsBase {
         resume ty;
     }
 
+    fn is_start_of_file(&self, view: LexerView) -> bool {
+        resume view.la(-1) == -1;
+    }
+
     fn is_regex_possible(&self, view: LexerView) -> bool {
         resume !self.last_token matches { Some(k) && ends_operand(k) };
     }

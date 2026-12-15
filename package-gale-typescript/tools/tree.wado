@@ -2,7 +2,9 @@
 //! in the `toStringTree` form Gale's `tools/antlr4_oracle.wado` prints the
 //! jar's. Gale's `tools/tree_diff.wado` compares the two, and its
 //! `tools/oracle_typescript.wado` runs all three. Each diagnostic goes to
-//! stderr, with the rules it was raised inside.
+//! stderr, with the rules it was raised inside. `--terminals` follows each tree
+//! with a line holding its terminals, in order and as the tree prints them, as
+//! a JSON array, so a reader can tell a terminal's `(` from a node's.
 //!
 //! ```sh
 //! wado run package-gale-typescript/tools/tree.wado -- input.ts > gale.tree
@@ -11,14 +13,28 @@
 use { println, eprintln, args, Stdout, Stderr, Environment } from "core:cli";
 use fs from "core:fs";
 use { Preopens } from "core:fs";
+use { to_string } from "core:json";
 use { parse_typescript, to_string_tree } from "../src/lib.wado";
 
 export fn run() with (Stdout, Stderr, Environment, Preopens) {
-    for let path of args() {
-        let result = parse_typescript(fs::read_to_string(&path).unwrap());
+    let mut terminals_too = false;
+    for let arg of args() {
+        if arg == "--terminals" {
+            terminals_too = true;
+            continue;
+        }
+        let source = fs::read_to_string(&arg).unwrap();
+        let result = parse_typescript(&source);
         for let d of &result.diagnostics {
-            eprintln(`${path}:${d.line}:${d.col}: ${d.message} [${d.rule_path()}]`);
+            eprintln(`${arg}:${d.line}:${d.col}: ${d.message} [${d.rule_path()}]`);
         }
         println(to_string_tree(&result));
+        if terminals_too {
+            let mut terminals: List<String> = [];
+            result.walk(|_, _, _| {}, || {}, |_, _, start, end| {
+                terminals.push(source.substr_bytes(start, end).replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t"));
+            });
+            println(to_string(&terminals).unwrap());
+        }
     }
 }

@@ -704,7 +704,10 @@ internal fn parse<T: AsByteSlice>(recognizer: &Recognizer, input: &T) -> Ran wit
             _::Tokens => ["tokens", "-tokens"],
         };
         let classpath = `${jar.path}:${*work}`;
+        // The input is read and the answer printed as UTF-8 whatever the
+        // locale, or a non-ASCII character comes back as `?`.
         return match Command::new("java")
+            .args(["-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8"])
             .args(props)
             .args(["-cp", classpath, "org.antlr.v4.gui.TestRig", request.testrig_name, start, flag, input_path])
             .capture_limit(TREE_CAPTURE_LIMIT)

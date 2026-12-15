@@ -2,7 +2,7 @@
 
 use ts from "../src/grammar.wado";
 use { normalize_tree } from "wado-lang:gale";
-use { with_typescript_bases } from "../src/lib.wado";
+use { parse_typescript, with_typescript_bases } from "../src/lib.wado";
 
 fn ts_tokenize<S: AsStrSlice>(input: S) -> ts::TokenStream {
     return with_typescript_bases(|| ts::tokenize(input));
@@ -425,4 +425,55 @@ test "template interpolation: the base tracks which brace closes the hole" {
         }
     }
     assert backticks == 2, "expected 2 BackTick tokens (open + close)";
+}
+
+fn assert_program_parses(source: String) {
+    let result = parse_typescript(&source);
+    assert result.diagnostics.is_empty(), `${result.diagnostics.len()}: ${source}`;
+}
+
+test "a file may open with a hashbang, and only a file" {
+    assert_program_parses("#!/usr/bin/env node\nlet x = 1;\n");
+    assert !parse_typescript("let x = 1;\n#!/usr/bin/env node\n").diagnostics.is_empty();
+}
+
+test "an object literal method takes a call signature" {
+    for let source of [
+        "const p = { m(): string { return 'a'; } };",
+        "const p = { async m(u: U): Promise<string> { return 'a'; } };",
+        "const p = { m<T>(t: T): T { return t; } };",
+    ] as List<String> {
+        assert_program_parses(source);
+    }
+}
+
+test "a for-of iterates any expression" {
+    for let source of [
+        "for (const n of xs) {}",
+        "for (const n of f(1)) {}",
+        "for (n of f(1)) {}",
+        "for (const n of new Set([...a.keys(), ...b.keys()])) {}",
+    ] as List<String> {
+        assert_program_parses(source);
+    }
+}
+
+test "`as` takes a type" {
+    for let source of [
+        "const s = x as Series[];",
+        "const m = x as Map<string, number>;",
+        "const n = x as number;",
+    ] as List<String> {
+        assert_program_parses(source);
+    }
+}
+
+test "a tuple element takes a label, and a label `?` or `...`" {
+    for let source of [
+        "type R = [from: A, to: B][];",
+        "type F = [first: number, second?: string, ...rest: any[]];",
+        "type S = [number, ...string[]];",
+    ] as List<String> {
+        assert_program_parses(source);
+    }
 }

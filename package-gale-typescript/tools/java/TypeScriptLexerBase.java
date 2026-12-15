@@ -51,6 +51,10 @@ public abstract class TypeScriptLexerBase extends Lexer {
         }
     }
 
+    protected boolean IsStartOfFile() {
+        return _input.LA(-1) == -1;
+    }
+
     protected boolean IsRegexPossible() {
         return !endsOperand(lastToken);
     }
