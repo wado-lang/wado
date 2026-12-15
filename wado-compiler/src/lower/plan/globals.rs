@@ -288,7 +288,7 @@ fn build_module_init_function(
             mut value,
             frame,
         } = init;
-        merged.absorb(frame, |offset| shift_locals(&mut value, offset));
+        shift_locals(&mut value, merged.absorb(frame));
         init_stmts.push(set_global(module_source, global, value, span));
     }
 

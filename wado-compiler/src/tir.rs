@@ -3619,20 +3619,29 @@ pub struct LocalFrame {
 }
 
 impl LocalFrame {
-    /// Append `other`, renumbering its locals to follow this frame's.
-    pub fn absorb(&mut self, other: LocalFrame, shift: impl FnOnce(u32)) {
+    /// Append `other`, renumbering its locals to follow this frame's, and
+    /// return how far they moved: what a body reified in `other` shifts by.
+    pub fn absorb(&mut self, other: LocalFrame) -> u32 {
         let count = u32::try_from(other.locals.len()).expect("local count fits in u32");
         assert!(
             other.address_taken.iter().all(|&i| i < count),
             "an address-taken index names a local of its own frame"
         );
         let offset = u32::try_from(self.locals.len()).expect("local count fits in u32");
-        if offset > 0 && !other.locals.is_empty() {
-            shift(offset);
-        }
         self.locals.extend(other.locals);
         self.address_taken
             .extend(other.address_taken.into_iter().map(|i| i + offset));
+        offset
+    }
+}
+
+/// Locals of which nothing takes the address.
+impl From<Vec<TirLocal>> for LocalFrame {
+    fn from(locals: Vec<TirLocal>) -> Self {
+        Self {
+            locals,
+            address_taken: IndexSet::default(),
+        }
     }
 }
 

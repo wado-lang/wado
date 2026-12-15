@@ -9,8 +9,6 @@ use crate::call_args::CallArgs;
 use crate::canonical::{CanonicalIntrinsic, CmCallTarget};
 use crate::compiler_item::{CompilerItem, CompilerItems};
 use crate::component_model::{CmFunctionInfo, peel_newtypes};
-use crate::hashmap::IndexSet;
-
 use std::cell::RefCell;
 
 use crate::ast::{BinaryOp, HandleClasses, Visibility};
@@ -19,9 +17,9 @@ use crate::name::{FqTypeName, LocalMethodName, indexed_local_name};
 use crate::rarity::Mark;
 use crate::tir;
 use crate::tir::{
-    CallArg, FunctionKind, FunctionRef, InlineHint, LetStorage, MonomorphInfo, TemplateId,
-    TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirMatchArm, TirParam,
-    TirPattern, TirStmt, TirStmtKind, TirStructField, TirUnaryOp, TypeId, reinterpret,
+    CallArg, FunctionKind, FunctionRef, InlineHint, LetStorage, LocalFrame, MonomorphInfo,
+    TemplateId, TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirMatchArm,
+    TirParam, TirPattern, TirStmt, TirStmtKind, TirStructField, TirUnaryOp, TypeId, reinterpret,
 };
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -926,9 +924,9 @@ pub fn make_synthetic_method(
     params: Vec<TirParam>,
     return_type: TypeId,
     body: TirBlock,
-    locals: Vec<TirLocal>,
+    frame: impl Into<LocalFrame>,
 ) -> TirFunction {
-    let mut function = make_synthetic_free_function(name, params, return_type, body, locals);
+    let mut function = make_synthetic_free_function(name, params, return_type, body, frame);
     function.method_info = Some(method_info);
     function
 }
@@ -944,8 +942,12 @@ pub fn make_synthetic_free_function(
     params: Vec<TirParam>,
     return_type: TypeId,
     body: TirBlock,
-    locals: Vec<TirLocal>,
+    frame: impl Into<LocalFrame>,
 ) -> TirFunction {
+    let LocalFrame {
+        locals,
+        address_taken,
+    } = frame.into();
     let local_count = locals.len() as u32;
 
     TirFunction {
@@ -972,7 +974,7 @@ pub fn make_synthetic_free_function(
         span: synth_span(),
         local_count,
         locals,
-        address_taken_locals: IndexSet::default(),
+        address_taken_locals: address_taken,
         is_cm_binding: false,
         is_dispatch_wrapper: false,
         is_cm_export: false,

@@ -1045,12 +1045,8 @@ fn generate_struct_default_slot_fn(
         is_mut: false,
         span,
     }];
-    let mut frame = LocalFrame {
-        locals: locals_from_params(&params),
-        address_taken: IndexSet::default(),
-    };
-    let mut offset = 0;
-    frame.absorb(default_frame.clone(), |shift| offset = shift);
+    let mut frame = LocalFrame::from(locals_from_params(&params));
+    let offset = frame.absorb(default_frame.clone());
     let items = type_table.borrow().compiler_items().clone();
     let elements = fields
         .iter()
@@ -1097,16 +1093,14 @@ fn generate_struct_default_slot_fn(
         span,
     );
 
-    let mut function = make_synthetic_method(
+    make_synthetic_method(
         qualified_name,
         method_info,
         params,
         slots_tuple_type,
         body,
-        Vec::new(),
-    );
-    function.set_frame(frame);
-    function
+        frame,
+    )
 }
 
 /// Build `S^ReflectStruct::empty_slots() -> [Option<F_0>, …]`:
@@ -4170,16 +4164,14 @@ fn generate_struct_default_fn(
 
     let body = TirBlock::new(vec![return_stmt(literal, span)], span);
 
-    let mut function = make_synthetic_method(
+    make_synthetic_method(
         qualified_name,
         method_info,
         vec![],
         struct_type,
         body,
-        Vec::new(),
-    );
-    function.set_frame(frame);
-    function
+        frame,
+    )
 }
 
 /// Generate auto-derived `Inspect` trait implementations for all types in a module.
