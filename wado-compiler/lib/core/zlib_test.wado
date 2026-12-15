@@ -700,6 +700,11 @@ test "compress_bound holds at i32::MAX past what an i32 counts" {
     assert compress_bound(i32::MAX) == i32::MAX;
 }
 
+#[expect_trap]
+test "compress_bound refuses a negative length" {
+    compress_bound(builtin::black_box(-1));
+}
+
 test "compress_bound is an upper bound" {
     let data = make_pattern_data(100);
     let compressed = compress(&data, Format::Zlib, Z_DEFAULT_COMPRESSION);

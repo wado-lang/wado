@@ -418,7 +418,9 @@ pub fn crc32_combine(crc1: u32, crc2: u32, len2: i32) -> u32
 /// Uses the larger of the stored-block worst case and the classic
 /// `compressBound` formula to match zlib-rs/zlib-ng behavior. Past
 /// `i32::MAX` it returns `i32::MAX`, the most any output can hold.
-pub fn compress_bound(source_len: i32) -> i32 {
+pub fn compress_bound(source_len: i32) -> i32
+    contract source_len >= 0
+{
     let n = source_len as i64;
     // Conservative bound based on deflateBound (stored blocks worst case)
     // stored overhead: 5 bytes per 65535-byte block
@@ -3030,8 +3032,7 @@ impl DeflateStream {
         self.strategy = strategy;
     }
 
-    /// Returns an upper bound on the compressed size for `source_len` input
-    /// bytes (delegates to `compress_bound`).
+    /// Returns `compress_bound(source_len)`.
     pub fn bound(&self, source_len: i32) -> i32 {
         return compress_bound(source_len);
     }

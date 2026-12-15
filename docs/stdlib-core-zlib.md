@@ -163,6 +163,8 @@ Combines two CRC-32 checksums into one for concatenated data.
 
 ### `pub fn compress_bound(source_len: i32) -> i32`
 
+- `contract source_len >= 0`
+
 Returns the maximum compressed size for a given source length.
 
 Uses the larger of the stored-block worst case and the classic
@@ -336,8 +338,7 @@ new values take effect when `finish` or `compress` is called.
 
 #### `pub fn bound(&self, source_len: i32) -> i32`
 
-Returns an upper bound on the compressed size for `source_len` input
-bytes (delegates to `compress_bound`).
+Returns `compress_bound(source_len)`.
 
 #### `pub fn pending(&self) -> i32`
 
