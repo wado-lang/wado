@@ -4165,50 +4165,73 @@ impl CmTypeSink for CmNameSink {
     }
 }
 
-/// [`CmTypeSink`] that emits into an interface [`InstanceType`], sharing the
-/// caller's type-index counter so the engine and any direct emissions stay in
-/// lockstep. Reproduces the historical `CmInstanceTypeGen` behavior exactly.
-pub struct InstanceSink<'a> {
-    pub it: &'a mut InstanceType,
-    pub next_idx: &'a mut u32,
+/// Add one type to `it` with `emit`, and return the index `it` gave it.
+pub(crate) fn add_instance_type(
+    it: &mut InstanceType,
+    emit: impl FnOnce(&mut InstanceType),
+) -> u32 {
+    let idx = it.type_count();
+    emit(it);
+    assert_eq!(it.type_count(), idx + 1, "`emit` adds exactly one type");
+    idx
 }
 
-impl InstanceSink<'_> {
-    fn alloc(&mut self) -> u32 {
-        let idx = *self.next_idx;
-        *self.next_idx += 1;
-        idx
-    }
+/// Define one type in `it` with `define`, and return the index `it` gave it.
+pub(crate) fn define_instance_type(
+    it: &mut InstanceType,
+    define: impl FnOnce(wasm_encoder::ComponentDefinedTypeEncoder<'_>),
+) -> u32 {
+    add_instance_type(it, |it| define(it.ty().defined_type()))
 }
 
-impl CmTypeSink for InstanceSink<'_> {
-    fn define(&mut self, defined: CmDefined<'_>) -> u32 {
-        emit_cm_defined(self.it.ty().defined_type(), defined);
-        self.alloc()
-    }
+/// Define `defined` at the component's top level, and return its index.
+pub(crate) fn define_component_type(
+    builder: &mut wasm_encoder::ComponentBuilder,
+    defined: CmDefined<'_>,
+) -> u32 {
+    let (idx, enc) = builder.ty(None);
+    emit_cm_defined(enc.defined_type(), defined);
+    idx
+}
 
-    fn name(&mut self, cm_name: &str, idx: u32) -> u32 {
-        self.it
-            .export(cm_name, ComponentTypeRef::Type(TypeBounds::Eq(idx)));
-        self.alloc()
-    }
+/// Export type `idx` of `it` as `cm_name`, and return the index the export took.
+pub(crate) fn export_instance_type(it: &mut InstanceType, cm_name: &str, idx: u32) -> u32 {
+    add_instance_type(it, |it| {
+        it.export(cm_name, ComponentTypeRef::Type(TypeBounds::Eq(idx)));
+    })
+}
 
-    fn alias_outer(&mut self, outer_idx: u32) -> u32 {
-        self.it.alias(Alias::Outer {
+/// Bring `outer_idx`, a type of the enclosing component, into `it`, and return
+/// the index the alias took.
+pub(crate) fn alias_outer_instance_type(it: &mut InstanceType, outer_idx: u32) -> u32 {
+    add_instance_type(it, |it| {
+        it.alias(Alias::Outer {
             kind: ComponentOuterAliasKind::Type,
             count: 1,
             index: outer_idx,
         });
-        self.alloc()
+    })
+}
+
+/// [`CmTypeSink`] that emits into an interface [`InstanceType`].
+pub struct InstanceSink<'a>(pub &'a mut InstanceType);
+
+impl CmTypeSink for InstanceSink<'_> {
+    fn define(&mut self, defined: CmDefined<'_>) -> u32 {
+        define_instance_type(self.0, |t| emit_cm_defined(t, defined))
+    }
+
+    fn name(&mut self, cm_name: &str, idx: u32) -> u32 {
+        export_instance_type(self.0, cm_name, idx)
+    }
+
+    fn alias_outer(&mut self, outer_idx: u32) -> u32 {
+        alias_outer_instance_type(self.0, outer_idx)
     }
 }
 
-/// Write one [`CmDefined`] shape into a defined-type encoder. Shared by every
-/// [`CmTypeSink`] so the shape → wasm-encoder mapping lives in one place.
-pub(crate) fn emit_cm_defined(
-    enc: wasm_encoder::ComponentDefinedTypeEncoder<'_>,
-    defined: CmDefined<'_>,
-) {
+/// Write one [`CmDefined`] shape into a defined-type encoder.
+fn emit_cm_defined(enc: wasm_encoder::ComponentDefinedTypeEncoder<'_>, defined: CmDefined<'_>) {
     match defined {
         CmDefined::Record(fields) => enc.record(fields.iter().copied()),
         CmDefined::Variant(cases) => enc.variant(cases.iter().copied()),
