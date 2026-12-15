@@ -128,7 +128,7 @@ an example for the rule's extent.
 History, design notes, procedures and open work go elsewhere, linked from
 `AGENTS.md` with a one-line summary: a package's where
 [the standard package layout](./docs/spec-package-standard.md) puts them, a
-crate's internals into its module docs. The `wado-package-standard` skill holds
+crate's overview into its module docs. The `wado-package-standard` skill holds
 the rules for changing a package's layout.
 
 ## The Wado Language
