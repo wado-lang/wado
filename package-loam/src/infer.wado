@@ -1034,44 +1034,29 @@ fn interpret(operation: &CoreNode, scope: &mut Checked) -> Result<(), InferError
             computed.push(input);
         }
     }
-    let attended = match &operation.op {
-        Attention(options) => Option::Some(attention(
-            operation,
-            options,
-            &scope.shapes,
-            &scope.known,
-            &mut scope.owed,
-            &mut scope.axes,
-        )?),
-        _ => null,
-    };
-    if let Some(produced) = attended {
-        let element = shared_element(&site, &computed, &scope.elements, false)?;
-        for let [i, shape] of produced.into_iter().enumerate() {
-            let output = operation.results[i];
-            // An optional output left unnamed is not computed.
-            if output == "" {
-                continue;
-            }
-            scope.shapes[output] = held(&output, shape)?;
-            if let Some(e) = element {
-                scope.elements[output] = e;
-            }
+    let [shapes, element] = typed_results(operation, &computed, scope)?;
+    for let [i, shape] of shapes.into_iter().enumerate() {
+        let output = operation.results[i];
+        // An optional output left unnamed is not computed.
+        if output == "" {
+            continue;
         }
-        return Result::Ok(());
-    }
-    let [shape, element] = typed_result(operation, scope)?;
-    let output = operation.results[0];
-    scope.shapes[output] = held(&output, shape)?;
-    if let Some(e) = element {
-        scope.elements[output] = e;
+        scope.shapes[output] = held(&output, shape)?;
+        if let Some(e) = element {
+            scope.elements[output] = e;
+        }
     }
     return Result::Ok(());
 }
 
-/// A typed operation's result: its shape, and the element it produces, `None`
-/// where emit refuses it. An elementwise one's operands broadcast to its shape.
-fn typed_result(operation: &CoreNode, scope: &mut Checked) -> Result<[Shape, Option<ElementKind>], InferError> {
+/// A typed operation's results: their shapes, and the element they produce,
+/// `None` where emit refuses it. `read` are the operands it reads the
+/// elements of. An elementwise one's operands broadcast to its shape.
+fn typed_results(
+    operation: &CoreNode,
+    read: &List<String>,
+    scope: &mut Checked,
+) -> Result<[List<Shape>, Option<ElementKind>], InferError> {
     let origin = &operation.origin;
     let operand = |index: i32| scope.shapes[operation.operands[index]];
     let element = |index: i32| scope.elements.get(operation.operands[index]);
@@ -1080,7 +1065,11 @@ fn typed_result(operation: &CoreNode, scope: &mut Checked) -> Result<[Shape, Opt
         origin,
         a.elementwise(b, origin.op.name(), &mut scope.owed, &mut scope.axes),
     );
-    return match operation.op {
+    let one: Result<[Shape, Option<ElementKind>], InferError> = match operation.op {
+        Attention(options) => {
+            let shapes = attention(operation, &options, &scope.shapes, &scope.known, &mut scope.owed, &mut scope.axes)?;
+            return Result::Ok([shapes, shared_element(origin, read, &scope.elements, false)?]);
+        },
         Unary(_) => Result::Ok([
             operand(0),
             computed_in(false)?,
@@ -1292,10 +1281,15 @@ fn typed_result(operation: &CoreNode, scope: &mut Checked) -> Result<[Shape, Opt
             )?;
             Result::Ok([shape, computed]);
         },
-        // `interpret` checks an `If` and an attention apart, and a constant
-        // and a shape always fold.
-        Constant(_) | ShapeOf(_) | If(_) | Attention(_) => unreachable(),
+        // `interpret` checks an `If` apart, and a constant and a shape always
+        // fold.
+        Constant(_) | ShapeOf(_) | If(_) => unreachable(),
     };
+    let [shape, produced] = one?;
+    return Result::Ok([
+        [shape],
+        produced,
+    ]);
 }
 
 /// The one element `operands` share where the build knows theirs, a float, or
