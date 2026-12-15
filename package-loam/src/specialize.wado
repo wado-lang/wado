@@ -348,8 +348,9 @@ fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, who
     if cut_after {
         rename_computed(graph, output, whole);
     }
-    // A slice a node computes already, as an earlier cut along the axis
-    // leaves one, is read where it is; any other is minted fresh.
+    // A slice a node computes ahead of every cut node, as an earlier cut along
+    // the axis leaves one, is read where it is; any other is minted fresh.
+    let first_cut = cut.keys().map(|i| *i).min().unwrap_or(0);
     let mut wanted = HashSet::<String>::new();
     let mut sliced_of = HashMap::<String, String>::new();
     let mut minted = HashSet::<String>::new();
@@ -364,7 +365,7 @@ fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, who
             }
             if !sliced_of.contains_key(input) {
                 let computed = slice(&input, &shapes[input], "").op;
-                let made = graph.nodes
+                let made = graph.nodes[0..<first_cut]
                     .into_iter()
                     .find(|n| n.op == computed && n.operands.len() == 1 && n.operands[0] == input);
                 if let Some(n) = made {
