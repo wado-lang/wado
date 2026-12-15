@@ -8539,7 +8539,7 @@ fn scan_primaryType__walk(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPred
     let mut pos = scan_primaryType_atom(tokens, pos, atn, group_ends, memo, min_prec, follow);
     if pos < 0 { return -1; }
     loop {
-        let _atn_alt = atn_decide_12(atn, tokens, group_ends, pos, min_prec);
+        let _atn_alt = atn_decide_12(atn, tokens, group_ends, pos, min_prec, follow);
         if _atn_alt == 0 {
             pos = scan_primaryType_lr_4(tokens, pos, atn, group_ends, memo, min_prec, follow);
             if pos < 0 { return -1; }
@@ -8580,7 +8580,7 @@ fn scan_typeReference(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredicto
     pos = scan_typeName(tokens, pos, atn, group_ends, memo, follow_push(FOLLOW_SITE_8, follow));
     atn.stack.pop();
     if pos < 0 { return -1; }
-    if atn_decide_16(atn, tokens, group_ends, pos, 0) == 0 {
+    if atn_decide_16(atn, tokens, group_ends, pos, 0, follow) == 0 {
         let sp = pos;
         atn.stack.push(518);
         pos = scan_typeGeneric(tokens, pos, atn, group_ends, memo, follow);
@@ -8663,7 +8663,7 @@ fn scan_typeMemberList(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredict
     pos = scan_typeMember(tokens, pos, atn, group_ends, memo, follow_push(FOLLOW_SITE_12, follow));
     atn.stack.pop();
     if pos < 0 { return -1; }
-    while atn_decide_22(atn, tokens, group_ends, pos, 0) == 0 {
+    while atn_decide_22(atn, tokens, group_ends, pos, 0, follow) == 0 {
         let sp = pos;
         sg_55_done: {
             sg_55: {
@@ -9261,7 +9261,7 @@ fn scan_constructorDeclaration(tokens: &Array<TokenKind>, pos: i32, atn: &mut At
     }
     if pos >= tokens.len() || tokens[pos] != TokenKind::CloseParen { return -1; }
     pos += 1;
-    if atn_decide_67(atn, tokens, group_ends, pos, 0) == 0 {
+    if atn_decide_67(atn, tokens, group_ends, pos, 0, follow) == 0 {
         let sp = pos;
         sg_34_done: {
             let sgk_34 = if pos < tokens.len() { tokens[pos] } else { TokenKind::EOF };
@@ -9323,7 +9323,7 @@ fn scan_interfaceDeclaration(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnP
     pos = scan_objectType(tokens, pos, atn, group_ends, memo, follow_push(FOLLOW_SITE_44, follow));
     atn.stack.pop();
     if pos < 0 { return -1; }
-    if atn_decide_73(atn, tokens, group_ends, pos, 0) == 0 {
+    if atn_decide_73(atn, tokens, group_ends, pos, 0, follow) == 0 {
         pos += 1;
     }
     return pos;
@@ -9406,7 +9406,7 @@ fn scan_enumMemberList(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredict
     pos = scan_enumMember(tokens, pos, atn, group_ends, memo, follow_push(FOLLOW_SITE_47, follow));
     atn.stack.pop();
     if pos < 0 { return -1; }
-    while atn_decide_78(atn, tokens, group_ends, pos, 0) == 0 {
+    while atn_decide_78(atn, tokens, group_ends, pos, 0, follow) == 0 {
         let sp = pos;
         sg_49_done: {
             sg_49: {
@@ -10074,7 +10074,7 @@ fn scan_statementList(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredicto
     pos = scan_statement(tokens, pos, atn, group_ends, memo, follow_push(FOLLOW_SITE_56, follow));
     atn.stack.pop();
     if pos < 0 { return -1; }
-    while atn_decide_92(atn, tokens, group_ends, pos, 0) == 0 {
+    while atn_decide_92(atn, tokens, group_ends, pos, 0, follow) == 0 {
         let sp = pos;
         atn.stack.push(1207);
         pos = scan_statement(tokens, pos, atn, group_ends, memo, follow_push(FOLLOW_SITE_56, follow));
@@ -10434,7 +10434,7 @@ fn scan_exportFromBlock(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredic
             pos = scan_exportModuleItems(tokens, pos, atn, group_ends, memo, follow_push(FOLLOW_SITE_65, follow));
             atn.stack.pop();
             if pos < 0 { break try_1; }
-            if atn_decide_110(atn, tokens, group_ends, pos, 0) == 0 {
+            if atn_decide_110(atn, tokens, group_ends, pos, 0, follow) == 0 {
                 let sp = pos;
                 pos = scan_importFrom(tokens, pos, atn, group_ends, memo);
                 if pos < 0 { pos = sp; }
@@ -10608,7 +10608,7 @@ fn scan_variableStatement(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPred
             pos = scan_variableDeclarationList(tokens, pos, atn, group_ends, memo, follow_push(FOLLOW_SITE_44, follow));
             atn.stack.pop();
             if pos < 0 { break try_2; }
-            if atn_decide_124(atn, tokens, group_ends, pos, 0) == 0 {
+            if atn_decide_124(atn, tokens, group_ends, pos, 0, follow) == 0 {
                 pos += 1;
             }
             return pos;
@@ -10672,14 +10672,14 @@ fn scan_variableDeclaration(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPr
         }
         return -1;
     }
-    if atn_decide_127(atn, tokens, group_ends, pos, 0) == 0 {
+    if atn_decide_127(atn, tokens, group_ends, pos, 0, follow) == 0 {
         let sp = pos;
         atn.stack.push(1492);
         pos = scan_typeAnnotation(tokens, pos, atn, group_ends, memo, follow_push(FOLLOW_SITE_73, follow));
         atn.stack.pop();
         if pos < 0 { pos = sp; }
     }
-    if atn_decide_128(atn, tokens, group_ends, pos, 0) == 0 {
+    if atn_decide_128(atn, tokens, group_ends, pos, 0, follow) == 0 {
         let sp = pos;
         atn.stack.push(1496);
         pos = scan_singleExpression(tokens, pos, atn, group_ends, memo, follow_push(FOLLOW_SITE_48, follow), 0);
@@ -10717,7 +10717,7 @@ fn scan_expressionStatement(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPr
     pos = scan_expressionSequence(tokens, pos, atn, group_ends, memo, follow_push(FOLLOW_SITE_44, follow));
     atn.stack.pop();
     if pos < 0 { return -1; }
-    if atn_decide_131(atn, tokens, group_ends, pos, 0) == 0 {
+    if atn_decide_131(atn, tokens, group_ends, pos, 0, follow) == 0 {
         pos += 1;
     }
     return pos;
@@ -10739,7 +10739,7 @@ fn scan_ifStatement(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor,
     pos = scan_statement(tokens, pos, atn, group_ends, memo, follow_push(FOLLOW_SITE_76, follow));
     atn.stack.pop();
     if pos < 0 { return -1; }
-    if atn_decide_132(atn, tokens, group_ends, pos, 0) == 0 {
+    if atn_decide_132(atn, tokens, group_ends, pos, 0, follow) == 0 {
         let sp = pos;
         sg_54_done: {
             sg_54: {
@@ -10832,7 +10832,7 @@ fn scan_continueStatement(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPred
     let mut pos = pos;
     if pos >= tokens.len() || tokens[pos] != TokenKind::Continue { return -1; }
     pos += 1;
-    if atn_decide_144(atn, tokens, group_ends, pos, 0) == 0 {
+    if atn_decide_144(atn, tokens, group_ends, pos, 0, follow) == 0 {
         let sp = pos;
         pos += 1;
         if pos < 0 { pos = sp; }
@@ -10846,7 +10846,7 @@ fn scan_breakStatement(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredict
     let mut pos = pos;
     if pos >= tokens.len() || tokens[pos] != TokenKind::Break { return -1; }
     pos += 1;
-    if atn_decide_145(atn, tokens, group_ends, pos, 0) == 0 {
+    if atn_decide_145(atn, tokens, group_ends, pos, 0, follow) == 0 {
         let sp = pos;
         pos += 1;
         if pos < 0 { pos = sp; }
@@ -10860,7 +10860,7 @@ fn scan_returnStatement(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredic
     let mut pos = pos;
     if pos >= tokens.len() || tokens[pos] != TokenKind::Return { return -1; }
     pos += 1;
-    if atn_decide_146(atn, tokens, group_ends, pos, 0) == 0 {
+    if atn_decide_146(atn, tokens, group_ends, pos, 0, follow) == 0 {
         let sp = pos;
         atn.stack.push(1741);
         pos = scan_expressionSequence(tokens, pos, atn, group_ends, memo, follow_push(FOLLOW_SITE_38, follow));
@@ -10876,7 +10876,7 @@ fn scan_yieldStatement(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredict
     let mut pos = pos;
     if pos >= tokens.len() || !_kind_set_93(tokens[pos]) { return -1; }
     pos += 1;
-    if atn_decide_148(atn, tokens, group_ends, pos, 0) == 0 {
+    if atn_decide_148(atn, tokens, group_ends, pos, 0, follow) == 0 {
         let sp = pos;
         atn.stack.push(1756);
         pos = scan_expressionSequence(tokens, pos, atn, group_ends, memo, follow_push(FOLLOW_SITE_38, follow));
@@ -10990,7 +10990,7 @@ fn scan_caseClause(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor, 
     if pos < 0 { return -1; }
     if pos >= tokens.len() || tokens[pos] != TokenKind::Colon { return -1; }
     pos += 1;
-    if atn_decide_153(atn, tokens, group_ends, pos, 0) == 0 {
+    if atn_decide_153(atn, tokens, group_ends, pos, 0, follow) == 0 {
         let sp = pos;
         atn.stack.push(1821);
         pos = scan_statementList(tokens, pos, atn, group_ends, memo, follow);
@@ -11006,7 +11006,7 @@ fn scan_defaultClause(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredicto
     pos += 1;
     if pos >= tokens.len() || tokens[pos] != TokenKind::Colon { return -1; }
     pos += 1;
-    if atn_decide_154(atn, tokens, group_ends, pos, 0) == 0 {
+    if atn_decide_154(atn, tokens, group_ends, pos, 0, follow) == 0 {
         let sp = pos;
         atn.stack.push(1831);
         pos = scan_statementList(tokens, pos, atn, group_ends, memo, follow);
@@ -11059,7 +11059,7 @@ fn scan_tryStatement(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor
                 pos = scan_catchProduction(tokens, pos, atn, group_ends, memo, follow_push(FOLLOW_SITE_95, follow));
                 atn.stack.pop();
                 if pos < 0 { break sg_51_0; }
-                if atn_decide_156(atn, tokens, group_ends, pos, 0) == 0 {
+                if atn_decide_156(atn, tokens, group_ends, pos, 0, follow) == 0 {
                     let sp = pos;
                     atn.stack.push(1862);
                     pos = scan_finallyProduction(tokens, pos, atn, group_ends, memo, follow);
@@ -11373,18 +11373,18 @@ fn scan_propertyMemberDeclaration(tokens: &Array<TokenKind>, pos: i32, atn: &mut
 
 fn scan_propertyMemberBase(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor, group_ends: &Array<i32>, memo: &mut ScanMemo<()>, follow: i64 = 0) -> i32 {
     let mut pos = pos;
-    if atn_decide_178(atn, tokens, group_ends, pos, 0) == 0 {
+    if atn_decide_178(atn, tokens, group_ends, pos, 0, follow) == 0 {
         let sp = pos;
         pos += 1;
         if pos < 0 { pos = sp; }
     }
-    if atn_decide_179(atn, tokens, group_ends, pos, 0) == 0 {
+    if atn_decide_179(atn, tokens, group_ends, pos, 0, follow) == 0 {
         pos += 1;
     }
-    if atn_decide_180(atn, tokens, group_ends, pos, 0) == 0 {
+    if atn_decide_180(atn, tokens, group_ends, pos, 0, follow) == 0 {
         pos += 1;
     }
-    if atn_decide_181(atn, tokens, group_ends, pos, 0) == 0 {
+    if atn_decide_181(atn, tokens, group_ends, pos, 0, follow) == 0 {
         pos += 1;
     }
     return pos;
@@ -11885,7 +11885,7 @@ fn scan_arrayElement(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor
     } else {
         return -1;
     }
-    if atn_decide_214(atn, tokens, group_ends, pos, 0) == 0 {
+    if atn_decide_214(atn, tokens, group_ends, pos, 0, follow) == 0 {
         pos += 1;
     }
     if pos == scan_start { return -1; }
@@ -12155,7 +12155,7 @@ fn scan_argumentList(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor
     pos = scan_argument(tokens, pos, atn, group_ends, memo, follow_push(FOLLOW_SITE_134, follow));
     atn.stack.pop();
     if pos < 0 { return -1; }
-    while atn_decide_226(atn, tokens, group_ends, pos, 0) == 0 {
+    while atn_decide_226(atn, tokens, group_ends, pos, 0, follow) == 0 {
         let sp = pos;
         sg_19_done: {
             sg_19: {
@@ -12226,7 +12226,7 @@ fn scan_expressionSequence(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPre
     pos = scan_singleExpression(tokens, pos, atn, group_ends, memo, follow_push(FOLLOW_SITE_135, follow), 0);
     atn.stack.pop();
     if pos < 0 { return -1; }
-    while atn_decide_229(atn, tokens, group_ends, pos, 0) == 0 {
+    while atn_decide_229(atn, tokens, group_ends, pos, 0, follow) == 0 {
         let sp = pos;
         sg_38_done: {
             sg_38: {
@@ -12513,7 +12513,7 @@ fn scan_singleExpression_atom(tokens: &Array<TokenKind>, pos: i32, atn: &mut Atn
             pos = scan_typeArguments(tokens, pos, atn, group_ends, memo, follow_push(FOLLOW_SITE_138, follow));
             atn.stack.pop();
             if pos < 0 { break try_50; }
-            if atn_decide_236(atn, tokens, group_ends, pos, min_prec) == 0 {
+            if atn_decide_236(atn, tokens, group_ends, pos, min_prec, follow) == 0 {
                 let sp = pos;
                 atn.stack.push(2634);
                 pos = scan_expressionSequence(tokens, pos, atn, group_ends, memo, follow);
@@ -12568,7 +12568,7 @@ fn scan_singleExpression_lr_4(tokens: &Array<TokenKind>, pos: i32, atn: &mut Atn
     pos = scan_identifierName(tokens, pos, atn, group_ends, memo);
     atn.stack.pop();
     if pos < 0 { return -1; }
-    if atn_decide_241(atn, tokens, group_ends, pos, min_prec) == 0 {
+    if atn_decide_241(atn, tokens, group_ends, pos, min_prec, follow) == 0 {
         let sp = pos;
         atn.stack.push(2667);
         pos = scan_typeGeneric(tokens, pos, atn, group_ends, memo, follow);
@@ -12592,7 +12592,7 @@ fn scan_singleExpression_lr_5(tokens: &Array<TokenKind>, pos: i32, atn: &mut Atn
     pos = scan_identifierName(tokens, pos, atn, group_ends, memo);
     atn.stack.pop();
     if pos < 0 { return -1; }
-    if atn_decide_244(atn, tokens, group_ends, pos, min_prec) == 0 {
+    if atn_decide_244(atn, tokens, group_ends, pos, min_prec, follow) == 0 {
         let sp = pos;
         atn.stack.push(2683);
         pos = scan_typeGeneric(tokens, pos, atn, group_ends, memo, follow);
@@ -12894,7 +12894,7 @@ fn scan_singleExpression__walk(tokens: &Array<TokenKind>, pos: i32, atn: &mut At
     let mut pos = scan_singleExpression_atom(tokens, pos, atn, group_ends, memo, min_prec, follow);
     if pos < 0 { return -1; }
     loop {
-        let _atn_alt = atn_decide_237(atn, tokens, group_ends, pos, min_prec);
+        let _atn_alt = atn_decide_237(atn, tokens, group_ends, pos, min_prec, follow);
         if _atn_alt == 0 {
             pos = scan_singleExpression_lr_2(tokens, pos, atn, group_ends, memo, min_prec, follow);
             if pos < 0 { return -1; }
@@ -14089,7 +14089,7 @@ fn _parse_typeMemberList__inner(p: &mut Parser, follow: i64 = 0) with TypeScript
     _parse_typeMember(p, follow_push(FOLLOW_SITE_12, follow));
     loop {
         if p.recovering { break; }
-        let rs_pick_17 = atn_decide_22(&mut p.atn, &p.kinds, &p.group_ends, p.pos, 0);
+        let rs_pick_17 = atn_decide_22(&mut p.atn, &p.kinds, &p.group_ends, p.pos, 0, follow);
         if rs_pick_17 < 0 && rs_pick_17 != ATN_NOTHING_STARTS { p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED); }
         if rs_pick_17 != 0 { break; }
         if !SYNC_15.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_15, &EXPECTED_15); }
@@ -15153,7 +15153,7 @@ fn _parse_enumMemberList__inner(p: &mut Parser, follow: i64 = 0) with TypeScript
     _parse_enumMember(p, follow_push(FOLLOW_SITE_47, follow));
     loop {
         if p.recovering { break; }
-        let rs_pick_78 = atn_decide_78(&mut p.atn, &p.kinds, &p.group_ends, p.pos, 0);
+        let rs_pick_78 = atn_decide_78(&mut p.atn, &p.kinds, &p.group_ends, p.pos, 0, follow);
         if rs_pick_78 < 0 && rs_pick_78 != ATN_NOTHING_STARTS { p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED); }
         if rs_pick_78 != 0 { break; }
         p.expect(TokenKind::Comma, &SYNC_22, false);
@@ -17039,7 +17039,7 @@ fn scan_variableStatement__alt_0(tokens: &Array<TokenKind>, pos: i32, atn: &mut 
     pos = scan_initializer(tokens, pos, atn, group_ends, memo, follow_push(FOLLOW_SITE_44, follow));
     atn.stack.pop();
     if pos < 0 { return -1; }
-    if atn_decide_118(atn, tokens, group_ends, pos, 0) == 0 {
+    if atn_decide_118(atn, tokens, group_ends, pos, 0, follow) == 0 {
         pos += 1;
     }
     return pos;
@@ -17092,7 +17092,7 @@ fn scan_variableStatement__alt_1(tokens: &Array<TokenKind>, pos: i32, atn: &mut 
     pos = scan_variableDeclarationList(tokens, pos, atn, group_ends, memo, follow_push(FOLLOW_SITE_44, follow));
     atn.stack.pop();
     if pos < 0 { return -1; }
-    if atn_decide_122(atn, tokens, group_ends, pos, 0) == 0 {
+    if atn_decide_122(atn, tokens, group_ends, pos, 0, follow) == 0 {
         pos += 1;
     }
     return pos;
@@ -19316,7 +19316,7 @@ fn _parse_arrayElement__inner(p: &mut Parser, follow: i64 = 0) with TypeScriptPa
     } else {
         p.no_viable("no viable alternative", p.peek_span(), &EXPECTED_0);
     }
-    let rs_pick_232 = atn_decide_214(&mut p.atn, &p.kinds, &p.group_ends, p.pos, 0);
+    let rs_pick_232 = atn_decide_214(&mut p.atn, &p.kinds, &p.group_ends, p.pos, 0, follow);
     if rs_pick_232 < 0 && rs_pick_232 != ATN_NOTHING_STARTS { p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED); }
     if rs_pick_232 == 0 {
         p.expect(TokenKind::Comma, &EMPTY_SYNC, true);
@@ -19748,7 +19748,7 @@ fn _parse_argumentList__inner(p: &mut Parser, follow: i64 = 0) with TypeScriptPa
     _parse_argument(p, follow_push(FOLLOW_SITE_134, follow));
     loop {
         if p.recovering { break; }
-        let rs_pick_245 = atn_decide_226(&mut p.atn, &p.kinds, &p.group_ends, p.pos, 0);
+        let rs_pick_245 = atn_decide_226(&mut p.atn, &p.kinds, &p.group_ends, p.pos, 0, follow);
         if rs_pick_245 < 0 && rs_pick_245 != ATN_NOTHING_STARTS { p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED); }
         if rs_pick_245 != 0 { break; }
         p.expect(TokenKind::Comma, &SYNC_112, false);
@@ -19958,7 +19958,7 @@ fn scan_singleExpression__alt_7(tokens: &Array<TokenKind>, pos: i32, atn: &mut A
     pos = scan_singleExpression(tokens, pos, atn, group_ends, memo, follow_push(FOLLOW_SITE_137, follow), 0);
     atn.stack.pop();
     if pos < 0 { return -1; }
-    if atn_decide_234(atn, tokens, group_ends, pos, min_prec) == 0 {
+    if atn_decide_234(atn, tokens, group_ends, pos, min_prec, follow) == 0 {
         let sp = pos;
         atn.stack.push(2558);
         pos = scan_typeArguments(tokens, pos, atn, group_ends, memo, follow);
@@ -20116,7 +20116,7 @@ fn scan_singleExpression__alt_44(tokens: &Array<TokenKind>, pos: i32, atn: &mut 
     pos = scan_identifierName(tokens, pos, atn, group_ends, memo);
     atn.stack.pop();
     if pos < 0 { return -1; }
-    if atn_decide_235(atn, tokens, group_ends, pos, min_prec) == 0 {
+    if atn_decide_235(atn, tokens, group_ends, pos, min_prec, follow) == 0 {
         let sp = pos;
         atn.stack.push(2614);
         pos = scan_singleExpression(tokens, pos, atn, group_ends, memo, follow, 0);
@@ -20848,7 +20848,7 @@ fn scan_asExpression__alt_0(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPr
     let mut pos = pos;
     pos = scan_predefinedType(tokens, pos, atn, group_ends, memo, follow_push(FOLLOW_SITE_140, follow));
     if pos < 0 { return -1; }
-    if atn_decide_251(atn, tokens, group_ends, pos, 0) == 0 {
+    if atn_decide_251(atn, tokens, group_ends, pos, 0, follow) == 0 {
         let sp = pos;
         sg_13_done: {
             sg_13: {
@@ -23502,7 +23502,7 @@ fn atn_decide_11(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array
     return atn_predict_once(&ATN_SIM, 11, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_12(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_12(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() && tokens[pos] < 152 {
         match tokens[pos] {
             == TokenKind::OpenParen | == TokenKind::OpenBrace => {
@@ -23516,10 +23516,18 @@ fn atn_decide_12(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array
             },
         };
     }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::OpenBracket => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
+            },
+            _ => {},
+        };
+    }
     return atn_predict_once(&ATN_SIM, 12, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_16(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_16(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() && tokens[pos] < 152 {
         match tokens[pos] {
             == TokenKind::OpenBracket | == TokenKind::OpenParen | == TokenKind::OpenBrace => {
@@ -23582,6 +23590,14 @@ fn atn_decide_16(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array
             },
         };
     }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::LessThan => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
+            },
+            _ => {},
+        };
+    }
     return atn_predict_once(&ATN_SIM, 16, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
@@ -23622,7 +23638,7 @@ fn atn_decide_20(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array
     return atn_predict_once(&ATN_SIM, 20, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_22(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_22(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
             == TokenKind::CloseBrace => {
@@ -23645,6 +23661,14 @@ fn atn_decide_22(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array
                         _ => {},
                     };
                 }
+            },
+            _ => {},
+        };
+    }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::SemiColon | == TokenKind::Comma => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
             },
             _ => {},
         };
@@ -24073,7 +24097,7 @@ fn atn_decide_60(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array
     return atn_predict_once(&ATN_SIM, 60, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_67(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_67(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() && tokens[pos] < 152 {
         match tokens[pos] {
             == TokenKind::OpenBracket | == TokenKind::OpenParen => {
@@ -24087,12 +24111,28 @@ fn atn_decide_67(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array
             },
         };
     }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::OpenBrace | == TokenKind::SemiColon => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
+            },
+            _ => {},
+        };
+    }
     return atn_predict_once(&ATN_SIM, 67, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_73(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_73(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     let alt = atn_dfa_87(tokens, ends, pos);
     if alt >= 0 { return alt; }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::SemiColon => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
+            },
+            _ => {},
+        };
+    }
     return atn_predict_once(&ATN_SIM, 73, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
@@ -24119,7 +24159,7 @@ fn atn_decide_77(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array
     return atn_predict_once(&ATN_SIM, 77, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_78(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_78(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
             == TokenKind::CloseBrace => {
@@ -24142,6 +24182,14 @@ fn atn_decide_78(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array
                         _ => {},
                     };
                 }
+            },
+            _ => {},
+        };
+    }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::Comma => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
             },
             _ => {},
         };
@@ -24559,7 +24607,7 @@ fn atn_decide_90(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array
     return atn_predict_once(&ATN_SIM, 90, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_92(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_92(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() && tokens[pos] < 152 {
         match tokens[pos] {
             == TokenKind::OpenBracket | == TokenKind::OpenParen | == TokenKind::OpenBrace => {
@@ -24664,6 +24712,14 @@ fn atn_decide_92(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array
             _ => {
                 return 0;
             },
+        };
+    }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::Case | == TokenKind::Default => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
+            },
+            _ => {},
         };
     }
     return atn_predict_once(&ATN_SIM, 92, atn, tokens, pos, TokenKind::EOF, min_prec);
@@ -25436,7 +25492,7 @@ fn atn_decide_108(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
     return atn_predict_once(&ATN_SIM, 108, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_110(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_110(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() && tokens[pos] < 152 {
         match tokens[pos] {
             == TokenKind::OpenBracket | == TokenKind::OpenParen | == TokenKind::OpenBrace => {
@@ -25481,6 +25537,17 @@ fn atn_decide_110(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
             _ => {
                 return 1;
             },
+        };
+    }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::SemiColon => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 1; }
+            },
+            == TokenKind::From => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
+            },
+            _ => {},
         };
     }
     return atn_predict_once(&ATN_SIM, 110, atn, tokens, pos, TokenKind::EOF, min_prec);
@@ -25671,21 +25738,45 @@ fn atn_decide_116(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
     return atn_predict_once(&ATN_SIM, 116, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_118(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_118(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     let alt = atn_dfa_87(tokens, ends, pos);
     if alt >= 0 { return alt; }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::SemiColon => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
+            },
+            _ => {},
+        };
+    }
     return atn_predict_once(&ATN_SIM, 118, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_122(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_122(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     let alt = atn_dfa_87(tokens, ends, pos);
     if alt >= 0 { return alt; }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::SemiColon => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
+            },
+            _ => {},
+        };
+    }
     return atn_predict_once(&ATN_SIM, 122, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_124(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_124(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     let alt = atn_dfa_87(tokens, ends, pos);
     if alt >= 0 { return alt; }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::SemiColon => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
+            },
+            _ => {},
+        };
+    }
     return atn_predict_once(&ATN_SIM, 124, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
@@ -25709,7 +25800,7 @@ fn atn_decide_125(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
     return atn_predict_once(&ATN_SIM, 125, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_127(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_127(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() && tokens[pos] < 152 {
         match tokens[pos] {
             == TokenKind::OpenBracket | == TokenKind::OpenParen | == TokenKind::OpenBrace => {
@@ -25726,10 +25817,18 @@ fn atn_decide_127(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
             },
         };
     }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::RegularExpressionLiteral | == TokenKind::OpenBracket | == TokenKind::OpenParen | == TokenKind::OpenBrace | == TokenKind::PlusPlus | == TokenKind::MinusMinus | == TokenKind::Plus | == TokenKind::Minus | == TokenKind::BitNot | == TokenKind::Not | == TokenKind::LessThan | == TokenKind::NullLiteral | == TokenKind::BooleanLiteral | == TokenKind::DecimalLiteral | == TokenKind::HexIntegerLiteral | == TokenKind::OctalIntegerLiteral | == TokenKind::OctalIntegerLiteral2 | == TokenKind::BinaryIntegerLiteral | == TokenKind::BigHexIntegerLiteral | == TokenKind::BigOctalIntegerLiteral | == TokenKind::BigBinaryIntegerLiteral | == TokenKind::BigDecimalIntegerLiteral | == TokenKind::Break | == TokenKind::Do | == TokenKind::Instanceof | == TokenKind::Typeof | == TokenKind::Case | == TokenKind::Else | == TokenKind::New | == TokenKind::Var | == TokenKind::Catch | == TokenKind::Finally | == TokenKind::Return | == TokenKind::Void | == TokenKind::Continue | == TokenKind::For | == TokenKind::Switch | == TokenKind::While | == TokenKind::Debugger | == TokenKind::Function_ | == TokenKind::This | == TokenKind::With | == TokenKind::Default | == TokenKind::If | == TokenKind::Throw | == TokenKind::Delete | == TokenKind::In | == TokenKind::Try | == TokenKind::As | == TokenKind::From | == TokenKind::ReadOnly | == TokenKind::Async | == TokenKind::Await | == TokenKind::Yield | == TokenKind::YieldStar | == TokenKind::Class | == TokenKind::Enum | == TokenKind::Extends | == TokenKind::Super | == TokenKind::Const | == TokenKind::Export | == TokenKind::Import | == TokenKind::Implements | == TokenKind::Let | == TokenKind::Private | == TokenKind::Public | == TokenKind::Interface | == TokenKind::Package | == TokenKind::Protected | == TokenKind::Static | == TokenKind::Any | == TokenKind::Number | == TokenKind::Never | == TokenKind::Boolean | == TokenKind::String | == TokenKind::Unique | == TokenKind::Symbol | == TokenKind::Undefined | == TokenKind::Object | == TokenKind::Of | == TokenKind::KeyOf | == TokenKind::TypeAlias | == TokenKind::Constructor | == TokenKind::Namespace | == TokenKind::Require | == TokenKind::Module | == TokenKind::Abstract | == TokenKind::Identifier | == TokenKind::StringLiteral | == TokenKind::BackTick => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 1; }
+            },
+            _ => {},
+        };
+    }
     return atn_predict_once(&ATN_SIM, 127, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_128(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_128(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
             == TokenKind::RegularExpressionLiteral | == TokenKind::BigHexIntegerLiteral | == TokenKind::BigOctalIntegerLiteral | == TokenKind::BigBinaryIntegerLiteral | == TokenKind::BigDecimalIntegerLiteral => {
@@ -25817,6 +25916,14 @@ fn atn_decide_128(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
             == TokenKind::Require => {
                 let alt = atn_dfa_226(tokens, ends, pos + 1);
                 if alt >= 0 { return alt; }
+            },
+            _ => {},
+        };
+    }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::RegularExpressionLiteral | == TokenKind::OpenBracket | == TokenKind::OpenParen | == TokenKind::OpenBrace | == TokenKind::PlusPlus | == TokenKind::MinusMinus | == TokenKind::Plus | == TokenKind::Minus | == TokenKind::BitNot | == TokenKind::Not | == TokenKind::LessThan | == TokenKind::NullLiteral | == TokenKind::BooleanLiteral | == TokenKind::DecimalLiteral | == TokenKind::HexIntegerLiteral | == TokenKind::OctalIntegerLiteral | == TokenKind::OctalIntegerLiteral2 | == TokenKind::BinaryIntegerLiteral | == TokenKind::BigHexIntegerLiteral | == TokenKind::BigOctalIntegerLiteral | == TokenKind::BigBinaryIntegerLiteral | == TokenKind::BigDecimalIntegerLiteral | == TokenKind::Break | == TokenKind::Do | == TokenKind::Instanceof | == TokenKind::Typeof | == TokenKind::Case | == TokenKind::Else | == TokenKind::New | == TokenKind::Var | == TokenKind::Catch | == TokenKind::Finally | == TokenKind::Return | == TokenKind::Void | == TokenKind::Continue | == TokenKind::For | == TokenKind::Switch | == TokenKind::While | == TokenKind::Debugger | == TokenKind::Function_ | == TokenKind::This | == TokenKind::With | == TokenKind::Default | == TokenKind::If | == TokenKind::Throw | == TokenKind::Delete | == TokenKind::In | == TokenKind::Try | == TokenKind::As | == TokenKind::From | == TokenKind::ReadOnly | == TokenKind::Async | == TokenKind::Await | == TokenKind::Yield | == TokenKind::YieldStar | == TokenKind::Class | == TokenKind::Enum | == TokenKind::Extends | == TokenKind::Super | == TokenKind::Const | == TokenKind::Export | == TokenKind::Import | == TokenKind::Implements | == TokenKind::Let | == TokenKind::Private | == TokenKind::Public | == TokenKind::Interface | == TokenKind::Package | == TokenKind::Protected | == TokenKind::Static | == TokenKind::Any | == TokenKind::Number | == TokenKind::Never | == TokenKind::Boolean | == TokenKind::String | == TokenKind::Unique | == TokenKind::Symbol | == TokenKind::Undefined | == TokenKind::Object | == TokenKind::Of | == TokenKind::KeyOf | == TokenKind::TypeAlias | == TokenKind::Constructor | == TokenKind::Namespace | == TokenKind::Require | == TokenKind::Module | == TokenKind::Abstract | == TokenKind::Identifier | == TokenKind::StringLiteral | == TokenKind::BackTick => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
             },
             _ => {},
         };
@@ -26037,13 +26144,21 @@ fn atn_decide_130(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
     return atn_predict_once(&ATN_SIM, 130, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_131(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_131(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     let alt = atn_dfa_87(tokens, ends, pos);
     if alt >= 0 { return alt; }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::SemiColon => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
+            },
+            _ => {},
+        };
+    }
     return atn_predict_once(&ATN_SIM, 131, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_132(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_132(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() && tokens[pos] < 152 {
         match tokens[pos] {
             == TokenKind::OpenBracket | == TokenKind::OpenParen | == TokenKind::OpenBrace => {
@@ -26097,6 +26212,14 @@ fn atn_decide_132(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
             },
         };
     }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::Else => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
+            },
+            _ => {},
+        };
+    }
     return atn_predict_once(&ATN_SIM, 132, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
@@ -26115,19 +26238,41 @@ fn atn_decide_133(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
     return atn_predict_once(&ATN_SIM, 133, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_144(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_144(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     let alt = atn_dfa_248(tokens, ends, pos);
     if alt >= 0 { return alt; }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::SemiColon => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 1; }
+            },
+            == TokenKind::As | == TokenKind::From | == TokenKind::Async | == TokenKind::Yield | == TokenKind::Any | == TokenKind::Number | == TokenKind::Never | == TokenKind::Boolean | == TokenKind::String | == TokenKind::Unique | == TokenKind::Symbol | == TokenKind::Undefined | == TokenKind::Object | == TokenKind::Of | == TokenKind::KeyOf | == TokenKind::TypeAlias | == TokenKind::Constructor | == TokenKind::Namespace | == TokenKind::Abstract | == TokenKind::Identifier => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
+            },
+            _ => {},
+        };
+    }
     return atn_predict_once(&ATN_SIM, 144, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_145(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_145(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     let alt = atn_dfa_248(tokens, ends, pos);
     if alt >= 0 { return alt; }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::SemiColon => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 1; }
+            },
+            == TokenKind::As | == TokenKind::From | == TokenKind::Async | == TokenKind::Yield | == TokenKind::Any | == TokenKind::Number | == TokenKind::Never | == TokenKind::Boolean | == TokenKind::String | == TokenKind::Unique | == TokenKind::Symbol | == TokenKind::Undefined | == TokenKind::Object | == TokenKind::Of | == TokenKind::KeyOf | == TokenKind::TypeAlias | == TokenKind::Constructor | == TokenKind::Namespace | == TokenKind::Abstract | == TokenKind::Identifier => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
+            },
+            _ => {},
+        };
+    }
     return atn_predict_once(&ATN_SIM, 145, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_146(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_146(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
             == TokenKind::CloseBrace | == TokenKind::SemiColon | == TokenKind::Declare | == TokenKind::At => {
@@ -26144,10 +26289,21 @@ fn atn_decide_146(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
             _ => {},
         };
     }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::RegularExpressionLiteral | == TokenKind::OpenBracket | == TokenKind::OpenParen | == TokenKind::OpenBrace | == TokenKind::PlusPlus | == TokenKind::MinusMinus | == TokenKind::Plus | == TokenKind::Minus | == TokenKind::BitNot | == TokenKind::Not | == TokenKind::LessThan | == TokenKind::NullLiteral | == TokenKind::BooleanLiteral | == TokenKind::DecimalLiteral | == TokenKind::HexIntegerLiteral | == TokenKind::OctalIntegerLiteral | == TokenKind::OctalIntegerLiteral2 | == TokenKind::BinaryIntegerLiteral | == TokenKind::BigHexIntegerLiteral | == TokenKind::BigOctalIntegerLiteral | == TokenKind::BigBinaryIntegerLiteral | == TokenKind::BigDecimalIntegerLiteral | == TokenKind::Break | == TokenKind::Do | == TokenKind::Instanceof | == TokenKind::Typeof | == TokenKind::Case | == TokenKind::Else | == TokenKind::New | == TokenKind::Var | == TokenKind::Catch | == TokenKind::Finally | == TokenKind::Return | == TokenKind::Void | == TokenKind::Continue | == TokenKind::For | == TokenKind::Switch | == TokenKind::While | == TokenKind::Debugger | == TokenKind::Function_ | == TokenKind::This | == TokenKind::With | == TokenKind::Default | == TokenKind::If | == TokenKind::Throw | == TokenKind::Delete | == TokenKind::In | == TokenKind::Try | == TokenKind::As | == TokenKind::From | == TokenKind::ReadOnly | == TokenKind::Async | == TokenKind::Await | == TokenKind::Yield | == TokenKind::YieldStar | == TokenKind::Class | == TokenKind::Enum | == TokenKind::Extends | == TokenKind::Super | == TokenKind::Const | == TokenKind::Export | == TokenKind::Import | == TokenKind::Implements | == TokenKind::Let | == TokenKind::Private | == TokenKind::Public | == TokenKind::Interface | == TokenKind::Package | == TokenKind::Protected | == TokenKind::Static | == TokenKind::Any | == TokenKind::Number | == TokenKind::Never | == TokenKind::Boolean | == TokenKind::String | == TokenKind::Unique | == TokenKind::Symbol | == TokenKind::Undefined | == TokenKind::Object | == TokenKind::Of | == TokenKind::KeyOf | == TokenKind::TypeAlias | == TokenKind::Constructor | == TokenKind::Namespace | == TokenKind::Require | == TokenKind::Module | == TokenKind::Abstract | == TokenKind::Identifier | == TokenKind::StringLiteral | == TokenKind::BackTick => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
+            },
+            == TokenKind::SemiColon => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 1; }
+            },
+            _ => {},
+        };
+    }
     return atn_predict_once(&ATN_SIM, 146, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_148(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_148(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() && tokens[pos] < 152 {
         match tokens[pos] {
             == TokenKind::RegularExpressionLiteral | == TokenKind::BigHexIntegerLiteral | == TokenKind::BigOctalIntegerLiteral | == TokenKind::BigBinaryIntegerLiteral | == TokenKind::BigDecimalIntegerLiteral | == TokenKind::YieldStar => {
@@ -26176,6 +26332,17 @@ fn atn_decide_148(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
             },
         };
     }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::RegularExpressionLiteral | == TokenKind::OpenBracket | == TokenKind::OpenParen | == TokenKind::OpenBrace | == TokenKind::PlusPlus | == TokenKind::MinusMinus | == TokenKind::Plus | == TokenKind::Minus | == TokenKind::BitNot | == TokenKind::Not | == TokenKind::LessThan | == TokenKind::NullLiteral | == TokenKind::BooleanLiteral | == TokenKind::DecimalLiteral | == TokenKind::HexIntegerLiteral | == TokenKind::OctalIntegerLiteral | == TokenKind::OctalIntegerLiteral2 | == TokenKind::BinaryIntegerLiteral | == TokenKind::BigHexIntegerLiteral | == TokenKind::BigOctalIntegerLiteral | == TokenKind::BigBinaryIntegerLiteral | == TokenKind::BigDecimalIntegerLiteral | == TokenKind::Break | == TokenKind::Do | == TokenKind::Instanceof | == TokenKind::Typeof | == TokenKind::Case | == TokenKind::Else | == TokenKind::New | == TokenKind::Var | == TokenKind::Catch | == TokenKind::Finally | == TokenKind::Return | == TokenKind::Void | == TokenKind::Continue | == TokenKind::For | == TokenKind::Switch | == TokenKind::While | == TokenKind::Debugger | == TokenKind::Function_ | == TokenKind::This | == TokenKind::With | == TokenKind::Default | == TokenKind::If | == TokenKind::Throw | == TokenKind::Delete | == TokenKind::In | == TokenKind::Try | == TokenKind::As | == TokenKind::From | == TokenKind::ReadOnly | == TokenKind::Async | == TokenKind::Await | == TokenKind::Yield | == TokenKind::YieldStar | == TokenKind::Class | == TokenKind::Enum | == TokenKind::Extends | == TokenKind::Super | == TokenKind::Const | == TokenKind::Export | == TokenKind::Import | == TokenKind::Implements | == TokenKind::Let | == TokenKind::Private | == TokenKind::Public | == TokenKind::Interface | == TokenKind::Package | == TokenKind::Protected | == TokenKind::Static | == TokenKind::Any | == TokenKind::Number | == TokenKind::Never | == TokenKind::Boolean | == TokenKind::String | == TokenKind::Unique | == TokenKind::Symbol | == TokenKind::Undefined | == TokenKind::Object | == TokenKind::Of | == TokenKind::KeyOf | == TokenKind::TypeAlias | == TokenKind::Constructor | == TokenKind::Namespace | == TokenKind::Require | == TokenKind::Module | == TokenKind::Abstract | == TokenKind::Identifier | == TokenKind::StringLiteral | == TokenKind::BackTick => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
+            },
+            == TokenKind::SemiColon => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 1; }
+            },
+            _ => {},
+        };
+    }
     return atn_predict_once(&ATN_SIM, 148, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
@@ -26194,7 +26361,7 @@ fn atn_decide_152(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
     return atn_predict_once(&ATN_SIM, 152, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_153(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_153(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() && tokens[pos] < 152 {
         match tokens[pos] {
             == TokenKind::OpenBracket | == TokenKind::OpenParen | == TokenKind::OpenBrace => {
@@ -26291,10 +26458,18 @@ fn atn_decide_153(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
             },
         };
     }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::Case | == TokenKind::Default => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
+            },
+            _ => {},
+        };
+    }
     return atn_predict_once(&ATN_SIM, 153, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_154(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_154(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() && tokens[pos] < 152 {
         match tokens[pos] {
             == TokenKind::OpenBracket | == TokenKind::OpenParen | == TokenKind::OpenBrace => {
@@ -26387,10 +26562,18 @@ fn atn_decide_154(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
             },
         };
     }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::Case => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
+            },
+            _ => {},
+        };
+    }
     return atn_predict_once(&ATN_SIM, 154, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_156(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_156(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() && tokens[pos] < 152 {
         match tokens[pos] {
             == TokenKind::OpenBracket | == TokenKind::OpenParen | == TokenKind::OpenBrace => {
@@ -26417,6 +26600,14 @@ fn atn_decide_156(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
             _ => {
                 return 1;
             },
+        };
+    }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::Finally => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
+            },
+            _ => {},
         };
     }
     return atn_predict_once(&ATN_SIM, 156, atn, tokens, pos, TokenKind::EOF, min_prec);
@@ -26929,7 +27120,7 @@ fn atn_decide_177(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
     return atn_predict_once(&ATN_SIM, 177, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_178(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_178(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
             == TokenKind::OpenBracket => {
@@ -26947,10 +27138,21 @@ fn atn_decide_178(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
             _ => {},
         };
     }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::ReadOnly | == TokenKind::Async | == TokenKind::Static => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 1; }
+            },
+            == TokenKind::Private | == TokenKind::Public | == TokenKind::Protected => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
+            },
+            _ => {},
+        };
+    }
     return atn_predict_once(&ATN_SIM, 178, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_179(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_179(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
             == TokenKind::OpenBracket => {
@@ -27031,10 +27233,21 @@ fn atn_decide_179(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
             _ => {},
         };
     }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::ReadOnly | == TokenKind::Static => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 1; }
+            },
+            == TokenKind::Async => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
+            },
+            _ => {},
+        };
+    }
     return atn_predict_once(&ATN_SIM, 179, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_180(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_180(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
             == TokenKind::OpenBracket => {
@@ -27052,10 +27265,21 @@ fn atn_decide_180(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
             _ => {},
         };
     }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::ReadOnly => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 1; }
+            },
+            == TokenKind::Static => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
+            },
+            _ => {},
+        };
+    }
     return atn_predict_once(&ATN_SIM, 180, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_181(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_181(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
             == TokenKind::OpenBracket => {
@@ -27069,6 +27293,14 @@ fn atn_decide_181(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
             == TokenKind::ReadOnly => {
                 let alt = atn_dfa_302(tokens, ends, pos + 1);
                 if alt >= 0 { return alt; }
+            },
+            _ => {},
+        };
+    }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::ReadOnly => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
             },
             _ => {},
         };
@@ -27489,7 +27721,7 @@ fn atn_decide_213(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
     return atn_predict_once(&ATN_SIM, 213, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_214(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_214(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
             == TokenKind::CloseBracket => {
@@ -27509,6 +27741,14 @@ fn atn_decide_214(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
                         },
                     };
                 }
+            },
+            _ => {},
+        };
+    }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::Comma => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
             },
             _ => {},
         };
@@ -27798,7 +28038,7 @@ fn atn_decide_218(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
     return atn_predict_once(&ATN_SIM, 218, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_226(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_226(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
             == TokenKind::CloseParen => {
@@ -27825,6 +28065,14 @@ fn atn_decide_226(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
             _ => {},
         };
     }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::Comma => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
+            },
+            _ => {},
+        };
+    }
     return atn_predict_once(&ATN_SIM, 226, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
@@ -27834,7 +28082,7 @@ fn atn_decide_228(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
     return atn_predict_once(&ATN_SIM, 228, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_229(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_229(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() && tokens[pos] < 152 {
         match tokens[pos] {
             == TokenKind::OpenBracket | == TokenKind::OpenParen | == TokenKind::OpenBrace => {
@@ -27860,6 +28108,14 @@ fn atn_decide_229(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
             _ => {
                 return 1;
             },
+        };
+    }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::Comma => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
+            },
+            _ => {},
         };
     }
     return atn_predict_once(&ATN_SIM, 229, atn, tokens, pos, TokenKind::EOF, min_prec);
@@ -28220,7 +28476,7 @@ fn atn_decide_230(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
     return atn_predict_once(&ATN_SIM, 230, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_234(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_234(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() && tokens[pos] < 152 {
         match tokens[pos] {
             == TokenKind::OpenBracket | == TokenKind::OpenParen | == TokenKind::OpenBrace => {
@@ -28318,10 +28574,18 @@ fn atn_decide_234(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
             },
         };
     }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::OpenBracket | == TokenKind::OpenParen | == TokenKind::Assign | == TokenKind::QuestionMark | == TokenKind::QuestionMarkDot | == TokenKind::Dot | == TokenKind::PlusPlus | == TokenKind::MinusMinus | == TokenKind::Plus | == TokenKind::Minus | == TokenKind::Not | == TokenKind::Multiply | == TokenKind::Divide | == TokenKind::Modulus | == TokenKind::Power | == TokenKind::NullCoalesce | == TokenKind::LeftShiftArithmetic | == TokenKind::MoreThan | == TokenKind::LessThanEquals | == TokenKind::GreaterThanEquals | == TokenKind::Equals_ | == TokenKind::NotEquals | == TokenKind::IdentityEquals | == TokenKind::IdentityNotEquals | == TokenKind::BitAnd | == TokenKind::BitXOr | == TokenKind::BitOr | == TokenKind::And | == TokenKind::Or | == TokenKind::MultiplyAssign | == TokenKind::DivideAssign | == TokenKind::ModulusAssign | == TokenKind::PlusAssign | == TokenKind::MinusAssign | == TokenKind::LeftShiftArithmeticAssign | == TokenKind::RightShiftArithmeticAssign | == TokenKind::RightShiftLogicalAssign | == TokenKind::BitAndAssign | == TokenKind::BitXorAssign | == TokenKind::BitOrAssign | == TokenKind::PowerAssign | == TokenKind::NullishCoalescingAssign | == TokenKind::Instanceof | == TokenKind::In | == TokenKind::As | == TokenKind::BackTick => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 1; }
+            },
+            _ => {},
+        };
+    }
     return atn_predict_once(&ATN_SIM, 234, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_235(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_235(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() && tokens[pos] < 152 {
         match tokens[pos] {
             == TokenKind::RegularExpressionLiteral | == TokenKind::BigHexIntegerLiteral | == TokenKind::BigOctalIntegerLiteral | == TokenKind::BigBinaryIntegerLiteral | == TokenKind::BigDecimalIntegerLiteral => {
@@ -28392,10 +28656,21 @@ fn atn_decide_235(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
             },
         };
     }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::RegularExpressionLiteral | == TokenKind::OpenBrace | == TokenKind::BitNot | == TokenKind::NullLiteral | == TokenKind::BooleanLiteral | == TokenKind::DecimalLiteral | == TokenKind::HexIntegerLiteral | == TokenKind::OctalIntegerLiteral | == TokenKind::OctalIntegerLiteral2 | == TokenKind::BinaryIntegerLiteral | == TokenKind::BigHexIntegerLiteral | == TokenKind::BigOctalIntegerLiteral | == TokenKind::BigBinaryIntegerLiteral | == TokenKind::BigDecimalIntegerLiteral | == TokenKind::Break | == TokenKind::Do | == TokenKind::Typeof | == TokenKind::Case | == TokenKind::Else | == TokenKind::New | == TokenKind::Var | == TokenKind::Catch | == TokenKind::Finally | == TokenKind::Return | == TokenKind::Void | == TokenKind::Continue | == TokenKind::For | == TokenKind::Switch | == TokenKind::While | == TokenKind::Debugger | == TokenKind::Function_ | == TokenKind::This | == TokenKind::With | == TokenKind::Default | == TokenKind::If | == TokenKind::Throw | == TokenKind::Delete | == TokenKind::Try | == TokenKind::From | == TokenKind::ReadOnly | == TokenKind::Async | == TokenKind::Await | == TokenKind::Yield | == TokenKind::YieldStar | == TokenKind::Class | == TokenKind::Enum | == TokenKind::Extends | == TokenKind::Super | == TokenKind::Const | == TokenKind::Export | == TokenKind::Import | == TokenKind::Implements | == TokenKind::Let | == TokenKind::Private | == TokenKind::Public | == TokenKind::Interface | == TokenKind::Package | == TokenKind::Protected | == TokenKind::Static | == TokenKind::Any | == TokenKind::Number | == TokenKind::Never | == TokenKind::Boolean | == TokenKind::String | == TokenKind::Unique | == TokenKind::Symbol | == TokenKind::Undefined | == TokenKind::Object | == TokenKind::Of | == TokenKind::KeyOf | == TokenKind::TypeAlias | == TokenKind::Constructor | == TokenKind::Namespace | == TokenKind::Require | == TokenKind::Module | == TokenKind::Abstract | == TokenKind::Identifier | == TokenKind::StringLiteral => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
+            },
+            == TokenKind::Assign | == TokenKind::QuestionMark | == TokenKind::QuestionMarkDot | == TokenKind::Dot | == TokenKind::Multiply | == TokenKind::Divide | == TokenKind::Modulus | == TokenKind::Power | == TokenKind::NullCoalesce | == TokenKind::LeftShiftArithmetic | == TokenKind::MoreThan | == TokenKind::LessThanEquals | == TokenKind::GreaterThanEquals | == TokenKind::Equals_ | == TokenKind::NotEquals | == TokenKind::IdentityEquals | == TokenKind::IdentityNotEquals | == TokenKind::BitAnd | == TokenKind::BitXOr | == TokenKind::BitOr | == TokenKind::And | == TokenKind::Or | == TokenKind::MultiplyAssign | == TokenKind::DivideAssign | == TokenKind::ModulusAssign | == TokenKind::PlusAssign | == TokenKind::MinusAssign | == TokenKind::LeftShiftArithmeticAssign | == TokenKind::RightShiftArithmeticAssign | == TokenKind::RightShiftLogicalAssign | == TokenKind::BitAndAssign | == TokenKind::BitXorAssign | == TokenKind::BitOrAssign | == TokenKind::PowerAssign | == TokenKind::NullishCoalescingAssign => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 1; }
+            },
+            _ => {},
+        };
+    }
     return atn_predict_once(&ATN_SIM, 235, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_236(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_236(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() && tokens[pos] < 152 {
         match tokens[pos] {
             == TokenKind::RegularExpressionLiteral | == TokenKind::BigHexIntegerLiteral | == TokenKind::BigOctalIntegerLiteral | == TokenKind::BigBinaryIntegerLiteral | == TokenKind::BigDecimalIntegerLiteral => {
@@ -28466,10 +28741,21 @@ fn atn_decide_236(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
             },
         };
     }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::RegularExpressionLiteral | == TokenKind::OpenBrace | == TokenKind::BitNot | == TokenKind::NullLiteral | == TokenKind::BooleanLiteral | == TokenKind::DecimalLiteral | == TokenKind::HexIntegerLiteral | == TokenKind::OctalIntegerLiteral | == TokenKind::OctalIntegerLiteral2 | == TokenKind::BinaryIntegerLiteral | == TokenKind::BigHexIntegerLiteral | == TokenKind::BigOctalIntegerLiteral | == TokenKind::BigBinaryIntegerLiteral | == TokenKind::BigDecimalIntegerLiteral | == TokenKind::Break | == TokenKind::Do | == TokenKind::Typeof | == TokenKind::Case | == TokenKind::Else | == TokenKind::New | == TokenKind::Var | == TokenKind::Catch | == TokenKind::Finally | == TokenKind::Return | == TokenKind::Void | == TokenKind::Continue | == TokenKind::For | == TokenKind::Switch | == TokenKind::While | == TokenKind::Debugger | == TokenKind::Function_ | == TokenKind::This | == TokenKind::With | == TokenKind::Default | == TokenKind::If | == TokenKind::Throw | == TokenKind::Delete | == TokenKind::Try | == TokenKind::From | == TokenKind::ReadOnly | == TokenKind::Async | == TokenKind::Await | == TokenKind::Yield | == TokenKind::YieldStar | == TokenKind::Class | == TokenKind::Enum | == TokenKind::Extends | == TokenKind::Super | == TokenKind::Const | == TokenKind::Export | == TokenKind::Import | == TokenKind::Implements | == TokenKind::Let | == TokenKind::Private | == TokenKind::Public | == TokenKind::Interface | == TokenKind::Package | == TokenKind::Protected | == TokenKind::Static | == TokenKind::Any | == TokenKind::Number | == TokenKind::Never | == TokenKind::Boolean | == TokenKind::String | == TokenKind::Unique | == TokenKind::Symbol | == TokenKind::Undefined | == TokenKind::Object | == TokenKind::Of | == TokenKind::KeyOf | == TokenKind::TypeAlias | == TokenKind::Constructor | == TokenKind::Namespace | == TokenKind::Require | == TokenKind::Module | == TokenKind::Abstract | == TokenKind::Identifier | == TokenKind::StringLiteral => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
+            },
+            == TokenKind::Assign | == TokenKind::QuestionMark | == TokenKind::QuestionMarkDot | == TokenKind::Dot | == TokenKind::Multiply | == TokenKind::Divide | == TokenKind::Modulus | == TokenKind::Power | == TokenKind::NullCoalesce | == TokenKind::LeftShiftArithmetic | == TokenKind::MoreThan | == TokenKind::LessThanEquals | == TokenKind::GreaterThanEquals | == TokenKind::Equals_ | == TokenKind::NotEquals | == TokenKind::IdentityEquals | == TokenKind::IdentityNotEquals | == TokenKind::BitAnd | == TokenKind::BitXOr | == TokenKind::BitOr | == TokenKind::And | == TokenKind::Or | == TokenKind::MultiplyAssign | == TokenKind::DivideAssign | == TokenKind::ModulusAssign | == TokenKind::PlusAssign | == TokenKind::MinusAssign | == TokenKind::LeftShiftArithmeticAssign | == TokenKind::RightShiftArithmeticAssign | == TokenKind::RightShiftLogicalAssign | == TokenKind::BitAndAssign | == TokenKind::BitXorAssign | == TokenKind::BitOrAssign | == TokenKind::PowerAssign | == TokenKind::NullishCoalescingAssign => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 1; }
+            },
+            _ => {},
+        };
+    }
     return atn_predict_once(&ATN_SIM, 236, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_237(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_237(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() && tokens[pos] < 152 {
         match tokens[pos] {
             == TokenKind::OpenBrace => {
@@ -28513,10 +28799,81 @@ fn atn_decide_237(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
             },
         };
     }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::OpenBracket => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
+            },
+            == TokenKind::OpenParen => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 4; }
+            },
+            == TokenKind::Assign => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 22; }
+            },
+            == TokenKind::PlusPlus => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 5; }
+            },
+            == TokenKind::MinusMinus => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 6; }
+            },
+            == TokenKind::Plus | == TokenKind::Minus => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 9; }
+            },
+            == TokenKind::Multiply | == TokenKind::Divide | == TokenKind::Modulus => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 8; }
+            },
+            == TokenKind::Power => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 7; }
+            },
+            == TokenKind::NullCoalesce => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 10; }
+            },
+            == TokenKind::LeftShiftArithmetic => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 11; }
+            },
+            == TokenKind::LessThan | == TokenKind::LessThanEquals | == TokenKind::GreaterThanEquals => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 12; }
+            },
+            == TokenKind::Equals_ | == TokenKind::NotEquals | == TokenKind::IdentityEquals | == TokenKind::IdentityNotEquals => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 15; }
+            },
+            == TokenKind::BitAnd => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 16; }
+            },
+            == TokenKind::BitXOr => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 17; }
+            },
+            == TokenKind::BitOr => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 18; }
+            },
+            == TokenKind::And => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 19; }
+            },
+            == TokenKind::Or => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 20; }
+            },
+            == TokenKind::MultiplyAssign | == TokenKind::DivideAssign | == TokenKind::ModulusAssign | == TokenKind::PlusAssign | == TokenKind::MinusAssign | == TokenKind::LeftShiftArithmeticAssign | == TokenKind::RightShiftArithmeticAssign | == TokenKind::RightShiftLogicalAssign | == TokenKind::BitAndAssign | == TokenKind::BitXorAssign | == TokenKind::BitOrAssign | == TokenKind::PowerAssign | == TokenKind::NullishCoalescingAssign => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 23; }
+            },
+            == TokenKind::Instanceof => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 13; }
+            },
+            == TokenKind::In => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 14; }
+            },
+            == TokenKind::As => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 25; }
+            },
+            == TokenKind::BackTick => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 24; }
+            },
+            _ => {},
+        };
+    }
     return atn_predict_once(&ATN_SIM, 237, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_241(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_241(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() && tokens[pos] < 152 {
         match tokens[pos] {
             == TokenKind::OpenBracket | == TokenKind::OpenParen | == TokenKind::OpenBrace => {
@@ -28599,10 +28956,18 @@ fn atn_decide_241(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
             },
         };
     }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::OpenBracket | == TokenKind::OpenParen | == TokenKind::Assign | == TokenKind::QuestionMark | == TokenKind::QuestionMarkDot | == TokenKind::Dot | == TokenKind::PlusPlus | == TokenKind::MinusMinus | == TokenKind::Plus | == TokenKind::Minus | == TokenKind::Not | == TokenKind::Multiply | == TokenKind::Divide | == TokenKind::Modulus | == TokenKind::Power | == TokenKind::NullCoalesce | == TokenKind::LeftShiftArithmetic | == TokenKind::MoreThan | == TokenKind::LessThanEquals | == TokenKind::GreaterThanEquals | == TokenKind::Equals_ | == TokenKind::NotEquals | == TokenKind::IdentityEquals | == TokenKind::IdentityNotEquals | == TokenKind::BitAnd | == TokenKind::BitXOr | == TokenKind::BitOr | == TokenKind::And | == TokenKind::Or | == TokenKind::MultiplyAssign | == TokenKind::DivideAssign | == TokenKind::ModulusAssign | == TokenKind::PlusAssign | == TokenKind::MinusAssign | == TokenKind::LeftShiftArithmeticAssign | == TokenKind::RightShiftArithmeticAssign | == TokenKind::RightShiftLogicalAssign | == TokenKind::BitAndAssign | == TokenKind::BitXorAssign | == TokenKind::BitOrAssign | == TokenKind::PowerAssign | == TokenKind::NullishCoalescingAssign | == TokenKind::Instanceof | == TokenKind::In | == TokenKind::As | == TokenKind::BackTick => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 1; }
+            },
+            _ => {},
+        };
+    }
     return atn_predict_once(&ATN_SIM, 241, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_244(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_244(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() && tokens[pos] < 152 {
         match tokens[pos] {
             == TokenKind::OpenBracket | == TokenKind::OpenParen | == TokenKind::OpenBrace => {
@@ -28683,6 +29048,14 @@ fn atn_decide_244(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
             _ => {
                 return 1;
             },
+        };
+    }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::OpenBracket | == TokenKind::OpenParen | == TokenKind::Assign | == TokenKind::QuestionMark | == TokenKind::QuestionMarkDot | == TokenKind::Dot | == TokenKind::PlusPlus | == TokenKind::MinusMinus | == TokenKind::Plus | == TokenKind::Minus | == TokenKind::Not | == TokenKind::Multiply | == TokenKind::Divide | == TokenKind::Modulus | == TokenKind::Power | == TokenKind::NullCoalesce | == TokenKind::LeftShiftArithmetic | == TokenKind::MoreThan | == TokenKind::LessThanEquals | == TokenKind::GreaterThanEquals | == TokenKind::Equals_ | == TokenKind::NotEquals | == TokenKind::IdentityEquals | == TokenKind::IdentityNotEquals | == TokenKind::BitAnd | == TokenKind::BitXOr | == TokenKind::BitOr | == TokenKind::And | == TokenKind::Or | == TokenKind::MultiplyAssign | == TokenKind::DivideAssign | == TokenKind::ModulusAssign | == TokenKind::PlusAssign | == TokenKind::MinusAssign | == TokenKind::LeftShiftArithmeticAssign | == TokenKind::RightShiftArithmeticAssign | == TokenKind::RightShiftLogicalAssign | == TokenKind::BitAndAssign | == TokenKind::BitXorAssign | == TokenKind::BitOrAssign | == TokenKind::PowerAssign | == TokenKind::NullishCoalescingAssign | == TokenKind::Instanceof | == TokenKind::In | == TokenKind::As | == TokenKind::BackTick => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 1; }
+            },
+            _ => {},
         };
     }
     return atn_predict_once(&ATN_SIM, 244, atn, tokens, pos, TokenKind::EOF, min_prec);
@@ -28891,7 +29264,7 @@ fn atn_decide_250(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
     return atn_predict_once(&ATN_SIM, 250, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_251(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_251(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() && tokens[pos] < 152 {
         match tokens[pos] {
             == TokenKind::OpenParen | == TokenKind::OpenBrace => {
@@ -28903,6 +29276,14 @@ fn atn_decide_251(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
             _ => {
                 return 1;
             },
+        };
+    }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::OpenBracket => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
+            },
+            _ => {},
         };
     }
     return atn_predict_once(&ATN_SIM, 251, atn, tokens, pos, TokenKind::EOF, min_prec);

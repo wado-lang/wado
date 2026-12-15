@@ -6760,7 +6760,7 @@ fn scan_analyze_stmt(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor
     let mut pos = pos;
     if pos >= tokens.len() || tokens[pos] != TokenKind::K_ANALYZE { return -1; }
     pos += 1;
-    if atn_decide_12(atn, tokens, group_ends, pos, 0) == 0 {
+    if atn_decide_12(atn, tokens, group_ends, pos, 0, follow) == 0 {
         let sp = pos;
         let gp_420 = pos;
         let sgk_420 = if pos < tokens.len() { tokens[pos] } else { TokenKind::EOF };
@@ -6828,7 +6828,7 @@ fn scan_begin_stmt(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor, 
     if atn_decide_17(atn, tokens, group_ends, pos, 0) == 0 {
         let sp = pos;
         pos += 1;
-        if atn_decide_18(atn, tokens, group_ends, pos, 0) == 0 {
+        if atn_decide_18(atn, tokens, group_ends, pos, 0, follow) == 0 {
             let sp = pos;
             pos = scan_any_name(tokens, pos, atn, group_ends, memo);
             if pos < 0 { pos = sp; }
@@ -6845,7 +6845,7 @@ fn scan_commit_stmt(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor,
     if atn_decide_20(atn, tokens, group_ends, pos, 0) == 0 {
         let sp = pos;
         pos += 1;
-        if atn_decide_21(atn, tokens, group_ends, pos, 0) == 0 {
+        if atn_decide_21(atn, tokens, group_ends, pos, 0, follow) == 0 {
             let sp = pos;
             pos = scan_any_name(tokens, pos, atn, group_ends, memo);
             if pos < 0 { pos = sp; }
@@ -8356,7 +8356,7 @@ fn scan_reindex_stmt(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor
     let mut pos = pos;
     if pos >= tokens.len() || tokens[pos] != TokenKind::K_REINDEX { return -1; }
     pos += 1;
-    if atn_decide_103(atn, tokens, group_ends, pos, 0) == 0 {
+    if atn_decide_103(atn, tokens, group_ends, pos, 0, follow) == 0 {
         let sp = pos;
         let gp_415 = pos;
         let sgk_415 = if pos < tokens.len() { tokens[pos] } else { TokenKind::EOF };
@@ -8432,7 +8432,7 @@ fn scan_rollback_stmt(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredicto
     if atn_decide_108(atn, tokens, group_ends, pos, 0) == 0 {
         let sp = pos;
         pos += 1;
-        if atn_decide_109(atn, tokens, group_ends, pos, 0) == 0 {
+        if atn_decide_109(atn, tokens, group_ends, pos, 0, follow) == 0 {
             let sp = pos;
             pos = scan_any_name(tokens, pos, atn, group_ends, memo);
             if pos < 0 { pos = sp; }
@@ -9097,7 +9097,7 @@ fn scan_column_def(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor, 
     let mut pos = pos;
     pos = scan_any_name(tokens, pos, atn, group_ends, memo);
     if pos < 0 { return -1; }
-    if atn_decide_154(atn, tokens, group_ends, pos, 0) == 0 {
+    if atn_decide_154(atn, tokens, group_ends, pos, 0, follow) == 0 {
         let sp = pos;
         atn.stack.push(1622);
         pos = scan_type_name(tokens, pos, atn, group_ends, memo, follow_push(FOLLOW_SITE_60, follow));
@@ -9119,7 +9119,7 @@ fn scan_type_name(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor, g
     let mut pos = pos;
     pos = scan_any_name(tokens, pos, atn, group_ends, memo);
     if pos < 0 { return -1; }
-    while atn_decide_156(atn, tokens, group_ends, pos, 0) == 1 {
+    while atn_decide_156(atn, tokens, group_ends, pos, 0, follow) == 1 {
         let sp = pos;
         pos = scan_any_name(tokens, pos, atn, group_ends, memo);
         if pos < 0 { pos = sp; break; }
@@ -9710,7 +9710,7 @@ fn scan_expr_lr_17(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor, 
     pos = scan_expr(tokens, pos, atn, group_ends, memo, follow_push(FOLLOW_SITE_74, follow), 0);
     atn.stack.pop();
     if pos < 0 { return -1; }
-    if atn_decide_194(atn, tokens, group_ends, pos, min_prec) == 0 {
+    if atn_decide_194(atn, tokens, group_ends, pos, min_prec, follow) == 0 {
         let sp = pos;
         sg_336_done: {
             sg_336: {
@@ -9854,7 +9854,7 @@ fn scan_foreign_key_clause(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPre
     pos += 1;
     pos = scan_any_name(tokens, pos, atn, group_ends, memo);
     if pos < 0 { return -1; }
-    if atn_decide_198(atn, tokens, group_ends, pos, 0) == 0 {
+    if atn_decide_198(atn, tokens, group_ends, pos, 0, follow) == 0 {
         let sp = pos;
         sg_281_done: {
             sg_281: {
@@ -9883,7 +9883,7 @@ fn scan_foreign_key_clause(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPre
         }
         if pos < 0 { pos = sp; }
     }
-    while atn_decide_200(atn, tokens, group_ends, pos, 0) == 0 {
+    while atn_decide_200(atn, tokens, group_ends, pos, 0, follow) == 0 {
         let sp = pos;
         sg_283_done: {
             let sgk_283 = if pos < tokens.len() { tokens[pos] } else { TokenKind::EOF };
@@ -11015,7 +11015,7 @@ fn _parse_sql_stmt_list__inner(p: &mut Parser, follow: i64 = 0) {
     }
     loop {
         if p.recovering { break; }
-        let rs_pick_6 = atn_verified(5, 2, &mut p.atn, &p.kinds, p.pos, 0, atn_decide_5(&mut p.atn, &p.kinds, &p.group_ends, p.pos, 0));
+        let rs_pick_6 = atn_verified(5, 2, &mut p.atn, &p.kinds, p.pos, 0, atn_decide_5(&mut p.atn, &p.kinds, &p.group_ends, p.pos, 0, follow));
         if rs_pick_6 < 0 && rs_pick_6 != ATN_NOTHING_STARTS { p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED); }
         let rs_simulated_6 = rs_pick_6 == 0;
         if !p.recovering && !p.speculating {
@@ -11720,7 +11720,7 @@ fn _parse_alter_table_stmt(p: &mut Parser, follow: i64 = 0) {
 
 fn _parse_analyze_stmt__inner(p: &mut Parser, follow: i64 = 0) {
     p.expect(TokenKind::K_ANALYZE, &SYNC_7, true);
-    let rs_pick_16 = atn_verified(12, 2, &mut p.atn, &p.kinds, p.pos, 0, atn_decide_12(&mut p.atn, &p.kinds, &p.group_ends, p.pos, 0));
+    let rs_pick_16 = atn_verified(12, 2, &mut p.atn, &p.kinds, p.pos, 0, atn_decide_12(&mut p.atn, &p.kinds, &p.group_ends, p.pos, 0, follow));
     if rs_pick_16 < 0 && rs_pick_16 != ATN_NOTHING_STARTS { p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED); }
     let rs_simulated_16 = rs_pick_16 == 0;
     if !p.recovering && !p.speculating {
@@ -11915,7 +11915,7 @@ fn _parse_begin_stmt__inner(p: &mut Parser, follow: i64 = 0) {
                     sg_5: {
                         if pos >= tokens.len() || tokens[pos] != TokenKind::K_TRANSACTION { break sg_5; }
                         pos += 1;
-                        if atn_decide_18(&mut p.atn, tokens, &p.group_ends, pos, 0) == 0 {
+                        if atn_decide_18(&mut p.atn, tokens, &p.group_ends, pos, 0, follow) == 0 {
                             let sp = pos;
                             pos = scan_any_name(tokens, pos, &mut p.atn, &p.group_ends, &mut p.memo);
                             if pos < 0 { pos = sp; }
@@ -11932,7 +11932,7 @@ fn _parse_begin_stmt__inner(p: &mut Parser, follow: i64 = 0) {
     }
     if rs_simulated_21 {
         p.expect(TokenKind::K_TRANSACTION, &SYNC_7, true);
-        let rs_pick_23 = atn_verified(18, 2, &mut p.atn, &p.kinds, p.pos, 0, atn_decide_18(&mut p.atn, &p.kinds, &p.group_ends, p.pos, 0));
+        let rs_pick_23 = atn_verified(18, 2, &mut p.atn, &p.kinds, p.pos, 0, atn_decide_18(&mut p.atn, &p.kinds, &p.group_ends, p.pos, 0, follow));
         if rs_pick_23 < 0 && rs_pick_23 != ATN_NOTHING_STARTS { p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED); }
         let rs_simulated_23 = rs_pick_23 == 0;
         if !p.recovering && !p.speculating {
@@ -11982,7 +11982,7 @@ fn _parse_commit_stmt__inner(p: &mut Parser, follow: i64 = 0) {
                     sg_6: {
                         if pos >= tokens.len() || tokens[pos] != TokenKind::K_TRANSACTION { break sg_6; }
                         pos += 1;
-                        if atn_decide_21(&mut p.atn, tokens, &p.group_ends, pos, 0) == 0 {
+                        if atn_decide_21(&mut p.atn, tokens, &p.group_ends, pos, 0, follow) == 0 {
                             let sp = pos;
                             pos = scan_any_name(tokens, pos, &mut p.atn, &p.group_ends, &mut p.memo);
                             if pos < 0 { pos = sp; }
@@ -11999,7 +11999,7 @@ fn _parse_commit_stmt__inner(p: &mut Parser, follow: i64 = 0) {
     }
     if rs_simulated_25 {
         p.expect(TokenKind::K_TRANSACTION, &SYNC_7, true);
-        let rs_pick_27 = atn_verified(21, 2, &mut p.atn, &p.kinds, p.pos, 0, atn_decide_21(&mut p.atn, &p.kinds, &p.group_ends, p.pos, 0));
+        let rs_pick_27 = atn_verified(21, 2, &mut p.atn, &p.kinds, p.pos, 0, atn_decide_21(&mut p.atn, &p.kinds, &p.group_ends, p.pos, 0, follow));
         if rs_pick_27 < 0 && rs_pick_27 != ATN_NOTHING_STARTS { p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED); }
         let rs_simulated_27 = rs_pick_27 == 0;
         if !p.recovering && !p.speculating {
@@ -15876,7 +15876,7 @@ fn _parse_pragma_stmt(p: &mut Parser, follow: i64 = 0) {
 
 fn _parse_reindex_stmt__inner(p: &mut Parser, follow: i64 = 0) {
     p.expect(TokenKind::K_REINDEX, &SYNC_7, true);
-    let rs_pick_163 = atn_verified(103, 2, &mut p.atn, &p.kinds, p.pos, 0, atn_decide_103(&mut p.atn, &p.kinds, &p.group_ends, p.pos, 0));
+    let rs_pick_163 = atn_verified(103, 2, &mut p.atn, &p.kinds, p.pos, 0, atn_decide_103(&mut p.atn, &p.kinds, &p.group_ends, p.pos, 0, follow));
     if rs_pick_163 < 0 && rs_pick_163 != ATN_NOTHING_STARTS { p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED); }
     let rs_simulated_163 = rs_pick_163 == 0;
     if !p.recovering && !p.speculating {
@@ -16122,7 +16122,7 @@ fn _parse_rollback_stmt__inner(p: &mut Parser, follow: i64 = 0) {
                     sg_122: {
                         if pos >= tokens.len() || tokens[pos] != TokenKind::K_TRANSACTION { break sg_122; }
                         pos += 1;
-                        if atn_decide_109(&mut p.atn, tokens, &p.group_ends, pos, 0) == 0 {
+                        if atn_decide_109(&mut p.atn, tokens, &p.group_ends, pos, 0, follow) == 0 {
                             let sp = pos;
                             pos = scan_any_name(tokens, pos, &mut p.atn, &p.group_ends, &mut p.memo);
                             if pos < 0 { pos = sp; }
@@ -16139,7 +16139,7 @@ fn _parse_rollback_stmt__inner(p: &mut Parser, follow: i64 = 0) {
     }
     if rs_simulated_169 {
         p.expect(TokenKind::K_TRANSACTION, &SYNC_7, true);
-        let rs_pick_171 = atn_verified(109, 2, &mut p.atn, &p.kinds, p.pos, 0, atn_decide_109(&mut p.atn, &p.kinds, &p.group_ends, p.pos, 0));
+        let rs_pick_171 = atn_verified(109, 2, &mut p.atn, &p.kinds, p.pos, 0, atn_decide_109(&mut p.atn, &p.kinds, &p.group_ends, p.pos, 0, follow));
         if rs_pick_171 < 0 && rs_pick_171 != ATN_NOTHING_STARTS { p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED); }
         let rs_simulated_171 = rs_pick_171 == 0;
         if !p.recovering && !p.speculating {
@@ -18195,7 +18195,7 @@ fn _parse_column_def__inner(p: &mut Parser, follow: i64 = 0) {
     p.site = 178;
     p.atn_ret_pending = 1618;
     _parse_column_name(p);
-    let rs_pick_243 = atn_verified(154, 2, &mut p.atn, &p.kinds, p.pos, 0, atn_decide_154(&mut p.atn, &p.kinds, &p.group_ends, p.pos, 0));
+    let rs_pick_243 = atn_verified(154, 2, &mut p.atn, &p.kinds, p.pos, 0, atn_decide_154(&mut p.atn, &p.kinds, &p.group_ends, p.pos, 0, follow));
     if rs_pick_243 < 0 && rs_pick_243 != ATN_NOTHING_STARTS { p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED); }
     let rs_simulated_243 = rs_pick_243 == 0;
     if !p.recovering && !p.speculating {
@@ -18276,7 +18276,7 @@ fn _parse_type_name__inner(p: &mut Parser, follow: i64 = 0) {
     }
     loop {
         if p.recovering { break; }
-        let rs_pick_245 = atn_verified(156, 2, &mut p.atn, &p.kinds, p.pos, 0, atn_decide_156(&mut p.atn, &p.kinds, &p.group_ends, p.pos, 0));
+        let rs_pick_245 = atn_verified(156, 2, &mut p.atn, &p.kinds, p.pos, 0, atn_decide_156(&mut p.atn, &p.kinds, &p.group_ends, p.pos, 0, follow));
         if rs_pick_245 < 0 && rs_pick_245 != ATN_NOTHING_STARTS { p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED); }
         if rs_pick_245 != 1 { break; }
         p.site = 181;
@@ -19874,7 +19874,7 @@ fn _parse_expr__inner(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0) {
             p.site = 232;
             p.atn_ret_pending = 1954;
             _parse_expr(p, follow_push(FOLLOW_SITE_74, follow), 0);
-            let rs_pick_283 = atn_verified(194, 2, &mut p.atn, &p.kinds, p.pos, min_prec, atn_decide_194(&mut p.atn, &p.kinds, &p.group_ends, p.pos, min_prec));
+            let rs_pick_283 = atn_verified(194, 2, &mut p.atn, &p.kinds, p.pos, min_prec, atn_decide_194(&mut p.atn, &p.kinds, &p.group_ends, p.pos, min_prec, follow));
             if rs_pick_283 < 0 && rs_pick_283 != ATN_NOTHING_STARTS { p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED); }
             let rs_simulated_283 = rs_pick_283 == 0;
             if !p.recovering && !p.speculating {
@@ -19989,7 +19989,7 @@ fn _parse_foreign_key_clause__inner(p: &mut Parser, follow: i64 = 0) {
     p.site = 246;
     p.atn_ret_pending = 1998;
     _parse_foreign_table(p);
-    let rs_pick_297 = atn_verified(198, 2, &mut p.atn, &p.kinds, p.pos, 0, atn_decide_198(&mut p.atn, &p.kinds, &p.group_ends, p.pos, 0));
+    let rs_pick_297 = atn_verified(198, 2, &mut p.atn, &p.kinds, p.pos, 0, atn_decide_198(&mut p.atn, &p.kinds, &p.group_ends, p.pos, 0, follow));
     if rs_pick_297 < 0 && rs_pick_297 != ATN_NOTHING_STARTS { p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED); }
     let rs_simulated_297 = rs_pick_297 == 0;
     if !p.recovering && !p.speculating {
@@ -20048,7 +20048,7 @@ fn _parse_foreign_key_clause__inner(p: &mut Parser, follow: i64 = 0) {
     }
     loop {
         if p.recovering { break; }
-        let rs_pick_301 = atn_verified(200, 2, &mut p.atn, &p.kinds, p.pos, 0, atn_decide_200(&mut p.atn, &p.kinds, &p.group_ends, p.pos, 0));
+        let rs_pick_301 = atn_verified(200, 2, &mut p.atn, &p.kinds, p.pos, 0, atn_decide_200(&mut p.atn, &p.kinds, &p.group_ends, p.pos, 0, follow));
         if rs_pick_301 < 0 && rs_pick_301 != ATN_NOTHING_STARTS { p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED); }
         let rs_simulated_301 = rs_pick_301 == 0;
         if !p.recovering && !p.speculating {
@@ -20201,7 +20201,7 @@ fn _parse_foreign_key_clause__inner(p: &mut Parser, follow: i64 = 0) {
             p.no_viable("no viable alternative", p.peek_span(), &EXPECTED_91);
         }
     }
-    let rs_pick_306 = atn_verified(204, 2, &mut p.atn, &p.kinds, p.pos, 0, atn_decide_204(&mut p.atn, &p.kinds, &p.group_ends, p.pos, 0));
+    let rs_pick_306 = atn_verified(204, 2, &mut p.atn, &p.kinds, p.pos, 0, atn_decide_204(&mut p.atn, &p.kinds, &p.group_ends, p.pos, 0, follow));
     if rs_pick_306 < 0 && rs_pick_306 != ATN_NOTHING_STARTS { p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED); }
     let rs_simulated_306 = rs_pick_306 == 0;
     if !p.recovering && !p.speculating {
@@ -24429,7 +24429,7 @@ fn atn_decide_3(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<
     return atn_predict_once(&ATN_SIM, 3, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_5(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_5(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
             == TokenKind::SCOL => {
@@ -24464,6 +24464,14 @@ fn atn_decide_5(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<
             },
             == TokenKind::K_ALTER | == TokenKind::K_ANALYZE | == TokenKind::K_ATTACH | == TokenKind::K_BEGIN | == TokenKind::K_COMMIT | == TokenKind::K_CREATE | == TokenKind::K_DELETE | == TokenKind::K_DETACH | == TokenKind::K_DROP | == TokenKind::K_END | == TokenKind::K_EXPLAIN | == TokenKind::K_INSERT | == TokenKind::K_PRAGMA | == TokenKind::K_REINDEX | == TokenKind::K_RELEASE | == TokenKind::K_REPLACE | == TokenKind::K_ROLLBACK | == TokenKind::K_SAVEPOINT | == TokenKind::K_SELECT | == TokenKind::K_UPDATE | == TokenKind::K_VACUUM | == TokenKind::K_VALUES | == TokenKind::K_WITH | == TokenKind::UNEXPECTED_CHAR => {
                 return 1;
+            },
+            _ => {},
+        };
+    }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::SCOL => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
             },
             _ => {},
         };
@@ -27110,7 +27118,7 @@ fn atn_decide_11(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array
     return atn_predict_once(&ATN_SIM, 11, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_12(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_12(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() && tokens[pos] < 160 {
         match tokens[pos] {
             == TokenKind::OPEN_PAR => {
@@ -27713,6 +27721,14 @@ fn atn_decide_12(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array
             _ => {
                 return 0;
             },
+        };
+    }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::K_ALTER | == TokenKind::K_ANALYZE | == TokenKind::K_ATTACH | == TokenKind::K_BEGIN | == TokenKind::K_COMMIT | == TokenKind::K_CREATE | == TokenKind::K_DELETE | == TokenKind::K_DETACH | == TokenKind::K_DROP | == TokenKind::K_END | == TokenKind::K_EXPLAIN | == TokenKind::K_INSERT | == TokenKind::K_PRAGMA | == TokenKind::K_REINDEX | == TokenKind::K_RELEASE | == TokenKind::K_REPLACE | == TokenKind::K_ROLLBACK | == TokenKind::K_SAVEPOINT | == TokenKind::K_SELECT | == TokenKind::K_UPDATE | == TokenKind::K_VACUUM | == TokenKind::K_VALUES | == TokenKind::K_WITH => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
+            },
+            _ => {},
         };
     }
     return atn_predict_once(&ATN_SIM, 12, atn, tokens, pos, TokenKind::EOF, min_prec);
@@ -28332,7 +28348,7 @@ fn atn_decide_17(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array
     return atn_predict_once(&ATN_SIM, 17, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_18(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_18(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() && tokens[pos] < 160 {
         match tokens[pos] {
             == TokenKind::OPEN_PAR => {
@@ -28927,6 +28943,14 @@ fn atn_decide_18(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array
             },
         };
     }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::K_ALTER | == TokenKind::K_ANALYZE | == TokenKind::K_ATTACH | == TokenKind::K_BEGIN | == TokenKind::K_COMMIT | == TokenKind::K_CREATE | == TokenKind::K_DELETE | == TokenKind::K_DETACH | == TokenKind::K_DROP | == TokenKind::K_END | == TokenKind::K_EXPLAIN | == TokenKind::K_INSERT | == TokenKind::K_PRAGMA | == TokenKind::K_REINDEX | == TokenKind::K_RELEASE | == TokenKind::K_REPLACE | == TokenKind::K_ROLLBACK | == TokenKind::K_SAVEPOINT | == TokenKind::K_SELECT | == TokenKind::K_UPDATE | == TokenKind::K_VACUUM | == TokenKind::K_VALUES | == TokenKind::K_WITH => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
+            },
+            _ => {},
+        };
+    }
     return atn_predict_once(&ATN_SIM, 18, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
@@ -28936,7 +28960,7 @@ fn atn_decide_20(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array
     return atn_predict_once(&ATN_SIM, 20, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_21(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_21(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() && tokens[pos] < 160 {
         match tokens[pos] {
             == TokenKind::OPEN_PAR => {
@@ -29529,6 +29553,14 @@ fn atn_decide_21(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array
             _ => {
                 return 0;
             },
+        };
+    }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::K_ALTER | == TokenKind::K_ANALYZE | == TokenKind::K_ATTACH | == TokenKind::K_BEGIN | == TokenKind::K_COMMIT | == TokenKind::K_CREATE | == TokenKind::K_DELETE | == TokenKind::K_DETACH | == TokenKind::K_DROP | == TokenKind::K_END | == TokenKind::K_EXPLAIN | == TokenKind::K_INSERT | == TokenKind::K_PRAGMA | == TokenKind::K_REINDEX | == TokenKind::K_RELEASE | == TokenKind::K_REPLACE | == TokenKind::K_ROLLBACK | == TokenKind::K_SAVEPOINT | == TokenKind::K_SELECT | == TokenKind::K_UPDATE | == TokenKind::K_VACUUM | == TokenKind::K_VALUES | == TokenKind::K_WITH => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
+            },
+            _ => {},
         };
     }
     return atn_predict_once(&ATN_SIM, 21, atn, tokens, pos, TokenKind::EOF, min_prec);
@@ -30270,7 +30302,7 @@ fn atn_decide_101(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
     return atn_predict_once(&ATN_SIM, 101, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_103(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_103(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() && tokens[pos] < 160 {
         match tokens[pos] {
             == TokenKind::OPEN_PAR => {
@@ -30875,6 +30907,14 @@ fn atn_decide_103(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
             },
         };
     }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::K_ALTER | == TokenKind::K_ANALYZE | == TokenKind::K_ATTACH | == TokenKind::K_BEGIN | == TokenKind::K_COMMIT | == TokenKind::K_CREATE | == TokenKind::K_DELETE | == TokenKind::K_DETACH | == TokenKind::K_DROP | == TokenKind::K_END | == TokenKind::K_EXPLAIN | == TokenKind::K_INSERT | == TokenKind::K_PRAGMA | == TokenKind::K_REINDEX | == TokenKind::K_RELEASE | == TokenKind::K_REPLACE | == TokenKind::K_ROLLBACK | == TokenKind::K_SAVEPOINT | == TokenKind::K_SELECT | == TokenKind::K_UPDATE | == TokenKind::K_VACUUM | == TokenKind::K_VALUES | == TokenKind::K_WITH => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
+            },
+            _ => {},
+        };
+    }
     return atn_predict_once(&ATN_SIM, 103, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
@@ -30927,7 +30967,7 @@ fn atn_decide_108(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
     return atn_predict_once(&ATN_SIM, 108, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_109(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_109(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() && tokens[pos] < 160 {
         match tokens[pos] {
             == TokenKind::OPEN_PAR => {
@@ -32189,6 +32229,14 @@ fn atn_decide_109(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
             _ => {
                 return 0;
             },
+        };
+    }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::K_ALTER | == TokenKind::K_ANALYZE | == TokenKind::K_ATTACH | == TokenKind::K_BEGIN | == TokenKind::K_COMMIT | == TokenKind::K_CREATE | == TokenKind::K_DELETE | == TokenKind::K_DETACH | == TokenKind::K_DROP | == TokenKind::K_END | == TokenKind::K_EXPLAIN | == TokenKind::K_INSERT | == TokenKind::K_PRAGMA | == TokenKind::K_REINDEX | == TokenKind::K_RELEASE | == TokenKind::K_REPLACE | == TokenKind::K_ROLLBACK | == TokenKind::K_SAVEPOINT | == TokenKind::K_SELECT | == TokenKind::K_UPDATE | == TokenKind::K_VACUUM | == TokenKind::K_VALUES | == TokenKind::K_WITH => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
+            },
+            _ => {},
         };
     }
     return atn_predict_once(&ATN_SIM, 109, atn, tokens, pos, TokenKind::EOF, min_prec);
@@ -35579,7 +35627,7 @@ fn atn_decide_152(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
     return atn_predict_once(&ATN_SIM, 152, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_154(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_154(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() && tokens[pos] < 160 {
         match tokens[pos] {
             == TokenKind::OPEN_PAR => {
@@ -40561,6 +40609,14 @@ fn atn_decide_154(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
             },
         };
     }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::K_ALTER | == TokenKind::K_ANALYZE | == TokenKind::K_ATTACH | == TokenKind::K_BEGIN | == TokenKind::K_COMMIT | == TokenKind::K_CREATE | == TokenKind::K_DELETE | == TokenKind::K_DETACH | == TokenKind::K_DROP | == TokenKind::K_END | == TokenKind::K_EXPLAIN | == TokenKind::K_INSERT | == TokenKind::K_PRAGMA | == TokenKind::K_REINDEX | == TokenKind::K_RELEASE | == TokenKind::K_REPLACE | == TokenKind::K_ROLLBACK | == TokenKind::K_SAVEPOINT | == TokenKind::K_SELECT | == TokenKind::K_UPDATE | == TokenKind::K_VACUUM | == TokenKind::K_VALUES | == TokenKind::K_WITH => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
+            },
+            _ => {},
+        };
+    }
     return atn_predict_once(&ATN_SIM, 154, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
@@ -40579,7 +40635,7 @@ fn atn_decide_155(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
     return atn_predict_once(&ATN_SIM, 155, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_156(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_156(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() && tokens[pos] < 160 {
         match tokens[pos] {
             == TokenKind::SCOL | == TokenKind::CLOSE_PAR | == TokenKind::COMMA | == TokenKind::UNEXPECTED_CHAR => {
@@ -46434,6 +46490,14 @@ fn atn_decide_156(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
             },
         };
     }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::K_ALTER | == TokenKind::K_ANALYZE | == TokenKind::K_ATTACH | == TokenKind::K_BEGIN | == TokenKind::K_CHECK | == TokenKind::K_COLLATE | == TokenKind::K_COMMIT | == TokenKind::K_CONSTRAINT | == TokenKind::K_CREATE | == TokenKind::K_DEFAULT | == TokenKind::K_DELETE | == TokenKind::K_DETACH | == TokenKind::K_DROP | == TokenKind::K_END | == TokenKind::K_EXPLAIN | == TokenKind::K_INSERT | == TokenKind::K_NOT | == TokenKind::K_NULL | == TokenKind::K_PRAGMA | == TokenKind::K_PRIMARY | == TokenKind::K_REFERENCES | == TokenKind::K_REINDEX | == TokenKind::K_RELEASE | == TokenKind::K_REPLACE | == TokenKind::K_ROLLBACK | == TokenKind::K_SAVEPOINT | == TokenKind::K_SELECT | == TokenKind::K_UNIQUE | == TokenKind::K_UPDATE | == TokenKind::K_VACUUM | == TokenKind::K_VALUES | == TokenKind::K_WITH => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 1; }
+            },
+            _ => {},
+        };
+    }
     return atn_predict_once(&ATN_SIM, 156, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
@@ -51527,13 +51591,24 @@ fn atn_decide_191(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
     return atn_predict_once(&ATN_SIM, 191, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_194(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_194(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() && tokens[pos] < 160 {
         match tokens[pos] {
             == TokenKind::type_0 | == TokenKind::DOT | == TokenKind::OPEN_PAR | == TokenKind::TILDE | == TokenKind::K_ABORT | == TokenKind::K_ACTION | == TokenKind::K_ADD | == TokenKind::K_AFTER | == TokenKind::K_ALL | == TokenKind::K_AUTOINCREMENT | == TokenKind::K_BEFORE | == TokenKind::K_BY | == TokenKind::K_CASCADE | == TokenKind::K_CASE | == TokenKind::K_CAST | == TokenKind::K_CHECK | == TokenKind::K_COLUMN | == TokenKind::K_CONFLICT | == TokenKind::K_CONSTRAINT | == TokenKind::K_CURRENT_DATE | == TokenKind::K_CURRENT_TIME | == TokenKind::K_CURRENT_TIMESTAMP | == TokenKind::K_DATABASE | == TokenKind::K_DEFAULT | == TokenKind::K_DEFERRABLE | == TokenKind::K_DEFERRED | == TokenKind::K_DISTINCT | == TokenKind::K_EACH | == TokenKind::K_ESCAPE | == TokenKind::K_EXCLUSIVE | == TokenKind::K_EXISTS | == TokenKind::K_FAIL | == TokenKind::K_FOR | == TokenKind::K_FOREIGN | == TokenKind::K_FULL | == TokenKind::K_IF | == TokenKind::K_IGNORE | == TokenKind::K_IMMEDIATE | == TokenKind::K_INDEX | == TokenKind::K_INDEXED | == TokenKind::K_INITIALLY | == TokenKind::K_INSTEAD | == TokenKind::K_INTO | == TokenKind::K_KEY | == TokenKind::K_NO | == TokenKind::K_NULL | == TokenKind::K_OF | == TokenKind::K_ON | == TokenKind::K_OUTER | == TokenKind::K_PLAN | == TokenKind::K_PRIMARY | == TokenKind::K_QUERY | == TokenKind::K_RAISE | == TokenKind::K_RECURSIVE | == TokenKind::K_REFERENCES | == TokenKind::K_RENAME | == TokenKind::K_RESTRICT | == TokenKind::K_RIGHT | == TokenKind::K_ROW | == TokenKind::K_SET | == TokenKind::K_TABLE | == TokenKind::K_TEMP | == TokenKind::K_TEMPORARY | == TokenKind::K_TO | == TokenKind::K_TRANSACTION | == TokenKind::K_TRIGGER | == TokenKind::K_UNIQUE | == TokenKind::K_USING | == TokenKind::K_VIEW | == TokenKind::K_VIRTUAL | == TokenKind::K_WITHOUT | == TokenKind::NUMERIC_LITERAL | == TokenKind::BIND_PARAMETER | == TokenKind::BLOB_LITERAL | == TokenKind::SINGLE_LINE_COMMENT | == TokenKind::MULTILINE_COMMENT | == TokenKind::SPACES | == TokenKind::EOF | == TokenKind::ERROR => {},
             _ => {
                 return 1;
             },
+        };
+    }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::ASSIGN | == TokenKind::STAR | == TokenKind::PLUS | == TokenKind::MINUS | == TokenKind::PIPE2 | == TokenKind::DIV | == TokenKind::MOD | == TokenKind::LT2 | == TokenKind::GT2 | == TokenKind::AMP | == TokenKind::PIPE | == TokenKind::LT | == TokenKind::LT_EQ | == TokenKind::GT | == TokenKind::GT_EQ | == TokenKind::EQ | == TokenKind::NOT_EQ1 | == TokenKind::NOT_EQ2 | == TokenKind::K_AND | == TokenKind::K_BETWEEN | == TokenKind::K_COLLATE | == TokenKind::K_GLOB | == TokenKind::K_IN | == TokenKind::K_IS | == TokenKind::K_ISNULL | == TokenKind::K_LIKE | == TokenKind::K_MATCH | == TokenKind::K_NOT | == TokenKind::K_NOTNULL | == TokenKind::K_OR | == TokenKind::K_REGEXP => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 1; }
+            },
+            == TokenKind::K_ESCAPE => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
+            },
+            _ => {},
         };
     }
     return atn_predict_once(&ATN_SIM, 194, atn, tokens, pos, TokenKind::EOF, min_prec);
@@ -54324,7 +54399,7 @@ fn atn_decide_196(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
     return atn_predict_once(&ATN_SIM, 196, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_198(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_198(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
             == TokenKind::OPEN_PAR => {
@@ -54338,10 +54413,18 @@ fn atn_decide_198(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
             _ => {},
         };
     }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::K_NOT => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 1; }
+            },
+            _ => {},
+        };
+    }
     return atn_predict_once(&ATN_SIM, 198, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_200(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_200(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
             == TokenKind::SCOL | == TokenKind::CLOSE_PAR | == TokenKind::COMMA | == TokenKind::K_ALTER | == TokenKind::K_ANALYZE | == TokenKind::K_ATTACH | == TokenKind::K_BEGIN | == TokenKind::K_CHECK | == TokenKind::K_COLLATE | == TokenKind::K_COMMIT | == TokenKind::K_CONSTRAINT | == TokenKind::K_CREATE | == TokenKind::K_DEFAULT | == TokenKind::K_DEFERRABLE | == TokenKind::K_DELETE | == TokenKind::K_DETACH | == TokenKind::K_DROP | == TokenKind::K_END | == TokenKind::K_EXPLAIN | == TokenKind::K_INSERT | == TokenKind::K_NOT | == TokenKind::K_NULL | == TokenKind::K_PRAGMA | == TokenKind::K_PRIMARY | == TokenKind::K_REFERENCES | == TokenKind::K_REINDEX | == TokenKind::K_RELEASE | == TokenKind::K_REPLACE | == TokenKind::K_ROLLBACK | == TokenKind::K_SAVEPOINT | == TokenKind::K_SELECT | == TokenKind::K_UNIQUE | == TokenKind::K_UPDATE | == TokenKind::K_VACUUM | == TokenKind::K_VALUES | == TokenKind::K_WITH | == TokenKind::UNEXPECTED_CHAR => {
@@ -54349,6 +54432,14 @@ fn atn_decide_200(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
             },
             == TokenKind::K_MATCH | == TokenKind::K_ON => {
                 return 0;
+            },
+            _ => {},
+        };
+    }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::K_NOT => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 1; }
             },
             _ => {},
         };
@@ -54387,7 +54478,7 @@ fn atn_decide_203(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
     return atn_predict_once(&ATN_SIM, 203, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_204(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_204(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32, min_prec: i32, follow: i64) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
             == TokenKind::SCOL | == TokenKind::CLOSE_PAR | == TokenKind::COMMA | == TokenKind::K_ALTER | == TokenKind::K_ANALYZE | == TokenKind::K_ATTACH | == TokenKind::K_BEGIN | == TokenKind::K_CHECK | == TokenKind::K_COLLATE | == TokenKind::K_COMMIT | == TokenKind::K_CONSTRAINT | == TokenKind::K_CREATE | == TokenKind::K_DEFAULT | == TokenKind::K_DELETE | == TokenKind::K_DETACH | == TokenKind::K_DROP | == TokenKind::K_END | == TokenKind::K_EXPLAIN | == TokenKind::K_INSERT | == TokenKind::K_NULL | == TokenKind::K_PRAGMA | == TokenKind::K_PRIMARY | == TokenKind::K_REFERENCES | == TokenKind::K_REINDEX | == TokenKind::K_RELEASE | == TokenKind::K_REPLACE | == TokenKind::K_ROLLBACK | == TokenKind::K_SAVEPOINT | == TokenKind::K_SELECT | == TokenKind::K_UNIQUE | == TokenKind::K_UPDATE | == TokenKind::K_VACUUM | == TokenKind::K_VALUES | == TokenKind::K_WITH | == TokenKind::UNEXPECTED_CHAR => {
@@ -54408,6 +54499,14 @@ fn atn_decide_204(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Arra
                         _ => {},
                     };
                 }
+            },
+            _ => {},
+        };
+    }
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::K_NOT => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
             },
             _ => {},
         };

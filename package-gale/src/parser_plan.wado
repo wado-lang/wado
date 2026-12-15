@@ -13,6 +13,7 @@ use { LowerMarks } from "./lower_context.wado";
 use { Atn, lr_loop_entry_decision, rule_body_decision } from "./gir/atn.wado";
 use { AtnGroups, atn_groups, no_atn_groups } from "./gir/atn_groups.wado";
 use { SllExplorer } from "./emit/atn_sll.wado";
+use { FollowGate } from "./emit/follow_gate.wado";
 use { RecoverySets, empty_recovery_sets, recovery_sets } from "./recovery_sets.wado";
 use { action_reads_rule_member, rule_binding_reads } from "./action_translate.wado";
 use { HashMap, HashSet } from "core:collections";
@@ -97,13 +98,6 @@ internal struct ParserPlan {
     rule_captures: HashMap<String, RuleCaptures> = HashMap::new(),
     /// The binding bases each rule's actions read (`rule_binding_reads`).
     binding_reads: List<Option<List<String>>> = [],
-}
-
-/// Tokens on which alternative `alt` is the only one left once the caller's
-/// continuation refuses them (`SllExplorer::follow_gates`).
-internal struct FollowGate {
-    pub alt: i32,
-    pub tokens: List<i32>,
 }
 
 /// Decide the parser `lowered` emits to.
