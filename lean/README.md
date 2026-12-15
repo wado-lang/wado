@@ -1017,9 +1017,9 @@ input with nothing after it, and for gzip the header `compress` was given.
 - [ ] Lift the `2^25`-byte bound on the input that the round trip, `compress`
   and `deflate_lowered` take, and the `2^26`-byte bound on the gzip header's
   optional fields. At 19 bits a byte, `2^25` bytes keep a block below the
-  `2^30` bits the `BitWriter` proofs take. Past about `2^26` bytes,
-  `encoded_data_bits` and its siblings wrap their `i32` bit counts, which only
-  pick among stored, fixed and dynamic blocks
+  `2^30` bits the `BitWriter` proofs take. The `i32` bit counts that pick among
+  stored, fixed and dynamic blocks can wrap further on: the fixed one past
+  `2^31 / 9` bytes, at 9 bits a byte, and `stored_bits` past `2^28`
 
 #### Done
 
