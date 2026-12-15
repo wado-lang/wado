@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797317252192,
+  "lastUpdate": 1797318531163,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -93205,6 +93205,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/6892b19536fef6e692e03541dc2e442bc5c160c4"
         },
         "date": 1797317250894,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346828,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "58ed7ede91fe17dcd65196376c518ef9158998fc",
+          "message": "Merge pull request #3048 from wado-lang/refactor/loam-owed-per-node\n\nrefactor(loam): a core operation owes what checking it found, so a rewrite keeps every check",
+          "timestamp": "2026-12-15T15:38:13+09:00",
+          "tree_id": "4d9dd504b9203cfc4db5cc6d8d793ecc7a11a5e8",
+          "url": "https://github.com/wado-lang/wado/commit/58ed7ede91fe17dcd65196376c518ef9158998fc"
+        },
+        "date": 1797318529882,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
