@@ -83,7 +83,6 @@ pub fn spell_attentions(graph: &mut Graph<CoreNode>, checked: &Checked) -> bool 
             made: &made,
             reads: &reads,
             taken: [],
-            presumed: [],
         };
         if let Some(attention) = walk.attention(at)
             && let Some(before) = placement(graph, &lowered, &made, &attention, &walk.taken) {
@@ -213,9 +212,6 @@ struct Walk {
     made: &HashMap<String, i32>,
     reads: &Reads,
     taken: List<i32>,
-    /// What the scope owes that reading the taken parts as the composite
-    /// presumes, which the composite owes in their place.
-    presumed: List<Condition>,
 }
 
 fn multiplies(o: &CoreNode) -> bool {
@@ -316,7 +312,7 @@ impl Walk {
         if operands.into_iter().any(|t| self.made.get(t) matches { Some(at) && self.taken.contains(&at) }) {
             return null;
         }
-        let mut owed = self.presumed;
+        let mut owed: List<Condition> = [];
         for let at of &self.taken {
             owed.extend(&self.operation(*at).owed);
         }
@@ -472,8 +468,8 @@ impl Walk {
                 if c.step != 1 || starts.contains_key(c.axis) {
                     return null;
                 }
-                starts[c.axis] = owed_presumed(&c.start, self.checked, &mut self.presumed)?;
-                extents[c.axis] = owed_presumed(&c.extent.poly(), self.checked, &mut self.presumed)?;
+                starts[c.axis] = owed_presumed(&c.start, self.checked)?;
+                extents[c.axis] = owed_presumed(&c.extent.poly(), self.checked)?;
             }
             tensor = operation.operands[0];
         }
