@@ -285,7 +285,6 @@ impl WasmModuleInfo {
                 export_name: None,
             });
 
-            // Only export functions that are marked as exported
             if func.is_exported {
                 wir.exports.push(WirExport {
                     name: func.name.clone(),
