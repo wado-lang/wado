@@ -79,10 +79,10 @@ use ranked from "./ranked.onnxtext"
 
 // A folded output is returned as the literal the build wrote for it.
 
-test "a folded scalar output comes back as a rank-0 tensor" {
+test "folded scalar outputs holding one value each come back as a rank-0 tensor" {
     let mut cpu = Cpu {};
     let mut model = folded::Model::new(folded::Params::embedded(&mut cpu));
-    let got: Tensor<f32, []> = folded::compute(
+    let out = folded::compute(
         &mut cpu,
         &Tensor::<f32, [folded::X0]> {
             data: [1.0, 2.0],
@@ -90,8 +90,10 @@ test "a folded scalar output comes back as a rank-0 tensor" {
         },
         &mut model,
     );
-    assert got.extents == [];
-    assert got.data == [0.5];
+    for let got of [out.C, out.D] {
+        assert got.extents == [];
+        assert got.data == [0.5];
+    }
 }
 
 // Row gathers over an int64 input, and position ids the build folds into a
