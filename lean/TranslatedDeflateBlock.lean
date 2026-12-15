@@ -65,10 +65,28 @@ theorem tokenBits_length (litL distL : Array Nat) (w : Nat) (t : Lz77.Token) (h 
     have := codeBits_length _ _ hcd
     simp only [tokenBits, List.length_append, lsbBits_length]; omega
 
-theorem blockData_length (litL distL : Array Nat) (w : Nat) (ts : List Lz77.Token)
-    (h : ∀ t ∈ ts, TokenOk litL distL w t) (h256 : HasCode litL 256) :
-    (blockData litL distL ts).length ≤ 56 * ts.length + 15 := by
-  have := flatMap_length_le _ 56 ts fun t ht => tokenBits_length litL distL w t (h t ht)
+/-- A literal takes at most 15 bits and a copy, of at least 3 bytes, at most
+56, so the tokens explaining `x` from `p` take at most 19 bits a byte. -/
+theorem tokensBits_length (litL distL : Array Nat) (w : Nat) {x : List UInt8} {p : Nat} {ts : List Lz77.Token}
+    (hx : Lz77.Explains x p ts) (h : ∀ t ∈ ts, TokenOk litL distL w t) :
+    (ts.flatMap (tokenBits litL distL)).length + 19 * p ≤ 19 * x.length := by
+  induction hx with
+  | done => simp
+  | lit hp _ ih =>
+    have := ih fun t ht => h t (List.mem_cons_of_mem _ ht)
+    have := codeBits_length _ _ (h _ List.mem_cons_self)
+    simp only [List.flatMap_cons, List.length_append, tokenBits] at this ⊢; omega
+  | copy _ _ hlen _ _ ih =>
+    have := ih fun t ht => h t (List.mem_cons_of_mem _ ht)
+    have h0 := h _ List.mem_cons_self
+    have := tokenBits_length litL distL w _ h0
+    have := h0.1
+    simp only [List.flatMap_cons, List.length_append] at this ⊢; omega
+
+theorem blockData_length_input (litL distL : Array Nat) (w : Nat) {x : List UInt8} {ts : List Lz77.Token}
+    (hx : Lz77.Explains x 0 ts) (h : ∀ t ∈ ts, TokenOk litL distL w t) (h256 : HasCode litL 256) :
+    (blockData litL distL ts).length ≤ 19 * x.length + 15 := by
+  have := tokensBits_length litL distL w hx h
   have := codeBits_length _ _ h256
   simp only [blockData, List.length_append]; omega
 
@@ -137,10 +155,10 @@ theorem reaches_ex {β : Type} {F : Nat} {m : M β} {P : Mem → Prop} {R : β �
   obtain ⟨b, hb, hy⟩ := h
   exact fun mem hm => ⟨b, mem, hy mem trivial, hm, hb⟩
 
-/-- `out` holds a stream of blocks, shorter than `2^30` bits, that each can be
-read back and whose tokens expand to `x`. -/
+/-- `out` holds a stream of blocks, of at most 19 bits a byte of `x` and `2^13`
+more, that each can be read back and whose tokens expand to `x`. -/
 def Inflates (out : «core:prelude/list.wado/List<u8>») (x : List UInt8) : Prop :=
-  ∃ bs, Filled out (packBits (stream 0 bs)) ∧ (stream 0 bs).length < 2 ^ 30 ∧ bs ≠ [] ∧
+  ∃ bs, Filled out (packBits (stream 0 bs)) ∧ (stream 0 bs).length ≤ 19 * x.length + 2 ^ 13 ∧ bs ≠ [] ∧
     (∀ b ∈ bs, b.Ok 32768) ∧ Lz77.expand (bs.flatMap Block.tokens) = some x
 
 theorem deflate_stored_inflates (input : «core:prelude/list.wado/List<u8>») (x : List UInt8)
@@ -159,7 +177,7 @@ theorem deflate_stored_inflates (input : «core:prelude/list.wado/List<u8>») (x
 
 open TranslatedTokens (pack) in
 theorem deflate_lowered_block (mem : Mem) (F : Nat) (input : «core:prelude/list.wado/List<u8>») (x : List UInt8)
-    (hin : TranslatedInflateZlib.Rep input (bytesOf x)) (hx0 : x ≠ []) (hx : x.length < 2 ^ 22)
+    (hin : TranslatedInflateZlib.Rep input (bytesOf x)) (hx0 : x ≠ []) (hx : x.length < 2 ^ 26)
     (lowered : «core:linear/LinearArray<u8>») (level strategy : Int32) (h0 : level ≠ 0) (h4 : strategy ≠ 4)
     (config : TranslatedTokens.Config) (hcfg : ∀ H, Yields F («core:zlib/get_deflate_config» level) config H)
     (tl : TranslatedTokens.Ints) (ts : List Lz77.Token) (mem2 : Mem)
@@ -210,9 +228,10 @@ theorem deflate_lowered_block (mem : Mem) (F : Nat) (input : «core:prelude/list
     rw [hlitA, hdistA]
     exact dyn_token_ok LL DL _ _ d.hlit d.hdist 32768 hpf.2.2.2.2.1 hpf.2.2.2.2.2.1 hpf.2.2.2.2.2.2.1
       hpf.2.2.2.2.2.2.2.1 t (freq_ok ts t ht (hok t ht))
-  have hdl := blockData_length _ _ 32768 ts htokd h256d
+  have hdl := blockData_length_input _ _ 32768 hex.1 htokd h256d
   have hdb := dyn_bits_length d hd
-  have hfl := blockData_length _ _ 32768 ts (fun t ht => FixedOk.token (hok t ht)) (fixed_lit_code 256 (by decide))
+  have hfl := blockData_length_input _ _ 32768 hex.1 (fun t ht => FixedOk.token (hok t ht))
+    (fixed_lit_code 256 (by decide))
   have hfixed : ∃ b, Inflates b x ∧
       Yields F (do
         let lt ← «core:zlib/build_fixed_ltree»
@@ -255,6 +274,12 @@ theorem deflate_lowered_block (mem : Mem) (F : Nat) (input : «core:prelude/list
   simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, bind_pure]
   split <;> (try split) <;> (try split)
   all_goals first | with_reducible exact hstored | with_reducible exact hfixed | with_reducible exact hdyn
+
+/-- info: 'TranslatedDeflateBlock.tokensBits_length' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms tokensBits_length
+
+/-- info: 'TranslatedDeflateBlock.blockData_length_input' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms blockData_length_input
 
 /-- info: 'TranslatedDeflateBlock.deflate_stored_inflates' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms deflate_stored_inflates

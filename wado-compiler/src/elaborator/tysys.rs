@@ -25,11 +25,11 @@ use super::types::{DataDecls, TypeLookup};
 use super::util::bound_param_name;
 use crate::ast::{AstId, GenericParam};
 use crate::defs::DefId;
-use crate::elaborator::sig;
+use crate::elaborator::sig::{self, DeclSig};
 use crate::elaborator::solver_bridge::SolverBridge;
 use crate::name::{ARRAY_TYPE_NAME, FqTypeName, SHARED_TYPE_NAME, TUPLE_TYPE_NAME};
 use crate::resolve::Resolutions;
-use crate::semantics::{Destination, Operand};
+use crate::semantics::ParamDestination;
 
 /// Pipeline-wide type knowledge — the type arena, the cross-module decl
 /// indices, the registries, and the read-only caches built once at
@@ -222,19 +222,8 @@ impl TypeSystem {
         self.may_hold_reference_from(type_id, true, None, &mut IndexSet::default())
     }
 
-    /// Whether a borrow passed at `operand` of a call of `callee` may reach
-    /// `destination`. It may not where the parameter is declared a reference
-    /// and the declared destination type holds no reference that could point
-    /// into the borrowed type: a body generic over the rest has no way to make
-    /// such a reference of its own, so what it puts there holds only what the
-    /// borrowed place already held. A parameter declared a type parameter takes
-    /// the borrow as its argument, which the body may put anywhere.
-    pub(crate) fn borrow_reaches(
-        &self,
-        callee: DefId,
-        operand: Operand,
-        destination: Destination,
-    ) -> bool {
+    /// The declaration `callee` is called by.
+    fn callee_decl(&self, callee: DefId) -> Option<&DeclSig> {
         let trait_method = || {
             let table = self.type_table.borrow();
             let defs = table.defs();
@@ -246,18 +235,30 @@ impl TypeSystem {
                 .sig;
             Some(sig)
         };
-        let (decl, first_value) = match self.signatures.method_sig(callee).or_else(trait_method) {
-            Some(sig) => (&sig.decl, sig.first_value_param()),
-            None => match self.signatures.function_sig(callee) {
-                Some(sig) => (&sig.decl, 0),
-                None => return true,
-            },
+        match self.signatures.method_sig(callee).or_else(trait_method) {
+            Some(sig) => Some(&sig.decl),
+            None => self.signatures.function_sig(callee).map(|sig| &sig.decl),
+        }
+    }
+
+    /// Whether a borrow passed at parameter `operand` of a call of `callee`
+    /// may reach `destination`, the parameters counted the receiver first. It
+    /// may not where the parameter is declared a reference and the declared
+    /// destination type holds no reference that could point into the borrowed
+    /// type: a body generic over the rest has no way to make such a reference
+    /// of its own, so what it puts there holds only what the borrowed place
+    /// already held. A parameter declared a type parameter takes the borrow as
+    /// its argument, which the body may put anywhere.
+    pub(crate) fn borrow_reaches_param(
+        &self,
+        callee: DefId,
+        operand: usize,
+        destination: ParamDestination,
+    ) -> bool {
+        let Some(decl) = self.callee_decl(callee) else {
+            return true;
         };
-        let param = |operand: Operand| {
-            let at = match operand {
-                Operand::Receiver => 0,
-                Operand::Arg(i) => first_value + i,
-            };
+        let param = |at: usize| {
             decl.param_types
                 .get(at)
                 .map(|&param| self.type_table.borrow().get(param).clone())
@@ -267,13 +268,13 @@ impl TypeSystem {
             return true;
         };
         let into = match destination {
-            Destination::Result => match decl.return_type {
+            ParamDestination::Result => match decl.return_type {
                 Some(ret) => ret,
                 None => return false,
             },
             // A parameter declared `&` takes no write, whatever the caller
             // passed it.
-            Destination::Through(target) => match param(target) {
+            ParamDestination::Through(target) => match param(target) {
                 Some(ResolvedType::MutRef(target)) => target,
                 Some(ResolvedType::Ref(_)) => return false,
                 _ => return true,

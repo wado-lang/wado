@@ -7377,7 +7377,8 @@ fn atn_gated_predict_call(
     if gates.is_empty() {
         let decide = sll_decide_fn_name(atn_dec);
         ctx.cursor.note_ref(&decide);
-        let call = `${decide}(${ctx.atn_arg()}, ${ctx.dfa_args(tokens, pos)}, ${prec})`;
+        let follow = if ctx.plan.follow_gates(atn_dec).is_empty() { "" } else { `, ${FOLLOW_PARAM}` };
+        let call = `${decide}(${ctx.atn_arg()}, ${ctx.dfa_args(tokens, pos)}, ${prec}${follow})`;
         return verified_pick(atn_dec, AtnPicker::LookaheadDfa, side, &prec, call, ctx);
     }
     let known = match dfa {

@@ -72,7 +72,7 @@ def Holds (w : BW) (bs : List Bool) : Prop :=
     w.bits = Int32.ofNat rest.length ∧ w.buf = UInt64.ofNat (bitsVal rest) ∧ Filled w.output (packBits full)
 
 theorem write_bits_ok (F : Nat) (hF : 4 < F) (w : BW) (bs : List Bool) (h : Holds w bs) (v count : Nat)
-    (hv : v < 2 ^ count) (hc : count ≤ 32) (hs : bs.length + count < 2 ^ 30) :
+    (hv : v < 2 ^ count) (hc : count ≤ 32) (hs : bs.length + count < 2 ^ 31) :
     ∃ w', Yields F («core:zlib/core:zlib/BitWriter::write_bits» w (UInt32.ofNat v) (Int32.ofNat count)) ((), w') ∧
       Holds w' (bs ++ lsbBits v count) := by
   obtain ⟨full, rest, rfl, ha, hr, hbits, hbuf, hout⟩ := h
@@ -91,8 +91,6 @@ theorem write_bits_ok (F : Nat) (hF : 4 < F) (w : BW) (bs : List Bool) (h : Hold
     have hv32 : v < 2 ^ 32 := Nat.lt_of_lt_of_le hv (Nat.pow_le_pow_right (by omega) hc)
     rw [cast_u32_u64 v hv32, cast_i32_u64 _ (by omega), hval]
     exact u64_or_shl _ _ _ (bitsVal_lt rest) (by omega) (by omega)
-  have hfull : (packBits full).size + 4 < 2 ^ 28 := by
-    rw [packBits_size]; simp only [List.length_append] at hs; omega
   generalize hr' : rest ++ lsbBits v count = r' at hl hX hor
   have hbs : full ++ rest ++ lsbBits v count = full ++ r' := by rw [List.append_assoc, hr']
   rw [hbs]
@@ -105,7 +103,9 @@ theorem write_bits_ok (F : Nat) (hF : 4 < F) (w : BW) (bs : List Bool) (h : Hold
       0 F rfl (by omega) (fun i hi => by omega) ?_) (Yields.pure F _ _)
     wado_step
     exact Yields.pure F _ _
-  · obtain ⟨l', yl, hl'⟩ := push_le32_ok F hF out (packBits full) (UInt32.ofNat (bitsVal r')) hout hfull
+  · have hfull : (packBits full).size + 4 < 2 ^ 28 := by
+      rw [packBits_size]; simp only [List.length_append] at hs; omega
+    obtain ⟨l', yl, hl'⟩ := push_le32_ok F hF out (packBits full) (UInt32.ofNat (bitsVal r')) hout hfull
     refine ⟨⟨l', UInt64.ofNat (bitsVal r' / 2 ^ 32), Int32.ofNat (rest.length + count - 32)⟩, ?_,
       full ++ r'.take 32, r'.drop 32, by rw [List.append_assoc, List.take_append_drop], ?_, ?_, ?_, ?_, ?_⟩
     · rw [«core:zlib/core:zlib/BitWriter::write_bits»]
@@ -137,14 +137,14 @@ def Flushed (full rest : List Bool) (i : Nat) (s : BW) : Prop :=
 
 /-- `flush` writes the bits a writer holds, the last byte padded with zero bits,
 and leaves it empty. -/
-theorem flush_ok (F : Nat) (hF : 4 < F) (w : BW) (bs : List Bool) (h : Holds w bs) (hs : bs.length < 2 ^ 30) :
+theorem flush_ok (F : Nat) (hF : 4 < F) (w : BW) (bs : List Bool) (h : Holds w bs) (hs : bs.length < 2 ^ 31) :
     ∃ w', Yields F («core:zlib/core:zlib/BitWriter::flush» w) ((), w') ∧
       w'.bits = Int32.ofNat 0 ∧ w'.buf = UInt64.ofNat 0 ∧ Filled w'.output (packBits bs) := by
   obtain ⟨full, rest, rfl, ha, hr, hbits, hbuf, hout⟩ := h
   have hB : bitsVal rest < 2 ^ 64 :=
     Nat.lt_of_lt_of_le (bitsVal_lt rest) (Nat.pow_le_pow_right (by omega) (by omega))
-  have hfs : ∀ i, (packBits (full ++ rest.take (8 * i))).size < 2 ^ 28 := by
-    intro i
+  have hfs : ∀ i, i ≤ rest.length / 8 → (packBits (full ++ rest.take (8 * i))).size < 2 ^ 28 := by
+    intro i hi
     rw [packBits_size]
     simp only [List.length_append, List.length_take] at hs ⊢
     omega
@@ -163,7 +163,8 @@ theorem flush_ok (F : Nat) (hF : 4 < F) (w : BW) (bs : List Bool) (h : Holds w b
     refine loop_bind_ex _ _ _ (Flushed full rest) (rest.length / 8) F (by omega) ?_ ?_
       ⟨by simp [hbits], by simp [hbuf], by simpa using hout⟩ _ ?_
     · intro i s hi ⟨hsb, hsu, hso⟩
-      obtain ⟨l', yl, hl'⟩ := push_ok s.output _ (UInt8.ofNat (bitsVal rest / 2 ^ (8 * i) % 256)) hso (hfs i)
+      obtain ⟨l', yl, hl'⟩ :=
+        push_ok s.output _ (UInt8.ofNat (bitsVal rest / 2 ^ (8 * i) % 256)) hso (hfs i (by omega))
       refine ⟨⟨l', UInt64.ofNat (bitsVal rest / 2 ^ (8 * (i + 1))), Int32.ofNat (rest.length - 8 * (i + 1))⟩,
         ⟨rfl, rfl, ?_⟩, ?_⟩
       · have ht : rest.take (8 * (i + 1)) = rest.take (8 * i) ++ (rest.drop (8 * i)).take 8 := by
@@ -202,7 +203,8 @@ theorem flush_ok (F : Nat) (hF : 4 < F) (w : BW) (bs : List Bool) (h : Holds w b
         · simp only [hk, h0]
           wado_step
           exact Yields.pure F _ _
-      · obtain ⟨l', yl, hl'⟩ := push_ok o _ (UInt8.ofNat (bitsVal rest / 2 ^ (8 * (rest.length / 8)))) hzo (hfs _)
+      · obtain ⟨l', yl, hl'⟩ :=
+          push_ok o _ (UInt8.ofNat (bitsVal rest / 2 ^ (8 * (rest.length / 8)))) hzo (hfs _ (by omega))
         refine ⟨((), ⟨l', UInt64.ofNat 0, Int32.ofNat 0⟩), ⟨rfl, rfl, ?_⟩, ?_⟩
         · simp only
           rw [← List.take_append_drop (8 * (rest.length / 8)) rest, ← List.append_assoc,
@@ -217,7 +219,7 @@ theorem flush_ok (F : Nat) (hF : 4 < F) (w : BW) (bs : List Bool) (h : Holds w b
 
 /-- After `flush`, the writer holds the bits padded to a whole byte, as
 `align_runs` skips them. -/
-theorem flush_holds (F : Nat) (hF : 4 < F) (w : BW) (bs : List Bool) (h : Holds w bs) (hs : bs.length < 2 ^ 30) :
+theorem flush_holds (F : Nat) (hF : 4 < F) (w : BW) (bs : List Bool) (h : Holds w bs) (hs : bs.length < 2 ^ 31) :
     ∃ w', Yields F («core:zlib/core:zlib/BitWriter::flush» w) ((), w') ∧ Holds w' (bs ++ padBits bs.length) := by
   obtain ⟨w', hy, hb, hu, ho⟩ := flush_ok F hF w bs h hs
   refine ⟨w', hy, bs ++ padBits bs.length, [], by simp, ?_, by simp, by simpa using hb, by simpa [bitsVal] using hu,
@@ -236,7 +238,7 @@ theorem new_ok (F : Nat) : ∃ w, Yields F «core:zlib/core:zlib/BitWriter::new�
 /-- A packed encoding entry: the bit-reversed code in the low 16 bits, its
 length in the 8 above, as `enc_pack_ok` states `enc_pack` builds it. -/
 theorem write_code_ok (F : Nat) (hF : 4 < F) (w : BW) (bs : List Bool) (h : Holds w bs) (v len : Nat)
-    (hv : v < 2 ^ len) (hl : len ≤ 16) (hs : bs.length + len < 2 ^ 30) :
+    (hv : v < 2 ^ len) (hl : len ≤ 16) (hs : bs.length + len < 2 ^ 31) :
     ∃ w', Yields F («core:zlib/core:zlib/BitWriter::write_code» w (Int32.ofNat (v + 65536 * len))) ((), w') ∧
       Holds w' (bs ++ lsbBits v len) := by
   have hv16 : v < 65536 := Nat.lt_of_lt_of_le hv (Nat.pow_le_pow_right (n := 2) (by omega) hl)
@@ -269,7 +271,7 @@ theorem enc_pack_ok (F : Nat) (v len : Nat) (hv : v < 65536) (hl : len < 256) :
 `bi_reverse`, then written by `write_code`: the code's bits most significant
 first. -/
 theorem write_huffman_ok (F : Nat) (hF : 32 < F) (w : BW) (bs : List Bool) (h : Holds w bs) (c len : Nat)
-    (hc : c < 2 ^ 32) (h1 : 1 ≤ len) (hl : len ≤ 16) (hs : bs.length + len < 2 ^ 30) :
+    (hc : c < 2 ^ 32) (h1 : 1 ≤ len) (hl : len ≤ 16) (hs : bs.length + len < 2 ^ 31) :
     ∃ e w', Yields F (do
         let r ← «core:zlib/bi_reverse» (UInt32.ofNat c) (Int32.ofNat len)
         «core:zlib/enc_pack» (Wado.cast r : Int32) (Int32.ofNat len)) e ∧

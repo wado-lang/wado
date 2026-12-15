@@ -14,7 +14,7 @@ namespace TranslatedHuffmanLowered
 /-- The end-of-block code in the fixed literal tree, then `flush`: the bytes of
 the bits so far and that code. -/
 theorem end_block {β : Type} (lt : Ints) (hlt : TranslatedHuffmanTree.IntsHold lt (treeCode fixLit 288) 288)
-    (w : BW) (bs : List Bool) (hw : Holds w bs) (hs : bs.length + 15 < 2 ^ 30) (F : Nat) (hF : 2 ^ 28 < F)
+    (w : BW) (bs : List Bool) (hw : Holds w bs) (hs : bs.length + 15 < 2 ^ 31) (F : Nat) (hF : 2 ^ 28 < F)
     (Pre : Mem → Prop) (Q : β → Mem → Prop) (k : Unit × BW → M β)
     (hk : ∀ w', TranslatedGzipWrite.Filled w'.output (packBits (bs ++ codeBits (lensArr fixLit 288) 256)) →
       Reaches F (k ((), w')) Pre Q) :
@@ -39,7 +39,7 @@ theorem lit_emit {σ : Type} (input : «core:prelude/list.wado/List<u8>») (d : 
     (hin : TranslatedInflateZlib.Rep input d) (lt : Ints)
     (hlt : TranslatedHuffmanTree.IntsHold lt (treeCode fixLit 288) 288)
     (w : BW) (bs : List Bool) (hw : Holds w bs) (p : Nat) (hp : p < d.size)
-    (hs : bs.length + 15 < 2 ^ 30) (F : Nat) (hF : 4 < F) (k : BW → σ) (H : Mem → Prop) :
+    (hs : bs.length + 15 < 2 ^ 31) (F : Nat) (hF : 4 < F) (k : BW → σ) (H : Mem → Prop) :
     ∃ w', Holds w' (bs ++ codeBits (lensArr fixLit 288) d[p]!.toNat) ∧ Yields F (do
         let b ← «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value»
           input (Int32.ofNat p)
@@ -63,7 +63,7 @@ theorem lit_emit {σ : Type} (input : «core:prelude/list.wado/List<u8>») (d : 
 blocks that inflate to the input. -/
 theorem huffman_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem)
     (F : Nat) (input : «core:prelude/list.wado/List<u8>») (x : List UInt8)
-    (hin : TranslatedInflateZlib.Rep input (bytesOf x)) (hx : x.length < 2 ^ 22) (P : Nat)
+    (hin : TranslatedInflateZlib.Rep input (bytesOf x)) (hx : x.length < 2 ^ 26) (P : Nat)
     (h : TranslatedAllocator.Heap bs bins fr mem) (hb : (P, x.length + 16) ∈ mem.blocks)
     (hd : Wado.Holds P (padded (bytesOf x)) 0 (x.length + 16) mem)
     (hroom : fr + 2 * TranslatedAllocator.wide 131072 < 2 ^ 31) (hF : 2 ^ 28 < F) :
@@ -122,11 +122,11 @@ theorem huffman_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
   let tb := tokenBits (lensArr fixLit 288) (lensArr fixDist 30)
   let hdr := [] ++ lsbBits 1 1 ++ lsbBits 1 2
   let I : Nat → BW × Matcher × Int32 → Mem → Prop := fun n s mem => ∃ w ts p, s = (w, m, Int32.ofNat p) ∧
-    Holds w (hdr ++ ts.flatMap tb) ∧ ts.length ≤ p ∧ p ≤ L ∧ Prefix xs p ts ∧ n = L - p ∧ MT P Qh Qp data mem
+    Holds w (hdr ++ ts.flatMap tb) ∧ (ts.flatMap tb).length ≤ 19 * p ∧ p ≤ L ∧ Prefix xs p ts ∧ n = L - p ∧ MT P Qh Qp data mem
   let Q : Nat × (BW × Matcher × Int32) → Mem → Prop := fun r mem => ∃ ts, r.2.2.1 = m ∧
     Holds r.2.1 (hdr ++ ts.flatMap tb) ∧ Explained xs ts ∧ MT P Qh Qp data mem
   refine Reaches.bind ((loop_measure _ I Q F ?_ L (w2, m, Int32.ofNat 0) (by omega)).mono
-    (fun mem hm => ⟨w2, [], 0, rfl, by simpa [hdr] using hw2, Nat.le_refl _, Nat.zero_le _, Prefix.nil _, rfl,
+    (fun mem hm => ⟨w2, [], 0, rfl, by simpa [hdr] using hw2, by simp, Nat.zero_le _, Prefix.nil _, rfl,
       hm⟩)
     (fun _ _ h => h)) ?_
   · intro n s
@@ -135,12 +135,9 @@ theorem huffman_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
     have hxs : xs.length = L := input_length data L
     have htok : ∀ t ∈ ts, TokenOk (lensArr fixLit 288) (lensArr fixDist 30) 32768 t :=
       fun t ht => (fixed_token (hpre.1 t ht)).1
-    have hfl := flatMap_length_le tb 56 ts fun t ht => tokenBits_length _ _ _ t (htok t ht)
     have hhdr : hdr.length = 3 := by simp [hdr, lsbBits_length]
-    have hbits : (hdr ++ ts.flatMap tb).length ≤ 3 + 56 * p := by
-      simp only [List.length_append, hhdr]
-      have : 56 * ts.length ≤ 56 * p := Nat.mul_le_mul_left 56 htp
-      omega
+    have hbits : (hdr ++ ts.flatMap tb).length ≤ 3 + 19 * p := by
+      simp only [List.length_append, hhdr]; omega
     by_cases hpL' : p < L
     · have hlit : Reaches F (do
           let b ← «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value»
@@ -156,8 +153,14 @@ theorem huffman_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
         have hget : xs[p]'(by rw [hxs]; omega) = (bytesOf x)[p]! := by
           rw [input_get]; simp only [data, padded, TranslatedAllocator.append_zeros_get!]
         rw [hget] at hpre'
+        have hc := codeBits_length (lensArr fixLit 288) (bytesOf x)[p]!.toNat
+          (by have := (bytesOf x)[p]!.toNat_lt; rw [lit_arr]; exact fixed_lit_code _ (by omega))
         refine Reaches.of_yields hy (fun _ _ => trivial) fun mem' hm' => ⟨_, rfl, L - (p + 1), by omega, w',
-          ts ++ [.lit (bytesOf x)[p]!], p + 1, rfl, ?_, by simp; omega, by omega, hpre', rfl, hm'⟩
+          ts ++ [.lit (bytesOf x)[p]!], p + 1, rfl, ?_, by
+            have : (tb (.lit (bytesOf x)[p]!)).length ≤ 15 := hc
+            rw [List.flatMap_append, List.length_append, List.flatMap_cons, List.flatMap_nil, List.append_nil]
+            omega,
+          by omega, hpre', rfl, hm'⟩
         simpa [tb, tokenBits, List.flatMap_append] using hw'
       wado_step
       by_cases hp2 : p + 2 < x.length
@@ -182,7 +185,10 @@ theorem huffman_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
           have hpre' := hpre.copy h3 (by omega) hd0 hd1 hd2 (by rw [hxs]; omega) fun i hi => by
             simp only [xs, input_get]; rw [show p + i - bD = p - bD + i by omega, hdm i (by omega)]
           exact fun _ e => ⟨_, _, rfl, L - (p + bL), by omega, w', ts ++ [.copy bL bD], p + bL, rfl,
-            by simpa [tb, List.flatMap_append] using hw', by simp; omega, by omega, hpre', rfl, by subst e; exact hm2⟩
+            by simpa [tb, List.flatMap_append] using hw', by
+              have : (tb (.copy bL bD)).length ≤ 56 := tokenBits_length _ _ _ _ hok
+              rw [List.flatMap_append, List.length_append, List.flatMap_cons, List.flatMap_nil, List.append_nil]
+              omega, by omega, hpre', rfl, by subst e; exact hm2⟩
         · simp only [i32_le 3 bL (by omega) (by omega), h3, decide_false, Bool.false_eq_true, ↓reduceIte]
           refine hlit.mono (fun _ e => by subst e; exact hm1) ?_
           rintro _ _ ⟨_, rfl, h⟩
@@ -209,10 +215,9 @@ theorem huffman_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
     (Or.inl (hk4 _ (hk3 _ iQp (by show Qp ≠ P; omega)) (by show Qp ≠ Qh; omega)))
   have htok : ∀ t ∈ ts, TokenOk (lensArr fixLit 288) (lensArr fixDist 30) 32768 t :=
     fun t ht => (fixed_token (hex.2 t ht)).1
-  have hfl := flatMap_length_le tb 56 ts fun t ht => tokenBits_length _ _ _ t (htok t ht)
-  have htl : ts.length ≤ x.length := by
-    have := explains_length hex.1 hex.2
-    simp only [xs, input_length] at this; exact this
+  have hfl : (ts.flatMap tb).length ≤ 19 * x.length := by
+    have := tokensBits_length _ _ 32768 hex.1 htok
+    simp only [xs, input_length] at this; omega
   have hhdr : hdr.length = 3 := by simp [hdr, lsbBits_length]
   refine end_block lt hlt w' _ hw' (by simp only [List.length_append, hhdr] at hfl ⊢; omega) F hF _ _ _
     fun w4 hfill => ?_

@@ -4604,13 +4604,18 @@ fn _parse_name(p: &mut Parser) {
     p.close_rule(NodeKind::name, "name");
 }
 
-fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {
+global mut ATN_ANCHORED: bool = false;
+
+fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, anchored: bool, entry: fn(&mut Parser)) -> ParseResult {
     assert max_errors >= 1;
     let follow_outer = follow_links_enter();
     let tokens = tokenize(input);
     let mut p = Parser::new(tokens);
     p.max_errors = max_errors;
+    let anchored_outer = ATN_ANCHORED;
+    ATN_ANCHORED = anchored;
     entry(&mut p);
+    ATN_ANCHORED = anchored_outer;
     follow_links_leave(follow_outer);
     if p.recovering && p.diagnostics.len() < max_errors {
         p.commit_pending();
@@ -4625,27 +4630,27 @@ pub fn parse<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult
 }
 
 pub fn parse_s<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_s(p, FOLLOW_SITE_6));
+    return _run_parse_entry(input, max_errors, true, |p: &mut Parser| _parse_s(p, FOLLOW_SITE_6));
 }
 
 pub fn parse_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_stmt(p, FOLLOW_SITE_6));
+    return _run_parse_entry(input, max_errors, false, |p: &mut Parser| _parse_stmt(p, FOLLOW_SITE_6));
 }
 
 pub fn parse_item<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_item(p, FOLLOW_SITE_7));
+    return _run_parse_entry(input, max_errors, false, |p: &mut Parser| _parse_item(p, FOLLOW_SITE_7));
 }
 
 pub fn parse_alias<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_alias(p));
+    return _run_parse_entry(input, max_errors, false, |p: &mut Parser| _parse_alias(p));
 }
 
 pub fn parse_inner<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_inner(p));
+    return _run_parse_entry(input, max_errors, false, |p: &mut Parser| _parse_inner(p));
 }
 
 pub fn parse_name<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_name(p));
+    return _run_parse_entry(input, max_errors, false, |p: &mut Parser| _parse_name(p));
 }
 
 global CALL_FOLLOW_SETS: List<KindSet> = [[1024], [], [2], [188], [24], [32], [64]];
@@ -4706,12 +4711,24 @@ fn atn_decide_0(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<
             == TokenKind::ID => {
                 if pos + 1 < tokens.len() {
                     match tokens[pos + 1] {
+                        == TokenKind::LIT_LPAREN => {
+                            if ends[pos + 1] >= 0 {
+                                let alt = atn_dfa_5(tokens, ends, ends[pos + 1] + 1);
+                                if alt >= 0 { return alt; }
+                            }
+                        },
                         == TokenKind::LIT_z => {
                             return 1;
                         },
                         == TokenKind::LIT_as => {
                             if pos + 2 < tokens.len() {
                                 match tokens[pos + 2] {
+                                    == TokenKind::LIT_LPAREN => {
+                                        if ends[pos + 2] >= 0 {
+                                            let alt = atn_dfa_5(tokens, ends, ends[pos + 2] + 1);
+                                            if alt >= 0 { return alt; }
+                                        }
+                                    },
                                     == TokenKind::ID => {
                                         let alt = atn_dfa_4(tokens, ends, pos + 3);
                                         if alt >= 0 { return alt; }
@@ -4748,6 +4765,12 @@ fn atn_decide_1(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, ends: &Array<
             == TokenKind::ID => {
                 if pos + 1 < tokens.len() {
                     match tokens[pos + 1] {
+                        == TokenKind::LIT_LPAREN => {
+                            if ends[pos + 1] >= 0 {
+                                let alt = atn_dfa_11(tokens, ends, ends[pos + 1] + 1);
+                                if alt >= 0 { return alt; }
+                            }
+                        },
                         == TokenKind::LIT_z | == TokenKind::LIT_as | == TokenKind::LIT_idx | == TokenKind::LIT_no | == TokenKind::ID => {
                             return 0;
                         },
@@ -4850,6 +4873,28 @@ fn atn_dfa_4(tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32) -> i32 {
             },
             _ => {},
         };
+    }
+    return -1;
+}
+
+fn atn_dfa_5(tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32) -> i32 {
+    if ATN_ANCHORED {
+        let alt = atn_dfa_1(tokens, ends, pos);
+        if alt >= 0 { return alt; }
+    }
+    return -1;
+}
+
+fn atn_dfa_11(tokens: &Array<TokenKind>, ends: &Array<i32>, pos: i32) -> i32 {
+    if ATN_ANCHORED {
+        if pos < tokens.len() {
+            match tokens[pos] {
+                == TokenKind::LIT_idx | == TokenKind::LIT_no => {
+                    return 0;
+                },
+                _ => {},
+            };
+        }
     }
     return -1;
 }

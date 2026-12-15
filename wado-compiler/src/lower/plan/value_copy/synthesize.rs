@@ -340,6 +340,7 @@ fn build_variant_copy_body(
                     case_index: *case_index,
                     bindings,
                     payload_type: *payload_ty,
+                    span,
                 },
                 guard: None,
                 body,

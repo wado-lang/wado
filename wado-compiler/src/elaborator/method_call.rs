@@ -29,7 +29,7 @@ use super::method_lookup::{MethodInferenceInput, settled_impl_args};
 use super::pending_selection::{DispatchSite, PendingCall};
 use super::reflect::ReflectDispatch;
 use super::scope::{BoundsOf, ParamRef, ScopedBound};
-use super::sem::types::{CalleeParams, StaticMethodDispatch, impl_self_layers};
+use super::sem::types::{CalleeParams, SelfCopiedOut, StaticMethodDispatch, impl_self_layers};
 use super::sig::MethodSig;
 use super::solver_bridge::Reach;
 use super::static_call::ReceiverId;
@@ -1319,6 +1319,30 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             defaults_module: defaults_module.clone(),
         });
         let dispatch = if method_found {
+            // The receiver, a reference, where that `self` is read out of what
+            // it points to: the method is the referent's, not one of an impl
+            // written for the reference.
+            let self_out_of_reference = (consumes_self
+                && !is_ref_impl
+                && self
+                    .tysys
+                    .type_table
+                    .borrow()
+                    .represented_ref_kind(written_receiver)
+                    .is_some())
+            .then_some(written_receiver);
+            let self_copied_out = self_out_of_reference.and_then(|receiver| {
+                let (kinds, referent) = self.tysys.type_table.borrow().reference_path(receiver);
+                let copies = kinds.contains(&RefKind::Mut)
+                    && !self
+                        .tysys
+                        .is_affine(referent, &self.annotate_ctx.trait_ctx.affine_params());
+                copies.then(|| SelfCopiedOut {
+                    method: method_name.to_string(),
+                    receiver,
+                    at: receiver_ast.map_or(span, ast::Expr::span),
+                })
+            });
             self.record_method_dispatch(
                 call_id,
                 dispatched_method_def,
@@ -1331,16 +1355,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 callee_module,
                 return_type,
                 method_type_args,
-                consumes_self,
-                (consumes_self
-                    && !is_ref_impl
-                    && self
-                        .tysys
-                        .type_table
-                        .borrow()
-                        .represented_ref_kind(written_receiver)
-                        .is_some())
-                .then_some(written_receiver),
+                self_copied_out,
             );
             if waits_for_selection {
                 self.wait_for_selection(PendingCall {
@@ -1616,7 +1631,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         let template = match (dispatched_method_def, dispatched_impl_block) {
             (Some(def), Some(block)) => Some(TemplateId::in_block(def, block)),
-            (Some(_), None) => None,
+            // A resource's own method, which no impl block holds.
+            (Some(def), None) => Some(self.tysys.signatures.declared_template(def)),
             (None, _) => trait_impl_module_source
                 .clone()
                 .map(|module| TemplateId::derived(module, &method_info)),

@@ -15,6 +15,7 @@ use { add_parser_super_effect, entry_emits_vals } from "./action_gen.wado";
 use { MemberDecls } from "../java2wado/jmembers.wado";
 use { SCAN_GATE_FIELD, SCAN_GATE_TYPE } from "../scan_gate.wado";
 use {
+    ATN_ANCHORED,
     ATN_VERIFY_BEGIN,
     ATN_VERIFY_END,
     VERIFY_MISMATCH,
@@ -94,13 +95,27 @@ internal fn gen_recover_helpers(w: &mut CodeWriter, entries: &List<RecoverFragme
         w.line("let _before = p.pos;");
         w.line("let _was = p.recovering;");
         w.line("p.recovering = false;");
-        w.line("let _did = _recover_fragment(p);");
+        // A fragment ends where recovery resumes, not where input does.
+        gen_anchored_while(w, ctx, "false", "let _did = _recover_fragment(p);");
         w.line("p.recovering = _was;");
         w.begin("if !_did || p.pos == _before");
         w.line("p.skip_one();");
         w.end();
     });
     w.blank();
+}
+
+/// `stmt`, with `ATN_ANCHORED` holding `value` while it runs where the parser
+/// carries it.
+fn gen_anchored_while(w: &mut CodeWriter, ctx: &EmitContext, value: String, stmt: String) {
+    if !ctx.plan.anchors_entries() {
+        w.line(&stmt);
+        return;
+    }
+    w.line(`let anchored_outer = ${ATN_ANCHORED};`);
+    w.line(`${ATN_ANCHORED} = ${value};`);
+    w.line(&stmt);
+    w.line(`${ATN_ANCHORED} = anchored_outer;`);
 }
 
 /// The same clause in function-type position, for the rule entry
@@ -171,8 +186,17 @@ internal fn gen_parse_entry(w: &mut CodeWriter, lowered: &LoweredGrammar, ctx: &
 /// partial tree, and on error push a single diagnostic (deepest of the
 /// propagated error and `p.pending`).
 fn gen_run_parse_entry(w: &mut CodeWriter, ctx: &EmitContext) {
-    parse_entry_spec("_run_parse_entry", Vis::Private, ctx)
-        .add_param({ name: "max_errors", type: "i32" })
+    let anchors = ctx.plan.anchors_entries();
+    if anchors {
+        GlobalSpec::new(ATN_ANCHORED, "bool", "false").set_mut().emit(w);
+        w.blank();
+    }
+    let mut f = parse_entry_spec("_run_parse_entry", Vis::Private, ctx);
+    f.add_param({ name: "max_errors", type: "i32" });
+    if anchors {
+        f.add_param({ name: "anchored", type: "bool" });
+    }
+    f
         .add_param({ name: "entry", type: `fn(&mut Parser)${parser_super_fn_clause(ctx)}` })
         .emit(
             w,
@@ -196,7 +220,7 @@ fn gen_run_parse_entry(w: &mut CodeWriter, ctx: &EmitContext) {
                 w.line("let tokens = tokenize(input);");
                 w.line("let mut p = Parser::new(tokens);");
                 w.line("p.max_errors = max_errors;");
-                w.line("entry(&mut p);");
+                gen_anchored_while(w, ctx, "anchored", "entry(&mut p);");
                 if ctx.plan.lr_frames {
                     w.line("lr_frames_leave(lr_outer);");
                 }
@@ -249,7 +273,8 @@ fn gen_parse_rule_entry(w: &mut CodeWriter, rule: &Rule, rule_index: i32, ctx: &
         } else {
             `|p: &mut Parser| ${call}`;
         };
-        w.line(`return _run_parse_entry(input, max_errors, ${entry});`);
+        let anchored = if ctx.plan.anchors_entries() { `${ctx.plan.entry_anchored(rule_index)}, ` } else { "" };
+        w.line(`return _run_parse_entry(input, max_errors, ${anchored}${entry});`);
     });
     w.blank();
 }

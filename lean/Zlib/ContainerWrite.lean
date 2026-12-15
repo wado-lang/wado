@@ -271,23 +271,38 @@ theorem decode_gzipBytes (h : GzipHeader) (hw : WellFormed h) (bs : List Block) 
   simp [decode, decodeAt, gzipAt_gzipBytes h hw bs hne hok res hex rest, bind, Except.bind, pure, Except.pure,
     extract_rest]
 
-/-- `decompress` reads a zlib stream that is the whole input back. -/
-theorem decompress_zlibBytes (cmf flg : Nat) (hh : ZlibHeaderOk cmf flg) (bs : List Block) (hne : bs ≠ [])
+/-- A stream that is the whole input: `decode` returns its output with nothing
+after it, and `decompress` its output. -/
+theorem reads_whole {fmt : Format} {D out : ByteArray} (h : decodeAt fmt D 0 = .ok (out, D.size)) :
+    decode fmt D = .ok (out, .empty) ∧ decompress fmt D = .ok out := by
+  constructor
+  · simp [decode, h, bind, Except.bind, pure, Except.pure]
+  · cases fmt <;> simp [decompress, h, members_end, bind, Except.bind, pure, Except.pure]
+
+/-- A zlib stream that is the whole input is read as one stream. -/
+theorem zlibAt_whole (cmf flg : Nat) (hh : ZlibHeaderOk cmf flg) (bs : List Block) (hne : bs ≠ [])
     (hok : ∀ b ∈ bs, b.Ok (2 ^ (cmf / 16 + 8))) (res : List UInt8)
     (hex : Lz77.expand (bs.flatMap Block.tokens) = some res) :
-    decompress .zlib (zlibBytes cmf flg bs (bytesOf res)) = .ok (bytesOf res) := by
+    decodeAt .zlib (zlibBytes cmf flg bs (bytesOf res)) 0 =
+      .ok (bytesOf res, (zlibBytes cmf flg bs (bytesOf res)).size) := by
   have h := zlibAt_zlibBytes cmf flg hh bs hne hok res hex .empty
-  rw [ByteArray.append_empty] at h
-  simp [decompress, decodeAt, h, bind, Except.bind, pure, Except.pure, show (Format.zlib == Format.gzip) = false by
-    decide]
+  rwa [ByteArray.append_empty] at h
 
-/-- `decompress` reads a gzip member that is the whole input back. -/
-theorem decompress_gzipBytes (h : GzipHeader) (hw : WellFormed h) (bs : List Block) (hne : bs ≠ [])
+/-- Raw blocks that are the whole input are read as one stream, with a window
+of 32768 bytes. -/
+theorem rawAt_whole (bs : List Block) (hne : bs ≠ []) (hok : ∀ b ∈ bs, b.Ok 32768) (res : List UInt8)
+    (hex : Lz77.expand (bs.flatMap Block.tokens) = some res) :
+    decodeAt .raw (packBits (stream 0 bs)) 0 = .ok (bytesOf res, (packBits (stream 0 bs)).size) := by
+  have h := rawAt_between .empty .empty bs hne 32768 hok res hex
+  simp only [ByteArray.empty_append, ByteArray.append_empty, ByteArray.size_empty, Nat.zero_add] at h
+  exact h
+
+/-- A gzip member that is the whole input is read as one stream. -/
+theorem gzipAt_whole (h : GzipHeader) (hw : WellFormed h) (bs : List Block) (hne : bs ≠ [])
     (hok : ∀ b ∈ bs, b.Ok 32768) (res : List UInt8) (hex : Lz77.expand (bs.flatMap Block.tokens) = some res) :
-    decompress .gzip (gzipBytes h bs (bytesOf res)) = .ok (bytesOf res) := by
+    decodeAt .gzip (gzipBytes h bs (bytesOf res)) 0 = .ok (bytesOf res, (gzipBytes h bs (bytesOf res)).size) := by
   have hg := gzipAt_gzipBytes h hw bs hne hok res hex .empty
-  rw [ByteArray.append_empty] at hg
-  simp [decompress, decodeAt, hg, members_end, bind, Except.bind, pure, Except.pure]
+  rwa [ByteArray.append_empty] at hg
 
 /-- info: 'Zlib.ContainerWrite.zlibAt_zlibBytes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms zlibAt_zlibBytes
@@ -301,10 +316,16 @@ theorem decompress_gzipBytes (h : GzipHeader) (hw : WellFormed h) (bs : List Blo
 /-- info: 'Zlib.ContainerWrite.decode_gzipBytes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms decode_gzipBytes
 
-/-- info: 'Zlib.ContainerWrite.decompress_zlibBytes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms decompress_zlibBytes
+/-- info: 'Zlib.ContainerWrite.reads_whole' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms reads_whole
 
-/-- info: 'Zlib.ContainerWrite.decompress_gzipBytes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms decompress_gzipBytes
+/-- info: 'Zlib.ContainerWrite.zlibAt_whole' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms zlibAt_whole
+
+/-- info: 'Zlib.ContainerWrite.gzipAt_whole' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms gzipAt_whole
+
+/-- info: 'Zlib.ContainerWrite.rawAt_whole' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms rawAt_whole
 
 end Zlib.ContainerWrite

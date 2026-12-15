@@ -1,0 +1,29 @@
+// `..base` over a type that implements `Drop` is refused even where every
+// field it forwards is affine, so the walk moves each one out of the base.
+
+affine struct Tok {
+    id: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+    }
+}
+
+affine struct G {
+    t: Tok,
+    n: i32,
+}
+
+impl Drop for G {
+    fn drop(self) {
+    }
+}
+
+export fn run() {
+    let a = G { t: Tok { id: 1 }, n: 0 };
+    let _b = G { ..a, n: 1 };
+}
+
+__DATA__
+{"compile_error": "`G` implements `Drop`, so `..base` cannot take fields from it"}

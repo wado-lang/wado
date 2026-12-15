@@ -21,6 +21,7 @@ use crate::tir;
 use crate::tir::{
     BuiltinDeclarations, FunctionRef, LetStorage, TirBlock, TirExpr, TirExprKind, TirFunction,
     TirMatchArm, TirPattern, TirStmt, TirStmtKind, TirUnaryOp, TypeId, capture_source_locals,
+    for_each_binding,
 };
 use crate::tir_place::{
     Step, base_through, field_root, local_index, past_deref, root, root_local, step, strip_casts,
@@ -3321,7 +3322,7 @@ impl<'a> Analyzer<'a> {
             .collect();
         if record {
             for arm in arms {
-                analyze::for_each_pattern_binding(&arm.pattern, &mut |b, binds| {
+                for_each_binding(&arm.pattern, &mut |b, binds| {
                     self.match_sources.push((b, scrut.clone()));
                     // An arm binding is its scrutinee's storage under a second
                     // name, so the share rule reads the path the resolver gives.

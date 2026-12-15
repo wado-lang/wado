@@ -83,7 +83,7 @@ theorem fixed_data {W : Nat} (ts : List Lz77.Token) (h : ∀ t ∈ ts, FixedOk W
     rw [blockData_cons, blockData_cons, (fixed_token (h t (by simp))).2, ih fun t ht => h t (by simp [ht])]
 
 /-- The block header bits BFINAL and BTYPE, written as `write_bits` writes them. -/
-theorem header_bits {β : Type} (w : BW) (bs : List Bool) (h : Holds w bs) (hs : bs.length + 3 < 2 ^ 30) (F : Nat)
+theorem header_bits {β : Type} (w : BW) (bs : List Bool) (h : Holds w bs) (hs : bs.length + 3 < 2 ^ 31) (F : Nat)
     (hF : 4 < F) (H : Mem → Prop) (btype : Nat) (hb : btype < 4) (k : Unit × BW → M β) (R : β → Prop)
     (hk : ∀ w', Holds w' (bs ++ true :: lsbBits btype 2) → ∃ b, R b ∧ Yields F (k ((), w')) b H) :
     ∃ b, R b ∧ Yields F («core:zlib/core:zlib/BitWriter::write_bits» w (UInt32.ofNat 1) (Int32.ofNat 1) >>= fun x =>
@@ -99,7 +99,7 @@ open TranslatedTokens (pack) in
 theorem write_fixed_block_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (tl : TranslatedTokens.Ints)
     (ts : List Lz77.Token) (htl : TranslatedTokens.IntsHold tl (ts.map pack)) (lt dt : Ints)
     (hlt : IntsHold lt (treeCode fixLit 288) 288) (hdt : IntsHold dt (treeCode fixDist 30) 30) (W : Nat)
-    (hok : ∀ t ∈ ts, FixedOk W t) (hbits : bs.length + (fixedBlock true ts).length < 2 ^ 30)
+    (hok : ∀ t ∈ ts, FixedOk W t) (hbits : bs.length + (fixedBlock true ts).length < 2 ^ 31)
     (hn : ts.length < 2 ^ 28) (F : Nat) (hF : ts.length + 5 < F) (H : Mem → Prop) :
     ∃ w', Yields F («core:zlib/write_fixed_block» w tl (Int32.ofNat ts.length) lt dt ⟨lenTab, 256⟩ ⟨distTab, 512⟩)
       ((), w') H ∧ Holds w' (bs ++ fixedBlock true ts) := by

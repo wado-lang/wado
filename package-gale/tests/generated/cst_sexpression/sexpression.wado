@@ -4248,12 +4248,17 @@ fn _parse_atom(p: &mut Parser) {
     p.close_rule(NodeKind::atom, "atom");
 }
 
-fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {
+global mut ATN_ANCHORED: bool = false;
+
+fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, anchored: bool, entry: fn(&mut Parser)) -> ParseResult {
     assert max_errors >= 1;
     let tokens = tokenize(input);
     let mut p = Parser::new(tokens);
     p.max_errors = max_errors;
+    let anchored_outer = ATN_ANCHORED;
+    ATN_ANCHORED = anchored;
     entry(&mut p);
+    ATN_ANCHORED = anchored_outer;
     if p.recovering && p.diagnostics.len() < max_errors {
         p.commit_pending();
     }
@@ -4267,19 +4272,19 @@ pub fn parse<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult
 }
 
 pub fn parse_sexpr<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_sexpr(p));
+    return _run_parse_entry(input, max_errors, true, |p: &mut Parser| _parse_sexpr(p));
 }
 
 pub fn parse_item<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_item(p));
+    return _run_parse_entry(input, max_errors, false, |p: &mut Parser| _parse_item(p));
 }
 
 pub fn parse_list_<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_list_(p));
+    return _run_parse_entry(input, max_errors, false, |p: &mut Parser| _parse_list_(p));
 }
 
 pub fn parse_atom<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_atom(p));
+    return _run_parse_entry(input, max_errors, false, |p: &mut Parser| _parse_atom(p));
 }
 
 global CALL_FOLLOW_SETS: List<KindSet> = [[442], [], [128], [64], [250]];

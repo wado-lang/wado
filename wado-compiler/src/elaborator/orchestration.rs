@@ -1635,9 +1635,10 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     }
 
     /// Run the per-module decl pass, then the body walk that populates each
-    /// `ModuleSemantics`, then reify each module to its [`TirModule`]. Errors
-    /// collect in the logger; [`Bail`] if any module failed, beside the TIR of
-    /// whatever reified regardless.
+    /// `ModuleSemantics`, then reify each module to its [`TirModule`] of the
+    /// functions the program emits, beside the functions it reified and does
+    /// not emit. Errors collect in the logger; [`Bail`] if any module failed,
+    /// beside the TIR of whatever reified regardless.
     pub(crate) fn build_tir_from_state(
         state: &mut AnnotateState,
         symbols: &'a SymbolTable,
@@ -1649,8 +1650,13 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         profile: Option<Applied<'_>>,
         liveness_scope: &LivenessScope,
         provided_import_fqs: &IndexSet<String>,
-    ) -> (IndexMap<ModuleSource, TirModule>, Result<(), Bail>) {
+    ) -> (
+        IndexMap<ModuleSource, TirModule>,
+        IndexMap<ModuleSource, Vec<Rc<RefCell<TirFunction>>>>,
+        Result<(), Bail>,
+    ) {
         let mut result = IndexMap::default();
+        let mut unemitted = IndexMap::default();
         // Per-rehydration memo: maps each cached function `Rc`'s pointer
         // identity to its per-compile clone, so that aliasing between
         // `functions` and `generic_functions` within a single served
@@ -2112,19 +2118,23 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 if reify.copied_left_out {
                     continue;
                 }
-                // Every clean body reifies, live or not, so a check over its
-                // TIR sees a dead function too; only then is it pruned. The
-                // liveness graph traces bodies, global initializers, parameter
-                // defaults, and struct field defaults, so every call site reify
-                // emits keeps its callee.
-                reified.functions.retain(|f| kept_by(prune_to, &f.borrow()));
+                // Every clean body reifies, live or not, so the checks over
+                // its TIR see a dead function too. The liveness graph traces
+                // bodies, global initializers, parameter defaults, and struct
+                // field defaults, so every call site reify emits keeps its
+                // callee.
+                let (kept, dead) = std::mem::take(&mut reified.functions)
+                    .into_iter()
+                    .partition(|f| kept_by(prune_to, &f.borrow()));
+                reified.functions = kept;
+                unemitted.insert(module_source.clone(), dead);
                 result.insert(module_source.clone(), reified);
             }
         }
         drop(reify_span);
 
         drop(_span);
-        (result, logger.ok_or_bail(()))
+        (result, unemitted, logger.ok_or_bail(()))
     }
 
     /// Intern every struct / enum / variant / resource declaration and register

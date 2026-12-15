@@ -62,13 +62,6 @@ pub(super) fn collect_pinned_func_ids(module: &WirPackage) -> IndexSet<u32> {
         }
     }
 
-    // Element table functions
-    for elem in &module.elements {
-        for fid in &elem.func_ids {
-            pinned.insert(fid.index());
-        }
-    }
-
     // RefFunc references in all function bodies
     for func in &module.functions {
         if let Some(body) = &func.body {
@@ -187,11 +180,8 @@ impl Footprint {
             | WirInstr::I64Load { .. }
             | WirInstr::V128Load { .. }
             | WirInstr::MemoryCopy { .. }
-            | WirInstr::TableGet { .. }
             | WirInstr::MemorySize { .. } => self.heap = true,
-            WirInstr::Call { .. } | WirInstr::CallIndirect { .. } | WirInstr::CallRef { .. } => {
-                self.call = true;
-            }
+            WirInstr::Call { .. } | WirInstr::CallRef { .. } => self.call = true,
             _ => {}
         }
         instr.for_each_child(&mut |child| self.add_reads(child));
@@ -238,7 +228,6 @@ impl Footprint {
             | WirInstr::ArraySet { .. }
             | WirInstr::ArrayCopy { .. }
             | WirInstr::ArrayFill { .. }
-            | WirInstr::TableSet { .. }
             | WirInstr::I32Store { .. }
             | WirInstr::I32Store8 { .. }
             | WirInstr::I32Store16 { .. }
@@ -247,9 +236,7 @@ impl Footprint {
             | WirInstr::MemoryGrow { .. }
             | WirInstr::MemoryFill { .. }
             | WirInstr::MemoryCopy { .. } => self.heap = true,
-            WirInstr::Call { .. } | WirInstr::CallIndirect { .. } | WirInstr::CallRef { .. } => {
-                self.call = true;
-            }
+            WirInstr::Call { .. } | WirInstr::CallRef { .. } => self.call = true,
             _ => {}
         }
     }
@@ -369,7 +356,7 @@ fn direct_writes(
             Some(position) => calls.push(position),
             None => *own = None,
         },
-        WirInstr::CallIndirect { .. } | WirInstr::CallRef { .. } => *own = None,
+        WirInstr::CallRef { .. } => *own = None,
         _ => {}
     }
     instr.for_each_child(&mut |child| direct_writes(module, child, own, calls));
@@ -406,7 +393,6 @@ pub(super) fn is_root_observable(instr: &WirInstr) -> bool {
         instr,
         // Calls.
         WirInstr::Call { .. }
-        | WirInstr::CallIndirect { .. }
         | WirInstr::CallRef { .. }
         // A dropped `black_box(work())` is what keeps `work()` in the program.
         | WirInstr::BlackBox(_)
@@ -418,7 +404,6 @@ pub(super) fn is_root_observable(instr: &WirInstr) -> bool {
         | WirInstr::ArraySet { .. }
         | WirInstr::ArrayCopy { .. }
         | WirInstr::ArrayFill { .. }
-        | WirInstr::TableSet { .. }
         | WirInstr::MultiValueLocalBind { .. }
         // Linear-memory writes.
         | WirInstr::I32Store { .. }
@@ -518,8 +503,6 @@ pub(super) fn own_traps(instr: &WirInstr) -> OwnTraps {
         | WirInstr::V128Store { .. }
         | WirInstr::MemoryFill { .. }
         | WirInstr::MemoryCopy { .. }
-        | WirInstr::TableGet { .. }
-        | WirInstr::TableSet { .. }
         | WirInstr::Unreachable => OwnTraps::new(&[], true),
         _ => OwnTraps::new(&[], false),
     }
@@ -718,7 +701,6 @@ pub(super) fn for_each_type_id_slot(instr: &mut WirInstr, f: &mut impl FnMut(&mu
         | WirInstr::ArrayFill { type_id, .. }
         | WirInstr::RefCast { type_id, .. }
         | WirInstr::RefTest { type_id, .. }
-        | WirInstr::CallIndirect { type_id, .. }
         | WirInstr::CallRef { type_id, .. } => {
             f(type_id);
         }

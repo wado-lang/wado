@@ -1,0 +1,13 @@
+// A closure reading a binding it captures mutably into a `let` reads through
+// the capture, which borrows nothing of its own.
+test {
+    let mut flag = true;
+    let mut seen = false;
+    let mut f = || {
+        let was = flag;
+        flag = false;
+        seen = was;
+    };
+    f();
+    assert !flag && seen;
+}

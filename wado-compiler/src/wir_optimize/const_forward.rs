@@ -297,11 +297,6 @@ fn collect_aliased_in_instr(
             func_ref: callee,
             args,
             ..
-        }
-        | WirInstr::CallIndirect {
-            index: callee,
-            args,
-            ..
         } => {
             for arg in args {
                 yielded_locals(arg, aliased);
@@ -552,7 +547,6 @@ fn collect_container_escapes(instr: &WirInstr, names: &mut IndexSet<String>) {
         WirInstr::StructSet { value, .. }
         | WirInstr::ArraySet { value, .. }
         | WirInstr::ArrayFill { value, .. }
-        | WirInstr::TableSet { value, .. }
         | WirInstr::GlobalSet { value, .. } => yielded_locals(value, names),
         _ => {}
     }
@@ -577,9 +571,9 @@ fn invalidate_call_effects_before_rewrite(instr: &WirInstr, known: &mut FieldKno
     match instr {
         // A `&mut` handed over from inside a value block is the same channel as
         // a bare argument, and a block is where this walk stops.
-        WirInstr::Call { args, .. }
-        | WirInstr::CallRef { args, .. }
-        | WirInstr::CallIndirect { args, .. } => invalidate_handed_over(args, known),
+        WirInstr::Call { args, .. } | WirInstr::CallRef { args, .. } => {
+            invalidate_handed_over(args, known);
+        }
         WirInstr::RefAsNonNull(inner) => {
             if let WirInstr::LocalGet { name, .. } = inner.as_ref() {
                 known.invalidate_mutated_local(name);
@@ -702,9 +696,9 @@ fn invalidate_effects_in_instr(
         }
         // A callee mutates through the references it is handed whether or not
         // it retains them.
-        WirInstr::Call { args, .. }
-        | WirInstr::CallRef { args, .. }
-        | WirInstr::CallIndirect { args, .. } => invalidate_handed_over(args, known),
+        WirInstr::Call { args, .. } | WirInstr::CallRef { args, .. } => {
+            invalidate_handed_over(args, known);
+        }
         WirInstr::Block { .. } | WirInstr::Seq(_) | WirInstr::Loop { .. } => {
             if scope == InvalidationScope::Statement {
                 return;

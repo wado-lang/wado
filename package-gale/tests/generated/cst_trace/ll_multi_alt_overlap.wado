@@ -4261,7 +4261,7 @@ fn _parse_a__inner_alt_0(p: &mut Parser, follow: i64 = 0) {
     p.site = 3;
     p.atn_ret_pending = 23;
     _parse_a(p, follow_push(FOLLOW_SITE_2, follow));
-    let rs_pick_1 = atn_decide_2(&mut p.atn, &p.kinds, p.pos, 0);
+    let rs_pick_1 = atn_decide_2(&mut p.atn, &p.kinds, p.pos, 0, follow);
     if rs_pick_1 < 0 && rs_pick_1 != ATN_NOTHING_STARTS { p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED); }
     if rs_pick_1 == 0 {
         p.expect(TokenKind::Y, &EMPTY_SYNC, true);
@@ -4277,7 +4277,7 @@ fn scan_a__alt_0(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor, fo
     pos = scan_a(tokens, pos, atn, follow_push(FOLLOW_SITE_2, follow));
     atn.stack.pop();
     if pos < 0 { return -1; }
-    if atn_decide_2(atn, tokens, pos, 0) == 0 {
+    if atn_decide_2(atn, tokens, pos, 0, follow) == 0 {
         pos += 1;
     }
     return pos;
@@ -4467,7 +4467,15 @@ fn atn_decide_0(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, pos: i32, min
     return atn_predict_once(&ATN_SIM, 0, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 
-fn atn_decide_2(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, pos: i32, min_prec: i32) -> i32 {
+fn atn_decide_2(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, pos: i32, min_prec: i32, follow: i64) -> i32 {
+    if pos < tokens.len() {
+        match tokens[pos] {
+            == TokenKind::Y => {
+                if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }
+            },
+            _ => {},
+        };
+    }
     return atn_predict_once(&ATN_SIM, 2, atn, tokens, pos, TokenKind::EOF, min_prec);
 }
 

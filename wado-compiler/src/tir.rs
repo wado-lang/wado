@@ -989,6 +989,11 @@ impl MarkCell {
     const TAKEN: u16 = 64;
     const ELEMENT: u16 = 128;
     const FOLDED_LITERAL: u16 = 256;
+    const SPLICED_DEFAULT: u16 = 512;
+    const CAPTURE_BOX: u16 = 1024;
+    const FORWARDED: u16 = 2048;
+    const REPORTED: u16 = 4096;
+    const ELEMENT_STORE: u16 = 8192;
 
     fn unpack(bits: u16) -> ExprMarks {
         ExprMarks {
@@ -1001,6 +1006,11 @@ impl MarkCell {
             taken: bits & Self::TAKEN != 0,
             element: bits & Self::ELEMENT != 0,
             folded_literal: bits & Self::FOLDED_LITERAL != 0,
+            spliced_default: bits & Self::SPLICED_DEFAULT != 0,
+            capture_box: bits & Self::CAPTURE_BOX != 0,
+            forwarded: bits & Self::FORWARDED != 0,
+            reported: bits & Self::REPORTED != 0,
+            element_store: bits & Self::ELEMENT_STORE != 0,
         }
     }
 
@@ -1015,6 +1025,11 @@ impl MarkCell {
             (marks.taken, Self::TAKEN),
             (marks.element, Self::ELEMENT),
             (marks.folded_literal, Self::FOLDED_LITERAL),
+            (marks.spliced_default, Self::SPLICED_DEFAULT),
+            (marks.capture_box, Self::CAPTURE_BOX),
+            (marks.forwarded, Self::FORWARDED),
+            (marks.reported, Self::REPORTED),
+            (marks.element_store, Self::ELEMENT_STORE),
         ]
         .into_iter()
         .filter(|(set, _)| *set)
@@ -1090,6 +1105,24 @@ pub struct ExprMarks {
     /// A labeled block reify folds a literal with a spread into, member by
     /// member: its `let` and its calls' arguments hold the literal's members.
     pub folded_literal: bool,
+    /// A parameter default reify spliced into a call. The checks judge the
+    /// default once, in its declaration's holder, and skip this copy.
+    pub spliced_default: bool,
+    /// The `&mut` of a binding a closure captures mutably, which the closure
+    /// holds and reads the binding through: the binding itself to the move
+    /// check, as is the dereference of it a read in the closure spells.
+    pub capture_box: bool,
+    /// A field a functional update `..base` forwards from its base.
+    pub forwarded: bool,
+    /// A value a failing `assert` quotes in its report. The value may have
+    /// moved by then, and the report says so rather than reading it, so the
+    /// move check takes the read for no use.
+    pub reported: bool,
+    /// A call writing elements of its receiver in place: the `index_assign` a
+    /// subscript store `recv[i] = v` becomes, or the `index_swap` of
+    /// `[c[i], c[j]] = [c[j], c[i]]`. The move check does not take it for a
+    /// `&mut` use of the whole container.
+    pub element_store: bool,
 }
 
 impl TirExpr {
@@ -1780,6 +1813,7 @@ pub enum TirPattern {
         bindings: Vec<TirPattern>,
         /// Payload type for the matched variant case (unit for no-payload cases)
         payload_type: TypeId,
+        span: Span,
     },
     /// Enum case pattern (enums are simple i32 discriminants with no payload)
     Enum {
@@ -1792,6 +1826,7 @@ pub enum TirPattern {
         struct_type: TypeId,
         fields: Vec<TirStructPatternField>,
         has_rest: bool,
+        span: Span,
     },
     /// Or pattern: matches if any alternative matches
     Or(Vec<TirPattern>),
@@ -4584,4 +4619,86 @@ pub fn reinterpret(expr: TirExpr, to: TypeId, span: Span) -> TirExpr {
         to,
         span,
     )
+}
+
+/// Calls `visit` with the local and the type of each binding `pattern` makes.
+pub(crate) fn for_each_binding(pattern: &TirPattern, visit: &mut impl FnMut(u32, TypeId)) {
+    for_each_binding_in(pattern, (), &|(), _| (), &mut |local, ty, ()| {
+        visit(local, ty);
+    });
+}
+
+/// Where a sub-pattern stands in the pattern holding it.
+#[derive(Clone, Copy)]
+pub(crate) enum PatternPart {
+    /// Element `.0` of a tuple pattern.
+    Element(usize),
+    /// A variant case's payload, of the type it carries.
+    Payload(TypeId),
+    /// Field `field_index` of a struct pattern over `struct_type`.
+    Field {
+        struct_type: TypeId,
+        field_index: u32,
+    },
+}
+
+/// [`for_each_binding`], visiting each binding with what `part` derives for
+/// it: `at` for `pattern` itself, and for a sub-pattern what `part` makes of
+/// its holder's and where it stands. An `or` pattern's alternatives stand
+/// where it does.
+pub(crate) fn for_each_binding_in<C: Copy>(
+    pattern: &TirPattern,
+    at: C,
+    part: &impl Fn(C, PatternPart) -> C,
+    visit: &mut impl FnMut(u32, TypeId, C),
+) {
+    if let Some((index, ty)) = pattern.declared_local() {
+        visit(index, ty, at);
+    }
+    match pattern {
+        TirPattern::Tuple(elements, _) => {
+            for (index, element) in elements.iter().enumerate() {
+                for_each_binding_in(element, part(at, PatternPart::Element(index)), part, visit);
+            }
+        }
+        TirPattern::Or(alternatives) => {
+            for alternative in alternatives {
+                for_each_binding_in(alternative, at, part, visit);
+            }
+        }
+        TirPattern::Variant {
+            bindings,
+            payload_type,
+            ..
+        } => {
+            for binding in bindings {
+                let payload = part(at, PatternPart::Payload(*payload_type));
+                for_each_binding_in(binding, payload, part, visit);
+            }
+        }
+        TirPattern::Struct {
+            struct_type,
+            fields,
+            ..
+        } => {
+            for field in fields {
+                let at = part(
+                    at,
+                    PatternPart::Field {
+                        struct_type: *struct_type,
+                        field_index: field.field_index,
+                    },
+                );
+                for_each_binding_in(&field.pattern, at, part, visit);
+            }
+        }
+        TirPattern::Wildcard
+        | TirPattern::Binding { .. }
+        | TirPattern::Literal(_)
+        | TirPattern::Enum { .. }
+        | TirPattern::ConstantValue { .. }
+        | TirPattern::Range { .. }
+        | TirPattern::Narrow { .. }
+        | TirPattern::PerInstance { .. } => {}
+    }
 }

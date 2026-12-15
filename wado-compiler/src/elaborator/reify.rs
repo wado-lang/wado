@@ -277,14 +277,18 @@ impl WritePlace {
                 receiver,
                 index,
                 dispatch,
-            } => build_tir_method_call(
-                receiver,
-                dispatch.function_ref,
-                vec![],
-                vec![CallArg::new(*index, false), CallArg::new(value, false)],
-                dispatch.return_type,
-                span,
-            ),
+            } => {
+                let store = build_tir_method_call(
+                    receiver,
+                    dispatch.function_ref,
+                    vec![],
+                    vec![CallArg::new(*index, false), CallArg::new(value, false)],
+                    dispatch.return_type,
+                    span,
+                );
+                store.mark(|marks| marks.element_store = true);
+                store
+            }
             Self::Place(target) => tir::assign(target, value, span),
         }
     }
@@ -1442,13 +1446,16 @@ impl<'a> Reify<'a> {
             return None;
         }
         assert_eq!(decl.params.len(), param_types.len());
+        let affine_params = self
+            .ann_fn_affine_params(decl.id)
+            .expect("a declaration's defaults are checked with its affine parameters recorded");
         let mut ctx = FunctionContext::new(TypeTable::UNIT, display_name.to_string());
         let mut stmts = Vec::new();
         let params = (decl.params.iter().zip(param_types))
             .map(|(param, &type_id)| {
                 if let Some(default) = &param.default {
                     let value = self.with_ownership(
-                        Vec::new(),
+                        affine_params.clone(),
                         |this| this.reify_expr(default, &mut ctx, Some(type_id)),
                         |value, facts| tir_ownership::mark_expr(value, Root::Stated, facts),
                     );
@@ -3142,6 +3149,8 @@ impl<'a> Reify<'a> {
         let ctx = &mut *frame;
 
         let stmts = match &w.condition {
+            // An always-true condition tests nothing: only a `break` leaves.
+            condition if condition.is_always_true() => self.reify_block(&w.body, ctx, None).stmts,
             ast::Condition::Expr(cond_expr) => {
                 let cond_span = cond_expr.span();
                 let cond_tir = self.reify_condition_expr(cond_expr, ctx);
@@ -3616,6 +3625,7 @@ impl<'a> Reify<'a> {
                 ),
                 (None, None) => continue,
             };
+            local_ref.mark(|marks| marks.reported = true);
             let (local_ref, inspect_spec) =
                 self.assert_slot_rendering(local_ref, string_type, span, ctx);
             match slot.seen_local_index {
@@ -3838,6 +3848,7 @@ impl<'a> Reify<'a> {
             case_index: some_case_index,
             bindings: vec![binding_pattern],
             payload_type: info.item_type,
+            span: for_of.span,
         };
 
         let body_type = body_block
@@ -4437,7 +4448,9 @@ impl<'a> Reify<'a> {
 
         let init = f.init.as_ref().and_then(|init| self.reify_stmt(init, ctx));
 
-        let iter_stmts: Vec<TirStmt> = match &f.condition {
+        // An always-true condition tests nothing: only a `break` leaves.
+        let condition = f.condition.as_ref().filter(|c| !c.is_always_true());
+        let iter_stmts: Vec<TirStmt> = match condition {
             None => {
                 let labeled_body = self.reify_for_labeled_body(&body_label, &f.body, ctx);
                 let mut s = vec![labeled_body];
@@ -5519,6 +5532,7 @@ impl<'a> Reify<'a> {
         let base_ref = struct_lit.spreads.first().map(|spread| {
             let base_expr = self.reify_expr(&spread.expr, ctx, Some(struct_type));
             if matches!(base_expr.kind, TirExprKind::Local { .. })
+                && !self.is_affine_type(base_expr.type_id)
                 && fields.iter().all(|f| constant(self, &f.value))
             {
                 return base_expr;
@@ -5553,16 +5567,18 @@ impl<'a> Reify<'a> {
                     continue;
                 }
                 let field_ty = substitute(self, *raw_ty);
+                let forwarded = handed_on(tir::field_access(
+                    base_ref.clone(),
+                    *field_index,
+                    name.clone(),
+                    field_ty,
+                    struct_lit.span,
+                    &self.tysys.type_table.borrow(),
+                ));
+                forwarded.mark(|marks| marks.forwarded = true);
                 fields.push(TirStructField {
                     name: name.clone(),
-                    value: handed_on(tir::field_access(
-                        base_ref.clone(),
-                        *field_index,
-                        name.clone(),
-                        field_ty,
-                        struct_lit.span,
-                        &self.tysys.type_table.borrow(),
-                    )),
+                    value: forwarded,
                     field_index: *field_index,
                 });
             }
@@ -5586,6 +5602,7 @@ impl<'a> Reify<'a> {
                         let value = value.unwrap_or_else(|| {
                             TirExpr::new(TirExprKind::Unit, expected_field_ty, default_expr.span())
                         });
+                        value.mark(|marks| marks.spliced_default = true);
                         fields.push(TirStructField {
                             name: name.clone(),
                             value,
@@ -5910,6 +5927,7 @@ impl<'a> Reify<'a> {
             dispatch.return_type,
             span,
         );
+        swap.mark(|marks| marks.element_store = true);
         TirExpr::new(
             TirExprKind::Block(TirBlock::new(
                 vec![bind_j, TirStmt::new(TirStmtKind::Expr(swap), span)],
@@ -6093,6 +6111,7 @@ impl<'a> Reify<'a> {
                     type_id: some_type,
                 }],
                 payload_type: some_type,
+                span,
             },
             guard: None,
             body: TirExpr::new(
@@ -6115,6 +6134,7 @@ impl<'a> Reify<'a> {
                 case_index: none_index,
                 bindings: vec![],
                 payload_type: TypeTable::UNIT,
+                span,
             },
             guard: None,
             body: TirExpr::new(
@@ -6193,6 +6213,7 @@ impl<'a> Reify<'a> {
                     type_id: ok_type,
                 }],
                 payload_type: ok_type,
+                span,
             },
             guard: None,
             body: TirExpr::new(
@@ -6250,6 +6271,7 @@ impl<'a> Reify<'a> {
                     type_id: inner_err_type,
                 }],
                 payload_type: inner_err_type,
+                span,
             },
             guard: None,
             body: TirExpr::new(
@@ -6723,27 +6745,29 @@ impl<'a> Reify<'a> {
             let ref_index = ctx.add_local(mc.ref_name.clone(), mc.ref_type, false, None);
             ctx.address_taken_locals.insert(outer_index);
             ctx.mut_captured_locals.insert(outer_index);
+            let capture_box = TirExpr::new(
+                TirExprKind::Unary {
+                    op: TirUnaryOp::MutRef,
+                    expr: Box::new(TirExpr::new(
+                        TirExprKind::Local {
+                            index: outer_index,
+                            name: mc.var_name.clone(),
+                        },
+                        mc.inner_type,
+                        span,
+                    )),
+                },
+                mc.ref_type,
+                span,
+            );
+            capture_box.mark(|marks| marks.capture_box = true);
             ref_stmts.push(TirStmt::new(
                 TirStmtKind::Let {
                     name: mc.ref_name.clone(),
                     local_index: ref_index,
                     is_mut: false,
                     type_id: mc.ref_type,
-                    value: Some(TirExpr::new(
-                        TirExprKind::Unary {
-                            op: TirUnaryOp::MutRef,
-                            expr: Box::new(TirExpr::new(
-                                TirExprKind::Local {
-                                    index: outer_index,
-                                    name: mc.var_name.clone(),
-                                },
-                                mc.inner_type,
-                                span,
-                            )),
-                        },
-                        mc.ref_type,
-                        span,
-                    )),
+                    value: Some(capture_box),
                     storage: LetStorage::Planned,
                 },
                 span,
@@ -8038,6 +8062,7 @@ impl<'a> Reify<'a> {
                                     this.settle_packs_in_default(&mut resolved, expected);
                                 }
                                 mut_refs.visit_expr(&mut resolved);
+                                resolved.mark(|marks| marks.spliced_default = true);
                                 // Where a default names a parameter, each default binds
                                 // ahead of the call too, so it reads the arguments before
                                 // the call takes them.
@@ -9672,7 +9697,12 @@ impl<'a> Reify<'a> {
     /// Lower a nullary variant-case pattern (e.g. `null`) to
     /// `TirPattern::Variant` with no bindings, resolving the case's
     /// payload type from the scrutinee's variant decl.
-    fn reify_nullary_variant_case(&self, scrutinee_type: TypeId, case_name: &str) -> TirPattern {
+    fn reify_nullary_variant_case(
+        &self,
+        scrutinee_type: TypeId,
+        case_name: &str,
+        span: Span,
+    ) -> TirPattern {
         // The head the cases come from, peeled the way `scrutinee_has_variant_case`
         // already asks: references for match ergonomics, then newtypes.
         let head = self
@@ -9687,6 +9717,7 @@ impl<'a> Reify<'a> {
             case_index: resolved_case_index(case_index, case_name),
             bindings: vec![],
             payload_type,
+            span,
         }
     }
 
@@ -9839,7 +9870,7 @@ impl<'a> Reify<'a> {
                     }
                     ast::Literal::Null => {
                         if self.scrutinee_has_variant_case(scrutinee_type, "None") {
-                            return self.reify_nullary_variant_case(scrutinee_type, "None");
+                            return self.reify_nullary_variant_case(scrutinee_type, "None", site);
                         }
                         TirLiteralPattern::Null
                     }
@@ -9905,6 +9936,7 @@ impl<'a> Reify<'a> {
             ast::Pattern::Variant {
                 variant_name,
                 bindings,
+                span: pattern_span,
                 ..
             } => {
                 // A float type's limit is the one value it holds.
@@ -9996,6 +10028,7 @@ impl<'a> Reify<'a> {
                     case_index,
                     bindings: sub_patterns,
                     payload_type,
+                    span: *pattern_span,
                 }
             }
             ast::Pattern::Or(alternatives) => {
@@ -10098,8 +10131,11 @@ impl<'a> Reify<'a> {
                 self.literal_value_pattern(range, scrutinee_type, site, ctx)
             }
             ast::Pattern::Struct {
-                fields, has_rest, ..
-            } => self.reify_struct_pattern(fields, *has_rest, scrutinee_type, site, ctx),
+                fields,
+                has_rest,
+                span,
+                ..
+            } => self.reify_struct_pattern(fields, *has_rest, *span, scrutinee_type, site, ctx),
             ast::Pattern::Typed {
                 id,
                 pattern: inner,
@@ -10185,6 +10221,7 @@ impl<'a> Reify<'a> {
         &mut self,
         fields: &[ast::StructPatternField],
         has_rest: bool,
+        span: Span,
         scrutinee_type: TypeId,
         site: Span,
         ctx: &mut FunctionContext,
@@ -10263,6 +10300,7 @@ impl<'a> Reify<'a> {
             struct_type: scrutinee_type,
             fields: tir_fields,
             has_rest,
+            span,
         }
     }
 
@@ -10645,6 +10683,7 @@ impl<'a> Reify<'a> {
                 type_id: binding_type,
             }],
             payload_type,
+            span,
         };
         TirExpr::new(
             TirExprKind::Match {
@@ -11053,14 +11092,16 @@ fn var_ref_expr(var_ref: VarRef, name: &str, span: Span) -> TirExpr {
                 ref_type_id,
                 span,
             );
-            TirExpr::new(
+            let read = TirExpr::new(
                 TirExprKind::Unary {
                     op: TirUnaryOp::Deref,
                     expr: Box::new(capture),
                 },
                 inner_type_id,
                 span,
-            )
+            );
+            read.mark(|marks| marks.capture_box = true);
+            read
         }
     }
 }
@@ -11759,6 +11800,7 @@ fn alternatives_holding(
             case_index,
             bindings,
             payload_type,
+            span,
         } => parts(bindings, seen)
             .into_iter()
             .map(|(bindings, taken)| {
@@ -11768,6 +11810,7 @@ fn alternatives_holding(
                     case_index: *case_index,
                     bindings,
                     payload_type: *payload_type,
+                    span: *span,
                 };
                 (variant, taken)
             })
@@ -11776,6 +11819,7 @@ fn alternatives_holding(
             struct_type,
             fields,
             has_rest,
+            span,
         } => {
             let patterns: Vec<TirPattern> = fields.iter().map(|f| f.pattern.clone()).collect();
             parts(&patterns, seen)
@@ -11794,6 +11838,7 @@ fn alternatives_holding(
                         struct_type: *struct_type,
                         fields,
                         has_rest: *has_rest,
+                        span: *span,
                     };
                     (destructured, taken)
                 })

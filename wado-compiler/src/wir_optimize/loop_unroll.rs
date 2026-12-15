@@ -660,7 +660,6 @@ fn unroll_factor<'a>(work: impl IntoIterator<Item = &'a WirInstr>) -> Option<usi
                 WirInstr::Loop { .. }
                 | WirInstr::DeclareLocal { .. }
                 | WirInstr::Call { .. }
-                | WirInstr::CallIndirect { .. }
                 | WirInstr::CallRef { .. } => true,
                 WirInstr::Br { depth } | WirInstr::BrIf { depth, .. } => {
                     (nesting..nesting + 2).contains(depth)

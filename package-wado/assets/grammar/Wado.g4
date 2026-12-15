@@ -65,18 +65,16 @@ sourceFile
     : innerAttribute* item* EOF
     ;
 
-// `export(…)` names the world export a function provides, and a re-export
-// names its members, so neither form reaches every item.
+// A re-export names its members, so it takes no modifier. Only an exported
+// function runs asynchronously, and `export(…)` names the world export one
+// provides. An `impl` and a `test` take no visibility: each member of an
+// `impl` states its own.
 item
-    : attribute* itemModifiers itemKind
-    | attribute* 'pub'? 'export' exportTargets 'async'? 'fn' funcSig
+    : attribute* ('pub' | internalReach)? scopedItem
+    | attribute* 'pub'? 'export' exportableItem
+    | attribute* 'pub'? 'export' exportTargets? 'async'? 'fn' funcSig
+    | attribute* (implBlock | testDecl)
     | attribute* wholeModuleUse
-    ;
-
-// Only an export runs asynchronously.
-itemModifiers
-    : internalReach
-    | 'pub'? ('export' 'async'?)?
     ;
 
 // The paths name the modules of the package it reaches.
@@ -92,20 +90,23 @@ exportTarget
     : identifier '::' identifier ('::' identifier)?
     ;
 
-itemKind
+// What the Component Model carries across a boundary.
+exportableItem
     : useDecl
-    | globalDecl
     | typeAliasDecl
     | structDecl
     | enumDecl
     | variantDecl
     | flagsDecl
+    ;
+
+scopedItem
+    : exportableItem
+    | globalDecl
     | traitDecl
     | interfaceDecl
     | worldDecl
     | resourceDecl
-    | implBlock
-    | testDecl
     | 'fn' funcSig
     ;
 
