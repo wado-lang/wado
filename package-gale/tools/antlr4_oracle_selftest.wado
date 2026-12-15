@@ -176,13 +176,11 @@ fn checks() -> List<Check> {
             args: ["--tokens", "--probe-super", "package-gale/assets/grammar/ANTLRv4Lexer.g4"],
         },
         // A split pair answers through --lexer, each half against its own base.
-        // The jar reads `if (a)` as a call of an identifier `if`, since
-        // expressionStatement precedes ifStatement and both readings parse.
         Check {
             name: "split pair tree",
             input: "if (a) { b; }",
             code: 0,
-            stdout: "(expressionSequence (singleExpression (identifierName (reservedWord (keyword if)))",
+            stdout: "(statement (ifStatement if (",
             args: [
                 "--lexer",
                 ts_lexer,
