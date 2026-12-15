@@ -163,7 +163,8 @@ theorem flush_ok (F : Nat) (hF : 4 < F) (w : BW) (bs : List Bool) (h : Holds w b
     refine loop_bind_ex _ _ _ (Flushed full rest) (rest.length / 8) F (by omega) ?_ ?_
       ⟨by simp [hbits], by simp [hbuf], by simpa using hout⟩ _ ?_
     · intro i s hi ⟨hsb, hsu, hso⟩
-      obtain ⟨l', yl, hl'⟩ := push_ok s.output _ (UInt8.ofNat (bitsVal rest / 2 ^ (8 * i) % 256)) hso (hfs i (by omega))
+      obtain ⟨l', yl, hl'⟩ :=
+        push_ok s.output _ (UInt8.ofNat (bitsVal rest / 2 ^ (8 * i) % 256)) hso (hfs i (by omega))
       refine ⟨⟨l', UInt64.ofNat (bitsVal rest / 2 ^ (8 * (i + 1))), Int32.ofNat (rest.length - 8 * (i + 1))⟩,
         ⟨rfl, rfl, ?_⟩, ?_⟩
       · have ht : rest.take (8 * (i + 1)) = rest.take (8 * i) ++ (rest.drop (8 * i)).take 8 := by
@@ -202,7 +203,8 @@ theorem flush_ok (F : Nat) (hF : 4 < F) (w : BW) (bs : List Bool) (h : Holds w b
         · simp only [hk, h0]
           wado_step
           exact Yields.pure F _ _
-      · obtain ⟨l', yl, hl'⟩ := push_ok o _ (UInt8.ofNat (bitsVal rest / 2 ^ (8 * (rest.length / 8)))) hzo (hfs _ (by omega))
+      · obtain ⟨l', yl, hl'⟩ :=
+          push_ok o _ (UInt8.ofNat (bitsVal rest / 2 ^ (8 * (rest.length / 8)))) hzo (hfs _ (by omega))
         refine ⟨((), ⟨l', UInt64.ofNat 0, Int32.ofNat 0⟩), ⟨rfl, rfl, ?_⟩, ?_⟩
         · simp only
           rw [← List.take_append_drop (8 * (rest.length / 8)) rest, ← List.append_assoc,
