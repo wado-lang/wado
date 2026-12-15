@@ -578,8 +578,9 @@ to build if the translation stops matching them.
   stream (`DPost`), and `EmptyFails` what it does on an empty input.
   `decode_started` runs `decode` from any heap on which the input is copied
   and the output allocated as from a fresh instance (`Started`), and
-  `decode_from` from any heap with room for the input, the output and the
-  tables below 4 GiB, so a nonempty input decodes there as `decode_of` states.
+  `decode_from` from `start` whose `realloc` does what a heap's does
+  (`ReallocsAs`), with room on that heap below 4 GiB for the input, the output
+  and the tables, so a nonempty input decodes there as `decode_of` states.
 - `TranslatedGzip.decompress_gzip_eq`: `decompress_eq` for a gzip input of any
   number of members, against `Zlib.decompress .gzip`, as another instance of
   `decompress_of`. It needs `4 * data.size + 8 < 2^30`, fuel past
@@ -827,16 +828,18 @@ to build if the translation stops matching them.
   back, whole, into the input, and leaves a `RoomyHeap`, or for raw the fresh
   instance as it was. For gzip, under a header as `gzip_compress_ok` takes it,
   `gzipHeader` reads that header back. `deflate_raw_ok` states the raw format's
-  blocks from any heap. The proofs use only Lean's standard axioms.
+  blocks under the conditions `zlib_compress_ok` takes, and leaves `mem0` as it
+  was or a `RoomyHeap`. The proofs use only Lean's standard axioms.
 - `TranslatedRoundTrip.round_trip_raw`, `round_trip_zlib` and
   `round_trip_gzip`: run after `init` from a fresh instance, `compress`, at a
   level from 0 to 9 and any strategy, over an input below `2^22` bytes, then
   `decode` of what it returned, with a `max_output` from the input's length to
   below `2^31` and fuel past `2^34`, returns the input with nothing after it
-  (`ReadsBack`). The header is none for raw and zlib, and for gzip the one
-  `compress` was given (`HeaderAgrees`). `decode_left` runs `decode` on the
-  heap `compress` leaves, through `decode_from`. The proofs use only Lean's
-  standard axioms.
+  (`ReadsBack`). The header is none for raw and zlib, and for gzip, under a
+  header as `gzip_compress_ok` takes it, the one `compress` was given
+  (`HeaderAgrees`). `decode_left` runs `decode` on the memory `compress`
+  leaves: a `RoomyHeap` through `decode_from`, the fresh instance through
+  `decode_started`. The proofs use only Lean's standard axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it
@@ -979,7 +982,8 @@ input with nothing after it, and for gzip the header `compress` was given.
     - [x] `build_huffman_tree` runs those pieces over the symbols of nonzero
       frequency
     - [x] `Huffman.check` accepts the lengths `build_huffman_tree` returns,
-      the single used symbol's length 1 included (`tree_left`, `one_code`)
+      the length 1 of a single used distance code included (`tree_left`,
+      `one_code`)
   - [x] `gen_huffman_codes` assigns the canonical codes of those lengths
   - [x] `plan_dynamic_block` and `write_dynamic_block` write the header
     `dynamicTables` reads, and `write_tokens` the tokens
@@ -1004,9 +1008,9 @@ input with nothing after it, and for gzip the header `compress` was given.
     in each format, at levels 0 to 9 and every strategy, over an input below
     `2^22` bytes
 - [x] Memory, over an input below `2^22` bytes: `compress` from a fresh
-  instance never traps, and leaves a heap (`RoomyHeap`) on which `decode` of
-  what it wrote runs as `decode_zlib_eq` and its siblings state from a fresh
-  one (`decode_left`, through `decode_from`)
+  instance never traps, and leaves a heap (`RoomyHeap`), or for raw at level 0
+  the fresh instance, on which `decode` of what it wrote runs as
+  `decode_zlib_eq` and its siblings state from a fresh one (`decode_left`)
 - [ ] Lift the `2^22`-byte bound on the input that the round trip, `compress`
   and `deflate_lowered` take
 
