@@ -30,6 +30,24 @@ int await = 1;
     assert result.diagnostics.is_empty(), `${result.diagnostics.len()}`;
 }
 
+test "a part names its library by URI or by name" {
+    for let header of ["part of 'a.dart';", "part of foo;", "part of foo.bar;"] as List<String> {
+        let source = `${header}\nint y = 1;\n`;
+        assert parse(&source).diagnostics.is_empty(), source;
+    }
+}
+
+test "a comparison takes one type test or cast on either side" {
+    for let body of ["x as int < 5", "5 < x as bool", "x is int < 5", "super < 5 is bool"] as List<String> {
+        let source = `class B extends A { f(x) => ${body}; }\n`;
+        assert parse(&source).diagnostics.is_empty(), source;
+    }
+    for let body of ["x as int as num", "x < 5 is bool as bool", "x as int < 5 < 6"] as List<String> {
+        let source = `class B extends A { f(x) => ${body}; }\n`;
+        assert !parse(&source).diagnostics.is_empty(), source;
+    }
+}
+
 test "a function expression is an operand of any operator" {
     for let operand of [
         "a ?? () => print('default')", "a ?? (m) => '[$m]'", "a ?? () async => 1", "a || () => true", "a + () => 1",
