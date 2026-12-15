@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797296008560,
+  "lastUpdate": 1797297602062,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -92873,6 +92873,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 346778,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5bfdba7aff7f48c0a78a0d2066a5ff4d7f74aa8d",
+          "message": "Merge pull request #3041 from wado-lang/gfx/confident-bell-gtof8o\n\nperf(gale): parse Dart's deep expressions with a cheaper simulator walk",
+          "timestamp": "2026-12-15T09:53:13+09:00",
+          "tree_id": "1bc35cd17f2d2b9f29150309928651f850793a7f",
+          "url": "https://github.com/wado-lang/wado/commit/5bfdba7aff7f48c0a78a0d2066a5ff4d7f74aa8d"
+        },
+        "date": 1797297600792,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346828,
             "unit": "bytes"
           }
         ]
