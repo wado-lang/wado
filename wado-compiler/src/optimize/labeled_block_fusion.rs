@@ -143,13 +143,12 @@ fn break_merged_cases(engine: &mut Engine, let_s: StmtId, consumer: StmtId) -> b
     else {
         return false;
     };
-    if merged_if(body, merge).is_none()
-        || !tests_case_of(body, consumer, temp)
-        || !hands_over_cases(body, merge)
-    {
+    let Some((condition, then_block, else_block)) = merged_if(body, merge) else {
+        return false;
+    };
+    if !tests_case_of(body, consumer, temp) || !hands_over_cases(body, merge) {
         return false;
     }
-    let (condition, then_block, else_block) = merged_if(body, merge).expect("checked above");
     let span = body.exprs[merge].span;
     let result_type = body.exprs[merge].type_id;
     let labeled = engine.alloc_block(Vec::new(), span);
@@ -248,14 +247,18 @@ fn break_arms(
 /// End `block` in a `break label` with the value it hands over, a nested merge
 /// broken the same way.
 fn break_tail(engine: &mut Engine, block: BlockId, label: &str) {
-    let Some(&last) = engine.body.blocks[block].stmts.last() else {
-        unreachable!("a merge arm hands over a value")
-    };
+    let &last = engine.body.blocks[block]
+        .stmts
+        .last()
+        .expect("a merge arm hands over a value");
     let StmtKind::Expr(value) = engine.body.stmts[last].kind else {
         return;
     };
     let span = engine.body.stmts[last].span;
-    let with = match value.as_expr().and_then(|e| Some((e, merged_if(engine.body, e)?))) {
+    let with = match value
+        .as_expr()
+        .and_then(|e| Some((e, merged_if(engine.body, e)?)))
+    {
         Some((nested, (condition, then_block, else_block))) => {
             engine.replace_expr_kind(nested, ExprKind::Dead);
             break_arms(engine, condition, then_block, else_block, label, span)

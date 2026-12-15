@@ -174,7 +174,10 @@ impl UnsignedRangeCheckRule {
         if !operand_same(engine, &self.binds, narrowed, x) {
             return None;
         }
-        let c = engine.const_operand(ValueKind::Int(c.cast_unsigned(), TypeTable::I32), TypeTable::I32);
+        let c = engine.const_operand(
+            ValueKind::Int(c.cast_unsigned(), TypeTable::I32),
+            TypeTable::I32,
+        );
         Some(match shape {
             Shape::Inside => Fused::Direct(narrowed, kind, c),
             Shape::Outside => Fused::Direct(c, kind, narrowed),
