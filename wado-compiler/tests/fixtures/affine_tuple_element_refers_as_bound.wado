@@ -35,6 +35,14 @@ fn escape_through_element(ext: &Tok) -> &Tok {
     return t.0.r;
 }
 
+fn escape_through_sibling(ext: &Tok) -> &Tok {
+    let c = Tok { id: 4 };
+    let mut h = Holder { r: ext };
+    let t = [&mut h, &c];
+    t.0.r = &c;
+    return t.0.r;
+}
+
 export fn run() {
     let a = Tok { id: 1 };
     let t = [&a];
@@ -46,13 +54,15 @@ export fn run() {
     let e = Tok { id: 2 };
     let _s = escape(&e);
     let _u = escape_through_element(&e);
+    let _v = escape_through_sibling(&e);
 }
 
 __DATA__
 {
     "compile_error": ":23:18: analysis error: cannot return a reference into `a`, which drops as the body returns",
     "compile_errors_contains": [
-        "`r` refers into `a`, which moved at 43:19",
-        "cannot return a reference into `b`, which drops as the body returns"
+        "`r` refers into `a`, which moved at 51:19",
+        "cannot return a reference into `b`, which drops as the body returns",
+        "cannot return a reference into `c`, which drops as the body returns"
     ]
 }

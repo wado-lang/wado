@@ -1585,7 +1585,7 @@ impl<'t, 's> Walker<'t, 's> {
                 })
                 .collect();
             if !stored.is_empty() {
-                merge_owners(self.flow.holders.entry(var).or_default(), stored);
+                merge_owners(self.stored_into(var), stored);
             }
             if let Some(held) = self.flow.holders.get(&var) {
                 merge_owners(&mut owners, held.clone());
@@ -1685,12 +1685,20 @@ impl<'t, 's> Walker<'t, 's> {
             }
             Root::Var(var) => var,
         };
-        let into = self.flow.holders.entry(var).or_default();
+        let into = self.stored_into(var);
         for (owner, site) in owners {
             if owner.var != var {
                 into.entry(owner.clone()).or_insert_with(|| site.clone());
             }
         }
+    }
+
+    /// What `var` holds, for a store that adds to it. A store may land in any
+    /// element of a tuple `var` was bound to, so its elements no longer
+    /// answer apart.
+    fn stored_into(&mut self, var: Var) -> &mut Owners {
+        self.shared.built_tuples.shift_remove(&var);
+        self.flow.holders.entry(var).or_default()
     }
 
     /// Refuse a store of a reference into an affine local in a global, which
@@ -1890,23 +1898,21 @@ impl<'t, 's> Walker<'t, 's> {
     }
 
     /// What `held`, all `var` holds, holds at `place`: a field of a tuple
-    /// `var` was bound to as it was built does not hold what only its sibling
-    /// elements referred into there. What a store added since, it may hold.
+    /// `var` was bound to as it was built, and nothing has stored into since,
+    /// holds only what that element referred into there.
     fn element_held(&self, var: Var, place: &Place<'t>, held: &Owners) -> Owners {
-        let bound = self.shared.built_tuples.get(&var).and_then(|elements| {
+        let refers = self.shared.built_tuples.get(&var).and_then(|elements| {
             let index: usize = place.fields.first()?.parse().ok()?;
-            Some((elements, elements.get(index)?))
+            elements.get(index)
         });
-        let Some((elements, refers)) = bound else {
+        let Some(refers) = refers else {
             return held.clone();
-        };
-        let names = |set: &Owners, owner: &Owner| {
-            set.keys()
-                .any(|r| r.var == owner.var && r.path == owner.path)
         };
         held.iter()
             .filter(|(owner, _)| {
-                names(refers, owner) || !elements.iter().any(|element| names(element, owner))
+                refers
+                    .keys()
+                    .any(|r| r.var == owner.var && r.path == owner.path)
             })
             .map(|(owner, site)| (owner.clone(), site.clone()))
             .collect()
