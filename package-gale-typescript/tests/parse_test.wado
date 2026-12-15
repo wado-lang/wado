@@ -1,16 +1,8 @@
-//! Driver test for the TypeScript grammar: tokenization and parse trees, with
-//! the base ports `tools/typescript_recognizer.wado` installs.
+//! Tokenization and parse trees, with the base ports the library installs.
 
-use ts from "./grammars/TypeScriptLexer.g4"
-    with {
-        generator: {
-            module: "../src/generator.wado",
-            inputs: ["./grammars/TypeScriptParser.g4"],
-            output_dir: "./generated/cst_typescript",
-        },
-    };
-use { normalize_tree } from "./support/tree_compare.wado";
-use { with_typescript_bases } from "../tools/typescript_recognizer.wado";
+use ts from "../src/grammar.wado";
+use { normalize_tree } from "wado-lang:gale";
+use { with_typescript_bases } from "../src/lib.wado";
 
 fn ts_tokenize<S: AsStrSlice>(input: S) -> ts::TokenStream {
     return with_typescript_bases(|| ts::tokenize(input));

@@ -570,8 +570,9 @@ observable answer and the oracle refuses to guess one.
 
 `--super <Base.java>` compiles a base class alongside the generated
 recognizer, and is the only way to oracle such a grammar.
-`tests/grammars/java/` holds bases written as the Java twin of a Wado
-`impl` in the matching driver test, so ANTLR4 and Gale run one
+A grammar package's `tools/java/` (`package-gale-rust`,
+`package-gale-typescript`) holds bases written as the Java twin of the Wado
+`impl` its library installs, so ANTLR4 and Gale run one
 specification and a divergence is a Gale bug rather than two different
 grammars disagreeing. Keep each pair in sync.
 
@@ -594,9 +595,9 @@ pins both paths.
 
 #### Comparing a whole TypeScript file
 
-TypeScript has both twins in `tests/grammars/java/`, so the jar parses a
-whole file under the specification Gale runs. `tools/typescript_tree.wado`
-prints Gale's tree for the same file, and `tools/tree_diff.wado` lists where
+`package-gale-typescript` has both twins, so the jar parses a whole file
+under the specification Gale runs. That package's `tools/tree.wado` prints
+Gale's tree for the same file, and `tools/tree_diff.wado` lists where
 the two disagree. A line diff of the printed trees counts one misplaced
 subtree as many hunks, so the tool compares rule spans over the tokens and
 reports each divergence once, with the outermost rule each side built there.
@@ -1430,7 +1431,6 @@ triage state) live under `package-gale/tests/antlr4-compat/`:
 | `tools/antlr4_oracle.wado`                 | Black-box wrapper around the published ANTLR4 jar. Caches the jar under `build/antlr4/`. Run at extract time only — CI does not need it.      |
 | `tools/antlr4_oracle_selftest.wado`        | Behaviour checks for that wrapper: the `--super` and `--lexer` answers, and that `--probe-super` never yields pinnable output. Needs java.    |
 | `tools/tree_diff.wado`                     | Lists where the jar's parse tree and Gale's disagree, once per divergence rather than per line.                                               |
-| `tests/grammars/java/`                     | Base classes for `superClass` grammars, each the Java twin of a Wado `impl` in the matching driver test. Fed to `antlr4_oracle.wado --super`. |
 
 ### Triage states (`status.toml`)
 

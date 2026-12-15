@@ -1,25 +1,11 @@
-//! The TypeScript recognizer with its base ports installed, for the benchmark
-//! and the driver test.
+//! The TypeScript recognizer with its base ports installed, for any package
+//! reading TypeScript.
 
-use {
-    TypeScriptLexerBase,
-    TypeScriptParserBase,
-    LexerView,
-    Lexer,
-    ParseResult,
-    Parser,
-    TokenKind,
-    parse_program,
-} from "../tests/grammars/TypeScriptLexer.g4"
-    with {
-        generator: {
-            module: "../src/generator.wado",
-            inputs: ["../tests/grammars/TypeScriptParser.g4"],
-            output_dir: "../tests/generated/cst_typescript",
-        },
-    };
+use ts from "./grammar.wado";
+use { TypeScriptLexerBase, TypeScriptParserBase, LexerView, Lexer, Parser, TokenKind } from "./grammar.wado";
+pub use { token_kind_name, NodeKind, ParseResult, TokenKind } from "./grammar.wado";
 
-// The Wado twin of `grammars/java/TypeScriptParserBase.java`, which
+// The Wado twin of `tools/java/TypeScriptParserBase.java`, which
 // `antlr4_oracle.wado --super` runs ANTLR4 against. Edit both or neither.
 
 struct TsParserBase {
@@ -57,7 +43,7 @@ impl TypeScriptParserBase for TsParserBase {
     }
 }
 
-// The Wado twin of `grammars/java/TypeScriptLexerBase.java`, which
+// The Wado twin of `tools/java/TypeScriptLexerBase.java`, which
 // `antlr4_oracle.wado --super` runs ANTLR4 against. Edit both or neither.
 // Installed around every recognizer call: the action ops carry the brace /
 // template state the predicate ops read, and the `emit` hook carries the last
@@ -159,7 +145,53 @@ pub fn with_typescript_bases<T>(recognize: fn() -> T with (TypeScriptLexerBase, 
     };
 }
 
+/// The text of every source that decides what this package answers, for a
+/// cache to key on: an entry is stale once any of them changes.
+pub fn sources() -> List<String> {
+    return [
+        #include_str("../assets/grammar/TypeScriptLexer.g4"), #include_str("../assets/grammar/TypeScriptParser.g4"),
+        #include_str("./grammar.wado"), #include_str("./lib.wado"),
+    ];
+}
+
+/// Splits a TypeScript source into tokens.
+pub fn tokenize_typescript<S: AsStrSlice>(source: S) -> ts::TokenStream {
+    return with_typescript_bases(|| ts::tokenize(source));
+}
+
 /// Parses a whole TypeScript source file.
 pub fn parse_typescript<S: AsStrSlice>(source: S) -> ParseResult {
-    return with_typescript_bases(|| parse_program(source));
+    return with_typescript_bases(|| ts::parse_program(source));
+}
+
+/// The parse tree of `result` in the `toStringTree` form ANTLR4 prints.
+pub fn to_string_tree(result: &ParseResult) -> String {
+    return ts::to_string_tree(result);
+}
+
+/// The syntax errors in TypeScript `source`, one rendered message each; empty
+/// when it parses. The component's public entry point.
+export fn diagnose(source: String) -> List<String> {
+    return parse_typescript(source).diagnostics.into_iter().map(|d| `${d}`).collect();
+}
+
+/// FNV-1a over every row of the tree: what it is, where it sits, and the
+/// alternative that built it. Two parses of one file agree on it exactly when
+/// they built the same tree.
+pub fn tree_hash(cst: &ts::CstStore) -> u64 {
+    let mut h: u64 = 14695981039346656037;
+    for let mut i = 0; i < cst.row_count(); i += 1 {
+        let span = cst.span(i);
+        for let field of [
+            ReflectEnum::<ts::EventTag>::discriminant(&cst.tag[i]),
+            cst.id[i],
+            cst.alt(i),
+            span.start,
+            span.end,
+            cst.is_error(i) as i32,
+        ] {
+            h = (h ^ field as u32 as u64) * 1099511628211;
+        }
+    }
+    return h;
 }

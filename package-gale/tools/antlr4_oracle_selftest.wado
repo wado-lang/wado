@@ -19,6 +19,7 @@ use { jar_or_exit, parse_request, run_request, Jar, Ran, PINNED_VERSION } from "
 global GRAMMARS: String = "package-gale/tests/grammars";
 /// The superClass grammar the checks run: Rust's lexer, with its Java base.
 global RUST: String = "package-gale-rust";
+global TYPESCRIPT: String = "package-gale-typescript";
 global FIXTURES: String = "package-gale/build/oracle-selftest";
 
 /// One oracle run and what it must answer. An empty `stdout` asserts stdout is
@@ -68,8 +69,10 @@ fn mismatch(check: &Check, ran: &Ran) -> Option<String> {
 fn checks() -> List<Check> {
     let rust_lexer = `${RUST}/assets/grammar/RustLexer.g4`;
     let rust_base = `${RUST}/tools/java/RustLexerBase.java`;
-    let ts_lexer_base = grammar("java/TypeScriptLexerBase.java");
-    let ts_parser_base = grammar("java/TypeScriptParserBase.java");
+    let ts_lexer = `${TYPESCRIPT}/assets/grammar/TypeScriptLexer.g4`;
+    let ts_parser = `${TYPESCRIPT}/assets/grammar/TypeScriptParser.g4`;
+    let ts_lexer_base = `${TYPESCRIPT}/tools/java/TypeScriptLexerBase.java`;
+    let ts_parser_base = `${TYPESCRIPT}/tools/java/TypeScriptParserBase.java`;
     return [
         // Grammars with no superClass keep working unchanged.
         Check {
@@ -158,7 +161,7 @@ fn checks() -> List<Check> {
             code: 3,
             stdout: "",
             stderr: ["ProcessOpenBrace"],
-            args: ["--tokens", "--probe-super", grammar("TypeScriptLexer.g4")],
+            args: ["--tokens", "--probe-super", ts_lexer],
         },
         // The only corpus case that reaches no base-class member and agrees
         // under both polarities: the shape that invites an exit-0 shortcut.
@@ -182,12 +185,12 @@ fn checks() -> List<Check> {
             stdout: "(expressionSequence (singleExpression (identifierName (reservedWord (keyword if)))",
             args: [
                 "--lexer",
-                grammar("TypeScriptLexer.g4"),
+                ts_lexer,
                 "--super",
                 ts_lexer_base,
                 "--super",
                 ts_parser_base,
-                grammar("TypeScriptParser.g4"),
+                ts_parser,
                 "program",
             ],
         },
@@ -202,7 +205,7 @@ fn checks() -> List<Check> {
                 grammar("JSON.g4"),
                 "--super",
                 ts_parser_base,
-                grammar("TypeScriptParser.g4"),
+                ts_parser,
                 "program",
             ],
         },
@@ -215,8 +218,8 @@ fn checks() -> List<Check> {
             args: [
                 "--tokens",
                 "--lexer",
-                grammar("TypeScriptLexer.g4"),
-                grammar("TypeScriptParser.g4"),
+                ts_lexer,
+                ts_parser,
             ],
         },
         // Stub-generation shapes no corpus grammar reaches today. Each is one
