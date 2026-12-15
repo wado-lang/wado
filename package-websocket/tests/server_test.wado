@@ -1,6 +1,6 @@
 use { spawn_typed } from "core:worker";
 use { TcpSocket, IpAddressFamily, IpSocketAddress, Ipv4SocketAddress } from "wasi:sockets";
-use { ClientId, Frame, FrameDecoder, Limits, Opcode, Sender, Server, ServerEvent, listen } from "../src/lib.wado";
+use { ClientId, Frame, FrameDecoder, Limits, Opcode, Sender, Server, listen } from "../src/lib.wado";
 use { head_end } from "../src/handshake.wado";
 
 fn loopback(port: u16) -> IpSocketAddress {
@@ -31,7 +31,8 @@ fn masked(opcode: Opcode, payload: ByteList) -> ByteList {
 affine struct Peer {
     socket: TcpSocket,
     received: Option<Stream<u8>>,
-    writer: StreamWritable<u8>,
+    /// None once this side is closed.
+    writer: Option<StreamWritable<u8>>,
 }
 
 fn connect(port: u16) -> Peer with (TcpSocket, Stream) {
@@ -40,12 +41,24 @@ fn connect(port: u16) -> Peer with (TcpSocket, Stream) {
     let [received, _received_end] = socket.receive();
     let [sent, writer] = Stream::<u8>::new();
     let _sent_end = socket.send(sent);
-    return Peer { socket, received: Option::Some(received), writer };
+    return Peer {
+        socket,
+        received: Option::Some(received),
+        writer: Option::Some(writer),
+    };
 }
 
 impl Peer {
     fn send(&self, bytes: ByteList) with StreamWritable {
-        let _ = self.writer.write_all(bytes as List<u8>);
+        let Some(writer) = &self.writer else {
+            unreachable();
+        };
+        let _ = writer.write_all(bytes as List<u8>);
+    }
+
+    /// Closes this side of the connection.
+    fn close_side(&mut self) {
+        builtin::drop(self.writer.take());
     }
 
     /// What one read brings, None once the server has closed its side.
@@ -113,9 +126,7 @@ fn client(port: u16) -> Result<List<String>, String> with (TcpSocket, Stream, St
     while let Some(frame) = peer.next_frame(&mut decoder) {
         seen.push(`${frame.opcode:?} ${frame.payload:?}`);
     }
-    // Closing this side only once the server has closed its own keeps it
-    // from taking the client for gone before it answers.
-    peer.writer.drop();
+    peer.close_side();
     done(port);
     return Ok(seen);
 }
@@ -232,6 +243,74 @@ test "a request head past the limit is refused, whole or not" {
     let reply = worker.request(&port_of(&server));
     assert echo_until_done(&mut server).is_empty();
     assert reply.wait().unwrap() == "HTTP/1.1 400 Bad Request";
+}
+
+/// Opens `target`, sends a Close frame right behind the handshake and closes
+/// this side at once, then says what came back.
+fn close_at_once(port: u16, target: String) -> Result<List<String>, String> with (TcpSocket, Stream, StreamWritable) {
+    let mut peer = connect(port);
+    let mut bytes = handshake(target);
+    bytes.extend(&masked(Opcode::Close, [0x03, 0xe8]));
+    peer.send(bytes);
+    peer.close_side();
+    let [status, rest] = peer.read_head();
+    let mut seen: List<String> = [status];
+    let mut decoder = FrameDecoder::new(Sender::Server, 1 << 20);
+    decoder.push(&rest);
+    while let Some(frame) = peer.next_frame(&mut decoder) {
+        seen.push(`${frame.opcode:?} ${frame.payload:?}`);
+    }
+    done(port);
+    return Ok(seen);
+}
+
+fn close_chat_at_once(port: u16) -> Result<List<String>, String> with (TcpSocket, Stream, StreamWritable) {
+    return close_at_once(port, "/chat");
+}
+
+test "a client that closes its side right after its Close still gets the echo" {
+    let mut server = listen(loopback(0)).unwrap();
+    let worker = spawn_typed(close_chat_at_once).unwrap();
+    let reply = worker.request(&port_of(&server));
+    assert echo_until_done(&mut server) == ["connecting /chat", "closed 1000 true"];
+    assert reply.wait().unwrap() == ["HTTP/1.1 101 Switching Protocols", "Opcode::Close [3, 232] as ByteList"];
+}
+
+test "a client is reported closed once, even when its backlog overflows as it closes" {
+    let mut server = listen(loopback(0), Limits { max_backlog: 1 }).unwrap();
+    let worker = spawn_typed(close_chat_at_once).unwrap();
+    let reply = worker.request(&port_of(&server));
+    assert echo_until_done(&mut server) == ["connecting /chat", "closed 1000 true"];
+    let _ = reply.wait();
+}
+
+/// Opens `/big`, reads one message and closes, and says how long it was.
+fn receive_one(port: u16) -> Result<i32, String> with (TcpSocket, Stream, StreamWritable) {
+    let mut peer = connect(port);
+    peer.send(handshake("/big"));
+    let [_, rest] = peer.read_head();
+    let mut decoder = FrameDecoder::new(Sender::Server, 4 << 20);
+    decoder.push(&rest);
+    let length = peer.next_frame(&mut decoder).unwrap().payload.len();
+    peer.send(masked(Opcode::Close, [0x03, 0xe8]));
+    while let Some(_) = peer.next_frame(&mut decoder) {
+    }
+    peer.close_side();
+    done(port);
+    return Ok(length);
+}
+
+test "a message larger than the backlog goes out whole" {
+    let mut server = listen(loopback(0), Limits { max_backlog: 1 << 20 }).unwrap();
+    let worker = spawn_typed(receive_one).unwrap();
+    let reply = worker.request(&port_of(&server));
+    let Some(Connecting([id, _])) = server.next() else {
+        unreachable();
+    };
+    server.accept(&id, null);
+    server.send_binary(&id, ByteList::filled(2 << 20, 0)).unwrap();
+    assert echo_until_done(&mut server) == ["closed 1000 true"];
+    assert reply.wait().unwrap() == 2 << 20;
 }
 
 #[expect_trap]

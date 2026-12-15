@@ -36,11 +36,13 @@ program can decide on its own time.
 
 Every read and every write is in flight in one waitable set, which `next`
 waits on. Nothing waits for one client alone, so a client that stops reading
-holds up no other. What it leaves unread queues up to `Limits::max_backlog`,
-past which the server cuts it off.
+holds up no other. What it leaves unread queues up to `Limits::max_backlog`;
+a send that finds the queue past it cuts the client off instead. Checking
+before the send, not after, lets one message larger than the backlog through.
 
 ## Closing the TCP Connection
 
 After the Close frames are exchanged, the server writes what is queued, shuts
 its side of the TCP connection down and reads until the client closes its side (§7.1.1). A
-connection that fails is shut down the same way.
+connection that fails is shut down the same way. A client that closes its side
+first is still held until what it was owed is written.

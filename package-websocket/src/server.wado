@@ -63,6 +63,10 @@ affine struct Client {
     outbox: ByteList,
     /// The FIN is sent once the outbox is written, and nothing more is queued.
     shutting: bool,
+    fin_sent: bool,
+    /// The client closed its side; the client is removed once `fin_sent`.
+    read_ended: bool,
+    closed_reported: bool,
     /// The receive stream while no read is in flight on it.
     paused: Option<Stream<u8>>,
     phase: Phase,
@@ -158,13 +162,15 @@ impl Server {
                         end.drop();
                         client.outbox = [];
                         client.shutting = true;
-                        continue;
+                        client.fin_sent = true;
+                    } else {
+                        let mut unwritten = written.rest as ByteList;
+                        unwritten.extend(&client.outbox);
+                        client.outbox = unwritten;
+                        client.writer = Option::Some(end);
+                        self.send_queued(at);
                     }
-                    let mut unwritten = written.rest as ByteList;
-                    unwritten.extend(&client.outbox);
-                    client.outbox = unwritten;
-                    client.writer = Option::Some(end);
-                    self.send_queued(at);
+                    self.retire(at);
                 },
             }
         }
@@ -252,6 +258,9 @@ impl Server {
             writer: Option::Some(writer),
             outbox: [],
             shutting: false,
+            fin_sent: false,
+            read_ended: false,
+            closed_reported: false,
             paused: Option::Some(received),
             phase: Phase::Handshake([]),
         });
@@ -270,15 +279,14 @@ impl Server {
                     let rest = head.slice(end, head.len()).to_list() as ByteList;
                     head.truncate(end);
                     match parse_request(&head) {
-                        Ok(request) => {
-                            if ended {
-                                self.remove(at);
-                                return;
-                            }
+                        // A client gone before its answer is never offered.
+                        Ok(request) && !ended => {
                             let id = self.clients[at].id;
                             self.clients[at].phase = Phase::Deciding([request, rest]);
                             self.events.push(ServerEvent::Connecting([id, request]));
                             return;
+                        },
+                        Ok(_) => {
                         },
                         Err(error) => {
                             self.write(at, error.response());
@@ -295,7 +303,7 @@ impl Server {
                 self.clients[at].phase = Phase::Open(connection);
                 self.on_events(at, events);
                 if let Some(closure) = end_closure {
-                    self.events.push(ServerEvent::Closed([self.clients[at].id, closure]));
+                    self.report_closed(at, closure);
                 }
                 self.flush(at);
             },
@@ -303,21 +311,35 @@ impl Server {
             _::Draining => {
             },
         }
-        if ended {
-            self.remove(at);
-        } else {
+        if !ended {
             self.resume_read(at);
+            return;
         }
+        self.clients[at].read_ended = true;
+        if !self.clients[at].shutting {
+            self.shut_down(at);
+        }
+        self.retire(at);
     }
 
     fn on_events(&mut self, at: i32, events: List<Event>) {
         let id = self.clients[at].id;
         for let event of events {
-            self.events.push(match event {
-                Message(message) => ServerEvent::Message([id, message]),
-                Pong(data) => ServerEvent::Pong([id, data]),
-                Closed(closure) => ServerEvent::Closed([id, closure]),
-            });
+            match event {
+                Message(message) => self.events.push(ServerEvent::Message([id, message])),
+                Pong(data) => self.events.push(ServerEvent::Pong([id, data])),
+                Closed(closure) => self.report_closed(at, closure),
+            }
+        }
+    }
+
+    /// Reports the client closed, unless it already was: its id is gone from
+    /// then on.
+    fn report_closed(&mut self, at: i32, closure: Closure) {
+        let client = &mut self.clients[at];
+        if !client.closed_reported {
+            client.closed_reported = true;
+            self.events.push(ServerEvent::Closed([client.id, closure]));
         }
     }
 
@@ -335,23 +357,26 @@ impl Server {
         }
     }
 
-    /// Queues `bytes` for the client, and cuts it off if it leaves more than
-    /// its backlog unread.
+    /// Queues `bytes` for the client, and cuts it off instead if what it left
+    /// unread is already past its backlog. One message larger than the
+    /// backlog is still queued whole.
     fn write(&mut self, at: i32, bytes: ByteList) with StreamWritable {
-        let client = &mut self.clients[at];
-        if client.shutting {
+        if self.clients[at].shutting {
             return;
         }
-        client.outbox.extend(&bytes);
-        if client.outbox.len() <= self.limits.max_backlog {
+        if self.clients[at].outbox.len() <= self.limits.max_backlog {
+            self.clients[at].outbox.extend(&bytes);
             self.send_queued(at);
             return;
         }
-        if client.phase matches { Open(_) } {
-            let closure = Closure { code: POLICY_VIOLATION, reason: "the client reads too slowly", clean: false };
-            self.events.push(ServerEvent::Closed([client.id, closure]));
+        if self.clients[at].phase matches { Open(_) } {
+            self.report_closed(at, Closure {
+                code: POLICY_VIOLATION,
+                reason: "the client reads too slowly",
+                clean: false,
+            });
         }
-        client.outbox = [];
+        self.clients[at].outbox = [];
         self.shut_down(at);
     }
 
@@ -368,6 +393,7 @@ impl Server {
             self.pending.insert(Pending::Write(writer.start_write(bytes as List<u8>)));
         } else if client.shutting {
             writer.drop();
+            client.fin_sent = true;
         } else {
             client.writer = Option::Some(writer);
         }
@@ -386,9 +412,12 @@ impl Server {
         self.pending.insert(Pending::Read(end.start_read(READ_CHUNK)));
     }
 
-    fn remove(&mut self, at: i32) {
-        let client = self.clients.remove(at);
-        builtin::drop(client);
+    /// Removes the client once both sides of its TCP connection are closed;
+    /// until the FIN is sent, what it was owed is still being written.
+    fn retire(&mut self, at: i32) {
+        if self.clients[at].read_ended && self.clients[at].fin_sent {
+            builtin::drop(self.clients.remove(at));
+        }
     }
 
     fn position(&self, wanted: fn(&Client) -> bool) -> Option<i32> {

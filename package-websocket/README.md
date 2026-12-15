@@ -56,8 +56,9 @@ reports it as a `Closed` event whose `clean` is false.
 1009. `max_frame` is at least 125, the largest control frame.
 
 `max_backlog` bounds what a client may leave unread: the bytes queued for it
-beyond what its socket has taken. A client past it is cut off, and reported as
-a `Closed` event with code 1008 whose `clean` is false.
+beyond what its socket has taken. A send to a client already past it cuts the
+client off, and reports a `Closed` event with code 1008 whose `clean` is false.
+A single message larger than `max_backlog` is still sent whole.
 
 Pass your own `Limits` as `listen`'s second argument.
 

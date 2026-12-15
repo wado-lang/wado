@@ -85,3 +85,9 @@ test "a payload past the limit is refused before it arrives" {
     decoder.push(&([0x82, 0x7E, 0x00, 0x7E] as ByteList));
     assert decoder.next() matches { Err(FrameError::TooLarge) };
 }
+
+test "a length near the largest limit waits for its payload" {
+    let mut decoder = FrameDecoder::new(Sender::Client, i32::MAX);
+    decoder.push(&([0x82, 0xFF, 0, 0, 0, 0, 0x7F, 0xFF, 0xFF, 0xFF, 1, 2, 3, 4] as ByteList));
+    assert decoder.next() matches { Ok(null) };
+}

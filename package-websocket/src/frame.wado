@@ -229,10 +229,11 @@ impl FrameDecoder {
         if masked {
             header += 4;
         }
-        let total = header + len as i32;
-        if available < total {
+        // Compared wide: `max_payload` may be near `i32::MAX`.
+        if (available as u64) < header as u64 + len {
             return Ok(null);
         }
+        let total = header + len as i32;
         let start = self.at + header;
         let mut payload = self.buffer.slice(start, start + len as i32).to_list() as ByteList;
         if masked {

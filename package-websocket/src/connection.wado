@@ -207,7 +207,7 @@ impl Connection {
                     self.fail(PROTOCOL_ERROR, "a continuation frame continues no message", events);
                     return;
                 };
-                if data.len() + frame.payload.len() > self.max_message {
+                if frame.payload.len() > self.max_message - data.len() {
                     self.fail(MESSAGE_TOO_BIG, "the message is larger than the limit", events);
                     return;
                 }
