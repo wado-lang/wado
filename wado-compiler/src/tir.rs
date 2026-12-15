@@ -3055,11 +3055,11 @@ pub enum FunctionKind {
     UncheckedTwin { of: DefId },
     /// `F$contract_report{k}`: reports a failed `contract` clause, then traps.
     ContractReport,
-    /// The parameter defaults of the function `of` declares, each reified once
-    /// as a statement of a body taking its parameters, as the declaration's
-    /// walk resolved it. Its generic frame is `of`'s signature, so it declares
-    /// none. Checks read it; nothing calls it, and the prune after them drops
-    /// it.
+    /// The parameter defaults of the function `of` declares, or the field
+    /// defaults of the struct, each reified once as a statement of a body
+    /// taking the parameters, as the declaration's walk resolved it. Its
+    /// generic frame is `of`'s, so it declares none. Checks read it; nothing
+    /// calls it, and the prune after them drops it.
     DefaultsHolder { of: DefId },
     /// The default body of the trait method `of` declares, reified in the
     /// trait's frame with `Self` abstract, from the walk that judges it for

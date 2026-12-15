@@ -1,0 +1,36 @@
+// A field default that moves an affine value drops it once, wherever the
+// default is filled in: a literal, or the derived `Default`.
+
+use { println, log_stdout, Stdout } from "core:cli";
+
+affine struct Tok {
+    id: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+        log_stdout(`drop ${self.id}`);
+    }
+}
+
+fn eat(t: Tok) -> i32 {
+    return t.id;
+}
+
+struct Holder {
+    n: i32 = init: {
+        let t = Tok { id: 1 };
+        let held = t;
+        eat(held)
+    },
+}
+
+export fn run() with Stdout {
+    let h = Holder {};
+    println(`${h.n}`);
+    let d = Holder::default();
+    println(`${d.n}`);
+}
+
+__DATA__
+{"stdout": "drop 1\n1\ndrop 1\n1\n"}

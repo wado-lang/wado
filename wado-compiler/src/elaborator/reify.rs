@@ -89,9 +89,9 @@ use crate::lexer::defaults_to_float;
 use crate::name::{
     DeclaredHead, LocalMethodName, MethodName, assert_capture_name, assert_seen_name,
     assert_text_name, constant_pattern_local_name, defaults_holder_name, deref_capture_name,
-    display_function_name, effect_default_impl_name, for_body_label, mangle_local_item_name,
-    minted_name, minted_what, range_local_name, template_block_label, template_hole_local,
-    test_function_name,
+    display_function_name, effect_default_impl_name, field_defaults_holder_name, for_body_label,
+    mangle_local_item_name, minted_name, minted_what, range_local_name, template_block_label,
+    template_hole_local, test_function_name,
 };
 use crate::pgo::MarkMap;
 use crate::rarity::Mark;
@@ -577,6 +577,9 @@ pub(crate) struct Reify<'a> {
     /// The template shapes reify mints (`reify_template_type`), flushed with
     /// `pending_local_structs` and reify-owned for the same reason.
     pub(crate) pending_template_structs: Vec<TirStruct>,
+    /// The holders of the field defaults of the structs reify emits, a local
+    /// struct's included, flushed with `pending_local_structs`.
+    pub(crate) pending_field_defaults_holders: Vec<TirFunction>,
     /// The coverage plan whose probes reify puts in, under
     /// `wado test --coverage` or `--pgo`. See `probe.rs`.
     pub(crate) coverage: Option<&'a CoverageMap>,
@@ -696,6 +699,7 @@ impl<'a> Reify<'a> {
             pending_local_structs: IndexMap::default(),
             pending_template_structs: Vec::new(),
             pending_local_newtypes: IndexMap::default(),
+            pending_field_defaults_holders: Vec::new(),
             coverage: None,
             marks: None,
             probes_emitted: IndexSet::default(),
@@ -1052,6 +1056,9 @@ impl<'a> Reify<'a> {
         for template_struct in std::mem::take(&mut self.pending_template_structs) {
             tir_module.add_struct(template_struct);
         }
+        for holder in std::mem::take(&mut self.pending_field_defaults_holders) {
+            tir_module.add_function(holder);
+        }
 
         tir_module.wasm_module = module.wasm_module().map(String::from);
 
@@ -1178,7 +1185,7 @@ impl<'a> Reify<'a> {
         let field_types = self
             .ann_struct_field_types(struct_decl.id)
             .expect("resolve_struct records the field types for every struct reify emits");
-        let fields = self.reify_fields(struct_decl, &field_types);
+        let fields = self.reify_fields(struct_decl, &struct_decl.name, &field_types);
 
         // Single source of truth: the body walk projected these type
         // params with each default resolved while the decl's type-param scope
@@ -1205,25 +1212,96 @@ impl<'a> Reify<'a> {
     }
 
     /// `struct_decl`'s fields, typed by `field_types` in declaration order.
+    /// Where it declares a default, the holder of its defaults, named for the
+    /// struct's `name`, waits for the module with its local items.
     fn reify_fields(
         &mut self,
         struct_decl: &ast::StructDecl,
+        name: &str,
         field_types: &[TypeId],
     ) -> Vec<TirField> {
         assert_eq!(field_types.len(), struct_decl.fields.len());
+        let affine_params = self
+            .ann_fn_affine_params(struct_decl.id)
+            .expect("a struct's field defaults are resolved with its affine parameters recorded");
         // A default resolves with no `self` and no other field in scope, in a
         // context named as `resolve_struct` names it, so both see the same TIR.
         let mut field_ctx =
             FunctionContext::new(TypeTable::UNIT, format!("struct:{}", struct_decl.name));
-        struct_decl
+        let fields: Vec<TirField> = struct_decl
             .fields
             .iter()
             .zip(field_types)
             .enumerate()
             .map(|(index, (field, &type_id))| {
-                self.reify_struct_field(field, index, type_id, &mut field_ctx)
+                let default = field.default.as_ref().map(|default| {
+                    self.reify_default(default, &affine_params, &mut field_ctx, type_id)
+                });
+                Self::reify_struct_field(field, index, type_id, default)
             })
-            .collect()
+            .collect();
+        // Each default is a statement of its own, judged once there, whether
+        // or not a literal or a derived impl fills it in.
+        let stmts: Vec<TirStmt> = fields
+            .iter()
+            .filter_map(|field| field.default_expr.as_deref())
+            .map(|default| TirStmt::new(TirStmtKind::Expr(default.clone()), default.span))
+            .collect();
+        if !stmts.is_empty() {
+            let holder = self.defaults_holder(
+                field_defaults_holder_name(name),
+                struct_decl.id,
+                TirBlock::new(stmts, struct_decl.span),
+                field_ctx,
+                struct_decl.span,
+            );
+            self.pending_field_defaults_holders.push(holder);
+        }
+        fields
+    }
+
+    /// A declaration's `default`, of type `type_id`, reified in `ctx` with
+    /// what it moves marked, `affine_params` move-only.
+    fn reify_default(
+        &mut self,
+        default: &ast::Expr,
+        affine_params: &[TypeId],
+        ctx: &mut FunctionContext,
+        type_id: TypeId,
+    ) -> TirExpr {
+        self.with_ownership(
+            affine_params.to_vec(),
+            |this| this.reify_expr(default, ctx, Some(type_id)),
+            |value, facts| tir_ownership::mark_expr(value, Root::Stated, facts),
+        )
+    }
+
+    /// The holder `name` of the defaults the declaration `decl` declares,
+    /// `body` reified in `ctx`.
+    fn defaults_holder(
+        &self,
+        name: String,
+        decl: AstId,
+        body: TirBlock,
+        ctx: FunctionContext,
+        span: Span,
+    ) -> TirFunction {
+        let frame = LocalFrame {
+            locals: ctx.locals,
+            address_taken: ctx.address_taken_locals,
+        };
+        let mut holder = TirFunction::synthesized(
+            ModuleSource::default(),
+            name,
+            TypeTable::UNIT,
+            body,
+            frame,
+            span,
+        );
+        holder.kind = tir::FunctionKind::DefaultsHolder {
+            of: self.tysys.def_at(decl),
+        };
+        holder
     }
 
     /// Reify a local item declaration (`Stmt::Item` — a `struct`/`type`
@@ -1256,7 +1334,7 @@ impl<'a> Reify<'a> {
         let info = &self.sem.decls.local.struct_fields[&def];
         let name = info.name.clone();
         let field_types: Vec<TypeId> = info.fields.iter().map(|&(_, ty, _)| ty).collect();
-        let fields = self.reify_fields(struct_decl, &field_types);
+        let fields = self.reify_fields(struct_decl, &name, &field_types);
         // Single source of truth, as for a top-level struct: the body walk
         // projected these with the struct's own type-param scope alive.
         let type_params = self.ann_decl_type_params(struct_decl.id).expect(
@@ -1454,32 +1532,15 @@ impl<'a> Reify<'a> {
         let params = (decl.params.iter().zip(param_types))
             .map(|(param, &type_id)| {
                 if let Some(default) = &param.default {
-                    let value = self.with_ownership(
-                        affine_params.clone(),
-                        |this| this.reify_expr(default, &mut ctx, Some(type_id)),
-                        |value, facts| tir_ownership::mark_expr(value, Root::Stated, facts),
-                    );
+                    let value = self.reify_default(default, &affine_params, &mut ctx, type_id);
                     stmts.push(TirStmt::new(TirStmtKind::Expr(value), default.span()));
                 }
                 bind_param(param, type_id, &mut ctx)
             })
             .collect();
-        let frame = LocalFrame {
-            locals: std::mem::take(&mut ctx.locals),
-            address_taken: std::mem::take(&mut ctx.address_taken_locals),
-        };
-        let mut holder = TirFunction::synthesized(
-            ModuleSource::default(),
-            name,
-            TypeTable::UNIT,
-            TirBlock::new(stmts, decl.params_span),
-            frame,
-            decl.span,
-        );
+        let body = TirBlock::new(stmts, decl.params_span);
+        let mut holder = self.defaults_holder(name, decl.id, body, ctx, decl.span);
         holder.params = params;
-        holder.kind = tir::FunctionKind::DefaultsHolder {
-            of: self.tysys.def_at(decl.id),
-        };
         Some(holder)
     }
 
@@ -2118,18 +2179,14 @@ impl<'a> Reify<'a> {
         .trait_decl(def)
     }
 
-    /// A declared struct field as TIR: its attributes read, its default reified.
+    /// A declared struct field as TIR: its attributes read, `default` its
+    /// reified default.
     fn reify_struct_field(
-        &mut self,
         field: &ast::StructField,
         index: usize,
         type_id: TypeId,
-        field_ctx: &mut FunctionContext,
+        default: Option<TirExpr>,
     ) -> TirField {
-        let default_expr = field
-            .default
-            .as_ref()
-            .map(|default_ast| Box::new(self.reify_expr(default_ast, field_ctx, Some(type_id))));
         TirField {
             name: field.name.clone(),
             visibility: field.visibility,
@@ -2143,7 +2200,7 @@ impl<'a> Reify<'a> {
                 .attrs
                 .iter()
                 .any(|a| a.name == WIRE && a.has_arg("positional")),
-            default_expr,
+            default_expr: default.map(Box::new),
             doc: field.doc.clone(),
         }
     }

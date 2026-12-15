@@ -410,8 +410,9 @@ pub(crate) struct TypeAnnotations {
     /// `resolve_function` / `resolve_method` resolved them. Reify reads these
     /// instead of re-resolving each param.
     pub(crate) fn_param_types: IndexMap<AstId, Vec<tir::TypeId>>,
-    /// The `affine` binders a function/method body sees, per its `AstId`, by
-    /// type: what the move check and reify treat as move-only there.
+    /// The `affine` binders a function/method body, or a struct's field
+    /// defaults, see, per the declaration's `AstId`, by type: what the move
+    /// check and reify treat as move-only there.
     pub(crate) fn_affine_params: IndexMap<AstId, Vec<tir::TypeId>>,
     /// Resolved return type per function/method `AstId`.
     /// Reify reads it instead of re-resolving the return annotation.

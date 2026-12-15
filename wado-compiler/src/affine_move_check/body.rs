@@ -135,7 +135,7 @@ enum Judged {
     /// A body of the declaration it names: a function's, a test's (`None`),
     /// or a trait's default.
     Body(Option<DefId>),
-    /// The parameter defaults of the declaration it names.
+    /// The parameter or field defaults of the declaration it names.
     Defaults(DefId),
 }
 

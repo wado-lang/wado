@@ -1801,6 +1801,11 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         struct_decl: &ast::StructDecl,
         field_types: &[TypeId],
     ) {
+        let affine_params = self.annotate_ctx.trait_ctx.affine_params();
+        self.sem
+            .types
+            .fn_affine_params
+            .insert(struct_decl.id, affine_params);
         // A field default is standalone — no self, no sibling fields in
         // scope — and must be pure; `effect_check` enforces that.
         let mut field_ctx =

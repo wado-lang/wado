@@ -4140,12 +4140,18 @@ fn generate_struct_default_fn(
     let method_info = trait_method_info(receiver, default_trait_name, "default");
     let qualified_name = method_info.to_mangled_name();
 
+    let mut locals = Vec::new();
+    let mut next_local = 0;
     let struct_fields = fields
         .iter()
-        .map(|(name, _type, index, value)| TirStructField {
-            name: name.clone(),
-            value: value.clone(),
-            field_index: *index,
+        .map(|(name, _type, index, value)| {
+            let mut value = value.clone();
+            relocate_synthetic_locals(&mut value, &mut next_local, &mut locals);
+            TirStructField {
+                name: name.clone(),
+                value,
+                field_index: *index,
+            }
         })
         .collect();
 
@@ -4167,7 +4173,7 @@ fn generate_struct_default_fn(
         vec![],
         struct_type,
         body,
-        vec![],
+        locals,
     )
 }
 
