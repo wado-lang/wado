@@ -385,6 +385,27 @@ test "an output stage 0 folds is ranked where the graph holds it" {
     assert ranked(folded_output(), { Y: 1 }).unwrap() == "Z=Relu(X) Y=ArgMax(Y/scores) | Y int64 i64 Y0=2,Y1=1";
 }
 
+test "two outputs cut along one axis share the slice of a constant both read" {
+    let graph = read(
+        `g (float[4] X) => (float[4] Y, float[4] Z) {
+            C = Constant <value = float[4] {1.0, 2.0, 3.0, 4.0}> ()
+            Y = Add(X, C)
+            Z = Mul(X, C)
+        }`,
+    ).unwrap();
+    assert cut(graph, { Y: 0, Z: 0 }) matches { Ok(_) };
+}
+
+test "a name a specialization mints that the graph holds already stops the build" {
+    let source = `g (float[2] X) => (float[1, 2] Y, float[2] Z) <float[2] "Y/scores" = {100.0, 200.0}, float[2] "Y/whole" = {1.0, 2.0}> {
+        Y = Constant <value = float[1, 2] {1.0, 5.0}> ()
+        S = Add(X, "Y/scores")
+        Z = Add(S, "Y/whole")
+    }`;
+    assert `${ranked(read(&source).unwrap(), { Y: 1 }).unwrap_err()}` == "arg_max: Y/scores already names a tensor of the graph";
+    assert `${cut(read(&source).unwrap(), { Y: 1 }).unwrap_err()}` == "last: Y/whole already names a tensor of the graph";
+}
+
 test "keeping an If's output keeps what its branches read from around them" {
     let mut graph = read(
         `g (bool[1] C, float[4] X, float[4] U) => (float[4] Y, float[4] Z) <float[4] A> {

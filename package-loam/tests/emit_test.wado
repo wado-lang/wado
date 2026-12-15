@@ -32,6 +32,15 @@ test "two folded tensors holding one value under one set of axes are spelled onc
     assert generate(source).unwrap().split("7.25").count() == 2;
 }
 
+test "two outputs holding one folded value are each returned" {
+    let source = `g (float[N] X) => (float Y, float Z, float[N] W) {
+        Y = Constant <value = float {7.25}> ()
+        Z = Constant <value = float {7.25}> ()
+        W = Relu(X)
+    }`;
+    assert generate(source) matches { Ok(_) };
+}
+
 test "a folded zero and a folded negative zero are each spelled" {
     let source = `g (float[N] X) => (float[N] Y, float[N] Z) {
         A = Constant <value = float {0.0}> ()

@@ -3210,7 +3210,11 @@ struct Literals {
 fn graph_literals(graph: &Graph<CoreNode>, checked: &Checked) -> Literals {
     let mut read = HashSet::<String>::new();
     read_by_graph(&mut read, graph, checked);
-    return literal_tensors(checked, |name| read.contains(*name));
+    return literal_tensors(
+        checked,
+        |name| read.contains(*name),
+        |name| graph.outputs.into_iter().any(|vi| vi.name == *name),
+    );
 }
 
 /// Into `read`, what the graph returns and what an operation `build` adds
@@ -3234,8 +3238,9 @@ fn read_by_graph(read: &mut HashSet<String>, graph: &Graph<CoreNode>, checked: &
 }
 
 /// The folded tensors something reads as a tensor, those `wanted` keeps, each
-/// value spelled once under its axes.
-fn literal_tensors(checked: &Checked, wanted: fn(&String) -> bool) -> Literals {
+/// value spelled once under its axes. A `returned` tensor is spelled itself,
+/// since the pass returns it by its own name.
+fn literal_tensors(checked: &Checked, wanted: fn(&String) -> bool, returned: fn(&String) -> bool) -> Literals {
     let mut literals = Literals { spelled: [], aliases: HashMap::<String, String>::new() };
     for let [name, known] of checked.known.entries() {
         if !checked.shapes.contains_key(*name) || !wanted(name) {
@@ -3243,7 +3248,7 @@ fn literal_tensors(checked: &Checked, wanted: fn(&String) -> bool) -> Literals {
         }
         let axes = axis_list(&checked.shapes[*name]);
         let alike = |spelled: &String| axis_list(&checked.shapes[*spelled]) == axes && checked.known[*spelled] == *known;
-        if let Some(spelled) = literals.spelled.into_iter().find(|s| alike(&s)) {
+        if !returned(name) && let Some(spelled) = literals.spelled.into_iter().find(|s| alike(&s)) {
             literals.aliases[*name] = spelled;
             continue;
         }
