@@ -1,6 +1,8 @@
-# A graph whose output the build folds: `forward` returns the literal.
+# A graph whose outputs the build folds, two of them to one value: `forward`
+# returns each under its own name.
 <ir_version: 8, opset_import: [ "" : 13 ]>
-folded (float[2] X) => (float C)
+folded (float[2] X) => (float C, float D)
 {
     C = Constant<value_float = 0.5>()
+    D = Constant<value_float = 0.5>()
 }

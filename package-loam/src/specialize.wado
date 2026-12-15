@@ -237,9 +237,17 @@ fn names(graph: &Graph<CoreNode>, tensor: &String) -> bool {
     return graph.given().contains_str(tensor) || computes(graph, tensor);
 }
 
-/// `<output>/<part>`, the name `option` renames what computes `output` to:
-/// `output` is computed and read by no node, which `needs` of it, and the
-/// name is new to the graph.
+/// `base`, suffixed where needed to name nothing of `graph` nor of `minted`.
+fn fresh(graph: &Graph<CoreNode>, base: String, minted: &HashSet<String>) -> String {
+    let mut name = base;
+    for let mut k = 1; names(graph, &name) || minted.contains(name); k += 1 {
+        name = `${base}_${k}`;
+    }
+    return name;
+}
+
+/// A fresh name after `<output>/<part>`, which `option` renames what computes
+/// `output` to: `output` is computed and read by no node, which `needs` of it.
 fn renamed_output(
     option: String,
     graph: &Graph<CoreNode>,
@@ -253,11 +261,7 @@ fn renamed_output(
     if !computes(graph, output) {
         return conflict(option, `no node computes ${*output}, which the graph is given`);
     }
-    let name = `${*output}/${part}`;
-    if names(graph, &name) {
-        return conflict(option, `${name} already names a tensor of the graph`);
-    }
-    return Result::Ok(name);
+    return Result::Ok(fresh(graph, `${*output}/${part}`, &HashSet::new()));
 }
 
 /// `tensor`, which `graph` computes, renamed `to` where it is computed.
@@ -306,7 +310,6 @@ fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, who
             cut[i] = positional;
         }
     }
-    let sliced_name = |input: &String| `${*input}/last${axis}`;
     let slice = |operand: &String, x: &Shape, sliced: String| {
         let origin = Origin { name: sliced, op: _::Slice };
         let last = SliceBounds {
@@ -331,7 +334,11 @@ fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, who
     if cut_after {
         rename_computed(graph, output, whole);
     }
+    // A slice a node computes already, as an earlier cut along the axis
+    // leaves one, is read where it is; any other is minted fresh.
     let mut wanted = HashSet::<String>::new();
+    let mut sliced_of = HashMap::<String, String>::new();
+    let mut minted = HashSet::<String>::new();
     let mut edits = Splice::new();
     for let [i, positional] of cut.entries() {
         let mut operation = graph.nodes[*i];
@@ -341,19 +348,27 @@ fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, who
             if input == "" || from_cut || !positional[j] || !spans(&shapes.get(input).unwrap(), axis) {
                 continue;
             }
-            let sliced = sliced_name(&input);
-            operation.operands[j] = sliced;
-            // An earlier cut along the axis sliced it already, the slice
-            // folded where its operand was.
-            if !names(graph, &sliced) {
-                wanted.insert(input);
+            if !sliced_of.contains_key(input) {
+                let computed = slice(&input, &shapes[input], "").op;
+                let made = graph.nodes
+                    .into_iter()
+                    .find(|n| n.op == computed && n.operands.len() == 1 && n.operands[0] == input);
+                if let Some(n) = made {
+                    sliced_of[input] = n.results[0];
+                } else {
+                    let name = fresh(graph, `${input}/last${axis}`, &minted);
+                    minted.insert(name);
+                    sliced_of[input] = name;
+                    wanted.insert(input);
+                }
             }
+            operation.operands[j] = sliced_of[input];
         }
         edits.replace(*i, operation);
     }
     for let v of graph.given() {
         if wanted.remove(v) {
-            edits.insert_before(0, slice(&v, &shapes[v], sliced_name(&v)));
+            edits.insert_before(0, slice(&v, &shapes[v], sliced_of[v]));
         }
     }
     if cut_after && maker matches { null } {
@@ -365,7 +380,7 @@ fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, who
         }
         for let v of operation.results {
             if wanted.remove(v) {
-                edits.insert_after(i, slice(&v, &shapes[v], sliced_name(&v)));
+                edits.insert_after(i, slice(&v, &shapes[v], sliced_of[v]));
             }
         }
     }
