@@ -70,7 +70,7 @@ pub fn spell_attentions(graph: &mut Graph<CoreNode>, checked: &Checked) -> bool 
     }
     let [lowered, made, reads] = tensor_uses(graph, checked);
     let mut claimed = HashSet::<i32>::new();
-    let mut found = HashMap::<i32, CoreNode>::new();
+    let mut found = HashMap::<i32, List<CoreNode>>::new();
     for let [at, operation] of graph.nodes.into_iter().enumerate() {
         if !operation.op matches { Softmax(_) } || !lowered[at] matches { _::Operation } || claimed.contains(at) {
             continue;
@@ -90,7 +90,7 @@ pub fn spell_attentions(graph: &mut Graph<CoreNode>, checked: &Checked) -> bool 
             for let part of walk.taken {
                 claimed.insert(part);
             }
-            found[before] = attention;
+            found.update(before, [], |placed| placed.push(attention));
         }
     }
     if found.is_empty() {
@@ -104,8 +104,8 @@ pub fn spell_attentions(graph: &mut Graph<CoreNode>, checked: &Checked) -> bool 
     }
     let mut nodes: List<CoreNode> = [];
     for let [at, operation] of graph.nodes.into_iter().enumerate() {
-        if let Some(attention) = found.get(at) {
-            nodes.push(attention);
+        if let Some(placed) = found.get(at) {
+            nodes.extend(&placed);
         }
         if claimed.contains(at) {
             continue;

@@ -145,6 +145,72 @@ test "an attention spelled in parts over a causal table is one operation" {
     assert options.hidden == -1000.0;
 }
 
+test "two attentions of the same operands are one operation each" {
+    let again = `
+    QH2 = Reshape(Q, Heads)
+    QT2 = Transpose<perm = [0, 2, 1, 3]>(QH2)
+    KH2 = Reshape(K, KeyHeads)
+    NewK2 = Transpose<perm = [0, 2, 1, 3]>(KH2)
+    VH2 = Reshape(V, KeyHeads)
+    NewV2 = Transpose<perm = [0, 2, 1, 3]>(VH2)
+    PresentK2 = Concat<axis = 2>(PastK, NewK2)
+    PresentV2 = Concat<axis = 2>(PastV, NewV2)
+    KT2 = Transpose<perm = [0, 1, 3, 2]>(PresentK2)
+    Raw2 = MatMul(QT2, KT2)
+    Scaled2 = Div(Raw2, Scale)
+    Rows2 = Slice(Table, RowStart, RowEnd, RowAxis)
+    Mask2 = Slice(Rows2, ColStart, ColEnd, ColAxis)
+    Hidden2 = Where(Mask2, Scaled2, Lowest)
+    Biased2 = Add(Hidden2, Bias)
+    Weights2 = Softmax<axis = -1>(Biased2)
+    Attended2 = MatMul(Weights2, PresentV2)
+    Back2 = Transpose<perm = [0, 2, 1, 3]>(Attended2)
+    Out2 = Reshape(Back2, Merged)`;
+    let graph = spelled(Spelling {
+        outputs: ", float[1, 1, 4] Out2, float[1, 2, 3, 2] PresentK2, float[1, 2, 3, 2] PresentV2",
+        after: again,
+    });
+    assert attentions_in(&graph) == 2;
+}
+
+test "an attention owes what its mask's slices presume of the past" {
+    let source = `
+attention (float[1, 1, 4] Q, float[1, 1, 4] K, float[1, 1, 4] V, float[1, 2, P, 2] PastK, float[1, 2, P, 2] PastV)
+    => (float[1, 1, 4] Out, float[1, 2, ?, 2] PresentK, float[1, 2, ?, 2] PresentV)
+<bool[1, 1, 4, 4] Table = {1, 0, 0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 1, 1, 1, 1}, int64[4] Heads = {1, 1, 2, 2}, int64[3] Merged = {1, 1, 4}, int64[1] RowAxis = {2}, int64[1] ColAxis = {3}, int64[1] Zero = {0}>
+{
+    Scale = Constant<value = float {2}>()
+    Lowest = Constant<value = float {-1000}>()
+    QH = Reshape(Q, Heads)
+    QT = Transpose<perm = [0, 2, 1, 3]>(QH)
+    KH = Reshape(K, Heads)
+    NewK = Transpose<perm = [0, 2, 1, 3]>(KH)
+    VH = Reshape(V, Heads)
+    NewV = Transpose<perm = [0, 2, 1, 3]>(VH)
+    PresentK = Concat<axis = 2>(PastK, NewK)
+    PresentV = Concat<axis = 2>(PastV, NewV)
+    KT = Transpose<perm = [0, 1, 3, 2]>(PresentK)
+    Raw = MatMul(QT, KT)
+    Scaled = Div(Raw, Scale)
+    Held = Shape(PastK)
+    Past = Slice(Held, RowAxis, ColAxis)
+    Total = Shape(PresentK)
+    End = Slice(Total, RowAxis, ColAxis)
+    Rows = Slice(Table, Past, End, RowAxis)
+    Mask = Slice(Rows, Zero, End, ColAxis)
+    Hidden = Where(Mask, Scaled, Lowest)
+    Weights = Softmax<axis = -1>(Hidden)
+    Attended = MatMul(Weights, PresentV)
+    Back = Transpose<perm = [0, 2, 1, 3]>(Attended)
+    Out = Reshape(Back, Merged)
+}
+`;
+    let { graph, checked } = infer(read(&source).unwrap()).unwrap();
+    let [rewritten, rechecked] = spelled_graph(graph, &checked);
+    assert spells(&rewritten);
+    assert rechecked.owed.len() == checked.owed.len();
+}
+
 test "a scale applied by Mul keeps its operator" {
     let SpelledAttention(options) = computed(&spelled(Spelling { scale: "Scaled = Mul(Raw, Scale)" })).op else {
         panic("the graph computes the spelled attention alone");
