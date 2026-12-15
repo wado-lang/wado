@@ -84,15 +84,9 @@ mise run format          # format Rust, Markdown, and Wado files
 
 ## General Rules
 
-- Write all documentation and comments in clear, simple English.
-  - Comments: write one only for what the code cannot say, and make it say why: why this way, a tradeoff, a constraint, a spec or bug reference. It cites no process document (an `AGENTS.md`, a `TODO.md`, a skill, a dead-ends log): those move, and the pointer dangles. Make the code say what it can: rename and decompose until the comment is redundant, then delete it.
-  - Invariants: state them as assertions, not comments. An assert is checked; a comment goes stale.
-  - Contract messages: write one only for what the condition cannot say, and phrase it as what must hold. A message that restates the condition is left out.
-  - Markdown: the `markdown` skill holds the rules. Read it before writing or editing any `.md` file.
-  - Issue references: an issue or pull request in another repository is written fully qualified, `org/repo#num`. A bare `#num` means this repository.
-  - Timings: no wall-clock seconds in comments or docs. This machine is the fastest one, so write the ratio.
+- Read the `documentation` skill before writing or editing any doc, comment, `AGENTS.md` or skill, and the `markdown` skill before any `.md` file.
 - Commit and push each self-contained unit without asking, never onto `main`.
-- Read the whole diff before committing. A trimmed comment or doc keeps every clause that names a pass, a type, a literal, a condition, or the bug behind the code.
+- Read the whole diff before committing.
 - A defect found mid-task is fixed on the branch in hand, never on a side branch or worktree.
 - Delete the local branches `git branch --merged main` lists without asking, except `main` and a branch with no commits of its own yet. Never one `--no-merged` lists.
 - A compiler rule that blocks an edit is a suspect, not an obstacle to route around.
@@ -120,10 +114,7 @@ mise run format          # format Rust, Markdown, and Wado files
 ## Instruction Files
 
 The root `AGENTS.md` holds what applies everywhere. A directory's `AGENTS.md`
-holds only what to keep in mind on every change there. Neither states what is
-obvious, deducible from another rule, or common knowledge. An instruction
-states the rule, not an example of it or the incident behind it: a reader takes
-an example for the rule's extent.
+holds only what to keep in mind on every change there.
 
 History, design notes, procedures and open work go elsewhere, linked from
 `AGENTS.md` with a one-line summary: a package's where
