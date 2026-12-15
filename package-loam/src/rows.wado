@@ -2,7 +2,7 @@
 //! the axis the rows run along, or why they share their lengths. Emission and
 //! `loam dump` read the one answer, and `build` writes each node as it says.
 
-use { HashSet } from "core:collections";
+use { HashMap, HashSet } from "core:collections";
 use { Extent } from "./extent.wado";
 use {
     ATTENTION_BIAS,
@@ -44,16 +44,61 @@ impl Display for RowRefusal {
     }
 }
 
-/// The axis the rows of a batch run along where each row holds lengths of its
-/// own: the first of every input padding one of `padded` behind it. `null`
-/// where no input pads one, or that axis holds one row and no more. `grown`
-/// are the padded lengths a past grows along.
+/// How `build` writes a node that reads or computes a tensor each row's lengths
+/// computed. Such a tensor is held with the rows of `[Slots]` ahead of its axes.
+pub variant RowLowering {
+    /// A `Range` whose bounds read each row's lengths: one range per row.
+    Range,
+    /// The node over these operands, each held with the rows ahead, and its
+    /// output held so too.
+    Lifted(List<String>),
+    /// An elementwise node meeting the batch the rows are of: the rows of each
+    /// of these operands fold into its output's axis of the rows.
+    Folded(List<String>),
+}
+
+/// How `build` writes each node of one scope reading or computing what each
+/// row's lengths computed, by the node's first output.
+pub struct RowScope {
+    pub lowered: HashMap<String, RowLowering> = HashMap::new(),
+    /// Each `If`'s two branches, by its first output, then before else.
+    pub branches: HashMap<String, [RowScope, RowScope]> = HashMap::new(),
+}
+
+impl RowScope {
+    /// The plans of the branches of the `If` computing `output`: none where
+    /// no row holds lengths of its own.
+    pub fn branches_of(&self, output: &String) -> [RowScope, RowScope] {
+        return self.branches.get(*output).unwrap_or([RowScope {}, RowScope {}]);
+    }
+
+    /// The node computing `output` written as `lowering`, its output held with
+    /// the rows ahead unless they fold.
+    fn lowers(&mut self, output: &String, lowering: RowLowering, lifted: &mut HashSet<String>) {
+        if !lowering matches { Folded(_) } {
+            lifted.insert(*output);
+        }
+        self.lowered[*output] = lowering;
+    }
+}
+
+/// Each row of a batch holding lengths of its own: the axis the rows run along,
+/// and how `build` writes the graph's scope.
+pub struct Rows {
+    pub axis: Axis,
+    pub scope: RowScope,
+}
+
+/// Where each row of a batch holds lengths of its own: along the first axis
+/// of every input padding one of `padded` behind it. `null` where no input
+/// pads one, or that axis holds one row and no more. `grown` are the padded
+/// lengths a past grows along.
 pub fn judged_rows(
     graph: &Graph<CoreNode>,
     checked: &Checked,
     padded: &List<String>,
     grown: &List<String>,
-) -> Result<Option<Axis>, RowRefusal> {
+) -> Result<Option<Rows>, RowRefusal> {
     let pads = |axis: &Axis| axis.extent.poly().symbols().into_iter().any(|s| padded.contains(&s));
     let mut rows: Option<Axis> = null;
     for let vi of &graph.inputs {
@@ -77,13 +122,14 @@ pub fn judged_rows(
     };
     let judge = Judge { rows: axis.name, counting: axis.extent.poly().symbols(), padded: *padded, grown: *grown };
     let mut lifted = HashSet::<String>::new();
-    judge.scope(graph, checked, &mut lifted, null, &[])?;
+    let mut scope = RowScope {};
+    judge.scope(graph, checked, &mut lifted, &mut scope, null, &[])?;
     for let vi of &graph.outputs {
         if lifted.contains(vi.name) {
             return Result::Err(RowRefusal { why: `the pass returns ${vi.name}, which each row's lengths computed` });
         }
     }
-    return Result::Ok(rows);
+    return Result::Ok(Option::Some(Rows { axis, scope }));
 }
 
 /// The operands `operation` reads as tensors. The rest are extents, positions
@@ -106,7 +152,7 @@ pub fn graph_operands(operation: &CoreNode) -> List<i32> {
 }
 
 /// The tensors among `operation`'s operands that each row's lengths computed.
-pub fn lifted_operands(operation: &CoreNode, lifted: &HashSet<String>) -> List<String> {
+fn lifted_operands(operation: &CoreNode, lifted: &HashSet<String>) -> List<String> {
     let operands = &operation.operands;
     return graph_operands(operation)
         .into_iter()
@@ -147,7 +193,7 @@ pub fn folded_rows(shape: &Shape, out: &Shape, rows: &String) -> Option<Shape> {
 
 /// Whether `operation`, reading the tensors each row's lengths computed, keeps
 /// them apart: an elementwise operation, a regrouping, or a gather by them.
-pub fn keeps_lifted(operation: &CoreNode, read: &List<String>) -> bool {
+fn keeps_lifted(operation: &CoreNode, read: &List<String>) -> bool {
     if let Some(axis) = gather_axis(&operation.op) {
         return axis == 0 && !read.contains(&operation.operands[0]);
     }
@@ -186,13 +232,15 @@ fn lifted_read(lifted: &HashSet<String>, tensor: &String) -> Option<String> {
 
 impl Judge {
     /// Each node of `graph`, `lifted` the tensors each row's lengths computed,
-    /// and what the scope returns. `around` is the `If` whose branch it is, and
-    /// `enclosing` the scopes around it, whose folded tensors it may read.
+    /// and what the scope returns, how `build` writes each joining `plan`.
+    /// `around` is the `If` whose branch it is, and `enclosing` the scopes
+    /// around it, whose folded tensors it may read.
     fn scope(
         &self,
         graph: &Graph<CoreNode>,
         checked: &Checked,
         lifted: &mut HashSet<String>,
+        plan: &mut RowScope,
         around: Option<[String, String]>,
         enclosing: &List<&Checked>,
     ) -> Result<(), RowRefusal> {
@@ -213,9 +261,18 @@ impl Judge {
                 },
                 _::Branch => {
                     refused_at(operation, lifted_read(lifted, &operands[0]))?;
+                    let mut planned: List<RowScope> = [];
                     for let b of branches(operation, checked) {
                         let mut inner = *lifted;
-                        self.scope(&b.graph, &b.checked, &mut inner, Option::Some(named_at(operation)), &scopes)?;
+                        let mut branch_plan = RowScope {};
+                        self.scope(
+                            &b.graph,
+                            &b.checked,
+                            &mut inner,
+                            &mut branch_plan,
+                            Option::Some(named_at(operation)),
+                            &scopes,
+                        )?;
                         for let vi of &b.graph.outputs {
                             if inner.contains(vi.name) {
                                 return refused_at(
@@ -224,9 +281,11 @@ impl Judge {
                                 );
                             }
                         }
+                        planned.push(branch_plan);
                     }
+                    plan.branches[operation.results[0]] = [planned[0], planned[1]];
                 },
-                _::Operation => refused_at(operation, self.operation(operation, checked, lifted))?,
+                _::Operation => refused_at(operation, self.operation(operation, checked, lifted, plan))?,
             }
         }
         for let vi of &graph.outputs {
@@ -315,8 +374,15 @@ impl Judge {
     }
 
     /// Why `operation`, which `build` writes, refuses each row its own
-    /// lengths. A tensor it computes from them joins `lifted`.
-    fn operation(&self, operation: &CoreNode, checked: &Checked, lifted: &mut HashSet<String>) -> Option<String> {
+    /// lengths. A tensor it computes from them joins `lifted`, and how `build`
+    /// writes a node reading or computing one joins `plan`.
+    fn operation(
+        &self,
+        operation: &CoreNode,
+        checked: &Checked,
+        lifted: &mut HashSet<String>,
+        plan: &mut RowScope,
+    ) -> Option<String> {
         let shapes = &checked.shapes;
         let output = operation.results[0];
         let out = shapes[output];
@@ -325,7 +391,7 @@ impl Judge {
             if !self.reads(&start) && !self.reads(&delta) {
                 return null;
             }
-            lifted.insert(output);
+            plan.lowers(&output, RowLowering::Range, lifted);
             if let Some(why) = self.value(&start) {
                 return Option::Some(why);
             }
@@ -339,23 +405,24 @@ impl Judge {
                 return null;
             }
             if !out.axes.into_iter().any(|a| a.name == self.rows) {
-                lifted.insert(output);
+                plan.lowers(&output, RowLowering::Lifted(read), lifted);
                 return null;
             }
-            for let tensor of read {
-                if folded_rows(&shapes[tensor], &out, &self.rows) matches { null } {
+            for let tensor of &read {
+                if folded_rows(&shapes[*tensor], &out, &self.rows) matches { null } {
                     return Option::Some(
-                        `it meets the rows of ${self.rows} with ${tensor}, which holds more than one element ahead of them`,
+                        `it meets the rows of ${self.rows} with ${*tensor}, which holds more than one element ahead of them`,
                     );
                 }
             }
+            plan.lowers(&output, RowLowering::Folded(read), lifted);
             return null;
         }
         if !read.is_empty() {
             if !keeps_lifted(operation, &read) {
                 return lifted_read(lifted, &read[0]);
             }
-            lifted.insert(output);
+            plan.lowers(&output, RowLowering::Lifted(read), lifted);
             if let Some(axis) = gather_axis(&operation.op) {
                 return self.gathered(&shapes[operation.operands[0]], axis);
             }

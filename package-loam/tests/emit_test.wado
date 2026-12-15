@@ -1,6 +1,8 @@
 use { Decode, EmitError, NameCollision, Placement, UnmappedDtype, emit, rows_judged } from "../src/emit.wado";
 use { infer, reinfer } from "../src/infer.wado";
 use { read } from "../src/onnx_text.wado";
+use { Spelling, check } from "../src/compile.wado";
+use { RowLowering, RowScope } from "../src/rows.wado";
 use { keep_last } from "../src/specialize.wado";
 
 /// The package spec the generated module imports the runtime from.
@@ -99,6 +101,29 @@ test "the rows share their lengths where a node takes one length for every row" 
         Y = ReduceMean <axes = [-1], keepdims = 0> (X)
     }`;
     assert shared_rows(source) == "refused at Y = ReduceMean: it averages over a valid length, which takes one for every row";
+}
+
+/// How `build` writes each node `scope` and its branches plan.
+fn every_lowering(scope: &RowScope) -> List<RowLowering> {
+    let mut lowered: List<RowLowering> = scope.lowered.values().map(|l| *l).collect();
+    for let [then_plan, else_plan] of scope.branches.values() {
+        lowered.extend(&every_lowering(then_plan));
+        lowered.extend(&every_lowering(else_plan));
+    }
+    return lowered;
+}
+
+test "the rows judged say how build writes each node reading what each row's lengths computed" {
+    let model = check(&"model.onnx", Spelling::Proto, #include_bytes("./models/tiny-gpt2/merged/model.onnx"), &{})
+        .unwrap();
+    let Ok(Some(rows)) = rows_judged(&model.graph, &model.checked) else {
+        panic("each row of the batch holds lengths of its own");
+    };
+    assert rows.axis.name == "BatchSize";
+    let lowered = every_lowering(&rows.scope);
+    assert lowered.into_iter().any(|l| l matches { _::Range });
+    assert lowered.into_iter().any(|l| l matches { Lifted(_) });
+    assert lowered.into_iter().any(|l| l matches { Folded(_) });
 }
 
 test "the rows share their lengths where a node reads how many rows the batch holds" {

@@ -92,7 +92,7 @@ pub fn report(graph: &Graph<CoreNode>, checked: &Checked) -> Report {
         scope: scope(graph, checked),
         padding: padding(graph, checked),
         rows: match rows_judged(graph, checked) {
-            Ok(Some(axis)) => Option::Some(`each its own, along ${axis}`),
+            Ok(Some(rows)) => Option::Some(`each its own, along ${rows.axis.name}`),
             Ok(null) => null,
             Err(Shared(refusal)) => Option::Some(`shared: ${refusal}`),
             Err(e) => Option::Some(`${e}`),
