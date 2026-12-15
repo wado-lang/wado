@@ -193,7 +193,7 @@ test "a dim_param naming one of the module's own names takes another" {
 
 test "each axis's name says where it came from" {
     let graph = read(&mlp(64)).unwrap();
-    let names = infer(graph).unwrap().checked.axis_names;
+    let names = infer(graph).unwrap().sources.named;
     let said: List<String> = names.into_iter().map(|n| `${n.name}: ${n.source}`).collect();
     assert said == ["N: dim_param N at X", "X1: minted from X[1]", "Y1: minted from Y[1]", "W11: minted from W1[1]"] as List<String>;
 }
@@ -935,7 +935,7 @@ fn exact_over_integers(op: String, operands: String, integer: String) -> bool {
         Y = ${op}(${operands})
     }`,
     ).unwrap();
-    let { graph, checked } = infer(graph).unwrap();
+    let { graph, checked, .. } = infer(graph).unwrap();
     let converts_x = |n: &CoreNode| n.op matches { Convert(_) } && n.operands.contains_str("X");
     return checked.elements["Y"] == checked.elements["X"]
         && graph.nodes.into_iter().all(|n| !converts_x(&n) || n.op matches { Convert(_::I64) });

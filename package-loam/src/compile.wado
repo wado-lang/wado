@@ -12,7 +12,7 @@ use { kind_of_dtype } from "./element.wado";
 use { Graph, InPlace, Node, ValueInfo, WeightRange, check_payload_len, static_extents } from "./graph.wado";
 use { leave_weights } from "./onnx_stream.wado";
 use { CoreNode } from "./core.wado";
-use { Checked, CheckedGraph, infer, reinfer } from "./infer.wado";
+use { AxisSources, Checked, CheckedGraph, infer, reinfer } from "./infer.wado";
 use { read_weights_as_stored, spell_attentions } from "./lowering.wado";
 use { declared_header_end, header_of } from "./runtime/checkpoint.wado";
 use { CheckpointFile, check_checkpoint, check_shards, placement, read_index } from "./safetensors.wado";
@@ -85,6 +85,7 @@ fn read_graph(path: &String, spelling: Spelling, bytes: ByteList) -> Result<Grap
 pub struct Model {
     pub graph: Graph<CoreNode>,
     pub checked: Checked,
+    pub sources: AxisSources,
     pub decode: Option<Decode> = null,
 }
 
@@ -107,7 +108,7 @@ pub fn check(path: &String, spelling: Spelling, bytes: ByteList, options: &Optio
     }
     core = rewritten(core, path, |g, c| Result::<bool, String>::Ok(spell_attentions(g, c)))?;
     core = rewritten(core, path, |g, c| Result::<bool, String>::Ok(read_weights_as_stored(g, c)))?;
-    return Result::Ok(Model { graph: core.graph, checked: core.checked, decode: options.decode });
+    return Result::Ok(Model { graph: core.graph, checked: core.checked, sources: core.sources, decode: options.decode });
 }
 
 /// `core` with `pass` run over it, checked again where the pass says it
