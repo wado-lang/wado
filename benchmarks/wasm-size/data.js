@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797312309298,
+  "lastUpdate": 1797314066631,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -93117,6 +93117,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/61a62cc5d6197b49b556feedbb4168dc31e7ab93"
         },
         "date": 1797312308430,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346828,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f053cb2053370681c0aaf6b1f2fe83022869a4e0",
+          "message": "Merge pull request #3046 from wado-lang/claude/lean-decode-heap\n\nfeat(lean): compress then decode returns the input, from a fresh instance",
+          "timestamp": "2026-12-15T14:07:33+09:00",
+          "tree_id": "f844274b59667d043f9b085ccec3e0b547e192d0",
+          "url": "https://github.com/wado-lang/wado/commit/f053cb2053370681c0aaf6b1f2fe83022869a4e0"
+        },
+        "date": 1797314065660,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
