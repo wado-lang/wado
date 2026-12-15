@@ -62,7 +62,7 @@ theorem tok_get (l : TranslatedTokens.Ints) (vs : List Nat) (h : TranslatedToken
 /-- Writing the tree entry of a symbol with a code writes its code. -/
 theorem tree_code {β : Type} (tr : Ints) (L : Nat → Nat) (S s : Nat) (htr : IntsHold tr (treeCode L S) S)
     (hc : HasCode (lensArr L S) s) (w : BW) (bs : List Bool) (h : Holds w bs)
-    (hs : (bs ++ codeBits (lensArr L S) s).length < 2 ^ 30)
+    (hs : (bs ++ codeBits (lensArr L S) s).length < 2 ^ 31)
     (F : Nat) (hF : 4 < F) (H : Mem → Prop) (k : Unit × BW → M β) (R : β → Prop)
     (hk : ∀ w', Holds w' (bs ++ codeBits (lensArr L S) s) → ∃ b, R b ∧ Yields F (k ((), w')) b H) :
     ∃ b, R b ∧ Yields F
@@ -88,7 +88,7 @@ read from a global table, and the value's offset above it. -/
 theorem extra_bits {β : Type} (g : Wado.M Ints) (rows : List Row) (n : Nat) (hn : n < 2 ^ 30)
     (hg : ∀ F H, Yields (F + 1) g (column rows n Row.low) H) (c : Nat) (hc : c < n) (op : Int32 → UInt32)
     (w : BW) (bs : List Bool) (h : Holds w bs) (v e : Nat) (hop : op (Int32.ofNat (rowAt rows c).low) = UInt32.ofNat v)
-    (hv : v < 2 ^ e) (he : e ≤ 13) (hs : bs.length + e < 2 ^ 30) (F : Nat) (hF : 4 < F) (H : Mem → Prop)
+    (hv : v < 2 ^ e) (he : e ≤ 13) (hs : bs.length + e < 2 ^ 31) (F : Nat) (hF : 4 < F) (H : Mem → Prop)
     (K : Unit × BW → M β) (R : β → Prop)
     (hK : ∀ w', Holds w' (bs ++ lsbBits v e) → ∃ b, R b ∧ Yields F (K ((), w')) b H) :
     ∃ b, R b ∧ Yields F (if decide (Int32.ofNat e > Int32.ofNat 0) = true then
@@ -116,7 +116,7 @@ theorem distance_rows_facts : ∀ r ∈ distanceRows, r.extra ≤ 13 := by decid
 theorem write_match_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (lt dt : Ints) (LL DL : Nat → Nat)
     (SL SD W : Nat) (hlt : IntsHold lt (treeCode LL SL) SL) (hdt : IntsHold dt (treeCode DL SD) SD)
     (len dist : Nat) (hok : TokenOk (lensArr LL SL) (lensArr DL SD) W (.copy len dist))
-    (hs : (bs ++ tokenBits (lensArr LL SL) (lensArr DL SD) (.copy len dist)).length < 2 ^ 30)
+    (hs : (bs ++ tokenBits (lensArr LL SL) (lensArr DL SD) (.copy len dist)).length < 2 ^ 31)
     (F : Nat) (hF : 4 < F) (H : Mem → Prop) :
     ∃ w', Yields F («core:zlib/write_match» w (Int32.ofNat len) (Int32.ofNat dist) lt dt ⟨lenTab, 256⟩
       ⟨distTab, 512⟩) ((), w') H ∧ Holds w' (bs ++ tokenBits (lensArr LL SL) (lensArr DL SD) (.copy len dist)) := by
@@ -177,12 +177,12 @@ theorem write_tokens_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (tl : Transl
     (LL DL : Nat → Nat) (SL SD W : Nat) (hlt : IntsHold lt (treeCode LL SL) SL)
     (hdt : IntsHold dt (treeCode DL SD) SD)
     (hok : ∀ t ∈ ts, TokenOk (lensArr LL SL) (lensArr DL SD) W t) (h256 : HasCode (lensArr LL SL) 256)
-    (hbits : bs.length + (blockData (lensArr LL SL) (lensArr DL SD) ts).length < 2 ^ 30)
+    (hbits : bs.length + (blockData (lensArr LL SL) (lensArr DL SD) ts).length < 2 ^ 31)
     (hn : ts.length < 2 ^ 28) (F : Nat) (hF : ts.length + 5 < F) (H : Mem → Prop) :
     ∃ w', Yields F («core:zlib/write_tokens» w tl (Int32.ofNat ts.length) lt dt ⟨lenTab, 256⟩ ⟨distTab, 512⟩)
       ((), w') H ∧ Holds w' (bs ++ blockData (lensArr LL SL) (lensArr DL SD) ts) := by
   let tb := tokenBits (lensArr LL SL) (lensArr DL SD)
-  have hall : (bs ++ ts.flatMap tb).length + (codeBits (lensArr LL SL) 256).length < 2 ^ 30 := by
+  have hall : (bs ++ ts.flatMap tb).length + (codeBits (lensArr LL SL) 256).length < 2 ^ 31 := by
     simpa [blockData, tb, Nat.add_assoc] using hbits
   have hpre : ∀ k, (bs ++ (ts.take k).flatMap tb).length ≤ (bs ++ ts.flatMap tb).length := fun k => by
     conv => rhs; rw [← List.take_append_drop k ts]

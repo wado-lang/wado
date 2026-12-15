@@ -52,7 +52,7 @@ theorem hasCode_of (L f : Nat → Nat) (n S : Nat) (hfit : ∀ x, x < S → (0 <
   · simp only [maxBits]; exact h2
 
 theorem bits_bind {β : Type} (w : BW) (bs : List Bool) (h : Holds w bs) (v count : Nat) (hv : v < 2 ^ count)
-    (hc : count ≤ 32) (hs : bs.length + count < 2 ^ 30) (F : Nat) (hF : 4 < F) (H : Mem → Prop)
+    (hc : count ≤ 32) (hs : bs.length + count < 2 ^ 31) (F : Nat) (hF : 4 < F) (H : Mem → Prop)
     (k : Unit × BW → M β) (R : β → Prop)
     (hk : ∀ w', Holds w' (bs ++ lsbBits v count) → ∃ b, R b ∧ Yields F (k ((), w')) b H) :
     ∃ b, R b ∧ Yields F («core:zlib/core:zlib/BitWriter::write_bits» w (UInt32.ofNat v) (Int32.ofNat count) >>= k)
@@ -136,7 +136,7 @@ open TranslatedTokens (pack) in
 theorem write_dynamic_block_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (tl : TranslatedTokens.Ints)
     (ts : List Lz77.Token) (htl : TranslatedTokens.IntsHold tl (ts.map pack)) (p : «core:zlib/DynamicPlan»)
     (fL fD : Nat → Nat) (d : Dyn) (LL DL BL : Nat → Nat) (hp : PlanFor p fL fD d LL DL BL) (W : Nat)
-    (hok : ∀ t ∈ ts, FreqOk fL fD W t) (hbits : bs.length + (dynamicBlock true d ts).length < 2 ^ 30)
+    (hok : ∀ t ∈ ts, FreqOk fL fD W t) (hbits : bs.length + (dynamicBlock true d ts).length < 2 ^ 31)
     (hn : ts.length < 2 ^ 28) (F : Nat) (hF : ts.length + 400 < F) (H : Mem → Prop) :
     ∃ w', Yields F («core:zlib/write_dynamic_block» w tl (Int32.ofNat ts.length) p ⟨lenTab, 256⟩ ⟨distTab, 512⟩)
       ((), w') H ∧ Holds w' (bs ++ dynamicBlock true d ts) := by
