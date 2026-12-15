@@ -708,20 +708,20 @@ impl Semantics {
             .carries_drop_glue(type_id, affine_params, implements_drop)
     }
 
-    /// The `affine` binders the body of the function declared at `func` sees.
-    /// `None` for a body no walk reached, as in the partial semantics the
-    /// language service reads after an analysis phase bailed.
-    pub(crate) fn affine_params(&self, func: AstId) -> Option<&[TypeId]> {
+    /// The `affine` binders the body, or the defaults, of the declaration at
+    /// `decl` see. `None` for one no walk reached, as in the partial semantics
+    /// the language service reads after an analysis phase bailed.
+    pub(crate) fn affine_params(&self, decl: AstId) -> Option<&[TypeId]> {
         let module = self
-            .module_of_id(func)
-            .expect("a function is declared in a module");
+            .module_of_id(decl)
+            .expect("a declaration is in a module");
         self.state
             .as_ref()?
             .module_semantics
             .get(module)?
             .types
             .decl_affine_params
-            .get(&func)
+            .get(&decl)
             .map(Vec::as_slice)
     }
 

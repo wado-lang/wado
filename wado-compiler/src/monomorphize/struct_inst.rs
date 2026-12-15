@@ -1,6 +1,6 @@
 //! Struct instantiation: creating concrete structs from generic definitions.
 
-use crate::tir::{InstantiationKey, MonomorphInfo, TirField, TirStruct, TypeArgMap};
+use crate::tir::{InstantiationKey, LocalFrame, MonomorphInfo, TirField, TirStruct, TypeArgMap};
 use crate::type_table::TypeTable;
 
 use super::state::Monomorphizer;
@@ -81,6 +81,7 @@ impl Monomorphizer {
                 is_blanket: false,
             }),
             fields,
+            default_frame: LocalFrame::default(),
             span: generic.span,
             wire_name_policy: generic.wire_name_policy,
             doc: generic.doc.clone(),

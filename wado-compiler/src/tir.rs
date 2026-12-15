@@ -3055,11 +3055,12 @@ pub enum FunctionKind {
     UncheckedTwin { of: DefId },
     /// `F$contract_report{k}`: reports a failed `contract` clause, then traps.
     ContractReport,
-    /// The parameter defaults of the function `of` declares, or the field
-    /// defaults of the struct, each reified once as a statement of a body
-    /// taking the parameters, as the declaration's walk resolved it. Its
-    /// generic frame is `of`'s, so it declares none. Checks read it; nothing
-    /// calls it, and the prune after them drops it.
+    /// The defaults `of` declares, each reified once as a statement, as the
+    /// declaration's walk resolved it: a function's parameter defaults in a
+    /// body taking its parameters, each bound after its own default; a
+    /// struct's field defaults in a body taking none. Its generic frame is
+    /// `of`'s, so it declares none. Checks read it; nothing calls it, and the
+    /// prune after them drops it.
     DefaultsHolder { of: DefId },
     /// The default body of the trait method `of` declares, reified in the
     /// trait's frame with `Self` abstract, from the walk that judges it for
@@ -3985,6 +3986,9 @@ pub struct TirStruct {
     /// If this struct was created by monomorphization, contains the origin info
     pub monomorph_info: Option<MonomorphInfo>,
     pub fields: Vec<TirField>,
+    /// The frame the fields' defaults were reified in, one for them all. A
+    /// body embedding a default takes it whole.
+    pub default_frame: LocalFrame,
     pub span: Span,
     /// `#[wire(name_policy = "...")]` — naming strategy for all fields.
     pub wire_name_policy: Option<NamePolicy>,
@@ -4021,6 +4025,7 @@ impl TirStruct {
                     TirField::plain(name.clone(), Visibility::Public, *ty, i as u32, span)
                 })
                 .collect(),
+            default_frame: LocalFrame::default(),
             span,
             wire_name_policy: None,
             doc: None,

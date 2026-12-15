@@ -23,7 +23,6 @@ use crate::tir::{
     TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirMatchArm, TirParam,
     TirPattern, TirStmt, TirStmtKind, TirStructField, TirUnaryOp, TypeId, reinterpret,
 };
-use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
@@ -1096,104 +1095,4 @@ pub fn bool_lit(value: bool, span: Span) -> TirExpr {
 /// Create a string literal expression.
 pub fn string_lit(text: impl Into<String>, string_type: TypeId, span: Span) -> TirExpr {
     TirExpr::new(TirExprKind::StringLiteral(text.into()), string_type, span)
-}
-
-/// Relocate the locals of an expression reified in another context — a struct
-/// field's default — into the synthesized function embedding it. A default is
-/// reified in a fresh `FunctionContext` numbered from 0, so its locals alias the
-/// embedding function's parameters and produce a core-Wasm type mismatch. Each
-/// `Let`-bound local is re-allocated fresh and every reference rewritten.
-pub fn relocate_synthetic_locals(
-    expr: &mut TirExpr,
-    next_local: &mut u32,
-    locals: &mut Vec<TirLocal>,
-) {
-    let mut lets: Vec<(u32, TypeId, String, bool)> = Vec::new();
-    collect_let_bindings(expr, &mut lets);
-    if lets.is_empty() {
-        return;
-    }
-    let max_old = lets.iter().map(|(i, ..)| *i).max().unwrap_or(0);
-    let mut remap: Vec<Option<u32>> = vec![None; max_old as usize + 1];
-    for (old, ty, name, is_mut) in lets {
-        let new = alloc_named_local(next_local, locals, Some(name), ty, is_mut);
-        remap[old as usize] = Some(new);
-    }
-    RemapLocals { remap: &remap }.visit_expr(expr);
-}
-
-/// Collect every `Let`-bound local in `expr` (index, type, name, mutability),
-/// not descending into nested closures (separate local scope).
-fn collect_let_bindings(expr: &TirExpr, out: &mut Vec<(u32, TypeId, String, bool)>) {
-    struct Collect<'a>(&'a mut Vec<(u32, TypeId, String, bool)>);
-    impl TirRefVisitor for Collect<'_> {
-        fn visit_expr(&mut self, expr: &TirExpr) {
-            if matches!(expr.kind, TirExprKind::Closure { .. }) {
-                return;
-            }
-            self.walk_expr(expr);
-        }
-        fn visit_stmt(&mut self, stmt: &TirStmt) {
-            if let TirStmtKind::Let {
-                local_index,
-                type_id,
-                name,
-                is_mut,
-                ..
-            } = &stmt.kind
-            {
-                self.0.push((*local_index, *type_id, name.clone(), *is_mut));
-            }
-            self.walk_stmt(stmt);
-        }
-    }
-    Collect(out).visit_expr(expr);
-}
-
-/// Rewrite local indices in place using `remap` (indexed by the old index).
-/// Indices absent from `remap` are left untouched; nested closures are skipped.
-struct RemapLocals<'a> {
-    remap: &'a [Option<u32>],
-}
-
-impl RemapLocals<'_> {
-    fn map(&self, idx: u32) -> u32 {
-        self.remap
-            .get(idx as usize)
-            .copied()
-            .flatten()
-            .unwrap_or(idx)
-    }
-}
-
-impl TirMutVisitor for RemapLocals<'_> {
-    fn visit_expr(&mut self, expr: &mut TirExpr) {
-        match &mut expr.kind {
-            TirExprKind::Local { index, .. } => {
-                *index = self.map(*index);
-            }
-            TirExprKind::VariadicTupleComprehension { binding_local, .. } => {
-                *binding_local = self.map(*binding_local);
-                self.walk_expr(expr);
-            }
-            TirExprKind::Closure { .. } => (),
-            _ => self.walk_expr(expr),
-        }
-    }
-    fn visit_stmt(&mut self, stmt: &mut TirStmt) {
-        match &mut stmt.kind {
-            TirStmtKind::Let { local_index, .. } => *local_index = self.map(*local_index),
-            TirStmtKind::VariadicForOf { binding_local, .. } => {
-                *binding_local = self.map(*binding_local);
-            }
-            _ => {}
-        }
-        self.walk_stmt(stmt);
-    }
-    fn visit_pattern(&mut self, pattern: &mut TirPattern) {
-        if let Some(local_index) = pattern.declared_local_index_mut() {
-            *local_index = self.map(*local_index);
-        }
-        self.walk_pattern(pattern);
-    }
 }

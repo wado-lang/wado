@@ -1185,7 +1185,8 @@ impl<'a> Reify<'a> {
         let field_types = self
             .ann_struct_field_types(struct_decl.id)
             .expect("resolve_struct records the field types for every struct reify emits");
-        let fields = self.reify_fields(struct_decl, &struct_decl.name, &field_types);
+        let (fields, default_frame) =
+            self.reify_fields(struct_decl, &struct_decl.name, &field_types);
 
         // Single source of truth: the body walk projected these type
         // params with each default resolved while the decl's type-param scope
@@ -1205,21 +1206,23 @@ impl<'a> Reify<'a> {
             type_params,
             monomorph_info: None,
             fields,
+            default_frame,
             span: struct_decl.span,
             wire_name_policy,
             doc: struct_decl.doc.clone(),
         }
     }
 
-    /// `struct_decl`'s fields, typed by `field_types` in declaration order.
-    /// Where it declares a default, the holder of its defaults, named for the
-    /// struct's `name`, waits for the module with its local items.
+    /// `struct_decl`'s fields, typed by `field_types` in declaration order,
+    /// and the frame their defaults were reified in. Where it declares a
+    /// default, the holder of its defaults, named for the struct's `name`,
+    /// waits for the module with its local items.
     fn reify_fields(
         &mut self,
         struct_decl: &ast::StructDecl,
         name: &str,
         field_types: &[TypeId],
-    ) -> Vec<TirField> {
+    ) -> (Vec<TirField>, LocalFrame) {
         assert_eq!(field_types.len(), struct_decl.fields.len());
         let affine_params = self
             .ann_decl_affine_params(struct_decl.id)
@@ -1247,17 +1250,18 @@ impl<'a> Reify<'a> {
             .filter_map(|field| field.default_expr.as_deref())
             .map(|default| TirStmt::new(TirStmtKind::Expr(default.clone()), default.span))
             .collect();
+        let frame = field_ctx.into_frame();
         if !stmts.is_empty() {
             let holder = self.defaults_holder(
                 field_defaults_holder_name(name),
                 struct_decl.id,
                 TirBlock::new(stmts, struct_decl.span),
-                field_ctx,
+                frame.clone(),
                 struct_decl.span,
             );
             self.pending_field_defaults_holders.push(holder);
         }
-        fields
+        (fields, frame)
     }
 
     /// A declaration's `default`, of type `type_id`, reified in `ctx` with
@@ -1277,19 +1281,15 @@ impl<'a> Reify<'a> {
     }
 
     /// The holder `name` of the defaults the declaration `decl` declares,
-    /// `body` reified in `ctx`.
+    /// `body` reified in `frame`.
     fn defaults_holder(
         &self,
         name: String,
         decl: AstId,
         body: TirBlock,
-        ctx: FunctionContext,
+        frame: LocalFrame,
         span: Span,
     ) -> TirFunction {
-        let frame = LocalFrame {
-            locals: ctx.locals,
-            address_taken: ctx.address_taken_locals,
-        };
         let mut holder = TirFunction::synthesized(
             ModuleSource::default(),
             name,
@@ -1334,7 +1334,7 @@ impl<'a> Reify<'a> {
         let info = &self.sem.decls.local.struct_fields[&def];
         let name = info.name.clone();
         let field_types: Vec<TypeId> = info.fields.iter().map(|&(_, ty, _)| ty).collect();
-        let fields = self.reify_fields(struct_decl, &name, &field_types);
+        let (fields, default_frame) = self.reify_fields(struct_decl, &name, &field_types);
         // Single source of truth, as for a top-level struct: the body walk
         // projected these with the struct's own type-param scope alive.
         let type_params = self.ann_decl_type_params(struct_decl.id).expect(
@@ -1351,6 +1351,7 @@ impl<'a> Reify<'a> {
                 type_params,
                 monomorph_info: None,
                 fields,
+                default_frame,
                 span: struct_decl.span,
                 wire_name_policy: wire_name_policy(&struct_decl.attrs),
                 doc: struct_decl.doc.clone(),
@@ -1539,7 +1540,7 @@ impl<'a> Reify<'a> {
             })
             .collect();
         let body = TirBlock::new(stmts, decl.params_span);
-        let mut holder = self.defaults_holder(name, decl.id, body, ctx, decl.span);
+        let mut holder = self.defaults_holder(name, decl.id, body, ctx.into_frame(), decl.span);
         holder.params = params;
         Some(holder)
     }
@@ -2085,10 +2086,7 @@ impl<'a> Reify<'a> {
         let param = self.types.global_params.get(&global_decl.id).cloned();
         let span = global_decl.span;
 
-        let frame = LocalFrame {
-            locals: std::mem::take(&mut ctx.locals),
-            address_taken: std::mem::take(&mut ctx.address_taken_locals),
-        };
+        let frame = ctx.into_frame();
         let (init, init_fn) =
             self.split_global_initializer(&global_decl.name, ty, initializer, frame, span);
         Some((
