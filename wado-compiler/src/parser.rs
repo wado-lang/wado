@@ -1606,6 +1606,7 @@ impl Parser {
         // See docs/wep-2026-06-25-visibility-internal-pub-export.md.
         let vis_span = self.peek().span;
         let mut visibility = self.parse_visibility()?;
+        let wrote_visibility = !matches!(visibility, Visibility::Private);
         let has_internal = visibility.is_internal();
         let has_pub = has_internal && self.check(&TokenKind::Pub);
         if has_pub {
@@ -1613,12 +1614,10 @@ impl Parser {
         }
 
         // `export` implies `pub` (a CM export is part of the public API).
-        let has_export = if self.check(&TokenKind::Export) {
-            self.advance();
-            true
-        } else {
-            false
-        };
+        let export_span = self
+            .check(&TokenKind::Export)
+            .then(|| self.advance().span);
+        let has_export = export_span.is_some();
         let (export_fn_id, export_targets) = if has_export && self.check(&TokenKind::LParen) {
             let fn_id = self.alloc_ast_id();
             (Some(fn_id), self.parse_export_targets()?)
@@ -1637,13 +1636,8 @@ impl Parser {
             visibility = Visibility::Public;
         }
 
-        // Parse optional `async` modifier after `export` (only valid on exported fns)
-        let is_async = if has_export && self.check(&TokenKind::Async) {
-            self.advance();
-            true
-        } else {
-            false
-        };
+        let async_span = (has_export && self.check(&TokenKind::Async)).then(|| self.advance().span);
+        let is_async = async_span.is_some();
 
         let is_affine = self.check(&TokenKind::Affine);
         if is_affine {
@@ -1670,6 +1664,11 @@ impl Parser {
                     so a `fn` must follow it",
             ));
         }
+        self.reject_ignored_modifiers(
+            wrote_visibility.then_some(vis_span),
+            export_span,
+            async_span,
+        )?;
 
         // Check for contextual keyword "test" (identifier followed by string or block)
         if let TokenKind::Ident(name) = self.peek_kind()
@@ -1729,6 +1728,72 @@ impl Parser {
         self.enclosing_packs = outer_packs;
         self.body_packs = outer_body_packs;
         item
+    }
+
+    /// Refuses a modifier the item that follows would ignore, each given by
+    /// the span it was written at: a modifier an item does not read must not
+    /// read as one that took effect.
+    fn reject_ignored_modifiers(
+        &self,
+        visibility: Option<Span>,
+        export: Option<Span>,
+        async_: Option<Span>,
+    ) -> ParseResult<()> {
+        const REFUSED_EXPORTS: [(TokenKind, &str); 6] = [
+            (
+                TokenKind::Global,
+                "`export` cannot mark a `global`: the Component Model has no global to carry it",
+            ),
+            (
+                TokenKind::Trait,
+                "`export` cannot mark a `trait`: the Component Model has no traits, \
+                 and `pub` publishes one to Wado packages",
+            ),
+            (
+                TokenKind::Impl,
+                "`export` cannot mark an `impl`: a method has no Component Model boundary",
+            ),
+            (
+                TokenKind::World,
+                "`export` cannot mark a `world`: a world declares what a component exports",
+            ),
+            (
+                TokenKind::Resource,
+                "`export` on a `resource` is not supported yet: a guest cannot export a \
+                 resource across the Component Model boundary",
+            ),
+            (
+                TokenKind::Interface,
+                "`export` on an `interface` is not supported: a world exports an interface \
+                 by naming it in its declaration",
+            ),
+        ];
+        let is_test = matches!(self.peek_kind(), TokenKind::Ident(name) if name == "test");
+        if let Some(span) = async_
+            && !self.check(&TokenKind::Fn)
+        {
+            return Err(self.error_at_span(span, "`async` marks an `export fn` only"));
+        }
+        if let Some(span) = export {
+            if is_test {
+                return Err(self.error_at_span(span, "`export` cannot mark a `test`"));
+            }
+            if let Some((_, reason)) = REFUSED_EXPORTS.iter().find(|(kind, _)| self.check(kind)) {
+                return Err(self.error_at_span(span, reason));
+            }
+        }
+        if let Some(span) = visibility {
+            if is_test {
+                return Err(self.error_at_span(span, "a `test` takes no visibility"));
+            }
+            if self.check(&TokenKind::Impl) {
+                return Err(self.error_at_span(
+                    span,
+                    "an `impl` takes no visibility: each member states its own",
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// Parse test declaration: `[#[attr]] test "name" { ... }` or `[#[attr]] test { ... }`

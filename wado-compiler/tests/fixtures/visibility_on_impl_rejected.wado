@@ -1,0 +1,12 @@
+// Each member of an inherent `impl` states its own reach; the block has none.
+struct Point { x: i32 }
+
+pub impl Point {
+    fn x(&self) -> i32 { return self.x; }
+}
+
+export fn run() {
+}
+
+__DATA__
+{"compile_error": ":4:1: parse error: an `impl` takes no visibility: each member states its own"}
