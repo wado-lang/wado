@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797306318513,
+  "lastUpdate": 1797307442102,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -93029,6 +93029,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/21cd582612bc741568d2623df130961fc2ca1ac1"
         },
         "date": 1797306317639,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346828,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9dadc06f677c385abb5227fa2ce27160e5380e27",
+          "message": "Merge pull request #3045 from wado-lang/gfx/exciting-noether-lunu8j\n\nrefactor(wir): remove the table IR nothing builds",
+          "timestamp": "2026-12-15T12:46:49+09:00",
+          "tree_id": "22009c627067a9100d87e26793439fc13ef1058d",
+          "url": "https://github.com/wado-lang/wado/commit/9dadc06f677c385abb5227fa2ce27160e5380e27"
+        },
+        "date": 1797307441349,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
