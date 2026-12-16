@@ -150,8 +150,7 @@ impl Server {
                 },
                 Write(copy) => {
                     let [end, written] = copy.finish();
-                    let sender = ResourceId::of(&end);
-                    let at = self.position(|client| client.sender == sender).unwrap();
+                    let at = self.client_sending(ResourceId::of(&end));
                     let client = &mut self.clients[at];
                     if written.result != CopyResult::Completed {
                         // The client is gone; the read that ends says so.
@@ -448,6 +447,11 @@ impl Server {
 
     fn client_reading(&self, reader: ResourceId) -> i32 {
         return self.position(|client| client.reader == reader).unwrap();
+    }
+
+    /// Where the client is: one is retired only once no write to it is left.
+    fn client_sending(&self, sender: ResourceId) -> i32 {
+        return self.position(|client| client.sender == sender).unwrap();
     }
 
     fn find(&self, id: &ClientId) -> Option<i32> {
