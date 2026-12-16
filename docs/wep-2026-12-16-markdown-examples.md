@@ -75,11 +75,12 @@ file.
 Every `wado` block of a package's `README.md` names a file. A README is the
 page a user reads first, on a forge or a registry, and an example there that
 does not compile costs the most. In any other Markdown file, a block that names
-nothing is not checked. A comment whose body does not open
-with `{` names nothing. One that does names a file: it holds exactly `source`,
-and anything else (a body that does not parse, another key, a `source` that is
-not a string) is an error, so a misspelled key is caught rather than read as no
-reference.
+nothing is not checked.
+
+A comment whose body does not open with `{` names nothing. One that does names a
+file: it holds exactly `source`, and anything else (a body that does not parse,
+another key, a `source` that is not a string) is an error, so a misspelled key
+is caught rather than read as no reference.
 
 A run reads a `*.md` file exactly where it would compile a `*.wado` file at the
 same path: discovery's walk, a path named on the command line, `--filter` and
@@ -105,7 +106,7 @@ quoted lines may sit in a function no test calls.
 - A sketch in a README, with `...` placeholders or a shape no file holds, is a
   ` ```text ` block. Elsewhere it may stay a `wado` block that names nothing.
 - A package whose README holds a `wado` block that names nothing fails
-  `wado test` once this lands, until the block names a file or becomes ` ```text `.
+  `wado test`, until the block names a file or becomes ` ```text `.
 - A block shows statements as a function body holds them, as the cheatsheet
   does; it needs no `fn main` around it, since the named file supplies one.
 - The specification keeps its own checker. Its `fixture` reference reads the e2e
