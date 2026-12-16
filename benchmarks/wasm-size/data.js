@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797389166532,
+  "lastUpdate": 1797390212731,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -94085,6 +94085,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/ffbea7c3c2a9e3d5f6dd572ced7300d8c9adeb00"
         },
         "date": 1797389166203,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7688,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25900,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346769,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3022c6d67f2fe371bf39b1e1974f430af984093b",
+          "message": "Merge pull request #3070 from wado-lang/claude/zlib-bound-saturate\n\nfix(zlib): keep compress_bound from wrapping negative past 1.88e9 bytes",
+          "timestamp": "2026-12-16T11:36:54+09:00",
+          "tree_id": "47383a73ee77de0b5d80ecd2fe247efbd2f5c938",
+          "url": "https://github.com/wado-lang/wado/commit/3022c6d67f2fe371bf39b1e1974f430af984093b"
+        },
+        "date": 1797390212232,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
