@@ -675,14 +675,7 @@ impl Query<'_> {
         if after_unknown || unifier.constrains() {
             return Verdict::Unknown;
         }
-        let matched: Vec<Option<SolverType>> = bindings
-            .iter()
-            .map(|binding| {
-                binding
-                    .as_ref()
-                    .map(|binding| unifier.resolve(&binding.as_type()))
-            })
-            .collect();
+        let matched = unifier.resolve_bindings(&bindings);
         let assoc = program
             .assoc_bindings
             .get(&id)
@@ -1305,14 +1298,7 @@ pub fn impl_binding(
     if !through || query.projections_refuted(&deferred, &bindings, &mut unifier) {
         return None;
     }
-    let params = bindings
-        .iter()
-        .map(|binding| {
-            binding
-                .as_ref()
-                .map(|binding| unifier.resolve(&binding.as_type()))
-        })
-        .collect();
+    let params = unifier.resolve_bindings(&bindings);
     let answered = unifier
         .subst
         .iter()
@@ -1755,6 +1741,14 @@ impl Unifier {
         } else {
             Verdict::Holds(())
         }
+    }
+
+    /// What each of a match's `bindings` holds, resolved here.
+    fn resolve_bindings(&self, bindings: &[Option<Binding>]) -> Vec<Option<SolverType>> {
+        bindings
+            .iter()
+            .map(|binding| binding.as_ref().map(|b| self.resolve(&b.as_type())))
+            .collect()
     }
 
     /// `ty` with every variable bound here replaced by its binding.

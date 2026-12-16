@@ -7464,14 +7464,6 @@ impl TargetBinding {
             runs: IndexMap::default(),
         }
     }
-
-    /// `ty` read through the answers, where it is an answered variable.
-    fn answered(&self, mut ty: TypeId) -> TypeId {
-        while let Some(&answer) = self.answers.get(&ty) {
-            ty = answer;
-        }
-        ty
-    }
 }
 
 impl TypeTable {
@@ -7725,7 +7717,7 @@ impl TypeTable {
             slots: slots.clone(),
             ..TargetBinding::default()
         };
-        if self.bind_fn_bounds(&|_| false, &mut binding) {
+        if self.bind_fn_bounds(&mut binding) {
             *slots = self.settle_runs(binding).slots;
         }
     }
@@ -7821,15 +7813,14 @@ impl TypeTable {
         written: &[TypeId],
         receiver_args: &[TypeId],
     ) -> Option<TypeArgMap> {
-        let binding = self.open_impl_target_binding(written, receiver_args, &|_| false)?;
+        let binding = self.target_binding(written, receiver_args)?;
         Some(self.settle_runs(binding).slots)
     }
 
     /// Whether a target writing `written` reaches a receiver with
     /// `receiver_args`, as [`Self::impl_target_binding`] binds it.
     pub fn impl_target_reaches(&self, written: &[TypeId], receiver_args: &[TypeId]) -> bool {
-        self.open_impl_target_binding(written, receiver_args, &|_| false)
-            .is_some()
+        self.target_binding(written, receiver_args).is_some()
     }
 
     /// `binding` with each pack's run held in its slot as one tuple.
@@ -7841,38 +7832,28 @@ impl TypeTable {
         binding
     }
 
-    /// [`Self::impl_target_binding`] where the receiver's arguments hold
-    /// variables still to be answered, which `open` tells. A variable takes the
-    /// one closed type the target puts at its place; it cannot take two, nor a
-    /// type naming another variable, nor a type naming the impl's parameters,
-    /// where its answer would have to be found first.
-    pub fn open_impl_target_binding(
+    /// [`Self::impl_target_binding`] before each pack's run is settled.
+    fn target_binding(
         &self,
         written: &[TypeId],
         receiver_args: &[TypeId],
-        open: &dyn Fn(TypeId) -> bool,
     ) -> Option<TargetBinding> {
         let mut binding = TargetBinding::default();
         if written.is_empty() || receiver_args.is_empty() {
             return Some(binding);
         }
         let bound = match written.iter().position(|&w| self.is_type_pack(w)) {
-            Some(at) => self.bind_run(written, at, receiver_args, None, open, &mut binding),
-            None => self.bind_all(
-                written,
-                receiver_args.get(..written.len())?,
-                open,
-                &mut binding,
-            ),
+            Some(at) => self.bind_run(written, at, receiver_args, None, &mut binding),
+            None => self.bind_all(written, receiver_args.get(..written.len())?, &mut binding),
         };
-        (bound && self.bind_fn_bounds(open, &mut binding)).then_some(binding)
+        (bound && self.bind_fn_bounds(&mut binding)).then_some(binding)
     }
 
     /// Fit what each closure-bound slot of `binding` holds under its bound,
     /// binding the slots only the bound names (`U` in `impl<F: fn mut(I::Item)
     /// -> U> … for IterMap<I, F>`); whether every one fits. A variable is the
     /// receiver's to settle.
-    fn bind_fn_bounds(&self, open: &dyn Fn(TypeId) -> bool, binding: &mut TargetBinding) -> bool {
+    fn bind_fn_bounds(&self, binding: &mut TargetBinding) -> bool {
         let bounded: Vec<(TypeId, TypeId)> = binding
             .slots
             .iter()
@@ -7882,7 +7863,7 @@ impl TypeTable {
         bounded.into_iter().all(|(answer, bound)| {
             self.fn_shape_fit(answer, bound).is_some_and(|pairs| {
                 let (answer, bound): (Vec<TypeId>, Vec<TypeId>) = pairs.into_iter().unzip();
-                self.bind_all(&bound, &answer, open, binding)
+                self.bind_all(&bound, &answer, binding)
             })
         })
     }
@@ -7904,7 +7885,7 @@ impl TypeTable {
         concrete: &[TypeId],
     ) -> Option<TargetBinding> {
         let mut binding = TargetBinding::default();
-        self.bind_all(written, concrete, &|_| false, &mut binding)
+        self.bind_all(written, concrete, &mut binding)
             .then_some(binding)
     }
 
@@ -7912,33 +7893,22 @@ impl TypeTable {
         &self,
         written: &[TypeId],
         concrete: &[TypeId],
-        open: &dyn Fn(TypeId) -> bool,
         binding: &mut TargetBinding,
     ) -> bool {
         written.len() == concrete.len()
             && written
                 .iter()
                 .zip(concrete)
-                .all(|(&w, &c)| self.bind_one(w, c, open, binding))
+                .all(|(&w, &c)| self.bind_one(w, c, binding))
     }
 
-    fn bind_one(
-        &self,
-        written: TypeId,
-        concrete: TypeId,
-        open: &dyn Fn(TypeId) -> bool,
-        binding: &mut TargetBinding,
-    ) -> bool {
+    fn bind_one(&self, written: TypeId, concrete: TypeId, binding: &mut TargetBinding) -> bool {
         if let Some(slot) = self.type_param_id(written) {
             if let Some(&prior) = binding.slots.get(&slot) {
-                return self.agree(prior, concrete, RowBinders::Neither, open, binding);
+                return self.agree(prior, concrete, RowBinders::Neither);
             }
             binding.slots.insert(slot, concrete);
             return true;
-        }
-        if open(concrete) {
-            return !self.contains_type_param(written)
-                && self.agree(concrete, written, RowBinders::Right, open, binding);
         }
         // An `_` or an unresolvable name: nothing written to match against.
         if matches!(
@@ -7956,17 +7926,17 @@ impl TypeTable {
         if matches!(self.get(written), ResolvedType::AssocTypeProjection { .. }) {
             if let Some((written, concrete)) = self.projection_parts(written, concrete) {
                 let mut trial = binding.clone();
-                if self.bind_all(&written, &concrete, open, &mut trial) {
+                if self.bind_all(&written, &concrete, &mut trial) {
                     *binding = trial;
                 }
             }
             return true;
         }
-        if let Some(agrees) = self.bind_spread(written, concrete, open, binding) {
+        if let Some(agrees) = self.bind_spread(written, concrete, binding) {
             return agrees;
         }
         if let Some(agrees) = self.zip_shapes(written, concrete, RowBinders::Left, |w, c| {
-            self.bind_one(w, c, open, binding)
+            self.bind_one(w, c, binding)
         }) {
             return agrees;
         }
@@ -7989,7 +7959,6 @@ impl TypeTable {
         &self,
         written: TypeId,
         concrete: TypeId,
-        open: &dyn Fn(TypeId) -> bool,
         binding: &mut TargetBinding,
     ) -> Option<bool> {
         let ResolvedType::Tuple(written) = self.get(written) else {
@@ -7999,7 +7968,7 @@ impl TypeTable {
         let ResolvedType::Tuple(elements) = self.get(concrete) else {
             return Some(false);
         };
-        Some(self.bind_run(written, at, elements, Some(concrete), open, binding))
+        Some(self.bind_run(written, at, elements, Some(concrete), binding))
     }
 
     /// `written`, spreading a pack at `at` among fixed neighbours, against
@@ -8012,7 +7981,6 @@ impl TypeTable {
         at: usize,
         elements: &[TypeId],
         whole: Option<TypeId>,
-        open: &dyn Fn(TypeId) -> bool,
         binding: &mut TargetBinding,
     ) -> bool {
         assert!(
@@ -8046,7 +8014,7 @@ impl TypeTable {
         let neighbours = written[..at].iter().chain(&written[at + 1..]);
         if !neighbours
             .zip(&ends)
-            .all(|(&w, &e)| self.bind_one(w, e, open, binding))
+            .all(|(&w, &e)| self.bind_one(w, e, binding))
         {
             return false;
         }
@@ -8056,9 +8024,7 @@ impl TypeTable {
         let prior = match binding.slots.get(&slot) {
             Some(&prior) => match (self.as_tuple(prior), whole) {
                 (Some(prior), _) => Some(prior),
-                (None, Some(whole)) => {
-                    return self.agree(prior, whole, RowBinders::Neither, open, binding);
-                }
+                (None, Some(whole)) => return self.agree(prior, whole, RowBinders::Neither),
                 (None, None) => return false,
             },
             None => binding.runs.get(&slot).cloned(),
@@ -8068,7 +8034,7 @@ impl TypeTable {
                 && prior
                     .iter()
                     .zip(run)
-                    .all(|(&p, &r)| self.agree(p, r, RowBinders::Neither, open, binding));
+                    .all(|(&p, &r)| self.agree(p, r, RowBinders::Neither));
         }
         match whole {
             Some(whole) => {
@@ -8129,34 +8095,12 @@ impl TypeTable {
         })
     }
 
-    /// Whether two receiver-side types can be one, answering an open variable
-    /// on either side with the other where that settles it.
-    fn agree(
-        &self,
-        a: TypeId,
-        b: TypeId,
-        binders: RowBinders,
-        open: &dyn Fn(TypeId) -> bool,
-        binding: &mut TargetBinding,
-    ) -> bool {
-        let (a, b) = (binding.answered(a), binding.answered(b));
-        if a == b {
-            return true;
-        }
-        let closed = |ty: TypeId| !self.any_infer_var(ty, &mut |var| open(var));
-        for (var, answer) in [(a, b), (b, a)] {
-            if open(var) {
-                if !closed(answer) {
-                    return false;
-                }
-                binding.answers.insert(var, answer);
-                return true;
-            }
-        }
-        self.zip_shapes(a, b, binders, |x, y| {
-            self.agree(x, y, binders, open, binding)
-        })
-        .unwrap_or(false)
+    /// Whether two receiver-side types are one.
+    fn agree(&self, a: TypeId, b: TypeId, binders: RowBinders) -> bool {
+        a == b
+            || self
+                .zip_shapes(a, b, binders, |x, y| self.agree(x, y, binders))
+                .unwrap_or(false)
     }
 
     /// Whether `each` holds of every pair of parts `a` and `b` line up, or
@@ -8639,7 +8583,6 @@ enum RowSpelling {
 #[derive(Clone, Copy)]
 enum RowBinders {
     Left,
-    Right,
     Both,
     Neither,
 }
@@ -8648,7 +8591,6 @@ impl RowBinders {
     fn on(self, left: bool) -> bool {
         match self {
             Self::Left => left,
-            Self::Right => !left,
             Self::Both => true,
             Self::Neither => false,
         }

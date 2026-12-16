@@ -1137,14 +1137,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 if !targets_receiver {
                     continue;
                 }
-                if !self.impl_block_applies(*entry, base_type_id, receiver_type_args.as_deref()) {
-                    continue;
-                }
-                if let Some(info) = self.tysys.inherent_method_info(
-                    &self.annotate_ctx,
-                    &impl_ref,
-                    method_name,
+                if let Some(info) = self.applying_inherent_method(
+                    *entry,
+                    base_type_id,
                     receiver_type_args.as_deref(),
+                    method_name,
                 ) {
                     return Some(info);
                 }
@@ -1156,20 +1153,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .tysys
                 .trait_env
                 .inherent_impl_keys(&self.impl_target_of(base_type_id));
-            for entry in &entries {
-                let impl_ref = ImplBlockRef(*entry);
-                let trait_env = Arc::clone(&self.tysys.trait_env);
-                let header = impl_header(&trait_env, &impl_ref);
-                if self.get_type_name(&header.ty) != struct_name
-                    || !self.impl_block_applies(*entry, base_type_id, receiver_type_args.as_deref())
-                {
+            for &entry in &entries {
+                let header = impl_header(&self.tysys.trait_env, &ImplBlockRef(entry));
+                if self.get_type_name(&header.ty) != struct_name {
                     continue;
                 }
-                if let Some(info) = self.tysys.inherent_method_info(
-                    &self.annotate_ctx,
-                    &impl_ref,
-                    method_name,
+                if let Some(info) = self.applying_inherent_method(
+                    entry,
+                    base_type_id,
                     receiver_type_args.as_deref(),
+                    method_name,
                 ) {
                     return Some(info);
                 }
@@ -1217,6 +1210,26 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
 
         None
+    }
+
+    /// `method_name` as the inherent block `def` declares it, where the block
+    /// applies to `receiver` ([`Self::impl_block_applies`]).
+    fn applying_inherent_method(
+        &self,
+        def: DefId,
+        receiver: TypeId,
+        receiver_type_args: Option<&[TypeId]>,
+        method_name: &str,
+    ) -> Option<MethodInfo> {
+        if !self.impl_block_applies(def, receiver, receiver_type_args) {
+            return None;
+        }
+        self.tysys.inherent_method_info(
+            &self.annotate_ctx,
+            &ImplBlockRef(def),
+            method_name,
+            receiver_type_args,
+        )
     }
 
     /// Whether an `impl` block accepts a receiver with these type arguments —
