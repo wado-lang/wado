@@ -9,7 +9,7 @@ build time. A consumer depends on no Gale runtime.
 ```wado
 use { parse } from "wado-lang:wado";
 
-let result = parse(&"let x = 1;");
+let result = parse(&"fn main() { let x = 1; }");
 assert result.ok();
 ```
 

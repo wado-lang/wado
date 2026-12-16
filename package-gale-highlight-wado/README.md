@@ -12,11 +12,11 @@ holds the design of the highlight queries.
 ```wado
 use { highlight } from "wado-lang:gale-highlight-wado";
 
-let fragment = highlight(&"let x = 1;"); // <span class="..."> HTML
+let fragment = highlight("let x = 1;"); // <span class="..."> HTML
 ```
 
-- `highlight(src: &String) -> String` — render to an HTML fragment. Never fails:
-  unparsable regions are highlighted best-effort (Gale's resilient CST).
+- `highlight(source: String) -> String` — render to an HTML fragment. Never
+  fails: unparsable regions are highlighted best-effort (Gale's resilient CST).
 - `parse(src: &String) -> ParseResult` — Gale's resilient parse result
   (`.ok()`, `.diagnostics`).
 - `highlight_result(result: &ParseResult, src: &String) -> String` — render an
