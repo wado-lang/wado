@@ -1,6 +1,8 @@
 //! Wado's path patterns: the globs a manifest, a CLI filter and a path-scoped
-//! `internal(…)` take. The syntax is specified in `docs/spec-packages.md`
-//! § Path Patterns; this is its one implementation.
+//! `internal(…)` take. The syntax is specified in
+//! `docs/spec-path-patterns.md`; `core:fs` implements it again for Wado
+//! programs, and both read the cases they must agree on from
+//! `wado-compiler/lib/core/fs/path_pattern_cases.json`.
 
 mod language;
 
@@ -39,6 +41,11 @@ pub enum PathPatternError {
     DoubleStarInComponent(String),
     /// `..`, which no path a pattern is matched against holds.
     ParentComponent,
+    /// An unescaped `?` or `[`, which POSIX would read as a wildcard.
+    Reserved(char),
+    /// A `\` that is last in its component, or precedes another character
+    /// than `*`, `?`, `[` and `\`.
+    InvalidEscape(String),
 }
 
 impl fmt::Display for PathPatternError {
@@ -55,6 +62,13 @@ impl fmt::Display for PathPatternError {
             PathPatternError::ParentComponent => {
                 write!(f, "a path pattern must not hold a `..` component")
             }
+            PathPatternError::Reserved(c) => {
+                write!(f, "`{c}` is reserved in a path pattern; `\\{c}` matches it")
+            }
+            PathPatternError::InvalidEscape(component) => write!(
+                f,
+                "a `\\` must precede `*`, `?`, `[` or `\\`, in `{component}`"
+            ),
         }
     }
 }
@@ -136,18 +150,27 @@ fn parse_component(component: &str) -> Result<PatternComponent, PathPatternError
     if component == ".." {
         return Err(PathPatternError::ParentComponent);
     }
-    if component.contains("**") {
+    let mut pieces = Vec::new();
+    let mut chars = component.chars();
+    while let Some(c) = chars.next() {
+        pieces.push(match c {
+            '*' => SegmentPiece::Star,
+            '\\' => match chars.next() {
+                Some(escaped @ ('*' | '?' | '[' | '\\')) => SegmentPiece::Char(escaped),
+                _ => return Err(PathPatternError::InvalidEscape(component.to_string())),
+            },
+            '?' | '[' => return Err(PathPatternError::Reserved(c)),
+            c => SegmentPiece::Char(c),
+        });
+    }
+    if pieces
+        .windows(2)
+        .any(|pair| matches!(pair, [SegmentPiece::Star, SegmentPiece::Star]))
+    {
         return Err(PathPatternError::DoubleStarInComponent(
             component.to_string(),
         ));
     }
-    let pieces = component
-        .chars()
-        .map(|c| match c {
-            '*' => SegmentPiece::Star,
-            c => SegmentPiece::Char(c),
-        })
-        .collect();
     Ok(PatternComponent::Segment(pieces))
 }
 
@@ -220,75 +243,40 @@ mod tests {
             .matches(Path::new(path))
     }
 
-    #[test]
-    fn a_literal_matches_only_itself() {
-        assert!(matches("src/main.wado", "src/main.wado"));
-        assert!(!matches("src/main.wado", "src/main.wado.bak"));
-        assert!(!matches("src/main.wado", "lib/src/main.wado"));
+    #[derive(serde::Deserialize)]
+    struct SharedCases {
+        matches: Vec<MatchCase>,
+        malformed: Vec<String>,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct MatchCase {
+        pattern: String,
+        path: String,
+        matches: bool,
     }
 
     #[test]
-    fn a_match_is_case_sensitive() {
-        assert!(!matches("src/Main.wado", "src/main.wado"));
-    }
-
-    #[test]
-    fn a_star_stays_inside_one_component() {
-        assert!(matches("src/*.wado", "src/main.wado"));
-        assert!(matches("src/*_test.wado", "src/_test.wado"));
-        assert!(!matches("src/*.wado", "src/a/main.wado"));
-        assert!(!matches("*", "a/b"));
-    }
-
-    #[test]
-    fn stars_and_literals_mix_in_one_component() {
-        assert!(matches("pkg-*-rs", "pkg-gale-rs"));
-        assert!(matches("*a*b*", "xaybz"));
-        assert!(!matches("*a*b*", "xbya"));
-    }
-
-    #[test]
-    fn a_double_star_spans_zero_or_more_components() {
-        assert!(matches("build/**", "build"));
-        assert!(matches("build/**", "build/a"));
-        assert!(matches("build/**", "build/a/b.wado"));
-        assert!(!matches("build/**", "builder/a"));
-        assert!(matches("**/foo.wado", "foo.wado"));
-        assert!(matches("**/foo.wado", "a/b/foo.wado"));
-        assert!(matches("a/**/b", "a/b"));
-        assert!(matches("a/**/b", "a/x/y/b"));
-        assert!(matches(
-            "lib/**/*_test.wado",
-            "lib/core/prelude/x_test.wado"
-        ));
-    }
-
-    #[test]
-    fn a_leading_dot_is_not_special() {
-        assert!(matches("*", ".hidden"));
-        assert!(matches("**/*.wado", ".git/x.wado"));
-    }
-
-    #[test]
-    fn a_question_mark_and_a_bracket_are_literal() {
-        assert!(matches("a?b", "a?b"));
-        assert!(!matches("a?b", "axb"));
-        assert!(matches("[ab]", "[ab]"));
-        assert!(!matches("[ab]", "a"));
-    }
-
-    #[test]
-    fn a_dot_component_is_skipped_in_the_path_and_in_the_pattern() {
-        assert!(matches("src/*.wado", "./src/main.wado"));
-        assert!(matches("./packages/*", "packages/a"));
-        assert!(matches("a/./b", "a/b"));
-    }
-
-    #[test]
-    fn an_absolute_path_is_matched_through_a_leading_double_star() {
-        assert!(matches("**/*foo*", "/home/u/foo_test.wado"));
-        assert!(!matches("*foo*", "/home/u/foo_test.wado"));
-        assert!(!matches("*/home/x", "/home/x"));
+    fn the_shared_cases_hold() {
+        let cases: SharedCases = serde_json::from_str(include_str!(
+            "../../wado-compiler/lib/core/fs/path_pattern_cases.json"
+        ))
+        .expect("the shared cases must parse");
+        for case in cases.matches {
+            assert_eq!(
+                matches(&case.pattern, &case.path),
+                case.matches,
+                "{} on {}",
+                case.pattern,
+                case.path
+            );
+        }
+        for pattern in cases.malformed {
+            assert!(
+                PathPattern::parse(&pattern).is_err(),
+                "{pattern:?} is malformed"
+            );
+        }
     }
 
     // Each `*` and `**` is retried at most once per position, so a pattern
@@ -438,5 +426,25 @@ mod tests {
             Err(PathPatternError::ParentComponent)
         );
         assert_eq!(PathPattern::parse("."), Err(PathPatternError::Empty));
+        assert_eq!(
+            PathPattern::parse("a/b?"),
+            Err(PathPatternError::Reserved('?'))
+        );
+        assert_eq!(
+            PathPattern::parse("*.[ch]"),
+            Err(PathPatternError::Reserved('['))
+        );
+        assert_eq!(
+            PathPattern::parse("a\\/b"),
+            Err(PathPatternError::InvalidEscape("a\\".to_string()))
+        );
+        assert_eq!(
+            PathPattern::parse("\\a"),
+            Err(PathPatternError::InvalidEscape("\\a".to_string()))
+        );
+        assert_eq!(
+            PathPattern::parse("x/***"),
+            Err(PathPatternError::DoubleStarInComponent("***".to_string()))
+        );
     }
 }
