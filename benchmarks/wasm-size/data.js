@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797385770123,
+  "lastUpdate": 1797389166532,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -94041,6 +94041,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/c81e3f0c0755add0aa327cc9fd649662c10f5be8"
         },
         "date": 1797385769069,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7688,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25900,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346769,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ffbea7c3c2a9e3d5f6dd572ced7300d8c9adeb00",
+          "message": "Merge pull request #3069 from wado-lang/refactor/loam-op-metadata\n\nrefactor(loam): each core operation states its facts in one row",
+          "timestamp": "2026-12-16T11:26:51+09:00",
+          "tree_id": "93329407cb5d10c28710be280b2f28a3f1ca0db5",
+          "url": "https://github.com/wado-lang/wado/commit/ffbea7c3c2a9e3d5f6dd572ced7300d8c9adeb00"
+        },
+        "date": 1797389166203,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
