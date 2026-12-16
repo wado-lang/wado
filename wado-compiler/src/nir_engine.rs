@@ -161,6 +161,8 @@ pub struct EngineBuffers {
     /// at [`Engine::run`]'s end. Only written under debug assertions — the
     /// audit is the sole reader. See [`Engine::note_elided_local`].
     elided_locals: Vec<u32>,
+    /// What the running rule allocated, for [`Self::drop_unplaced`].
+    unplaced: Vec<NodeRef>,
 }
 
 /// Extend a per-node map to cover `len` nodes, leaving the entries already there
@@ -203,6 +205,7 @@ impl EngineBuffers {
         self.dirty_uses = local_count;
         self.worklist.clear();
         self.elided_locals.clear();
+        self.unplaced.clear();
     }
 
     /// Mutable access to local `index`'s use record, growing `uses` on demand
@@ -285,6 +288,20 @@ impl EngineBuffers {
         self.write_parent(node, None, true);
     }
 
+    /// Drop what the rule that just ran allocated and left unplaced: no later
+    /// rule places it, so its mentions are no more the body's than a dropped
+    /// subtree's.
+    fn drop_unplaced(&mut self) {
+        let mut unplaced = std::mem::take(&mut self.unplaced);
+        for &node in &unplaced {
+            if self.parent(node).is_none() {
+                self.drop_parent(node);
+            }
+        }
+        unplaced.clear();
+        self.unplaced = unplaced;
+    }
+
     fn write_parent(&mut self, node: NodeRef, parent: Option<NodeRef>, dropped: bool) {
         let epoch = self.epoch;
         *arena_slot_mut(
@@ -323,6 +340,7 @@ impl EngineBuffers {
             }
         }
         self.set_parent(node, None);
+        self.unplaced.push(node);
         self.set_queued(node, false);
     }
 }
@@ -1687,6 +1705,7 @@ impl<'a> Engine<'a> {
                         NodeRef::Block(id) => rule.apply_block(self, id),
                         NodeRef::Stmt(_) | NodeRef::Pat(_) => false,
                     };
+                    self.buf.drop_unplaced();
                     if fired {
                         changed = true;
                         any = true;
