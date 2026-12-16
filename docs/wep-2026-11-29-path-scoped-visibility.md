@@ -47,7 +47,7 @@ internal("./lexer_lower.wado", "./g4/**") struct LexerRule { … }
 
 A path is relative to the file it is written in, as a `use` path is. Its
 leading `./` and `../` components name the directory it starts from, and the
-rest is a [path pattern](./spec-packages.md#path-patterns) matched below that
+rest is a [path pattern](./spec-path-patterns.md) matched below that
 directory, the syntax the manifest's `members` and `[test].exclude` take: `*`
 stays inside a component, and `**` spans directories. So `"../tests/**"` names
 every module under the parent's `tests`, and a `..` after the first other
@@ -144,9 +144,9 @@ checks it.
 ## Roadmap
 
 1. Done: the specification defines Wado's path patterns in one place
-   ([Path Patterns](./spec-packages.md#path-patterns)), and every rule that
-   takes one refers to it rather than restating it. They have no `?`, no
-   bracket expression and no escape, so the toolchain matches them itself
+   ([Path Patterns](./spec-path-patterns.md)), and every rule that
+   takes one refers to it rather than restating it. They reserve `?` and
+   bracket expressions rather than implement them, so the toolchain matches them itself
    rather than through a general glob library.
 2. Done: the compiler parses and resolves `internal(…)` and
    `#![internal(…)]`, enforces them at every name, and extends the signature

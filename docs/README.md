@@ -32,6 +32,7 @@
 - [Module System](./spec-modules.md)
 - [Packages](./spec-packages.md)
 - [The Standard Package Layout](./spec-package-standard.md)
+- [Path Patterns](./spec-path-patterns.md)
 - [Kiln Generators](./spec-kiln.md)
 - [Worlds and Entry Points](./spec-worlds.md)
 - [Components](./spec-components.md)
