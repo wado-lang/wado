@@ -4111,13 +4111,8 @@ fn generate_struct_default_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<
             continue;
         }
         let struct_type = tt.make_struct(def);
-        let func = generate_struct_default_fn(
-            receiver,
-            fields,
-            struct_type,
-            &default_trait_name,
-            span,
-        );
+        let func =
+            generate_struct_default_fn(receiver, fields, struct_type, &default_trait_name, span);
         generated.push(Rc::new(RefCell::new(func)));
         ctx.record_impl(receiver, &default_trait_name.canonical().expect(KEYED));
     }

@@ -1202,7 +1202,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 decl_return_type: return_type,
                 expected_return_type: expected_at_base,
                 self_binding,
-                declaring_module: Some(callee_module.clone()),
+                declaring_module: Some(callee_module),
                 impl_args: &impl_args,
                 inst: inst.as_ref(),
                 span,

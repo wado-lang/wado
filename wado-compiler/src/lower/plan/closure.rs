@@ -15,10 +15,10 @@ use crate::name::{
     functor_specialization_suffix, is_fn_type_name, mangle_local_method,
 };
 use crate::tir::{
-    CallArg, CaptureSource, ClosureFunctor, FunctionKind, FunctionRef, InlineHint,
-    ResolvedType, StructDef, TirBlock, TirCapture, TirExpr, TirExprKind, TirField, TirFunction,
-    TirLocal, TirParam, TirPattern, TirStmt, TirStmtKind, TirStruct, TirStructField, TirUnaryOp,
-    TypeId, capture_at, capture_source_locals, field_access,
+    CallArg, CaptureSource, ClosureFunctor, FunctionKind, FunctionRef, InlineHint, ResolvedType,
+    StructDef, TirBlock, TirCapture, TirExpr, TirExprKind, TirField, TirFunction, TirLocal,
+    TirParam, TirPattern, TirStmt, TirStmtKind, TirStruct, TirStructField, TirUnaryOp, TypeId,
+    capture_at, capture_source_locals, field_access,
 };
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, shift_locals};
 use crate::token::Span;
