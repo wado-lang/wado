@@ -145,27 +145,27 @@ fn "half_bits.wado/run"() with Stdout {
     let is_negative_142: bool;
     let x: i64;
     let $sroa_weights_repr_175: ref Array<f16>;
-    let $sroa_write_back_181: ref "core:prelude/list.wado//List<f16>";
+    let $sroa_write_back_186: ref "core:prelude/list.wado//List<f16>";
     let arr: ref Array<u8>;
     let q: u64;
     let tens: i32;
-    let start_365: i32;
+    let start_359: i32;
     block {
     };
     block {
     };
-    "core:prelude/list.wado/core:prelude/list.wado/List<f16>::grow"(local.tee $sroa_write_back_181(struct.new "core:prelude/list.wado//List<f16>" { repr: array.new_fixed<u16>(), used: 0 }));
-    builtin::array_set<u16>(local.tee $sroa_weights_repr_175($sroa_write_back_181.repr), 0, 15360);
+    "core:prelude/list.wado/core:prelude/list.wado/List<f16>::grow"(local.tee $sroa_write_back_186(struct.new "core:prelude/list.wado//List<f16>" { repr: array.new_fixed<u16>(), used: 0 }));
+    builtin::array_set<u16>(local.tee $sroa_weights_repr_175($sroa_write_back_186.repr), 0, 15360);
     if @unlikely(1 >= builtin::array_len($sroa_weights_repr_175)) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<f16>::grow"(local.tee $sroa_write_back_181(struct.new "core:prelude/list.wado//List<f16>" { repr: $sroa_weights_repr_175, used: 1 }));
-        $sroa_weights_repr_175 = $sroa_write_back_181.repr;
+        "core:prelude/list.wado/core:prelude/list.wado/List<f16>::grow"(local.tee $sroa_write_back_186(struct.new "core:prelude/list.wado//List<f16>" { repr: $sroa_weights_repr_175, used: 1 }));
+        $sroa_weights_repr_175 = $sroa_write_back_186.repr;
     }
     builtin::array_set<u16>($sroa_weights_repr_175, 1, 16384);
     if @unlikely(2 >= builtin::array_len($sroa_weights_repr_175)) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<f16>::grow"(local.tee $sroa_write_back_181(struct.new "core:prelude/list.wado//List<f16>" { repr: $sroa_weights_repr_175, used: 2 }));
-        $sroa_weights_repr_175 = $sroa_write_back_181.repr;
+        "core:prelude/list.wado/core:prelude/list.wado/List<f16>::grow"(local.tee $sroa_write_back_186(struct.new "core:prelude/list.wado//List<f16>" { repr: $sroa_weights_repr_175, used: 2 }));
+        $sroa_weights_repr_175 = $sroa_write_back_186.repr;
     }
     builtin::array_set<u16>($sroa_weights_repr_175, 2, 49152);
     if @unlikely(local.tee self_52(builtin::array_get_value<u16>($sroa_weights_repr_175, 2)) != 49152) {
@@ -185,22 +185,22 @@ fn "half_bits.wado/run"() with Stdout {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_72, is_negative_142);
         }
-        start_365 = out_72.used;
+        start_359 = out_72.used;
         out_72.used = is_negative_142;
-        builtin::array_set_u8(out_72.repr, start_365, 45);
+        builtin::array_set_u8(out_72.repr, start_359, 45);
     } else {
     }
     if @unlikely(local.tee is_negative_142(out_72.used + self_52) > builtin::array_len(out_72.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_72, is_negative_142);
     }
-    start_365 = out_72.used;
+    start_359 = out_72.used;
     out_72.used = is_negative_142;
     arr = out_72.repr;
-    self_52 = start_365 + self_52;
+    self_52 = start_359 + self_52;
     b8: block {
         l9: loop {
-            break_if b8 (self_52 - start_365) < 2;
+            break_if b8 (self_52 - start_359) < 2;
             q = x /u 100_i64;
             tens = local.tee is_negative_142(builtin::i32_wrap_i64(x - (q * 100_i64))) / 10;
             builtin::array_set_u8(arr, self_52 - 1, (48 + is_negative_142) - (tens * 10));
@@ -210,8 +210,8 @@ fn "half_bits.wado/run"() with Stdout {
             continue l9;
         };
     };
-    if self_52 > start_365 {
-        builtin::array_set_u8(arr, start_365, 48 + builtin::i32_wrap_i64(x %u 10_i64));
+    if self_52 > start_359 {
+        builtin::array_set_u8(arr, start_359, 48 + builtin::i32_wrap_i64(x %u 10_i64));
     }
     $inline_core_prelude_string_wado_String__internal_push_view_66: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_66;
@@ -219,14 +219,14 @@ fn "half_bits.wado/run"() with Stdout {
     self_52 = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
     is_negative_142 = builtin::i32_wrap_i64(x >> 32_i64);
     self_52 = "half_bits.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(self_52);
-    builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(local.tee start_365(out_72.used) + 1)), 0, out_72.repr, 0, start_365);
-    builtin::array_set_u8(arr, start_365, 10);
+    builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(local.tee start_359(out_72.used) + 1)), 0, out_72.repr, 0, start_359);
+    builtin::array_set_u8(arr, start_359, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
         }
-        start_365 = start_365 + 1;
-        "core:rt/cm_stream_write_raw_all_u8"(is_negative_142, arr, start_365);
+        start_359 = start_359 + 1;
+        "core:rt/cm_stream_write_raw_all_u8"(is_negative_142, arr, start_359);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {

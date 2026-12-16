@@ -192,7 +192,7 @@ fn "opt_multi_value_one_field.wado/maybe"(v) {
     let x: i64;
     let q: u64;
     let tens: i32;
-    let start_166: i32;
+    let start_160: i32;
     if v > 0 {
         return local.tee out_4(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(17), used: 0 }).used = 1; builtin::array_copy<u8>(local.tee $load_1(out_4.repr), 0, global:opt_multi_value_one_field.wado::$const_obj_0, 0, 1); is_negative_66 = v < 0; v = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(x = builtin::i64_extend_i32_s(v); select i64(x < 0_i64, 0_i64 - x, x))); if is_negative_66 {
             out_4.used = 2;
@@ -201,9 +201,9 @@ fn "opt_multi_value_one_field.wado/maybe"(v) {
         }; if @unlikely(local.tee is_negative_66(out_4.used + v) > 17) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_4, is_negative_66);
-        }; start_166 = out_4.used; out_4.used = is_negative_66; $load_1 = out_4.repr; v = start_166 + v; b3: block {
+        }; start_160 = out_4.used; out_4.used = is_negative_66; $load_1 = out_4.repr; v = start_160 + v; b3: block {
             l4: loop {
-                break_if b3 (v - start_166) < 2;
+                break_if b3 (v - start_160) < 2;
                 q = x /u 100_i64;
                 tens = local.tee is_negative_66(builtin::i32_wrap_i64(x - (q * 100_i64))) / 10;
                 builtin::array_set_u8($load_1, v - 1, (48 + is_negative_66) - (tens * 10));
@@ -212,8 +212,8 @@ fn "opt_multi_value_one_field.wado/maybe"(v) {
                 x = q;
                 continue l4;
             };
-        }; if v > start_166 {
-            builtin::array_set_u8($load_1, start_166, 48 + builtin::i32_wrap_i64(x %u 10_i64));
+        }; if v > start_160 {
+            builtin::array_set_u8($load_1, start_160, 48 + builtin::i32_wrap_i64(x %u 10_i64));
         }; $inline_core_prelude_string_wado_String__internal_push_view_40: block {
             break $inline_core_prelude_string_wado_String__internal_push_view_40;
         }; out_4;

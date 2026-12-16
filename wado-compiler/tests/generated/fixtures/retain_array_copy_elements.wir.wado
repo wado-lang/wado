@@ -171,8 +171,8 @@ fn "retain_array_copy_elements.wado/run"() {
     let staged: ref "Array<retain_array_copy_elements.wado/Slot>";
     let i: i32;
     let value_19: ref "retain_array_copy_elements.wado//Slot";
+    let $sroa_write_back_33: ref "core:prelude/list.wado//List<retain_array_copy_elements.wado/Slot>";
     let $sroa_$iter_3_index_37: i32;
-    let $sroa_write_back_39: ref "core:prelude/list.wado//List<retain_array_copy_elements.wado/Slot>";
     x = struct.new "retain_array_copy_elements.wado//Data" { v: black_box(7) };
     direct = builtin::array_new<ref "retain_array_copy_elements.wado//Slot">(1);
     builtin::array_set<ref "retain_array_copy_elements.wado//Slot">(local.tee staged(builtin::array_new<ref "retain_array_copy_elements.wado//Slot">(1)), 0, struct.new "retain_array_copy_elements.wado//Slot" { d: x });
@@ -207,8 +207,8 @@ fn "retain_array_copy_elements.wado/run"() {
             value_19 = struct.new "retain_array_copy_elements.wado//Slot" { d: x };
             if @unlikely($array_clone_i_6 >= builtin::array_len(direct)) {
                 cold_path;
-                "core:prelude/list.wado/core:prelude/list.wado/List<retain_array_copy_elements.wado/Slot>::grow"(local.tee $sroa_write_back_39(struct.new "core:prelude/list.wado//List<retain_array_copy_elements.wado/Slot>" { repr: direct, used: $array_clone_i_6 }));
-                direct = $sroa_write_back_39.repr;
+                "core:prelude/list.wado/core:prelude/list.wado/List<retain_array_copy_elements.wado/Slot>::grow"(local.tee $sroa_write_back_33(struct.new "core:prelude/list.wado//List<retain_array_copy_elements.wado/Slot>" { repr: direct, used: $array_clone_i_6 }));
+                direct = $sroa_write_back_33.repr;
             }
             builtin::array_set<ref "retain_array_copy_elements.wado//Slot">(direct, $array_clone_i_6, value_19);
             $array_clone_i_6 = $array_clone_i_6 + 1;

@@ -597,7 +597,7 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format
 
 type "functype//core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/async.wado/Subtask>^core:prelude/traits.wado/Drop::drop" = fn(ref null "core:prelude//$Resource", ref null "core:prelude/list.wado//List<core:prelude/async.wado/Subtask>", ref null "core:prelude/list.wado//List<core:prelude/async.wado/Ready<core:prelude/async.wado/Subtask>>");  // TypeId(184)
 
-type "functype//spec_effects_async_operation.wado/spec_effects_async_operation.wado/$Closure_1::$call$dae[self]" = fn(ref "core:prelude/string.wado//String") -> ref null "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<core:prelude/string.wado/String,i32>>";  // TypeId(185)
+type "functype//spec_effects_async_operation.wado/spec_effects_async_operation.wado/$Closure_1::$call$dae[self]" = fn(ref Array<u8>, i32) -> ref null "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<core:prelude/string.wado/String,i32>>";  // TypeId(185)
 
 type "functype//spec_effects_async_operation.wado/spec_effects_async_operation.wado/$Closure_2::$call$dae[self]" = fn(i32) -> ref "core:prelude/option.wado//Result<core:prelude/string.wado/String,i32>";  // TypeId(186)
 
@@ -3329,22 +3329,21 @@ fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/asy
     }
 }
 
-fn "spec_effects_async_operation.wado/spec_effects_async_operation.wado/$Closure_1::$call$dae[self]"(url) {
+fn "spec_effects_async_operation.wado/spec_effects_async_operation.wado/$Closure_1::$call$dae[self]"($mv$url$repr, $mv$url$used) {
     let out_6: ref "core:prelude/string.wado//String";
-    let n_208: i32;
     let new_used_212: i32;
     let start_213: i32;
     return "spec_effects_async_operation.wado/$cm_wrap_async__example:demo/fetch#get"(struct.new "core:prelude/option.wado//Result<core:prelude/string.wado/String,i32>::Ok" { discriminant: 0, payload_0: local.tee out_6(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(24), used: 0 }).used = 8; builtin::array_copy<u8>(out_6.repr, 0, global:spec_effects_async_operation.wado::$const_obj_14, 0, 8); $inline_core_prelude_format_wado_pad_text_core_prelude_string_wado_String__specialized0_sroa_f_buf__1: block {
         $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__2: block {
             $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__2__$inline_core_prelude_string_wado_String__internal_push_string_2: block {
-                break_if $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__2__$inline_core_prelude_string_wado_String__internal_push_string_2 local.tee n_208(url.used) == 0;
-                if @unlikely(local.tee new_used_212(8 + n_208) > 24) {
+                break_if $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__2__$inline_core_prelude_string_wado_String__internal_push_string_2 $mv$url$used == 0;
+                if @unlikely(local.tee new_used_212(8 + $mv$url$used) > 24) {
                     cold_path;
                     "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_6, new_used_212);
                 }
                 start_213 = out_6.used;
                 out_6.used = new_used_212;
-                builtin::array_copy<u8>(out_6.repr, start_213, url.repr, 0, n_208);
+                builtin::array_copy<u8>(out_6.repr, start_213, $mv$url$repr, 0, $mv$url$used);
             };
             break $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__2;
         };
@@ -3543,7 +3542,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_stri
 }
 
 fn "closure/spec_effects_async_operation.wado/$closure_wrapper_0"($env, $p_0) {
-    return "spec_effects_async_operation.wado/spec_effects_async_operation.wado/$Closure_1::$call$dae[self]"($p_0);
+    return "spec_effects_async_operation.wado/spec_effects_async_operation.wado/$Closure_1::$call$dae[self]"($p_0.repr, $p_0.used);
 }
 
 fn "closure/spec_effects_async_operation.wado/$closure_wrapper_1"($env, $p_0) {

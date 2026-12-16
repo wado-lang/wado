@@ -484,29 +484,28 @@ xs: "), used: 166 }, s1: struct.new "core:prelude/string.wado//String" { repr: a
 }
 
 fn "value_copy_share_reference_field.wado/$cm_export__$test_1_a_read_through_a_callee_s_reference_field_does_not_share_the_referent"() {
-    let $load_0: i32;
-    let $load_1: ref Array<i32>;
-    let $load_3: i32;
+    let $load_0: ref Array<i32>;
+    let $load_1: i32;
     let xs: ref "core:prelude/list.wado//List<i32>";
     let v_2: ref "core:prelude/list.wado//List<i32>";
+    let a_end_21: i32;
     let i_26: i32;
-    $load_0 = local.tee xs(black_box(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, 2), used: 2 })).used;
-    v_2 = struct.new "core:prelude/list.wado//List<i32>" { repr: $load_1 = xs.repr; let $array_clone_dst_2: ref Array<i32>; builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>($load_0)), 0, $load_1, 0, $load_0); $array_clone_dst_2, used: $load_0 };
-    if @unlikely($load_0 >= builtin::array_len($load_1)) {
+    v_2 = struct.new "core:prelude/list.wado//List<i32>" { repr: $load_0 = local.tee xs(black_box(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, 2), used: 2 })).repr; $load_1 = xs.used; let $array_clone_dst_2: ref Array<i32>; builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>($load_1)), 0, $load_0, 0, $load_1); $array_clone_dst_2, used: $load_1 };
+    if @unlikely($load_1 >= builtin::array_len($load_0)) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(xs);
     }
-    builtin::array_set<i32>(local.tee $load_1(xs.repr), $load_0, 999);
-    xs.used = local.tee $load_3($load_0 + 1);
+    builtin::array_set<i32>(local.tee $load_0(xs.repr), $load_1, 999);
+    xs.used = local.tee $load_1($load_1 + 1);
     if @unlikely($inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_7: block -> bool {
-        if $load_0 != 2 {
+        if local.tee a_end_21(v_2.used) != 2 {
             break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_7: 0;
         }
         i_26 = 0;
         $array_clone_dst_2 = v_2.repr;
         b26: block {
             l27: loop {
-                break_if b26 (builtin::i64_extend_i32_s(i_26) + 3_i64) >= builtin::i64_extend_i32_s($load_0);
+                break_if b26 (builtin::i64_extend_i32_s(i_26) + 3_i64) >= builtin::i64_extend_i32_s(a_end_21);
                 if builtin::array_get_value<i32>($array_clone_dst_2, i_26) != builtin::array_get_value<i32>(global:value_copy_share_reference_field.wado::$const_obj_2, i_26) {
                     break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_7: 0;
                 }
@@ -528,7 +527,7 @@ fn "value_copy_share_reference_field.wado/$cm_export__$test_1_a_read_through_a_c
         };
         b32: block {
             l33: loop {
-                break_if b32 i_26 >= $load_0;
+                break_if b32 i_26 >= a_end_21;
                 if builtin::array_get_value<i32>($array_clone_dst_2, i_26) != builtin::array_get_value<i32>(global:value_copy_share_reference_field.wado::$const_obj_2, i_26) {
                     break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_7: 0;
                 }
@@ -548,39 +547,39 @@ v: "), used: 168 }, s1: struct.new "core:prelude/string.wado//String" { repr: ar
         unreachable;
     }
     if @unlikely($inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_10: block -> bool {
-        if $load_3 != 3 {
+        if $load_1 != 3 {
             break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_10: 0;
         }
-        $load_0 = 0;
+        a_end_21 = 0;
         b37: block {
             l38: loop {
-                break_if b37 (builtin::i64_extend_i32_s($load_0) + 3_i64) >= builtin::i64_extend_i32_s($load_3);
-                if builtin::array_get_value<i32>($load_1, $load_0) != builtin::array_get_value<i32>(global:value_copy_share_reference_field.wado::$const_obj_1, $load_0) {
+                break_if b37 (builtin::i64_extend_i32_s(a_end_21) + 3_i64) >= builtin::i64_extend_i32_s($load_1);
+                if builtin::array_get_value<i32>($load_0, a_end_21) != builtin::array_get_value<i32>(global:value_copy_share_reference_field.wado::$const_obj_1, a_end_21) {
                     break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_10: 0;
                 }
-                $load_0 = $load_0 + 1;
-                if builtin::array_get_value<i32>($load_1, $load_0) != builtin::array_get_value<i32>(global:value_copy_share_reference_field.wado::$const_obj_1, $load_0) {
+                a_end_21 = a_end_21 + 1;
+                if builtin::array_get_value<i32>($load_0, a_end_21) != builtin::array_get_value<i32>(global:value_copy_share_reference_field.wado::$const_obj_1, a_end_21) {
                     break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_10: 0;
                 }
-                $load_0 = $load_0 + 1;
-                if builtin::array_get_value<i32>($load_1, $load_0) != builtin::array_get_value<i32>(global:value_copy_share_reference_field.wado::$const_obj_1, $load_0) {
+                a_end_21 = a_end_21 + 1;
+                if builtin::array_get_value<i32>($load_0, a_end_21) != builtin::array_get_value<i32>(global:value_copy_share_reference_field.wado::$const_obj_1, a_end_21) {
                     break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_10: 0;
                 }
-                $load_0 = $load_0 + 1;
-                if builtin::array_get_value<i32>($load_1, $load_0) != builtin::array_get_value<i32>(global:value_copy_share_reference_field.wado::$const_obj_1, $load_0) {
+                a_end_21 = a_end_21 + 1;
+                if builtin::array_get_value<i32>($load_0, a_end_21) != builtin::array_get_value<i32>(global:value_copy_share_reference_field.wado::$const_obj_1, a_end_21) {
                     break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_10: 0;
                 }
-                $load_0 = $load_0 + 1;
+                a_end_21 = a_end_21 + 1;
                 continue l38;
             };
         };
         b43: block {
             l44: loop {
-                break_if b43 $load_0 >= $load_3;
-                if builtin::array_get_value<i32>($load_1, $load_0) != builtin::array_get_value<i32>(global:value_copy_share_reference_field.wado::$const_obj_1, $load_0) {
+                break_if b43 a_end_21 >= $load_1;
+                if builtin::array_get_value<i32>($load_0, a_end_21) != builtin::array_get_value<i32>(global:value_copy_share_reference_field.wado::$const_obj_1, a_end_21) {
                     break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_10: 0;
                 }
-                $load_0 = $load_0 + 1;
+                a_end_21 = a_end_21 + 1;
                 continue l44;
             };
         };
@@ -598,29 +597,28 @@ xs: "), used: 175 }, s1: struct.new "core:prelude/string.wado//String" { repr: a
 }
 
 fn "value_copy_share_reference_field.wado/$cm_export__$test_2_a_read_through_one_reference_field_does_not_share_a_sibling_s_referent"() {
-    let $load_0: i32;
-    let $load_1: ref Array<i32>;
-    let $load_3: i32;
+    let $load_0: ref Array<i32>;
+    let $load_1: i32;
     let xs: ref "core:prelude/list.wado//List<i32>";
     let v_2: ref "core:prelude/list.wado//List<i32>";
+    let a_end_20: i32;
     let i_25: i32;
-    $load_0 = local.tee xs(black_box(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, 2), used: 2 })).used;
-    v_2 = struct.new "core:prelude/list.wado//List<i32>" { repr: $load_1 = xs.repr; let $array_clone_dst_2: ref Array<i32>; builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>($load_0)), 0, $load_1, 0, $load_0); $array_clone_dst_2, used: $load_0 };
-    if @unlikely($load_0 >= builtin::array_len($load_1)) {
+    v_2 = struct.new "core:prelude/list.wado//List<i32>" { repr: $load_0 = local.tee xs(black_box(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, 2), used: 2 })).repr; $load_1 = xs.used; let $array_clone_dst_2: ref Array<i32>; builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>($load_1)), 0, $load_0, 0, $load_1); $array_clone_dst_2, used: $load_1 };
+    if @unlikely($load_1 >= builtin::array_len($load_0)) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(xs);
     }
-    builtin::array_set<i32>(local.tee $load_1(xs.repr), $load_0, 999);
-    xs.used = local.tee $load_3($load_0 + 1);
+    builtin::array_set<i32>(local.tee $load_0(xs.repr), $load_1, 999);
+    xs.used = local.tee $load_1($load_1 + 1);
     if @unlikely($inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_6: block -> bool {
-        if $load_0 != 2 {
+        if local.tee a_end_20(v_2.used) != 2 {
             break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_6: 0;
         }
         i_25 = 0;
         $array_clone_dst_2 = v_2.repr;
         b49: block {
             l50: loop {
-                break_if b49 (builtin::i64_extend_i32_s(i_25) + 3_i64) >= builtin::i64_extend_i32_s($load_0);
+                break_if b49 (builtin::i64_extend_i32_s(i_25) + 3_i64) >= builtin::i64_extend_i32_s(a_end_20);
                 if builtin::array_get_value<i32>($array_clone_dst_2, i_25) != builtin::array_get_value<i32>(global:value_copy_share_reference_field.wado::$const_obj_2, i_25) {
                     break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_6: 0;
                 }
@@ -642,7 +640,7 @@ fn "value_copy_share_reference_field.wado/$cm_export__$test_2_a_read_through_one
         };
         b55: block {
             l56: loop {
-                break_if b55 i_25 >= $load_0;
+                break_if b55 i_25 >= a_end_20;
                 if builtin::array_get_value<i32>($array_clone_dst_2, i_25) != builtin::array_get_value<i32>(global:value_copy_share_reference_field.wado::$const_obj_2, i_25) {
                     break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_6: 0;
                 }
@@ -662,39 +660,39 @@ v: "), used: 169 }, s1: struct.new "core:prelude/string.wado//String" { repr: ar
         unreachable;
     }
     if @unlikely($inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_9: block -> bool {
-        if $load_3 != 3 {
+        if $load_1 != 3 {
             break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_9: 0;
         }
-        $load_0 = 0;
+        a_end_20 = 0;
         b60: block {
             l61: loop {
-                break_if b60 (builtin::i64_extend_i32_s($load_0) + 3_i64) >= builtin::i64_extend_i32_s($load_3);
-                if builtin::array_get_value<i32>($load_1, $load_0) != builtin::array_get_value<i32>(global:value_copy_share_reference_field.wado::$const_obj_1, $load_0) {
+                break_if b60 (builtin::i64_extend_i32_s(a_end_20) + 3_i64) >= builtin::i64_extend_i32_s($load_1);
+                if builtin::array_get_value<i32>($load_0, a_end_20) != builtin::array_get_value<i32>(global:value_copy_share_reference_field.wado::$const_obj_1, a_end_20) {
                     break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_9: 0;
                 }
-                $load_0 = $load_0 + 1;
-                if builtin::array_get_value<i32>($load_1, $load_0) != builtin::array_get_value<i32>(global:value_copy_share_reference_field.wado::$const_obj_1, $load_0) {
+                a_end_20 = a_end_20 + 1;
+                if builtin::array_get_value<i32>($load_0, a_end_20) != builtin::array_get_value<i32>(global:value_copy_share_reference_field.wado::$const_obj_1, a_end_20) {
                     break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_9: 0;
                 }
-                $load_0 = $load_0 + 1;
-                if builtin::array_get_value<i32>($load_1, $load_0) != builtin::array_get_value<i32>(global:value_copy_share_reference_field.wado::$const_obj_1, $load_0) {
+                a_end_20 = a_end_20 + 1;
+                if builtin::array_get_value<i32>($load_0, a_end_20) != builtin::array_get_value<i32>(global:value_copy_share_reference_field.wado::$const_obj_1, a_end_20) {
                     break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_9: 0;
                 }
-                $load_0 = $load_0 + 1;
-                if builtin::array_get_value<i32>($load_1, $load_0) != builtin::array_get_value<i32>(global:value_copy_share_reference_field.wado::$const_obj_1, $load_0) {
+                a_end_20 = a_end_20 + 1;
+                if builtin::array_get_value<i32>($load_0, a_end_20) != builtin::array_get_value<i32>(global:value_copy_share_reference_field.wado::$const_obj_1, a_end_20) {
                     break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_9: 0;
                 }
-                $load_0 = $load_0 + 1;
+                a_end_20 = a_end_20 + 1;
                 continue l61;
             };
         };
         b66: block {
             l67: loop {
-                break_if b66 $load_0 >= $load_3;
-                if builtin::array_get_value<i32>($load_1, $load_0) != builtin::array_get_value<i32>(global:value_copy_share_reference_field.wado::$const_obj_1, $load_0) {
+                break_if b66 a_end_20 >= $load_1;
+                if builtin::array_get_value<i32>($load_0, a_end_20) != builtin::array_get_value<i32>(global:value_copy_share_reference_field.wado::$const_obj_1, a_end_20) {
                     break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_9: 0;
                 }
-                $load_0 = $load_0 + 1;
+                a_end_20 = a_end_20 + 1;
                 continue l67;
             };
         };
