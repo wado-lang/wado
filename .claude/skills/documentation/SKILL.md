@@ -23,6 +23,8 @@ serves that.
 ## Content
 
 - Correct and fresh.
+- Text states what is, never how it came to be written: who asked for it, which
+  review or incident prompted it, what it replaced, or that it was changed.
 - A doc states no implementation detail outside a WEP. It goes stale, and a
   reader that far from the code has no way to notice.
 - Cutting cuts words, never a fact. A clause naming a pass, a type, a literal, a
@@ -75,8 +77,8 @@ comment written for an AI agent to act on.
   deduces it, and the detail dilutes the rules that matter. Keep a rule that
   fences a principle against a reading broader than intended, and one that
   agents are seen to break although they could deduce it.
-- State the rule, never an example of it or the incident behind it. An LLM takes
-  the example for the rule's whole extent and stops thinking past it.
+- State the rule, never an example of it. An LLM takes the example for the
+  rule's whole extent and stops thinking past it.
 - A skill's description names what it applies to and says to read the skill
   rather than rely on memory, and holds none of its rules. An agent that finds
   rules in a description acts on them and never loads the skill.
