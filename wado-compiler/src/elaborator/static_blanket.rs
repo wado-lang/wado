@@ -488,15 +488,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }),
             method_info: Some(method_info),
         };
-        // The template is written against the blanket parameter, which the
-        // monomorphizer binds to the receiver. A default reads the method's own
-        // slots as the call solved them.
         let block_trait_args = impl_slot_trait_args(
             &mut self.tysys.type_table.borrow_mut(),
             blanket_def,
             &block_slots,
         );
         let block_trait_args = self.apply_infer_holes_each(&block_trait_args);
+        // The template is written against the blanket parameter, which the
+        // monomorphizer binds to the receiver. A default reads the method's own
+        // slots as the call solved them.
         let own_bindings = self.own_slot_default_bindings(
             &static_method_defaults,
             &own_params,
