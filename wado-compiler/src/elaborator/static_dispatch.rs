@@ -1000,6 +1000,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 required_args,
             )
         });
+        // The block supplying the body, which an inherited trait default's
+        // own declaration names none of.
+        let declaring_impl = resolved
+            .found()
+            .and_then(|callee| self.tysys.block_of(&callee.method_ref));
         let (mut callee_params, declares_params) = resolved.params();
         let blanket_return = blanket_at_call.map(|(param_types, return_type)| {
             callee_params.param_types = param_types;
@@ -1222,12 +1227,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         let mut arg_sites: Vec<ArgSite> = static_call.args.iter().map(ArgSite::written).collect();
 
-        let declaring_impl = callee_sig.as_ref().and_then(|sig| sig.declaring_impl);
         let (declaring_args, impl_bindings, trait_args) =
             self.static_impl_bindings(target_type_id, &[], declaring_impl);
-        let declaring_trait = callee_sig
-            .as_ref()
-            .and_then(|sig| self.tysys.signatures.declaring_trait(sig));
+        let declaring_trait =
+            declaring_impl.and_then(|block| self.tysys.signatures.impl_trait(block));
         let own_type_param_ids = callee_sig
             .as_ref()
             .map(MethodSig::own_type_param_ids)
@@ -1818,13 +1821,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .unwrap_or_else(|| method_ref.module.clone());
 
         // Record the defaults this spelling left out, under what the call
-        // settled the frame's parameters to, which the holders are called at.
-        // A signature answers for the method's own slots; a spelling no index
-        // has one for — a trait's default body, reached on a type whose `impl`
-        // restates nothing — binds no name, and the site is still recorded.
-        let declaring_trait = callee_sig
-            .as_ref()
-            .and_then(|sig| self.tysys.signatures.declaring_trait(sig));
+        // settled the frame's parameters to, which the holders are called at:
+        // the block the body comes from, a trait default's supplying one
+        // included, and the method's own slots where a signature answers.
+        let block = self.tysys.block_of(&method_ref);
+        let declaring_trait = block.and_then(|block| self.tysys.signatures.impl_trait(block));
         // A newtype inheriting the static is `Self` in its defaults: the
         // parameters are retyped to it, so a `Self::make()` default has to
         // answer in it too.
@@ -1832,22 +1833,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Some((newtype, _, _)) => SelfBinding::of_static(*newtype, declaring_trait),
             None => self.tysys.base_self_binding(receiver_type, declaring_trait),
         };
-        let (type_bindings, trait_args) = match &callee_sig {
-            Some(sig) => {
-                let (_, mut type_bindings, trait_args) =
-                    self.static_impl_bindings(link_type, impl_type_args, sig.declaring_impl);
-                let own = self.value_default_slot_bindings(
-                    &sig.own_params,
-                    &sig.own_type_param_ids(),
-                    self_binding,
-                    method_type_args.to_vec(),
-                    Some(defaults_module.clone()),
-                );
-                bind_nearer(&mut type_bindings, own);
-                (type_bindings, trait_args)
-            }
-            None => (Vec::new(), Vec::new()),
-        };
+        let (_, mut type_bindings, trait_args) =
+            self.static_impl_bindings(link_type, impl_type_args, block);
+        if let Some(sig) = &callee_sig {
+            let own = self.value_default_slot_bindings(
+                &sig.own_params,
+                &sig.own_type_param_ids(),
+                self_binding,
+                method_type_args.to_vec(),
+                Some(defaults_module.clone()),
+            );
+            bind_nearer(&mut type_bindings, own);
+        }
         self.record_default_walk(
             DefaultsAt { id: call_id, span },
             args,

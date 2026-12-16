@@ -31,7 +31,7 @@ use crate::type_table::{TargetBinding, TypeTable};
 use super::Elaborator;
 use super::call::{
     CallSolve, DefaultReceiver, DefaultTypeBinding, DefaultsAt, SettledAs, bind_nearer,
-    omits_a_default, slot_names,
+    impl_slot_bindings, omits_a_default, slot_names,
     slot_type_bindings,
 };
 use super::coercion::ExpectedReturn;
@@ -4821,13 +4821,8 @@ impl TypeSystem {
             &SlotProjections::default(),
             &effect_binding,
         );
-        let table = &self.type_table;
         Some(MethodInfo {
-            impl_type_bindings: slot_type_bindings(
-                table,
-                table.borrow().impl_target_args(impl_ref.0),
-                receiver_type_args,
-            ),
+            impl_type_bindings: impl_slot_bindings(&self.type_table.borrow(), impl_ref.0, &slots),
             impl_block: Some(impl_ref.0),
             impl_module: Some(self.impl_block_module_source(impl_ref)),
             from_concrete_impl: self

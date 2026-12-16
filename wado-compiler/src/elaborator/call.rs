@@ -10,7 +10,7 @@ use crate::module_source::ModuleSource;
 use crate::name::{FqTraitName, RefKind, display_generic_name, unalias_namespace_member};
 use crate::resolve::Resolution;
 use crate::source_place;
-use crate::tir::{EffectRows, FunctionRef, ResolvedType, TypeId, TypeParamId};
+use crate::tir::{EffectRows, FunctionRef, ResolvedType, TypeArgMap, TypeId, TypeParamId};
 use crate::type_table::TypeTable;
 
 use super::callee::CalleeRef;
@@ -518,6 +518,30 @@ pub(super) fn slot_type_bindings(
                 param: ParamRef::of(id.owner, table.param_name(*id)),
                 settled,
             })
+        })
+        .collect()
+}
+
+/// The bindings `slots`, impl block `def`'s slots at its receiver, hold for
+/// the block's parameters: each its target writes, at any depth, a pack as the
+/// tuple filling it.
+pub(super) fn impl_slot_bindings(
+    table: &TypeTable,
+    def: DefId,
+    slots: &TypeArgMap,
+) -> Vec<DefaultTypeBinding> {
+    let packs: Vec<TypeParamId> = (table.impl_target_args(def).iter())
+        .flat_map(|&arg| table.packs(arg))
+        .collect();
+    slots
+        .iter()
+        .map(|(&id, &type_id)| DefaultTypeBinding {
+            param: ParamRef::of(id.owner, table.param_name(id)),
+            settled: if packs.contains(&id) {
+                SettledAs::Pack(type_id)
+            } else {
+                SettledAs::Type(type_id)
+            },
         })
         .collect()
 }

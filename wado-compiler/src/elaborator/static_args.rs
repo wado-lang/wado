@@ -6,6 +6,7 @@ use super::call::ArgSite;
 use super::call::CallSolve;
 use super::call::DefaultTypeBinding;
 use super::call::GivenSlots;
+use super::call::impl_slot_bindings;
 use super::call::InheritedStatic;
 use super::call::SigChoice;
 use super::call::StaticCallee;
@@ -38,7 +39,6 @@ use crate::ast::Expr;
 use crate::compiler_host::CompilerHost;
 use crate::defs::DefId;
 use crate::elaborator::SelfBinding;
-use crate::elaborator::call::slot_type_bindings;
 use crate::tir::EffectRows;
 use crate::tir::TypeArgMap;
 use crate::tir::TypeId;
@@ -570,16 +570,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let Some(id) = declaring_impl else {
             return (declaring_args, Vec::new(), Vec::new());
         };
-        let table = &self.tysys.type_table;
-        let impl_bindings =
-            slot_type_bindings(table, table.borrow().impl_target_args(id), &declaring_args);
-        let trait_args = {
-            let mut table = table.borrow_mut();
-            let slots = table.impl_slots(id, &declaring_args);
-            (self.tysys.signatures.impl_sig(id).trait_type_args.iter())
-                .map(|&arg| table.substitute_type_params(arg, &slots))
-                .collect()
-        };
+        let mut table = self.tysys.type_table.borrow_mut();
+        let slots = table.impl_slots(id, &declaring_args);
+        let impl_bindings = impl_slot_bindings(&table, id, &slots);
+        let trait_args = (self.tysys.signatures.impl_sig(id).trait_type_args.iter())
+            .map(|&arg| table.substitute_type_params(arg, &slots))
+            .collect();
         (declaring_args, impl_bindings, trait_args)
     }
 
