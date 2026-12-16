@@ -25,9 +25,13 @@ use {
     CoreOp,
     CoreNode,
     ConvWindow,
+    EXPERTS_UP,
     ExpertMixture,
     ExpertOptions,
+    GATHERED_TABLE,
     GemmOptions,
+    PRODUCT_G_IDX,
+    PRODUCT_WEIGHT,
     PackedProduct,
     PartRun,
     Quantization,
@@ -44,7 +48,6 @@ use {
     InferError,
     OperandCountConflict,
     OutputCountConflict,
-    QMOE_UP,
     attribute_error,
     difference,
     fresh,
@@ -565,7 +568,7 @@ fn packed_product(node: &Node) -> Result<PackedProduct, InferError> {
     if int_attr(node, "weight_prepacked")? != 0 {
         return Result::Err(refusal(node, "a weight laid out for one device is not supported"));
     }
-    if node.has_operand(4) {
+    if node.has_operand(PRODUCT_G_IDX) {
         return Result::Err(refusal(node, "g_idx is deprecated, and not supported"));
     }
     return Result::Ok(PackedProduct { q, k: sizes[0], n: sizes[1] });
@@ -816,11 +819,16 @@ fn required_operands(op: OnnxOp) -> Option<i32> {
     if op == OnnxOp::ComMicrosoftGroupQueryAttention {
         return Option::Some(7);
     }
-    if op == OnnxOp::ComMicrosoftMatMulNBits || op == OnnxOp::ComMicrosoftGatherBlockQuantized {
-        return Option::Some(3);
+    // A packed operation cannot do without its first weight's scales, nor
+    // what comes before them.
+    if op == OnnxOp::ComMicrosoftMatMulNBits {
+        return Option::Some(PRODUCT_WEIGHT.scales + 1);
+    }
+    if op == OnnxOp::ComMicrosoftGatherBlockQuantized {
+        return Option::Some(GATHERED_TABLE.scales + 1);
     }
     if op == OnnxOp::ComMicrosoftQMoE {
-        return Option::Some(QMOE_UP + 2);
+        return Option::Some(EXPERTS_UP.weight.scales + 1);
     }
     return match op {
         _::Constant => Option::Some(0),
