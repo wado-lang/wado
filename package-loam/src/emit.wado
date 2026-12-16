@@ -2181,6 +2181,11 @@ fn emit_recorded(
     if chooses {
         recorded.add_param({ name: "chosen", type: `&${CHOSEN}` });
     }
+    let [first_cache, first_weight] = [
+        arguments.first(Crossed::Cache),
+        arguments.first(Crossed::Weight),
+    ];
+    let weights_at = arguments.weights_at(decoding);
     recorded.set_return_type("Recorded").emit(w, |w| {
         let mut passing: List<String> = ["recorder"];
         for let [ident, parameter] of arguments.parameters(Crossed::Input) {
@@ -2188,9 +2193,7 @@ fn emit_recorded(
             passing.push(`&${ident}`);
         }
         if crossing.has_cache() {
-            w.line(
-                `let cache: ${CACHE}<Recorder> = recorded_fields(recorder, extents, ${arguments.first(Crossed::Cache)});`,
-            );
+            w.line(`let cache: ${CACHE}<Recorder> = recorded_fields(recorder, extents, ${first_cache});`);
             passing.push("&cache");
         }
         let mut lengths: List<String> = [];
@@ -2202,16 +2205,12 @@ fn emit_recorded(
             passing.push("&lengths");
         }
         if decoding {
-            w.line(
-                `let decoding = Decoding::recorded(recorder, extents, ${arguments.first(Crossed::Weight)}, sampler);`,
-            );
+            w.line(`let decoding = Decoding::recorded(recorder, extents, ${first_weight}, sampler);`);
         }
         if chooses {
             passing.push("chosen");
         }
-        w.line(
-            `let weights: ${PARAMS}<Recorder> = recorded_fields(recorder, extents, ${arguments.weights_at(decoding)});`,
-        );
+        w.line(`let weights: ${PARAMS}<Recorder> = recorded_fields(recorder, extents, ${weights_at});`);
         passing.push("&weights");
         if decoding {
             passing.push("&decoding");
