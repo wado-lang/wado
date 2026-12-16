@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797408555599,
+  "lastUpdate": 1797409710983,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -94349,6 +94349,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/e56f0566a2a722c41d3ca9503564ff3f746e096f"
         },
         "date": 1797408555169,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7688,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25900,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346769,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "eb775aa5ee64647402d70d2bab7b5ac910e5de2d",
+          "message": "Merge pull request #3079 from wado-lang/gfx/exciting-noether-lunu8j\n\nrefactor(codegen): assert that only struct fields name a func type",
+          "timestamp": "2026-12-16T16:39:37+09:00",
+          "tree_id": "7883f21dbf6dfcdbeb778dd9a64ff4f5cc628b00",
+          "url": "https://github.com/wado-lang/wado/commit/eb775aa5ee64647402d70d2bab7b5ac910e5de2d"
+        },
+        "date": 1797409710329,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
