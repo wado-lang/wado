@@ -3452,9 +3452,7 @@ fn convert_function_kind(kind: &tir::FunctionKind) -> nir::FunctionKind {
             nir::FunctionKind::ValueCopy { type_id: *type_id }
         }
         tir::FunctionKind::ContractReport => nir::FunctionKind::ContractReport,
-        tir::FunctionKind::DefaultsHolder { of } => {
-            unreachable!("the prune after the checks drops the defaults holder of {of:?}")
-        }
+        tir::FunctionKind::DefaultHolder { .. } => nir::FunctionKind::Regular,
         tir::FunctionKind::TraitDefault { of } => {
             unreachable!("the prune after the checks drops the trait's copy of {of:?}")
         }

@@ -2621,6 +2621,8 @@ pub enum TemplateId {
     /// An interface's operation. A call of one instantiates no body: dispatch
     /// routes it to a handler.
     Operation { def: DefId },
+    /// The holder of the default `of` declares at `index`.
+    Default { of: DefId, index: u32 },
 }
 
 impl TemplateId {
@@ -2637,16 +2639,17 @@ impl TemplateId {
     pub fn block(&self) -> Option<DefId> {
         match self {
             Self::Declared { block, .. } | Self::Unchecked { block, .. } => *block,
-            Self::Synthesized { .. } | Self::Operation { .. } => None,
+            Self::Synthesized { .. } | Self::Operation { .. } | Self::Default { .. } => None,
         }
     }
 
     /// The written declaration whose body answers, its `unchecked` twin's
-    /// included; `None` for a synthesized body and for an operation.
+    /// included; `None` for a synthesized body, an operation and a default's
+    /// holder.
     pub fn def(&self) -> Option<DefId> {
         match self {
             Self::Declared { def, .. } | Self::Unchecked { def, .. } => Some(*def),
-            Self::Synthesized { .. } | Self::Operation { .. } => None,
+            Self::Synthesized { .. } | Self::Operation { .. } | Self::Default { .. } => None,
         }
     }
 
@@ -2654,7 +2657,10 @@ impl TemplateId {
     pub fn operation(&self) -> Option<DefId> {
         match self {
             Self::Operation { def } => Some(*def),
-            Self::Declared { .. } | Self::Unchecked { .. } | Self::Synthesized { .. } => None,
+            Self::Declared { .. }
+            | Self::Unchecked { .. }
+            | Self::Synthesized { .. }
+            | Self::Default { .. } => None,
         }
     }
 
@@ -2665,6 +2671,7 @@ impl TemplateId {
                 defs.module(block.unwrap_or(*def)).clone()
             }
             Self::Synthesized { module, .. } => module.clone(),
+            Self::Default { of, .. } => defs.module(*of).clone(),
             Self::Operation { .. } => panic!("an operation emits no body: {self:?}"),
         }
     }
@@ -2676,7 +2683,10 @@ impl TemplateId {
                 def: *def,
                 block: *block,
             },
-            Self::Unchecked { .. } | Self::Synthesized { .. } | Self::Operation { .. } => {
+            Self::Unchecked { .. }
+            | Self::Synthesized { .. }
+            | Self::Operation { .. }
+            | Self::Default { .. } => {
                 panic!("only a declaration has an unchecked twin: {self:?}")
             }
         }
@@ -2689,7 +2699,10 @@ impl TemplateId {
                 def: *def,
                 block: *block,
             }),
-            Self::Declared { .. } | Self::Synthesized { .. } | Self::Operation { .. } => None,
+            Self::Declared { .. }
+            | Self::Synthesized { .. }
+            | Self::Operation { .. }
+            | Self::Default { .. } => None,
         }
     }
 
@@ -3055,13 +3068,11 @@ pub enum FunctionKind {
     UncheckedTwin { of: DefId },
     /// `F$contract_report{k}`: reports a failed `contract` clause, then traps.
     ContractReport,
-    /// The defaults `of` declares, each reified once as a statement, as the
-    /// declaration's walk resolved it: a function's parameter defaults in a
-    /// body taking its parameters, each bound after its own default; a
-    /// struct's field defaults in a body taking none. Its generic frame is
-    /// `of`'s, so it declares none. Checks read it; nothing calls it, and the
-    /// prune after them drops it.
-    DefaultsHolder { of: DefId },
+    /// The holder of the default `of` declares for its parameter or field
+    /// `index`: the default, reified once as the declaration's walk typed it,
+    /// generic over the declaration's type parameters. A site omitting the
+    /// argument calls it.
+    DefaultHolder { of: DefId, index: u32 },
     /// The default body of the trait method `of` declares, reified in the
     /// trait's frame with `Self` abstract, from the walk that judges it for
     /// every impl. Checks read it; nothing calls it, and the prune after them
@@ -3804,11 +3815,21 @@ impl TirFunction {
         if self.monomorph_info.is_some() {
             return None;
         }
-        if let FunctionKind::UncheckedTwin { of } = self.kind {
-            return Some(TemplateId::Unchecked {
-                def: of,
-                block: self.impl_origin,
-            });
+        match self.kind {
+            FunctionKind::UncheckedTwin { of } => {
+                return Some(TemplateId::Unchecked {
+                    def: of,
+                    block: self.impl_origin,
+                });
+            }
+            FunctionKind::DefaultHolder { of, index } => {
+                return Some(TemplateId::Default { of, index });
+            }
+            FunctionKind::Regular
+            | FunctionKind::ValueCopy { .. }
+            | FunctionKind::ContractReport
+            | FunctionKind::TraitDefault { .. }
+            | FunctionKind::FnCanonicalDispatch { .. } => {}
         }
         Some(match self.def_id {
             Some(def) => TemplateId::Declared {

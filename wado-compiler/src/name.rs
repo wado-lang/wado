@@ -185,17 +185,17 @@ pub fn contract_holder_name(method: &str) -> String {
 
 const CONTRACT_HOLDER_PREFIX: &str = "$contract$";
 
-/// The name of the function holding the parameter defaults `function`
-/// declares.
-pub fn defaults_holder_name(function: &str) -> String {
-    format!("$defaults${function}")
+/// The name of the function holding the default of the parameter or field at
+/// `index` in the declaration named `owner`.
+pub fn default_holder_name(owner: &str, index: u32) -> String {
+    format!("$default${owner}${index}")
 }
 
-/// The name of the function holding the field defaults the struct
-/// `struct_name` declares.
-pub fn field_defaults_holder_name(struct_name: &str) -> String {
-    format!("$field_defaults${struct_name}")
-}
+/// The names a default's holder takes the site's file, line and function
+/// under, after the parameters the default names.
+pub const DEFAULT_SITE_FILE: &str = "$site_file";
+pub const DEFAULT_SITE_LINE: &str = "$site_line";
+pub const DEFAULT_SITE_FUNCTION: &str = "$site_function";
 
 /// Whether `function_name` names a trait's `contract` clause holder.
 pub fn is_contract_holder(function_name: &str) -> bool {

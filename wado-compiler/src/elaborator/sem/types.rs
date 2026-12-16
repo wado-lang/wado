@@ -435,6 +435,9 @@ pub(crate) struct TypeAnnotations {
     /// after its own scope is torn down. `AstId` is dense per module across all
     /// item kinds, so function and decl entries never collide.
     pub(crate) decl_type_params: IndexMap<AstId, Vec<TirTypeParam>>,
+    /// The holder of each parameter or field default, keyed by the default's
+    /// expression: the signature its declaration's walk typed it with.
+    pub(crate) default_holders: IndexMap<AstId, DefaultHolderSig>,
     /// The type pack a spread operand's static call is made on
     /// (`..F::method()`), keyed by the spread's inner expression. Only the
     /// scope that wrote `F` can say it is a pack rather than a plain type
@@ -720,11 +723,33 @@ impl TypeAnnotations {
             + self.global_params.len()
             + self.effect_ops.len()
             + self.decl_type_params.len()
+            + self.default_holders.len()
             + self.pack_spread_subjects.len()
             + self.method_names.len()
             + self.struct_field_types.len()
             + self.assign_places.len()
     }
+}
+
+/// The function a default is reified into once, which every site leaving the
+/// argument out calls. See [`TypeAnnotations::default_holders`].
+#[derive(Clone)]
+pub(crate) struct DefaultHolderSig {
+    /// The declaration the default belongs to.
+    pub(crate) of: DefId,
+    /// The parameter's or field's position in its declaration.
+    pub(crate) index: u32,
+    /// Every binder of the declaration's frame, in the order a site passes
+    /// their arguments.
+    pub(crate) type_params: Vec<TirTypeParam>,
+    /// The earlier parameters the default names, in declaration order, which
+    /// the holder takes.
+    pub(crate) named: Vec<AstId>,
+    /// Whether the holder takes the site's location after them: written where
+    /// the default holds a location literal or a call, which may reach one.
+    pub(crate) located: bool,
+    /// The type the default was checked against.
+    pub(crate) returns: TypeId,
 }
 
 /// Mangled and display names for one impl method, as

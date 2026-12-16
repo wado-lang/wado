@@ -87,9 +87,10 @@ use crate::format_spec::FormatKind;
 use crate::hashmap;
 use crate::lexer::defaults_to_float;
 use crate::name::{
-    DeclaredHead, LocalMethodName, MethodName, assert_capture_name, assert_seen_name,
-    assert_text_name, constant_pattern_local_name, defaults_holder_name, deref_capture_name,
-    display_function_name, effect_default_impl_name, field_defaults_holder_name, for_body_label,
+    DEFAULT_SITE_FILE, DEFAULT_SITE_FUNCTION, DEFAULT_SITE_LINE, DeclaredHead, LocalMethodName,
+    MethodName, assert_capture_name, assert_seen_name, assert_text_name,
+    constant_pattern_local_name, default_holder_name, deref_capture_name, display_function_name,
+    effect_default_impl_name, for_body_label,
     mangle_local_item_name, minted_name, minted_what, range_local_name, template_block_label,
     template_hole_local, test_function_name,
 };
@@ -560,7 +561,7 @@ pub(crate) struct Reify<'a> {
     /// callee module reify swaps to for name resolution. Set only by the
     /// outermost default walk (nested defaulted calls inherit it); `None`
     /// elsewhere. See [`Self::reify_pad_args_with_defaults`].
-    pub(crate) call_site_location: Option<CallSiteLocation>,
+    pub(crate) call_site_location: Option<SiteLocation>,
     /// Local struct declarations (`Stmt::Item`) built while walking a
     /// function body's statements, flushed into the module's TIR at the
     /// same point `pending_anonymous_structs` is. Reify-owned (not on
@@ -645,6 +646,32 @@ pub(crate) struct CallSiteLocation {
     pub(crate) module: ModuleSource,
     pub(crate) span: Span,
     pub(crate) function_name: String,
+}
+
+/// Where a location literal in a default finds the site it reports.
+#[derive(Clone)]
+pub(crate) enum SiteLocation {
+    /// The call reify splices the default into.
+    Spliced(CallSiteLocation),
+    /// The site a default's holder was called from, which it takes as these
+    /// parameters.
+    Forwarded(SiteParams),
+}
+
+/// The locals a default's holder takes its caller's site in.
+#[derive(Clone, Copy)]
+pub(crate) struct SiteParams {
+    file: u32,
+    line: u32,
+    function: u32,
+}
+
+/// One part of a site a location literal reads.
+#[derive(Clone, Copy)]
+enum SitePart {
+    File,
+    Line,
+    Function,
 }
 
 impl<'a> Reify<'a> {
@@ -914,7 +941,7 @@ impl<'a> Reify<'a> {
             }
             match item {
                 Item::Function(func) => {
-                    let (mut tir_func, holder) = self.reify_function(func);
+                    let (mut tir_func, holders) = self.reify_function(func);
                     let twin = unchecked_twin(
                         func,
                         &mut tir_func,
@@ -922,7 +949,7 @@ impl<'a> Reify<'a> {
                         &mut self.tysys.type_table.borrow_mut(),
                     );
                     tir_module.add_function(tir_func);
-                    for synthesized in twin.into_iter().chain(holder) {
+                    for synthesized in twin.into_iter().chain(holders) {
                         tir_module.add_function(synthesized);
                     }
                 }
@@ -1243,25 +1270,11 @@ impl<'a> Reify<'a> {
                 Self::reify_struct_field(field, index, type_id, default)
             })
             .collect();
-        // Each default is a statement of its own, judged once there, whether
-        // or not a literal or a derived impl fills it in.
-        let stmts: Vec<TirStmt> = fields
-            .iter()
-            .filter_map(|field| field.default_expr.as_deref())
-            .map(|default| TirStmt::new(TirStmtKind::Expr(default.clone()), default.span))
-            .collect();
-        let frame = field_ctx.into_frame();
-        if !stmts.is_empty() {
-            let holder = self.defaults_holder(
-                field_defaults_holder_name(name),
-                struct_decl.id,
-                TirBlock::new(stmts, struct_decl.span),
-                frame.clone(),
-                struct_decl.span,
-            );
+        for default in struct_decl.fields.iter().filter_map(|field| field.default.as_ref()) {
+            let holder = self.reify_default_holder(name, default, &[], &[], &affine_params);
             self.pending_field_defaults_holders.push(holder);
         }
-        (fields, frame)
+        (fields, field_ctx.into_frame())
     }
 
     /// A declaration's `default`, of type `type_id`, reified in `ctx` with
@@ -1280,27 +1293,79 @@ impl<'a> Reify<'a> {
         )
     }
 
-    /// The holder `name` of the defaults the declaration `decl` declares,
-    /// `body` reified in `frame`.
-    fn defaults_holder(
-        &self,
-        name: String,
-        decl: AstId,
-        body: TirBlock,
-        frame: LocalFrame,
-        span: Span,
+    /// The holder of `default`, a default the declaration named `owner`
+    /// declares, as its walk recorded it. `params`, typed by `param_types`,
+    /// are the declaration's parameters, which the default may name.
+    fn reify_default_holder(
+        &mut self,
+        owner: &str,
+        default: &ast::Expr,
+        params: &[ast::Param],
+        param_types: &[TypeId],
+        affine_params: &[TypeId],
     ) -> TirFunction {
+        let sig = (self.types.default_holders.get(&default.id()).cloned())
+            .expect("the declaration's walk records the holder of each default");
+        let name = default_holder_name(owner, sig.index);
+        let span = default.span();
+        let mut ctx = FunctionContext::new(sig.returns, name.clone());
+        let mut holder_params: Vec<TirParam> = (sig.named.iter())
+            .map(|named| {
+                let at = (params.iter().position(|param| param.id == *named))
+                    .expect("a default names a parameter of its declaration");
+                bind_param(&params[at], param_types[at], &mut ctx)
+            })
+            .collect();
+        let site = sig.located.then(|| {
+            let string_type = self
+                .tysys
+                .type_table
+                .borrow_mut()
+                .make_compiler_struct(CompilerItem::String);
+            let mut take = |name: &str, type_id: TypeId| {
+                let local_index = ctx.add_local_at(name.to_string(), type_id, false, None, span);
+                holder_params.push(TirParam {
+                    name: name.to_string(),
+                    type_id,
+                    local_index,
+                    is_mut: false,
+                    span,
+                });
+                local_index
+            };
+            SiteLocation::Forwarded(SiteParams {
+                file: take(DEFAULT_SITE_FILE, string_type),
+                line: take(DEFAULT_SITE_LINE, TypeTable::I32),
+                function: take(DEFAULT_SITE_FUNCTION, string_type),
+            })
+        });
+        let (value, _) = util::replaced(
+            self,
+            |this| &mut this.call_site_location,
+            site,
+            |this| this.reify_default(default, affine_params, &mut ctx, sig.returns),
+        );
+        let body = TirBlock::new(
+            vec![TirStmt::new(
+                TirStmtKind::Return { value: Some(value) },
+                span,
+            )],
+            span,
+        );
         let mut holder = TirFunction::synthesized(
             ModuleSource::default(),
             name,
-            TypeTable::UNIT,
+            sig.returns,
             body,
-            frame,
+            ctx.into_frame(),
             span,
         );
-        holder.kind = tir::FunctionKind::DefaultsHolder {
-            of: self.tysys.def_at(decl),
+        holder.kind = tir::FunctionKind::DefaultHolder {
+            of: sig.of,
+            index: sig.index,
         };
+        holder.type_params = sig.type_params;
+        holder.params = holder_params;
         holder
     }
 
@@ -1485,64 +1550,35 @@ impl<'a> Reify<'a> {
         })
     }
 
-    /// A function, and the holder of its parameter defaults where it declares
-    /// one.
-    fn reify_function(&mut self, func: &ast::Function) -> (TirFunction, Option<TirFunction>) {
+    /// A function, and the holders of its parameter defaults.
+    fn reify_function(&mut self, func: &ast::Function) -> (TirFunction, Vec<TirFunction>) {
         let tir_func = self.reify_callable(func, func.name.clone());
-        let holder = self.reify_defaults_holder_of(func, &func.name, &tir_func);
-        (tir_func, holder)
+        let param_types: Vec<TypeId> = tir_func.params.iter().map(|param| param.type_id).collect();
+        let holders = self.reify_default_holders(&tir_func.name, func, &param_types);
+        (tir_func, holders)
     }
 
-    /// [`Self::reify_defaults_holder`] for `decl`, which reify emitted as `of`.
-    fn reify_defaults_holder_of(
+    /// The holders of `decl`'s parameter defaults, the declaration named
+    /// `owner` and its parameters typed by `param_types`.
+    fn reify_default_holders(
         &mut self,
+        owner: &str,
         decl: &ast::Function,
-        display_name: &str,
-        of: &TirFunction,
-    ) -> Option<TirFunction> {
-        let param_types: Vec<TypeId> = of.params.iter().map(|param| param.type_id).collect();
-        self.reify_defaults_holder(
-            decl,
-            display_name,
-            defaults_holder_name(&of.name),
-            &param_types,
-        )
-    }
-
-    /// The holder of `decl`'s parameter defaults, `None` where it declares
-    /// none. Each default is a statement of its own, reified with the
-    /// parameters ahead of it bound, as the declaring walk resolved it in the
-    /// frame `display_name` names. `param_types` types `decl.params`. The
-    /// holder declares no generic frame: its declaration's signature is it.
-    fn reify_defaults_holder(
-        &mut self,
-        decl: &ast::Function,
-        display_name: &str,
-        name: String,
         param_types: &[TypeId],
-    ) -> Option<TirFunction> {
+    ) -> Vec<TirFunction> {
         if decl.params.iter().all(|param| param.default.is_none()) {
-            return None;
+            return Vec::new();
         }
         assert_eq!(decl.params.len(), param_types.len());
         let affine_params = self
             .ann_decl_affine_params(decl.id)
             .expect("a declaration's defaults are checked with its affine parameters recorded");
-        let mut ctx = FunctionContext::new(TypeTable::UNIT, display_name.to_string());
-        let mut stmts = Vec::new();
-        let params = (decl.params.iter().zip(param_types))
-            .map(|(param, &type_id)| {
-                if let Some(default) = &param.default {
-                    let value = self.reify_default(default, &affine_params, &mut ctx, type_id);
-                    stmts.push(TirStmt::new(TirStmtKind::Expr(value), default.span()));
-                }
-                bind_param(param, type_id, &mut ctx)
+        (decl.params.iter())
+            .filter_map(|param| param.default.as_ref())
+            .map(|default| {
+                self.reify_default_holder(owner, default, &decl.params, param_types, &affine_params)
             })
-            .collect();
-        let body = TirBlock::new(stmts, decl.params_span);
-        let mut holder = self.defaults_holder(name, decl.id, body, ctx.into_frame(), decl.span);
-        holder.params = params;
-        Some(holder)
+            .collect()
     }
 
     /// The holders of the parameter defaults `methods` of `owner` declare,
@@ -1558,12 +1594,7 @@ impl<'a> Reify<'a> {
             let param_types = signature(self, method);
             let display_name =
                 MethodName::format_local(&FqTypeName::binder(owner), None, &method.name);
-            if let Some(holder) = self.reify_defaults_holder(
-                method,
-                &method.name,
-                defaults_holder_name(&display_name),
-                &param_types,
-            ) {
+            for holder in self.reify_default_holders(&display_name, method, &param_types) {
                 tir_module.add_function(holder);
             }
         }
@@ -1756,11 +1787,9 @@ impl<'a> Reify<'a> {
                 continue;
             }
             let mut tir_func = self.reify_method(method, &facts, concrete_owner.as_ref(), origin);
-            let display_name = self
-                .ann_method_names(method.id)
-                .expect("resolve_method records the names of every impl method reify emits")
-                .display;
-            let holder = self.reify_defaults_holder_of(method, &display_name, &tir_func);
+            let param_types: Vec<TypeId> =
+                tir_func.params.iter().map(|param| param.type_id).collect();
+            let holders = self.reify_default_holders(&tir_func.name, method, &param_types);
             let twin = unchecked_twin(
                 method,
                 &mut tir_func,
@@ -1769,7 +1798,7 @@ impl<'a> Reify<'a> {
             );
             out.push(tir_func);
             out.extend(twin);
-            out.extend(holder);
+            out.extend(holders);
         }
         out
     }
@@ -1784,8 +1813,8 @@ impl<'a> Reify<'a> {
     ) {
         for method in default_impl_methods(owner, methods) {
             if !self.faulted(BodyKey::Own(method.id)) {
-                let (tir_func, holder) = self.reify_function(&method);
-                for reified in std::iter::once(tir_func).chain(holder) {
+                let (tir_func, holders) = self.reify_function(&method);
+                for reified in std::iter::once(tir_func).chain(holders) {
                     tir_module.add_function(reified);
                 }
             }
@@ -8037,14 +8066,13 @@ impl<'a> Reify<'a> {
         );
         // Captured before the perspective swap below moves to the callee. A nested
         // defaulted call (`fn outer(x = loc())`) keeps the outermost call site.
-        let call_site = self
-            .call_site_location
-            .clone()
-            .unwrap_or_else(|| CallSiteLocation {
+        let call_site = self.call_site_location.clone().unwrap_or_else(|| {
+            SiteLocation::Spliced(CallSiteLocation {
                 module: self.current_module_source.clone(),
                 span: call_span,
                 function_name: ctx.function_name.clone(),
-            });
+            })
+        });
 
         // A default resolves in the callee's scope, which may name items the caller cannot
         // see. The caller's `ctx` stays, as the frame the walk's locals live in.
@@ -9296,6 +9324,61 @@ impl<'a> Reify<'a> {
         ))
     }
 
+    /// What a location literal at `span` reads: in a default, the site that
+    /// leaves the argument out, and elsewhere the literal's own place. `#line`
+    /// is 1-indexed. `#function` is rendered, so an operation's default body
+    /// reports the operation rather than the name its body is stored under.
+    fn location_literal(&self, part: SitePart, span: Span, ctx: &FunctionContext) -> TirExpr {
+        let string_type = self
+            .tysys
+            .type_table
+            .borrow_mut()
+            .make_compiler_struct(CompilerItem::String);
+        let here = || CallSiteLocation {
+            module: (self.tysys.trait_env.parse_modules())
+                .module_of_span(span, &self.current_module_source)
+                .clone(),
+            span,
+            function_name: ctx.function_name.clone(),
+        };
+        let site = match &self.call_site_location {
+            Some(SiteLocation::Forwarded(params)) => {
+                let (index, name, type_id) = match part {
+                    SitePart::File => (params.file, DEFAULT_SITE_FILE, string_type),
+                    SitePart::Line => (params.line, DEFAULT_SITE_LINE, TypeTable::I32),
+                    SitePart::Function => (params.function, DEFAULT_SITE_FUNCTION, string_type),
+                };
+                let name = name.to_string();
+                return TirExpr::new(TirExprKind::Local { index, name }, type_id, span);
+            }
+            Some(SiteLocation::Spliced(site)) => site.clone(),
+            None => here(),
+        };
+        match part {
+            SitePart::File => TirExpr::new(
+                TirExprKind::StringLiteral(site.module.to_string()),
+                string_type,
+                span,
+            ),
+            SitePart::Line => {
+                let line = u64::from(site.span.line);
+                TirExpr::new(
+                    TirExprKind::IntLiteral {
+                        value: line,
+                        repr: line.to_string(),
+                    },
+                    TypeTable::I32,
+                    span,
+                )
+            }
+            SitePart::Function => TirExpr::new(
+                TirExprKind::StringLiteral(display_function_name(&site.function_name)),
+                string_type,
+                span,
+            ),
+        }
+    }
+
     fn reify_literal(
         &self,
         lit: &ast::LiteralExpr,
@@ -9353,47 +9436,13 @@ impl<'a> Reify<'a> {
             ast::Literal::Null => TirExprKind::Null,
             ast::Literal::Unit => TirExprKind::Unit,
             ast::Literal::LocationFunction => {
-                // `#function`; in a default, the calling function. Rendered,
-                // so an operation's default body reports the operation rather
-                // than the synthesized name its body is stored under.
-                let name = match &self.call_site_location {
-                    Some(loc) => loc.function_name.clone(),
-                    None => ctx.function_name.clone(),
-                };
-                TirExprKind::StringLiteral(display_function_name(&name))
+                return self.location_literal(SitePart::Function, lit.span, ctx);
             }
             ast::Literal::LocationFile => {
-                // `#file`; in a default, the caller's module.
-                let string_type = self
-                    .tysys
-                    .type_table
-                    .borrow_mut()
-                    .make_compiler_struct(CompilerItem::String);
-                let file = match &self.call_site_location {
-                    Some(loc) => loc.module.to_string(),
-                    None => self
-                        .tysys
-                        .trait_env
-                        .parse_modules()
-                        .module_of_span(lit.span, &self.current_module_source)
-                        .to_string(),
-                };
-                return TirExpr::new(TirExprKind::StringLiteral(file), string_type, lit.span);
+                return self.location_literal(SitePart::File, lit.span, ctx);
             }
             ast::Literal::LocationLine => {
-                // `#line`, 1-indexed (`I32`); in a default, the call-site line.
-                let line = match &self.call_site_location {
-                    Some(loc) => u64::from(loc.span.line),
-                    None => u64::from(lit.span.line),
-                };
-                return TirExpr::new(
-                    TirExprKind::IntLiteral {
-                        value: line,
-                        repr: line.to_string(),
-                    },
-                    TypeTable::I32,
-                    lit.span,
-                );
+                return self.location_literal(SitePart::Line, lit.span, ctx);
             }
             ast::Literal::DataSection => {
                 // `#data` — the loaded module's `__DATA__` section.

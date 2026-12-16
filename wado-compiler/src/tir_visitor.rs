@@ -97,7 +97,7 @@ pub trait TirMutVisitor {
             } => self.visit_type_id(return_type),
             FunctionKind::Regular
             | FunctionKind::UncheckedTwin { of: _ }
-            | FunctionKind::DefaultsHolder { of: _ }
+            | FunctionKind::DefaultHolder { of: _, index: _ }
             | FunctionKind::TraitDefault { of: _ }
             | FunctionKind::ContractReport => {}
         }

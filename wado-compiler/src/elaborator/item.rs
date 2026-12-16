@@ -39,7 +39,7 @@ use crate::elaborator::method_lookup::{
     ImplParamSlots, impl_target_args, impl_target_head_args, impl_target_written_args,
 };
 use crate::elaborator::sem::decls::FunctionSig;
-use crate::elaborator::sem::types::MethodNames;
+use crate::elaborator::sem::types::{DefaultHolderSig, MethodNames};
 use crate::elaborator::sig;
 use crate::elaborator::sig::{ImplSig, TraitMethod, TraitSig, own_params_of};
 use crate::elaborator::trait_env::get_type_name_static;
@@ -1277,12 +1277,13 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         type_id: TypeId,
         type_params: &[ast::GenericParam],
         earlier: &[(AstId, TypeId)],
+        of: DefaultOf,
         ctx: &mut FunctionContext,
     ) {
         let defaulted = self.apply_type_param_defaults(type_params, type_id);
         // A statement of its own: a report here stands for no slot another
         // default leaves open.
-        self.in_statement(default_ast.span(), |s| {
+        let returns = self.in_statement(default_ast.span(), |s| {
             let resolved = s.resolve_expr(default_ast, ctx, Some(defaulted));
             let expected = if resolved == type_id {
                 type_id
@@ -1290,18 +1291,24 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 defaulted
             };
             s.typecheck_value(default_ast, resolved, expected);
+            expected
         });
-        self.refuse_named_affine_params(default_ast, earlier);
+        let named = self.refuse_named_affine_params(default_ast, earlier);
+        self.record_default_holder(default_ast, of, named, returns);
     }
 
-    /// Refuse each earlier parameter `default_ast` names whose value the call
-    /// takes and is affine: nothing may read it ahead of the call. A `&mut` is
-    /// lent again rather than taken.
-    fn refuse_named_affine_params(&mut self, default_ast: &ast::Expr, earlier: &[(AstId, TypeId)]) {
+    /// The earlier parameters `default_ast` names, in declaration order, each
+    /// refused whose value the call takes and is affine: nothing may read it
+    /// ahead of the call. A `&mut` is lent again rather than taken.
+    fn refuse_named_affine_params(
+        &mut self,
+        default_ast: &ast::Expr,
+        earlier: &[(AstId, TypeId)],
+    ) -> Vec<AstId> {
         let affine_params = self.annotate_ctx.trait_ctx.affine_params();
         let mut idents = SpelledIdents::default();
         idents.visit_expr(default_ast);
-        let mut refused = IndexSet::default();
+        let mut named = IndexSet::default();
         for (use_id, name, span) in idents.0 {
             let Some(&param) = self.sem.bindings.references.get(&use_id) else {
                 continue;
@@ -1311,25 +1318,78 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             };
             let taken = !self.tysys.type_table.borrow().is_mut_ref(param_type)
                 && self.tysys.is_affine(param_type, &affine_params);
-            if taken && refused.insert(param) {
+            if named.insert(param) && taken {
                 let _ = self.emit(TypeError::DefaultNamesAffineParam { param: name, span });
             }
         }
+        (earlier.iter().map(|&(id, _)| id))
+            .filter(|id| named.contains(id))
+            .collect()
     }
 
-    /// Bind a parameter in its function's body frame. A default is walked for
-    /// the facts it records only; reify emits it in the defaults' holder and
-    /// at each call site.
+    /// Record the holder `default_ast` is reified into, generic over every
+    /// binder of the frame it was checked in.
+    fn record_default_holder(
+        &mut self,
+        default_ast: &ast::Expr,
+        of: DefaultOf,
+        named: Vec<AstId>,
+        returns: TypeId,
+    ) {
+        let type_params = {
+            let table = self.tysys.type_table.borrow();
+            // A binder standing for a concrete type, or for a function type, is
+            // that type in the default, not a parameter of its holder.
+            (self.annotate_ctx.trait_ctx.binders().into_iter())
+                .filter_map(|binder| {
+                    let id = table.type_param_id(binder.type_id)?;
+                    Some(TirTypeParam {
+                        name: table.param_name(id).to_string(),
+                        is_pack: table.is_type_pack(binder.type_id),
+                        bounds: (binder.bounds.iter())
+                            .map(|scoped| scoped.bound.name.clone())
+                            .collect(),
+                        default: None,
+                        id,
+                        projected: false,
+                    })
+                })
+                .collect()
+        };
+        let mut reach = ReachesLocation::default();
+        reach.visit_expr(default_ast);
+        self.sem.types.default_holders.insert(
+            default_ast.id(),
+            DefaultHolderSig {
+                of: of.decl,
+                index: u32::try_from(of.index)
+                    .expect("a declaration lists fewer than 2^32 parameters"),
+                type_params,
+                named,
+                located: reach.0,
+                returns,
+            },
+        );
+    }
+
+    /// Bind a parameter of `decl` in its function's body frame, `earlier`
+    /// holding every parameter ahead of it. A default is walked for the facts
+    /// it records; reify emits it in its holder.
     fn bind_fn_param(
         &mut self,
         param: &ast::Param,
         type_id: TypeId,
         type_params: &[ast::GenericParam],
         earlier: &[(AstId, TypeId)],
+        decl: DefId,
         ctx: &mut FunctionContext,
     ) {
         if let Some(default_ast) = &param.default {
-            self.check_param_default(default_ast, type_id, type_params, earlier, ctx);
+            let of = DefaultOf {
+                decl,
+                index: earlier.len(),
+            };
+            self.check_param_default(default_ast, type_id, type_params, earlier, of, ctx);
         }
         self.bind_body_param(param, type_id, ctx);
     }
@@ -1836,12 +1896,15 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // scope — and must be pure; `effect_check` enforces that.
         let mut field_ctx =
             FunctionContext::new(TypeTable::UNIT, format!("struct:{}", struct_decl.name));
-        for (field, &type_id) in struct_decl.fields.iter().zip(field_types) {
+        let decl = self.tysys.def_at(struct_decl.id);
+        for (index, (field, &type_id)) in struct_decl.fields.iter().zip(field_types).enumerate() {
             if let Some(default_ast) = &field.default {
                 self.in_statement(default_ast.span(), |s| {
                     let resolved = s.resolve_expr(default_ast, &mut field_ctx, Some(type_id));
                     s.typecheck_value(default_ast, resolved, type_id);
                 });
+                let of = DefaultOf { decl, index };
+                self.record_default_holder(default_ast, of, Vec::new(), type_id);
             }
         }
     }
@@ -2622,14 +2685,16 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             .entry(method.id)
             .or_insert(affine_params);
         let mut ctx = FunctionContext::new(TypeTable::UNIT, method.name.clone());
+        let decl = self.tysys.def_at(method.id);
         let mut earlier = Vec::new();
-        for param in &method.params {
+        for (index, param) in method.params.iter().enumerate() {
             if param.self_kind != SelfKind::None {
                 continue;
             }
             let type_id = self.resolve_type(&param.ty);
             if let Some(default_ast) = &param.default {
-                self.check_param_default(default_ast, type_id, type_params, &earlier, &mut ctx);
+                let of = DefaultOf { decl, index };
+                self.check_param_default(default_ast, type_id, type_params, &earlier, of, &mut ctx);
             }
             self.bind_declared_param(param, type_id, &mut ctx);
             earlier.push((param.id, type_id));
@@ -2919,7 +2984,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             let earlier: Vec<(AstId, TypeId)> = (func.params.iter().map(|p| p.id))
                 .zip(param_types.iter().copied())
                 .collect();
-            scope.bind_fn_param(param, type_id, &func.type_params, &earlier, &mut ctx);
+            let decl = scope.tysys.def_at(func.id);
+            scope.bind_fn_param(param, type_id, &func.type_params, &earlier, decl, &mut ctx);
             param_types.push(type_id);
         }
 
@@ -3218,9 +3284,10 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
         // Resolve parameters (including &self). Defaults are resolved in the
         // method's lexical scope with earlier parameters already bound.
         assert_eq!(param_types.len(), func.params.len());
+        let decl = self.tysys.def_at(func.id);
         let mut earlier = Vec::new();
         for (param, &type_id) in func.params.iter().zip(param_types.iter()) {
-            self.bind_fn_param(param, type_id, &func.type_params, &earlier, &mut ctx);
+            self.bind_fn_param(param, type_id, &func.type_params, &earlier, decl, &mut ctx);
             earlier.push((param.id, type_id));
         }
 
@@ -3321,6 +3388,65 @@ impl AstVisitor<'_> for SpelledIdents {
     fn visit_expr(&mut self, expr: &ast::Expr) {
         if let ast::Expr::Ident(ident) = expr {
             self.0.push((ident.id, ident.name.clone(), ident.span));
+        }
+        walk_expr(self, expr);
+    }
+}
+
+/// A default's place: the declaration, and the parameter's or field's position
+/// in it.
+#[derive(Clone, Copy)]
+struct DefaultOf {
+    decl: DefId,
+    index: usize,
+}
+
+/// Whether an expression may read the site's location: it writes a location
+/// literal, or fills a default of its own, which a call or a struct literal
+/// may. An operator, an index or a conversion reaches a trait method, whose
+/// impl declares no default.
+#[derive(Default)]
+struct ReachesLocation(bool);
+
+impl AstVisitor<'_> for ReachesLocation {
+    fn visit_expr(&mut self, expr: &ast::Expr) {
+        match expr {
+            ast::Expr::Literal(literal) => {
+                self.0 |= matches!(
+                    literal.value,
+                    ast::Literal::LocationFile
+                        | ast::Literal::LocationLine
+                        | ast::Literal::LocationFunction
+                );
+            }
+            ast::Expr::Call(_)
+            | ast::Expr::MethodCall(_)
+            | ast::Expr::StaticMethodCall(_)
+            | ast::Expr::TaggedTemplate(_)
+            | ast::Expr::StructLiteral(_) => self.0 = true,
+            ast::Expr::Ident(_)
+            | ast::Expr::Binary(_)
+            | ast::Expr::Unary(_)
+            | ast::Expr::Assign(_)
+            | ast::Expr::CompoundAssign(_)
+            | ast::Expr::ComparisonChain(_)
+            | ast::Expr::FieldAccess(_)
+            | ast::Expr::Index(_)
+            | ast::Expr::Block(_)
+            | ast::Expr::If(_)
+            | ast::Expr::Match(_)
+            | ast::Expr::Matches(_)
+            | ast::Expr::Closure(_)
+            | ast::Expr::TemplateString(_)
+            | ast::Expr::Cast(_)
+            | ast::Expr::TupleLiteral(_)
+            | ast::Expr::TupleComprehension(_)
+            | ast::Expr::LabeledBlock(_)
+            | ast::Expr::TryOp(_)
+            | ast::Expr::Spread(..)
+            | ast::Expr::Range(_)
+            | ast::Expr::WithHandler(_)
+            | ast::Expr::Error(_) => {}
         }
         walk_expr(self, expr);
     }
