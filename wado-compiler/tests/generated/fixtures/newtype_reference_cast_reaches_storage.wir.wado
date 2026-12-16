@@ -344,9 +344,9 @@ type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = f
 
 type "functype//core:prelude/numeric.wado/u32::fmt_decimal$sroa[self.value]" = fn(u32, ref null "core:prelude/format.wado//Formatter");  // TypeId(120)
 
-type "functype//core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]" = fn(bool, ref null "core:prelude/format.wado//Formatter");  // TypeId(121)
+type "functype//core:prelude/traits.wado/newtype_reference_cast_reaches_storage.wado/Count^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]" = fn(i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(121)
 
-type "functype//core:prelude/traits.wado/newtype_reference_cast_reaches_storage.wado/Count^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]" = fn(i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(122)
+type "functype//core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]" = fn(bool, ref null "core:prelude/format.wado//Formatter");  // TypeId(122)
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String");  // TypeId(123)
 
@@ -379,8 +379,8 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 
 global mut global:newtype_reference_cast_reaches_storage.wado::COUNT: i32 = 0;
 global global:core:prelude/numeric.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
-global global:core:prelude/traits.wado::$const_obj_2: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(67, 111, 117, 110, 116), used: 5 };
-global global:core:prelude/traits.wado::$const_obj_3: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32, 97, 115, 32), used: 4 };
+global global:core:prelude/traits.wado::$const_obj_3: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(67, 111, 117, 110, 116), used: 5 };
+global global:core:prelude/traits.wado::$const_obj_4: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32, 97, 115, 32), used: 4 };
 
 fn "newtype_reference_cast_reaches_storage.wado/$cm_export__$test_0_a_scalar_newtype_lent_through_a_reference_cast"() {
     "wasi/task-return"(0);
@@ -536,7 +536,9 @@ fn "newtype_reference_cast_reaches_storage.wado/$hole_fmt$newtype_reference_cast
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let $contract_arg_0: i64;
+    let $contract_arg_1: i64;
+    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {
@@ -1780,6 +1782,13 @@ fn "core:prelude/numeric.wado/u32::fmt_decimal$sroa[self.value]"(self, f) {
     "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, offset, value, self);
 }
 
+fn "core:prelude/traits.wado/newtype_reference_cast_reaches_storage.wado/Count^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"(self, f) {
+    let $load_0: ref "core:prelude/string.wado//String";
+    "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f);
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"(local.tee $load_0(f.buf), global:core:prelude/traits.wado::$const_obj_4);
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized1"($load_0, global:core:prelude/traits.wado::$const_obj_3);
+}
+
 fn "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(self, f) {
     let text: ref "core:prelude/string.wado//String";
     text = (if self -> ref "core:prelude/string.wado//String" {
@@ -1788,13 +1797,6 @@ fn "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(self, f) {
         struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("false"), used: 5 };
     });
     "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/String>"(f, text);
-}
-
-fn "core:prelude/traits.wado/newtype_reference_cast_reaches_storage.wado/Count^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"(self, f) {
-    let $load_0: ref "core:prelude/string.wado//String";
-    "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f);
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"(local.tee $load_0(f.buf), global:core:prelude/traits.wado::$const_obj_3);
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized1"($load_0, global:core:prelude/traits.wado::$const_obj_2);
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"(self, other) {

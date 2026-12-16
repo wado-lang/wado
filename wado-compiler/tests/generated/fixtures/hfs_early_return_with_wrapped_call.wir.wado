@@ -116,7 +116,7 @@ fn "hfs_early_return_with_wrapped_call.wado/$cm_export__run"() {
     let new_repr: ref Array<u8>;
     let is_negative_84: bool;
     let x_88: i64;
-    let start_329: i32;
+    let start_337: i32;
     let $sroa_t_h1_954: i32;
     let $sroa_out_repr_973: ref Array<u8>;
     let $sroa_out_used_974: i32;
@@ -140,9 +140,9 @@ fn "hfs_early_return_with_wrapped_call.wado/$cm_export__run"() {
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_976(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_973, used: $sroa_out_used_974 }), is_negative_84);
         $sroa_out_repr_973 = $sroa_write_back_976.repr;
     }
-    start_329 = $sroa_out_used_974;
+    start_337 = $sroa_out_used_974;
     $sroa_out_used_974 = is_negative_84;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_973, start_329, x_88, last_val);
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_973, start_337, x_88, last_val);
     if @unlikely(local.tee last_val($sroa_out_used_974 + 1) > builtin::array_len($sroa_out_repr_973)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_976(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_973, used: $sroa_out_used_974 }), last_val);
@@ -199,7 +199,9 @@ fn "hfs_early_return_with_wrapped_call.wado/$cm_export__run"() {
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let value: i64;
+    let low: i64;
+    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
 }
 
 fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_count) {

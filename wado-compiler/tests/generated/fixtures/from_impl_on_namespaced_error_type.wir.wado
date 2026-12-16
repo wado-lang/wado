@@ -424,7 +424,9 @@ fn "from_impl_on_namespaced_error_type.wado/$hole_fmt$from_impl_on_namespaced_er
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let $contract_arg_0: i64;
+    let $contract_arg_1: i64;
+    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {
@@ -995,11 +997,11 @@ fn "core:prelude/numparse.wado/parse_i64_radix$unchecked$sroa[return]$dae[min_ab
     let first: u8;
     let is_negative_28: bool;
     let $v_9_41: bool;
-    let i_116: i32;
-    let d64_118: u64;
+    let i_111: i32;
+    let d64_113: u64;
     let c: i32;
     let $licm_arith_32: i32;
-    let $sroa_slot_144: u64;
+    let $sroa_slot_139: u64;
     is_negative_28 = local.tee first(builtin::array_get_value<u8>(local.tee $load_0(s.repr), 0)) == 45;
     if local.tee first(select i32(is_negative_28, 1, first == 43)) {
         return 1, 0_i64, global:core:builtin::$shared$core:prelude/numparse.wado//ParseIntError$0;
@@ -1025,18 +1027,18 @@ fn "core:prelude/numparse.wado/parse_i64_radix$unchecked$sroa[return]$dae[min_ab
     $inline_parse_u64_digits_unchecked_sroa_return__0: block {
         if local.tee $v_9_41(1 - first) == 0 {
             first = 1;
-            $sroa_slot_144 = 0_i64;
+            $sroa_slot_139 = 0_i64;
             break $inline_parse_u64_digits_unchecked_sroa_return__0;
         }
-        $sroa_slot_144 = 0_i64;
-        i_116 = 0;
+        $sroa_slot_139 = 0_i64;
+        i_111 = 0;
         $licm_arith_32 = 1 - first;
         if $v_9_41 <= $licm_arith_32 {
             b99: block {
                 l100: loop {
-                    break_if b99 (builtin::i64_extend_i32_s(i_116) + 1_i64) >= builtin::i64_extend_i32_s($v_9_41);
+                    break_if b99 (builtin::i64_extend_i32_s(i_111) + 1_i64) >= builtin::i64_extend_i32_s($v_9_41);
                     c = $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: block -> i32 {
-                        if (local.tee c(builtin::array_get_value<u8>($load_0, first + i_116)) >= 48) & (c <= 57) {
+                        if (local.tee c(builtin::array_get_value<u8>($load_0, first + i_111)) >= 48) & (c <= 57) {
                             break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: c - 48;
                         }
                         if (c >= 97) & (c <= 122) {
@@ -1049,23 +1051,23 @@ fn "core:prelude/numparse.wado/parse_i64_radix$unchecked$sroa[return]$dae[min_ab
                     };
                     if 10 <=u c {
                         first = 1;
-                        $sroa_slot_144 = 0_i64;
+                        $sroa_slot_139 = 0_i64;
                         break $inline_parse_u64_digits_unchecked_sroa_return__0;
                     }
-                    d64_118 = builtin::i64_extend_i32_s(c);
-                    if (if $sroa_slot_144 >u 1844674407370955161_i64 -> i32 {
+                    d64_113 = builtin::i64_extend_i32_s(c);
+                    if (if $sroa_slot_139 >u 1844674407370955161_i64 -> i32 {
                         1;
                     } else {
-                        ($sroa_slot_144 == 1844674407370955161_i64) & (d64_118 >u 5_i64);
+                        ($sroa_slot_139 == 1844674407370955161_i64) & (d64_113 >u 5_i64);
                     }) {
                         first = 1;
-                        $sroa_slot_144 = 0_i64;
+                        $sroa_slot_139 = 0_i64;
                         break $inline_parse_u64_digits_unchecked_sroa_return__0;
                     }
-                    $sroa_slot_144 = ($sroa_slot_144 * 10_i64) + d64_118;
-                    i_116 = i_116 + 1;
+                    $sroa_slot_139 = ($sroa_slot_139 * 10_i64) + d64_113;
+                    i_111 = i_111 + 1;
                     c = $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: block -> i32 {
-                        if (local.tee c(builtin::array_get_value<u8>($load_0, first + i_116)) >= 48) & (c <= 57) {
+                        if (local.tee c(builtin::array_get_value<u8>($load_0, first + i_111)) >= 48) & (c <= 57) {
                             break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: c - 48;
                         }
                         if (c >= 97) & (c <= 122) {
@@ -1078,29 +1080,29 @@ fn "core:prelude/numparse.wado/parse_i64_radix$unchecked$sroa[return]$dae[min_ab
                     };
                     if 10 <=u c {
                         first = 1;
-                        $sroa_slot_144 = 0_i64;
+                        $sroa_slot_139 = 0_i64;
                         break $inline_parse_u64_digits_unchecked_sroa_return__0;
                     }
-                    d64_118 = builtin::i64_extend_i32_s(c);
-                    if (if $sroa_slot_144 >u 1844674407370955161_i64 -> i32 {
+                    d64_113 = builtin::i64_extend_i32_s(c);
+                    if (if $sroa_slot_139 >u 1844674407370955161_i64 -> i32 {
                         1;
                     } else {
-                        ($sroa_slot_144 == 1844674407370955161_i64) & (d64_118 >u 5_i64);
+                        ($sroa_slot_139 == 1844674407370955161_i64) & (d64_113 >u 5_i64);
                     }) {
                         first = 1;
-                        $sroa_slot_144 = 0_i64;
+                        $sroa_slot_139 = 0_i64;
                         break $inline_parse_u64_digits_unchecked_sroa_return__0;
                     }
-                    $sroa_slot_144 = ($sroa_slot_144 * 10_i64) + d64_118;
-                    i_116 = i_116 + 1;
+                    $sroa_slot_139 = ($sroa_slot_139 * 10_i64) + d64_113;
+                    i_111 = i_111 + 1;
                     continue l100;
                 };
             };
             b113: block {
                 l114: loop {
-                    break_if b113 i_116 >= $v_9_41;
+                    break_if b113 i_111 >= $v_9_41;
                     c = $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: block -> i32 {
-                        if (local.tee c(builtin::array_get_value<u8>($load_0, first + i_116)) >= 48) & (c <= 57) {
+                        if (local.tee c(builtin::array_get_value<u8>($load_0, first + i_111)) >= 48) & (c <= 57) {
                             break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: c - 48;
                         }
                         if (c >= 97) & (c <= 122) {
@@ -1113,30 +1115,30 @@ fn "core:prelude/numparse.wado/parse_i64_radix$unchecked$sroa[return]$dae[min_ab
                     };
                     if 10 <=u c {
                         first = 1;
-                        $sroa_slot_144 = 0_i64;
+                        $sroa_slot_139 = 0_i64;
                         break $inline_parse_u64_digits_unchecked_sroa_return__0;
                     }
-                    d64_118 = builtin::i64_extend_i32_s(c);
-                    if (if $sroa_slot_144 >u 1844674407370955161_i64 -> i32 {
+                    d64_113 = builtin::i64_extend_i32_s(c);
+                    if (if $sroa_slot_139 >u 1844674407370955161_i64 -> i32 {
                         1;
                     } else {
-                        ($sroa_slot_144 == 1844674407370955161_i64) & (d64_118 >u 5_i64);
+                        ($sroa_slot_139 == 1844674407370955161_i64) & (d64_113 >u 5_i64);
                     }) {
                         first = 1;
-                        $sroa_slot_144 = 0_i64;
+                        $sroa_slot_139 = 0_i64;
                         break $inline_parse_u64_digits_unchecked_sroa_return__0;
                     }
-                    $sroa_slot_144 = ($sroa_slot_144 * 10_i64) + d64_118;
-                    i_116 = i_116 + 1;
+                    $sroa_slot_139 = ($sroa_slot_139 * 10_i64) + d64_113;
+                    i_111 = i_111 + 1;
                     continue l114;
                 };
             };
         } else if first >= -2147483646 {
             b122: block {
                 l123: loop {
-                    break_if b122 (builtin::i64_extend_i32_s(i_116) + 1_i64) >= builtin::i64_extend_i32_s($v_9_41);
+                    break_if b122 (builtin::i64_extend_i32_s(i_111) + 1_i64) >= builtin::i64_extend_i32_s($v_9_41);
                     c = $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: block -> i32 {
-                        if (local.tee c(builtin::array_get_value<u8>($load_0, first + i_116)) >= 48) & (c <= 57) {
+                        if (local.tee c(builtin::array_get_value<u8>($load_0, first + i_111)) >= 48) & (c <= 57) {
                             break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: c - 48;
                         }
                         if (c >= 97) & (c <= 122) {
@@ -1149,23 +1151,23 @@ fn "core:prelude/numparse.wado/parse_i64_radix$unchecked$sroa[return]$dae[min_ab
                     };
                     if 10 <=u c {
                         first = 1;
-                        $sroa_slot_144 = 0_i64;
+                        $sroa_slot_139 = 0_i64;
                         break $inline_parse_u64_digits_unchecked_sroa_return__0;
                     }
-                    d64_118 = builtin::i64_extend_i32_s(c);
-                    if (if $sroa_slot_144 >u 1844674407370955161_i64 -> i32 {
+                    d64_113 = builtin::i64_extend_i32_s(c);
+                    if (if $sroa_slot_139 >u 1844674407370955161_i64 -> i32 {
                         1;
                     } else {
-                        ($sroa_slot_144 == 1844674407370955161_i64) & (d64_118 >u 5_i64);
+                        ($sroa_slot_139 == 1844674407370955161_i64) & (d64_113 >u 5_i64);
                     }) {
                         first = 1;
-                        $sroa_slot_144 = 0_i64;
+                        $sroa_slot_139 = 0_i64;
                         break $inline_parse_u64_digits_unchecked_sroa_return__0;
                     }
-                    $sroa_slot_144 = ($sroa_slot_144 * 10_i64) + d64_118;
-                    i_116 = i_116 + 1;
+                    $sroa_slot_139 = ($sroa_slot_139 * 10_i64) + d64_113;
+                    i_111 = i_111 + 1;
                     c = $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: block -> i32 {
-                        if (local.tee c(builtin::array_get_value<u8>($load_0, first + i_116)) >= 48) & (c <= 57) {
+                        if (local.tee c(builtin::array_get_value<u8>($load_0, first + i_111)) >= 48) & (c <= 57) {
                             break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: c - 48;
                         }
                         if (c >= 97) & (c <= 122) {
@@ -1178,29 +1180,29 @@ fn "core:prelude/numparse.wado/parse_i64_radix$unchecked$sroa[return]$dae[min_ab
                     };
                     if 10 <=u c {
                         first = 1;
-                        $sroa_slot_144 = 0_i64;
+                        $sroa_slot_139 = 0_i64;
                         break $inline_parse_u64_digits_unchecked_sroa_return__0;
                     }
-                    d64_118 = builtin::i64_extend_i32_s(c);
-                    if (if $sroa_slot_144 >u 1844674407370955161_i64 -> i32 {
+                    d64_113 = builtin::i64_extend_i32_s(c);
+                    if (if $sroa_slot_139 >u 1844674407370955161_i64 -> i32 {
                         1;
                     } else {
-                        ($sroa_slot_144 == 1844674407370955161_i64) & (d64_118 >u 5_i64);
+                        ($sroa_slot_139 == 1844674407370955161_i64) & (d64_113 >u 5_i64);
                     }) {
                         first = 1;
-                        $sroa_slot_144 = 0_i64;
+                        $sroa_slot_139 = 0_i64;
                         break $inline_parse_u64_digits_unchecked_sroa_return__0;
                     }
-                    $sroa_slot_144 = ($sroa_slot_144 * 10_i64) + d64_118;
-                    i_116 = i_116 + 1;
+                    $sroa_slot_139 = ($sroa_slot_139 * 10_i64) + d64_113;
+                    i_111 = i_111 + 1;
                     continue l123;
                 };
             };
             b136: block {
                 l137: loop {
-                    break_if b136 i_116 >= $v_9_41;
+                    break_if b136 i_111 >= $v_9_41;
                     c = $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: block -> i32 {
-                        if (local.tee c(builtin::array_get_value<u8>($load_0, first + i_116)) >= 48) & (c <= 57) {
+                        if (local.tee c(builtin::array_get_value<u8>($load_0, first + i_111)) >= 48) & (c <= 57) {
                             break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: c - 48;
                         }
                         if (c >= 97) & (c <= 122) {
@@ -1213,35 +1215,35 @@ fn "core:prelude/numparse.wado/parse_i64_radix$unchecked$sroa[return]$dae[min_ab
                     };
                     if 10 <=u c {
                         first = 1;
-                        $sroa_slot_144 = 0_i64;
+                        $sroa_slot_139 = 0_i64;
                         break $inline_parse_u64_digits_unchecked_sroa_return__0;
                     }
-                    d64_118 = builtin::i64_extend_i32_s(c);
-                    if (if $sroa_slot_144 >u 1844674407370955161_i64 -> i32 {
+                    d64_113 = builtin::i64_extend_i32_s(c);
+                    if (if $sroa_slot_139 >u 1844674407370955161_i64 -> i32 {
                         1;
                     } else {
-                        ($sroa_slot_144 == 1844674407370955161_i64) & (d64_118 >u 5_i64);
+                        ($sroa_slot_139 == 1844674407370955161_i64) & (d64_113 >u 5_i64);
                     }) {
                         first = 1;
-                        $sroa_slot_144 = 0_i64;
+                        $sroa_slot_139 = 0_i64;
                         break $inline_parse_u64_digits_unchecked_sroa_return__0;
                     }
-                    $sroa_slot_144 = ($sroa_slot_144 * 10_i64) + d64_118;
-                    i_116 = i_116 + 1;
+                    $sroa_slot_139 = ($sroa_slot_139 * 10_i64) + d64_113;
+                    i_111 = i_111 + 1;
                     continue l137;
                 };
             };
         } else {
             b144: block {
                 l145: loop {
-                    break_if b144 i_116 >= $v_9_41;
+                    break_if b144 i_111 >= $v_9_41;
                     c = $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: block -> i32 {
-                        if @unlikely(i_116 >= $licm_arith_32) {
+                        if @unlikely(i_111 >= $licm_arith_32) {
                             cold_path;
-                            "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$contract_report0"(i_116, $licm_arith_32, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/numparse.wado:237"), used: 30 });
+                            "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$contract_report0"(i_111, $licm_arith_32, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/numparse.wado:237"), used: 30 });
                             unreachable;
                         }
-                        if (local.tee c(builtin::array_get_value<u8>($load_0, first + i_116)) >= 48) & (c <= 57) {
+                        if (local.tee c(builtin::array_get_value<u8>($load_0, first + i_111)) >= 48) & (c <= 57) {
                             break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: c - 48;
                         }
                         if (c >= 97) & (c <= 122) {
@@ -1254,21 +1256,21 @@ fn "core:prelude/numparse.wado/parse_i64_radix$unchecked$sroa[return]$dae[min_ab
                     };
                     if 10 <=u c {
                         first = 1;
-                        $sroa_slot_144 = 0_i64;
+                        $sroa_slot_139 = 0_i64;
                         break $inline_parse_u64_digits_unchecked_sroa_return__0;
                     }
-                    d64_118 = builtin::i64_extend_i32_s(c);
-                    if (if $sroa_slot_144 >u 1844674407370955161_i64 -> i32 {
+                    d64_113 = builtin::i64_extend_i32_s(c);
+                    if (if $sroa_slot_139 >u 1844674407370955161_i64 -> i32 {
                         1;
                     } else {
-                        ($sroa_slot_144 == 1844674407370955161_i64) & (d64_118 >u 5_i64);
+                        ($sroa_slot_139 == 1844674407370955161_i64) & (d64_113 >u 5_i64);
                     }) {
                         first = 1;
-                        $sroa_slot_144 = 0_i64;
+                        $sroa_slot_139 = 0_i64;
                         break $inline_parse_u64_digits_unchecked_sroa_return__0;
                     }
-                    $sroa_slot_144 = ($sroa_slot_144 * 10_i64) + d64_118;
-                    i_116 = i_116 + 1;
+                    $sroa_slot_139 = ($sroa_slot_139 * 10_i64) + d64_113;
+                    i_111 = i_111 + 1;
                     continue l145;
                 };
             };
@@ -1278,15 +1280,15 @@ fn "core:prelude/numparse.wado/parse_i64_radix$unchecked$sroa[return]$dae[min_ab
     };
     if first == 0 {
         if is_negative_28 {
-            if $sroa_slot_144 >u 2147483648_i64 {
+            if $sroa_slot_139 >u 2147483648_i64 {
                 return 1, 0_i64, global:core:builtin::$shared$core:prelude/numparse.wado//ParseIntError$0;
             } else {
-                return 0, 0_i64 - $sroa_slot_144, ref.null none;
+                return 0, 0_i64 - $sroa_slot_139, ref.null none;
             }
-        } else if $sroa_slot_144 >u 2147483647_i64 {
+        } else if $sroa_slot_139 >u 2147483647_i64 {
             return 1, 0_i64, global:core:builtin::$shared$core:prelude/numparse.wado//ParseIntError$0;
         } else {
-            return 0, $sroa_slot_144, ref.null none;
+            return 0, $sroa_slot_139, ref.null none;
         }
     } else if @likely(first == 1) {
         return 1, 0_i64, global:core:builtin::$shared$core:prelude/numparse.wado//ParseIntError$0;

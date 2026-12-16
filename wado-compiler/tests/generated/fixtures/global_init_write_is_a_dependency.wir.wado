@@ -94,7 +94,7 @@ fn "global_init_write_is_a_dependency.wado/$cm_export__run"() {
     let new_repr: ref Array<u8>;
     let is_negative_84: bool;
     let x_88: i64;
-    let start_285: i32;
+    let start_293: i32;
     let $sroa_out_repr_621: ref Array<u8>;
     let $sroa_out_used_622: i32;
     let $sroa_write_back_624: ref "core:prelude/string.wado//String";
@@ -127,9 +127,9 @@ fn "global_init_write_is_a_dependency.wado/$cm_export__run"() {
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_624(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_621, used: $sroa_out_used_622 }), is_negative_84);
         $sroa_out_repr_621 = $sroa_write_back_624.repr;
     }
-    start_285 = $sroa_out_used_622;
+    start_293 = $sroa_out_used_622;
     $sroa_out_used_622 = is_negative_84;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_621, start_285, x_88, $hole_0_0);
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_621, start_293, x_88, $hole_0_0);
     if @unlikely(local.tee $hole_0_0($sroa_out_used_622 + 1) > builtin::array_len($sroa_out_repr_621)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_624(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_621, used: $sroa_out_used_622 }), $hole_0_0);
@@ -201,7 +201,9 @@ fn "global_init_write_is_a_dependency.wado/$initialize_modules$cold0"() {
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let value: i64;
+    let low: i64;
+    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
 }
 
 fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_count) {

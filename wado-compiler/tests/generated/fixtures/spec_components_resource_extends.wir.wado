@@ -316,13 +316,13 @@ type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::wri
 
 type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = fn(i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(101)
 
-type "functype//core:prelude/numeric.wado/u32::fmt_decimal$sroa[self.value]" = fn(u32, ref null "core:prelude/format.wado//Formatter");  // TypeId(102)
+type "functype//spec_components_resource_extends.wado/spec_components_resource_extends.wado/Widget^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,f.buf]" = fn(ref extern, ref "core:prelude/string.wado//String");  // TypeId(102)
 
-type "functype//core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]" = fn(bool, ref null "core:prelude/format.wado//Formatter");  // TypeId(103)
+type "functype//core:prelude/numeric.wado/u32::fmt_decimal$sroa[self.value]" = fn(u32, ref null "core:prelude/format.wado//Formatter");  // TypeId(103)
 
-type "functype//spec_components_resource_extends.wado/spec_components_resource_extends.wado/Widget^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,f.buf]" = fn(ref extern, ref "core:prelude/string.wado//String");  // TypeId(104)
+type "functype//spec_components_resource_extends.wado/spec_components_resource_extends.wado/Target^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,f.buf]" = fn(ref extern, ref "core:prelude/string.wado//String");  // TypeId(104)
 
-type "functype//spec_components_resource_extends.wado/spec_components_resource_extends.wado/Target^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,f.buf]" = fn(ref extern, ref "core:prelude/string.wado//String");  // TypeId(105)
+type "functype//core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]" = fn(bool, ref null "core:prelude/format.wado//Formatter");  // TypeId(105)
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$unchecked$specialized0$dae[start]" = fn(ref Array<u8>, i32, i32) -> ref "core:prelude/string.wado//StrSlice";  // TypeId(106)
 
@@ -433,7 +433,9 @@ fn "spec_components_resource_extends.wado/$hole_fmt$spec_components_resource_ext
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let $contract_arg_0: i64;
+    let $contract_arg_1: i64;
+    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {
@@ -1700,24 +1702,6 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
     "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, is_negative, x, self);
 }
 
-fn "core:prelude/numeric.wado/u32::fmt_decimal$sroa[self.value]"(self, f) {
-    let value: u64;
-    let offset: i32;
-    self = "core:prelude/numeric.wado/count_digits_u64"(local.tee value(builtin::i64_extend_i32_u(self)));
-    offset = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, 0, global:core:prelude/numeric.wado::$const_obj_0, self);
-    "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, offset, value, self);
-}
-
-fn "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(self, f) {
-    let text: ref "core:prelude/string.wado//String";
-    text = (if self -> ref "core:prelude/string.wado//String" {
-        struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(116, 114, 117, 101), used: 4 };
-    } else {
-        struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("false"), used: 5 };
-    });
-    "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/String>"(f, text);
-}
-
 fn "spec_components_resource_extends.wado/spec_components_resource_extends.wado/Widget^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,f.buf]"(self, f) {
     let name: ref "core:prelude/string.wado//String";
     name = (if "core:rt/handle_class"(self) == 1 -> ref "core:prelude/string.wado//String" {
@@ -1726,6 +1710,14 @@ fn "spec_components_resource_extends.wado/spec_components_resource_extends.wado/
         struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Widget"), used: 6 };
     });
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, name);
+}
+
+fn "core:prelude/numeric.wado/u32::fmt_decimal$sroa[self.value]"(self, f) {
+    let value: u64;
+    let offset: i32;
+    self = "core:prelude/numeric.wado/count_digits_u64"(local.tee value(builtin::i64_extend_i32_u(self)));
+    offset = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, 0, global:core:prelude/numeric.wado::$const_obj_0, self);
+    "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, offset, value, self);
 }
 
 fn "spec_components_resource_extends.wado/spec_components_resource_extends.wado/Target^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,f.buf]"(self, f) {
@@ -1739,6 +1731,16 @@ fn "spec_components_resource_extends.wado/spec_components_resource_extends.wado/
         struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Target"), used: 6 };
     });
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, name);
+}
+
+fn "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(self, f) {
+    let text: ref "core:prelude/string.wado//String";
+    text = (if self -> ref "core:prelude/string.wado//String" {
+        struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(116, 114, 117, 101), used: 4 };
+    } else {
+        struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("false"), used: 5 };
+    });
+    "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/String>"(f, text);
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$unchecked$specialized0$dae[start]"($mv$self$repr, $mv$self$start, end) {

@@ -602,7 +602,9 @@ fn "core:cbor/$hole_fmt$core:cbor/$tmpl$9dfca438629d50b3"($mv$t$h0, $mv$t$h1, $m
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let $contract_arg_0: i64;
+    let $contract_arg_1: i64;
+    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {
@@ -1711,11 +1713,6 @@ fn "core:cbor/core:cbor/CborDeserializer^core:serde/Deserializer::deserialize_u6
     if (local.tee $load_2($load_2 & 31) <=u 27) & ($load_3 == 0) {
         self.pos = $load_0 + 1;
         return $inline_core_cbor_CborDeserializer__read_arg_unchecked_sroa_return__0: block -> ref "tuple//[i32, u64, core:prelude/option.wado/Option<core:serde/DeserializeError>]" {
-            if @unlikely($load_2 >u 27) {
-                cold_path;
-                "core:cbor/core:cbor/CborDeserializer::read_arg$contract_report0"($load_2, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:cbor:1713"), used: 14 });
-                unreachable;
-            }
             if $load_2 == 24 -> ref "tuple//[i32, u64, core:prelude/option.wado/Option<core:serde/DeserializeError>]" {
                 struct.new "tuple//[i32, u64, core:prelude/option.wado/Option<core:serde/DeserializeError>]" { 0: 0, 1: builtin::i64_extend_i32_u(let $mv$$vr_5$2: ref null "core:serde//DeserializeError"; multivalue_bind [$load_0, $load_2, $mv$$vr_5$2] = "core:cbor/core:cbor/CborDeserializer::next_byte$sroa[return]"(self); (if @likely($load_0 == 0) -> u8 {
                     $load_2;
@@ -1756,17 +1753,11 @@ fn "core:cbor/core:cbor/CborDeserializer^core:serde/Deserializer::deserialize_u6
         unreachable;
     });
     if @unlikely($inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_0: block -> "core:prelude/traits.wado//enum:Ordering" {
-        if local.tee $mv_1_8(v.high) <u 0_i64 {
-            break $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_0: 0;
-        }
-        if $mv_1_8 >u 0_i64 {
+        if v.high >u 0_i64 {
             break $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_0: 2;
         }
-        if local.tee $mv_1_8(v.low) <u -1_i64 {
+        if v.low <u -1_i64 {
             break $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_0: 0;
-        }
-        if $mv_1_8 >u -1_i64 {
-            break $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_0: 2;
         }
         break $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_0: 1;
     } == 2) {
@@ -1845,17 +1836,17 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/i
 fn "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/iter.wado/Iterator::count"(self) {
     let n: i32;
     n = 0;
-    b210: block {
-        l211: loop {
+    b207: block {
+        l208: loop {
             let $mv$$match_2$0: i32;
             let $mv$$match_2$1: char;
             multivalue_bind [$mv$$match_2$0, $mv$$match_2$1] = "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/iter.wado/Iterator::next$sroa[return]"(self);
             if $mv$$match_2$0 == 1 {
                 n = n + 1;
             } else {
-                break b210;
+                break b207;
             }
-            continue l211;
+            continue l208;
         };
     };
     return n;
@@ -2537,12 +2528,12 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelud
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]"(self, c, n) {
     let i: i32;
     i = 0;
-    b314: block {
-        l315: loop {
-            break_if b314 i >= n;
+    b311: block {
+        l312: loop {
+            break_if b311 i >= n;
             "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c);
             i = i + 1;
-            continue l315;
+            continue l312;
         };
     };
 }

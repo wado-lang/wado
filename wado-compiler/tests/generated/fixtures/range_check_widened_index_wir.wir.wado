@@ -84,7 +84,6 @@ fn "range_check_widened_index_wir.wado/count"($mv$xs$repr, $mv$xs$used) {
     let wide: i32;
     let item: i32;
     let $cse_16: bool;
-    let $cse_17: i64;
     let $sroa_$iter_0_index_19: i32;
     inside = 0;
     outside = 0;
@@ -96,37 +95,33 @@ fn "range_check_widened_index_wir.wado/count"($mv$xs$repr, $mv$xs$used) {
             item = builtin::array_get_value<i32>($mv$xs$repr, $sroa_$iter_0_index_19);
             $sroa_$iter_0_index_19 = $sroa_$iter_0_index_19 + 1;
             $cse_16 = item >= 0;
-            $cse_17 = builtin::i64_extend_i32_s(item);
             inside = inside + (item <u 1073741824);
             outside = outside + (1073741824 <=u item);
-            if select i32($cse_16, $cse_17 < 3000000000_i64, 0) {
+            if $cse_16 {
                 wide = wide + 1;
             }
             item = builtin::array_get_value<i32>($mv$xs$repr, $sroa_$iter_0_index_19);
             $sroa_$iter_0_index_19 = $sroa_$iter_0_index_19 + 1;
             $cse_16 = item >= 0;
-            $cse_17 = builtin::i64_extend_i32_s(item);
             inside = inside + (item <u 1073741824);
             outside = outside + (1073741824 <=u item);
-            if select i32($cse_16, $cse_17 < 3000000000_i64, 0) {
+            if $cse_16 {
                 wide = wide + 1;
             }
             item = builtin::array_get_value<i32>($mv$xs$repr, $sroa_$iter_0_index_19);
             $sroa_$iter_0_index_19 = $sroa_$iter_0_index_19 + 1;
             $cse_16 = item >= 0;
-            $cse_17 = builtin::i64_extend_i32_s(item);
             inside = inside + (item <u 1073741824);
             outside = outside + (1073741824 <=u item);
-            if select i32($cse_16, $cse_17 < 3000000000_i64, 0) {
+            if $cse_16 {
                 wide = wide + 1;
             }
             item = builtin::array_get_value<i32>($mv$xs$repr, $sroa_$iter_0_index_19);
             $sroa_$iter_0_index_19 = $sroa_$iter_0_index_19 + 1;
             $cse_16 = item >= 0;
-            $cse_17 = builtin::i64_extend_i32_s(item);
             inside = inside + (item <u 1073741824);
             outside = outside + (1073741824 <=u item);
-            if select i32($cse_16, $cse_17 < 3000000000_i64, 0) {
+            if $cse_16 {
                 wide = wide + 1;
             }
             continue l1;
@@ -138,10 +133,9 @@ fn "range_check_widened_index_wir.wado/count"($mv$xs$repr, $mv$xs$used) {
             item = builtin::array_get_value<i32>($mv$xs$repr, $sroa_$iter_0_index_19);
             $sroa_$iter_0_index_19 = $sroa_$iter_0_index_19 + 1;
             $cse_16 = item >= 0;
-            $cse_17 = builtin::i64_extend_i32_s(item);
             inside = inside + (item <u 1073741824);
             outside = outside + (1073741824 <=u item);
-            if select i32($cse_16, $cse_17 < 3000000000_i64, 0) {
+            if $cse_16 {
                 wide = wide + 1;
             }
             continue l7;
@@ -275,7 +269,9 @@ fn "range_check_widened_index_wir.wado/$cm_export__run"() {
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let value: i64;
+    let low: i64;
+    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
 }
 
 fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_count) {

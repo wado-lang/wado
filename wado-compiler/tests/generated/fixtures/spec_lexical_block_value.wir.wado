@@ -181,11 +181,11 @@ type "functype//spec_lexical_block_value.wado/$hole_fmt$spec_lexical_block_value
 
 type "functype//spec_lexical_block_value.wado/$cm_export__$test_0" = fn();  // TypeId(25)
 
-type "functype//spec_lexical_block_value.wado/$hole_fmt$spec_lexical_block_value.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]" = fn(i32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(26)
+type "functype//spec_lexical_block_value.wado/$hole_fmt$spec_lexical_block_value.wado/$tmpl$8e9680d631795fe2$sroa[f.buf]" = fn(ref "spec_lexical_block_value.wado//$tmpl$8e9680d631795fe2", i32, ref "core:prelude/string.wado//String");  // TypeId(26)
 
-type "functype//spec_lexical_block_value.wado/$hole_fmt$spec_lexical_block_value.wado/$tmpl$ce9bda9252f81986$sroa[t.h0]" = fn(bool, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(27)
+type "functype//spec_lexical_block_value.wado/$hole_fmt$spec_lexical_block_value.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]" = fn(i32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(27)
 
-type "functype//spec_lexical_block_value.wado/$hole_fmt$spec_lexical_block_value.wado/$tmpl$8e9680d631795fe2$sroa[f.buf]" = fn(ref "spec_lexical_block_value.wado//$tmpl$8e9680d631795fe2", i32, ref "core:prelude/string.wado//String");  // TypeId(28)
+type "functype//spec_lexical_block_value.wado/$hole_fmt$spec_lexical_block_value.wado/$tmpl$ce9bda9252f81986$sroa[t.h0]" = fn(bool, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(28)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(29)
 
@@ -375,7 +375,7 @@ import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
 global global:core:prelude/numeric.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
-global global:spec_lexical_block_value.wado::$const_obj_3: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(40, 41), used: 2 };
+global global:spec_lexical_block_value.wado::$const_obj_4: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(40, 41), used: 2 };
 
 fn "spec_lexical_block_value.wado/$hole_fmt$spec_lexical_block_value.wado/$tmpl$96e732242e36270f"($mv$t$h0, $mv$t$h1, $mv$t$h2, $mv$t$h3, $mv$t$h4, $mv$t$h5, $mv$t$h6, index, f) {
     if index == 0 {
@@ -477,6 +477,14 @@ u == (): "), used: 10 }, s7: struct.new "core:prelude/string.wado//String" { rep
     "wasi/task-return"(0);
 }
 
+fn "spec_lexical_block_value.wado/$hole_fmt$spec_lexical_block_value.wado/$tmpl$8e9680d631795fe2$sroa[f.buf]"(t, index, f) {
+    if @likely(index == 0) {
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"(f, global:spec_lexical_block_value.wado::$const_obj_4);
+    } else {
+        unreachable;
+    }
+}
+
 fn "spec_lexical_block_value.wado/$hole_fmt$spec_lexical_block_value.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]"(t, index, f) {
     if @likely(index == 0) {
         "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(t, f);
@@ -493,16 +501,10 @@ fn "spec_lexical_block_value.wado/$hole_fmt$spec_lexical_block_value.wado/$tmpl$
     }
 }
 
-fn "spec_lexical_block_value.wado/$hole_fmt$spec_lexical_block_value.wado/$tmpl$8e9680d631795fe2$sroa[f.buf]"(t, index, f) {
-    if @likely(index == 0) {
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"(f, global:spec_lexical_block_value.wado::$const_obj_3);
-    } else {
-        unreachable;
-    }
-}
-
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let $contract_arg_0: i64;
+    let $contract_arg_1: i64;
+    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {

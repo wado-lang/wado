@@ -272,7 +272,9 @@ fn "const_object_globalization_large_array.wado/$cm_export__run"() {
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let value: i64;
+    let low: i64;
+    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
 }
 
 fn "core:prelude/fpfmt.wado/mul_pow10"(p) {
@@ -1523,7 +1525,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<const_objec
     let q: u64;
     let pair: i32;
     let tens: i32;
-    let start_342: i32;
+    let start_350: i32;
     out_3 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(33), used: 0 };
     $inline_core_prelude_string_wado_String__internal_push_view_13: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_13;
@@ -1596,22 +1598,22 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<const_objec
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_3, is_negative_52);
         }
-        start_342 = out_3.used;
+        start_350 = out_3.used;
         out_3.used = is_negative_52;
-        builtin::array_set_u8(out_3.repr, start_342, 45);
+        builtin::array_set_u8(out_3.repr, start_350, 45);
     } else {
     }
     if @unlikely(local.tee is_negative_52(out_3.used + $mv$t$h0) > builtin::array_len(out_3.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_3, is_negative_52);
     }
-    start_342 = out_3.used;
+    start_350 = out_3.used;
     out_3.used = is_negative_52;
     $load_8 = out_3.repr;
-    $mv$t$h0 = start_342 + $mv$t$h0;
+    $mv$t$h0 = start_350 + $mv$t$h0;
     b207: block {
         l208: loop {
-            break_if b207 ($mv$t$h0 - start_342) < 2;
+            break_if b207 ($mv$t$h0 - start_350) < 2;
             q = x_56 /u 100_i64;
             tens = local.tee pair(builtin::i32_wrap_i64(x_56 - (q * 100_i64))) / 10;
             builtin::array_set_u8($load_8, $mv$t$h0 - 1, (48 + pair) - (tens * 10));
@@ -1621,8 +1623,8 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<const_objec
             continue l208;
         };
     };
-    if $mv$t$h0 > start_342 {
-        builtin::array_set_u8($load_8, start_342, 48 + builtin::i32_wrap_i64(x_56 %u 10_i64));
+    if $mv$t$h0 > start_350 {
+        builtin::array_set_u8($load_8, start_350, 48 + builtin::i32_wrap_i64(x_56 %u 10_i64));
     }
     if @unlikely(local.tee $mv$t$h0(is_negative_52 + 1) > builtin::array_len($load_8)) {
         cold_path;

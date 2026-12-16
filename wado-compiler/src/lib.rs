@@ -2723,10 +2723,16 @@ fn build_after_load<H: CompilerHost>(
             .into_iter()
             .map(|mut remark| {
                 // A copy a destructuring assignment makes says why it is no move.
-                // The remark anchors to the statement, so a statement reading
-                // no target makes no copy of its own to explain.
-                if let Some(site) = destructuring_fallbacks.get(&remark.span)
-                    && !site.target_reads.is_empty()
+                // The remark anchors to the statement, or to the right side's
+                // element once that element's read sits in a statement of its
+                // own; a statement reading no target makes no copy to explain.
+                if let Some(site) = destructuring_fallbacks.get(&remark.span).or_else(|| {
+                    destructuring_fallbacks.values().find(|site| {
+                        site.target_reads
+                            .iter()
+                            .any(|read| read.encloses(&remark.span))
+                    })
+                }) && !site.target_reads.is_empty()
                     && let Some(cause) = &site.cause
                 {
                     remark.message = format!("{}\n  note: {}", remark.message, cause.note());

@@ -185,9 +185,9 @@ type "functype//spec_control_flow_labeled_blocks.wado/$cm_export__$test_3_a_loop
 
 type "functype//spec_control_flow_labeled_blocks.wado/$test_3_a_loop_computes_a_value$cold0" = fn(i32);  // TypeId(32)
 
-type "functype//spec_control_flow_labeled_blocks.wado/$hole_fmt$spec_control_flow_labeled_blocks.wado/$tmpl$ae759505e61d42ff$sroa[t.h0]" = fn(ref "tuple//[i32, i32]", i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(33)
+type "functype//spec_control_flow_labeled_blocks.wado/$hole_fmt$spec_control_flow_labeled_blocks.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]" = fn(i32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(33)
 
-type "functype//spec_control_flow_labeled_blocks.wado/$hole_fmt$spec_control_flow_labeled_blocks.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]" = fn(i32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(34)
+type "functype//spec_control_flow_labeled_blocks.wado/$hole_fmt$spec_control_flow_labeled_blocks.wado/$tmpl$ae759505e61d42ff$sroa[t.h0]" = fn(ref "tuple//[i32, i32]", i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(34)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(35)
 
@@ -383,7 +383,6 @@ fn "spec_control_flow_labeled_blocks.wado/$test_1_a_labeled_block_leaves_a_loop_
     let current_46: i32;
     let self_50: ref "core:prelude/list.wado//List<i32>";
     let self_63: i32;
-    let self_70: ref "tuple//[i32, i32]";
     let $sroa_$iter_0_next_90: i32;
     let $sroa_$iter_1_next_94: i32;
     search: block {
@@ -415,8 +414,8 @@ fn "spec_control_flow_labeled_blocks.wado/$test_1_a_labeled_block_leaves_a_loop_
         hit = struct.new "tuple//[i32, i32]" { 0: -1, 1: -1 };
     };
     if @unlikely($inline__i32_i32__core_prelude_traits_wado_Eq__eq_18: block -> bool {
-        $sroa_$iter_0_next_90 = local.tee self_70(ref.as_non_null(hit)).0;
-        current_32 = self_70.1;
+        $sroa_$iter_0_next_90 = hit.0;
+        current_32 = hit.1;
         if $sroa_$iter_0_next_90 != 1 {
             break $inline__i32_i32__core_prelude_traits_wado_Eq__eq_18: 0;
         }
@@ -480,14 +479,6 @@ found: "), used: 125 }, s1: struct.new "core:prelude/string.wado//String" { repr
     unreachable;
 }
 
-fn "spec_control_flow_labeled_blocks.wado/$hole_fmt$spec_control_flow_labeled_blocks.wado/$tmpl$ae759505e61d42ff$sroa[t.h0]"(t, index, f) {
-    if @likely(index == 0) {
-        "core:prelude/tuple.wado/[i32,i32]^core:prelude/traits.wado/Inspect::inspect"(t.0, t.1, f);
-    } else {
-        unreachable;
-    }
-}
-
 fn "spec_control_flow_labeled_blocks.wado/$hole_fmt$spec_control_flow_labeled_blocks.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]"(t, index, f) {
     if @likely(index == 0) {
         "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(t, f);
@@ -496,8 +487,18 @@ fn "spec_control_flow_labeled_blocks.wado/$hole_fmt$spec_control_flow_labeled_bl
     }
 }
 
+fn "spec_control_flow_labeled_blocks.wado/$hole_fmt$spec_control_flow_labeled_blocks.wado/$tmpl$ae759505e61d42ff$sroa[t.h0]"(t, index, f) {
+    if @likely(index == 0) {
+        "core:prelude/tuple.wado/[i32,i32]^core:prelude/traits.wado/Inspect::inspect"(t.0, t.1, f);
+    } else {
+        unreachable;
+    }
+}
+
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let $contract_arg_0: i64;
+    let $contract_arg_1: i64;
+    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {

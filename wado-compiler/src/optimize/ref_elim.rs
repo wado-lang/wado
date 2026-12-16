@@ -1,6 +1,7 @@
 //! Reference elimination: drop the `let self = &arr` bindings inlining leaves
 //! behind, folding each `self.repr` back to `arr.repr`, field-access chains
-//! included, and a `self` handed whole to a call back to `&arr`.
+//! included, each `*self` back to `arr`, and a `self` handed whole to a call
+//! back to `&arr`.
 //! `build_ref_elim` classifies every use in one pristine-body analysis; the
 //! referent is then stored unresolved and resolved during the transform, so a
 //! transitive `let r2 = &r1.field` survives `r1`'s removal.
@@ -25,8 +26,8 @@ struct RefInfo {
     /// inherited referent of a transitive `let r = s` shadow). Resolved
     /// lazily during the transform.
     referent_e: ExprId,
-    /// True until a use other than a field access, or a call argument where
-    /// `passes_whole`, is found.
+    /// True until a use other than a field access, a call argument where
+    /// `passes_whole`, or a `*r` where `derefs_to_place`, is found.
     eliminable: bool,
     /// A `let r = s` shadow inheriting `s`'s referent. Its capture point is `s`'s
     /// binding, not its own, so the positional capture guard falls back to a
@@ -39,6 +40,9 @@ struct RefInfo {
     /// cost. Over a field, each fold would load the field again where `r`
     /// held it in a local.
     passes_whole: bool,
+    /// Whether `*r` folds to `E`: `E` is a place, not a cell. Over an inline
+    /// aggregate, each fold would build the aggregate again.
+    derefs_to_place: bool,
 }
 
 /// Reference elimination as a rule on the unified post-inline peephole session
@@ -129,6 +133,20 @@ impl RefElimRule {
             engine.alloc_minted_local("deref_value", source_type, false)
         })
     }
+
+    /// Replace `target` with the place the eliminable ref `r` names, typed as
+    /// the place is: a field reads through a reference as it reads the value,
+    /// and a pass that matches the receiver's type to its constant must see the
+    /// place's own. The resolved subtree's kind is *moved* (leaving `Dead`),
+    /// not cloned, so no child is shared between the orphan and `target`: a
+    /// later single-parent rewrite (SROA scalarization, copy-prop redirect)
+    /// would corrupt one parent and leave the other dangling.
+    fn splice_referent(&self, engine: &mut Engine, target: ExprId, r: u32) {
+        let resolved = resolve_via_engine(engine, self.refs[&r].referent_e, &self.refs);
+        let referent = std::mem::replace(&mut engine.body.exprs[resolved].kind, ExprKind::Dead);
+        engine.body.exprs[target].type_id = engine.body.exprs[resolved].type_id;
+        engine.replace_expr_kind(target, referent);
+    }
 }
 
 impl Rule for RefElimRule {
@@ -183,21 +201,7 @@ impl Rule for RefElimRule {
                 if !self.refs.get(&index).is_some_and(|i| i.eliminable) {
                     return false;
                 }
-                let referent_e = self.refs[&index].referent_e;
-                let resolved = resolve_via_engine(engine, referent_e, &self.refs);
-                // Replace `r` (the inner Local) with the resolved referent, typed
-                // as the referent is: a field reads through a reference as it
-                // reads the value, and a pass that matches the receiver's type
-                // to its constant must see the place's own. `resolved` is a
-                // fresh subtree; *move* its kind out (leaving `Dead`) rather
-                // than cloning it, so its child exprs are not shared between the
-                // orphaned `resolved` node and `inner_e`. A shared child would let
-                // a later single-parent rewrite (SROA scalarization, copy-prop
-                // redirect) corrupt one parent while leaving the other dangling.
-                let referent =
-                    std::mem::replace(&mut engine.body.exprs[resolved].kind, ExprKind::Dead);
-                engine.body.exprs[inner_e].type_id = engine.body.exprs[resolved].type_id;
-                engine.replace_expr_kind(inner_e, referent);
+                self.splice_referent(engine, inner_e, index);
                 true
             }
             // `r` handed whole to a call → `&E` taken again.
@@ -227,7 +231,7 @@ impl Rule for RefElimRule {
                 );
                 true
             }
-            // `*r` for a deref-only ref `r` → the literal's binding.
+            // `*r` → the place `r` names, or a deref-only `r`'s literal binding.
             ExprKind::Unary {
                 op: NirUnaryOp::Deref,
                 expr: inner,
@@ -241,6 +245,11 @@ impl Rule for RefElimRule {
                     return false;
                 };
                 let index = *index;
+                if let Some(info) = self.refs.get(&index).filter(|i| i.eliminable) {
+                    assert!(info.derefs_to_place, "`*r` survives only where it may");
+                    self.splice_referent(engine, id, index);
+                    return true;
+                }
                 if !self.deref_sources.contains_key(&index) {
                     return false;
                 }
@@ -620,7 +629,10 @@ impl Analysis<'_> {
             if is_place
                 || (matches!(op, NirUnaryOp::Ref) && is_inline_pure_aggregate(body, referent_e))
             {
-                let reference_type = body.exprs[value].type_id;
+                let not_cell = self
+                    .type_table
+                    .cell_payload(body.exprs[value].type_id)
+                    .is_none();
                 refs.insert(
                     local_index,
                     RefInfo {
@@ -629,7 +641,8 @@ impl Analysis<'_> {
                         inherited: false,
                         borrow: *op,
                         passes_whole: matches!(body.exprs[referent_e].kind, ExprKind::Local { .. })
-                            && self.type_table.cell_payload(reference_type).is_none(),
+                            && not_cell,
+                        derefs_to_place: is_place && not_cell,
                     },
                 );
                 return;
@@ -645,6 +658,7 @@ impl Analysis<'_> {
                 inherited: true,
                 borrow: info.borrow,
                 passes_whole: info.passes_whole,
+                derefs_to_place: info.derefs_to_place,
             };
             refs.insert(local_index, inherited);
         }
@@ -672,34 +686,52 @@ impl Analysis<'_> {
         }
     }
 
+    /// Classify the uses in `op`, unless `op` is itself a tracked ref the
+    /// enclosing use `admits`.
+    fn analyze_use(
+        &self,
+        op: Operand,
+        refs: &mut IndexMap<u32, RefInfo>,
+        admits: impl Fn(&RefInfo) -> bool,
+    ) {
+        // A promoted `Operand::Value` is a constant, not a tracked ref.
+        if let Some(e) = op.as_expr()
+            && let ExprKind::Local { index, .. } = &self.body.exprs[e].kind
+            && refs.get(index).is_some_and(&admits)
+        {
+            return;
+        }
+        self.analyze_expr_operand(op, refs);
+    }
+
     fn analyze_expr(&self, id: ExprId, refs: &mut IndexMap<u32, RefInfo>) {
         let body = self.body;
         match &body.exprs[id].kind {
-            // Field access on a tracked ref local: the pattern we optimize — an
-            // acceptable use, so do not mark non-eliminable. Recurse into a
-            // non-Local inner so nested ref uses are still classified.
-            ExprKind::FieldAccess { expr: inner, .. } => {
-                let inner = *inner;
-                // A promoted `Operand::Value` inner is a constant, not a tracked ref.
-                if let Some(ie) = inner.as_expr()
-                    && let ExprKind::Local { index, .. } = &body.exprs[ie].kind
-                    && refs.contains_key(index)
-                {
-                    return;
-                }
-                self.analyze_expr_operand(inner, refs);
-            }
-            // A call handed `r` whole takes `&E` in its place where `r` passes whole.
+            // Field access on a tracked ref local: the pattern we optimize.
+            ExprKind::FieldAccess { expr: inner, .. } => self.analyze_use(*inner, refs, |_| true),
+            ExprKind::Unary {
+                op: NirUnaryOp::Deref,
+                expr: inner,
+            } => self.analyze_use(*inner, refs, |info| info.derefs_to_place),
             ExprKind::Call { args, .. } => {
                 for arg in args.iter().map(|a| a.expr) {
-                    if let Some(ae) = arg.as_expr()
-                        && let ExprKind::Local { index, .. } = &body.exprs[ae].kind
-                        && refs.get(index).is_some_and(|info| info.passes_whole)
-                    {
-                        continue;
-                    }
-                    self.analyze_expr_operand(arg, refs);
+                    self.analyze_use(arg, refs, |info| info.passes_whole);
                 }
+            }
+            // `*r = v` writes into the object `r` names; `E = v` would rebind
+            // `E` to `v` instead.
+            ExprKind::Assign { target, value } => {
+                let (target, value) = (*target, *value);
+                if let ExprKind::Unary {
+                    op: NirUnaryOp::Deref,
+                    expr: inner,
+                } = body.exprs[target].kind
+                {
+                    self.analyze_use(inner, refs, |_| false);
+                } else {
+                    self.analyze_expr(target, refs);
+                }
+                self.analyze_expr_operand(value, refs);
             }
             // Any other use of a tracked ref local: non-eliminable.
             ExprKind::Local { index, .. } => {

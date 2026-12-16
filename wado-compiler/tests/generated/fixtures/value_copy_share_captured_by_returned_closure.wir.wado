@@ -204,9 +204,9 @@ type "functype//value_copy_share_captured_by_returned_closure.wado/$test_2_a_clo
 
 type "functype//value_copy_share_captured_by_returned_closure.wado/$test_3_a_reference_returned_through_a_named_call_keeps_the_copy$cold0" = fn(i32);  // TypeId(38)
 
-type "functype//value_copy_share_captured_by_returned_closure.wado/$hole_fmt$value_copy_share_captured_by_returned_closure.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]" = fn(i32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(39)
+type "functype//value_copy_share_captured_by_returned_closure.wado/$hole_fmt$value_copy_share_captured_by_returned_closure.wado/$tmpl$ce9bda9252f81986$sroa[t.h0]" = fn(bool, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(39)
 
-type "functype//value_copy_share_captured_by_returned_closure.wado/$hole_fmt$value_copy_share_captured_by_returned_closure.wado/$tmpl$ce9bda9252f81986$sroa[t.h0]" = fn(bool, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(40)
+type "functype//value_copy_share_captured_by_returned_closure.wado/$hole_fmt$value_copy_share_captured_by_returned_closure.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]" = fn(i32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(40)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(41)
 
@@ -399,22 +399,18 @@ global mut global:value_copy_share_captured_by_returned_closure.wado::STASHED: r
 global global:core:prelude/numeric.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 
 fn "value_copy_share_captured_by_returned_closure.wado/$cm_export__$test_0_a_closure_returned_by_a_capturing_closure_keeps_the_copy"() {
-    let $load_0: ref "core:prelude/list.wado//List<value_copy_share_captured_by_returned_closure.wado/Range>";
-    let $load_2: i32;
+    let elements: ref "Array<value_copy_share_captured_by_returned_closure.wado/Range>";
     let ref_val: ref "value_copy_share_captured_by_returned_closure.wado//Range";
-    $load_0 = struct.new "value_copy_share_captured_by_returned_closure.wado//Class" { ranges: struct.new "core:prelude/list.wado//List<value_copy_share_captured_by_returned_closure.wado/Range>" { repr: array.new_fixed<ref "value_copy_share_captured_by_returned_closure.wado//Range">(struct.new "value_copy_share_captured_by_returned_closure.wado//Range" { lo: 1, hi: black_box(3) }), used: 1 }, neg: 0 }.ranges;
-    let $array_clone_src_1: ref "Array<value_copy_share_captured_by_returned_closure.wado/Range>";
-    $array_clone_src_1 = $load_0.repr;
-    $load_2 = $load_0.used;
+    elements = array.new_fixed<ref "value_copy_share_captured_by_returned_closure.wado//Range">(struct.new "value_copy_share_captured_by_returned_closure.wado//Range" { lo: 1, hi: black_box(3) });
     let $array_clone_dst_2: ref "Array<value_copy_share_captured_by_returned_closure.wado/Range>";
-    $array_clone_dst_2 = builtin::array_new<ref "value_copy_share_captured_by_returned_closure.wado//Range">($load_2);
+    $array_clone_dst_2 = builtin::array_new<ref "value_copy_share_captured_by_returned_closure.wado//Range">(1);
     let $array_clone_i_4: i32;
     $array_clone_i_4 = 0;
     let $array_clone_elem_5: ref null "value_copy_share_captured_by_returned_closure.wado//Range";
     $array_clone_deep_prefix: block {
         l0: loop {
-            break_if $array_clone_deep_prefix $array_clone_i_4 >= $load_2;
-            $array_clone_elem_5 = builtin::array_get_value<ref "value_copy_share_captured_by_returned_closure.wado//Range">($array_clone_src_1, $array_clone_i_4);
+            break_if $array_clone_deep_prefix $array_clone_i_4 >= 1;
+            $array_clone_elem_5 = builtin::array_get_value<ref "value_copy_share_captured_by_returned_closure.wado//Range">(elements, $array_clone_i_4);
             builtin::array_set<ref "value_copy_share_captured_by_returned_closure.wado//Range">($array_clone_dst_2, $array_clone_i_4, (if ref.is_null($array_clone_elem_5) -> ref null "value_copy_share_captured_by_returned_closure.wado//Range" {
                 $array_clone_elem_5;
             } else {
@@ -424,27 +420,12 @@ fn "value_copy_share_captured_by_returned_closure.wado/$cm_export__$test_0_a_clo
             continue l0;
         };
     };
-    builtin::array_get_value<ref "value_copy_share_captured_by_returned_closure.wado//Range">($load_0.repr, 0).hi = 100;
-    if @unlikely((local.tee $load_2($inline_value_copy_share_captured_by_returned_closure_wado__Closure_1___call_0: block -> bool {
+    builtin::array_get_value<ref "value_copy_share_captured_by_returned_closure.wado//Range">(elements, 0).hi = 100;
+    if @unlikely((local.tee $array_clone_i_4($inline_value_copy_share_captured_by_returned_closure_wado__Closure_1___call_0: block -> bool {
         $array_clone_i_4 = 0;
         b3: block {
             l4: loop {
-                break_if b3 (builtin::i64_extend_i32_s($array_clone_i_4) + 3_i64) >= builtin::i64_extend_i32_s($load_2);
-                ref_val = builtin::array_get_value<ref "value_copy_share_captured_by_returned_closure.wado//Range">($array_clone_dst_2, $array_clone_i_4);
-                $array_clone_i_4 = $array_clone_i_4 + 1;
-                if (ref_val.lo <= 5) & (5 <= ref_val.hi) {
-                    break $inline_value_copy_share_captured_by_returned_closure_wado__Closure_1___call_0: 1;
-                }
-                ref_val = builtin::array_get_value<ref "value_copy_share_captured_by_returned_closure.wado//Range">($array_clone_dst_2, $array_clone_i_4);
-                $array_clone_i_4 = $array_clone_i_4 + 1;
-                if (ref_val.lo <= 5) & (5 <= ref_val.hi) {
-                    break $inline_value_copy_share_captured_by_returned_closure_wado__Closure_1___call_0: 1;
-                }
-                ref_val = builtin::array_get_value<ref "value_copy_share_captured_by_returned_closure.wado//Range">($array_clone_dst_2, $array_clone_i_4);
-                $array_clone_i_4 = $array_clone_i_4 + 1;
-                if (ref_val.lo <= 5) & (5 <= ref_val.hi) {
-                    break $inline_value_copy_share_captured_by_returned_closure_wado__Closure_1___call_0: 1;
-                }
+                break_if b3 $array_clone_i_4 >= 1;
                 ref_val = builtin::array_get_value<ref "value_copy_share_captured_by_returned_closure.wado//Range">($array_clone_dst_2, $array_clone_i_4);
                 $array_clone_i_4 = $array_clone_i_4 + 1;
                 if (ref_val.lo <= 5) & (5 <= ref_val.hi) {
@@ -453,43 +434,68 @@ fn "value_copy_share_captured_by_returned_closure.wado/$cm_export__$test_0_a_clo
                 continue l4;
             };
         };
-        b9: block {
-            l10: loop {
-                break_if b9 $array_clone_i_4 >= $load_2;
-                ref_val = builtin::array_get_value<ref "value_copy_share_captured_by_returned_closure.wado//Range">($array_clone_dst_2, $array_clone_i_4);
-                $array_clone_i_4 = $array_clone_i_4 + 1;
-                if (ref_val.lo <= 5) & (5 <= ref_val.hi) {
-                    break $inline_value_copy_share_captured_by_returned_closure_wado__Closure_1___call_0: 1;
-                }
-                continue l10;
-            };
-        };
         break $inline_value_copy_share_captured_by_returned_closure_wado__Closure_1___call_0: 0;
     }) == 0) == 0) {
         cold_path;
-        "value_copy_share_captured_by_returned_closure.wado/$test_0_a_closure_returned_by_a_capturing_closure_keeps_the_copy$cold0"($load_2);
+        "value_copy_share_captured_by_returned_closure.wado/$test_0_a_closure_returned_by_a_capturing_closure_keeps_the_copy$cold0"($array_clone_i_4);
         unreachable;
     }
     "wasi/task-return"(0);
 }
 
 fn "value_copy_share_captured_by_returned_closure.wado/$cm_export__$test_1_a_closure_returned_through_a_named_call_keeps_the_copy"() {
-    let $load_0: ref "core:prelude/list.wado//List<value_copy_share_captured_by_returned_closure.wado/Range>";
-    let $load_2: i32;
+    let elements: ref "Array<value_copy_share_captured_by_returned_closure.wado/Range>";
     let ref_val: ref "value_copy_share_captured_by_returned_closure.wado//Range";
-    $load_0 = struct.new "value_copy_share_captured_by_returned_closure.wado//Class" { ranges: struct.new "core:prelude/list.wado//List<value_copy_share_captured_by_returned_closure.wado/Range>" { repr: array.new_fixed<ref "value_copy_share_captured_by_returned_closure.wado//Range">(struct.new "value_copy_share_captured_by_returned_closure.wado//Range" { lo: 1, hi: black_box(3) }), used: 1 }, neg: 0 }.ranges;
-    let $array_clone_src_1: ref "Array<value_copy_share_captured_by_returned_closure.wado/Range>";
-    $array_clone_src_1 = $load_0.repr;
-    $load_2 = $load_0.used;
+    elements = array.new_fixed<ref "value_copy_share_captured_by_returned_closure.wado//Range">(struct.new "value_copy_share_captured_by_returned_closure.wado//Range" { lo: 1, hi: black_box(3) });
     let $array_clone_dst_2: ref "Array<value_copy_share_captured_by_returned_closure.wado/Range>";
-    $array_clone_dst_2 = builtin::array_new<ref "value_copy_share_captured_by_returned_closure.wado//Range">($load_2);
+    $array_clone_dst_2 = builtin::array_new<ref "value_copy_share_captured_by_returned_closure.wado//Range">(1);
     let $array_clone_i_4: i32;
     $array_clone_i_4 = 0;
     let $array_clone_elem_5: ref null "value_copy_share_captured_by_returned_closure.wado//Range";
     $array_clone_deep_prefix: block {
+        l6: loop {
+            break_if $array_clone_deep_prefix $array_clone_i_4 >= 1;
+            $array_clone_elem_5 = builtin::array_get_value<ref "value_copy_share_captured_by_returned_closure.wado//Range">(elements, $array_clone_i_4);
+            builtin::array_set<ref "value_copy_share_captured_by_returned_closure.wado//Range">($array_clone_dst_2, $array_clone_i_4, (if ref.is_null($array_clone_elem_5) -> ref null "value_copy_share_captured_by_returned_closure.wado//Range" {
+                $array_clone_elem_5;
+            } else {
+                "value_copy_share_captured_by_returned_closure.wado/$value_copy$value_copy_share_captured_by_returned_closure.wado/Range"(ref.as_non_null($array_clone_elem_5));
+            }));
+            $array_clone_i_4 = $array_clone_i_4 + 1;
+            continue l6;
+        };
+    };
+    builtin::array_get_value<ref "value_copy_share_captured_by_returned_closure.wado//Range">(elements, 0).hi = 100;
+    if @unlikely((local.tee $array_clone_i_4($inline_value_copy_share_captured_by_returned_closure_wado__Closure_3___call_0: block -> bool {
+        $array_clone_i_4 = 0;
+        b9: block {
+            l10: loop {
+                break_if b9 $array_clone_i_4 >= 1;
+                ref_val = builtin::array_get_value<ref "value_copy_share_captured_by_returned_closure.wado//Range">($array_clone_dst_2, $array_clone_i_4);
+                $array_clone_i_4 = $array_clone_i_4 + 1;
+                if (ref_val.lo <= 5) & (5 <= ref_val.hi) {
+                    break $inline_value_copy_share_captured_by_returned_closure_wado__Closure_3___call_0: 1;
+                }
+                continue l10;
+            };
+        };
+        break $inline_value_copy_share_captured_by_returned_closure_wado__Closure_3___call_0: 0;
+    }) == 0) == 0) {
+        cold_path;
+        "value_copy_share_captured_by_returned_closure.wado/$test_1_a_closure_returned_through_a_named_call_keeps_the_copy$cold0"($array_clone_i_4);
+        unreachable;
+    }
+    "wasi/task-return"(0);
+}
+
+fn "value_copy_share_captured_by_returned_closure.wado/$cm_export__$test_2_a_closure_stored_in_a_global_keeps_the_copy"() {
+    let elements: ref "Array<value_copy_share_captured_by_returned_closure.wado/Range>";
+    let self_21: ref null "canonical//CanonicalClosure_0";
+    elements = array.new_fixed<ref "value_copy_share_captured_by_returned_closure.wado//Range">(struct.new "value_copy_share_captured_by_returned_closure.wado//Range" { lo: 1, hi: black_box(3) });
+    global:value_copy_share_captured_by_returned_closure.wado::STASHED = struct.new "canonical//CanonicalClosure_0" { env: struct.new "value_copy_share_captured_by_returned_closure.wado//$Closure_5" { $capture_0: struct.new "value_copy_share_captured_by_returned_closure.wado//Class" { ranges: struct.new "core:prelude/list.wado//List<value_copy_share_captured_by_returned_closure.wado/Range>" { repr: let $array_clone_dst_2: ref "Array<value_copy_share_captured_by_returned_closure.wado/Range>"; $array_clone_dst_2 = builtin::array_new<ref "value_copy_share_captured_by_returned_closure.wado//Range">(1); let $array_clone_i_4: i32; $array_clone_i_4 = 0; let $array_clone_elem_5: ref null "value_copy_share_captured_by_returned_closure.wado//Range"; $array_clone_deep_prefix: block {
         l12: loop {
-            break_if $array_clone_deep_prefix $array_clone_i_4 >= $load_2;
-            $array_clone_elem_5 = builtin::array_get_value<ref "value_copy_share_captured_by_returned_closure.wado//Range">($array_clone_src_1, $array_clone_i_4);
+            break_if $array_clone_deep_prefix $array_clone_i_4 >= 1;
+            $array_clone_elem_5 = builtin::array_get_value<ref "value_copy_share_captured_by_returned_closure.wado//Range">(elements, $array_clone_i_4);
             builtin::array_set<ref "value_copy_share_captured_by_returned_closure.wado//Range">($array_clone_dst_2, $array_clone_i_4, (if ref.is_null($array_clone_elem_5) -> ref null "value_copy_share_captured_by_returned_closure.wado//Range" {
                 $array_clone_elem_5;
             } else {
@@ -498,75 +504,9 @@ fn "value_copy_share_captured_by_returned_closure.wado/$cm_export__$test_1_a_clo
             $array_clone_i_4 = $array_clone_i_4 + 1;
             continue l12;
         };
-    };
-    builtin::array_get_value<ref "value_copy_share_captured_by_returned_closure.wado//Range">($load_0.repr, 0).hi = 100;
-    if @unlikely((local.tee $load_2($inline_value_copy_share_captured_by_returned_closure_wado__Closure_3___call_0: block -> bool {
-        $array_clone_i_4 = 0;
-        b15: block {
-            l16: loop {
-                break_if b15 (builtin::i64_extend_i32_s($array_clone_i_4) + 3_i64) >= builtin::i64_extend_i32_s($load_2);
-                ref_val = builtin::array_get_value<ref "value_copy_share_captured_by_returned_closure.wado//Range">($array_clone_dst_2, $array_clone_i_4);
-                $array_clone_i_4 = $array_clone_i_4 + 1;
-                if (ref_val.lo <= 5) & (5 <= ref_val.hi) {
-                    break $inline_value_copy_share_captured_by_returned_closure_wado__Closure_3___call_0: 1;
-                }
-                ref_val = builtin::array_get_value<ref "value_copy_share_captured_by_returned_closure.wado//Range">($array_clone_dst_2, $array_clone_i_4);
-                $array_clone_i_4 = $array_clone_i_4 + 1;
-                if (ref_val.lo <= 5) & (5 <= ref_val.hi) {
-                    break $inline_value_copy_share_captured_by_returned_closure_wado__Closure_3___call_0: 1;
-                }
-                ref_val = builtin::array_get_value<ref "value_copy_share_captured_by_returned_closure.wado//Range">($array_clone_dst_2, $array_clone_i_4);
-                $array_clone_i_4 = $array_clone_i_4 + 1;
-                if (ref_val.lo <= 5) & (5 <= ref_val.hi) {
-                    break $inline_value_copy_share_captured_by_returned_closure_wado__Closure_3___call_0: 1;
-                }
-                ref_val = builtin::array_get_value<ref "value_copy_share_captured_by_returned_closure.wado//Range">($array_clone_dst_2, $array_clone_i_4);
-                $array_clone_i_4 = $array_clone_i_4 + 1;
-                if (ref_val.lo <= 5) & (5 <= ref_val.hi) {
-                    break $inline_value_copy_share_captured_by_returned_closure_wado__Closure_3___call_0: 1;
-                }
-                continue l16;
-            };
-        };
-        b21: block {
-            l22: loop {
-                break_if b21 $array_clone_i_4 >= $load_2;
-                ref_val = builtin::array_get_value<ref "value_copy_share_captured_by_returned_closure.wado//Range">($array_clone_dst_2, $array_clone_i_4);
-                $array_clone_i_4 = $array_clone_i_4 + 1;
-                if (ref_val.lo <= 5) & (5 <= ref_val.hi) {
-                    break $inline_value_copy_share_captured_by_returned_closure_wado__Closure_3___call_0: 1;
-                }
-                continue l22;
-            };
-        };
-        break $inline_value_copy_share_captured_by_returned_closure_wado__Closure_3___call_0: 0;
-    }) == 0) == 0) {
-        cold_path;
-        "value_copy_share_captured_by_returned_closure.wado/$test_1_a_closure_returned_through_a_named_call_keeps_the_copy$cold0"($load_2);
-        unreachable;
-    }
-    "wasi/task-return"(0);
-}
-
-fn "value_copy_share_captured_by_returned_closure.wado/$cm_export__$test_2_a_closure_stored_in_a_global_keeps_the_copy"() {
-    let $load_0: ref "core:prelude/list.wado//List<value_copy_share_captured_by_returned_closure.wado/Range>";
-    let $load_2: i32;
-    let self_21: ref null "canonical//CanonicalClosure_0";
-    global:value_copy_share_captured_by_returned_closure.wado::STASHED = struct.new "canonical//CanonicalClosure_0" { env: struct.new "value_copy_share_captured_by_returned_closure.wado//$Closure_5" { $capture_0: struct.new "value_copy_share_captured_by_returned_closure.wado//Class" { ranges: $load_0 = struct.new "value_copy_share_captured_by_returned_closure.wado//Class" { ranges: struct.new "core:prelude/list.wado//List<value_copy_share_captured_by_returned_closure.wado/Range>" { repr: array.new_fixed<ref "value_copy_share_captured_by_returned_closure.wado//Range">(struct.new "value_copy_share_captured_by_returned_closure.wado//Range" { lo: 1, hi: black_box(3) }), used: 1 }, neg: 0 }.ranges; struct.new "core:prelude/list.wado//List<value_copy_share_captured_by_returned_closure.wado/Range>" { repr: let $array_clone_src_1: ref "Array<value_copy_share_captured_by_returned_closure.wado/Range>"; $array_clone_src_1 = $load_0.repr; $load_2 = $load_0.used; let $array_clone_dst_2: ref "Array<value_copy_share_captured_by_returned_closure.wado/Range>"; $array_clone_dst_2 = builtin::array_new<ref "value_copy_share_captured_by_returned_closure.wado//Range">($load_2); let $array_clone_i_4: i32; $array_clone_i_4 = 0; let $array_clone_elem_5: ref null "value_copy_share_captured_by_returned_closure.wado//Range"; $array_clone_deep_prefix: block {
-        l24: loop {
-            break_if $array_clone_deep_prefix $array_clone_i_4 >= $load_2;
-            $array_clone_elem_5 = builtin::array_get_value<ref "value_copy_share_captured_by_returned_closure.wado//Range">($array_clone_src_1, $array_clone_i_4);
-            builtin::array_set<ref "value_copy_share_captured_by_returned_closure.wado//Range">($array_clone_dst_2, $array_clone_i_4, (if ref.is_null($array_clone_elem_5) -> ref null "value_copy_share_captured_by_returned_closure.wado//Range" {
-                $array_clone_elem_5;
-            } else {
-                "value_copy_share_captured_by_returned_closure.wado/$value_copy$value_copy_share_captured_by_returned_closure.wado/Range"(ref.as_non_null($array_clone_elem_5));
-            }));
-            $array_clone_i_4 = $array_clone_i_4 + 1;
-            continue l24;
-        };
-    }; $array_clone_dst_2, used: $load_2 }, neg: 0 } }, func: ref.func "closure/value_copy_share_captured_by_returned_closure.wado/$closure_wrapper_0" };
-    builtin::array_get_value<ref "value_copy_share_captured_by_returned_closure.wado//Range">($load_0.repr, 0).hi = 100;
-    if @unlikely(local.tee $load_2(block -> i32 {
+    }; $array_clone_dst_2, used: 1 }, neg: 0 } }, func: ref.func "closure/value_copy_share_captured_by_returned_closure.wado/$closure_wrapper_0" };
+    builtin::array_get_value<ref "value_copy_share_captured_by_returned_closure.wado//Range">(elements, 0).hi = 100;
+    if @unlikely(local.tee $array_clone_i_4(block -> i32 {
         call_ref "functype/$canonical_closure_fn_0"(self_21.func, local.tee self_21($inline_nested_closure_stashed_1__$inline_core_prelude_option_wado_Option_fn____i32___unwrap_3: block -> ref "canonical//CanonicalClosure_0" {
             if @likely(ref.is_null(local.tee self_21(global:value_copy_share_captured_by_returned_closure.wado::STASHED)) == 0) {
                 break $inline_nested_closure_stashed_1__$inline_core_prelude_option_wado_Option_fn____i32___unwrap_3: ref.as_non_null(self_21);
@@ -578,46 +518,37 @@ fn "value_copy_share_captured_by_returned_closure.wado/$cm_export__$test_2_a_clo
         }).env);
     }) != 3) {
         cold_path;
-        "value_copy_share_captured_by_returned_closure.wado/$test_2_a_closure_stored_in_a_global_keeps_the_copy$cold0"($load_2);
+        "value_copy_share_captured_by_returned_closure.wado/$test_2_a_closure_stored_in_a_global_keeps_the_copy$cold0"($array_clone_i_4);
         unreachable;
     }
     "wasi/task-return"(0);
 }
 
 fn "value_copy_share_captured_by_returned_closure.wado/$cm_export__$test_3_a_reference_returned_through_a_named_call_keeps_the_copy"() {
-    let $load_0: ref "core:prelude/list.wado//List<value_copy_share_captured_by_returned_closure.wado/Range>";
-    let $load_2: i32;
-    $load_0 = struct.new "value_copy_share_captured_by_returned_closure.wado//Class" { ranges: struct.new "core:prelude/list.wado//List<value_copy_share_captured_by_returned_closure.wado/Range>" { repr: array.new_fixed<ref "value_copy_share_captured_by_returned_closure.wado//Range">(struct.new "value_copy_share_captured_by_returned_closure.wado//Range" { lo: 1, hi: black_box(3) }), used: 1 }, neg: 0 }.ranges;
-    let $array_clone_src_1: ref "Array<value_copy_share_captured_by_returned_closure.wado/Range>";
-    $array_clone_src_1 = $load_0.repr;
-    $load_2 = $load_0.used;
+    let elements: ref "Array<value_copy_share_captured_by_returned_closure.wado/Range>";
+    elements = array.new_fixed<ref "value_copy_share_captured_by_returned_closure.wado//Range">(struct.new "value_copy_share_captured_by_returned_closure.wado//Range" { lo: 1, hi: black_box(3) });
     let $array_clone_dst_2: ref "Array<value_copy_share_captured_by_returned_closure.wado/Range>";
-    $array_clone_dst_2 = builtin::array_new<ref "value_copy_share_captured_by_returned_closure.wado//Range">($load_2);
+    $array_clone_dst_2 = builtin::array_new<ref "value_copy_share_captured_by_returned_closure.wado//Range">(1);
     let $array_clone_i_4: i32;
     $array_clone_i_4 = 0;
     let $array_clone_elem_5: ref null "value_copy_share_captured_by_returned_closure.wado//Range";
     $array_clone_deep_prefix: block {
-        l29: loop {
-            break_if $array_clone_deep_prefix $array_clone_i_4 >= $load_2;
-            $array_clone_elem_5 = builtin::array_get_value<ref "value_copy_share_captured_by_returned_closure.wado//Range">($array_clone_src_1, $array_clone_i_4);
+        l17: loop {
+            break_if $array_clone_deep_prefix $array_clone_i_4 >= 1;
+            $array_clone_elem_5 = builtin::array_get_value<ref "value_copy_share_captured_by_returned_closure.wado//Range">(elements, $array_clone_i_4);
             builtin::array_set<ref "value_copy_share_captured_by_returned_closure.wado//Range">($array_clone_dst_2, $array_clone_i_4, (if ref.is_null($array_clone_elem_5) -> ref null "value_copy_share_captured_by_returned_closure.wado//Range" {
                 $array_clone_elem_5;
             } else {
                 "value_copy_share_captured_by_returned_closure.wado/$value_copy$value_copy_share_captured_by_returned_closure.wado/Range"(ref.as_non_null($array_clone_elem_5));
             }));
             $array_clone_i_4 = $array_clone_i_4 + 1;
-            continue l29;
+            continue l17;
         };
     };
-    builtin::array_get_value<ref "value_copy_share_captured_by_returned_closure.wado//Range">($load_0.repr, 0).hi = 100;
-    if @unlikely(0 >= $load_2) {
+    builtin::array_get_value<ref "value_copy_share_captured_by_returned_closure.wado//Range">(elements, 0).hi = 100;
+    if @unlikely(local.tee $array_clone_i_4(builtin::array_get_value<ref "value_copy_share_captured_by_returned_closure.wado//Range">($array_clone_dst_2, 0).hi) != 3) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<value_copy_share_captured_by_returned_closure.wado/Range>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(0, $load_2, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("value_copy_share_captured_by_returned_closure.wado:59"), used: 53 });
-        unreachable;
-    }
-    if @unlikely(local.tee $load_2(builtin::array_get_value<ref "value_copy_share_captured_by_returned_closure.wado//Range">($array_clone_dst_2, 0).hi) != 3) {
-        cold_path;
-        "value_copy_share_captured_by_returned_closure.wado/$test_3_a_reference_returned_through_a_named_call_keeps_the_copy$cold0"($load_2);
+        "value_copy_share_captured_by_returned_closure.wado/$test_3_a_reference_returned_through_a_named_call_keeps_the_copy$cold0"($array_clone_i_4);
         unreachable;
     }
     "wasi/task-return"(0);
@@ -667,14 +598,6 @@ returned_ref_through_call(&mut c): "), used: 227 }, s1: struct.new "core:prelude
     unreachable;
 }
 
-fn "value_copy_share_captured_by_returned_closure.wado/$hole_fmt$value_copy_share_captured_by_returned_closure.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]"(t, index, f) {
-    if @likely(index == 0) {
-        "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(t, f);
-    } else {
-        unreachable;
-    }
-}
-
 fn "value_copy_share_captured_by_returned_closure.wado/$hole_fmt$value_copy_share_captured_by_returned_closure.wado/$tmpl$ce9bda9252f81986$sroa[t.h0]"(t, index, f) {
     if @likely(index == 0) {
         "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(t, f);
@@ -683,8 +606,18 @@ fn "value_copy_share_captured_by_returned_closure.wado/$hole_fmt$value_copy_shar
     }
 }
 
+fn "value_copy_share_captured_by_returned_closure.wado/$hole_fmt$value_copy_share_captured_by_returned_closure.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]"(t, index, f) {
+    if @likely(index == 0) {
+        "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(t, f);
+    } else {
+        unreachable;
+    }
+}
+
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let $contract_arg_0: i64;
+    let $contract_arg_1: i64;
+    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {
@@ -732,16 +665,16 @@ fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_coun
     let pair: i32;
     let tens: i32;
     digit_count = offset + digit_count;
-    b41: block {
-        l42: loop {
-            break_if b41 (digit_count - offset) < 2;
+    b28: block {
+        l29: loop {
+            break_if b28 (digit_count - offset) < 2;
             q = val /u 100_i64;
             tens = local.tee pair(builtin::i32_wrap_i64(val - (q * 100_i64))) / 10;
             builtin::array_set_u8(arr, digit_count - 1, (48 + pair) - (tens * 10));
             builtin::array_set_u8(arr, digit_count - 2, 48 + tens);
             digit_count = digit_count - 2;
             val = q;
-            continue l42;
+            continue l29;
         };
     };
     if digit_count > offset {
@@ -883,12 +816,12 @@ fn "core:prelude/string.wado/utf8_prefix_end"(repr, start, len, char_count) {
     let seen: i32;
     end = 0;
     seen = 0;
-    b74: block {
-        l75: loop {
-            break_if b74 ((end < len) & (seen < char_count)) == 0;
+    b61: block {
+        l62: loop {
+            break_if b61 ((end < len) & (seen < char_count)) == 0;
             end = end + "core:prelude/string.wado/utf8_seq_len"(builtin::array_get_value<u8>(repr, start + end));
             seen = seen + 1;
-            continue l75;
+            continue l62;
         };
     };
     if end > len {
@@ -957,14 +890,14 @@ fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
-    b91: block {
-        l92: loop {
-            break_if b91 i > $licm_arith_9;
+    b78: block {
+        l79: loop {
+            break_if b78 i > $licm_arith_9;
             at_5 = src_start + i;
             v = i8x16.replace_lane(15, i8x16.replace_lane(14, i8x16.replace_lane(13, i8x16.replace_lane(12, i8x16.replace_lane(11, i8x16.replace_lane(10, i8x16.replace_lane(9, i8x16.replace_lane(8, i8x16.replace_lane(7, i8x16.replace_lane(6, i8x16.replace_lane(5, i8x16.replace_lane(4, i8x16.replace_lane(3, i8x16.replace_lane(2, i8x16.replace_lane(1, i8x16.splat(builtin::array_get_value_u8(arr, at_5)), builtin::array_get_value_u8(arr, at_5 + 1)), builtin::array_get_value_u8(arr, at_5 + 2)), builtin::array_get_value_u8(arr, at_5 + 3)), builtin::array_get_value_u8(arr, at_5 + 4)), builtin::array_get_value_u8(arr, at_5 + 5)), builtin::array_get_value_u8(arr, at_5 + 6)), builtin::array_get_value_u8(arr, at_5 + 7)), builtin::array_get_value_u8(arr, at_5 + 8)), builtin::array_get_value_u8(arr, at_5 + 9)), builtin::array_get_value_u8(arr, at_5 + 10)), builtin::array_get_value_u8(arr, at_5 + 11)), builtin::array_get_value_u8(arr, at_5 + 12)), builtin::array_get_value_u8(arr, at_5 + 13)), builtin::array_get_value_u8(arr, at_5 + 14)), builtin::array_get_value_u8(arr, at_5 + 15));
             builtin::store_v128(ptr + i, v);
             i = i + 16;
-            continue l92;
+            continue l79;
         };
     };
     if i <= (len - 8) {
@@ -973,9 +906,9 @@ fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
         builtin::store_i64(ptr + i, w);
         i = i + 8;
     }
-    b94: block {
-        l95: loop {
-            break_if b94 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
+    b81: block {
+        l82: loop {
+            break_if b81 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
             builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
             i = i + 1;
             builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
@@ -984,15 +917,15 @@ fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
             i = i + 1;
             builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
             i = i + 1;
-            continue l95;
+            continue l82;
         };
     };
-    b96: block {
-        l97: loop {
-            break_if b96 i >= len;
+    b83: block {
+        l84: loop {
+            break_if b83 i >= len;
             builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
             i = i + 1;
-            continue l97;
+            continue l84;
         };
     };
 }
@@ -1070,7 +1003,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
     ptr = builtin::i32_wrap_i64("core:rt/cm_lower_list_u8"($mv$data$repr, 0, $mv$data$end));
     taken = 0;
     block {
-        l106: loop {
+        l93: loop {
             delivered_6 = local.tee written("core:rt/cm_stream_write_once"(handle, ptr + taken, $mv$data$end - taken)) >>u 4;
             written = "core:prelude/async.wado/copy_result"(written);
             taken = taken + delivered_6;
@@ -1078,7 +1011,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
                 drop("mem/realloc"(ptr, $mv$data$end, 1, 0));
                 return written;
             }
-            continue l106;
+            continue l93;
         };
     };
 }
@@ -1312,17 +1245,17 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/i
 fn "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/iter.wado/Iterator::count"(self) {
     let n: i32;
     n = 0;
-    b128: block {
-        l129: loop {
+    b115: block {
+        l116: loop {
             let $mv$$match_2$0: i32;
             let $mv$$match_2$1: char;
             multivalue_bind [$mv$$match_2$0, $mv$$match_2$1] = "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/iter.wado/Iterator::next$sroa[return]"(self);
             if $mv$$match_2$0 == 1 {
                 n = n + 1;
             } else {
-                break b128;
+                break b115;
             }
-            continue l129;
+            continue l116;
         };
     };
     return n;
@@ -1978,12 +1911,12 @@ fn "value_copy_share_captured_by_returned_closure.wado/value_copy_share_captured
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]"(self, c, n) {
     let i: i32;
     i = 0;
-    b224: block {
-        l225: loop {
-            break_if b224 i >= n;
+    b211: block {
+        l212: loop {
+            break_if b211 i >= n;
             "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c);
             i = i + 1;
-            continue l225;
+            continue l212;
         };
     };
 }

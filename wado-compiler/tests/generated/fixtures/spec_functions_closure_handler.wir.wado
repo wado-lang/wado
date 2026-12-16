@@ -413,7 +413,7 @@ global global:core:prelude/array.wado::$const_obj_8: ref "core:prelude/string.wa
 global global:core:prelude/array.wado::$const_obj_9: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(91, 93), used: 2 };
 global global:core:prelude/format.wado::$const_obj_11: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(92, 117, 123), used: 3 };
 global global:core:prelude/numeric.wado::$const_obj_12: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
-global global:core:prelude/numeric.wado::$const_obj_14: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(48, 120), used: 2 };
+global global:core:prelude/numeric.wado::$const_obj_15: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(48, 120), used: 2 };
 
 fn "spec_functions_closure_handler.wado/$cm_export__$test_0"() {
     let $load_8: i32;
@@ -425,18 +425,18 @@ fn "spec_functions_closure_handler.wado/$cm_export__$test_0"() {
     let $licm_repr_32: ref Array<u8>;
     let $save_spec_functions_closure_handler.wado/Log: ref null "spec_functions_closure_handler.wado//$Dispatch_spec_functions_closure_handler.wado/Log";
     let message: ref "core:prelude/string.wado//String";
-    let $local_1_40: ref null "spec_functions_closure_handler.wado//$Dispatch_spec_functions_closure_handler.wado/Log";
+    let $local_1: ref null "spec_functions_closure_handler.wado//$Dispatch_spec_functions_closure_handler.wado/Log";
     let $local_2: ref "spec_functions_closure_handler.wado//$Dispatch_spec_functions_closure_handler.wado/Log";
     let v: ref "core:prelude/list.wado//List<core:prelude/string.wado/String>";
     sink = struct.new "spec_functions_closure_handler.wado//Sink" { lines: struct.new "core:prelude/list.wado//List<core:prelude/string.wado/String>" { repr: array.new_fixed<ref "core:prelude/string.wado//String">(), used: 0 } };
     global:spec_functions_closure_handler.wado::$effect_spec_functions_closure_handler.wado/Log = struct.new "spec_functions_closure_handler.wado//$Dispatch_spec_functions_closure_handler.wado/Log" { outer: local.tee $save_spec_functions_closure_handler.wado/Log(global:spec_functions_closure_handler.wado::$effect_spec_functions_closure_handler.wado/Log), op_emit: struct.new "canonical//CanonicalClosure_1" { env: struct.new "spec_functions_closure_handler.wado//$Closure_1" { $capture_0: sink }, func: ref.func "closure/spec_functions_closure_handler.wado/$closure_wrapper_0" } };
     $inline_spec_functions_closure_handler_wado__Closure_0___call_0__$inline__effect_dispatch__spec_functions_closure_handler_wado_Log__emit_0: block {
         message = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(104, 105), used: 2 };
-        if @likely(ref.is_null(local.tee $local_1_40(global:spec_functions_closure_handler.wado::$effect_spec_functions_closure_handler.wado/Log)) == 0) {
-            global:spec_functions_closure_handler.wado::$effect_spec_functions_closure_handler.wado/Log = local.tee $local_2(ref.as_non_null($local_1_40)).outer;
+        if @likely(ref.is_null(local.tee $local_1(global:spec_functions_closure_handler.wado::$effect_spec_functions_closure_handler.wado/Log)) == 0) {
+            global:spec_functions_closure_handler.wado::$effect_spec_functions_closure_handler.wado/Log = local.tee $local_2(ref.as_non_null($local_1)).outer;
             let $indirect_call_2: ref null "canonical//CanonicalClosure_1";
             call_ref "functype/$canonical_closure_fn_1"($indirect_call_2.func, local.tee $indirect_call_2($local_2.op_emit).env, message);
-            break $inline_spec_functions_closure_handler_wado__Closure_0___call_0__$inline__effect_dispatch__spec_functions_closure_handler_wado_Log__emit_0: global:spec_functions_closure_handler.wado::$effect_spec_functions_closure_handler.wado/Log = $local_1_40;
+            break $inline_spec_functions_closure_handler_wado__Closure_0___call_0__$inline__effect_dispatch__spec_functions_closure_handler_wado_Log__emit_0: global:spec_functions_closure_handler.wado::$effect_spec_functions_closure_handler.wado/Log = $local_1;
         } else {
             "core:rt/panic"(local.tee message(global:spec_functions_closure_handler.wado::$const_obj_2).repr, message.used);
             unreachable;
@@ -543,7 +543,9 @@ fn "spec_functions_closure_handler.wado/$hole_fmt$spec_functions_closure_handler
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let $contract_arg_0: i64;
+    let $contract_arg_1: i64;
+    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {
@@ -1302,7 +1304,8 @@ fn "core:prelude/string.wado/$hole_fmt$core:prelude/string.wado/$tmpl$ce9bda9252
 }
 
 fn "core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(capacity) {
-    return select i32(capacity > 4, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), 4);
+    let $contract_arg_0: i64;
+    return builtin::i32_wrap_i64(select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > 4_i64, local.tee $contract_arg_0(builtin::i64_extend_i32_s(capacity) * 2_i64), 4_i64)), 2147483647_i64));
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"(buf) {
@@ -2078,7 +2081,7 @@ fn "core:prelude/numeric.wado/u64::fmt_base$sroa[self.value]"(self, f, base, upp
 }
 
 fn "core:prelude/numeric.wado/i32^core:prelude/traits.wado/LowerHex::fmt_lower_hex$sroa[self.value]"(self, f) {
-    "core:prelude/numeric.wado/u64::fmt_base$sroa[self.value]"(builtin::i64_extend_i32_u(self), f, 16, 0, global:core:prelude/numeric.wado::$const_obj_14);
+    "core:prelude/numeric.wado/u64::fmt_base$sroa[self.value]"(builtin::i64_extend_i32_u(self), f, 16, 0, global:core:prelude/numeric.wado::$const_obj_15);
 }
 
 fn "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(self, f) {

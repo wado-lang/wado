@@ -1245,7 +1245,7 @@ impl NirRefVisitor for SlotReadCollector {
 /// [`count_local_uses_in_stmt`] counts within one statement, so the two compare.
 /// The engine's use index sees the skeleton only, hence the second term.
 fn body_uses(engine: &Engine, local: u32) -> usize {
-    engine.local_reads(local).len() + engine.promoted_read_count(local)
+    engine.local_reads(local).count() + engine.promoted_read_count(local)
 }
 
 /// Counts every read of `local_idx`, skeleton and value pool alike.
@@ -1459,36 +1459,31 @@ fn renamable_locals(engine: &Engine, arm: BlockId, binding: Option<u32>) -> Vec<
     if let Some(binding) = binding {
         *bound.entry(binding).or_default() += 1;
     }
-    // A binding or a read the body no longer holds stays in the use index; no
-    // copy reaches it, so the census counts the body alone.
-    let root = NodeRef::Block(engine.body.root());
-    let everywhere = bindings_under(engine, root);
     let under_arm = |mut node: NodeRef| loop {
         if node == NodeRef::Block(arm) {
             return true;
         }
         let Some(parent) = engine.parent_of(node) else {
-            return node != root;
+            return false;
         };
         node = parent;
     };
     bound
         .into_iter()
         .filter(|&(local, lets)| {
-            everywhere.get(&local) == Some(&lets)
+            engine.local_bindings(local) == lets
                 && engine.promoted_read_count(local) == 0
                 && engine
                     .local_reads(local)
-                    .iter()
-                    .all(|&read| under_arm(NodeRef::Expr(read)))
+                    .all(|read| under_arm(NodeRef::Expr(read)))
         })
         .map(|(local, _)| local)
         .collect()
 }
 
 /// How many `let`s and pattern bindings under `node` bind each local.
-fn bindings_under(engine: &Engine, node: NodeRef) -> IndexMap<u32, u32> {
-    let mut bound: IndexMap<u32, u32> = IndexMap::default();
+fn bindings_under(engine: &Engine, node: NodeRef) -> IndexMap<u32, usize> {
+    let mut bound: IndexMap<u32, usize> = IndexMap::default();
     engine.body.for_each_node_under(node, |n| match n {
         NodeRef::Stmt(s) => {
             if let StmtKind::Let { local_index, .. } = engine.body.stmts[s].kind {
@@ -2518,8 +2513,7 @@ fn plan_slot_temp_sroa(engine: &mut Engine, let_s: StmtId) -> Option<SlotTempSro
     // `clone_block` copies `local_index` verbatim, and a second copy's reads
     // would be rewritten to slot locals only the first copy's exits assign.
     // A skeleton read that is no projection fails the census, and the use index
-    // finds one without walking the body. Only an attached read counts: the
-    // index keeps reads an edit orphaned, which the walk never reaches.
+    // finds one without walking the body.
     let projects_slot = |read: ExprId| {
         engine.parent_of(NodeRef::Expr(read)).is_some_and(|p| {
             matches!(p, NodeRef::Expr(fa) if matches!(&body.exprs[fa].kind,
@@ -2528,8 +2522,7 @@ fn plan_slot_temp_sroa(engine: &mut Engine, let_s: StmtId) -> Option<SlotTempSro
     };
     if engine
         .local_reads(temp_local)
-        .iter()
-        .any(|&read| !projects_slot(read) && engine.is_attached(NodeRef::Expr(read)))
+        .any(|read| !projects_slot(read))
     {
         return None;
     }
