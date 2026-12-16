@@ -2665,8 +2665,8 @@ mod tests {
 
     /// A declaration's own expression typed with the error type keeps its
     /// module from reify, as an error outside every body does. A parameter
-    /// default is walked in its function's body and in each caller's, which
-    /// it faults instead.
+    /// default is walked in its function's body, which it faults instead; a
+    /// caller that leaves it out calls its holder and stays clean.
     #[test]
     fn an_error_typed_declaration_expression_keeps_its_module_from_reify() {
         let reified_with = |item: &str| {
@@ -2691,7 +2691,7 @@ mod tests {
                  fn caller() -> i32 { return take(); }"
             )
             .unwrap(),
-            ["make", "clean", "run"]
+            ["make", "caller", "clean", "run"]
         );
     }
 
