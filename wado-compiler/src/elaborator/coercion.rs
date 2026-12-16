@@ -1,7 +1,6 @@
 //! Numeric literal coercion and type coercion.
 
 use super::Elaborator;
-use super::call::DefaultWalk;
 use super::infer::{infer_var_answers, unify};
 use super::instantiate::Instantiated;
 use super::scope::Scope;
@@ -210,8 +209,6 @@ pub(super) struct PendingLiterals {
     /// Collected for a projection whose receiver is resolving: it takes over
     /// every variable the receiver call leaves open.
     awaits_receiver: bool,
-    /// The default walks reading one of `own_vars`, run once it is answered.
-    pub(super) walks: Vec<DefaultWalk>,
     /// The operators over one of `own_vars`, dispatched again once it is
     /// answered: `wrap(1).v + 1` is `i128`'s `Add` where `x: i128` answers.
     operators: Vec<DeferredOperator>,
@@ -251,7 +248,6 @@ impl PendingLiterals {
             own_vars: own_vars.to_vec(),
             literals: Vec::new(),
             awaits_receiver: false,
-            walks: Vec::new(),
             operators: Vec::new(),
         }
     }
@@ -267,7 +263,6 @@ impl PendingLiterals {
     fn is_empty(&self) -> bool {
         self.own_vars.is_empty()
             && self.literals.is_empty()
-            && self.walks.is_empty()
             && self.operators.is_empty()
     }
 }
@@ -744,7 +739,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// Chain each variable a literal or a default walk of `pending` waits on
+    /// Chain each variable a literal of `pending` waits on
     /// that `ret` answers with a type naming only an enclosing call's open
     /// variables. In `unbox(wrap(1), x)` the literal is then pending at
     /// `unbox`'s `T`, which `x` answers, rather than taking its default before
@@ -758,17 +753,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let Some(ret) = ret else {
             return;
         };
-        let walked = pending
-            .walks
-            .iter()
-            .flat_map(|walk| &walk.bindings)
-            .filter_map(|binding| binding.settled.type_id());
         let applied: Vec<TypeId> = pending
             .literals
             .iter()
-            .map(|(_, var)| *var)
-            .chain(walked)
-            .map(|ty| self.apply_infer_holes(ty))
+            .map(|(_, var)| self.apply_infer_holes(*var))
             .collect();
         let waited: Vec<TypeId> = {
             let tt = self.tysys.type_table.borrow();
@@ -1154,11 +1142,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
             if yields_to_return {
                 self.equate(var, default);
-            }
-        }
-        for walk in pending.walks {
-            if let Some(walk) = self.defer_default_walk(walk) {
-                self.run_default_walk(walk, ctx);
             }
         }
         for operator in pending.operators {

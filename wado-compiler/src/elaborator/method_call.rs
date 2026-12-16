@@ -20,7 +20,7 @@ use crate::tir::{
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
-use super::call::{CallSolve, bind_nearer};
+use super::call::{CallSolve, DefaultsAt, bind_nearer, omits_a_default};
 use super::callee::StaticMethodRef;
 use super::coercion::ExpectedReturn;
 use super::expr::IndexAccess;
@@ -1114,17 +1114,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Some(inst) => self.instantiate_types(&expected_param_types, inst),
             None => expected_param_types.clone(),
         };
-        self.fill_trailing_defaults(
-            &mut args,
-            &default_expected,
-            &defaults,
-            Some(callee_module.clone()),
-            Some(self_binding),
-            &default_type_bindings,
-            defaults_site.or(call_id),
-            ctx,
-            |_, _, _, _| {},
-        );
+        match defaults_site.or(call_id) {
+            Some(id) => self.fill_trailing_defaults(
+                &mut args,
+                &default_expected,
+                &defaults,
+                callee_module.clone(),
+                Some(self_binding),
+                &default_type_bindings,
+                DefaultsAt { id, span },
+            ),
+            None => assert!(
+                !omits_a_default(args.len(), &defaults),
+                "a call no source spells leaves no default out"
+            ),
+        }
 
         // Arity, once the declared defaults have filled what they can. A
         // defaulted parameter is optional and the rest are required; the
@@ -1352,7 +1356,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 param_is_mut,
                 defaults,
                 substituted_param_types.clone(),
-                callee_module,
                 return_type,
                 method_type_args,
                 self_copied_out,

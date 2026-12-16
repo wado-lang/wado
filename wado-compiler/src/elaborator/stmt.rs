@@ -694,24 +694,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             BindingSite::Let,
             ctx,
         );
-        let Some(binding) = let_stmt.pattern.as_name() else {
-            return;
-        };
-        let mut closure_candidate = ast_value;
-        while let ast::Expr::Unary(u) = closure_candidate {
-            closure_candidate = &u.expr;
-        }
-        if let ast::Expr::Closure(closure) = closure_candidate {
-            let defaults: Vec<(String, Option<ast::Expr>)> = closure
-                .params
-                .iter()
-                .map(|p| (p.name.clone(), p.default.clone()))
-                .collect();
-            if defaults.iter().any(|(_, d)| d.is_some()) {
-                ctx.closure_defaults
-                    .insert(binding.name.to_string(), defaults);
-            }
-        }
     }
 
     /// Resolve a `let PAT = EXPR else { ... }` statement. The else block is

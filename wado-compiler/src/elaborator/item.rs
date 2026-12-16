@@ -11,10 +11,12 @@ use crate::compiler_item::{
     CompilerItem, CompilerItemKind, RegisterError, Resolved, parse_compiler_item_attrs,
 };
 use crate::component_model::wado_primitive_name_to_cm;
-use crate::hashmap::IndexSet;
+use crate::hashmap::{IndexMap, IndexSet};
 use crate::logger::Logger;
 use crate::module_source::ModuleSource;
-use crate::name::{FqTypeName, MethodName, display_generic_name, global_name};
+use crate::name::{
+    FqTypeName, MethodName, default_holder_name, display_generic_name, global_name,
+};
 use crate::tir::{
     AssocTypeSig, TirEffectOp, TirParam, TraitFrame, TraitRef, TypeId, impl_slot_end,
 };
@@ -1304,11 +1306,11 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         &mut self,
         default_ast: &ast::Expr,
         earlier: &[(AstId, TypeId)],
-    ) -> Vec<AstId> {
+    ) -> Vec<String> {
         let affine_params = self.annotate_ctx.trait_ctx.affine_params();
         let mut idents = SpelledIdents::default();
         idents.visit_expr(default_ast);
-        let mut named = IndexSet::default();
+        let mut named: IndexMap<AstId, String> = IndexMap::default();
         for (use_id, name, span) in idents.0 {
             let Some(&param) = self.sem.bindings.references.get(&use_id) else {
                 continue;
@@ -1316,14 +1318,21 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             let Some(&(_, param_type)) = earlier.iter().find(|(id, _)| *id == param) else {
                 continue;
             };
+            if named.contains_key(&param) {
+                continue;
+            }
             let taken = !self.tysys.type_table.borrow().is_mut_ref(param_type)
                 && self.tysys.is_affine(param_type, &affine_params);
-            if named.insert(param) && taken {
-                let _ = self.emit(TypeError::DefaultNamesAffineParam { param: name, span });
+            if taken {
+                let _ = self.emit(TypeError::DefaultNamesAffineParam {
+                    param: name.clone(),
+                    span,
+                });
             }
+            named.insert(param, name);
         }
-        (earlier.iter().map(|&(id, _)| id))
-            .filter(|id| named.contains(id))
+        (earlier.iter())
+            .filter_map(|(id, _)| named.get(id).cloned())
             .collect()
     }
 
@@ -1333,9 +1342,11 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         &mut self,
         default_ast: &ast::Expr,
         of: DefaultOf,
-        named: Vec<AstId>,
+        named: Vec<String>,
         returns: TypeId,
     ) {
+        let owner = self.tysys.resolutions.defs().name(of.decl);
+        let name = default_holder_name(owner, &default_ast.span());
         let type_params = {
             let table = self.tysys.type_table.borrow();
             // A binder standing for a concrete type, or for a function type, is
@@ -1361,6 +1372,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         self.sem.types.default_holders.insert(
             default_ast.id(),
             DefaultHolderSig {
+                name,
                 of: of.decl,
                 index: u32::try_from(of.index)
                     .expect("a declaration lists fewer than 2^32 parameters"),

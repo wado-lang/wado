@@ -408,15 +408,13 @@ pub(super) struct TraitParamFromImpl<'p, 'a, A> {
     /// Whether the parameter occupies `slot` at all. An `fn`-bound one is
     /// realised in its own type, so it takes an argument position and no slot.
     pub(super) takes_a_slot: bool,
-    pub(super) bounds: Vec<ScopedBound>,
 }
 
 /// Each parameter of a trait declaration with the argument a site wrote for
-/// it, both its numberings, and its bounds pinned to `implementing`.
+/// it, and both its numberings.
 pub(super) fn trait_params_from_impl<'p, 'a, A>(
     params: &'p [ast::GenericParam],
     args: &'a [A],
-    implementing: Option<SelfBinding>,
 ) -> Vec<TraitParamFromImpl<'p, 'a, A>> {
     let mut slot = 1;
     params
@@ -430,7 +428,6 @@ pub(super) fn trait_params_from_impl<'p, 'a, A>(
                 arg: args.get(at),
                 slot,
                 takes_a_slot,
-                bounds: ScopedBound::pin_declared(param, implementing),
             };
             slot += u32::from(takes_a_slot);
             this
@@ -1042,11 +1039,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         self.annotate_ctx.trait_ctx.self_reads_trait = None;
     }
 
-    /// Leave no `Self` standing: the frame of a declaration that binds none.
-    pub(super) fn clear_self_binding(&mut self) {
-        drop(self.annotate_ctx.take_self_frame());
-    }
-
     /// [`Self::set_self_binding`] for the duration of `body`, restoring the
     /// frame it replaced on return (panic-safe).
     pub(super) fn with_self_binding<R>(
@@ -1606,9 +1598,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// header owes them ([`Self::check_trait_ref_arg_bounds`]), and an impl
     /// parameter has only the bounds the impl writes.
     ///
-    /// `implementing` is what the trait declared these bounds' `Self` to mean.
-    /// The caller passes it rather than leaving this to read ambient state it
-    /// may not have set yet.
+    /// `implementing` names the trait. The caller passes it rather than
+    /// leaving this to read ambient state it may not have set yet.
     pub(super) fn bind_trait_type_params_from_impl(
         &mut self,
         trait_type: &ast::Type,
@@ -1624,8 +1615,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             ast::Type::Generic(g) => &g.args,
             _ => &[],
         };
-        let supplied =
-            trait_params_from_impl(&trait_decl_type_params, trait_args, Some(implementing));
+        let supplied = trait_params_from_impl(&trait_decl_type_params, trait_args);
         for TraitParamFromImpl { param, arg, .. } in supplied {
             let Some(arg) = arg else {
                 continue;

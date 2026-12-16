@@ -1972,11 +1972,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         for call in facts.literal_conversions.values_mut() {
             sub_literal_from_call(tt, call, subst);
         }
-        // A call's omitted arguments produced facts of their own, and one of
-        // those may itself be a defaulted call. Swept here rather than beside
-        // the caller's walk, so reaching a walk reaches everything under it.
-        for overlay in facts.default_overlays.values_mut() {
-            Self::sweep_body_facts(tt, overlay, sweep);
+        for site in facts.default_sites.values_mut() {
+            if let Some(self_type) = &mut site.self_type {
+                *self_type = sub(tt, *self_type, subst);
+            }
+            for (.., settled) in &mut site.settled {
+                *settled = sub(tt, *settled, subst);
+            }
+            for (_, expected) in &mut site.defaults {
+                *expected = sub(tt, *expected, subst);
+            }
         }
     }
 }
@@ -2056,9 +2061,6 @@ pub(super) fn uninferable_type_param(kind: &str, name: &str) -> String {
     )
 }
 
-/// One substitution per fact kind that can hold a `TypeId`, shared by the
-/// top-level sweep and the per-iteration overlay sweep so neither can hold a
-/// list the other has outgrown.
 fn sub(tt: &mut TypeTable, t: TypeId, subst: &IndexMap<InferVarId, TypeId>) -> TypeId {
     tt.substitute_infer_vars(t, subst)
 }

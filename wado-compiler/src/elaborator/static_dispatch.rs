@@ -7,6 +7,7 @@ use super::Elaborator;
 use super::call::ArgSite;
 use super::call::ArgsSite;
 use super::call::CaseSite;
+use super::call::DefaultsAt;
 use super::call::GivenSlots;
 use super::call::InheritedStatic;
 use super::call::PathCall;
@@ -77,7 +78,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         receiver_type: TypeId,
         suffix: &str,
         resolved_args: &mut ResolvedArgs,
-        ctx: &mut FunctionContext,
     ) -> TypeId {
         let PathCall {
             call,
@@ -122,7 +122,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 &call.args,
                 expected_type,
                 call.span,
-                ctx,
             )
         {
             return return_type;
@@ -355,7 +354,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             call.id,
             call.span,
             expected_type,
-            Some(ctx),
         )
     }
 
@@ -664,22 +662,22 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 Some(defaults_module.clone()),
             );
             self.record_default_walk(
-                call.id,
-                call.span,
+                DefaultsAt {
+                    id: call.id,
+                    span: call.span,
+                },
                 &args,
                 &param_types,
                 &param_defaults,
-                defaults_module.clone(),
+                defaults_module,
                 Some(self_binding),
                 &type_bindings,
-                ctx,
             );
             let key = call.id;
             self.sem.types.static_method_dispatch.insert(
                 key,
                 StaticMethodDispatch {
                     method_def: method_info_result.method_def,
-                    defaults_module,
                     function_ref: func_ref,
                     param_is_mut: vec![false; args.len()],
                     type_args: vec![],
@@ -723,7 +721,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             resolved.given_slots(),
             &resolved.args,
             expected_type,
-            ctx,
         )
     }
 
@@ -1325,17 +1322,25 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             static_method_module.clone(),
         );
         bind_nearer(&mut static_type_bindings, own);
-        self.fill_trailing_defaults(
-            &mut args,
-            &param_types,
-            &static_method_defaults,
-            static_method_module.clone(),
-            Some(self_binding),
-            &static_type_bindings,
-            Some(static_call.id),
-            ctx,
-            |_, _, default_expr, _| arg_sites.push(ArgSite::written(default_expr)),
-        );
+        let written = args.len();
+        if let Some(home) = static_method_module.clone() {
+            self.fill_trailing_defaults(
+                &mut args,
+                &param_types,
+                &static_method_defaults,
+                home,
+                Some(self_binding),
+                &static_type_bindings,
+                DefaultsAt {
+                    id: static_call.id,
+                    span: static_call.span,
+                },
+            );
+        }
+        let filled = static_method_defaults.iter().skip(written).take(args.len() - written);
+        arg_sites.extend(filled.map(|(_, default)| {
+            ArgSite::written(default.as_ref().expect("a filled position has a default"))
+        }));
 
         // A declared static is checked against its signature here, where the
         // spelled `Type::<T>::method(…)` call would otherwise reach codegen
@@ -1450,7 +1455,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 &arg_sites,
                 expected_type,
                 static_call.span,
-                ctx,
             )
         {
             return resolved;
@@ -1590,24 +1594,22 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let defaults_module =
             static_method_module.unwrap_or_else(|| func_ref.module_source.clone());
         self.record_default_walk(
-            static_call.id,
-            static_call.span,
+            DefaultsAt {
+                id: static_call.id,
+                span: static_call.span,
+            },
             &args,
             &param_types,
             &static_method_defaults,
-            defaults_module.clone(),
+            defaults_module,
             Some(self_binding),
             &static_type_bindings,
-            ctx,
         );
         let key = static_call.id;
         self.sem.types.static_method_dispatch.insert(
             key,
             StaticMethodDispatch {
                 method_def: declaration,
-                // The scope annotate resolved these defaults in, so reify
-                // resolves them in the same one.
-                defaults_module,
                 function_ref: func_ref,
                 param_is_mut,
                 type_args: method_type_args,
@@ -1633,7 +1635,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         call_id: AstId,
         span: Span,
         expected_type: Option<TypeId>,
-        ctx: Option<&mut FunctionContext>,
     ) -> TypeId {
         let struct_name = call_receiver
             .name(self.tysys.resolutions.defs())
@@ -1823,36 +1824,29 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         let type_bindings = match &callee_sig {
             Some(sig) => {
-                let own_ids = sig.own_type_param_ids();
-                let own_params = sig.own_params.clone();
-                self.value_default_slot_bindings(
-                    &own_params,
-                    &own_ids,
+                let (_, mut type_bindings) =
+                    self.static_impl_bindings(link_type, sig.declaring_impl);
+                let own = self.value_default_slot_bindings(
+                    &sig.own_params,
+                    &sig.own_type_param_ids(),
                     self_binding,
                     method_type_args.to_vec(),
                     Some(defaults_module.clone()),
-                )
+                );
+                bind_nearer(&mut type_bindings, own);
+                type_bindings
             }
             None => Vec::new(),
         };
-        match ctx {
-            Some(ctx) => self.record_default_walk(
-                call_id,
-                span,
-                args,
-                &callee_params.param_types,
-                &callee_params.param_defaults,
-                defaults_module,
-                Some(self_binding),
-                &type_bindings,
-                ctx,
-            ),
-            None => assert_eq!(
-                args.len(),
-                callee_params.param_types.len(),
-                "a call resolved past its body omits no default"
-            ),
-        }
+        self.record_default_walk(
+            DefaultsAt { id: call_id, span },
+            args,
+            &callee_params.param_types,
+            &callee_params.param_defaults,
+            defaults_module,
+            Some(self_binding),
+            &type_bindings,
+        );
 
         let StaticMethodRef {
             module: struct_module,

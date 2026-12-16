@@ -16,6 +16,7 @@ mod closure;
 pub(crate) mod coercion;
 mod control_flow;
 mod declaration_attrs;
+mod default_check;
 mod exhaustiveness;
 mod expr;
 pub(crate) mod float_literal;
@@ -990,7 +991,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         param_is_mut: Vec<bool>,
         param_defaults: Vec<(String, Option<ast::Expr>)>,
         param_types: Vec<TypeId>,
-        defaults_module: ModuleSource,
         return_type: TypeId,
         method_type_args: Vec<TypeId>,
         self_copied_out: Option<sem::types::SelfCopiedOut>,
@@ -1007,7 +1007,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 param_is_mut,
                 param_defaults,
                 param_types,
-                defaults_module,
                 return_type,
                 method_type_args,
                 self_copied_out,

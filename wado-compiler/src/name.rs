@@ -16,6 +16,7 @@ use crate::lexer::is_ident_continue;
 use crate::module_source::ModuleSource;
 use crate::nir_package::{FieldForm, ReturnShape};
 use crate::syntax::{CONTEXTUAL_KEYWORDS, KEYWORDS, NAME_KEYWORDS};
+use crate::token::Span;
 use heck::{ToKebabCase, ToSnakeCase, ToUpperCamelCase};
 use sha2::{Digest, Sha256};
 use std::fmt;
@@ -185,10 +186,11 @@ pub fn contract_holder_name(method: &str) -> String {
 
 const CONTRACT_HOLDER_PREFIX: &str = "$contract$";
 
-/// The name of the function holding the default of the parameter or field at
-/// `index` in the declaration named `owner`.
-pub fn default_holder_name(owner: &str, index: u32) -> String {
-    format!("$default${owner}${index}")
+/// The name of the function holding the default written at `at` in the
+/// declaration named `owner`. The declaration's module holds it, where no two
+/// defaults are written at one place.
+pub fn default_holder_name(owner: &str, at: &Span) -> String {
+    format!("$default${owner}${}_{}", at.line, at.column)
 }
 
 /// The names a default's holder takes the site's file, line and function

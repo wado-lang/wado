@@ -20,9 +20,8 @@ use super::infer::unify;
 use super::infer_hole::{BoundRows, uninferable_type_param};
 use super::instantiate::{InstanceKind, Instantiated, Instantiation, SlotLinks, static_slot_owner};
 use super::method_call::{PreselectedArg, QualifiedAnswer, Qualifier, StaticReceiver};
-use super::pending_selection::Undecided;
-use super::scope::{BinderInScope, BoundsOf, ParamRef, Scope, ScopedBound};
-use super::sem::types::{BodyFacts, IndirectCallee, ListViewConversion, StaticMethodDispatch};
+use super::scope::{BinderInScope, BoundsOf, ParamRef, Scope};
+use super::sem::types::{DefaultSite, IndirectCallee, ListViewConversion, StaticMethodDispatch};
 use super::sig::{DeclSig, MethodSig, Param};
 use super::static_call::ReceiverId;
 use super::trait_env;
@@ -32,7 +31,6 @@ use super::type_resolution::ParamSpace;
 use super::typecheck::{Settles, TypeCheckResult, check_assignable};
 use super::types::{FunctionContext, TypeError, VarRef, newtype_member_owner};
 use super::tysys::TypeSystem;
-use super::util;
 use super::util::{integer_digits, parse_i128_literal};
 use super::{Elaborator, InstanceImpl, InstanceOrder};
 use crate::ast::{AstId, GenericParam};
@@ -398,35 +396,14 @@ pub(super) enum SigChoice {
 #[derive(Debug, Clone)]
 pub(super) struct DefaultTypeBinding {
     pub(super) param: ParamRef,
-    /// What a default dispatching on the parameter has to go on where the
-    /// argument is itself a parameter.
-    pub(super) bounds: Vec<ScopedBound>,
     pub(super) settled: SettledAs,
 }
 
-/// The defaults a site left out, walked in the module that wrote them under
-/// the type arguments the site settled on.
-pub(super) struct DefaultWalk {
-    pub(super) site: Option<AstId>,
-    pub(super) home: Option<ModuleSource>,
-    /// What `Self` means where the defaults were written: a method's
-    /// receiver, and nothing for a declaration binding none.
-    pub(super) self_binding: Option<SelfBinding>,
-    pub(super) bindings: Vec<DefaultTypeBinding>,
-    /// Bound ahead of the first default: the parameters the site wrote.
-    pub(super) written: Vec<(String, TypeId)>,
-    pub(super) defaults: Vec<WalkedDefault>,
-}
-
-/// One default of a [`DefaultWalk`].
-pub(super) struct WalkedDefault {
-    /// The parameter it binds for the defaults after it.
-    pub(super) binds: Option<String>,
-    pub(super) expr: Expr,
-    pub(super) expected: TypeId,
-    /// Where the walk reports a default its expected type does not take; a
-    /// walk with none leaves the check to its site.
-    pub(super) check_at: Option<Span>,
+/// The site leaving defaults out: the call or literal, and where it is.
+#[derive(Clone, Copy)]
+pub(super) struct DefaultsAt {
+    pub(super) id: AstId,
+    pub(super) span: Span,
 }
 
 /// Add each of `nearer` to `bindings`, replacing the entry for the same
@@ -449,18 +426,18 @@ enum BoundArgsAtCall {
     Read(Option<Vec<TypeId>>),
 }
 
-/// What a site settled one type parameter to. A pack stands for itself here:
-/// `[..T::default()]` means the elements, and no callee spells `[i32]::default`.
+/// What a site settled one type parameter to.
 #[derive(Debug, Clone)]
 pub(super) enum SettledAs {
     /// The type argument that filled a scalar slot.
     Type(TypeId),
-    /// A variadic pack (`..T`), as its declaration binds it.
+    /// The tuple that filled a variadic pack (`..T`).
     Pack(TypeId),
 }
 
 impl SettledAs {
-    /// The type the name stands for, where it stands for one.
+    /// The type the name stands for, where it stands for one: a pack names
+    /// its elements, not the tuple holding them.
     pub(super) fn type_id(&self) -> Option<TypeId> {
         match self {
             Self::Type(type_id) => Some(*type_id),
@@ -468,8 +445,11 @@ impl SettledAs {
         }
     }
 
-    pub(super) fn is_pack(&self) -> bool {
-        matches!(self, Self::Pack(_))
+    /// The type argument a generic of the parameter's frame takes for it.
+    fn type_arg(&self) -> TypeId {
+        match self {
+            Self::Type(type_id) | Self::Pack(type_id) => *type_id,
+        }
     }
 }
 
@@ -522,12 +502,11 @@ pub(super) fn slot_type_bindings(
         .filter_map(|(&slot, &type_id)| {
             let (id, settled) = match table.get(slot) {
                 ResolvedType::TypeParam { id } => (id, SettledAs::Type(type_id)),
-                ResolvedType::TypePack { id, .. } => (id, SettledAs::Pack(slot)),
+                ResolvedType::TypePack { id, .. } => (id, SettledAs::Pack(type_id)),
                 _ => return None,
             };
             Some(DefaultTypeBinding {
                 param: ParamRef::of(id.owner, table.param_name(*id)),
-                bounds: Vec::new(),
                 settled,
             })
         })
@@ -1643,17 +1622,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             );
             // A `fn mut` needs a `mut` root binding, Rust's FnMut rule.
             self.check_fn_mut_root_mutability(&call.callee, ctx, sig.is_mut);
-
-            // Closure `let`-site defaults can pad missing trailing args
-            // only for a callee that names a binding.
-            return self.build_indirect_call(
-                call,
-                ctx,
-                &sig.params,
-                sig.return_type,
-                /* pad_with_defaults */ binding.is_some(),
-                pretyped_args,
-            );
+            return self.build_indirect_call(call, ctx, &sig.params, sig.return_type, pretyped_args);
         }
 
         // Not "unknown function": the name is a value. A binding whose
@@ -1687,14 +1656,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // binding to be `mut` for a `fn mut`. A temporary root (call
             // result, literal, …) has no binding and is OK.
             self.check_fn_mut_root_mutability(&call.callee, ctx, sig.is_mut);
-            return self.build_indirect_call(
-                call,
-                ctx,
-                &sig.params,
-                sig.return_type,
-                /* pad_with_defaults */ false,
-                pretyped_args,
-            );
+            return self.build_indirect_call(call, ctx, &sig.params, sig.return_type, pretyped_args);
         }
 
         // Not "unknown function", which a fall through to the named-function
@@ -2053,7 +2015,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Some(callee) => callee,
             None => {
                 if let Some(callee) =
-                    self.find_qualified_callee(site, effect_op, &mut resolved_args, ctx)?
+                    self.find_qualified_callee(site, effect_op, &mut resolved_args)?
                 {
                     callee
                 } else {
@@ -2076,7 +2038,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             &callee,
             effect_op,
             resolved_args,
-            ctx,
         ))
     }
 
@@ -2310,7 +2271,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         site: PathCall<'_>,
         effect_op: Option<&EffectOperation>,
         resolved_args: &mut ResolvedArgs,
-        ctx: &mut FunctionContext,
     ) -> ControlFlow<TypeId, Option<CalleeRef>> {
         let PathCall {
             call,
@@ -2350,7 +2310,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 receiver_type,
                 method_name,
                 resolved_args,
-                ctx,
             ));
         }
         // Check if this is a flags type method call: Perms::none(), Perms::all()
@@ -2411,7 +2370,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 resolved_args.given_slots(),
                 &resolved_args.args,
                 expected_type,
-                ctx,
             ));
         }
         // Namespace import: `use ns from "..."` then `ns::Type::method()`
@@ -2656,7 +2614,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         callee: &CalleeRef,
         effect_op: Option<&EffectOperation>,
         resolved_args: ResolvedArgs,
-        ctx: &mut FunctionContext,
     ) -> TypeId {
         let call = site.call;
         let ResolvedArgs {
@@ -2713,18 +2670,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // Looked up before padding and recorded below, so reify pads from the
         // same defaults, in the same scope, rather than re-deriving them.
         let (param_defaults, defaults_module) =
-            self.lookup_function_param_defaults(&call.callee, ctx);
-        if !check_param_types.is_empty() && args.len() < check_param_types.len() {
+            self.lookup_function_param_defaults(&call.callee);
+        if let Some(home) = defaults_module {
             let type_bindings = self.callee_type_bindings(callee, &type_args);
-            self.apply_param_defaults(
+            self.fill_trailing_defaults(
                 &mut args,
                 &check_param_types,
                 &param_defaults,
-                defaults_module.clone(),
+                home,
                 None,
                 &type_bindings,
-                Some(call.id),
-                ctx,
+                DefaultsAt {
+                    id: call.id,
+                    span: call.span,
+                },
             );
         }
         if signature_known && args.len() != check_param_types.len() {
@@ -2773,7 +2732,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 // A free function, whose spelled callee already records the
                 // edge; this fact exists for reify's `FunctionRef` shape.
                 method_def: None,
-                defaults_module: defaults_module.unwrap_or_else(|| func_ref.module_source.clone()),
                 function_ref: func_ref,
                 param_is_mut,
                 type_args: type_args.clone(),
@@ -2791,26 +2749,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// Lower `call` into a `TirExprKind::IndirectCall` using `callee_expr`
     /// as the resolved callee. Shared by the local-fn-typed-variable path
-    /// and the general non-identifier path.
-    ///
-    /// `pad_with_defaults` is true only for the local-variable path, where
-    /// closure defaults declared at the `let` site can fill missing
-    /// trailing arguments. Function-typed values stored elsewhere (fields,
-    /// array elements, call results) carry no default information.
+    /// and the general non-identifier path. A function value carries no
+    /// defaults: a closure declares none.
     fn build_indirect_call(
         &mut self,
         call: &ast::CallExpr,
         ctx: &mut FunctionContext,
         fn_params: &[TypeId],
         return_type: TypeId,
-        pad_with_defaults: bool,
         pretyped_args: Option<&[TypeId]>,
     ) -> TypeId {
         // A function value is already instantiated, so a turbofish has no slot.
         if let Expr::Ident(ident) = &call.callee {
             let _ = self.reject_surplus_turbofish(&ident.name, 0, call.type_args.len(), call.span);
         }
-        let mut args: Vec<TypeId> = match pretyped_args {
+        let args: Vec<TypeId> = match pretyped_args {
             Some(args) => args.to_vec(),
             None => call
                 .args
@@ -2822,10 +2775,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 })
                 .collect(),
         };
-
-        if pad_with_defaults && args.len() < fn_params.len() {
-            self.pad_args_with_defaults(&call.callee, &mut args, fn_params, call.id, ctx);
-        }
 
         if args.len() != fn_params.len() {
             let _ = self.emit(TypeError::ArgumentCountMismatch {
@@ -3036,306 +2985,86 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         })
     }
 
-    /// [`Self::apply_param_defaults`] against the callee's own declaration, for
-    /// a caller with no use for the defaults beyond the padding.
-    pub(super) fn pad_args_with_defaults(
-        &mut self,
-        callee: &Expr,
-        args: &mut Vec<TypeId>,
-        param_types: &[TypeId],
-        site: AstId,
-        ctx: &mut FunctionContext,
-    ) {
-        let (defaults, callee_module) = self.lookup_function_param_defaults(callee, ctx);
-        self.apply_param_defaults(
-            args,
-            param_types,
-            &defaults,
-            callee_module,
-            None,
-            &[],
-            Some(site),
-            ctx,
-        );
-    }
-
-    /// Put the walk of the defaults `site` left out on record, for a route that
-    /// has already settled its arguments. Each default is checked against the
-    /// parameter type the site settled, and a mismatch reported at `span`.
+    /// Record the defaults `site` leaves out, for a route that has already
+    /// settled its arguments.
     ///
     /// Every route resolving a call reaches this or
-    /// [`Self::apply_param_defaults`]; `reify_apply_param_defaults` asserts it.
+    /// [`Self::fill_trailing_defaults`]; `reify_apply_param_defaults` asserts it.
     #[expect(clippy::too_many_arguments)]
     pub(super) fn record_default_walk(
         &mut self,
-        site: AstId,
-        span: Span,
+        site: DefaultsAt,
         args: &[TypeId],
         param_types: &[TypeId],
         defaults: &[(String, Option<Expr>)],
         defaults_module: ModuleSource,
         self_binding: Option<SelfBinding>,
         type_bindings: &[DefaultTypeBinding],
-        ctx: &mut FunctionContext,
     ) {
-        // Whether the walk runs at all is `fill_trailing_defaults`'s question,
-        // asked where the overlay is installed. Only the second walk of one
-        // site is this route's own: two spellings may reach it for one call.
-        if self.sem.types.body.default_overlays.contains_key(&site) {
+        // Two spellings may reach one call, and the first records it.
+        if self.sem.types.body.default_sites.contains_key(&site.id) {
             return;
         }
-        let mut padded = args.to_vec();
         self.fill_trailing_defaults(
-            &mut padded,
+            &mut args.to_vec(),
             param_types,
             defaults,
-            Some(defaults_module),
-            self_binding,
-            type_bindings,
-            Some(site),
-            ctx,
-            // No other route checks a default this walk fills against the
-            // type the site settled its parameter to.
-            |s, i, _, resolved| s.typecheck_arg(resolved, param_types[i], ArgSite::Defaulted(span)),
-        );
-    }
-
-    /// Fill missing trailing arguments from `defaults`, each resolved as its
-    /// author wrote it. A position with no declared default is left for the
-    /// arity check.
-    pub(super) fn apply_param_defaults(
-        &mut self,
-        args: &mut Vec<TypeId>,
-        param_types: &[TypeId],
-        defaults: &[(String, Option<Expr>)],
-        callee_module: Option<ModuleSource>,
-        self_binding: Option<SelfBinding>,
-        type_bindings: &[DefaultTypeBinding],
-        site: Option<AstId>,
-        ctx: &mut FunctionContext,
-    ) {
-        // The check below is for a default that resolved to `()` with nothing
-        // reported. One that did report has already said why, so let it stand
-        // rather than replacing its diagnostic with a panic — including the
-        // second call site to hit the fault, whose report the dedup swallows.
-        let errors_before = self.logger.offered_error_count();
-        self.fill_trailing_defaults(
-            args,
-            param_types,
-            defaults,
-            callee_module,
+            defaults_module,
             self_binding,
             type_bindings,
             site,
-            ctx,
-            |s, i, default_expr, resolved| {
-                let expected_type = param_types[i];
-                if resolved == TypeTable::UNIT
-                    && expected_type != TypeTable::UNIT
-                    && expected_type != TypeTable::ERROR
-                    && expected_type != TypeTable::UNKNOWN
-                    && s.logger.offered_error_count() == errors_before
-                {
-                    let expected_name = s.tysys.type_table.borrow().name(expected_type);
-                    let name = &defaults[i].0;
-                    panic!(
-                        "compiler bug: default expression for parameter '{name}' \
-                         re-resolved to () at call site but parameter expects '{expected_name}', \
-                         with nothing reported to say why. \
-                         The walk resolves the default in the declaring module, with the \
-                         declaration's type parameters standing for this site's type \
-                         arguments; see WEP 2026-04-11 \
-                         `docs/wep-2026-04-11-default-arguments.md`. \
-                         Default span: {:?}",
-                        default_expr.span()
-                    );
-                }
-            },
         );
     }
 
-    /// Fill `args` from `defaults` up to `param_types`, each default resolved in
-    /// `callee_module` with the parameters ahead of it bound as reify binds them.
+    /// Fill `args` from `defaults` up to `param_types`, each with the type the
+    /// site settled its parameter to, and record the defaults `site` leaves
+    /// out. A position no default covers is left to the arity check.
+    #[expect(clippy::too_many_arguments)]
     pub(super) fn fill_trailing_defaults(
         &mut self,
         args: &mut Vec<TypeId>,
         param_types: &[TypeId],
         defaults: &[(String, Option<Expr>)],
-        callee_module: Option<ModuleSource>,
+        home: ModuleSource,
         self_binding: Option<SelfBinding>,
         type_bindings: &[DefaultTypeBinding],
-        site: Option<AstId>,
-        ctx: &mut FunctionContext,
-        mut filled: impl FnMut(&mut Self, usize, &Expr, TypeId),
+        site: DefaultsAt,
     ) {
         if args.len() >= param_types.len() || !omits_a_default(args.len(), defaults) {
             return;
         }
-        let first = args.len();
-        // A position no default covers is left to the arity check.
-        let walked: Vec<WalkedDefault> = (first..param_types.len())
-            .map_while(|i| match defaults.get(i) {
-                Some((name, Some(expr))) => Some(WalkedDefault {
-                    binds: Some(name.clone()),
-                    expr: expr.clone(),
-                    expected: param_types[i],
-                    check_at: None,
-                }),
-                _ => None,
-            })
+        let left_out: Vec<(AstId, TypeId)> = (args.len()..param_types.len())
+            .map_while(|i| Some((defaults.get(i)?.1.as_ref()?.id(), param_types[i])))
             .collect();
-        let walk = DefaultWalk {
-            site,
-            home: callee_module,
-            self_binding,
-            bindings: type_bindings.to_vec(),
-            written: args
-                .iter()
-                .zip(defaults)
-                .map(|(arg_type, (name, _))| (name.clone(), *arg_type))
-                .collect(),
-            defaults: walked,
-        };
-        let resolved = self.walk_defaults(walk, ctx);
-        for (i, resolved) in (first..).zip(resolved) {
-            let (_, default_expr) = &defaults[i];
-            let default_expr = default_expr
-                .as_ref()
-                .expect("a walked position has a default");
-            filled(self, i, default_expr, resolved);
-            args.push(resolved);
-        }
+        args.extend(left_out.iter().map(|&(_, expected)| expected));
+        self.record_default_site(site, home, self_binding, type_bindings, left_out);
     }
 
-    /// Run `walk`, answering the type of each default it walks. Where a type
-    /// argument it reads is a variable a call pending its literals owns
-    /// (`same(defaulted(1), x)`), the walk waits in that call's collection
-    /// until the variable is answered, and each default answers its expected
-    /// type meanwhile.
-    pub(super) fn walk_defaults(
+    /// Record that `site` leaves out `defaults`, each paired with the type the
+    /// site settled it to, under the type arguments `type_bindings` settle.
+    /// [`mismatched_defaults`](super::default_check::mismatched_defaults)
+    /// holds each default's declared type to that.
+    pub(super) fn record_default_site(
         &mut self,
-        walk: DefaultWalk,
-        ctx: &mut FunctionContext,
-    ) -> Vec<TypeId> {
-        let expected: Vec<TypeId> = walk.defaults.iter().map(|d| d.expected).collect();
-        match self.defer_default_walk(walk) {
-            Some(walk) => self.run_default_walk(walk, ctx),
-            None => expected
-                .into_iter()
-                .map(|expected| self.apply_infer_holes(expected))
-                .collect(),
-        }
-    }
-
-    /// Hand `walk` to the collection owning a variable its type arguments
-    /// still read, or back where none does.
-    pub(super) fn defer_default_walk(&mut self, mut walk: DefaultWalk) -> Option<DefaultWalk> {
-        for binding in &mut walk.bindings {
-            if let SettledAs::Type(type_id) = &mut binding.settled {
-                *type_id = self.apply_infer_holes(*type_id);
-            }
-        }
-        let read = walk
-            .bindings
-            .iter()
-            .filter_map(|binding| binding.settled.type_id());
-        let Some(owner) = self.pending_owner_in(read) else {
-            return Some(walk);
-        };
-        // The site checks the types answered meanwhile, so the walk checks
-        // what the defaults really are.
-        for default in &mut walk.defaults {
-            default.check_at.get_or_insert(default.expr.span());
-        }
-        self.annotate_ctx.pending_literals[owner].walks.push(walk);
-        None
-    }
-
-    /// Run `walk` now, answering the type of each default it walks.
-    pub(super) fn run_default_walk(
-        &mut self,
-        walk: DefaultWalk,
-        ctx: &mut FunctionContext,
-    ) -> Vec<TypeId> {
-        let DefaultWalk {
-            site,
-            home,
-            self_binding,
-            bindings,
-            written,
-            defaults,
-        } = walk;
-        self.resolving_defaults_at(site, home, self_binding, &bindings, |s| {
-            ctx.with_caller_bindings_hidden(|ctx| {
-                let bind = |ctx: &mut FunctionContext, name: &str, type_id: TypeId| {
-                    if name != RECEIVER {
-                        ctx.add_local(name.to_string(), type_id, false, None);
-                    }
-                };
-                for (name, type_id) in &written {
-                    let type_id = s.apply_infer_holes(*type_id);
-                    bind(ctx, name, type_id);
-                }
-                defaults
-                    .iter()
-                    .map(|default| {
-                        let expected = s.apply_infer_holes(default.expected);
-                        // The default is a statement of its own: what fails in
-                        // it is about the declaration, not this site.
-                        let resolved = s.in_statement(default.expr.span(), |s| {
-                            s.resolve_expr(&default.expr, ctx, Some(expected))
-                        });
-                        if let Some(span) = default.check_at {
-                            let settles = Settles::of(&default.expr);
-                            s.typecheck_into_callee(resolved, expected, span, settles);
-                        }
-                        if let Some(name) = &default.binds {
-                            bind(ctx, name, resolved);
-                        }
-                        // A default that failed reports at its declaration,
-                        // and answers nothing at this site.
-                        if resolved == TypeTable::ERROR {
-                            expected
-                        } else {
-                            resolved
-                        }
-                    })
-                    .collect()
-            })
-        })
-    }
-
-    /// Run a walk of the defaults `site` left out, in the module that wrote
-    /// them and under the type arguments `site` settled on.
-    ///
-    /// The walk's facts become `site`'s own overlay, so one site's answer is
-    /// never another's. See [`sem::types::BodyFacts::default_overlays`].
-    pub(super) fn resolving_defaults_at<R>(
-        &mut self,
-        site: Option<AstId>,
-        home: Option<ModuleSource>,
+        site: DefaultsAt,
+        home: ModuleSource,
         self_binding: Option<SelfBinding>,
         type_bindings: &[DefaultTypeBinding],
-        body: impl FnOnce(&mut Self) -> R,
-    ) -> R {
-        let walk = |s: &mut Self| {
-            s.settling_selections(Undecided::Wait, |s| {
-                s.with_resolving_home(home, |s| {
-                    s.with_declaration_frame(self_binding, type_bindings, body)
-                })
-            })
-        };
-        let Some(site) = site else {
-            return walk(self);
-        };
-        let (result, overlay) = util::replaced(
-            self,
-            |elab| &mut elab.sem.types.body,
-            BodyFacts::default(),
-            walk,
+        defaults: Vec<(AstId, TypeId)>,
+    ) {
+        let settled = (type_bindings.iter())
+            .filter_map(|b| Some((b.param.owner?, b.param.name.clone(), b.settled.type_arg())))
+            .collect();
+        self.sem.types.default_sites.insert(
+            site.id,
+            DefaultSite {
+                span: site.span,
+                home,
+                self_type: self_binding.map(|binding| binding.type_id),
+                settled,
+                defaults,
+            },
         );
-        self.sem.types.default_overlays.insert(site, overlay);
-        result
     }
 
     /// The callee's real type parameters paired with the type arguments this
@@ -3356,136 +3085,31 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if space.len() != type_args.len() {
             return Vec::new();
         }
-        let owner = callee.def();
         space
             .into_iter()
             .zip(type_args.iter().copied())
             .map(|(param, type_id)| DefaultTypeBinding {
                 settled: if param.is_pack {
-                    SettledAs::Pack(self.declared_own_slot(
-                        owner.expect("a declaration with a pack parameter has a def"),
-                        &param.name,
-                    ))
+                    SettledAs::Pack(type_id)
                 } else {
                     SettledAs::Type(type_id)
                 },
-                // A free function's declaration binds no `Self`, so a bound of
-                // its own writes none.
-                bounds: ScopedBound::pin_declared(&param, None),
                 param: ParamRef::declared(&param, &self.tysys.resolutions),
             })
             .collect()
     }
 
-    /// Run `body` in the frame of the declaration that wrote the defaults:
-    /// `bindings` as the only type parameters in scope, each standing for the
-    /// type argument the site settled on, and `self_binding` as its `Self`. A
-    /// default naming one (`fields: T = T::default()`, `n = Self::k()`) then
-    /// resolves against what the site settled, and nothing of the caller's
-    /// frame answers for it.
-    fn with_declaration_frame<R>(
-        &mut self,
-        self_binding: Option<SelfBinding>,
-        bindings: &[DefaultTypeBinding],
-        body: impl FnOnce(&mut Self) -> R,
-    ) -> R {
-        let mut scope = self.enter_inherited_type_param_scope();
-        // A receiver the caller's own parameter stands for is that parameter,
-        // bound by whatever binds it there, shadowed or not. The default
-        // reaches it as `Self` alone: the caller's name for it is not in scope.
-        let receiver_binder: Option<(BinderInScope, Vec<ScopedBound>)> =
-            self_binding.and_then(|binding| {
-                let saved = scope.saved();
-                let binder = *saved.binder(binding.type_id)?;
-                let table = scope.tysys.type_table.borrow();
-                Some((
-                    binder,
-                    saved.bounds(&table, BoundsOf::Type(binding.type_id)),
-                ))
-            });
-        // Resolved against the enclosing scope, which the loop below clears.
-        //
-        // A type argument nothing pinned is still an inference variable;
-        // standing for one spells the variable into the diagnostic (`unknown
-        // function '?2::default'`) over the call site's real complaint that the
-        // parameter could not be inferred, so it binds nothing.
-        //
-        // Dispatch on the parameter (`T::default()`) reads the bounds on the
-        // type it stands for, which clearing the frame dropped. Where the
-        // binding brought none and stands for a parameter of the enclosing
-        // scope, that parameter's are the ones in force: `T` *is* the caller's
-        // `X` here, so it is bound by whatever `X` is bound by, through every
-        // binder of the caller's standing for it.
-        let installed: Vec<Option<Vec<ScopedBound>>> = {
-            let table = scope.tysys.type_table.borrow();
-            bindings
-                .iter()
-                .map(|b| {
-                    let type_id = b.settled.type_id();
-                    if type_id.is_some_and(|id| table.is_infer_var(id)) {
-                        return None;
-                    }
-                    if !b.bounds.is_empty() {
-                        return Some(b.bounds.clone());
-                    }
-                    // A pack is no parameter of the enclosing scope, whatever
-                    // a same-named one there is bound by.
-                    Some(type_id.map_or_else(Vec::new, |id| {
-                        scope.saved().bounds(&table, BoundsOf::Type(id))
-                    }))
-                })
-                .collect()
-        };
-        // A pack stands for itself, so the spread in `[..T::default()]` has a
-        // pack to expand.
-        let in_scope: Vec<TypeId> = bindings
-            .iter()
-            .map(|b| match b.settled {
-                SettledAs::Type(type_id) | SettledAs::Pack(type_id) => type_id,
-            })
-            .collect();
-        scope.annotate_ctx.trait_ctx.clear_binders();
-        scope.annotate_ctx.trait_ctx.clear_bounds();
-        match self_binding {
-            Some(binding) => {
-                scope.set_self_binding(binding);
-                scope.annotate_ctx.trait_ctx.self_reads_trait = binding.declaring_trait;
-            }
-            None => scope.clear_self_binding(),
-        }
-        if let Some((binder, bounds)) = receiver_binder {
-            scope.bind_param("Self", binder, bounds);
-        }
-        for (i, binding) in bindings.iter().enumerate() {
-            let Some(bounds) = &installed[i] else {
-                continue;
-            };
-            scope.bind_param(
-                &binding.param.name,
-                BinderInScope::standing_for(i as u32, in_scope[i], &binding.param),
-                bounds.clone(),
-            );
-        }
-        body(&mut scope)
-    }
-
     /// Look up the default-value AST and parameter name for each parameter of a
     /// free function callee, in declaration order, along with the callee's
-    /// defining [`ModuleSource`] (for resolving defaults in the callee's
-    /// lexical scope). Returns `(Vec::new(), None)` for unknown/builtin
-    /// functions. Used to synthesize missing trailing arguments at the call
-    /// site.
+    /// defining [`ModuleSource`], whose facts hold the defaults' holders.
+    /// Returns `(Vec::new(), None)` for unknown/builtin functions.
     pub(super) fn lookup_function_param_defaults(
         &self,
         callee: &Expr,
-        ctx: &FunctionContext,
     ) -> (Vec<(String, Option<Expr>)>, Option<ModuleSource>) {
         let Expr::Ident(ident) = callee else {
             return (Vec::new(), None);
         };
-        if let Some(defaults) = ctx.closure_defaults.get(&ident.name) {
-            return (defaults.clone(), None);
-        }
         if let Some(op) = self.effect_operation_of(ident) {
             let defaults = Param::named_defaults(&self.effect_operation_sig(&op).params);
             let module = self.tysys.resolutions.defs().module(op.op).clone();

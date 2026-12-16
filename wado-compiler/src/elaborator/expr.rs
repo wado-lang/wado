@@ -19,7 +19,7 @@ use crate::token::Span;
 use crate::type_table::TypeTable;
 
 use super::Elaborator;
-use super::call::{CaseSite, DefaultWalk, WalkedDefault, slot_type_bindings};
+use super::call::{CaseSite, DefaultsAt, slot_type_bindings};
 use super::coercion::{is_numeric_literal_expr, is_numeric_literal_target, range_endpoint_order};
 use super::exhaustiveness::{self, Case, DomainKind, IntDomain, Pat, Witness};
 use super::instantiate::{InstanceKind, Instantiated, Instantiation};
@@ -4701,7 +4701,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 omitted_defaults,
                 struct_module_source,
                 struct_lit,
-                ctx,
             );
 
             // Substitute type parameters in field value types.
@@ -4822,7 +4821,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 omitted_defaults,
                 struct_module_source,
                 struct_lit,
-                ctx,
             );
             let defined_at = self
                 .struct_fields_of_written_decl(struct_decl)
@@ -5144,13 +5142,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// Walk the defaults of the fields a literal left out, against the type
+    /// Record the defaults of the fields a literal left out, against the type
     /// arguments inference answered from the fields it wrote. A default is no
-    /// evidence for a slot: it is checked against the slot's answer. An answer
-    /// that is the slot itself, which inference leaves for a phantom, binds
-    /// nothing, so a default naming one is not sent down the abstract path with
-    /// no caller to monomorphize it.
-    #[allow(clippy::too_many_arguments)]
+    /// evidence for a slot: it is checked against the slot's answer.
     fn walk_field_defaults(
         &mut self,
         struct_decl: Option<DefId>,
@@ -5159,7 +5153,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         omitted: Vec<(usize, ast::Expr)>,
         home: ModuleSource,
         struct_lit: &ast::StructLiteralExpr,
-        ctx: &mut FunctionContext,
     ) {
         if omitted.is_empty() {
             return;
@@ -5216,29 +5209,26 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let settled = self.tysys.type_table.borrow().bind_params(&slots, &args);
         let defaults = omitted
             .into_iter()
-            .map(|(idx, expr)| WalkedDefault {
-                binds: None,
-                expr,
-                expected: self
+            .map(|(idx, expr)| {
+                let expected = self
                     .tysys
                     .type_table
                     .borrow_mut()
-                    .substitute_type_params(struct_field_types[idx].1, &settled),
-                check_at: Some(struct_lit.span),
+                    .substitute_type_params(struct_field_types[idx].1, &settled);
+                (expr.id(), expected)
             })
             .collect();
-        // The default is the struct module's AST, and its scope, its import
-        // aliases and the vantage its visibility is judged from are all that
-        // module's.
-        let walk = DefaultWalk {
-            site: Some(struct_lit.id),
-            home: Some(home),
-            self_binding: None,
-            bindings: slot_type_bindings(&self.tysys.type_table, &slots, &args),
-            written: Vec::new(),
+        let bindings = slot_type_bindings(&self.tysys.type_table, &slots, &args);
+        self.record_default_site(
+            DefaultsAt {
+                id: struct_lit.id,
+                span: struct_lit.span,
+            },
+            home,
+            None,
+            &bindings,
             defaults,
-        };
-        self.walk_defaults(walk, ctx);
+        );
     }
 
     /// A struct literal's own variables for the declaration's slots.

@@ -2567,11 +2567,9 @@ impl<'t, 's> Walker<'t, 's> {
     }
 }
 
-/// Whether the body leaves `expr` unjudged: a default reify spliced into a
-/// call, judged in its holder, or a value an assert's report quotes.
+/// Whether the body leaves `expr` unjudged: a value an assert's report quotes.
 fn unjudged(expr: &TirExpr) -> bool {
-    let marks = expr.unmoved().marks();
-    marks.spliced_default || marks.reported
+    expr.unmoved().marks().reported
 }
 
 /// The callee a call's declaration names, if it has one, and its arguments in

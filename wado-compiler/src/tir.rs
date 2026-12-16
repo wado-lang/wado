@@ -989,11 +989,10 @@ impl MarkCell {
     const TAKEN: u16 = 64;
     const ELEMENT: u16 = 128;
     const FOLDED_LITERAL: u16 = 256;
-    const SPLICED_DEFAULT: u16 = 512;
-    const CAPTURE_BOX: u16 = 1024;
-    const FORWARDED: u16 = 2048;
-    const REPORTED: u16 = 4096;
-    const ELEMENT_STORE: u16 = 8192;
+    const CAPTURE_BOX: u16 = 512;
+    const FORWARDED: u16 = 1024;
+    const REPORTED: u16 = 2048;
+    const ELEMENT_STORE: u16 = 4096;
 
     fn unpack(bits: u16) -> ExprMarks {
         ExprMarks {
@@ -1006,7 +1005,6 @@ impl MarkCell {
             taken: bits & Self::TAKEN != 0,
             element: bits & Self::ELEMENT != 0,
             folded_literal: bits & Self::FOLDED_LITERAL != 0,
-            spliced_default: bits & Self::SPLICED_DEFAULT != 0,
             capture_box: bits & Self::CAPTURE_BOX != 0,
             forwarded: bits & Self::FORWARDED != 0,
             reported: bits & Self::REPORTED != 0,
@@ -1025,7 +1023,6 @@ impl MarkCell {
             (marks.taken, Self::TAKEN),
             (marks.element, Self::ELEMENT),
             (marks.folded_literal, Self::FOLDED_LITERAL),
-            (marks.spliced_default, Self::SPLICED_DEFAULT),
             (marks.capture_box, Self::CAPTURE_BOX),
             (marks.forwarded, Self::FORWARDED),
             (marks.reported, Self::REPORTED),
@@ -1105,9 +1102,6 @@ pub struct ExprMarks {
     /// A labeled block reify folds a literal with a spread into, member by
     /// member: its `let` and its calls' arguments hold the literal's members.
     pub folded_literal: bool,
-    /// A parameter default reify spliced into a call. The checks judge the
-    /// default once, in its declaration's holder, and skip this copy.
-    pub spliced_default: bool,
     /// The `&mut` of a binding a closure captures mutably, which the closure
     /// holds and reads the binding through: the binding itself to the move
     /// check, as is the dereference of it a read in the closure spells.
@@ -1542,10 +1536,6 @@ pub enum TirExprKind {
         call_expr: Box<TirExpr>,
         /// The `TypePack` type ID (index into type table, pre-substitution)
         pack_type_id: TypeId,
-        /// The tuple the pack stands for, on a node whose own site settled it:
-        /// a parameter default spliced into a caller nothing instantiates.
-        /// `None` where the enclosing function's instantiation settles it.
-        settled_pack: Option<TypeId>,
     },
 
     /// Deferred `[for let v of tuple { expr }]` over a pack-typed tuple.

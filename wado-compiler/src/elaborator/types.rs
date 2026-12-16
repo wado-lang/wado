@@ -7,7 +7,7 @@ use std::ops::{Deref, DerefMut};
 use crate::hashmap::{IndexMap, IndexSet};
 
 use crate::analyze::{member_not_visible_message, symbol_not_visible_message};
-use crate::ast::{self, AstId, Expr, Visibility, repeat_outside_signature};
+use crate::ast::{self, AstId, Visibility, repeat_outside_signature};
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::defs::DefId;
 use crate::elaborator::assert::AssertCaptureContext;
@@ -3674,9 +3674,6 @@ pub(super) struct FunctionContext {
     /// Box types for outer mut-captured locals: maps outer var name -> `&mut T` type.
     /// When capturing such a variable, use `DerefCapture` to read through the box.
     pub(super) outer_box_types: IndexMap<String, TypeId>,
-    /// Per-local closure parameter defaults for `let f = |...| ...` bindings.
-    /// Keyed by local variable name; stores `(param_name, default_expr)` in declaration order.
-    pub(super) closure_defaults: IndexMap<String, Vec<(String, Option<Expr>)>>,
     /// True when this context represents the body of a method inside an
     /// `impl Effect for Type` block, i.e. an effect handler operation.
     /// `resume value` is only valid in such contexts.
@@ -4013,7 +4010,6 @@ impl FunctionContext {
             deref_overrides: IndexMap::default(),
             mut_ref_captures: IndexSet::default(),
             outer_box_types: IndexMap::default(),
-            closure_defaults: IndexMap::default(),
             in_handler_method: false,
             next_internal: 0,
             for_continue_labels: Vec::new(),
@@ -4099,7 +4095,6 @@ impl FunctionContext {
             deref_overrides: IndexMap::default(),
             mut_ref_captures: IndexSet::default(),
             outer_box_types,
-            closure_defaults: IndexMap::default(),
             // Closures inside a handler method body are NOT themselves
             // handler methods — `resume` returns from the enclosing
             // operation, not from the closure.
@@ -4206,24 +4201,6 @@ impl FunctionContext {
             },
         );
         index
-    }
-
-    /// Reach local `index` as `name` from the current scope too, the way a
-    /// minted local stands for a binding source can spell.
-    pub(super) fn name_local(&mut self, name: String, index: u32) {
-        let TirLocal {
-            type_id, is_mut, ..
-        } = self.locals[index as usize];
-        let scope = self.scopes.last_mut().unwrap();
-        scope.insert(
-            name,
-            LocalVar {
-                type_id,
-                index,
-                is_mut,
-                defining_ast_id: None,
-            },
-        );
     }
 
     /// Make each local a pattern bound in the current scope mutable, as

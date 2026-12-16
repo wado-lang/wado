@@ -46,11 +46,6 @@ pub(crate) struct MethodDispatch {
     /// A default is reified against the type of the parameter it fills, which
     /// is the only place a settled variadic pack is written down.
     pub(crate) param_types: Vec<TypeId>,
-    /// The module that wrote `param_defaults`, which is where they resolve.
-    /// Reify stands in it while reifying one, as the free-function path does
-    /// in `reify_pad_args_with_defaults`: a default naming its own module's
-    /// global otherwise takes the caller's same-named one.
-    pub(crate) defaults_module: ModuleSource,
     /// The resolved method's return [`TypeId`] — the authoritative result
     /// type of the call. Reify uses this for the call's
     /// `type_id` rather than the per-`AstId` `expression_types` entry,
@@ -297,6 +292,9 @@ macro_rules! with_body_facts {
             /// The case a `builtin::wrap_in_case` call builds, keyed by the
             /// call's [`AstId`]: the one whose payload is the call's `P`.
             ann_wrapped_case => wrapped_cases: u32,
+            /// The defaults a call or a struct literal leaves out, keyed by
+            /// its [`AstId`]: what it settled for the holder calls reify emits.
+            ann_default_site => default_sites: $crate::elaborator::sem::types::DefaultSite,
         }
     };
 }
@@ -311,14 +309,6 @@ macro_rules! define_body_facts {
         #[derive(Default, Clone)]
         pub(crate) struct BodyFacts {
             $($(#[$doc])* pub(crate) $name: IndexMap<AstId, $val>,)+
-            /// The facts the arguments a call omitted produced, keyed by that
-            /// call's [`AstId`]. A default expression is one AST node the
-            /// author wrote once and every call site re-walks, so its facts
-            /// cannot sit beside the rest: two calls of a generic callee bind
-            /// its type parameters to different types, and the later walk
-            /// would answer for the earlier call. Nested, so a default that is
-            /// itself a defaulted call keeps its own.
-            pub(crate) default_overlays: IndexMap<AstId, BodyFacts>,
         }
 
         /// The length of every [`BodyFacts`] map, snapshotted before a walk
@@ -326,14 +316,12 @@ macro_rules! define_body_facts {
         #[derive(Clone, Copy)]
         pub(crate) struct BodyFactsLens {
             $($name: usize,)+
-            default_overlays: usize,
         }
 
         impl BodyFacts {
             pub(crate) fn lens(&self) -> BodyFactsLens {
                 BodyFactsLens {
                     $($name: self.$name.len(),)+
-                    default_overlays: self.default_overlays.len(),
                 }
             }
 
@@ -346,20 +334,17 @@ macro_rules! define_body_facts {
             pub(crate) fn split_off(&mut self, base: BodyFactsLens) -> BodyFacts {
                 BodyFacts {
                     $($name: self.$name.split_off(base.$name),)+
-                    default_overlays: self.default_overlays.split_off(base.default_overlays),
                 }
             }
 
             /// Put back what [`Self::split_off`] peeled off.
             pub(crate) fn append(&mut self, tail: BodyFacts) {
                 $(self.$name.extend(tail.$name);)+
-                self.default_overlays.extend(tail.default_overlays);
             }
 
             #[cfg(debug_assertions)]
             pub(crate) fn fact_count(&self) -> usize {
                 0 $(+ self.$name.len())+
-                    + self.default_overlays.values().map(BodyFacts::fact_count).sum::<usize>()
             }
         }
     };
@@ -579,18 +564,6 @@ pub(crate) enum AssignPlace {
 }
 
 impl BodyFacts {
-    /// This walk, then every default-argument walk nested under it, depth
-    /// first. Lazy, so a query answered by the first walk reads no other.
-    fn walks(&self) -> impl Iterator<Item = &BodyFacts> {
-        let mut pending: Vec<&BodyFacts> = vec![];
-        let mut next = Some(self);
-        std::iter::from_fn(move || {
-            let facts = next.take().or_else(|| pending.pop())?;
-            pending.extend(facts.default_overlays.values().rev());
-            Some(facts)
-        })
-    }
-
     /// Every callee a dispatch decision in this walk names, as
     /// `(use site, declaration)` pairs.
     ///
@@ -659,12 +632,9 @@ impl BodyFacts {
 
 impl TypeAnnotations {
     /// The module's own body facts, then every overlay a tuple `for-of`
-    /// peeled off them, each followed by the default-argument walks nested
-    /// under it.
+    /// peeled off them.
     pub(crate) fn walks(&self) -> impl Iterator<Item = &BodyFacts> {
-        std::iter::once(&self.body)
-            .chain(self.tuple_overlays.values().flatten().flatten())
-            .flat_map(BodyFacts::walks)
+        std::iter::once(&self.body).chain(self.tuple_overlays.values().flatten().flatten())
     }
 
     /// Every value recorded for `id` in `map`: the module's own walk's first,
@@ -731,10 +701,63 @@ impl TypeAnnotations {
     }
 }
 
+/// The defaults a site leaves out, and what it settled the type parameters of
+/// their declaration to. Reify calls each default's holder with them.
+#[derive(Clone)]
+pub(crate) struct DefaultSite {
+    pub(crate) span: Span,
+    /// The module that wrote the defaults, whose facts hold their holders.
+    pub(crate) home: ModuleSource,
+    /// What `Self` stands for, where the declaration binds one.
+    pub(crate) self_type: Option<TypeId>,
+    /// Each parameter of the declaration's frame the site settled, by the
+    /// declaration owning it and its name.
+    pub(crate) settled: Vec<(DefId, String, TypeId)>,
+    /// Each default left out, by its expression, with the type the site
+    /// settled its parameter or field to.
+    pub(crate) defaults: Vec<(AstId, TypeId)>,
+}
+
+impl DefaultSite {
+    /// The type arguments a call of `holder` takes here, one per parameter it
+    /// declares.
+    pub(crate) fn holder_type_args(&self, holder: &DefaultHolderSig) -> Vec<TypeId> {
+        (holder.type_params.iter())
+            .map(|param| {
+                if let Some(&(.., settled)) = (self.settled.iter())
+                    .find(|(owner, name, _)| *owner == param.id.owner && *name == param.name)
+                {
+                    return settled;
+                }
+                assert_eq!(
+                    param.name, "Self",
+                    "a site settles every parameter of the frame a default it leaves out \
+                     was written in; at {:?}",
+                    self.span
+                );
+                self.self_type.unwrap_or_else(|| {
+                    panic!("a site settles `Self` where a default it leaves out reads one; at {:?}", self.span)
+                })
+            })
+            .collect()
+    }
+
+    /// What a call of `holder` here returns: its declared type under the
+    /// type arguments [`Self::holder_type_args`] gives it.
+    pub(crate) fn holder_returns(&self, holder: &DefaultHolderSig, table: &mut TypeTable) -> TypeId {
+        let subst = (holder.type_params.iter())
+            .map(|param| param.id)
+            .zip(self.holder_type_args(holder))
+            .collect();
+        table.substitute_type_params(holder.returns, &subst)
+    }
+}
+
 /// The function a default is reified into once, which every site leaving the
 /// argument out calls. See [`TypeAnnotations::default_holders`].
 #[derive(Clone)]
 pub(crate) struct DefaultHolderSig {
+    pub(crate) name: String,
     /// The declaration the default belongs to.
     pub(crate) of: DefId,
     /// The parameter's or field's position in its declaration.
@@ -742,9 +765,9 @@ pub(crate) struct DefaultHolderSig {
     /// Every binder of the declaration's frame, in the order a site passes
     /// their arguments.
     pub(crate) type_params: Vec<TirTypeParam>,
-    /// The earlier parameters the default names, in declaration order, which
-    /// the holder takes.
-    pub(crate) named: Vec<AstId>,
+    /// The names of the earlier parameters the default names, in declaration
+    /// order, which the holder takes.
+    pub(crate) named: Vec<String>,
     /// Whether the holder takes the site's location after them: written where
     /// the default holds a location literal or a call, which may reach one.
     pub(crate) located: bool,
@@ -909,10 +932,6 @@ pub(crate) struct StaticMethodDispatch {
     /// used by reify to pad trailing arguments the call omitted. Empty when
     /// the method declares no defaults (or for variant / builtin dispatches).
     pub(crate) param_defaults: Vec<(String, Option<Expr>)>,
-    /// The module a default in [`Self::param_defaults`] resolves in: the
-    /// declaring one. Usually `function_ref.module_source`, but that names the
-    /// caller wherever the callee is minted per call site rather than declared.
-    pub(crate) defaults_module: ModuleSource,
     /// The callee's resolved parameter types in declaration order, which reify
     /// needs to type a default it materializes — a default on a trait method
     /// has no body for annotate to walk, so nothing recorded its type.
@@ -937,8 +956,7 @@ pub(crate) struct CalleeParams {
     pub(crate) self_in_args: bool,
     /// The module the defaults were written in: the declaring module, or the
     /// trait's for a method implementing one. `None` only where no signature
-    /// answered, which leaves no default to resolve. See
-    /// [`StaticMethodDispatch::defaults_module`].
+    /// answered, which leaves no default to resolve.
     pub(crate) defaults_module: Option<ModuleSource>,
 }
 
@@ -987,9 +1005,6 @@ impl StaticMethodDispatch {
     ) -> Self {
         Self {
             method_def,
-            defaults_module: params
-                .defaults_module
-                .unwrap_or_else(|| function_ref.module_source.clone()),
             function_ref,
             type_args,
             param_is_mut: params.param_is_mut,

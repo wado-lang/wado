@@ -682,7 +682,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let self_slot = TypeParamId::trait_self(trait_decl);
         let mut slots = TypeArgMap::default();
         slots.insert(self_slot, target);
-        for supplied in trait_params_from_impl(&header.type_params, &trait_args, None) {
+        for supplied in trait_params_from_impl(&header.type_params, &trait_args) {
             if supplied.takes_a_slot {
                 let &arg = supplied.arg.expect("defaults fill every argument");
                 slots.insert(slot(supplied.slot), arg);
@@ -3577,7 +3577,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // whatever wrote it; a defaulted one (`Eq<Rhs = Self>`) is written in
         // the trait's space and means the bounded type.
         let written: Vec<(u32, ast::Type, BoundSelf)> =
-            trait_params_from_impl(&trait_params, &bound.type_args, None)
+            trait_params_from_impl(&trait_params, &bound.type_args)
                 .into_iter()
                 .filter(|supplied| supplied.takes_a_slot)
                 .filter_map(|supplied| match supplied.arg {

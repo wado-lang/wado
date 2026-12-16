@@ -391,12 +391,8 @@ pub trait TirMutVisitor {
             TirExprKind::TypePackExpansion {
                 call_expr,
                 pack_type_id,
-                settled_pack,
             } => {
                 self.visit_type_id(pack_type_id);
-                if let Some(settled_pack) = settled_pack {
-                    self.visit_type_id(settled_pack);
-                }
                 self.visit_expr(call_expr);
             }
             TirExprKind::VariantPayload {

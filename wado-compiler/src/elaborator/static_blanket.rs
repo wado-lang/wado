@@ -6,6 +6,7 @@ use std::sync::Arc;
 use super::Elaborator;
 use super::call::ArgSite;
 use super::call::CalleeSignature;
+use super::call::DefaultsAt;
 use super::call::GivenSlots;
 use super::instantiate::InstanceKind;
 use super::method_call::UnappliedStatic;
@@ -21,7 +22,6 @@ use super::trait_env::ImplTargetKey;
 use super::trait_env::TraitEnv;
 use super::trait_query::SelfBinding;
 use super::trait_query::Unsettled;
-use super::types::FunctionContext;
 use super::types::TypeError;
 use super::tysys::TypeSystem;
 use crate::Span;
@@ -229,7 +229,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         arg_sites: &[ArgSite],
         expected_type: Option<TypeId>,
         span: Span,
-        ctx: &mut FunctionContext,
     ) -> Option<TypeId> {
         let BlanketStatic {
             trait_name,
@@ -499,21 +498,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Some(defaults_module.clone()),
         );
         self.record_default_walk(
-            call_id,
-            span,
+            DefaultsAt { id: call_id, span },
             args,
             &param_types,
             &static_method_defaults,
-            defaults_module.clone(),
+            defaults_module,
             Some(self_binding),
             &own_bindings,
-            ctx,
         );
         self.sem.types.static_method_dispatch.insert(
             call_id,
             StaticMethodDispatch {
                 method_def: Some(method_def),
-                defaults_module,
                 function_ref: func_ref,
                 param_is_mut: Vec::new(),
                 type_args: method_type_args,
@@ -662,7 +658,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         raw_args: &[Expr],
         expected_type: Option<TypeId>,
         span: Span,
-        ctx: &mut FunctionContext,
     ) -> Option<TypeId> {
         // A generic type spelled without its arguments names no instance, so
         // the call's context settles one before the rules are asked.
@@ -753,7 +748,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             &arg_sites,
             expected_type,
             span,
-            ctx,
         )
     }
 
@@ -769,7 +763,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         given: Option<GivenSlots<'_>>,
         args: &[TypeId],
         expected_type: Option<TypeId>,
-        ctx: &mut FunctionContext,
     ) -> TypeId {
         let method_id = ident.segments.last().map(|seg| seg.id);
         let method_type_args = self.resolve_turbofish_args(&call.type_args);
@@ -784,7 +777,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             &call.args,
             expected_type,
             call.span,
-            ctx,
         ) {
             return return_type;
         }

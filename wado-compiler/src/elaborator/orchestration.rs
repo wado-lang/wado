@@ -32,6 +32,7 @@ use crate::type_table::TypeTable;
 use crate::world_registry::WorldRegistry;
 
 use super::declaration_attrs::internal_tag_faults;
+use super::default_check::mismatched_defaults;
 use super::method_lookup::ImplParamSlots;
 use super::sem::decls::ModuleDecls;
 use super::type_resolution::{DeclParams, slot_type_ids};
@@ -1972,14 +1973,20 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             for diagnostic in internal_tag_faults(module, &state.tysys, modules) {
                 let _ = logger.error_in(module_source, diagnostic);
             }
-            let misplaced = misplaced_unchecked(
+            let mut faults = misplaced_unchecked(
                 module,
                 &state.module_semantics[module_source],
                 &state.tysys.resolutions,
                 modules,
             );
+            faults.extend(mismatched_defaults(
+                module,
+                &state.module_semantics[module_source],
+                &state.module_semantics,
+                &mut state.tysys.type_table.borrow_mut(),
+            ));
             let sem = Self::owned_semantics(state, module_source);
-            for Misplaced { body, diagnostic } in misplaced {
+            for Misplaced { body, diagnostic } in faults {
                 let _ = logger.error_in(module_source, diagnostic);
                 match body {
                     Some(body) => {

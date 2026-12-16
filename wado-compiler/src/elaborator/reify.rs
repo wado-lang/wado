@@ -7,7 +7,7 @@ use super::sig::{AssocConstSig, own_effect_params};
 use std::rc::Rc;
 
 use crate::ast::{
-    self, AstId, AstVisitor, CompoundAssignOp, Expr, Item, Module, UnaryOp, walk_expr,
+    self, AstId, CompoundAssignOp, Expr, Item, Module, UnaryOp,
 };
 use crate::attribute::{
     ALLOC, EXPORT_NAME, INLINE, SECRET, WIRE, wire_name_override, wire_name_policy, wire_value,
@@ -63,7 +63,7 @@ use crate::elaborator::expr::{compose_union_plan, peel_to_struct, spread_fields}
 use crate::elaborator::float_literal::{FloatFormat, float_literal_bits};
 use crate::elaborator::method_lookup::adjusted_receiver_type;
 use crate::elaborator::sem::types::{
-    BodyFacts, CoercionKind, DeclaredAttrs, DesugarKind, ForOfIndexWalk, ForOfIteratorInfo,
+    BodyFacts, CoercionKind, DeclaredAttrs, DefaultHolderSig, DefaultSite, DesugarKind, ForOfIndexWalk, ForOfIteratorInfo,
     FromCallFacts, ImplFacts, InPlaceWalk, IndirectCallee, KeyValueCoercionFacts,
     ListViewConversion, LiteralCallee, LiteralFromCall, MethodDispatch, MethodNames,
     OperatorDispatch, SequenceCoercionFacts, StaticMethodDispatch, dispatched_on_cell,
@@ -89,7 +89,7 @@ use crate::lexer::defaults_to_float;
 use crate::name::{
     DEFAULT_SITE_FILE, DEFAULT_SITE_FUNCTION, DEFAULT_SITE_LINE, DeclaredHead, LocalMethodName,
     MethodName, assert_capture_name, assert_seen_name, assert_text_name,
-    constant_pattern_local_name, default_holder_name, deref_capture_name, display_function_name,
+    constant_pattern_local_name, deref_capture_name, display_function_name,
     effect_default_impl_name, for_body_label, mangle_local_item_name, minted_name, minted_what,
     range_local_name, template_block_label, template_hole_local, test_function_name,
 };
@@ -555,12 +555,10 @@ pub(crate) struct Reify<'a> {
     pub(crate) arm_through_mut: bool,
     /// The bindings the arm pattern being reified holds for its arm.
     pub(crate) held_bindings: Vec<HeldBinding>,
-    /// Call site for location literals (`#file` / `#line` / `#function`) in a
-    /// default-argument expression, which report the call site rather than the
-    /// callee module reify swaps to for name resolution. Set only by the
-    /// outermost default walk (nested defaulted calls inherit it); `None`
-    /// elsewhere. See [`Self::reify_pad_args_with_defaults`].
-    pub(crate) call_site_location: Option<SiteLocation>,
+    /// Where a location literal (`#file` / `#line` / `#function`) in a
+    /// default's holder reads the site that called it. `None` outside one,
+    /// where the literal reports where it is written.
+    pub(crate) call_site_location: Option<SiteParams>,
     /// Local struct declarations (`Stmt::Item`) built while walking a
     /// function body's statements, flushed into the module's TIR at the
     /// same point `pending_anonymous_structs` is. Reify-owned (not on
@@ -636,25 +634,6 @@ impl OwnershipFacts for ReifyFacts<'_, '_> {
             .template_shape_of_type(ty)
             .is_some()
     }
-}
-
-/// Call site captured for location literals in defaults.
-/// See [`Reify::call_site_location`].
-#[derive(Clone)]
-pub(crate) struct CallSiteLocation {
-    pub(crate) module: ModuleSource,
-    pub(crate) span: Span,
-    pub(crate) function_name: String,
-}
-
-/// Where a location literal in a default finds the site it reports.
-#[derive(Clone)]
-pub(crate) enum SiteLocation {
-    /// The call reify splices the default into.
-    Spliced(CallSiteLocation),
-    /// The site a default's holder was called from, which it takes as these
-    /// parameters.
-    Forwarded(SiteParams),
 }
 
 /// The locals a default's holder takes its caller's site in.
@@ -1211,8 +1190,7 @@ impl<'a> Reify<'a> {
         let field_types = self
             .ann_struct_field_types(struct_decl.id)
             .expect("resolve_struct records the field types for every struct reify emits");
-        let (fields, default_frame) =
-            self.reify_fields(struct_decl, &struct_decl.name, &field_types);
+        let (fields, default_frame) = self.reify_fields(struct_decl, &field_types);
 
         // Single source of truth: the body walk projected these type
         // params with each default resolved while the decl's type-param scope
@@ -1240,13 +1218,11 @@ impl<'a> Reify<'a> {
     }
 
     /// `struct_decl`'s fields, typed by `field_types` in declaration order,
-    /// and the frame their defaults were reified in. Where it declares a
-    /// default, the holder of its defaults, named for the struct's `name`,
-    /// waits for the module with its local items.
+    /// and the frame their defaults were reified in. The holders of its
+    /// defaults wait for the module with its local items.
     fn reify_fields(
         &mut self,
         struct_decl: &ast::StructDecl,
-        name: &str,
         field_types: &[TypeId],
     ) -> (Vec<TirField>, LocalFrame) {
         assert_eq!(field_types.len(), struct_decl.fields.len());
@@ -1274,7 +1250,7 @@ impl<'a> Reify<'a> {
             .iter()
             .filter_map(|field| field.default.as_ref())
         {
-            let holder = self.reify_default_holder(name, default, &[], &[], &affine_params);
+            let holder = self.reify_default_holder(default, &[], &[], &affine_params);
             self.pending_field_defaults_holders.push(holder);
         }
         (fields, field_ctx.into_frame())
@@ -1296,12 +1272,11 @@ impl<'a> Reify<'a> {
         )
     }
 
-    /// The holder of `default`, a default the declaration named `owner`
-    /// declares, as its walk recorded it. `params`, typed by `param_types`,
-    /// are the declaration's parameters, which the default may name.
+    /// The holder of `default`, as its declaration's walk recorded it.
+    /// `params`, typed by `param_types`, are the declaration's parameters,
+    /// which the default may name.
     fn reify_default_holder(
         &mut self,
-        owner: &str,
         default: &ast::Expr,
         params: &[ast::Param],
         param_types: &[TypeId],
@@ -1309,12 +1284,11 @@ impl<'a> Reify<'a> {
     ) -> TirFunction {
         let sig = (self.types.default_holders.get(&default.id()).cloned())
             .expect("the declaration's walk records the holder of each default");
-        let name = default_holder_name(owner, sig.index);
         let span = default.span();
-        let mut ctx = FunctionContext::new(sig.returns, name.clone());
+        let mut ctx = FunctionContext::new(sig.returns, sig.name.clone());
         let mut holder_params: Vec<TirParam> = (sig.named.iter())
             .map(|named| {
-                let at = (params.iter().position(|param| param.id == *named))
+                let at = (params.iter().position(|param| param.name == *named))
                     .expect("a default names a parameter of its declaration");
                 bind_param(&params[at], param_types[at], &mut ctx)
             })
@@ -1336,11 +1310,11 @@ impl<'a> Reify<'a> {
                 });
                 local_index
             };
-            SiteLocation::Forwarded(SiteParams {
+            SiteParams {
                 file: take(DEFAULT_SITE_FILE, string_type),
                 line: take(DEFAULT_SITE_LINE, TypeTable::I32),
                 function: take(DEFAULT_SITE_FUNCTION, string_type),
-            })
+            }
         });
         let (value, _) = util::replaced(
             self,
@@ -1357,7 +1331,7 @@ impl<'a> Reify<'a> {
         );
         let mut holder = TirFunction::synthesized(
             ModuleSource::default(),
-            name,
+            sig.name,
             sig.returns,
             body,
             ctx.into_frame(),
@@ -1402,7 +1376,7 @@ impl<'a> Reify<'a> {
         let info = &self.sem.decls.local.struct_fields[&def];
         let name = info.name.clone();
         let field_types: Vec<TypeId> = info.fields.iter().map(|&(_, ty, _)| ty).collect();
-        let (fields, default_frame) = self.reify_fields(struct_decl, &name, &field_types);
+        let (fields, default_frame) = self.reify_fields(struct_decl, &field_types);
         // Single source of truth, as for a top-level struct: the body walk
         // projected these with the struct's own type-param scope alive.
         let type_params = self.ann_decl_type_params(struct_decl.id).expect(
@@ -1557,15 +1531,14 @@ impl<'a> Reify<'a> {
     fn reify_function(&mut self, func: &ast::Function) -> (TirFunction, Vec<TirFunction>) {
         let tir_func = self.reify_callable(func, func.name.clone());
         let param_types: Vec<TypeId> = tir_func.params.iter().map(|param| param.type_id).collect();
-        let holders = self.reify_default_holders(&tir_func.name, func, &param_types);
+        let holders = self.reify_default_holders(func, &param_types);
         (tir_func, holders)
     }
 
-    /// The holders of `decl`'s parameter defaults, the declaration named
-    /// `owner` and its parameters typed by `param_types`.
+    /// The holders of `decl`'s parameter defaults, its parameters typed by
+    /// `param_types`.
     fn reify_default_holders(
         &mut self,
-        owner: &str,
         decl: &ast::Function,
         param_types: &[TypeId],
     ) -> Vec<TirFunction> {
@@ -1579,25 +1552,22 @@ impl<'a> Reify<'a> {
         (decl.params.iter())
             .filter_map(|param| param.default.as_ref())
             .map(|default| {
-                self.reify_default_holder(owner, default, &decl.params, param_types, &affine_params)
+                self.reify_default_holder(default, &decl.params, param_types, &affine_params)
             })
             .collect()
     }
 
-    /// The holders of the parameter defaults `methods` of `owner` declare,
-    /// each typed by its signature, as `owner`'s frame walked them.
+    /// The holders of the parameter defaults `methods` declare, each typed by
+    /// its signature, as their owner's frame walked them.
     fn reify_declared_defaults_holders<'m>(
         &mut self,
-        owner: &str,
         methods: impl IntoIterator<Item = &'m ast::Function>,
         signature: impl Fn(&Self, &ast::Function) -> Vec<TypeId>,
         tir_module: &mut TirModule,
     ) {
         for method in methods {
             let param_types = signature(self, method);
-            let display_name =
-                MethodName::format_local(&FqTypeName::binder(owner), None, &method.name);
-            for holder in self.reify_default_holders(&display_name, method, &param_types) {
+            for holder in self.reify_default_holders(method, &param_types) {
                 tir_module.add_function(holder);
             }
         }
@@ -1634,7 +1604,6 @@ impl<'a> Reify<'a> {
     ) {
         let def = self.tysys.def_at(trait_decl.id);
         self.reify_declared_defaults_holders(
-            &trait_decl.name,
             trait_methods_with_defaults(&trait_decl.methods),
             |this, method| {
                 let sig = (this.tysys.trait_sig_of(&def))
@@ -1792,7 +1761,7 @@ impl<'a> Reify<'a> {
             let mut tir_func = self.reify_method(method, &facts, concrete_owner.as_ref(), origin);
             let param_types: Vec<TypeId> =
                 tir_func.params.iter().map(|param| param.type_id).collect();
-            let holders = self.reify_default_holders(&tir_func.name, method, &param_types);
+            let holders = self.reify_default_holders(method, &param_types);
             let twin = unchecked_twin(
                 method,
                 &mut tir_func,
@@ -1824,7 +1793,6 @@ impl<'a> Reify<'a> {
         }
         let decl = self.tysys.def_at(owner_id);
         self.reify_declared_defaults_holders(
-            owner,
             bodiless_with_defaults(methods),
             |this, method| {
                 let sig = (this
@@ -5520,10 +5488,6 @@ impl<'a> Reify<'a> {
                 .map(|(n, _)| n)
                 .unwrap_or_default()
         });
-        let struct_module = match struct_head {
-            Some(StructDef::Decl(def)) => self.tysys.resolutions.defs().module(def).clone(),
-            _ => self.current_module_source.clone(),
-        };
         // Decl field shape: (name, index, raw_type, default_expr), cloned out
         // of the lookup so the borrow ends before reifying.
         let lookup = self.type_lookup();
@@ -5669,35 +5633,26 @@ impl<'a> Reify<'a> {
                     field_index: *field_index,
                 });
             }
-        } else {
-            // This literal's own default walk, so a second literal of the same
-            // struct at other type arguments does not answer for it.
-            let overlay = self.ann_ref(|facts| &facts.default_overlays, struct_lit.id);
-            self.with_overlay(overlay, |this| {
-                for (name, field_index, raw_ty, default) in &decl_fields {
-                    if provided.contains(name) {
-                        continue;
-                    }
-                    if let Some(default_expr) = default {
-                        let expected_field_ty = substitute(this, *raw_ty);
-                        // A default's free names resolve in the struct's module.
-                        let value = ctx.with_caller_bindings_hidden(|ctx| {
-                            this.copying_from(&struct_module, |this| {
-                                this.reify_expr(default_expr, ctx, Some(expected_field_ty))
-                            })
-                        });
-                        let value = value.unwrap_or_else(|| {
-                            TirExpr::new(TirExprKind::Unit, expected_field_ty, default_expr.span())
-                        });
-                        value.mark(|marks| marks.spliced_default = true);
-                        fields.push(TirStructField {
-                            name: name.clone(),
-                            value,
-                            field_index: *field_index,
-                        });
-                    }
-                }
-            });
+        } else if (decl_fields.iter())
+            .any(|(name, .., default)| default.is_some() && !provided.contains(name))
+        {
+            let site = (self.ann_default_site(struct_lit.id))
+                .expect("annotate records every literal that leaves a default out");
+            for &(default, expected) in &site.defaults {
+                let (name, field_index, ..) = (decl_fields.iter())
+                    .find(|(.., field_default)| {
+                        field_default.as_ref().is_some_and(|d| d.id() == default)
+                    })
+                    .expect("a literal leaves out only a field its struct declares");
+                let holder = self.default_holder(&site.home, default);
+                let value =
+                    self.default_holder_call(&site, holder, Vec::new(), expected, struct_lit.span, ctx);
+                fields.push(TirStructField {
+                    name: name.clone(),
+                    value,
+                    field_index: *field_index,
+                });
+            }
         }
         fields.sort_by_key(|f| f.field_index);
 
@@ -6979,47 +6934,6 @@ impl<'a> Reify<'a> {
         )
     }
 
-    /// Record on a default's `TypePackExpansion` the tuple the call settled the
-    /// pack to, read off the parameter's own concrete type. The caller it is
-    /// spliced into may be one nothing instantiates, so this is the last chance.
-    fn settle_packs_in_default(&self, expr: &mut TirExpr, expected: TypeId) {
-        let TirExprKind::TupleLiteral { elements } = &mut expr.kind else {
-            return;
-        };
-        // One expansion and no spread: every other element is one tuple slot,
-        // so the expansion covers exactly the slots between the two runs.
-        let is_expansion = |e: &TirExpr| matches!(e.kind, TirExprKind::TypePackExpansion { .. });
-        let Some(at) = elements.iter().position(is_expansion) else {
-            return;
-        };
-        if elements.iter().skip(at + 1).any(is_expansion)
-            || elements
-                .iter()
-                .any(|e| matches!(e.kind, TirExprKind::TupleSpread { .. }))
-        {
-            return;
-        }
-        let Some(type_args) = self.tysys.type_table.borrow().as_tuple(expected) else {
-            return;
-        };
-        let after = elements.len() - at - 1;
-        if type_args.len() < at + after {
-            return;
-        }
-        let settled: Vec<TypeId> = type_args[at..type_args.len() - after].to_vec();
-        if settled
-            .iter()
-            .any(|&t| self.tysys.type_table.borrow().contains_type_pack(t))
-        {
-            return;
-        }
-        let settled = self.tysys.type_table.borrow_mut().make_tuple(settled);
-        let TirExprKind::TypePackExpansion { settled_pack, .. } = &mut elements[at].kind else {
-            unreachable!("the element at `at` is what `is_expansion` matched")
-        };
-        *settled_pack = Some(settled);
-    }
-
     /// Reify a tuple literal, spreads included. Its type is built bottom-up so a nested
     /// tuple's element type is the inner literal's interned id, which `nir/sroa` relies on.
     fn reify_tuple_literal(
@@ -7060,7 +6974,6 @@ impl<'a> Reify<'a> {
                             TirExprKind::TypePackExpansion {
                                 call_expr: Box::new(spread_expr),
                                 pack_type_id,
-                                settled_pack: None,
                             },
                             *elem_types.last().unwrap(),
                             elem.span(),
@@ -7096,7 +7009,6 @@ impl<'a> Reify<'a> {
                         TirExprKind::TypePackExpansion {
                             call_expr: Box::new(spread_expr),
                             pack_type_id: plain_pack,
-                            settled_pack: None,
                         },
                         mapped,
                         elem.span(),
@@ -7885,8 +7797,6 @@ impl<'a> Reify<'a> {
             let prelude = self.reify_apply_param_defaults(
                 &mut args,
                 &dispatch.param_defaults,
-                &dispatch.param_types,
-                &dispatch.defaults_module,
                 static_call.id,
                 static_call.span,
                 ctx,
@@ -7989,18 +7899,14 @@ impl<'a> Reify<'a> {
         let mut prelude = self.reify_pad_args_with_defaults(
             callee,
             args,
-            &dispatch.param_types,
-            &dispatch.function_ref.module_source.clone(),
-            &dispatch.function_ref.name.clone(),
+            &dispatch.function_ref.module_source,
+            &dispatch.function_ref.name,
             site,
             ctx,
         );
-        let module = dispatch.defaults_module.clone();
         prelude.extend(self.reify_apply_param_defaults(
             args,
             &dispatch.param_defaults,
-            &dispatch.param_types,
-            &module,
             site,
             span,
             ctx,
@@ -8012,7 +7918,6 @@ impl<'a> Reify<'a> {
         &mut self,
         callee: &ast::Expr,
         args: &mut Vec<CallArg>,
-        param_types: &[tir::TypeId],
         callee_module: &ModuleSource,
         callee_name: &str,
         site: AstId,
@@ -8027,25 +7932,16 @@ impl<'a> Reify<'a> {
             return Vec::new();
         };
         let func_params = self.lookup_free_func_params(callee_module, callee_name);
-        self.reify_apply_param_defaults(
-            args,
-            &func_params,
-            param_types,
-            callee_module,
-            site,
-            callee.span(),
-            ctx,
-        )
+        self.reify_apply_param_defaults(args, &func_params, site, callee.span(), ctx)
     }
 
-    /// Pad `args` with the defaults the call omitted, and answer the `let`s that
-    /// must run ahead of it, for [`Self::hoist_block`].
+    /// Pad `args` with calls of the holders of the defaults the call omitted,
+    /// and answer the `let`s that must run ahead of it, for
+    /// [`Self::hoist_block`].
     fn reify_apply_param_defaults(
         &mut self,
         args: &mut Vec<CallArg>,
         func_params: &[(String, Option<ast::Expr>)],
-        param_types: &[tir::TypeId],
-        callee_module: &ModuleSource,
         site: AstId,
         call_span: Span,
         ctx: &mut FunctionContext,
@@ -8053,131 +7949,97 @@ impl<'a> Reify<'a> {
         if !omits_a_default(args.len(), func_params) {
             return Vec::new();
         }
-        // The walk annotate peeled off for *this* call. Taken before the
-        // perspective swap below, which leaves the caller's module — and its
-        // facts — behind. Pushed so `ann` answers with this call's type
-        // arguments rather than another call site's.
-        let overlay = self.ann_ref(|facts| &facts.default_overlays, site);
-        assert!(
-            overlay.is_some(),
-            "every call site reify pads has a walk annotate left for it: \
-             a site reaching here without one replays the declaration's walk, \
-             where the callee's type parameters are still abstract. \
-             The route that resolved this call reached neither \
-             `apply_param_defaults` nor `record_default_walk`. \
-             Site {site:?} in {callee_module:?} at {call_span:?}"
-        );
-        // Captured before the perspective swap below moves to the callee. A nested
-        // defaulted call (`fn outer(x = loc())`) keeps the outermost call site.
-        let call_site = self.call_site_location.clone().unwrap_or_else(|| {
-            SiteLocation::Spliced(CallSiteLocation {
-                module: self.current_module_source.clone(),
-                span: call_span,
-                function_name: ctx.function_name.clone(),
-            })
+        let site = self.ann_default_site(site).unwrap_or_else(|| {
+            panic!("annotate records every site that leaves a default out: {site:?} at {call_span:?}")
         });
-
-        // A default resolves in the callee's scope, which may name items the caller cannot
-        // see. The caller's `ctx` stays, as the frame the walk's locals live in.
-        let named = slots_named_by_defaults(args.len(), func_params);
-        let binds_ahead = named.contains(&true);
-        let captured = names_captured_by_defaults(args.len(), func_params);
-        let mut prelude = Vec::new();
-        let mut mut_refs = MutRefPlaces::default();
-        let walk = |this: &mut Self| {
-            util::replaced(
-                this,
-                |r| &mut r.call_site_location,
-                Some(call_site),
-                |this| {
-                    this.copying_from(callee_module, |this| {
-                        ctx.with_caller_bindings_hidden(|ctx| {
-                            // Every argument binds ahead of the defaults, in call order. A
-                            // `&mut` place stays in the call, and a default takes `&mut` of it
-                            // again unless captured.
-                            if binds_ahead {
-                                for ((arg, (name, _)), named) in
-                                    args.iter_mut().zip(func_params).zip(&named)
-                                {
-                                    let unbound = TirExpr::new(
-                                        TirExprKind::Unit,
-                                        TypeTable::UNIT,
-                                        arg.expr.span,
-                                    );
-                                    let value = std::mem::replace(&mut arg.expr, unbound);
-                                    this.read_held_element_ahead(&value, &mut prelude);
-                                    arg.expr = if name == RECEIVER {
-                                        this.bind_receiver_ahead(ctx, value, &mut prelude)
-                                    } else if is_mut_ref(&value)
-                                        && this.tysys.is_source_place(&value)
-                                        && !captured.contains(name)
-                                    {
-                                        let mut_ref = this.bind_subscripts_ahead(
-                                            ctx,
-                                            value,
-                                            "arg_index",
-                                            &mut prelude,
-                                        );
-                                        if *named {
-                                            let what = minted_name(name, ctx.fresh_serial());
-                                            let stand_in =
-                                                ctx.add_local(what, mut_ref.type_id, false, None);
-                                            ctx.name_local(name.clone(), stand_in);
-                                            mut_refs.0.push((stand_in, mut_ref.clone()));
-                                        }
-                                        mut_ref
-                                    } else {
-                                        handed_on(bind_param_to_local(
-                                            ctx,
-                                            name,
-                                            value,
-                                            &mut prelude,
-                                        ))
-                                    };
-                                }
-                            }
-                            for (i, named) in named.iter().enumerate().skip(args.len()) {
-                                let Some((name, Some(default_ast))) = func_params.get(i) else {
-                                    break;
-                                };
-                                // A trait method's default has no body for annotate to walk, so
-                                // without the parameter's type here it reifies untyped.
-                                let expected = param_types.get(i).copied();
-                                let mut resolved = this.reify_expr(default_ast, ctx, expected);
-                                if let Some(expected) = expected {
-                                    this.settle_packs_in_default(&mut resolved, expected);
-                                }
-                                mut_refs.visit_expr(&mut resolved);
-                                resolved.mark(|marks| marks.spliced_default = true);
-                                // Where a default names a parameter, each default binds
-                                // ahead of the call too, so it reads the arguments before
-                                // the call takes them.
-                                if *named {
-                                    resolved = handed_on(bind_param_to_local(
-                                        ctx,
-                                        name,
-                                        resolved,
-                                        &mut prelude,
-                                    ));
-                                } else if binds_ahead {
-                                    resolved = handed_on(bind_fresh(
-                                        ctx,
-                                        "default",
-                                        resolved,
-                                        &mut prelude,
-                                    ));
-                                }
-                                // A default is a value synthesized here, with no caller storage
-                                // behind it for the callee to write.
-                                args.push(CallArg::new(resolved, false));
-                            }
-                        });
-                    });
-                },
-            );
+        let slot_of = |name: &String| {
+            (func_params.iter().position(|(param, _)| param == name))
+                .expect("a default names a parameter of its declaration")
         };
-        self.with_overlay(overlay, walk);
+        let holders: Vec<(&'a DefaultHolderSig, TypeId)> = (site.defaults.iter())
+            .map(|&(default, expected)| (self.default_holder(&site.home, default), expected))
+            .collect();
+        // Where a default names a parameter, every argument and default binds
+        // ahead of the call, in call order, so a default reads what the call
+        // will take. A `&mut` place stays in the call, lent to the holder again.
+        let binds_ahead = holders.iter().any(|(holder, _)| !holder.named.is_empty());
+        let mut prelude = Vec::new();
+        if binds_ahead {
+            for (arg, (name, _)) in args.iter_mut().zip(func_params) {
+                let unbound = TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, arg.expr.span);
+                let value = std::mem::replace(&mut arg.expr, unbound);
+                self.read_held_element_ahead(&value, &mut prelude);
+                arg.expr = if name == RECEIVER {
+                    self.bind_receiver_ahead(ctx, value, &mut prelude)
+                } else if is_mut_ref(&value) && self.tysys.is_source_place(&value) {
+                    self.bind_subscripts_ahead(ctx, value, "arg_index", &mut prelude)
+                } else {
+                    handed_on(bind_fresh(ctx, name, value, &mut prelude))
+                };
+            }
+        }
+        for (holder, expected) in holders {
+            let named = (holder.named.iter())
+                .map(|name| CallArg::new(read_again(&args[slot_of(name)].expr), false))
+                .collect();
+            let mut value = self.default_holder_call(&site, holder, named, expected, call_span, ctx);
+            if binds_ahead {
+                value = handed_on(bind_fresh(ctx, &func_params[args.len()].0, value, &mut prelude));
+            }
+            // A default is a value synthesized here, with no caller storage
+            // behind it for the callee to write.
+            args.push(CallArg::new(value, false));
+        }
         prelude
+    }
+
+    /// The holder of `default`, a default declared in `home`. Read from the
+    /// module's own facts: a trait default body replays a walk of its own.
+    fn default_holder(&self, home: &ModuleSource, default: AstId) -> &'a DefaultHolderSig {
+        &self.all_module_semantics[home].types.default_holders[&default]
+    }
+
+    /// The call of `holder` at `site`, as `expected`, passing `named` for the
+    /// parameters the default names and, where it reports one, the site's
+    /// location at `span`. A newtype inheriting a static is `Self` at the site,
+    /// so the base value its default returns is reinterpreted as it.
+    fn default_holder_call(
+        &mut self,
+        site: &DefaultSite,
+        holder: &DefaultHolderSig,
+        mut args: Vec<CallArg>,
+        expected: TypeId,
+        span: Span,
+        ctx: &FunctionContext,
+    ) -> TirExpr {
+        if holder.located {
+            for part in [SitePart::File, SitePart::Line, SitePart::Function] {
+                args.push(CallArg::new(self.location_literal(part, span, ctx), false));
+            }
+        }
+        let returns = site.holder_returns(holder, &mut self.tysys.type_table.borrow_mut());
+        let call = TirExpr::new(
+            TirExprKind::Call {
+                type_args: site.holder_type_args(holder),
+                func: Box::new(FunctionRef {
+                    module_source: site.home.clone(),
+                    name: holder.name.clone(),
+                    template: Some(TemplateId::Default {
+                        of: holder.of,
+                        index: holder.index,
+                    }),
+                    monomorph_info: None,
+                    method_info: None,
+                }),
+                args: CallArgs::free(args),
+            },
+            returns,
+            span,
+        );
+        if (self.tysys.type_table.borrow()).newtype_chain_holds(expected, returns) {
+            return reinterpret(call, expected, span);
+        }
+        call
     }
 
     /// The callee value of a call annotate recorded as indirect, read down to
@@ -8557,16 +8419,9 @@ impl<'a> Reify<'a> {
                 })
                 .collect();
 
-            // Pad omitted trailing args with the callee's declared defaults,
-            // matching annotate's `pad_args_with_defaults` (call.rs). Without
-            // this the type checker sees the padded arity but the TIR keeps
-            // only the explicit args, so WIR lowers a call with a missing
-            // trailing operand.
-            let param_types = self.ann_call_param_types(call.id).unwrap_or_default();
             let prelude = self.reify_pad_args_with_defaults(
                 &call.callee,
                 &mut args,
-                &param_types,
                 &callee_module,
                 &callee_name,
                 call.id,
@@ -8853,8 +8708,6 @@ impl<'a> Reify<'a> {
         let mut prelude = self.reify_apply_param_defaults(
             &mut args,
             &dispatch.param_defaults,
-            &dispatch.param_types,
-            &dispatch.defaults_module,
             method_call.id,
             method_call.span,
             ctx,
@@ -9337,34 +9190,27 @@ impl<'a> Reify<'a> {
             .type_table
             .borrow_mut()
             .make_compiler_struct(CompilerItem::String);
-        let here = || CallSiteLocation {
-            module: (self.tysys.trait_env.parse_modules())
-                .module_of_span(span, &self.current_module_source)
-                .clone(),
-            span,
-            function_name: ctx.function_name.clone(),
-        };
-        let site = match &self.call_site_location {
-            Some(SiteLocation::Forwarded(params)) => {
-                let (index, name, type_id) = match part {
-                    SitePart::File => (params.file, DEFAULT_SITE_FILE, string_type),
-                    SitePart::Line => (params.line, DEFAULT_SITE_LINE, TypeTable::I32),
-                    SitePart::Function => (params.function, DEFAULT_SITE_FUNCTION, string_type),
-                };
-                let name = name.to_string();
-                return TirExpr::new(TirExprKind::Local { index, name }, type_id, span);
-            }
-            Some(SiteLocation::Spliced(site)) => site.clone(),
-            None => here(),
-        };
+        if let Some(params) = self.call_site_location {
+            let (index, name, type_id) = match part {
+                SitePart::File => (params.file, DEFAULT_SITE_FILE, string_type),
+                SitePart::Line => (params.line, DEFAULT_SITE_LINE, TypeTable::I32),
+                SitePart::Function => (params.function, DEFAULT_SITE_FUNCTION, string_type),
+            };
+            let name = name.to_string();
+            return TirExpr::new(TirExprKind::Local { index, name }, type_id, span);
+        }
         match part {
             SitePart::File => TirExpr::new(
-                TirExprKind::StringLiteral(site.module.to_string()),
+                TirExprKind::StringLiteral(
+                    (self.tysys.trait_env.parse_modules())
+                        .module_of_span(span, &self.current_module_source)
+                        .to_string(),
+                ),
                 string_type,
                 span,
             ),
             SitePart::Line => {
-                let line = u64::from(site.span.line);
+                let line = u64::from(span.line);
                 TirExpr::new(
                     TirExprKind::IntLiteral {
                         value: line,
@@ -9375,7 +9221,7 @@ impl<'a> Reify<'a> {
                 )
             }
             SitePart::Function => TirExpr::new(
-                TirExprKind::StringLiteral(display_function_name(&site.function_name)),
+                TirExprKind::StringLiteral(display_function_name(&ctx.function_name)),
                 string_type,
                 span,
             ),
@@ -11242,65 +11088,6 @@ fn build_tir_method_call(
     )
 }
 
-/// Which of `params` a default the call leaves out names, by slot, read off the
-/// spelling: a name the default rebinds for itself answers too, at a `let`'s cost.
-fn slots_named_by_defaults(args_len: usize, params: &[(String, Option<ast::Expr>)]) -> Vec<bool> {
-    let mut named = vec![false; params.len()];
-    for (i, (_, default)) in params.iter().enumerate().skip(args_len) {
-        let Some(default) = default else {
-            break;
-        };
-        let mut spelled = SpelledNames::default();
-        spelled.visit_expr(default);
-        for (slot, (name, _)) in params[..i].iter().enumerate() {
-            named[slot] |= name != RECEIVER && spelled.0.contains(name);
-        }
-    }
-    named
-}
-
-/// The names a closure spells in any default the call leaves to its declaration.
-fn names_captured_by_defaults(
-    args_len: usize,
-    params: &[(String, Option<ast::Expr>)],
-) -> IndexSet<String> {
-    let mut captured = ClosureSpelledNames::default();
-    for (_, default) in params.iter().skip(args_len) {
-        let Some(default) = default else {
-            break;
-        };
-        captured.visit_expr(default);
-    }
-    captured.0.0
-}
-
-/// Every name an expression spells as an identifier.
-#[derive(Default)]
-struct SpelledNames(IndexSet<String>);
-
-impl AstVisitor<'_> for SpelledNames {
-    fn visit_expr(&mut self, expr: &ast::Expr) {
-        if let ast::Expr::Ident(ident) = expr {
-            self.0.insert(ident.name.clone());
-        }
-        walk_expr(self, expr);
-    }
-}
-
-/// Every name an expression spells inside a closure.
-#[derive(Default)]
-struct ClosureSpelledNames(SpelledNames);
-
-impl AstVisitor<'_> for ClosureSpelledNames {
-    fn visit_expr(&mut self, expr: &ast::Expr) {
-        if let ast::Expr::Closure(_) = expr {
-            self.0.visit_expr(expr);
-            return;
-        }
-        walk_expr(self, expr);
-    }
-}
-
 fn is_mut_ref(expr: &TirExpr) -> bool {
     matches!(
         expr.kind,
@@ -11311,45 +11098,20 @@ fn is_mut_ref(expr: &TirExpr) -> bool {
     )
 }
 
-/// The `&mut`s a call keeps in place, each with the local a default reads it
-/// through; [`TirMutVisitor::visit_expr`] reads the place again there.
-#[derive(Default)]
-struct MutRefPlaces(Vec<(u32, TirExpr)>);
-
-impl TirMutVisitor for MutRefPlaces {
-    fn visit_expr(&mut self, expr: &mut TirExpr) {
-        if let TirExprKind::Local { index, .. } = &expr.kind
-            && let Some((_, mut_ref)) = self.0.iter().find(|(local, _)| local == index)
-        {
-            let span = expr.span;
-            *expr = mut_ref.clone();
-            expr.span = span;
-            return;
-        }
-        // A closure body numbers its own locals, and none captures a stand-in:
-        // `names_captured_by_defaults` keeps those `&mut`s bound.
-        if matches!(expr.kind, TirExprKind::Closure { .. }) {
-            return;
-        }
-        self.walk_expr(expr);
+/// A second read of `bound`, an argument a call binds ahead of itself, which
+/// leaves the first read the only one that takes it.
+fn read_again(bound: &TirExpr) -> TirExpr {
+    match &bound.kind {
+        TirExprKind::Local { index, name } => TirExpr::new(
+            TirExprKind::Local {
+                index: *index,
+                name: name.clone(),
+            },
+            bound.type_id,
+            bound.span,
+        ),
+        _ => bound.clone(),
     }
-}
-
-/// Bind an argument or default that a later default names, to a minted local
-/// the default reaches under the parameter's own name.
-fn bind_param_to_local(
-    ctx: &mut FunctionContext,
-    param: &str,
-    value: TirExpr,
-    stmts: &mut Vec<TirStmt>,
-) -> TirExpr {
-    let name = minted_name(param, ctx.fresh_serial());
-    let read = bind_to_local(ctx, name, value, stmts);
-    let TirExprKind::Local { index, .. } = &read.kind else {
-        unreachable!("`bind_to_local` answers the read of the local it binds")
-    };
-    ctx.name_local(param.to_string(), *index);
-    read
 }
 
 /// Bind `value`, an operand evaluated where it stands, to a new local `name`

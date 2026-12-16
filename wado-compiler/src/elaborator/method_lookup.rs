@@ -1,6 +1,6 @@
 //! Method lookup, operator resolution, and indexing trait dispatch.
 
-use super::scope::{BinderInScope, ParamRef, ScopeParams, ScopedBound, trait_params_from_impl};
+use super::scope::{BinderInScope, ParamRef, ScopeParams, trait_params_from_impl};
 use super::trait_env::ImplTargetKey;
 use super::trait_query::{DerivedAt, SelfBinding, UnmetImplBound, UnmetKind, Unsettled};
 use super::type_resolution::ParamSpace;
@@ -30,8 +30,8 @@ use crate::type_table::{TargetBinding, TypeTable};
 
 use super::Elaborator;
 use super::call::{
-    CallSolve, DefaultTypeBinding, SettledAs, bind_nearer, omits_a_default, slot_names,
-    slot_type_bindings,
+    CallSolve, DefaultTypeBinding, DefaultsAt, SettledAs, bind_nearer, omits_a_default,
+    slot_names, slot_type_bindings,
 };
 use super::coercion::ExpectedReturn;
 use super::infer::{infer_var_answers, unify};
@@ -681,24 +681,16 @@ impl TypeSystem {
         &self,
         trait_decl: DefId,
         trait_args: &[TypeId],
-        receiver: Option<TypeId>,
     ) -> Vec<DefaultTypeBinding> {
         let Some(header) = self.trait_env.decl_header_of(&trait_decl) else {
             return Vec::new();
         };
-        // The trait declared the bounds, so their `Self` is the trait's — which
-        // at this impl is the receiver, under the trait that wrote them.
-        let implementing = receiver.map(|type_id| SelfBinding {
-            type_id,
-            declaring_trait: Some(trait_decl),
-        });
-        trait_params_from_impl(&header.type_params, trait_args, implementing)
+        trait_params_from_impl(&header.type_params, trait_args)
             .into_iter()
             .filter_map(|supplied| {
                 Some(DefaultTypeBinding {
                     param: ParamRef::of(trait_decl, &supplied.param.name),
                     settled: SettledAs::Type(*supplied.arg?),
-                    bounds: supplied.bounds,
                 })
             })
             .collect()
@@ -1903,7 +1895,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             &mut known,
         );
         let mut bindings = slot_type_bindings(&self.tysys.type_table, own_ids, &known);
-        let receiver_self = Some(declaring);
         for binding in &mut bindings {
             let Some(param) = own_params.iter().find(|p| p.name == binding.param.name) else {
                 continue;
@@ -1911,13 +1902,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // The defaults are written in the declaration `own_params` belongs
             // to: a trait's, for an impl restating the list without them.
             binding.param = ParamRef::declared(param, &self.tysys.resolutions);
-            // A pack stays abstract through the walk — the call settles what
-            // it holds, never what it is — so `U::default()` dispatches on its
-            // bound rather than on a receiver. The declaration wrote that
-            // bound, and nothing at the call site carries it.
-            if binding.settled.is_pack() {
-                binding.bounds = ScopedBound::pin_declared(param, receiver_self);
-            }
         }
         bindings
     }
@@ -2968,7 +2952,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .iter()
             .map(|(name, binder)| DefaultTypeBinding {
                 param: ParamRef::of(impl_ref.0, name),
-                bounds: scope.annotate_ctx.trait_ctx.binder_bounds(binder.key()),
                 // The frame holds a pack as the pack it was declared as, so
                 // there is nothing left to mint: it carries over as it stands.
                 settled: SettledAs::Type(binder.type_id),
@@ -3047,7 +3030,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // `impl One<T> for X`, `fn m(a: A = A::f())` reaches here as `A`.
         let declared = scope
             .tysys
-            .trait_declared_bindings(trait_decl, &trait_args, self_type_id);
+            .trait_declared_bindings(trait_decl, &trait_args);
         bind_nearer(&mut impl_type_bindings, declared);
         let trait_name_of_impl = scope
             .tysys
@@ -4699,15 +4682,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             );
             bind_nearer(&mut type_bindings, own);
             self.record_default_walk(
-                method_call.id,
-                method_call.span,
+                DefaultsAt {
+                    id: method_call.id,
+                    span: method_call.span,
+                },
                 &args,
                 &param_types,
                 &defaults,
-                defaults_module.clone(),
+                defaults_module,
                 Some(self_binding),
                 &type_bindings,
-                ctx,
             );
         }
 
@@ -4777,7 +4761,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             method_param_is_mut,
             defaults,
             param_types.clone(),
-            defaults_module,
             return_type,
             type_args,
             None,
