@@ -858,9 +858,14 @@ impl WriteBack<'_> {
             // after — so anything in it that is not a plain slot is read once
             // into a temp first.
             let slots_mut = slots_mut(&self.params_mut, &self.locals);
-            hoist_place(self.type_table, &slots_mut, &mut place, &mut |step, storage| {
-                self.hoist_argument(step, &mut prefix, storage);
-            });
+            hoist_place(
+                self.type_table,
+                &slots_mut,
+                &mut place,
+                &mut |step, storage| {
+                    self.hoist_argument(step, &mut prefix, storage);
+                },
+            );
             // The temp aliases the place, so payload mutation through it lands
             // without any store back.
             let temp = self.bind(

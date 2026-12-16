@@ -1996,22 +1996,27 @@ fn replace_projection(mut place: TirExpr, value: TirExpr, span: Span, cx: &mut C
     let mut stmts = Vec::new();
     let type_table = cx.affine_types.tt;
     let slots_mut = slots_mut(&cx.params_mut, cx.locals);
-    hoist_place(&type_table.borrow(), &slots_mut, &mut place, &mut |step, storage| {
-        let step_type = step.type_id;
-        let (local, name) = cx.alloc_local(step_type, "place");
-        stmts.push(TirStmt::new(
-            TirStmtKind::Let {
-                name: name.clone(),
-                local_index: local,
-                is_mut: false,
-                type_id: step_type,
-                value: Some(step.take()),
-                storage,
-            },
-            synth_span(),
-        ));
-        *step = local_ref(local, &name, step_type);
-    });
+    hoist_place(
+        &type_table.borrow(),
+        &slots_mut,
+        &mut place,
+        &mut |step, storage| {
+            let step_type = step.type_id;
+            let (local, name) = cx.alloc_local(step_type, "place");
+            stmts.push(TirStmt::new(
+                TirStmtKind::Let {
+                    name: name.clone(),
+                    local_index: local,
+                    is_mut: false,
+                    type_id: step_type,
+                    value: Some(step.take()),
+                    storage,
+                },
+                synth_span(),
+            ));
+            *step = local_ref(local, &name, step_type);
+        },
+    );
     let (old, old_name) = cx.alloc_local(type_id, "replaced");
     let (new, new_name) = cx.alloc_local(type_id, "arg");
     stmts.extend([
