@@ -60,6 +60,10 @@ pub enum ImportKind {
     /// An interface imported from a CM component dependency. Codegen imports it
     /// like a host interface, then composes the dependency in with `wasm-compose`.
     Component,
+    /// An interface a dependency the program's component nests provides
+    /// (`NirPackage::nested_dependencies`), whatever its shape. Never imported:
+    /// the nested dependency's instance supplies its functions and resources.
+    Nested,
     /// A world-level function imported from a CM component dependency (Phase 9).
     /// `fq` holds the label the program imports it under
     /// (`CmFunctionInfo::cm_identifier`). Codegen imports it as a top-level

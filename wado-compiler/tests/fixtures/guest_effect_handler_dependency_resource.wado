@@ -1,0 +1,26 @@
+// A dependency whose guest effect the program answers may hand out a resource
+// it defines, as itself or as an option: the program reaches the interface
+// through the dependency it nests, and never imports it from the host.
+use { log_stdout } from "core:cli";
+use { Boxes, Host } from "./sub/wasm_import_cm_guest_effect_provides_resource.wat" with { type: "wat" };
+
+struct Seven {}
+
+impl Host for Seven {
+    fn get(&mut self) -> u32 {
+        resume 7
+    }
+}
+
+export fn run() {
+    let mut seven = Seven {};
+    with Host => &mut seven do {
+        let made = Boxes::make();
+        if let Some(found) = Boxes::find() {
+            log_stdout(`${made.value()} ${found.value()}`);
+        }
+    }
+}
+
+__DATA__
+{"stdout": "7 7\n"}

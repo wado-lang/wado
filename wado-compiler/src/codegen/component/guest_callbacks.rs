@@ -14,7 +14,7 @@ use wasm_encoder::{
     Module, ModuleArg, RefType, TableSection, TableType, TypeSection, ValType,
 };
 
-use super::{alias_interface_func, collect_component_asset};
+use super::{alias_interface_func, alias_resource_type, collect_component_asset};
 use crate::codegen::component_context::ComponentModelContext;
 use crate::component_model::{
     CmDefined, CmInterfaceInfo, CmTypeGen, CmTypeSink, ResourceExports, cm_instance_key,
@@ -197,6 +197,17 @@ pub(super) fn nest_dependencies(
             let provided =
                 builder.alias_export(dependency_instance, export, ComponentExportKind::Instance);
             ctx.bind_instance(&interface.instance_key(), provided);
+            for (wado_name, cm_name) in registry.resources_for_interface(import) {
+                alias_resource_type(
+                    builder,
+                    ctx,
+                    project,
+                    import,
+                    wado_name,
+                    cm_name,
+                    &interface.instance_key(),
+                );
+            }
             for func in interface
                 .functions
                 .iter()

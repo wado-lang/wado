@@ -59,18 +59,11 @@ pub fn build_component(
     let mut ctx = ComponentModelContext::new();
 
     let nested = project.nested_dependencies();
-    let nested_imports = NirPackage::nested_imports(&nested);
 
     // Generate CM imports. Which interfaces are imported, and in what category,
     // is decided by the WIR-level plan (the single source of truth); codegen
     // reads it rather than re-deriving, and its job is to encode each.
-    generate_cm_imports(
-        &mut builder,
-        &mut ctx,
-        project,
-        &wir_package.import_plan,
-        &nested_imports,
-    );
+    generate_cm_imports(&mut builder, &mut ctx, project, &wir_package.import_plan);
     generate_cm_world_func_imports(&mut builder, &mut ctx, project);
 
     // Type: result unit for run function (needed for task.return)
@@ -456,7 +449,6 @@ pub fn build_component(
         component_bytes,
         project,
         &wir_package.import_plan,
-        &nested_imports,
         providers,
     )
 }
@@ -1883,7 +1875,6 @@ fn generate_cm_imports(
     ctx: &mut ComponentModelContext,
     project: &NirPackage,
     import_plan: &[ImportEntry],
-    nested_imports: &IndexSet<&str>,
 ) {
     let interfaces: IndexMap<String, CmInterfaceInfo> = project
         .cm_interface_registry
@@ -1905,16 +1896,10 @@ fn generate_cm_imports(
             ImportKind::FunctionInterface
             | ImportKind::Component
             | ImportKind::ResourceUsingInterface => {
-                if !nested_imports.contains(entry.fq.as_str()) {
-                    import_function_interface(
-                        builder,
-                        ctx,
-                        project,
-                        interface(&entry.fq),
-                        provides,
-                    );
-                }
+                import_function_interface(builder, ctx, project, interface(&entry.fq), provides);
             }
+            // `guest_callbacks::nest_dependencies` binds the dependency's own.
+            ImportKind::Nested => {}
             ImportKind::ResourceDefiningInterface => {
                 import_resource_defining_interface(
                     project,
@@ -2630,7 +2615,6 @@ fn compose_dependency_components(
     program_bytes: Vec<u8>,
     project: &NirPackage,
     import_plan: &[ImportEntry],
-    nested_imports: &IndexSet<&str>,
     providers: &[ProviderComponent],
 ) -> Result<Vec<u8>, ProviderMismatch> {
     use wasm_compose::graph::{
@@ -2640,7 +2624,7 @@ fn compose_dependency_components(
 
     let dependency_fqs: IndexSet<&str> = import_plan
         .iter()
-        .filter(|e| e.kind == ImportKind::Component && !nested_imports.contains(e.fq.as_str()))
+        .filter(|e| e.kind == ImportKind::Component)
         .map(|e| e.fq.as_str())
         .collect();
     // A world function (Phase 9) is imported under its label and wired to its
