@@ -7,7 +7,7 @@ use { Deserialize } from "core:serde";
 use { CodeWriter, FnSpec, ImplSpec, ParamSpec, StructSpec, Vis, byte_string_literal, wado } from "wado-lang:wadopoet";
 use { ExpertPlan } from "./emit_experts.wado";
 use { AttentionOperands, AttentionOptions, CoreNode } from "./core.wado";
-use { from_i64, typed_call } from "./emit_ops.wado";
+use { Lifted, Tensors, from_i64, typed_call } from "./emit_ops.wado";
 use {
     Carrier,
     Grown,
@@ -46,7 +46,7 @@ use {
 use { padding } from "./pad.wado";
 use { Condition, Poly, equalities } from "./poly.wado";
 use { Axis, Shape } from "./shape.wado";
-use { Elements, Graph, InPlace, Known, ValueInfo, settled } from "./graph.wado";
+use { Elements, Graph, InPlace, ValueInfo, settled } from "./graph.wado";
 use { kind_of_dtype } from "./element.wado";
 use { ElementKind } from "./runtime/tensor.wado";
 use { IfBranch, branches, branches_of, lowering_of } from "./lowering.wado";
@@ -2738,7 +2738,8 @@ fn node_calls(
     if let Attention(options) = &operation.op {
         return attention_call(operation, options, checked, names, exprs, symbols);
     }
-    return Result::Ok([bound_to(&operation.results[0], typed_call(operation, checked, exprs, symbols)?, names, exprs)]);
+    let call = typed_call(operation, &Tensors { checked, exprs }, symbols)?;
+    return Result::Ok([bound_to(&operation.results[0], call, names, exprs)]);
 }
 
 /// `node`'s call where it reads a tensor each row's lengths computed, or
@@ -2768,46 +2769,23 @@ fn lifted_call(
         Lifted(read) => [read, false],
         Folded(read) => [read, true],
     };
-    // A builder reads only the node's own tensors, so a scope of those stands in.
-    let mut local = Checked {
-        shapes: HashMap::<String, Shape>::new(),
-        elements: HashMap::<String, ElementKind>::new(),
-        known: HashMap::<String, Known>::new(),
-        owed: [],
-    };
-    let mut operands = Operands {};
-    for let tensor of operation.operands.into_iter().chain(operation.results.into_iter()) {
-        if let Some(shape) = shapes.get(tensor) {
-            local.shapes[tensor] = shape;
-            local.elements[tensor] = checked.elements[tensor];
-        }
-        if let Some(known) = checked.known.get(tensor) {
-            local.known[tensor] = known;
-        }
-        if let Some(value) = exprs.values.get(tensor) {
-            operands.values[tensor] = value;
-        }
-        if exprs.borrowed.contains(tensor) {
-            operands.borrowed.insert(tensor);
-        }
-    }
+    let mut lifted = Lifted {};
     for let tensor of read {
-        let lifted = lifted_shape(&shapes[tensor]);
+        let rows = lifted_shape(&shapes[tensor]);
         if !folds {
-            local.shapes[tensor] = lifted;
+            lifted.shapes[tensor] = rows;
             continue;
         }
         let folded = folded_rows(&shapes[tensor], &out, &symbols.rows().unwrap()).unwrap();
-        operands.values[tensor] = `backend.reshape::<${checked.elements[tensor]}, [${axis_list(&lifted)}], [${axis_list(
+        lifted.values[tensor] = `backend.reshape::<${checked.elements[tensor]}, [${axis_list(&rows)}], [${axis_list(
             &folded,
         )}]>(${exprs.reference(&tensor)}, ${symbols.spell_shape(&folded)?})`;
-        operands.borrowed.remove(tensor);
-        local.shapes[tensor] = folded;
+        lifted.shapes[tensor] = folded;
     }
     if !folds {
-        local.shapes[output] = lifted_shape(&out);
+        lifted.shapes[output] = lifted_shape(&out);
     }
-    return Result::Ok(Option::Some(typed_call(operation, &local, &operands, symbols)?));
+    return Result::Ok(Option::Some(typed_call(operation, &Tensors { checked, exprs, lifted }, symbols)?));
 }
 
 /// `shape` with the rows of `[Slots]` ahead of its axes.
