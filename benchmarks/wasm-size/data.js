@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797377057033,
+  "lastUpdate": 1797382481239,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -93929,6 +93929,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 346876,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a933ff0ee2b5feb44e044702f0116445a60a38ff",
+          "message": "Merge pull request #3060 from wado-lang/claude/grow-capacity-clamp\n\nfix(prelude): grow a List or String past 2^30 elements without trapping",
+          "timestamp": "2026-12-16T09:36:41+09:00",
+          "tree_id": "986215fbe53e7faa486b51dea84c7f3a13d3da35",
+          "url": "https://github.com/wado-lang/wado/commit/a933ff0ee2b5feb44e044702f0116445a60a38ff"
+        },
+        "date": 1797382480032,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7688,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25900,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346769,
             "unit": "bytes"
           }
         ]
