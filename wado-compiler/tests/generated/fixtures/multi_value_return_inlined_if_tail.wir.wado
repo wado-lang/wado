@@ -3287,18 +3287,17 @@ fn "core:uuid/core:uuid/Uuid^core:prelude/traits.wado/FromStr::from_str<&core:pr
     let k: i32;
     let hi: char;
     let $contract_arg_11: i32;
-    let $sroa_out_repr_256: ref Array<u8>;
-    let $sroa_write_back_260: ref "core:prelude/list.wado//List<u8>";
-    let $licm_repr_262: ref Array<i32>;
+    let $sroa_slot_256: ref null Array<i32>;
+    let $sroa_out_repr_258: ref Array<u8>;
+    let $sroa_write_back_262: ref "core:prelude/list.wado//List<u8>";
     let $cse_266: bool;
     let $cse_269: bool;
     let $cse_272: bool;
     let $cse_275: bool;
     let $cse_278: bool;
     let $cse_281: bool;
-    let $sroa_slot_309: ref null Array<i32>;
-    let $cse_313: bool;
-    let $cse_315: bool;
+    let $cse_309: bool;
+    let $cse_311: bool;
     let other: char;
     let $cse_77: u32;
     start = 0;
@@ -3400,13 +3399,13 @@ fn "core:uuid/core:uuid/Uuid^core:prelude/traits.wado/FromStr::from_str<&core:pr
         return 1, ref.null none, global:core:builtin::$shared$core:uuid//ParseError$3;
     }
     if hyphenated {
-        $sroa_slot_309 = array.new_fixed<i32>(8, 4, 4, 4, 12);
+        $sroa_slot_256 = array.new_fixed<i32>(8, 4, 4, 4, 12);
         hyphenated = 5;
     } else {
-        $sroa_slot_309 = array.new_fixed<i32>(32);
+        $sroa_slot_256 = array.new_fixed<i32>(32);
         hyphenated = 1;
     }
-    $sroa_out_repr_256 = builtin::array_new<u8>(16);
+    $sroa_out_repr_258 = builtin::array_new<u8>(16);
     $cse_77 = 0;
     other = 0;
     b428: block {
@@ -3423,10 +3422,9 @@ fn "core:uuid/core:uuid/Uuid^core:prelude/traits.wado/FromStr::from_str<&core:pr
                 start = start + 1;
             }
             k = 0;
-            $licm_repr_262 = ref.as_non_null($sroa_slot_309);
             b433: block {
                 l434: loop {
-                    break_if b433 k >= builtin::array_get_value<i32>($licm_repr_262, other);
+                    break_if b433 k >= builtin::array_get_value<i32>($sroa_slot_256, other);
                     if @unlikely(((0 <= start) & (start < ($mv$s$used - 1))) == 0) {
                         cold_path;
                         "core:prelude/string.wado/&core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::$contract$byte_at$contract_report0"(start, $mv$s$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:uuid:196"), used: 13 });
@@ -3441,14 +3439,14 @@ fn "core:uuid/core:uuid/Uuid^core:prelude/traits.wado/FromStr::from_str<&core:pr
                     $cse_275 = ($contract_arg_11 - 48) <u 10;
                     $cse_278 = (97 <=u $contract_arg_11) & ($contract_arg_11 <=u 102);
                     $cse_281 = (65 <=u $contract_arg_11) & ($contract_arg_11 <=u 70);
-                    $cse_313 = select i32(select i32($cse_266, 1, $cse_269), 1, $cse_272);
-                    $cse_315 = select i32(select i32($cse_275, 1, $cse_278), 1, $cse_281);
-                    $cse_313 = $cse_313 == 0;
-                    $cse_315 = $cse_315 == 0;
-                    if select i32($cse_313, 1, $cse_315) {
+                    $cse_309 = select i32(select i32($cse_266, 1, $cse_269), 1, $cse_272);
+                    $cse_311 = select i32(select i32($cse_275, 1, $cse_278), 1, $cse_281);
+                    $cse_309 = $cse_309 == 0;
+                    $cse_311 = $cse_311 == 0;
+                    if select i32($cse_309, 1, $cse_311) {
                         return 1, ref.null none, global:core:builtin::$shared$core:uuid//ParseError$4;
                     }
-                    hi = (if @unlikely($cse_313) {
+                    hi = (if @unlikely($cse_309) {
                         cold_path;
                         "core:prelude/primitive.wado/char::hex_digit_value$contract_report0"(struct.new "core:prelude//$Cell<char>" { value: hi }, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:uuid:201"), used: 13 });
                         unreachable;
@@ -3465,7 +3463,7 @@ fn "core:uuid/core:uuid/Uuid^core:prelude/traits.wado/FromStr::from_str<&core:pr
                         cold_path;
                         "core:rt/unreachable"();
                         unreachable;
-                    } << 4) | if @unlikely($cse_315) {
+                    } << 4) | if @unlikely($cse_311) {
                         cold_path;
                         "core:prelude/primitive.wado/char::hex_digit_value$contract_report0"(struct.new "core:prelude//$Cell<char>" { value: $contract_arg_11 }, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:uuid:201"), used: 13 });
                         unreachable;
@@ -3483,12 +3481,12 @@ fn "core:uuid/core:uuid/Uuid^core:prelude/traits.wado/FromStr::from_str<&core:pr
                         "core:rt/unreachable"();
                         unreachable;
                     };
-                    if @unlikely($cse_77 >= builtin::array_len($sroa_out_repr_256)) {
+                    if @unlikely($cse_77 >= builtin::array_len($sroa_out_repr_258)) {
                         cold_path;
-                        "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(local.tee $sroa_write_back_260(struct.new "core:prelude/list.wado//List<u8>" { repr: $sroa_out_repr_256, used: $cse_77 }));
-                        $sroa_out_repr_256 = $sroa_write_back_260.repr;
+                        "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(local.tee $sroa_write_back_262(struct.new "core:prelude/list.wado//List<u8>" { repr: $sroa_out_repr_258, used: $cse_77 }));
+                        $sroa_out_repr_258 = $sroa_write_back_262.repr;
                     }
-                    builtin::array_set_u8($sroa_out_repr_256, $cse_77, hi);
+                    builtin::array_set_u8($sroa_out_repr_258, $cse_77, hi);
                     $cse_77 = $cse_77 + 1;
                     start = start + 2;
                     k = k + 2;
@@ -3500,7 +3498,7 @@ fn "core:uuid/core:uuid/Uuid^core:prelude/traits.wado/FromStr::from_str<&core:pr
         };
     };
     return 0, block -> ref "core:uuid//Uuid" {
-        "core:uuid/from_byte_list"($sroa_out_repr_256, $cse_77);
+        "core:uuid/from_byte_list"($sroa_out_repr_258, $cse_77);
     }, ref.null none;
 }
 
@@ -4164,7 +4162,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<core:args/$
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<core:uuid/$tmpl$0f4ac8d762f1564d,[core:uuid/ParseError]>$specialized0$specialized0$sroa[t.h0]"(t) {
     let $load_0: i32;
-    let $sroa_slot_107: ref null Array<u8>;
+    let $sroa_slot_102: ref null Array<u8>;
     let $sroa_out_repr_130: ref Array<u8>;
     let $sroa_out_used_131: i32;
     let $sroa_write_back_139: ref "core:prelude/string.wado//String";
@@ -4172,13 +4170,13 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<core:uuid/$
     $sroa_out_used_131 = 14;
     builtin::array_copy<u8>($sroa_out_repr_130, 0, global:core:prelude/string.wado::$const_obj_24, 0, 14);
     if local.tee $load_0(t.discriminant) == 0 {
-        $sroa_slot_107 = array.new_data<u8>("not a UUID-shaped length");
+        $sroa_slot_102 = array.new_data<u8>("not a UUID-shaped length");
         $load_0 = 24;
     } else if $load_0 == 1 {
-        $sroa_slot_107 = array.new_data<u8>("hyphens, braces or the `urn:uuid:` prefix are misplaced");
+        $sroa_slot_102 = array.new_data<u8>("hyphens, braces or the `urn:uuid:` prefix are misplaced");
         $load_0 = 55;
     } else {
-        $sroa_slot_107 = array.new_data<u8>("not a hex digit");
+        $sroa_slot_102 = array.new_data<u8>("not a hex digit");
         $load_0 = 15;
     }
     $inline_core_prelude_string_wado_String__internal_push_string_32: block {
@@ -4188,7 +4186,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<core:uuid/$
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_139(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_130, used: 14 }), $sroa_out_used_131);
             $sroa_out_repr_130 = $sroa_write_back_139.repr;
         }
-        builtin::array_copy<u8>($sroa_out_repr_130, 14, $sroa_slot_107, 0, $load_0);
+        builtin::array_copy<u8>($sroa_out_repr_130, 14, $sroa_slot_102, 0, $load_0);
     };
     $inline_core_prelude_string_wado_String__internal_push_view_42: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_42;
