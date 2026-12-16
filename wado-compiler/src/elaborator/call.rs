@@ -406,6 +406,15 @@ pub(super) struct DefaultsAt {
     pub(super) span: Span,
 }
 
+/// The receiver of a method call leaving defaults out: its `Self`, and the
+/// arguments of the trait reference the call reaches the method through, at
+/// which a trait-declared default's own parameters stand.
+#[derive(Clone, Copy)]
+pub(super) struct DefaultReceiver<'a> {
+    pub(super) binding: SelfBinding,
+    pub(super) trait_args: &'a [TypeId],
+}
+
 /// Add each of `nearer` to `bindings`, replacing the entry for the same
 /// parameter.
 pub(super) fn bind_nearer(bindings: &mut Vec<DefaultTypeBinding>, nearer: Vec<DefaultTypeBinding>) {
@@ -3005,7 +3014,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         param_types: &[TypeId],
         defaults: &[(String, Option<Expr>)],
         defaults_module: ModuleSource,
-        self_binding: Option<SelfBinding>,
+        receiver: Option<DefaultReceiver<'_>>,
         type_bindings: &[DefaultTypeBinding],
     ) {
         // Two spellings may reach one call, and the first records it.
@@ -3017,7 +3026,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             param_types,
             defaults,
             defaults_module,
-            self_binding,
+            receiver,
             type_bindings,
             site,
         );
@@ -3033,7 +3042,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         param_types: &[TypeId],
         defaults: &[(String, Option<Expr>)],
         home: ModuleSource,
-        self_binding: Option<SelfBinding>,
+        receiver: Option<DefaultReceiver<'_>>,
         type_bindings: &[DefaultTypeBinding],
         site: DefaultsAt,
     ) {
@@ -3044,22 +3053,43 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .map_while(|i| Some((defaults.get(i)?.1.as_ref()?.id(), param_types[i])))
             .collect();
         args.extend(left_out.iter().map(|&(_, expected)| expected));
-        self.record_default_site(site, home, self_binding, type_bindings, left_out);
+        self.record_default_site(site, home, receiver, type_bindings, left_out);
     }
 
     /// Record that `site` leaves out `defaults`, each paired with the type the
-    /// site settled it to, under the type arguments `type_bindings` settle.
+    /// site settled it to, under the type arguments `type_bindings` settle and
+    /// the trait arguments `receiver` reaches the method through.
     /// [`mismatched_defaults`](super::default_check::mismatched_defaults)
     /// holds each default's declared type to that.
     pub(super) fn record_default_site(
         &mut self,
         site: DefaultsAt,
         home: ModuleSource,
-        self_binding: Option<SelfBinding>,
+        receiver: Option<DefaultReceiver<'_>>,
         type_bindings: &[DefaultTypeBinding],
         defaults: Vec<(AstId, TypeId)>,
     ) {
-        let settled = (type_bindings.iter())
+        let mut bindings = match receiver {
+            Some(DefaultReceiver {
+                binding:
+                    SelfBinding {
+                        declaring_trait: Some(trait_decl),
+                        ..
+                    },
+                trait_args,
+            }) => self.tysys.trait_declared_bindings(trait_decl, trait_args),
+            Some(DefaultReceiver {
+                binding:
+                    SelfBinding {
+                        declaring_trait: None,
+                        ..
+                    },
+                ..
+            })
+            | None => Vec::new(),
+        };
+        bind_nearer(&mut bindings, type_bindings.to_vec());
+        let settled = (bindings.iter())
             .filter_map(|b| Some((b.param.owner?, b.param.name.clone(), b.settled.type_arg())))
             .collect();
         self.sem.types.default_sites.insert(
@@ -3067,7 +3097,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             DefaultSite {
                 span: site.span,
                 home,
-                self_type: self_binding.map(|binding| binding.type_id),
+                self_type: receiver.map(|receiver| receiver.binding.type_id),
                 settled,
                 defaults,
             },

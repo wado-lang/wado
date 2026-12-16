@@ -20,7 +20,7 @@ use crate::tir::{
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
-use super::call::{CallSolve, DefaultsAt, bind_nearer};
+use super::call::{CallSolve, DefaultReceiver, DefaultsAt, bind_nearer};
 use super::callee::StaticMethodRef;
 use super::coercion::ExpectedReturn;
 use super::expr::IndexAccess;
@@ -1124,7 +1124,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 &default_expected,
                 &defaults,
                 callee_module.clone(),
-                Some(self_binding),
+                Some(DefaultReceiver {
+                    binding: self_binding,
+                    trait_args: &trait_args,
+                }),
                 &default_type_bindings,
                 DefaultsAt { id, span },
             );
@@ -1202,7 +1205,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 decl_return_type: return_type,
                 expected_return_type: expected_at_base,
                 self_binding,
-                declaring_module: Some(callee_module.clone()),
+                declaring_module: Some(callee_module),
                 impl_args: &impl_args,
                 inst: inst.as_ref(),
                 span,

@@ -8028,7 +8028,7 @@ impl<'a> Reify<'a> {
     /// default's span. A newtype inheriting a static is `Self` at the site, so
     /// the base value its default returns is reinterpreted as it.
     fn default_holder_call(
-        &mut self,
+        &self,
         site: &DefaultSite,
         default: &ast::Expr,
         holder: &DefaultHolderSig,
@@ -8058,7 +8058,7 @@ impl<'a> Reify<'a> {
     /// The call of `holder` from its own declaration's frame, as a derived
     /// impl evaluates the default: each binder of the frame stands for itself,
     /// and the location is the default's own.
-    fn default_in_frame(&mut self, default: &ast::Expr, ctx: &mut FunctionContext) -> TirExpr {
+    fn default_in_frame(&self, default: &ast::Expr, ctx: &mut FunctionContext) -> TirExpr {
         let holder = self.default_holder(&self.current_module_source, default.id());
         let type_args = {
             let mut table = self.tysys.type_table.borrow_mut();
@@ -8087,7 +8087,7 @@ impl<'a> Reify<'a> {
     /// parameters its default names and, where it reports one, the location
     /// at `call.location_at`.
     fn holder_call(
-        &mut self,
+        &self,
         call: HolderCall,
         holder: &DefaultHolderSig,
         mut args: Vec<CallArg>,

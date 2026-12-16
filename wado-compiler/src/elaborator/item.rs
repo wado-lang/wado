@@ -32,7 +32,7 @@ use super::types::{ComponentLocalResource, FunctionContext, TypeError};
 use super::tysys::TypeSystem;
 use super::util;
 use super::{AbstractSelections, Elaborator};
-use crate::ast::{AssociatedTypeDecl, AstId, AstVisitor, Attribute, walk_expr};
+use crate::ast::{AssociatedTypeDecl, AstId, AstVisitor, Attribute, walk_expr, walk_stmt};
 use crate::compiler_item::TraitAssocType;
 use crate::defs::{DefId, DefKind};
 use crate::elaborator::method_lookup::{
@@ -1283,8 +1283,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         let defaulted = self.apply_type_param_defaults(type_params, type_id);
         // A statement of its own: a report here stands for no slot another
         // default leaves open.
+        let located = reaches_location(default_ast);
         let returns = self.in_statement(default_ast.span(), |s| {
-            let resolved = s.resolve_default(default_ast, ctx, defaulted);
+            let resolved = s.resolve_default(default_ast, ctx, located, defaulted);
             let expected = if resolved == type_id {
                 type_id
             } else {
@@ -1294,20 +1295,21 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             expected
         });
         let named = self.refuse_named_affine_params(default_ast, earlier);
-        self.record_default_holder(default_ast, of, named, returns);
+        self.record_default_holder(default_ast, of, named, located, returns);
     }
 
     /// Resolve `default_ast` against `expected` in `ctx`, as its holder walks
-    /// it: where it may read the site's location, with the parameters the
-    /// holder takes the site in bound, so a closure there captures them.
+    /// it: where it is `located`, with the parameters the holder takes the
+    /// site in bound, so a closure there captures them.
     fn resolve_default(
         &mut self,
         default_ast: &ast::Expr,
         ctx: &mut FunctionContext,
+        located: bool,
         expected: TypeId,
     ) -> TypeId {
         let ctx = &mut ctx.enter_scope();
-        if reaches_location(default_ast) {
+        if located {
             let span = default_ast.span();
             for (name, type_id) in site_params(&mut self.tysys.type_table.borrow_mut()) {
                 ctx.add_local_at(name.to_string(), type_id, false, None, span);
@@ -1320,7 +1322,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// refused whose value the call takes and is affine: nothing may read it
     /// ahead of the call. A `&mut` is lent again rather than taken.
     fn refuse_named_affine_params(
-        &mut self,
+        &self,
         default_ast: &ast::Expr,
         earlier: &[(AstId, TypeId)],
     ) -> Vec<String> {
@@ -1360,6 +1362,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         default_ast: &ast::Expr,
         of: DefaultOf,
         named: Vec<String>,
+        located: bool,
         returns: TypeId,
     ) {
         let owner = self.tysys.resolutions.defs().name(of.decl);
@@ -1393,7 +1396,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     .expect("a declaration lists fewer than 2^32 parameters"),
                 type_params,
                 named,
-                located: reaches_location(default_ast),
+                located,
                 returns,
             },
         );
@@ -1920,18 +1923,19 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             .decl_affine_params
             .insert(struct_decl.id, affine_params);
         // A field default is standalone — no self, no sibling fields in
-        // scope — and must be pure; `effect_check` enforces that.
+        // scope — and must be pure; `effect_check` enforces that. It is not
+        // located: its location literals report the struct's declaration.
         let mut field_ctx =
             FunctionContext::new(TypeTable::UNIT, format!("struct:{}", struct_decl.name));
         let decl = self.tysys.def_at(struct_decl.id);
         for (index, (field, &type_id)) in struct_decl.fields.iter().zip(field_types).enumerate() {
             if let Some(default_ast) = &field.default {
                 self.in_statement(default_ast.span(), |s| {
-                    let resolved = s.resolve_default(default_ast, &mut field_ctx, type_id);
+                    let resolved = s.resolve_default(default_ast, &mut field_ctx, false, type_id);
                     s.typecheck_value(default_ast, resolved, type_id);
                 });
                 let of = DefaultOf { decl, index };
-                self.record_default_holder(default_ast, of, Vec::new(), type_id);
+                self.record_default_holder(default_ast, of, Vec::new(), false, type_id);
             }
         }
     }
@@ -3429,13 +3433,19 @@ struct DefaultOf {
 }
 
 /// Whether an expression may read the site's location: it writes a location
-/// literal, or fills a default of its own, which a call or a struct literal
+/// literal, or fills a parameter default of its own, which a call or a for-of
 /// may. An operator, an index or a conversion reaches a trait method, whose
-/// impl declares no default.
+/// impl declares no default, and a struct literal fills field defaults, which
+/// are not redirected.
 #[derive(Default)]
 struct ReachesLocation(bool);
 
 impl AstVisitor<'_> for ReachesLocation {
+    fn visit_stmt(&mut self, stmt: &ast::Stmt) {
+        self.0 |= matches!(stmt, ast::Stmt::ForOf(_));
+        walk_stmt(self, stmt);
+    }
+
     fn visit_expr(&mut self, expr: &ast::Expr) {
         match expr {
             ast::Expr::Literal(literal) => {
@@ -3449,9 +3459,9 @@ impl AstVisitor<'_> for ReachesLocation {
             ast::Expr::Call(_)
             | ast::Expr::MethodCall(_)
             | ast::Expr::StaticMethodCall(_)
-            | ast::Expr::TaggedTemplate(_)
-            | ast::Expr::StructLiteral(_) => self.0 = true,
+            | ast::Expr::TaggedTemplate(_) => self.0 = true,
             ast::Expr::Ident(_)
+            | ast::Expr::StructLiteral(_)
             | ast::Expr::Binary(_)
             | ast::Expr::Unary(_)
             | ast::Expr::Assign(_)

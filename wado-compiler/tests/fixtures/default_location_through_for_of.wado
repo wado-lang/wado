@@ -1,0 +1,48 @@
+// A for-of in a default fills its state's `next` default, which reports the
+// outermost call as any default a default's own call fills does.
+
+struct Start {
+    n: i32,
+}
+
+affine struct Once {
+    from: &mut Start,
+}
+
+struct OnceState {
+    done: bool,
+}
+
+impl OnceState {
+    fn next(&mut self, at: i32 = #line) -> Option<i32> {
+        if self.done {
+            return null;
+        }
+        self.done = true;
+        return Some(at);
+    }
+}
+
+impl ForOf for Once {
+    type Item = i32;
+    type State = OnceState;
+
+    fn start(self) -> OnceState {
+        return OnceState { done: false };
+    }
+}
+
+fn first(start: &mut Start, at: i32 = found: {
+    let once = Once { from: start };
+    for let line of once {
+        break found: line;
+    }
+    -1
+}) -> i32 {
+    return at;
+}
+
+test {
+    let mut s = Start { n: 0 };
+    assert first(&mut s) == 47;
+}

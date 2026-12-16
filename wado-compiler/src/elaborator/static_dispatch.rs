@@ -7,6 +7,7 @@ use super::Elaborator;
 use super::call::ArgSite;
 use super::call::ArgsSite;
 use super::call::CaseSite;
+use super::call::DefaultReceiver;
 use super::call::DefaultsAt;
 use super::call::GivenSlots;
 use super::call::InheritedStatic;
@@ -670,7 +671,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 &param_types,
                 &param_defaults,
                 defaults_module,
-                Some(self_binding),
+                Some(DefaultReceiver {
+                    binding: self_binding,
+                    trait_args: &method_info_result.trait_args,
+                }),
                 &type_bindings,
             );
             let key = call.id;
@@ -1121,7 +1125,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // the slots' bounds say, as an instance call's does.
         let mut own_inst = None;
         let args: Vec<TypeId> = if let Some(sig) = open_own_slots {
-            let (_, impl_bindings) =
+            let (_, impl_bindings, _) =
                 self.static_impl_bindings(target_type_id, &[], sig.declaring_impl);
             let impl_args = settled_impl_args(&impl_bindings);
             let declaring_trait = self.tysys.signatures.declaring_trait(sig);
@@ -1219,7 +1223,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let mut arg_sites: Vec<ArgSite> = static_call.args.iter().map(ArgSite::written).collect();
 
         let declaring_impl = callee_sig.as_ref().and_then(|sig| sig.declaring_impl);
-        let (declaring_args, impl_bindings) =
+        let (declaring_args, impl_bindings, trait_args) =
             self.static_impl_bindings(target_type_id, &[], declaring_impl);
         let declaring_trait = callee_sig
             .as_ref()
@@ -1330,7 +1334,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 &param_types,
                 &static_method_defaults,
                 home,
-                Some(self_binding),
+                Some(DefaultReceiver {
+                    binding: self_binding,
+                    trait_args: &trait_args,
+                }),
                 &static_type_bindings,
                 DefaultsAt {
                     id: static_call.id,
@@ -1606,7 +1613,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             &param_types,
             &static_method_defaults,
             defaults_module,
-            Some(self_binding),
+            Some(DefaultReceiver {
+                binding: self_binding,
+                trait_args: &trait_args,
+            }),
             &static_type_bindings,
         );
         let key = static_call.id;
@@ -1822,9 +1832,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Some((newtype, _, _)) => SelfBinding::of_static(*newtype, declaring_trait),
             None => self.tysys.base_self_binding(receiver_type, declaring_trait),
         };
-        let type_bindings = match &callee_sig {
+        let (type_bindings, trait_args) = match &callee_sig {
             Some(sig) => {
-                let (_, mut type_bindings) =
+                let (_, mut type_bindings, trait_args) =
                     self.static_impl_bindings(link_type, impl_type_args, sig.declaring_impl);
                 let own = self.value_default_slot_bindings(
                     &sig.own_params,
@@ -1834,9 +1844,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     Some(defaults_module.clone()),
                 );
                 bind_nearer(&mut type_bindings, own);
-                type_bindings
+                (type_bindings, trait_args)
             }
-            None => Vec::new(),
+            None => (Vec::new(), Vec::new()),
         };
         self.record_default_walk(
             DefaultsAt { id: call_id, span },
@@ -1844,7 +1854,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             &callee_params.param_types,
             &callee_params.param_defaults,
             defaults_module,
-            Some(self_binding),
+            Some(DefaultReceiver {
+                binding: self_binding,
+                trait_args: &trait_args,
+            }),
             &type_bindings,
         );
 

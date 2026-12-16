@@ -10,7 +10,6 @@ use super::call::InheritedStatic;
 use super::call::SigChoice;
 use super::call::StaticCallee;
 use super::call::StaticTypeArgs;
-use super::call::bind_nearer;
 use super::infer_hole::BoundRows;
 use super::instantiate::InstanceKind;
 use super::instantiate::Instantiation;
@@ -556,40 +555,32 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// The type parameters of the block `declaring_impl` as the static's
     /// receiver `target` settles them, or `receiver_args` where the call
-    /// settled the receiver's own: the arguments, then the bindings.
+    /// settled the receiver's own: the arguments, the bindings, then the
+    /// arguments of the trait the block implements.
     pub(super) fn static_impl_bindings(
         &self,
         target: TypeId,
         receiver_args: &[TypeId],
         declaring_impl: Option<DefId>,
-    ) -> (Vec<TypeId>, Vec<DefaultTypeBinding>) {
+    ) -> (Vec<TypeId>, Vec<DefaultTypeBinding>, Vec<TypeId>) {
         let declaring_args = self
             .tysys
             .receiver_args_at_impl(Some(target), receiver_args, declaring_impl)
             .unwrap_or_default();
         let Some(id) = declaring_impl else {
-            return (declaring_args, Vec::new());
+            return (declaring_args, Vec::new(), Vec::new());
         };
         let table = &self.tysys.type_table;
-        let mut impl_bindings =
+        let impl_bindings =
             slot_type_bindings(table, table.borrow().impl_target_args(id), &declaring_args);
-        // A trait-declared default spells the trait's own parameters, which
-        // the block supplies at its receiver.
-        let impl_sig = self.tysys.signatures.impl_sig(id);
-        if let Some(trait_decl) = impl_sig.trait_decl {
-            let trait_args: Vec<TypeId> = {
-                let mut table = table.borrow_mut();
-                let slots = table.impl_slots(id, &declaring_args);
-                (impl_sig.trait_type_args.iter())
-                    .map(|&arg| table.substitute_type_params(arg, &slots))
-                    .collect()
-            };
-            bind_nearer(
-                &mut impl_bindings,
-                self.tysys.trait_declared_bindings(trait_decl, &trait_args),
-            );
-        }
-        (declaring_args, impl_bindings)
+        let trait_args = {
+            let mut table = table.borrow_mut();
+            let slots = table.impl_slots(id, &declaring_args);
+            (self.tysys.signatures.impl_sig(id).trait_type_args.iter())
+                .map(|&arg| table.substitute_type_params(arg, &slots))
+                .collect()
+        };
+        (declaring_args, impl_bindings, trait_args)
     }
 
     /// Report an argument list a static method's signature cannot accept,

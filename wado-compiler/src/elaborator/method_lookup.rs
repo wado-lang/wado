@@ -30,7 +30,8 @@ use crate::type_table::{TargetBinding, TypeTable};
 
 use super::Elaborator;
 use super::call::{
-    CallSolve, DefaultTypeBinding, DefaultsAt, SettledAs, bind_nearer, omits_a_default, slot_names,
+    CallSolve, DefaultReceiver, DefaultTypeBinding, DefaultsAt, SettledAs, bind_nearer,
+    omits_a_default, slot_names,
     slot_type_bindings,
 };
 use super::coercion::ExpectedReturn;
@@ -2945,7 +2946,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // parameter default naming one (`v: T = T::default()`) spells. Taken
         // before the method's own parameters join the frame: those are still
         // abstract here, and the call site binds them.
-        let mut impl_type_bindings: Vec<DefaultTypeBinding> = scope
+        let impl_type_bindings: Vec<DefaultTypeBinding> = scope
             .annotate_ctx
             .trait_ctx
             .type_params
@@ -3026,10 +3027,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 _ => referent,
             }
         });
-        // A trait-declared default spells the trait's own parameters: under
-        // `impl One<T> for X`, `fn m(a: A = A::f())` reaches here as `A`.
-        let declared = scope.tysys.trait_declared_bindings(trait_decl, &trait_args);
-        bind_nearer(&mut impl_type_bindings, declared);
         let trait_name_of_impl = scope
             .tysys
             .trait_env
@@ -4688,7 +4685,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 &param_types,
                 &defaults,
                 defaults_module,
-                Some(self_binding),
+                Some(DefaultReceiver {
+                    binding: self_binding,
+                    trait_args: &trait_args,
+                }),
                 &type_bindings,
             );
         }

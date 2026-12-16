@@ -6,6 +6,7 @@ use std::sync::Arc;
 use super::Elaborator;
 use super::call::ArgSite;
 use super::call::CalleeSignature;
+use super::call::DefaultReceiver;
 use super::call::DefaultsAt;
 use super::call::GivenSlots;
 use super::instantiate::InstanceKind;
@@ -472,7 +473,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         } else {
             vec![receiver_type_id]
         };
-        method_info.trait_type_args = trait_args;
+        method_info.trait_type_args.clone_from(&trait_args);
 
         let func_ref = FunctionRef {
             module_source: blanket_module,
@@ -503,7 +504,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             &param_types,
             &static_method_defaults,
             defaults_module,
-            Some(self_binding),
+            Some(DefaultReceiver {
+                binding: self_binding,
+                trait_args: &trait_args,
+            }),
             &own_bindings,
         );
         self.sem.types.static_method_dispatch.insert(
