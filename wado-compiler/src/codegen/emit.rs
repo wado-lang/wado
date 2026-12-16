@@ -346,12 +346,11 @@ impl<'a> WirEmitter<'a> {
         }
     }
 
-    /// Find func type indices that are referenced from struct fields.
-    /// These must go in the rec group to avoid forward reference errors.
+    /// The func types that struct fields name. They go in the rec group, because
+    /// a type may refer only to types defined before it or in its own group.
     ///
-    /// A closure value is a struct, so a struct field is the only place a type
-    /// definition names a func type; anywhere else it would name a standalone
-    /// type the type section emits after it.
+    /// A closure value is a struct, so no other kind of type definition names a
+    /// func type.
     fn find_gc_referenced_func_types(&self) -> IndexSet<u32> {
         let func_type_of = |ty: &WirType| match ty {
             WirType::Ref { type_id, .. }
