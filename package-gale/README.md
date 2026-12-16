@@ -306,15 +306,7 @@ The test passed to `reduce` must accept the input it starts from, and it is
 asked once per distinct candidate. [`docs/reducer.md`](./docs/reducer.md) says
 how the reducer works.
 
-A mode that asks the simulator more emits a larger parser. The size of the
-SQLite parser's source, from
-`wado run package-gale gen --prediction <mode> package-gale/tests/grammars/SQLite.g4`:
-
-| `prediction` | Source |
-| ------------ | -----: |
-| `"longest"`  | 1.1 MB |
-| `"exact"`    | 7.3 MB |
-| `"verify"`   | 7.9 MB |
+A mode that asks the simulator more emits a larger parser.
 
 A `?` `*` `+` is ambiguous where its body and what follows it can start on one
 token. One at the end of its alternative counts too, since its caller's
