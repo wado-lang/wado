@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797384495567,
+  "lastUpdate": 1797385770123,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -93997,6 +93997,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/3b825d384c6cd01eb0002b9ebadea9bf01e88b37"
         },
         "date": 1797384495158,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7688,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25900,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346769,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c81e3f0c0755add0aa327cc9fd649662c10f5be8",
+          "message": "Merge pull request #3067 from wado-lang/gfx/exciting-noether-lunu8j\n\nfix(wir): find a wasm module's functions by their module, not their name",
+          "timestamp": "2026-12-16T10:06:10+09:00",
+          "tree_id": "7299cb2059b98a72a976d9b14c3c79e52806887d",
+          "url": "https://github.com/wado-lang/wado/commit/c81e3f0c0755add0aa327cc9fd649662c10f5be8"
+        },
+        "date": 1797385769069,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
