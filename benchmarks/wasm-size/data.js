@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797392779945,
+  "lastUpdate": 1797394851163,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -94173,6 +94173,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/0db0d43aa4959ab8d2d8fbfa8b8861704e96865b"
         },
         "date": 1797392779304,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7688,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25900,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346769,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3e21041df4fe6c6ddedd6d4523913fca776ed02c",
+          "message": "Merge pull request #3066 from wado-lang/ccr-f0010f7e-dmdgyw\n\nfeat(gale-typescript): parse TypeScript and TSX from Wado",
+          "timestamp": "2026-12-16T13:06:20+09:00",
+          "tree_id": "504fcf1a96104ab4181c8a6535035b19eb41df46",
+          "url": "https://github.com/wado-lang/wado/commit/3e21041df4fe6c6ddedd6d4523913fca776ed02c"
+        },
+        "date": 1797394850070,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
