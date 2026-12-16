@@ -192,13 +192,17 @@ pub(super) fn nest_dependencies(
             builder.instantiate(Some(&format!("dependency-{index}")), component, args);
 
         for (export, import) in &dependency.provides {
-            let interface = registry_interface(project, import);
             let provided =
                 builder.alias_export(dependency_instance, export, ComponentExportKind::Instance);
             ctx.bind_instance(import, provided);
             for (wado_name, cm_name) in registry.resources_for_interface(import) {
                 alias_resource_type(builder, ctx, project, import, wado_name, cm_name, import);
             }
+            // A types-only interface has no functions to alias.
+            if !registry.declares_functions(import) {
+                continue;
+            }
+            let interface = registry_interface(project, import);
             for func in interface
                 .functions
                 .iter()
