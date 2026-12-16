@@ -697,8 +697,8 @@ pub fn decomposed_product<affine G: Graph, E: Float, In, N, Blocks, Blob, Z, Out
 ) -> G::Tensor<E, Out> with _ {
     let rank = g.extents_of(a).len();
     let k = g.extents_of(a)[rank - 1];
-    let packed = g.extents_of(weight.packed);
-    let [n, blocks, blob] = [packed[0], packed[1], packed[2]];
+    let extents = g.extents_of(weight.packed);
+    let [n, blocks, blob] = [extents[0], extents[1], extents[2]];
     let rows: G::Tensor<u8, [N, Row]> = g.reshape(weight.packed, [n, blocks * blob]);
     let values = dequantized::<G, E, N, Row, Blocks, Z>(
         g,
