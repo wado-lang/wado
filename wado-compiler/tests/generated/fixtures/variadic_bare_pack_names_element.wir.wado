@@ -1425,21 +1425,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/
                         "core:prelude/string.wado/core:prelude/string.wado/String::grow"($mv$f$buf, $hfs_used_608 + 4);
                         $licm_repr_544 = $mv$f$buf.repr;
                     }
-<<<<<<< HEAD
-                    $hfs_used_610 = $hfs_used_610 + $inline_encode_char_1: block -> i32 {
-||||||| eb775aa5ee6
-                    $hfs_used_610 = $hfs_used_610 + $inline_encode_char_1: block -> i32 {
-                        if b0 <u 128 {
-                            builtin::array_set_u8($licm_repr_539, $hfs_used_610, b0);
-                            break $inline_encode_char_1: 1;
-                        }
-=======
                     $hfs_used_608 = $hfs_used_608 + $inline_encode_char_1: block -> i32 {
-                        if b0 <u 128 {
-                            builtin::array_set_u8($licm_repr_544, $hfs_used_608, b0);
-                            break $inline_encode_char_1: 1;
-                        }
->>>>>>> origin/main
                         if b0 <u 2048 {
                             builtin::array_set_u8($licm_repr_544, $hfs_used_608, 192 | (b0 >>u 6));
                             builtin::array_set_u8($licm_repr_544, $hfs_used_608 + 1, 128 | (b0 & 63));
@@ -1703,12 +1689,12 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"($mv
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_indent"($mv$self$indent, $mv$self$buf) {
     let i: i32;
     i = 0;
-    b194: block {
-        l195: loop {
-            break_if b194 i >= $mv$self$indent;
+    b193: block {
+        l194: loop {
+            break_if b193 i >= $mv$self$indent;
             "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"($mv$self$buf, global:core:prelude/format.wado::$const_obj_0);
             i = i + 1;
-            continue l195;
+            continue l194;
         };
     };
 }
@@ -1748,17 +1734,17 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/i
 fn "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/iter.wado/Iterator::count"(self) {
     let n: i32;
     n = 0;
-    b200: block {
-        l201: loop {
+    b199: block {
+        l200: loop {
             let $mv$$match_2$0: i32;
             let $mv$$match_2$1: char;
             multivalue_bind [$mv$$match_2$0, $mv$$match_2$1] = "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/iter.wado/Iterator::next$sroa[return]"(self);
             if $mv$$match_2$0 == 1 {
                 n = n + 1;
             } else {
-                break b200;
+                break b199;
             }
-            continue l201;
+            continue l200;
         };
     };
     return n;
@@ -2331,11 +2317,11 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     $licm_repr_36 = self.repr;
     $licm_arith_37 = c <u 128;
     $hfs_used_39 = self.used;
-    b287: block {
-        l288: loop {
+    b286: block {
+        l287: loop {
             if i >= n {
                 self.used = $hfs_used_39;
-                break b287;
+                break b286;
             }
             $inline_core_prelude_string_wado_String__push_0: block {
                 if $licm_arith_37 {
@@ -2365,7 +2351,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
                 $hfs_used_39 = $hfs_used_39 + "core:prelude/string.wado/encode_char"($licm_repr_36, $hfs_used_39, c);
             };
             i = i + 1;
-            continue l288;
+            continue l287;
         };
     };
 }
@@ -2601,14 +2587,14 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelud
     if val_i64_66 == 0_i64 {
         builtin::array_set_u8($sroa_out_repr_332, 0, 48);
     } else {
-        b318: block {
-            l319: loop {
-                break_if b318 val_i64_66 == 0_i64;
+        b317: block {
+            l318: loop {
+                break_if b317 val_i64_66 == 0_i64;
                 q = q - 1;
                 digit = builtin::i32_wrap_i64(val_i64_66 & 15_i64);
                 builtin::array_set_u8($sroa_out_repr_332, q, select i32(digit < 10, 48 + digit, (97 + digit) - 10));
                 val_i64_66 = val_i64_66 >>u 4_i64;
-                continue l319;
+                continue l318;
             };
         };
     }

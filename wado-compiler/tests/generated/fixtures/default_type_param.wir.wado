@@ -805,9 +805,9 @@ type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::pre
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$specialized1$specialized0$sroa[self.buf]$dae[is_negative,alt_prefix]" = fn(ref "core:prelude/string.wado//String", i32) -> i32;  // TypeId(260)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$specialized0$specialized0$sroa[self.buf]$dae[alt_prefix]" = fn(ref "core:prelude/string.wado//String", bool, i32) -> i32;  // TypeId(261)
+type "functype//core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSerializer>$sroa[self.value,s.buf]" = fn(ref "core:value//Value", ref "core:prelude/string.wado//String") -> ref null "core:serde//SerializeError";  // TypeId(261)
 
-type "functype//core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSerializer>$sroa[self.value,s.buf]" = fn(ref "core:value//Value", ref "core:prelude/string.wado//String") -> ref null "core:serde//SerializeError";  // TypeId(262)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$specialized0$specialized0$sroa[self.buf]$dae[alt_prefix]" = fn(ref "core:prelude/string.wado//String", bool, i32) -> i32;  // TypeId(262)
 
 type "functype//core:serde/default_type_param.wado/$anon_{a:i32}^core:serde/Serialize::serialize<core:value/ValueSerializer>$sroa[self.a,s.out]" = fn(i32, ref "core:prelude//$Cell<core:value/Value>") -> ref null "core:serde//SerializeError";  // TypeId(263)
 
@@ -6851,66 +6851,6 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
     return start_37;
 }
 
-fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$specialized0$specialized0$sroa[self.buf]$dae[alt_prefix]"(self, is_negative, digit_count) {
-    let start_135: i32;
-    if is_negative {
-        if @unlikely(local.tee is_negative(self.used + 1) > builtin::array_len(self.repr)) {
-            cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, is_negative);
-        }
-        start_135 = self.used;
-        self.used = is_negative;
-        if @unlikely(start_135 >=u is_negative) {
-            cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(start_135, is_negative, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:556"), used: 28 });
-            unreachable;
-        }
-        builtin::array_set_u8(self.repr, start_135, 45);
-    } else {
-    }
-    if @unlikely(local.tee is_negative(self.used + digit_count) > builtin::array_len(self.repr)) {
-        cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, is_negative);
-    }
-    digit_count = self.used;
-    self.used = is_negative;
-    return digit_count;
-}
-
-<<<<<<< HEAD
-||||||| eb775aa5ee6
-fn "core:serde/default_type_param.wado/$anon_{a:i32}^core:serde/Serialize::serialize<core:value/ValueSerializer>$sroa[self.a,s.out]"(self, s) {
-    let seed: ref "core:collections/hashmap.wado//HashSeed";
-    let $sroa_out_value_64: ref "core:value//Value";
-    let $sroa_st_entries_66: ref "core:collections/hashmap.wado//HashMap<core:prelude/string.wado/String,core:value/Value>";
-    seed = global:core:collections/hashmap.wado::DEFAULT_HASH_SEED;
-    $sroa_st_entries_66 = struct.new "core:collections/hashmap.wado//HashMap<core:prelude/string.wado/String,core:value/Value>" { log: struct.new "core:collections/entries.wado//EntryLog<core:prelude/string.wado/String,core:value/Value>" { keys: builtin::array_new<ref "core:prelude/string.wado//String">(0), values: builtin::array_new<ref "core:value//Value">(0), alive: builtin::array_new<bool>(0), count: 0, size: 0, deleted_count: 0 }, fps: builtin::array_new<i32>(0), table: builtin::array_new<i32>(0), shift: 32, seed: seed };
-    $thread_$inline_core_value_ValueStructSerializer_core_serde_SerializeStruct__field_i32__core_prelude_string_wado_String__14: block {
-        $sroa_out_value_64 = struct.new "core:value//Value::Int" { discriminant: 2, payload_0: builtin::i64_extend_i32_s(self) };
-        "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<core:prelude/string.wado/String,core:value/Value>::insert"($sroa_st_entries_66, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97), used: 1 }, $sroa_out_value_64);
-        break $thread_$inline_core_value_ValueStructSerializer_core_serde_SerializeStruct__field_i32__core_prelude_string_wado_String__14;
-    };
-    s.value = struct.new "core:value//Value::Object" { discriminant: 10, payload_0: "default_type_param.wado/$value_copy$core:collections/hashmap.wado/HashMap<core:prelude/string.wado/String,core:value/Value>"($sroa_st_entries_66) };
-    return ref.null none;
-}
-
-=======
-fn "core:serde/default_type_param.wado/$anon_{a:i32}^core:serde/Serialize::serialize<core:value/ValueSerializer>$sroa[self.a,s.out]"(self, s) {
-    let seed: ref "core:collections/hashmap.wado//HashSeed";
-    let $sroa_out_value_61: ref "core:value//Value";
-    let $sroa_st_entries_66: ref "core:collections/hashmap.wado//HashMap<core:prelude/string.wado/String,core:value/Value>";
-    seed = global:core:collections/hashmap.wado::DEFAULT_HASH_SEED;
-    $sroa_st_entries_66 = struct.new "core:collections/hashmap.wado//HashMap<core:prelude/string.wado/String,core:value/Value>" { log: struct.new "core:collections/entries.wado//EntryLog<core:prelude/string.wado/String,core:value/Value>" { keys: builtin::array_new<ref "core:prelude/string.wado//String">(0), values: builtin::array_new<ref "core:value//Value">(0), alive: builtin::array_new<bool>(0), count: 0, size: 0, deleted_count: 0 }, fps: builtin::array_new<i32>(0), table: builtin::array_new<i32>(0), shift: 32, seed: seed };
-    $thread_$inline_core_value_ValueStructSerializer_core_serde_SerializeStruct__field_i32__core_prelude_string_wado_String__14: block {
-        $sroa_out_value_61 = struct.new "core:value//Value::Int" { discriminant: 2, payload_0: builtin::i64_extend_i32_s(self) };
-        "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<core:prelude/string.wado/String,core:value/Value>::insert"($sroa_st_entries_66, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97), used: 1 }, $sroa_out_value_61);
-        break $thread_$inline_core_value_ValueStructSerializer_core_serde_SerializeStruct__field_i32__core_prelude_string_wado_String__14;
-    };
-    s.value = struct.new "core:value//Value::Object" { discriminant: 10, payload_0: "default_type_param.wado/$value_copy$core:collections/hashmap.wado/HashMap<core:prelude/string.wado/String,core:value/Value>"($sroa_st_entries_66) };
-    return ref.null none;
-}
-
->>>>>>> origin/main
 fn "core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSerializer>$sroa[self.value,s.buf]"(self, s) {
     let $load_0: i32;
     let $load_1: i32;
@@ -7277,9 +7217,9 @@ fn "core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSe
         $load_1 = arr.used;
         $sroa_$iter_0_repr_783 = arr.repr;
         $sroa_slot_81 = 0;
-        b965: block {
-            l966: loop {
-                break_if b965 $sroa_slot_81 >= $load_1;
+        b961: block {
+            l962: loop {
+                break_if b961 $sroa_slot_81 >= $load_1;
                 self = builtin::array_get_value<ref "core:value//Value">($sroa_$iter_0_repr_783, $sroa_slot_81);
                 $sroa_slot_81 = $sroa_slot_81 + 1;
                 if $load_0 > 0 {
@@ -7304,7 +7244,7 @@ fn "core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSe
                     cold_path;
                     return $qm_e_17;
                 }
-                continue l966;
+                continue l962;
             };
         };
         if @unlikely(local.tee $load_0(s.used + 1) > builtin::array_len(s.repr)) {
@@ -7336,8 +7276,8 @@ fn "core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSe
         builtin::array_set_u8(s.repr, $load_1, 123);
         $load_0 = 0;
         $iter_1 = struct.new "core:collections/entries.wado//MapEntriesRefIter<core:prelude/string.wado/String,core:value/Value>" { log: map.log, index: 0 };
-        b976: block {
-            l977: loop {
+        b972: block {
+            l973: loop {
                 if ref.is_null(local.tee $local_31("core:collections/entries.wado/core:collections/entries.wado/MapEntriesRefIter<core:prelude/string.wado/String,core:value/Value>^core:prelude/iter.wado/Iterator::next"($iter_1))) == 0 {
                     let $variant_payload_1: ref "tuple//[&core:prelude/string.wado/String, &core:value/Value]";
                     other_963 = local.tee $variant_payload_1(ref.as_non_null($local_31)).0;
@@ -7378,9 +7318,9 @@ fn "core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSe
                         return $qm_e_17;
                     }
                 } else {
-                    break b976;
+                    break b972;
                 }
-                continue l977;
+                continue l973;
             };
         };
         if @unlikely(local.tee $load_0(s.used + 1) > builtin::array_len(s.repr)) {
@@ -7403,15 +7343,41 @@ fn "core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSe
     });
 }
 
+fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$specialized0$specialized0$sroa[self.buf]$dae[alt_prefix]"(self, is_negative, digit_count) {
+    let start_135: i32;
+    if is_negative {
+        if @unlikely(local.tee is_negative(self.used + 1) > builtin::array_len(self.repr)) {
+            cold_path;
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, is_negative);
+        }
+        start_135 = self.used;
+        self.used = is_negative;
+        if @unlikely(start_135 >=u is_negative) {
+            cold_path;
+            "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(start_135, is_negative, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:556"), used: 28 });
+            unreachable;
+        }
+        builtin::array_set_u8(self.repr, start_135, 45);
+    } else {
+    }
+    if @unlikely(local.tee is_negative(self.used + digit_count) > builtin::array_len(self.repr)) {
+        cold_path;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, is_negative);
+    }
+    digit_count = self.used;
+    self.used = is_negative;
+    return digit_count;
+}
+
 fn "core:serde/default_type_param.wado/$anon_{a:i32}^core:serde/Serialize::serialize<core:value/ValueSerializer>$sroa[self.a,s.out]"(self, s) {
     let seed: ref "core:collections/hashmap.wado//HashSeed";
-    let $sroa_out_value_64: ref "core:value//Value";
+    let $sroa_out_value_61: ref "core:value//Value";
     let $sroa_st_entries_66: ref "core:collections/hashmap.wado//HashMap<core:prelude/string.wado/String,core:value/Value>";
     seed = global:core:collections/hashmap.wado::DEFAULT_HASH_SEED;
     $sroa_st_entries_66 = struct.new "core:collections/hashmap.wado//HashMap<core:prelude/string.wado/String,core:value/Value>" { log: struct.new "core:collections/entries.wado//EntryLog<core:prelude/string.wado/String,core:value/Value>" { keys: builtin::array_new<ref "core:prelude/string.wado//String">(0), values: builtin::array_new<ref "core:value//Value">(0), alive: builtin::array_new<bool>(0), count: 0, size: 0, deleted_count: 0 }, fps: builtin::array_new<i32>(0), table: builtin::array_new<i32>(0), shift: 32, seed: seed };
     $thread_$inline_core_value_ValueStructSerializer_core_serde_SerializeStruct__field_i32__core_prelude_string_wado_String__14: block {
-        $sroa_out_value_64 = struct.new "core:value//Value::Int" { discriminant: 2, payload_0: builtin::i64_extend_i32_s(self) };
-        "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<core:prelude/string.wado/String,core:value/Value>::insert"($sroa_st_entries_66, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97), used: 1 }, $sroa_out_value_64);
+        $sroa_out_value_61 = struct.new "core:value//Value::Int" { discriminant: 2, payload_0: builtin::i64_extend_i32_s(self) };
+        "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<core:prelude/string.wado/String,core:value/Value>::insert"($sroa_st_entries_66, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97), used: 1 }, $sroa_out_value_61);
         break $thread_$inline_core_value_ValueStructSerializer_core_serde_SerializeStruct__field_i32__core_prelude_string_wado_String__14;
     };
     s.value = struct.new "core:value//Value::Object" { discriminant: 10, payload_0: "default_type_param.wado/$value_copy$core:collections/hashmap.wado/HashMap<core:prelude/string.wado/String,core:value/Value>"($sroa_st_entries_66) };

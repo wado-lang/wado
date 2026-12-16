@@ -1626,7 +1626,7 @@ fn "effect_handler_async_client_send.wado/$cm_task_entry__handle"(request) with 
     let tens: i32;
     let $sroa_result_repr_18: ref Array<u8>;
     let $sroa_write_back_20: ref "core:prelude/list.wado//List<u8>";
-    let start_498: i32;
+    let start_492: i32;
     mock = struct.new "effect_handler_async_client_send.wado//MockClient" { calls: 0, ends: struct.new "core:prelude/list.wado//List<core:prelude/async.wado/FutureWritable<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>>>" { repr: array.new_fixed<ref null "core:prelude//$Resource">(), used: 0 } };
     global:effect_handler_async_client_send.wado::$effect_wasi:http/client.wado/Client = struct.new "effect_handler_async_client_send.wado//$Dispatch_wasi:http/client.wado/Client" { outer: local.tee $local_13(global:effect_handler_async_client_send.wado::$effect_wasi:http/client.wado/Client), op_send: struct.new "canonical//CanonicalClosure_1" { env: struct.new "effect_handler_async_client_send.wado//$Closure_3" { $capture_0: ref.as_non_null(mock) }, func: ref.func "closure/effect_handler_async_client_send.wado/$closure_wrapper_2" } };
     $local_15 = struct.new "core:prelude/option.wado//Option<wasi:http/types.wado/Response>::Some" { discriminant: 1, payload_0: headers = "effect_handler_async_client_send.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields"(); $sroa_$pattern_temp_0_0_329 = builtin::i32_wrap_i64(local.tee $cm_pair_19("wasi/future-new:val-result<option<own<wasi:http/types.wado#Fields>>,wasi:http/types.wado#ErrorCode>"())); $sroa_$pattern_temp_0_1_330 = builtin::i32_wrap_i64($cm_pair_19 >> 32_i64); req = local.tee $local_21("effect_handler_async_client_send.wado/$cm_binding__wasi:http/types@0.3.0#[static]request.new"(headers, global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>$34, $sroa_$pattern_temp_0_0_329, global:core:builtin::$shared$core:prelude/option.wado//Option<wasi:http/types.wado/RequestOptions>$35)).0; _req_future = $local_21.1; drop("effect_handler_async_client_send.wado/$cm_binding__wasi:http/types@0.3.0#[method]request.set-path-with-query"(req, global:effect_handler_async_client_send.wado::$const_obj_3)); result_208 = "core:prelude/async.wado/core:prelude/async.wado/AsyncCall<core:prelude/option.wado/Result<wasi:http/types.wado/Response,wasi:http/types.wado/ErrorCode>>::wait"($inline__effect_dispatch__wasi_http_client_wado_Client__send_1: block -> ref null "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<wasi:http/types.wado/Response,wasi:http/types.wado/ErrorCode>>" {
@@ -1813,13 +1813,13 @@ mock.calls: "), used: 110 }, s1: struct.new "core:prelude/string.wado//String" {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"($mv_arg_11, $sroa_$pattern_temp_0_0_329);
         }
-        start_498 = $mv_arg_11.used;
+        start_492 = $mv_arg_11.used;
         $mv_arg_11.used = $sroa_$pattern_temp_0_0_329;
         $load_45 = $mv_arg_11.repr;
-        headers = start_498 + headers;
+        headers = start_492 + headers;
         b197: block {
             l198: loop {
-                break_if b197 (headers - start_498) < 2;
+                break_if b197 (headers - start_492) < 2;
                 q = $cm_pair_19 /u 100_i64;
                 tens = local.tee $sroa_$pattern_temp_0_0_329(builtin::i32_wrap_i64($cm_pair_19 - (q * 100_i64))) / 10;
                 builtin::array_set_u8($load_45, headers - 1, (48 + $sroa_$pattern_temp_0_0_329) - (tens * 10));
@@ -1829,8 +1829,8 @@ mock.calls: "), used: 110 }, s1: struct.new "core:prelude/string.wado//String" {
                 continue l198;
             };
         };
-        if headers > start_498 {
-            builtin::array_set_u8($load_45, start_498, 48 + builtin::i32_wrap_i64($cm_pair_19 %u 10_i64));
+        if headers > start_492 {
+            builtin::array_set_u8($load_45, start_492, 48 + builtin::i32_wrap_i64($cm_pair_19 %u 10_i64));
         }
         $inline_core_prelude_string_wado_String__internal_push_view_44: block {
             break $inline_core_prelude_string_wado_String__internal_push_view_44;
@@ -1839,23 +1839,23 @@ mock.calls: "), used: 110 }, s1: struct.new "core:prelude/string.wado//String" {
         headers = $mv_arg_11.used;
         $sroa_$pattern_temp_0_0_329 = 0;
         $sroa_result_repr_18 = array.new_fixed<u8>();
-        start_498 = 0;
+        start_492 = 0;
         b200: block {
             l201: loop {
                 break_if b200 $sroa_$pattern_temp_0_0_329 >= headers;
                 tens = builtin::array_get_value<u8>($load_45, $sroa_$pattern_temp_0_0_329);
                 $sroa_$pattern_temp_0_0_329 = $sroa_$pattern_temp_0_0_329 + 1;
-                if @unlikely(start_498 >= builtin::array_len($sroa_result_repr_18)) {
+                if @unlikely(start_492 >= builtin::array_len($sroa_result_repr_18)) {
                     cold_path;
-                    "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(local.tee $sroa_write_back_20(struct.new "core:prelude/list.wado//List<u8>" { repr: $sroa_result_repr_18, used: start_498 }));
+                    "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(local.tee $sroa_write_back_20(struct.new "core:prelude/list.wado//List<u8>" { repr: $sroa_result_repr_18, used: start_492 }));
                     $sroa_result_repr_18 = $sroa_write_back_20.repr;
                 }
-                builtin::array_set_u8($sroa_result_repr_18, start_498, tens);
-                start_498 = start_498 + 1;
+                builtin::array_set_u8($sroa_result_repr_18, start_492, tens);
+                start_492 = start_492 + 1;
                 continue l201;
             };
         };
-        "core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_all"(body_tx, $sroa_result_repr_18, start_498);
+        "core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_all"(body_tx, $sroa_result_repr_18, start_492);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {
