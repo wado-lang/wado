@@ -2,6 +2,7 @@
 //! device's conformance program compute on `Cpu` to compare against.
 
 use {
+    AttentionInputs,
     Backend,
     Binary,
     Comparison,
@@ -11,6 +12,7 @@ use {
     Graph,
     Quantized,
     QuantizedWeight,
+    Rotary,
     ScatterDims,
     Slots,
     Unary,
@@ -339,17 +341,18 @@ pub fn attending<affine G: Graph, E: Float = f32>(
     options: &Attention,
 ) -> [G::Tensor<E, [Bt, St, Qt]>, G::Tensor<E, [Bt, Ht, Tt, Dt]>, G::Tensor<E, [Bt, Ht, Tt, Dt]>] with _ {
     return g.group_query_attention::<E, Bt, St, Qt, Kt, Ht, Pt, Tt, Dt, Pos, Half, Bt, Ht, St, Qt>(
-        &inputs.0,
-        &inputs.1,
-        &inputs.2,
-        &past.0,
-        &past.1,
-        Option::Some(&past.2),
-        null,
-        Option::Some(&rotation.0),
-        Option::Some(&rotation.1),
-        Option::Some(bias),
-        Option::Some(sinks),
+        &AttentionInputs {
+            q: &inputs.0,
+            k: &inputs.1,
+            v: &inputs.2,
+            past_k: &past.0,
+            past_v: &past.1,
+            past_length: Option::Some(&past.2),
+            reach: null,
+            rotary: Option::Some(Rotary { cos: &rotation.0, sin: &rotation.1 }),
+            bias: Option::Some(bias),
+            sinks: Option::Some(sinks),
+        },
         options,
     );
 }
@@ -998,17 +1001,18 @@ pub fn repeating_attention<affine G: Graph>(
             let values = typed::<G, f32, [Bt, Ht, Pt, Dt]>(g, &state[2]);
             let length = g.binary(Binary::Add, &first, step);
             let [out, present_k, present_v] = g.group_query_attention::<f32, Bt, St, Qt, Kt, Ht, Pt, Pt, Dt, Pos, Half, Bt, Ht, St, Qt>(
-                &attended,
-                k,
-                v,
-                &keys,
-                &values,
-                Option::Some(&shared(g, &length)),
-                null,
-                null,
-                null,
-                null,
-                null,
+                &AttentionInputs {
+                    q: &attended,
+                    k,
+                    v,
+                    past_k: &keys,
+                    past_v: &values,
+                    past_length: Option::Some(&shared(g, &length)),
+                    reach: null,
+                    rotary: null,
+                    bias: null,
+                    sinks: null,
+                },
                 &LOOPED_ATTENTION,
             );
             return [
