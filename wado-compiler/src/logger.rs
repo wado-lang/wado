@@ -208,13 +208,24 @@ impl<'a, H: CompilerHost> Logger<'a, H> {
         self.deliver_error(diag)
     }
 
+    /// `diag` back, or `None` once the innermost open [`Self::defer`] scope
+    /// holds it.
+    fn unless_held(&self, diag: Diagnostic) -> Option<Diagnostic> {
+        match self.deferred.borrow_mut().last_mut() {
+            Some(held) => {
+                held.push(diag);
+                None
+            }
+            None => Some(diag),
+        }
+    }
+
     /// Hold an offered error in the innermost [`Self::defer`] scope, or dedup,
     /// count and emit it.
     fn deliver_error(&self, diag: Diagnostic) -> Result<(), Bail> {
-        if let Some(held) = self.deferred.borrow_mut().last_mut() {
-            held.push(diag);
+        let Some(diag) = self.unless_held(diag) else {
             return Ok(());
-        }
+        };
         if let Some(identity) = Self::identity(&diag)
             && !self.reported.borrow_mut().insert(identity)
         {
@@ -307,11 +318,9 @@ impl<'a, H: CompilerHost> Logger<'a, H> {
         }
         self.offered_error_count
             .set(self.offered_error_count.get() + 1);
-        let diag = err.into();
-        if let Some(held) = self.deferred.borrow_mut().last_mut() {
-            held.push(diag);
+        let Some(diag) = self.unless_held(err.into()) else {
             return Err(Bail);
-        }
+        };
         self.error_count.set(self.error_count.get() + 1);
         self.emit(diag);
         Err(Bail)
