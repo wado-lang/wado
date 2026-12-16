@@ -3562,6 +3562,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// What a bound binds `decl`'s slots to: slot 0 is `Self`, and the trait's
     /// own parameters what it writes (`T: Eq<String>`), else their defaults.
+    /// On the trait's own `Self` they are its own parameters.
     pub(super) fn bound_slots(
         &mut self,
         bound: &ast::TraitBound,
@@ -3570,6 +3571,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         written_self: BoundSelf,
     ) -> TypeArgMap {
         let mut slots = TypeArgMap::from_iter([(TypeParamId::trait_self(decl), self_type_id)]);
+        if self.is_own_self(self_type_id, decl, bound) {
+            let frame = (self.trait_frame(decl)).expect("a trait reached on its own `Self` has a frame");
+            for (index, param) in (1..).zip(&frame.params) {
+                if let Some(ty) = *param {
+                    slots.insert(TypeParamId { owner: decl, index }, ty);
+                }
+            }
+            return slots;
+        }
         let Some(trait_params) = self.tysys.trait_decl_type_params_of(&decl) else {
             return slots;
         };
