@@ -1,9 +1,9 @@
 # Components
 
-A Wado program compiles to a Component Model component. This chapter says how
-Wado values cross a component boundary, how a component waits, and how Wado
-declarations link to Component Model definitions and resources. Which world a
-component targets, and what its entry point is, is in
+A Wado program compiles to a Component Model component: its values cross a
+component boundary, it waits as the Component Model does, and its declarations
+link to Component Model definitions and resources. Which world a component
+targets, and what its entry point is, is in
 [Worlds and Entry Points](./spec-worlds.md).
 
 ## Type Mapping at Component Boundaries
@@ -212,8 +212,8 @@ test {
 ```
 
 An `AsyncCall<T>` is affine: `wait` and `cancel` take it by value, and
-assigning one moves it ([Affine Types](./spec-affine.md)). A
-call that drops unawaited is cancelled, and its result buffer freed.
+assigning one moves it ([Affine Types](./spec-affine.md)). A call that drops
+unawaited is cancelled, and its result buffer freed.
 
 <!-- {"fixture":"async_call_moves.wado"} -->
 
@@ -234,22 +234,22 @@ A `WaitableSet<W>` owns what it waits on. `insert` moves a member in, and
 only moves it from `Starting` to `Started` keeps it waiting. `poll` asks
 without blocking. The event is a `ReadyEvent`: `Call` with the `CallState` a
 call resolved in, `Copied` with the `CopyResult` a started stream or future
-copy ended on, or `Unreported` for a member that
-neither has a handle for the host to report nor an event of its own. A member
-whose event is already known enters ready with that event, whether the host
-reported it to another set or the call or copy settled as it started. A set
-that drops drops its remaining members first. `drain` instead moves every
-member out, the ready ones first, so a race keeps its losers.
+copy ended on, or `Unreported` for a member that neither has a handle for the
+host to report nor an event of its own. A member whose event is already known
+enters ready with that event, whether the host reported it to another set or
+the call or copy settled as it started. A set that drops drops its remaining
+members first. `drain` instead moves every member out, the ready ones first, so
+a race keeps its losers.
 
 A member is any type implementing `Waitable`, whose `wait_on` answers either the
 handle the host reports the member by or the event it is ready with. The trait
 is sealed: the standard library implements it on the calls and on the started
-copies (`ReadCopy`, `WriteCopy`, `FutureReadCopy`), since a hand-written `wait_on` could
-name a handle its value does not own. A bare stream or future end is no member: no
-copy on it is in flight, so the host has no event to report for it. A set
-waiting on two kinds takes a variant over them, which
-derives the trait with the marker `impl Waitable for V;`. Each case holds one member, or none for one that is
-ready without the host:
+copies (`ReadCopy`, `WriteCopy`, `FutureReadCopy`), since a hand-written
+`wait_on` could name a handle its value does not own. A bare stream or future
+end is no member: no copy on it is in flight, so the host has no event to
+report for it. A set waiting on two kinds takes a variant over them, which
+derives the trait with the marker `impl Waitable for V;`. Each case holds one
+member, or none for one that is ready without the host:
 
 <!-- {"fixture":"waitable_set_variant_members.wado"} -->
 
@@ -285,8 +285,8 @@ export fn run() with (Stdout, MonotonicClock) {
 }
 ```
 
-The host reports a call's resolution once, but a call a set handed back
-after its resolution still ends as any call does. `wait` returns its result,
+A call a set handed back after its resolution still ends as any call does,
+though the host reports the resolution only once. `wait` returns its result,
 `cancel` and a drop end it, and a set it enters again reports it at once with
 the same event.
 
@@ -321,8 +321,9 @@ Rationale: [WEP: Generic `AsyncCall<T>`](./wep-2026-04-22-subtask-generic.md).
 ### Async Exports
 
 An `export async fn` uses the Component Model async calling convention. Its
-body delivers the result with [`task return`](./spec-worlds.md#task-return-statement) and may
-keep running afterwards, for example to write a response's trailers.
+body delivers the result with
+[`task return`](./spec-worlds.md#task-return-statement) and may keep running
+afterwards, for example to write a response's trailers.
 
 ### Streams and Futures
 

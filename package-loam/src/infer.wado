@@ -33,7 +33,6 @@ use {
     ExpertMixture,
     PackedProduct,
     Quantization,
-    reads_elements,
 } from "./core.wado";
 use { admitted, attr_read, decomposed } from "./decompose.wado";
 use { is_index, kind_of_dtype } from "./element.wado";
@@ -719,8 +718,9 @@ fn interpret(operation: &CoreNode, scope: &mut Checked) -> Result<(), InferError
         },
     }
     let mut computed: List<String> = [];
+    let facts = operation.op.facts();
     for let [index, input] of operation.operands.into_iter().enumerate() {
-        if reads_elements(&operation.op, index) {
+        if facts.reads_elements(index) {
             materialize(&input, &scope.known, &mut scope.shapes, &mut scope.axes)?;
             computed.push(input);
         }

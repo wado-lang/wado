@@ -38,6 +38,12 @@ theorem grownSize_bounds (B need : Nat) (hB : B < 2 ^ 31) (hn : need < 2 ^ 31) :
     need ≤ grownSize B need ∧ grownSize B need < 2 ^ 31 := by
   simp only [grownSize]; split <;> omega
 
+/-- Below the cap, `grownSize` is `List`'s doubling, so a proof about a list
+that stays short reads it as `max`. -/
+@[wado_step]
+theorem grownSize_doubles (B need : Nat) (hB : B ≤ 1073741823) : grownSize B need = max (B * 2) need := by
+  simp only [grownSize, show ¬1073741823 < B by omega, ↓reduceIte]
+
 @[wado_step]
 theorem grown_capacity (B need : Nat) (hB : B < 2 ^ 31) (hn : need < 2 ^ 31) :
     «core:prelude/array.wado/grown_capacity» (Int32.ofNat B) (Int32.ofNat need) = pure (Int32.ofNat (grownSize B need)) := by
@@ -148,6 +154,9 @@ attribute [wado_step] «core:zlib/GZIP_MAGIC1» «core:zlib/GZIP_MAGIC2» «core
 
 /-- info: 'TranslatedStep.grown_capacity' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms grown_capacity
+
+/-- info: 'TranslatedStep.grownSize_doubles' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in #print axioms grownSize_doubles
 
 end TranslatedStep
 

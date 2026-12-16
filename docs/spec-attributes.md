@@ -1,13 +1,13 @@
 # Compiler Attributes
 
 An attribute `#[...]` applies to the item it precedes, and an inner attribute
-`#![...]` to the whole module. This chapter lists them in three groups: those
-any program writes, those valid anywhere that mostly the standard library and
+`#![...]` to the whole module. Attributes fall into three groups: those any
+program writes, those valid anywhere that mostly the standard library and
 generated code write, and those valid only in the standard library.
 
 ## User-Facing Attributes
 
-These attributes are part of the language surface and can be used in any Wado source file.
+Any Wado source file may write these.
 
 ### `#[inline]` / `#[inline(always)]` / `#[inline(never)]`
 
@@ -310,8 +310,8 @@ is its only argument, since measuring is the default.
 ### `#[wire(...)]`
 
 Controls how a declaration is serialized and deserialized. The framework it
-customizes is in [Serialization](./spec-serialization.md),
-and the library API in [`core:serde`](./stdlib-core-serde.md).
+customizes is in [Serialization](./spec-serialization.md), and the library API
+in [`core:serde`](./stdlib-core-serde.md).
 
 Rationale: [WEP: Serialization and Deserialization](./wep-2026-02-28-serde.md).
 
@@ -380,7 +380,8 @@ tokens (see
 
 #### Optional Fields
 
-No `#[wire]` key makes a field optional: a field default does. [Missing, Repeated, and Unknown Fields](./spec-serialization.md#missing-repeated-and-unknown-fields)
+No `#[wire]` key makes a field optional: a field default does.
+[Missing, Repeated, and Unknown Fields](./spec-serialization.md#missing-repeated-and-unknown-fields)
 states the rule, `#[wire(default)]` included.
 
 ## Module and Boundary Attributes
@@ -417,7 +418,7 @@ The attribute may carry metadata, so a generator records where a file came from 
 - Scalar `key = "value"` pairs (e.g. `by = "wado-from-idl"`).
 - List `key = ["v1", "v2", ...]` pairs whose values are a comma-separated list of string literals (e.g. `sources = ["a.wit", "b.wit"]`).
 
-Conventional keys are `by` (the tool that produced the file) and `sources` (the list of source paths it was generated from). Unknown keys are tolerated, so generators can introduce additional metadata without requiring a spec change.
+Conventional keys are `by` (the tool that produced the file) and `sources` (the list of source paths it was generated from). Any other key is accepted, so a generator may record more.
 
 <!-- {"fixture":"spec_attributes_generated.wado"} -->
 
@@ -483,10 +484,10 @@ The Component Model requires a component to provide a linear memory and a `reall
 
 Module-level inner attribute on each binding module of a package declaring an
 import only a `wado` host links. A facade needs none: its `use` of a binding
-reaches the bound. A program importing the module runs only on a
-`wado` host. With `runtime`, that is `wado run`, `wado test`, `wado serve`, or
-an executable from `wado exe`. With `toolchain`, it is `wado run`,
-`wado test` or `wado serve` alone. The
+reaches the bound. A program importing the module runs only on a `wado` host.
+With `runtime`, that is `wado run`, `wado test`, `wado serve`, or an executable
+from `wado exe`. With `toolchain`, it is `wado run`, `wado test` or
+`wado serve` alone. The
 [`unportable_import`](./spec-diagnostics.md#the-unportable_import-lint) lint
 reads it.
 
@@ -587,8 +588,8 @@ pub fn v128_const(value: i128) -> v128;
 ```
 
 It names one parameter, unquoted, and repeats for a second. Like
-[`#[storage(...)]`](#storage), it belongs to a declaration with no body, because a body is
-called rather than encoded as one instruction. A `trait` or `interface` method
+[`#[storage(...)]`](#storage), it belongs to a declaration with no body,
+because a body is called rather than encoded as one instruction. A `trait` or `interface` method
 requirement is an error for the same reason: it reaches an impl, which is
 called. So is a declaration carrying `#[cm(...)]`, which its adapter calls.
 
@@ -596,9 +597,9 @@ called. So is a declaration carrying `#[cm(...)]`, which its adapter calls.
 
 States what a call to a declaration with no body shares with its arguments and
 what it keeps of them. Its body cannot be read for these facts, so the
-attribute is their only source. [Reference
-Retention](./spec-memory.md#reference-retention) states what keeping is, and
-that no function type carries it.
+attribute is their only source.
+[Reference Retention](./spec-memory.md#reference-retention) states what keeping
+is, and that no function type carries it.
 
 <!-- {"source":"wado-compiler/lib/core/builtin.wado"} -->
 
@@ -800,5 +801,5 @@ other fact:
   stores into does not count.
 - `none` on a declaration whose result can carry storage.
 
-Rationale: [WEP: Builtin Storage and Side-Effect
-Attributes](./wep-2026-10-04-builtin-storage-side-effect.md).
+Rationale:
+[WEP: Builtin Storage and Side-Effect Attributes](./wep-2026-10-04-builtin-storage-side-effect.md).

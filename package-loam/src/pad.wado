@@ -4,7 +4,7 @@
 //! devices.md § "An extent that varies is a capacity".
 
 use { HashMap } from "core:collections";
-use { CoreNode, is_elementwise } from "./core.wado";
+use { CoreNode } from "./core.wado";
 use { Graph } from "./graph.wado";
 use { Checked, owed_presumed } from "./infer.wado";
 use { branches } from "./lowering.wado";
@@ -300,7 +300,7 @@ fn carried(
         }
         return Result::Ok(Option::Some(merges));
     }
-    if !is_elementwise(&operation.op) {
+    if !operation.op.facts().elementwise {
         return reads();
     }
     // Numpy's broadcast aligns the operands at their ends.

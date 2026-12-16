@@ -142,6 +142,35 @@ fn is_members<S: AsStrSlice>(act: &NamedAction, scope: S, bare_is_mine: bool) ->
 internal global DEFAULT_MODE: i32 = 0;
 internal global NO_MODE: i32 = -1;
 
+/// One lexer mode command; a mode is an index into `Grammar.mode_names`.
+internal variant ModeOp {
+    /// `pushMode(X)`: stack the current mode, then enter X.
+    Push(i32),
+    /// `popMode`: return to the stacked mode, or the default one when none is.
+    Pop,
+    /// `mode(X)`: enter X, leaving the stack as it is.
+    Set(i32),
+}
+
+impl ModeOp {
+    /// The mode the command enters by name.
+    pub fn target(&self) -> Option<i32> {
+        return match self {
+            Push(m) | Set(m) => Some(*m),
+            _::Pop => null,
+        };
+    }
+
+    /// The command with its target renumbered through `remap`.
+    pub fn remapped(&self, remap: &List<i32>) -> ModeOp {
+        return match self {
+            Push(m) => Push(remap[*m]),
+            Set(m) => Set(remap[*m]),
+            _::Pop => Pop,
+        };
+    }
+}
+
 /// Whether a lexer declares a `mode`: the default mode is always entry 0.
 internal fn has_modes(mode_names: &List<String>) -> bool {
     return mode_names.len() > 1;

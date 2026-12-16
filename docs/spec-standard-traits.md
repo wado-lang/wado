@@ -1,9 +1,9 @@
 # Standard Traits
 
 The prelude declares the traits below, and the language gives each a role:
-`for-of` reads `Iterator` and `IntoIterator`, `==` and `<` read `Eq` and `Ord`, `a + b` reads
-`Add`, and `x[i]` reads the indexing traits. How a trait is declared,
-implemented and bounded is in [Traits](./spec-traits.md).
+`for-of` reads `Iterator` and `IntoIterator`, `==` and `<` read `Eq` and `Ord`,
+`a + b` reads `Add`, and `x[i]` reads the indexing traits. How a trait is
+declared, implemented and bounded is in [Traits](./spec-traits.md).
 
 ## Iterator Traits
 
@@ -759,8 +759,8 @@ body would never run: `impl From<Point> for Point`, or
 
 A `from` the type declares itself wins over both. An inherent `fn from`, or
 another trait's, is called as written, and so is a generic `From` impl whose
-argument happens to be the type itself: with `impl<T> From<T> for Slot<T>`, `Slot::from(inner)` wraps an
-`inner: Slot<i32>` into a `Slot<Slot<i32>>`.
+argument happens to be the type itself: with `impl<T> From<T> for Slot<T>`,
+`Slot::from(inner)` wraps an `inner: Slot<i32>` into a `Slot<Slot<i32>>`.
 
 The prelude implements `From` for lossless numeric widenings, such as
 `i32` to `i64` and `f32` to `f64`. It implements `TryFrom` for the numeric
@@ -852,8 +852,8 @@ that a failure can always report its reason, and nothing more. `TryFrom`,
 types implement it, `ConvertError`, `ParseIntError`, `ParseFloatError` and
 `Utf8Error` among them.
 
-An error type writes its `Display` and then an empty `impl Error`, as `Odd`
-does above. Without `Display` the impl is rejected:
+An error type writes its `Display` and then an empty `impl Error`. Without
+`Display` the impl is rejected:
 
 <!-- {"fixture":"spec_traits_error_needs_display.wado"} -->
 
@@ -1021,15 +1021,16 @@ test {
 ```
 
 Selection follows the same unique-or-error rule as a method call's argument
-lists (see [One Trait at Two Argument Lists](./spec-traits.md#one-trait-at-two-argument-lists)).
+lists (see
+[One Trait at Two Argument Lists](./spec-traits.md#one-trait-at-two-argument-lists)).
 `Neg` and `BitNot` are unary and take no argument.
 
 The compiler supplies all of these for the integers, each with `Rhs = Self`, so
 a shift amount has the type of the value it shifts. For `f32` and `f64` it
-supplies `Add`, `Sub`, `Mul` and `Div`. An unsigned integer has no `Neg`, as in Rust: `x.wrapping_neg()`
-negates it modulo its width. `bool` holds one bit, so it gets the bit operators
-and no shift; `v128` gets none, since its arithmetic is lane-wise and only a lane type's own
-impl knows it.
+supplies `Add`, `Sub`, `Mul` and `Div`. An unsigned integer has no `Neg`, as in
+Rust: `x.wrapping_neg()` negates it modulo its width. `bool` holds one bit, so
+it gets the bit operators and no shift; `v128` gets none, since its arithmetic
+is lane-wise and only a lane type's own impl knows it.
 
 An operator yields `Output`, which a widening impl may make another type, so a
 generic body folding back into its own parameter pins it:
@@ -1179,9 +1180,9 @@ copyable `variant`, `fn`, a `&` reference and a
 so it is `RefMut` whatever its kind
 ([References to a Value Replaced on Assignment](./spec-memory.md#references-to-a-value-replaced-on-assignment)).
 
-A newtype follows its base.
-Neither marker asks whether a value holds references: a `struct` with `&T`
-fields is `Ref`, and `i32` is not `Ref`, although `&i32` is.
+A newtype follows its base. Neither marker asks whether a value holds
+references: a `struct` with `&T` fields is `Ref`, and `i32` is not `Ref`,
+although `&i32` is.
 
 The markers bound the traits' `Output`, and an impl must meet the bound:
 `impl IndexRef<i32> for C { type Output = i32; … }` is a compile error, since a
