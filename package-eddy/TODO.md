@@ -2,7 +2,7 @@
 
 ## Recall
 
-- [ ] Find #1697's defect: `gen_repeat_body` decides an Optional with a plain
+- Find #1697's defect: `gen_repeat_body` decides an Optional with a plain
   first-set check and ignores the lowered strategy. Two searches read the
   function whole and twenty candidates were kept, thirteen of them reproduced,
   and none named it, so what is left to change is the prompt or the model,
@@ -40,22 +40,22 @@ under `wado run -O2` timing each step with `wasi:clocks`
 | The same read out of a GC `ByteList`              | 3.3× |
 | `grog::decode` of the whole index, for comparison | 19×  |
 
-- [ ] `wado query scip`: each file is an entry of its own, so each analysis
+- `wado query scip`: each file is an entry of its own, so each analysis
   loads and checks the standard library again. Analyses that share what they
   have already checked would cut the per-file cost to the file's own.
-- [ ] Compiling the Grog-generated `scip.proto` bindings: find whether the
+- Compiling the Grog-generated `scip.proto` bindings: find whether the
   generated source is larger than it needs to be or the compiler is slow on
   it.
-- [ ] `fs::read`: reading one whole file is far below what the host reads.
+- `fs::read`: reading one whole file is far below what the host reads.
   Find where the stdlib or the host spends it.
-- [ ] `SymbolIndex::add`: the gap between the default heap and a 1 GiB one is
+- `SymbolIndex::add`: the gap between the default heap and a 1 GiB one is
   the copying GC re-copying the live set on each cycle. The input bytes are
   out of the GC heap; what stays live is the index itself, a `Site` object per
   occurrence.
-- [ ] Reuse an entry's indexes across evaluation runs instead of rebuilding
+- Reuse an entry's indexes across evaluation runs instead of rebuilding
   them with each snapshot. `rust-analyzer scip` dominates and cannot be made
   faster here.
-- [ ] Run a review's searches at once. They read and never write, so nothing
+- Run a review's searches at once. They read and never write, so nothing
   but the agent loop's blocking requests keeps them in turn, and a review
   takes about as long as its steps added up. The reproducers write into one
   tree, so running them at once also needs a tree each.

@@ -18,83 +18,83 @@ The devices keep in step. An item is finished on `Cpu`, `WebGpuBackend` and
 `PjrtBackend` alike, the last under the CPU plugin. A run on a TPU is measured
 beside the roadmap and holds no item up.
 
-1. [ ] The core IR ([Loam's Core IR](./docs/core-ir.md)). Every ONNX operator
+1. The core IR ([Loam's Core IR](./docs/core-ir.md)). Every ONNX operator
    enters Loam as a decomposition into core operations, and every analysis
    reads core operations alone. Finished when every step that design lists is
    done. The items below add operators as decompositions meanwhile.
-2. [ ] The ONNX backend node tests. `onnx/backend/test/data/node` is generated
+2. The ONNX backend node tests. `onnx/backend/test/data/node` is generated
    rather than checked in, so `tests/conformance/` reaches only the whole
    graphs in `pytorch-operator/` and `pytorch-converted/`. ONNX's tooling, run
    as a black box, generates the cases. Finished when `tests/conformance/` runs
    every case, and each one Loam fails is a `#[TODO]` test, so the run counts
    the parity left.
-3. [ ] A tolerance. What it is is open: for one operator and for a whole model,
+3. A tolerance. What it is is open: for one operator and for a whole model,
    and for a half graph, where onnxruntime computes some operators in f32 and
    others in half. So is how a decoder's token check treats two logits the
    tolerance cannot tell apart. Finished when `design.md` states the tolerance
    and every oracle holds Loam to it.
-4. [ ] Several outputs per node. Only `Split`, `If` and `GroupQueryAttention`
+4. Several outputs per node. Only `Split`, `If` and `GroupQueryAttention`
    produce more than one. Stage 0 gives only those three a shape per output.
    `TopK`, `Dropout`'s mask, `MaxPool`'s indices, `LayerNormalization`'s mean
    and inverse deviation, and the recurrent operators name several. Finished
    when a node of any operator produces each output its definition gives.
-5. [ ] Every element type. A tensor is held in `f32`, `f16`, `bf16`, `u8`,
+5. Every element type. A tensor is held in `f32`, `f16`, `bf16`, `u8`,
    `i64`, `i32` or `bool` (see Element types and precision). Any other type
    stops the build naming it. Finished when each operator computes over every
    type onnxruntime computes it over but `double` (see Later): every integer
    width, the f8 and 4-bit types, and `string`. Quantization beyond int4 (see
    Element types and precision) says how a block format's type is carried.
-6. [ ] The operators of ONNX's default domain. `operators_test.wado` lists the
+6. The operators of ONNX's default domain. `operators_test.wado` lists the
    ones Loam lowers. Any other operator stops the build naming itself. Each
    group is finished when `operators_test.wado` holds each of its operators to
    onnxruntime at every opset version the operator has.
-   - [ ] Comparison and logic: `Equal`, `LessOrEqual`, `Greater`,
+   - Comparison and logic: `Equal`, `LessOrEqual`, `Greater`,
      `GreaterOrEqual`, `Not`, `And`, `Or`, `Xor`, `IsNaN`, `IsInf`, and the
      bitwise operators. A comparison is an `Expr` step that yields a `bool`, and
      a mask built from one joins the kernel of the `Where` reading it.
-   - [ ] Elementwise arithmetic and activations: `Floor`, `Ceil`, `Round`,
+   - Elementwise arithmetic and activations: `Floor`, `Ceil`, `Round`,
      `Sign`, `Mod`, the trigonometric and hyperbolic functions, `Swish`,
      `ThresholdedRelu`, `Shrink`, `Dropout` and `Size`.
-   - [ ] Reductions and scans: `ReduceMax`, `ReduceMin`, `ReduceProd`,
+   - Reductions and scans: `ReduceMax`, `ReduceMin`, `ReduceProd`,
      `ReduceLogSumExp`, `ArgMin`, `CumSum`, `CumProd`, `LogCumSumExp`,
      `LogSoftmax` and `Hardmax`.
-   - [ ] Normalization: `BatchNormalization`, `InstanceNormalization`,
+   - Normalization: `BatchNormalization`, `InstanceNormalization`,
      `GroupNormalization`, `LpNormalization` and `LRN`.
-   - [ ] Indexing and layout: `GatherElements`, `GatherND`, `ScatterND`,
+   - Indexing and layout: `GatherElements`, `GatherND`, `ScatterND`,
      `ScatterElements`, `OneHot`, `Trilu`, `Tile`, `Pad`, `TopK`, `NonZero`,
      `Compress`, `Unique`, `ReverseSequence`, `DepthToSpace`, `SpaceToDepth`,
      `EyeLike`, `CenterCropPad`, `TensorScatter` and `BitCast`.
-   - [ ] Convolution, pooling and images: `ConvTranspose`, `DeformConv`,
+   - Convolution, pooling and images: `ConvTranspose`, `DeformConv`,
      `AveragePool`, `GlobalMaxPool`, `LpPool`,
      `GlobalLpPool`, `MaxRoiPool`, `MaxUnpool`, `Resize`, `Upsample`,
      `RoiAlign`, `GridSample`, `AffineGrid`, `NonMaxSuppression` and
      `ImageDecoder`.
-   - [ ] Attention and its parts: `Attention`, `RotaryEmbedding`, `SwiGLU`,
+   - Attention and its parts: `Attention`, `RotaryEmbedding`, `SwiGLU`,
      `GeGLU`, `GroupedMatMul`, `LinearAttention` with each of its update rules,
      and `CausalConvWithState`. The cases cover each with and without a past
      state, the ones that read a second output among them.
-   - [ ] Quantization: `QuantizeLinear`, `DequantizeLinear`, `DequantizePacked`,
+   - Quantization: `QuantizeLinear`, `DequantizeLinear`, `DequantizePacked`,
      `DynamicQuantizeLinear`, `MatMulInteger`, `ConvInteger`, `QLinearMatMul`
      and `QLinearConv`. A `DequantizeLinear` with a `block_size` before the
      `MatMul` it feeds is a quantized product, as `MatMulNBits` is, and an int4
      checkpoint from GPTQ or AWQ then produces the f16 checkpoint's output
      within the tolerance.
-   - [ ] Control flow and recurrence: `Loop`, `Scan`, `RNN`, `GRU` and `LSTM`.
-   - [ ] Sequences and optionals: the `Sequence*` operators, `SplitToSequence`,
+   - Control flow and recurrence: `Loop`, `Scan`, `RNN`, `GRU` and `LSTM`.
+   - Sequences and optionals: the `Sequence*` operators, `SplitToSequence`,
      `ConcatFromSequence`, `Optional`, `OptionalHasElement` and
      `OptionalGetElement`, over the value types they need.
-   - [ ] Strings: `StringConcat`, `StringNormalizer`, `StringSplit`,
+   - Strings: `StringConcat`, `StringNormalizer`, `StringSplit`,
      `RegexFullMatch` and `TfIdfVectorizer`.
-   - [ ] Random numbers: `RandomNormal`, `RandomUniform`, their `Like` forms,
+   - Random numbers: `RandomNormal`, `RandomUniform`, their `Like` forms,
      `Bernoulli` and `Multinomial`, held to onnxruntime by their distributions
      rather than by their values.
-   - [ ] Signal processing and linear algebra: `DFT`, `STFT`,
+   - Signal processing and linear algebra: `DFT`, `STFT`,
      `MelWeightMatrix`, the window operators, `Einsum` and `Det`.
-   - [ ] The losses: `SoftmaxCrossEntropyLoss` and `NegativeLogLikelihoodLoss`.
-7. [ ] The operators of `ai.onnx.ml`. Loam lowers none. Finished when
+   - The losses: `SoftmaxCrossEntropyLoss` and `NegativeLogLikelihoodLoss`.
+7. The operators of `ai.onnx.ml`. Loam lowers none. Finished when
    `operators_test.wado` holds each to onnxruntime at every opset version the
    operator has.
-8. [ ] The operators onnxruntime defines beyond ONNX. Loam lowers five, each in
+8. The operators onnxruntime defines beyond ONNX. Loam lowers five, each in
    part:
    - `GroupQueryAttention`, without position ids, interleaved rotation, a
      quantized or windowed cache, a smooth softmax, the scores as an output,
@@ -121,7 +121,7 @@ beside the roadmap and holds no item up.
    `FastGelu`, `QuickGelu`, `RotaryEmbedding` (a rotation of part of each head
    by `rotary_embedding_dim` and one by position ids among the cases) and
    `DynamicQuantizeMatMul`.
-9. [ ] Shapes the run computes. Stage 0 evaluates `Shape`, so one whose
+9. Shapes the run computes. Stage 0 evaluates `Shape`, so one whose
    operand the build does not know stops the build. `Slice`, `Range` and
    `ConstantOfShape` read their bounds or their shape at build time, so one the
    run computes stops the build as well. So does a `Range` whose delta has a
@@ -132,7 +132,7 @@ beside the roadmap and holds no item up.
    boundary drawn as a decidability question, as Gale's is, rather than as a
    heuristic. Finished when such a
    graph builds and runs, its shapes checked where the run computes them.
-10. [ ] Every model file. Finished when each of these builds:
+10. Every model file. Finished when each of these builds:
     - ONNX local functions. The textual format lets a model carry its own
       function definitions and call them as operators, and the grammar covers
       neither, nor the `@name` attribute reference only a function body can
@@ -155,20 +155,20 @@ beside the roadmap and holds no item up.
 
 Work no roadmap item holds yet. It is unordered.
 
-- [ ] `double`. No roadmap item holds it, since an item finishes on every
+- `double`. No roadmap item holds it, since an item finishes on every
   device alike and WGSL has no f64, so `WebGpuBackend` cannot compute in one.
   ONNX lets an implementation reject a model it cannot run, and Loam rejects a
   `double` tensor naming it. Finished when `Cpu` and `PjrtBackend` compute each
   operator over `double` that onnxruntime does, and `WebGpuBackend` still
   rejects it.
 
-- [ ] TPU and WebGPU at their best speed. A pass is a graph built once per
+- TPU and WebGPU at their best speed. A pass is a graph built once per
   shape class and compiled for each device: StableHLO through `wado-lang:pjrt` for
   a TPU, Loam's own compiler for WebGPU. See
   [Loam on TPU and WebGPU](./docs/devices.md), whose plan lists the steps, a TPU
   run and many requests at once among them. Finished when every step of that
   plan is.
-- [ ] Narrowed outputs. A use site can name an output that each call reads at
+- Narrowed outputs. A use site can name an output that each call reads at
   one position per row, and optionally only at some token ids. The call gives
   the positions and the ids. The generated module then computes only those
   values, as `outputs` already cuts the graph to what it reads (see The Graph
@@ -180,7 +180,7 @@ Work no roadmap item holds yet. It is unordered.
   from the last position alone, and its logits at given ids lie within the
   tolerance of onnxruntime's at those ids. The `last` option does the first
   half: it fixes the position at the build, as the last one along an axis.
-- [ ] Decisions. A decision asks a model one question about a state and
+- Decisions. A decision asks a model one question about a state and
   reads the probability of each answer from one pass, rather than generating
   text. Loam's decision module takes any model that gives narrowed logits,
   and that model's tokenizer. The caller spells the model's chat turns. A
@@ -194,14 +194,14 @@ Work no roadmap item holds yet. It is unordered.
   logits at the labels. Finished when the Gemma 3 example answers a set of
   questions with probabilities within the tolerance of those onnxruntime's
   logits give.
-- [ ] A state read by many questions. The state's tokens run once. Each
+- A state read by many questions. The state's tokens run once. Each
   question runs only its own tokens, against the state's cache, and leaves
   that cache as it was. Finished when `design.md` records the time several
   questions take against one state of 1,000 tokens as a ratio to the time
   with the state run for each, beside the commands that measured both, and
   each probability lies within the tolerance of the one it gets with the
   state run for it.
-- [ ] Questions in one pass. The questions on one state run as the rows of
+- Questions in one pass. The questions on one state run as the rows of
   one pass, so the device reads each weight once for all of them. A shorter
   question is padded at its end, and its answer is read at its own last
   token. Every row reads the state's cache, which keeps its batch of one
@@ -213,7 +213,7 @@ Work no roadmap item holds yet. It is unordered.
   time they take one after another, for several n and questions of different
   lengths, and each probability lies within the tolerance of the one its
   question gets alone.
-- [ ] Calibrated decisions. Each kind of question, at each number of options,
+- Calibrated decisions. Each kind of question, at each number of options,
   has a temperature that divides the logits before the softmax, so that an
   answer given 0.8 is right about 80% of the time. A temperature keeps each
   question's ranking, so a model's bias toward a label, such as `A`, stays as
@@ -222,39 +222,39 @@ Work no roadmap item holds yet. It is unordered.
   questions held out of the fit, the expected calibration error before and
   after, and for each label how often it is the answer given and how often it
   is the right one. It names the data set and its license.
-- [ ] A model larger than the guest's heap splits. `onnx_split` writes the
+- A model larger than the guest's heap splits. `onnx_split` writes the
   checkpoint a tensor at a time rather than holding the model. Finished when
   Gemma 4 E2B's export splits and `loam dump` reports its decoder and its
   embedding graph, each refusal naming the operator it stops at.
-- [ ] Qwen 3.5 0.8B, a decoder whose layers are mostly recurrent. It needs
+- Qwen 3.5 0.8B, a decoder whose layers are mostly recurrent. It needs
   `LinearAttention`, `CausalConvWithState` and a `GroupQueryAttention` that
   rotates part of each head, from the roadmap. Finished when
   `example/qwen3.5-0.8b/` continues a prompt with the tokens onnxruntime
   picks, under `wado run-webgpu` from onnx-community's `q4` export of the
   text model, with no line that names a layer, and its tokenizer gives the
   ids Hugging Face's gives.
-- [ ] A table stays where it is stored. A weight that only a `Gather` reads,
+- A table stays where it is stored. A weight that only a `Gather` reads,
   as an embedding is, is prepared as a table whose storage the backend
   chooses, and a pass reads only the rows it gathers. Finished when Gemma 4
   E2B's per-layer embedding, which has more elements than a `List` holds,
   serves its rows with the host holding none of the rest.
-- [ ] Gemma 4 E2B. Finished when `example/gemma4-e2b/` continues a prompt
+- Gemma 4 E2B. Finished when `example/gemma4-e2b/` continues a prompt
   with the tokens onnxruntime picks, under `wado run-webgpu` from
   onnx-community's `q4` export, with no line that names a layer.
-- [ ] The speed at which a weight reaches the device. `wado run-webgpu` moves
+- The speed at which a weight reaches the device. `wado run-webgpu` moves
   a checkpoint's bytes from a file into a device buffer through
   `wasi:filesystem` and `write-buffer-with-copy`, and that speed sets what a
   weight the device does not hold costs. Finished when `design.md` records it
   on an RTX 4060 Ti of 8 GB as a ratio to a native program uploading the same
   bytes, with the file in the page cache and out of it, beside the commands
   that measured both.
-- [ ] Experts loaded ahead. While one layer runs, the nodes that compute the
+- Experts loaded ahead. While one layer runs, the nodes that compute the
   next `QMoE`'s `router_probs` from its `input` are applied to this layer's
   `input`, and the experts they pick load before a token routes to them. A
   wrong guess costs a load, never a token. Finished when `design.md` records
   how often gpt-oss-20b's routed experts were already held with and without
   it, and its tokens are unchanged.
-- [ ] The StableHLO front end. Finished when the MLP exported from JAX checks
+- The StableHLO front end. Finished when the MLP exported from JAX checks
   and runs through the same pipeline as its ONNX form.
 
 ## Known gaps
@@ -392,7 +392,7 @@ on a shape class's first call.
 
 ### Experts held on demand
 
-- [ ] `tests/conformance/held_experts.wado` on an input that is not
+- `tests/conformance/held_experts.wado` on an input that is not
   ill-conditioned and that still reaches every product. Its second token moves
   by 1.7e-4 with the order a held pass sums in, so the device tests hold it to
   4e-4 rather than to `LOAM_TOLERANCE`.

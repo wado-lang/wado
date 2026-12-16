@@ -82,23 +82,23 @@ lower is then available to each interface the slice adds.
 
 ### 1. Promises
 
-- [ ] `fetch` and `Response` join the slice, with an effect of their own
+- `fetch` and `Response` join the slice, with an effect of their own
 
 ### 2. Enums
 
-- [ ] Name a case for the empty string and for a value starting with a digit
+- Name a case for the empty string and for a value starting with a digit
 
 ### 3. A wider slice
 
-- [ ] Trusted Types: `TrustedHTML`, once
+- Trusted Types: `TrustedHTML`, once
   [WEP: Union Types](../docs/wep-2026-11-28-union-types.md) settles how a
   string reaches a `(TrustedHTML or DOMString)` argument
-- [ ] Elements: `HTMLButtonElement`, `HTMLAnchorElement`, `HTMLFormElement`,
+- Elements: `HTMLButtonElement`, `HTMLAnchorElement`, `HTMLFormElement`,
   `HTMLSelectElement`, `HTMLTextAreaElement`
-- [ ] Events: `UIEvent`, `MouseEvent`, `KeyboardEvent`, `InputEvent`,
+- Events: `UIEvent`, `MouseEvent`, `KeyboardEvent`, `InputEvent`,
   `FocusEvent`
-- [ ] Window: `Location`, `Storage`, `setTimeout` and `setInterval`
-- [ ] `SurfaceDom` and `lib.wado` follow each addition
+- Window: `Location`, `Storage`, `setTimeout` and `setInterval`
+- `SurfaceDom` and `lib.wado` follow each addition
 
 ## Known gaps
 
