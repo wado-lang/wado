@@ -1,0 +1,32 @@
+//! The README's snippets over the calculator's parser.
+
+use { normalize_tree } from "wado-lang:gale";
+use arith from "./Arith.g4"
+    with {
+        generator: { module: "../src/generator.wado" },
+    };
+
+test "a walk closes every node it opens" {
+    let input = "2 * (3 + 4)";
+    let result = arith::parse(input);
+    let mut depth = 0;
+    result.walk(
+        |_kind, _start, _end| depth += 1,
+        || depth -= 1,
+        |_index, _kind, _start, _end| (),
+    );
+    assert depth == 0;
+}
+
+test "a tree written across lines compares through normalize_tree" {
+    assert arith::to_string_tree(&arith::parse("1 + 2")) == normalize_tree("
+        (prog (expr
+            (expr 1) + (expr 2)))");
+}
+
+test "a trailing operator is skipped, and the parse goes on" {
+    let r = arith::parse(&"1 + 2 *");
+    assert !r.ok();
+    assert arith::to_string_tree(&r) == "(prog (expr (expr 1) + (expr 2)) <skip *>)";
+    assert r.diagnostics.len() == 1;
+}

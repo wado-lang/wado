@@ -86,6 +86,8 @@ A run reads a `*.md` file exactly where it would compile a `*.wado` file at the
 same path: discovery's walk, a path named on the command line, `--filter` and
 `[test].exclude` select both alike. Rule 4 then holds as written, so a block
 whose named file the run does not compile fails, whatever left that file out.
+A Markdown file in no package has no package for rule 2 to keep its path
+inside, so the run does not read it.
 
 A block that breaks a rule is a failure of the run, reported at the Markdown
 file and the line of its opening fence, beside the failures of the tests.
@@ -109,6 +111,14 @@ quoted lines may sit in a function no test calls.
   `wado test`, until the block names a file or becomes ` ```text `.
 - A block shows statements as a function body holds them, as the cheatsheet
   does; it needs no `fn main` around it, since the named file supplies one.
+- A block that shows its `use` lines quotes its file from the top, so it holds
+  the `test` its statements sit in too: a `use` and a statement are never
+  contiguous lines of one file.
+- A block shows its code as `wado format` writes it, since the formatter
+  rewrites the named file and the block must follow.
+- A README example imports the package by its name, as a user does. A test of
+  the package reaches that name through a `[dev-dependencies]` entry on the
+  package itself, `{ path = "." }`.
 - The specification keeps its own checker, and the two are not merged. The e2e
   fixtures it quotes run under the compiler's own harness, not `wado test`, so
   rule 4 has no run to ask; and its `fixture` reference reads that harness's
@@ -129,3 +139,8 @@ quoted lines may sit in a function no test calls.
 
 - A compiled file is not a run line. `wado test --coverage` knows which lines
   ran, and nothing asks it whether the quoted ones did.
+- `wado format` rewrites a quoted file and leaves the block that quotes it, so
+  a formatting change to the file fails the block until it is copied again.
+- A package's own tests reach the package by its name only through a
+  `[dev-dependencies]` entry naming the package itself. Every package whose
+  README imports it carries that entry.

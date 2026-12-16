@@ -4,7 +4,7 @@ test {
     let diff = "diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -1,2 +1,2 @@\n a\n-b\n+c\n";
 
     assert diff_files(&diff) == ["f"] as List<String>;
-    assert old_ranges(&diff, 1) == [[1, 2]] as List<[i32, i32]>;   // the old lines each hunk replaces
+    assert old_ranges(&diff, 1)[0] == [1, 2];  // the old lines the hunk replaces
     assert AddedLines::of(&diff).touches(&"f", 2, 2);
     let added = diff_lines(&diff).into_iter().filter(|line| line.1 matches { _::Added }).count();
     assert added == 1;

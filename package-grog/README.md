@@ -24,7 +24,10 @@ generator.
 
 ```wado
 use grog from "wado-lang:grog";
-use { Account } from "./demo.proto" with { generator: { module: "wado-lang:grog" } };
+use { Account } from "./demo.proto"
+    with {
+        generator: { module: "wado-lang:grog" },
+    };
 
 test {
     let account = Account { id: 7, name: "Ada" };
@@ -126,10 +129,18 @@ byte of it lies in the GC heap:
 ```wado
 use grog from "wado-lang:grog";
 use { LinearArray, LinearBuffer } from "core:linear";
-use { Account, AccountAddress } from "./demo.proto" with { generator: { module: "wado-lang:grog" } };
+use { Account, AccountAddress } from "./demo.proto"
+    with {
+        generator: { module: "wado-lang:grog" },
+    };
 
 test {
-    let bytes = grog::encode(&Account { history: [AccountAddress { city: "Osaka" }, AccountAddress { city: "Kyoto" }] });
+    let bytes = grog::encode(&Account {
+        history: [
+            AccountAddress { city: "Osaka" },
+            AccountAddress { city: "Kyoto" },
+        ],
+    });
     let mut cities: List<String> = [];
     for let address of Account::history_of(LinearBuffer::of(LinearArray::from_slice(&bytes))) {
         cities.push(address.unwrap().city);

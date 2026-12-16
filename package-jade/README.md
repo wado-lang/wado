@@ -43,7 +43,10 @@ writes it in.
 use { schema_for } from "wado-lang:jade";
 use { to_string } from "core:json";
 
-struct Point { x: i32, y: i32 = 0 }
+struct Point {
+    x: i32,
+    y: i32 = 0,
+}
 
 test {
     let schema = to_string(&schema_for::<Point>()).unwrap();
@@ -233,7 +236,9 @@ use { Schema, generate } from "wado-lang:jade";
 use { ModuleSpec } from "wado-lang:wadopoet";
 
 test {
-    let schema = Schema::parse(#"{"title": "Point", "type": "object", "properties": {"x": {"type": "number"}}, "required": ["x"]}"#).unwrap();
+    let schema = Schema::parse(
+        #"{"title": "Point", "type": "object", "properties": {"x": {"type": "number"}}, "required": ["x"]}"#,
+    ).unwrap();
     let source = generate(&schema, &ModuleSpec::new("my-script", ["point.schema.json"])).unwrap();
     assert source.contains("pub struct Point {");
 }
