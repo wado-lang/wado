@@ -3142,7 +3142,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 method_name: "next",
                 method_id: None,
                 call_id: None,
-                defaults_site: None,
+                // A `ForOf` state's own `next` may declare a default, which
+                // the loop fills under its own node.
+                defaults_site: Some(for_of.id),
                 type_args: vec![],
                 args: &[],
                 expected_type: None,
@@ -3151,6 +3153,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             },
             ctx,
         );
+        let next_params = next_outcome.signature.map(|facts| {
+            (facts.param_names.into_iter())
+                .zip(facts.param_defaults)
+                .collect::<Vec<_>>()
+        });
         let next_dispatch = next_outcome.dispatch;
         let option_type = next_outcome.type_id;
 
@@ -3191,6 +3198,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // record when every dispatch the loop makes succeeded (the
         // trait-check error path above bailed without resolving them).
         if let Some(next) = next_dispatch
+            && let Some(next_params) = next_params
             && (walks_operand || start.is_some())
         {
             self.record_for_of_iterator(
@@ -3206,6 +3214,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     next_def: next.method_def,
                     next: next.func,
                     next_self_kind: next.self_kind,
+                    next_params,
                     item_type,
                     iter_type,
                 },

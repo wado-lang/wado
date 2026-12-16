@@ -329,7 +329,8 @@ the loop calls its `into_iter()` as for any other operand.
 
 An [affine](./spec-affine.md) operand whose type implements the
 prelude trait `ForOf` is walked through it instead. The loop passes the operand
-by value to `ForOf::start` once, then calls `next()` on the state it returns.
+by value to `ForOf::start` once, then calls `next()` on the state it returns,
+filling any defaults that `next` declares.
 So the loop owns what it walks: the operand moves into the loop, each element
 moves into the binding, and leaving the loop early drops the elements it did not
 reach. `List<T>` and `Array<T>` implement `ForOf` for an affine `T`. `for let x of &xs` and

@@ -1114,8 +1114,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Some(inst) => self.instantiate_types(&expected_param_types, inst),
             None => expected_param_types.clone(),
         };
-        // A call no source spells, such as a for-of's turn of its state, has
-        // no site to fill a default at, so its every parameter is required.
+        // A call no source spells and no caller files, such as a for-of's
+        // `into_iter()`, has no site to fill a default at, so its every
+        // parameter is required.
         let site = defaults_site.or(call_id);
         if let Some(id) = site {
             self.fill_trailing_defaults(
@@ -1146,8 +1147,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         let required = expected_param_types.len().saturating_sub(optional);
         if method_found && (args.len() < required || args.len() > expected_param_types.len()) {
-            // A qualified call writes the receiver among its arguments.
-            let receiver_written = usize::from(defaults_site.is_some());
+            // A qualified call writes the receiver among its arguments; a
+            // for-of writes none.
+            let receiver_written = usize::from(defaults_site.is_some() && receiver_ast.is_some());
             let _ = self.emit(TypeError::ArgumentCountMismatch {
                 expected: expected_param_types.len() + receiver_written,
                 found: args.len() + receiver_written,
@@ -1312,9 +1314,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.record_reference_to_decl(method_id, def, span);
         }
         // Record the dispatch decision so reify can emit the same TIR without
-        // re-running trait lookup or mangling. Only a qualified caller, which
-        // files the call under its own site, reads the signature facts back,
-        // so an ordinary call skips the clones.
+        // re-running trait lookup or mangling. Only a caller that files the
+        // call under its own site, a qualified call or a for-of, reads the
+        // signature facts back, so an ordinary call skips the clones.
         let signature = (method_found && defaults_site.is_some()).then(|| MethodSignatureFacts {
             param_is_mut: param_is_mut.clone(),
             param_names: param_names.clone(),

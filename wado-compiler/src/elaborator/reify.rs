@@ -3838,18 +3838,30 @@ impl<'a> Reify<'a> {
         let ctx = &mut ctx.enter_label(label.clone());
 
         let next_receiver = self.adjust_receiver_for(walked, info.next_self_kind, &info.next, ctx);
+        let mut next_args = Vec::new();
+        let mut prelude = self.reify_apply_param_defaults(
+            &mut next_args,
+            &info.next_params,
+            for_of.id,
+            span,
+            ctx,
+        );
+        let next_receiver = self.receiver_ahead_of(ctx, next_receiver, &mut prelude);
         let option_type = self
             .tysys
             .type_table
             .borrow_mut()
             .make_option(info.item_type);
-        let next_call = build_tir_method_call(
-            next_receiver,
-            info.next.clone(),
-            vec![],
-            vec![],
-            option_type,
-            span,
+        let next_call = Self::hoist_block(
+            build_tir_method_call(
+                next_receiver,
+                info.next.clone(),
+                vec![],
+                next_args,
+                option_type,
+                span,
+            ),
+            prelude,
         );
 
         let (some_case_name, some_case_index) = {
@@ -7581,6 +7593,25 @@ impl<'a> Reify<'a> {
         }
     }
 
+    /// A method call's adjusted receiver, read ahead of the arguments and
+    /// defaults `prelude` binds where it binds any, so the call keeps its order.
+    fn receiver_ahead_of(
+        &mut self,
+        ctx: &mut FunctionContext,
+        receiver: TirExpr,
+        prelude: &mut Vec<TirStmt>,
+    ) -> TirExpr {
+        if prelude.is_empty() {
+            return receiver;
+        }
+        let mut bound = Vec::new();
+        self.read_held_element_ahead(&receiver, &mut bound);
+        let receiver = self.bind_receiver_ahead(ctx, receiver, &mut bound);
+        bound.append(prelude);
+        *prelude = bound;
+        receiver
+    }
+
     /// The key and element a `&mut xs[i]` held for a call reads, moved onto
     /// `stmts` where `value` takes that element, so they are read in call
     /// order rather than after the defaults.
@@ -8771,16 +8802,7 @@ impl<'a> Reify<'a> {
             &dispatch.function_ref,
             ctx,
         );
-        let adjusted_receiver = if prelude.is_empty() {
-            adjusted_receiver
-        } else {
-            let mut bound = Vec::new();
-            self.read_held_element_ahead(&adjusted_receiver, &mut bound);
-            let receiver = self.bind_receiver_ahead(ctx, adjusted_receiver, &mut bound);
-            bound.append(&mut prelude);
-            prelude = bound;
-            receiver
-        };
+        let adjusted_receiver = self.receiver_ahead_of(ctx, adjusted_receiver, &mut prelude);
 
         // Monomorphization queues instances off exactly what annotate resolved;
         // `monomorph_info.method_type_args` is zeroed for a blanket-impl turbofish.

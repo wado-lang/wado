@@ -1386,6 +1386,9 @@ pub(crate) struct ForOfIteratorInfo {
     pub(crate) next: FunctionRef,
     /// Receiver-adjustment kind for the `.next()` call.
     pub(crate) next_self_kind: ast::SelfKind,
+    /// The parameters of `next` past its receiver, with their defaults: a
+    /// `ForOf` state's own `next` may declare one, which the loop fills.
+    pub(crate) next_params: Vec<(String, Option<Expr>)>,
     /// Item type — what the loop variable is bound to. Reify uses this
     /// to type-annotate the synthesised `let <var> = …;`.
     pub(crate) item_type: TypeId,
