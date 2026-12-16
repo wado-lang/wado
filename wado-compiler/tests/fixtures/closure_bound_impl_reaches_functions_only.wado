@@ -1,0 +1,31 @@
+// An impl over a closure-bound parameter reaches only the function types that
+// fit under the bound: every other instance of its head keeps what it derives,
+// and a blanket over one is bounded by it (issue #3074).
+
+struct H<F> { f: F }
+
+impl<F: fn(i32) -> i32> Eq for H<F> {
+    fn eq(&self, other: &Self) -> bool { return (self.f)(1) == (other.f)(1); }
+}
+
+trait Twice with () { fn twice(&self) -> i32; }
+
+impl<F: fn(i32) -> i32> Twice for F {
+    fn twice(&self) -> i32 { return self(1) + self(1); }
+}
+
+test "an instance the impl misses derives" {
+    assert H { f: 1 } == H { f: 1 };
+    assert H { f: 1 } != H { f: 2 };
+}
+
+test "the impl answers a function instance" {
+    let g: fn(i32) -> i32 = |x| x;
+    let k: fn(i32) -> i32 = |x| x * 0 + 1;
+    assert H { f: g } == H { f: k };
+}
+
+test "a blanket over a closure-bound parameter" {
+    let g: fn(i32) -> i32 = |x| x + 1;
+    assert g.twice() == 4;
+}

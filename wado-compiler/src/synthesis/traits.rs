@@ -305,7 +305,7 @@ pub fn synthesize_traits(project: Package) -> Package {
         .bound_driven_synth_requests(|key| *key == eq_trait_key || *key == ord_trait_key)
         .into_iter()
         .collect();
-    let partial_impls = type_table.borrow().partial_impls();
+    let partial_impls = trait_env.solver().partial_impls();
     // In-pass dedup, per module: two modules' same-named types each derive.
     let mut pending: SynthRequests = IndexSet::default();
     for module in project.tir_modules.values_mut() {
@@ -352,7 +352,7 @@ pub fn synthesize_defaults(project: &mut Package) {
         .bound_driven_synth_requests(|key| Some(key) == default_trait_key.as_ref())
         .into_iter()
         .collect();
-    let partial_impls = type_table.borrow().partial_impls();
+    let partial_impls = trait_env.solver().partial_impls();
 
     let mut pending: SynthRequests = IndexSet::default();
     for module in project.tir_modules.values_mut() {
@@ -408,7 +408,7 @@ fn run_reflect_synthesis(
     generate_impls: fn(&mut TirModule, &mut SynthesisCtx<'_, '_, '_>, &FqTraitName),
 ) {
     let trait_env = project.trait_env.clone();
-    let partial_impls = shared_type_table(project).borrow().partial_impls();
+    let partial_impls = trait_env.solver().partial_impls();
     let mut pending = SynthRequests::default();
     for module in project.tir_modules.values_mut() {
         let module_source = module.module_source.clone();
@@ -3625,7 +3625,7 @@ fn generate_eq_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_, '_, '_>)
                 &Receiver::Type(target.receiver.clone()),
                 ord,
                 None,
-                |block| tt.impl_covers_every_instance(block),
+                |block| ctx.trait_env.solver().impl_covers_every_instance(block),
             )
         });
         if every_instance_from_cmp {

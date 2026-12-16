@@ -767,11 +767,7 @@ impl Query<'_> {
         true
     }
 
-    /// Whether what each closure-bound parameter of `def` is bound to fits
-    /// under its bound: a function type of a head the bound admits, whose
-    /// signature matches the bound's, binding what the bound alone names (`U`
-    /// in `F: fn mut(I::Item) -> U`). A newtype is read as its base, and the
-    /// asking frame's own closure-bound parameter as its bound.
+    /// [`fits_fn_bounds`] in this question's environment.
     fn fits_fn_bounds(
         &self,
         def: &ImplDef,
@@ -779,49 +775,8 @@ impl Query<'_> {
         deferred: &mut Vec<(SolverType, SolverType)>,
         unifier: &mut Unifier,
     ) -> bool {
-        for (index, param) in def.params.iter().enumerate() {
-            let Some(fn_bound) = &param.fn_bound else {
-                continue;
-            };
-            let Some(Binding::One(bound_to)) = bindings[index].clone() else {
-                continue;
-            };
-            let met = match unifier.resolve(&bound_to) {
-                SolverType::Param(asking) => self
-                    .env
-                    .param_fn_bounds
-                    .get(asking as usize)
-                    .cloned()
-                    .flatten(),
-                // A newtype over a function type is that function type.
-                met => Some(peel_newtypes(self.program, &met)),
-            };
-            match met {
-                Some(SolverType::Decl(head, signature)) if fn_bound.admits.contains(&head) => {
-                    let SolverType::Decl(bound_head, _) = &fn_bound.shape else {
-                        unreachable!("a closure bound is a function type")
-                    };
-                    let fitted = SolverType::Decl(*bound_head, signature);
-                    if !match_target(&fn_bound.shape, &fitted, bindings, deferred, unifier) {
-                        return false;
-                    }
-                }
-                Some(
-                    SolverType::Var(_) | SolverType::Projection { .. } | SolverType::OpenRow(_),
-                ) => {
-                    unifier.undecided = true;
-                }
-                Some(
-                    SolverType::Decl(..)
-                    | SolverType::Param(_)
-                    | SolverType::Pack(_)
-                    | SolverType::Ref { .. }
-                    | SolverType::Tuple(_),
-                )
-                | None => return false,
-            }
-        }
-        true
+        let asking = AskingFnBounds::Known(&self.env.param_fn_bounds);
+        fits_fn_bounds(self.program, asking, def, bindings, deferred, unifier)
     }
 
     /// Bind the parameters only a deferred projection's arguments name, from
@@ -1077,7 +1032,7 @@ fn reached_by(
         program
             .impls_for(trait_, ty)
             .filter(|(_, def)| at_self(program, def, trait_, origins))
-            .map(|(_, def)| reaches_target(def, ty)),
+            .map(|(_, def)| reaches_target(program, def, ty)),
     )
 }
 
@@ -1217,7 +1172,7 @@ fn comparison_row_at(program: &Program, ty: &SolverType) -> Verdict<(TraitDeclId
             if !at_self(program, def, trait_, &[ImplOrigin::Written]) {
                 continue;
             }
-            match reaches_target(def, ty) {
+            match reaches_target(program, def, ty) {
                 Verdict::Holds(()) => reaching.push((id, def)),
                 Verdict::Unknown => return Verdict::Unknown,
                 Verdict::Fails => {}
@@ -1966,17 +1921,87 @@ fn has_projection(ty: &SolverType) -> bool {
 /// every instance of `ty`'s variables. A projection is decided only against
 /// the impl's bindings, which [`Query::impl_answers`] checks, so a target
 /// writing one reaches nothing here.
-fn reaches_target(def: &ImplDef, ty: &SolverType) -> Verdict<()> {
+fn reaches_target(program: &Program, def: &ImplDef, ty: &SolverType) -> Verdict<()> {
     let mut deferred = Vec::new();
     let mut unifier = Unifier::standalone();
-    let matched = match_target(
-        &def.target,
-        ty,
-        &mut vec![None; def.params.len()],
-        &mut deferred,
-        &mut unifier,
-    );
+    let mut bindings = vec![None; def.params.len()];
+    let matched = match_target(&def.target, ty, &mut bindings, &mut deferred, &mut unifier)
+        && fits_fn_bounds(
+            program,
+            AskingFnBounds::Unknown,
+            def,
+            &mut bindings,
+            &mut deferred,
+            &mut unifier,
+        );
     unifier.verdict(matched && deferred.is_empty())
+}
+
+/// What the asking frame's own parameters are known to be bounded by as
+/// closure types.
+#[derive(Clone, Copy)]
+enum AskingFnBounds<'a> {
+    /// Each parameter's closure bound, by position.
+    Known(&'a [Option<SolverType>]),
+    /// The question carries no frame: a parameter is any type.
+    Unknown,
+}
+
+/// Whether what each closure-bound parameter of `def` is bound to fits under
+/// its bound: a function type of a head the bound admits, whose signature
+/// matches the bound's, binding what the bound alone names (`U` in
+/// `F: fn mut(I::Item) -> U`). A newtype is read as its base, and the asking
+/// frame's own closure-bound parameter as its bound.
+fn fits_fn_bounds(
+    program: &Program,
+    asking: AskingFnBounds<'_>,
+    def: &ImplDef,
+    bindings: &mut [Option<Binding>],
+    deferred: &mut Vec<(SolverType, SolverType)>,
+    unifier: &mut Unifier,
+) -> bool {
+    for (index, param) in def.params.iter().enumerate() {
+        let Some(fn_bound) = &param.fn_bound else {
+            continue;
+        };
+        let Some(Binding::One(bound_to)) = bindings[index].clone() else {
+            continue;
+        };
+        let met = match (unifier.resolve(&bound_to), asking) {
+            (SolverType::Param(at), AskingFnBounds::Known(bounds)) => {
+                bounds.get(at as usize).cloned().flatten()
+            }
+            (met @ SolverType::Param(_), AskingFnBounds::Unknown) => Some(met),
+            // A newtype over a function type is that function type.
+            (met, _) => Some(peel_newtypes(program, &met)),
+        };
+        match met {
+            Some(SolverType::Decl(head, signature)) if fn_bound.admits.contains(&head) => {
+                let SolverType::Decl(bound_head, _) = &fn_bound.shape else {
+                    unreachable!("a closure bound is a function type")
+                };
+                let fitted = SolverType::Decl(*bound_head, signature);
+                if !match_target(&fn_bound.shape, &fitted, bindings, deferred, unifier) {
+                    return false;
+                }
+            }
+            Some(SolverType::Param(_)) if matches!(asking, AskingFnBounds::Unknown) => {
+                unifier.undecided = true;
+            }
+            Some(SolverType::Var(_) | SolverType::Projection { .. } | SolverType::OpenRow(_)) => {
+                unifier.undecided = true;
+            }
+            Some(
+                SolverType::Decl(..)
+                | SolverType::Param(_)
+                | SolverType::Pack(_)
+                | SolverType::Ref { .. }
+                | SolverType::Tuple(_),
+            )
+            | None => return false,
+        }
+    }
+    true
 }
 
 #[cfg(test)]

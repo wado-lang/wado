@@ -409,6 +409,21 @@ pub struct FnBound {
 }
 
 impl ParamDef {
+    /// Whether the parameter stands for any type: one bounded by a closure
+    /// type stands only for the function types fitting under it. A trait
+    /// bound is a condition on the type, not a narrowing of what it may be.
+    #[must_use]
+    pub fn covers_every_type(&self) -> bool {
+        self.fn_bound.is_none()
+    }
+
+    /// Whether the parameter admits every type with no condition: no trait
+    /// bound and no closure bound.
+    #[must_use]
+    pub fn constrains_nothing(&self) -> bool {
+        self.bounds.is_empty() && self.covers_every_type()
+    }
+
     #[must_use]
     pub fn bounded(bounds: Vec<TraitDeclId>) -> Self {
         Self {
@@ -440,6 +455,23 @@ pub struct ImplDef {
     /// and [`SolverType::Pack`] index into this.
     pub params: Vec<ParamDef>,
     pub origin: ImplOrigin,
+}
+
+impl ImplDef {
+    /// Whether the impl reaches every instance of its target's head: the
+    /// target names a declaration over distinct parameters, each standing for
+    /// any type.
+    #[must_use]
+    pub fn covers_every_instance(&self) -> bool {
+        let SolverType::Decl(_, args) = &self.target else {
+            return false;
+        };
+        let mut seen = IndexSet::default();
+        args.iter().all(|arg| {
+            matches!(arg, SolverType::Param(index) | SolverType::Pack(index)
+                if self.params[*index as usize].covers_every_type() && seen.insert(*index))
+        })
+    }
 }
 
 /// Where an impl came from, which decides whether an answer through it owes a
@@ -841,6 +873,12 @@ impl Program {
     #[must_use]
     pub fn next_impl_id(&self) -> ImplId {
         ImplId(self.impls.last().map_or(0, |(last, _)| last.0 + 1))
+    }
+
+    /// Whether impl `id` reaches every instance of its target's head.
+    #[must_use]
+    pub fn impl_covers_every_instance(&self, id: ImplId) -> bool {
+        self.impls[&id].covers_every_instance()
     }
 
     /// Add one impl at the id after the last.

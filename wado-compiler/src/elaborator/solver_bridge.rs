@@ -3114,6 +3114,26 @@ impl SolverBridge {
     fn impl_def_of(&self, impl_: ImplId) -> Option<DefId> {
         self.lowering.impl_defs.get(&impl_).copied()
     }
+
+    /// Whether the written impl block `block` reaches every instance of its
+    /// target's head, as the derivation reads it. A block the lowering could
+    /// not say reaches none the solver knows of.
+    pub(crate) fn impl_covers_every_instance(&self, block: DefId) -> bool {
+        self.lowering
+            .written_impls
+            .get(&block)
+            .is_some_and(|&id| self.program.impl_covers_every_instance(id))
+    }
+
+    /// Every written impl block reaching only some instances of its head.
+    pub(crate) fn partial_impls(&self) -> IndexSet<DefId> {
+        self.lowering
+            .written_impls
+            .keys()
+            .copied()
+            .filter(|&block| !self.impl_covers_every_instance(block))
+            .collect()
+    }
 }
 
 /// The impl the order selects for an instance: where its body comes from, and
