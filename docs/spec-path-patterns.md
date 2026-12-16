@@ -10,9 +10,7 @@ These take one:
 - The `wado` options `--exclude` and `--filter`.
 - A path in a [path-scoped `internal(…)`](./spec-modules.md#path-scoped-reach),
   after its leading `./` or `../` steps.
-- `PathPattern` and `glob` in `core:fs`.
-
-> Not yet implemented: `core:fs` offers neither `PathPattern` nor `glob`.
+- `PathPattern` and `glob` in [`core:fs`](./stdlib-core-fs.md).
 
 Whoever takes a pattern says what it is relative to. What git ignores is git's
 to answer, so a `.gitignore` is not a path pattern.

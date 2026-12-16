@@ -607,6 +607,263 @@ impl<effect E, F: fn mut(&WalkEntry) -> bool with E> Iterator for Walk<F> {
     }
 }
 
+/// A set of paths, written as Wado's path patterns are: `*` matches within one
+/// component, a `**` component matches any number of them, and `\` makes the
+/// next `*`, `?`, `[` or `\` stand for itself. `?` and `[` are reserved. The
+/// `wado` toolchain reads its patterns by the same rules.
+pub struct PathPattern {
+    components: List<PatternComponent>,
+}
+
+variant PatternComponent {
+    AnyDepth,
+    Segment(List<SegmentPiece>),
+}
+
+variant SegmentPiece {
+    Char(char),
+    Star,
+}
+
+/// Why a path pattern is malformed.
+pub variant PathPatternError {
+    Empty,
+    /// `a//b`, or a leading or trailing `/`.
+    EmptyComponent,
+    /// `**` with other text in its component, such as `a**`.
+    DoubleStarInComponent(String),
+    /// `..`, which no path a pattern is matched against holds.
+    ParentComponent,
+    /// An unescaped `?` or `[`.
+    Reserved(char),
+    /// A `\` that is last in its component, or precedes another character than
+    /// `*`, `?`, `[` and `\`.
+    InvalidEscape(String),
+}
+
+impl Display for PathPatternError {
+    fn fmt(&self, f: &mut Formatter) {
+        let message = match *self {
+            _::Empty => "a path pattern must not be empty",
+            _::EmptyComponent => "a path pattern must not hold an empty component",
+            DoubleStarInComponent(component) => `\`**\` must be a whole component, not part of \`${component}\``,
+            _::ParentComponent => "a path pattern must not hold a `..` component",
+            Reserved(c) => `\`${c}\` is reserved in a path pattern; \`\\${c}\` matches it`,
+            InvalidEscape(component) => `a \`\\\` must precede \`*\`, \`?\`, \`[\` or \`\\\`, in \`${component}\``,
+        };
+        f.write_str(&message);
+    }
+}
+
+impl Error for PathPatternError {
+}
+
+impl PathPattern {
+    /// `pattern` read as a path pattern. A `.` component is skipped, as it is
+    /// in a path.
+    pub fn parse<S: AsStrSlice>(pattern: S) -> Result<PathPattern, PathPatternError> {
+        if pattern.is_empty() {
+            return Result::Err(PathPatternError::Empty);
+        }
+        let mut components: List<PatternComponent> = [];
+        for let component of pattern.as_str_slice().split("/") {
+            if component == "." {
+                continue;
+            }
+            components.push(parse_component(&component)?);
+        }
+        if components.is_empty() {
+            return Result::Err(PathPatternError::Empty);
+        }
+        return Result::Ok(PathPattern { components });
+    }
+
+    /// Whether `path` matches the whole pattern. A `.` component of the path is
+    /// skipped, and an absolute path's root is an empty first component, which
+    /// only `**` matches.
+    pub fn matches<S: AsStrSlice>(&self, path: S) -> bool {
+        let at = self.positions_after(path);
+        return at[self.components.len()];
+    }
+
+    /// Whether some path below the directory `path` may match, so a walk
+    /// that is after matches has a reason to enter it.
+    internal fn may_hold<S: AsStrSlice>(&self, path: S) -> bool {
+        let at = self.positions_after(path);
+        for let i of 0..<self.components.len() {
+            if at[i] {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// For each position in the pattern, whether the components before it can
+    /// consume `path` whole. Every position is tracked at once, so a pattern of
+    /// many `**` costs no retries.
+    fn positions_after<S: AsStrSlice>(&self, path: S) -> List<bool> {
+        let mut start = List::filled(self.components.len() + 1, false);
+        start[0] = true;
+        let mut at = self.past_any_depth(start);
+        for let name of path_names(path) {
+            let mut next = List::filled(self.components.len() + 1, false);
+            for let i of 0..<self.components.len() {
+                if !at[i] {
+                    continue;
+                }
+                match self.components[i] {
+                    _::AnyDepth => {
+                        next[i] = true;
+                    },
+                    Segment(pieces) => {
+                        // The root's empty name is for `**` alone.
+                        if !name.is_empty() && match_segment(&pieces, &name) {
+                            next[i + 1] = true;
+                        }
+                    },
+                }
+            }
+            at = self.past_any_depth(next);
+        }
+        return at;
+    }
+
+    /// `at` with each position past a `**` it reaches, since `**` may match
+    /// no component.
+    fn past_any_depth(&self, at: List<bool>) -> List<bool> {
+        let mut at = at;
+        for let i of 0..<self.components.len() {
+            if at[i] && self.components[i] matches { _::AnyDepth } {
+                at[i + 1] = true;
+            }
+        }
+        return at;
+    }
+}
+
+fn parse_component(component: &String) -> Result<PatternComponent, PathPatternError> {
+    if component.is_empty() {
+        return Result::Err(PathPatternError::EmptyComponent);
+    }
+    if *component == "**" {
+        return Result::Ok(PatternComponent::AnyDepth);
+    }
+    if *component == ".." {
+        return Result::Err(PathPatternError::ParentComponent);
+    }
+    let mut pieces: List<SegmentPiece> = [];
+    let mut chars = component.chars();
+    while let Some(c) = chars.next() {
+        let piece = match c {
+            '*' => SegmentPiece::Star,
+            '\\' => match chars.next() {
+                Some(escaped) && escaped == '*' || escaped == '?' || escaped == '[' || escaped == '\\' => SegmentPiece::Char(
+                    escaped,
+                ),
+                _ => {
+                    return Result::Err(PathPatternError::InvalidEscape(*component));
+                },
+            },
+            '?' | '[' => {
+                return Result::Err(PathPatternError::Reserved(c));
+            },
+            _ => SegmentPiece::Char(c),
+        };
+        if piece matches { _::Star } && pieces.len() > 0 && pieces[pieces.len() - 1] matches { _::Star } {
+            return Result::Err(PathPatternError::DoubleStarInComponent(*component));
+        }
+        pieces.push(piece);
+    }
+    return Result::Ok(PatternComponent::Segment(pieces));
+}
+
+/// `path` as the names a pattern is matched against: `.` and empty components
+/// dropped, and an absolute path's root kept as an empty first name.
+fn path_names<S: AsStrSlice>(path: S) -> List<StrSlice> {
+    let view = path.as_str_slice();
+    let mut names: List<StrSlice> = [];
+    if view.starts_with("/") {
+        names.push(view.slice(0, 0));
+    }
+    let mut start = 0;
+    while start < view.len() {
+        let end = match view.slice(start, view.len()).find("/") {
+            Some(at) => start + at,
+            null => view.len(),
+        };
+        let name = view.slice(start, end);
+        if !name.is_empty() && name != "." {
+            names.push(name);
+        }
+        start = end + 1;
+    }
+    return names;
+}
+
+/// Whether `name` matches `pieces` whole. Only the latest `*` is retried, which
+/// is enough because a `*` matches anything: retrying an earlier one cannot
+/// reach a state the latest does not.
+fn match_segment(pieces: &List<SegmentPiece>, name: &StrSlice) -> bool {
+    let chars: List<char> = name.chars().collect();
+    let mut p = 0;
+    let mut n = 0;
+    let mut retry: Option<[i32, i32]> = null;
+    while n < chars.len() {
+        if p < pieces.len() && pieces[p] matches { _::Star } {
+            retry = Option::Some([p, n]);
+            p += 1;
+        } else if p < pieces.len() && pieces[p] matches { Char(c) && c == chars[n] } {
+            p += 1;
+            n += 1;
+        } else {
+            let Some([star, from]) = retry else {
+                return false;
+            };
+            retry = Option::Some([star, from + 1]);
+            p = star + 1;
+            n = from + 1;
+        }
+    }
+    while p < pieces.len() {
+        if !pieces[p] matches { _::Star } {
+            return false;
+        }
+        p += 1;
+    }
+    return true;
+}
+
+/// Every entry under the preopen that `pattern` matches, directories included,
+/// in the order [`walk_dir`] reaches them. The walk enters only a directory
+/// below which a match may lie, so `src/**` lists nothing outside `src`. A
+/// directory that cannot be listed is yielded as its error, as the walk does.
+pub fn glob(pattern: &PathPattern) -> Result<Glob, FsError> with Preopens {
+    let walk = walk_dir("", |entry| pattern.may_hold(&entry.path))?;
+    return Result::Ok(Glob { pattern: *pattern, walk });
+}
+
+/// The matches [`glob`] finds.
+pub struct Glob {
+    pattern: PathPattern,
+    walk: Walk<fn mut(&WalkEntry) -> bool>,
+}
+
+impl Iterator for Glob {
+    type Item = Result<WalkEntry, FsError>;
+
+    fn next(&mut self) -> Option<Result<WalkEntry, FsError>> with Preopens {
+        while let Some(found) = self.walk.next() {
+            let Ok(entry) = found else {
+                return Option::Some(found);
+            };
+            if self.pattern.matches(&entry.path) {
+                return Option::Some(Result::Ok(entry));
+            }
+        }
+        return null;
+    }
+}
+
 /// Create the directory `path` names. The parent has to exist and the path
 /// itself has to be free, so an occupied path is `Io(Exist)`.
 pub fn create_dir<S: AsStrSlice>(path: S) -> Result<(), FsError> with Preopens {

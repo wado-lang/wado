@@ -225,6 +225,13 @@ walk enters it; the directory is yielded either way. It may perform effects,
 which advancing the walk then performs. A predicate that means a name takes
 [`file_name`] of the path it is handed.
 
+### `pub fn glob(pattern: &PathPattern) -> Result<Glob, FsError> with Preopens`
+
+Every entry under the preopen that `pattern` matches, directories included,
+in the order [`walk_dir`] reaches them. The walk enters only a directory
+below which a match may lie, so `src/**` lists nothing outside `src`. A
+directory that cannot be listed is yielded as its error, as the walk does.
+
 ### `pub fn create_dir<S: AsStrSlice>(path: S) -> Result<(), FsError> with Preopens`
 
 Create the directory `path` names. The parent has to exist and the path
@@ -298,6 +305,36 @@ _Fields are private._
 
 ##### `fn next(&mut self) -> Option<Result<WalkEntry, FsError>> with (Preopens, E)`
 
+### `pub struct PathPattern`
+
+A set of paths, written as Wado's path patterns are: `*` matches within one
+component, a `**` component matches any number of them, and `\` makes the
+next `*`, `?`, `[` or `\` stand for itself. `?` and `[` are reserved. The
+`wado` toolchain reads its patterns by the same rules.
+
+_Fields are private._
+
+#### `pub fn parse<S: AsStrSlice>(pattern: S) -> Result<PathPattern, PathPatternError>`
+
+`pattern` read as a path pattern. A `.` component is skipped, as it is
+in a path.
+
+#### `pub fn matches<S: AsStrSlice>(&self, path: S) -> bool`
+
+Whether `path` matches the whole pattern. A `.` component of the path is
+skipped, and an absolute path's root is an empty first component, which
+only `**` matches.
+
+### `pub struct Glob`
+
+The matches [`glob`] finds.
+
+_Fields are private._
+
+#### `impl Iterator for Glob`
+
+##### `fn next(&mut self) -> Option<Result<WalkEntry, FsError>> with Preopens`
+
 ## Variants
 
 ### `pub variant FsErrorKind`
@@ -334,3 +371,34 @@ to tell those apart wants `wasi:filesystem`.
 #### `Directory`
 
 #### `Other`
+
+### `pub variant PathPatternError`
+
+Why a path pattern is malformed.
+
+#### `Empty`
+
+#### `EmptyComponent`
+
+`a//b`, or a leading or trailing `/`.
+
+#### `DoubleStarInComponent(String)`
+
+`**` with other text in its component, such as `a**`.
+
+#### `ParentComponent`
+
+`..`, which no path a pattern is matched against holds.
+
+#### `Reserved(char)`
+
+An unescaped `?` or `[`.
+
+#### `InvalidEscape(String)`
+
+A `\` that is last in its component, or precedes another character than
+`*`, `?`, `[` and `\`.
+
+#### `impl Display for PathPatternError`
+
+##### `fn fmt(&self, f: &mut Formatter)`

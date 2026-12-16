@@ -1972,6 +1972,12 @@ for let found of fs::walk_dir("src")? {          // lists each directory as it r
 // `e.path` reaches the entry from the walk's root, so a name is compared as one
 for let found of fs::walk_dir(".", |e| fs::file_name(&e.path).unwrap() != ".git")? { ... }
 
+// A path pattern, as `wado.toml` and `--filter` read one; `glob` enters only
+// the directories a match may lie under
+let tests = fs::PathPattern::parse("src/**/*_test.wado")?;   // `?`, `[` reserved; `\*` is a `*`
+tests.matches("src/a/b_test.wado");                      // true, no I/O
+for let found of fs::glob(&tests)? { println(`${found?.path}`); }
+
 // Path text, no I/O: `/`-separated and preopen-relative, never URL rules
 fs::join("build", "out.json");                   // "build/out.json"
 fs::parent("a/b/c");                             // Some("a/b")
