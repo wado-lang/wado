@@ -1,7 +1,7 @@
 //! What stage 0 proves of a graph, and what it stops the build for.
 
 use { ElementKind } from "../src/runtime/tensor.wado";
-use { CoreNode } from "../src/core.wado";
+use { AttentionOperands, CoreNode } from "../src/core.wado";
 use { Extent } from "../src/extent.wado";
 use { Attr, Elements, Node } from "../src/graph.wado";
 use {
@@ -193,7 +193,7 @@ test "a dim_param naming one of the module's own names takes another" {
 
 test "each axis's name says where it came from" {
     let graph = read(&mlp(64)).unwrap();
-    let names = infer(graph).unwrap().checked.axis_names;
+    let names = infer(graph).unwrap().sources.named;
     let said: List<String> = names.into_iter().map(|n| `${n.name}: ${n.source}`).collect();
     assert said == ["N: dim_param N at X", "X1: minted from X[1]", "Y1: minted from Y[1]", "W11: minted from W1[1]"] as List<String>;
 }
@@ -389,6 +389,47 @@ test "a GroupQueryAttention bias of one row broadcasts over the sequence" {
     }`;
     let axes = y_axes(source);
     assert axes == Result::Ok("Q0=1,Q1=2,Q2=8"), `${axes:?}`;
+}
+
+/// A `GroupQueryAttention` of two positions over a past of three, its inputs
+/// past the key and value `rest`, under `attrs`.
+fn grouped_attention(rest: String, attrs: String = "") -> String {
+    return `g (float[1, 2, 8] Q, float[1, 2, 8] K, float[1, 2, 8] V, float[1, 1, 3, 8] PK, float[1, 1, 3, 8] PV,
+        float[1, 1, 1, 5] B, float[8, 4] C, float[8, 4] S, int64[1, 2] P, float[1, 1, 5] B3)
+        => (float[1, 2, 8] Y) {
+        L = Constant<value_ints = [4]>()
+        T = Constant<value_ints = [5]>()
+        Y, PY, VY = com.microsoft.GroupQueryAttention<num_heads = 1, kv_num_heads = 1${attrs}>(Q, K, V, ${rest})
+    }`;
+}
+
+/// The attention `source` computes, by what each operand is to it.
+fn attention_operands(source: String) -> AttentionOperands {
+    let { graph, .. } = infer(read(&source).unwrap()).unwrap();
+    let attentions: List<CoreNode> = graph.nodes.into_iter().filter(|n| n.op matches { Attention(_) }).collect();
+    assert attentions.len() == 1;
+    return AttentionOperands::of(&attentions[0]);
+}
+
+test "a GroupQueryAttention's operands are read by what each is to the attention" {
+    let a = attention_operands(grouped_attention(`PK, PV, L, T, "", "", "", B`));
+    assert [a.query, a.key, a.value] == ["Q", "K", "V"];
+    assert a.past == Option::Some(["PK", "PV"]);
+    assert a.sequence_lengths == Option::Some("L") && a.total_length == Option::Some("T");
+    assert a.rotary == null && a.head_sink == null;
+    assert a.bias == Option::Some("B");
+}
+
+test "a GroupQueryAttention rotates by its caches only where do_rotary asks" {
+    let given = `PK, PV, L, T, C, S`;
+    assert attention_operands(grouped_attention(given)).rotary == null;
+    let rotated = attention_operands(grouped_attention(given, ", do_rotary = 1"));
+    assert rotated.rotary == Option::Some(["C", "S"]);
+}
+
+test "a GroupQueryAttention names its own inputs where it refuses one" {
+    assert refused(grouped_attention(`PK, PV, L, T, "", "", P`)) == "Y = com.microsoft.GroupQueryAttention: position ids, cache scales and norm weights are not supported";
+    assert refused(grouped_attention(`PK, PV, L, T, "", "", "", B3`)) == "Y = com.microsoft.GroupQueryAttention: operand 10 has rank 3 and the operator reads rank 4";
 }
 
 test "a GroupQueryAttention reads a past stage 0 folds" {
@@ -894,7 +935,7 @@ fn exact_over_integers(op: String, operands: String, integer: String) -> bool {
         Y = ${op}(${operands})
     }`,
     ).unwrap();
-    let { graph, checked } = infer(graph).unwrap();
+    let { graph, checked, .. } = infer(graph).unwrap();
     let converts_x = |n: &CoreNode| n.op matches { Convert(_) } && n.operands.contains_str("X");
     return checked.elements["Y"] == checked.elements["X"]
         && graph.nodes.into_iter().all(|n| !converts_x(&n) || n.op matches { Convert(_::I64) });

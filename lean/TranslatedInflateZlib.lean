@@ -26,7 +26,7 @@ theorem init_yields (F : Nat) (hF : 256 < F) : Yields F init () := by
     «core:zlib/LENGTH_EXTRA», «core:zlib/$init$LENGTH_EXTRA», «core:zlib/DIST_EXTRA», «core:zlib/$init$DIST_EXTRA»,
     «core:zlib/LENGTH_BASE», «core:zlib/$init$LENGTH_BASE», «core:zlib/DIST_BASE», «core:zlib/$init$DIST_BASE»,
     «core:zlib/BL_ORDER», «core:zlib/$init$BL_ORDER»,
-    «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2514>>::from»,
+    «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2503>>::from»,
     Builtin.array_len, pure_bind]
   exact Yields.bind (TranslatedCrc32.table_yields F hF _) (Yields.pure _ _ _)
 
@@ -309,10 +309,10 @@ theorem capOk_peak (data : ByteArray) (s : Nat) {M : Except Error (ByteArray × 
 
 /-- `lowered` views the array through a new live cell. -/
 theorem lowered_eq (a : Arr) (mem : Mem) (F : Nat) :
-    «core:linear/&core:linear/LinearArray<u8>^core:linear/ListArg<T#core:linear/460>::lowered» a mem F =
+    «core:linear/&core:linear/LinearArray<u8>^core:linear/ListArg<T#core:linear/463>::lowered» a mem F =
       .ok ({ ptr := a.block.ptr, len := a.len, owned_bytes := 0, released := ⟨mem.cells.size⟩, owner := .Some a },
         { mem with cells := mem.cells.push 0 }) := by
-  simp only [«core:linear/&core:linear/LinearArray<u8>^core:linear/ListArg<T#core:linear/460>::lowered»,
+  simp only [«core:linear/&core:linear/LinearArray<u8>^core:linear/ListArg<T#core:linear/463>::lowered»,
     «core:linear/core:linear/view_of<u8>», «core:prelude/shared.wado/Shared<bool>::new», shared_new, bind,
     StateT.bind, ReaderT.bind, Except.bind, get, getThe, MonadStateOf.get, StateT.get, set, MonadStateOf.set,
     StateT.set, pure, StateT.pure, ReaderT.pure, Except.pure]

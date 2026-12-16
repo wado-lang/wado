@@ -33,6 +33,7 @@
 
 use { LinearArray, ListView } from "core:linear";
 use { i16x8 } from "core:simd";
+use { grown_capacity } from "core:prelude/array.wado";
 
 #[synopsis]
 test {
@@ -940,8 +941,7 @@ impl Output {
     fn reserve(&mut self, n: i32) {
         if self.bytes.len() - self.len < n {
             builtin::cold_path();
-            let doubled = i32::min(self.bytes.len(), i32::MAX / 2) * 2;
-            self.bytes.lengthen(i32::max(self.len + n, doubled));
+            self.bytes.lengthen(grown_capacity(self.bytes.len(), self.len + n));
         }
     }
 

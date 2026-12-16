@@ -41,7 +41,7 @@ use {
     operands_short,
 } from "./graph.wado";
 use {
-    ATTENTION_BIAS,
+    AttentionOperands,
     AttentionOptions,
     Branches,
     CoreOp,
@@ -51,21 +51,14 @@ use {
     ExpertMixture,
     ExpertOptions,
     GemmOptions,
-    HEAD_SINK,
-    POSITION_IDS,
     PackedProduct,
     PartRun,
     Quantization,
-    ROTARY_COS,
-    ROTARY_SIN,
     Ranking,
     Reducer,
     Reduction,
-    PAST_KEY,
-    PAST_VALUE,
-    SEQUENCE_LENGTHS,
+    RightMatrix,
     SoftmaxLane,
-    TOTAL_LENGTH,
     elementwise_op,
     reads_elements,
 } from "./core.wado";
@@ -301,12 +294,13 @@ pub struct Checked {
     pub branches: HashMap<String, [Checked, Checked]> = HashMap::new(),
     /// Which axes the meetings made one, while stage 0 solves them.
     pub axes: Axes = Axes {},
-    /// Each axis's name and where it took it from, once stage 0 has named them.
-    pub axis_names: List<AxisName> = [],
-    /// Every name the generated module declares so far, its own and the axes',
-    /// which the emit goes on minting from. See WEP 2026-09-20 § "Every Name
-    /// Is Minted From One Set".
-    pub names: NameRegistry = NameRegistry::new(),
+}
+
+/// Where each axis a scope names first took its name, and each `If`'s
+/// branches', keyed as `Checked.branches` keys them.
+pub struct AxisSources {
+    pub named: List<AxisName> = [],
+    pub branches: HashMap<String, [AxisSources, AxisSources]> = HashMap::new(),
 }
 
 /// An axis's name, and where it took it from: a `dim_param`, or the tensor axis
@@ -349,6 +343,7 @@ fn owe_equal<L: Located>(
 pub struct CheckedGraph {
     pub graph: Graph<CoreNode>,
     pub checked: Checked,
+    pub sources: AxisSources,
 }
 
 /// Check a graph. Producing a shape for every tensor an operation reads is
@@ -373,8 +368,8 @@ pub fn reinfer(graph: Graph<CoreNode>) -> Result<CheckedGraph, InferError> {
 /// `graph` with what checking it found in `scope`, its axes named and its
 /// folds held.
 fn closed_check(graph: Graph<CoreNode>, scope: Checked) -> CheckedGraph {
-    let checked = with_axis_names(&graph, scope);
-    return CheckedGraph { graph: with_folds_held(graph, &checked), checked };
+    let [checked, sources] = with_axis_names(&graph, scope);
+    return CheckedGraph { graph: with_folds_held(graph, &checked), checked, sources };
 }
 
 /// `graph`, its branches' included, with each operation the check folded held
@@ -412,8 +407,10 @@ fn empty_scope() -> Checked {
     };
 }
 
-/// `scope`, `graph`'s, with each axis named.
-fn with_axis_names(graph: &Graph<CoreNode>, scope: Checked) -> Checked {
+/// `scope`, `graph`'s, with each axis named, and where each name came from.
+/// Each name is minted past the generated module's own. See WEP 2026-09-20 §
+/// "Every Name Is Minted From One Set".
+fn with_axis_names(graph: &Graph<CoreNode>, scope: Checked) -> [Checked, AxisSources] {
     let mut named = scope;
     let axes = named.axes;
     let mut naming = Naming {
@@ -421,9 +418,8 @@ fn with_axis_names(graph: &Graph<CoreNode>, scope: Checked) -> Checked {
         taken: module_names(),
         words: HashMap::new(),
     };
-    name_axes(graph, &mut named, &axes, &axes.roots(), &mut naming);
-    named.names = naming.taken;
-    return named;
+    let sources = name_axes(graph, &mut named, &axes, &axes.roots(), &mut naming);
+    return [named, sources];
 }
 
 /// The name each class took, from whichever scope reached it first, the one
@@ -467,7 +463,13 @@ fn pascal(text: &String) -> String {
 /// every class, in the order it was minted. The solver is spent once the names
 /// stand, so no scope keeps it. See WEP 2026-09-20 § "Axis Names Are Inferred
 /// From the Graph".
-fn name_axes(graph: &Graph<CoreNode>, scope: &mut Checked, axes: &Axes, roots: &List<String>, naming: &mut Naming) {
+fn name_axes(
+    graph: &Graph<CoreNode>,
+    scope: &mut Checked,
+    axes: &Axes,
+    roots: &List<String>,
+    naming: &mut Naming,
+) -> AxisSources {
     let mut sources: List<AxisName> = [];
     let mut tensors: List<String> = [];
     for let declared of [&graph.inputs, &graph.outputs, &graph.initializers] {
@@ -507,17 +509,20 @@ fn name_axes(graph: &Graph<CoreNode>, scope: &mut Checked, axes: &Axes, roots: &
         let named: List<Axis> = shape.axes.into_iter().map(|a| in_names(&axes.read(&a), &naming.names)).collect();
         scope.shapes[*tensor] = Shape { axes: named };
     }
-    scope.axis_names = sources;
     scope.axes = Axes {};
+    let mut named = AxisSources { named: sources };
     for let operation of &graph.nodes {
         let If(b) = &operation.op else {
             continue;
         };
-        let [mut then_scope, mut else_scope] = scope.branches[operation.results[0]];
-        name_axes(&b.then_branch, &mut then_scope, axes, roots, naming);
-        name_axes(&b.else_branch, &mut else_scope, axes, roots, naming);
-        scope.branches[operation.results[0]] = [then_scope, else_scope];
+        let output = operation.results[0];
+        let [mut then_scope, mut else_scope] = scope.branches[output];
+        let then_sources = name_axes(&b.then_branch, &mut then_scope, axes, roots, naming);
+        let else_sources = name_axes(&b.else_branch, &mut else_scope, axes, roots, naming);
+        scope.branches[output] = [then_scope, else_scope];
+        named.branches[output] = [then_sources, else_sources];
     }
+    return named;
 }
 
 /// Name `axis`'s class, read as `Axes::read` reads it, as `name_root` does. A
@@ -849,7 +854,7 @@ fn decomposed(node: &Node, origin: &Origin, scope: &Checked, opset: Option<i64>)
             return Result::Ok(parts);
         },
         _::MatMul => {
-            return Result::Ok([typed(CoreOp::MatMul, [node.inputs[0], node.inputs[1]])]);
+            return Result::Ok([typed(CoreOp::MatMul(RightMatrix::AsGiven), [node.inputs[0], node.inputs[1]])]);
         },
         _::Gemm => {
             let count = if has_bias(node) { 3 } else { 2 };
@@ -901,7 +906,8 @@ fn decomposed(node: &Node, origin: &Origin, scope: &Checked, opset: Option<i64>)
             return Result::Ok([typed(CoreOp::Select, node.inputs)]);
         },
         _::ComMicrosoftGroupQueryAttention => {
-            return Result::Ok([typed(CoreOp::Attention(attention_options(node, scope)?), node.inputs)]);
+            let [options, operands] = grouped_attention(node, scope)?;
+            return Result::Ok([typed(CoreOp::Attention(options), operands.listed())]);
         },
         _::ComMicrosoftMatMulNBits => {
             return Result::Ok([typed(CoreOp::PackedMatMul(packed_product(node)?), node.inputs)]);
@@ -1034,44 +1040,29 @@ fn interpret(operation: &CoreNode, scope: &mut Checked) -> Result<(), InferError
             computed.push(input);
         }
     }
-    let attended = match &operation.op {
-        Attention(options) => Option::Some(attention(
-            operation,
-            options,
-            &scope.shapes,
-            &scope.known,
-            &mut scope.owed,
-            &mut scope.axes,
-        )?),
-        _ => null,
-    };
-    if let Some(produced) = attended {
-        let element = shared_element(&site, &computed, &scope.elements, false)?;
-        for let [i, shape] of produced.into_iter().enumerate() {
-            let output = operation.results[i];
-            // An optional output left unnamed is not computed.
-            if output == "" {
-                continue;
-            }
-            scope.shapes[output] = held(&output, shape)?;
-            if let Some(e) = element {
-                scope.elements[output] = e;
-            }
+    let [shapes, element] = typed_results(operation, &computed, scope)?;
+    for let [i, shape] of shapes.into_iter().enumerate() {
+        let output = operation.results[i];
+        // An optional output left unnamed is not computed.
+        if output == "" {
+            continue;
         }
-        return Result::Ok(());
-    }
-    let [shape, element] = typed_result(operation, scope)?;
-    let output = operation.results[0];
-    scope.shapes[output] = held(&output, shape)?;
-    if let Some(e) = element {
-        scope.elements[output] = e;
+        scope.shapes[output] = held(&output, shape)?;
+        if let Some(e) = element {
+            scope.elements[output] = e;
+        }
     }
     return Result::Ok(());
 }
 
-/// A typed operation's result: its shape, and the element it produces, `None`
-/// where emit refuses it. An elementwise one's operands broadcast to its shape.
-fn typed_result(operation: &CoreNode, scope: &mut Checked) -> Result<[Shape, Option<ElementKind>], InferError> {
+/// A typed operation's results: their shapes, and the element they produce,
+/// `None` where emit refuses it. `read` are the operands it reads the
+/// elements of. An elementwise one's operands broadcast to its shape.
+fn typed_results(
+    operation: &CoreNode,
+    read: &List<String>,
+    scope: &mut Checked,
+) -> Result<[List<Shape>, Option<ElementKind>], InferError> {
     let origin = &operation.origin;
     let operand = |index: i32| scope.shapes[operation.operands[index]];
     let element = |index: i32| scope.elements.get(operation.operands[index]);
@@ -1080,7 +1071,11 @@ fn typed_result(operation: &CoreNode, scope: &mut Checked) -> Result<[Shape, Opt
         origin,
         a.elementwise(b, origin.op.name(), &mut scope.owed, &mut scope.axes),
     );
-    return match operation.op {
+    let one: Result<[Shape, Option<ElementKind>], InferError> = match operation.op {
+        Attention(options) => {
+            let shapes = attention(operation, &options, &scope.shapes, &scope.known, &mut scope.owed, &mut scope.axes)?;
+            return Result::Ok([shapes, shared_element(origin, read, &scope.elements, false)?]);
+        },
         Unary(_) => Result::Ok([
             operand(0),
             computed_in(false)?,
@@ -1226,11 +1221,12 @@ fn typed_result(operation: &CoreNode, scope: &mut Checked) -> Result<[Shape, Opt
                 element(0),
             ]);
         },
-        _::MatMul => {
-            let [a, b] = [
-                operand(0),
-                operand(1),
-            ];
+        MatMul(right) => {
+            let a = operand(0);
+            let b = match right {
+                _::AsGiven => operand(1),
+                _::Transposed => gemm_matrix(origin, operand(1), 1, true)?,
+            };
             if a.rank() == 0 || b.rank() == 0 {
                 builtin::cold_path();
                 return Result::Err(InferError::ScalarOperand(origin.name));
@@ -1259,8 +1255,8 @@ fn typed_result(operation: &CoreNode, scope: &mut Checked) -> Result<[Shape, Opt
                 operand(0),
                 operand(1),
             ];
-            let read = grouped_inputs(origin, &x.axes[1], &w.axes[1], c.group)?;
-            agree_at(origin, &x.axes[1], &read, &mut scope.owed, &mut scope.axes)?;
+            let grouped = grouped_inputs(origin, &x.axes[1], &w.axes[1], c.group)?;
+            agree_at(origin, &x.axes[1], &grouped, &mut scope.owed, &mut scope.axes)?;
             if operation.operands.len() == 3 {
                 let b = operand(2);
                 if b.rank() != 1 {
@@ -1292,10 +1288,15 @@ fn typed_result(operation: &CoreNode, scope: &mut Checked) -> Result<[Shape, Opt
             )?;
             Result::Ok([shape, computed]);
         },
-        // `interpret` checks an `If` and an attention apart, and a constant
-        // and a shape always fold.
-        Constant(_) | ShapeOf(_) | If(_) | Attention(_) => unreachable(),
+        // `interpret` checks an `If` apart, and a constant and a shape always
+        // fold.
+        Constant(_) | ShapeOf(_) | If(_) => unreachable(),
     };
+    let [shape, produced] = one?;
+    return Result::Ok([
+        [shape],
+        produced,
+    ]);
 }
 
 /// The one element `operands` share where the build knows theirs, a float, or
@@ -2021,18 +2022,57 @@ fn expanded(operation: &CoreNode, x: &Shape, scope: &mut Checked) -> Result<Shap
     return Result::Ok(Shape { axes });
 }
 
-/// A `GroupQueryAttention`'s options, refusing an attribute that asks for what
-/// the kernel does not compute.
-fn attention_options(node: &Node, scope: &Checked) -> Result<AttentionOptions, InferError> {
+/// A `GroupQueryAttention`'s options and operands, refusing an input or an
+/// attribute that asks for what the kernel does not compute. onnxruntime
+/// documents its inputs in this order: the query, key and value, the past key
+/// and value, `seqlens_k`, `total_sequence_length`, the cos and sin caches,
+/// the position ids, the bias and the head sink.
+fn grouped_attention(node: &Node, scope: &Checked) -> Result<[AttentionOptions, AttentionOperands], InferError> {
     for let index of [1, 2, 3, 4] {
         if !node.has_operand(index) {
             return Result::Err(refusal(node, `operand ${index} is absent, which only a packed or pastless form leaves`));
         }
     }
-    let past = extents_in(scope, &node.inputs[PAST_KEY]);
-    if past.len() != 4 {
-        return Result::Err(operand_rank(node, PAST_KEY, past.len(), 4));
+    if node.has_operand(9) || node.inputs.len() > 12 {
+        return Result::Err(refusal(node, "position ids, cache scales and norm weights are not supported"));
     }
+    let given = |index: i32| if node.has_operand(index) { Option::Some(node.inputs[index]) } else { null };
+    let rotary = int_attr(node, "do_rotary")? != 0;
+    if rotary && !(node.has_operand(7) && node.has_operand(8)) {
+        return Result::Err(refusal(node, "do_rotary needs the cos and sin caches"));
+    }
+    let operands = AttentionOperands {
+        query: node.inputs[0],
+        key: node.inputs[1],
+        value: node.inputs[2],
+        past: Option::Some([node.inputs[3], node.inputs[4]]),
+        sequence_lengths: given(5),
+        total_length: given(6),
+        rotary: if rotary { Option::Some([node.inputs[7], node.inputs[8]]) } else { null },
+        bias: given(10),
+        head_sink: given(11),
+    };
+    let mut ranks = [
+        [0, 3],
+        [1, 3],
+        [2, 3],
+        [3, 4],
+        [4, 4],
+        [10, 4],
+        [11, 1],
+    ] as List<[i32, i32]>;
+    if rotary {
+        ranks.extend(&[
+            [7, 2],
+            [8, 2],
+        ]);
+    }
+    for let [index, needed] of ranks {
+        if node.has_operand(index) && let rank = rank_in(scope, &node.inputs[index]) && rank != needed {
+            return Result::Err(operand_rank(node, index, rank, needed));
+        }
+    }
+    let past = extents_in(scope, &node.inputs[3]);
     let Static(width) = past[3] else {
         return Result::Err(refusal(node, "the head's extent must be a number"));
     };
@@ -2061,7 +2101,7 @@ fn attention_options(node: &Node, scope: &Checked) -> Result<AttentionOptions, I
         Some(a) => attr_read(node, a.float())?,
         null => 0.0,
     };
-    return Result::Ok(AttentionOptions {
+    let options = AttentionOptions {
         heads: heads as i32,
         kv_heads: kv_heads as i32,
         width,
@@ -2069,8 +2109,8 @@ fn attention_options(node: &Node, scope: &Checked) -> Result<AttentionOptions, I
         softcap: float_attr(node, "softcap")?,
         window: i32::max(window as i32, -1),
         causal,
-        rotary: int_attr(node, "do_rotary")? != 0,
-    });
+    };
+    return Result::Ok([options, operands]);
 }
 
 /// The largest block Loam reads, whose bits a row's length in bits holds.
@@ -2402,14 +2442,17 @@ fn attention(
     owed: &mut List<Condition>,
     classes: &mut Axes,
 ) -> Result<List<Shape>, InferError> {
-    if node.has_operand(POSITION_IDS) || node.operands.len() > HEAD_SINK + 1 {
-        return Result::Err(refusal(node, "position ids, cache scales and norm weights are not supported"));
-    }
-    let ranked = |index: i32, rank: i32| ranked_operand(node, shapes, index, rank);
+    let operands = AttentionOperands::of(node);
+    // The decomposition and `spell_attentions` hold each operand to its rank.
+    let ranked = |tensor: &String, rank: i32| -> Shape {
+        let shape = shapes[*tensor];
+        assert shape.rank() == rank;
+        return shape;
+    };
     let [q, k, v] = [
-        ranked(0, 3)?,
-        ranked(1, 3)?,
-        ranked(2, 3)?,
+        ranked(&operands.query, 3),
+        ranked(&operands.key, 3),
+        ranked(&operands.value, 3),
     ];
     let width = options.width as i64;
     stated_extent(node, &q.axes[2], options.heads as i64 * width, owed, classes)?;
@@ -2426,12 +2469,10 @@ fn attention(
         ));
     };
     let sequence = q.axes[1].extent.poly();
-    let past = node.has_operand(PAST_KEY);
-    assert past == node.has_operand(PAST_VALUE);
-    let [total, cache] = if past {
+    let [total, cache] = if let Some([key_past, value_past]) = &operands.past {
         let [past_k, past_v] = [
-            ranked(PAST_KEY, 4)?,
-            ranked(PAST_VALUE, 4)?,
+            ranked(key_past, 4),
+            ranked(value_past, 4),
         ];
         for let i of 0..<4 {
             agree_at(node, &past_k.axes[i], &past_v.axes[i], owed, classes)?;
@@ -2460,33 +2501,30 @@ fn attention(
             ] as List<Axis>,
         ];
     };
-    let given = |index: i32| known_polys(&node.operands[index], known).map_err(|reason| refusal(node, reason));
-    if node.has_operand(TOTAL_LENGTH) {
-        for let t of given(TOTAL_LENGTH)? {
+    let given = |tensor: &String| known_polys(tensor, known).map_err(|reason| refusal(node, reason));
+    if let Some(stated) = &operands.total_length {
+        for let t of given(stated)? {
             owe_equal(node, owed, &t, &total, "total_sequence_length must be the past and the sequence")?;
         }
     }
     // Lengths computed at run time, as from a mask's values, bound each row's
     // keys there; known ones must be every position's.
-    if node.has_operand(SEQUENCE_LENGTHS) {
-        if known.contains_key(node.operands[SEQUENCE_LENGTHS]) {
+    if let Some(lengths) = &operands.sequence_lengths {
+        if known.contains_key(*lengths) {
             let last = difference(node, &total, &Poly::constant(1))?;
-            for let l of given(SEQUENCE_LENGTHS)? {
+            for let l of given(lengths)? {
                 owe_equal(node, owed, &l, &last, "seqlens_k must be one short of the total")?;
             }
         } else {
-            let extents = shapes[node.operands[SEQUENCE_LENGTHS]].extents();
+            let extents = shapes[*lengths].extents();
             let count = count_of(&extents).expect("a count of elements is within i64");
             owe_equal(node, owed, &count, &q.axes[0].extent.poly(), "seqlens_k holds one length per row")?;
         }
     }
-    if options.rotary {
-        if !node.has_operand(ROTARY_COS) || !node.has_operand(ROTARY_SIN) {
-            return Result::Err(refusal(node, "do_rotary needs the cos and sin caches"));
-        }
+    if let Some([cos_cache, sin_cache]) = &operands.rotary {
         let [cos, sin] = [
-            ranked(ROTARY_COS, 2)?,
-            ranked(ROTARY_SIN, 2)?,
+            ranked(cos_cache, 2),
+            ranked(sin_cache, 2),
         ];
         stated_extent(node, &cos.axes[1], width / 2, owed, classes)?;
         let Some(slack) = cos.axes[0].extent.poly().try_sub(&total) else {
@@ -2498,27 +2536,18 @@ fn attention(
             agree_at(node, &cos.axes[i], &sin.axes[i], owed, classes)?;
         }
     }
-    if node.has_operand(ATTENTION_BIAS) {
-        let bias = ranked(ATTENTION_BIAS, 4)?;
+    if let Some(b) = &operands.bias {
+        let bias = ranked(b, 4);
         if !bias.axes[2].extent.is_one() {
             agree_at(node, &bias.axes[2], &q.axes[1], owed, classes)?;
         }
         biased_scores(node, &bias, &q, &cache[2], options.heads, owed, classes)?;
     }
-    if node.has_operand(HEAD_SINK) {
-        stated_extent(node, &ranked(HEAD_SINK, 1)?.axes[0], options.heads as i64, owed, classes)?;
+    if let Some(sink) = &operands.head_sink {
+        stated_extent(node, &ranked(sink, 1).axes[0], options.heads as i64, owed, classes)?;
     }
     let present_shape = Shape { axes: cache };
     return Result::Ok([q, present_shape, present_shape]);
-}
-
-/// Operand `index` of `node`, which must be of `rank`.
-fn ranked_operand(node: &CoreNode, shapes: &HashMap<String, Shape>, index: i32, rank: i32) -> Result<Shape, InferError> {
-    let shape = shapes[node.operands[index]];
-    if shape.rank() != rank {
-        return Result::Err(operand_rank(node, index, shape.rank(), rank));
-    }
-    return Result::Ok(shape);
 }
 
 /// `axis` held to `extent`, wide since heads times the head may pass any
