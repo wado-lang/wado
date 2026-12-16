@@ -72,7 +72,10 @@ file.
    blank line matches a blank line. This is the specification's match.
 4. The named file is one this run of `wado test` compiles.
 
-A block that names nothing is not checked. A comment whose body does not open
+Every `wado` block of a package's `README.md` names a file. A README is the
+page a user reads first, on a forge or a registry, and an example there that
+does not compile costs the most. In any other Markdown file, a block that names
+nothing is not checked. A comment whose body does not open
 with `{` names nothing. One that does names a file: it holds exactly `source`,
 and anything else (a body that does not parse, another key, a `source` that is
 not a string) is an error, so a misspelled key is caught rather than read as no
@@ -99,8 +102,10 @@ quoted lines may sit in a function no test calls.
 
 ### What follows from the rule
 
-- A block is checked only where its author names a file, so a package that names
-  none sees no change, and a sketch stays a block that names nothing.
+- A sketch in a README, with `...` placeholders or a shape no file holds, is a
+  ` ```text ` block. Elsewhere it may stay a `wado` block that names nothing.
+- A package whose README holds a `wado` block that names nothing fails
+  `wado test` once this lands, until the block names a file or becomes ` ```text `.
 - A block shows statements as a function body holds them, as the cheatsheet
   does; it needs no `fn main` around it, since the named file supplies one.
 - The specification keeps its own checker. Its `fixture` reference reads the e2e
@@ -110,16 +115,15 @@ quoted lines may sit in a function no test calls.
 ## Roadmap
 
 1. Read the `wado` blocks and the comment before each in the Markdown files
-   `wado test` discovers, with the specification's match, and report each
-   failure at its fence. Finished when a test of the CLI fails a block for each
-   rule and passes a block that keeps them all.
-2. Name the file each `wado` block of this repository's package READMEs quotes.
-   Finished when every such block names one, or is ` ```text ` if it is a
-   sketch.
+   `wado test` reads, with the specification's match, and report each failure
+   at its fence. Finished when a test of the CLI fails a block for each rule,
+   a README block that names nothing among them, and passes a block that keeps
+   them all.
+2. Name the file each `wado` block of this repository's package READMEs quotes,
+   in the change that lands the first item, so no package fails. Finished when
+   every such block names one, or is ` ```text ` if it is a sketch.
 
 ## Known gaps
 
 - A compiled file is not a run line. `wado test --coverage` knows which lines
   ran, and nothing asks it whether the quoted ones did.
-- Nothing in this repository requires a package README's `wado` block to name a
-  file; a block that names none is unchecked.
