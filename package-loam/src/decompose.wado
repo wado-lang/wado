@@ -299,7 +299,12 @@ fn known_element(node: &Node, index: i32, scope: &Checked) -> Result<ElementKind
 /// `operation`, `node`'s, reading B with a unit axis after it for each of A's
 /// that follows where the node aligns B at A's `axis`, as before opset 7, so
 /// that the broadcast stretches B from the end.
-fn aligned(node: &Node, origin: &Origin, scope: &Checked, operation: CoreNode<CoreOp>) -> Result<List<CoreNode<CoreOp>>, InferError> {
+fn aligned(
+    node: &Node,
+    origin: &Origin,
+    scope: &Checked,
+    operation: CoreNode<CoreOp>,
+) -> Result<List<CoreNode<CoreOp>>, InferError> {
     let [a_rank, b_rank] = [
         rank_in(scope, &node.inputs[0]),
         rank_in(scope, &node.inputs[1]),

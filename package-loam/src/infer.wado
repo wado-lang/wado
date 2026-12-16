@@ -392,7 +392,10 @@ fn lifted(graph: &Graph<CoreNode<RunOp>>) -> Graph<CoreNode<CoreOp>> {
     let nodes: List<CoreNode<CoreOp>> = graph.nodes.into_iter().map(|operation| operation.with_op(match operation.op {
         Computed(c) => CoreOp::Computed(c),
         Attention(options) => CoreOp::Attention(options),
-        If(b) => CoreOp::If(Branches { then_branch: lifted(&b.then_branch), else_branch: lifted(&b.else_branch) }),
+        If(b) => CoreOp::If(Branches {
+            then_branch: lifted(&b.then_branch),
+            else_branch: lifted(&b.else_branch),
+        }),
     })).collect();
     return graph.with_nodes(nodes);
 }
@@ -1659,7 +1662,11 @@ fn blocks_of(width: i32, q: &Quantization) -> [i32, i32] {
 /// A `MatMulNBits`'s output: its input with the last axis, `K` long, become
 /// the weight's `N` rows. The weight, its scales, its zero points and its bias
 /// must be laid out as `K`, `N` and the packing say.
-fn packed_product_shape(operation: &CoreNode<CoreOp>, p: &PackedProduct, scope: &mut Checked) -> Result<Shape, InferError> {
+fn packed_product_shape(
+    operation: &CoreNode<CoreOp>,
+    p: &PackedProduct,
+    scope: &mut Checked,
+) -> Result<Shape, InferError> {
     let [q, k, n] = [p.q, p.k, p.n];
     let a = scope.shapes[operation.operands[0]];
     if a.rank() == 0 {
@@ -1702,7 +1709,12 @@ fn laid_along(
 
 /// Operand `index`'s leading axes made `axes`, which its packing lays it out
 /// along.
-fn shares_axes(operation: &CoreNode<CoreOp>, scope: &mut Checked, index: i32, axes: &List<Axis>) -> Result<(), InferError> {
+fn shares_axes(
+    operation: &CoreNode<CoreOp>,
+    scope: &mut Checked,
+    index: i32,
+    axes: &List<Axis>,
+) -> Result<(), InferError> {
     let own = scope.shapes[operation.operands[index]];
     for let [i, axis] of axes.into_iter().enumerate() {
         agree_at(operation, &own.axes[i], axis, &mut scope.owed, &mut scope.axes)?;
