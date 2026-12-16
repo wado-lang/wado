@@ -285,6 +285,11 @@ impl Computed {
         return `&backend.convert::<${self.element}, f32, [${axis_list(shape)}]>(${operand})`;
     }
 
+    /// `tensor`, as `tensors` reads it, in the element computed in.
+    fn read(&self, tensors: &Tensors, tensor: &String) -> String {
+        return self.operand(tensors.reference(tensor), &tensors.shape(tensor));
+    }
+
     /// `call`, of axes `shape`, in the node's own element.
     fn result(&self, call: String, shape: &Shape) -> String {
         if !self.wide {
@@ -406,10 +411,7 @@ fn built_gemm(
     let biased = operation.operands.len() == 3;
     let computed = Computed::new(tensors.element(&operation.results[0]), g.alpha != 1.0 || biased);
     let element = computed.element();
-    let operand = |index: i32| computed.operand(
-        tensors.reference(&operation.operands[index]),
-        &tensors.shape(&operation.operands[index]),
-    );
+    let operand = |index: i32| computed.read(tensors, &operation.operands[index]);
     let mut call = dot_call(
         &element,
         &a,
@@ -468,10 +470,7 @@ fn built_conv(
     let biased = operation.operands.len() == 3;
     let computed = Computed::new(tensors.element(&operation.results[0]), biased);
     let element = computed.element();
-    let operand = |index: i32| computed.operand(
-        tensors.reference(&operation.operands[index]),
-        &tensors.shape(&operation.operands[index]),
-    );
+    let operand = |index: i32| computed.read(tensors, &operation.operands[index]);
     let call = `backend.convolution::<${element}, [${axis_list(&x)}], [${axis_list(&w)}], [${axis_list(&y)}]>(${operand(
         0,
     )}, ${operand(1)}, ${conv})`;
@@ -594,15 +593,14 @@ fn built_quantized(
     let biased = operation.has_operand(PRODUCT_BIAS);
     let computed = Computed::new(element, biased);
     let wide = computed.element();
-    let a = shape_of(0);
-    let mut call = `backend.quantized_product::<${wide}, [${axis_list(&a)}], ${axis_list(
+    let read = |at: i32| computed.read(tensors, &operation.operands[at]);
+    let mut call = `backend.quantized_product::<${wide}, [${axis_list(&shape_of(0))}], ${axis_list(
         &shape_of(w.packed),
-    )}, ${zeros}, [${axis_list(&out)}]>(${computed.operand(reference(0), &a)}, ${reference(
-        w.packed,
-    )}, ${computed.operand(reference(w.scales), &scales)}, ${zero_points}, ${quantized})`;
+    )}, ${zeros}, [${axis_list(&out)}]>(${read(0)}, ${reference(w.packed)}, ${read(
+        w.scales,
+    )}, ${zero_points}, ${quantized})`;
     if biased {
-        let c = shape_of(PRODUCT_BIAS);
-        let bias = stretched_operand(&wide, &c, &out, computed.operand(reference(PRODUCT_BIAS), &c), 0, symbols)?;
+        let bias = stretched_operand(&wide, &shape_of(PRODUCT_BIAS), &out, read(PRODUCT_BIAS), 0, symbols)?;
         call = `backend.binary::<${wide}, [${axis_list(&out)}]>(Binary::Add, &${call}, ${bias})`;
     }
     return Result::Ok(computed.result(call, &out));
