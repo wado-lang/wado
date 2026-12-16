@@ -1,7 +1,8 @@
 //! Wado's path patterns: the globs a manifest, a CLI filter and a path-scoped
 //! `internal(…)` take. The syntax is specified in
 //! `docs/spec-path-patterns.md`; `core:fs` implements it again for Wado
-//! programs, and `tests/cases.json` holds the cases both must agree on.
+//! programs, and both read the cases they must agree on from
+//! `wado-compiler/lib/core/fs/path_pattern_cases.json`.
 
 mod language;
 
@@ -242,23 +243,39 @@ mod tests {
             .matches(Path::new(path))
     }
 
+    #[derive(serde::Deserialize)]
+    struct SharedCases {
+        matches: Vec<MatchCase>,
+        malformed: Vec<String>,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct MatchCase {
+        pattern: String,
+        path: String,
+        matches: bool,
+    }
+
     #[test]
     fn the_shared_cases_hold() {
-        let cases = include_str!("../../wado-compiler/lib/core/fs/path_pattern_cases.tsv");
-        for line in cases.lines().filter(|line| !line.starts_with('#')) {
-            let fields: Vec<&str> = line.split('\t').collect();
-            match fields.as_slice() {
-                ["error"] => assert!(PathPattern::parse("").is_err()),
-                ["error", pattern] => {
-                    assert!(
-                        PathPattern::parse(pattern).is_err(),
-                        "{pattern} must be an error"
-                    );
-                }
-                ["match", pattern, path] => assert!(matches(pattern, path), "{pattern} on {path}"),
-                ["miss", pattern, path] => assert!(!matches(pattern, path), "{pattern} on {path}"),
-                _ => panic!("a malformed case: {line:?}"),
-            }
+        let cases: SharedCases = serde_json::from_str(include_str!(
+            "../../wado-compiler/lib/core/fs/path_pattern_cases.json"
+        ))
+        .expect("the shared cases must parse");
+        for case in cases.matches {
+            assert_eq!(
+                matches(&case.pattern, &case.path),
+                case.matches,
+                "{} on {}",
+                case.pattern,
+                case.path
+            );
+        }
+        for pattern in cases.malformed {
+            assert!(
+                PathPattern::parse(&pattern).is_err(),
+                "{pattern:?} is malformed"
+            );
         }
     }
 
