@@ -12,7 +12,7 @@ use crate::const_eval::Value;
 use crate::nir_arena::{ExprId, ExprKind, NodeRef};
 use crate::nir_engine::{Engine, Rule};
 
-use super::arena_query::is_pure_operand;
+use super::arena_query::is_pure_nontrapping_operand_typed;
 use super::value_range::{EngineRanges, Range, range_at};
 
 pub(super) struct RangeDecidedComparisonRule;
@@ -22,9 +22,11 @@ impl Rule for RangeDecidedComparisonRule {
         let ExprKind::Binary { left, op, right } = e.body.exprs[id].kind else {
             return false;
         };
+        // Folding drops both operands, and with them any trap they would take.
+        let types = Some(e.type_table());
         if op.holds_for(Ordering::Equal).is_none()
-            || !is_pure_operand(e.body, left)
-            || !is_pure_operand(e.body, right)
+            || !is_pure_nontrapping_operand_typed(e.body, left, types)
+            || !is_pure_nontrapping_operand_typed(e.body, right, types)
         {
             return false;
         }
