@@ -38,6 +38,7 @@ closure.
 
 ```wado
 use { CodeWriter, FnSpec, StructSpec, Vis } from "wado-lang:wadopoet";
+use { eval } from "core:eval";
 
 test {
     let mut w = CodeWriter::new();
@@ -52,9 +53,12 @@ test {
         w.line("return p.x + p.y;");
     });
 
-    let source = w.to_string();
-    assert source.contains("pub struct Point {");
-    assert source.contains("fn sum(p: &Point) -> i32 {");
+    // Run what it wrote: a caller builds a `Point`, `label` left to its default.
+    let caller = "use { print, Stdout } from \"core:cli\";
+export fn run() with Stdout { print(`${sum(&Point { x: 1, y: 2 })}`); }
+";
+    let out = eval(`${caller}${w.to_string()}`).unwrap();
+    assert out.stdout == "3";
 }
 ```
 

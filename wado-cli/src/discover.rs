@@ -412,27 +412,40 @@ fn walk_package(
 /// The `*.wado` files one directory argument expands to. Matching nothing is
 /// an error: silence cannot distinguish an over-eager filter from an empty tree.
 pub fn files_in_dir(dir: &Path, filters: Filters<'_>) -> Result<Vec<PathBuf>, CliExit> {
-    Ok(sources_in_dir(dir, filters)?.0)
+    let (files, _) = walk_sources(dir, filters)?;
+    if files.is_empty() {
+        return Err(found_nothing(dir, ".wado files"));
+    }
+    Ok(files)
 }
 
-/// [`files_in_dir`]'s `*.wado` files, and beside them the `*.md` files the same
-/// walk and filters select.
+/// The `*.wado` and the `*.md` files one directory argument expands to, for
+/// `wado test`, which reads both. Matching neither is an error, as in
+/// [`files_in_dir`].
 pub fn sources_in_dir(
     dir: &Path,
     filters: Filters<'_>,
 ) -> Result<(Vec<PathBuf>, Vec<PathBuf>), CliExit> {
+    let (files, markdown) = walk_sources(dir, filters)?;
+    if files.is_empty() && markdown.is_empty() {
+        return Err(found_nothing(dir, ".wado or .md files"));
+    }
+    Ok((files, markdown))
+}
+
+fn walk_sources(dir: &Path, filters: Filters<'_>) -> Result<(Vec<PathBuf>, Vec<PathBuf>), CliExit> {
     let (files, markdown): (Vec<_>, Vec<_>) = discover_dir(dir, filters)?
         .into_iter()
         .map(|pkg| (pkg.files, pkg.markdown))
         .unzip();
-    let files: Vec<PathBuf> = files.into_iter().flatten().collect();
-    if files.is_empty() {
-        return Err(CliExit::error(format!(
-            "no .wado files found in directory '{}'",
-            dir.display()
-        )));
-    }
-    Ok((files, markdown.into_iter().flatten().collect()))
+    Ok((
+        files.into_iter().flatten().collect(),
+        markdown.into_iter().flatten().collect(),
+    ))
+}
+
+fn found_nothing(dir: &Path, what: &str) -> CliExit {
+    CliExit::error(format!("no {what} found in directory '{}'", dir.display()))
 }
 
 /// Expand one directory argument. A `dir` inside a package is walked from that
@@ -1287,6 +1300,22 @@ mod tests {
         touch(&root.join("sub/skip.wado"));
 
         let err = files_in_dir(&root.join("sub"), &section_filters).unwrap_err();
+        assert!(err.message.contains("no .wado files found"), "{err:?}");
+    }
+
+    // `wado test` reads Markdown as it reads source, so a directory of guides
+    // alone is a directory with files in it.
+    #[test]
+    fn a_directory_of_markdown_alone_has_sources() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        write_manifest(root, "");
+        touch(&root.join("docs/guide.md"));
+
+        let (files, markdown) = sources_in_dir(&root.join("docs"), &section_filters).unwrap();
+        assert_eq!(files, [] as [PathBuf; 0]);
+        assert_eq!(markdown, [root.join("docs/guide.md")]);
+        let err = files_in_dir(&root.join("docs"), &section_filters).unwrap_err();
         assert!(err.message.contains("no .wado files found"), "{err:?}");
     }
 
