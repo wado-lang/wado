@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797432487059,
+  "lastUpdate": 1797437844761,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -94701,6 +94701,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/32a4906884b7ba02ed4c288ae951bbeaa215c973"
         },
         "date": 1797432486404,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7701,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25887,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 347173,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "648c1517591b172414a90bd68545543c78843626",
+          "message": "Merge pull request #3088 from wado-lang/refactor/loam-computed-op\n\nrefactor(loam): emission and folding match only the operations the build computes",
+          "timestamp": "2026-12-17T00:58:54+09:00",
+          "tree_id": "ee3c15a50157f7c6753aea34e25512e68e5df207",
+          "url": "https://github.com/wado-lang/wado/commit/648c1517591b172414a90bd68545543c78843626"
+        },
+        "date": 1797437843652,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
