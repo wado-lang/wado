@@ -2646,11 +2646,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let instance_args = match (resolved.impl_def, args.first()) {
             (Some(block), Some(&(_, span))) => {
                 let operands: Vec<TypeId> = args.iter().map(|&(arg, _)| arg).collect();
-                let given = self
-                    .tysys
-                    .type_table
-                    .borrow_mut()
-                    .impl_receiver_slots(block, receiver_head);
+                let given = self.tysys.impl_receiver_slots(block, receiver_head);
                 self.slot_instance_args(
                     block,
                     given,

@@ -3347,7 +3347,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                             &Receiver::RefTo(kind, name.head_only()),
                             trait_,
                         )
-                        .any(|entry| tt.impl_reaches_instance(entry, operand))
+                        .any(|entry| self.tysys.impl_reaches_instance(entry, operand))
                 })
             })
     }

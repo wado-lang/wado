@@ -5918,13 +5918,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         let impl_type_args = match impl_def {
             Some(def) if self.tysys.type_table.borrow().impl_trait_sets_params(def) => {
-                let (given, asked) = {
+                let asked = {
                     let mut tt = self.tysys.type_table.borrow_mut();
                     let mut asked = TypeArgMap::default();
                     let written = tt.impl_trait_args(def).to_vec();
                     tt.bind_each_into(&written, &[from_type], &mut asked);
-                    (tt.impl_receiver_slots(def, target_type), asked)
+                    asked
                 };
+                let given = self.tysys.impl_receiver_slots(def, target_type);
                 self.impl_instance_args(def, given, &asked)
             }
             _ => receiver_args.clone(),

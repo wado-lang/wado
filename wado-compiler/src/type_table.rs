@@ -7808,6 +7808,14 @@ impl TypeTable {
     /// Whether impl block `def` reaches the receiver type `instance`. Reference
     /// targets share one `&` head, so their referents' heads must agree too.
     pub fn impl_reaches_instance(&self, def: DefId, instance: TypeId) -> bool {
+        self.impl_instance_positions(def, instance)
+            .is_some_and(|args| self.impl_target_reaches(&self.impl_target(def).args, &args))
+    }
+
+    /// The positions impl block `def`'s target reads off the receiver type
+    /// `instance`, or `None` where a reference target's referent names another
+    /// declaration than any link of the receiver's referent does.
+    pub fn impl_instance_positions(&self, def: DefId, instance: TypeId) -> Option<Vec<TypeId>> {
         let target = self.impl_target(def);
         if let ResolvedType::Ref(written) | ResolvedType::MutRef(written) = self.get(target.whole)
             && let ResolvedType::Ref(asked) | ResolvedType::MutRef(asked) = self.get(instance)
@@ -7817,21 +7825,19 @@ impl TypeTable {
             let mut link = self.peel_refs(*asked);
             while self.impl_receiver_key(link) != head {
                 let ResolvedType::Newtype { base_type, .. } = self.get(link) else {
-                    return false;
+                    return None;
                 };
                 link = *base_type;
             }
         }
-        let written = &target.args;
         let instance = self.peel_refs(instance);
-        let args = match self.function_target_position(def, instance) {
+        Some(match self.function_target_position(def, instance) {
             Some(function) => vec![function],
             None => match self.get(instance) {
                 ResolvedType::Struct { type_args, .. } => type_args.clone(),
                 _ => self.declared_type_args(instance).unwrap_or_default(),
             },
-        };
-        self.impl_target_reaches(written, &args)
+        })
     }
 
     /// What a target writing `written` binds at a receiver with `receiver_args`,

@@ -3147,22 +3147,23 @@ impl SolverBridge {
         self.lowering.impl_defs.get(&impl_).copied()
     }
 
-    /// What each slot of the written impl block `block` binds to at a receiver
-    /// whose target positions hold `positions`, as the solver matches the
-    /// block's target, closure bounds and projections against it. A position
-    /// holding [`TypeTable::UNKNOWN`] constrains nothing.
-    pub(crate) fn impl_binding_at(
-        &self,
-        tysys: &TypeSystem,
-        block: DefId,
-        positions: &[TypeId],
-    ) -> ImplReach {
+    /// The solver's match of the written impl block `block` against the
+    /// receiver `ask` names, its answers in the solver's terms.
+    fn matched_at(&self, tysys: &TypeSystem, block: DefId, ask: ImplAsk<'_>) -> Matched {
+        let positions = match ask {
+            ImplAsk::Positions(positions) => positions,
+            ImplAsk::Whole(receiver) => &[receiver][..],
+        };
         // No position asks anything of the target.
         if positions.is_empty() {
-            return ImplReach::Binds(TypeArgMap::default());
+            return Matched::Reaches {
+                answers: Vec::new(),
+                noted: IndexMap::default(),
+                unknowns: Vec::new(),
+            };
         }
         let Some(&id) = self.lowering.written_impls.get(&block) else {
-            return ImplReach::Unsaid;
+            return Matched::Unsaid;
         };
         let def = self.program.impl_def(id);
         let noted = RefCell::new(IndexMap::default());
@@ -3203,7 +3204,7 @@ impl SolverBridge {
             })
         }));
         let Ok(lowered) = lowered else {
-            return ImplReach::Unsaid;
+            return Matched::Unsaid;
         };
         // What each closure-bound binder is known to be: its bound.
         let mut env = Env::default();
@@ -3217,25 +3218,70 @@ impl SolverBridge {
                 self.lowering
                     .lower_noting(&table, bound, &place, variables, Some(&noted))
             }) {
-                Some(Err(_)) => return ImplReach::Unsaid,
+                Some(Err(_)) => return Matched::Unsaid,
                 Some(Ok(bound)) => Some(bound),
                 None => None,
             };
             env.param_fn_bounds.push(bound);
         }
         drop(table);
-        let Some(asked) = self.lowering.asked_at_positions(&def.target, lowered) else {
-            return ImplReach::Unsaid;
+        let asked = match ask {
+            ImplAsk::Positions(_) => self.lowering.asked_at_positions(&def.target, lowered),
+            ImplAsk::Whole(_) => lowered.into_iter().next(),
         };
-        let Some(matched) = impl_binding(&self.program, &env, id, &asked, &[]) else {
-            return ImplReach::Misses;
+        let Some(asked) = asked else {
+            return Matched::Unsaid;
+        };
+        match impl_binding(&self.program, &env, id, &asked, &[]) {
+            Some(answers) => Matched::Reaches {
+                answers,
+                noted: noted.into_inner(),
+                unknowns,
+            },
+            None => Matched::Misses,
+        }
+    }
+
+    /// Whether the written impl block `block` reaches the receiver `ask`
+    /// names, as [`Self::impl_binding_at`] matches it; `None` where the
+    /// lowering states nothing of the question.
+    pub(crate) fn impl_reaches_at(
+        &self,
+        tysys: &TypeSystem,
+        block: DefId,
+        ask: ImplAsk<'_>,
+    ) -> Option<bool> {
+        match self.matched_at(tysys, block, ask) {
+            Matched::Reaches { .. } => Some(true),
+            Matched::Misses => Some(false),
+            Matched::Unsaid => None,
+        }
+    }
+
+    /// What each slot of the written impl block `block` binds to at the
+    /// receiver `ask` names, as the solver matches the block's target, closure
+    /// bounds and projections against it. A position holding
+    /// [`TypeTable::UNKNOWN`] constrains nothing.
+    pub(crate) fn impl_binding_at(
+        &self,
+        tysys: &TypeSystem,
+        block: DefId,
+        ask: ImplAsk<'_>,
+    ) -> ImplReach {
+        let (answers, noted, unknowns) = match self.matched_at(tysys, block, ask) {
+            Matched::Reaches {
+                answers,
+                noted,
+                unknowns,
+            } => (answers, noted, unknowns),
+            Matched::Misses => return ImplReach::Misses,
+            Matched::Unsaid => return ImplReach::Unsaid,
         };
         let header = &tysys.trait_env.impl_headers[&block];
         let slots = ImplParamSlots::of(&header.ty, &header.type_params);
-        let noted = noted.into_inner();
         let mut table = tysys.type_table.borrow_mut();
         let mut bound = TypeArgMap::default();
-        for (param, answer) in header.type_params.iter().zip(matched) {
+        for (param, answer) in header.type_params.iter().zip(answers) {
             let (Some(answer), Some(slot)) = (answer, slots.of_name(&param.name)) else {
                 continue;
             };
@@ -3344,6 +3390,33 @@ impl Lowering {
 /// The variable a receiver position the caller does not know yet stands for,
 /// counting down from here: past any variable the elaborator mints.
 const UNKNOWN_POSITION_VAR: u32 = u32::MAX;
+
+/// The receiver an impl block is asked at.
+#[derive(Clone, Copy)]
+pub(crate) enum ImplAsk<'a> {
+    /// The receiver's positions, as the block's target reads them: the
+    /// arguments of the declaration it names, then its trait's.
+    Positions(&'a [TypeId]),
+    /// The receiver itself, at the level of its newtype chain the target is
+    /// matched at.
+    Whole(TypeId),
+}
+
+/// The solver's match of one impl block at one receiver, before its answers
+/// are read back as types.
+enum Matched {
+    Reaches {
+        /// What each of the block's parameters binds to, where the match
+        /// places it.
+        answers: Vec<Option<SolverType>>,
+        /// The type each part of the asked type was lowered from.
+        noted: IndexMap<SolverType, TypeId>,
+        /// The variables standing for positions not known yet.
+        unknowns: Vec<Var>,
+    },
+    Misses,
+    Unsaid,
+}
 
 /// What the solver says of one impl block at one receiver.
 #[derive(Debug)]

@@ -38,7 +38,7 @@ use super::infer::{infer_var_answers, unify};
 use super::infer_hole::{BoundRows, DeclaredBound, Obligation};
 use super::instantiate::{InstanceKind, Instantiated, Instantiation};
 use super::sig::{InstantiatedImplSig, MethodSig, Param, ReceivedSig};
-use super::solver_bridge::ImplReach;
+use super::solver_bridge::{ImplAsk, ImplReach};
 use super::synth::{ArgClass, ArgProbe, ArgSource, KeyedAccess, OpaqueReason};
 use super::trait_env::{ImplHeader, ImplMethodHeader, TraitEnv, header_as_written};
 use super::types::{
@@ -423,24 +423,39 @@ impl TypeSystem {
         let Some(receiver_args) = receiver_args else {
             return true;
         };
-        if let Some(solver) = self.solver.as_ref() {
-            match solver.borrow().impl_binding_at(self, def, receiver_args) {
-                ImplReach::Binds(_) => return true,
-                ImplReach::Misses => return false,
-                ImplReach::Unsaid => {}
-            }
-        }
-        let table = self.type_table.borrow();
-        table.impl_target_reaches(table.impl_target_args(def), receiver_args)
+        let answer = self.solver.as_ref().and_then(|solver| {
+            solver
+                .borrow()
+                .impl_reaches_at(self, def, ImplAsk::Positions(receiver_args))
+        });
+        answer.unwrap_or_else(|| {
+            let table = self.type_table.borrow();
+            table.impl_target_reaches(table.impl_target_args(def), receiver_args)
+        })
+    }
+
+    /// Whether the impl block `def` reaches the receiver type `instance`.
+    pub(crate) fn impl_reaches_instance(&self, def: DefId, instance: TypeId) -> bool {
+        let positions = self
+            .type_table
+            .borrow()
+            .impl_instance_positions(def, instance);
+        positions.is_some_and(|positions| self.impl_reaches(def, Some(&positions)))
+    }
+
+    /// What the solver says of impl block `def` at `ask`; `Unsaid` before the
+    /// solver is built.
+    fn impl_reach(&self, def: DefId, ask: ImplAsk<'_>) -> ImplReach {
+        self.solver.as_ref().map_or(ImplReach::Unsaid, |solver| {
+            solver.borrow().impl_binding_at(self, def, ask)
+        })
     }
 
     /// The slots impl block `def` binds at a receiver with `receiver_args`,
     /// as the solver matches its target, then the slots its bounds project
     /// from those.
     pub(crate) fn impl_slots(&self, def: DefId, receiver_args: &[TypeId]) -> TypeArgMap {
-        if let Some(solver) = self.solver.as_ref()
-            && let ImplReach::Binds(mut slots) =
-                solver.borrow().impl_binding_at(self, def, receiver_args)
+        if let ImplReach::Binds(mut slots) = self.impl_reach(def, ImplAsk::Positions(receiver_args))
         {
             self.type_table
                 .borrow_mut()
@@ -448,6 +463,37 @@ impl TypeSystem {
             return slots;
         }
         self.type_table.borrow_mut().impl_slots(def, receiver_args)
+    }
+
+    /// The slots impl block `def`'s target binds at `receiver`: its positions
+    /// at the link of the receiver's newtype chain the target declares, or, a
+    /// target naming no declaration (a value blanket's parameter), the
+    /// receiver whole.
+    pub(crate) fn impl_receiver_slots(&self, def: DefId, receiver: TypeId) -> TypeArgMap {
+        let decl = self.type_table.borrow().impl_target_decl(def);
+        let Some(decl) = decl else {
+            if let ImplReach::Binds(mut slots) = self.impl_reach(def, ImplAsk::Whole(receiver)) {
+                self.type_table
+                    .borrow_mut()
+                    .project_impl_slots(def, &mut slots);
+                return slots;
+            }
+            return self
+                .type_table
+                .borrow_mut()
+                .impl_receiver_slots(def, receiver);
+        };
+        let args = {
+            let table = self.type_table.borrow();
+            if table.impl_target_args(def).is_empty() {
+                Vec::new()
+            } else {
+                table
+                    .args_at_decl(receiver, decl)
+                    .expect("a receiver reaches the declaration its impl targets")
+            }
+        };
+        self.impl_slots(def, &args)
     }
 
     /// Whether every head inside the impl target argument `arg` names a
@@ -4096,12 +4142,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 // to approximate.
                 let mut slots = s.tysys.impl_slots(impl_ref.0, &concrete_type_args);
                 if let Some(pointee) = pointee {
-                    if !s
-                        .tysys
-                        .type_table
-                        .borrow()
-                        .impl_reaches_instance(impl_ref.0, receiver)
-                    {
+                    if !s.tysys.impl_reaches_instance(impl_ref.0, receiver) {
                         return None;
                     }
                     let binder = {
@@ -4248,9 +4289,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         else {
             return container;
         };
+        let slots = self.tysys.impl_receiver_slots(def, container);
         let index_type = {
             let mut table = self.tysys.type_table.borrow_mut();
-            let slots = table.impl_receiver_slots(def, container);
             let written = table.impl_trait_args(def).to_vec();
             let [index_type] = written[..] else {
                 unreachable!("an indexing trait takes its key as its one argument");
@@ -4314,8 +4355,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let slotted = s.tysys.type_table.borrow().impl_trait_sets_params(block);
                 let (impl_sig, trait_arg_slots) = if slotted {
                     let key = expected_index_type?;
+                    let mut slots = s.tysys.impl_receiver_slots(block, base_type_id);
                     let mut table = s.tysys.type_table.borrow_mut();
-                    let mut slots = table.impl_receiver_slots(block, base_type_id);
                     let written = table.impl_trait_args(block).to_vec();
                     table.bind_each_into(&written, &[key], &mut slots);
                     drop(table);

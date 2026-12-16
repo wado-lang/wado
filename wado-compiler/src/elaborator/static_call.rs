@@ -1433,11 +1433,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 }
                 Some(Ordered::AmbiguousBlankets(tied)) => {
                     let blocks: Vec<DefId> = tied.into_iter().flatten().collect();
-                    let trait_args = {
-                        let mut table = self.tysys.type_table.borrow_mut();
-                        let slots = table.impl_slots(blocks[0], declaring_args);
-                        table.impl_trait_args_at(blocks[0], &slots)
-                    };
+                    let slots = self.tysys.impl_slots(blocks[0], declaring_args);
+                    let trait_args = self
+                        .tysys
+                        .type_table
+                        .borrow_mut()
+                        .impl_trait_args_at(blocks[0], &slots);
                     return Selection::Tied { blocks, trait_args };
                 }
                 // The arguments and the count below decide these: the order
@@ -1558,10 +1559,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .iter()
             .zip(&blocks)
             .map(|(c, &block)| {
-                let mut table = self.tysys.type_table.borrow_mut();
-                let mut slots = table.impl_slots(block, declaring_args);
+                let mut slots = self.tysys.impl_slots(block, declaring_args);
                 if let Selector::Params(params) = &c.selector {
-                    table.bind_each_into(params, arg_types, &mut slots);
+                    self.tysys
+                        .type_table
+                        .borrow_mut()
+                        .bind_each_into(params, arg_types, &mut slots);
                 }
                 slots
             })
@@ -1976,13 +1979,17 @@ impl TypeSystem {
     /// places taking `receiver`'s argument there. A slot the target does not
     /// place stays open.
     pub(super) fn at_receiver(&self, impl_def: DefId, receiver: TypeId, ty: TypeId) -> TypeId {
-        let mut table = self.type_table.borrow_mut();
-        let receiver_args = table
-            .impl_target_decl(impl_def)
-            .and_then(|decl| table.args_at_decl(receiver, decl))
-            .unwrap_or_default();
-        let slots = table.impl_slots(impl_def, &receiver_args);
-        table.substitute_type_params(ty, &slots)
+        let receiver_args = {
+            let table = self.type_table.borrow();
+            table
+                .impl_target_decl(impl_def)
+                .and_then(|decl| table.args_at_decl(receiver, decl))
+                .unwrap_or_default()
+        };
+        let slots = self.impl_slots(impl_def, &receiver_args);
+        self.type_table
+            .borrow_mut()
+            .substitute_type_params(ty, &slots)
     }
 
     /// [`Self::trait_frame_at`] the block's own target, its parameters open as
