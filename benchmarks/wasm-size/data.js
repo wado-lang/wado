@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797421754075,
+  "lastUpdate": 1797428118022,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -94569,6 +94569,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/848e561c4ff5176f31ad6a76157330648adaee32"
         },
         "date": 1797421753030,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7688,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25900,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346790,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "50d818a955c1628ff419fc7b0027410a07028279",
+          "message": "Merge pull request #3085 from wado-lang/refactor/loam-packed-weight\n\nrefactor(loam): a quantized weight crosses into the runtime as one QuantizedWeight",
+          "timestamp": "2026-12-16T22:20:33+09:00",
+          "tree_id": "ad9f42324265e16a8b964460e8e163f0a7b4b7ec",
+          "url": "https://github.com/wado-lang/wado/commit/50d818a955c1628ff419fc7b0027410a07028279"
+        },
+        "date": 1797428117429,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
