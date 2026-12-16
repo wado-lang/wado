@@ -261,8 +261,8 @@ meaning would depend on the use site cannot exist under this rule; if one is
 found, that is a design bug to surface fail-loud, not a licence to re-resolve.
 
 AST survives inside an entry only where the value is irreducibly AST and the
-consumer is the walker or reify, never a query: param-default exprs (resolved
-per call site under the callee's scope, per
+consumer is the walker or reify, never a query: param-default exprs (walked
+once into their holders, per
 [`wep-2026-04-11-default-arguments.md`](./wep-2026-04-11-default-arguments.md)),
 associated-const value exprs, trait default-method bodies.
 
@@ -442,11 +442,10 @@ return or a panic leaves it swapped. The guards are:
 - `with_module_perspective_for` for the walker's module perspective, and
   `Reify::with_perspective` for Reify's.
 - `util::replaced` over the recorded facts, for a walk whose facts are kept
-  apart: a trait's default method walked for one impl, or a call's omitted
-  defaults walked for one site. The walk records into a fresh set, the set comes
-  back, and the enclosing one is restored.
-- `Reify::with_overlay`, for the facts one such walk recorded, read ahead of the
-  enclosing ones while that walk is reified.
+  apart: a trait's default method walked for one impl. The walk records into a
+  fresh set, the set comes back, and the enclosing one is restored.
+- `Reify::with_overlay`, for the facts one element of a tuple `for-of` recorded,
+  read ahead of the enclosing ones while that element is reified.
 - `FunctionContext::replacing`, for a context field replaced for a sub-walk,
   such as a loop's labels. Its guard derefs to the context and restores the
   field on drop.
@@ -518,16 +517,15 @@ what liveness reached, since no check reads it. Both prunes read one predicate,
 
 Reify emits each expression attached to a declaration once, in its declaring
 frame, as the walk resolved it there: a parameter default, a field default, a
-`contract` clause. That copy is the one the checks read. The copies a call
-site materializes have the same source and are not checked again.
+`contract` clause. That copy is the one the checks read.
 
-- A function's parameter defaults go in a holder that takes its parameters
-  (`FunctionKind::DefaultsHolder`). Each default is a statement there, reified
-  with the parameters before it bound. A trait method's holder, with a body or
-  without, is the trait's, in its frame, rather than one per impl. Nothing
-  calls the holder, and the prune after the checks drops it, a snapshot's too.
-- A field default is the field's `default_expr`, reified in its struct's
-  frame.
+- Each parameter or field default is a function of its own, its holder
+  (`FunctionKind::DefaultHolder`), generic over the frame's binders. It takes
+  the earlier parameters the default names and, where the default may read
+  one, the site's location. A trait method's are the trait's, in its frame,
+  rather than one per impl. A site that omits the default calls its holder.
+- A field default is also the field's `default_expr`, reified in its struct's
+  frame, which a derived `Default` or `Deserialize` reads.
 - A function's own `contract` clauses open its body. A trait's are in the
   holder the parser makes for them, which each impl inherits as a default
   body.
@@ -567,11 +565,10 @@ on these:
   order. A default is evaluated as a position of the parameter's type, so one
   naming a `&mut` reborrows it. A temporary it borrows drops as the call's
   statement ends. The move check judges it in the declaration's holder, as a
-  statement of its own, and refuses in it what it refuses in a body. A default
-  reify splices into a call is a copy it skips (`ExprMarks::spliced_default`).
-  A default that moves a parameter, or leaves a `&mut` parameter a
-  reference into its temporary, is refused where it is declared, a trait's
-  with or without a body, since the call still passes that parameter on.
+  statement of its own, and refuses in it what it refuses in a body. A
+  default that moves a parameter, or leaves a `&mut` parameter a reference
+  into its temporary, is refused where it is declared, a trait's with or
+  without a body, since the call still passes that parameter on.
 - The order each sugar evaluates its operands in is the specification's:
   arguments and defaults (spec-functions), a comparison chain, a destructuring
   assignment (spec-expressions), a literal's fields and spread (spec-types,
@@ -1161,10 +1158,9 @@ The steps, in order:
       labeled blocks and jumps. A loop reify built from a `for` is one like
       any other.
     - Each declaration is judged once: a function's body, a test's, its
-      parameter defaults in the declaration's holder, and a trait's default
-      body in the trait's copy. An impl's replay of that body, an
-      `unchecked` twin, and a default reify splices into a call are copies of
-      one of those, and the check skips them.
+      defaults in their holders, and a trait's default body in the trait's
+      copy. An impl's replay of that body and an `unchecked` twin are copies
+      of one of those, and the check skips them.
     - A report points where the AST check it replaced pointed: a move and a
       read at the place's root, a pattern at the pattern.
     - What reify adds to a body is no use of its own. A value a failing

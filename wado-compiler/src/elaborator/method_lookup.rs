@@ -677,7 +677,7 @@ impl TypeSystem {
 
     /// The trait declaration's own type parameters, under the names it wrote
     /// them, standing at the arguments this impl supplied.
-    fn trait_declared_bindings(
+    pub(super) fn trait_declared_bindings(
         &self,
         trait_decl: DefId,
         trait_args: &[TypeId],

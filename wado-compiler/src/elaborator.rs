@@ -1208,7 +1208,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     }
 
     /// The declaration `ns::Name` reaches from the module that wrote it at
-    /// `site`. A parameter default is walked in its caller's module, which may
+    /// `site`. A travelled expression is walked in another module, which may
     /// import another `ns`.
     ///
     /// A namespace import enters its module's declarations under `ns$Name`

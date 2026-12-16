@@ -2714,10 +2714,10 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     }
 
     /// Walk each operation's parameter defaults in the declaring scope, the way
-    /// [`Self::resolve_function`] walks a free function's. The defaults' holder
-    /// and each call site emit the default from the AST, and read back what
-    /// this walk records: the default's expression types, and the use→def edges
-    /// that keep what it names alive.
+    /// [`Self::resolve_function`] walks a free function's. Each default's
+    /// holder is emitted from the AST, and reads back what this walk records:
+    /// the default's expression types, and the use→def edges that keep what it
+    /// names alive.
     pub(super) fn resolve_operation_param_defaults(
         &mut self,
         owner: DefId,

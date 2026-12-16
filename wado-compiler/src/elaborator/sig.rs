@@ -303,8 +303,8 @@ pub(crate) struct MethodSig {
 pub(crate) struct Param {
     pub(crate) name: String,
     pub(crate) is_mut: bool,
-    /// Irreducibly AST — re-resolved per call site under the callee's scope
-    /// (WEP 2026-04-11). An impl of a trait declares none of its own:
+    /// Irreducibly AST — walked once into its holder, under the declaration's
+    /// scope (WEP 2026-04-11). An impl of a trait declares none of its own:
     /// [`Signatures::inherit_trait_param_defaults`] fills in the trait's, in
     /// [`MethodSig::defaults_module`]'s scope.
     pub(crate) default: Option<Expr>,

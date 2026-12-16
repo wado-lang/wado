@@ -5639,14 +5639,15 @@ impl<'a> Reify<'a> {
             let site = (self.ann_default_site(struct_lit.id))
                 .expect("annotate records every literal that leaves a default out");
             for &(default, expected) in &site.defaults {
-                let (name, field_index, ..) = (decl_fields.iter())
-                    .find(|(.., field_default)| {
-                        field_default.as_ref().is_some_and(|d| d.id() == default)
+                let (name, field_index, field_default) = (decl_fields.iter())
+                    .find_map(|(name, field_index, .., field_default)| {
+                        let field_default = field_default.as_ref()?;
+                        (field_default.id() == default).then_some((name, field_index, field_default))
                     })
                     .expect("a literal leaves out only a field its struct declares");
                 let holder = self.default_holder(&site.home, default);
                 let value =
-                    self.default_holder_call(&site, holder, Vec::new(), expected, struct_lit.span, ctx);
+                    self.default_holder_call(&site, field_default, holder, Vec::new(), expected, ctx);
                 fields.push(TirStructField {
                     name: name.clone(),
                     value,
@@ -7956,13 +7957,19 @@ impl<'a> Reify<'a> {
             (func_params.iter().position(|(param, _)| param == name))
                 .expect("a default names a parameter of its declaration")
         };
-        let holders: Vec<(&'a DefaultHolderSig, TypeId)> = (site.defaults.iter())
-            .map(|&(default, expected)| (self.default_holder(&site.home, default), expected))
+        let omitted = &func_params[args.len()..];
+        let holders: Vec<(&ast::Expr, &'a DefaultHolderSig, TypeId)> = (site.defaults.iter())
+            .zip(omitted)
+            .map(|(&(id, expected), (_, default))| {
+                let default = default.as_ref().expect("a site leaves out only a default");
+                assert_eq!(default.id(), id, "a site's defaults follow its parameters");
+                (default, self.default_holder(&site.home, id), expected)
+            })
             .collect();
         // Where a default names a parameter, every argument and default binds
         // ahead of the call, in call order, so a default reads what the call
         // will take. A `&mut` place stays in the call, lent to the holder again.
-        let binds_ahead = holders.iter().any(|(holder, _)| !holder.named.is_empty());
+        let binds_ahead = holders.iter().any(|(_, holder, _)| !holder.named.is_empty());
         let mut prelude = Vec::new();
         if binds_ahead {
             for (arg, (name, _)) in args.iter_mut().zip(func_params) {
@@ -7978,11 +7985,11 @@ impl<'a> Reify<'a> {
                 };
             }
         }
-        for (holder, expected) in holders {
+        for (default, holder, expected) in holders {
             let named = (holder.named.iter())
                 .map(|name| CallArg::new(read_again(&args[slot_of(name)].expr), false))
                 .collect();
-            let mut value = self.default_holder_call(&site, holder, named, expected, call_span, ctx);
+            let mut value = self.default_holder_call(&site, default, holder, named, expected, ctx);
             if binds_ahead {
                 value = handed_on(bind_fresh(ctx, &func_params[args.len()].0, value, &mut prelude));
             }
@@ -7999,24 +8006,26 @@ impl<'a> Reify<'a> {
         &self.all_module_semantics[home].types.default_holders[&default]
     }
 
-    /// The call of `holder` at `site`, as `expected`, passing `named` for the
-    /// parameters the default names and, where it reports one, the site's
-    /// location at `span`. A newtype inheriting a static is `Self` at the site,
-    /// so the base value its default returns is reinterpreted as it.
+    /// The call of `default`'s `holder` at `site`, as `expected`, passing
+    /// `named` for the parameters the default names and, where it reports one,
+    /// the site's location. The call stands for the default, so it carries the
+    /// default's span. A newtype inheriting a static is `Self` at the site, so
+    /// the base value its default returns is reinterpreted as it.
     fn default_holder_call(
         &mut self,
         site: &DefaultSite,
+        default: &ast::Expr,
         holder: &DefaultHolderSig,
         mut args: Vec<CallArg>,
         expected: TypeId,
-        span: Span,
         ctx: &FunctionContext,
     ) -> TirExpr {
         if holder.located {
             for part in [SitePart::File, SitePart::Line, SitePart::Function] {
-                args.push(CallArg::new(self.location_literal(part, span, ctx), false));
+                args.push(CallArg::new(self.location_literal(part, site.span, ctx), false));
             }
         }
+        let span = default.span();
         let returns = site.holder_returns(holder, &mut self.tysys.type_table.borrow_mut());
         let call = TirExpr::new(
             TirExprKind::Call {

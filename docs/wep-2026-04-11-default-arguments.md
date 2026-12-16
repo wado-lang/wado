@@ -498,10 +498,10 @@ holder; it never elaborates the default again.
 - The holder takes the earlier parameters its default names, by value, and the
   site passes the values it bound for them. None of them is affine, a `&mut`
   aside, which is passed as the place's `&mut` again.
-- A holder whose default reads `#file`, `#line` or `#function` takes the call
-  site as hidden parameters, and so does one whose default calls a function
-  omitting such a default: every location literal reports the outermost call.
-  A field default reads no call site, so its holder takes none.
+- A holder whose default may read the site's location takes it as hidden
+  parameters: one whose default writes `#file`, `#line` or `#function`, or a
+  call or a struct literal, which may fill a default of its own. Every
+  location literal reports the outermost site, a struct literal's included.
 - The default is typed once, against the parameter's type with the
   declaration's type parameter defaults applied, and its holder returns that
   type. The site checks it against the type it settled the parameter to. A
@@ -697,11 +697,9 @@ let resp = Fetch::fetch(url, init).read();
 - [x] A default lending an affine temporary is an error: its holder returns a
   reference into a temporary that drops as it returns
   (`default_lends_affine_temporary_error.wado`).
-- [ ] One default, one body: each default elaborates once into its holder and
-  every site calls it. Done when no site elaborates a default, a default
-  walking a pack (`for let v of t`, a comprehension) runs at a concrete and
-  a generic site alike, and `g::<u8>()` against `fn g<T = i64>(x: T = 0)`
-  is a type mismatch.
+- [x] One default, one body: each default elaborates once into its holder and
+  every site calls it (`default_walks_pack.wado`,
+  `default_typed_at_declaration_error.wado`).
 - [ ] A literal at a type parameter converts through its `From` bound. Done
   when `fn g<T: From<u8> = i64>(x: T = 0)` takes `g::<u8>()`.
 - [ ] `wado-from-idl`: emit `= default` instead of `Option<T>` for WebIDL parameters with IDL defaults, and map WebIDL dictionaries to structs with field defaults. Blocked on WebIDL support in `wado-from-idl` itself (currently WIT-only).

@@ -1046,12 +1046,12 @@ impl TypeSystem {
         {
             // Where `Self` is a parameter the frame bounds by the trait it is
             // elaborated against, `Self::m()` goes through that bound as
-            // `T::m()` does: a trait's own frame, or a default walked at a
-            // receiver the caller bounds. A blanket's `Self` is its receiver
-            // `T`, bounded by other traits, which the rewrite below keeps
-            // reaching the blanket itself. A declaration's own scope (a local
-            // struct's field default) binds no parameter of the enclosing item,
-            // so there `Self` reaches none of the trait's bounds.
+            // `T::m()` does, as in a trait's own frame. A blanket's `Self` is
+            // its receiver `T`, bounded by other traits, which the rewrite
+            // below keeps reaching the blanket itself. A declaration's own
+            // scope (a local struct's field default) binds no parameter of the
+            // enclosing item, so there `Self` reaches none of the trait's
+            // bounds.
             if self.bounded_by_self_trait(ctx, self_type_id) {
                 return self.callee_ident_for_type_param("Self", suffix, self_type_id);
             }
@@ -1684,19 +1684,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         expected_type: Option<TypeId>,
         pretyped_args: Option<&[TypeId]>,
     ) -> ControlFlow<TypeId, CalleeIdentKind<'a>> {
-        // A default body's author reached `Self::m()` through a bound, and a
-        // trait method's default walked at its receiver was written in its
-        // trait. `Self` still names the concrete type, which supplies the
-        // method; the trait is the one named, as `Trait::<Self>::m()` would.
+        // A default body's author reached `Self::m()` through a bound. `Self`
+        // still names the concrete type, which supplies the method; the trait
+        // is the one named, as `Trait::<Self>::m()` would.
         // A blanket's `Self` is its receiver parameter, which only the rewrite
         // below reaches.
         if pretyped_args.is_none()
             && let [head, method] = ident.segments.as_slice()
             && head.name == "Self"
-            && let Some(required) = self
-                .abstract_selection(call.id)
-                .map(|s| s.trait_decl)
-                .or(self.annotate_ctx.trait_ctx.self_reads_trait)
+            && let Some(required) = self.abstract_selection(call.id).map(|s| s.trait_decl)
             && self
                 .annotate_ctx
                 .trait_ctx

@@ -1121,7 +1121,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // the slots' bounds say, as an instance call's does.
         let mut own_inst = None;
         let args: Vec<TypeId> = if let Some(sig) = open_own_slots {
-            let (_, impl_bindings) = self.static_impl_bindings(target_type_id, sig.declaring_impl);
+            let (_, impl_bindings) =
+                self.static_impl_bindings(target_type_id, &[], sig.declaring_impl);
             let impl_args = settled_impl_args(&impl_bindings);
             let declaring_trait = self.tysys.signatures.declaring_trait(sig);
             let (args, inst) = self.resolve_args_through_slots(
@@ -1219,7 +1220,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         let declaring_impl = callee_sig.as_ref().and_then(|sig| sig.declaring_impl);
         let (declaring_args, impl_bindings) =
-            self.static_impl_bindings(target_type_id, declaring_impl);
+            self.static_impl_bindings(target_type_id, &[], declaring_impl);
         let declaring_trait = callee_sig
             .as_ref()
             .and_then(|sig| self.tysys.signatures.declaring_trait(sig));
@@ -1803,15 +1804,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .clone()
             .unwrap_or_else(|| method_ref.module.clone());
 
-        // Walk the defaults this spelling left out, so a default naming the
-        // method's own type parameter (`u: U = U::default()`) resolves against
-        // what the call settled that parameter to. Reify pads from this walk's
-        // overlay; without one it replays the declaration's, where the
-        // parameter is still abstract and the trait-bound check over WIR
-        // rejects it.
+        // Record the defaults this spelling left out, under what the call
+        // settled the frame's parameters to, which the holders are called at.
         // A signature answers for the method's own slots; a spelling no index
         // has one for — a trait's default body, reached on a type whose `impl`
-        // restates nothing — binds no name, and the walk still has to happen.
+        // restates nothing — binds no name, and the site is still recorded.
         let declaring_trait = callee_sig
             .as_ref()
             .and_then(|sig| self.tysys.signatures.declaring_trait(sig));
@@ -1825,7 +1822,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let type_bindings = match &callee_sig {
             Some(sig) => {
                 let (_, mut type_bindings) =
-                    self.static_impl_bindings(link_type, sig.declaring_impl);
+                    self.static_impl_bindings(link_type, impl_type_args, sig.declaring_impl);
                 let own = self.value_default_slot_bindings(
                     &sig.own_params,
                     &sig.own_type_param_ids(),
