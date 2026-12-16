@@ -835,7 +835,6 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
             trait_type_args.clone(),
         );
         let sig = ImplSig {
-            def: impl_def,
             trait_type_args,
             associated_types,
             target_fq,

@@ -252,8 +252,13 @@ fn build_hole_fmt_helper(
             };
             let (dispatch, value) = {
                 let tt = ctx.tt.borrow();
-                let dispatch =
-                    interpolation_dispatch_type(hole.hole_type, kind, ctx.trait_env, &tt);
+                let dispatch = interpolation_dispatch_type(
+                    hole.hole_type,
+                    kind,
+                    ctx.trait_env,
+                    ctx.trait_env.solver(),
+                    &tt,
+                );
                 (
                     dispatch,
                     deref_to_layers(field, tt.ref_depth(dispatch), &tt),
@@ -386,6 +391,7 @@ pub(crate) fn interpolation_dispatch_type(
     type_id: TypeId,
     kind: FormatKind,
     trait_env: &TraitEnv,
+    solver: &SolverBridge,
     tt: &TypeTable,
 ) -> TypeId {
     if kind == FormatKind::Inspect {
@@ -397,7 +403,7 @@ pub(crate) fn interpolation_dispatch_type(
         .expect("every format kind names a prelude trait");
     let mut dispatch = type_id;
     while let ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) = tt.get(dispatch)
-        && !ref_impl_written(trait_env, trait_, dispatch, tt)
+        && !ref_impl_written(trait_env, solver, trait_, dispatch, tt)
     {
         dispatch = *inner;
     }
@@ -511,6 +517,7 @@ fn method_call_info_for_type(
         ResolvedType::Ref(inner) | ResolvedType::MutRef(inner)
             if !ref_impl_written(
                 ctx.trait_env,
+                ctx.trait_env.solver(),
                 trait_name.called_decl(),
                 type_id,
                 &tt.borrow(),
@@ -772,7 +779,11 @@ fn inherent_method_template(
             None,
             &[],
             method,
-            |block| tt.impl_reaches_instance(block, receiver),
+            |block| {
+                trait_env
+                    .solver()
+                    .impl_reaches_instance(tt, block, receiver)
+            },
         )
         .or_else(|| match tt.get(receiver) {
             ResolvedType::Newtype { base_type, .. } => {
@@ -785,31 +796,52 @@ fn inherent_method_template(
 /// Whether a written impl of `trait_` with methods reaches `receiver` itself.
 pub(crate) fn written_impl_reaches(
     trait_env: &TraitEnv,
+    solver: &SolverBridge,
     trait_: DefId,
     receiver: TypeId,
     tt: &TypeTable,
 ) -> bool {
-    written_impl_reaches_where(trait_env, trait_, receiver, tt, |_| true)
+    written_impl_reaches_where(trait_env, solver, trait_, receiver, tt, |_| true)
 }
 
 /// Whether an impl written for this reference's own referent (`&R`) reaches
 /// `receiver`, which the universal `&T` blanket does not count as. Format
 /// desugaring asks it during elaboration, before the solver joins the
-/// environment, so it cannot ask the order.
-fn ref_impl_written(trait_env: &TraitEnv, trait_: DefId, receiver: TypeId, tt: &TypeTable) -> bool {
-    written_impl_reaches_where(trait_env, trait_, receiver, tt, |block| {
+/// environment, so the caller hands the solver in.
+fn ref_impl_written(
+    trait_env: &TraitEnv,
+    solver: &SolverBridge,
+    trait_: DefId,
+    receiver: TypeId,
+    tt: &TypeTable,
+) -> bool {
+    written_impl_reaches_where(trait_env, solver, trait_, receiver, tt, |block| {
         trait_env.blanket_of_block(block).is_none()
     })
 }
 
 pub(crate) fn written_impl_reaches_where(
     trait_env: &TraitEnv,
+    solver: &SolverBridge,
     trait_: DefId,
     receiver: TypeId,
     tt: &TypeTable,
     admits: impl Fn(DefId) -> bool,
 ) -> bool {
-    let reaches = |block: DefId| admits(block) && tt.impl_reaches_instance(block, receiver);
+    written_impl_reaches_by(trait_env, trait_, receiver, tt, |block| {
+        admits(block) && solver.impl_reaches_instance(tt, block, receiver)
+    })
+}
+
+/// Whether a written impl of `trait_` with methods for which `reaches` holds
+/// is filed under `receiver`'s key.
+pub(crate) fn written_impl_reaches_by(
+    trait_env: &TraitEnv,
+    trait_: DefId,
+    receiver: TypeId,
+    tt: &TypeTable,
+    reaches: impl Fn(DefId) -> bool,
+) -> bool {
     if matches!(tt.get(receiver), ResolvedType::Function { .. }) {
         return trait_env.methodful_function_impls(trait_).any(reaches);
     }

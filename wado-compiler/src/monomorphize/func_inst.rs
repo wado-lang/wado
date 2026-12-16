@@ -1210,7 +1210,11 @@ impl Monomorphizer {
             && let Some(block) = generic.impl_origin
             && !type_table.impl_trait_sets_params(block)
         {
-            substitution = type_table.impl_slots(block, &key.impl_type_args);
+            let trait_env = &self.functions.trait_env;
+            substitution =
+                trait_env
+                    .solver()
+                    .impl_slots(type_table, trait_env, block, &key.impl_type_args);
         }
         let non_pack_impl_params_count = generic
             .impl_type_params
@@ -3123,7 +3127,12 @@ impl Monomorphizer {
         let block = template.block()?;
         let template = self.functions.templates.get(template)?.borrow();
         let receiver_args = type_table.generic_type_args(receiver).unwrap_or_default();
-        let mut slots = open_slots(&template, &receiver_args, type_table)?;
+        let mut slots = open_slots(
+            &template,
+            &receiver_args,
+            &self.functions.trait_env,
+            type_table,
+        )?;
         type_table.bind_impl_slots_asked(block, asked, receiver, &mut slots);
         impl_args_in_slot_order(
             block,

@@ -1798,11 +1798,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Vec::new()
         };
         if !args.is_empty() || !method_args.is_empty() {
-            let declaring = sig
-                .declaring_impl
-                .map(|impl_def| self.tysys.signatures.impl_sig(impl_def));
-            let instantiated =
-                sig.instantiate_call_with(&self.tysys.type_table, declaring, &args, method_args);
+            let instantiated = self
+                .tysys
+                .instantiate_declared_call(&sig, &args, method_args);
             params.param_types = instantiated.param_types;
             return_type = instantiated.return_type;
         }

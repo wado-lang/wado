@@ -490,7 +490,7 @@ impl Query<'_> {
             mut unifier,
             left_to_the_call,
             through,
-        }) = self.match_impl(def, ty, asked)
+        }) = self.match_impl(def, ty, asked, UnwrittenArgs::LeftToTheCall)
         else {
             return Verdict::Fails;
         };
@@ -751,6 +751,7 @@ impl Query<'_> {
         def: &ImplDef,
         ty: &SolverType,
         asked: &[Option<SolverType>],
+        defaults: UnwrittenArgs,
     ) -> Option<TargetMatch> {
         let depth = u32::try_from(self.asking.len()).expect("fewer than 2^32 open questions");
         let mut unifier = Unifier::new(depth);
@@ -763,8 +764,16 @@ impl Query<'_> {
             return None;
         }
         // A parameter the trait reference alone determines, `impl<U> Tr<U>
-        // for X`, is what the bound asks at its position.
+        // for X`, is what the bound asks at its position. An argument the
+        // reference leaves unwritten is left to the call, unless `defaults`
+        // says it is the trait's default at the target.
         let offered = self.program.per_param(def.trait_, &def.trait_args);
+        let offered = match def.trait_ {
+            Some(trait_) if defaults == UnwrittenArgs::Defaulted => {
+                self.program.filled(trait_, offered, &def.target)
+            }
+            _ => offered,
+        };
         let mut left_to_the_call = vec![false; def.params.len()];
         for (at, offer) in offered.iter().enumerate() {
             let Some(offer) = offer else {
@@ -1233,6 +1242,17 @@ enum OpenArguments {
     OwedByTheCall,
 }
 
+/// What an impl's trait reference says at an argument it leaves unwritten.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum UnwrittenArgs {
+    /// Nothing: selection, whose question an inherited impl answers with
+    /// `Self` read at the level asked, leaves it to the call.
+    LeftToTheCall,
+    /// The trait's declared default at the impl's own target: what the impl
+    /// implements, asked of it alone.
+    Defaulted,
+}
+
 /// What matching one impl against one type left: a binding for each parameter
 /// the match placed, the projections still to read, and whether every
 /// projection read so far met what it was matched against.
@@ -1244,11 +1264,21 @@ struct TargetMatch {
     through: bool,
 }
 
-/// What each parameter of impl `id` binds to where its target and trait
-/// arguments meet `ty` and `asked`, as [`Query::impl_answers`] matches them
-/// before it asks the impl's bounds; `None` where the impl misses `ty`. A
-/// parameter the match leaves unplaced, one only a trait argument `asked`
-/// leaves open names, is `None` in the list.
+/// What matching one impl against one type binds.
+#[derive(Debug, Default)]
+pub struct ImplBinding {
+    /// What each of the impl's parameters binds to; `None` for one the match
+    /// leaves unplaced, which only a trait argument left open names.
+    pub params: Vec<Option<SolverType>>,
+    /// What each of the elaborator's variables in the type asked must be for
+    /// the impl to match it.
+    pub answered: Vec<(Var, SolverType)>,
+}
+
+/// What impl `id` binds where its target and trait arguments meet `ty` and
+/// `asked`, as [`Query::impl_answers`] matches them before it asks the impl's
+/// bounds, but with a trait argument the impl leaves unwritten read as the
+/// trait's default at its target; `None` where the impl misses `ty`.
 #[must_use]
 pub fn impl_binding(
     program: &Program,
@@ -1256,7 +1286,7 @@ pub fn impl_binding(
     id: ImplId,
     ty: &SolverType,
     asked: &[Option<SolverType>],
-) -> Option<Vec<Option<SolverType>>> {
+) -> Option<ImplBinding> {
     let mut query = Query {
         program,
         env,
@@ -1272,20 +1302,25 @@ pub fn impl_binding(
         mut unifier,
         through,
         ..
-    } = query.match_impl(def, ty, asked)?;
+    } = query.match_impl(def, ty, asked, UnwrittenArgs::Defaulted)?;
     if !through || query.projections_refuted(&deferred, &bindings, &mut unifier) {
         return None;
     }
-    Some(
-        bindings
-            .iter()
-            .map(|binding| {
-                binding
-                    .as_ref()
-                    .map(|binding| unifier.resolve(&binding.as_type()))
-            })
-            .collect(),
-    )
+    let params = bindings
+        .iter()
+        .map(|binding| {
+            binding
+                .as_ref()
+                .map(|binding| unifier.resolve(&binding.as_type()))
+        })
+        .collect();
+    let answered = unifier
+        .subst
+        .iter()
+        .filter(|(var, _)| matches!(var, Var::Infer { .. }))
+        .map(|(var, _)| (*var, unifier.resolve(&SolverType::Var(*var))))
+        .collect();
+    Some(ImplBinding { params, answered })
 }
 
 /// One impl applying to one type. `holds` reads the bound it answers; selection
@@ -3124,6 +3159,22 @@ mod tests {
             ),
             None
         );
+    }
+
+    /// `impl Alpha for Point` under `trait Alpha<Rhs = Self>` implements
+    /// `Alpha<Point>`: the argument it leaves unwritten is the declared
+    /// default at its target, so asking it at `i32` binds nothing.
+    #[test]
+    fn an_unwritten_trait_argument_is_its_default_at_the_target() {
+        let mut p = Builder::default().concrete(ALPHA, decl(POINT)).build();
+        p.traits.entry(ALPHA).or_default().arg_defaults = vec![Some(ArgDefault::SelfType)];
+        let any = SolverType::Var(Var::Infer {
+            id: 0,
+            literal: false,
+        });
+        let at = |arg: SolverType| impl_binding(&p, &Env::default(), ImplId(0), &any, &[Some(arg)]);
+        assert!(at(decl(POINT)).is_some());
+        assert!(at(decl(I32)).is_none());
     }
 
     /// `impl<..T> Alpha for (..T, i32)`: the fixed suffix must be there, and

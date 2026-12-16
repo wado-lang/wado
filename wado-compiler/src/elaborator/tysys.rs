@@ -653,7 +653,7 @@ impl TypeSystem {
         trait_: DefId,
         admits: impl Fn(DefId) -> bool,
     ) -> bool {
-        written_impl_reaches_where(&self.trait_env, trait_, link, tt, &admits)
+        written_impl_reaches_where(&self.trait_env, solver, trait_, link, tt, &admits)
             || eq_from_written_cmp(&self.trait_env, solver, trait_, link, tt)
                 .is_some_and(|paired| admits(paired.block))
     }

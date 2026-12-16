@@ -512,15 +512,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // `TreeMap::<String, i32>` spells the *target's* arguments;
             // `impl … for TreeMap<String, V>` numbers only `V`. The declaring
             // block is what aligns the two.
-            let declaring = sig
-                .declaring_impl
-                .map(|id| self.tysys.signatures.impl_sig(id));
-            let instantiated = sig.instantiate_call_with(
-                &self.tysys.type_table,
-                declaring,
-                declaring_args,
-                method_type_args,
-            );
+            let instantiated =
+                self.tysys
+                    .instantiate_declared_call(sig, declaring_args, method_type_args);
             // `param_types` leads with the receiver exactly where the spelling
             // wrote one, so the instantiated list must start at the same
             // parameter.
@@ -962,12 +956,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .or_else(|| {
                 // A list past the receiver's positions spells the slots only
                 // the trait arguments name, whose bounds no position reaches.
-                let mut table = self.tysys.type_table.borrow_mut();
-                if !table.impl_trait_sets_params(block) {
+                if !self.tysys.type_table.borrow().impl_trait_sets_params(block) {
                     return None;
                 }
-                let slots = table.impl_spelled_slots(block, receiver_args);
-                drop(table);
+                let slots = self.tysys.impl_spelled_slots(block, receiver_args);
                 self.tysys
                     .unmet_slot_bound(&self.annotate_ctx, block, &slots, Unsettled::MayHold)
             });
@@ -993,11 +985,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.enforce_static_block_bounds(block, positions, span);
         let instance_args = block
             .and_then(|block| {
-                let given = self
-                    .tysys
-                    .type_table
-                    .borrow_mut()
-                    .impl_spelled_slots(block, positions);
+                let given = self.tysys.impl_spelled_slots(block, positions);
                 self.slot_instance_args(block, given, params, args, return_type, span)
             })
             .unwrap_or_else(|| positions.to_vec());

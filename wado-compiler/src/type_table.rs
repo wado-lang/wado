@@ -3185,6 +3185,21 @@ impl TypeTable {
         }
     }
 
+    /// The instance of declaration `def` at `type_args`, for a declaration
+    /// spelled by its arguments alone; `None` for a newtype, whose instance
+    /// also carries its base.
+    pub fn make_decl_instance(&mut self, def: DefId, type_args: Vec<TypeId>) -> Option<TypeId> {
+        Some(match self.defs.kind(def) {
+            DefKind::Resource | DefKind::Variant | DefKind::Struct => {
+                let spelling = self.instance_spelling(def, type_args);
+                self.intern(spelling)
+            }
+            DefKind::Enum if type_args.is_empty() => self.make_enum(def),
+            DefKind::Flags if type_args.is_empty() => self.intern(ResolvedType::Flags { def }),
+            _ => return None,
+        })
+    }
+
     pub fn make_enum(&mut self, def: DefId) -> TypeId {
         self.intern(ResolvedType::Enum { def })
     }
@@ -7440,6 +7455,16 @@ pub struct TargetBinding {
 }
 
 impl TargetBinding {
+    /// A binding whose packs' runs are already settled into their slots.
+    #[must_use]
+    pub fn settled(slots: TypeArgMap, answers: IndexMap<TypeId, TypeId>) -> Self {
+        Self {
+            slots,
+            answers,
+            runs: IndexMap::default(),
+        }
+    }
+
     /// `ty` read through the answers, where it is an answered variable.
     fn answered(&self, mut ty: TypeId) -> TypeId {
         while let Some(&answer) = self.answers.get(&ty) {

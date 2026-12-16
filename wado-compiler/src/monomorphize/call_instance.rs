@@ -1,7 +1,7 @@
 //! The instance a call reaches: the one answer collection queues and the call
 //! rewrite looks up, keyed by the template the call recorded.
 
-use crate::elaborator::trait_env::{BlanketImpl, BlanketParamSource, BlanketReceiver};
+use crate::elaborator::trait_env::{BlanketImpl, BlanketParamSource, BlanketReceiver, TraitEnv};
 use crate::name::{FqTypeName, LocalMethodName};
 use crate::tir::{
     CallArg, EffectRef, FunctionRef, InstantiationKey, MonomorphInfo, ResolvedType, RowVar,
@@ -213,8 +213,13 @@ impl Monomorphizer {
         // so the call recorded every slot.
         match recorded {
             Some(recorded)
-                if open_slots(template, args.as_deref().unwrap_or_default(), type_table)
-                    .is_some() =>
+                if open_slots(
+                    template,
+                    args.as_deref().unwrap_or_default(),
+                    &self.functions.trait_env,
+                    type_table,
+                )
+                .is_some() =>
             {
                 Some(recorded.to_vec())
             }
@@ -319,9 +324,13 @@ pub(super) fn named_at_trait_args(
 pub(super) fn open_slots(
     template: &TirFunction,
     receiver_args: &[TypeId],
+    trait_env: &TraitEnv,
     type_table: &mut TypeTable,
 ) -> Option<TypeArgMap> {
-    let filled = type_table.impl_slots(template.impl_origin?, receiver_args);
+    let filled =
+        trait_env
+            .solver()
+            .impl_slots(type_table, trait_env, template.impl_origin?, receiver_args);
     template
         .impl_type_params
         .iter()

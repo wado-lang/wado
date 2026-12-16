@@ -50,7 +50,9 @@ use crate::elaborator::trait_env::{
 use crate::elaborator::types::{RequiredTrait, StructFieldInfo, VariantInfo};
 use crate::name::FqTraitName;
 use crate::resolve::{Resolution, Resolutions};
-use crate::synthesis::template::{PairedEq, eq_from_written_cmp, written_impl_reaches};
+use crate::synthesis::template::{
+    PairedEq, eq_from_written_cmp, written_impl_reaches, written_impl_reaches_by,
+};
 use crate::synthesis::traits::{
     REFLECT_CASE_PAYLOADS_ASSOC, REFLECT_FIELD_TYPES_ASSOC, REFLECT_HOLES_ASSOC,
 };
@@ -1675,12 +1677,15 @@ impl TypeSystem {
         type_id: TypeId,
         trait_: DefId,
     ) -> bool {
-        let table = self.type_table.borrow();
-        if written_impl_reaches(&self.trait_env, trait_, type_id, &table) {
-            return true;
-        }
-        let receiver = table.impl_receiver_key(type_id);
-        drop(table);
+        let receiver = {
+            let table = self.type_table.borrow();
+            if written_impl_reaches_by(&self.trait_env, trait_, type_id, &table, |block| {
+                self.impl_reaches_instance(block, type_id)
+            }) {
+                return true;
+            }
+            table.impl_receiver_key(type_id)
+        };
         self.blanket_trait_impl_applies(
             ctx,
             scope,
@@ -1718,7 +1723,7 @@ impl TypeSystem {
             if let Some((CompilerItem::Eq, _)) = solver.comparison_written_alone(&tt, link) {
                 return Some(link);
             }
-            if written_impl_reaches(&self.trait_env, ord, link, &tt) {
+            if written_impl_reaches(&self.trait_env, &solver, ord, link, &tt) {
                 return None;
             }
             link = tt.get_newtype_base(link)?;
@@ -1746,7 +1751,7 @@ impl TypeSystem {
         let mut link = type_id;
         loop {
             if matches!(tt.get(link), ResolvedType::Primitive(_))
-                || written_impl_reaches(&self.trait_env, hash, link, &tt)
+                || written_impl_reaches(&self.trait_env, &solver, hash, link, &tt)
             {
                 return None;
             }

@@ -273,9 +273,9 @@ pub(crate) struct MethodSig {
     /// how many names it contributed. Read where an index is classified, as the
     /// count is read where a list is split.
     pub(crate) declaring_slot_end: u32,
-    /// The `impl` block that declares this method, where one does. How a caller
-    /// reaches [`ImplSig::spelled_slots`], which aligns a spelled turbofish
-    /// with the block's slots.
+    /// The `impl` block that declares this method, where one does, whose
+    /// target aligns a spelled turbofish with the block's slots
+    /// ([`TypeSystem::declared_call_slots`]).
     pub(crate) declaring_impl: Option<DefId>,
     /// The method's own slots as its declaration wrote them, parallel to
     /// [`Self::own_type_params`] — on an impl of a trait, as the trait wrote
@@ -401,22 +401,24 @@ impl MethodSig {
         self.instantiate_call_with(type_table, None, declaring_args, method_args)
     }
 
-    /// [`Self::instantiate_call`] with the declaring block's own alignment.
+    /// [`Self::instantiate_call`] with the declaring block's slots `aligned`
+    /// as its target matched the receiver's type arguments
+    /// ([`TypeSystem::declared_call_slots`]).
     ///
     /// `declaring_args` are the *receiver's* type arguments, in the target
     /// type's declaration order. Where the block writes a concrete argument
     /// (`impl … for Map<String, V>`) those do not line up with its slots —
-    /// position 0 is pinned and binds nothing — so [`ImplSig::spelled_slots`]
-    /// reads them, and whatever it cannot align falls back to the positional
-    /// zip, as does every non-impl declaration.
+    /// position 0 is pinned and binds nothing — so the block's alignment
+    /// reads them, and where there is none they fill the slots positionally,
+    /// as for every non-impl declaration.
     pub(crate) fn instantiate_call_with(
         &self,
         type_table: &RefCell<TypeTable>,
-        declaring: Option<&ImplSig>,
+        aligned: Option<TypeArgMap>,
         declaring_args: &[TypeId],
         method_args: &[TypeId],
     ) -> InstantiatedSig {
-        let substitution = self.call_slots(type_table, declaring, declaring_args, method_args);
+        let substitution = self.call_slots(type_table, aligned, declaring_args, method_args);
         self.decl.instantiate_slots(type_table, &substitution)
     }
 
@@ -424,11 +426,10 @@ impl MethodSig {
     pub(crate) fn call_slots(
         &self,
         type_table: &RefCell<TypeTable>,
-        declaring: Option<&ImplSig>,
+        aligned: Option<TypeArgMap>,
         declaring_args: &[TypeId],
         method_args: &[TypeId],
     ) -> TypeArgMap {
-        let aligned = declaring.and_then(|sig| sig.spelled_slots(type_table, declaring_args));
         let positional = aligned.is_none();
         let mut substitution = aligned.unwrap_or_default();
         {
@@ -581,8 +582,6 @@ impl TraitSig {
 /// method it declares, and a use site reads them without naming a method.
 #[derive(Clone, Debug)]
 pub(crate) struct ImplSig {
-    /// The block, whose target the [`TypeTable`] records.
-    pub(crate) def: DefId,
     /// The trait reference's type arguments (`K` in `impl Index<K> for …`),
     /// resolved against the same slots. Empty for an inherent impl.
     pub(crate) trait_type_args: Vec<TypeId>,
@@ -598,22 +597,9 @@ pub(crate) struct ImplSig {
 }
 
 impl ImplSig {
-    /// Fill the block's slots with a receiver's type arguments — the one way
-    /// a use site reads an [`ImplSig`], mirroring [`DeclSig::instantiate`].
-    pub(crate) fn instantiate(
-        &self,
-        type_table: &RefCell<TypeTable>,
-        receiver_args: &[TypeId],
-    ) -> InstantiatedImplSig {
-        let slots = type_table.borrow_mut().impl_slots(self.def, receiver_args);
-        self.instantiate_slots(type_table, &slots)
-    }
-
-    /// [`Self::instantiate`] from a slot map the caller already holds.
-    ///
-    /// [`Self::slots`] is the alignment a plain generic target implies; a
-    /// blanket, `&`-target or variadic-tuple block binds its slots from the
-    /// receiver differently, and that caller passes its own map here.
+    /// Fill the block's slots as `slots` binds them — the one way a use site
+    /// reads an [`ImplSig`], mirroring [`DeclSig::instantiate`]. The caller
+    /// asks [`TypeSystem::impl_slots`] what a receiver binds.
     pub(crate) fn instantiate_slots(
         &self,
         type_table: &RefCell<TypeTable>,
@@ -634,21 +620,6 @@ impl ImplSig {
                 })
                 .collect(),
         }
-    }
-
-    /// [`TypeTable::impl_slots`] for a spelled list: the receiver's positions, then the
-    /// slots past them by index. `None` where the list cannot fill the positions.
-    pub(crate) fn spelled_slots(
-        &self,
-        type_table: &RefCell<TypeTable>,
-        receiver_args: &[TypeId],
-    ) -> Option<TypeArgMap> {
-        let mut table = type_table.borrow_mut();
-        let positions = table.impl_target_args(self.def).len();
-        if positions == 0 || receiver_args.len() < positions {
-            return None;
-        }
-        Some(table.impl_spelled_slots(self.def, receiver_args))
     }
 }
 
@@ -875,7 +846,7 @@ mod tests {
     /// `impl<V> Index<i32> for Map<u8, V> { type Output = V; }` — the
     /// concrete `u8` position binds nothing, so `V` keeps its own slot.
     fn partially_concrete_impl(table: &RefCell<TypeTable>) -> ImplSig {
-        let def = DefId::for_test(1);
+        let def = partially_concrete_block();
         let v = table.borrow_mut().make_type_param(def, "V".to_string(), 1);
         table.borrow_mut().record_impl_target(
             def,
@@ -885,7 +856,6 @@ mod tests {
             vec![TypeTable::I32],
         );
         ImplSig {
-            def,
             trait_type_args: vec![TypeTable::I32],
             associated_types: [("Output".to_string(), v)].into_iter().collect(),
             target_fq: FqTypeName::builtin("Map"),
@@ -893,32 +863,27 @@ mod tests {
         }
     }
 
+    /// The block [`partially_concrete_impl`] records.
+    fn partially_concrete_block() -> DefId {
+        DefId::for_test(1)
+    }
+
     #[test]
     fn only_type_parameter_positions_bind_slots() {
         let table = RefCell::new(TypeTable::new());
-        let sig = partially_concrete_impl(&table);
+        partially_concrete_impl(&table);
+        let block = partially_concrete_block();
 
         let slots = table
             .borrow_mut()
-            .impl_slots(sig.def, &[TypeTable::U8, TypeTable::BOOL]);
+            .impl_slots(block, &[TypeTable::U8, TypeTable::BOOL]);
 
         let v = TypeParamId {
-            owner: sig.def,
+            owner: block,
             index: 1,
         };
         assert_eq!(slots.len(), 1);
         assert_eq!(slots.get(&v), Some(&TypeTable::BOOL));
-    }
-
-    #[test]
-    fn an_associated_type_instantiates_through_its_slot() {
-        let table = RefCell::new(TypeTable::new());
-        let sig = partially_concrete_impl(&table);
-
-        let inst = sig.instantiate(&table, &[TypeTable::U8, TypeTable::BOOL]);
-
-        assert_eq!(inst.associated_types.get("Output"), Some(&TypeTable::BOOL));
-        assert_eq!(inst.associated_types.get("Item"), None);
     }
 
     #[test]
@@ -927,22 +892,13 @@ mod tests {
         let sig = partially_concrete_impl(&table);
 
         let v = TypeParamId {
-            owner: sig.def,
+            owner: partially_concrete_block(),
             index: 1,
         };
         let inst = sig.instantiate_slots(&table, &TypeArgMap::from_iter([(v, TypeTable::BOOL)]));
 
         assert_eq!(inst.associated_types.get("Output"), Some(&TypeTable::BOOL));
-        assert_eq!(inst.trait_type_args, vec![TypeTable::I32]);
-    }
-
-    #[test]
-    fn a_concrete_trait_argument_survives_instantiation() {
-        let table = RefCell::new(TypeTable::new());
-        let sig = partially_concrete_impl(&table);
-
-        let inst = sig.instantiate(&table, &[TypeTable::U8, TypeTable::BOOL]);
-
+        assert_eq!(inst.associated_types.get("Item"), None);
         assert_eq!(inst.trait_type_args, vec![TypeTable::I32]);
     }
 }
