@@ -54,7 +54,7 @@ impl Request {
                 continue;
             }
             if let Some(mut joined) = value {
-                joined.extend(&(", ".bytes().collect::<FieldValue>()));
+                joined.extend(&", ".bytes().collect::<FieldValue>());
                 joined.extend(&field.value);
                 value = Option::Some(joined);
             } else {
@@ -370,7 +370,11 @@ fn request_line(line: &ByteList) -> Result<[TargetForm, bool], Refusal> {
     if parts.len() != 3 {
         return Err(refuse(400, "the request line is not three parts"));
     }
-    let [Some(method), Some(target), Some(version)] = [ascii(&parts[0]), ascii(&parts[1]), ascii(&parts[2])] else {
+    let [Some(method), Some(target), Some(version)] = [
+        ascii(&parts[0]),
+        ascii(&parts[1]),
+        ascii(&parts[2]),
+    ] else {
         return Err(refuse(400, "the request line is not ASCII"));
     };
     if !is_token(&method) {
@@ -541,7 +545,7 @@ fn content_framing(fields: &List<Field>) -> Result<(), Refusal> {
     }
     if let Some(lengths) = members(fields, "content-length") {
         for let length of lengths {
-            if length.is_empty() || !is_digits(&length) || !(i64::from_str(&length) matches { Ok(0) }) {
+            if length.is_empty() || !is_digits(&length) || !i64::from_str(&length) matches { Ok(0) } {
                 return Err(refuse(400, "the request carries content"));
             }
         }
@@ -667,18 +671,19 @@ fn extensions(fields: &List<Field>) -> Result<(), Refusal> {
             i += 1;
             if i < items.len() && items[i] matches { Separator(b'=') } {
                 i += 1;
-                let valid = i < items.len() && match items[i] {
-                    Token(_) => true,
-                    Quoted(text) => is_token(&text),
-                    _ => false,
-                };
+                let valid = i < items.len()
+                    && match items[i] {
+                        Token(_) => true,
+                        Quoted(text) => is_token(&text),
+                        _ => false,
+                    };
                 if !valid {
                     return Err(refuse(400, "Sec-WebSocket-Extensions is malformed"));
                 }
                 i += 1;
             }
         }
-        if i < items.len() && !(items[i] matches { Separator(b',') }) {
+        if i < items.len() && !items[i] matches { Separator(b',') } {
             return Err(refuse(400, "Sec-WebSocket-Extensions is malformed"));
         }
     }

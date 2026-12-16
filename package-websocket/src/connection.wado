@@ -1,0 +1,339 @@
+//! A server's end of an open WebSocket connection, without I/O: bytes in,
+//! events and bytes to send out. The opening handshake has already happened.
+
+use { Frame, FrameDecoder, Opcode, Sender, MAX_CONTROL_PAYLOAD } from "./frame.wado";
+
+/// A message the client sent, reassembled from its fragments (§6.2).
+pub variant Message {
+    Text(String),
+    Binary(ByteList),
+}
+
+/// How the connection ended.
+pub struct Closure {
+    /// The close code (§7.1.5): the one the client's Close frame carried,
+    /// 1005 for a Close frame without one, 1006 where the transport ended with
+    /// no Close frame, or the code this end failed the connection with.
+    pub code: u16,
+    /// The close reason (§7.1.6), empty where there is none.
+    pub reason: String,
+    /// Whether both ends exchanged Close frames, rather than this end failing
+    /// the connection or the transport ending first (§7.1.4).
+    pub clean: bool,
+}
+
+/// What a `Connection` read in the bytes it was handed.
+pub variant Event {
+    Message(Message),
+    /// A Pong frame's application data (§5.5.3).
+    Pong(ByteList),
+    /// The connection is closed: no event follows.
+    Closed(Closure),
+}
+
+/// The close codes of §7.4.1 a Close frame may carry.
+pub global NORMAL: u16 = 1000;
+pub global GOING_AWAY: u16 = 1001;
+pub global PROTOCOL_ERROR: u16 = 1002;
+pub global UNSUPPORTED_DATA: u16 = 1003;
+pub global INVALID_PAYLOAD: u16 = 1007;
+/// Only a client sends it: the server did not accept an extension it needs.
+pub global MANDATORY_EXTENSION: u16 = 1010;
+pub global POLICY_VIOLATION: u16 = 1008;
+pub global MESSAGE_TOO_BIG: u16 = 1009;
+pub global INTERNAL_ERROR: u16 = 1011;
+
+/// The close codes of §7.1.5 that name what happened rather than what a
+/// Close frame carried, and so are never sent (§7.4.1).
+pub global NO_STATUS: u16 = 1005;
+pub global ABNORMAL: u16 = 1006;
+
+/// Why a frame could not be sent.
+pub enum SendError {
+    /// A Close frame was already sent or received: no data frame follows one
+    /// (§5.5.1).
+    Closed,
+    /// The client left more than `Limits::max_backlog` unread, so the server
+    /// cut it off instead of queueing the message.
+    CutOff,
+}
+
+impl Display for SendError {
+    fn fmt(&self, f: &mut Formatter) {
+        f.write_str(match self {
+            _::Closed => "the connection is closing",
+            _::CutOff => "the client reads too slowly, so it was cut off",
+        });
+    }
+}
+
+impl Error for SendError {
+}
+
+/// Bounds on what a client may send (§10.4), and on what it may leave unread.
+pub struct Limits {
+    /// The longest frame payload, in bytes: at least `MAX_CONTROL_PAYLOAD`,
+    /// since every control frame must fit.
+    pub max_frame: i32 = 1 << 20,
+    /// The longest message, all its fragments together, in bytes.
+    pub max_message: i32 = 1 << 24,
+    /// The most bytes a `Server` queues for a client beyond what its socket
+    /// has taken. A client that reads too slowly to stay under it is cut off.
+    pub max_backlog: i32 = 1 << 26,
+}
+
+enum State {
+    Open,
+    /// This end sent a Close frame and waits for the client's.
+    CloseSent,
+    Closed,
+}
+
+/// A message whose final fragment has not arrived.
+struct Partial {
+    opcode: Opcode,
+    data: ByteList,
+    /// How far a text message's `data` is known to be UTF-8. What follows is
+    /// at most the start of one code point, which the next fragment completes.
+    checked: i32,
+}
+
+/// A server's end of one connection. Feed it what the client sends with
+/// `receive`, and write what `take_outgoing` returns to the client.
+pub struct Connection {
+    decoder: FrameDecoder,
+    max_message: i32,
+    partial: Option<Partial>,
+    outgoing: ByteList,
+    state: State,
+}
+
+impl Connection {
+    pub fn new(limits: Limits) -> Connection {
+        return Connection {
+            decoder: FrameDecoder::new(Sender::Client, limits.max_frame),
+            max_message: limits.max_message,
+            partial: null,
+            outgoing: [],
+            state: State::Open,
+        };
+    }
+
+    /// Reads `bytes` from the client, and returns what they completed. A Ping
+    /// is answered and a Close frame echoed in `take_outgoing`. Bytes after
+    /// the connection closed are ignored (§7.1.7).
+    pub fn receive(&mut self, bytes: &ByteList) -> List<Event> {
+        let mut events: List<Event> = [];
+        if self.state == State::Closed {
+            return events;
+        }
+        self.decoder.push(bytes);
+        while self.state != State::Closed {
+            match self.decoder.next() {
+                Ok(Some(frame)) => self.on_frame(frame, &mut events),
+                Ok(null) => {
+                    break;
+                },
+                Err(error) => {
+                    let code = if error matches { _::TooLarge } { MESSAGE_TOO_BIG } else { PROTOCOL_ERROR };
+                    self.fail(code, `${error}`, &mut events);
+                },
+            }
+        }
+        return events;
+    }
+
+    /// The transport delivered its last byte. Unless the connection already
+    /// closed, it closes abnormally (§7.1.5, 1006).
+    pub fn receive_end(&mut self) -> Option<Closure> {
+        if self.state == State::Closed {
+            return null;
+        }
+        self.state = State::Closed;
+        return Option::Some(Closure { code: ABNORMAL, reason: "", clean: false });
+    }
+
+    pub fn send_text<S: AsStrSlice>(&mut self, text: S) -> Result<(), SendError> {
+        return self.send_data(Opcode::Text, text.as_str_slice().bytes().collect());
+    }
+
+    pub fn send_binary(&mut self, data: ByteList) -> Result<(), SendError> {
+        return self.send_data(Opcode::Binary, data);
+    }
+
+    /// Sends a Ping (§5.5.2). The client answers it with a Pong carrying the
+    /// same `data`, at most `MAX_CONTROL_PAYLOAD` bytes.
+    pub fn ping(&mut self, data: ByteList) -> Result<(), SendError>
+        contract data.len() <= MAX_CONTROL_PAYLOAD
+    {
+        if self.state != State::Open {
+            return Err(SendError::Closed);
+        }
+        self.queue(Opcode::Ping, data);
+        return Ok(());
+    }
+
+    /// Starts the closing handshake (§7.1.2) with `code` and `reason`. The
+    /// connection is closed once the client's Close frame arrives.
+    pub fn close<S: AsStrSlice>(&mut self, code: u16, reason: S) -> Result<(), SendError>
+        contract is_sendable_code(code) && code != MANDATORY_EXTENSION, "the close code must be one a server may send"
+    {
+        if self.state != State::Open {
+            return Err(SendError::Closed);
+        }
+        self.queue(Opcode::Close, close_payload(code, reason));
+        self.state = State::CloseSent;
+        return Ok(());
+    }
+
+    /// The bytes to write to the client, taken out.
+    pub fn take_outgoing(&mut self) -> ByteList {
+        return builtin::replace(&mut self.outgoing, []);
+    }
+
+    /// Whether the connection is closed: once `take_outgoing` is written, the
+    /// transport closes too (§5.5.1).
+    pub fn is_closed(&self) -> bool {
+        return self.state == State::Closed;
+    }
+
+    fn send_data(&mut self, opcode: Opcode, data: ByteList) -> Result<(), SendError> {
+        if self.state != State::Open {
+            return Err(SendError::Closed);
+        }
+        self.queue(opcode, data);
+        return Ok(());
+    }
+
+    fn queue(&mut self, opcode: Opcode, payload: ByteList) {
+        self.outgoing.extend(&Frame { fin: true, opcode, payload }.encode());
+    }
+
+    fn on_frame(&mut self, frame: Frame, events: &mut List<Event>) {
+        match frame.opcode {
+            // Only data frames stop at this end's Close (§5.5.1), so a Ping
+            // after it is still answered (§5.5.2).
+            _::Ping => self.queue(Opcode::Pong, frame.payload),
+            _::Pong => events.push(Event::Pong(frame.payload)),
+            _::Close => self.on_close(frame.payload, events),
+            _::Continuation => {
+                let Some(mut partial) = self.partial.take() else {
+                    self.fail(PROTOCOL_ERROR, "a continuation frame continues no message", events);
+                    return;
+                };
+                if frame.payload.len() > self.max_message - partial.data.len() {
+                    self.fail(MESSAGE_TOO_BIG, "the message is larger than the limit", events);
+                    return;
+                }
+                partial.data.extend(&frame.payload);
+                self.continue_message(partial, frame.fin, events);
+            },
+            _::Text | _::Binary => {
+                if self.partial matches { Some(_) } {
+                    self.fail(PROTOCOL_ERROR, "a new message began before the last one ended", events);
+                    return;
+                }
+                if frame.payload.len() > self.max_message {
+                    self.fail(MESSAGE_TOO_BIG, "the message is larger than the limit", events);
+                    return;
+                }
+                self.continue_message(
+                    Partial { opcode: frame.opcode, data: frame.payload, checked: 0 },
+                    frame.fin,
+                    events,
+                );
+            },
+        }
+    }
+
+    /// A fragment of `partial` arrived: deliver the message if it was the
+    /// final one, and keep it otherwise. Text that cannot become UTF-8 fails
+    /// the connection at the fragment that shows it (§8.1), not at the end.
+    fn continue_message(&mut self, mut partial: Partial, fin: bool, events: &mut List<Event>) {
+        if partial.opcode == Opcode::Text {
+            match String::try_from_utf8(partial.data.slice(partial.checked, partial.data.len()) as ByteSlice) {
+                Ok(_) => partial.checked = partial.data.len(),
+                Err(error) => {
+                    if fin || error.error_len() matches { Some(_) } {
+                        self.fail(INVALID_PAYLOAD, "a text message is not UTF-8", events);
+                        return;
+                    }
+                    partial.checked += error.valid_up_to();
+                },
+            }
+        }
+        if !fin {
+            self.partial = Option::Some(partial);
+            return;
+        }
+        // Data frames that arrive after this end sent its Close are still the
+        // client's; they are delivered, and nothing more is sent.
+        let message = if partial.opcode == Opcode::Text {
+            Message::Text(unchecked String::from_utf8(partial.data));
+        } else {
+            Message::Binary(partial.data);
+        };
+        events.push(Event::Message(message));
+    }
+
+    /// A Close frame arrived (§5.5.1): echo its code unless this end already
+    /// sent one, and the connection is closed.
+    fn on_close(&mut self, payload: ByteList, events: &mut List<Event>) {
+        if payload.len() == 1 {
+            self.fail(PROTOCOL_ERROR, "a Close frame's body is one byte", events);
+            return;
+        }
+        let mut code = NO_STATUS;
+        let mut reason = "";
+        if payload.len() >= 2 {
+            code = payload[0] as u16 << 8 | payload[1] as u16;
+            if !is_sendable_code(code) {
+                self.fail(PROTOCOL_ERROR, `close code ${code} may not be sent`, events);
+                return;
+            }
+            let Ok(text) = String::try_from_utf8(payload.slice(2, payload.len()) as ByteSlice) else {
+                self.fail(INVALID_PAYLOAD, "a close reason is not UTF-8", events);
+                return;
+            };
+            reason = text;
+        }
+        if self.state == State::Open {
+            let echo = if code == NO_STATUS { [] as ByteList } else { close_payload(code, "") };
+            self.queue(Opcode::Close, echo);
+        }
+        self.state = State::Closed;
+        events.push(Event::Closed(Closure { code, reason, clean: true }));
+    }
+
+    /// Fails the connection (§7.1.7): a Close frame with `code` where this end
+    /// has sent none yet, and nothing more is read.
+    fn fail(&mut self, code: u16, reason: String, events: &mut List<Event>) {
+        if self.state == State::Open {
+            self.queue(Opcode::Close, close_payload(code, ""));
+        }
+        self.state = State::Closed;
+        events.push(Event::Closed(Closure { code, reason, clean: false }));
+    }
+}
+
+/// A Close frame's body: the code in network byte order, then the reason,
+/// cut at a character boundary so the frame stays within
+/// `MAX_CONTROL_PAYLOAD` (§5.5, §5.5.1).
+fn close_payload<S: AsStrSlice>(code: u16, reason: S) -> ByteList {
+    let mut payload: ByteList = [];
+    payload.push_be(code);
+    let text = reason.as_str_slice();
+    let fits = text.floor_char_boundary(MAX_CONTROL_PAYLOAD - 2);
+    payload.extend(&text.slice(0, fits).bytes().collect::<ByteList>());
+    return payload;
+}
+
+/// Whether a Close frame may carry `code`: one §7.4.1 defines for sending, one
+/// IANA's WebSocket Close Code Number Registry adds (1012-1014), or one of the
+/// 3000-4999 ranges §7.4.2 leaves to applications.
+pub fn is_sendable_code(code: u16) -> bool {
+    return match code {
+        1000..=1003 | 1007..=1014 | 3000..=4999 => true,
+        _ => false,
+    };
+}
