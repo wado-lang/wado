@@ -225,12 +225,15 @@ walk enters it; the directory is yielded either way. It may perform effects,
 which advancing the walk then performs. A predicate that means a name takes
 [`file_name`] of the path it is handed.
 
-### `pub fn glob(pattern: &PathPattern) -> Result<Glob, FsError> with Preopens`
+### `pub fn glob<P: IntoPathPattern>(pattern: P) -> Result<Glob, FsError> with Preopens`
 
 Every entry under the preopen that `pattern` matches, directories included,
 in the order [`walk_dir`] reaches them. The walk enters only a directory
 below which a match may lie, so `src/**` lists nothing outside `src`. A
 directory that cannot be listed is yielded as its error, as the walk does.
+
+`pattern` is a `PathPattern`, a reference to one, or its text, which a
+malformed one fails as `InvalidPattern`.
 
 ### `pub fn create_dir<S: AsStrSlice>(path: S) -> Result<(), FsError> with Preopens`
 
@@ -243,11 +246,19 @@ Create the directory `path` names, and every parent it needs. A directory
 that already exists is not a failure, and finding that out is a second look
 at the path, so this is one of the two calls with a window.
 
+## Traits
+
+### `pub trait IntoPathPattern with ()`
+
+What [`glob`] takes for its pattern.
+
+#### `fn into_path_pattern(self) -> Result<PathPattern, FsError>`
+
 ## Structs
 
 ### `pub struct FsError`
 
-Why a filesystem operation failed, and the path it failed on. `Display`
+An error this module raises, and the path or pattern it concerns. `Display`
 renders the pair: `"build/out.json: no such file or directory"`.
 
 #### `path: String`
@@ -325,6 +336,10 @@ Whether `path` matches the whole pattern. A `.` component of the path is
 skipped, and an absolute path's root is an empty first component, which
 only `**` matches.
 
+#### `impl IntoPathPattern for PathPattern`
+
+##### `fn into_path_pattern(self) -> Result<PathPattern, FsError>`
+
 ### `pub struct Glob`
 
 The matches [`glob`] finds.
@@ -357,6 +372,10 @@ The bytes read are not UTF-8 (`read_to_string` only).
 #### `PastEnd`
 
 The file ends before the bytes asked for (`read_linear_range` only).
+
+#### `InvalidPattern(PathPatternError)`
+
+The pattern text is malformed (`glob` only).
 
 #### `Io(ErrorCode)`
 

@@ -490,7 +490,22 @@ test "glob yields a directory the pattern names, and nothing where no path match
     }
     assert found.len() == 1;
     assert found[0] == `${dir}/one/two`;
-    assert fs::glob(&PathPattern::parse(`${dir}/none/*`).unwrap()).unwrap().next() == null;
+    assert fs::glob(PathPattern::parse(`${dir}/none/*`).unwrap()).unwrap().next() == null;
+}
+
+test "glob takes the text of a pattern, and reports a malformed one as its error" {
+    let dir = scratch("glob-text");
+    fs::write(`${dir}/a.txt`, &"").unwrap();
+
+    let mut found: List<String> = [];
+    for let entry of fs::glob(`${dir}/*.txt`).unwrap() {
+        found.push(entry.unwrap().path);
+    }
+    assert found.len() == 1 && found[0] == `${dir}/a.txt`;
+
+    let e = fs::glob("src/a?").unwrap_err();
+    assert e.kind matches { InvalidPattern(_::Reserved('?')) };
+    assert `${e}` == "src/a?: `?` is reserved in a path pattern; `\\?` matches it";
 }
 
 test "glob fails without a preopen, and yields a directory it cannot list as its error" {

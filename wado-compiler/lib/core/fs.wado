@@ -68,7 +68,7 @@ test {
     assert `${missing}`.contains("no such file or directory");
 }
 
-/// Why a filesystem operation failed, and the path it failed on. `Display`
+/// An error this module raises, and the path or pattern it concerns. `Display`
 /// renders the pair: `"build/out.json: no such file or directory"`.
 pub struct FsError {
     pub path: String,
@@ -86,6 +86,8 @@ pub variant FsErrorKind {
     NotUtf8(Utf8Error),
     /// The file ends before the bytes asked for (`read_linear_range` only).
     PastEnd,
+    /// The pattern text is malformed (`glob` only).
+    InvalidPattern(PathPatternError),
     Io(ErrorCode),
 }
 
@@ -109,6 +111,7 @@ impl FsErrorKind {
             _::NotFound => "no such file or directory",
             NotUtf8(e) => `not valid UTF-8: ${e}`,
             _::PastEnd => "the file ends before the bytes asked for",
+            InvalidPattern(e) => `${e}`,
             Io(code) => `${code:?}`,
         };
     }
@@ -832,9 +835,42 @@ fn match_segment(pieces: &List<SegmentPiece>, name: &StrSlice) -> bool {
 /// in the order [`walk_dir`] reaches them. The walk enters only a directory
 /// below which a match may lie, so `src/**` lists nothing outside `src`. A
 /// directory that cannot be listed is yielded as its error, as the walk does.
-pub fn glob(pattern: &PathPattern) -> Result<Glob, FsError> with Preopens {
+///
+/// `pattern` is a `PathPattern`, a reference to one, or its text, which a
+/// malformed one fails as `InvalidPattern`.
+pub fn glob<P: IntoPathPattern>(pattern: P) -> Result<Glob, FsError> with Preopens {
+    let pattern = pattern.into_path_pattern()?;
     let walk = walk_dir("", |entry| pattern.may_hold(&entry.path))?;
-    return Result::Ok(Glob { pattern: *pattern, walk });
+    return Result::Ok(Glob { pattern, walk });
+}
+
+/// What [`glob`] takes for its pattern.
+pub trait IntoPathPattern with () {
+    fn into_path_pattern(self) -> Result<PathPattern, FsError>;
+}
+
+impl IntoPathPattern for PathPattern {
+    fn into_path_pattern(self) -> Result<PathPattern, FsError> {
+        return Result::Ok(self);
+    }
+}
+
+impl IntoPathPattern for &PathPattern {
+    fn into_path_pattern(self) -> Result<PathPattern, FsError> {
+        return Result::Ok(*self);
+    }
+}
+
+impl<S: AsStrSlice> IntoPathPattern for S {
+    fn into_path_pattern(self) -> Result<PathPattern, FsError> {
+        return match PathPattern::parse(self) {
+            Ok(pattern) => Result::Ok(pattern),
+            Err(e) => Result::Err(FsError {
+                path: self.to_string(),
+                kind: FsErrorKind::InvalidPattern(e),
+            }),
+        };
+    }
 }
 
 /// The matches [`glob`] finds.

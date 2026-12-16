@@ -1977,6 +1977,7 @@ for let found of fs::walk_dir(".", |e| fs::file_name(&e.path).unwrap() != ".git"
 let tests = fs::PathPattern::parse("src/**/*_test.wado")?;   // `?`, `[` reserved; `\*` is a `*`
 tests.matches("src/a/b_test.wado");                      // true, no I/O
 for let found of fs::glob(&tests)? { println(`${found?.path}`); }
+for let found of fs::glob("docs/*.md")? { ... }          // text: InvalidPattern if malformed
 
 // Path text, no I/O: `/`-separated and preopen-relative, never URL rules
 fs::join("build", "out.json");                   // "build/out.json"
