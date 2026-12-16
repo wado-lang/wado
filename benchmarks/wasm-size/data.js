@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797431428264,
+  "lastUpdate": 1797432487059,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -94657,6 +94657,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/d561d9e6ce6df2db8ae5cfccc51de3ab0da6e70a"
         },
         "date": 1797431426952,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7701,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25887,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 347173,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "32a4906884b7ba02ed4c288ae951bbeaa215c973",
+          "message": "Merge pull request #3086 from wado-lang/refactor/loam-attention-operands\n\nrefactor(loam): an attention's operands cross into the runtime as one AttentionInputs",
+          "timestamp": "2026-12-16T23:25:11+09:00",
+          "tree_id": "afbcc53126fa0113cd2ebd66a6e8498840b417c7",
+          "url": "https://github.com/wado-lang/wado/commit/32a4906884b7ba02ed4c288ae951bbeaa215c973"
+        },
+        "date": 1797432486404,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
