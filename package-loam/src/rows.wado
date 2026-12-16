@@ -122,13 +122,8 @@ pub fn judged_rows(
 /// The operands `operation` reads as tensors. The rest are extents, positions
 /// or axes, which the build reads from the folded values.
 pub fn graph_operands(operation: &CoreNode) -> List<i32> {
-    return match &operation.op {
-        If(_) => [0],
-        _ => {
-            let facts = operation.op.facts();
-            (0..<operation.operands.len()).into_iter().filter(|i| facts.reads_elements(i)).collect();
-        },
-    };
+    let facts = operation.op.facts();
+    return (0..<operation.operands.len()).into_iter().filter(|i| facts.reads_elements(i)).collect();
 }
 
 /// The tensors among `operation`'s operands that each row's lengths computed.
