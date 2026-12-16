@@ -1,10 +1,13 @@
 //! Method lookup, operator resolution, and indexing trait dispatch.
 
-use super::scope::{BinderInScope, ParamRef, ScopeParams, ScopedBound, trait_params_from_impl};
+use super::scope::{
+    BinderInScope, ParamRef, Scope, ScopeParams, ScopedBound, trait_params_from_impl,
+};
 use super::trait_env::ImplTargetKey;
 use super::trait_query::{DerivedAt, SelfBinding, UnmetImplBound, UnmetKind, Unsettled};
 use super::type_resolution::ParamSpace;
 use std::borrow::Cow;
+use std::cell::Ref;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -38,7 +41,7 @@ use super::infer::{infer_var_answers, unify};
 use super::infer_hole::{BoundRows, DeclaredBound, Obligation};
 use super::instantiate::{InstanceKind, Instantiated, Instantiation};
 use super::sig::{InstantiatedImplSig, InstantiatedSig, MethodSig, Param, ReceivedSig};
-use super::solver_bridge::{ImplAsk, ImplReach};
+use super::solver_bridge::{FrameEnv, ImplAsk, ImplReach, SolverBridge};
 use super::synth::{ArgClass, ArgProbe, ArgSource, KeyedAccess, OpaqueReason};
 use super::trait_env::{ImplHeader, ImplMethodHeader, TraitEnv, header_as_written};
 use super::types::{
@@ -156,7 +159,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .iter()
                 .any(|&arg| table.contains_infer_var(arg))
         };
-        !open && !self.tysys.impl_reaches(def, Some(receiver_args))
+        !open
+            && !self
+                .tysys
+                .impl_reaches(&self.annotate_ctx, def, Some(receiver_args))
     }
 
     /// Whether the block declaring `method`, if a block does, reaches a
@@ -419,11 +425,16 @@ impl TypeSystem {
 
     /// Whether the impl block `def` reaches a receiver with these type arguments,
     /// the one reach decision every lookup reads; bringing none constrains none.
-    pub(crate) fn impl_reaches(&self, def: DefId, receiver_args: Option<&[TypeId]>) -> bool {
+    pub(super) fn impl_reaches(
+        &self,
+        ctx: &Scope,
+        def: DefId,
+        receiver_args: Option<&[TypeId]>,
+    ) -> bool {
         let Some(receiver_args) = receiver_args else {
             return true;
         };
-        self.impl_reaches_at(def, ImplAsk::Positions(receiver_args))
+        self.impl_reaches_at(ctx, def, ImplAsk::Positions(receiver_args))
             .unwrap_or_else(|| {
                 let table = self.type_table.borrow();
                 table.impl_target_reaches(table.impl_target_args(def), receiver_args)
@@ -432,68 +443,114 @@ impl TypeSystem {
 
     /// Whether the impl block `def`'s target, matched whole, reaches the
     /// receiver type `receiver` itself.
-    pub(crate) fn impl_reaches_whole(&self, def: DefId, receiver: TypeId) -> bool {
-        self.impl_reaches_at(def, ImplAsk::Whole(receiver))
+    pub(super) fn impl_reaches_whole(&self, ctx: &Scope, def: DefId, receiver: TypeId) -> bool {
+        self.impl_reaches_at(ctx, def, ImplAsk::Whole(receiver))
             .unwrap_or_else(|| {
                 let table = self.type_table.borrow();
                 table.binds_type_params(&[table.impl_target_whole(def)], &[receiver])
             })
     }
 
-    /// Whether the solver says impl block `def` reaches `ask`; `None` before
-    /// it is built, or where its lowering states nothing of the question.
-    pub(crate) fn impl_reaches_at(&self, def: DefId, ask: ImplAsk<'_>) -> Option<bool> {
-        let solver = self.solver.as_ref()?;
+    /// The solver, and the bounds in force in `ctx` as it reads them; `None`
+    /// before it is built.
+    fn solver_in<'s>(
+        &self,
+        ctx: impl Into<Option<&'s Scope>>,
+    ) -> Option<(Ref<'_, SolverBridge>, Option<FrameEnv>)> {
+        let solver = self.solver.as_ref()?.borrow();
+        let frame = ctx.into().map(|ctx| solver.frame_env(self, ctx));
+        Some((solver, frame))
+    }
+
+    /// Whether the solver says impl block `def` reaches `ask` in `ctx`;
+    /// `None` before it is built, or where its lowering states nothing of the
+    /// question.
+    pub(super) fn impl_reaches_at(
+        &self,
+        ctx: &Scope,
+        def: DefId,
+        ask: ImplAsk<'_>,
+    ) -> Option<bool> {
+        let (solver, frame) = self.solver_in(ctx)?;
         let table = self.type_table.borrow();
-        solver.borrow().impl_reaches_at(&table, def, ask)
+        solver.impl_reaches_at(&table, frame.as_ref(), def, ask)
     }
 
     /// Whether the impl block `def` reaches the receiver type `instance`.
-    pub(crate) fn impl_reaches_instance(&self, def: DefId, instance: TypeId) -> bool {
-        let table = self.type_table.borrow();
-        match self.solver.as_ref() {
-            Some(solver) => solver.borrow().impl_reaches_instance(&table, def, instance),
-            None => table.impl_reaches_instance(def, instance),
+    pub(super) fn impl_reaches_instance(&self, ctx: &Scope, def: DefId, instance: TypeId) -> bool {
+        match self.solver_in(ctx) {
+            Some((solver, frame)) => {
+                let table = self.type_table.borrow();
+                solver.impl_reaches_instance(&table, frame.as_ref(), def, instance)
+            }
+            None => self
+                .type_table
+                .borrow()
+                .impl_reaches_instance(def, instance),
         }
     }
 
-    /// What the solver says of impl block `def` at `ask`; `Unsaid` before the
-    /// solver is built.
-    fn impl_reach(&self, def: DefId, ask: ImplAsk<'_>) -> ImplReach {
-        self.solver.as_ref().map_or(ImplReach::Unsaid, |solver| {
-            let mut table = self.type_table.borrow_mut();
-            solver
-                .borrow()
-                .impl_binding_at(&mut table, &self.trait_env, def, ask)
-        })
+    /// What the solver says of impl block `def` at `ask` in `ctx`; `Unsaid`
+    /// before it is built.
+    fn impl_reach(&self, ctx: &Scope, def: DefId, ask: ImplAsk<'_>) -> ImplReach {
+        self.solver_in(ctx)
+            .map_or(ImplReach::Unsaid, |(solver, frame)| {
+                let mut table = self.type_table.borrow_mut();
+                solver.impl_binding_at(&mut table, frame.as_ref(), &self.trait_env, def, ask)
+            })
     }
 
     /// The slots impl block `def` binds at a receiver with `receiver_args`,
-    /// as the solver matches its target, then the slots its bounds project
-    /// from those.
-    pub(crate) fn impl_slots(&self, def: DefId, receiver_args: &[TypeId]) -> TypeArgMap {
-        let mut table = self.type_table.borrow_mut();
-        match self.solver.as_ref() {
-            Some(solver) => {
-                solver
-                    .borrow()
-                    .impl_slots(&mut table, &self.trait_env, def, receiver_args)
+    /// as the solver matches its target in `ctx`, then the slots its bounds
+    /// project from those.
+    pub(super) fn impl_slots(
+        &self,
+        ctx: &Scope,
+        def: DefId,
+        receiver_args: &[TypeId],
+    ) -> TypeArgMap {
+        self.impl_slots_in(Some(ctx), def, receiver_args)
+    }
+
+    /// [`Self::impl_slots`], asked in `ctx` where the receiver's arguments
+    /// name a frame's binders, else in none.
+    pub(super) fn impl_slots_in(
+        &self,
+        ctx: Option<&Scope>,
+        def: DefId,
+        receiver_args: &[TypeId],
+    ) -> TypeArgMap {
+        match self.solver_in(ctx) {
+            Some((solver, frame)) => {
+                let mut table = self.type_table.borrow_mut();
+                solver.impl_slots(
+                    &mut table,
+                    frame.as_ref(),
+                    &self.trait_env,
+                    def,
+                    receiver_args,
+                )
             }
-            None => table.impl_slots(def, receiver_args),
+            None => self.type_table.borrow_mut().impl_slots(def, receiver_args),
         }
     }
 
     /// The slots of impl block `def` a spelled list fills: its target's
     /// positions as [`Self::impl_slots`] reads them, then the slots past them
     /// by index.
-    pub(crate) fn impl_spelled_slots(&self, def: DefId, spelled: &[TypeId]) -> TypeArgMap {
+    pub(super) fn impl_spelled_slots(
+        &self,
+        ctx: &Scope,
+        def: DefId,
+        spelled: &[TypeId],
+    ) -> TypeArgMap {
         let positions = self
             .type_table
             .borrow()
             .impl_target_args(def)
             .len()
             .min(spelled.len());
-        let mut slots = self.impl_slots(def, &spelled[..positions]);
+        let mut slots = self.impl_slots(ctx, def, &spelled[..positions]);
         for (index, &arg) in (positions as u32..).zip(&spelled[positions..]) {
             slots
                 .entry(TypeParamId { owner: def, index })
@@ -505,8 +562,9 @@ impl TypeSystem {
     /// The slots of the block declaring `sig`, if a block does, at a receiver
     /// whose type arguments are `declaring_args`; `None` where the list cannot
     /// fill the block's target positions, which then take it positionally.
-    pub(crate) fn declared_call_slots(
+    pub(super) fn declared_call_slots(
         &self,
+        ctx: &Scope,
         sig: &MethodSig,
         declaring_args: &[TypeId],
     ) -> Option<TypeArgMap> {
@@ -515,18 +573,19 @@ impl TypeSystem {
         if positions == 0 || declaring_args.len() < positions {
             return None;
         }
-        Some(self.impl_spelled_slots(def, declaring_args))
+        Some(self.impl_spelled_slots(ctx, def, declaring_args))
     }
 
     /// `sig` filled for a call spelling `declaring_args` and `method_args`,
     /// the declaring block aligning the first ([`MethodSig::instantiate_call_with`]).
-    pub(crate) fn instantiate_declared_call(
+    pub(super) fn instantiate_declared_call(
         &self,
+        ctx: &Scope,
         sig: &MethodSig,
         declaring_args: &[TypeId],
         method_args: &[TypeId],
     ) -> InstantiatedSig {
-        let aligned = self.declared_call_slots(sig, declaring_args);
+        let aligned = self.declared_call_slots(ctx, sig, declaring_args);
         sig.instantiate_call_with(&self.type_table, aligned, declaring_args, method_args)
     }
 
@@ -535,21 +594,25 @@ impl TypeSystem {
     /// for the block to match; `None` where it misses. `open` tells the type
     /// table's matcher, which answers where the lowering states nothing,
     /// which variables it may answer.
-    pub(crate) fn impl_open_binding(
+    pub(super) fn impl_open_binding(
         &self,
+        ctx: &Scope,
         def: DefId,
         receiver_args: &[TypeId],
         open: &dyn Fn(TypeId) -> bool,
     ) -> Option<TargetBinding> {
-        let reach = self.solver.as_ref().map_or(ImplReach::Unsaid, |solver| {
-            let mut table = self.type_table.borrow_mut();
-            solver.borrow().impl_bound_at(
-                &mut table,
-                &self.trait_env,
-                def,
-                ImplAsk::Positions(receiver_args),
-            )
-        });
+        let reach = self
+            .solver_in(ctx)
+            .map_or(ImplReach::Unsaid, |(solver, frame)| {
+                let mut table = self.type_table.borrow_mut();
+                solver.impl_bound_at(
+                    &mut table,
+                    frame.as_ref(),
+                    &self.trait_env,
+                    def,
+                    ImplAsk::Positions(receiver_args),
+                )
+            });
         match reach {
             ImplReach::Binds(bound) => Some(TargetBinding::settled(bound.slots, bound.answers)),
             ImplReach::Misses => None,
@@ -571,10 +634,16 @@ impl TypeSystem {
     /// at the link of the receiver's newtype chain the target declares, or, a
     /// target naming no declaration (a value blanket's parameter), the
     /// receiver whole.
-    pub(crate) fn impl_receiver_slots(&self, def: DefId, receiver: TypeId) -> TypeArgMap {
+    pub(super) fn impl_receiver_slots(
+        &self,
+        ctx: &Scope,
+        def: DefId,
+        receiver: TypeId,
+    ) -> TypeArgMap {
         let decl = self.type_table.borrow().impl_target_decl(def);
         let Some(decl) = decl else {
-            if let ImplReach::Binds(mut slots) = self.impl_reach(def, ImplAsk::Whole(receiver)) {
+            if let ImplReach::Binds(mut slots) = self.impl_reach(ctx, def, ImplAsk::Whole(receiver))
+            {
                 self.type_table
                     .borrow_mut()
                     .project_impl_slots(def, &mut slots);
@@ -595,7 +664,7 @@ impl TypeSystem {
                     .expect("a receiver reaches the declaration its impl targets")
             }
         };
-        self.impl_slots(def, &args)
+        self.impl_slots(ctx, def, &args)
     }
 
     /// Whether every head inside the impl target argument `arg` names a
@@ -648,10 +717,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let trait_env = Arc::clone(&self.tysys.trait_env);
         let impl_refs = self.tysys.collect_trait_impl_refs(target);
         for impl_ref in &impl_refs {
+            let ctx = &self.annotate_ctx;
             if impl_header(&trait_env, impl_ref).trait_def() != Some(trait_)
                 || !self
                     .tysys
-                    .impl_reaches(impl_ref.0, Some(concrete_type_args))
+                    .impl_reaches(ctx, impl_ref.0, Some(concrete_type_args))
             {
                 continue;
             }
@@ -661,7 +731,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .impl_sig(impl_ref.0)
                 .instantiate_slots(
                     &self.tysys.type_table,
-                    &self.tysys.impl_slots(impl_ref.0, concrete_type_args),
+                    &self.tysys.impl_slots(ctx, impl_ref.0, concrete_type_args),
                 );
             if let Some(result) = project(self, impl_ref, &impl_sig) {
                 return Some(result);
@@ -1116,6 +1186,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     continue;
                 }
                 if let Some(info) = self.tysys.inherent_method_info(
+                    &self.annotate_ctx,
                     &impl_ref,
                     method_name,
                     receiver_type_args.as_deref(),
@@ -1140,6 +1211,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     continue;
                 }
                 if let Some(info) = self.tysys.inherent_method_info(
+                    &self.annotate_ctx,
                     &impl_ref,
                     method_name,
                     receiver_type_args.as_deref(),
@@ -1201,7 +1273,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         receiver: TypeId,
         receiver_type_args: Option<&[TypeId]>,
     ) -> bool {
-        self.tysys.impl_reaches(def, receiver_type_args)
+        self.tysys
+            .impl_reaches(&self.annotate_ctx, def, receiver_type_args)
             && self.tysys.check_impl_block_bounds(
                 &self.annotate_ctx,
                 def,
@@ -1241,7 +1314,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if !type_args.iter().any(|&arg| names_var(arg)) {
             return;
         }
-        if let Some(binding) = self.tysys.impl_open_binding(def, type_args, &names_var) {
+        let binding = self
+            .tysys
+            .impl_open_binding(&self.annotate_ctx, def, type_args, &names_var);
+        if let Some(binding) = binding {
             self.defer_impl_bounds(def, &binding.slots, &binding.slots, span, OwedBounds::All);
         }
     }
@@ -1321,7 +1397,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .into_iter()
                     .chain(on_ref)
                     .find_map(|def| {
-                        if !offers(self, def) || !self.tysys.impl_reaches(def, Some(&args)) {
+                        if !offers(self, def)
+                            || !self
+                                .tysys
+                                .impl_reaches(&self.annotate_ctx, def, Some(&args))
+                        {
                             return None;
                         }
                         self.tysys.unmet_impl_bound(
@@ -1470,7 +1550,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .trait_type_args
             .first()
             .copied();
-        let answer = self.tysys.impl_reaches_at(def, ImplAsk::FirstTraitArg(key));
+        let answer =
+            self.tysys
+                .impl_reaches_at(&self.annotate_ctx, def, ImplAsk::FirstTraitArg(key));
         answer.unwrap_or_else(|| {
             let tt = self.tysys.type_table.borrow();
             written.is_some_and(|written| tt.binds_type_params(&[written], &[key]))
@@ -1919,11 +2001,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// What impl block `def`'s target binds where it meets `receiver`, whose
     /// arguments hold variables a pending call is still to answer
-    /// ([`TypeTable::open_impl_target_binding`]); `None` where it does not.
+    /// ([`TypeSystem::impl_open_binding`]); `None` where it does not.
     fn open_target_binding(&self, receiver: TypeId, def: DefId) -> Option<TargetBinding> {
         let args = self.open_receiver_args(receiver)?;
         let open = |ty: TypeId| self.pending_owner_index(ty).is_some();
-        self.tysys.impl_open_binding(def, &args, &open)
+        self.tysys
+            .impl_open_binding(&self.annotate_ctx, def, &args, &open)
     }
 
     /// Bind a still-unbound method type param to its declared default,
@@ -2963,6 +3046,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let impl_is_concrete = self
             .tysys
             .impl_is_concrete_instantiation(&header.ty, &header.type_params);
+        // A parameter nested in a target argument (`T` in `impl<T> Peek for
+        // Listed<Option<T>>`) is what matching the target binds, asked in the
+        // caller's frame, whose types the receiver's arguments are.
+        let filled = receiver_type_args
+            .filter(|_| blanket_name.is_none())
+            .map(|type_args| {
+                self.tysys
+                    .impl_slots(&self.annotate_ctx, impl_ref.0, type_args)
+            });
 
         // Save trait context for this impl block scope. We use an inherited
         // scope (saves the full ctx via clone) and then selectively clear
@@ -2986,11 +3078,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     );
                 }
             }
-            // A parameter nested in a target argument (`T` in `impl<T> Peek for
-            // Listed<Option<T>>`) is what matching the target binds.
-            if blanket_name.is_none() {
-                let filled = scope.tysys.impl_slots(impl_ref.0, type_args);
-                Self::bind_from_slots(&mut scope, header, &param_slots, impl_ref.0, &filled);
+            if let Some(filled) = &filled {
+                Self::bind_from_slots(&mut scope, header, &param_slots, impl_ref.0, filled);
             }
             // For variadic pack params (..T in impl<..T> Trait for [..T]),
             // map the pack to a TypePack so that the method body can reference it.
@@ -4239,9 +4328,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 // in the impl's frame; instantiating it with the receiver's
                 // type arguments is what the by-name re-resolution below used
                 // to approximate.
-                let mut slots = s.tysys.impl_slots(impl_ref.0, &concrete_type_args);
+                let ctx = &s.annotate_ctx;
+                let mut slots = s.tysys.impl_slots(ctx, impl_ref.0, &concrete_type_args);
                 if let Some(pointee) = pointee {
-                    if !s.tysys.impl_reaches_instance(impl_ref.0, receiver) {
+                    if !s.tysys.impl_reaches_instance(ctx, impl_ref.0, receiver) {
                         return None;
                     }
                     let binder = {
@@ -4388,7 +4478,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         else {
             return container;
         };
-        let slots = self.tysys.impl_receiver_slots(def, container);
+        let slots = self
+            .tysys
+            .impl_receiver_slots(&self.annotate_ctx, def, container);
         let index_type = {
             let mut table = self.tysys.type_table.borrow_mut();
             let written = table.impl_trait_args(def).to_vec();
@@ -4454,7 +4546,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let slotted = s.tysys.type_table.borrow().impl_trait_sets_params(block);
                 let (impl_sig, trait_arg_slots) = if slotted {
                     let key = expected_index_type?;
-                    let mut slots = s.tysys.impl_receiver_slots(block, base_type_id);
+                    let mut slots =
+                        s.tysys
+                            .impl_receiver_slots(&s.annotate_ctx, block, base_type_id);
                     let mut table = s.tysys.type_table.borrow_mut();
                     let written = table.impl_trait_args(block).to_vec();
                     table.bind_each_into(&written, &[key], &mut slots);
@@ -4963,6 +5057,7 @@ impl TypeSystem {
     /// `impl_ref`, or `None` when the block declares no such method.
     fn inherent_method_info(
         &self,
+        ctx: &Scope,
         impl_ref: &ImplBlockRef,
         method_name: &str,
         receiver_type_args: Option<&[TypeId]>,
@@ -4971,7 +5066,7 @@ impl TypeSystem {
         let method_header = header.methods.iter().find(|m| m.name == method_name)?;
         let sig = self.signatures.method_sig(method_header.def)?;
         let receiver_type_args = receiver_type_args.unwrap_or(&[]);
-        let slots = self.impl_slots(impl_ref.0, receiver_type_args);
+        let slots = self.impl_slots(ctx, impl_ref.0, receiver_type_args);
         let effect_binding = self
             .type_table
             .borrow()

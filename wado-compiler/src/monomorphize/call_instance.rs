@@ -327,10 +327,14 @@ pub(super) fn open_slots(
     trait_env: &TraitEnv,
     type_table: &mut TypeTable,
 ) -> Option<TypeArgMap> {
-    let filled =
-        trait_env
-            .solver()
-            .impl_slots(type_table, trait_env, template.impl_origin?, receiver_args);
+    // An instance's arguments are concrete: no frame's bounds are asked.
+    let filled = trait_env.solver().impl_slots(
+        type_table,
+        None,
+        trait_env,
+        template.impl_origin?,
+        receiver_args,
+    );
     template
         .impl_type_params
         .iter()

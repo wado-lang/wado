@@ -1211,10 +1211,13 @@ impl Monomorphizer {
             && !type_table.impl_trait_sets_params(block)
         {
             let trait_env = &self.functions.trait_env;
-            substitution =
-                trait_env
-                    .solver()
-                    .impl_slots(type_table, trait_env, block, &key.impl_type_args);
+            substitution = trait_env.solver().impl_slots(
+                type_table,
+                None,
+                trait_env,
+                block,
+                &key.impl_type_args,
+            );
         }
         let non_pack_impl_params_count = generic
             .impl_type_params

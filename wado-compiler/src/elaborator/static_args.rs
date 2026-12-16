@@ -512,9 +512,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // `TreeMap::<String, i32>` spells the *target's* arguments;
             // `impl … for TreeMap<String, V>` numbers only `V`. The declaring
             // block is what aligns the two.
-            let instantiated =
-                self.tysys
-                    .instantiate_declared_call(sig, declaring_args, method_type_args);
+            let instantiated = self.tysys.instantiate_declared_call(
+                &self.annotate_ctx,
+                sig,
+                declaring_args,
+                method_type_args,
+            );
             // `param_types` leads with the receiver exactly where the spelling
             // wrote one, so the instantiated list must start at the same
             // parameter.
@@ -905,7 +908,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // At the receiver, so a literal argument is shaped by what the
             // receiver places in the impl's slots rather than by the slots.
             let at_receiver = |ty: TypeId| match receiver.ty() {
-                Some(receiver) => self.tysys.at_receiver(impl_def, receiver, ty),
+                Some(receiver) => {
+                    self.tysys
+                        .at_receiver(Some(&self.annotate_ctx), impl_def, receiver, ty)
+                }
                 None => ty,
             };
             let params: Vec<TypeId> = params.into_iter().map(at_receiver).collect();
@@ -959,7 +965,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 if !self.tysys.type_table.borrow().impl_trait_sets_params(block) {
                     return None;
                 }
-                let slots = self.tysys.impl_spelled_slots(block, receiver_args);
+                let slots = self
+                    .tysys
+                    .impl_spelled_slots(&self.annotate_ctx, block, receiver_args);
                 self.tysys
                     .unmet_slot_bound(&self.annotate_ctx, block, &slots, Unsettled::MayHold)
             });
@@ -985,7 +993,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.enforce_static_block_bounds(block, positions, span);
         let instance_args = block
             .and_then(|block| {
-                let given = self.tysys.impl_spelled_slots(block, positions);
+                let given = self
+                    .tysys
+                    .impl_spelled_slots(&self.annotate_ctx, block, positions);
                 self.slot_instance_args(block, given, params, args, return_type, span)
             })
             .unwrap_or_else(|| positions.to_vec());

@@ -1687,7 +1687,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .map(Some)
                     .collect()
             } else if let ([], &BoundImpls::One(block)) = (&in_force[..], &impls) {
-                let slots = self.tysys.impl_receiver_slots(block, subject);
+                let slots = self
+                    .tysys
+                    .impl_receiver_slots(&self.annotate_ctx, block, subject);
                 let mut table = self.tysys.type_table.borrow_mut();
                 table
                     .impl_trait_args(block)

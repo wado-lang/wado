@@ -5925,7 +5925,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     tt.bind_each_into(&written, &[from_type], &mut asked);
                     asked
                 };
-                let given = self.tysys.impl_receiver_slots(def, target_type);
+                let given = self
+                    .tysys
+                    .impl_receiver_slots(&self.annotate_ctx, def, target_type);
                 self.impl_instance_args(def, given, &asked)
             }
             _ => receiver_args.clone(),

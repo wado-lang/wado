@@ -4582,7 +4582,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .matched_param_types(target);
             (target, params)
         };
-        let frame = self.tysys.trait_frame_at(impl_def, receiver);
+        let frame = self
+            .tysys
+            .trait_frame_at(Some(&self.annotate_ctx), impl_def, receiver);
         let in_frame = sig.decl.instantiate(&self.tysys.type_table, &frame);
         sig.decl.param_types = in_frame.param_types;
         if sig.decl.return_type.is_some() {

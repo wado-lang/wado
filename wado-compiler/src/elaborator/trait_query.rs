@@ -1680,7 +1680,7 @@ impl TypeSystem {
         let receiver = {
             let table = self.type_table.borrow();
             if written_impl_reaches_by(&self.trait_env, trait_, type_id, &table, |block| {
-                self.impl_reaches_instance(block, type_id)
+                self.impl_reaches_instance(ctx, block, type_id)
             }) {
                 return true;
             }
@@ -1810,6 +1810,7 @@ impl TypeSystem {
     /// inference has yet to settle stays open.
     fn header_answers_bound_args(
         &self,
+        ctx: &Scope,
         block: DefId,
         header: &ImplHeader,
         wanted: &[FqTypeName],
@@ -1831,7 +1832,7 @@ impl TypeSystem {
         let slots = ImplParamSlots::of(&header.ty, &header.type_params);
         // Matched against the target at any depth: `T` in
         // `impl<T> Mark<T> for W<List<T>>` is the receiver's `List` element.
-        let placed = self.impl_slots(block, type_args);
+        let placed = self.impl_slots(ctx, block, type_args);
         let at_receiver: Vec<FqTypeName> = {
             let table = self.type_table.borrow();
             // A pack's slot is where its spread stands in the target, not one
@@ -1898,8 +1899,8 @@ impl TypeSystem {
                 // made an aliased bound unsatisfiable and a same-named foreign
                 // trait satisfied (#1785).
                 if header.trait_def() == Some(trait_)
-                    && self.header_answers_bound_args(entry, header, wanted, type_args)
-                    && self.impl_reaches(entry, type_args)
+                    && self.header_answers_bound_args(ctx, entry, header, wanted, type_args)
+                    && self.impl_reaches(ctx, entry, type_args)
                     && self.check_impl_block_bounds(
                         ctx,
                         entry,
@@ -2852,7 +2853,7 @@ impl TypeSystem {
         // `&Container<T>` reads the pointee's arguments, as its positions do.
         let impl_ty = header.ty.referent();
         if let ast::Type::Generic(_) = impl_ty {
-            let slots = self.impl_slots(def, type_args);
+            let slots = self.impl_slots(ctx, def, type_args);
             return self.unmet_slot_bound(ctx, def, &slots, unsettled);
         }
         // Variadic tuple impl (`impl<..T: Trait> Trait for [..T]`, e.g.
@@ -3891,7 +3892,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         // The receiver is keyed by head, so every impl on
                         // `List<_>` answers here, including ones implementing
                         // an instantiation this one contradicts.
-                        if !self.tysys.impl_reaches(entry, Some(&concrete_type_args)) {
+                        if !self.tysys.impl_reaches(
+                            &self.annotate_ctx,
+                            entry,
+                            Some(&concrete_type_args),
+                        ) {
                             continue;
                         }
                         let slots = ImplParamSlots::of(&header.ty, &header.type_params);
@@ -3940,7 +3945,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // binds `T` to `u8`, and `impl<T> Tr for Wrap<Option<T>>` for
             // `Wrap<Option<S>>` binds `T` to `S`: the target, matched at any
             // depth, says what each slot holds.
-            let slots = scope.tysys.impl_slots(info.def, &concrete_type_args);
+            let slots = scope
+                .tysys
+                .impl_slots(&scope.annotate_ctx, info.def, &concrete_type_args);
             for (param, slot) in &info.type_params {
                 let Some(slot) = *slot else {
                     continue;

@@ -2190,6 +2190,18 @@ impl SolverBridge {
         type_id: TypeId,
         variables: Variables,
     ) -> Result<(Env, SolverType), Unsaid> {
+        let frame = self.frame_env(tysys, ctx);
+        let table = tysys.type_table.borrow();
+        let placed = place_binder(&frame.binders, &table);
+        let ty = self
+            .lowering
+            .lower_type(&table, type_id, &placed, variables)?;
+        frame.said_of(&ty)?;
+        Ok((frame.env, ty))
+    }
+
+    /// The bounds in force in `ctx`, each binder in scope at its position.
+    pub(super) fn frame_env(&self, tysys: &TypeSystem, ctx: &scope::Scope) -> FrameEnv {
         // Every parameter in scope takes a position, bounded or not: an
         // unbounded `T` still appears in a receiver such as `Array<T>`, and a
         // receiver the environment cannot place lowers to nothing.
@@ -2323,16 +2335,11 @@ impl SolverBridge {
             env.param_bounds.push(ids);
             env.param_assoc.push(equalities);
         }
-        let ty = self
-            .lowering
-            .lower_type(&table, type_id, &placed, variables)?;
-        said(
-            unstated
-                .into_iter()
-                .filter(|&(position, _)| ty.mentions_param(position))
-                .map(|(_, unsaid)| Err(unsaid)),
-        )?;
-        Ok((env, ty))
+        FrameEnv {
+            env,
+            binders: binder_ids.clone(),
+            unstated,
+        }
     }
 
     /// Whether `type_id` is one type in `ctx`: no resolution or inference left
@@ -3156,7 +3163,13 @@ impl SolverBridge {
 
     /// The solver's match of the written impl block `block` against the
     /// receiver `ask` names, its answers in the solver's terms.
-    fn matched_at(&self, table: &TypeTable, block: DefId, ask: ImplAsk<'_>) -> Matched {
+    fn matched_at(
+        &self,
+        table: &TypeTable,
+        frame: Option<&FrameEnv>,
+        block: DefId,
+        ask: ImplAsk<'_>,
+    ) -> Matched {
         let positions = match ask {
             ImplAsk::Positions(positions) => positions,
             ImplAsk::Whole(receiver) | ImplAsk::FirstTraitArg(receiver) => &[receiver][..],
@@ -3178,13 +3191,18 @@ impl SolverBridge {
         };
         let noted = RefCell::new(IndexMap::default());
         let mut unknowns = Vec::new();
-        // The asking frame's binders, each a rigid parameter at the position
-        // it is first met at.
-        let binders: RefCell<IndexMap<Binder, u32>> = RefCell::new(IndexMap::default());
+        // The asking frame's binders at their positions, and any other binder
+        // a position names past them, at the position it is first met at.
+        let in_frame = frame.map_or(&[][..], |frame| frame.binders.as_slice());
+        let frame_place = place_binder(in_frame, table);
+        let past = u32::try_from(in_frame.len()).expect("fewer than 2^32 binders");
+        let others: RefCell<IndexMap<Binder, u32>> = RefCell::new(IndexMap::default());
         let place = |binder: Binder| {
-            let mut binders = binders.borrow_mut();
-            let next = u32::try_from(binders.len()).expect("fewer than 2^32 binders");
-            Some(*binders.entry(binder).or_insert(next))
+            frame_place(binder).or_else(|| {
+                let mut others = others.borrow_mut();
+                let next = past + u32::try_from(others.len()).expect("fewer than 2^32 binders");
+                Some(*others.entry(binder).or_insert(next))
+            })
         };
         let literal = |_| false;
         let variables = Variables::Asked { literal: &literal };
@@ -3215,10 +3233,17 @@ impl SolverBridge {
         let Ok(lowered) = lowered else {
             return Matched::Unsaid;
         };
-        // What each closure-bound binder is known to be: its bound.
-        let mut env = Env::default();
-        let met: Vec<Binder> = binders.borrow().keys().copied().collect();
-        for binder in met {
+        // A binder past the frame's is known by its closure bound alone.
+        let mut env = frame.map_or_else(Env::default, |frame| frame.env.clone());
+        let mut at = 0;
+        loop {
+            // Read apart from the loop: placing the bound's own binders
+            // appends to the list.
+            let next = others.borrow().get_index(at).map(|(&binder, _)| binder);
+            let Some(binder) = next else {
+                break;
+            };
+            at += 1;
             let bound = match binder {
                 Binder::Param(param) => table.fn_bound(param),
                 Binder::Family(_) => None,
@@ -3231,6 +3256,8 @@ impl SolverBridge {
                 Some(Ok(bound)) => Some(bound),
                 None => None,
             };
+            env.param_bounds.push(Vec::new());
+            env.param_assoc.push(Vec::new());
             env.param_fn_bounds.push(bound);
         }
         let (asked, trait_args) = match ask {
@@ -3255,6 +3282,9 @@ impl SolverBridge {
         let Some(asked) = asked else {
             return Matched::Unsaid;
         };
+        if frame.is_some_and(|frame| frame.said_of(&asked).is_err()) {
+            return Matched::Unsaid;
+        }
         match impl_binding(&self.program, &env, def, &asked, &trait_args) {
             Some(binding) => Matched::Reaches {
                 binding,
@@ -3271,10 +3301,11 @@ impl SolverBridge {
     pub(crate) fn impl_reaches_at(
         &self,
         table: &TypeTable,
+        frame: Option<&FrameEnv>,
         block: DefId,
         ask: ImplAsk<'_>,
     ) -> Option<bool> {
-        match self.matched_at(table, block, ask) {
+        match self.matched_at(table, frame, block, ask) {
             Matched::Reaches { .. } => Some(true),
             Matched::Misses => Some(false),
             Matched::Unsaid => None,
@@ -3287,11 +3318,13 @@ impl SolverBridge {
     pub(crate) fn impl_slots(
         &self,
         table: &mut TypeTable,
+        frame: Option<&FrameEnv>,
         trait_env: &TraitEnv,
         block: DefId,
         receiver_args: &[TypeId],
     ) -> TypeArgMap {
-        match self.impl_binding_at(table, trait_env, block, ImplAsk::Positions(receiver_args)) {
+        let ask = ImplAsk::Positions(receiver_args);
+        match self.impl_binding_at(table, frame, trait_env, block, ask) {
             ImplReach::Binds(mut slots) => {
                 table.project_impl_slots(block, &mut slots);
                 slots
@@ -3305,13 +3338,14 @@ impl SolverBridge {
     pub(crate) fn impl_reaches_instance(
         &self,
         table: &TypeTable,
+        frame: Option<&FrameEnv>,
         block: DefId,
         instance: TypeId,
     ) -> bool {
         table
             .impl_instance_positions(block, instance)
             .is_some_and(|positions| {
-                self.impl_reaches_at(table, block, ImplAsk::Positions(&positions))
+                self.impl_reaches_at(table, frame, block, ImplAsk::Positions(&positions))
                     .unwrap_or_else(|| {
                         table.impl_target_reaches(table.impl_target_args(block), &positions)
                     })
@@ -3325,11 +3359,12 @@ impl SolverBridge {
     pub(crate) fn impl_binding_at(
         &self,
         table: &mut TypeTable,
+        frame: Option<&FrameEnv>,
         trait_env: &TraitEnv,
         block: DefId,
         ask: ImplAsk<'_>,
     ) -> ImplReach {
-        match self.impl_bound_at(table, trait_env, block, ask) {
+        match self.impl_bound_at(table, frame, trait_env, block, ask) {
             ImplReach::Binds(bound) => ImplReach::Binds(bound.slots),
             ImplReach::Misses => ImplReach::Misses,
             ImplReach::Unsaid => ImplReach::Unsaid,
@@ -3341,11 +3376,12 @@ impl SolverBridge {
     pub(crate) fn impl_bound_at(
         &self,
         table: &mut TypeTable,
+        frame: Option<&FrameEnv>,
         trait_env: &TraitEnv,
         block: DefId,
         ask: ImplAsk<'_>,
     ) -> ImplReach<ImplBound> {
-        let (binding, noted, unknowns) = match self.matched_at(table, block, ask) {
+        let (binding, noted, unknowns) = match self.matched_at(table, frame, block, ask) {
             Matched::Reaches {
                 binding,
                 noted,
@@ -3514,6 +3550,31 @@ impl Lowering {
 /// The variable a receiver position the caller does not know yet stands for,
 /// counting down from here: past any variable the elaborator mints.
 const UNKNOWN_POSITION_VAR: u32 = u32::MAX;
+
+/// The bounds in force in one frame, as the solver reads them.
+#[derive(Clone)]
+pub(crate) struct FrameEnv {
+    env: Env,
+    /// The type of each binder in scope, at its position.
+    binders: Vec<TypeId>,
+    /// The positions whose bounds the lowering could not state, with why.
+    unstated: Vec<(u32, Unsaid)>,
+}
+
+impl FrameEnv {
+    /// `Err` where `ty` mentions a binder whose bounds went unstated: its
+    /// list is short of what the source declares, and answering from a short
+    /// list says more than the lowering saw.
+    fn said_of(&self, ty: &SolverType) -> Result<(), Unsaid> {
+        said(
+            self.unstated
+                .iter()
+                .filter(|&&(position, _)| ty.mentions_param(position))
+                .map(|&(_, unsaid)| Err(unsaid)),
+        )?;
+        Ok(())
+    }
+}
 
 /// The receiver an impl block is asked at.
 #[derive(Clone, Copy)]

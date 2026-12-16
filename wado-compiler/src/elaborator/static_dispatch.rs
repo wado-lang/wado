@@ -1099,7 +1099,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let declared = match &callee_sig {
                 Some(sig) => Some(
                     self.tysys
-                        .instantiate_declared_call(sig, &callee_args, &method_type_args)
+                        .instantiate_declared_call(
+                            &self.annotate_ctx,
+                            sig,
+                            &callee_args,
+                            &method_type_args,
+                        )
                         .return_type,
                 ),
                 None => blanket_return,
@@ -1242,7 +1247,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let own_ids = sig.own_type_param_ids();
             let declared_return = self
                 .tysys
-                .instantiate_declared_call(&sig, &declaring_args, &method_type_args)
+                .instantiate_declared_call(
+                    &self.annotate_ctx,
+                    &sig,
+                    &declaring_args,
+                    &method_type_args,
+                )
                 .return_type;
             let declared_return = self.answer_frame_projections(declared_return);
             // A bound on the method may name the block's parameters, which

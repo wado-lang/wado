@@ -782,7 +782,7 @@ fn inherent_method_template(
             |block| {
                 trait_env
                     .solver()
-                    .impl_reaches_instance(tt, block, receiver)
+                    .impl_reaches_instance(tt, None, block, receiver)
             },
         )
         .or_else(|| match tt.get(receiver) {
@@ -820,6 +820,9 @@ fn ref_impl_written(
     })
 }
 
+/// [`written_impl_reaches_by`] as the solver answers each block's reach,
+/// asked in no frame: a written impl's target reaches a receiver whatever
+/// bounds its binders carry.
 pub(crate) fn written_impl_reaches_where(
     trait_env: &TraitEnv,
     solver: &SolverBridge,
@@ -829,7 +832,7 @@ pub(crate) fn written_impl_reaches_where(
     admits: impl Fn(DefId) -> bool,
 ) -> bool {
     written_impl_reaches_by(trait_env, trait_, receiver, tt, |block| {
-        admits(block) && solver.impl_reaches_instance(tt, block, receiver)
+        admits(block) && solver.impl_reaches_instance(tt, None, block, receiver)
     })
 }
 

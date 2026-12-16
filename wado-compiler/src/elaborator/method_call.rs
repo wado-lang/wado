@@ -2806,7 +2806,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let shaped = target.decl().is_none().then_some(receiver_type).flatten();
         keys.retain(|key| {
             !self.impl_at_other_instantiation(*key, receiver_args)
-                && shaped.is_none_or(|receiver| self.tysys.impl_reaches_whole(*key, receiver))
+                && shaped.is_none_or(|receiver| {
+                    self.tysys
+                        .impl_reaches_whole(&self.annotate_ctx, *key, receiver)
+                })
         });
         keys
     }
