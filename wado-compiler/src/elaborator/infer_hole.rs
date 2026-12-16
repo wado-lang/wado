@@ -664,36 +664,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Fit the settled `answer` under the closure type `bound`, equating what
     /// the two leave open; whether it fits.
     fn fits_fn_bound(&mut self, answer: TypeId, bound: TypeId) -> bool {
-        let table = self.tysys.type_table.borrow();
-        let fitted = match (table.get(table.callable_head(answer)), table.get(bound)) {
-            (
-                ResolvedType::Function {
-                    is_mut,
-                    params,
-                    return_type,
-                    ..
-                },
-                ResolvedType::Function {
-                    is_mut: bound_mut,
-                    params: bound_params,
-                    return_type: bound_return,
-                    ..
-                },
-            ) if params.len() == bound_params.len() && (!is_mut || *bound_mut) => Some(
-                params
-                    .iter()
-                    .copied()
-                    .zip(bound_params.iter().copied())
-                    .chain([(*return_type, *bound_return)])
-                    .collect::<Vec<_>>(),
-            ),
-            _ => None,
+        let parts = {
+            let table = self.tysys.type_table.borrow();
+            (table.function_parts(answer), table.function_parts(bound))
         };
-        drop(table);
-        let Some(pairs) = fitted else {
+        let (Some((is_mut, actual)), Some((bound_mut, expected))) = parts else {
             return false;
         };
-        pairs.into_iter().all(|(actual, expected)| {
+        if actual.len() != expected.len() || (is_mut && !bound_mut) {
+            return false;
+        }
+        actual.into_iter().zip(expected).all(|(actual, expected)| {
             self.equate(actual, expected);
             let actual = self.apply_infer_holes(actual);
             let expected = self.apply_infer_holes(expected);

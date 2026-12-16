@@ -1208,13 +1208,10 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             let Some(sig) = param.fn_bound() else {
                 continue;
             };
-            let Some(binder) = self.annotate_ctx.trait_ctx.type_params.get(&param.name) else {
-                continue;
-            };
-            let Some(id) = RefCell::borrow(&self.tysys.type_table).type_param_id(binder.type_id)
-            else {
-                continue;
-            };
+            let binder = self.annotate_ctx.trait_ctx.type_params[&param.name];
+            let id = RefCell::borrow(&self.tysys.type_table)
+                .type_param_id(binder.type_id)
+                .expect("the frame binds each parameter it declares to its slot");
             let bound = self.resolve_type(&ast::Type::Function(Box::new(sig.clone())));
             self.tysys.type_table.borrow_mut().bound_by_fn(id, bound);
         }

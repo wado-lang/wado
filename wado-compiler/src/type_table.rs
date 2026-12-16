@@ -7737,11 +7737,7 @@ impl TypeTable {
                 ),
                 None => continue,
             };
-            if let Some(bound) = self.bind_type_params(&[projection.pattern], &[concrete]) {
-                for (slot, ty) in bound {
-                    slots.entry(slot).or_insert(ty);
-                }
-            }
+            self.bind_each_into(&[projection.pattern], &[concrete], slots);
         }
         self.project_fn_bound_slots(def, slots);
     }
@@ -7760,19 +7756,13 @@ impl TypeTable {
             let Some(&answer) = slots.get(&id) else {
                 continue;
             };
-            let Some(answer) = self.function_parts(answer) else {
+            let Some((_, answer)) = self.function_parts(answer) else {
                 continue;
             };
-            let Some(bound) = self.function_parts(bound) else {
-                continue;
-            };
-            for (written, concrete) in bound.into_iter().zip(answer) {
-                if let Some(bound) = self.bind_type_params(&[written], &[concrete]) {
-                    for (slot, ty) in bound {
-                        slots.entry(slot).or_insert(ty);
-                    }
-                }
-            }
+            let (_, bound) = self
+                .function_parts(bound)
+                .expect("a closure bound is a function type");
+            self.bind_each_into(&bound, &answer, slots);
         }
     }
 
@@ -7786,15 +7776,21 @@ impl TypeTable {
             .unwrap_or(head)
     }
 
-    /// A function type's parameter types and then its return type, as
-    /// [`Self::callable_head`] reads it. `None` for any other type.
-    fn function_parts(&self, ty: TypeId) -> Option<Vec<TypeId>> {
+    /// Whether a function type is a `fn mut`, and its parameter types and then
+    /// its return type, as [`Self::callable_head`] reads it. `None` for any
+    /// other type.
+    #[must_use]
+    pub fn function_parts(&self, ty: TypeId) -> Option<(bool, Vec<TypeId>)> {
         match self.get(self.callable_head(ty)) {
             ResolvedType::Function {
+                is_mut,
                 params,
                 return_type,
                 ..
-            } => Some(params.iter().copied().chain([*return_type]).collect()),
+            } => Some((
+                *is_mut,
+                params.iter().copied().chain([*return_type]).collect(),
+            )),
             _ => None,
         }
     }
