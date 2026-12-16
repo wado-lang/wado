@@ -37,6 +37,8 @@ inject syntax. A hole holding a `Regex` is spliced in as a non-capturing group,
 and its own groups keep capturing.
 
 ```wado
+use { re } from "wado-lang:re";
+
 let word = re#`\w+`#;
 let prefix = "Re: [draft]";
 let greeting = re#`^${prefix}: ${word}$`#;   // `prefix` matches as plain text

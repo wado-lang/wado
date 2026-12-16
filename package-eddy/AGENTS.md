@@ -14,8 +14,9 @@ tools (reading, searching and symbol lookup) and report candidates. One call
 merges them and keeps the most severe, and a reproducer agent per candidate
 writes and runs a test that shows it. A smaller reporter model then turns each
 reproducer's finding into a structured record. Eddy tries each reproduction
-again alone in a clean checkout and reports only the findings that reproduce,
-records the run in the wiki, and prices the tokens each model took.
+again alone in a clean checkout and reports only the findings that reproduce
+(under `--no-run`, every candidate unreproduced), records the run in the wiki,
+and prices the tokens each model took.
 
 ## Evaluation Set
 
