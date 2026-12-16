@@ -918,13 +918,12 @@ the Lean decoder by a factor of three.
 ### Roadmap
 
 The goal is that the translated `decode` inverts the translated `compress`.
-For every input, format, level and strategy, and every gzip header the
-setters of `GzipHeader` accept, `decode` of what `compress` writes returns the
-input with nothing after it, and for gzip the header `compress` was given.
+For every input below `2^26` bytes, every format, level and strategy, and every
+gzip header the setters of `GzipHeader` accept whose optional fields hold under
+`2^26` bytes, `decode` of what `compress` writes returns the input with nothing
+after it, and for gzip the header `compress` was given.
 
-The round trip is proved for an input below `2^26` bytes, and for gzip a header
-whose optional fields hold under `2^26` bytes. The bound is the proofs', not
-`core:zlib`'s. At up to 19 bits a byte, such an input keeps a block below the
+The bound is the proofs', not `core:zlib`'s. At up to 19 bits a byte, such an input keeps a block below the
 `2^31` bits the `BitWriter` proofs count in, and below the `2^28` bytes of
 `List<u8>` that `push_ok` is proved for. Lifting it means counting in wider numbers
 through every proof that carries those counts. `core:zlib`'s own bit counts do
