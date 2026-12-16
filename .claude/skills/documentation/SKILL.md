@@ -25,6 +25,8 @@ serves that.
 - Correct and fresh.
 - Text states what is, never how it came to be written: who asked for it, which
   review or incident prompted it, what it replaced, or that it was changed.
+- A doc states no implementation detail outside a WEP. It goes stale, and a
+  reader that far from the code has no way to notice.
 - Cutting cuts words, never a fact. A clause naming a pass, a type, a literal, a
   condition, an exception, a measurement, a name to grep for, or the bug behind
   the code is a fact, not detail.

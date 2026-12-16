@@ -7,8 +7,6 @@ This is the documentation directory of Wado.
 The `documentation` skill holds the rules for every doc. These add what is
 particular to `docs/`.
 
-- A document here states no implementation detail outside a WEP. It goes stale,
-  and a reader this far from the code has no way to notice.
 - A document's first `#` heading is its title in the index below.
 - After adding, removing, or retitling a document, run `mise run update-docs-index`.
 
