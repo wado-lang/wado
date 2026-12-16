@@ -1428,10 +1428,6 @@ Measured with
 while Windrow lived in this repository. The installed binary reruns it as
 `windrow --cache build/windrow [--min-tokens 100] wado-compiler/src/elaborator`.
 
-An impl block's frame (`elaborator.rs`) re-spells `is_real_type_param` inline
-twice, as `is_pack || !has_fn_bound()` behind a `fills_impl_slot` filter.
-Everywhere else the projection rule has one source.
-
 Finishing it: each row is a mechanical merge, and none changes what the language
 accepts — the e2e corpus is the verification.
 

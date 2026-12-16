@@ -641,6 +641,17 @@ names the call after the link of the receiver's chain the winner answers at. It
 holds no selection rule of its own, so an instance runs the body the order
 selected rather than one a second walk found.
 
+Whether one impl reaches a receiver, and what each of its parameters binds
+there, is the solver's answer as well (`impl_binding`). The elaborator asks it
+in the asking frame, whose bounds are the solver's environment, so a projection
+off the caller's own parameter normalizes as selection normalizes it.
+Synthesis and monomorphization ask it in no frame. The answer is total: a header
+the lowering dropped reaches nothing, as it is in no program; a receiver
+position the lowering cannot say, or one the caller left off, constrains
+nothing; and an answer the bridge does not build back as a type leaves its
+parameter unbound. The type table matches no impl target against a receiver for
+any of these questions.
+
 ### One resolution for every call form
 
 Every call that reaches a trait method asks one question: does `Self: Trait<Args>` hold, through which impl, and with which value for each of that impl's parameters. The
@@ -883,6 +894,18 @@ it, those whose bounds hold there (`narrow_to_reaching`, `slot_bounds_hold`),
 each from its own candidate list. An instance is keyed by every slot in slot order where the
 trait reference sets one and for a value blanket, and by the target's positions
 otherwise.
+
+### The type table resolves associated types itself
+
+An associated type of a concrete type (`<List<i32> as IntoIterator>::Item`) is
+answered by the type table, not by the solver. The table records each impl's
+binding (`AssocAnswers`), keeps the entries whose target reaches the instance
+(`entry_reaches`), binds the impl's parameters there (`entry_slots`), and
+applies its own agreement rule among several. That is a second impl selection
+beside the order, with its own matcher over impl targets. The solver reads its
+answers, since a projection on a concrete type reaches it already normalized.
+`project_impl_slots`, which fills the parameters an impl's bounds project after
+the solver binds its target, asks the same table.
 
 ### Specificity is refused, and now has a named cost
 
