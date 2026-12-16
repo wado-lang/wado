@@ -4,7 +4,7 @@ use { HashMap } from "core:collections";
 use { Extent } from "../src/extent.wado";
 use { axis_indices, carried_axes, fill_of, fold, reshape_target, shape_span, slice_bounds } from "../src/fold.wado";
 use { slice_cuts } from "../src/infer.wado";
-use { CoreNode, CoreOp, elementwise_op } from "../src/core.wado";
+use { ComputedOp, CoreNode, CoreOp, elementwise_op } from "../src/core.wado";
 use { Attr, Elements, Known, Node, Origin, Stored } from "../src/graph.wado";
 use { ElementKind } from "../src/runtime/tensor.wado";
 use { OnnxOp } from "../src/onnx_op.wado";
@@ -37,17 +37,22 @@ fn slice(inputs: List<String>, k: &HashMap<String, Known>) -> Result<CoreNode, S
     let n = onnx_node(_::Slice, inputs, []);
     let bounds = slice_bounds(&n, k)?;
     let cuts = slice_cuts(&n, &bounds, &extents_of(k, &inputs[0])).map_err(|e| `${e}`)?;
-    return Result::Ok(typed(CoreOp::Slice(cuts), _::Slice, [inputs[0]]));
+    return Result::Ok(typed(ComputedOp::Slice(cuts), _::Slice, [inputs[0]]));
 }
 
 /// `op`, written for an `onnx` node.
-fn typed(op: CoreOp, onnx: OnnxOp, inputs: List<String>) -> CoreNode {
+fn written(op: CoreOp, onnx: OnnxOp, inputs: List<String>) -> CoreNode {
     return CoreNode {
         op,
         operands: inputs,
         results: ["Y"],
         origin: Origin { name: "Y", op: onnx },
     };
+}
+
+/// The computed `op`, written for an `onnx` node.
+fn typed(op: ComputedOp, onnx: OnnxOp, inputs: List<String>) -> CoreNode {
+    return written(CoreOp::Computed(op), onnx, inputs);
 }
 
 /// An elementwise operator, as stage 0 writes it.
@@ -58,12 +63,12 @@ fn elementwise(op: OnnxOp, inputs: List<String>) -> CoreNode {
 /// A `Shape` of `X`, of rank `rank`, as stage 0 writes it.
 fn shape(rank: i32, attrs: List<Attr>) -> CoreNode {
     let span = shape_span(&onnx_node(_::Shape, ["X"], attrs), rank).unwrap();
-    return typed(CoreOp::ShapeOf(span), _::Shape, ["X"]);
+    return written(CoreOp::ShapeOf(span), _::Shape, ["X"]);
 }
 
 /// A `Range` of `S` to `L` by `D`, as stage 0 writes it.
 fn range() -> CoreNode {
-    return typed(CoreOp::Range, _::Range, ["S", "L", "D"]);
+    return typed(ComputedOp::Range, _::Range, ["S", "L", "D"]);
 }
 
 /// The extents of the known tensor `k` names `tensor`.
@@ -76,18 +81,18 @@ fn reshape(k: &HashMap<String, Known>) -> Result<CoreNode, String> {
     let mut owed: List<Condition> = [];
     let n = onnx_node(_::Reshape, ["D", "T"], []);
     let targets = reshape_target(&n, k, &extents_of(k, &"D"), &mut owed)?;
-    return Result::Ok(typed(CoreOp::Reshape(targets), _::Reshape, ["D"]));
+    return Result::Ok(typed(ComputedOp::Reshape(targets), _::Reshape, ["D"]));
 }
 
 /// An `Unsqueeze` or `Squeeze` of `S`, as stage 0 writes it.
 fn carry(op: OnnxOp, inputs: List<String>, attrs: List<Attr>, k: &HashMap<String, Known>) -> CoreNode {
     let picks = carried_axes(&onnx_node(op, inputs, attrs), k, &extents_of(k, &inputs[0])).unwrap();
-    return typed(CoreOp::Carry(picks), op, [inputs[0]]);
+    return typed(ComputedOp::Carry(picks), op, [inputs[0]]);
 }
 
 /// A `Cast` of `D` to `to`, as stage 0 writes it.
 fn convert(to: ElementKind) -> CoreNode {
-    return typed(CoreOp::Convert(to), _::Cast, ["D"]);
+    return typed(ComputedOp::Convert(to), _::Cast, ["D"]);
 }
 
 fn knowns(entries: List<[String, Known]>) -> HashMap<String, Known> {
@@ -276,7 +281,7 @@ test "a Range or Slice bound only the run knows leaves the node to the run" {
         ["Starts", ints([1], [0])],
         ["M", ints([4], [1, 2, 3, 4])],
     ]);
-    let symbolic = typed(CoreOp::Range, _::Range, ["Zero", "N", "One"]);
+    let symbolic = typed(ComputedOp::Range, _::Range, ["Zero", "N", "One"]);
     assert fold(&symbolic, &k, &runtime([])).unwrap() matches { null };
     assert fold(&slice(["M", "Starts", "Ends"], &k).unwrap(), &k, &runtime([])).unwrap() matches { null };
 }
@@ -313,9 +318,9 @@ test "a known tensor read through numbers only the run knows is left to the run"
     let n = onnx_node(_::Reshape, ["C", "R"], []);
     let targets = reshape_target(&n, &k, &extents_of(&k, &"C"), &mut owed).unwrap();
     for let operation of [
-        typed(CoreOp::Expand, _::Expand, ["C", "S"]),
-        typed(CoreOp::Reshape(targets), _::Reshape, ["C"]),
-        typed(CoreOp::Gather(1), _::Gather, ["C", "I"]),
+        typed(ComputedOp::Expand, _::Expand, ["C", "S"]),
+        typed(ComputedOp::Reshape(targets), _::Reshape, ["C"]),
+        typed(ComputedOp::Gather(1), _::Gather, ["C", "I"]),
     ] {
         assert fold(&operation, &k, &runtime([])).unwrap() matches { null };
     }
@@ -326,7 +331,7 @@ test "Gather with a scalar index drops the axis" {
         ["S", ints([3], [2, 3, 4])],
         ["I", ints([], [-2])],
     ]);
-    assert folded(typed(CoreOp::Gather(0), _::Gather, ["S", "I"]), k) == ints([], [3]);
+    assert folded(typed(ComputedOp::Gather(0), _::Gather, ["S", "I"]), k) == ints([], [3]);
 }
 
 test "Gather along an inner axis keeps the index shape" {
@@ -334,14 +339,14 @@ test "Gather along an inner axis keeps the index shape" {
         ["D", ints([2, 3], [1, 2, 3, 4, 5, 6])],
         ["I", ints([2], [2, 0])],
     ]);
-    assert folded(typed(CoreOp::Gather(1), _::Gather, ["D", "I"]), k) == ints([2, 2], [3, 1, 6, 4]);
+    assert folded(typed(ComputedOp::Gather(1), _::Gather, ["D", "I"]), k) == ints([2, 2], [3, 1, 6, 4]);
 }
 
 test "Gather reading a runtime tensor is left to the run" {
     let k = knowns([
         ["I", ints([1], [0])],
     ]);
-    assert fold(&typed(CoreOp::Gather(0), _::Gather, ["X", "I"]), &k, &runtime([2, 3, 4])).unwrap() matches { null };
+    assert fold(&typed(ComputedOp::Gather(0), _::Gather, ["X", "I"]), &k, &runtime([2, 3, 4])).unwrap() matches { null };
 }
 
 test "Unsqueeze and Squeeze move extent-1 axes" {
@@ -370,7 +375,7 @@ test "Concat joins along its axis" {
         ["A", ints([1], [-1])],
         ["B", ints([2], [4, 8])],
     ]);
-    assert folded(typed(CoreOp::Concat(0), _::Concat, ["A", "B"]), k) == ints([3], [-1, 4, 8]);
+    assert folded(typed(ComputedOp::Concat(0), _::Concat, ["A", "B"]), k) == ints([3], [-1, 4, 8]);
 }
 
 test "Slice clamps an end past the axis" {
@@ -529,7 +534,7 @@ test "ConstantOfShape of an empty shape is a scalar" {
         ["S", ints([0], [])],
     ]);
     let fill = fill_of(&onnx_node(_::ConstantOfShape, ["S"], [])).unwrap();
-    assert folded(typed(CoreOp::Fill(fill), _::ConstantOfShape, ["S"]), k) == floats([], [0.0]);
+    assert folded(typed(ComputedOp::Fill(fill), _::ConstantOfShape, ["S"]), k) == floats([], [0.0]);
 }
 
 test "Reshape infers the one negative extent" {

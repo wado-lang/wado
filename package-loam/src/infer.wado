@@ -764,11 +764,17 @@ fn typed_results(
         origin,
         a.elementwise(b, origin.op.name(), &mut scope.owed, &mut scope.axes),
     );
-    let one: Result<[Shape, Option<ElementKind>], InferError> = match operation.op {
+    let op = match &operation.op {
+        Computed(op) => op,
         Attention(options) => {
-            let shapes = attention(operation, &options, &scope.shapes, &scope.known, &mut scope.owed, &mut scope.axes)?;
+            let shapes = attention(operation, options, &scope.shapes, &scope.known, &mut scope.owed, &mut scope.axes)?;
             return Result::Ok([shapes, shared_element(origin, read, &scope.elements, false)?]);
         },
+        // `interpret` checks an `If` apart, and a constant and a shape always
+        // fold.
+        Constant(_) | ShapeOf(_) | If(_) => unreachable(),
+    };
+    let one: Result<[Shape, Option<ElementKind>], InferError> = match *op {
         Unary(_) => Result::Ok([
             operand(0),
             computed_in(false)?,
@@ -979,9 +985,6 @@ fn typed_results(
             )?;
             Result::Ok([shape, computed]);
         },
-        // `interpret` checks an `If` apart, and a constant and a shape always
-        // fold.
-        Constant(_) | ShapeOf(_) | If(_) => unreachable(),
     };
     let [shape, produced] = one?;
     return Result::Ok([
@@ -1264,7 +1267,7 @@ fn packed_element(
     elements: &HashMap<String, ElementKind>,
 ) -> Result<Option<ElementKind>, InferError> {
     let op = operation.origin.op;
-    let gathers = operation.op matches { PackedGather(_) };
+    let gathers = operation.op matches { Computed(PackedGather(_)) };
     let scales = operation.operands[weights[0].scales];
     let element = elements.get(scales);
     for let [index, input] of operation.operands.into_iter().enumerate() {
