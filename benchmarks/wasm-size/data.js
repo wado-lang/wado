@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797399180057,
+  "lastUpdate": 1797406618582,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -94261,6 +94261,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/76f5b84cef69ba8b9098a2d7bb5bc8c3c8230b0b"
         },
         "date": 1797399178739,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7688,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25900,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346769,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0ccd3393d408ec479f9a7ad862e22695081cde34",
+          "message": "Merge pull request #3080 from wado-lang/refactor/loam-program-layout\n\nrefactor(loam): one struct holds the order a program takes its arguments in",
+          "timestamp": "2026-12-16T16:19:59+09:00",
+          "tree_id": "73411525630560a6d67b7854116f42b22b3d57db",
+          "url": "https://github.com/wado-lang/wado/commit/0ccd3393d408ec479f9a7ad862e22695081cde34"
+        },
+        "date": 1797406618158,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
