@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797406618582,
+  "lastUpdate": 1797408555599,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -94305,6 +94305,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/0ccd3393d408ec479f9a7ad862e22695081cde34"
         },
         "date": 1797406618158,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7688,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25900,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346769,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e56f0566a2a722c41d3ca9503564ff3f746e096f",
+          "message": "Merge pull request #3078 from wado-lang/gfx/ecstatic-faraday-431msd\n\nfeat(core:fs)!: one glob syntax for the toolchain and Wado programs, with `fs::glob`",
+          "timestamp": "2026-12-16T16:37:00+09:00",
+          "tree_id": "314f09c3548bd70c4eb9a8937f8d8c02a6fd3f40",
+          "url": "https://github.com/wado-lang/wado/commit/e56f0566a2a722c41d3ca9503564ff3f746e096f"
+        },
+        "date": 1797408555169,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
