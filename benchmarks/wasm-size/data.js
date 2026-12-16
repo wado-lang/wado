@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797414860796,
+  "lastUpdate": 1797417463533,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -94437,6 +94437,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/5c3c6aa9c5ae2a54d12025254397befb984f96d7"
         },
         "date": 1797414859871,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7688,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25900,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346769,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2cf7049db49c0e828fd434b58fd67aa049ccda23",
+          "message": "Merge pull request #3082 from wado-lang/refactor/loam-packed-slots\n\nrefactor(loam): each packed operation's operand layout is named once",
+          "timestamp": "2026-12-16T18:10:56+09:00",
+          "tree_id": "1006c9bab764ba1455e42a403dd234b2aa981f25",
+          "url": "https://github.com/wado-lang/wado/commit/2cf7049db49c0e828fd434b58fd67aa049ccda23"
+        },
+        "date": 1797417462548,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
