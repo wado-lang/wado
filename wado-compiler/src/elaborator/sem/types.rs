@@ -11,7 +11,10 @@ use crate::defs::DefId;
 use crate::elaborator::sig;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
-use crate::name::{DeclaredHead, FqTraitName, FqTypeName, LocalMethodName, Receiver};
+use crate::name::{
+    DEFAULT_SITE_FILE, DEFAULT_SITE_FUNCTION, DEFAULT_SITE_LINE, DeclaredHead, FqTraitName,
+    FqTypeName, LocalMethodName, Receiver,
+};
 use crate::tir;
 use crate::tir::{EffectRef, FunctionRef, ResolvedType, TirEffectOp, TirTypeParam, TypeId};
 use crate::token::Span;
@@ -758,6 +761,30 @@ impl DefaultSite {
             .collect();
         table.substitute_type_params(holder.returns, &subst)
     }
+
+    /// Whether a default returning `returns` stands for `expected` because
+    /// `expected` is the newtype whose inherited static this site calls: the
+    /// static's `Self` is the newtype, and its default the base value.
+    pub(crate) fn stands_for_self(
+        &self,
+        expected: TypeId,
+        returns: TypeId,
+        table: &TypeTable,
+    ) -> bool {
+        self.self_type == Some(expected) && table.newtype_chain_holds(expected, returns)
+    }
+}
+
+/// The parameters a located holder takes its caller's site in, `#file`'s,
+/// `#line`'s and `#function`'s in that order, by name and type. A default's
+/// walk binds them as locals, which a closure there captures by name.
+pub(crate) fn site_params(table: &mut TypeTable) -> [(&'static str, TypeId); 3] {
+    let string_type = table.make_compiler_struct(CompilerItem::String);
+    [
+        (DEFAULT_SITE_FILE, string_type),
+        (DEFAULT_SITE_LINE, TypeTable::I32),
+        (DEFAULT_SITE_FUNCTION, string_type),
+    ]
 }
 
 /// The function a default is reified into once, which every site leaving the

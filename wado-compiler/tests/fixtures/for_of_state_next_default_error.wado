@@ -1,0 +1,39 @@
+// A for-of turns a `ForOf` state by a call no source spells, which has no site
+// to fill a default at: the state's `next` must take no argument but itself.
+
+affine struct Countdown {
+    n: i32,
+}
+
+struct Ticks {
+    left: i32,
+}
+
+impl Ticks {
+    fn next(&mut self, step: i32 = 1) -> Option<i32> {
+        if self.left <= 0 {
+            return null;
+        }
+        self.left -= step;
+        return Some(self.left);
+    }
+}
+
+impl ForOf for Countdown {
+    type Item = i32;
+    type State = Ticks;
+
+    fn start(self) -> Ticks {
+        return Ticks { left: self.n };
+    }
+}
+
+test {
+    let c = Countdown { n: 3 };
+    for let t of c {
+        assert t >= 0;
+    }
+}
+
+__DATA__
+{"compile_error": ":33:5: error: expected 1 arguments, found 0"}

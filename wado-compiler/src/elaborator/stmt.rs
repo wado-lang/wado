@@ -3049,7 +3049,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 self.tysys.required_compiler_trait(CompilerItem::ForOf),
             )
         } else {
-            ("into_iter", None)
+            (
+                "into_iter",
+                self.tysys.required_compiler_trait(CompilerItem::IntoIterator),
+            )
         };
 
         // `<receiver>.start()` / `.into_iter()` — the synthetic call passes
@@ -3117,17 +3120,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // would otherwise reject it).
         let ctx = &mut ctx.enter_label(label);
 
-        // `$iter_N.next()` — dispatch on the `$iter_N` local, no AST. A kept
-        // cell's turn is `Iterator::next` of what it holds, which no method
-        // an impl gives the cell answers for.
-        let (next_receiver, next_trait) = if walks_cell {
+        // `$iter_N.next()` — dispatch on the `$iter_N` local, no AST. A
+        // `ForOf` state turns by its own `next`; anything else is an
+        // iterator, whose turn is `Iterator::next`. A kept cell's is that of
+        // what it holds, which no method an impl gives the cell answers for.
+        let next_receiver = if walks_cell {
             let cell_ref = self.tysys.type_table.borrow_mut().cell_mut_ref(iter_type);
-            (
-                cell_ref.expect("a kept cell"),
-                self.tysys.required_compiler_trait(CompilerItem::Iterator),
-            )
+            cell_ref.expect("a kept cell")
         } else {
-            (iter_type, None)
+            iter_type
+        };
+        let next_trait = if walks_value {
+            None
+        } else {
+            self.tysys.required_compiler_trait(CompilerItem::Iterator)
         };
         let next_outcome = self.resolve_method_call_with(
             MethodCallInput {

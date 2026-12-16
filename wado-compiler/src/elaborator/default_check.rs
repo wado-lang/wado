@@ -34,10 +34,8 @@ pub(super) fn mismatched_defaults(
         let holders = &semantics[&site.home].types.default_holders;
         for &(default, expected) in &site.defaults {
             let found_type = site.holder_returns(&holders[&default], type_table);
-            // A newtype inheriting a static is `Self` at the site: the base
-            // value its default returns stands for it.
             if check_assignable(found_type, expected, type_table) != TypeCheckResult::Incompatible
-                || type_table.newtype_chain_holds(expected, found_type)
+                || site.stands_for_self(expected, found_type, type_table)
             {
                 continue;
             }

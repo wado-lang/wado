@@ -1,0 +1,15 @@
+// A default typed `f64` at its declaration does not become a newtype over
+// `f64` at a site that settles the parameter to one: that takes an `as`.
+
+type Meters = f64;
+
+fn g<T = f64>(x: T = 1.5) -> T {
+    return x;
+}
+
+test {
+    let m = g::<Meters>();
+}
+
+__DATA__
+{"compile_error": ":11:13: error: type mismatch: expected 'Meters', found 'f64'"}

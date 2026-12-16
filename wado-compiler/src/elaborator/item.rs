@@ -39,7 +39,7 @@ use crate::elaborator::method_lookup::{
     ImplParamSlots, impl_target_args, impl_target_head_args, impl_target_written_args,
 };
 use crate::elaborator::sem::decls::FunctionSig;
-use crate::elaborator::sem::types::{DefaultHolderSig, MethodNames};
+use crate::elaborator::sem::types::{DefaultHolderSig, MethodNames, site_params};
 use crate::elaborator::sig;
 use crate::elaborator::sig::{ImplSig, TraitMethod, TraitSig, own_params_of};
 use crate::elaborator::trait_env::get_type_name_static;
@@ -1284,7 +1284,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // A statement of its own: a report here stands for no slot another
         // default leaves open.
         let returns = self.in_statement(default_ast.span(), |s| {
-            let resolved = s.resolve_expr(default_ast, ctx, Some(defaulted));
+            let resolved = s.resolve_default(default_ast, ctx, defaulted);
             let expected = if resolved == type_id {
                 type_id
             } else {
@@ -1295,6 +1295,25 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         });
         let named = self.refuse_named_affine_params(default_ast, earlier);
         self.record_default_holder(default_ast, of, named, returns);
+    }
+
+    /// Resolve `default_ast` against `expected` in `ctx`, as its holder walks
+    /// it: where it may read the site's location, with the parameters the
+    /// holder takes the site in bound, so a closure there captures them.
+    fn resolve_default(
+        &mut self,
+        default_ast: &ast::Expr,
+        ctx: &mut FunctionContext,
+        expected: TypeId,
+    ) -> TypeId {
+        let ctx = &mut ctx.enter_scope();
+        if reaches_location(default_ast) {
+            let span = default_ast.span();
+            for (name, type_id) in site_params(&mut self.tysys.type_table.borrow_mut()) {
+                ctx.add_local_at(name.to_string(), type_id, false, None, span);
+            }
+        }
+        self.resolve_expr(default_ast, ctx, Some(expected))
     }
 
     /// The earlier parameters `default_ast` names, in declaration order, each
@@ -1365,8 +1384,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 })
                 .collect()
         };
-        let mut reach = ReachesLocation::default();
-        reach.visit_expr(default_ast);
         self.sem.types.default_holders.insert(
             default_ast.id(),
             DefaultHolderSig {
@@ -1376,7 +1393,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     .expect("a declaration lists fewer than 2^32 parameters"),
                 type_params,
                 named,
-                located: reach.0,
+                located: reaches_location(default_ast),
                 returns,
             },
         );
@@ -1910,7 +1927,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         for (index, (field, &type_id)) in struct_decl.fields.iter().zip(field_types).enumerate() {
             if let Some(default_ast) = &field.default {
                 self.in_statement(default_ast.span(), |s| {
-                    let resolved = s.resolve_expr(default_ast, &mut field_ctx, Some(type_id));
+                    let resolved = s.resolve_default(default_ast, &mut field_ctx, type_id);
                     s.typecheck_value(default_ast, resolved, type_id);
                 });
                 let of = DefaultOf { decl, index };
@@ -3460,4 +3477,11 @@ impl AstVisitor<'_> for ReachesLocation {
         }
         walk_expr(self, expr);
     }
+}
+
+/// Whether `expr` may read the site's location, as [`ReachesLocation`] says.
+pub(super) fn reaches_location(expr: &ast::Expr) -> bool {
+    let mut reach = ReachesLocation::default();
+    reach.visit_expr(expr);
+    reach.0
 }

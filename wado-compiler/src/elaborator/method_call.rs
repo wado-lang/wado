@@ -20,7 +20,7 @@ use crate::tir::{
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
-use super::call::{CallSolve, DefaultsAt, bind_nearer, omits_a_default};
+use super::call::{CallSolve, DefaultsAt, bind_nearer};
 use super::callee::StaticMethodRef;
 use super::coercion::ExpectedReturn;
 use super::expr::IndexAccess;
@@ -1114,8 +1114,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Some(inst) => self.instantiate_types(&expected_param_types, inst),
             None => expected_param_types.clone(),
         };
-        match defaults_site.or(call_id) {
-            Some(id) => self.fill_trailing_defaults(
+        // A call no source spells, such as a for-of's turn of its state, has
+        // no site to fill a default at, so its every parameter is required.
+        let site = defaults_site.or(call_id);
+        if let Some(id) = site {
+            self.fill_trailing_defaults(
                 &mut args,
                 &default_expected,
                 &defaults,
@@ -1123,17 +1126,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 Some(self_binding),
                 &default_type_bindings,
                 DefaultsAt { id, span },
-            ),
-            None => assert!(
-                !omits_a_default(args.len(), &defaults),
-                "a call no source spells leaves no default out"
-            ),
+            );
         }
 
         // Arity, once the declared defaults have filled what they can. A
-        // defaulted parameter is optional and the rest are required; the
-        // receiver is neither, so `args` and `expected_param_types` count the
-        // same list.
+        // defaulted parameter a spelled call leaves out is optional and the
+        // rest are required; the receiver is neither, so `args` and
+        // `expected_param_types` count the same list.
         //
         // Here rather than beside the per-argument check below, which waits for
         // inference: a call of the wrong length has no operand list to infer
@@ -1141,7 +1140,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // guards it because the recovery `MethodInfo` above declares no
         // parameters, and "expected 0 arguments" is not "no method of that
         // name".
-        let optional = param_defaults.iter().filter(|d| d.is_some()).count();
+        let optional = match site {
+            Some(_) => param_defaults.iter().filter(|d| d.is_some()).count(),
+            None => 0,
+        };
         let required = expected_param_types.len().saturating_sub(optional);
         if method_found && (args.len() < required || args.len() > expected_param_types.len()) {
             // A qualified call writes the receiver among its arguments.

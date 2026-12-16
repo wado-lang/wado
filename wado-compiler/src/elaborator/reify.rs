@@ -61,7 +61,7 @@ use crate::elaborator::expr::{compose_union_plan, peel_to_struct, spread_fields}
 use crate::elaborator::float_literal::{FloatFormat, float_literal_bits};
 use crate::elaborator::method_lookup::adjusted_receiver_type;
 use crate::elaborator::sem::types::{
-    BodyFacts, CoercionKind, DeclaredAttrs, DefaultHolderSig, DefaultSite, DesugarKind,
+    BodyFacts, CoercionKind, DeclaredAttrs, DefaultHolderSig, DefaultSite, DesugarKind, site_params,
     ForOfIndexWalk, ForOfIteratorInfo, FromCallFacts, ImplFacts, InPlaceWalk, IndirectCallee,
     KeyValueCoercionFacts, ListViewConversion, LiteralCallee, LiteralFromCall, MethodDispatch,
     MethodNames, OperatorDispatch, SequenceCoercionFacts, StaticMethodDispatch, dispatched_on_cell,
@@ -85,8 +85,7 @@ use crate::format_spec::FormatKind;
 use crate::hashmap;
 use crate::lexer::defaults_to_float;
 use crate::name::{
-    DEFAULT_SITE_FILE, DEFAULT_SITE_FUNCTION, DEFAULT_SITE_LINE, DeclaredHead, LocalMethodName,
-    MethodName, assert_capture_name, assert_seen_name, assert_text_name,
+    DeclaredHead, LocalMethodName, MethodName, assert_capture_name, assert_seen_name, assert_text_name,
     constant_pattern_local_name, deref_capture_name, display_function_name,
     effect_default_impl_name, for_body_label, mangle_local_item_name, minted_name, minted_what,
     range_local_name, template_block_label, template_hole_local, test_function_name,
@@ -553,10 +552,6 @@ pub(crate) struct Reify<'a> {
     pub(crate) arm_through_mut: bool,
     /// The bindings the arm pattern being reified holds for its arm.
     pub(crate) held_bindings: Vec<HeldBinding>,
-    /// Where a location literal (`#file` / `#line` / `#function`) in a
-    /// default's holder reads the site that called it. `None` outside one,
-    /// where the literal reports where it is written.
-    pub(crate) call_site_location: Option<SiteParams>,
     /// Local struct declarations (`Stmt::Item`) built while walking a
     /// function body's statements, flushed into the module's TIR at the
     /// same point `pending_anonymous_structs` is. Reify-owned (not on
@@ -634,14 +629,6 @@ impl OwnershipFacts for ReifyFacts<'_, '_> {
     }
 }
 
-/// The locals a default's holder takes its caller's site in.
-#[derive(Clone, Copy)]
-pub(crate) struct SiteParams {
-    file: u32,
-    line: u32,
-    function: u32,
-}
-
 /// What a call of a default's holder is made with, besides the holder.
 struct HolderCall {
     /// The module that declared the default.
@@ -709,7 +696,6 @@ impl<'a> Reify<'a> {
             in_arm_pattern: false,
             arm_through_mut: false,
             held_bindings: Vec::new(),
-            call_site_location: None,
             pending_local_structs: IndexMap::default(),
             pending_template_structs: Vec::new(),
             pending_local_newtypes: IndexMap::default(),
@@ -1238,13 +1224,14 @@ impl<'a> Reify<'a> {
             .ann_decl_affine_params(struct_decl.id)
             .expect("a struct's field defaults are resolved with its affine parameters recorded");
         // Named as `resolve_struct` names the frame a default is walked in.
-        let field_ctx = FunctionContext::new(TypeTable::UNIT, format!("struct:{}", struct_decl.name));
+        let mut field_ctx =
+            FunctionContext::new(TypeTable::UNIT, format!("struct:{}", struct_decl.name));
         (struct_decl.fields.iter().zip(field_types).enumerate())
             .map(|(index, (field, &type_id))| {
                 let default = field.default.as_ref().map(|default| {
                     let holder = self.reify_default_holder(default, &[], &[], &affine_params);
                     self.pending_field_defaults_holders.push(holder);
-                    self.default_in_frame(default, &field_ctx)
+                    self.default_in_frame(default, &mut field_ctx)
                 });
                 Self::reify_struct_field(field, index, type_id, default)
             })
@@ -1288,13 +1275,9 @@ impl<'a> Reify<'a> {
                 bind_param(&params[at], param_types[at], &mut ctx)
             })
             .collect();
-        let site = sig.located.then(|| {
-            let string_type = self
-                .tysys
-                .type_table
-                .borrow_mut()
-                .make_compiler_struct(CompilerItem::String);
-            let mut take = |name: &str, type_id: TypeId| {
+        if sig.located {
+            let site = site_params(&mut self.tysys.type_table.borrow_mut());
+            for (name, type_id) in site {
                 let local_index = ctx.add_local_at(name.to_string(), type_id, false, None, span);
                 holder_params.push(TirParam {
                     name: name.to_string(),
@@ -1303,20 +1286,9 @@ impl<'a> Reify<'a> {
                     is_mut: false,
                     span,
                 });
-                local_index
-            };
-            SiteParams {
-                file: take(DEFAULT_SITE_FILE, string_type),
-                line: take(DEFAULT_SITE_LINE, TypeTable::I32),
-                function: take(DEFAULT_SITE_FUNCTION, string_type),
             }
-        });
-        let (value, _) = util::replaced(
-            self,
-            |this| &mut this.call_site_location,
-            site,
-            |this| this.reify_default(default, affine_params, &mut ctx, sig.returns),
-        );
+        }
+        let value = self.reify_default(default, affine_params, &mut ctx, sig.returns);
         let body = TirBlock::new(
             vec![TirStmt::new(
                 TirStmtKind::Return { value: Some(value) },
@@ -8031,7 +8003,7 @@ impl<'a> Reify<'a> {
         holder: &DefaultHolderSig,
         args: Vec<CallArg>,
         expected: TypeId,
-        ctx: &FunctionContext,
+        ctx: &mut FunctionContext,
     ) -> TirExpr {
         let returns = site.holder_returns(holder, &mut self.tysys.type_table.borrow_mut());
         let call = self.holder_call(
@@ -8046,7 +8018,7 @@ impl<'a> Reify<'a> {
             args,
             ctx,
         );
-        if (self.tysys.type_table.borrow()).newtype_chain_holds(expected, returns) {
+        if site.stands_for_self(expected, returns, &self.tysys.type_table.borrow()) {
             return reinterpret(call, expected, default.span());
         }
         call
@@ -8055,7 +8027,7 @@ impl<'a> Reify<'a> {
     /// The call of `holder` from its own declaration's frame, as a derived
     /// impl evaluates the default: each binder of the frame stands for itself,
     /// and the location is the default's own.
-    fn default_in_frame(&mut self, default: &ast::Expr, ctx: &FunctionContext) -> TirExpr {
+    fn default_in_frame(&mut self, default: &ast::Expr, ctx: &mut FunctionContext) -> TirExpr {
         let holder = self.default_holder(&self.current_module_source, default.id());
         let type_args = {
             let mut table = self.tysys.type_table.borrow_mut();
@@ -8088,7 +8060,7 @@ impl<'a> Reify<'a> {
         call: HolderCall,
         holder: &DefaultHolderSig,
         mut args: Vec<CallArg>,
-        ctx: &FunctionContext,
+        ctx: &mut FunctionContext,
     ) -> TirExpr {
         if holder.located {
             for part in [SitePart::File, SitePart::Line, SitePart::Function] {
@@ -9257,24 +9229,21 @@ impl<'a> Reify<'a> {
     }
 
     /// What a location literal at `span` reads: in a default, the site that
-    /// leaves the argument out, and elsewhere the literal's own place. `#line`
+    /// leaves the argument out, which its holder takes as parameters a
+    /// closure there captures, and elsewhere the literal's own place. `#line`
     /// is 1-indexed. `#function` is rendered, so an operation's default body
     /// reports the operation rather than the name its body is stored under.
-    fn location_literal(&self, part: SitePart, span: Span, ctx: &FunctionContext) -> TirExpr {
-        let string_type = self
-            .tysys
-            .type_table
-            .borrow_mut()
-            .make_compiler_struct(CompilerItem::String);
-        if let Some(params) = self.call_site_location {
-            let (index, name, type_id) = match part {
-                SitePart::File => (params.file, DEFAULT_SITE_FILE, string_type),
-                SitePart::Line => (params.line, DEFAULT_SITE_LINE, TypeTable::I32),
-                SitePart::Function => (params.function, DEFAULT_SITE_FUNCTION, string_type),
-            };
-            let name = name.to_string();
-            return TirExpr::new(TirExprKind::Local { index, name }, type_id, span);
+    fn location_literal(&self, part: SitePart, span: Span, ctx: &mut FunctionContext) -> TirExpr {
+        let [file, line, function] = site_params(&mut self.tysys.type_table.borrow_mut());
+        let (name, _) = match part {
+            SitePart::File => file,
+            SitePart::Line => line,
+            SitePart::Function => function,
+        };
+        if let Some(var_ref) = ctx.lookup_or_capture(name) {
+            return var_ref_expr(var_ref, name, span);
         }
+        let string_type = file.1;
         match part {
             SitePart::File => TirExpr::new(
                 TirExprKind::StringLiteral(
@@ -9308,7 +9277,7 @@ impl<'a> Reify<'a> {
         &self,
         lit: &ast::LiteralExpr,
         recorded_type: TypeId,
-        ctx: &FunctionContext,
+        ctx: &mut FunctionContext,
     ) -> TirExpr {
         let kind = match &lit.value {
             ast::Literal::Number(repr) => {
