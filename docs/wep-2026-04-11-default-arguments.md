@@ -228,6 +228,13 @@ put(&mut s.o);          // → put(&mut s.o, peek(&mut s.o) + 1)
 A closure cannot hold such a reference, so where a closure in a default names
 the parameter, the reference is bound like any other argument.
 
+A default cannot name an affine parameter other than a `&mut`
+(`default_names_affine_parameter_error.wado`). Reading one ahead of the call
+that takes it reads a value the call has taken: Rust rejects `f(a, a.n)` for
+the same reason, and a reader trained on it expects the same here. Allowing it
+would also make the holder (below) take such a parameter by reference while
+every other parameter goes by value.
+
 #### Interaction with Function Types
 
 Function types do not carry default information. Assigning a function with defaults to a function type erases the defaults:
@@ -488,9 +495,9 @@ holder; it never elaborates the default again.
 - The holder is generic over the declaration's type parameters, packs included.
   A site passes the type arguments it settled on, and the monomorphizer
   instantiates the holder as it does any generic function.
-- The holder takes the earlier parameters its default names, and the site
-  passes the values it bound for them. A `&mut` parameter is passed as the
-  place's `&mut` again.
+- The holder takes the earlier parameters its default names, by value, and the
+  site passes the values it bound for them. None of them is affine, a `&mut`
+  aside, which is passed as the place's `&mut` again.
 - A holder whose default reads `#file`, `#line` or `#function` takes the call
   site as hidden parameters, and so does one whose default calls a function
   omitting such a default: every location literal reports the outermost call.
@@ -685,6 +692,8 @@ let resp = Fetch::fetch(url, init).read();
 
 - [x] Parameter and struct-field defaults end-to-end (AST / parser / elaborator / TIR / trait propagation / purity check). Covered by the `default_arg_*` and `default_field_*` fixtures in `wado-compiler/tests/fixtures/`.
 - [x] Auto-derive `Default` for all-defaulted non-generic structs. Generic structs are a follow-up.
+- [x] A default naming an affine parameter other than a `&mut` is an error
+  (`default_names_affine_parameter_error.wado`).
 - [ ] One default, one body: each default elaborates once into its holder and
   every site calls it. Done when no site elaborates a default, a default
   walking a pack (`for let v of t`, a comprehension) runs at a concrete and

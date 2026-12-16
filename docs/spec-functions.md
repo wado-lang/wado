@@ -1131,6 +1131,11 @@ test "a default takes `&mut` of a `&mut` parameter's place again" {
 }
 ```
 
+A default cannot name a parameter of an affine type, a `&mut` aside: the call
+takes that value, so nothing reads it ahead of the call. This holds for a type
+parameter declared `affine T` too. A default that needs part of the value takes
+the parameter as a reference, or the caller passes the argument.
+
 A default may name a type parameter of the declaration that wrote it. It stands
 for the type argument the call site settled on, whether a turbofish spelled it,
 an argument beside it pinned it, or the parameter's own default supplied it:

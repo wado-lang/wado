@@ -32,7 +32,7 @@ use super::types::{ComponentLocalResource, FunctionContext, TypeError};
 use super::tysys::TypeSystem;
 use super::util;
 use super::{AbstractSelections, Elaborator};
-use crate::ast::{AssociatedTypeDecl, AstId, Attribute};
+use crate::ast::{AssociatedTypeDecl, AstId, AstVisitor, Attribute, walk_expr};
 use crate::compiler_item::TraitAssocType;
 use crate::defs::{DefId, DefKind};
 use crate::elaborator::method_lookup::{
@@ -1276,6 +1276,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         default_ast: &ast::Expr,
         type_id: TypeId,
         type_params: &[ast::GenericParam],
+        earlier: &[(AstId, TypeId)],
         ctx: &mut FunctionContext,
     ) {
         let defaulted = self.apply_type_param_defaults(type_params, type_id);
@@ -1290,6 +1291,30 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             };
             s.typecheck_value(default_ast, resolved, expected);
         });
+        self.refuse_named_affine_params(default_ast, earlier);
+    }
+
+    /// Refuse each earlier parameter `default_ast` names whose value the call
+    /// takes and is affine: nothing may read it ahead of the call. A `&mut` is
+    /// lent again rather than taken.
+    fn refuse_named_affine_params(&mut self, default_ast: &ast::Expr, earlier: &[(AstId, TypeId)]) {
+        let affine_params = self.annotate_ctx.trait_ctx.affine_params();
+        let mut idents = SpelledIdents::default();
+        idents.visit_expr(default_ast);
+        let mut refused = IndexSet::default();
+        for (use_id, name, span) in idents.0 {
+            let Some(&param) = self.sem.bindings.references.get(&use_id) else {
+                continue;
+            };
+            let Some(&(_, param_type)) = earlier.iter().find(|(id, _)| *id == param) else {
+                continue;
+            };
+            let taken = !self.tysys.type_table.borrow().is_mut_ref(param_type)
+                && self.tysys.is_affine(param_type, &affine_params);
+            if taken && refused.insert(param) {
+                let _ = self.emit(TypeError::DefaultNamesAffineParam { param: name, span });
+            }
+        }
     }
 
     /// Bind a parameter in its function's body frame. A default is walked for
@@ -1300,10 +1325,11 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         param: &ast::Param,
         type_id: TypeId,
         type_params: &[ast::GenericParam],
+        earlier: &[(AstId, TypeId)],
         ctx: &mut FunctionContext,
     ) {
         if let Some(default_ast) = &param.default {
-            self.check_param_default(default_ast, type_id, type_params, ctx);
+            self.check_param_default(default_ast, type_id, type_params, earlier, ctx);
         }
         self.bind_body_param(param, type_id, ctx);
     }
@@ -2596,15 +2622,17 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             .entry(method.id)
             .or_insert(affine_params);
         let mut ctx = FunctionContext::new(TypeTable::UNIT, method.name.clone());
+        let mut earlier = Vec::new();
         for param in &method.params {
             if param.self_kind != SelfKind::None {
                 continue;
             }
             let type_id = self.resolve_type(&param.ty);
             if let Some(default_ast) = &param.default {
-                self.check_param_default(default_ast, type_id, type_params, &mut ctx);
+                self.check_param_default(default_ast, type_id, type_params, &earlier, &mut ctx);
             }
             self.bind_declared_param(param, type_id, &mut ctx);
+            earlier.push((param.id, type_id));
         }
     }
 
@@ -2888,7 +2916,10 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     span: default_ast.span(),
                 });
             }
-            scope.bind_fn_param(param, type_id, &func.type_params, &mut ctx);
+            let earlier: Vec<(AstId, TypeId)> = (func.params.iter().map(|p| p.id))
+                .zip(param_types.iter().copied())
+                .collect();
+            scope.bind_fn_param(param, type_id, &func.type_params, &earlier, &mut ctx);
             param_types.push(type_id);
         }
 
@@ -3187,8 +3218,10 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
         // Resolve parameters (including &self). Defaults are resolved in the
         // method's lexical scope with earlier parameters already bound.
         assert_eq!(param_types.len(), func.params.len());
+        let mut earlier = Vec::new();
         for (param, &type_id) in func.params.iter().zip(param_types.iter()) {
-            self.bind_fn_param(param, type_id, &func.type_params, &mut ctx);
+            self.bind_fn_param(param, type_id, &func.type_params, &earlier, &mut ctx);
+            earlier.push((param.id, type_id));
         }
 
         self.walk_fn_body(func, return_type, &mut ctx);
@@ -3278,4 +3311,17 @@ fn has_default(method: &ast::Function) -> bool {
 pub(super) enum OperationOwner {
     Interface,
     Resource { has_host: bool, generic: bool },
+}
+
+/// Every identifier an expression spells: its node, name and span.
+#[derive(Default)]
+struct SpelledIdents(Vec<(AstId, String, Span)>);
+
+impl AstVisitor<'_> for SpelledIdents {
+    fn visit_expr(&mut self, expr: &ast::Expr) {
+        if let ast::Expr::Ident(ident) = expr {
+            self.0.push((ident.id, ident.name.clone(), ident.span));
+        }
+        walk_expr(self, expr);
+    }
 }
