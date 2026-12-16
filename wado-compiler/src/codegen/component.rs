@@ -968,13 +968,7 @@ fn emit_kiln_world_types(
     });
     export_instance_type(&mut instance_type, "error", error_local);
 
-    let kiln_types = import_instance(
-        builder,
-        ctx,
-        "core:kiln/types@0.1.0",
-        &instance_type,
-        None,
-    );
+    let kiln_types = import_instance(builder, ctx, "core:kiln/types@0.1.0", &instance_type, None);
 
     let mut aliased: IndexMap<&str, u32> = IndexMap::default();
     for (export_name, wado_name) in [
@@ -2494,13 +2488,7 @@ fn import_interface_with_resource(
 
         instance_type
     };
-    let instance = import_instance(
-        builder,
-        ctx,
-        &interface_info.path,
-        &instance_type,
-        None,
-    );
+    let instance = import_instance(builder, ctx, &interface_info.path, &instance_type, None);
 
     // Expose the resource at outer scope, keyed by the interface that declares
     // it: that is the coordinate every other reader asks for.

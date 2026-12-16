@@ -137,9 +137,7 @@ pub(super) fn nest_dependencies(
     // program imports it for its own readers anyway.
     for interface in nested.iter().flat_map(|dependency| dependency.imports) {
         let interface = interface.as_str();
-        if registry.declares_functions(interface)
-            || ctx.has_instance(&cm_instance_key(interface))
-        {
+        if registry.declares_functions(interface) || ctx.has_instance(&cm_instance_key(interface)) {
             continue;
         }
         let type_gen = type_gens
