@@ -20,13 +20,17 @@ generator.
 "wado-lang:grog" = { version = "^0.0.39" }
 ```
 
-```wado
-use fs from "core:fs";
-use grog from "wado-lang:grog";
-use onnx from "./onnx.proto" with { generator: { module: "wado-lang:grog" } };
+<!-- {"source": "./tests/roundtrip/readme_test.wado"} -->
 
-let model = grog::decode::<onnx::ModelProto, ByteList>(fs::read("model.onnx")?)?;
-let bytes = grog::encode(&model);
+```wado
+use grog from "wado-lang:grog";
+use { Account } from "./demo.proto" with { generator: { module: "wado-lang:grog" } };
+
+test {
+    let account = Account { id: 7, name: "Ada" };
+    let bytes = grog::encode(&account);
+    assert grog::decode::<Account, ByteList>(bytes).unwrap() == account;
+}
 ```
 
 A generator named by a relative path is refused, since a path names no package
@@ -117,17 +121,25 @@ reads. It drops the other fields without decoding them, and reads a stream only
 as far as the value it decodes. So a large message is never held whole, and no
 byte of it lies in the GC heap:
 
-```wado
-use { println } from "core:cli";
-use fs from "core:fs";
-use { LinearBuffer } from "core:linear";
-use scip from "./scip.proto" with { generator: { module: "wado-lang:grog" } };
+<!-- {"source": "./tests/roundtrip/readme_large_test.wado"} -->
 
-let bytes = fs::read_linear("index.scip")?;
-for let doc of scip::Index::documents_of(LinearBuffer::of(bytes)) {
-    println(doc?.relative_path);
+```wado
+use grog from "wado-lang:grog";
+use { LinearArray, LinearBuffer } from "core:linear";
+use { Account, AccountAddress } from "./demo.proto" with { generator: { module: "wado-lang:grog" } };
+
+test {
+    let bytes = grog::encode(&Account { history: [AccountAddress { city: "Osaka" }, AccountAddress { city: "Kyoto" }] });
+    let mut cities: List<String> = [];
+    for let address of Account::history_of(LinearBuffer::of(LinearArray::from_slice(&bytes))) {
+        cities.push(address.unwrap().city);
+    }
+    assert cities == ["Osaka", "Kyoto"] as List<String>;
 }
 ```
+
+`fs::read_linear` reads a file into a `LinearArray`, and
+`LinearBuffer::of_stream` reads a stream as far as each value asks.
 
 `grog::delimited::<M>(buffer)` reads messages one after another, each behind
 its length as a varint, which is how a stream carries several.

@@ -7,30 +7,32 @@ virtual DOM, and no diffing of a tree.
 [`docs/design.md`](./docs/design.md) holds the design, and
 [`TODO.md`](./TODO.md) what the library leaves out.
 
-The synopsis test in `src/lib.wado` holds this sample:
+<!-- {"source": "./tests/readme_test.wado"} -->
 
 ```wado
 use { build, element, flush, scope, signal } from "wado-lang:rill";
 use { Element, Event, SurfaceDom } from "wado-lang:web";
 
-let mut dom = SurfaceDom::new();
-with &mut dom do {
-    let count = signal(0);
-    let mut button: Option<Element> = null;
-    let mut dispose = scope(|| {
-        let view = element("button")
-            .children([|| `clicked ${count.get()} times`])
-            .on("click", |_event: Event| count.set(count.get() + 1));
-        button = Option::Some(build(view));
-    });
-    assert button.unwrap().text_content() == Option::Some("clicked 0 times");
+test {
+    let mut dom = SurfaceDom::new();
+    with &mut dom do {
+        let count = signal(0);
+        let mut button: Option<Element> = null;
+        let mut dispose = scope(|| {
+            let view = element("button")
+                .children([|| `clicked ${count.get()} times`])
+                .on("click", |_event: Event| count.set(count.get() + 1));
+            button = Option::Some(build(view));
+        });
+        assert button.unwrap().text_content() == Option::Some("clicked 0 times");
 
-    count.set(2);
-    flush();
-    assert button.unwrap().text_content() == Option::Some("clicked 2 times");
+        count.set(2);
+        flush();
+        assert button.unwrap().text_content() == Option::Some("clicked 2 times");
 
-    dispose();
-};
+        dispose();
+    };
+}
 ```
 
 ## Building a page
@@ -65,15 +67,24 @@ its items run, an equal list included. Until then, a subtree that other code
 removed stays removed, so a `show` or `switch` run that changes nothing checks
 no placement.
 
-```wado
-use { Signal, each, element, show, signal } from "wado-lang:rill";
+<!-- {"source": "./tests/readme_children_test.wado"} -->
 
-let items: Signal<List<String>> = signal(["a", "b"]);
-let list = element("ul").children([
-    element("li").children(["first"]),
-    each(|| items.get(), |item: String| element("li").children([item])),
-    show(|| items.get().is_empty(), || element("li").children(["Nothing yet."])),
-]);
+```wado
+use { Signal, build, each, element, show, signal } from "wado-lang:rill";
+use { SurfaceDom } from "wado-lang:web";
+
+test {
+    let mut dom = SurfaceDom::new();
+    with &mut dom do {
+        let items: Signal<List<String>> = signal(["a", "b"]);
+        let list = element("ul").children([
+            element("li").children(["first"]),
+            each(|| items.get(), |item: String| element("li").children([item])),
+            show(|| items.get().is_empty(), || element("li").children(["Nothing yet."])),
+        ]);
+        assert build(list).text_content() == Option::Some("firstab");
+    };
+}
 ```
 
 ### Without `dyn`
