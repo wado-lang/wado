@@ -1,6 +1,7 @@
 //! Reference elimination: drop the `let self = &arr` bindings inlining leaves
 //! behind, folding each `self.repr` back to `arr.repr`, field-access chains
-//! included, and a `self` handed whole to a call back to `&arr`.
+//! included, each `*self` back to `arr`, and a `self` handed whole to a call
+//! back to `&arr`.
 //! `build_ref_elim` classifies every use in one pristine-body analysis; the
 //! referent is then stored unresolved and resolved during the transform, so a
 //! transitive `let r2 = &r1.field` survives `r1`'s removal.
@@ -25,8 +26,8 @@ struct RefInfo {
     /// inherited referent of a transitive `let r = s` shadow). Resolved
     /// lazily during the transform.
     referent_e: ExprId,
-    /// True until a use other than a field access, or a call argument where
-    /// `passes_whole`, is found.
+    /// True until a use other than a field access, a call argument where
+    /// `passes_whole`, or a `*r` where `derefs_to_place`, is found.
     eliminable: bool,
     /// A `let r = s` shadow inheriting `s`'s referent. Its capture point is `s`'s
     /// binding, not its own, so the positional capture guard falls back to a
@@ -39,6 +40,9 @@ struct RefInfo {
     /// cost. Over a field, each fold would load the field again where `r`
     /// held it in a local.
     passes_whole: bool,
+    /// Whether `*r` folds to `E`: `E` is a place, not a cell. Over an inline
+    /// aggregate, each fold would build the aggregate again.
+    derefs_to_place: bool,
 }
 
 /// Reference elimination as a rule on the unified post-inline peephole session
@@ -241,6 +245,14 @@ impl Rule for RefElimRule {
                     return false;
                 };
                 let index = *index;
+                if let Some(info) = self.refs.get(&index).filter(|i| i.eliminable) {
+                    assert!(info.derefs_to_place, "`*r` survives only where it may");
+                    let resolved = resolve_via_engine(engine, info.referent_e, &self.refs);
+                    let referent =
+                        std::mem::replace(&mut engine.body.exprs[resolved].kind, ExprKind::Dead);
+                    engine.replace_expr_kind(id, referent);
+                    return true;
+                }
                 if !self.deref_sources.contains_key(&index) {
                     return false;
                 }
@@ -620,7 +632,10 @@ impl Analysis<'_> {
             if is_place
                 || (matches!(op, NirUnaryOp::Ref) && is_inline_pure_aggregate(body, referent_e))
             {
-                let reference_type = body.exprs[value].type_id;
+                let not_cell = self
+                    .type_table
+                    .cell_payload(body.exprs[value].type_id)
+                    .is_none();
                 refs.insert(
                     local_index,
                     RefInfo {
@@ -629,7 +644,8 @@ impl Analysis<'_> {
                         inherited: false,
                         borrow: *op,
                         passes_whole: matches!(body.exprs[referent_e].kind, ExprKind::Local { .. })
-                            && self.type_table.cell_payload(reference_type).is_none(),
+                            && not_cell,
+                        derefs_to_place: is_place && not_cell,
                     },
                 );
                 return;
@@ -645,6 +661,7 @@ impl Analysis<'_> {
                 inherited: true,
                 borrow: info.borrow,
                 passes_whole: info.passes_whole,
+                derefs_to_place: info.derefs_to_place,
             };
             refs.insert(local_index, inherited);
         }
@@ -684,6 +701,20 @@ impl Analysis<'_> {
                 if let Some(ie) = inner.as_expr()
                     && let ExprKind::Local { index, .. } = &body.exprs[ie].kind
                     && refs.contains_key(index)
+                {
+                    return;
+                }
+                self.analyze_expr_operand(inner, refs);
+            }
+            // `*r` reads the place `r` names.
+            ExprKind::Unary {
+                op: NirUnaryOp::Deref,
+                expr: inner,
+            } => {
+                let inner = *inner;
+                if let Some(ie) = inner.as_expr()
+                    && let ExprKind::Local { index, .. } = &body.exprs[ie].kind
+                    && refs.get(index).is_some_and(|info| info.derefs_to_place)
                 {
                     return;
                 }
