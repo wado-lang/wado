@@ -1024,7 +1024,7 @@ pub struct CmInterfaceRegistry {
     known_names: OnceLock<KnownNames>,
 
     /// FQs of interfaces imported from a CM component dependency. The plan
-    /// classifies these as [`crate::wir::ImportKind::Component`] for composition.
+    /// gives these [`crate::wir::ImportProvider::Component`] for composition.
     component_interfaces: IndexSet<String>,
 
     /// Per component-dependency interface FQ, the host-leaf import FQs the
@@ -2614,7 +2614,8 @@ impl CmInterfaceRegistry {
 
     /// Register a component dependency's binding module via the stdlib's
     /// `Self::register_module_decls` path, recording each interface FQ as a
-    /// component import for [`crate::wir::ImportKind::Component`] classification.
+    /// component import, which the plan gives
+    /// [`crate::wir::ImportProvider::Component`].
     pub fn register_component_decls(
         &mut self,
         module: &ast::Module,

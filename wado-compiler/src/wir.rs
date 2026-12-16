@@ -57,13 +57,6 @@ pub enum ImportKind {
     /// whose `Request::get-options` returns `option<request-options>`). The
     /// combined shape — resources plus a getter — is encoded as one instance.
     ResourceDefiningInterface,
-    /// An interface imported from a CM component dependency. Codegen imports it
-    /// like a host interface, then composes the dependency in with `wasm-compose`.
-    Component,
-    /// An interface a dependency the program's component nests provides
-    /// (`NirPackage::nested_dependencies`), whatever its shape. Never imported:
-    /// the nested dependency's instance supplies its functions and resources.
-    Nested,
     /// A world-level function imported from a CM component dependency (Phase 9).
     /// `fq` holds the label the program imports it under
     /// (`CmFunctionInfo::cm_identifier`). Codegen imports it as a top-level
@@ -72,11 +65,26 @@ pub enum ImportKind {
     WorldFunction,
 }
 
-/// One entry of the WIR-level import plan: a CM interface FQ and its category.
+/// Who supplies an imported interface, whatever its [`ImportKind`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImportProvider {
+    Host,
+    /// A CM component dependency. Codegen imports the interface as from the
+    /// host, then `wasm-compose` wires the dependency's export to the import.
+    Component,
+    /// A dependency the program's component nests
+    /// (`NirPackage::nested_dependencies`). Never imported: the nested
+    /// dependency's instance supplies its functions and resources.
+    Nested,
+}
+
+/// One entry of the WIR-level import plan: a CM interface FQ, its category and
+/// its provider.
 #[derive(Debug, Clone)]
 pub struct ImportEntry {
     pub fq: String,
     pub kind: ImportKind,
+    pub provider: ImportProvider,
     /// The value types this interface declares that another import reaches, by
     /// Wado name. Its instance exports each, and the component aliases each into
     /// outer scope for the readers to alias in turn, as a WIT `use` reads.

@@ -35,7 +35,8 @@ use crate::synthesis::cm_binding::types::kebab_to_pascal;
 use crate::test_names::{SECTION_NAME, encode};
 use crate::token::Span;
 use crate::wir::{
-    ImportEntry, ImportKind, WirAbstractHeapType, WirImportDesc, WirPackage, WirScalarKind, WirType,
+    ImportEntry, ImportKind, ImportProvider, WirAbstractHeapType, WirImportDesc, WirPackage,
+    WirScalarKind, WirType,
 };
 use crate::wir_build::component_plan::{CmExportType, ComponentPlan, WorldExportPlan};
 use crate::world_registry::fq_name_package;
@@ -1884,20 +1885,20 @@ fn generate_cm_imports(
             .get(fq)
             .unwrap_or_else(|| panic!("`{fq}` is planned, but not registered"))
     };
-    // The plan lists the imports in the order they are emitted.
+    // The plan lists the imports in the order they are emitted. A composed
+    // dependency's interface is imported as the host's, and
+    // `compose_dependency_components` wires the dependency in afterwards; a
+    // nested one's is bound by `guest_callbacks::nest_dependencies` instead.
     for entry in import_plan {
+        if entry.provider == ImportProvider::Nested {
+            continue;
+        }
         let provides = &entry.provides;
         match entry.kind {
             ImportKind::SharedTypes => import_cli_types(builder, ctx, project),
-            // A `Component` import is emitted like a host interface;
-            // `compose_dependency_components` wires in the dependency afterwards.
-            ImportKind::FunctionInterface
-            | ImportKind::Component
-            | ImportKind::ResourceUsingInterface => {
+            ImportKind::FunctionInterface | ImportKind::ResourceUsingInterface => {
                 import_function_interface(builder, ctx, project, interface(&entry.fq), provides);
             }
-            // `guest_callbacks::nest_dependencies` binds the dependency's own.
-            ImportKind::Nested => {}
             ImportKind::ResourceDefiningInterface => {
                 import_resource_defining_interface(
                     project,
@@ -2564,7 +2565,7 @@ fn collect_component_asset(asset: &WasmAsset, project: &NirPackage) -> Vec<u8> {
     .unwrap_or_else(|_| asset.bytes.clone())
 }
 
-/// Compose `program_bytes` with its `ImportKind::Component` dependencies into
+/// Compose `program_bytes` with its `ImportProvider::Component` dependencies into
 /// one standalone component via `wasm-compose`. Each dependency's exported
 /// interface is connected to the program's matching import; leftover host
 /// imports are merged by name. The fused guest-to-guest call elides the CM
@@ -2582,7 +2583,7 @@ fn compose_dependency_components(
 
     let dependency_fqs: IndexSet<&str> = import_plan
         .iter()
-        .filter(|e| e.kind == ImportKind::Component)
+        .filter(|e| e.provider == ImportProvider::Component && e.kind != ImportKind::WorldFunction)
         .map(|e| e.fq.as_str())
         .collect();
     // A world function (Phase 9) is imported under its label and wired to its
