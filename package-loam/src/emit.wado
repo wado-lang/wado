@@ -1250,7 +1250,11 @@ fn prepared_entry(
         arguments.push(ProgramArgument::of(checked, names, &past, Crossed::Cache));
     }
     // The extents of the inputs and the cache are the shape class.
-    let mut class: List<String> = arguments.taken.into_iter().map(|a| `backend.extents_of(&${a.held()})`).collect();
+    let mut class: List<String> = arguments.taken
+        .into_iter()
+        .take(arguments.first(Crossed::Length))
+        .map(|a| `backend.extents_of(&${a.held()})`)
+        .collect();
     // The branches the host took tell the programs apart too.
     for let c of chosen {
         class.push(`[chosen.${c}.unwrap() as i32]`);
