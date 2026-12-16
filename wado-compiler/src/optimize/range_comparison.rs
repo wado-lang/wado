@@ -36,6 +36,10 @@ impl Rule for RangeDecidedComparisonRule {
         let Some(r) = range_at(&mut ranges, right, at) else {
             return false;
         };
+        // Two known values are constant folding's to compare.
+        if l.0 == l.1 && r.0 == r.1 {
+            return false;
+        }
         let mut answers = orderings(l, r).filter_map(|o| op.holds_for(o));
         let Some(answer) = answers.next() else {
             return false;
