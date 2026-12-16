@@ -244,7 +244,7 @@ include = ["lib/**/*_test.wado"]
 ```
 
 `exclude` and `include` are lists of
-[path patterns](./spec-packages.md#path-patterns), relative to the package
+[path patterns](./spec-path-patterns.md), relative to the package
 root. `include` carves files back out of what `exclude` removes: a file both
 match is discovered. Neither reaches what git ignores.
 

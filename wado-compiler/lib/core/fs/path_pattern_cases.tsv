@@ -1,0 +1,67 @@
+# The cases every implementation of docs/spec-path-patterns.md must agree on:
+# the Rust crate wado-path-pattern and core:fs. One case a line, its fields
+# separated by a tab:
+#   match	<pattern>	<path>
+#   miss	<pattern>	<path>
+#   error	<pattern>
+# A bare `error` is the empty pattern.
+match	src/main.wado	src/main.wado
+miss	src/main.wado	src/main.wado.bak
+miss	src/main.wado	lib/src/main.wado
+miss	src/Main.wado	src/main.wado
+match	src/*.wado	src/main.wado
+match	src/*_test.wado	src/_test.wado
+miss	src/*.wado	src/a/main.wado
+miss	*	a/b
+match	pkg-*-rs	pkg-gale-rs
+match	*a*b*	xaybz
+miss	*a*b*	xbya
+match	build/**	build
+match	build/**	build/a
+match	build/**	build/a/b.wado
+miss	build/**	builder/a
+match	**/foo.wado	foo.wado
+match	**/foo.wado	a/b/foo.wado
+match	a/**/b	a/b
+match	a/**/b	a/x/y/b
+match	lib/**/*_test.wado	lib/core/prelude/x_test.wado
+match	**	a/b/c
+match	*	.hidden
+match	**/*.wado	.git/x.wado
+match	src/*.wado	./src/main.wado
+match	./packages/*	packages/a
+match	a/./b	a/b
+match	**/*foo*	/home/u/foo_test.wado
+miss	*foo*	/home/u/foo_test.wado
+miss	*/home/x	/home/x
+match	a]b	a]b
+match	a{b,c}	a{b,c}
+match	a\*b	a*b
+miss	a\*b	axb
+match	a\?b	a?b
+miss	a\?b	axb
+match	\[ab]	[ab]
+miss	\[ab]	a
+match	a\\b	a\b
+match	\*\*	**
+miss	\*\*	a
+miss	\*\*/x	a/x
+match	*\**	a*b
+miss	*\**	ab
+error
+error	.
+error	./.
+error	a//b
+error	/a
+error	a/
+error	a**
+error	**b/c
+error	../a
+error	a/../b
+error	a?b
+error	[ab]
+error	a[
+error	a\
+error	a\/b
+error	a\.b
+error	\a

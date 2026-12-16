@@ -130,7 +130,7 @@ internal struct Holder {
 
 A path is relative to the file it is written in, as a `use` path is, and must
 start with `./` or `../`. Those leading components name the directory it starts
-from, and the rest is a [path pattern](./spec-packages.md#path-patterns) matched
+from, and the rest is a [path pattern](./spec-path-patterns.md) matched
 below it: `*` stays inside a component, `**` spans directories, and a `..` after
 the first other component is an error. A path that climbs out of the package
 root is an error too, since an `internal` item never leaves its package. So is

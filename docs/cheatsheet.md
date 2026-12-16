@@ -1793,7 +1793,7 @@ boundaries (each sub-package is run in its own context). Add
 `[test].exclude = ["..."]` to `wado.toml` to skip extra paths. Files without
 `test` blocks are still parsed and compiled.
 
-`--filter <pattern>` is a [path pattern](./spec-packages.md#path-patterns),
+`--filter <pattern>` is a [path pattern](./spec-path-patterns.md),
 not a regex: `*` stays inside one path component and `**` spans any number. To
 match a file name at any depth, write `'**/*foo*'`. The runner exits non-zero
 on any compile failure, test failure, or `#[TODO]` test that unexpectedly
