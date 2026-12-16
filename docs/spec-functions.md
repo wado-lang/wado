@@ -1151,6 +1151,18 @@ come from the type the literal is annotated with. A type parameter pack is named
 the same way (`t: [..T] = [..T::default()]`), and a call that names the pack
 nowhere gets the [empty pack](#variadic-type-packs).
 
+A default is typed once, at its declaration, as a generic body is: against the
+parameter's type with the declaration's
+[type parameter defaults](#type-parameter-defaults) applied. A call taking it
+checks that type against the one it settled the parameter to. So
+`fn g<T = i64>(x: T = 0)` gives the `0` the type `i64`, and `g::<u8>()` is a
+type mismatch. A default meant for every `T` says so in a bound, and a literal
+then [converts through it](./spec-literals.md#implicit-conversion):
+`fn g<T: From<u8> = i64>(x: T = 0)` takes `g::<u8>()`.
+
+> Not yet implemented: a call re-types a default at the type it settled, so
+> `g::<u8>()` types the `0` as `u8`.
+
 ### Where a Default Resolves
 
 A default resolves its names in the scope of the declaration that wrote it, not

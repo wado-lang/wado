@@ -111,7 +111,10 @@ The `self` parameter cannot have a default.
 
 #### Semantics: Call-Site Expansion
 
-The compiler inserts default values at the call site as a desugaring pass. This is purely a compile-time transformation — no runtime cost.
+The compiler inserts default values at the call site as a desugaring pass. The
+value is a call of the default's holder (see
+[One Default, One Body](#one-default-one-body)), which the optimizer inlines; at
+`-O0` the call stays.
 
 ```wado
 fn greet(name: String, greeting: String = "Hello") -> String {
@@ -120,7 +123,7 @@ fn greet(name: String, greeting: String = "Hello") -> String {
 
 // Source:
 greet("Alice");
-// After desugaring (identical Wasm):
+// After desugaring and inlining the holder:
 greet("Alice", "Hello");
 ```
 
@@ -470,16 +473,41 @@ fn info<T: Default>(msg: String, fields: T = T::default()) -> String { ... }
 info::<i32>("count");     // fields = 0
 ```
 
-The default resolves once per site that takes it, with the declaration's type
-parameters standing for the type arguments that site settled on. `T` is a
-concrete type by the time `T::default()` is looked up, so the call dispatches
-statically on it. Where the argument is itself a parameter — a caller forwarding
-its own `X` — `T` stands for that binder and the default monomorphizes with the
-caller, as any body does.
+The site's call of the default's holder passes the type arguments the site
+settled on, so the holder is instantiated at them as any generic function is.
+`T` is a concrete type once it is, so `T::default()` dispatches statically on
+it. Where the argument is itself a parameter — a caller forwarding its own
+`X` — the holder is instantiated with the caller.
 
-Each site's walk is kept apart from every other's. Two calls of one generic
-callee read the one default expression at different types, and a walk answering
-for both would hand a site the other's value.
+### One Default, One Body
+
+Each default is elaborated once, in the declaration's frame, into a function of
+its own: the default's _holder_. A site that omits the argument calls the
+holder; it never elaborates the default again.
+
+- The holder is generic over the declaration's type parameters, packs included.
+  A site passes the type arguments it settled on, and the monomorphizer
+  instantiates the holder as it does any generic function.
+- The holder takes the earlier parameters its default names, and the site
+  passes the values it bound for them. A `&mut` parameter is passed as the
+  place's `&mut` again.
+- A holder whose default reads `#file`, `#line` or `#function` takes the call
+  site as hidden parameters, and so does one whose default calls a function
+  omitting such a default: every location literal reports the outermost call.
+  A field default reads no call site, so its holder takes none.
+- The default is typed once, against the parameter's type with the
+  declaration's type parameter defaults applied, and its holder returns that
+  type. The site checks it against the type it settled the parameter to. A
+  literal re-typed at the site's type is gone with this: a default meant for
+  every `T` writes a `From` bound, through which the literal converts (see
+  [A literal at a type parameter](./wep-2026-08-24-literal-from-array.md#a-literal-at-a-type-parameter)).
+
+Elaborating per site was the alternative. It re-walked the default at every
+site under the site's type arguments, and left a pack standing for itself, so
+every construct over a pack but a tuple-literal spread reached the
+monomorphizer unexpanded. One body puts a default through the path every generic
+body takes, and the per-site walks, the overlays recording them, and the pack
+stamp go.
 
 #### Coverage
 
@@ -507,14 +535,10 @@ instantiation.
 
 A variadic pack is a type parameter like any other, so `[..T::default()]` is a
 default the same way `T::default()` is. A pack settles to a tuple rather than to
-a single type. Nothing records that tuple except the parameter the default
-fills, so reify reads it off there and stamps it on the expansion node. A
-monomorphizer pass ahead of instantiation then expands the node from the stamp,
-in every body of the module: a global initializer takes a default as a function
-body does. Without it the spliced default waits for a substitution only a
-generic caller performs, and a concrete caller reaches lowering with the node
-still standing. A pack declares no type default of its own, so that column is
-empty for every pack row.
+a single type, which the site passes to the holder as it passes any pack
+argument; a `for` over the pack or a comprehension in the default expands with
+the holder's instantiation. A pack declares no type default of its own, so that
+column is empty for every pack row.
 
 A turbofish spells one type argument per pack element, so the arguments are
 grouped into slots before anything counts them. A scalar parameter ahead of the
@@ -630,7 +654,8 @@ let resp = Fetch::fetch(url, init).read();
 
 ### Benefits
 
-- Zero runtime overhead — defaults are a compile-time desugaring.
+- No runtime overhead once optimized — a default is a holder call the optimizer
+  inlines; `-O0` keeps the call.
 - WebIDL bindings become ergonomic: `Option<T>` wrapping eliminated for parameters with known defaults.
 - Simple rule: "has default → optional, no default → required" applies uniformly to function parameters and struct fields.
 - Trait defaults are owned by the trait definition, avoiding ambiguity.
@@ -652,7 +677,7 @@ let resp = Fetch::fetch(url, init).read();
 | `export fn` (CM)  | Defaults rejected — arity must match WIT signature              |
 | Default trait     | Auto-derived for all-defaulted structs                          |
 | Serde             | Declared field default → optional on deserialize                |
-| Generics          | Default expressions are monomorphized per call site             |
+| Generics          | A default's holder is instantiated per call site's type args    |
 | Location literals | `#file`/`#line`/`#function` defaults evaluate at the call site  |
 | File literals     | `#include_str`/`#include_bytes`/`#data` read the declaring file |
 
@@ -660,6 +685,13 @@ let resp = Fetch::fetch(url, init).read();
 
 - [x] Parameter and struct-field defaults end-to-end (AST / parser / elaborator / TIR / trait propagation / purity check). Covered by the `default_arg_*` and `default_field_*` fixtures in `wado-compiler/tests/fixtures/`.
 - [x] Auto-derive `Default` for all-defaulted non-generic structs. Generic structs are a follow-up.
+- [ ] One default, one body: each default elaborates once into its holder and
+  every site calls it. Done when no site elaborates a default, a default
+  walking a pack (`for let v of t`, a comprehension) runs at a concrete and
+  a generic site alike, and `g::<u8>()` against `fn g<T = i64>(x: T = 0)`
+  is a type mismatch.
+- [ ] A literal at a type parameter converts through its `From` bound. Done
+  when `fn g<T: From<u8> = i64>(x: T = 0)` takes `g::<u8>()`.
 - [ ] `wado-from-idl`: emit `= default` instead of `Option<T>` for WebIDL parameters with IDL defaults, and map WebIDL dictionaries to structs with field defaults. Blocked on WebIDL support in `wado-from-idl` itself (currently WIT-only).
 
 ## Known gaps
