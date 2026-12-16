@@ -143,6 +143,9 @@ quoted lines may sit in a function no test calls.
   ran, and nothing asks it whether the quoted ones did.
 - `wado format` rewrites a quoted file and leaves the block that quotes it, so
   a formatting change to the file fails the block until it is copied again.
+- A fence is found whatever its indentation, with no list or block quote
+  around it tracked, so a ` ```wado ` line shown as text inside an indented
+  code block reads as a block (#3094).
 - A package's own tests reach the package by its name only through a
   `[dev-dependencies]` entry naming the package itself. Every package whose
   README imports it carries that entry.

@@ -163,8 +163,9 @@ pub(crate) trait TestReporter: Send + Sync {
             println!("{line}");
         }
     }
-    /// The run's results no longer describe one tree, for `why`. The default
-    /// leaves the saying of it to the caller's stderr.
+    /// The run's results describe no single tree, because of `why`. Only TAP
+    /// has a form for this; the others leave it to the error the caller
+    /// prints on stderr.
     fn on_bail_out(&self, _why: &str) {}
     /// The `--coverage` summary, or the profiles `--pgo` wrote, after the run
     /// is done.
