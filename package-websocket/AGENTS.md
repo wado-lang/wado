@@ -30,11 +30,13 @@ against a server on the loopback address.
 wado test package-websocket
 ```
 
-Autobahn|Testsuite's `fuzzingclient` is the black-box oracle. `tools/autobahn.wado`
-serves an echo server, runs the suite against it in Docker, and fails on any
-case Autobahn does not judge `OK` or `INFORMATIONAL`. It needs a running Docker
-daemon.
+Autobahn|Testsuite's `fuzzingclient` is the black-box oracle. The `autobahn`
+task in this package's `mise.toml` serves `tools/echo_server.wado`, runs the
+suite against it in Docker, and fails on any case Autobahn does not judge `OK`
+or `INFORMATIONAL`. It needs a running Docker daemon. A shell runs Docker
+because `core:process` refuses a child a UNIX socket, Docker's included. The
+suite skips cases 12 and 13, which need `permessage-deflate`.
 
 ```sh
-wado run package-websocket/tools/autobahn.wado
+cd package-websocket && mise run autobahn
 ```
