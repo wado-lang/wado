@@ -1275,7 +1275,7 @@ pub struct ImplBinding {
     pub answered: Vec<(Var, SolverType)>,
 }
 
-/// What impl `id` binds where its target and trait arguments meet `ty` and
+/// What impl `def` binds where its target and trait arguments meet `ty` and
 /// `asked`, as [`Query::impl_answers`] matches them before it asks the impl's
 /// bounds, but with a trait argument the impl leaves unwritten read as the
 /// trait's default at its target; `None` where the impl misses `ty`.
@@ -1283,7 +1283,7 @@ pub struct ImplBinding {
 pub fn impl_binding(
     program: &Program,
     env: &Env,
-    id: ImplId,
+    def: &ImplDef,
     ty: &SolverType,
     asked: &[Option<SolverType>],
 ) -> Option<ImplBinding> {
@@ -1295,7 +1295,6 @@ pub fn impl_binding(
         at_itself: None,
         following: Vec::new(),
     };
-    let def = program.impl_def(id);
     let TargetMatch {
         bindings,
         deferred,
@@ -3172,7 +3171,15 @@ mod tests {
             id: 0,
             literal: false,
         });
-        let at = |arg: SolverType| impl_binding(&p, &Env::default(), ImplId(0), &any, &[Some(arg)]);
+        let at = |arg: SolverType| {
+            impl_binding(
+                &p,
+                &Env::default(),
+                p.impl_def(ImplId(0)),
+                &any,
+                &[Some(arg)],
+            )
+        };
         assert!(at(decl(POINT)).is_some());
         assert!(at(decl(I32)).is_none());
     }

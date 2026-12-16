@@ -216,6 +216,10 @@ pub(super) struct Lowering {
     /// and the reflection kind it bounds on. Lookup collects that block for a
     /// derived body, so a `Derived` impl is named to it.
     derivation_source: IndexMap<(TraitDeclId, CompilerItem), DefId>,
+    /// Each derivation source's header as an impl would state it. The program
+    /// holds none of them, the derivation answering for each declaration, but
+    /// its target is matched as any block's is.
+    source_impls: IndexMap<DefId, ImplDef>,
     /// Heads the program names before it knows their members: a struct or
     /// newtype declared in a body, until annotate resolves its block
     /// ([`SolverBridge::state_local`]). Only the compiler answers for one.
@@ -243,6 +247,7 @@ impl Lowering {
             impl_defs: IndexMap::default(),
             written_impls: IndexMap::default(),
             derivation_source: IndexMap::default(),
+            source_impls: IndexMap::default(),
             unstated: IndexSet::default(),
         };
         for key in [
@@ -1230,7 +1235,7 @@ impl SolverBridge {
                     .compiler_trait_def(kind)
                     .map(|def| lowering.trait_decl(def))
                     .expect("a source's kind is the trait it bounds on");
-                if let Some(source) = Self::source(tysys, &mut lowering, header, kind) {
+                if let Some(source) = Self::source(tysys, &mut lowering, def, header, kind) {
                     program.sources.entry(trait_).or_default().push(source);
                 }
             }
@@ -1442,6 +1447,7 @@ impl SolverBridge {
     fn source(
         tysys: &TypeSystem,
         lowering: &mut Lowering,
+        block: DefId,
         header: &ImplHeader,
         kind: TraitDeclId,
     ) -> Option<Source> {
@@ -1449,6 +1455,7 @@ impl SolverBridge {
         let SolverType::Param(receiver) = def.def.target else {
             unreachable!("a derivation source is a value blanket");
         };
+        lowering.source_impls.insert(block, def.def.clone());
         let ParamDef { bounds, pins, .. } = &def.def.params[receiver as usize];
         Some(Source {
             bounds: bounds
@@ -3162,10 +3169,13 @@ impl SolverBridge {
                 unknowns: Vec::new(),
             };
         }
-        let Some(&id) = self.lowering.written_impls.get(&block) else {
-            return Matched::Unsaid;
+        let def = match self.lowering.written_impls.get(&block) {
+            Some(&id) => self.program.impl_def(id),
+            None => match self.lowering.source_impls.get(&block) {
+                Some(def) => def,
+                None => return Matched::Unsaid,
+            },
         };
-        let def = self.program.impl_def(id);
         let noted = RefCell::new(IndexMap::default());
         let mut unknowns = Vec::new();
         // The asking frame's binders, each a rigid parameter at the position
@@ -3245,7 +3255,7 @@ impl SolverBridge {
         let Some(asked) = asked else {
             return Matched::Unsaid;
         };
-        match impl_binding(&self.program, &env, id, &asked, &trait_args) {
+        match impl_binding(&self.program, &env, def, &asked, &trait_args) {
             Some(binding) => Matched::Reaches {
                 binding,
                 noted: noted.into_inner(),
