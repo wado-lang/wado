@@ -243,27 +243,20 @@ fn malformed(why: String) -> HandshakeError {
 /// Whether a line holds a character no request line or field may: RFC 9110
 /// §5.5 admits only `field-vchar = VCHAR / obs-text`, SP and HTAB in a value.
 fn holds_control<S: AsStrSlice>(line: S) -> bool {
-    for let c of line.chars() {
-        if c < ' ' && c != '\t' || c == '\u{7f}' {
-            return true;
-        }
-    }
-    return false;
+    return line.chars().any(|c| c < ' ' && c != '\t' || c == '\u{7f}');
 }
 
 /// RFC 9110 §5.6.2: `token = 1*tchar`, and `tchar = "!" / "#" / "$" / "%" /
 /// "&" / "'" / "*" / "+" / "-" / "." / "^" / "_" / "`" / "|" / "~" / DIGIT /
 /// ALPHA`.
 fn is_token<S: AsStrSlice>(text: S) -> bool {
-    if text.len() == 0 {
-        return false;
-    }
-    for let c of text.chars() {
-        if !c matches { 'a'..='z' | 'A'..='Z' | '0'..='9' | '!' | '#' | '$' | '%' | '&' | '\'' | '*' | '+' | '-' | '.' | '^' | '_' | '`' | '|' | '~' } {
-            return false;
-        }
-    }
-    return true;
+    return text.len() > 0
+        && text
+            .chars()
+            .all(
+                |c| c.is_ascii_alphanumeric()
+                    || c matches { '!' | '#' | '$' | '%' | '&' | '\'' | '*' | '+' | '-' | '.' | '^' | '_' | '`' | '|' | '~' },
+            );
 }
 
 /// Whether `version` is `HTTP/<major>.<minor>` at 1.1 or above (§4.2.1 item
