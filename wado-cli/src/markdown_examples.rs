@@ -215,10 +215,10 @@ mod tests {
 
     #[test]
     fn a_block_that_keeps_every_rule_passes() {
-        assert!(findings_of("README.md", NAMED, true).is_empty());
-        assert!(
-            findings_of("docs/guide.md", &NAMED.replace("./tests", "../tests"), true).is_empty()
-        );
+        let none: [&str; 0] = [];
+        assert_eq!(findings_of("README.md", NAMED, true), none);
+        let guide = NAMED.replace("./tests", "../tests");
+        assert_eq!(findings_of("docs/guide.md", &guide, true), none);
     }
 
     #[test]
@@ -230,7 +230,11 @@ mod tests {
         );
         assert_eq!(findings.len(), 1);
         assert!(findings[0].starts_with("1: a `wado` block of a package's README.md"));
-        assert!(findings_of("docs/guide.md", "```wado\nlet x = 1;\n```\n", true).is_empty());
+        let none: [&str; 0] = [];
+        assert_eq!(
+            findings_of("docs/guide.md", "```wado\nlet x = 1;\n```\n", true),
+            none
+        );
     }
 
     #[test]
