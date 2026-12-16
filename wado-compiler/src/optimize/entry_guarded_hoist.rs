@@ -215,7 +215,7 @@ fn fixed_at(engine: &Engine, reads: ElementReads, local: u32, loop_stmt: StmtId)
     };
     bound_once
         && local_available_at(engine, local, loop_stmt)
-        && !engine.local_reads(local).iter().any(|&m| writable(m))
+        && !engine.local_reads(local).any(writable)
 }
 
 /// The condition of `if C { break; }`, the loop's exit test, where evaluating

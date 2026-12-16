@@ -2,9 +2,8 @@
 
 Syntax highlighter for the Wado language. The parser is generated at build time
 by [Gale](../package-gale) from [`wado-lang:wado`](../package-wado)'s grammar
-and the bundled highlight query (`assets/grammar/Wado.highlights.scm`); no
-ANTLR/Gale runtime dependency leaks to consumers — the runtime is inlined into
-the generated parser.
+and the bundled highlight query (`assets/grammar/Wado.highlights.scm`). A
+consumer depends on no ANTLR or Gale runtime.
 [WEP: Gale Highlight Query](../docs/wep-2026-07-12-gale-highlight-query.md)
 holds the design of the highlight queries.
 
@@ -13,13 +12,11 @@ holds the design of the highlight queries.
 ```wado
 use { highlight } from "wado-lang:gale-highlight-wado";
 
-let fragment = highlight(&src); // <span class="..."> HTML
+let fragment = highlight("let x = 1;"); // <span class="..."> HTML
 ```
 
-Public API:
-
-- `highlight(src: &String) -> String` — render to an HTML fragment. Never fails:
-  unparsable regions are highlighted best-effort (Gale's resilient CST).
+- `highlight(source: String) -> String` — render to an HTML fragment. Never
+  fails: unparsable regions are highlighted best-effort (Gale's resilient CST).
 - `parse(src: &String) -> ParseResult` — Gale's resilient parse result
   (`.ok()`, `.diagnostics`).
 - `highlight_result(result: &ParseResult, src: &String) -> String` — render an
@@ -54,8 +51,8 @@ method. A segment spelled with a contextual keyword is a name all the same, so
 those words are captured there: `Instant::from(x)` is the shape every `From`
 impl is called through. `.method()` is not the same case: there the grammar
 matches the `(` alongside the name, so the call is certain. A template tag is
-certain for the same reason — the backtick follows the name — so the tag takes
-`function` while the owner of a qualified one stays a `::` head.
+certain too, since the backtick follows the name. So the tag takes `function`
+while the owner of a qualified one stays a `::` head.
 
 A dotted capture like `constant.builtin` becomes `class="constant builtin"`.
 See [`example/standalone.wado`](./example/standalone.wado) for a full styled
@@ -70,14 +67,13 @@ wado run package-gale-highlight-wado \
 
 Writes the HTML fragment for each input to `build/highlight/<path>.html`.
 
-## Held to the compiler
+## Held to the Compiler
 
 Checks hold the highlight query to what `wado-compiler` colours, and
 `wado-lang:wado` holds the grammar to what it parses.
 
-## The gale-highlight framework
+## The gale-highlight Framework
 
-The grammar-agnostic `run_cli` batch driver lives in
-[`package-gale`](../package-gale/src/highlight/) as `gale-highlight`, so future
-`gale-highlight-<lang>` packages reuse it: it speaks only `String`, taking a
-grammar's `highlight` as a `fn(&String) -> String` value.
+The CLI is `run_cli` from `gale-highlight`, part of
+[`package-gale`](../package-gale/src/highlight/). It serves any grammar: it
+takes a `fn(&String) -> String`, here `|src: &String| highlight(*src)`.

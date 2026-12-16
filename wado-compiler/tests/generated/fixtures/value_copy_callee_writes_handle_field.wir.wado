@@ -77,9 +77,19 @@ fn "value_copy_callee_writes_handle_field.wado/$cm_binding__wasi:cli/stdout@0.3.
 fn "value_copy_callee_writes_handle_field.wado/$cm_export__run"() {
     let bytes: ref Array<u8>;
     let before: i64;
+<<<<<<< HEAD
     let new_used_125: i32;
     let start_126: i32;
     let start_686: i32;
+||||||| eb775aa5ee6
+    let is_negative_91: bool;
+    let digit_count_93: i32;
+    let start_339: i32;
+=======
+    let is_negative_91: bool;
+    let digit_count_93: i32;
+    let start_347: i32;
+>>>>>>> origin/main
     let $sroa_t_h1_964: i64;
     let $sroa_write_back_986: ref "core:prelude/string.wado//String";
     builtin::array_set_u8(local.tee bytes(builtin::array_new<u8>(4)), 0, 1);
@@ -100,24 +110,84 @@ fn "value_copy_callee_writes_handle_field.wado/$cm_export__run"() {
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_986(struct.new "core:prelude/string.wado//String" { repr: bytes, used: 0 }), $array_clone_len_3);
         bytes = $sroa_write_back_986.repr;
     }
+<<<<<<< HEAD
     "core:prelude/numeric.wado/write_decimal_digits"(bytes, 0, before, $array_clone_len_3);
     if @unlikely(local.tee new_used_125($array_clone_len_3 + 1) > builtin::array_len(bytes)) {
+||||||| eb775aa5ee6
+    start_339 = $array_clone_len_3;
+    $array_clone_len_3 = is_negative_91;
+    "core:prelude/numeric.wado/write_decimal_digits"(bytes, start_339, before, digit_count_93);
+    if @unlikely(local.tee is_negative_91($array_clone_len_3 + 1) > builtin::array_len(bytes)) {
+=======
+    start_347 = $array_clone_len_3;
+    $array_clone_len_3 = is_negative_91;
+    "core:prelude/numeric.wado/write_decimal_digits"(bytes, start_347, before, digit_count_93);
+    if @unlikely(local.tee is_negative_91($array_clone_len_3 + 1) > builtin::array_len(bytes)) {
+>>>>>>> origin/main
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_986(struct.new "core:prelude/string.wado//String" { repr: bytes, used: $array_clone_len_3 }), new_used_125);
         bytes = $sroa_write_back_986.repr;
     }
+<<<<<<< HEAD
     start_126 = $array_clone_len_3;
     $array_clone_len_3 = new_used_125;
     builtin::array_copy<u8>(bytes, start_126, global:value_copy_callee_writes_handle_field.wado::$const_obj_0, 0, 1);
     new_used_125 = "core:prelude/numeric.wado/count_digits_u64"($sroa_t_h1_964);
     if @unlikely(local.tee start_126($array_clone_len_3 + new_used_125) > builtin::array_len(bytes)) {
+||||||| eb775aa5ee6
+    digit_count_93 = $array_clone_len_3;
+    $array_clone_len_3 = is_negative_91;
+    builtin::array_copy<u8>(bytes, digit_count_93, global:value_copy_callee_writes_handle_field.wado::$const_obj_0, 0, 1);
+    is_negative_91 = $sroa_t_h1_964 < 0_i64;
+    digit_count_93 = "core:prelude/numeric.wado/count_digits_u64"(local.tee before(select i64($sroa_t_h1_964 < 0_i64, 0_i64 - $sroa_t_h1_964, $sroa_t_h1_964)));
+    if is_negative_91 {
+        if @unlikely(local.tee is_negative_91($array_clone_len_3 + 1) > builtin::array_len(bytes)) {
+            cold_path;
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_986(struct.new "core:prelude/string.wado//String" { repr: bytes, used: $array_clone_len_3 }), is_negative_91);
+            bytes = $sroa_write_back_986.repr;
+        }
+        start_339 = $array_clone_len_3;
+        $array_clone_len_3 = is_negative_91;
+        builtin::array_set_u8(bytes, start_339, 45);
+    } else {
+    }
+    if @unlikely(local.tee is_negative_91($array_clone_len_3 + digit_count_93) > builtin::array_len(bytes)) {
+=======
+    digit_count_93 = $array_clone_len_3;
+    $array_clone_len_3 = is_negative_91;
+    builtin::array_copy<u8>(bytes, digit_count_93, global:value_copy_callee_writes_handle_field.wado::$const_obj_0, 0, 1);
+    is_negative_91 = $sroa_t_h1_964 < 0_i64;
+    digit_count_93 = "core:prelude/numeric.wado/count_digits_u64"(local.tee before(select i64($sroa_t_h1_964 < 0_i64, 0_i64 - $sroa_t_h1_964, $sroa_t_h1_964)));
+    if is_negative_91 {
+        if @unlikely(local.tee is_negative_91($array_clone_len_3 + 1) > builtin::array_len(bytes)) {
+            cold_path;
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_986(struct.new "core:prelude/string.wado//String" { repr: bytes, used: $array_clone_len_3 }), is_negative_91);
+            bytes = $sroa_write_back_986.repr;
+        }
+        start_347 = $array_clone_len_3;
+        $array_clone_len_3 = is_negative_91;
+        builtin::array_set_u8(bytes, start_347, 45);
+    } else {
+    }
+    if @unlikely(local.tee is_negative_91($array_clone_len_3 + digit_count_93) > builtin::array_len(bytes)) {
+>>>>>>> origin/main
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_986(struct.new "core:prelude/string.wado//String" { repr: bytes, used: $array_clone_len_3 }), start_126);
         bytes = $sroa_write_back_986.repr;
     }
+<<<<<<< HEAD
     start_686 = $array_clone_len_3;
     $array_clone_len_3 = start_126;
     "core:prelude/numeric.wado/write_decimal_digits"(bytes, start_686, $sroa_t_h1_964, new_used_125);
+||||||| eb775aa5ee6
+    start_339 = $array_clone_len_3;
+    $array_clone_len_3 = is_negative_91;
+    "core:prelude/numeric.wado/write_decimal_digits"(bytes, start_339, before, digit_count_93);
+=======
+    start_347 = $array_clone_len_3;
+    $array_clone_len_3 = is_negative_91;
+    "core:prelude/numeric.wado/write_decimal_digits"(bytes, start_347, before, digit_count_93);
+>>>>>>> origin/main
     $inline_core_prelude_string_wado_String__format_value_copy_callee_writes_handle_field_wado__tmpl_6c8b9fd616cc152b__i64_i64___specialized0_specialized0_0__$inline_core_prelude_string_wado_String__internal_push_view_58: block {
         break $inline_core_prelude_string_wado_String__format_value_copy_callee_writes_handle_field_wado__tmpl_6c8b9fd616cc152b__i64_i64___specialized0_specialized0_0__$inline_core_prelude_string_wado_String__internal_push_view_58;
     };
