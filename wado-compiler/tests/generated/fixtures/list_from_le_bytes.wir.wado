@@ -606,9 +606,9 @@ fn "list_from_le_bytes.wado/$cm_export__run"() {
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    let value: i64;
-    let low: i64;
-    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
+    let $contract_arg_0: i64;
+    let $contract_arg_1: i64;
+    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {
@@ -1034,11 +1034,8 @@ fn "core:prelude/fpfmt.wado/write_decimal_prec"(buf, d, p, nd, precision) {
         };
         if precision > 0 {
             builtin::array_set_u8($load_0, start_7 + p, 46);
-            $inline_zeros_at_sroa__mut_buf_repr___4: block {
-                p = (start_7 + p) + 1;
-                break_if $inline_zeros_at_sroa__mut_buf_repr___4 precision <= 0;
-                builtin::array_fill<u8>($load_0, p, 48, precision);
-            };
+            p = (start_7 + p) + 1;
+            builtin::array_fill<u8>($load_0, p, 48, precision);
         }
     } else {
         start_7 = nd - p;
@@ -1805,8 +1802,8 @@ fn "core:prelude/numeric.wado/fmt_float_special$specialized1"(f, is_neg, kind, z
 }
 
 fn "core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(capacity) {
-    let value: i64;
-    return builtin::i32_wrap_i64(select i64(value < 2147483647_i64, local.tee value(select i64(value > 4_i64, local.tee value(builtin::i64_extend_i32_s(capacity) * 2_i64), 4_i64)), 2147483647_i64));
+    let $contract_arg_0: i64;
+    return builtin::i32_wrap_i64(select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > 4_i64, local.tee $contract_arg_0(builtin::i64_extend_i32_s(capacity) * 2_i64), 4_i64)), 2147483647_i64));
 }
 
 fn "core:prelude/bytes.wado/core:prelude/bytes.wado/$tmpl$ebaa20f4a908b504^core:prelude/reflect.wado/ReflectTemplate::tail"(t) {

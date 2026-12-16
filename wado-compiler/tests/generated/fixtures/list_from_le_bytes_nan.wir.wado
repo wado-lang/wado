@@ -68,9 +68,9 @@ type "functype//list_from_le_bytes_nan.wado/run$cold0" = fn(u64);  // TypeId(17)
 
 type "functype//list_from_le_bytes_nan.wado/run$cold1" = fn(u32);  // TypeId(18)
 
-type "functype//list_from_le_bytes_nan.wado/$hole_fmt$list_from_le_bytes_nan.wado/$tmpl$6ccfa36539e614d6$sroa[t.h0]" = fn(u64, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(19)
+type "functype//list_from_le_bytes_nan.wado/$hole_fmt$list_from_le_bytes_nan.wado/$tmpl$96693f35219525e8$sroa[t.h0]" = fn(u32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(19)
 
-type "functype//list_from_le_bytes_nan.wado/$hole_fmt$list_from_le_bytes_nan.wado/$tmpl$96693f35219525e8$sroa[t.h0]" = fn(u32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(20)
+type "functype//list_from_le_bytes_nan.wado/$hole_fmt$list_from_le_bytes_nan.wado/$tmpl$6ccfa36539e614d6$sroa[t.h0]" = fn(u64, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(20)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(21)
 
@@ -198,14 +198,6 @@ signalling[0].to_bits(): "), used: 131 }, s1: struct.new "core:prelude/string.wa
     unreachable;
 }
 
-fn "list_from_le_bytes_nan.wado/$hole_fmt$list_from_le_bytes_nan.wado/$tmpl$6ccfa36539e614d6$sroa[t.h0]"(t, index, f) {
-    if @likely(index == 0) {
-        "core:prelude/numeric.wado/u64::fmt_decimal$sroa[self.value]"(t, f);
-    } else {
-        unreachable;
-    }
-}
-
 fn "list_from_le_bytes_nan.wado/$hole_fmt$list_from_le_bytes_nan.wado/$tmpl$96693f35219525e8$sroa[t.h0]"(t, index, f) {
     if @likely(index == 0) {
         "core:prelude/numeric.wado/u32::fmt_decimal$sroa[self.value]"(t, f);
@@ -214,10 +206,18 @@ fn "list_from_le_bytes_nan.wado/$hole_fmt$list_from_le_bytes_nan.wado/$tmpl$9669
     }
 }
 
+fn "list_from_le_bytes_nan.wado/$hole_fmt$list_from_le_bytes_nan.wado/$tmpl$6ccfa36539e614d6$sroa[t.h0]"(t, index, f) {
+    if @likely(index == 0) {
+        "core:prelude/numeric.wado/u64::fmt_decimal$sroa[self.value]"(t, f);
+    } else {
+        unreachable;
+    }
+}
+
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    let value: i64;
-    let low: i64;
-    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
+    let $contract_arg_0: i64;
+    let $contract_arg_1: i64;
+    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {

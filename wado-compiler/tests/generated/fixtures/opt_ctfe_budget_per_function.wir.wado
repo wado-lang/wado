@@ -78,7 +78,7 @@ fn "opt_ctfe_budget_per_function.wado/$cm_export__run"() {
     let i: i32;
     let out_35: ref "core:prelude/string.wado//String";
     let x_88: i64;
-    let start_382: i32;
+    let start_384: i32;
     acc = 0;
     i = 0;
     b1: block {
@@ -161,18 +161,18 @@ fn "opt_ctfe_budget_per_function.wado/$cm_export__run"() {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_35, i);
         }
-        start_382 = out_35.used;
+        start_384 = out_35.used;
         out_35.used = i;
-        builtin::array_set_u8(out_35.repr, start_382, 45);
+        builtin::array_set_u8(out_35.repr, start_384, 45);
     } else {
     }
     if @unlikely(local.tee i(out_35.used + acc) > builtin::array_len(out_35.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_35, i);
     }
-    start_382 = out_35.used;
+    start_384 = out_35.used;
     out_35.used = i;
-    "core:prelude/numeric.wado/write_decimal_digits"(local.tee $load_8(out_35.repr), start_382, x_88, acc);
+    "core:prelude/numeric.wado/write_decimal_digits"(local.tee $load_8(out_35.repr), start_384, x_88, acc);
     if @unlikely(local.tee acc(i + 1) > builtin::array_len($load_8)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_35, acc);
@@ -193,14 +193,14 @@ fn "opt_ctfe_budget_per_function.wado/$cm_export__run"() {
     acc = builtin::i32_wrap_i64(local.tee x_88("wasi/stream-new"()));
     i = builtin::i32_wrap_i64(x_88 >> 32_i64);
     acc = "opt_ctfe_budget_per_function.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(acc);
-    builtin::array_copy<u8>(local.tee $load_8(builtin::array_new<u8>(local.tee start_382(out_35.used) + 1)), 0, out_35.repr, 0, start_382);
-    builtin::array_set_u8($load_8, start_382, 10);
+    builtin::array_copy<u8>(local.tee $load_8(builtin::array_new<u8>(local.tee start_384(out_35.used) + 1)), 0, out_35.repr, 0, start_384);
+    builtin::array_set_u8($load_8, start_384, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
         }
-        start_382 = start_382 + 1;
-        "core:rt/cm_stream_write_raw_all_u8"(i, $load_8, start_382);
+        start_384 = start_384 + 1;
+        "core:rt/cm_stream_write_raw_all_u8"(i, $load_8, start_384);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {
@@ -214,9 +214,9 @@ fn "opt_ctfe_budget_per_function.wado/$cm_export__run"() {
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    let value: i64;
-    let low: i64;
-    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
+    let $contract_arg_0: i64;
+    let $contract_arg_1: i64;
+    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
 }
 
 fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_count) {

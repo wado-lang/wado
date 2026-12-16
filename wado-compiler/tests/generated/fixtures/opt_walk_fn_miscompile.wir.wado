@@ -242,14 +242,14 @@ global global:opt_walk_fn_miscompile.wado::$const_obj_18: ref Array<u8> = array.
 global global:opt_walk_fn_miscompile.wado::$const_obj_21: ref Array<u8> = array.new_fixed<u8>(60, 97, 102, 102, 105, 110, 101, 32, 86, 58, 32, 86, 105, 115, 105, 116, 111, 114, 62, 40, 118, 58, 32, 38, 109, 117, 116, 32, 86, 44, 32, 110, 111, 100, 101, 58, 32, 38, 78, 111, 100, 101, 41);
 global global:opt_walk_fn_miscompile.wado::$const_obj_22: ref Array<u8> = array.new_fixed<u8>(112, 117, 98, 32, 102, 110, 32, 119, 97, 108, 107, 95);
 global global:core:prelude/numeric.wado::$const_obj_23: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
-global global:core:prelude/string.wado::$const_obj_34: ref Array<u8> = array.new_fixed<u8>(40, 110, 41, 32, 61, 62);
-global global:core:prelude/string.wado::$const_obj_40: ref Array<u8> = array.new_fixed<u8>(41, 59);
-global global:core:prelude/string.wado::$const_obj_41: ref Array<u8> = array.new_fixed<u8>(46);
-global global:core:prelude/string.wado::$const_obj_42: ref Array<u8> = array.new_fixed<u8>(118, 46, 118, 105, 115, 105, 116, 95, 116, 111, 107, 101, 110, 40, 38);
-global global:core:prelude/string.wado::$const_obj_43: ref Array<u8> = array.new_fixed<u8>(34, 44, 32, 38, 110, 46, 115, 112, 97, 110, 41, 59);
-global global:core:prelude/string.wado::$const_obj_44: ref Array<u8> = array.new_fixed<u8>(44, 32, 38, 34);
-global global:core:prelude/string.wado::$const_obj_45: ref Array<u8> = array.new_fixed<u8>(118, 46, 101, 110, 116, 101, 114, 95, 114, 117, 108, 101, 40);
-global global:core:prelude/string.wado::$const_obj_48: ref Array<u8> = array.new_fixed<u8>(118, 46, 101, 120, 105, 116, 95, 114, 117, 108, 101, 40);
+global global:core:prelude/string.wado::$const_obj_35: ref Array<u8> = array.new_fixed<u8>(40, 110, 41, 32, 61, 62);
+global global:core:prelude/string.wado::$const_obj_41: ref Array<u8> = array.new_fixed<u8>(41, 59);
+global global:core:prelude/string.wado::$const_obj_42: ref Array<u8> = array.new_fixed<u8>(46);
+global global:core:prelude/string.wado::$const_obj_43: ref Array<u8> = array.new_fixed<u8>(118, 46, 118, 105, 115, 105, 116, 95, 116, 111, 107, 101, 110, 40, 38);
+global global:core:prelude/string.wado::$const_obj_44: ref Array<u8> = array.new_fixed<u8>(34, 44, 32, 38, 110, 46, 115, 112, 97, 110, 41, 59);
+global global:core:prelude/string.wado::$const_obj_45: ref Array<u8> = array.new_fixed<u8>(44, 32, 38, 34);
+global global:core:prelude/string.wado::$const_obj_46: ref Array<u8> = array.new_fixed<u8>(118, 46, 101, 110, 116, 101, 114, 95, 114, 117, 108, 101, 40);
+global global:core:prelude/string.wado::$const_obj_49: ref Array<u8> = array.new_fixed<u8>(118, 46, 101, 120, 105, 116, 95, 114, 117, 108, 101, 40);
 
 fn "opt_walk_fn_miscompile.wado/gen_walk_field"(w, $mv$field$name, $mv$field$action, var) {
     let $load_1: i32;
@@ -939,9 +939,9 @@ fn "opt_walk_fn_miscompile.wado/$hole_fmt$opt_walk_fn_miscompile.wado/$tmpl$fb51
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    let value: i64;
-    let low: i64;
-    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
+    let $contract_arg_0: i64;
+    let $contract_arg_1: i64;
+    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {
@@ -1279,8 +1279,8 @@ fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
 }
 
 fn "core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(capacity) {
-    let value: i64;
-    return builtin::i32_wrap_i64(select i64(value < 2147483647_i64, local.tee value(select i64(value > 4_i64, local.tee value(builtin::i64_extend_i32_s(capacity) * 2_i64), 4_i64)), 2147483647_i64));
+    let $contract_arg_0: i64;
+    return builtin::i32_wrap_i64(select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > 4_i64, local.tee $contract_arg_0(builtin::i64_extend_i32_s(capacity) * 2_i64), 4_i64)), 2147483647_i64));
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"(buf) {
@@ -2059,7 +2059,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_walk_fn
     }
     start_118 = $sroa_out_used_520;
     $sroa_out_used_520 = n_140;
-    builtin::array_copy<u8>($sroa_out_repr_519, start_118, global:core:prelude/string.wado::$const_obj_34, 0, 6);
+    builtin::array_copy<u8>($sroa_out_repr_519, start_118, global:core:prelude/string.wado::$const_obj_35, 0, 6);
     return $sroa_out_repr_519, $sroa_out_used_520;
 }
 
@@ -2072,7 +2072,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_walk_fn
     let $sroa_write_back_1082: ref "core:prelude/string.wado//String";
     $sroa_out_repr_1073 = builtin::array_new<u8>(50);
     $sroa_out_used_1074 = 15;
-    builtin::array_copy<u8>($sroa_out_repr_1073, 0, global:core:prelude/string.wado::$const_obj_42, 0, 15);
+    builtin::array_copy<u8>($sroa_out_repr_1073, 0, global:core:prelude/string.wado::$const_obj_43, 0, 15);
     $inline_core_prelude_format_wado_pad_text_core_prelude_string_wado_String__21: block {
         $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0: block {
             $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_2: block {
@@ -2095,7 +2095,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_walk_fn
     }
     start_138 = $sroa_out_used_1074;
     $sroa_out_used_1074 = n_312;
-    builtin::array_copy<u8>($sroa_out_repr_1073, start_138, global:core:prelude/string.wado::$const_obj_41, 0, 1);
+    builtin::array_copy<u8>($sroa_out_repr_1073, start_138, global:core:prelude/string.wado::$const_obj_42, 0, 1);
     $inline_core_prelude_format_wado_pad_text_core_prelude_string_wado_String__65: block {
         $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__2: block {
             $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__2__$inline_core_prelude_string_wado_String__internal_push_string_2: block {
@@ -2120,7 +2120,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_walk_fn
     }
     start_138 = $sroa_out_used_1074;
     $sroa_out_used_1074 = n_312;
-    builtin::array_copy<u8>($sroa_out_repr_1073, start_138, global:core:prelude/string.wado::$const_obj_40, 0, 2);
+    builtin::array_copy<u8>($sroa_out_repr_1073, start_138, global:core:prelude/string.wado::$const_obj_41, 0, 2);
     return $sroa_out_repr_1073, $sroa_out_used_1074;
 }
 
@@ -2130,7 +2130,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_walk_fn
     let n_251: i32;
     let $sroa_out_repr_634: ref Array<u8>;
     let $sroa_write_back_644: ref "core:prelude/string.wado//String";
-    builtin::array_copy<u8>(local.tee $sroa_out_repr_634(builtin::array_new<u8>(61)), 0, global:core:prelude/string.wado::$const_obj_45, 0, 13);
+    builtin::array_copy<u8>(local.tee $sroa_out_repr_634(builtin::array_new<u8>(61)), 0, global:core:prelude/string.wado::$const_obj_46, 0, 13);
     self_46 = $mv$t$h0.value;
     $inline_dec_count_digits_21: block {
         break_if $inline_dec_count_digits_21 self_46 == 0;
@@ -2144,7 +2144,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_walk_fn
         break $inline_dec_count_digits_21;
     };
     self_46 = 17;
-    builtin::array_copy<u8>($sroa_out_repr_634, 13, global:core:prelude/string.wado::$const_obj_44, 0, 4);
+    builtin::array_copy<u8>($sroa_out_repr_634, 13, global:core:prelude/string.wado::$const_obj_45, 0, 4);
     $inline_core_prelude_format_wado_pad_text_core_prelude_string_wado_String__47: block {
         $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0: block {
             $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_2: block {
@@ -2167,7 +2167,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_walk_fn
     }
     start_179 = self_46;
     self_46 = n_251;
-    builtin::array_copy<u8>($sroa_out_repr_634, start_179, global:core:prelude/string.wado::$const_obj_43, 0, 12);
+    builtin::array_copy<u8>($sroa_out_repr_634, start_179, global:core:prelude/string.wado::$const_obj_44, 0, 12);
     return $sroa_out_repr_634, self_46;
 }
 
@@ -2177,7 +2177,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_walk_fn
     let n_251: i32;
     let $sroa_out_repr_634: ref Array<u8>;
     let $sroa_write_back_644: ref "core:prelude/string.wado//String";
-    builtin::array_copy<u8>(local.tee $sroa_out_repr_634(builtin::array_new<u8>(60)), 0, global:core:prelude/string.wado::$const_obj_48, 0, 12);
+    builtin::array_copy<u8>(local.tee $sroa_out_repr_634(builtin::array_new<u8>(60)), 0, global:core:prelude/string.wado::$const_obj_49, 0, 12);
     self_46 = $mv$t$h0.value;
     $inline_dec_count_digits_21: block {
         break_if $inline_dec_count_digits_21 self_46 == 0;
@@ -2191,7 +2191,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_walk_fn
         break $inline_dec_count_digits_21;
     };
     self_46 = 16;
-    builtin::array_copy<u8>($sroa_out_repr_634, 12, global:core:prelude/string.wado::$const_obj_44, 0, 4);
+    builtin::array_copy<u8>($sroa_out_repr_634, 12, global:core:prelude/string.wado::$const_obj_45, 0, 4);
     $inline_core_prelude_format_wado_pad_text_core_prelude_string_wado_String__47: block {
         $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0: block {
             $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_2: block {
@@ -2214,7 +2214,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_walk_fn
     }
     start_179 = self_46;
     self_46 = n_251;
-    builtin::array_copy<u8>($sroa_out_repr_634, start_179, global:core:prelude/string.wado::$const_obj_43, 0, 12);
+    builtin::array_copy<u8>($sroa_out_repr_634, start_179, global:core:prelude/string.wado::$const_obj_44, 0, 12);
     return $sroa_out_repr_634, self_46;
 }
 

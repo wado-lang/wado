@@ -540,9 +540,9 @@ fn "core:collections/hashmap.wado/$hole_fmt$core:collections/hashmap.wado/$tmpl$
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    let value: i64;
-    let low: i64;
-    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
+    let $contract_arg_0: i64;
+    let $contract_arg_1: i64;
+    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
 }
 
 fn "core:prelude/list.wado/$hole_fmt$core:prelude/list.wado/$tmpl$59e16269228f9c88"($mv$t$h0, $mv$t$h1, $mv$t$h2, index, f) {
@@ -1554,91 +1554,10 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
 fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
     let is_negative: bool;
     let x: i64;
-    let arr: ref Array<u8>;
-    let q: u64;
-    let pair: i32;
-    let tens: i32;
     is_negative = self < 0;
-    x = builtin::i64_extend_i32_s(self);
-    x = select i64(x < 0_i64, 0_i64 - x, x);
-    self = $inline_count_digits_u64_1: block -> i32 {
-        if x <u 100000_i64 {
-            if x <u 100_i64 {
-                if x <u 10_i64 {
-                    break $inline_count_digits_u64_1: 1;
-                }
-                break $inline_count_digits_u64_1: 2;
-            }
-            if x <u 1000_i64 {
-                break $inline_count_digits_u64_1: 3;
-            }
-            if x <u 10000_i64 {
-                break $inline_count_digits_u64_1: 4;
-            }
-            break $inline_count_digits_u64_1: 5;
-        }
-        if x <u 10000000000_i64 {
-            if x <u 10000000_i64 {
-                if x <u 1000000_i64 {
-                    break $inline_count_digits_u64_1: 6;
-                }
-                break $inline_count_digits_u64_1: 7;
-            }
-            if x <u 100000000_i64 {
-                break $inline_count_digits_u64_1: 8;
-            }
-            if x <u 1000000000_i64 {
-                break $inline_count_digits_u64_1: 9;
-            }
-            break $inline_count_digits_u64_1: 10;
-        }
-        if x <u 1000000000000000_i64 {
-            if x <u 1000000000000_i64 {
-                if x <u 100000000000_i64 {
-                    break $inline_count_digits_u64_1: 11;
-                }
-                break $inline_count_digits_u64_1: 12;
-            }
-            if x <u 10000000000000_i64 {
-                break $inline_count_digits_u64_1: 13;
-            }
-            if x <u 100000000000000_i64 {
-                break $inline_count_digits_u64_1: 14;
-            }
-            break $inline_count_digits_u64_1: 15;
-        }
-        if x <u 100000000000000000_i64 {
-            if x <u 10000000000000000_i64 {
-                break $inline_count_digits_u64_1: 16;
-            }
-            break $inline_count_digits_u64_1: 17;
-        }
-        if x <u 1000000000000000000_i64 {
-            break $inline_count_digits_u64_1: 18;
-        }
-        if x <u -8446744073709551616_i64 {
-            break $inline_count_digits_u64_1: 19;
-        }
-        break $inline_count_digits_u64_1: 20;
-    };
+    self = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(x = builtin::i64_extend_i32_s(self); select i64(x < 0_i64, 0_i64 - x, x)));
     is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$specialized0$dae[alt_prefix]"(f, is_negative, self);
-    arr = f.buf.repr;
-    self = is_negative + self;
-    b191: block {
-        l192: loop {
-            break_if b191 (self - is_negative) < 2;
-            q = x /u 100_i64;
-            tens = local.tee pair(builtin::i32_wrap_i64(x - (q * 100_i64))) / 10;
-            builtin::array_set_u8(arr, self - 1, (48 + pair) - (tens * 10));
-            builtin::array_set_u8(arr, self - 2, 48 + tens);
-            self = self - 2;
-            x = q;
-            continue l192;
-        };
-    };
-    if self > is_negative {
-        builtin::array_set_u8(arr, is_negative, 48 + builtin::i32_wrap_i64(x %u 10_i64));
-    }
+    "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, is_negative, x, self);
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$specialized0$dae[alt_prefix]"(self, is_negative, digit_count) {
@@ -1833,7 +1752,7 @@ fn "labeled_block_fusion_merged_cases_wir.wado/core:collections/hashmap.wado/Has
     $mv$self$shift = fp >>u $mv$self$shift;
     $licm_keys_23 = $mv$self$log.keys;
     block {
-        l230: loop {
+        l208: loop {
             if local.tee e(builtin::array_get_value<i32>($mv$self$table, $mv$self$shift)) == -1 {
                 return -1;
             }
@@ -1847,7 +1766,7 @@ fn "labeled_block_fusion_merged_cases_wir.wado/core:collections/hashmap.wado/Has
                 }
             }
             $mv$self$shift = ($mv$self$shift + 1) & mask;
-            continue l230;
+            continue l208;
         };
     };
 }
@@ -1863,7 +1782,7 @@ fn "labeled_block_fusion_merged_cases_wir.wado/core:collections/hashmap.wado/Has
     $mv$self$shift = fp >>u $mv$self$shift;
     $licm_keys_23 = $mv$self$log.keys;
     block {
-        l237: loop {
+        l215: loop {
             if local.tee e(builtin::array_get_value<i32>($mv$self$table, $mv$self$shift)) == -1 {
                 return -1;
             }
@@ -1877,7 +1796,7 @@ fn "labeled_block_fusion_merged_cases_wir.wado/core:collections/hashmap.wado/Has
                 }
             }
             $mv$self$shift = ($mv$self$shift + 1) & mask;
-            continue l237;
+            continue l215;
         };
     };
 }
@@ -1893,7 +1812,7 @@ fn "labeled_block_fusion_merged_cases_wir.wado/core:collections/hashmap.wado/Has
     $mv$self$shift = fp >>u $mv$self$shift;
     $licm_keys_23 = $mv$self$log.keys;
     block {
-        l244: loop {
+        l222: loop {
             if local.tee e(builtin::array_get_value<i32>($mv$self$table, $mv$self$shift)) == -1 {
                 return -1;
             }
@@ -1907,7 +1826,7 @@ fn "labeled_block_fusion_merged_cases_wir.wado/core:collections/hashmap.wado/Has
                 }
             }
             $mv$self$shift = ($mv$self$shift + 1) & mask;
-            continue l244;
+            continue l222;
         };
     };
 }
@@ -1923,7 +1842,7 @@ fn "labeled_block_fusion_merged_cases_wir.wado/core:collections/hashmap.wado/Has
     $mv$self$shift = fp >>u $mv$self$shift;
     $licm_keys_23 = $mv$self$log.keys;
     block {
-        l251: loop {
+        l229: loop {
             if local.tee e(builtin::array_get_value<i32>($mv$self$table, $mv$self$shift)) == -1 {
                 return -1;
             }
@@ -1937,7 +1856,7 @@ fn "labeled_block_fusion_merged_cases_wir.wado/core:collections/hashmap.wado/Has
                 }
             }
             $mv$self$shift = ($mv$self$shift + 1) & mask;
-            continue l251;
+            continue l229;
         };
     };
 }

@@ -92,9 +92,9 @@ type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(35)
 
 type "functype//core:rt/gc_array_to_memory$specialized0$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(36)
 
-type "functype//core:prelude/array.wado/grown_capacity$specialized0$dae[needed]" = fn(i32) -> i32;  // TypeId(37)
+type "functype//core:rt/gc_array_to_memory$specialized1$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(37)
 
-type "functype//core:rt/gc_array_to_memory$specialized1$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(38)
+type "functype//core:prelude/array.wado/grown_capacity$specialized0$dae[needed]" = fn(i32) -> i32;  // TypeId(38)
 
 type "functype//core:rt/gc_array_to_memory$specialized2$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(39)
 
@@ -305,8 +305,7 @@ fn "cm_component_import_args_freed.wado/$cm_binding__wado:test-dependency081a2c6
     let $list_elem: u8;
     let self_18: i32;
     let $licm_repr_29: ref Array<u8>;
-    self_18 = local.tee $list_val(blob.0).used;
-    if @unlikely(2147483647 <u self_18) {
+    if @unlikely(local.tee self_18(local.tee $list_val(blob.0).used) < 0) {
         cold_path;
         "core:rt/panic"(array.new_data<u8>("a buffer's length is negative or past what linear memory can address"), 68);
         unreachable;
@@ -393,9 +392,9 @@ fn "cm_component_import_args_freed.wado/$cm_export__run"() {
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    let value: i64;
-    let low: i64;
-    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
+    let $contract_arg_0: i64;
+    let $contract_arg_1: i64;
+    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
 }
 
 fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_count) {
@@ -672,11 +671,6 @@ fn "core:rt/gc_array_to_memory$specialized0$dae[src_start]"(arr, ptr, len) {
     };
 }
 
-fn "core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(capacity) {
-    let value: i64;
-    return builtin::i32_wrap_i64(select i64(value < 2147483647_i64, local.tee value(select i64(value > 4_i64, local.tee value(builtin::i64_extend_i32_s(capacity) * 2_i64), 4_i64)), 2147483647_i64));
-}
-
 fn "core:rt/gc_array_to_memory$specialized1$dae[src_start]"(arr, ptr, len) {
     let i: i32;
     let v: v128;
@@ -720,6 +714,11 @@ fn "core:rt/gc_array_to_memory$specialized1$dae[src_start]"(arr, ptr, len) {
             continue l86;
         };
     };
+}
+
+fn "core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(capacity) {
+    let $contract_arg_0: i64;
+    return builtin::i32_wrap_i64(select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > 4_i64, local.tee $contract_arg_0(builtin::i64_extend_i32_s(capacity) * 2_i64), 4_i64)), 2147483647_i64));
 }
 
 fn "core:rt/gc_array_to_memory$specialized2$dae[src_start]"(arr, ptr, len) {

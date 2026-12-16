@@ -153,9 +153,9 @@ fn "bug_equal_arms_delete_trap.wado/$cm_export__run"() {
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    let value: i64;
-    let low: i64;
-    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
+    let $contract_arg_0: i64;
+    let $contract_arg_1: i64;
+    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
 }
 
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
@@ -369,12 +369,12 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<bug_equal_a
     let x: i64;
     let q: u64;
     let tens: i32;
-    let start_173: i32;
-    let $sroa_out_repr_306: ref Array<u8>;
-    let $sroa_out_used_307: i32;
-    let $sroa_write_back_309: ref "core:prelude/string.wado//String";
-    $sroa_out_repr_306 = builtin::array_new<u8>(16);
-    $sroa_out_used_307 = 0;
+    let start_174: i32;
+    let $sroa_out_repr_307: ref Array<u8>;
+    let $sroa_out_used_308: i32;
+    let $sroa_write_back_310: ref "core:prelude/string.wado//String";
+    $sroa_out_repr_307 = builtin::array_new<u8>(16);
+    $sroa_out_used_308 = 0;
     $inline_core_prelude_string_wado_String__internal_push_view_20: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_20;
     };
@@ -442,37 +442,37 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<bug_equal_a
         break $inline_count_digits_u64_0: 20;
     };
     if is_negative_65 {
-        $sroa_out_used_307 = 1;
-        builtin::array_set_u8($sroa_out_repr_306, 0, 45);
+        $sroa_out_used_308 = 1;
+        builtin::array_set_u8($sroa_out_repr_307, 0, 45);
     } else {
     }
-    if @unlikely(local.tee is_negative_65($sroa_out_used_307 + t) > 16) {
+    if @unlikely(local.tee is_negative_65($sroa_out_used_308 + t) > 16) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_309(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_306, used: $sroa_out_used_307 }), is_negative_65);
-        $sroa_out_repr_306 = $sroa_write_back_309.repr;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_310(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_307, used: $sroa_out_used_308 }), is_negative_65);
+        $sroa_out_repr_307 = $sroa_write_back_310.repr;
     }
-    start_173 = $sroa_out_used_307;
-    $sroa_out_used_307 = is_negative_65;
-    t = start_173 + t;
+    start_174 = $sroa_out_used_308;
+    $sroa_out_used_308 = is_negative_65;
+    t = start_174 + t;
     b64: block {
         l65: loop {
-            break_if b64 (t - start_173) < 2;
+            break_if b64 (t - start_174) < 2;
             q = x /u 100_i64;
             tens = local.tee is_negative_65(builtin::i32_wrap_i64(x - (q * 100_i64))) / 10;
-            builtin::array_set_u8($sroa_out_repr_306, t - 1, (48 + is_negative_65) - (tens * 10));
-            builtin::array_set_u8($sroa_out_repr_306, t - 2, 48 + tens);
+            builtin::array_set_u8($sroa_out_repr_307, t - 1, (48 + is_negative_65) - (tens * 10));
+            builtin::array_set_u8($sroa_out_repr_307, t - 2, 48 + tens);
             t = t - 2;
             x = q;
             continue l65;
         };
     };
-    if t > start_173 {
-        builtin::array_set_u8($sroa_out_repr_306, start_173, 48 + builtin::i32_wrap_i64(x %u 10_i64));
+    if t > start_174 {
+        builtin::array_set_u8($sroa_out_repr_307, start_174, 48 + builtin::i32_wrap_i64(x %u 10_i64));
     }
     $inline_core_prelude_string_wado_String__internal_push_view_39: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_39;
     };
-    return $sroa_out_repr_306, $sroa_out_used_307;
+    return $sroa_out_repr_307, $sroa_out_used_308;
 }
 
 export fn "bug_equal_arms_delete_trap.wado/$cm_export__run" as "run"

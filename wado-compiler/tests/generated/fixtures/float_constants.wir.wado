@@ -82,9 +82,9 @@ type "functype//float_constants.wado/run$cold32" = fn(u64);  // TypeId(24)
 
 type "functype//float_constants.wado/run$cold33" = fn(u64);  // TypeId(25)
 
-type "functype//float_constants.wado/$hole_fmt$float_constants.wado/$tmpl$96693f35219525e8$sroa[t.h0]" = fn(u32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(26)
+type "functype//float_constants.wado/$hole_fmt$float_constants.wado/$tmpl$6ccfa36539e614d6$sroa[t.h0]" = fn(u64, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(26)
 
-type "functype//float_constants.wado/$hole_fmt$float_constants.wado/$tmpl$6ccfa36539e614d6$sroa[t.h0]" = fn(u64, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(27)
+type "functype//float_constants.wado/$hole_fmt$float_constants.wado/$tmpl$96693f35219525e8$sroa[t.h0]" = fn(u32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(27)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(28)
 
@@ -338,14 +338,6 @@ f64::MAX.to_bits(): "), used: 125 }, s1: struct.new "core:prelude/string.wado//S
     unreachable;
 }
 
-fn "float_constants.wado/$hole_fmt$float_constants.wado/$tmpl$96693f35219525e8$sroa[t.h0]"(t, index, f) {
-    if @likely(index == 0) {
-        "core:prelude/numeric.wado/u32::fmt_decimal$sroa[self.value]"(t, f);
-    } else {
-        unreachable;
-    }
-}
-
 fn "float_constants.wado/$hole_fmt$float_constants.wado/$tmpl$6ccfa36539e614d6$sroa[t.h0]"(t, index, f) {
     if @likely(index == 0) {
         "core:prelude/numeric.wado/u64::fmt_decimal$sroa[self.value]"(t, f);
@@ -354,10 +346,18 @@ fn "float_constants.wado/$hole_fmt$float_constants.wado/$tmpl$6ccfa36539e614d6$s
     }
 }
 
+fn "float_constants.wado/$hole_fmt$float_constants.wado/$tmpl$96693f35219525e8$sroa[t.h0]"(t, index, f) {
+    if @likely(index == 0) {
+        "core:prelude/numeric.wado/u32::fmt_decimal$sroa[self.value]"(t, f);
+    } else {
+        unreachable;
+    }
+}
+
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    let value: i64;
-    let low: i64;
-    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
+    let $contract_arg_0: i64;
+    let $contract_arg_1: i64;
+    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {

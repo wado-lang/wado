@@ -151,9 +151,9 @@ fn "pgo_rebuilt_call_heat.wado/$cm_export__run"() {
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    let value: i64;
-    let low: i64;
-    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
+    let $contract_arg_0: i64;
+    let $contract_arg_1: i64;
+    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
 }
 
 fn "core:prelude/numeric.wado/count_digits_u64"(val) {
@@ -341,51 +341,51 @@ fn "pgo_rebuilt_call_heat.wado/pgo_rebuilt_call_heat.wado/$Closure_0::$call$dae[
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<pgo_rebuilt_call_heat.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t) {
     let is_negative_65: bool;
     let x: i64;
+    let start_199: i32;
     let q: u64;
     let tens: i32;
-    let start_207: i32;
-    let $sroa_out_repr_483: ref Array<u8>;
-    let $sroa_out_used_484: i32;
-    let $sroa_write_back_486: ref "core:prelude/string.wado//String";
-    $sroa_out_repr_483 = builtin::array_new<u8>(16);
-    $sroa_out_used_484 = 0;
+    let $sroa_out_repr_484: ref Array<u8>;
+    let $sroa_out_used_485: i32;
+    let $sroa_write_back_487: ref "core:prelude/string.wado//String";
+    $sroa_out_repr_484 = builtin::array_new<u8>(16);
+    $sroa_out_used_485 = 0;
     $inline_core_prelude_string_wado_String__internal_push_view_20: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_20;
     };
     is_negative_65 = t < 0;
     t = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(x = builtin::i64_extend_i32_s(t); select i64(x < 0_i64, 0_i64 - x, x)));
     if is_negative_65 {
-        $sroa_out_used_484 = 1;
-        builtin::array_set_u8($sroa_out_repr_483, 0, 45);
+        $sroa_out_used_485 = 1;
+        builtin::array_set_u8($sroa_out_repr_484, 0, 45);
     } else {
     }
-    if @unlikely(local.tee is_negative_65($sroa_out_used_484 + t) > 16) {
+    if @unlikely(local.tee is_negative_65($sroa_out_used_485 + t) > 16) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_486(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_483, used: $sroa_out_used_484 }), is_negative_65);
-        $sroa_out_repr_483 = $sroa_write_back_486.repr;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_487(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_484, used: $sroa_out_used_485 }), is_negative_65);
+        $sroa_out_repr_484 = $sroa_write_back_487.repr;
     }
-    start_207 = $sroa_out_used_484;
-    $sroa_out_used_484 = is_negative_65;
-    t = start_207 + t;
+    start_199 = $sroa_out_used_485;
+    $sroa_out_used_485 = is_negative_65;
+    t = start_199 + t;
     b44: block {
         l45: loop {
-            break_if b44 (t - start_207) < 2;
+            break_if b44 (t - start_199) < 2;
             q = x /u 100_i64;
             tens = local.tee is_negative_65(builtin::i32_wrap_i64(x - (q * 100_i64))) / 10;
-            builtin::array_set_u8($sroa_out_repr_483, t - 1, (48 + is_negative_65) - (tens * 10));
-            builtin::array_set_u8($sroa_out_repr_483, t - 2, 48 + tens);
+            builtin::array_set_u8($sroa_out_repr_484, t - 1, (48 + is_negative_65) - (tens * 10));
+            builtin::array_set_u8($sroa_out_repr_484, t - 2, 48 + tens);
             t = t - 2;
             x = q;
             continue l45;
         };
     };
-    if t > start_207 {
-        builtin::array_set_u8($sroa_out_repr_483, start_207, 48 + builtin::i32_wrap_i64(x %u 10_i64));
+    if t > start_199 {
+        builtin::array_set_u8($sroa_out_repr_484, start_199, 48 + builtin::i32_wrap_i64(x %u 10_i64));
     }
     $inline_core_prelude_string_wado_String__internal_push_view_39: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_39;
     };
-    return $sroa_out_repr_483, $sroa_out_used_484;
+    return $sroa_out_repr_484, $sroa_out_used_485;
 }
 
 export fn "pgo_rebuilt_call_heat.wado/$cm_export__run" as "run"

@@ -81,10 +81,10 @@ fn "spec_effects_trait_head_open.wado/$cm_export__run"() {
     let $sroa_$pattern_temp_0_1_14_136: i32;
     let new_repr_141: ref Array<u8>;
     let new_repr_155: ref Array<u8>;
-    let start_237: i32;
+    let start_238: i32;
     let q: u64;
     let tens: i32;
-    let $sroa_write_back_391: ref "core:prelude/string.wado//String";
+    let $sroa_write_back_392: ref "core:prelude/string.wado//String";
     $sroa_$pattern_temp_0_0_13_135 = builtin::i32_wrap_i64(local.tee $cm_pair_7_129("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14_136 = builtin::i32_wrap_i64($cm_pair_7_129 >> 32_i64);
     $sroa_$pattern_temp_0_0_13_135 = "spec_effects_trait_head_open.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_135);
@@ -176,15 +176,15 @@ fn "spec_effects_trait_head_open.wado/$cm_export__run"() {
     }
     if @unlikely(local.tee $sroa_$pattern_temp_0_1_14_136($sroa_$pattern_temp_0_0_13_135 + digit_count_90) > 16) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_391(struct.new "core:prelude/string.wado//String" { repr: new_repr_141, used: $sroa_$pattern_temp_0_0_13_135 }), $sroa_$pattern_temp_0_1_14_136);
-        new_repr_141 = $sroa_write_back_391.repr;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_392(struct.new "core:prelude/string.wado//String" { repr: new_repr_141, used: $sroa_$pattern_temp_0_0_13_135 }), $sroa_$pattern_temp_0_1_14_136);
+        new_repr_141 = $sroa_write_back_392.repr;
     }
-    start_237 = $sroa_$pattern_temp_0_0_13_135;
+    start_238 = $sroa_$pattern_temp_0_0_13_135;
     $sroa_$pattern_temp_0_0_13_135 = $sroa_$pattern_temp_0_1_14_136;
-    $sroa_$pattern_temp_0_1_14_136 = start_237 + digit_count_90;
+    $sroa_$pattern_temp_0_1_14_136 = start_238 + digit_count_90;
     b25: block {
         l26: loop {
-            break_if b25 ($sroa_$pattern_temp_0_1_14_136 - start_237) < 2;
+            break_if b25 ($sroa_$pattern_temp_0_1_14_136 - start_238) < 2;
             q = $cm_pair_7_129 /u 100_i64;
             tens = local.tee digit_count_90(builtin::i32_wrap_i64($cm_pair_7_129 - (q * 100_i64))) / 10;
             builtin::array_set_u8(new_repr_141, $sroa_$pattern_temp_0_1_14_136 - 1, (48 + digit_count_90) - (tens * 10));
@@ -194,8 +194,8 @@ fn "spec_effects_trait_head_open.wado/$cm_export__run"() {
             continue l26;
         };
     };
-    if $sroa_$pattern_temp_0_1_14_136 > start_237 {
-        builtin::array_set_u8(new_repr_141, start_237, 48 + builtin::i32_wrap_i64($cm_pair_7_129 %u 10_i64));
+    if $sroa_$pattern_temp_0_1_14_136 > start_238 {
+        builtin::array_set_u8(new_repr_141, start_238, 48 + builtin::i32_wrap_i64($cm_pair_7_129 %u 10_i64));
     }
     $inline_core_prelude_string_wado_String__format_spec_effects_trait_head_open_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_39: block {
         break $inline_core_prelude_string_wado_String__format_spec_effects_trait_head_open_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_39;
@@ -224,9 +224,9 @@ fn "spec_effects_trait_head_open.wado/$cm_export__run"() {
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    let value: i64;
-    let low: i64;
-    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
+    let $contract_arg_0: i64;
+    let $contract_arg_1: i64;
+    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
 }
 
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {

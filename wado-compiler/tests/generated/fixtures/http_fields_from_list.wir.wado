@@ -840,8 +840,7 @@ fn "http_fields_from_list.wado/$cm_binding__wasi:http/types@0.3.0#[static]fields
             $packed = builtin::i64_extend_i32_u(ptr_51) | (builtin::i64_extend_i32_s(self_52) << 32_i64);
             builtin::store_i32($entries_addr, builtin::i32_wrap_i64($packed));
             builtin::store_i32($entries_addr + 4, builtin::i32_wrap_i64($packed >> 32_i64));
-            self_52 = local.tee $list_val($entries_elem.1).used;
-            if @unlikely(2147483647 <u self_52) {
+            if @unlikely(local.tee self_52(local.tee $list_val($entries_elem.1).used) < 0) {
                 cold_path;
                 "core:rt/panic"(array.new_data<u8>("a buffer's length is negative or past what linear memory can address"), 68);
                 unreachable;
