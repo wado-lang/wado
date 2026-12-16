@@ -5,9 +5,8 @@ Open work on Loam. [`AGENTS.md`](./AGENTS.md) says how to work here, and
 on. A section name below, such as The Graph Is ONNX, is one of
 [WEP: Loam](../docs/wep-2026-09-20-loam.md)'s.
 
-The roadmap is ordered, and each item says what finishing it means. A known gap
-says what is missing and what it admits, not how to close it. A finished item
-leaves this file, and `design.md` states what it built.
+The roadmap is ordered, and each item says what finishing it means. A finished
+item leaves this file, and `design.md` states what it built.
 
 ## Roadmap
 
@@ -129,8 +128,9 @@ beside the roadmap and holds no item up.
    sign the build cannot tell, since that decides which way it counts, and an
    operator whose output's extent is a value, as `NonZero`'s is. This is tier
    3, dynamic dispatch: speculative decoding and early exit are data-dependent
-   too, and no bucketing covers them. Closing this needs the escalation boundary drawn as a decidability
-   question, as Gale's is, rather than as a heuristic. Finished when such a
+   too, and no bucketing covers them. Closing this needs the escalation
+   boundary drawn as a decidability question, as Gale's is, rather than as a
+   heuristic. Finished when such a
    graph builds and runs, its shapes checked where the run computes them.
 10. [ ] Every model file. Finished when each of these builds:
     - ONNX local functions. The textual format lets a model carry its own
@@ -228,8 +228,8 @@ Work no roadmap item holds yet. It is unordered.
   embedding graph, each refusal naming the operator it stops at.
 - [ ] Qwen 3.5 0.8B, a decoder whose layers are mostly recurrent. It needs
   `LinearAttention`, `CausalConvWithState` and a `GroupQueryAttention` that
-  rotates part of each head, from the roadmap. Finished
-  when `example/qwen3.5-0.8b/` continues a prompt with the tokens onnxruntime
+  rotates part of each head, from the roadmap. Finished when
+  `example/qwen3.5-0.8b/` continues a prompt with the tokens onnxruntime
   picks, under `wado run-webgpu` from onnx-community's `q4` export of the
   text model, with no line that names a layer, and its tokenizer gives the
   ids Hugging Face's gives.
@@ -318,10 +318,9 @@ the mask and the input ids at the boundary.
 ### Element types and precision
 
 `WebGpuBackend` computes in f32 between the f16s it reads and writes
-([Half Element Types](./docs/design.md#half-element-types)), so a device whose f16
-arithmetic is faster gains nothing from it. No Kiln option chooses arithmetic
-in f16 yet. One would, on a device that offers `shader-f16`, and a graph built
-with it would be held to a tolerance rather than to the f32 path's bits.
+([Half Element Types](./docs/design.md#half-element-types)), so a device whose
+f16 arithmetic is faster gains nothing from it. No Kiln option chooses
+arithmetic in f16.
 
 Of its decode of Gemma 3's `q4` export
 ([benchmark](./benchmark/README.md#the-q4-and-q4f16-exports)), the quantized
@@ -342,21 +341,21 @@ A half graph computes at the precision its exporter chose, and a caller cannot
 keep a node's output in f32 instead. An exporter that keeps a softmax or a norm
 in f32 says so in the graph; one that does not leaves the rounding to Loam.
 
-Quantization beyond int4. Block formats are parameterized by block size, scale
-representation, and rotation, so the type that carries one must be
-parameterized the same way rather than named after a format; f8 belongs here,
-since it is never shipped without its scales. GGUF as an input format arrives
-with this, not before it, and its metadata is a binary key-value block rather
-than JSON, so its probe has to parse one to report an extent.
+No type carries a quantization beyond int4. Block formats are parameterized by
+block size, scale representation, and rotation, so the type that carries one
+must be parameterized the same way rather than named after a format. f8 is one
+of them, since it is never shipped without its scales. GGUF as an input format
+waits on that type, and its metadata is a binary key-value block rather than
+JSON, so its probe has to parse one to report an extent.
 
 ### WebGPU
 
 The WebGPU backend runs `convolution` and `reduce_window` on the CPU, each
 downloading its operand. So does a kernel over an element type other than a
-float or `bool`, a product with more batch elements or tiles than one dispatch dimension holds,
-and an elementwise kernel, a row kernel or a product whose output outgrows one
-binding. A model whose graph alternates the two crosses the boundary at every
-such node.
+float or `bool`, a product with more batch elements or tiles than one dispatch
+dimension holds, and an elementwise kernel, a row kernel or a product whose
+output outgrows one binding. A model whose graph alternates the two crosses
+the boundary at every such node.
 
 An operation over weights alone runs on every call to `compute`, where
 onnxruntime folds it into the weight once. MNIST-12 regroups its last weight
@@ -386,17 +385,17 @@ device's own copy.
 No Loam model has run on a phone, and no host runs a Wado guest with
 `wasi:webgpu` on one.
 
-Whether the backend should be an effect after all. The trait is chosen because
-its cost is known to be zero and the effect's is unmeasured. A device builds the
-graph once per shape class, so on one either cost falls only on a shape class's
-first call.
+The backend is a trait, not an effect, because the trait's cost is known to be
+zero and the effect's is unmeasured. Whether it should be an effect is open. A
+device builds the graph once per shape class, so on one either cost falls only
+on a shape class's first call.
 
 ### Experts held on demand
 
-- [ ] `tests/conformance/held_experts.wado` on an input that is not ill-conditioned
-  and that still reaches every product. Its second token moves by 1.7e-4 with
-  the order a held pass sums in, so the device tests hold it to 4e-4 rather
-  than to `LOAM_TOLERANCE`.
+- [ ] `tests/conformance/held_experts.wado` on an input that is not
+  ill-conditioned and that still reaches every product. Its second token moves
+  by 1.7e-4 with the order a held pass sums in, so the device tests hold it to
+  4e-4 rather than to `LOAM_TOLERANCE`.
 
 ### Devices
 
@@ -404,8 +403,8 @@ A `Cpu` keeps every weight it is given until it drops: `kept_weight` and `pool`
 only add to `Cpu.kept`. A model loaded again on the same `Cpu` holds its weights
 twice in linear memory.
 
-[Loam on TPU and WebGPU](./docs/devices.md#known-gaps) lists the gaps of the device
-design.
+[Loam on TPU and WebGPU](./docs/devices.md#known-gaps) lists the gaps of the
+device design.
 
 ### Training
 

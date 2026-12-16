@@ -1,8 +1,5 @@
 # Rill TODO
 
-Open work, stated as what is missing. An entry says the symptom and what was
-already measured, not how to close it. Closed work belongs in commit history.
-
 ## Runtime
 
 - [ ] A tracked read dispatches an effect operation, and each run of a

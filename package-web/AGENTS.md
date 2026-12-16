@@ -10,10 +10,9 @@ serves the same bindings without a browser through `SurfaceDom`. The
 
 `idl/dom.webidl.json` is the vendored WebIDL slice, as a webidl2 AST.
 `wado-from-idl` generates two things from it: the bindings in `src/dom.wado`,
-and the browser glue in `glue/dom.js`, one shim per member over the main
-module's own signature. An object crosses as itself, so the glue keeps no
-table. `SurfaceDom` is written by hand; each node lives in its handle, linked
-to the others by theirs. `src/lib.wado` is the facade `wado-lang:web` names.
+and the browser glue in `glue/dom.js`, which answers the bindings from the
+page's own DOM. `SurfaceDom` answers the same bindings without a browser and
+is written by hand. `src/lib.wado` is the facade `wado-lang:web` names.
 
 ## Generated Files
 

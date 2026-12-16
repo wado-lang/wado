@@ -1,14 +1,11 @@
 # Jade TODO
 
-Open work on Jade. [`README.md`](./README.md) holds the design, and
-[`AGENTS.md`](./AGENTS.md) the rules for every change.
-
-This file lists what is not yet done, at the level of behaviour. Find the code
-by searching, not by line numbers. Closed work belongs in the commit history.
+Open work on Jade. [`docs/design.md`](./docs/design.md) holds the design, and
+its [four layers](./docs/design.md#four-layers) name the sections below: B is
+derivation, C validation and D generated types.
 
 An entry under "Waiting on the language" is planned work and says when it is
-done. Every other entry is a gap: it states what is missing and what it admits,
-not how to close it.
+done. Every other entry is a gap.
 
 ## Waiting on the language
 

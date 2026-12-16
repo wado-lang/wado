@@ -38,6 +38,7 @@ and its own groups keep capturing.
 
 ```wado
 let word = re#`\w+`#;
+let prefix = "Re: [draft]";
 let greeting = re#`^${prefix}: ${word}$`#;   // `prefix` matches as plain text
 ```
 

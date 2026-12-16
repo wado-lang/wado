@@ -1,10 +1,6 @@
 # Grog TODO
 
-Open work on Grog. [`AGENTS.md`](./AGENTS.md) says how to work here, and
-[`docs/design.md`](./docs/design.md) holds the design.
-
-Each entry says what is missing and what it admits, not how to close it.
-Closed work belongs in commit history.
+Open work on Grog. [`docs/design.md`](./docs/design.md) holds the design.
 
 ## Not read from a schema
 

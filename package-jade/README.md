@@ -176,9 +176,9 @@ forever; the specification leaves such a schema undefined, and `validate`
 reports the reference that closes the cycle as failing.
 
 `multipleOf` divides the decimals as written, so `0.3` is a multiple of `0.1`.
-`pattern` and `patternProperties` use `wado-lang:re`, which reads ECMA-262 patterns in
-Unicode mode and rejects at `compile` what it cannot match in linear time: a
-backreference.
+`pattern` and `patternProperties` use `wado-lang:re`, which reads ECMA-262
+patterns in Unicode mode and rejects at `compile` what it cannot match in
+linear time: a backreference.
 
 ### More than one document
 
@@ -272,13 +272,14 @@ only where a reference reaches them.
 
 ### The mapping
 
-D reads B's table backwards:
+`generate` reads the table of [Deriving a Schema](#deriving-a-schema)
+backwards:
 
 | JSON Schema                                                         | Wado                          |
 | ------------------------------------------------------------------- | ----------------------------- |
 | a string with an `x-wado-format` naming a `core:*` type             | the type it names             |
 | `integer` bounded by exactly an integer type's range                | that type, `i8`…`u32`         |
-| B's shape for `i64`, `u64`, `i128` or `u128`                        | that type                     |
+| the derived shape for `i64`, `u64`, `i128` or `u128`                | that type                     |
 | `integer` with no bounds                                            | `i64`                         |
 | `number`                                                            | `f64`                         |
 | `string` with `format` `uuid`, `uri` or `uri-reference`             | `Uuid`, `Uri`, `UriReference` |
@@ -293,9 +294,9 @@ D reads B's table backwards:
 | `object` with `additionalProperties` alone                          | `HashMap<String, V>`          |
 | `object` with `properties`                                          | `struct`                      |
 | `enum` of strings                                                   | `enum`                        |
-| a definition of B's shape for `flags`                               | `flags`                       |
-| B's shape for `Result`                                              | `Result<T, E>`                |
-| B's shapes of `oneOf`, tagged or not                                | `variant`                     |
+| a definition of the derived shape for `flags`                       | `flags`                       |
+| the derived shape for `Result`                                      | `Result<T, E>`                |
+| the derived shapes of `oneOf`, tagged or not                        | `variant`                     |
 | `true`, `{}`                                                        | `core:value`'s `Value`        |
 | `$ref`                                                              | the declaration it names      |
 
@@ -305,16 +306,17 @@ the format admits and writes only such strings, with `date-time` the one
 exception.
 
 An array with `uniqueItems` whose items are an `enum` of strings is a `flags`
-only where it is a definition of its own, as B writes one, where its members'
-wire names all come back under one `name_policy`, and where it has at most 32
-members. Otherwise it is a `HashSet` of an `enum`. A definition that admits
-`null` besides a struct, enum or variant written in place is the `Option` of
-that type, which is declared under the definition's name followed by `Value`.
+only where it is a definition of its own, as a derived schema writes one,
+where its members' wire names all come back under one `name_policy`, and where
+it has at most 32 members. Otherwise it is a `HashSet` of an `enum`. A
+definition that admits `null` besides a struct, enum or variant written in
+place is the `Option` of that type, which is declared under the definition's
+name followed by `Value`.
 
 A keyword the table does not read is an error at its JSON Pointer,
 `$dynamicRef` among them. An annotation is not, and neither are `$id`, `$anchor`
-or `$defs`. D accepts `additionalProperties: false`, since the type never
-writes another key.
+or `$defs`. `generate` accepts `additionalProperties: false`, since the type
+never writes another key.
 
 ### Fields and names
 
@@ -329,11 +331,11 @@ A `description` becomes the doc comment, after the `title` where there is one.
 A struct, enum or variant written in place takes no doc comment: its property's
 `description` is the field's.
 
-A name in a schema is free text, such as `Create user (v2)`. D splits it into
-words at each change of case and at each character that is not an ASCII letter
-or digit, and drops those characters. A declaration and an enum member join the
-words in PascalCase, keeping each word's case after its first letter, so
-`HTTPServer` stays `HTTPServer`. A field joins them in snake_case.
+A name in a schema is free text, such as `Create user (v2)`. `generate` splits
+it into words at each change of case and at each character that is not an
+ASCII letter or digit, and drops those characters. A declaration and an enum
+member join the words in PascalCase, keeping each word's case after its first
+letter, so `HTTPServer` stays `HTTPServer`. A field joins them in snake_case.
 
 A type whose wire names all come back from their Wado names under one
 `name_policy` takes that policy; otherwise each name that does not come back
@@ -360,7 +362,7 @@ outside RFC 3339. It names the Wado type a string is the text of in
 ```
 
 JSON Schema reserves the `x-` prefix for annotations, so validators, Jade's
-included, ignore it. D reads it to choose the type it generates.
+included, ignore it. `generate` reads it to choose the type it generates.
 
 The validator treats `format` as an annotation unless it is compiled with
 `CompileOptions { assert_format: true }`. Then a string must match its format's

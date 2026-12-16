@@ -47,8 +47,8 @@ left before the slice can be everything:
 The command prints the number of functions that do bind above the table. How to
 read the table:
 
-- A cause is what would have to lower for the item to. A list of dictionaries
-  counts under the dictionary.
+- A cause is what the generator would have to lower for the item to bind. A
+  list of dictionaries counts under the dictionary.
 - A definition is a dictionary or an enum with no binding. A dictionary counts
   under what stops a required member of it, and under the dictionary itself
   where no member binds or it holds itself.
