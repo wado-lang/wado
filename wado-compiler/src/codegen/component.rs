@@ -20,8 +20,8 @@ use crate::component_model::{
     ERROR_CODE_WADO_NAME, FIELDS_WADO_NAME, InstanceSink, RESPONSE_WADO_NAME, ResourceExports,
     WorldFunctionSite, add_instance_type, alias_outer_instance_type,
     classify_future_payload_from_ast, classify_stream_payload_from_ast, cm_decl_in_interface,
-    cm_instance_key, cm_return_needs_outptr, define_component_type, define_instance_type,
-    export_instance_type, one_per_cm_name, parse_resource_func,
+    cm_return_needs_outptr, define_component_type, define_instance_type, export_instance_type,
+    one_per_cm_name, parse_resource_func,
 };
 use crate::coverage;
 use crate::defs::DefId;
@@ -181,8 +181,8 @@ pub fn build_component(
                     let aliased_idx = ctx.decl_type_idx(decl.def()).unwrap_or_else(|| {
                         // WASI imports are generated first, so the defining
                         // interface's instance is already available to alias from.
-                        let (instance_key, cm_name) = decl_export(project, decl);
-                        let inst_idx = ctx.instance_idx(&instance_key);
+                        let (interface, cm_name) = decl_export(project, decl);
+                        let inst_idx = ctx.instance_idx(interface);
                         let idx =
                             builder.alias_export(inst_idx, cm_name, ComponentExportKind::Type);
                         ctx.bind_decl_type(decl.def(), idx);
@@ -352,7 +352,7 @@ pub fn build_component(
                 (
                     func_name.clone(),
                     ExportKind::Func,
-                    ctx.core_func_idx(&wasm_export_label(namespace, func_name)),
+                    ctx.core_func_idx(&wasm_export_key(namespace, func_name)),
                 )
             })
             .collect();
@@ -525,7 +525,6 @@ fn alias_provided_types(
     project: &NirPackage,
     type_gen: &CmTypeGen,
     interface: &str,
-    instance_key: &str,
     provides: &IndexSet<String>,
 ) {
     let registry = &project.cm_interface_registry;
@@ -545,7 +544,7 @@ fn alias_provided_types(
             continue;
         }
         let idx = builder.alias_export(
-            ctx.instance_idx(instance_key),
+            ctx.instance_idx(interface),
             cm_name,
             ComponentExportKind::Type,
         );
@@ -659,13 +658,12 @@ fn sanitise_wasm_namespace_for_label(namespace: &str) -> String {
         .collect()
 }
 
-/// The core func label of the wasm asset `namespace`'s export `func_name`. Two
-/// assets may export one name, and one may export a name like `realloc`.
-fn wasm_export_label(namespace: &str, func_name: &str) -> String {
-    format!(
-        "wasm-{}.{func_name}",
-        sanitise_wasm_namespace_for_label(namespace)
-    )
+/// The core func key of the wasm asset `namespace`'s export `func_name`. Two
+/// assets may export one name, one may export a name like `realloc`, and two
+/// paths may differ only where a label flattens them, so both parts are kept
+/// whole, quoted.
+fn wasm_export_key(namespace: &str, func_name: &str) -> String {
+    format!("wasm-export {namespace:?} {func_name:?}")
 }
 
 /// Embed each imported wasm module referenced by post-DCE TIR imports
@@ -716,7 +714,7 @@ fn embed_imported_wasm_modules(
         for func_name in used_exports {
             let func =
                 builder.core_alias_export(Some(func_name), instance, func_name, ExportKind::Func);
-            ctx.bind_core_func(&wasm_export_label(namespace, func_name), func);
+            ctx.bind_core_func(&wasm_export_key(namespace, func_name), func);
         }
     }
 }
@@ -853,13 +851,14 @@ fn expose_self_owned_resources(
             &interface_info.path,
             resource_name,
             &cm_name,
-            &interface_info.instance_key(),
+            &interface_info.path,
         );
     }
 }
 
 /// Alias the resource `interface_fq` declares as `resource_name` into the outer
-/// component scope, bound to its declaration.
+/// component scope, bound to its declaration, out of the instance of
+/// `exporter`, the interface whose instance exports it.
 ///
 /// Idempotent, and the one place a resource type reaches outer scope, so every
 /// consumer finds it whichever import phase put it there.
@@ -870,13 +869,13 @@ fn alias_resource_type(
     interface_fq: &str,
     resource_name: &str,
     cm_name: &str,
-    instance_key: &str,
+    exporter: &str,
 ) -> u32 {
     if let Some(idx) = aliased_type_idx(ctx, project, interface_fq, resource_name, cm_name) {
         return idx;
     }
     let idx = builder.alias_export(
-        ctx.instance_idx(instance_key),
+        ctx.instance_idx(exporter),
         cm_name,
         ComponentExportKind::Type,
     );
@@ -1219,10 +1218,10 @@ fn payload_type_to_cm_key(
     }
 }
 
-/// The key of the imported instance whose type exports `decl`, and the CM name
+/// The imported interface whose instance type exports `decl`, and the CM name
 /// it exports `decl` under.
-fn decl_export<'a>(project: &'a NirPackage, decl: &CmDecl) -> (String, &'a str) {
-    let (fq, cm_name) = project
+fn decl_export<'a>(project: &'a NirPackage, decl: &CmDecl) -> (&'a str, &'a str) {
+    project
         .cm_interface_registry
         .declared_cm_type(decl)
         .unwrap_or_else(|| {
@@ -1230,8 +1229,7 @@ fn decl_export<'a>(project: &'a NirPackage, decl: &CmDecl) -> (String, &'a str) 
                 "`{}` is declared by no imported CM interface",
                 decl.name_suffix()
             )
-        });
-    (cm_instance_key(fq), cm_name)
+        })
 }
 
 /// The outer type index a canonical's declaration is bound to, or the alias its
@@ -1925,9 +1923,9 @@ fn generate_cm_imports(
     }
 }
 
-/// Import `interface` as an instance of `instance_type`, under its
-/// [`cm_instance_key`]. `error_code` is the CM name the instance type exports
-/// its `error-code` under, if it does.
+/// Import `interface` as an instance of `instance_type`, named by the
+/// interface's FQ. `error_code` is the CM name the instance type exports its
+/// `error-code` under, if it does.
 fn import_instance(
     builder: &mut ComponentBuilder,
     ctx: &mut ComponentModelContext,
@@ -1935,16 +1933,15 @@ fn import_instance(
     instance_type: &InstanceType,
     error_code: Option<&str>,
 ) -> u32 {
-    let key = cm_instance_key(interface);
     let instance_type_idx =
-        builder.type_instance(Some(&format!("{key}-instance-type")), instance_type);
+        builder.type_instance(Some(&format!("{interface}-instance-type")), instance_type);
     let instance = builder.import(
         interface,
         wasm_encoder::ComponentTypeRef::Instance(instance_type_idx),
     );
-    ctx.bind_instance(&key, instance);
+    ctx.bind_instance(interface, instance);
     if let Some(cm_name) = error_code {
-        ctx.record_instance_error_code(&key, cm_name);
+        ctx.record_instance_error_code(interface, cm_name);
     }
     instance
 }
@@ -2094,20 +2091,13 @@ fn import_function_interface(
     );
 
     expose_self_owned_resources(builder, ctx, project, interface_info, &needed_resources);
-    alias_own_error_code(
-        builder,
-        ctx,
-        project,
-        &interface_info.path,
-        &interface_info.instance_key(),
-    );
+    alias_own_error_code(builder, ctx, project, &interface_info.path);
     alias_provided_types(
         builder,
         ctx,
         project,
         &type_gen,
         &interface_info.path,
-        &interface_info.instance_key(),
         provides,
     );
 
@@ -2188,9 +2178,8 @@ fn alias_own_error_code(
     ctx: &mut ComponentModelContext,
     project: &NirPackage,
     interface_fq: &str,
-    instance_key: &str,
 ) {
-    let Some(cm_name) = ctx.instance_error_code(instance_key).map(str::to_string) else {
+    let Some(cm_name) = ctx.instance_error_code(interface_fq).map(str::to_string) else {
         return;
     };
     let Some(def) = error_code_def(project, interface_fq) else {
@@ -2200,7 +2189,7 @@ fn alias_own_error_code(
         return;
     }
     let idx = builder.alias_export(
-        ctx.instance_idx(instance_key),
+        ctx.instance_idx(interface_fq),
         &cm_name,
         ComponentExportKind::Type,
     );
@@ -2344,7 +2333,6 @@ fn import_resource_defining_interface(
 
         instance_type
     };
-    let types_instance = interface.instance_key();
     let instance = import_instance(
         builder,
         ctx,
@@ -2356,25 +2344,11 @@ fn import_resource_defining_interface(
     let mut resource_type_indices: Vec<u32> = Vec::with_capacity(http_resources.len());
     for (wado_name, cm_name) in &http_resources {
         resource_type_indices.push(alias_resource_type(
-            builder,
-            ctx,
-            project,
-            types_fq,
-            wado_name,
-            cm_name,
-            &types_instance,
+            builder, ctx, project, types_fq, wado_name, cm_name, types_fq,
         ));
     }
-    alias_own_error_code(builder, ctx, project, types_fq, &types_instance);
-    alias_provided_types(
-        builder,
-        ctx,
-        project,
-        &type_gen,
-        types_fq,
-        &types_instance,
-        provides,
-    );
+    alias_own_error_code(builder, ctx, project, types_fq);
+    alias_provided_types(builder, ctx, project, &type_gen, types_fq, provides);
 
     // Used constructors/methods/statics and the interface's own functions,
     // aliased under their local names and lowered generically by
@@ -2485,7 +2459,7 @@ fn import_interface_with_resource(
             &resource.source,
             &resource.wado_name,
             &resource.cm_name,
-            &interface_info.instance_key(),
+            &interface_info.path,
         );
     }
 
@@ -2504,8 +2478,6 @@ fn import_type_source(
     provides: &IndexSet<String>,
 ) {
     let registry = &project.cm_interface_registry;
-    let instance_name = cm_instance_key(interface);
-
     let resources: Vec<(String, String)> = registry
         .resources_for_interface(interface)
         .map(|(name, cm_name)| (name.to_string(), cm_name.to_string()))
@@ -2542,26 +2514,12 @@ fn import_type_source(
 
     for (wado_name, cm_name) in &resources {
         alias_resource_type(
-            builder,
-            ctx,
-            project,
-            interface,
-            wado_name,
-            cm_name,
-            &instance_name,
+            builder, ctx, project, interface, wado_name, cm_name, interface,
         );
     }
 
-    alias_own_error_code(builder, ctx, project, interface, &instance_name);
-    alias_provided_types(
-        builder,
-        ctx,
-        project,
-        &type_gen,
-        interface,
-        &instance_name,
-        provides,
-    );
+    alias_own_error_code(builder, ctx, project, interface);
+    alias_provided_types(builder, ctx, project, &type_gen, interface, provides);
 }
 
 /// Collect a component asset down to the lifted functions the program imports.
@@ -2865,7 +2823,7 @@ fn alias_interface_func(
     func: &CmFunctionInfo,
 ) {
     let aliased = builder.alias_export(
-        ctx.instance_idx(&interface_info.instance_key()),
+        ctx.instance_idx(&interface_info.path),
         &func.wasi_func_name,
         ComponentExportKind::Func,
     );

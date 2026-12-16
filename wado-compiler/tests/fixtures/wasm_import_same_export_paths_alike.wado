@@ -1,0 +1,9 @@
+// Two core modules exporting one name stay two, even where their paths differ
+// only in characters a component label cannot spell.
+use { pick as one } from "./sub/wasm_import_label/twin.wat" with { type: "wat" };
+use { pick as two } from "./sub/wasm_import_label_twin.wat" with { type: "wat" };
+
+test {
+    assert one() == 1;
+    assert two() == 2;
+}

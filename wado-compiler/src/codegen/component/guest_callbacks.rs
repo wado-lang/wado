@@ -17,8 +17,7 @@ use wasm_encoder::{
 use super::{alias_interface_func, alias_resource_type, collect_component_asset};
 use crate::codegen::component_context::ComponentModelContext;
 use crate::component_model::{
-    CmDefined, CmInterfaceInfo, CmTypeGen, CmTypeSink, ResourceExports, cm_instance_key,
-    define_component_type,
+    CmDefined, CmInterfaceInfo, CmTypeGen, CmTypeSink, ResourceExports, define_component_type,
 };
 use crate::hashmap::IndexMap;
 use crate::nir_package::{NestedDependency, NirPackage};
@@ -137,7 +136,7 @@ pub(super) fn nest_dependencies(
     // program imports it for its own readers anyway.
     for interface in nested.iter().flat_map(|dependency| dependency.imports) {
         let interface = interface.as_str();
-        if registry.declares_functions(interface) || ctx.has_instance(&cm_instance_key(interface)) {
+        if registry.declares_functions(interface) || ctx.has_instance(interface) {
             continue;
         }
         let type_gen = type_gens
@@ -184,7 +183,7 @@ pub(super) fn nest_dependencies(
                 let instance = if instances.contains_key(fq.as_str()) {
                     ctx.instance_idx(&defined_instance_key(fq))
                 } else {
-                    ctx.instance_idx(&cm_instance_key(fq))
+                    ctx.instance_idx(fq)
                 };
                 (fq.as_str(), ComponentExportKind::Instance, instance)
             })
@@ -196,17 +195,9 @@ pub(super) fn nest_dependencies(
             let interface = registry_interface(project, import);
             let provided =
                 builder.alias_export(dependency_instance, export, ComponentExportKind::Instance);
-            ctx.bind_instance(&interface.instance_key(), provided);
+            ctx.bind_instance(import, provided);
             for (wado_name, cm_name) in registry.resources_for_interface(import) {
-                alias_resource_type(
-                    builder,
-                    ctx,
-                    project,
-                    import,
-                    wado_name,
-                    cm_name,
-                    &interface.instance_key(),
-                );
+                alias_resource_type(builder, ctx, project, import, wado_name, cm_name, import);
             }
             for func in interface
                 .functions

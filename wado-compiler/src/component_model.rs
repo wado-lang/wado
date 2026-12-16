@@ -929,25 +929,6 @@ struct CmRegistration {
     name: String,
 }
 
-/// The codegen key `"{package}-{interface}"` (e.g. `"http-types"`) of the
-/// component instance the interface `fq` is imported as. Package-qualified
-/// because a bare interface name collides across packages (`wasi:cli/types` vs
-/// `wasi:http/types`).
-#[must_use]
-pub fn cm_instance_key(fq: &str) -> String {
-    let import = CmImport::parse(fq)
-        .unwrap_or_else(|| panic!("CM interface `{fq}` has no `scheme:pkg/iface` shape"));
-    format!("{}-{}", import.package, import.interface)
-}
-
-impl CmInterfaceInfo {
-    /// This interface's [`cm_instance_key`].
-    #[must_use]
-    pub fn instance_key(&self) -> String {
-        cm_instance_key(&self.path)
-    }
-}
-
 /// Why a caller of a component's exports must hold one of its imports.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Demand {
