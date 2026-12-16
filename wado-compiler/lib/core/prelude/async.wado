@@ -353,6 +353,15 @@ pub affine struct ReadCopy<affine T> {
 }
 
 impl<affine T> ReadCopy<T> {
+    /// The end the copy reads from, which tells copies apart whether or not
+    /// they have settled.
+    pub fn end(&self) -> &Stream<T> {
+        let Some([end, _]) = &self.copy else {
+            unreachable();
+        };
+        return end;
+    }
+
     /// The end and what the copy moved. Waits for a copy that has not settled,
     /// so a copy never inserted into a set finishes as well.
     pub fn finish(self) -> [Stream<T>, StreamChunk<T>] with Stream {
@@ -508,6 +517,15 @@ pub affine struct WriteCopy<affine T> {
 }
 
 impl<affine T> WriteCopy<T> {
+    /// The end the copy writes to, which tells copies apart whether or not
+    /// they have settled.
+    pub fn end(&self) -> &StreamWritable<T> {
+        let Some([end, _]) = &self.copy else {
+            unreachable();
+        };
+        return end;
+    }
+
     /// The end and what the copy left of its data. Waits for a copy that has
     /// not settled, so a copy never inserted into a set finishes as well.
     pub fn finish(self) -> [StreamWritable<T>, StreamWrite<T>] {

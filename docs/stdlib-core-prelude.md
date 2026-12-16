@@ -6180,6 +6180,11 @@ Dropping one in flight cancels it, and drops what it had copied.
 
 _Fields are private._
 
+#### `pub fn end(&self) -> &Stream<T>`
+
+The end the copy reads from, which tells copies apart whether or not
+they have settled.
+
 #### `pub fn finish(self) -> [Stream<T>, StreamChunk<T>] with Stream`
 
 The end and what the copy moved. Waits for a copy that has not settled,
@@ -6218,6 +6223,11 @@ One copy started on a writable end, holding the end until it is finished.
 Dropping one in flight cancels it.
 
 _Fields are private._
+
+#### `pub fn end(&self) -> &StreamWritable<T>`
+
+The end the copy writes to, which tells copies apart whether or not
+they have settled.
 
 #### `pub fn finish(self) -> [StreamWritable<T>, StreamWrite<T>]`
 
