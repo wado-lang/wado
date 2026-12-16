@@ -2058,8 +2058,8 @@ impl ProgramArguments {
         return all;
     }
 
-    /// The extents the weights begin at: the last of them, in a program that
-    /// takes decoding values where `decoding`.
+    /// Where the weights' extents begin. Where `decoding`, the decoding values
+    /// come before them, so they are counted from the end.
     fn weights_at(&self, decoding: bool) -> String {
         if decoding {
             return `extents.len() - ${self.taken.len() - self.first(Crossed::Weight)}`;
