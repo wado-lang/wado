@@ -14,7 +14,7 @@ use crate::graph::{DisjointSets, RankedSweep, strongly_connected_components};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::name::RefKind;
 use crate::nir::StructFieldTypes;
-use crate::nir::{FuncRef, NirFunction, NirUnaryOp};
+use crate::nir::{FuncRef, NirFunction, NirParam, NirUnaryOp};
 use crate::nir_arena::{Body, ExprId, ExprKind, NodeRef, Operand, PatId, PatKind, StmtKind};
 use crate::nir_package::NirPackage;
 use crate::nir_value_graph::{ValueId, ValueKind};
@@ -102,6 +102,11 @@ impl Prov {
         out.params[1..].copy_from_slice(&self.params[..DEEPEST]);
         out.params[DEEPEST] |= self.params[DEEPEST];
         out
+    }
+
+    /// The parameter slots the objects may come from, at any depth.
+    fn slots(self) -> u32 {
+        self.params.iter().fold(0, |all, &bits| all | bits)
     }
 
     /// The origins of `self` that `other` lacks.
@@ -738,10 +743,7 @@ impl HeapEffectsCache {
                 };
                 let f = functions[n].borrow();
                 let body = f.body.as_ref().expect("a `Callee::Body` has a body");
-                let build = || {
-                    let params: Vec<u32> = f.params.iter().map(|p| p.local_index).collect();
-                    HeapFrame::unlinked(&effects, body, &params)
-                };
+                let build = || HeapFrame::unlinked(&effects, body, &FrameParam::of(&f.params));
                 let fresh;
                 let frame = if cached {
                     self.frames[n].get_or_init(build)
@@ -1110,6 +1112,117 @@ impl HeapEffects<'_> {
         }
     }
 
+    /// Where a parameter of type `ty` holds objects.
+    fn param_place(&self, ty: TypeId) -> ParamPlace {
+        let tt = self.type_table;
+        let root = referent(tt, ty);
+        let mut place = ParamPlace::default();
+        if tt.heap_object_key(root).is_none() {
+            // A cell, or a value holding no object.
+            if !matches!(
+                tt.get(tt.strip_handles(ty)),
+                ResolvedType::Primitive(_)
+                    | ResolvedType::Unit
+                    | ResolvedType::Never
+                    | ResolvedType::Enum { .. }
+                    | ResolvedType::Flags { .. }
+                    | ResolvedType::Resource { .. }
+            ) {
+                place.set_anywhere();
+            }
+            return place;
+        }
+        place.root = Some(tt.strip_handles(root));
+        self.place_into(root, &mut IndexSet::default(), &mut place);
+        place
+    }
+
+    /// Add what a value of type `ty`, held in place, holds to `place`.
+    fn place_into(&self, ty: TypeId, seen: &mut IndexSet<TypeId>, place: &mut ParamPlace) {
+        let tt = self.type_table;
+        if place.inline.is_any() {
+            return;
+        }
+        let mut ty = ty;
+        while let ResolvedType::Newtype { .. } = tt.get(ty) {
+            ty = tt.representation_head(ty);
+        }
+        if !seen.insert(ty) {
+            return;
+        }
+        match tt.get(ty) {
+            ResolvedType::Ref(_) | ResolvedType::MutRef(_) => {
+                place.beyond.union(&self.reach(ty));
+            }
+            ResolvedType::Tuple(elems) => {
+                place.inline.insert(ty);
+                for &elem in elems {
+                    self.place_into(elem, seen, place);
+                }
+            }
+            ResolvedType::Struct { .. } => {
+                place.inline.insert(ty);
+                match self.struct_field_types(ty) {
+                    Some(fields) => {
+                        for &f in fields {
+                            self.place_into(f, seen, place);
+                        }
+                    }
+                    None => place.set_anywhere(),
+                }
+            }
+            ResolvedType::Variant { def, type_args } => {
+                place.inline.insert(ty);
+                let Some(cases) = tt.variant_template_cases(*def) else {
+                    place.set_anywhere();
+                    return;
+                };
+                for &(_, _, payload) in cases {
+                    if !tt.contains_type_param(payload) {
+                        self.place_into(payload, seen, place);
+                        continue;
+                    }
+                    let arg = tt
+                        .type_param_id(tt.peel_refs(payload))
+                        .and_then(|id| type_args.get(id.index as usize).copied());
+                    match (tt.get(payload), arg) {
+                        (ResolvedType::TypeParam { .. }, Some(arg)) => {
+                            self.place_into(arg, seen, place);
+                        }
+                        (ResolvedType::Ref(_) | ResolvedType::MutRef(_), Some(arg)) => {
+                            let reached = instantiated_reference(tt, payload, arg).unwrap_or(arg);
+                            place.beyond.union(&self.reach(reached));
+                        }
+                        _ => place.set_anywhere(),
+                    }
+                }
+            }
+            ResolvedType::BuiltinArray(element) => {
+                place.inline.insert(ty);
+                self.place_into(*element, seen, place);
+            }
+            ResolvedType::Function { .. }
+            | ResolvedType::TypeParam { .. }
+            | ResolvedType::AssocParam { .. }
+            | ResolvedType::TypePack { .. }
+            | ResolvedType::PackElement { .. }
+            | ResolvedType::AssocTypeProjection { .. }
+            | ResolvedType::Unknown
+            | ResolvedType::Error => place.set_anywhere(),
+            ResolvedType::Primitive(_)
+            | ResolvedType::Unit
+            | ResolvedType::Never
+            | ResolvedType::Enum { .. }
+            | ResolvedType::Resource { .. }
+            | ResolvedType::Flags { .. } => {}
+            ResolvedType::Shared(_) => unreachable!("erasure makes every cell a `MutRef`"),
+            ResolvedType::Newtype { .. } => unreachable!("peeled above"),
+            ResolvedType::InferVar(var) | ResolvedType::PackVar { var, .. } => {
+                panic!("{var} reached heap-effect analysis")
+            }
+        }
+    }
+
     /// Whether a value of type `part` is what one load from an object of type
     /// `holder` may read: an element of an array or a tuple, or a field of a
     /// struct.
@@ -1241,6 +1354,52 @@ struct AccessSite {
     field: Option<u32>,
 }
 
+/// Where a parameter holds objects. Values are copied on assignment, so an
+/// object a parameter reaches through fields, elements and payloads alone is
+/// part of its own place, and two parameters' places are disjoint unless one
+/// nests in the other. Past a reference, a cell or a closure, an object may be
+/// anyone's. A copy elided as unobserved leaves two places sharing objects,
+/// but only where nothing, a callee included, writes them.
+#[derive(Default)]
+struct ParamPlace {
+    /// The type of the object the parameter is, if it is one.
+    root: Option<TypeId>,
+    /// The object types in its place.
+    inline: ObjectTypes,
+    /// The object types reached past a reference.
+    beyond: ObjectTypes,
+}
+
+impl ParamPlace {
+    fn set_anywhere(&mut self) {
+        self.root = None;
+        self.inline.set_any();
+        self.beyond.set_any();
+    }
+
+    /// Whether this place and `other` may hold one object.
+    fn meets(&self, other: &Self) -> bool {
+        self.root.is_some_and(|r| other.inline.contains(r))
+            || other.root.is_some_and(|r| self.inline.contains(r))
+            || self.beyond.meets(&other.inline)
+            || self.beyond.meets(&other.beyond)
+            || other.beyond.meets(&self.inline)
+    }
+}
+
+/// Per parameter slot, the slots whose places may meet its own.
+fn param_overlap(places: &[ParamPlace]) -> Vec<u32> {
+    let mut overlap = vec![0u32; PARAM_SLOTS];
+    for (i, a) in places.iter().enumerate() {
+        for (j, b) in places.iter().enumerate() {
+            if i == j || a.meets(b) {
+                overlap[param_slot(i)] |= 1 << param_slot(j);
+            }
+        }
+    }
+    overlap
+}
+
 /// A union-find over a frame's nodes, where a class holds what flows together
 /// and its root carries the origins reaching it, and the class a load from its
 /// objects reaches: a field, an element or a payload of theirs, or what a cell
@@ -1253,6 +1412,9 @@ struct Classes {
     /// At a root, the node of the class a load reaches, or [`NO_NODE`] where
     /// nothing was loaded or stored there.
     loads: Vec<u32>,
+    /// Per parameter slot, the slots whose objects its own may be: see
+    /// [`ParamPlace`]. Empty where nothing tells parameters apart.
+    param_overlap: Vec<u32>,
 }
 
 /// Some objects a call or a store reaches: a class, or objects `loads` loads
@@ -1275,7 +1437,30 @@ impl Classes {
             sets: DisjointSets::new(len),
             prov: vec![Prov::default(); len],
             loads: vec![NO_NODE; len],
+            param_overlap: Vec::new(),
         }
+    }
+
+    /// Whether objects from `a` may be objects from `b`: neither is
+    /// allocated here, and a global or two parameters whose places may meet
+    /// is a source of both.
+    fn provs_meet(&self, a: Prov, b: Prov) -> bool {
+        if a.is_fresh() || b.is_fresh() {
+            return false;
+        }
+        if a.elsewhere || b.elsewhere || self.param_overlap.is_empty() {
+            return true;
+        }
+        let theirs = b.slots();
+        let mut mine = a.slots();
+        while mine != 0 {
+            let slot = mine.trailing_zeros() as usize;
+            mine &= mine - 1;
+            if self.param_overlap[slot] & theirs != 0 {
+                return true;
+            }
+        }
+        false
     }
 
     fn push(&mut self) -> u32 {
@@ -1475,13 +1660,32 @@ pub(super) struct HeapFrame {
 /// stands then.
 pub(super) struct LazyHeapFrame<'e, 't> {
     pub(super) effects: &'e HeapEffects<'t>,
-    params: Vec<u32>,
+    params: Vec<FrameParam>,
     frame: OnceCell<HeapFrame>,
 }
 
+/// A body's parameter, as a [`HeapFrame`] takes it.
+#[derive(Clone, Copy)]
+pub(super) struct FrameParam {
+    pub(super) local: u32,
+    pub(super) ty: TypeId,
+}
+
+impl FrameParam {
+    pub(super) fn of(params: &[NirParam]) -> Vec<Self> {
+        params
+            .iter()
+            .map(|p| Self {
+                local: p.local_index,
+                ty: p.type_id,
+            })
+            .collect()
+    }
+}
+
 impl<'e, 't> LazyHeapFrame<'e, 't> {
-    /// For a body whose parameters are the locals `params`.
-    pub(super) fn new(effects: &'e HeapEffects<'t>, params: Vec<u32>) -> Self {
+    /// For a body whose parameters are `params`.
+    pub(super) fn new(effects: &'e HeapEffects<'t>, params: Vec<FrameParam>) -> Self {
         Self {
             effects,
             params,
@@ -1500,8 +1704,8 @@ const ELSEWHERE: u32 = 0;
 const RET: u32 = 1;
 
 impl HeapFrame {
-    /// The classes of `body`, whose parameters are the locals `params`.
-    pub(super) fn new(effects: &HeapEffects, body: &Body, params: &[u32]) -> Self {
+    /// The classes of `body`, whose parameters are `params`.
+    pub(super) fn new(effects: &HeapEffects, body: &Body, params: &[FrameParam]) -> Self {
         let mut frame = Self::unlinked(effects, body, params);
         let unlinked = std::mem::take(&mut frame.classes);
         frame.classes = frame.link(unlinked, effects, body);
@@ -1510,7 +1714,7 @@ impl HeapFrame {
 
     /// The frame before [`Self::link`]: what the body alone joins, read from
     /// nothing in the summaries, so it stands as long as the body does.
-    fn unlinked(effects: &HeapEffects, body: &Body, params: &[u32]) -> Self {
+    fn unlinked(effects: &HeapEffects, body: &Body, params: &[FrameParam]) -> Self {
         let expr_count = body.exprs.len();
         let expr_base = 2;
         let mut frame = Self {
@@ -1531,11 +1735,13 @@ impl HeapFrame {
         frame.classes.prov[ELSEWHERE as usize] = Prov::ELSEWHERE;
         // A global reaches only what other globals may.
         frame.classes.loads[ELSEWHERE as usize] = ELSEWHERE;
-        for (k, &local) in params.iter().enumerate() {
-            let n = frame.define_local(local);
+        for (k, p) in params.iter().enumerate() {
+            let n = frame.define_local(p.local);
             frame.classes.prov[n as usize].join(Prov::param(k));
             frame.params.push(n);
         }
+        let places: Vec<ParamPlace> = params.iter().map(|p| effects.param_place(p.ty)).collect();
+        frame.classes.param_overlap = param_overlap(&places);
         let mut nodes = Vec::new();
         body.for_each_reachable_node(|node| nodes.push(node));
         for node in nodes {
@@ -2357,7 +2563,10 @@ impl HeapFrame {
     /// What the objects class `h` holds reach, `None` standing for anything.
     fn reach_of(&self, h: Option<u32>) -> Option<Reach> {
         let chain = self.classes.chain(h?);
-        let foreign = chain.iter().any(|&c| !self.classes.prov_of(c).is_fresh());
+        let foreign = chain.iter().fold(Prov::default(), |mut all, &c| {
+            all.join(self.classes.prov_of(c));
+            all
+        });
         let elsewhere = self.classes.root(ELSEWHERE);
         Some(Reach {
             anything: self.partial && chain.contains(&elsewhere),
@@ -2378,7 +2587,7 @@ impl HeapFrame {
                 return Reach {
                     chain: Vec::new(),
                     tail: Some((class, below)),
-                    foreign: !deepened(prov).is_fresh(),
+                    foreign: deepened(prov),
                     anything: false,
                     elsewhere: self.partial.then(|| self.classes.root(ELSEWHERE)),
                 };
@@ -2651,7 +2860,7 @@ impl HeapFrame {
                     let holder = Reach {
                         chain: vec![x],
                         tail: None,
-                        foreign: false,
+                        foreign: Prov::default(),
                         anything: false,
                         elsewhere: None,
                     };
@@ -2796,7 +3005,7 @@ impl CallAccess {
         reach: Option<&Reach>,
         answered: &impl Fn(Operand) -> bool,
     ) -> bool {
-        let h_escapes = reach.is_none_or(|r| r.foreign || r.anything);
+        let h_escapes = reach.is_none_or(|r| !r.foreign.is_fresh() || r.anything);
         (h_escapes && keys.meets(&self.elsewhere))
             || self.through_args.iter().any(|w| {
                 !answered(w.arg)
@@ -2814,8 +3023,8 @@ struct Reach {
     /// The objects past the frame's classes: those at least so many loads
     /// below a class with no load of its own.
     tail: Option<(u32, usize)>,
-    /// Some class on the chain holds objects from outside the body.
-    foreign: bool,
+    /// Where the chain's objects from outside the body come from.
+    foreign: Prov,
     /// The chain reaches the `ELSEWHERE` class of a partial frame, which may
     /// hold objects of any class.
     anything: bool,
@@ -2835,7 +3044,7 @@ fn meets(classes: &Classes, reach: Option<&Reach>, level: Level) -> bool {
             Level::Class(c) => {
                 let c = classes.root(c);
                 reach.chain.contains(&c)
-                    || (reach.foreign && !classes.prov_of(c).is_fresh())
+                    || classes.provs_meet(reach.foreign, classes.prov_of(c))
                     || reach.elsewhere == Some(c)
             }
             // Below a class on the chain is reached through it.
@@ -2850,7 +3059,7 @@ fn meets(classes: &Classes, reach: Option<&Reach>, level: Level) -> bool {
                     || reach.tail.is_some_and(|(tail, from)| {
                         classes.root(tail) == under && (deep || loads >= from)
                     })
-                    || (reach.foreign && !prov.is_fresh())
+                    || classes.provs_meet(reach.foreign, prov)
             }
         }
 }

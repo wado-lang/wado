@@ -34,7 +34,7 @@ use super::match_to_switch::MatchToSwitchRule;
 use super::ref_elim::build_ref_elim;
 use super::string_push::{AppendFuseRule, ConstAsciiPushRule, resolve_ctx};
 use super::tuple_projection::TupleProjectionRule;
-use crate::optimize::heap_effect::{HeapEffectsCache, LazyHeapFrame};
+use crate::optimize::heap_effect::{FrameParam, HeapEffectsCache, LazyHeapFrame};
 use crate::optimize::match_to_switch::intern_cold_markers;
 use crate::optimize::mod_ref::SummaryCache;
 use crate::optimize::pass_dump;
@@ -123,7 +123,7 @@ pub(super) fn run_peephole(
         };
         // Both analyse the body before any rule of the session edits it.
         let ref_elim_rule = heap_effects.as_ref().map(|effects| {
-            let params = func.params.iter().map(|p| p.local_index).collect();
+            let params = FrameParam::of(&func.params);
             build_ref_elim(pristine, LazyHeapFrame::new(effects, params), type_table)
         });
         let elide_box_rule =
