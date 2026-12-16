@@ -41,6 +41,7 @@ use {
     REQUESTS,
     RUNTIME_NAMES,
     SOURCE_PARAM,
+    module_names,
 } from "./idents.wado";
 use { padding } from "./pad.wado";
 use { Condition, Poly, equalities } from "./poly.wado";
@@ -160,7 +161,12 @@ impl Prepared {
         }
         refuse_unmapped_dtype(graph)?;
         let mut axes = axis_names(graph, checked);
-        let mut minted = checked.names;
+        // Stage 0 minted the axes' names past the module's own, and every
+        // other name is minted past both.
+        let mut minted = module_names();
+        for let axis of &axes {
+            minted.bind(axis);
+        }
         let experts = ExpertPlan::of(graph, checked, &mut minted);
         for let group of &experts.groups {
             axes.push(group.slots);

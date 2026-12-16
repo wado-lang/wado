@@ -2895,13 +2895,14 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_capacity) {
     let $load_0: ref Array<u8>;
-    let capacity: i32;
+    let capacity_2: i32;
     let new_repr: ref Array<u8>;
-    capacity = builtin::array_len(local.tee $load_0(self.repr));
-    if min_capacity <= capacity {
+    capacity_2 = builtin::array_len(local.tee $load_0(self.repr));
+    if min_capacity <= capacity_2 {
         return;
     }
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(select i32(min_capacity > 8, local.tee min_capacity(select i32(capacity > min_capacity, local.tee capacity(capacity * 2), min_capacity)), 8))), 0, $load_0, 0, self.used);
+    min_capacity = select i32(min_capacity > 8, min_capacity, 8);
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(select i32(capacity_2 > min_capacity, local.tee capacity_2(select i32(capacity_2 > 1073741823, 2147483647, capacity_2 * 2)), min_capacity))), 0, $load_0, 0, self.used);
     self.repr = new_repr;
 }
 
@@ -2980,14 +2981,16 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::make_gap$dae[width
     let $load_0: i32;
     let $load_1: ref Array<u8>;
     let new_used: i32;
-    let capacity: i32;
+    let capacity_6: i32;
     let new_repr: ref Array<u8>;
-    let $av_15: i32;
-    if local.tee new_used(local.tee $av_15(local.tee $load_0(self.used)) + 1) > builtin::array_len(local.tee $load_1(self.repr)) {
+    let needed: i32;
+    let $av_18: i32;
+    if local.tee new_used(local.tee $av_18(local.tee $load_0(self.used)) + 1) > builtin::array_len(local.tee $load_1(self.repr)) {
         $inline_core_prelude_string_wado_String__grow_1: block {
-            capacity = builtin::array_len($load_1);
-            break_if $inline_core_prelude_string_wado_String__grow_1 new_used <= capacity;
-            builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(select i32(capacity > 8, local.tee capacity(select i32(capacity > new_used, local.tee capacity(capacity * 2), new_used)), 8))), 0, $load_1, 0, $av_15);
+            capacity_6 = builtin::array_len($load_1);
+            break_if $inline_core_prelude_string_wado_String__grow_1 new_used <= capacity_6;
+            needed = select i32(new_used > 8, new_used, 8);
+            builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(select i32(capacity_6 > needed, local.tee capacity_6(select i32(capacity_6 > 1073741823, 2147483647, capacity_6 * 2)), needed))), 0, $load_1, 0, $av_18);
             self.repr = new_repr;
         };
     }

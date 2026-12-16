@@ -74,7 +74,7 @@ theorem reserve_ok (l : Bytes) (d : ByteArray) (w : Nat) (h : Filled l d) (hs : 
   · refine ⟨⟨repr, Int32.ofNat d.size⟩, ?_, ⟨⟨rfl, hd, hsz, h30⟩, hcap⟩, hg⟩
     wado_step [«core:prelude/list.wado/core:prelude/list.wado/List<u8>::reserve»,
       «core:prelude/array.wado/Array<u8>::len», Builtin.array_len, hg]
-  · refine ⟨⟨copied (Array.replicate (max (max (repr.size * 2) (d.size + w)) 4) default) 0 repr 0 d.size,
+  · refine ⟨⟨copied (Array.replicate (max (repr.size * 2) (max (d.size + w) 4)) default) 0 repr 0 d.size,
       Int32.ofNat d.size⟩, ?_, ⟨⟨rfl, fun k hk => ?_, by simp; omega, h30⟩, by simp; omega⟩, by simp; omega⟩
     · wado_step [«core:prelude/list.wado/core:prelude/list.wado/List<u8>::reserve»,
         «core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow_to»,
@@ -241,7 +241,7 @@ theorem extend_from_slice_ok (l : Bytes) (d e : ByteArray) (r : Array UInt8) (a 
       «core:prelude/array.wado/Array<u8>::len», Builtin.array_len,
       «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::internal_repr»,
       «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::internal_start», Nat.add_sub_cancel_left]
-  · refine ⟨_, ?_, holds_copy (copied (Array.replicate (max (max (repr.size * 2) (d.size + e.size)) 4) default)
+  · refine ⟨_, ?_, holds_copy (copied (Array.replicate (max (repr.size * 2) (max (d.size + e.size) 4)) default)
       0 repr 0 d.size) d e r a (fun k hk => ?_) (by simp; omega) (by simp; omega) he hr⟩
     · wado_step [«core:prelude/list.wado/core:prelude/list.wado/List<u8>::extend_from_slice», h0, hg,
         «core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow_to»,
