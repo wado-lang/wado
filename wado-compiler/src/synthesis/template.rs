@@ -13,9 +13,11 @@ use std::sync::Arc;
 use crate::compiler_item::{CompilerItem, FormatterField};
 use crate::defs::{DefId, DefKind};
 use crate::elaborator::trait_env::{
-    BlanketBound, BlanketImpl, BlanketParamSource, BlanketReceiver, ImplReceiver, TraitEnv,
+    BlanketBound, BlanketImpl, BlanketReceiver, ImplReceiver, TraitEnv,
 };
-use crate::elaborator::{InstanceBody, InstanceImpl, InstanceOrder, SolverBridge};
+use crate::elaborator::{
+    ImplAsk, ImplReach, InstanceBody, InstanceImpl, InstanceOrder, SolverBridge,
+};
 use crate::format_spec;
 use crate::format_spec::{Align, FormatKind, TemplateFormatSpec};
 use crate::module_source::ModuleSource;
@@ -1041,7 +1043,8 @@ pub(crate) fn blanket_dispatch_for(
         method_name.to_string(),
     )
     .to_mangled_name();
-    let impl_type_args = blanket_impl_args(trait_env, blanket, type_id, &[], tt)?;
+    let impl_type_args =
+        blanket_impl_args(trait_env, trait_env.solver(), blanket, type_id, &[], tt)?;
     let template = trait_env
         .method_template(blanket.def, method_name)
         .unwrap_or_else(|| panic!("a blanket of `{trait_name}` provides no `{method_name}`"));
@@ -1064,12 +1067,13 @@ pub(crate) fn blanket_dispatch_for(
 /// none to give leaves such a blanket unresolved.
 pub(crate) fn blanket_impl_args(
     trait_env: &TraitEnv,
+    solver: &SolverBridge,
     blanket: &BlanketImpl,
     receiver: TypeId,
     trait_args: &[TypeId],
     tt: &mut TypeTable,
 ) -> Option<Vec<TypeId>> {
-    let slots = blanket_settled_slots(trait_env, blanket, receiver, trait_args, tt);
+    let slots = blanket_settled_slots(trait_env, solver, blanket, receiver, trait_args, tt);
     (0..)
         .take(trait_env.blanket_param_sources(blanket).len())
         .map(|index| {
@@ -1082,35 +1086,31 @@ pub(crate) fn blanket_impl_args(
         .collect()
 }
 
-/// The slots of `blanket` that `receiver` and `trait_args` settle: the
-/// receiver's own, what the trait arguments bind, and what its bounds project
-/// off those.
+/// The slots of `blanket` that `receiver`, the type its parameter stands for,
+/// and `trait_args` settle, as the solver binds them: the receiver's own, what
+/// the trait arguments bind, and what its bounds project off those. None
+/// where the blanket's target or trait arguments miss them.
 pub(crate) fn blanket_settled_slots(
     trait_env: &TraitEnv,
+    solver: &SolverBridge,
     blanket: &BlanketImpl,
     receiver: TypeId,
     trait_args: &[TypeId],
     tt: &mut TypeTable,
 ) -> TypeArgMap {
-    // A blanket's slots are its parameters in declaration order, so a
-    // source's position is its slot.
-    let sources = trait_env.blanket_param_sources(blanket);
-    let slot = |index| TypeParamId {
-        owner: blanket.def,
-        index,
+    let receiver = match blanket.receiver {
+        BlanketReceiver::Value => receiver,
+        BlanketReceiver::Ref { is_mut: false } => tt.make_ref(receiver),
+        BlanketReceiver::Ref { is_mut: true } => tt.make_mut_ref(receiver),
     };
-    let mut slots = TypeArgMap::default();
-    let written = tt.impl_trait_args(blanket.def).to_vec();
-    tt.bind_each_into(&written, trait_args, &mut slots);
-    slots.extend(
-        sources
-            .iter()
-            .zip(0..)
-            .filter(|(source, _)| matches!(source, BlanketParamSource::Receiver))
-            .map(|(_, index)| (slot(index), receiver)),
-    );
-    tt.project_impl_slots(blanket.def, &mut slots);
-    slots
+    let ask = ImplAsk::Whole {
+        receiver: Some(receiver),
+        trait_args,
+    };
+    match solver.impl_binding_at(tt, None, trait_env, blanket.def, ask) {
+        ImplReach::Binds(slots) => slots,
+        ImplReach::Misses => TypeArgMap::default(),
+    }
 }
 
 /// The call through the value blanket providing `local_name` where no written

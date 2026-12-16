@@ -7673,6 +7673,25 @@ impl TypeTable {
         }
     }
 
+    /// The link of `receiver`'s newtype chain that impl block `def`'s target
+    /// names, the level a newtype inheriting the block is matched at; the
+    /// receiver itself where no link is the declaration the target names.
+    pub fn link_at_impl_target(&self, def: DefId, receiver: TypeId) -> TypeId {
+        let Some(decl) = self.impl_target_decl(def) else {
+            return receiver;
+        };
+        let mut link = receiver;
+        loop {
+            if self.nominal_def(self.peel_refs(link)) == Some(decl) {
+                return link;
+            }
+            let ResolvedType::Newtype { base_type, .. } = self.get(link) else {
+                return receiver;
+            };
+            link = *base_type;
+        }
+    }
+
     /// Fill the slots impl block `def`'s bounds project from those `slots`
     /// already holds: `X` in `impl<T: Tr<Assoc = List<X>>, X>` once `T` is
     /// settled, read through `Tr` itself, so another trait's `Assoc` on the
@@ -8155,18 +8174,6 @@ impl TypeTable {
                 _ => None,
             },
         }
-    }
-
-    /// Whether `held` is what `asked` spells, an inference variable in `asked`
-    /// standing for any type there.
-    pub fn fits_written(&self, held: TypeId, asked: TypeId) -> bool {
-        held == asked
-            || matches!(self.get(asked), ResolvedType::InferVar(_))
-            || self
-                .zip_shapes(held, asked, RowBinders::Left, |h, a| {
-                    self.fits_written(h, a)
-                })
-                .unwrap_or(false)
     }
 
     /// Whether some type instantiates both targets `a` and `b`, their type

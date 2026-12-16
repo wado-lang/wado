@@ -867,9 +867,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 continue;
             }
             if !recv.required_args.is_empty()
-                && !self
-                    .tysys
-                    .impl_answers_trait_args(impl_def, receiver.ty(), recv.required_args)
+                && !self.tysys.impl_answers_trait_args(
+                    &self.annotate_ctx,
+                    impl_def,
+                    receiver.ty(),
+                    recv.required_args,
+                )
             {
                 continue;
             }

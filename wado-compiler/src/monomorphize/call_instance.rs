@@ -250,8 +250,10 @@ impl Monomorphizer {
                         _ => return None,
                     },
                 };
+                let trait_env = &self.functions.trait_env;
                 blanket_impl_args(
-                    &self.functions.trait_env,
+                    trait_env,
+                    trait_env.solver(),
                     blanket,
                     pointee,
                     site.trait_args,
@@ -282,8 +284,16 @@ impl Monomorphizer {
                     (None, Some(receiver)) => type_table.peel_refs(receiver),
                     (None, None) => return None,
                 };
-                blanket_impl_args(&self.functions.trait_env, blanket, subject, &[], type_table)
-                    .or_else(|| recorded.map(<[TypeId]>::to_vec))
+                let trait_env = &self.functions.trait_env;
+                blanket_impl_args(
+                    trait_env,
+                    trait_env.solver(),
+                    blanket,
+                    subject,
+                    &[],
+                    type_table,
+                )
+                .or_else(|| recorded.map(<[TypeId]>::to_vec))
             }
         }
     }

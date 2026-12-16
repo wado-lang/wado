@@ -20,7 +20,7 @@ use super::method_lookup::narrow_to_reaching;
 use super::scope::Scope;
 use super::sem::types::CalleeParams;
 use super::sig::MethodSig;
-use super::solver_bridge::Ordered;
+use super::solver_bridge::{ImplAsk, Ordered};
 use super::synth::ArgClass;
 use super::trait_env::{ImplHeader, ImplMethodEntry, ImplTargetKey};
 use super::trait_query::DerivedAt;
@@ -653,8 +653,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             if !query.required_args.is_empty() {
                 candidates.retain(|c| {
                     let block = c.supply.as_ref().expect("kept by its trait").impl_def;
-                    self.tysys
-                        .impl_answers_trait_args(block, receiver.ty, query.required_args)
+                    self.tysys.impl_answers_trait_args(
+                        &self.annotate_ctx,
+                        block,
+                        receiver.ty,
+                        query.required_args,
+                    )
                 });
             }
             return (candidates, Vec::new());
@@ -1946,47 +1950,25 @@ impl TypeSystem {
     }
 
     /// Whether block `impl_def` implements its trait at `asked` for
-    /// `receiver`: its parameters bound from those arguments and the receiver,
-    /// as a method call's qualified spelling binds them, its trait arguments
-    /// are `asked`, a `_` in them standing for any type.
+    /// `receiver`, any receiver where `None`, as the solver matches the block
+    /// in `ctx`: a `_` in `asked` stands for any type.
     pub(super) fn impl_answers_trait_args(
         &self,
+        ctx: &Scope,
         impl_def: DefId,
         receiver: Option<TypeId>,
         asked: &[TypeId],
     ) -> bool {
-        let mut table = self.type_table.borrow_mut();
-        let written = table.impl_trait_args(impl_def).to_vec();
-        if written.len() != asked.len() {
-            return false;
-        }
-        let mut slots = TypeArgMap::default();
-        match receiver {
-            Some(receiver) => table.bind_impl_slots_asked(impl_def, asked, receiver, &mut slots),
-            None => table.bind_each_into(&written, asked, &mut slots),
-        }
-        // A parameter `asked` settles is the receiver's too wherever the
-        // target places it: `impl<T> Mark<T> for W<List<T>>` answers
-        // `Mark<String>` for `W<List<String>>` alone.
-        if let Some(receiver) = receiver
-            && let Some(decl) = table.impl_target_decl(impl_def)
-            && let Some(held) = table.args_at_decl(receiver, decl)
-            && !held.iter().any(|&arg| table.awaits_inference(arg))
-        {
-            let placed: Vec<TypeId> = table
-                .impl_target_args(impl_def)
-                .to_vec()
-                .into_iter()
-                .map(|arg| table.substitute_type_params(arg, &slots))
-                .collect();
-            if table.bind_type_params(&placed, &held).is_none() {
-                return false;
-            }
-        }
-        written.iter().zip(asked).all(|(&arg, &want)| {
-            let held = table.substitute_type_params(arg, &slots);
-            table.fits_written(held, want)
-        })
+        let written = self.type_table.borrow().impl_trait_args(impl_def).len();
+        written == asked.len()
+            && self.impl_reaches_at(
+                ctx,
+                impl_def,
+                ImplAsk::Whole {
+                    receiver,
+                    trait_args: asked,
+                },
+            )
     }
 
     /// `ty`, written in block `impl_def`, with each slot the block's target

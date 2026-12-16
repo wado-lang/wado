@@ -440,7 +440,7 @@ impl TypeSystem {
     /// Whether the impl block `def`'s target, matched whole, reaches the
     /// receiver type `receiver` itself.
     pub(super) fn impl_reaches_whole(&self, ctx: &Scope, def: DefId, receiver: TypeId) -> bool {
-        self.impl_reaches_at(ctx, def, ImplAsk::Whole(receiver))
+        self.impl_reaches_at(ctx, def, ImplAsk::receiver(receiver))
     }
 
     /// The solver, and the bounds in force in `ctx` as it reads them. No impl
@@ -473,15 +473,23 @@ impl TypeSystem {
     }
 
     /// What the solver says of impl block `def` at `ask` in `ctx`.
-    fn impl_reach(&self, ctx: &Scope, def: DefId, ask: ImplAsk<'_>) -> ImplReach {
+    pub(super) fn impl_reach(&self, ctx: &Scope, def: DefId, ask: ImplAsk<'_>) -> ImplReach {
         let (solver, frame) = self.solver_in(ctx);
         let mut table = self.type_table.borrow_mut();
         solver.impl_binding_at(&mut table, frame.as_ref(), &self.trait_env, def, ask)
     }
 
+    /// The slots impl block `def` binds at the receiver `ask` names, as the
+    /// solver binds them in `ctx`. A block that misses it binds none of them.
+    pub(super) fn impl_slots_asked(&self, ctx: &Scope, def: DefId, ask: ImplAsk<'_>) -> TypeArgMap {
+        match self.impl_reach(ctx, def, ask) {
+            ImplReach::Binds(slots) => slots,
+            ImplReach::Misses => TypeArgMap::default(),
+        }
+    }
+
     /// The slots impl block `def` binds at a receiver with `receiver_args`,
-    /// as the solver matches its target in `ctx`, then the slots its bounds
-    /// project from those.
+    /// as the solver binds them in `ctx`.
     pub(super) fn impl_slots(
         &self,
         ctx: &Scope,
@@ -599,15 +607,7 @@ impl TypeSystem {
     ) -> TypeArgMap {
         let decl = self.type_table.borrow().impl_target_decl(def);
         let Some(decl) = decl else {
-            // A block that misses the receiver binds none of its slots.
-            let mut slots = match self.impl_reach(ctx, def, ImplAsk::Whole(receiver)) {
-                ImplReach::Binds(slots) => slots,
-                ImplReach::Misses => TypeArgMap::default(),
-            };
-            self.type_table
-                .borrow_mut()
-                .project_impl_slots(def, &mut slots);
-            return slots;
+            return self.impl_slots_asked(ctx, def, ImplAsk::receiver(receiver));
         };
         let args = {
             let table = self.type_table.borrow();
@@ -1511,8 +1511,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Whether impl block `def` implements its trait at a first argument
     /// `key` may take: `impl IndexValue<i32> for …` for an `i32` subscript.
     pub(super) fn impl_takes_key(&self, def: DefId, key: TypeId) -> bool {
-        self.tysys
-            .impl_reaches_at(&self.annotate_ctx, def, ImplAsk::FirstTraitArg(key))
+        let ask = ImplAsk::Whole {
+            receiver: None,
+            trait_args: &[key],
+        };
+        self.tysys.impl_reaches_at(&self.annotate_ctx, def, ask)
     }
 
     /// Check that `receiver` derives the trait declaring `method_name` once
@@ -1718,6 +1721,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if let Some(blanket) = trait_env.blanket_of_block(block) {
             slots.extend(blanket_settled_slots(
                 &trait_env,
+                &self.tysys.solver(),
                 blanket,
                 receiver,
                 &[],
@@ -3009,6 +3013,44 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 self.tysys
                     .impl_slots(&self.annotate_ctx, impl_ref.0, type_args)
             });
+        // The slot a blanket's target is takes the receiver handed over, or,
+        // with none, stands for itself; the solver binds the rest from it (`X`
+        // in `impl<T: Left<Out = X>, X> Tr for T`).
+        let blanket = blanket_name
+            .as_ref()
+            .filter(|name| {
+                header
+                    .type_params
+                    .iter()
+                    .any(|p| p.is_real_type_param() && &p.name == *name)
+            })
+            .map(|name| {
+                let bound = receiver_type_id
+                    .unwrap_or_else(|| self.tysys.blanket_param_slot(impl_ref.0, name));
+                let slots = self
+                    .tysys
+                    .impl_slots(&self.annotate_ctx, impl_ref.0, &[bound]);
+                (bound, slots)
+            });
+        // A parameter only the trait reference names, or only a projection in
+        // the target (`G`, `E` in `impl<G: Back, E> Shown<G> for G::Of<E>`),
+        // is bound by the arguments the call names, or by a receiver that is
+        // that projection off the caller's own parameter (`G::Of<f32>`).
+        let targets_projection = self
+            .tysys
+            .type_table
+            .borrow()
+            .impl_targets_projection(impl_ref.0);
+        let asked_slots = receiver_type_id
+            .filter(|_| asked.is_some() || targets_projection)
+            .map(|receiver| {
+                let ask = ImplAsk::Whole {
+                    receiver: Some(receiver),
+                    trait_args: asked.unwrap_or_default(),
+                };
+                self.tysys
+                    .impl_slots_asked(&self.annotate_ctx, impl_ref.0, ask)
+            });
 
         // Save trait context for this impl block scope. We use an inherited
         // scope (saves the full ctx via clone) and then selectively clear
@@ -3067,52 +3109,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .iter()
                 .filter(|p| p.is_real_type_param())
                 .position(|p| &p.name == name)
+            && let Some((bound, slots)) = &blanket
         {
-            let slot = slot as u32;
-            // With no receiver type to fill the slot, the parameter at it stands
-            // for itself.
-            let bound = match receiver_type_id {
-                Some(recv_id) => recv_id,
-                None => scope.tysys.blanket_param_slot(impl_ref.0, name),
-            };
             Self::bind_type_param(
                 &mut scope,
                 param_decl(&header.type_params, name),
                 name,
-                slot,
-                bound,
+                slot as u32,
+                *bound,
             );
-            // The slots its bounds project from the receiver (`X` in
-            // `impl<T: Left<Out = X>, X> Tr for T`) bind as a head impl's do.
-            let mut slots = Self::frame_slots(&scope, impl_ref.0);
-            scope
-                .tysys
-                .type_table
-                .borrow_mut()
-                .project_impl_slots(impl_ref.0, &mut slots);
-            Self::bind_from_slots(&mut scope, header, &param_slots, impl_ref.0, &slots);
+            Self::bind_from_slots(&mut scope, header, &param_slots, impl_ref.0, slots);
         }
-
-        // A parameter only the trait reference names, or only a projection in
-        // the target (`G`, `E` in `impl<G: Back, E> Shown<G> for G::Of<E>`),
-        // is bound by the arguments the call names, or by a receiver that is
-        // that projection off the caller's own parameter (`G::Of<f32>`).
-        let targets_projection = scope
-            .tysys
-            .type_table
-            .borrow()
-            .impl_targets_projection(impl_ref.0);
-        if let Some(receiver) = receiver_type_id
-            && (asked.is_some() || targets_projection)
-        {
-            let mut slots = Self::frame_slots(&scope, impl_ref.0);
-            scope.tysys.type_table.borrow_mut().bind_impl_slots_asked(
-                impl_ref.0,
-                asked.unwrap_or_default(),
-                receiver,
-                &mut slots,
-            );
-            Self::bind_from_slots(&mut scope, header, &param_slots, impl_ref.0, &slots);
+        if let Some(slots) = &asked_slots {
+            Self::bind_from_slots(&mut scope, header, &param_slots, impl_ref.0, slots);
         }
 
         // One the call names none for (`T` in `impl<T> Tr<T> for X`) is the
@@ -4500,13 +4509,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let slotted = s.tysys.type_table.borrow().impl_trait_sets_params(block);
                 let (impl_sig, trait_arg_slots) = if slotted {
                     let key = expected_index_type?;
-                    let mut slots =
-                        s.tysys
-                            .impl_receiver_slots(&s.annotate_ctx, block, base_type_id);
-                    let mut table = s.tysys.type_table.borrow_mut();
-                    let written = table.impl_trait_args(block).to_vec();
-                    table.bind_each_into(&written, &[key], &mut slots);
-                    drop(table);
+                    let ask = ImplAsk::Whole {
+                        receiver: Some(base_type_id),
+                        trait_args: &[key],
+                    };
+                    let slots = s.tysys.impl_slots_asked(&s.annotate_ctx, block, ask);
                     let settled = s
                         .tysys
                         .signatures

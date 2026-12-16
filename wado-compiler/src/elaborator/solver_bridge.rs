@@ -14,8 +14,10 @@ use crate::name::{
     UNIT_TYPE_NAME,
 };
 use crate::primitive::PrimitiveType;
-use crate::synthesis::traits::REFLECT_FIELD_INPUTS_ASSOC;
-use crate::tir::{EffectRef, InferVarId, ResolvedType, TypeArgMap, TypeId, TypeParamId};
+use crate::synthesis::traits::{REFLECT_FIELD_INPUTS_ASSOC, REFLECT_MEMBERS_ASSOC};
+use crate::tir::{
+    EffectRef, InferVarId, REFLECT_NEWTYPE_BASE, ResolvedType, TypeArgMap, TypeId, TypeParamId,
+};
 use crate::trait_solver::{
     ArgDefault, AssocEquality, AssocId, Candidate, Candidates, Declaration, Env, Fact, FnBound,
     ImplBinding, ImplDef, ImplId, ImplOrigin, MethodId, ModuleId, ModuleScope, ParamBound,
@@ -775,7 +777,10 @@ impl Lowering {
                 type_args,
             } => instance(*def, type_args),
             // A literal's shape lowers under the one anonymous head, its field
-            // types as the argument. A synthetic shape — a closure
+            // types as the argument. A template's lowers under its own, its
+            // hole types and then the fields holding them as the arguments: a
+            // field holds a hole by `&` where `hole_held_by_ref`, so the two
+            // differ. A synthetic shape — a closure
             // environment — declares no fields the compiler reflects, so it
             // stays unsaid.
             ResolvedType::Struct {
@@ -783,6 +788,7 @@ impl Lowering {
                 ..
             } => {
                 if let Some(template) = table.template_shape(*shape) {
+                    let holes = said(template.holes.iter().map(|hole| lower(hole.ty)))?;
                     let fields = said(template.holes.iter().map(|hole| {
                         let held = lower(hole.ty)?;
                         Ok(if table.hole_held_by_ref(hole.ty) {
@@ -794,7 +800,10 @@ impl Lowering {
                             held
                         })
                     }))?;
-                    return decl(DeclKey::TemplateShape, vec![SolverType::Tuple(fields)]);
+                    return decl(
+                        DeclKey::TemplateShape,
+                        vec![SolverType::Tuple(holes), SolverType::Tuple(fields)],
+                    );
                 }
                 if table.anon_struct_is_synthetic(*shape) {
                     return Err(Unsaid::Unsayable);
@@ -1357,21 +1366,29 @@ impl SolverBridge {
     }
 
     /// The two shapes no module declares, as `derive` reads them: an anonymous
-    /// struct's members are its fields and a template's its holes, each one
-    /// tuple argument, so each derives a structural trait where every element
-    /// does.
+    /// struct's members are its fields, its one tuple argument, and a
+    /// template's the fields holding its holes, its second; so each derives a
+    /// structural trait where every element does.
     fn shapes(&self) -> Vec<(Declaration, OnBoundTrait)> {
         [
-            (self.lowering.anonymous_head(), OnBoundTrait::ReflectStruct),
-            (self.lowering.template_head(), OnBoundTrait::ReflectTemplate),
+            (
+                self.lowering.anonymous_head(),
+                OnBoundTrait::ReflectStruct,
+                1,
+            ),
+            (
+                self.lowering.template_head(),
+                OnBoundTrait::ReflectTemplate,
+                2,
+            ),
         ]
         .into_iter()
-        .map(|(id, kind)| {
+        .map(|(id, kind, params)| {
             let shape = Declaration {
                 id,
-                params: 1,
+                params,
                 variadic: true,
-                members: vec![SolverType::Pack(0)],
+                members: vec![SolverType::Pack(params - 1)],
             };
             (shape, kind)
         })
@@ -1915,8 +1932,10 @@ impl SolverBridge {
         derive_alongside(program, schema, structs);
     }
 
-    /// State each declaration's reflection kinds as facts. A struct's `FieldInputs` is its members when it is open
-    /// and `!` when it is closed (`StructFieldInfo::closure`).
+    /// State each declaration's reflection kinds as facts. A struct's
+    /// `FieldInputs` is its members when it is open and `!` when it is closed
+    /// (`StructFieldInfo::closure`); an enum's or flags type's `Members` is a
+    /// handle per case or bit; a newtype's `Base` is what it wraps.
     fn state_reflect_facts(
         tysys: &TypeSystem,
         data: &DataDecls,
@@ -1948,11 +1967,17 @@ impl SolverBridge {
             program.never.expect("`!` is interned before the facts"),
             Vec::new(),
         );
-        // `inputs` is the `FieldInputs` binding, stated of a struct alone.
+        let bases: IndexMap<TypeDeclId, SolverType> = program
+            .types
+            .iter()
+            .filter_map(|(&head, def)| Some((head, def.newtype_base.clone()?)))
+            .collect();
+        // `named` is the kind's other associated type: a struct's
+        // `FieldInputs`, a payload-free kind's `Members`, a newtype's `Base`.
         let mut state = |head: TypeDeclId,
                          kind: OnBoundTrait,
                          members: Option<SolverType>,
-                         inputs: Option<SolverType>| {
+                         named: Option<(&str, SolverType)>| {
             for &(trait_, stated) in &kinds {
                 if stated == OnBoundTrait::Reflect {
                     program.facts.insert((head, trait_), Fact::default());
@@ -1965,12 +1990,14 @@ impl SolverBridge {
                     .member_channel()
                     .and_then(|name| lowering.known_assoc(trait_, name));
                 program.member_channels.extend(member_assoc);
-                let inputs_assoc = lowering.known_assoc(trait_, REFLECT_FIELD_INPUTS_ASSOC);
+                let named = named
+                    .clone()
+                    .and_then(|(name, ty)| Some((lowering.known_assoc(trait_, name)?, ty)));
                 let fact = Fact {
                     assoc: member_assoc
                         .zip(members.clone())
                         .into_iter()
-                        .chain(inputs_assoc.zip(inputs.clone()))
+                        .chain(named)
                         .collect(),
                 };
                 program.facts.insert((head, trait_), fact);
@@ -1989,14 +2016,19 @@ impl SolverBridge {
                 lowering.declared_type(def),
                 OnBoundTrait::ReflectStruct,
                 members,
-                inputs,
+                inputs.map(|inputs| (REFLECT_FIELD_INPUTS_ASSOC, inputs)),
             );
         }
-        // A shape's members are its one argument, the tuple of them. Every
-        // field of a shape is as visible as the shape, so it is open.
+        // An anonymous struct's members are its one argument, the tuple of
+        // them, and a template's `Holes` its first, the hole types. Every field
+        // of a shape is as visible as the shape, so it is open.
         for &(head, kind) in shapes {
-            let members = SolverType::Tuple(vec![SolverType::Pack(0)]);
-            let inputs = (kind == OnBoundTrait::ReflectStruct).then(|| members.clone());
+            let members = match kind {
+                OnBoundTrait::ReflectTemplate => SolverType::Param(0),
+                _ => SolverType::Tuple(vec![SolverType::Pack(0)]),
+            };
+            let inputs = (kind == OnBoundTrait::ReflectStruct)
+                .then(|| (REFLECT_FIELD_INPUTS_ASSOC, members.clone()));
             state(head, kind, Some(members), inputs);
         }
         for (&def, info) in &data.variant_cases {
@@ -2009,21 +2041,37 @@ impl SolverBridge {
                 );
             }
         }
-        let of = |kind| move |def: &DefId| (*def, kind);
-        let memberless = data
-            .enum_cases
-            .keys()
-            .map(of(OnBoundTrait::ReflectEnum))
-            .chain(data.flags_cases.keys().map(of(OnBoundTrait::ReflectFlags)))
-            .chain(newtype_decls(data, table).map(|(def, _)| (def, OnBoundTrait::ReflectNewtype)))
-            .chain(
-                data.generic_newtypes
-                    .keys()
-                    .map(of(OnBoundTrait::ReflectNewtype)),
-            );
-        for (def, kind) in memberless {
+        // A payload-free kind's members are one handle per case or bit, each
+        // the compiler item's struct at the declaration itself.
+        let handles = |head: TypeDeclId, item: CompilerItem, count: usize| {
+            let handle = lowering.declared_type(table.compiler_item_def(item)?);
+            let one = SolverType::Decl(handle, vec![SolverType::Decl(head, Vec::new())]);
+            Some((REFLECT_MEMBERS_ASSOC, SolverType::Tuple(vec![one; count])))
+        };
+        for (&def, info) in &data.enum_cases {
             if eligible(def) {
-                state(lowering.declared_type(def), kind, None, None);
+                let head = lowering.declared_type(def);
+                let members = handles(head, CompilerItem::ReflectEnumCase, info.cases.len());
+                state(head, OnBoundTrait::ReflectEnum, None, members);
+            }
+        }
+        for (&def, info) in &data.flags_cases {
+            if eligible(def) {
+                let head = lowering.declared_type(def);
+                let members = handles(head, CompilerItem::ReflectFlagsBit, info.members.len());
+                state(head, OnBoundTrait::ReflectFlags, None, members);
+            }
+        }
+        let newtypes = newtype_decls(data, table)
+            .map(|(def, _)| def)
+            .chain(data.generic_newtypes.keys().copied());
+        for def in newtypes {
+            if eligible(def) {
+                let head = lowering.declared_type(def);
+                let base = bases
+                    .get(&head)
+                    .map(|base| (REFLECT_NEWTYPE_BASE, base.clone()));
+                state(head, OnBoundTrait::ReflectNewtype, None, base);
             }
         }
     }
@@ -3170,9 +3218,16 @@ impl SolverBridge {
         block: DefId,
         ask: ImplAsk<'_>,
     ) -> Matched {
-        let positions = match ask {
-            ImplAsk::Positions(positions) => positions,
-            ImplAsk::Whole(receiver) | ImplAsk::FirstTraitArg(receiver) => &[receiver][..],
+        let positions: Vec<TypeId> = match ask {
+            ImplAsk::Positions(positions) => positions.to_vec(),
+            ImplAsk::Whole {
+                receiver,
+                trait_args,
+            } => receiver
+                .map(|receiver| table.link_at_impl_target(block, receiver))
+                .into_iter()
+                .chain(trait_args.iter().copied())
+                .collect(),
         };
         // No position asks anything of the target.
         if positions.is_empty() {
@@ -3228,7 +3283,7 @@ impl SolverBridge {
             SolverType::Var(var)
         };
         let mut lowered: Vec<SolverType> = Vec::with_capacity(positions.len());
-        for &position in positions {
+        for &position in &positions {
             let said = (position != TypeTable::UNKNOWN)
                 .then(|| {
                     self.lowering
@@ -3272,13 +3327,15 @@ impl SolverBridge {
                     .asked_at_positions(&def.target, lowered, &mut || unknown(None)),
                 Vec::new(),
             ),
-            ImplAsk::Whole(_) => {
-                let [receiver] =
-                    <[SolverType; 1]>::try_from(lowered).expect("a whole receiver is one position");
-                (receiver, Vec::new())
+            ImplAsk::Whole { receiver, .. } => {
+                let mut lowered = lowered.into_iter();
+                // Any receiver: a variable past every position's.
+                let asked = match receiver {
+                    Some(_) => lowered.next().expect("the receiver is the first position"),
+                    None => unknown(None),
+                };
+                (asked, lowered.map(Some).collect())
             }
-            // Any receiver: a variable past every position's.
-            ImplAsk::FirstTraitArg(_) => (unknown(None), lowered.into_iter().map(Some).collect()),
         };
         match impl_binding(&self.program, &env, def, &asked, &trait_args) {
             Some(binding) => Matched::Reaches {
@@ -3306,8 +3363,8 @@ impl SolverBridge {
     }
 
     /// The slots impl block `block` binds at a receiver with `receiver_args`,
-    /// as the solver matches its target, then the slots its bounds project
-    /// from those. A block that misses the receiver binds none of them.
+    /// as [`Self::impl_binding_at`] binds them. A block that misses the
+    /// receiver binds none of them.
     pub(crate) fn impl_slots(
         &self,
         table: &mut TypeTable,
@@ -3317,12 +3374,10 @@ impl SolverBridge {
         receiver_args: &[TypeId],
     ) -> TypeArgMap {
         let ask = ImplAsk::Positions(receiver_args);
-        let mut slots = match self.impl_binding_at(table, frame, trait_env, block, ask) {
+        match self.impl_binding_at(table, frame, trait_env, block, ask) {
             ImplReach::Binds(slots) => slots,
             ImplReach::Misses => TypeArgMap::default(),
-        };
-        table.project_impl_slots(block, &mut slots);
-        slots
+        }
     }
 
     /// Whether the impl block `block` reaches the receiver type `instance`,
@@ -3379,7 +3434,10 @@ impl SolverBridge {
         };
         let header = &trait_env.impl_headers[&block];
         let slots = ImplParamSlots::of(&header.ty, &header.type_params);
-        let mut raise = |answer: &SolverType| self.lowering.raise(answer, &noted, &unknowns, table);
+        let mut raise = |answer: &SolverType| {
+            self.lowering
+                .raise(&self.program, answer, &noted, &unknowns, table)
+        };
         let mut bound = ImplBound::default();
         for (param, answer) in header.type_params.iter().zip(&binding.params) {
             let (Some(answer), Some(slot)) = (answer, slots.of_name(&param.name)) else {
@@ -3436,11 +3494,13 @@ impl SolverBridge {
 
 impl Lowering {
     /// An answer the solver gave, as the type it is: a part of the asked type
-    /// as the type it was lowered from, anything else built from its parts.
-    /// `None` for an answer naming a variable in `unknowns`, or a shape the
-    /// lowering does not build back: a function type, a newtype, a binder.
+    /// as the type it was lowered from, anything else built from its parts,
+    /// a newtype's base from what `program` states it wraps. `None` for an
+    /// answer naming a variable in `unknowns`, or a shape the lowering does
+    /// not build back: a binder, an effect row left open or undeclared.
     fn raise(
         &self,
+        program: &Program,
         answer: &SolverType,
         noted: &IndexMap<SolverType, TypeId>,
         unknowns: &[Var],
@@ -3452,7 +3512,7 @@ impl Lowering {
         let raise_all = |parts: &[SolverType], table: &mut TypeTable| {
             parts
                 .iter()
-                .map(|part| self.raise(part, noted, unknowns, table))
+                .map(|part| self.raise(program, part, noted, unknowns, table))
                 .collect::<Option<Vec<_>>>()
         };
         match answer {
@@ -3461,7 +3521,7 @@ impl Lowering {
                 Some(table.make_tuple(elements))
             }
             SolverType::Ref { is_mut, inner } => {
-                let inner = self.raise(inner, noted, unknowns, table)?;
+                let inner = self.raise(program, inner, noted, unknowns, table)?;
                 Some(if *is_mut {
                     table.make_mut_ref(inner)
                 } else {
@@ -3471,10 +3531,46 @@ impl Lowering {
             SolverType::Var(var @ Var::Infer { id, .. }) if !unknowns.contains(var) => {
                 Some(table.make_infer_var(InferVarId(*id)))
             }
-            SolverType::Decl(head, args) => {
+            SolverType::Decl(head, written) => {
                 let (key, _) = self.decls.get_index(head.0 as usize)?;
-                let args = raise_all(args, table)?;
+                // A function type's last argument is its row of effects.
+                if let DeclKey::FnShape { is_mut } = key {
+                    let (SolverType::Tuple(row), signature) = written.split_last()? else {
+                        return None;
+                    };
+                    let effects = row
+                        .iter()
+                        .map(|effect| {
+                            let SolverType::Decl(effect, _) = effect else {
+                                return None;
+                            };
+                            self.effects
+                                .iter()
+                                .find(|&(_, head)| head == effect)
+                                .map(|(effect, _)| effect.clone())
+                        })
+                        .collect::<Option<Vec<_>>>()?;
+                    let mut params = raise_all(signature, table)?;
+                    let return_type = params.pop()?;
+                    return Some(table.intern(ResolvedType::Function {
+                        is_mut: *is_mut,
+                        params,
+                        return_type,
+                        effects,
+                    }));
+                }
+                let args = raise_all(written, table)?;
                 match key {
+                    DeclKey::Def(def) if table.defs().kind(*def) == DefKind::Newtype => {
+                        let base = program
+                            .types
+                            .get(head)?
+                            .newtype_base
+                            .as_ref()?
+                            .map_params(&|i| written.get(i as usize).cloned())?;
+                        let base = self.raise(program, &base, noted, unknowns, table)?;
+                        Some(table.make_newtype_instance(*def, args, base))
+                    }
                     DeclKey::Def(def) => table.make_decl_instance(*def, args),
                     DeclKey::Builtin(name) => match (name.as_str(), &args[..]) {
                         (ARRAY_TYPE_NAME, &[element]) => Some(table.make_builtin_array(element)),
@@ -3487,6 +3583,29 @@ impl Lowering {
                     },
                     _ => None,
                 }
+            }
+            // A member the normalizer leaves standing, off one of the caller's
+            // binders.
+            SolverType::Projection {
+                base,
+                trait_,
+                assoc,
+                args,
+            } => {
+                let base = self.raise(program, base, noted, unknowns, table)?;
+                let (&DeclKey::Def(trait_def), _) = self.decls.get_index(trait_.0 as usize)? else {
+                    return None;
+                };
+                let ((_, name), _) = self.assocs.get_index(assoc.0 as usize)?;
+                let args = raise_all(args, table)?;
+                Some(table.make_assoc_type_projection(
+                    base,
+                    trait_def,
+                    None,
+                    name.clone(),
+                    args,
+                    Vec::new(),
+                ))
             }
             _ => None,
         }
@@ -3571,11 +3690,24 @@ pub(crate) enum ImplAsk<'a> {
     /// The receiver's positions, as the block's target reads them: the
     /// arguments of the declaration it names, then its trait's.
     Positions(&'a [TypeId]),
-    /// The receiver itself, at the level of its newtype chain the target is
-    /// matched at.
-    Whole(TypeId),
-    /// Any receiver, the block's trait taking this as its first argument.
-    FirstTraitArg(TypeId),
+    /// The receiver itself, matched at the link of its newtype chain the
+    /// target names, or any where `None`, and the arguments the block's trait
+    /// is asked at, from the first; an inference variable among them stands
+    /// for any type.
+    Whole {
+        receiver: Option<TypeId>,
+        trait_args: &'a [TypeId],
+    },
+}
+
+impl ImplAsk<'_> {
+    /// The receiver itself, asking nothing of the trait's arguments.
+    pub(crate) fn receiver(receiver: TypeId) -> Self {
+        ImplAsk::Whole {
+            receiver: Some(receiver),
+            trait_args: &[],
+        }
+    }
 }
 
 /// The solver's match of one impl block at one receiver, before its answers

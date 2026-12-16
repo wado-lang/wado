@@ -800,6 +800,46 @@ impl Query<'_> {
         })
     }
 
+    /// Bind each parameter only a pin names, `U` in `impl<T: Tr<Out = U>, U>`,
+    /// from the pinned member at what the pinned parameter binds, until no pin
+    /// binds more. A pin whose member does not match binds nothing: the impl's
+    /// bounds judge it, not its binding.
+    fn bind_from_pins(
+        &mut self,
+        def: &ImplDef,
+        bindings: &mut Vec<Option<Binding>>,
+        deferred: &mut Vec<(SolverType, SolverType)>,
+        unifier: &mut Unifier,
+    ) {
+        let bound = |bindings: &[Option<Binding>]| bindings.iter().flatten().count();
+        loop {
+            let before = bound(bindings);
+            for (index, param) in def.params.iter().enumerate() {
+                for pin in &param.pins {
+                    if self.at_bindings(&pin.ty, bindings, unifier).is_some() {
+                        continue;
+                    }
+                    let projection = SolverType::Projection {
+                        base: Box::new(SolverType::Param(index as u32)),
+                        trait_: pin.trait_,
+                        assoc: pin.assoc,
+                        args: Vec::new(),
+                    };
+                    let Some(member) = self.at_bindings(&projection, bindings, unifier) else {
+                        continue;
+                    };
+                    let mut tried = (bindings.clone(), deferred.clone(), unifier.clone());
+                    if match_target(&pin.ty, &member, &mut tried.0, &mut tried.1, &mut tried.2) {
+                        (*bindings, *deferred, *unifier) = tried;
+                    }
+                }
+            }
+            if bound(bindings) == before {
+                return;
+            }
+        }
+    }
+
     /// [`fits_fn_bounds`] in this question's environment.
     fn fits_fn_bounds(
         &self,
@@ -1271,7 +1311,8 @@ pub struct ImplBinding {
 /// What impl `def` binds where its target and trait arguments meet `ty` and
 /// `asked`, as [`Query::impl_answers`] matches them before it asks the impl's
 /// bounds, but with a trait argument the impl leaves unwritten read as the
-/// trait's default at its target; `None` where the impl misses `ty`.
+/// trait's default at its target, and a parameter only a pin names read off
+/// the pinned member; `None` where the impl misses `ty`.
 #[must_use]
 pub fn impl_binding(
     program: &Program,
@@ -1289,12 +1330,13 @@ pub fn impl_binding(
         following: Vec::new(),
     };
     let TargetMatch {
-        bindings,
-        deferred,
+        mut bindings,
+        mut deferred,
         mut unifier,
         through,
         ..
     } = query.match_impl(def, ty, asked, UnwrittenArgs::Defaulted)?;
+    query.bind_from_pins(def, &mut bindings, &mut deferred, &mut unifier);
     if !through || query.projections_refuted(&deferred, &bindings, &mut unifier) {
         return None;
     }
@@ -1708,6 +1750,7 @@ fn params_past(ty: &SolverType) -> u32 {
 
 /// What one match binds the question's inference variables to. It is local to
 /// the match, so asking a question changes no variable.
+#[derive(Clone)]
 struct Unifier {
     /// How deep the question whose impl is matched is: a variable minted there
     /// stands for an impl parameter, and binding it constrains nothing asked.
@@ -3344,6 +3387,10 @@ mod tests {
             holds(&p, &Env::default(), &decl(CM), PRODUCT),
             Some(Holds::default())
         );
+        // The binding reads `U` off the projection too.
+        let binding = impl_binding(&p, &Env::default(), p.impl_def(ImplId(0)), &decl(CM), &[])
+            .expect("the blanket reaches `Cm`");
+        assert_eq!(binding.params, vec![Some(decl(CM)), Some(decl(AREA))]);
     }
 
     /// `impl<T, U: Alpha> Beta for List<T>`: nothing supplies `U`, so its bound

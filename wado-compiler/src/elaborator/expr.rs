@@ -24,6 +24,7 @@ use super::coercion::{is_numeric_literal_expr, is_numeric_literal_target, range_
 use super::exhaustiveness::{self, Case, DomainKind, IntDomain, Pat, Witness};
 use super::instantiate::{InstanceKind, Instantiated, Instantiation};
 use super::pending_selection::{PendingOp, PendingOperator, Undecided};
+use super::solver_bridge::ImplAsk;
 use super::synth::{ArgClass, KeyedAccess};
 use super::typecheck::{
     MeetRules, Meetings, SlotFrame, TypeCheckResult, admits_condition, check_assignable, meetings,
@@ -5918,17 +5919,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         let impl_type_args = match impl_def {
             Some(def) if self.tysys.type_table.borrow().impl_trait_sets_params(def) => {
-                let asked = {
-                    let mut tt = self.tysys.type_table.borrow_mut();
-                    let mut asked = TypeArgMap::default();
-                    let written = tt.impl_trait_args(def).to_vec();
-                    tt.bind_each_into(&written, &[from_type], &mut asked);
-                    asked
+                let ask = ImplAsk::Whole {
+                    receiver: Some(target_type),
+                    trait_args: &[from_type],
                 };
-                let given = self
-                    .tysys
-                    .impl_receiver_slots(&self.annotate_ctx, def, target_type);
-                self.impl_instance_args(def, given, &asked)
+                let slots = self.tysys.impl_slots_asked(&self.annotate_ctx, def, ask);
+                self.impl_instance_args(def, TypeArgMap::default(), &slots)
             }
             _ => receiver_args.clone(),
         };

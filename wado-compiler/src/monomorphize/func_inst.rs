@@ -9,6 +9,7 @@ use std::sync::Arc;
 use crate::compiler_item::CompilerItem;
 use crate::defs::DefId;
 use crate::elaborator::trait_env::{BlanketImpl, BlanketReceiver, TraitEnv};
+use crate::elaborator::{ImplAsk, ImplReach};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::name::{
@@ -1920,6 +1921,7 @@ impl Monomorphizer {
                             let blanket_impl_args = blanket.as_ref().and_then(|b| {
                                 blanket_impl_args(
                                     &self.functions.trait_env,
+                                    self.functions.trait_env.solver(),
                                     b,
                                     concrete_type_id,
                                     &new_info.trait_type_args,
@@ -3136,7 +3138,22 @@ impl Monomorphizer {
             &self.functions.trait_env,
             type_table,
         )?;
-        type_table.bind_impl_slots_asked(block, asked, receiver, &mut slots);
+        let trait_env = &self.functions.trait_env;
+        let ask = ImplAsk::Whole {
+            receiver: Some(receiver),
+            trait_args: asked,
+        };
+        match trait_env
+            .solver()
+            .impl_binding_at(type_table, None, trait_env, block, ask)
+        {
+            ImplReach::Binds(bound) => {
+                for (slot, ty) in bound {
+                    slots.entry(slot).or_insert(ty);
+                }
+            }
+            ImplReach::Misses => unreachable!("the bound dispatched through this block"),
+        }
         impl_args_in_slot_order(
             block,
             impl_slot_end(&template.impl_type_params),
@@ -3279,6 +3296,7 @@ impl Monomorphizer {
             let projected = blanket.as_ref().and_then(|b| {
                 blanket_impl_args(
                     &self.functions.trait_env,
+                    self.functions.trait_env.solver(),
                     b,
                     recv_inner,
                     &new_info.trait_type_args,
