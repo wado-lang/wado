@@ -37,47 +37,43 @@ type "functype//opt_widened_comparison_narrows.wado/is_zero" = fn(i32) -> bool; 
 
 type "functype//opt_widened_comparison_narrows.wado/constant_left" = fn(i32) -> bool;  // TypeId(15)
 
-type "functype//opt_widened_comparison_narrows.wado/past_signed" = fn(i32) -> bool;  // TypeId(16)
+type "functype//opt_widened_comparison_narrows.wado/promoted_constant" = fn(f32) -> bool;  // TypeId(16)
 
-type "functype//opt_widened_comparison_narrows.wado/below_unsigned" = fn(u32) -> bool;  // TypeId(17)
+type "functype//opt_widened_comparison_narrows.wado/inexact_constant" = fn(f32) -> bool;  // TypeId(17)
 
-type "functype//opt_widened_comparison_narrows.wado/promoted_constant" = fn(f32) -> bool;  // TypeId(18)
+type "functype//opt_widened_comparison_narrows.wado/mixed" = fn(i32, u32) -> bool;  // TypeId(18)
 
-type "functype//opt_widened_comparison_narrows.wado/inexact_constant" = fn(f32) -> bool;  // TypeId(19)
+type "functype//opt_widened_comparison_narrows.wado/run" = fn();  // TypeId(19)
 
-type "functype//opt_widened_comparison_narrows.wado/mixed" = fn(i32, u32) -> bool;  // TypeId(20)
+type "functype//opt_widened_comparison_narrows.wado/$cm_export__run" = fn();  // TypeId(20)
 
-type "functype//opt_widened_comparison_narrows.wado/run" = fn();  // TypeId(21)
+type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(21)
 
-type "functype//opt_widened_comparison_narrows.wado/$cm_export__run" = fn();  // TypeId(22)
+type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(22)
 
-type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(23)
+type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(23)
 
-type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(24)
+type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(24)
 
-type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(25)
+type "functype//core:rt/unreachable" = fn();  // TypeId(25)
 
-type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(26)
+type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(26)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(27)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(27)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(28)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(28)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(29)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<opt_widened_comparison_narrows.wado/$tmpl$aec43b331a40fe7d,[bool,bool]>$specialized0$specialized0" = fn(bool, bool) -> [ref Array<u8>, i32];  // TypeId(29)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(30)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(30)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<opt_widened_comparison_narrows.wado/$tmpl$aec43b331a40fe7d,[bool,bool]>$specialized0$specialized0" = fn(bool, bool) -> [ref Array<u8>, i32];  // TypeId(31)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(31)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(32)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(32)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(33)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(33)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(34)
-
-type "functype//wasi/task-return" = fn(i32);  // TypeId(35)
-
-type "functype//opt_widened_comparison_narrows.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(36)
+type "functype//opt_widened_comparison_narrows.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(34)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -119,14 +115,6 @@ fn "opt_widened_comparison_narrows.wado/is_zero"(x) {
 
 fn "opt_widened_comparison_narrows.wado/constant_left"(x) {
     return -5 > x;
-}
-
-fn "opt_widened_comparison_narrows.wado/past_signed"(x) {
-    return builtin::i64_extend_i32_s(x) < 3000000000_i64;
-}
-
-fn "opt_widened_comparison_narrows.wado/below_unsigned"(x) {
-    return builtin::i64_extend_i32_u(x) > -1_i64;
 }
 
 fn "opt_widened_comparison_narrows.wado/promoted_constant"(a) {
@@ -381,7 +369,7 @@ fn "opt_widened_comparison_narrows.wado/run"() with Stdout {
     } else {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_t_h0_484);
     }
-    multivalue_bind [$sroa_out_repr_1855, n_0] = (n_0 = "opt_widened_comparison_narrows.wado/past_signed"(black_box(0)); $sroa_t_h0_484 = "opt_widened_comparison_narrows.wado/below_unsigned"(black_box(7)); "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_widened_comparison_narrows.wado/$tmpl$aec43b331a40fe7d,[bool,bool]>$specialized0$specialized0"(n_0, $sroa_t_h0_484));
+    multivalue_bind [$sroa_out_repr_1855, n_0] = (drop(black_box(0)); drop(black_box(7)); "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_widened_comparison_narrows.wado/$tmpl$aec43b331a40fe7d,[bool,bool]>$specialized0$specialized0"(1, 1));
     $sroa_t_h0_484 = builtin::i32_wrap_i64(local.tee x_57("wasi/stream-new"()));
     $sroa_t_h1_485 = builtin::i32_wrap_i64(x_57 >> 32_i64);
     $sroa_t_h0_484 = "opt_widened_comparison_narrows.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_t_h0_484);
@@ -485,7 +473,9 @@ fn "opt_widened_comparison_narrows.wado/$cm_export__run"() {
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let value: i64;
+    let low: i64;
+    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
 }
 
 fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_count) {

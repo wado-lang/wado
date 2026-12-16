@@ -697,7 +697,7 @@ fn "worker_typed_entry_effects_unstarted.wado/$cm_export__core:worker/respond@0.
     }
     drop("mem/realloc"($p_1, 8, 4, 0));
     $struct_lift = struct.new "core:message/types.wado//Message" { bytes: $result_8, buffers: $result_12 };
-    $p_0 = local.tee $result_8(local.tee $struct_lift($inline_respond_5: block -> ref null "core:message/types.wado//Message" {
+    if @unlikely(local.tee $p_0(local.tee $result_8(local.tee $struct_lift($inline_respond_5: block -> ref null "core:message/types.wado//Message" {
         if $p_0 == 0 {
             break $inline_respond_5: "core:message/core:message/respond_typed<i32,i32,core:prelude/string.wado/String>with()"($struct_lift, global:core:worker::$worker_entry$0);
         } else if $p_0 == 1 {
@@ -705,8 +705,7 @@ fn "worker_typed_entry_effects_unstarted.wado/$cm_export__core:worker/respond@0.
         } else {
         }
         unreachable;
-    }).bytes).used;
-    if @unlikely(2147483647 <u $p_0) {
+    }).bytes).used) < 0) {
         cold_path;
         "core:rt/panic"(array.new_data<u8>("a buffer's length is negative or past what linear memory can address"), 68);
         unreachable;
@@ -935,7 +934,9 @@ fn "core:cbor/write_head"(buf, major, arg) {
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let value: i64;
+    let low: i64;
+    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
 }
 
 fn "core:prelude/fpfmt.wado/u64_bit_len"(x) {
@@ -1711,7 +1712,8 @@ fn "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<core:ser
 }
 
 fn "core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(capacity) {
-    return select i32(capacity > 4, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), 4);
+    let value: i64;
+    return builtin::i32_wrap_i64(select i64(value < 2147483647_i64, local.tee value(select i64(value > 4_i64, local.tee value(builtin::i64_extend_i32_s(capacity) * 2_i64), 4_i64)), 2147483647_i64));
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]"(handle, data) {

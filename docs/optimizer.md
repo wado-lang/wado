@@ -217,6 +217,11 @@ Fold `x as u16 as u64` to `x` where `x` is already in `u16`'s range, so the
 narrowing's mask changes nothing: an enclosing `if`, an earlier early exit, the
 value `x` was bound to, or the bound of a loop counting `x` holds it there.
 
+##### `range_decided_comparison`
+
+Fold a comparison to its answer where the operands' ranges, found as
+`guarded_narrowing` finds them, give one answer for every value: `x as i64 <= i32::MAX` is `true`. A comparison of two known values is left to `const_fold`.
+
 ##### `identity_cast`
 
 Drop a cast between types that share one representation.

@@ -143,9 +143,8 @@ global global:core:prelude/numeric.wado::$const_obj_0: ref "core:prelude/string.
 fn "array_bounds_elim_floor_narrow_wrap.wado/walk$dae[return]"() {
     let v: i8;
     v = 0;
-    b0: block {
+    block {
         l1: loop {
-            break_if b0 v > 127;
             if @unlikely(0 > v) {
                 cold_path;
                 "array_bounds_elim_floor_narrow_wrap.wado/walk$cold0"(v);
@@ -182,7 +181,9 @@ fn "array_bounds_elim_floor_narrow_wrap.wado/$hole_fmt$array_bounds_elim_floor_n
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let value: i64;
+    let low: i64;
+    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {

@@ -375,9 +375,9 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::intern
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized4" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String");  // TypeId(131)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized5" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String");  // TypeId(132)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$unchecked$specialized0$dae[start]" = fn(ref Array<u8>, i32, i32) -> ref "core:prelude/string.wado//StrSlice";  // TypeId(132)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$unchecked$specialized0$dae[start]" = fn(ref Array<u8>, i32, i32) -> ref "core:prelude/string.wado//StrSlice";  // TypeId(133)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized5" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String");  // TypeId(133)
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(134)
 
@@ -424,9 +424,9 @@ global global:core:prelude/array.wado::$const_obj_26: ref "core:prelude/string.w
 global global:core:prelude/array.wado::$const_obj_27: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(91, 93), used: 2 };
 global global:core:prelude/format.wado::$const_obj_29: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(92, 117, 123), used: 3 };
 global global:core:prelude/numeric.wado::$const_obj_30: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
-global global:core:prelude/numeric.wado::$const_obj_32: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(48, 120), used: 2 };
-global global:core:prelude/traits.wado::$const_obj_34: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 };
-global global:core:prelude/traits.wado::$const_obj_35: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(83, 104, 97, 112, 101), used: 5 };
+global global:core:prelude/traits.wado::$const_obj_33: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 };
+global global:core:prelude/traits.wado::$const_obj_34: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(83, 104, 97, 112, 101), used: 5 };
+global global:core:prelude/numeric.wado::$const_obj_35: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(48, 120), used: 2 };
 
 fn "let_else_binding_shares_payload.wado/$hole_fmt$let_else_binding_shares_payload.wado/$tmpl$59e0ee458a61b09f"($mv$t$h0, $mv$t$h1, index, f) {
     if index == 0 {
@@ -469,7 +469,9 @@ axis_count(&o): "), used: 17 }, s2: struct.new "core:prelude/string.wado//String
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let $contract_arg_0: i64;
+    let $contract_arg_1: i64;
+    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {
@@ -912,7 +914,7 @@ fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<l
     "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<let_else_binding_shares_payload.wado/Shape>$sroa[f.buf]"(f.buf);
     "core:prelude/format.wado/core:prelude/format.wado/Formatter::open_brace<core:prelude/string.wado/String>$specialized0"(f, global:core:prelude/traits.wado::$const_obj_19);
     "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_newline_indent"(f);
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized5"(local.tee $load_1(f.buf), global:core:prelude/traits.wado::$const_obj_15);
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized4"(local.tee $load_1(f.buf), global:core:prelude/traits.wado::$const_obj_15);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"($load_1, global:core:prelude/traits.wado::$const_obj_13);
     let $mv_arg_1: ref "core:prelude/list.wado//List<core:prelude/string.wado/String>";
     "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>^core:prelude/traits.wado/Inspect::inspect"(local.tee $mv_arg_1(v.axes).repr, $mv_arg_1.used, f);
@@ -989,7 +991,7 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<core:prelu
         if start_35 > 0 {
             "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized3"(f.buf, global:core:prelude/array.wado::$const_obj_22);
         } else {
-            "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized4"(f.buf, global:core:prelude/array.wado::$const_obj_21);
+            "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized5"(f.buf, global:core:prelude/array.wado::$const_obj_21);
         }
     }
     end = "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(local.tee self_7(f.buf), 1);
@@ -1033,7 +1035,7 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect_alt<core:p
     };
     if truncated {
         "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_newline_indent"(f);
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized4"(f.buf, global:core:prelude/array.wado::$const_obj_21);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized5"(f.buf, global:core:prelude/array.wado::$const_obj_21);
     }
     "core:prelude/format.wado/core:prelude/format.wado/Formatter::close_brace<core:prelude/string.wado/String>$specialized0"(f, global:core:prelude/array.wado::$const_obj_24);
 }
@@ -1105,7 +1107,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/
                     $mv$$match_8$0 = "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"($mv$f$buf, 1);
                     "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_unchecked"($mv$f$buf, $mv$$match_8$0, 116);
                 } else if ($mv$$match_8$1 < 32) | ($mv$$match_8$1 == 127) {
-                    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized4"($mv$f$buf, global:core:prelude/format.wado::$const_obj_29);
+                    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized5"($mv$f$buf, global:core:prelude/format.wado::$const_obj_29);
                     text = "core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/format.wado/$tmpl$47518b5dd822a983,[i32]>"(struct.new "core:prelude/format.wado//$tmpl$47518b5dd822a983" { h0: $mv$$match_8$1, s0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, s1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } });
                     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"($mv$f$buf, text);
                     $mv$$match_8$0 = "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"($mv$f$buf, 1);
@@ -1123,7 +1125,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/
     $mv$f$precision = "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"($mv$f$buf, 1);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_unchecked"($mv$f$buf, $mv$f$precision, 34);
     if truncated {
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized4"($mv$f$buf, global:core:prelude/array.wado::$const_obj_21);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized5"($mv$f$buf, global:core:prelude/array.wado::$const_obj_21);
     }
 }
 
@@ -1240,8 +1242,8 @@ fn "core:prelude/format.wado/$hole_fmt$core:prelude/format.wado/$tmpl$47518b5dd8
 }
 
 fn "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<let_else_binding_shares_payload.wado/Shape>$sroa[f.buf]"(f) {
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized3"(f, global:core:prelude/traits.wado::$const_obj_35);
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized2"(f, global:core:prelude/traits.wado::$const_obj_34);
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized3"(f, global:core:prelude/traits.wado::$const_obj_34);
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized2"(f, global:core:prelude/traits.wado::$const_obj_33);
 }
 
 fn "core:prelude/string.wado/$hole_fmt$core:prelude/string.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]"(t, index, f) {
@@ -1530,12 +1532,12 @@ fn "core:prelude/traits.wado/core:prelude/option.wado/Option<let_else_binding_sh
     if ref.is_null(local.tee $load_0(self.value)) {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized1"(local.tee $load_1(f.buf), global:core:prelude/traits.wado::$const_obj_2);
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"($load_1, global:core:prelude/traits.wado::$const_obj_1);
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized5"($load_1, global:core:prelude/traits.wado::$const_obj_6);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized4"($load_1, global:core:prelude/traits.wado::$const_obj_6);
     }
     if ref.is_null($load_0) == 0 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized1"(local.tee $load_1(f.buf), global:core:prelude/traits.wado::$const_obj_2);
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"($load_1, global:core:prelude/traits.wado::$const_obj_1);
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized5"($load_1, global:core:prelude/traits.wado::$const_obj_5);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized4"($load_1, global:core:prelude/traits.wado::$const_obj_5);
         "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<let_else_binding_shares_payload.wado/Shape>"("core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<let_else_binding_shares_payload.wado/Shape>$let_else_binding_shares_payload.wado/Shape$specialized0$dae[index]"(self), f);
     }
 }
@@ -1610,7 +1612,7 @@ fn "core:prelude/traits.wado/let_else_binding_shares_payload.wado/Shape^core:pre
     }
     "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<let_else_binding_shares_payload.wado/Shape>$sroa[f.buf]"(local.tee $load_1(f.buf));
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"($load_1, global:core:prelude/traits.wado::$const_obj_14);
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized5"($load_1, global:core:prelude/traits.wado::$const_obj_15);
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized4"($load_1, global:core:prelude/traits.wado::$const_obj_15);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"($load_1, global:core:prelude/traits.wado::$const_obj_13);
     let $mv_arg_1: ref "core:prelude/list.wado//List<core:prelude/string.wado/String>";
     "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>^core:prelude/traits.wado/Inspect::inspect"(local.tee $mv_arg_1(self.axes).repr, $mv_arg_1.used, f);
@@ -2062,7 +2064,7 @@ fn "core:prelude/numeric.wado/u64::fmt_base$sroa[self.value]"(self, f, base, upp
 }
 
 fn "core:prelude/numeric.wado/i32^core:prelude/traits.wado/LowerHex::fmt_lower_hex$sroa[self.value]"(self, f) {
-    "core:prelude/numeric.wado/u64::fmt_base$sroa[self.value]"(builtin::i64_extend_i32_u(self), f, 16, 0, global:core:prelude/numeric.wado::$const_obj_32);
+    "core:prelude/numeric.wado/u64::fmt_base$sroa[self.value]"(builtin::i64_extend_i32_u(self), f, 16, 0, global:core:prelude/numeric.wado::$const_obj_35);
 }
 
 fn "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(self, f) {
@@ -2112,18 +2114,18 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_stri
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized4"(self, other) {
     let start: i32;
-    start = "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(self, 3);
-    builtin::array_copy<u8>(self.repr, start, other.repr, 0, 3);
-}
-
-fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized5"(self, other) {
-    let start: i32;
     start = "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(self, 4);
     builtin::array_copy<u8>(self.repr, start, other.repr, 0, 4);
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$unchecked$specialized0$dae[start]"($mv$self$repr, $mv$self$start, end) {
     return struct.new "core:prelude/string.wado//StrSlice" { repr: $mv$self$repr, start: $mv$self$start, end: $mv$self$start + end };
+}
+
+fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized5"(self, other) {
+    let start: i32;
+    start = "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(self, 3);
+    builtin::array_copy<u8>(self.repr, start, other.repr, 0, 3);
 }
 
 export fn "let_else_binding_shares_payload.wado/$cm_export__$test_0" as "$test_0"

@@ -423,7 +423,9 @@ fn "for_of_walks_iterator_in_place.wado/$cm_export__run"() {
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let value: i64;
+    let low: i64;
+    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
 }
 
 fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_count) {
@@ -763,10 +765,6 @@ fn "core:prelude/primitive.wado/char^core:prelude/traits.wado/Inspect::inspect$s
             }
             f.used = local.tee new_used_13(f.used) + $inline_encode_char_0: block -> i32 {
                 repr = f.repr;
-                if self <u 128 {
-                    builtin::array_set_u8(repr, new_used_13, self);
-                    break $inline_encode_char_0: 1;
-                }
                 if self <u 2048 {
                     builtin::array_set_u8(repr, new_used_13, 192 | (self >>u 6));
                     builtin::array_set_u8(repr, new_used_13 + 1, 128 | (self & 63));

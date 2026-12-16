@@ -380,19 +380,19 @@ global global:inspect_extern_handle.wado::$const_obj_5: ref Array<u8> = array.ne
 global global:inspect_extern_handle.wado::$const_obj_6: ref Array<u8> = array.new_fixed<u8>(80, 108, 97, 105, 110);
 global global:core:prelude/format.wado::$const_obj_15: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(46, 46, 46), used: 3 };
 global global:core:prelude/format.wado::$const_obj_16: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(92, 117, 123), used: 3 };
-global global:core:prelude/numeric.wado::$const_obj_17: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
-global global:core:prelude/numeric.wado::$const_obj_19: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(48, 120), used: 2 };
-global global:core:prelude/tuple.wado::$const_obj_44: ref Array<u8> = array.new_fixed<u8>(93);
-global global:core:prelude/tuple.wado::$const_obj_45: ref Array<u8> = array.new_fixed<u8>(44, 32);
-global global:core:prelude/tuple.wado::$const_obj_46: ref Array<u8> = array.new_fixed<u8>(91);
-global global:core:prelude/traits.wado::$const_obj_47: ref Array<u8> = array.new_fixed<u8>(41);
-global global:core:prelude/traits.wado::$const_obj_48: ref Array<u8> = array.new_fixed<u8>(40);
-global global:core:prelude/traits.wado::$const_obj_49: ref Array<u8> = array.new_fixed<u8>(32, 32);
-global global:core:prelude/traits.wado::$const_obj_51: ref Array<u8> = array.new_fixed<u8>(44);
-global global:core:prelude/traits.wado::$const_obj_54: ref Array<u8> = array.new_fixed<u8>(58, 58);
-global global:core:prelude/traits.wado::$const_obj_55: ref Array<u8> = array.new_fixed<u8>(79, 112, 116, 105, 111, 110);
-global global:core:prelude/traits.wado::$const_obj_58: ref Array<u8> = array.new_fixed<u8>(83, 111, 109, 101);
-global global:core:prelude/traits.wado::$const_obj_59: ref Array<u8> = array.new_fixed<u8>(78, 111, 110, 101);
+global global:core:prelude/numeric.wado::$const_obj_24: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
+global global:core:prelude/numeric.wado::$const_obj_27: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(48, 120), used: 2 };
+global global:core:prelude/tuple.wado::$const_obj_45: ref Array<u8> = array.new_fixed<u8>(93);
+global global:core:prelude/tuple.wado::$const_obj_46: ref Array<u8> = array.new_fixed<u8>(44, 32);
+global global:core:prelude/tuple.wado::$const_obj_47: ref Array<u8> = array.new_fixed<u8>(91);
+global global:core:prelude/traits.wado::$const_obj_48: ref Array<u8> = array.new_fixed<u8>(41);
+global global:core:prelude/traits.wado::$const_obj_49: ref Array<u8> = array.new_fixed<u8>(40);
+global global:core:prelude/traits.wado::$const_obj_50: ref Array<u8> = array.new_fixed<u8>(32, 32);
+global global:core:prelude/traits.wado::$const_obj_52: ref Array<u8> = array.new_fixed<u8>(44);
+global global:core:prelude/traits.wado::$const_obj_55: ref Array<u8> = array.new_fixed<u8>(58, 58);
+global global:core:prelude/traits.wado::$const_obj_56: ref Array<u8> = array.new_fixed<u8>(79, 112, 116, 105, 111, 110);
+global global:core:prelude/traits.wado::$const_obj_59: ref Array<u8> = array.new_fixed<u8>(83, 111, 109, 101);
+global global:core:prelude/traits.wado::$const_obj_60: ref Array<u8> = array.new_fixed<u8>(78, 111, 110, 101);
 global global:core:builtin::$shared$core:prelude//$BackedHandle$0: ref "core:prelude//$BackedHandle" = struct.new "core:prelude//$BackedHandle" { class: 1, value: ref.as_non_null(struct.new "inspect_extern_handle.wado//Mark" {}) };
 global global:core:builtin::$shared$core:prelude//$BackedHandle$1: ref "core:prelude//$BackedHandle" = struct.new "core:prelude//$BackedHandle" { class: 2, value: ref.as_non_null(struct.new "inspect_extern_handle.wado//Mark" {}) };
 global global:core:builtin::$shared$core:prelude//$BackedHandle$2: ref "core:prelude//$BackedHandle" = struct.new "core:prelude//$BackedHandle" { class: 0, value: ref.as_non_null(struct.new "inspect_extern_handle.wado//Mark" {}) };
@@ -871,7 +871,9 @@ fn "inspect_extern_handle.wado/$hole_fmt$inspect_extern_handle.wado/$tmpl$d48748
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let $contract_arg_0: i64;
+    let $contract_arg_1: i64;
+    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {
@@ -2254,7 +2256,7 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
     let x: i64;
     is_negative = self < 0;
     self = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(x = builtin::i64_extend_i32_s(self); select i64(x < 0_i64, 0_i64 - x, x)));
-    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, is_negative, global:core:prelude/numeric.wado::$const_obj_17, self);
+    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, is_negative, global:core:prelude/numeric.wado::$const_obj_24, self);
     "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, is_negative, x, self);
 }
 
@@ -2262,7 +2264,7 @@ fn "core:prelude/numeric.wado/u32::fmt_decimal$sroa[self.value]"(self, f) {
     let value: u64;
     let offset: i32;
     self = "core:prelude/numeric.wado/count_digits_u64"(local.tee value(builtin::i64_extend_i32_u(self)));
-    offset = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, 0, global:core:prelude/numeric.wado::$const_obj_17, self);
+    offset = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, 0, global:core:prelude/numeric.wado::$const_obj_24, self);
     "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, offset, value, self);
 }
 
@@ -2282,7 +2284,7 @@ fn "core:prelude/numeric.wado/u64::fmt_base$sroa[self.value]"(self, f, base, upp
 }
 
 fn "core:prelude/numeric.wado/i32^core:prelude/traits.wado/LowerHex::fmt_lower_hex$sroa[self.value]"(self, f) {
-    "core:prelude/numeric.wado/u64::fmt_base$sroa[self.value]"(builtin::i64_extend_i32_u(self), f, 16, 0, global:core:prelude/numeric.wado::$const_obj_19);
+    "core:prelude/numeric.wado/u64::fmt_base$sroa[self.value]"(builtin::i64_extend_i32_u(self), f, 16, 0, global:core:prelude/numeric.wado::$const_obj_27);
 }
 
 fn "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(self, f) {
@@ -2335,7 +2337,7 @@ fn "core:prelude/tuple.wado/[inspect_extern_handle.wado/Node,inspect_extern_hand
     }
     start_280 = f.used;
     f.used = new_used_279;
-    builtin::array_copy<u8>(local.tee $load_4(f.repr), start_280, global:core:prelude/tuple.wado::$const_obj_46, 0, 1);
+    builtin::array_copy<u8>(local.tee $load_4(f.repr), start_280, global:core:prelude/tuple.wado::$const_obj_47, 0, 1);
     if local.tee start_280($inline_handle_class_111: block -> i32 {
         if ref.test "core:prelude//$BackedHandle"(extern.internalize($mv$self$0)) {
             break $inline_handle_class_111: ref.cast "core:prelude//$BackedHandle"(extern.internalize($mv$self$0)).class;
@@ -2370,7 +2372,7 @@ fn "core:prelude/tuple.wado/[inspect_extern_handle.wado/Node,inspect_extern_hand
     }
     start_280 = f.used;
     f.used = new_used_279;
-    builtin::array_copy<u8>(local.tee $load_4(f.repr), start_280, global:core:prelude/tuple.wado::$const_obj_45, 0, 2);
+    builtin::array_copy<u8>(local.tee $load_4(f.repr), start_280, global:core:prelude/tuple.wado::$const_obj_46, 0, 2);
     if local.tee start_280($inline_handle_class_127: block -> i32 {
         if ref.test "core:prelude//$BackedHandle"(extern.internalize($mv$self$1)) {
             break $inline_handle_class_127: ref.cast "core:prelude//$BackedHandle"(extern.internalize($mv$self$1)).class;
@@ -2405,7 +2407,7 @@ fn "core:prelude/tuple.wado/[inspect_extern_handle.wado/Node,inspect_extern_hand
     }
     start_280 = f.used;
     f.used = new_used_279;
-    builtin::array_copy<u8>(f.repr, start_280, global:core:prelude/tuple.wado::$const_obj_44, 0, 1);
+    builtin::array_copy<u8>(f.repr, start_280, global:core:prelude/tuple.wado::$const_obj_45, 0, 1);
 }
 
 fn "core:prelude/traits.wado/core:prelude/option.wado/Option<inspect_extern_handle.wado/Node>^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"(self, f) {
@@ -2424,21 +2426,21 @@ fn "core:prelude/traits.wado/core:prelude/option.wado/Option<inspect_extern_hand
         }
         start_24 = self_11.used;
         self_11.used = new_used_23;
-        builtin::array_copy<u8>(self_11.repr, start_24, global:core:prelude/traits.wado::$const_obj_55, 0, 6);
+        builtin::array_copy<u8>(self_11.repr, start_24, global:core:prelude/traits.wado::$const_obj_56, 0, 6);
         if @unlikely(local.tee new_used_23(local.tee self_11(f.buf).used + 2) > builtin::array_len(self_11.repr)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_11, new_used_23);
         }
         start_24 = self_11.used;
         self_11.used = new_used_23;
-        builtin::array_copy<u8>(self_11.repr, start_24, global:core:prelude/traits.wado::$const_obj_54, 0, 2);
+        builtin::array_copy<u8>(self_11.repr, start_24, global:core:prelude/traits.wado::$const_obj_55, 0, 2);
         if @unlikely(local.tee new_used_23(local.tee self_11(f.buf).used + 4) > builtin::array_len(self_11.repr)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_11, new_used_23);
         }
         start_24 = self_11.used;
         self_11.used = new_used_23;
-        builtin::array_copy<u8>(self_11.repr, start_24, global:core:prelude/traits.wado::$const_obj_59, 0, 4);
+        builtin::array_copy<u8>(self_11.repr, start_24, global:core:prelude/traits.wado::$const_obj_60, 0, 4);
     }
     if ref.is_null(self) == 0 {
         if @unlikely(local.tee new_used_23(local.tee self_11(f.buf).used + 6) > builtin::array_len(self_11.repr)) {
@@ -2447,21 +2449,21 @@ fn "core:prelude/traits.wado/core:prelude/option.wado/Option<inspect_extern_hand
         }
         start_24 = self_11.used;
         self_11.used = new_used_23;
-        builtin::array_copy<u8>(self_11.repr, start_24, global:core:prelude/traits.wado::$const_obj_55, 0, 6);
+        builtin::array_copy<u8>(self_11.repr, start_24, global:core:prelude/traits.wado::$const_obj_56, 0, 6);
         if @unlikely(local.tee new_used_23(local.tee self_11(f.buf).used + 2) > builtin::array_len(self_11.repr)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_11, new_used_23);
         }
         start_24 = self_11.used;
         self_11.used = new_used_23;
-        builtin::array_copy<u8>(self_11.repr, start_24, global:core:prelude/traits.wado::$const_obj_54, 0, 2);
+        builtin::array_copy<u8>(self_11.repr, start_24, global:core:prelude/traits.wado::$const_obj_55, 0, 2);
         if @unlikely(local.tee new_used_23(local.tee self_11(f.buf).used + 4) > builtin::array_len(self_11.repr)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_11, new_used_23);
         }
         start_24 = self_11.used;
         self_11.used = new_used_23;
-        builtin::array_copy<u8>(self_11.repr, start_24, global:core:prelude/traits.wado::$const_obj_58, 0, 4);
+        builtin::array_copy<u8>(self_11.repr, start_24, global:core:prelude/traits.wado::$const_obj_59, 0, 4);
         $inline_core_prelude_traits_wado_inspect_variant_payload_inspect_extern_handle_wado_Node__sroa_payload_value__136: block {
             if @unlikely((ref.is_null(self) == 0) != 1) {
                 unreachable;
@@ -2474,7 +2476,7 @@ fn "core:prelude/traits.wado/core:prelude/option.wado/Option<inspect_extern_hand
                 }
                 start_24 = self_11.used;
                 self_11.used = new_used_23;
-                builtin::array_copy<u8>(self_11.repr, start_24, global:core:prelude/traits.wado::$const_obj_48, 0, 1);
+                builtin::array_copy<u8>(self_11.repr, start_24, global:core:prelude/traits.wado::$const_obj_49, 0, 1);
                 f.indent = f.indent + 1;
                 self_11 = f.buf;
                 $inline_core_prelude_string_wado_String__push_148: block {
@@ -2505,7 +2507,7 @@ fn "core:prelude/traits.wado/core:prelude/option.wado/Option<inspect_extern_hand
                         }
                         start_407 = self_11.used;
                         self_11.used = new_used_406;
-                        builtin::array_copy<u8>($licm_repr_618, start_407, global:core:prelude/traits.wado::$const_obj_49, 0, 2);
+                        builtin::array_copy<u8>($licm_repr_618, start_407, global:core:prelude/traits.wado::$const_obj_50, 0, 2);
                         new_used_23 = new_used_23 + 1;
                         continue l321;
                     };
@@ -2545,7 +2547,7 @@ fn "core:prelude/traits.wado/core:prelude/option.wado/Option<inspect_extern_hand
                 }
                 start_24 = self_11.used;
                 self_11.used = new_used_23;
-                builtin::array_copy<u8>(self_11.repr, start_24, global:core:prelude/traits.wado::$const_obj_51, 0, 1);
+                builtin::array_copy<u8>(self_11.repr, start_24, global:core:prelude/traits.wado::$const_obj_52, 0, 1);
                 f.indent = f.indent - 1;
                 self_11 = f.buf;
                 $inline_core_prelude_string_wado_String__push_183: block {
@@ -2576,7 +2578,7 @@ fn "core:prelude/traits.wado/core:prelude/option.wado/Option<inspect_extern_hand
                         }
                         start_407 = self_11.used;
                         self_11.used = new_used_406;
-                        builtin::array_copy<u8>($licm_repr_618, start_407, global:core:prelude/traits.wado::$const_obj_49, 0, 2);
+                        builtin::array_copy<u8>($licm_repr_618, start_407, global:core:prelude/traits.wado::$const_obj_50, 0, 2);
                         new_used_23 = new_used_23 + 1;
                         continue l332;
                     };
@@ -2587,7 +2589,7 @@ fn "core:prelude/traits.wado/core:prelude/option.wado/Option<inspect_extern_hand
                 }
                 start_24 = self_11.used;
                 self_11.used = new_used_23;
-                builtin::array_copy<u8>(self_11.repr, start_24, global:core:prelude/traits.wado::$const_obj_47, 0, 1);
+                builtin::array_copy<u8>(self_11.repr, start_24, global:core:prelude/traits.wado::$const_obj_48, 0, 1);
                 break $inline_core_prelude_traits_wado_inspect_variant_payload_inspect_extern_handle_wado_Node__sroa_payload_value__136;
             }
             if @unlikely(local.tee new_used_23(local.tee self_11(f.buf).used + 1) > builtin::array_len(self_11.repr)) {
@@ -2596,7 +2598,7 @@ fn "core:prelude/traits.wado/core:prelude/option.wado/Option<inspect_extern_hand
             }
             start_24 = self_11.used;
             self_11.used = new_used_23;
-            builtin::array_copy<u8>(self_11.repr, start_24, global:core:prelude/traits.wado::$const_obj_48, 0, 1);
+            builtin::array_copy<u8>(self_11.repr, start_24, global:core:prelude/traits.wado::$const_obj_49, 0, 1);
             self_11 = f.buf;
             if local.tee new_used_23($inline_handle_class_212: block -> i32 {
                 if ref.test "core:prelude//$BackedHandle"(extern.internalize(payload_335)) {
@@ -2632,7 +2634,7 @@ fn "core:prelude/traits.wado/core:prelude/option.wado/Option<inspect_extern_hand
             }
             start_24 = self_11.used;
             self_11.used = new_used_23;
-            builtin::array_copy<u8>(self_11.repr, start_24, global:core:prelude/traits.wado::$const_obj_47, 0, 1);
+            builtin::array_copy<u8>(self_11.repr, start_24, global:core:prelude/traits.wado::$const_obj_48, 0, 1);
         };
     }
 }

@@ -854,8 +854,7 @@ fn "worker_entry_held_by_global.wado/$cm_binding__core:message/types@0.1.0#[meth
     builtin::store_i32(local.tee $params_buf("mem/realloc"(0, 0, 4, 20)), if @unlikely(ref.is_null(self.backing) == 0) {
         unreachable;
     }; self.value);
-    self_44 = local.tee $list_val_5(message.bytes).used;
-    if @unlikely(2147483647 <u self_44) {
+    if @unlikely(local.tee self_44(local.tee $list_val_5(message.bytes).used) < 0) {
         cold_path;
         "core:rt/panic"(array.new_data<u8>("a buffer's length is negative or past what linear memory can address"), 68);
         unreachable;
@@ -1148,13 +1147,12 @@ fn "worker_entry_held_by_global.wado/$cm_export__core:worker/respond@0.1.0#respo
     }
     drop("mem/realloc"($p_1, 8, 4, 0));
     $struct_lift = struct.new "core:message/types.wado//Message" { bytes: $result_8, buffers: $result_12 };
-    $p_0 = local.tee $result_8(local.tee $struct_lift($inline_respond_5: block -> ref null "core:message/types.wado//Message" {
+    if @unlikely(local.tee $p_0(local.tee $result_8(local.tee $struct_lift($inline_respond_5: block -> ref null "core:message/types.wado//Message" {
         if $p_0 == 0 {
             break $inline_respond_5: "worker_entry_held_by_global.wado/relayed"($struct_lift);
         }
         unreachable;
-    }).bytes).used;
-    if @unlikely(2147483647 <u $p_0) {
+    }).bytes).used) < 0) {
         cold_path;
         "core:rt/panic"(array.new_data<u8>("a buffer's length is negative or past what linear memory can address"), 68);
         unreachable;
@@ -1311,7 +1309,9 @@ fn "worker_entry_held_by_global.wado/$initialize_modules$cold0"() {
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let value: i64;
+    let low: i64;
+    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {
@@ -2091,7 +2091,8 @@ fn "core:prelude/format.wado/$hole_fmt$core:prelude/format.wado/$tmpl$47518b5dd8
 }
 
 fn "core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(capacity) {
-    return select i32(capacity > 4, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), 4);
+    let value: i64;
+    return builtin::i32_wrap_i64(select i64(value < 2147483647_i64, local.tee value(select i64(value > 4_i64, local.tee value(builtin::i64_extend_i32_s(capacity) * 2_i64), 4_i64)), 2147483647_i64));
 }
 
 fn "core:worker/worker.wado/$case_ref$core:worker/worker.wado/SpawnError$core:prelude/option.wado/Option<core:prelude/string.wado/String>$sroa[v.value]$specialized0$dae[index]"(v) {

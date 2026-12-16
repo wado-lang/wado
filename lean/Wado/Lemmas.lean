@@ -313,6 +313,7 @@ theorem foldl_go {β} (data : ByteArray) (f : β → UInt8 → β) (s : β) :
 theorem i32_lit (k : Nat) : (no_index (OfNat.ofNat k) : Int32) = Int32.ofNat k := rfl
 theorem u32_lit (k : Nat) : (no_index (OfNat.ofNat k) : UInt32) = UInt32.ofNat k := rfl
 theorem u64_lit (k : Nat) : (no_index (OfNat.ofNat k) : UInt64) = UInt64.ofNat k := rfl
+theorem i64_lit (k : Nat) : (no_index (OfNat.ofNat k) : Int64) = Int64.ofNat k := rfl
 
 theorem i32_add (a b : Nat) : Int32.ofNat a + Int32.ofNat b = Int32.ofNat (a + b) :=
   (Int32.ofNat_add a b).symm
@@ -340,6 +341,22 @@ theorem i32_lt (a b : Nat) (ha : a < 2 ^ 31) (hb : b < 2 ^ 31) :
 
 theorem i32_le (a b : Nat) (ha : a < 2 ^ 31) (hb : b < 2 ^ 31) :
     (Int32.ofNat a ≤ Int32.ofNat b) = (a ≤ b) := propext (Int32.ofNat_le_iff_le ha hb)
+
+theorem i64_mul (a b : Nat) : Int64.ofNat a * Int64.ofNat b = Int64.ofNat (a * b) :=
+  (Int64.ofNat_mul a b).symm
+
+theorem i64_lt (a b : Nat) (ha : a < 2 ^ 63) (hb : b < 2 ^ 63) :
+    (Int64.ofNat a < Int64.ofNat b) = (a < b) := propext (Int64.ofNat_lt_iff_lt ha hb)
+
+theorem i64_le (a b : Nat) (ha : a < 2 ^ 63) (hb : b < 2 ^ 63) :
+    (Int64.ofNat a ≤ Int64.ofNat b) = (a ≤ b) := propext (Int64.ofNat_le_iff_le ha hb)
+
+theorem cast_i32_i64 (n : Nat) (h : n < 2 ^ 31) : (Wado.cast (Int32.ofNat n) : Int64) = Int64.ofNat n := by
+  simp only [Wado.cast, WInt.toInt, WInt.ofInt, Int32.toInt_ofNat_of_lt h, Int64.ofInt_eq_ofNat]
+
+theorem cast_i64_i32 (n : Nat) (h : n < 2 ^ 31) : (Wado.cast (Int64.ofNat n) : Int32) = Int32.ofNat n := by
+  simp only [Wado.cast, WInt.toInt, WInt.ofInt, Int64.toInt_ofNat_of_lt (by omega : n < 2 ^ 63),
+    Int32.ofInt_eq_ofNat]
 
 theorem i32_beq (a b : Nat) (ha : a < 2 ^ 31) (hb : b < 2 ^ 31) :
     (Int32.ofNat a == Int32.ofNat b) = decide (a = b) := by

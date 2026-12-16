@@ -936,10 +936,10 @@ global mut global:spec_components_async_import.wado::$modules_initialized: bool 
 global mut global:spec_components_async_import.wado::$const_obj_0: ref null "core:prelude/string.wado//String" = ref.null none;
 global mut global:spec_components_async_import.wado::$const_obj_1: ref null "core:prelude/string.wado//String" = ref.null none;
 global global:core:prelude/numeric.wado::$const_obj_2: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
-global mut global:spec_components_async_import.wado::$const_obj_4: ref null "core:prelude/string.wado//String" = ref.null none;
 global mut global:spec_components_async_import.wado::$const_obj_5: ref null "core:prelude/string.wado//String" = ref.null none;
 global mut global:spec_components_async_import.wado::$const_obj_6: ref null "core:prelude/string.wado//String" = ref.null none;
 global mut global:spec_components_async_import.wado::$const_obj_7: ref null "core:prelude/string.wado//String" = ref.null none;
+global mut global:spec_components_async_import.wado::$const_obj_8: ref null "core:prelude/string.wado//String" = ref.null none;
 global global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>$0: ref "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>" = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>" { 0 };
 global global:core:builtin::$shared$canonical//CanonicalClosure_2$1: ref "canonical//CanonicalClosure_2" = struct.new "canonical//CanonicalClosure_2" { env: struct.new "spec_components_async_import.wado//$Closure_3" {}, func: ref.as_non_null(ref.func "closure/spec_components_async_import.wado/$closure_wrapper_2") };
 global global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>$2: ref "core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>" = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>" { 0 };
@@ -2097,7 +2097,9 @@ fn "spec_components_async_import.wado/$initialize_modules$cold0"() {
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let $contract_arg_0: i64;
+    let $contract_arg_1: i64;
+    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {
@@ -2937,7 +2939,8 @@ fn "core:rt/gc_array_to_memory$specialized0$dae[src_start]"(arr, ptr, len) {
 }
 
 fn "core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(capacity) {
-    return select i32(capacity > 4, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), 4);
+    let $contract_arg_0: i64;
+    return builtin::i32_wrap_i64(select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > 4_i64, local.tee $contract_arg_0(builtin::i64_extend_i32_s(capacity) * 2_i64), 4_i64)), 2147483647_i64));
 }
 
 fn "core:prelude/async.wado/core:prelude/async.wado/$tmpl$ac8fec2d6428d13b^core:prelude/reflect.wado/ReflectTemplate::tail"(t) {
@@ -4244,10 +4247,10 @@ fn "spec_components_async_import.wado/spec_components_async_import.wado/MockClie
                         drop(ref.cast "core:prelude/option.wado//Option<core:prelude/async.wado/FutureWritable<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>>>::Some"($temp_2).payload_0);
                         self.used = $hfs_used_16;
                         let $mv_arg_1: ref "core:prelude/string.wado//String";
-                        if ref.is_null(global:spec_components_async_import.wado::$const_obj_5) {
-                            global:spec_components_async_import.wado::$const_obj_5 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("`FutureWritable<Result<Option<Trailers>, ErrorCode>>` dropped before its write: its reader would wait forever"), used: 109 };
+                        if ref.is_null(global:spec_components_async_import.wado::$const_obj_6) {
+                            global:spec_components_async_import.wado::$const_obj_6 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("`FutureWritable<Result<Option<Trailers>, ErrorCode>>` dropped before its write: its reader would wait forever"), used: 109 };
                         }
-                        "core:rt/panic"(local.tee $mv_arg_1(global:spec_components_async_import.wado::$const_obj_5).repr, $mv_arg_1.used);
+                        "core:rt/panic"(local.tee $mv_arg_1(global:spec_components_async_import.wado::$const_obj_6).repr, $mv_arg_1.used);
                         unreachable;
                     }
                 }
@@ -4301,10 +4304,10 @@ fn "spec_components_async_import.wado/spec_components_async_import.wado/MockClie
                 } else {
                     drop(ref.cast "core:prelude/option.wado//Option<core:prelude/async.wado/FutureWritable<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>>>::Some"($temp_2).payload_0);
                     self.used = $hfs_used_16;
-                    if ref.is_null(global:spec_components_async_import.wado::$const_obj_4) {
-                        global:spec_components_async_import.wado::$const_obj_4 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("`FutureWritable<Result<Option<Trailers>, ErrorCode>>` dropped before its write: its reader would wait forever"), used: 109 };
+                    if ref.is_null(global:spec_components_async_import.wado::$const_obj_5) {
+                        global:spec_components_async_import.wado::$const_obj_5 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("`FutureWritable<Result<Option<Trailers>, ErrorCode>>` dropped before its write: its reader would wait forever"), used: 109 };
                     }
-                    "core:rt/panic"(local.tee $mv_arg_1(global:spec_components_async_import.wado::$const_obj_4).repr, $mv_arg_1.used);
+                    "core:rt/panic"(local.tee $mv_arg_1(global:spec_components_async_import.wado::$const_obj_5).repr, $mv_arg_1.used);
                     unreachable;
                 }
             }
@@ -4331,10 +4334,10 @@ fn "spec_components_async_import.wado/spec_components_async_import.wado/MockClie
         builtin::array_set<ref null "core:prelude//$Resource">($arg_4, used, $sroa_$pattern_temp_0_1_13);
     } else {
         let $mv_arg_1: ref "core:prelude/string.wado//String";
-        if ref.is_null(global:spec_components_async_import.wado::$const_obj_6) {
-            global:spec_components_async_import.wado::$const_obj_6 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("`FutureWritable<Result<Option<Trailers>, ErrorCode>>` dropped before its write: its reader would wait forever"), used: 109 };
+        if ref.is_null(global:spec_components_async_import.wado::$const_obj_7) {
+            global:spec_components_async_import.wado::$const_obj_7 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("`FutureWritable<Result<Option<Trailers>, ErrorCode>>` dropped before its write: its reader would wait forever"), used: 109 };
         }
-        "core:rt/panic"(local.tee $mv_arg_1(global:spec_components_async_import.wado::$const_obj_6).repr, $mv_arg_1.used);
+        "core:rt/panic"(local.tee $mv_arg_1(global:spec_components_async_import.wado::$const_obj_7).repr, $mv_arg_1.used);
         unreachable;
     }
     self.used = used + 1;
@@ -4369,10 +4372,10 @@ fn "spec_components_async_import.wado/spec_components_async_import.wado/MockClie
         builtin::array_set<ref null "core:prelude//$Resource">($arg_4, used, $sroa_$pattern_temp_0_1_13);
     } else {
         let $mv_arg_1: ref "core:prelude/string.wado//String";
-        if ref.is_null(global:spec_components_async_import.wado::$const_obj_7) {
-            global:spec_components_async_import.wado::$const_obj_7 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("`FutureWritable<Result<Option<Trailers>, ErrorCode>>` dropped before its write: its reader would wait forever"), used: 109 };
+        if ref.is_null(global:spec_components_async_import.wado::$const_obj_8) {
+            global:spec_components_async_import.wado::$const_obj_8 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("`FutureWritable<Result<Option<Trailers>, ErrorCode>>` dropped before its write: its reader would wait forever"), used: 109 };
         }
-        "core:rt/panic"(local.tee $mv_arg_1(global:spec_components_async_import.wado::$const_obj_7).repr, $mv_arg_1.used);
+        "core:rt/panic"(local.tee $mv_arg_1(global:spec_components_async_import.wado::$const_obj_8).repr, $mv_arg_1.used);
         unreachable;
     }
     self.used = used + 1;

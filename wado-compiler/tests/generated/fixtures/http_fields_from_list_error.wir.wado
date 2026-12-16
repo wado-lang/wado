@@ -639,8 +639,7 @@ fn "http_fields_from_list_error.wado/$cm_binding__wasi:http/types@0.3.0#[static]
             $packed = builtin::i64_extend_i32_u(ptr_55) | (builtin::i64_extend_i32_s(self_56) << 32_i64);
             builtin::store_i32($entries_addr, builtin::i32_wrap_i64($packed));
             builtin::store_i32($entries_addr + 4, builtin::i32_wrap_i64($packed >> 32_i64));
-            self_56 = local.tee $list_val($entries_elem.1).used;
-            if @unlikely(2147483647 <u self_56) {
+            if @unlikely(local.tee self_56(local.tee $list_val($entries_elem.1).used) < 0) {
                 cold_path;
                 "core:rt/panic"(array.new_data<u8>("a buffer's length is negative or past what linear memory can address"), 68);
                 unreachable;
@@ -1210,8 +1209,7 @@ fn "http_fields_from_list_error.wado/$cm_binding__wasi:http/types@0.3.0#[static]
             $packed = builtin::i64_extend_i32_u(ptr_55) | (builtin::i64_extend_i32_s(self_56) << 32_i64);
             builtin::store_i32($entries_addr, builtin::i32_wrap_i64($packed));
             builtin::store_i32($entries_addr + 4, builtin::i32_wrap_i64($packed >> 32_i64));
-            self_56 = local.tee $list_val($entries_elem.1).used;
-            if @unlikely(2147483647 <u self_56) {
+            if @unlikely(local.tee self_56(local.tee $list_val($entries_elem.1).used) < 0) {
                 cold_path;
                 "core:rt/panic"(array.new_data<u8>("a buffer's length is negative or past what linear memory can address"), 68);
                 unreachable;
@@ -1308,7 +1306,9 @@ fn "http_fields_from_list_error.wado/$cm_binding__wasi:http/types@0.3.0#[static]
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let value: i64;
+    let low: i64;
+    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {

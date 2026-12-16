@@ -224,7 +224,7 @@ fn "slot_temp_sroa.wado/outer$sroa[return]"($mv$m$repr, $mv$m$used, k) {
         cold_path;
         return 1, 0, $qm_e;
     }
-    if @unlikely(k >=u $mv$m$used) {
+    if @unlikely(k >= $mv$m$used) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(k, $mv$m$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("slot_temp_sroa.wado:26"), used: 22 });
         unreachable;
@@ -410,7 +410,7 @@ fn "slot_temp_sroa.wado/outer$sroa[return]$specialized0$dae[k]"($mv$m$repr, $mv$
         cold_path;
         return 1, 0, $qm_e;
     }
-    if @unlikely(i >=u $mv$m$used) {
+    if @unlikely(i >= $mv$m$used) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(i, $mv$m$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("slot_temp_sroa.wado:26"), used: 22 });
         unreachable;
@@ -458,7 +458,9 @@ fn "slot_temp_sroa.wado/find$specialized0$dae[k]"($mv$m$repr, $mv$m$used) {
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let value: i64;
+    let low: i64;
+    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
 }
 
 fn "core:prelude/list.wado/$hole_fmt$core:prelude/list.wado/$tmpl$59e16269228f9c88"($mv$t$h0, $mv$t$h1, $mv$t$h2, index, f) {
