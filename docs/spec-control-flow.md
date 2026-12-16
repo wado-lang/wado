@@ -327,35 +327,14 @@ iterator is walked at what it points to. An `IntoIterator` written for a
 reference, or one a newtype it points to inherits, comes first: the loop calls
 its `into_iter()` as for any other operand.
 
-<<<<<<< HEAD
-An [affine](./spec-affine.md) operand whose type implements the
-prelude trait `ForOf` is walked through it instead. The loop passes the operand
-by value to `ForOf::start` once, then calls `next()` on the state it returns,
-filling any defaults that `next` declares.
-So the loop owns what it walks: the operand moves into the loop, each element
-moves into the binding, and leaving the loop early drops the elements it did not
-reach. `List<T>` and `Array<T>` implement `ForOf` for an affine `T`. `for let x of &xs` and
-`for let x of &mut xs` walk an affine list by reference and leave it with its
-owner.
-||||||| e8b70b89ece4
-An [affine](./spec-affine.md) operand whose type implements the
-prelude trait `ForOf` is walked through it instead. The loop passes the operand
-by value to `ForOf::start` once, then calls `next()` on the state it returns.
-So the loop owns what it walks: the operand moves into the loop, each element
-moves into the binding, and leaving the loop early drops the elements it did not
-reach. `List<T>` and `Array<T>` implement `ForOf` for an affine `T`. `for let x of &xs` and
-`for let x of &mut xs` walk an affine list by reference and leave it with its
-owner.
-=======
 An [affine](./spec-affine.md) operand whose type implements the prelude trait
 `ForOf` is walked through it instead. The loop passes the operand by value to
-`ForOf::start` once, then calls `next()` on the state it returns. So the loop
-owns what it walks: the operand moves into the loop, each element moves into
+`ForOf::start` once, then calls `next()` on the state it returns, filling any
+defaults that `next` declares. So the loop owns what it walks: the operand moves into the loop, each element moves into
 the binding, and leaving the loop early drops the elements it did not reach.
 `List<T>` and `Array<T>` implement `ForOf` for an affine `T`. `for let x of &xs`
 and `for let x of &mut xs` walk an affine list by reference and leave it with
 its owner.
->>>>>>> origin/main
 
 The binding is a copy of each element
 ([Value Semantics](./spec-memory.md#value-semantics)), so changing it does not
