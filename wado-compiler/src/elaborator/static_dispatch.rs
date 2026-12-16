@@ -1225,7 +1225,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         let mut arg_sites: Vec<ArgSite> = static_call.args.iter().map(ArgSite::written).collect();
 
-        let (declaring_args, frame) = self.static_impl_bindings(target_type_id, &[], declaring_impl);
+        let (declaring_args, frame) =
+            self.static_impl_bindings(target_type_id, &[], declaring_impl);
         let declaring_trait =
             declaring_impl.and_then(|block| self.tysys.signatures.impl_trait(block));
         let own_type_param_ids = callee_sig

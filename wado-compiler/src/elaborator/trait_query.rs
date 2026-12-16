@@ -2730,10 +2730,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .map_while(|index| slots.get(&TypeParamId { owner: decl, index }).copied())
             .collect();
         if selects_one_trait && self.annotate_ctx.abstract_selections.is_some() {
-            let own_self = TypeParamId::trait_self(decl);
-            let on_own_self = slots.get(&own_self).is_some_and(|&ty| {
-                self.tysys.type_table.borrow().type_param_id(ty) == Some(own_self)
-            });
+            let on_own_self = self.is_own_self(self_type_id, decl, &bound);
             let trait_args = (!on_own_self).then(|| trait_args.clone());
             if let (Some(call), Some(selections)) =
                 (call, self.annotate_ctx.abstract_selections.as_mut())
@@ -3572,7 +3569,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) -> TypeArgMap {
         let mut slots = TypeArgMap::from_iter([(TypeParamId::trait_self(decl), self_type_id)]);
         if self.is_own_self(self_type_id, decl, bound) {
-            let frame = (self.trait_frame(decl)).expect("a trait reached on its own `Self` has a frame");
+            let frame =
+                (self.trait_frame(decl)).expect("a trait reached on its own `Self` has a frame");
             for (index, param) in (1..).zip(&frame.params) {
                 if let Some(ty) = *param {
                     slots.insert(TypeParamId { owner: decl, index }, ty);
