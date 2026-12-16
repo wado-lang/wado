@@ -9,11 +9,11 @@ use crate::nir::NirLiteralPattern;
 use crate::optimize::pass_dump;
 use crate::primitive::PrimitiveType;
 use crate::tir::{ResolvedType, TypeId};
-use crate::wir::{WirInstr, WirType, WirTypeId};
+use crate::wir::{WirFieldIdx, WirInstr, WirType, WirTypeId};
 
 use super::calls::{MULTIVALUE_I64_BUILTINS, MULTIVALUE_I64_RESULTS};
 use super::translate::{FunctionTranslator, LabelEntry, declare_and_set_local};
-use crate::name::{VARIANT_DISCRIMINANT_FIELD, minted_name, variant_payload_field};
+use crate::name::minted_name;
 use crate::nir_arena::{ArmData, BlockId, Body, ExprKind, Operand, PatId, PatKind};
 use crate::wir::{WirTypeDef, WirVariantCase, WirVariantType};
 use crate::wir_build::translate::ref_binding_needs_boxing;
@@ -378,11 +378,11 @@ impl FunctionTranslator<'_, '_> {
                         continue;
                     }
                     if matches!(arena.pats[*sub_pattern].kind, PatKind::Binding { .. }) {
-                        let field_name_str = format!("{i}");
-                        let field_result_ty = self.struct_field_wir_type(&type_id, &field_name_str);
+                        let index = self.field_index(&type_id, &format!("{i}"));
+                        let field_result_ty = self.struct_field_wir_type(&type_id, index);
                         let field = WirInstr::StructGet {
                             type_id: type_id.clone(),
-                            field_name: field_name_str,
+                            field: index,
                             expr: Box::new(WirInstr::LocalGet {
                                 name: temp_name.clone(),
                                 result_ty: wir_type.clone(),
@@ -780,7 +780,7 @@ impl FunctionTranslator<'_, '_> {
     fn variant_discriminant(&self, variant_type_id: TypeId, expr: WirInstr) -> WirInstr {
         WirInstr::StructGet {
             type_id: self.ref_type_id(variant_type_id),
-            field_name: VARIANT_DISCRIMINANT_FIELD.to_string(),
+            field: WirFieldIdx::VARIANT_DISCRIMINANT,
             expr: Box::new(expr),
             result_ty: WirType::I32,
         }
@@ -1117,21 +1117,19 @@ impl FunctionTranslator<'_, '_> {
                     };
                     // Extract each payload binding via struct.get from the cast source
                     for (i, binding) in bindings.iter().enumerate() {
-                        let payload_field_name = format!("payload_{i}");
+                        let payload_field = WirFieldIdx::variant_payload(i);
                         let payload_result_ty =
-                            self.struct_field_wir_type(&case_type_id, &payload_field_name);
+                            self.struct_field_wir_type(&case_type_id, payload_field);
                         let payload_get = WirInstr::StructGet {
                             type_id: case_type_id.clone(),
-                            field_name: payload_field_name,
+                            field: payload_field,
                             expr: Box::new(cast_source(self)),
                             result_ty: payload_result_ty.clone(),
                         };
                         if matches!(arena.pats[*binding].kind, PatKind::Binding { .. }) {
-                            let payload_field_wir =
-                                self.get_case_payload_wir_type(&case_type_id, i);
                             self.emit_pattern_binding_set(
                                 *binding,
-                                &payload_field_wir,
+                                &payload_result_ty,
                                 payload_get,
                                 instrs,
                             );
@@ -1197,11 +1195,11 @@ impl FunctionTranslator<'_, '_> {
                     if self.is_unit_element(elem_type) {
                         continue;
                     }
-                    let field_name_str = format!("{i}");
-                    let field_result_ty = self.struct_field_wir_type(type_id, &field_name_str);
+                    let index = self.field_index(type_id, &format!("{i}"));
+                    let field_result_ty = self.struct_field_wir_type(type_id, index);
                     let field_get = WirInstr::StructGet {
                         type_id: type_id.clone(),
-                        field_name: field_name_str,
+                        field: index,
                         expr: Box::new(WirInstr::LocalGet {
                             name: scrut_local.to_string(),
                             result_ty: wir_type.clone(),
@@ -1238,10 +1236,11 @@ impl FunctionTranslator<'_, '_> {
                 let wir_type = self.wir_type(scrut_type);
                 let type_id = &self.ref_type_id(scrut_type);
                 for field in fields {
-                    let field_result_ty = self.struct_field_wir_type(type_id, &field.field_name);
+                    let index = self.field_index(type_id, &field.field_name);
+                    let field_result_ty = self.struct_field_wir_type(type_id, index);
                     let field_get = WirInstr::StructGet {
                         type_id: type_id.clone(),
-                        field_name: field.field_name.clone(),
+                        field: index,
                         expr: Box::new(WirInstr::LocalGet {
                             name: scrut_local.to_string(),
                             result_ty: wir_type.clone(),
@@ -1390,28 +1389,6 @@ impl FunctionTranslator<'_, '_> {
         self.struct_new(type_id.clone(), vec![value])
     }
 
-    /// Look up a variant case struct's payload field type, extracting the inner
-    /// ref type ID. For `payload_i` of a tuple type, this returns the `WirTypeId`
-    /// of the tuple struct.
-    ///
-    /// Field 0 is the discriminant, so payload `i` sits at `i + 1`. Reporting
-    /// "unknown" instead would silently disable the boxing decision in
-    /// [`Self::emit_pattern_binding_set`].
-    #[track_caller]
-    fn get_case_payload_wir_type(&self, case_type_id: &WirTypeId, payload_index: usize) -> WirType {
-        let type_def = &self.ctx.types[case_type_id.index() as usize];
-        let WirTypeDef::Struct(s) = type_def else {
-            panic!("[WIR] variant case type {case_type_id:?} is not registered as a struct");
-        };
-        let Some(field) = s.fields.get(payload_index + 1) else {
-            panic!(
-                "[WIR] variant case `{}` has no payload field {payload_index}",
-                s.name.fq
-            );
-        };
-        field.ty.clone()
-    }
-
     /// Resolve the `TypeId` of a struct field by name. Type checking already
     /// proved the pattern names a field this struct has.
     #[track_caller]
@@ -1468,7 +1445,7 @@ impl FunctionTranslator<'_, '_> {
             return self.wrap_call_with_prelude(prelude, construct, result_type, false);
         }
         let payload = self.translate_operand(payload_expr);
-        let slot_ty = self.get_case_payload_wir_type(&struct_type_id, 0);
+        let slot_ty = self.struct_field_wir_type(&struct_type_id, WirFieldIdx::variant_payload(0));
         fields.push(self.as_slot(payload, &slot_ty, self.operand_type_id(payload_expr)));
         self.struct_new(struct_type_id, fields)
     }
@@ -1516,11 +1493,11 @@ impl FunctionTranslator<'_, '_> {
             nullable: false,
             expr: Box::new(val),
         };
-        let payload_result_ty =
-            self.struct_field_wir_type(&case_type_id, &variant_payload_field(0));
+        let payload_field = WirFieldIdx::variant_payload(0);
+        let payload_result_ty = self.struct_field_wir_type(&case_type_id, payload_field);
         let get = WirInstr::StructGet {
             type_id: case_type_id,
-            field_name: variant_payload_field(0),
+            field: payload_field,
             expr: Box::new(cast),
             result_ty: payload_result_ty.clone(),
         };

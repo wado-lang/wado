@@ -163,14 +163,14 @@ impl Walk<'_> {
             }
             I::StructSet {
                 type_id,
-                field_name,
+                field,
                 expr,
                 value,
             } => {
                 let WirTypeDef::Struct(def) = &self.types[type_id.index() as usize] else {
                     panic!("struct.set names a non-struct type");
                 };
-                let stored = stored(&def.field(field_name).ty);
+                let stored = stored(&def.field(*field).ty);
                 self.visit(expr, ALL);
                 self.visit(value, stored);
             }

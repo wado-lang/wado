@@ -4,7 +4,6 @@
 //! These methods are part of `FunctionTranslator`; see `translate.rs` for
 //! the struct definition and the primary translation dispatch.
 
-use crate::compiler_item::SeqField;
 use crate::const_eval::{int_bit_width, prim_of};
 use crate::nir::{NirBinaryOp, NirUnaryOp};
 use crate::primitive::PrimitiveType;
@@ -897,15 +896,7 @@ impl FunctionTranslator<'_, '_> {
 
         let raw_type = self.ctx.array_type(self.type_table, element_type_id);
 
-        // StructGet field "repr" (field 0) to get raw array
-        let repr_result_ty =
-            self.struct_field_wir_type(&list_struct_type, SeqField::Backing.field_name());
-        let raw_arr = WirInstr::StructGet {
-            type_id: list_struct_type,
-            field_name: SeqField::Backing.field_name().to_string(),
-            expr: Box::new(arr),
-            result_ty: repr_result_ty,
-        };
+        let raw_arr = self.list_backing(list_struct_type, arr);
 
         // Determine appropriate array get instruction based on element type
         let elem_resolved = self.type_table.get(element_type_id);
@@ -983,14 +974,7 @@ impl FunctionTranslator<'_, '_> {
             };
             let raw_type = self.ctx.array_type(self.type_table, element_type_id);
 
-            let repr_result_ty =
-                self.struct_field_wir_type(&list_struct_type, SeqField::Backing.field_name());
-            let raw_arr = WirInstr::StructGet {
-                type_id: list_struct_type,
-                field_name: SeqField::Backing.field_name().to_string(),
-                expr: Box::new(arr),
-                result_ty: repr_result_ty,
-            };
+            let raw_arr = self.list_backing(list_struct_type, arr);
 
             match self.element_box(base_type_id) {
                 Some(element_box) => {

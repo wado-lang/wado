@@ -8,13 +8,15 @@
 use std::array;
 
 use crate::module_source::ModuleSource;
-use crate::name::{BACKED_HANDLE_CLASS_FIELD, ExternHostQuery, MangledName, cm_import_alias};
+use crate::name::{
+    BACKED_HANDLE_CLASS_FIELD, CELL_FIELD, ExternHostQuery, MangledName, cm_import_alias,
+};
 use crate::rarity::Mark;
 use crate::tir::TypeId;
 use crate::type_table::TypeTable;
-use crate::wir::{WirInstr, WirMemoryRef, WirType, WirTypeDef, WirTypeId};
+use crate::wir::{WirFieldIdx, WirInstr, WirMemoryRef, WirType, WirTypeDef, WirTypeId};
 
-use super::context::WirContext;
+use super::context::{CLOSURE_ENV_FIELD, CLOSURE_FUNC_FIELD, WirContext};
 use super::primitive_ops::{FloatWidth, Narrowing};
 use super::translate::{FunctionTranslator, LabelEntry, declare_and_set_local};
 use super::types::ResourceField;
@@ -723,13 +725,9 @@ impl FunctionTranslator<'_, '_> {
                     .body
                     .operand_const_int(args[1].expr)
                     .expect("`field_slot` takes a constant field index");
-                let field_name = self.nir_field_name(&type_id, field_index as u32);
-                Some(WirInstr::StructGet {
-                    result_ty: self.struct_field_wir_type(&type_id, &field_name),
-                    type_id,
-                    field_name,
-                    expr: Box::new(holder),
-                })
+                let field =
+                    self.field_index(&type_id, &self.nir_field_name(&type_id, field_index as u32));
+                Some(self.ctx.struct_get(type_id, field, holder))
             }
             "array_get_ref" | "array_get_ref_mut" => {
                 let arr = self.translate_operand(args[0].expr);
@@ -1097,7 +1095,8 @@ impl FunctionTranslator<'_, '_> {
             type_id: slot_box.clone(),
             nullable: true,
         };
-        let value_ty = self.struct_field_wir_type(&slot_box, "value").as_nullable();
+        let value = self.field_index(&slot_box, CELL_FIELD);
+        let value_ty = self.struct_field_wir_type(&slot_box, value).as_nullable();
         let name = self.fresh_local("slot_box");
         let read = local_get(&name, &box_ty);
         let [declare, set] = declare_and_set_local(name, box_ty, boxed);
@@ -1110,7 +1109,7 @@ impl FunctionTranslator<'_, '_> {
                 then_body: vec![value_ty.default_value()],
                 else_body: Some(vec![WirInstr::StructGet {
                     type_id: slot_box,
-                    field_name: "value".to_string(),
+                    field: value,
                     expr: Box::new(read),
                     result_ty: value_ty,
                 }]),
@@ -1178,8 +1177,8 @@ impl FunctionTranslator<'_, '_> {
                 self.struct_new(slot_box.clone(), vec![value.clone()]),
             )],
             else_body: Some(vec![WirInstr::StructSet {
+                field: self.field_index(&slot_box, CELL_FIELD),
                 type_id: slot_box,
-                field_name: "value".to_string(),
                 expr: Box::new(held),
                 value: Box::new(value),
             }]),
@@ -1198,7 +1197,8 @@ impl FunctionTranslator<'_, '_> {
             type_id: type_id.clone(),
             nullable: true,
         };
-        let value_ty = self.struct_field_wir_type(&element_box, "value");
+        let value_ty =
+            self.struct_field_wir_type(&element_box, self.field_index(&element_box, CELL_FIELD));
         let mut seq = Vec::new();
         let [arr, idx, value] = self.spill_instrs(
             [(array, array_ty), (index, WirType::I32), (value, value_ty)],
@@ -1224,7 +1224,7 @@ impl FunctionTranslator<'_, '_> {
     pub(super) fn store_boxed_field(
         &mut self,
         type_id: WirTypeId,
-        field_name: &str,
+        field: WirFieldIdx,
         [receiver, value]: [WirInstr; 2],
         field_box: WirTypeId,
     ) -> WirInstr {
@@ -1232,19 +1232,17 @@ impl FunctionTranslator<'_, '_> {
             type_id: type_id.clone(),
             nullable: true,
         };
-        let value_ty = self.struct_field_wir_type(&field_box, "value");
+        let value_ty =
+            self.struct_field_wir_type(&field_box, self.field_index(&field_box, CELL_FIELD));
         let mut seq = Vec::new();
         let [receiver, value] =
             self.spill_instrs([(receiver, receiver_ty), (value, value_ty)], &mut seq);
-        let current = WirInstr::StructGet {
-            type_id: type_id.clone(),
-            field_name: field_name.to_string(),
-            expr: Box::new(receiver.clone()),
-            result_ty: self.struct_field_wir_type(&type_id, field_name),
-        };
+        let current = self
+            .ctx
+            .struct_get(type_id.clone(), field, receiver.clone());
         let install = |boxed| WirInstr::StructSet {
             type_id,
-            field_name: field_name.to_string(),
+            field,
             expr: Box::new(receiver),
             value: Box::new(boxed),
         };
@@ -1799,16 +1797,14 @@ impl FunctionTranslator<'_, '_> {
                 .to_vec();
 
         // Build args: env, then user args
-        let env_result_ty = self.struct_field_wir_type(&closure_struct_type_id, "env");
-        let env_arg = WirInstr::StructGet {
-            type_id: closure_struct_type_id.clone(),
-            field_name: "env".to_string(),
-            expr: Box::new(WirInstr::LocalGet {
+        let env_arg = self.ctx.struct_get(
+            closure_struct_type_id.clone(),
+            self.field_index(&closure_struct_type_id, CLOSURE_ENV_FIELD),
+            WirInstr::LocalGet {
                 name: temp_name.clone(),
                 result_ty: callee_ref_type.clone(),
-            }),
-            result_ty: env_result_ty,
-        };
+            },
+        );
 
         // Erase unit args from the call while preserving their evaluation
         // (mirrors the direct-call convention). The prelude runs after the
@@ -1824,16 +1820,15 @@ impl FunctionTranslator<'_, '_> {
         call_args.extend(user_args);
 
         // func_ref = struct.get $closure "func"
-        let func_result_ty = self.struct_field_wir_type(&closure_struct_type_id, "func");
-        let func_ref = WirInstr::StructGet {
-            type_id: closure_struct_type_id,
-            field_name: "func".to_string(),
-            expr: Box::new(WirInstr::LocalGet {
+        let func_field = self.field_index(&closure_struct_type_id, CLOSURE_FUNC_FIELD);
+        let func_ref = self.ctx.struct_get(
+            closure_struct_type_id,
+            func_field,
+            WirInstr::LocalGet {
                 name: temp_name,
                 result_ty: callee_ref_type,
-            }),
-            result_ty: func_result_ty,
-        };
+            },
+        );
 
         let call_ref = WirInstr::CallRef {
             type_id: fn_type_id,

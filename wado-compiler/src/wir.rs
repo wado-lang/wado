@@ -1,6 +1,7 @@
 //! WIR — the tree-structured IR between TIR and the Wasm binary, mapping almost
 //! 1:1 to Wasm instructions while staying readable: locals and types are named
-//! rather than indexed, value types keep their Wado distinctions instead of
+//! rather than indexed (a struct field is indexed, its name resolved once where
+//! it is built, and unparse prints the name back), value types keep their Wado distinctions instead of
 //! collapsing to `i32`, control flow is a tree rather than a flat sequence, value
 //! copies are explicit, and TIR metadata survives for unparse.
 //!
@@ -677,11 +678,63 @@ pub struct WirStructType {
 }
 
 impl WirStructType {
-    pub fn field(&self, name: &str) -> &WirField {
-        self.fields
+    pub fn field(&self, field: WirFieldIdx) -> &WirField {
+        &self.fields[field.0 as usize]
+    }
+
+    /// The field named `name`, which the struct declares: resolved once, where
+    /// a builder turns a source-level field into an instruction.
+    pub fn field_index(&self, name: &str) -> WirFieldIdx {
+        let position = self
+            .fields
             .iter()
-            .find(|f| f.name == name)
-            .expect("a field access names a field of its struct")
+            .position(|f| f.name == name)
+            .unwrap_or_else(|| panic!("[WIR] struct `{}` has no field `{name}`", self.name.fq));
+        WirFieldIdx(u32::try_from(position).expect("a struct's fields fit a u32"))
+    }
+}
+
+/// The place a `struct.get` reads or a `struct.set` writes: two accesses reach
+/// one place exactly when their places are equal. A field a subtype inherits
+/// is reached through either type, but it is immutable (`register_type`
+/// asserts it), so no write reaches it under another place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct WirFieldPlace {
+    type_index: u32,
+    field: WirFieldIdx,
+}
+
+impl WirFieldPlace {
+    pub fn new(type_id: &WirTypeId, field: WirFieldIdx) -> Self {
+        Self {
+            type_index: type_id.index(),
+            field,
+        }
+    }
+}
+
+/// A field of a WIR struct, by its position: the index `struct.get` and
+/// `struct.set` carry in Wasm.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct WirFieldIdx(u32);
+
+impl WirFieldIdx {
+    /// A variant's discriminant, first in its base struct and in every case
+    /// struct.
+    pub const VARIANT_DISCRIMINANT: Self = Self(0);
+
+    pub const fn new(index: u32) -> Self {
+        Self(index)
+    }
+
+    pub const fn index(self) -> u32 {
+        self.0
+    }
+
+    /// The `index`-th payload of a variant case struct, after the
+    /// discriminant.
+    pub fn variant_payload(index: usize) -> Self {
+        Self(u32::try_from(index + 1).expect("a case's payloads fit a u32"))
     }
 }
 
@@ -1610,17 +1663,17 @@ pub enum WirInstr {
         type_id: WirTypeId,
         fields: Vec<WirInstr>,
     },
-    /// `struct.get` with type ID and field name (field index resolved by emitter).
+    /// `struct.get` of field `field` of the struct `type_id`.
     StructGet {
         type_id: WirTypeId,
-        field_name: String,
+        field: WirFieldIdx,
         expr: Box<WirInstr>,
         result_ty: WirType,
     },
-    /// `struct.set` with type ID and field name (field index resolved by emitter).
+    /// `struct.set` of field `field` of the struct `type_id`.
     StructSet {
         type_id: WirTypeId,
-        field_name: String,
+        field: WirFieldIdx,
         expr: Box<WirInstr>,
         value: Box<WirInstr>,
     },

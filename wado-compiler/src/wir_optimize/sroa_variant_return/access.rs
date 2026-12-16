@@ -6,7 +6,7 @@
 //! [`replace_variant_accesses`] applies it.
 
 use crate::hashmap::{IndexMap, IndexSet};
-use crate::wir::{WirInstr, WirType, WirTypeDef};
+use crate::wir::{WirFieldIdx, WirInstr, WirType, WirTypeDef};
 
 use super::layout::VariantSroaInfo;
 
@@ -16,8 +16,8 @@ pub(super) struct VariantReplacement {
     disc_local: String,
     /// `case_wir_type_idx` → discriminant value (i32).
     case_disc_values: IndexMap<u32, i32>,
-    /// `(case_wir_type_idx, field_name_in_case_struct)` → sroa local name.
-    field_to_local: IndexMap<(u32, String), String>,
+    /// `(case_wir_type_idx, field_in_case_struct)` → sroa local name.
+    field_to_local: IndexMap<(u32, WirFieldIdx), String>,
     /// SROA locals that hold ref types (need `ref.as_non_null` when read).
     ref_locals: IndexSet<String>,
 }
@@ -65,7 +65,7 @@ impl LocalDefUse {
 /// fields are bound to the locals in `field_map` (keyed by the layout's field
 /// names — `"discriminant"`, `"payload_N"` or `"caseN_payload_M"`).
 ///
-/// Maps each case struct's `(case_type_idx, field_name)` to the local carrying
+/// Maps each case struct's `(case_type_idx, field)` to the local carrying
 /// that field, and records which payload locals hold non-nullable refs (they
 /// need `ref.as_non_null` when read). Shared by the function-return rewriter
 /// ([`rewrite_call_sites`]) and the nested-slot flattener
@@ -78,19 +78,18 @@ pub(super) fn build_variant_replacement(
 ) -> VariantReplacement {
     let disc_local = field_map["discriminant"].clone();
     let mut case_disc_values: IndexMap<u32, i32> = IndexMap::default();
-    let mut field_to_local: IndexMap<(u32, String), String> = IndexMap::default();
+    let mut field_to_local: IndexMap<(u32, WirFieldIdx), String> = IndexMap::default();
 
     for (disc_val, case_type_opt) in vi.case_type_indices.iter().enumerate() {
         if let Some(case_type_idx) = case_type_opt {
             case_disc_values.insert(*case_type_idx, i32::try_from(disc_val).unwrap());
 
-            // Look up the case struct type to map field names → sroa locals
+            // Look up the case struct type to map its fields → sroa locals
             if let Some(WirTypeDef::Struct(st)) = types.get(*case_type_idx as usize) {
-                for (field_pos, field) in st.fields.iter().enumerate() {
-                    if field_pos == 0 {
-                        // Discriminant field
-                        field_to_local
-                            .insert((*case_type_idx, field.name.clone()), disc_local.clone());
+                for field_pos in 0..st.fields.len() {
+                    let field = WirFieldIdx::new(u32::try_from(field_pos).unwrap());
+                    if field == WirFieldIdx::VARIANT_DISCRIMINANT {
+                        field_to_local.insert((*case_type_idx, field), disc_local.clone());
                     } else {
                         let payload_idx = field_pos - 1;
                         // For per-case layout, slot names are
@@ -102,8 +101,7 @@ pub(super) fn build_variant_replacement(
                             format!("payload_{payload_idx}")
                         };
                         if let Some(sroa_local) = field_map.get(&payload_name) {
-                            field_to_local
-                                .insert((*case_type_idx, field.name.clone()), sroa_local.clone());
+                            field_to_local.insert((*case_type_idx, field), sroa_local.clone());
                         }
                     }
                 }
@@ -257,7 +255,7 @@ pub(super) fn replace_variant_accesses(
     // the original variant payload field was non-nullable.
     if let WirInstr::RefAsNonNull(inner) = instr
         && let WirInstr::StructGet {
-            field_name,
+            field,
             expr: sg_expr,
             result_ty,
             ..
@@ -272,7 +270,7 @@ pub(super) fn replace_variant_accesses(
         } = rc_expr.as_ref()
         && let Some(vr) = variant_replacements.get(temp_name.as_str())
     {
-        let key = (cast_type_id.index(), field_name.clone());
+        let key = (cast_type_id.index(), *field);
         if let Some(local_name) = vr.field_to_local.get(&key) {
             *instr = sroa_local_get(local_name, &vr.ref_locals, result_ty.clone());
             return;
@@ -299,7 +297,7 @@ pub(super) fn replace_variant_accesses(
 
     // Pattern 2: StructGet { field, expr: RefCast { type_id, expr: LocalGet(temp) } }
     if let WirInstr::StructGet {
-        field_name,
+        field,
         expr: sg_expr,
         result_ty,
         ..
@@ -314,7 +312,7 @@ pub(super) fn replace_variant_accesses(
         } = rc_expr.as_ref()
         && let Some(vr) = variant_replacements.get(temp_name.as_str())
     {
-        let key = (cast_type_id.index(), field_name.clone());
+        let key = (cast_type_id.index(), *field);
         if let Some(local_name) = vr.field_to_local.get(&key) {
             *instr = sroa_local_get(local_name, &vr.ref_locals, result_ty.clone());
             return;
@@ -323,7 +321,7 @@ pub(super) fn replace_variant_accesses(
 
     // Pattern 4: StructGet { field, LocalGet(cast_alias) } via alias
     if let WirInstr::StructGet {
-        field_name,
+        field,
         expr: sg_expr,
         result_ty,
         ..
@@ -334,7 +332,7 @@ pub(super) fn replace_variant_accesses(
         && let Some((temp_name, cast_type_idx)) = refcast_aliases.get(alias_name.as_str())
         && let Some(vr) = variant_replacements.get(temp_name.as_str())
     {
-        let key = (*cast_type_idx, field_name.clone());
+        let key = (*cast_type_idx, *field);
         if let Some(local_name) = vr.field_to_local.get(&key) {
             *instr = sroa_local_get(local_name, &vr.ref_locals, result_ty.clone());
             return;

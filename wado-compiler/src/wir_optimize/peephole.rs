@@ -7,7 +7,7 @@
 
 use crate::compiler_trace;
 use crate::parallel::Executor;
-use crate::wir::{WirInstr, WirLocals, WirPackage, WirType, WirTypeDef, WirTypeId};
+use crate::wir::{WirInstr, WirLocals, WirPackage, WirType, WirTypeId};
 use crate::wir_optimize::nullability::Nullability;
 use crate::wir_optimize::util::{
     self, Footprint, for_each_nullable_ref_operand, is_same_free_read, is_side_effect_free,
@@ -336,7 +336,7 @@ fn apply_in_instr(instr: &mut WirInstr, subst: &IndexMap<String, CopySource>) {
 /// nothing changes: folding a `RefTest` to a constant hands the next sub-pass a
 /// dead branch. Value-copy elision runs whole-function, needing to see every
 /// trailing instruction reachable after the copy, enclosing scopes included.
-pub(super) fn run_peephole(instrs: &mut [WirInstr], null: &Nullability, types: &[WirTypeDef]) {
+pub(super) fn run_peephole(instrs: &mut [WirInstr], null: &Nullability) {
     const MAX_ROUNDS: u32 = 8;
     let mut rounds = 0;
     loop {
@@ -352,7 +352,7 @@ pub(super) fn run_peephole(instrs: &mut [WirInstr], null: &Nullability, types: &
         changed |= rewrite_everywhere(instrs, &mut try_fold_sign_extension);
         changed |= rewrite_everywhere(instrs, &mut |instr| try_fold_short_fill(instr, null));
         changed |= rewrite_everywhere(instrs, &mut |instr| try_simplify_ref_op(instr, null));
-        changed |= rewrite_everywhere(instrs, &mut |instr| try_fold_get_of_new(instr, null, types));
+        changed |= rewrite_everywhere(instrs, &mut |instr| try_fold_get_of_new(instr, null));
         changed |= rewrite_everywhere(instrs, &mut |instr| {
             try_relax_gc_operands(instr, null.locals())
         });
@@ -450,10 +450,10 @@ fn try_fold_short_fill(instr: &mut WirInstr, null: &Nullability) -> bool {
 /// this behind, a cell built and read back at once, often as the tail of a
 /// `Seq` behind the case check. The other operands are dropped, so each must be
 /// side-effect free and unable to trap.
-fn try_fold_get_of_new(instr: &mut WirInstr, null: &Nullability, types: &[WirTypeDef]) -> bool {
+fn try_fold_get_of_new(instr: &mut WirInstr, null: &Nullability) -> bool {
     let WirInstr::StructGet {
         type_id,
-        field_name,
+        field,
         expr,
         ..
     } = instr
@@ -477,15 +477,7 @@ fn try_fold_get_of_new(instr: &mut WirInstr, null: &Nullability, types: &[WirTyp
     if built != type_id {
         return false;
     }
-    // A variant case is built and read through its variant's type id too.
-    let WirTypeDef::Struct(def) = &types[type_id.index() as usize] else {
-        return false;
-    };
-    let index = def
-        .fields
-        .iter()
-        .position(|field| field.name == *field_name)
-        .expect("`struct.get` names a field of its type");
+    let index = field.index() as usize;
     let dropped_unobservable = fields.iter().enumerate().all(|(i, operand)| {
         i == index || (is_side_effect_free(operand) && !may_trap_in(operand, null))
     });
@@ -2598,7 +2590,7 @@ mod tests {
             then_body: vec![WirInstr::I32Const(1)],
             else_body: Some(vec![WirInstr::I32Const(2)]),
         }))];
-        run_peephole(&mut body, &Nullability::new(&WirLocals::default()), &[]);
+        run_peephole(&mut body, &Nullability::new(&WirLocals::default()));
         let WirInstr::Drop(inner) = &body[0] else {
             panic!("expected Drop, got {:?}", body[0]);
         };
