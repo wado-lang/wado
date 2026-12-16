@@ -50,7 +50,6 @@ serves that.
 
 - Keep a document simple and MECE.
 - Do not use `**...**` (bold) for sub-sections. Use Markdown sections instead.
-- Use a Markdown checklist for TODOs (`- [ ] ...`) and what's done (`- [x] ...`).
 - A gap in a `TODO.md` states the behaviour that is missing and what it admits,
   not how to close it: a written diagnosis anchors whoever comes next to what
   its writer saw. A planned item says what finishing it means. A finished entry
