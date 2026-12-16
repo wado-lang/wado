@@ -4,7 +4,7 @@
 //! weight's transpose made to read the weight as stored.
 
 use { HashMap, HashSet } from "core:collections";
-use { AttentionOperands, AttentionOptions, Branches, ComputedOp, CoreNode, CoreOp, RightMatrix } from "./core.wado";
+use { AttentionOperands, AttentionOptions, Branches, ComputedOp, CoreNode, RightMatrix, RunOp } from "./core.wado";
 use { Graph } from "./graph.wado";
 use { Splice, Uses } from "./rewrite.wado";
 use { Checked, owed_presumed } from "./infer.wado";
@@ -15,10 +15,13 @@ use { Shape } from "./shape.wado";
 pub variant Lowering {
     /// Nothing: its output is another name for its operand (`is_alias`).
     Alias,
-    /// A conditional over the condition, each branch a block of its own.
-    Branch,
-    /// The operations of `Graph` that compute its outputs.
-    Operation,
+    /// A conditional over the condition, each of the branches a block of its
+    /// own.
+    Branch([IfBranch, IfBranch]),
+    /// The operations of `Graph` that compute its output.
+    Computed(ComputedOp),
+    /// The operations of `Graph` that compute an attention's outputs.
+    Attention(AttentionOptions),
 }
 
 /// `pass` run over both branches of each `If` in `graph`: whether it changed
@@ -26,14 +29,13 @@ pub variant Lowering {
 fn in_branches(graph: &mut Graph<CoreNode>, checked: &Checked, pass: fn(&mut Graph<CoreNode>, &Checked) -> bool) -> bool {
     let mut changed = false;
     for let at of 0..<graph.nodes.len() {
-        if !graph.nodes[at].op matches { If(_) } {
+        let Some([then_branch, else_branch]) = branches(&graph.nodes[at], checked) else {
             continue;
-        }
-        let [then_branch, else_branch] = branches(&graph.nodes[at], checked);
+        };
         let [mut then_graph, mut else_graph] = [then_branch.graph, else_branch.graph];
         let then_changed = pass(&mut then_graph, &then_branch.checked);
         let else_changed = pass(&mut else_graph, &else_branch.checked);
-        graph.nodes[at].op = CoreOp::If(Branches { then_branch: then_graph, else_branch: else_graph });
+        graph.nodes[at].op = RunOp::If(Branches { then_branch: then_graph, else_branch: else_graph });
         changed = changed || then_changed || else_changed;
     }
     return changed;
@@ -60,7 +62,7 @@ pub fn read_weights_as_stored(graph: &mut Graph<CoreNode>, checked: &Checked) ->
             && graph.initializers.into_iter().any(|vi| vi.name == weight)
             && uses.sole(&transpose.results[0]) == Option::Some(at) {
             let mut product = operation;
-            product.op = CoreOp::Computed(ComputedOp::MatMul(RightMatrix::Transposed));
+            product.op = RunOp::Computed(ComputedOp::MatMul(RightMatrix::Transposed));
             product.operands[1] = weight;
             product.owed.extend(&transpose.owed);
             edits.replace(at, product);
@@ -244,7 +246,7 @@ impl Walk {
             owed.extend(&self.operation(*at).owed);
         }
         return Option::Some(CoreNode {
-            op: CoreOp::Attention(AttentionOptions {
+            op: RunOp::Attention(AttentionOptions {
                 heads,
                 kv_heads: heads,
                 width,
@@ -483,10 +485,11 @@ pub fn lowering_of(operation: &CoreNode, checked: &Checked) -> Lowering {
     if is_alias(operation, checked) {
         return Lowering::Alias;
     }
-    if operation.op matches { If(_) } {
-        return Lowering::Branch;
-    }
-    return Lowering::Operation;
+    return match &operation.op {
+        Computed(op) => Lowering::Computed(*op),
+        Attention(options) => Lowering::Attention(*options),
+        If(b) => Lowering::Branch(if_branches(operation, b, checked)),
+    };
 }
 
 /// Whether an operation computes nothing, so its result is another name for
@@ -506,11 +509,16 @@ pub struct IfBranch {
     pub checked: Checked,
 }
 
-/// An `If`'s two branches, then before else, which `operation` must be.
-pub fn branches(operation: &CoreNode, checked: &Checked) -> [IfBranch, IfBranch] {
+/// The two branches, then before else, where `operation` is an `If`.
+pub fn branches(operation: &CoreNode, checked: &Checked) -> Option<[IfBranch, IfBranch]> {
     let If(b) = &operation.op else {
-        unreachable();
+        return null;
     };
+    return Option::Some(if_branches(operation, b, checked));
+}
+
+/// `b`, the branches of `operation`, with the scopes `checked` holds for them.
+fn if_branches(operation: &CoreNode, b: &Branches<RunOp>, checked: &Checked) -> [IfBranch, IfBranch] {
     let [then_scope, else_scope] = checked.branches[operation.results[0]];
     return [
         IfBranch { attr: "then_branch", graph: b.then_branch, checked: then_scope },
@@ -523,10 +531,10 @@ pub fn branches(operation: &CoreNode, checked: &Checked) -> [IfBranch, IfBranch]
 pub fn branches_of(graph: &Graph<CoreNode>, checked: &Checked) -> List<[Graph<CoreNode>, Checked]> {
     let mut found: List<[Graph<CoreNode>, Checked]> = [];
     for let operation of &graph.nodes {
-        if !operation.op matches { If(_) } {
+        let Some(pair) = branches(operation, checked) else {
             continue;
-        }
-        for let b of branches(operation, checked) {
+        };
+        for let b of pair {
             found.push([b.graph, b.checked]);
         }
     }

@@ -4,7 +4,7 @@
 
 use { HashMap, HashSet } from "core:collections";
 use { Extent, spelled_poly } from "./extent.wado";
-use { ComputedOp, CoreNode, CoreOp, Ranking } from "./core.wado";
+use { ComputedOp, CoreNode, Ranking, RunOp } from "./core.wado";
 use { Dim, Graph, Node, Origin, Rank, ValueInfo, function_cut } from "./graph.wado";
 use { Splice, Uses } from "./rewrite.wado";
 use { SliceBounds } from "./fold.wado";
@@ -215,7 +215,7 @@ pub fn take_arg_max(
     let scores = renamed_output("arg_max", graph, output, "its elements", "scores")?;
     rename_computed(graph, output, scores);
     graph.nodes.push(CoreNode {
-        op: CoreOp::Computed(ComputedOp::ArgMax(Ranking { axis, keep: true })),
+        op: RunOp::Computed(ComputedOp::ArgMax(Ranking { axis, keep: true })),
         operands: [scores],
         results: [*output],
         origin: Origin { name: *output, op: _::ArgMax },
@@ -319,7 +319,7 @@ fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, who
             steps: [1],
         };
         return CoreNode {
-            op: CoreOp::Computed(
+            op: RunOp::Computed(
                 ComputedOp::Slice(slice_cuts(&origin, &last, &x.extents()).expect(
                     "the last position of an axis is a cut",
                 )),

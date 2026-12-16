@@ -148,7 +148,7 @@ test "an attention spelled in parts over a causal table is one operation" {
     let Attention(options) = a.op else {
         panic("the graph computes the spelled attention alone");
     };
-    let operands = AttentionOperands::of(&a);
+    let operands = AttentionOperands::of(&a.operands);
     assert [operands.query, operands.key, operands.value] == ["Q", "K", "V"];
     assert operands.past == Option::Some(["PastK", "PastV"]);
     assert operands.bias == Option::Some("Bias");

@@ -408,7 +408,7 @@ fn attention_operands(source: String) -> AttentionOperands {
     let { graph, .. } = infer(read(&source).unwrap()).unwrap();
     let attentions: List<CoreNode> = graph.nodes.into_iter().filter(|n| n.op matches { Attention(_) }).collect();
     assert attentions.len() == 1;
-    return AttentionOperands::of(&attentions[0]);
+    return AttentionOperands::of(&attentions[0].operands);
 }
 
 test "a GroupQueryAttention's operands are read by what each is to the attention" {

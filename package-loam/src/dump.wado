@@ -10,7 +10,7 @@ use { CoreNode } from "./core.wado";
 use { Graph, Known, ValueInfo } from "./graph.wado";
 use { rows_judged } from "./emit.wado";
 use { AxisSources, Checked } from "./infer.wado";
-use { Lowering, branches, lowering_of } from "./lowering.wado";
+use { Lowering, lowering_of } from "./lowering.wado";
 use { Judged, padding } from "./pad.wado";
 use { Shape } from "./shape.wado";
 
@@ -160,13 +160,12 @@ fn node_report(operation: &CoreNode, checked: &Checked, sources: &AxisSources) -
     let outputs: List<TensorReport> = computed.map(|o| tensor(checked, &o)).collect();
     let inputs: List<String> = operation.operands.into_iter().map(|i| if i == "" { "_" } else { i }).collect();
     let mut r = NodeReport {
-        lowering: reported(lowering),
+        lowering: reported(&lowering),
         op: `${operation.op}`,
         inputs,
         outputs,
     };
-    if lowering matches { _::Branch } {
-        let [then_branch, else_branch] = branches(operation, checked);
+    if let Branch([then_branch, else_branch]) = lowering {
         let [then_sources, else_sources] = sources.branches[operation.results[0]];
         for let [b, named] of [
             [then_branch, then_sources],
@@ -178,11 +177,11 @@ fn node_report(operation: &CoreNode, checked: &Checked, sources: &AxisSources) -
     return r;
 }
 
-fn reported(lowering: Lowering) -> Lowered {
+fn reported(lowering: &Lowering) -> Lowered {
     return match lowering {
         _::Alias => Lowered::Alias,
-        _::Branch => Lowered::Branch,
-        _::Operation => Lowered::Operation,
+        Branch(_) => Lowered::Branch,
+        Computed(_) | Attention(_) => Lowered::Operation,
     };
 }
 
