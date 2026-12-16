@@ -27,6 +27,7 @@ use {
     Backend,
     Graph,
     Quantized,
+    QuantizedWeight,
     ScatterDims,
     Slots,
     Unary,
@@ -686,48 +687,30 @@ impl Graph for Recorder {
     fn quantized_product<E: Float, In, N, Blocks, Blob, Z, Out>(
         &mut self,
         a: &Value<E, In>,
-        packed: &Value<u8, [N, Blocks, Blob]>,
-        scales: &Value<E, [N, Blocks]>,
-        zero_points: Option<&Value<u8, [N, Z]>>,
+        weight: &QuantizedWeight<Recorder, E, [N, Blocks, Blob], [N, Blocks], [N, Z]>,
         quantized: &Quantized,
     ) -> Value<E, Out> {
         if self.decomposes {
-            return decomposed_product::<Recorder, E, In, N, Blocks, Blob, Z, Out>(
-                self,
-                a,
-                packed,
-                scales,
-                zero_points,
-                quantized,
-            );
+            return decomposed_product::<Recorder, E, In, N, Blocks, Blob, Z, Out>(self, a, weight, quantized);
         }
         let mut extents = self.extents(a.id);
-        extents[extents.len() - 1] = self.extents(packed.id)[0];
-        let [node, read] = quantized_read([a.id, packed.id, scales.id], zero_points, quantized);
+        extents[extents.len() - 1] = self.extents(weight.packed.id)[0];
+        let [node, read] = quantized_read([a.id, weight.packed.id, weight.scales.id], weight.zero_points, quantized);
         return self.value(Operation::QuantizedProduct(node), read, E::kind(), extents);
     }
 
     fn quantized_gather<E: Float, R, P, I, Blocks, Z, Out>(
         &mut self,
-        packed: &Value<u8, [R, P]>,
+        table: &QuantizedWeight<Recorder, E, [R, P], [R, Blocks], [R, Z]>,
         indices: &Value<i64, I>,
-        scales: &Value<E, [R, Blocks]>,
-        zero_points: Option<&Value<u8, [R, Z]>>,
         quantized: &Quantized,
     ) -> Value<E, Out> {
         if self.decomposes {
-            return decomposed_gather::<Recorder, E, R, P, I, Blocks, Z, Out>(
-                self,
-                packed,
-                indices,
-                scales,
-                zero_points,
-                quantized,
-            );
+            return decomposed_gather::<Recorder, E, R, P, I, Blocks, Z, Out>(self, table, indices, quantized);
         }
         let mut extents = self.extents(indices.id);
-        extents.push(self.extents(packed.id)[1] * (8 / quantized.bits));
-        let [node, read] = quantized_read([packed.id, indices.id, scales.id], zero_points, quantized);
+        extents.push(self.extents(table.packed.id)[1] * (8 / quantized.bits));
+        let [node, read] = quantized_read([table.packed.id, indices.id, table.scales.id], table.zero_points, quantized);
         return self.value(Operation::QuantizedGather(node), read, E::kind(), extents);
     }
 
@@ -1999,18 +1982,14 @@ impl<affine G: Graph> Run<G> {
             QuantizedProduct(q) => E::any::<G>(
                 g.quantized_product::<E, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped>(
                     self.of::<E>(node, 0),
-                    &self.at(g, node, 1),
-                    &self.at(g, node, 2),
-                    optional(&self.zero_points_at(g, node, q)),
+                    &self.weight_at(g, node, 1, q),
                     &q.quantized,
                 ),
             ),
             QuantizedGather(q) => E::any::<G>(
                 g.quantized_gather::<E, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped>(
-                    &self.at(g, node, 0),
+                    &self.weight_at(g, node, 0, q),
                     i64s(self.operand(node, 1)),
-                    &self.at(g, node, 2),
-                    optional(&self.zero_points_at(g, node, q)),
                     &q.quantized,
                 ),
             ),
@@ -2070,12 +2049,25 @@ impl<affine G: Graph> Run<G> {
         };
     }
 
-    /// A quantized node's zero points, its last operand where it has them.
-    fn zero_points_at(&self, g: &G, node: &RecordedNode, q: &QuantizedNode) -> Option<G::Tensor<u8, [Untyped, Untyped]>> {
-        if !q.zero_points {
-            return null;
-        }
-        return Option::Some(self.at(g, node, 3));
+    /// A quantized node's weight: its packed values at operand `packed`, its
+    /// scales at 2, and its zero points last, where it has them.
+    fn weight_at<E: Erasable + Float, Packed>(
+        &self,
+        g: &G,
+        node: &RecordedNode,
+        packed: i32,
+        q: &QuantizedNode,
+    ) -> QuantizedWeight<G, E, Packed, [Untyped, Untyped], [Untyped, Untyped]> {
+        let zero_points: Option<G::Tensor<u8, [Untyped, Untyped]>> = if q.zero_points {
+            Option::Some(self.at(g, node, 3));
+        } else {
+            null;
+        };
+        return QuantizedWeight {
+            packed: &self.at(g, node, packed),
+            scales: &self.at(g, node, 2),
+            zero_points: optional(&zero_points),
+        };
     }
 
     /// The length at `node`'s operand `next` where it is `given`, which then
