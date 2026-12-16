@@ -1,7 +1,7 @@
 # Gale TODO
 
 Open work towards full ANTLR4 compatibility and the performance budget it
-implies. These hold the context:
+implies. Its context is in:
 
 - [`antlr4-compatibility.md`](./docs/antlr4-compatibility.md) — the
   compatibility contract, prediction / codegen design, soundness invariants,
@@ -18,8 +18,7 @@ implies. These hold the context:
 ### Soundness and compatibility divergence
 
 The highest-risk bugs: a static-prediction edge or a parse/scan asymmetry that
-can mis-parse valid input. An entry states the symptom, how to reproduce it,
-and anything already measured.
+can mis-parse valid input. An entry says how to reproduce it.
 
 - [ ] **The TypeScript parser's tournament and lookahead DFA disagree with the
   simulator.** On `benchmark/typescript/input.ts`, the tournament picks 3 at
