@@ -3,8 +3,8 @@
 A diagnostic is a message the compiler reports about a program. An error stops
 the compilation. A warning does not: the program compiles and means what the
 rest of the specification says. A remark is a milder warning, for code that is
-not yet wrong. This chapter states the warnings and remarks that come from
-lints, the checks the compiler runs on code it accepts.
+not yet wrong. A lint is a check the compiler runs on code it accepts, and it
+reports a warning or a remark.
 
 Whether a diagnostic is reported never depends on the optimization level or on
 what the program's entry points reach. A compilation judges every function and
@@ -49,6 +49,7 @@ The lints are:
 | [`unused_effects`](#the-unused_effects-lint)               | an entry of a `with` clause that nothing in the body needs                      |
 | [`stale_reference`](#the-stale_reference-lint)             | a read of a `&` that an assignment to its place left behind                     |
 | [`lost_write`](#the-lost_write-lint)                       | a write that a scoped `&mut` may overwrite when it stores back                  |
+| [`unportable_import`](#the-unportable_import-lint)         | an import of a module the host the component is built for lacks                 |
 
 ## The `shadowed_name` Lint
 
@@ -122,15 +123,14 @@ The `self_by_value` lint warns about a method that takes `self` by value on a
 type every value of which is copyable, whatever its kind: a struct, a variant,
 an enum, a flags type, a newtype, a primitive, or a generic type under
 parameters that admit no affine argument (`impl Pair<i32>`, `impl<T> Pair<T>`).
-A
-[by-value `self`](./spec-memory.md#method-receiver-self-by-value) is copied
+A [by-value `self`](./spec-memory.md#method-receiver-self-by-value) is copied
 when its type is copyable, so each call of such a method copies its receiver,
 and `&self` reads the same value without the copy.
 
 An `impl` with an `affine` parameter is exempt, since an instance with an affine
-argument moves through the same declaration, and so is a trait's method, whose receiver the
-trait decides. `#[allow(self_by_value)]` on the method or on its `impl` waives
-the lint where the copy is meant.
+argument moves through the same declaration, and so is a trait's method, whose
+receiver the trait decides. `#[allow(self_by_value)]` on the method or on its
+`impl` waives the lint where the copy is meant.
 
 <!-- {"fixture":"self_by_value_allowed.wado"} -->
 
@@ -187,8 +187,8 @@ Two lints read integer arithmetic whose result its literals already decide.
 
 A _constant operand_ is an integer or byte literal, a negated integer literal,
 any of these cast with `as` such as `-128 as i8`, or a `+`, `-`, `*` or unary
-`-` whose operands are themselves constant operands. Each has the type the expression has, so
-`200 as u8 + 100` is computed in `u8`. A cast of any other operand converts a
+`-` whose operands are themselves constant operands. Each has the type the
+expression has, so `200 as u8 + 100` is computed in `u8`. A cast of any other operand converts a
 value, so it is not a constant operand.
 
 ### The `arithmetic_overflow` Lint
@@ -637,10 +637,9 @@ lacks such a module imports it. Only what the component imports counts: a
 `use` nothing calls through does not warn, and a dependency that imports the
 module does. The warning sits at the `use` that leaves the package for the
 module, or for the dependency that reaches it. `wado compile` and `wado build`
-build for any
-host, so they warn on both. `wado exe` warns on `core:eval` alone.
-`wado run`, `wado test`, `wado serve` and a test-world compile never warn.
-`wado check` and the editor build nothing, so they do not run it.
+build for any host, so they warn on both. `wado exe` warns on `core:eval`
+alone. `wado run`, `wado test`, `wado serve` and a test-world compile never
+warn. `wado check` and the editor build nothing, so they do not run it.
 
 `#[allow(unportable_import)]` on the `use`, or `#![allow(unportable_import)]`
 on the module, waives it, as for a component that only ever runs under `wado`.
