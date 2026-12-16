@@ -531,21 +531,11 @@ impl<Op> CoreNode<Op> {
     pub fn with_op<To>(&self, op: To) -> CoreNode<To> {
         return CoreNode { op, operands: self.operands, results: self.results, origin: self.origin, owed: self.owed };
     }
-}
 
-impl<Op: NodeOp> CoreNode<Op> {
     /// Whether the operation was given operand `index`, as `Node::has_operand`
     /// reads one.
     pub fn has_operand(&self, index: i32) -> bool {
         return index < self.operands.len() && self.operands[index] != "";
-    }
-
-    /// Every tensor the operation reads: its operands, and what each branch
-    /// reads from the graph around it.
-    pub fn reads(&self) -> List<String> {
-        let mut read = self.operands;
-        read.extend(&self.op.branch_reads());
-        return read;
     }
 
     /// The operation as a message places something at it: its first result
@@ -553,6 +543,16 @@ impl<Op: NodeOp> CoreNode<Op> {
     /// another of the same node.
     pub fn site(&self) -> String {
         return `${self.results[0]} = ${self.origin.op}`;
+    }
+}
+
+impl<Op: NodeOp> CoreNode<Op> {
+    /// Every tensor the operation reads: its operands, and what each branch
+    /// reads from the graph around it.
+    pub fn reads(&self) -> List<String> {
+        let mut read = self.operands;
+        read.extend(&self.op.branch_reads());
+        return read;
     }
 }
 
@@ -586,20 +586,8 @@ impl OpFacts {
     }
 }
 
-impl CoreOp {
-    /// One row per operation, so a new one states every fact in one place.
-    pub fn facts(&self) -> OpFacts {
-        return match self {
-            Computed(c) => c.facts(),
-            ShapeOf(_) => OpFacts { known_operands: KnownOperands::Every },
-            Attention(_) => ATTENTION_FACTS,
-            Constant(_) | If(_) => OpFacts {},
-        };
-    }
-}
-
 impl RunOp {
-    /// `CoreOp::facts` of the operations the run computes.
+    /// What the analyses read of the operation.
     pub fn facts(&self) -> OpFacts {
         return match self {
             Computed(c) => c.facts(),
@@ -610,7 +598,7 @@ impl RunOp {
 }
 
 /// An attention reads its lengths as the build knows them.
-global ATTENTION_FACTS: OpFacts = OpFacts { known_operands: KnownOperands::These([SEQUENCE_LENGTHS, TOTAL_LENGTH]) };
+pub global ATTENTION_FACTS: OpFacts = OpFacts { known_operands: KnownOperands::These([SEQUENCE_LENGTHS, TOTAL_LENGTH]) };
 
 impl ComputedOp {
     /// One row per operation, so a new one states every fact in one place.

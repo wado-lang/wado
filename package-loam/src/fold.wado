@@ -3,7 +3,7 @@
 
 use { HashMap } from "core:collections";
 use { Extent } from "./extent.wado";
-use { CoreNode, CoreOp, Cut, Span } from "./core.wado";
+use { ComputedOp, CoreNode, Cut, Span } from "./core.wado";
 use { Named } from "./element.wado";
 use { AttrError, Elements, Known, Node, Stored, data_type } from "./graph.wado";
 use { Binary } from "./runtime/hlo.wado";
@@ -17,30 +17,14 @@ use {
 } from "./runtime/tensor.wado";
 use { Shape } from "./shape.wado";
 
-/// The tensor `operation` produces when every operand it reads is known, or
-/// `None` where the run computes it. `Err` says why the build cannot evaluate
-/// it.
-pub fn fold(
-    operation: &CoreNode<CoreOp>,
+/// The tensor `operation` produces by `op` when every operand it reads is
+/// known, or `None` where the run computes it. `Err` says why the build cannot
+/// evaluate it.
+pub fn fold<Op>(
+    operation: &CoreNode<Op>,
+    op: &ComputedOp,
     known: &HashMap<String, Known>,
-    shapes: &HashMap<String, Shape>,
 ) -> Result<Option<Known>, String> {
-    // Neither reads an operand's elements, so each folds whatever the build
-    // knows of its operands.
-    let op = match &operation.op {
-        Constant(k) => {
-            return Result::Ok(Option::Some(in_width(*k, operation)));
-        },
-        ShapeOf(span) => {
-            return Result::Ok(Option::Some(shape_of(&operation.operands[0], span, known, shapes)));
-        },
-        Computed(op) => op,
-        Attention(_) => {
-            return Result::Ok(null);
-        },
-        // `interpret` checks an `If` by its branches.
-        If(_) => unreachable(),
-    };
     let mut operands: List<Known> = [];
     for let input of operation.operands {
         let Some(k) = known.get(input) else {
@@ -86,7 +70,7 @@ pub fn fold(
 /// `k` as its ONNX element holds it: an int32 keeps the low 32 bits of each
 /// value, which the run derives where only it knows the value, as `operation`
 /// computes it, and a half rounds each value to one it holds.
-fn in_width(k: Known, operation: &CoreNode<CoreOp>) -> Known {
+pub fn in_width<Op>(k: Known, operation: &CoreNode<Op>) -> Known {
     let elements = match [k.stored, k.elements] {
         [_::Computed, _] => {
             return k;
@@ -279,7 +263,7 @@ pub fn shape_span(node: &Node, rank: i32) -> Result<Span, String> {
 }
 
 /// The extents of `input` along `span`, symbolic where its extents are.
-fn shape_of(input: &String, span: &Span, known: &HashMap<String, Known>, shapes: &HashMap<String, Shape>) -> Known {
+pub fn shape_of(input: &String, span: &Span, known: &HashMap<String, Known>, shapes: &HashMap<String, Shape>) -> Known {
     let extents: List<Poly> = match known.get_ref_str(input) {
         Some(k) => k.extents.into_iter().map(|e| Poly::constant(e as i64)).collect(),
         null => shapes[*input].polys(),
@@ -679,7 +663,7 @@ pub fn fill_of(node: &Node) -> Result<Known, AttrError> {
 }
 
 /// `op` of each pair of `a`'s and `b`'s elements, as `operation` computes it.
-fn arithmetic(op: Binary, a: &Known, b: &Known, operation: &CoreNode<CoreOp>) -> Result<Known, String> {
+fn arithmetic<Op>(op: Binary, a: &Known, b: &Known, operation: &CoreNode<Op>) -> Result<Known, String> {
     let Some(extents) = broadcast_extents(&a.extents, &b.extents) else {
         return Result::Err(`operands of extents ${a.extents:?} and ${b.extents:?} do not broadcast`);
     };
