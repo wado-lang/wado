@@ -6,7 +6,7 @@ use { HashMap, HashSet } from "core:collections";
 use { Deserialize } from "core:serde";
 use { CodeWriter, FnSpec, ImplSpec, ParamSpec, StructSpec, Vis, byte_string_literal, wado } from "wado-lang:wadopoet";
 use { ExpertPlan } from "./emit_experts.wado";
-use { AttentionOperands, AttentionOptions, CoreNode } from "./core.wado";
+use { AttentionOperands, AttentionOptions, ComputedOp, CoreNode } from "./core.wado";
 use { Lifted, Tensors, from_i64, typed_call } from "./emit_ops.wado";
 use {
     Carrier,
@@ -2732,13 +2732,17 @@ fn node_calls(
     exprs: &mut Operands,
     symbols: &mut Symbols,
 ) -> Result<List<String>, EmitError> {
-    if let Some(call) = lifted_call(operation, checked, exprs, symbols)? {
+    let op = match &operation.op {
+        Computed(op) => op,
+        Attention(options) => return attention_call(operation, options, checked, names, exprs, symbols),
+        // Stage 0 folds a constant and a shape, and `lowering_of` sends an
+        // `If` to `branch_block`.
+        Constant(_) | ShapeOf(_) | If(_) => unreachable(),
+    };
+    if let Some(call) = lifted_call(operation, op, checked, exprs, symbols)? {
         return Result::Ok([bound_to(&operation.results[0], call, names, exprs)]);
     }
-    if let Attention(options) = &operation.op {
-        return attention_call(operation, options, checked, names, exprs, symbols);
-    }
-    let call = typed_call(operation, &Tensors { checked, exprs }, symbols)?;
+    let call = typed_call(operation, op, &Tensors { checked, exprs }, symbols)?;
     return Result::Ok([bound_to(&operation.results[0], call, names, exprs)]);
 }
 
@@ -2747,6 +2751,7 @@ fn node_calls(
 /// tensor holds the rows of `[Slots]` ahead of its axes.
 fn lifted_call(
     operation: &CoreNode,
+    op: &ComputedOp,
     checked: &Checked,
     exprs: &Operands,
     symbols: &mut Symbols,
@@ -2785,7 +2790,7 @@ fn lifted_call(
     if !folds {
         lifted.shapes[output] = lifted_shape(&out);
     }
-    return Result::Ok(Option::Some(typed_call(operation, &Tensors { checked, exprs, lifted }, symbols)?));
+    return Result::Ok(Option::Some(typed_call(operation, op, &Tensors { checked, exprs, lifted }, symbols)?));
 }
 
 /// `shape` with the rows of `[Slots]` ahead of its axes.

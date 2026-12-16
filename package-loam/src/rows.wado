@@ -173,7 +173,7 @@ fn keeps_lifted(operation: &CoreNode, read: &List<String>) -> bool {
     if let Some(axis) = facts.gather_axis {
         return axis == 0 && !read.contains(&operation.operands[0]);
     }
-    return facts.elementwise || operation.op matches { Reshape(_) | Carry(_) };
+    return facts.elementwise || operation.op matches { Computed(Reshape(_) | Carry(_)) };
 }
 
 /// The rows' own lengths as one batch reads them: along `rows`, counted by
@@ -362,7 +362,7 @@ impl Judge {
         let shapes = &checked.shapes;
         let output = operation.results[0];
         let out = shapes[output];
-        if operation.op matches { _::Range } {
+        if operation.op matches { Computed(_::Range) } {
             let [start, _, delta] = settled(range_bounds(&operation.origin, &operation.operands, &checked.known));
             if !self.reads(&start) && !self.reads(&delta) {
                 return null;
@@ -421,14 +421,14 @@ impl Judge {
                 }
                 self.operand(&shapes[named_present(operation).unwrap()].axes[2].extent.poly(), &q);
             },
-            PackedGather(_) => self.gathered(&x(), 0),
-            PackedMatMul(_) => {
+            Computed(PackedGather(_)) => self.gathered(&x(), 0),
+            Computed(PackedMatMul(_)) => {
                 let left = x();
                 self.masked(&left, left.rank() - 1);
             },
-            Experts(_) => null,
-            Softmax(lane) => self.first_masked(&out, &lane.axes(out.rank())),
-            Reduce(r) => {
+            Computed(Experts(_)) => null,
+            Computed(Softmax(lane)) => self.first_masked(&out, &lane.axes(out.rank())),
+            Computed(Reduce(r)) => {
                 let x = x();
                 if let Some(why) = self.first_masked(&x, &r.axes) {
                     return Option::Some(why);
@@ -438,14 +438,19 @@ impl Judge {
                 }
                 self.scalar(&r.count(&x), "it averages over a valid length, which takes one for every row");
             },
-            ArgMax(r) => self.masked(&x(), r.axis),
-            Concat(axis) => self.joined(operation, *axis, checked),
-            Gather(axis) => self.gathered(&x(), *axis),
-            Slice(cuts) => self.sliced(&x(), &out, cuts),
-            MatMul(right) => self.multiplied(operation, *right, &out, checked),
-            Conv(_) | MaxPool(_) => null,
-            Gemm(g) => self.contracted(&x(), g.contracted_a(), &shapes[operation.operands[1]], g.contracted_b()),
-            Fill(_) | Part(_) | Reshape(_) | Carry(_) | _::Expand | Transpose(_) => null,
+            Computed(ArgMax(r)) => self.masked(&x(), r.axis),
+            Computed(Concat(axis)) => self.joined(operation, *axis, checked),
+            Computed(Gather(axis)) => self.gathered(&x(), *axis),
+            Computed(Slice(cuts)) => self.sliced(&x(), &out, cuts),
+            Computed(MatMul(right)) => self.multiplied(operation, *right, &out, checked),
+            Computed(Conv(_) | MaxPool(_)) => null,
+            Computed(Gemm(g)) => self.contracted(
+                &x(),
+                g.contracted_a(),
+                &shapes[operation.operands[1]],
+                g.contracted_b(),
+            ),
+            Computed(Fill(_) | Part(_) | Reshape(_) | Carry(_) | _::Expand | Transpose(_)) => null,
             // The scope walk judges a branch, stage 0 folds a constant and a
             // shape, and a range and an elementwise operation returned above.
             _ => unreachable(),

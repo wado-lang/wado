@@ -12,6 +12,26 @@ use { ElementKind, UnaryOp } from "./runtime/tensor.wado";
 
 /// A core operation, each carrying its attributes typed.
 pub variant CoreOp {
+    /// An operation the build computes as one call of the backend's, its one
+    /// result the call's value.
+    Computed(ComputedOp),
+    /// A tensor the build holds.
+    Constant(Known),
+    /// The operand's extents along `span`, which the build knows, symbolic or
+    /// not.
+    ShapeOf(Span),
+    /// Attention over a cache: the attended queries, then the present key and
+    /// value, each named `""` where it is not computed. onnxruntime's
+    /// `GroupQueryAttention` is one, and so is an attention a graph spells in
+    /// parts, which `spell_attentions` finds. `AttentionOperands` reads its
+    /// operands.
+    Attention(AttentionOptions),
+    If(Branches),
+}
+
+/// A core operation the build computes as one call, each carrying its
+/// attributes typed.
+pub variant ComputedOp {
     Unary(UnaryOp),
     /// Numpy's broadcast aligns the two operands at their ends.
     Binary(Binary),
@@ -27,11 +47,6 @@ pub variant CoreOp {
     /// The index along `axis` of each lane's first greatest element, an i64.
     ArgMax(Ranking),
     Softmax(SoftmaxLane),
-    /// A tensor the build holds.
-    Constant(Known),
-    /// The operand's extents along `span`, which the build knows, symbolic or
-    /// not.
-    ShapeOf(Span),
     /// From the first operand, by the third, short of the second, each one
     /// number the build knows.
     Range,
@@ -71,12 +86,6 @@ pub variant CoreOp {
     /// The greatest element of each window the geometry slides over the
     /// operand's spatial axes, past its first two.
     MaxPool(Geometry),
-    /// Attention over a cache: the attended queries, then the present key and
-    /// value, each named `""` where it is not computed. onnxruntime's
-    /// `GroupQueryAttention` is one, and so is an attention a graph spells in
-    /// parts, which `spell_attentions` finds. `AttentionOperands` reads its
-    /// operands.
-    Attention(AttentionOptions),
     /// onnxruntime's `MatMulNBits`: the first operand by the packed weight's
     /// rows.
     PackedMatMul(PackedProduct),
@@ -85,7 +94,6 @@ pub variant CoreOp {
     PackedGather(Quantization),
     /// onnxruntime's `QMoE`: each token through the experts its router picks.
     Experts(ExpertMixture),
-    If(Branches),
 }
 
 /// What an attention computes beyond its operands.
@@ -408,6 +416,18 @@ pub struct Branches {
 impl Display for CoreOp {
     fn fmt(&self, f: &mut Formatter) {
         match self {
+            Computed(c) => c.fmt(f),
+            Constant(_) => f.write_str("Constant"),
+            ShapeOf(_) => f.write_str("ShapeOf"),
+            Attention(_) => f.write_str("Attention"),
+            If(_) => f.write_str("If"),
+        }
+    }
+}
+
+impl Display for ComputedOp {
+    fn fmt(&self, f: &mut Formatter) {
+        match self {
             Unary(k) => f.write_str(`${k}`),
             Binary(k) => f.write_str(`${k}`),
             Compare(d) => f.write_str(`Compare${d}`),
@@ -416,8 +436,6 @@ impl Display for CoreOp {
             Reduce(r) => f.write_str(`Reduce${r.reducer}`),
             ArgMax(_) => f.write_str("ArgMax"),
             Softmax(_) => f.write_str("Softmax"),
-            Constant(_) => f.write_str("Constant"),
-            ShapeOf(_) => f.write_str("ShapeOf"),
             _::Range => f.write_str("Range"),
             Fill(_) => f.write_str("Fill"),
             Reshape(_) => f.write_str("Reshape"),
@@ -433,11 +451,9 @@ impl Display for CoreOp {
             Gemm(_) => f.write_str("Gemm"),
             Conv(_) => f.write_str("Conv"),
             MaxPool(_) => f.write_str("MaxPool"),
-            Attention(_) => f.write_str("Attention"),
             PackedMatMul(_) => f.write_str("PackedMatMul"),
             PackedGather(_) => f.write_str("PackedGather"),
             Experts(_) => f.write_str("Experts"),
-            If(_) => f.write_str("If"),
         }
     }
 }
@@ -524,13 +540,24 @@ impl CoreOp {
     /// One row per operation, so a new one states every fact in one place.
     pub fn facts(&self) -> OpFacts {
         return match self {
-            Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) => OpFacts { elementwise: true },
-            ShapeOf(_) | _::Range | Fill(_) => OpFacts { known_operands: KnownOperands::Every },
-            _::Expand => OpFacts { known_operands: KnownOperands::These([1]) },
+            Computed(c) => c.facts(),
+            ShapeOf(_) => OpFacts { known_operands: KnownOperands::Every },
             Attention(_) => OpFacts { known_operands: KnownOperands::These([SEQUENCE_LENGTHS, TOTAL_LENGTH]) },
+            Constant(_) | If(_) => OpFacts {},
+        };
+    }
+}
+
+impl ComputedOp {
+    /// One row per operation, so a new one states every fact in one place.
+    pub fn facts(&self) -> OpFacts {
+        return match self {
+            Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) => OpFacts { elementwise: true },
+            _::Range | Fill(_) => OpFacts { known_operands: KnownOperands::Every },
+            _::Expand => OpFacts { known_operands: KnownOperands::These([1]) },
             Gather(axis) => OpFacts { gather_axis: Option::Some(*axis) },
             PackedGather(_) => OpFacts { gather_axis: Option::Some(0) },
-            Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | Reshape(_) | Carry(_) | Transpose(_) | Concat(_) | Slice(_) | Part(_) | MatMul(_) | Gemm(_) | Conv(_) | MaxPool(_) | PackedMatMul(_) | Experts(_) | If(_) => OpFacts {},
+            Reduce(_) | ArgMax(_) | Softmax(_) | Reshape(_) | Carry(_) | Transpose(_) | Concat(_) | Slice(_) | Part(_) | MatMul(_) | Gemm(_) | Conv(_) | MaxPool(_) | PackedMatMul(_) | Experts(_) => OpFacts {},
         };
     }
 }
@@ -547,25 +574,25 @@ impl Applied for CoreNode {
 
 /// The core operation an ONNX operator applying one operator to each element
 /// is, or `None` for any other.
-pub fn elementwise_op(op: OnnxOp) -> Option<CoreOp> {
+pub fn elementwise_op(op: OnnxOp) -> Option<ComputedOp> {
     return Option::Some(match op {
-        _::Add => CoreOp::Binary(Binary::Add),
-        _::Sub => CoreOp::Binary(Binary::Subtract),
-        _::Mul => CoreOp::Binary(Binary::Multiply),
-        _::Div => CoreOp::Binary(Binary::Divide),
-        _::Pow => CoreOp::Binary(Binary::Power),
-        _::Max => CoreOp::Binary(Binary::Maximum),
-        _::Min => CoreOp::Binary(Binary::Minimum),
-        _::Less => CoreOp::Compare(Comparison::Lt),
-        _::Relu => CoreOp::Unary(UnaryOp::Relu),
-        _::Sigmoid => CoreOp::Unary(UnaryOp::Sigmoid),
-        _::Tanh => CoreOp::Unary(UnaryOp::Tanh),
-        _::Erf => CoreOp::Unary(UnaryOp::Erf),
-        _::Exp => CoreOp::Unary(UnaryOp::Exp),
-        _::Log => CoreOp::Unary(UnaryOp::Log),
-        _::Sqrt => CoreOp::Unary(UnaryOp::Sqrt),
-        _::Neg => CoreOp::Unary(UnaryOp::Neg),
-        _::Abs => CoreOp::Unary(UnaryOp::Abs),
+        _::Add => ComputedOp::Binary(Binary::Add),
+        _::Sub => ComputedOp::Binary(Binary::Subtract),
+        _::Mul => ComputedOp::Binary(Binary::Multiply),
+        _::Div => ComputedOp::Binary(Binary::Divide),
+        _::Pow => ComputedOp::Binary(Binary::Power),
+        _::Max => ComputedOp::Binary(Binary::Maximum),
+        _::Min => ComputedOp::Binary(Binary::Minimum),
+        _::Less => ComputedOp::Compare(Comparison::Lt),
+        _::Relu => ComputedOp::Unary(UnaryOp::Relu),
+        _::Sigmoid => ComputedOp::Unary(UnaryOp::Sigmoid),
+        _::Tanh => ComputedOp::Unary(UnaryOp::Tanh),
+        _::Erf => ComputedOp::Unary(UnaryOp::Erf),
+        _::Exp => ComputedOp::Unary(UnaryOp::Exp),
+        _::Log => ComputedOp::Unary(UnaryOp::Log),
+        _::Sqrt => ComputedOp::Unary(UnaryOp::Sqrt),
+        _::Neg => ComputedOp::Unary(UnaryOp::Neg),
+        _::Abs => ComputedOp::Unary(UnaryOp::Abs),
         _ => {
             return null;
         },

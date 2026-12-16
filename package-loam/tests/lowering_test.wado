@@ -37,7 +37,7 @@ ${weights}
 test "a weight's transpose only a product reads is read as the weight is stored" {
     let [graph, checked] = head(false, false);
     assert graph.nodes.len() == 1;
-    assert graph.nodes[0].op matches { MatMul(_::Transposed) };
+    assert graph.nodes[0].op matches { Computed(MatMul(_::Transposed)) };
     assert `${graph.nodes[0].op}` == "MatMul<transposed>";
     assert graph.nodes[0].operands == ["X", "E"] as List<String>;
     assert checked.shapes["Y"].polys() == [
@@ -53,7 +53,7 @@ test "a transpose of an input, or one read again, stays" {
         head(false, true),
     ] {
         assert graph.nodes.len() == 2;
-        assert graph.nodes[1].op matches { MatMul(_::AsGiven) };
+        assert graph.nodes[1].op matches { Computed(MatMul(_::AsGiven)) };
     }
 }
 

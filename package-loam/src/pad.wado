@@ -207,7 +207,7 @@ fn carried(
     merged: &HashMap<String, Merged>,
 ) -> Result<Option<Merges>, [List<String>, Why]> {
     let shapes = &checked.shapes;
-    if operation.op matches { Reshape(_) | Carry(_) } {
+    if operation.op matches { Computed(Reshape(_) | Carry(_)) } {
         return regrouped(
             &shapes[operation.operands[0]],
             merged.get(operation.operands[0]).map(|m| m.merges),
@@ -232,7 +232,7 @@ fn carried(
     };
     let out = shapes[operation.results[0]];
     let mut merges = List::<Option<List<Poly>>>::filled(out.rank(), null) as Merges;
-    if operation.op matches { MatMul(_) | Gemm(_) | PackedMatMul(_) } {
+    if operation.op matches { Computed(MatMul(_) | Gemm(_) | PackedMatMul(_)) } {
         // A product keeps the rows of its left operand apart, the axes before
         // the one it contracts.
         let [a, a_rank] = [operands[0], shapes[operation.operands[0]].rank()];
@@ -240,7 +240,7 @@ fn carried(
             return reads();
         }
         return match &operation.op {
-            Gemm(g) => {
+            Computed(Gemm(g)) => {
                 if g.trans_a {
                     return reads();
                 }
@@ -251,7 +251,7 @@ fn carried(
                 }
                 Result::Ok(Option::Some(merges));
             },
-            MatMul(_) => {
+            Computed(MatMul(_)) => {
                 let b = shapes[operation.operands[1]];
                 // A vector on the right leaves no axis of its own in the product.
                 let lead = out.rank() - a_rank + if b.rank() == 1 { 1 } else { 0 };
@@ -272,7 +272,7 @@ fn carried(
             },
         };
     }
-    if operation.op matches { Experts(_) } {
+    if operation.op matches { Computed(Experts(_)) } {
         // Each token runs apart, its experts picked by its own row of the
         // router, so the token axes carry what the input and the router agree on.
         let [x, router] = [shapes[operation.operands[0]], shapes[operation.operands[1]]];
@@ -291,10 +291,10 @@ fn carried(
         }
         return Result::Ok(Option::Some(merges));
     }
-    if operation.op matches { Unary(_) | Convert(_) } {
+    if operation.op matches { Computed(Unary(_) | Convert(_)) } {
         return Result::Ok(Option::Some(operands[0].1));
     }
-    if let Transpose(perm) = &operation.op {
+    if let Computed(Transpose(perm)) = &operation.op {
         for let [k, from] of perm.into_iter().enumerate() {
             merges[k] = operands[0].1[*from];
         }
@@ -360,11 +360,11 @@ fn shrinking(outputs: &List<String>, checked: &Checked) -> List<String> {
 /// The symbols `operation` keeps from being padded, and why, where it keeps any.
 fn refused_by(operation: &CoreNode, checked: &Checked) -> Option<[List<String>, Why]> {
     let shapes = &checked.shapes;
-    if let Part(run) = &operation.op {
+    if let Computed(Part(run)) = &operation.op {
         let x = shapes[operation.operands[0]];
         return refusing(x.axes[run.axis].extent.poly().symbols(), Why::SplitAlong);
     }
-    if operation.op matches { Conv(_) | MaxPool(_) } {
+    if operation.op matches { Computed(Conv(_) | MaxPool(_)) } {
         // A window runs over each row of the batch, axis 0, on its own.
         let mut read: List<String> = [];
         for let axis of shapes[operation.operands[0]].axes.into_iter().skip(1) {
