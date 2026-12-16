@@ -140,6 +140,15 @@ impl Peer {
         }
         return seen;
     }
+
+    /// Sends a Close with 1000, reads until the server closes its side, then
+    /// closes this side. Says each frame read, as `shown` writes it.
+    fn close_normally(&mut self, decoder: &mut FrameDecoder) -> List<String> with (Stream, StreamWritable) {
+        self.send(masked(Opcode::Close, [0x03, 0xe8]));
+        let seen = self.frames_until_closed(decoder);
+        self.close_side();
+        return seen;
+    }
 }
 
 fn shown(frame: &Frame) -> String {
@@ -167,9 +176,7 @@ fn client(port: u16) -> Result<List<String>, String> with (TcpSocket, Stream, St
     answers.sort();
     seen.extend(&answers);
 
-    peer.send(masked(Opcode::Close, [0x03, 0xe8]));
-    seen.extend(&peer.frames_until_closed(&mut decoder));
-    peer.close_side();
+    seen.extend(&peer.close_normally(&mut decoder));
     done(port);
     return Ok(seen);
 }
@@ -390,15 +397,11 @@ fn queued(port: u16) -> Result<String, String> with (TcpSocket, Stream, StreamWr
     let _ = first.read_head();
     let mut second = connect(port);
     second.send(handshake("/b"));
-    first.send(masked(Opcode::Close, [0x03, 0xe8]));
     let mut decoder = first.frames();
-    let _ = first.frames_until_closed(&mut decoder);
-    first.close_side();
+    let _ = first.close_normally(&mut decoder);
     let status = second.read_head();
-    second.send(masked(Opcode::Close, [0x03, 0xe8]));
     decoder = second.frames();
-    let _ = second.frames_until_closed(&mut decoder);
-    second.close_side();
+    let _ = second.close_normally(&mut decoder);
     done(port);
     return Ok(status);
 }
@@ -419,10 +422,8 @@ fn continued(port: u16) -> Result<List<String>, String> with (TcpSocket, Stream,
         peer.read_head(),
         peer.read_head(),
     ] as List<String>;
-    peer.send(masked(Opcode::Close, [0x03, 0xe8]));
     let mut decoder = peer.frames();
-    let _ = peer.frames_until_closed(&mut decoder);
-    peer.close_side();
+    let _ = peer.close_normally(&mut decoder);
     done(port);
     return Ok(statuses);
 }
@@ -496,9 +497,7 @@ fn receive_one(port: u16) -> Result<i32, String> with (TcpSocket, Stream, Stream
     let _ = peer.read_head();
     let mut decoder = peer.frames();
     let length = peer.next_frame(&mut decoder).unwrap().payload.len();
-    peer.send(masked(Opcode::Close, [0x03, 0xe8]));
-    let _ = peer.frames_until_closed(&mut decoder);
-    peer.close_side();
+    let _ = peer.close_normally(&mut decoder);
     done(port);
     return Ok(length);
 }

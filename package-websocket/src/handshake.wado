@@ -459,25 +459,18 @@ fn field_line(line: &ByteList) -> Result<Field, Refusal> {
     if !is_token(&name) {
         return Err(refuse(400, "a field name is no token"));
     }
-    let mut start = colon + 1;
-    let mut end = line.len();
-    while start < end && is_ows(line[start]) {
-        start += 1;
-    }
-    while end > start && is_ows(line[end - 1]) {
-        end -= 1;
-    }
+    let value = trim_ows(line.slice(colon + 1, line.len()) as ByteSlice);
     // RFC 9110 §5.5: `field-vchar = VCHAR / obs-text`, with SP and HTAB
     // between; NUL and every other control are refused.
-    for let mut i = start; i < end; i += 1 {
-        let b = line[i];
+    for let mut i = 0; i < value.len(); i += 1 {
+        let b = value[i];
         if b < 0x20 && b != b'\t' || b == 0x7F {
             return Err(refuse(400, "a field value holds a control"));
         }
     }
     return Ok(Field {
         name: name.to_ascii_lowercase(),
-        value: line.slice(start, end).to_list() as FieldValue,
+        value: value.to_list() as FieldValue,
     });
 }
 
@@ -512,7 +505,7 @@ fn members(fields: &List<Field>, name: String) -> Option<List<String>> {
         }
         let mut list = out.unwrap_or([]);
         for let member of split(&(field.value as ByteList), b',') {
-            let trimmed = trim_ows(&member);
+            let trimmed = trim_ows(member.as_byte_slice());
             if !trimmed.is_empty() {
                 list.push(String::from_utf8_lossy(trimmed));
             }
@@ -769,7 +762,7 @@ fn split(bytes: &ByteList, separator: u8) -> List<ByteList> {
     return out;
 }
 
-fn trim_ows(bytes: &ByteList) -> ByteSlice {
+fn trim_ows(bytes: ByteSlice) -> ByteSlice {
     let mut start = 0;
     let mut end = bytes.len();
     while start < end && is_ows(bytes[start]) {
