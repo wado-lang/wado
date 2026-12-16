@@ -28,10 +28,16 @@ pub fn fold(
     // Neither reads an operand's elements, so each folds whatever the build
     // knows of its operands.
     let op = match &operation.op {
-        Constant(k) => return Result::Ok(Option::Some(in_width(*k, operation))),
-        ShapeOf(span) => return Result::Ok(Option::Some(shape_of(&operation.operands[0], span, known, shapes))),
+        Constant(k) => {
+            return Result::Ok(Option::Some(in_width(*k, operation)));
+        },
+        ShapeOf(span) => {
+            return Result::Ok(Option::Some(shape_of(&operation.operands[0], span, known, shapes)));
+        },
         Computed(op) => op,
-        Attention(_) => return Result::Ok(null),
+        Attention(_) => {
+            return Result::Ok(null);
+        },
         // `interpret` checks an `If` by its branches.
         If(_) => unreachable(),
     };

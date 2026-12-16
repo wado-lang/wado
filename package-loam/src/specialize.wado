@@ -320,7 +320,9 @@ fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, who
         };
         return CoreNode {
             op: CoreOp::Computed(
-                ComputedOp::Slice(slice_cuts(&origin, &last, &x.extents()).expect("the last position of an axis is a cut")),
+                ComputedOp::Slice(slice_cuts(&origin, &last, &x.extents()).expect(
+                    "the last position of an axis is a cut",
+                )),
             ),
             operands: [*operand],
             results: [sliced],

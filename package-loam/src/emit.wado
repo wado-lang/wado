@@ -2734,7 +2734,9 @@ fn node_calls(
 ) -> Result<List<String>, EmitError> {
     let op = match &operation.op {
         Computed(op) => op,
-        Attention(options) => return attention_call(operation, options, checked, names, exprs, symbols),
+        Attention(options) => {
+            return attention_call(operation, options, checked, names, exprs, symbols);
+        },
         // Stage 0 folds a constant and a shape, and `lowering_of` sends an
         // `If` to `branch_block`.
         Constant(_) | ShapeOf(_) | If(_) => unreachable(),
