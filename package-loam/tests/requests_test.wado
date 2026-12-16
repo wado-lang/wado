@@ -1,0 +1,49 @@
+use { Slots } from "../src/runtime/hlo.wado";
+use { Picks, RequestSlots, Sampling, held_pasts } from "../src/runtime/sampling.wado";
+use { Tensor } from "../src/runtime/tensor.wado";
+
+struct Rows {}
+
+struct Positions {}
+
+test "a slot holds its past and its last token, and decodes with its positions open" {
+    let mut slots = RequestSlots::new(2, 4);
+    slots.placed(1, 2, 7);
+    let ids = slots.last_tokens::<[Rows, Positions]>();
+    assert ids.data == [0, 7] && ids.extents == [2, 1];
+    let mask = slots.open_positions::<[Rows, Positions]>();
+    assert mask.data == [1, 0, 0, 0, 1, 1, 1, 0] && mask.extents == [2, 4];
+    slots.advanced(&Tensor::<i64, [Slots, Picks]> { data: [5, 6, 8, 9], extents: [2, 2] }, 2);
+    assert *slots.pasts() == [0, 4];
+    assert slots.last_tokens::<[Rows, Positions]>().data == [0, 9];
+    slots.release(1);
+    assert *slots.pasts() == [0, 0];
+    assert slots.last_tokens::<[Rows, Positions]>().data == [0, 0];
+}
+
+#[expect_trap]
+test "a request is placed in an empty slot" {
+    let mut slots = RequestSlots::new(2, 4);
+    slots.placed(0, 1, 7);
+    slots.placed(0, 1, 7);
+}
+
+#[expect_trap]
+test "a prompt leaves its slot a position for its steps" {
+    let mut slots = RequestSlots::new(2, 4);
+    slots.placed(0, 4, 7);
+}
+
+test "each row's past, then an empty one for each row a capacity adds" {
+    assert held_pasts(&[1, 2], 2, 8, 3, 4) == [1, 2, 0, 0];
+}
+
+test "a row a capacity adds has ended" {
+    let sampling = Sampling { ends: [3] };
+    assert sampling.ended_held(&[3, 5], 4) == [true, false, true, true];
+}
+
+#[expect_trap]
+test "a past must leave room for the steps in the mask" {
+    held_pasts(&[6], 1, 8, 3, 1);
+}

@@ -1428,16 +1428,8 @@ fn emit_decode(
     let ids = names.get(&axes.ids);
     let chooses = !entry.chosen.is_empty();
     let total = symbols.spell(&Poly::symbol(&axes.total))?;
-    let mut apart_checks: List<String> = [];
     let at = if let Some(rows_past) = &rows_past {
-        let past = symbols.spell(&Poly::symbol(rows_past))?;
-        apart_checks = [
-            `assert pasts.len() == rows, "decode_rows takes a past for each row";`, "for let past of pasts {",
-            `    refuse(unmet(*past, "a row's past must not be negative"));`,
-            `    refuse(unmet(${total} - *past - steps as i64, "a row's past and its steps must fit the mask"));`, "}",
-            "let mut pasts = *pasts;", "while pasts.len() < ended.len() {", "    pasts.push(0);", "}",
-        ];
-        at_each_past(total, past);
+        at_each_past(total, symbols.spell(&Poly::symbol(rows_past))?);
     } else {
         `[${total}]`;
     };
@@ -1494,21 +1486,19 @@ token's among them, and the cache the ones before it.";
     );
     w.blank();
     let [rows_axis, ids_axis] = [checked.shapes[axes.ids].axes[0], checked.shapes[axes.ids].axes[1]];
-    let mut body: List<String> = [
-        `refuse(unmet(steps as i64 - 1, "decode takes at least one step"));`,
-        wado`refuse(extent_mismatch("${axes.ids}", "${ids_axis.name}", ${ids}.extents[1], "1", 1));`,
-        `let rows = ${ids}.extents[0];`, `let mut ended = sampling.ended(&${ids}.data);`,
-    ];
-    // A row the capacity adds has ended, and its past is empty.
     let held_rows = if rows_axis.extent.lone_symbol() matches { Some(r) && padded.contains(&r) } {
         "capacity_of(rows)";
     } else {
         "rows";
     };
-    body.push(`while ended.len() < ${held_rows} {`);
-    body.push("    ended.push(true);");
-    body.push("}");
-    body.extend(&apart_checks);
+    let mut body: List<String> = [
+        `refuse(unmet(steps as i64 - 1, "decode takes at least one step"));`,
+        wado`refuse(extent_mismatch("${axes.ids}", "${ids_axis.name}", ${ids}.extents[1], "1", 1));`,
+        `let rows = ${ids}.extents[0];`, `let ended = sampling.ended_held(&${ids}.data, ${held_rows});`,
+    ];
+    if apart {
+        body.push(`let pasts = held_pasts(pasts, rows, ${total}, steps, ended.len());`);
+    }
     body.extend(&lines);
     decode.emit(w, |w| {
         for let line of entry_lines(context, &symbols, &body) {
@@ -1590,22 +1580,14 @@ fn emit_requests(w: &mut CodeWriter, context: &EntryContext, axes: &DecodingAxes
     }
     let mask = names.get(&axes.mask);
     let logits = names.get(&axes.logits);
-    let [ids_type, mask_type] = [
-        `Tensor::<i64, [${axis_list(&checked.shapes[axes.ids])}]>`, `Tensor::<i64, [${axis_list(
-            &checked.shapes[axes.mask],
-        )}]>`,
-    ];
+    let [ids_axes, mask_axes] = [axis_list(&checked.shapes[axes.ids]), axis_list(&checked.shapes[axes.mask])];
     let mut requests = StructSpec::new(REQUESTS, Vis::Pub);
     requests.add_generic(HOLDS_BOUND);
     requests.add_field({ name: "cache", type: `${CACHE}<${bk}>`, vis: Vis::Pub });
-    requests.add_field({ name: "pasts", type: "List<i64>", vis: Vis::Pub });
-    requests.add_field({ name: "tokens", type: "List<i64>", vis: Vis::Pub });
-    requests.add_field({ name: "active", type: "List<bool>", vis: Vis::Pub });
-    requests.add_field({ name: "capacity", type: "i32" });
+    requests.add_field({ name: "slots", type: "RequestSlots", vis: Vis::Pub });
     requests.set_doc(
         "The requests decoding side by side, one in each slot: a row of the cache,
-each holding `capacity` positions. A slot holds its past, its last token,
-and whether a request is in it. The cache is kept through these calls.",
+which `slots` keeps the rest of. The cache is kept through these calls.",
     );
     w.blank();
     requests.emit(w);
@@ -1654,37 +1636,27 @@ returns.",
                 .emit(
                     w,
                     |w| {
+                        w.line("let held = RequestSlots::new(slots, capacity);");
                         w.line(
-                            `assert capacity_of(slots) == slots && capacity_of(capacity) == capacity, "a slot count and a capacity are each one capacity_of gives";`,
+                            `return ${REQUESTS} { cache: zeroed_fields(backend, &[${empties.join(", ")}]), slots: held };`,
                         );
-                        w.begin(`return ${REQUESTS}`);
-                        w.line(`cache: zeroed_fields(backend, &[${empties.join(", ")}]),`);
-                        w.line("pasts: List::<i64>::filled(slots, 0),");
-                        w.line("tokens: List::<i64>::filled(slots, 0),");
-                        w.line("active: List::<bool>::filled(slots, false),");
-                        w.line("capacity,");
-                        w.end_with(";");
                     },
                 );
             w.blank();
             place.emit(
                 w,
                 |w| {
-                    w.line(`assert !self.active[slot], "a request is placed in an empty slot";`);
                     w.line("retain_fields(backend, &self.cache);");
                     w.line(
                         `let passed = compute(backend, ${compute_args.join(", ")}, &${CACHE}::empty(backend, 1), 0, model);`,
                     );
                     w.line(`let past = ${mask}.extents[1] as i64;`);
-                    w.line(`assert past < self.capacity as i64, "a prompt leaves its slot a position for its steps";`);
+                    w.line(`let token = sampling.first_tokens(&passed.${logits}, past)[0];`);
+                    w.line("self.slots.placed(slot, past, token);");
                     w.line(`let at = shared::<${bk}>(backend, &scalar::<${bk}, i64>(backend, slot as i64));`);
                     w.line(`self.cache = written_fields(backend, &self.cache, &passed.cache, &[${grown_indices.join(
                         ", ",
                     )}], &at);`);
-                    w.line(`let token = sampling.first_tokens(&passed.${logits}, past)[0];`);
-                    w.line("self.pasts[slot] = past;");
-                    w.line("self.tokens[slot] = token;");
-                    w.line("self.active[slot] = true;");
                     w.line("return token;");
                 },
             );
@@ -1693,33 +1665,18 @@ returns.",
                 .set_doc("Empties `slot`. Its row goes on running, and no one reads it.")
                 .set_receiver("&mut self")
                 .add_param({ name: "slot", type: "i32" })
-                .emit(w, |w| {
-                    w.line("self.pasts[slot] = 0;");
-                    w.line("self.tokens[slot] = 0;");
-                    w.line("self.active[slot] = false;");
-                });
+                .emit(w, |w| w.line("self.slots.release(slot);"));
             w.blank();
             decode.emit(
                 w,
                 |w| {
-                    w.line("let slots = self.pasts.len();");
-                    w.line(`let ids = ${ids_type} { data: self.tokens, extents: [slots, 1] };`);
-                    w.line("let mut open: List<i64> = [];");
-                    w.begin("for let past of self.pasts");
-                    w.line("open.extend(&List::<i64>::filled(to_extent(past + 1), 1));");
-                    w.line("open.extend(&List::<i64>::filled(self.capacity - to_extent(past + 1), 0));");
-                    w.end();
-                    w.line(`let mask = ${mask_type} { data: open, extents: [slots, self.capacity] };`);
+                    w.line(`let ids = self.slots.last_tokens::<[${ids_axes}]>();`);
+                    w.line(`let mask = self.slots.open_positions::<[${mask_axes}]>();`);
                     w.line(
-                        `let decoded = ${DECODE_ROWS}(backend, ${decode_args.join(", ")}, &self.cache, &self.pasts, steps, sampling, model);`,
+                        `let decoded = ${DECODE_ROWS}(backend, ${decode_args.join(", ")}, &self.cache, self.slots.pasts(), steps, sampling, model);`,
                     );
                     w.line("self.cache = decoded.cache;");
-                    w.begin("for let slot of 0..<slots");
-                    w.begin("if self.active[slot]");
-                    w.line("self.pasts[slot] += steps as i64;");
-                    w.line("self.tokens[slot] = decoded.tokens.data[slot * steps + steps - 1];");
-                    w.end();
-                    w.end();
+                    w.line("self.slots.advanced(&decoded.tokens, steps);");
                     w.line("return decoded.tokens;");
                 },
             );
