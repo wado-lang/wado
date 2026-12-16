@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797394851163,
+  "lastUpdate": 1797399180057,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -94217,6 +94217,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/3e21041df4fe6c6ddedd6d4523913fca776ed02c"
         },
         "date": 1797394850070,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7688,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25900,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346769,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "76f5b84cef69ba8b9098a2d7bb5bc8c3c8230b0b",
+          "message": "Merge pull request #3075 from wado-lang/refactor/loam-runtime-model\n\nrefactor(loam): request slots and each row's past checks live in the runtime",
+          "timestamp": "2026-12-16T14:13:14+09:00",
+          "tree_id": "d0c1b291205331065c31825b3ccb6b7278cfb804",
+          "url": "https://github.com/wado-lang/wado/commit/76f5b84cef69ba8b9098a2d7bb5bc8c3c8230b0b"
+        },
+        "date": 1797399178739,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
