@@ -22,8 +22,10 @@ and `ImplSpec`. The specs are built alike:
 - `add_generic` adds a type parameter, where the declaration takes one.
 - `add_field`, `add_param`, `add_case` and `add_member` add a member as a
   `FieldSpec`, `ParamSpec`, `CaseSpec` or `MemberSpec`. The spec's type is the
-  parameter's, so the literal leaves it out: `add_param({ name: "p", type: "i32" })`. Every member has one form, and each optional part, such as a
-  default, a payload, a doc comment or attributes, is a field of its spec.
+  parameter's, so the literal leaves it out:
+  `add_param({ name: "p", type: "i32" })`. Every member has one form, and each
+  optional part, such as a default, a payload, a doc comment or attributes, is
+  a field of its spec.
 
 Every setter returns the spec, so calls chain.
 

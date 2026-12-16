@@ -7,8 +7,6 @@ each:
 - [Loam on TPU and WebGPU](./devices.md): running at the best speed on both
   devices.
 - [Loam on WebGPU](./webgpu.md): how a pass runs on a WebGPU device.
-- [Loam's Core IR](./core-ir.md): every ONNX operator as a decomposition into a
-  small core set, which every analysis reads alone. Not settled.
 - [The Experts on WebGPU](./experts-on-webgpu.md) and
   [Experts on the CPU](./cpu-experts.md): gpt-oss-20b at llama.cpp's latency.
 - [Loam Tokenizer](./tokenizer.md): the tokenizer.
@@ -17,6 +15,115 @@ each:
 
 A roadmap item in [TODO.md](../TODO.md) writes its design here when it is
 finished. Where it changes a decision the WEP made, it names the WEP's section.
+
+## The Core IR
+
+Each ONNX operator becomes a few operations of a small, typed core set as the
+model is read, and every analysis after that reads the core operations only. An
+operator is decided once, where it is decomposed, rather than once in each
+analysis, so an analysis cannot miss one, and an attribute is read in one
+place.
+
+### Two Layers
+
+- The ONNX front end. `OnnxOp` names every operator the specifications define,
+  domain-qualified, and the reader refuses a name none defines. For each ONNX
+  operator Loam decides one thing: whether it has a decomposition. That is the
+  one place an operator Loam does not take is refused. A decomposition reads
+  the node's attributes and the element and rank of each operand, and writes
+  core operations. It is the only code that reads an ONNX attribute.
+- The core IR. `CoreOp` is a `variant` written by hand, a subset of StableHLO's
+  operations, each carrying its attributes as typed fields:
+  `Reduce(Reduction { reducer, axes, keep })`, `Compare(Comparison)`,
+  `Convolution { window }`. The `Graph` trait in `src/runtime/hlo.wado` is
+  nearly that set already, so emission maps one to one. Each operation's shape
+  rule is written from the StableHLO specification. Every analysis matches
+  every operation with no default arm, so a core operation added stops the
+  build of Loam itself until every analysis has decided what it does.
+
+The core set grows only where an operator cannot be written in it: a `sort`
+for `TopK`, an `fft` for `DFT`, and so on. Each such operation is implemented
+by every backend, as the roadmap requires of every item.
+
+Whether the type-level axes that stage 0 names (Axis Identity Is a Type) carry
+through a decomposition unchanged is open. Each StableHLO operation states how
+its result's axes relate to its operands', which suggests they do.
+
+### Stage 0 as One Interpretation
+
+Stage 0 reads the ONNX nodes in order. Each node is decomposed, and the core
+operations it becomes are interpreted at once: each value's element, shape and,
+where the build knows it, its elements. The decomposition of the next node then
+knows the types of its operands. Folding is this interpretation where every
+operand is known, so `Shape` and `Range` fold as core operations, and no rule
+of stage 0 or of folding is written for an ONNX operator.
+
+### Composites
+
+An operation whose speed needs a kernel of its own is a composite, as
+StableHLO's `composite` is: a method of the `Graph` trait whose default body is
+the decomposition, as
+[devices.md](./devices.md#a-composite-is-a-computation-no-fusion-reaches)
+says, so the decomposition is written once, in the runtime. Emission calls the
+methods for a core operation:
+
+- `Attention`: `group_query_attention`. GPT-2's attention, which the check
+  makes of its parts with `spell_attentions` in `lowering.wado`, is one too.
+- `PackedMatMul`: `quantized_product`.
+- `PackedGather`: `quantized_gather`.
+- `Experts`: the function `mixture_of_experts`, which calls the methods
+  `routing` and then `expert_mixture`.
+
+Stage 0 reads a core operation by its shape rule and does not see inside the
+methods.
+
+A composite is added where a benchmark shows the decomposition is slow, never
+before. Each row below runs one program of `benchmark/` twice, from that
+directory, as `mise run` there does:
+
+```sh
+wado run-webgpu -O2 --no-spectre-mitigation --dir ../example/gpt2-124m gpt2_124m/gpt2_124m_webgpu.wado
+wado run-webgpu -O2 --no-spectre-mitigation --dir ../example/gemma3-270m gemma3_270m/q4_webgpu.wado
+```
+
+The second run declines the kernel by an edit made for it alone. For the
+quantized composites, `false &&` heads the condition of the kernel call in
+`WebGpuBackend`'s `quantized_product` and `quantized_gather`, so each falls
+through to its decomposition. For GPT-2's attention, `true ||` heads the
+condition that skips a node in `spell_attentions`' loop over `Softmax`, so the
+parts stay core operations of their own and emission calls no method. Each
+figure is the second run's time over the first's.
+
+| Composite                                  | Program                      | Device                 | Decomposition / kernel |
+| ------------------------------------------ | ---------------------------- | ---------------------- | ---------------------- |
+| GPT-2's attention                          | `gpt2_124m/gpt2_124m_webgpu` | RTX 4060 Ti            | 2.15                   |
+| GPT-2's attention                          | `gpt2_124m/gpt2_124m_webgpu` | llvmpipe (Vulkan, CPU) | 1.03                   |
+| `quantized_product` and `quantized_gather` | `gemma3_270m/q4_webgpu`      | llvmpipe (Vulkan, CPU) | 1.69                   |
+
+On `Cpu`, which has no kernel for attention, GPT-2 takes the same time either
+way.
+
+`Experts` is a composite for a reason beyond speed. gpt-oss-20b's experts
+outgrow the RTX 4060 Ti's 8 GB, so the kernel computes the picks its pools do
+not hold on the host. The decomposition reads every pick from a pool, so with
+`expert_mixture` and `routing` declining their kernels,
+`gpt_oss_20b/gpt_oss_20b_webgpu` stops at a contract instead of running.
+
+### Schemas From the Specification
+
+The facts about an operator that the specification states are generated, not
+written by hand: its name and domain, its attributes and their defaults, its
+operands and outputs, and the opset version each form is available from. Later,
+so are its type constraints. The generator reads ONNX's `docs/Changelog.md` and
+`docs/Changelog-ml.md` and onnxruntime's `docs/ContribOperators.md`, which
+`AGENTS.md` lets Loam read. A node is checked against the form of its version:
+an attribute the form does not name stops the read, and an attribute the
+decomposition does not read is an error in the decomposition.
+
+### Where a Failure Is Reported
+
+A core operation keeps the ONNX node it came from. Every refusal names that
+node and its operator, never the core operation alone.
 
 ## The Probe
 
