@@ -9295,7 +9295,10 @@ impl<'a> Reify<'a> {
                 )
             }
             SitePart::Function => TirExpr::new(
-                TirExprKind::StringLiteral(display_function_name(&ctx.function_name)),
+                TirExprKind::StringLiteral(display_function_name(
+                    &ctx.function_name,
+                    &self.current_module_source,
+                )),
                 string_type,
                 span,
             ),

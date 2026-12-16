@@ -1546,6 +1546,10 @@ test {
 | Method                  | `Point::distance`            |
 | Method of `Box<String>` | `Box::name`                  |
 | Closure                 | `parent_function::{closure}` |
+| Struct field default    | `Point`                      |
+| Global initializer      | `GLOBAL_NAME`                |
+
+Outside any function, `#function` names the item the literal is written in.
 
 ### `#data`
 

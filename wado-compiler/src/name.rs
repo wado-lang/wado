@@ -190,8 +190,10 @@ const CONTRACT_HOLDER_PREFIX: &str = "$contract$";
 /// declaration named `owner`. The declaration's module holds it, where no two
 /// defaults are written at one place.
 pub fn default_holder_name(owner: &str, at: &Span) -> String {
-    format!("$default${owner}${}_{}", at.line, at.column)
+    format!("{DEFAULT_HOLDER_PREFIX}{owner}${}_{}", at.line, at.column)
 }
+
+const DEFAULT_HOLDER_PREFIX: &str = "$default$";
 
 /// The names a default's holder takes the site's file, line and function
 /// under, after the parameters the default names.
@@ -232,11 +234,23 @@ pub fn is_effect_default(name: &str) -> bool {
 /// call-site name a defaulted argument captures. A default implementation's
 /// storage name is an internal detail, so it renders as the operation it
 /// implements (`Log::event`), and a Kiln generator's own function as the
-/// `generate` its author wrote; every other name passes through unchanged.
+/// `generate` its author wrote. Where no function encloses the code, it names
+/// the item that does: a field default's holder its struct (`Stamp`), and a
+/// global of `module` its initializer (`G`). Every other name passes through
+/// unchanged.
 #[must_use]
-pub fn display_function_name(name: &str) -> String {
+pub fn display_function_name(name: &str, module: &ModuleSource) -> String {
     if name == KILN_ADAPTER_GENERATE {
         return KILN_GENERATE.to_string();
+    }
+    if let Some(global) = name.strip_prefix(&global_name(module, "")) {
+        return global.to_string();
+    }
+    if let Some(rest) = name.strip_prefix(DEFAULT_HOLDER_PREFIX) {
+        let (owner, at) = (rest.split_once('$'))
+            .expect("a default holder's name ends in the place of its default");
+        let closures = at.find("::").map_or("", |from| &at[from..]);
+        return format!("{owner}{closures}");
     }
     let Some(rest) = name.strip_prefix(EFFECT_DEFAULT_PREFIX) else {
         return name.to_string();
