@@ -10160,7 +10160,6 @@ fn "core:json/core:json/JsonDeserializer::scan_string_run$sroa[self.input]"(self
 }
 
 fn "core:json/core:json/JsonDeserializer::append_scanned_run$sroa[self.input]"($mv$self$repr, $mv$self$start, $mv$self$end, dst, start, end, valid) {
-    let slice_5: ref "core:prelude/slice.wado//Slice<u8>";
     if @unlikely(valid == 0) {
         cold_path;
         return cold_path, struct.new "core:serde//DeserializeError" { kind: 6, message: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("invalid UTF-8 in string"), used: 23 }, offset: builtin::i64_extend_i32_s(start), path: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } };
@@ -10177,20 +10176,24 @@ fn "core:json/core:json/JsonDeserializer::append_scanned_run$sroa[self.input]"($
         unreachable;
     }
     $mv$self$end = select i32(end < $mv$self$end, local.tee end(select i32(end > start, end, start)), $mv$self$end);
-    if @unlikely("core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix"(local.tee slice_5(struct.new "core:prelude/slice.wado//Slice<u8>" { repr: $mv$self$repr, start: $mv$self$start + start, end: $mv$self$start + $mv$self$end }).repr, slice_5.start, slice_5.end) != (local.tee $mv$self$start(slice_5.end) - local.tee $mv$self$end(slice_5.start))) {
+    start = $mv$self$start + start;
+    $mv$self$start = $mv$self$start + $mv$self$end;
+    if @unlikely(block -> i32 {
+        "core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix"($mv$self$repr, start, $mv$self$start);
+    } != ($mv$self$start - start)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::push_bytes<core:prelude/bytes.wado/ByteSlice>$contract_report0"(slice_5, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:1455"), used: 14 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::push_bytes<core:prelude/bytes.wado/ByteSlice>$contract_report0"(struct.new "core:prelude/slice.wado//Slice<u8>" { repr: $mv$self$repr, start: start, end: $mv$self$start }, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:1455"), used: 14 });
         unreachable;
     }
     $inline_core_prelude_string_wado_String__push_bytes_unchecked_core_prelude_bytes_wado_ByteSlice__1: block {
-        break_if $inline_core_prelude_string_wado_String__push_bytes_unchecked_core_prelude_bytes_wado_ByteSlice__1 local.tee $mv$self$start($mv$self$start - $mv$self$end) == 0;
+        break_if $inline_core_prelude_string_wado_String__push_bytes_unchecked_core_prelude_bytes_wado_ByteSlice__1 local.tee $mv$self$start($mv$self$start - start) == 0;
         if @unlikely(local.tee $mv$self$end(dst.used + $mv$self$start) > builtin::array_len(dst.repr)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(dst, $mv$self$end);
         }
-        start = dst.used;
+        end = dst.used;
         dst.used = $mv$self$end;
-        builtin::array_copy<u8>(dst.repr, start, slice_5.repr, slice_5.start, $mv$self$start);
+        builtin::array_copy<u8>(dst.repr, end, $mv$self$repr, start, $mv$self$start);
     };
     return ref.null none;
 }
@@ -10227,8 +10230,8 @@ fn "core:collections/treemap.wado/core:collections/treemap.wado/TreeMap<core:pre
     builtin::array_set_u8(local.tee $load_4(s.repr), start_25, 123);
     start_25 = 0;
     $iter_0 = struct.new "core:collections/entries.wado//MapEntriesRefIter<core:prelude/string.wado/String,core:prelude/option.wado/Option<i32>>" { log: self.log, index: 0 };
-    b1403: block {
-        l1404: loop {
+    b1404: block {
+        l1405: loop {
             if ref.is_null(local.tee $match_12("core:collections/entries.wado/core:collections/entries.wado/MapEntriesRefIter<core:prelude/string.wado/String,core:prelude/option.wado/Option<i32>>^core:prelude/iter.wado/Iterator::next"($iter_0))) == 0 {
                 let $variant_payload_1: ref "tuple//[&core:prelude/string.wado/String, &core:prelude/option.wado/Option<i32>]";
                 key_6 = local.tee $variant_payload_1(ref.as_non_null($match_12)).0;
@@ -10359,16 +10362,16 @@ fn "core:collections/treemap.wado/core:collections/treemap.wado/TreeMap<core:pre
                         new_used_24 = start_57;
                         $load_4 = local.tee $load_22(s.repr);
                         new_used_56 = start_354 + new_used_56;
-                        b1435: block {
-                            l1436: loop {
-                                break_if b1435 (new_used_56 - start_354) < 2;
+                        b1436: block {
+                            l1437: loop {
+                                break_if b1436 (new_used_56 - start_354) < 2;
                                 q = x /u 100_i64;
                                 tens = local.tee start_57(builtin::i32_wrap_i64(x - (q * 100_i64))) / 10;
                                 builtin::array_set_u8($load_22, new_used_56 - 1, (48 + start_57) - (tens * 10));
                                 builtin::array_set_u8($load_22, new_used_56 - 2, 48 + tens);
                                 new_used_56 = new_used_56 - 2;
                                 x = q;
-                                continue l1436;
+                                continue l1437;
                             };
                         };
                         if new_used_56 > start_354 {
@@ -10399,10 +10402,10 @@ fn "core:collections/treemap.wado/core:collections/treemap.wado/TreeMap<core:pre
                     return r_132;
                 }
             } else {
-                break b1403;
+                break b1404;
             }
             s.used = new_used_24;
-            continue l1404;
+            continue l1405;
         };
     };
     if @unlikely(local.tee new_used_24(s.used + 1) > builtin::array_len(s.repr)) {
@@ -10464,8 +10467,8 @@ fn "core:collections/treemap.wado/core:collections/treemap.wado/TreeMap<core:pre
     builtin::array_set_u8(local.tee $load_4(s.repr), start_24, 123);
     start_24 = 0;
     $iter_0 = struct.new "core:collections/entries.wado//MapEntriesRefIter<core:prelude/string.wado/String,i32>" { log: self.log, index: 0 };
-    b1445: block {
-        l1446: loop {
+    b1446: block {
+        l1447: loop {
             if ref.is_null(local.tee $match_12("core:collections/entries.wado/core:collections/entries.wado/MapEntriesRefIter<core:prelude/string.wado/String,i32>^core:prelude/iter.wado/Iterator::next"($iter_0))) == 0 {
                 let $variant_payload_1: ref "tuple//[&core:prelude/string.wado/String, &i32]";
                 key_6 = local.tee $variant_payload_1(ref.as_non_null($match_12)).0;
@@ -10594,16 +10597,16 @@ fn "core:collections/treemap.wado/core:collections/treemap.wado/TreeMap<core:pre
                 start_333 = new_used_23;
                 new_used_23 = start_56;
                 new_used_55 = start_333 + new_used_55;
-                b1476: block {
-                    l1477: loop {
-                        break_if b1476 (new_used_55 - start_333) < 2;
+                b1477: block {
+                    l1478: loop {
+                        break_if b1477 (new_used_55 - start_333) < 2;
                         q = x /u 100_i64;
                         tens = local.tee start_56(builtin::i32_wrap_i64(x - (q * 100_i64))) / 10;
                         builtin::array_set_u8($load_4, new_used_55 - 1, (48 + start_56) - (tens * 10));
                         builtin::array_set_u8($load_4, new_used_55 - 2, 48 + tens);
                         new_used_55 = new_used_55 - 2;
                         x = q;
-                        continue l1477;
+                        continue l1478;
                     };
                 };
                 if new_used_55 > start_333 {
@@ -10619,10 +10622,10 @@ fn "core:collections/treemap.wado/core:collections/treemap.wado/TreeMap<core:pre
                     return $hfs_call_401;
                 }
             } else {
-                break b1445;
+                break b1446;
             }
             s.used = new_used_23;
-            continue l1446;
+            continue l1447;
         };
     };
     if @unlikely(local.tee new_used_23(s.used + 1) > builtin::array_len(s.repr)) {
@@ -10663,8 +10666,8 @@ fn "core:collections/treemap.wado/core:collections/treemap.wado/TreeMap<core:pre
     builtin::array_set_u8(s.repr, start_25, 123);
     start_25 = 0;
     $iter_0 = struct.new "core:collections/entries.wado//MapEntriesRefIter<core:prelude/string.wado/String,core:prelude/string.wado/String>" { log: self.log, index: 0 };
-    b1484: block {
-        l1485: loop {
+    b1485: block {
+        l1486: loop {
             if ref.is_null(local.tee $match_12("core:collections/entries.wado/core:collections/entries.wado/MapEntriesRefIter<core:prelude/string.wado/String,core:prelude/string.wado/String>^core:prelude/iter.wado/Iterator::next"($iter_0))) == 0 {
                 let $variant_payload_1: ref "tuple//[&core:prelude/string.wado/String, &core:prelude/string.wado/String]";
                 key_6 = local.tee $variant_payload_1(ref.as_non_null($match_12)).0;
@@ -10704,10 +10707,10 @@ fn "core:collections/treemap.wado/core:collections/treemap.wado/TreeMap<core:pre
                 "core:json/core:json/write_escaped_string<&core:prelude/string.wado/String>"(s, value_7);
                 start_25 = start_25 + 1;
             } else {
-                break b1484;
+                break b1485;
             }
             new_used_24 = s.used;
-            continue l1485;
+            continue l1486;
         };
     };
     if @unlikely(local.tee new_used_24(s.used + 1) > builtin::array_len(s.repr)) {
@@ -10758,8 +10761,8 @@ fn "core:collections/treemap.wado/core:collections/treemap.wado/TreeMap<core:pre
         break $thread_$inline_core_json_JsonDeserializer__open_container_0;
     };
     result = struct.new "core:collections/treemap.wado//TreeMap<core:prelude/string.wado/String,i32>" { log: struct.new "core:collections/entries.wado//EntryLog<core:prelude/string.wado/String,i32>" { keys: builtin::array_new<ref "core:prelude/string.wado//String">(0), values: builtin::array_new<i32>(0), alive: builtin::array_new<bool>(0), count: 0, size: 0, deleted_count: 0 }, slots: builtin::array_new<i32>(0), nkeys: builtin::array_new<ref "core:prelude/string.wado//String">(0), kids: builtin::array_new<i32>(0), lens: builtin::array_new<i32>(0), nodes: 0, root: -1, height: 0 };
-    b1496: block {
-        l1497: loop {
+    b1497: block {
+        l1498: loop {
             let $match_scrut_1: ref "core:prelude/option.wado//Result<core:prelude/option.wado/Option<core:prelude/string.wado/String>,core:serde/DeserializeError>";
             let $mv$$local_17$1: ref null "core:prelude/string.wado//String";
             let $mv$$local_17$2: ref null "core:serde//DeserializeError";
@@ -10805,9 +10808,9 @@ fn "core:collections/treemap.wado/core:collections/treemap.wado/TreeMap<core:pre
                     break $thread_$inline_core_collections_treemap_wado_TreeMap_core_prelude_string_wado_String_i32___insert_decoded_2;
                 };
             } else {
-                break b1496;
+                break b1497;
             }
-            continue l1497;
+            continue l1498;
         };
     };
     $thread_$inline_core_json_JsonMapAccess_core_serde_DeserializeMap__end_sroa_self_value__14: block {
@@ -10921,16 +10924,16 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<serde_json_
     start_166 = $sroa_out_used_323;
     $sroa_out_used_323 = is_negative_65;
     t = start_166 + t;
-    b1527: block {
-        l1528: loop {
-            break_if b1527 (t - start_166) < 2;
+    b1528: block {
+        l1529: loop {
+            break_if b1528 (t - start_166) < 2;
             q = x /u 100_i64;
             tens = local.tee is_negative_65(builtin::i32_wrap_i64(x - (q * 100_i64))) / 10;
             builtin::array_set_u8($sroa_out_repr_322, t - 1, (48 + is_negative_65) - (tens * 10));
             builtin::array_set_u8($sroa_out_repr_322, t - 2, 48 + tens);
             t = t - 2;
             x = q;
-            continue l1528;
+            continue l1529;
         };
     };
     if t > start_166 {
@@ -10988,14 +10991,14 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelud
     if val_i64_70 == 0_i64 {
         builtin::array_set_u8($sroa_out_repr_330, 0, 48);
     } else {
-        b1534: block {
-            l1535: loop {
-                break_if b1534 val_i64_70 == 0_i64;
+        b1535: block {
+            l1536: loop {
+                break_if b1535 val_i64_70 == 0_i64;
                 q = q - 1;
                 digit = builtin::i32_wrap_i64(val_i64_70 & 15_i64);
                 builtin::array_set_u8($sroa_out_repr_330, q, select i32(digit < 10, 48 + digit, (97 + digit) - 10));
                 val_i64_70 = val_i64_70 >>u 4_i64;
-                continue l1535;
+                continue l1536;
             };
         };
     }

@@ -84,7 +84,7 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(26)
 
-type "functype//effect_interface_default_body.wado/$effect_default$Log$emit" = fn(ref "core:prelude/string.wado//String");  // TypeId(27)
+type "functype//effect_interface_default_body.wado/$effect_default$Log$emit" = fn(ref Array<u8>, i32);  // TypeId(27)
 
 type "functype//effect_interface_default_body.wado/run" = fn();  // TypeId(28)
 
@@ -118,7 +118,7 @@ type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/
 
 type "functype//effect_interface_default_body.wado/effect_interface_default_body.wado/$Closure_0::$call" = fn(ref "effect_interface_default_body.wado//$Closure_0") -> ref "core:prelude/string.wado//String";  // TypeId(43)
 
-type "functype//effect_interface_default_body.wado/effect_interface_default_body.wado/$Closure_1::$call" = fn(ref "effect_interface_default_body.wado//$Closure_1", ref "core:prelude/string.wado//String");  // TypeId(44)
+type "functype//effect_interface_default_body.wado/effect_interface_default_body.wado/$Closure_1::$call" = fn(ref "effect_interface_default_body.wado//$Closure_1", ref Array<u8>, i32);  // TypeId(44)
 
 type "functype//effect_interface_default_body.wado/effect_interface_default_body.wado/$Closure_2::$call$dae[self]" = fn(i32) -> bool;  // TypeId(45)
 
@@ -165,10 +165,9 @@ global global:core:builtin::$shared$canonical//CanonicalClosure_0$0: ref "canoni
 global global:core:builtin::$shared$canonical//CanonicalClosure_1$1: ref "canonical//CanonicalClosure_1" = struct.new "canonical//CanonicalClosure_1" { env: struct.new "effect_interface_default_body.wado//$Closure_4" {}, func: ref.as_non_null(ref.func "closure/effect_interface_default_body.wado/$closure_wrapper_4") };
 global global:core:builtin::$shared$canonical//CanonicalClosure_2$2: ref "canonical//CanonicalClosure_2" = struct.new "canonical//CanonicalClosure_2" { env: struct.new "effect_interface_default_body.wado//$Closure_5" {}, func: ref.as_non_null(ref.func "closure/effect_interface_default_body.wado/$closure_wrapper_5") };
 
-fn "effect_interface_default_body.wado/$effect_default$Log$emit"(message) {
+fn "effect_interface_default_body.wado/$effect_default$Log$emit"($mv$message$repr, $mv$message$used) {
     let self_1: ref "core:prelude/list.wado//List<core:prelude/string.wado/String>";
     let out_7: ref "core:prelude/string.wado//String";
-    let n_163: i32;
     let new_used_167: i32;
     let start_168: i32;
     self_1 = global:effect_interface_default_body.wado::LINES;
@@ -177,14 +176,14 @@ fn "effect_interface_default_body.wado/$effect_default$Log$emit"(message) {
     $inline_core_prelude_format_wado_pad_text_core_prelude_string_wado_String__30: block {
         $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0: block {
             $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_2: block {
-                break_if $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_2 local.tee n_163(message.used) == 0;
-                if @unlikely(local.tee new_used_167(8 + n_163) > 24) {
+                break_if $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_2 $mv$message$used == 0;
+                if @unlikely(local.tee new_used_167(8 + $mv$message$used) > 24) {
                     cold_path;
                     "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_7, new_used_167);
                 }
                 start_168 = out_7.used;
                 out_7.used = new_used_167;
-                builtin::array_copy<u8>(out_7.repr, start_168, message.repr, 0, n_163);
+                builtin::array_copy<u8>(out_7.repr, start_168, $mv$message$repr, 0, $mv$message$used);
             };
             break $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0;
         };
@@ -193,12 +192,12 @@ fn "effect_interface_default_body.wado/$effect_default$Log$emit"(message) {
     $inline_core_prelude_string_wado_String__internal_push_view_47: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_47;
     };
-    if @unlikely(local.tee n_163(self_1.used) >= builtin::array_len(self_1.repr)) {
+    if @unlikely(local.tee $mv$message$used(self_1.used) >= builtin::array_len(self_1.repr)) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>::grow"(self_1);
     }
-    builtin::array_set<ref "core:prelude/string.wado//String">(self_1.repr, n_163, out_7);
-    self_1.used = n_163 + 1;
+    builtin::array_set<ref "core:prelude/string.wado//String">(self_1.repr, $mv$message$used, out_7);
+    self_1.used = $mv$message$used + 1;
 }
 
 fn "effect_interface_default_body.wado/run"() with Stdout, Log {
@@ -230,7 +229,7 @@ fn "effect_interface_default_body.wado/run"() with Stdout, Log {
             call_ref "functype/$canonical_closure_fn_1"($indirect_call_1.func, local.tee $indirect_call_1($local_2_131.op_emit).env, message_129);
             break $inline__effect_dispatch__effect_interface_default_body_wado_Log__emit_0: global:effect_interface_default_body.wado::$effect_effect_interface_default_body.wado/Log = $local_1_130;
         } else {
-            break $inline__effect_dispatch__effect_interface_default_body_wado_Log__emit_0: "effect_interface_default_body.wado/$effect_default$Log$emit"(message_129);
+            break $inline__effect_dispatch__effect_interface_default_body_wado_Log__emit_0: "effect_interface_default_body.wado/$effect_default$Log$emit"(message_129.repr, message_129.used);
         }
     };
     message_129 = $inline__effect_dispatch__effect_interface_default_body_wado_Log__label_1: block -> ref "core:prelude/string.wado//String" {
@@ -277,7 +276,7 @@ fn "effect_interface_default_body.wado/run"() with Stdout, Log {
             call_ref "functype/$canonical_closure_fn_1"($indirect_call_1.func, local.tee $indirect_call_1($local_2_131.op_emit).env, message_129);
             break $inline__effect_dispatch__effect_interface_default_body_wado_Log__emit_4: global:effect_interface_default_body.wado::$effect_effect_interface_default_body.wado/Log = $local_1_163;
         } else {
-            break $inline__effect_dispatch__effect_interface_default_body_wado_Log__emit_4: "effect_interface_default_body.wado/$effect_default$Log$emit"(message_129);
+            break $inline__effect_dispatch__effect_interface_default_body_wado_Log__emit_4: "effect_interface_default_body.wado/$effect_default$Log$emit"(message_129.repr, message_129.used);
         }
     };
     message_129 = $inline__effect_dispatch__effect_interface_default_body_wado_Log__label_3: block -> ref "core:prelude/string.wado//String" {
@@ -384,7 +383,7 @@ fn "effect_interface_default_body.wado/run"() with Stdout, Log {
             call_ref "functype/$canonical_closure_fn_1"($indirect_call_1.func, local.tee $indirect_call_1($local_2_131.op_emit).env, message_129);
             break $inline__effect_dispatch__effect_interface_default_body_wado_Log__emit_11: global:effect_interface_default_body.wado::$effect_effect_interface_default_body.wado/Log = $local_1_130;
         } else {
-            break $inline__effect_dispatch__effect_interface_default_body_wado_Log__emit_11: "effect_interface_default_body.wado/$effect_default$Log$emit"(message_129);
+            break $inline__effect_dispatch__effect_interface_default_body_wado_Log__emit_11: "effect_interface_default_body.wado/$effect_default$Log$emit"(message_129.repr, message_129.used);
         }
     };
     message_129 = $inline__effect_dispatch__effect_interface_default_body_wado_Log__label_47: block -> ref "core:prelude/string.wado//String" {
@@ -429,7 +428,7 @@ fn "effect_interface_default_body.wado/run"() with Stdout, Log {
             call_ref "functype/$canonical_closure_fn_1"($indirect_call_1.func, local.tee $indirect_call_1($local_2_131.op_emit).env, message_129);
             break $inline__effect_dispatch__effect_interface_default_body_wado_Log__emit_15: global:effect_interface_default_body.wado::$effect_effect_interface_default_body.wado/Log = $local_1_163;
         } else {
-            break $inline__effect_dispatch__effect_interface_default_body_wado_Log__emit_15: "effect_interface_default_body.wado/$effect_default$Log$emit"(message_129);
+            break $inline__effect_dispatch__effect_interface_default_body_wado_Log__emit_15: "effect_interface_default_body.wado/$effect_default$Log$emit"(message_129.repr, message_129.used);
         }
     };
     message_129 = $inline__effect_dispatch__effect_interface_default_body_wado_Log__label_49: block -> ref "core:prelude/string.wado//String" {
@@ -795,33 +794,33 @@ fn "effect_interface_default_body.wado/effect_interface_default_body.wado/$Closu
     return self.$capture_0.tag;
 }
 
-fn "effect_interface_default_body.wado/effect_interface_default_body.wado/$Closure_1::$call"(self, message) {
+fn "effect_interface_default_body.wado/effect_interface_default_body.wado/$Closure_1::$call"(self, $mv$message$repr, $mv$message$used) {
     let $load_12: ref Array<u8>;
     let self_2: ref "effect_interface_default_body.wado//Collect";
     let self_4: ref "core:prelude/list.wado//List<core:prelude/string.wado/String>";
     let out_14: ref "core:prelude/string.wado//String";
+    let text_60: ref "core:prelude/string.wado//String";
     let n_329: i32;
     let new_used_333: i32;
     let start_334: i32;
-    let $sroa_t_h0_1220: ref "core:prelude/string.wado//String";
     self_2 = self.$capture_0;
     self_4 = global:effect_interface_default_body.wado::LINES;
-    $sroa_t_h0_1220 = self_2.tag;
     out_14 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(33), used: 0 };
     $inline_core_prelude_string_wado_String__format_effect_interface_default_body_wado__tmpl_60f2adf5184ddec7__core_prelude_string_wado_String_core_prelude_string_wado_String___specialized0_specialized0_0__$inline_core_prelude_string_wado_String__internal_push_view_13: block {
         break $inline_core_prelude_string_wado_String__format_effect_interface_default_body_wado__tmpl_60f2adf5184ddec7__core_prelude_string_wado_String_core_prelude_string_wado_String___specialized0_specialized0_0__$inline_core_prelude_string_wado_String__internal_push_view_13;
     };
     $inline_core_prelude_string_wado_String__format_effect_interface_default_body_wado__tmpl_60f2adf5184ddec7__core_prelude_string_wado_String_core_prelude_string_wado_String___specialized0_specialized0_0__$inline_core_prelude_format_wado_pad_text_core_prelude_string_wado_String__21: block {
+        text_60 = self_2.tag;
         $inline_core_prelude_string_wado_String__format_effect_interface_default_body_wado__tmpl_60f2adf5184ddec7__core_prelude_string_wado_String_core_prelude_string_wado_String___specialized0_specialized0_0__$inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0: block {
             $inline_core_prelude_string_wado_String__format_effect_interface_default_body_wado__tmpl_60f2adf5184ddec7__core_prelude_string_wado_String_core_prelude_string_wado_String___specialized0_specialized0_0__$inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_2: block {
-                break_if $inline_core_prelude_string_wado_String__format_effect_interface_default_body_wado__tmpl_60f2adf5184ddec7__core_prelude_string_wado_String_core_prelude_string_wado_String___specialized0_specialized0_0__$inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_2 local.tee n_329($sroa_t_h0_1220.used) == 0;
+                break_if $inline_core_prelude_string_wado_String__format_effect_interface_default_body_wado__tmpl_60f2adf5184ddec7__core_prelude_string_wado_String_core_prelude_string_wado_String___specialized0_specialized0_0__$inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_2 local.tee n_329(text_60.used) == 0;
                 if @unlikely(local.tee new_used_333(0 + n_329) > builtin::array_len(out_14.repr)) {
                     cold_path;
                     "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_14, new_used_333);
                 }
                 start_334 = out_14.used;
                 out_14.used = new_used_333;
-                builtin::array_copy<u8>(out_14.repr, start_334, $sroa_t_h0_1220.repr, 0, n_329);
+                builtin::array_copy<u8>(out_14.repr, start_334, text_60.repr, 0, n_329);
             };
             break $inline_core_prelude_string_wado_String__format_effect_interface_default_body_wado__tmpl_60f2adf5184ddec7__core_prelude_string_wado_String_core_prelude_string_wado_String___specialized0_specialized0_0__$inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0;
         };
@@ -837,14 +836,14 @@ fn "effect_interface_default_body.wado/effect_interface_default_body.wado/$Closu
     $inline_core_prelude_string_wado_String__format_effect_interface_default_body_wado__tmpl_60f2adf5184ddec7__core_prelude_string_wado_String_core_prelude_string_wado_String___specialized0_specialized0_0__$inline_core_prelude_format_wado_pad_text_core_prelude_string_wado_String__65: block {
         $inline_core_prelude_string_wado_String__format_effect_interface_default_body_wado__tmpl_60f2adf5184ddec7__core_prelude_string_wado_String_core_prelude_string_wado_String___specialized0_specialized0_0__$inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__2: block {
             $inline_core_prelude_string_wado_String__format_effect_interface_default_body_wado__tmpl_60f2adf5184ddec7__core_prelude_string_wado_String_core_prelude_string_wado_String___specialized0_specialized0_0__$inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__2__$inline_core_prelude_string_wado_String__internal_push_string_2: block {
-                break_if $inline_core_prelude_string_wado_String__format_effect_interface_default_body_wado__tmpl_60f2adf5184ddec7__core_prelude_string_wado_String_core_prelude_string_wado_String___specialized0_specialized0_0__$inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__2__$inline_core_prelude_string_wado_String__internal_push_string_2 local.tee new_used_333(message.used) == 0;
-                if @unlikely(local.tee n_329(n_329 + new_used_333) > builtin::array_len($load_12)) {
+                break_if $inline_core_prelude_string_wado_String__format_effect_interface_default_body_wado__tmpl_60f2adf5184ddec7__core_prelude_string_wado_String_core_prelude_string_wado_String___specialized0_specialized0_0__$inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__2__$inline_core_prelude_string_wado_String__internal_push_string_2 $mv$message$used == 0;
+                if @unlikely(local.tee n_329(n_329 + $mv$message$used) > builtin::array_len($load_12)) {
                     cold_path;
                     "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_14, n_329);
                 }
-                start_334 = out_14.used;
+                new_used_333 = out_14.used;
                 out_14.used = n_329;
-                builtin::array_copy<u8>(out_14.repr, start_334, message.repr, 0, new_used_333);
+                builtin::array_copy<u8>(out_14.repr, new_used_333, $mv$message$repr, 0, $mv$message$used);
             };
             break $inline_core_prelude_string_wado_String__format_effect_interface_default_body_wado__tmpl_60f2adf5184ddec7__core_prelude_string_wado_String_core_prelude_string_wado_String___specialized0_specialized0_0__$inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__2;
         };
@@ -853,12 +852,12 @@ fn "effect_interface_default_body.wado/effect_interface_default_body.wado/$Closu
     $inline_core_prelude_string_wado_String__format_effect_interface_default_body_wado__tmpl_60f2adf5184ddec7__core_prelude_string_wado_String_core_prelude_string_wado_String___specialized0_specialized0_0__$inline_core_prelude_string_wado_String__internal_push_view_82: block {
         break $inline_core_prelude_string_wado_String__format_effect_interface_default_body_wado__tmpl_60f2adf5184ddec7__core_prelude_string_wado_String_core_prelude_string_wado_String___specialized0_specialized0_0__$inline_core_prelude_string_wado_String__internal_push_view_82;
     };
-    if @unlikely(local.tee n_329(self_4.used) >= builtin::array_len(self_4.repr)) {
+    if @unlikely(local.tee $mv$message$used(self_4.used) >= builtin::array_len(self_4.repr)) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>::grow"(self_4);
     }
-    builtin::array_set<ref "core:prelude/string.wado//String">(self_4.repr, n_329, out_14);
-    self_4.used = n_329 + 1;
+    builtin::array_set<ref "core:prelude/string.wado//String">(self_4.repr, $mv$message$used, out_14);
+    self_4.used = $mv$message$used + 1;
 }
 
 fn "effect_interface_default_body.wado/effect_interface_default_body.wado/$Closure_2::$call$dae[self]"(level) {
@@ -897,7 +896,7 @@ fn "effect_interface_default_body.wado/effect_interface_default_body.wado/$Closu
             call_ref "functype/$canonical_closure_fn_1"($indirect_call_1.func, local.tee $indirect_call_1($local_2.op_emit).env, message);
             break $inline__effect_dispatch__effect_interface_default_body_wado_Log__emit_0: global:effect_interface_default_body.wado::$effect_effect_interface_default_body.wado/Log = $local_1;
         } else {
-            break $inline__effect_dispatch__effect_interface_default_body_wado_Log__emit_0: "effect_interface_default_body.wado/$effect_default$Log$emit"(message);
+            break $inline__effect_dispatch__effect_interface_default_body_wado_Log__emit_0: "effect_interface_default_body.wado/$effect_default$Log$emit"(message.repr, message.used);
         }
     };
 }
@@ -928,7 +927,7 @@ fn "closure/effect_interface_default_body.wado/$closure_wrapper_0"($env) {
 }
 
 fn "closure/effect_interface_default_body.wado/$closure_wrapper_1"($env, $p_0) {
-    "effect_interface_default_body.wado/effect_interface_default_body.wado/$Closure_1::$call"(ref.cast "effect_interface_default_body.wado//$Closure_1"($env), $p_0);
+    "effect_interface_default_body.wado/effect_interface_default_body.wado/$Closure_1::$call"(ref.cast "effect_interface_default_body.wado//$Closure_1"($env), $p_0.repr, $p_0.used);
 }
 
 fn "closure/effect_interface_default_body.wado/$closure_wrapper_2"($env, $p_0) {

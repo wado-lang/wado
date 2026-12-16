@@ -249,6 +249,7 @@ fn "coalesce_multivalue_bind_targets.wado/$cm_export__run"() {
     let $sroa_$pattern_temp_0_0_13: i32;
     let $sroa_$pattern_temp_0_1_14: i32;
     let out_60: ref "core:prelude/string.wado//String";
+    let hi_129: i64;
     let new_repr: ref Array<u8>;
     let self_176: i32;
     self_5 = black_box(struct.new "core:prelude/int128.wado//i128" { low: 0_i64, high: -9223372036854775808_i64 });
@@ -268,24 +269,23 @@ fn "coalesce_multivalue_bind_targets.wado/$cm_export__run"() {
         break $inline_core_prelude_int128_wado_i128_core_prelude_traits_wado_Rem__rem_2__$inline_core_prelude_int128_wado_i128__abs_u128_9: struct.new "core:prelude/int128.wado//u128" { low: other_6.low, high: $load_0 };
     };
     multivalue_bind [self_9, other_10] = "core:prelude/int128.wado/core:prelude/int128.wado/u128::div_rem$lend"(self_9, other_10.low, other_10.high);
-    other_6 = struct.new "core:prelude/int128.wado//i128" { low: other_10.low, high: other_10.high };
-    self_5 = (if self_5.high < 0_i64 -> ref "core:prelude/int128.wado//i128" {
-        multivalue_bind [$load_0, hi_19] = i64.sub128(0_i64, 0_i64, other_6.low, other_6.high);
-        struct.new "core:prelude/int128.wado//i128" { low: $load_0, high: hi_19 };
+    $load_0 = other_10.low;
+    hi_19 = other_10.high;
+    if self_5.high < 0_i64 {
+        multivalue_bind [$load_0, hi_19] = i64.sub128(0_i64, 0_i64, $load_0, hi_19);
     } else {
-        other_6;
-    });
+    }
     out_60 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
     $inline_core_prelude_string_wado_String__format_coalesce_multivalue_bind_targets_wado__tmpl_b45d850e9dc9738d__core_prelude_int128_wado_i128___specialized0_4__$inline_core_prelude_string_wado_String__internal_push_view_20: block {
         break $inline_core_prelude_string_wado_String__format_coalesce_multivalue_bind_targets_wado__tmpl_b45d850e9dc9738d__core_prelude_int128_wado_i128___specialized0_4__$inline_core_prelude_string_wado_String__internal_push_view_20;
     };
     "core:prelude/int128.wado/core:prelude/int128.wado/u128::fmt_decimal_magnitude$specialized0$sroa[f.buf]"(local.tee self_9($inline_core_prelude_string_wado_String__format_coalesce_multivalue_bind_targets_wado__tmpl_b45d850e9dc9738d__core_prelude_int128_wado_i128___specialized0_4__$inline_core_prelude_int128_wado_i128__abs_u128_30: block -> ref "core:prelude/int128.wado//u128" {
-        if local.tee $load_0(self_5.high) < 0_i64 {
-            multivalue_bind [$load_0, hi_19] = i64.sub128(0_i64, 0_i64, self_5.low, $load_0);
-            break $inline_core_prelude_string_wado_String__format_coalesce_multivalue_bind_targets_wado__tmpl_b45d850e9dc9738d__core_prelude_int128_wado_i128___specialized0_4__$inline_core_prelude_int128_wado_i128__abs_u128_30: struct.new "core:prelude/int128.wado//u128" { low: $load_0, high: hi_19 };
+        if hi_19 < 0_i64 {
+            multivalue_bind [$load_0, hi_129] = i64.sub128(0_i64, 0_i64, $load_0, hi_19);
+            break $inline_core_prelude_string_wado_String__format_coalesce_multivalue_bind_targets_wado__tmpl_b45d850e9dc9738d__core_prelude_int128_wado_i128___specialized0_4__$inline_core_prelude_int128_wado_i128__abs_u128_30: struct.new "core:prelude/int128.wado//u128" { low: $load_0, high: hi_129 };
         }
-        break $inline_core_prelude_string_wado_String__format_coalesce_multivalue_bind_targets_wado__tmpl_b45d850e9dc9738d__core_prelude_int128_wado_i128___specialized0_4__$inline_core_prelude_int128_wado_i128__abs_u128_30: struct.new "core:prelude/int128.wado//u128" { low: self_5.low, high: $load_0 };
-    }).low, self_9.high, out_60, self_5.high < 0_i64);
+        break $inline_core_prelude_string_wado_String__format_coalesce_multivalue_bind_targets_wado__tmpl_b45d850e9dc9738d__core_prelude_int128_wado_i128___specialized0_4__$inline_core_prelude_int128_wado_i128__abs_u128_30: struct.new "core:prelude/int128.wado//u128" { low: $load_0, high: hi_19 };
+    }).low, self_9.high, out_60, hi_19 < 0_i64);
     $inline_core_prelude_string_wado_String__format_coalesce_multivalue_bind_targets_wado__tmpl_b45d850e9dc9738d__core_prelude_int128_wado_i128___specialized0_4__$inline_core_prelude_string_wado_String__internal_push_view_45: block {
         break $inline_core_prelude_string_wado_String__format_coalesce_multivalue_bind_targets_wado__tmpl_b45d850e9dc9738d__core_prelude_int128_wado_i128___specialized0_4__$inline_core_prelude_string_wado_String__internal_push_view_45;
     };

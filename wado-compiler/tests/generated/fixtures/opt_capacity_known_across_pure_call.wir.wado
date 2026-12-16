@@ -114,7 +114,7 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(20)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(21)
 
-type "functype//opt_capacity_known_across_pure_call.wado/sign_of" = fn(ref "core:prelude/int128.wado//i128") -> ref "core:prelude/string.wado//String";  // TypeId(22)
+type "functype//opt_capacity_known_across_pure_call.wado/sign_of" = fn(u64, i64) -> ref "core:prelude/string.wado//String";  // TypeId(22)
 
 type "functype//opt_capacity_known_across_pure_call.wado/$hole_fmt$opt_capacity_known_across_pure_call.wado/$tmpl$4ef8d0d92aabf756" = fn(ref "core:prelude/int128.wado//i128", ref "core:prelude/string.wado//String", i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(23)
 
@@ -287,52 +287,51 @@ global global:core:prelude/format.wado::$const_obj_2: ref "core:prelude/string.w
 global global:core:prelude/format.wado::$const_obj_3: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(92, 117, 123), used: 3 };
 global global:core:prelude/numeric.wado::$const_obj_4: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(48, 120), used: 2 };
 
-fn "opt_capacity_known_across_pure_call.wado/sign_of"(t) {
-    let $load_0: i64;
+fn "opt_capacity_known_across_pure_call.wado/sign_of"($mv$t$low, $mv$t$high) {
     let h: ref "core:prelude/int128.wado//u128";
+    let lo_13: i64;
     let hi_14: i64;
     let new_used_50: i32;
     let start_51: i32;
     let $sroa_out_repr_74: ref Array<u8>;
     let $sroa_out_used_75: i32;
     let $sroa_write_back_77: ref "core:prelude/string.wado//String";
-    let $sroa_slot_154: u64;
+    let $contract_arg_0: u64;
     $sroa_out_repr_74 = builtin::array_new<u8>(16);
     $sroa_out_used_75 = 0;
     $inline_core_prelude_int128_wado_i128__abs_u128_1: block {
-        if local.tee $load_0(t.high) < 0_i64 {
-            multivalue_bind [$load_0, hi_14] = i64.sub128(0_i64, 0_i64, t.low, $load_0);
-            $sroa_slot_154 = $load_0;
-            $load_0 = hi_14;
+        if $mv$t$high < 0_i64 {
+            multivalue_bind [lo_13, hi_14] = i64.sub128(0_i64, 0_i64, $mv$t$low, $mv$t$high);
             break $inline_core_prelude_int128_wado_i128__abs_u128_1;
         }
-        $sroa_slot_154 = t.low;
+        lo_13 = $mv$t$low;
+        hi_14 = $mv$t$high;
         break $inline_core_prelude_int128_wado_i128__abs_u128_1;
     };
     h = $inline_core_prelude_int128_wado_u128__div_rem_lend_specialized1_0: block -> ref "tuple//[core:prelude/int128.wado/u128, core:prelude/int128.wado/u128]" {
-        if $load_0 == 0_i64 {
-            break $inline_core_prelude_int128_wado_u128__div_rem_lend_specialized1_0: struct.new "tuple//[core:prelude/int128.wado/u128, core:prelude/int128.wado/u128]" { 0: struct.new "core:prelude/int128.wado//u128" { low: $sroa_slot_154 /u 2_i64, high: 0_i64 }, 1: struct.new "core:prelude/int128.wado//u128" { low: $sroa_slot_154 %u 2_i64, high: 0_i64 } };
+        if hi_14 == 0_i64 {
+            break $inline_core_prelude_int128_wado_u128__div_rem_lend_specialized1_0: struct.new "tuple//[core:prelude/int128.wado/u128, core:prelude/int128.wado/u128]" { 0: struct.new "core:prelude/int128.wado//u128" { low: lo_13 /u 2_i64, high: 0_i64 }, 1: struct.new "core:prelude/int128.wado//u128" { low: lo_13 %u 2_i64, high: 0_i64 } };
         } else {
-            multivalue_bind [hi_14, $sroa_slot_154] = "core:prelude/int128.wado/core:prelude/int128.wado/u128::div_rem_wide$unchecked"(local.tee hi_14($load_0 %u 2_i64), $sroa_slot_154, if @unlikely(hi_14 >=u 2_i64) {
+            multivalue_bind [lo_13, $contract_arg_0] = "core:prelude/int128.wado/core:prelude/int128.wado/u128::div_rem_wide$unchecked"(local.tee $contract_arg_0(hi_14 %u 2_i64), lo_13, if @unlikely($contract_arg_0 >=u 2_i64) {
                 cold_path;
-                "core:prelude/int128.wado/core:prelude/int128.wado/u128::div_rem_wide$contract_report0"(hi_14, 2_i64, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/int128.wado:355"), used: 28 });
+                "core:prelude/int128.wado/core:prelude/int128.wado/u128::div_rem_wide$contract_report0"($contract_arg_0, 2_i64, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/int128.wado:355"), used: 28 });
                 unreachable;
             }; 2_i64);
-            break $inline_core_prelude_int128_wado_u128__div_rem_lend_specialized1_0: struct.new "tuple//[core:prelude/int128.wado/u128, core:prelude/int128.wado/u128]" { 0: struct.new "core:prelude/int128.wado//u128" { low: hi_14, high: $load_0 /u 2_i64 }, 1: struct.new "core:prelude/int128.wado//u128" { low: $sroa_slot_154, high: 0_i64 } };
+            break $inline_core_prelude_int128_wado_u128__div_rem_lend_specialized1_0: struct.new "tuple//[core:prelude/int128.wado/u128, core:prelude/int128.wado/u128]" { 0: struct.new "core:prelude/int128.wado//u128" { low: lo_13, high: hi_14 /u 2_i64 }, 1: struct.new "core:prelude/int128.wado//u128" { low: $contract_arg_0, high: 0_i64 } };
         }
         unreachable;
     }.0;
     if $inline_core_prelude_int128_wado_i128_core_prelude_traits_wado_Ord__cmp_9: block -> "core:prelude/traits.wado//enum:Ordering" {
-        if local.tee $load_0(t.high) < 0_i64 {
+        if $mv$t$high < 0_i64 {
             break $inline_core_prelude_int128_wado_i128_core_prelude_traits_wado_Ord__cmp_9: 0;
         }
-        if $load_0 > 0_i64 {
+        if $mv$t$high > 0_i64 {
             break $inline_core_prelude_int128_wado_i128_core_prelude_traits_wado_Ord__cmp_9: 2;
         }
-        if local.tee $load_0(t.low) <u 0_i64 {
+        if $mv$t$low <u 0_i64 {
             break $inline_core_prelude_int128_wado_i128_core_prelude_traits_wado_Ord__cmp_9: 0;
         }
-        if $load_0 >u 0_i64 {
+        if $mv$t$low >u 0_i64 {
             break $inline_core_prelude_int128_wado_i128_core_prelude_traits_wado_Ord__cmp_9: 2;
         }
         break $inline_core_prelude_int128_wado_i128_core_prelude_traits_wado_Ord__cmp_9: 1;
@@ -369,7 +368,7 @@ fn "opt_capacity_known_across_pure_call.wado/$cm_export__run"() {
     let a_end: i32;
     let i: i32;
     let $licm_repr_15: ref Array<u8>;
-    $v_1 = "opt_capacity_known_across_pure_call.wado/sign_of"(local.tee $v_0(black_box(struct.new "core:prelude/int128.wado//i128" { low: -5_i64, high: -1_i64 })));
+    $v_1 = "opt_capacity_known_across_pure_call.wado/sign_of"(local.tee $v_0(black_box(struct.new "core:prelude/int128.wado//i128" { low: -5_i64, high: -1_i64 })).low, $v_0.high);
     if @unlikely($inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: block -> bool {
         if local.tee a_end($v_1.used) != 1 {
             break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: 0;

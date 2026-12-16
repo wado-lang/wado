@@ -136,9 +136,7 @@ fn "opt_variant_known_case.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-str
 }
 
 fn "opt_variant_known_case.wado/$cm_export__run"() {
-    let $load_35: ref "Array<opt_variant_known_case.wado/Param>";
     let v_1: i32;
-    let params: ref "core:prelude/list.wado//List<opt_variant_known_case.wado/Param>";
     let value_12: ref "opt_variant_known_case.wado//Param";
     let new_repr_39: ref Array<u8>;
     let is_negative_205: bool;
@@ -149,6 +147,8 @@ fn "opt_variant_known_case.wado/$cm_export__run"() {
     let $sroa_out_repr_1761: ref Array<u8>;
     let $sroa_out_used_1762: i32;
     let $sroa_write_back_1769: ref "core:prelude/string.wado//String";
+    let $sroa_params_repr_1776: ref "Array<opt_variant_known_case.wado/Param>";
+    let $sroa_write_back_1778: ref "core:prelude/list.wado//List<opt_variant_known_case.wado/Param>";
     v_1 = black_box(7);
     $sroa_out_repr_1761 = builtin::array_new<u8>(20);
     $sroa_out_used_1762 = 4;
@@ -276,17 +276,17 @@ fn "opt_variant_known_case.wado/$cm_export__run"() {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(v_1);
     }
     $sroa_write_back_1769 = black_box(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Alice"), used: 5 });
-    params = struct.new "core:prelude/list.wado//List<opt_variant_known_case.wado/Param>" { repr: array.new_fixed<ref "opt_variant_known_case.wado//Param">(), used: 0 };
-    value_12 = struct.new "opt_variant_known_case.wado//Param::Text" { discriminant: 1, payload_0: struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1761 = $sroa_write_back_1769.repr; builtin::array_copy<u8>(local.tee new_repr_39(builtin::array_new<u8>(local.tee v_1($sroa_write_back_1769.used))), 0, $sroa_out_repr_1761, 0, v_1); new_repr_39, used: v_1 } };
-    "core:prelude/list.wado/core:prelude/list.wado/List<opt_variant_known_case.wado/Param>::grow"(params);
-    builtin::array_set<ref "opt_variant_known_case.wado//Param">(local.tee $load_35(params.repr), 0, value_12);
-    params.used = local.tee v_1(1);
+    $sroa_params_repr_1776 = array.new_fixed<ref "opt_variant_known_case.wado//Param">();
+    v_1 = $sroa_write_back_1769.used;
+    value_12 = struct.new "opt_variant_known_case.wado//Param::Text" { discriminant: 1, payload_0: struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1761 = $sroa_write_back_1769.repr; builtin::array_copy<u8>(local.tee new_repr_39(builtin::array_new<u8>(v_1)), 0, $sroa_out_repr_1761, 0, v_1); new_repr_39, used: v_1 } };
+    "core:prelude/list.wado/core:prelude/list.wado/List<opt_variant_known_case.wado/Param>::grow"(local.tee $sroa_write_back_1778(struct.new "core:prelude/list.wado//List<opt_variant_known_case.wado/Param>" { repr: $sroa_params_repr_1776, used: 0 }));
+    builtin::array_set<ref "opt_variant_known_case.wado//Param">(local.tee $sroa_params_repr_1776($sroa_write_back_1778.repr), 0, value_12);
     out_1046 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(33), used: 0 };
     $inline_core_prelude_string_wado_String__format_opt_variant_known_case_wado__tmpl_ca4b69cef92e3ebd__core_prelude_list_wado_List_opt_variant_known_case_wado_Param__core_prelude_string_wado_String___specialized0_specialized0_0__$inline_core_prelude_string_wado_String__internal_push_view_13: block {
         break $inline_core_prelude_string_wado_String__format_opt_variant_known_case_wado__tmpl_ca4b69cef92e3ebd__core_prelude_list_wado_List_opt_variant_known_case_wado_Param__core_prelude_string_wado_String___specialized0_specialized0_0__$inline_core_prelude_string_wado_String__internal_push_view_13;
     };
     $temp_inline_core_prelude_reflect_wado_TemplateHole_opt_variant_known_case_wado__tmpl_ca4b69cef92e3ebd_core_prelude_list_wado_List_opt_variant_known_case_wado_Param____fmt_17_0 = struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, precision: -2, indent: 0, buf: out_1046 };
-    "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<opt_variant_known_case.wado/Param>$dae[start,marker]$specialized0"($load_35, v_1, $temp_inline_core_prelude_reflect_wado_TemplateHole_opt_variant_known_case_wado__tmpl_ca4b69cef92e3ebd_core_prelude_list_wado_List_opt_variant_known_case_wado_Param____fmt_17_0, 256);
+    "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<opt_variant_known_case.wado/Param>$dae[start,marker]$specialized0"($sroa_params_repr_1776, 1, $temp_inline_core_prelude_reflect_wado_TemplateHole_opt_variant_known_case_wado__tmpl_ca4b69cef92e3ebd_core_prelude_list_wado_List_opt_variant_known_case_wado_Param____fmt_17_0, 256);
     if @unlikely(local.tee v_1(out_1046.used + 1) > builtin::array_len(out_1046.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_1046, v_1);

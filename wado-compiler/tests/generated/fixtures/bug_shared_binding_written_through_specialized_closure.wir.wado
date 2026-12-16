@@ -98,7 +98,7 @@ fn "bug_shared_binding_written_through_specialized_closure.wado/$cm_binding__was
 
 fn "bug_shared_binding_written_through_specialized_closure.wado/$cm_export__run"() {
     let rows_0: ref "core:prelude/list.wado//List<i32>";
-    let leaving_12: ref "core:prelude/list.wado//List<i32>";
+    let drained: ref "core:prelude/list.wado//List<i32>";
     let message_32: ref "core:prelude/string.wado//String";
     let $cm_pair_7_39: i64;
     let $sroa_$pattern_temp_0_0_13_45: i32;
@@ -106,13 +106,16 @@ fn "bug_shared_binding_written_through_specialized_closure.wado/$cm_export__run"
     let new_repr_51: ref Array<u8>;
     let self_53: i32;
     rows_0 = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, 2), used: 2 };
-    leaving_12 = struct.new "core:prelude/list.wado//List<i32>" { repr: let $array_clone_src_1: ref Array<i32>; $array_clone_src_1 = rows_0.repr; let $array_clone_dst_2: ref Array<i32>; builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>(2)), 0, $array_clone_src_1, 0, 2); $array_clone_dst_2, used: 2 };
+    let $array_clone_src_1: ref Array<i32>;
+    $array_clone_src_1 = rows_0.repr;
+    let $array_clone_dst_2: ref Array<i32>;
+    builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>(2)), 0, $array_clone_src_1, 0, 2);
     $array_clone_src_1 = array.new_fixed<i32>();
     rows_0.repr = $array_clone_src_1;
     rows_0.used = 0;
-    leaving_12 = struct.new "core:prelude/list.wado//List<i32>" { repr: $array_clone_src_1 = leaving_12.repr; builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>(2)), 0, $array_clone_src_1, 0, 2); $array_clone_dst_2, used: 2 };
+    drained = struct.new "core:prelude/list.wado//List<i32>" { repr: builtin::array_copy<i32>(local.tee $array_clone_src_1(builtin::array_new<i32>(2)), 0, $array_clone_dst_2, 0, 2); $array_clone_src_1, used: 2 };
     message_32 = block -> ref "core:prelude/string.wado//String" {
-        "core:prelude/string.wado/core:prelude/string.wado/String::format<bug_shared_binding_written_through_specialized_closure.wado/$tmpl$8655094d5327a538,[core:prelude/list.wado/List<i32>,core:prelude/list.wado/List<i32>]>$specialized0$specialized0"(leaving_12, rows_0);
+        "core:prelude/string.wado/core:prelude/string.wado/String::format<bug_shared_binding_written_through_specialized_closure.wado/$tmpl$8655094d5327a538,[core:prelude/list.wado/List<i32>,core:prelude/list.wado/List<i32>]>$specialized0$specialized0"(drained, rows_0);
     };
     $sroa_$pattern_temp_0_0_13_45 = builtin::i32_wrap_i64(local.tee $cm_pair_7_39("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14_46 = builtin::i32_wrap_i64($cm_pair_7_39 >> 32_i64);
@@ -134,13 +137,14 @@ fn "bug_shared_binding_written_through_specialized_closure.wado/$cm_export__run"
     } else {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13_45);
     }
-    leaving_12 = struct.new "core:prelude/list.wado//List<i32>" { repr: $array_clone_src_1 = local.tee rows_0(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(3), used: 1 }).repr; builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>(1)), 0, $array_clone_src_1, 0, 1); $array_clone_dst_2, used: 1 };
+    $array_clone_src_1 = local.tee rows_0(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(3), used: 1 }).repr;
+    builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>(1)), 0, $array_clone_src_1, 0, 1);
     $array_clone_src_1 = array.new_fixed<i32>();
     rows_0.repr = $array_clone_src_1;
     rows_0.used = 0;
-    leaving_12 = struct.new "core:prelude/list.wado//List<i32>" { repr: $array_clone_src_1 = leaving_12.repr; builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>(1)), 0, $array_clone_src_1, 0, 1); $array_clone_dst_2, used: 1 };
+    drained = struct.new "core:prelude/list.wado//List<i32>" { repr: builtin::array_copy<i32>(local.tee $array_clone_src_1(builtin::array_new<i32>(1)), 0, $array_clone_dst_2, 0, 1); $array_clone_src_1, used: 1 };
     message_32 = block -> ref "core:prelude/string.wado//String" {
-        "core:prelude/string.wado/core:prelude/string.wado/String::format<bug_shared_binding_written_through_specialized_closure.wado/$tmpl$8655094d5327a538,[core:prelude/list.wado/List<i32>,core:prelude/list.wado/List<i32>]>$specialized0$specialized0"(leaving_12, rows_0);
+        "core:prelude/string.wado/core:prelude/string.wado/String::format<bug_shared_binding_written_through_specialized_closure.wado/$tmpl$8655094d5327a538,[core:prelude/list.wado/List<i32>,core:prelude/list.wado/List<i32>]>$specialized0$specialized0"(drained, rows_0);
     };
     $sroa_$pattern_temp_0_0_13_45 = builtin::i32_wrap_i64(local.tee $cm_pair_7_39("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14_46 = builtin::i32_wrap_i64($cm_pair_7_39 >> 32_i64);

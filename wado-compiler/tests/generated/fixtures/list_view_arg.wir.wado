@@ -1658,29 +1658,29 @@ fn "list_view_arg.wado/$cm_export__$test_3_a_reference_to_a_bounded_parameter_co
     let list: ref "core:prelude/list.wado//List<u8>";
     let $temp_1_9: ref null "core:linear//ListView<u8>";
     let ptr_23: i32;
-    let $sroa_more_repr_66: ref Array<u8>;
-    let total_72: i32;
-    let current_83: i32;
-    let $sroa_$iter_0_next_42_113: i32;
-    list = struct.new "core:prelude/list.wado//List<u8>" { repr: array.new_fixed<u8>(1, 2, 3), used: 3 };
-    $temp_1_9 = struct.new "core:linear//ListView<u8>" { ptr: local.tee ptr_23(builtin::i32_wrap_i64(ptr_23 = "mem/realloc"(0, 0, 1, 3); "core:rt/gc_array_to_memory$specialized0$dae[src_start,len]"(list.repr, ptr_23); builtin::i64_extend_i32_u(ptr_23) | 12884901888_i64)), len: 3, owned_bytes: 3, released: struct.new "core:prelude//$Cell<bool>" { value: 0 }, owner: global:core:builtin::$shared$core:prelude/option.wado//Option<&core:linear/LinearArray<u8>>$0 };
-    total_72 = 0;
-    $sroa_$iter_0_next_42_113 = 0;
+    let $sroa_self_repr_66: ref Array<u8>;
+    let total_75: i32;
+    let current_86: i32;
+    let $sroa_$iter_0_next_42_116: i32;
+    $sroa_self_repr_66 = local.tee list(struct.new "core:prelude/list.wado//List<u8>" { repr: array.new_fixed<u8>(1, 2, 3), used: 3 }).repr;
+    $temp_1_9 = struct.new "core:linear//ListView<u8>" { ptr: local.tee ptr_23(builtin::i32_wrap_i64(ptr_23 = "mem/realloc"(0, 0, 1, 3); "core:rt/gc_array_to_memory$specialized0$dae[src_start,len]"($sroa_self_repr_66, ptr_23); builtin::i64_extend_i32_u(ptr_23) | 12884901888_i64)), len: 3, owned_bytes: 3, released: struct.new "core:prelude//$Cell<bool>" { value: 0 }, owner: global:core:builtin::$shared$core:prelude/option.wado//Option<&core:linear/LinearArray<u8>>$0 };
+    total_75 = 0;
+    $sroa_$iter_0_next_42_116 = 0;
     drop($temp_1_9.released);
     b104: block {
         l105: loop {
-            break_if b104 $sroa_$iter_0_next_42_113 >= 3;
-            $sroa_$iter_0_next_42_113 = local.tee current_83($sroa_$iter_0_next_42_113) + 1;
-            total_72 = total_72 + builtin::load_u8(ptr_23 + current_83);
+            break_if b104 $sroa_$iter_0_next_42_116 >= 3;
+            $sroa_$iter_0_next_42_116 = local.tee current_86($sroa_$iter_0_next_42_116) + 1;
+            total_75 = total_75 + builtin::load_u8(ptr_23 + current_86);
             continue l105;
         };
     };
     $temp_1_9.released.value = 1;
     drop("mem/realloc"(ptr_23, 3, 1, 0));
-    if @unlikely(total_72 != 6) {
+    if @unlikely(total_75 != 6) {
         cold_path;
         let $mv_arg_1: ref "core:prelude/string.wado//String";
-        "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<list_view_arg.wado/$tmpl$053a3ccd90a9db64,[core:prelude/list.wado/List<u8>,i32]>"(struct.new "list_view_arg.wado//$tmpl$053a3ccd90a9db64" { h0: list, h1: total_72, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_3_a_reference_to_a_bounded_parameter_converts_as_the_parameter at list_view_arg.wado:59
+        "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<list_view_arg.wado/$tmpl$053a3ccd90a9db64,[core:prelude/list.wado/List<u8>,i32]>"(struct.new "list_view_arg.wado//$tmpl$053a3ccd90a9db64" { h0: list, h1: total_75, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_3_a_reference_to_a_bounded_parameter_converts_as_the_parameter at list_view_arg.wado:59
 condition: through_bound(&list) == 6
 list: "), used: 157 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_3_a_reference_to_a_bounded_parameter_converts_as_the_parameter at list_view_arg.wado:59
 condition: through_bound(&list) == 6
@@ -1689,24 +1689,24 @@ through_bound(&list): "), used: 23 }, r1: struct.new "core:prelude/string.wado//
 through_bound(&list): "), used: 23 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $mv_arg_1.used);
         unreachable;
     }
-    $sroa_more_repr_66 = array.new_fixed<u8>(5);
-    $temp_1_9 = struct.new "core:linear//ListView<u8>" { ptr: local.tee ptr_23(builtin::i32_wrap_i64(ptr_23 = "mem/realloc"(0, 0, 1, 1); "core:rt/gc_array_to_memory$specialized3$dae[src_start,len]"($sroa_more_repr_66, ptr_23); builtin::i64_extend_i32_u(ptr_23) | 4294967296_i64)), len: 1, owned_bytes: 1, released: struct.new "core:prelude//$Cell<bool>" { value: 0 }, owner: global:core:builtin::$shared$core:prelude/option.wado//Option<&core:linear/LinearArray<u8>>$0 };
-    total_72 = 0;
-    $sroa_$iter_0_next_42_113 = 0;
+    $sroa_self_repr_66 = array.new_fixed<u8>(5);
+    $temp_1_9 = struct.new "core:linear//ListView<u8>" { ptr: local.tee ptr_23(builtin::i32_wrap_i64(ptr_23 = "mem/realloc"(0, 0, 1, 1); "core:rt/gc_array_to_memory$specialized3$dae[src_start,len]"($sroa_self_repr_66, ptr_23); builtin::i64_extend_i32_u(ptr_23) | 4294967296_i64)), len: 1, owned_bytes: 1, released: struct.new "core:prelude//$Cell<bool>" { value: 0 }, owner: global:core:builtin::$shared$core:prelude/option.wado//Option<&core:linear/LinearArray<u8>>$0 };
+    total_75 = 0;
+    $sroa_$iter_0_next_42_116 = 0;
     drop($temp_1_9.released);
     b107: block {
         l108: loop {
-            break_if b107 $sroa_$iter_0_next_42_113 >= 1;
-            $sroa_$iter_0_next_42_113 = local.tee current_83($sroa_$iter_0_next_42_113) + 1;
-            total_72 = total_72 + builtin::load_u8(ptr_23 + current_83);
+            break_if b107 $sroa_$iter_0_next_42_116 >= 1;
+            $sroa_$iter_0_next_42_116 = local.tee current_86($sroa_$iter_0_next_42_116) + 1;
+            total_75 = total_75 + builtin::load_u8(ptr_23 + current_86);
             continue l108;
         };
     };
     $temp_1_9.released.value = 1;
     drop("mem/realloc"(ptr_23, 1, 1, 0));
-    if @unlikely(total_72 != 5) {
+    if @unlikely(total_75 != 5) {
         cold_path;
-        "list_view_arg.wado/$test_3_a_reference_to_a_bounded_parameter_converts_as_the_parameter$cold0"(total_72);
+        "list_view_arg.wado/$test_3_a_reference_to_a_bounded_parameter_converts_as_the_parameter$cold0"(total_75);
         unreachable;
     }
     "wasi/task-return"(0);

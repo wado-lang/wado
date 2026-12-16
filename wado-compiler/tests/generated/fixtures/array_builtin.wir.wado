@@ -1776,11 +1776,11 @@ condition: `${empty:?}` == \"[]\"
 
 fn "array_builtin.wado/$cm_export__$test_8_pretty_print_an_array"() {
     let arr_6: ref Array<i32>;
+    let a_end: i32;
     let i_26: i32;
     let $licm_repr_27: ref Array<u8>;
     let out_31: ref "core:prelude/string.wado//String";
     let $temp_inline_Array_i32__core_prelude_traits_wado_Inspect__inspect_27_0: ref null "core:prelude/format.wado//Formatter";
-    let end_121: i32;
     builtin::array_set<i32>(local.tee arr_6(builtin::array_new<i32>(3)), 0, 1);
     builtin::array_set<i32>(arr_6, 1, 2);
     builtin::array_set<i32>(arr_6, 2, 3);
@@ -1790,22 +1790,21 @@ fn "array_builtin.wado/$cm_export__$test_8_pretty_print_an_array"() {
     };
     $temp_inline_Array_i32__core_prelude_traits_wado_Inspect__inspect_27_0 = struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 1, zero_pad: 0, width: -1, precision: -2, indent: 0, buf: out_31 };
     $inline_core_prelude_array_wado_write_seq_inspect_i32__specialized0_2: block {
-        end_121 = builtin::array_len(arr_6);
-        "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect_alt<i32>$specialized0$dae[start]"(arr_6, end_121, $temp_inline_Array_i32__core_prelude_traits_wado_Inspect__inspect_27_0, 1, 256);
+        "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect_alt<i32>$specialized0$dae[start]"(arr_6, 3, $temp_inline_Array_i32__core_prelude_traits_wado_Inspect__inspect_27_0, 1, 256);
         break $inline_core_prelude_array_wado_write_seq_inspect_i32__specialized0_2;
     };
     $inline_core_prelude_string_wado_String__format_array_builtin_wado__tmpl_abd8d8ab94215334__Array_i32____specialized0_1__$inline_core_prelude_string_wado_String__internal_push_view_36: block {
         break $inline_core_prelude_string_wado_String__format_array_builtin_wado__tmpl_abd8d8ab94215334__Array_i32____specialized0_1__$inline_core_prelude_string_wado_String__internal_push_view_36;
     };
     if @unlikely($inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_7: block -> bool {
-        if local.tee end_121(out_31.used) != 18 {
+        if local.tee a_end(out_31.used) != 18 {
             break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_7: 0;
         }
         i_26 = 0;
         $licm_repr_27 = out_31.repr;
         b241: block {
             l242: loop {
-                break_if b241 (builtin::i64_extend_i32_s(i_26) + 3_i64) >= builtin::i64_extend_i32_s(end_121);
+                break_if b241 (builtin::i64_extend_i32_s(i_26) + 3_i64) >= builtin::i64_extend_i32_s(a_end);
                 if builtin::array_get_value<u8>($licm_repr_27, i_26) != builtin::array_get_value<u8>(global:array_builtin.wado::$const_obj_3, i_26) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_7: 0;
                 }
@@ -1827,7 +1826,7 @@ fn "array_builtin.wado/$cm_export__$test_8_pretty_print_an_array"() {
         };
         b247: block {
             l248: loop {
-                break_if b247 i_26 >= end_121;
+                break_if b247 i_26 >= a_end;
                 if builtin::array_get_value<u8>($licm_repr_27, i_26) != builtin::array_get_value<u8>(global:array_builtin.wado::$const_obj_3, i_26) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_7: 0;
                 }

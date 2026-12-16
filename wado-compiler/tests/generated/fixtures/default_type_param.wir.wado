@@ -6908,7 +6908,6 @@ fn "core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSe
     let $iter_1: ref "core:collections/entries.wado//MapEntriesRefIter<core:prelude/string.wado/String,core:value/Value>";
     let val_24: ref "core:prelude//$Cell<core:value/Value>";
     let $local_31: ref null "tuple//[&core:prelude/string.wado/String, &core:value/Value]";
-    let hi: i64;
     let v_414: f64;
     let r_544: ref null "core:serde//SerializeError";
     let start_551: i32;
@@ -6916,6 +6915,7 @@ fn "core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSe
     let $sroa_slot_81: bool;
     let $sroa_slot_82: "core:prelude/fpfmt.wado//enum:SpecialKind";
     let other_963: ref "core:prelude/string.wado//String";
+    let $av_1022: u64;
     $load_0 = s.used;
     return (if local.tee $load_1(self.discriminant) == 0 -> ref null "core:serde//SerializeError" {
         if @unlikely(local.tee $load_0($load_0 + 4) > builtin::array_len(s.repr)) {
@@ -7039,11 +7039,13 @@ fn "core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSe
         builtin::array_set_u8(s.repr, $load_1, 34);
         let $mv_arg_6: ref "core:prelude/int128.wado//u128";
         "core:prelude/int128.wado/core:prelude/int128.wado/u128::fmt_decimal_magnitude$specialized0$sroa[f.buf]"(local.tee $mv_arg_6($inline_core_prelude_int128_wado_i128__abs_u128_94: block -> ref "core:prelude/int128.wado//u128" {
-            if local.tee n_3(n_5.high) < 0_i64 {
-                multivalue_bind [n_3, hi] = i64.sub128(0_i64, 0_i64, n_5.low, n_3);
-                break $inline_core_prelude_int128_wado_i128__abs_u128_94: struct.new "core:prelude/int128.wado//u128" { low: n_3, high: hi };
+            n_3 = n_5.high;
+            $av_1022 = n_5.low;
+            if n_3 < 0_i64 {
+                multivalue_bind [n_3, $av_1022] = i64.sub128(0_i64, 0_i64, $av_1022, n_3);
+                break $inline_core_prelude_int128_wado_i128__abs_u128_94: struct.new "core:prelude/int128.wado//u128" { low: n_3, high: $av_1022 };
             }
-            break $inline_core_prelude_int128_wado_i128__abs_u128_94: struct.new "core:prelude/int128.wado//u128" { low: n_5.low, high: n_3 };
+            break $inline_core_prelude_int128_wado_i128__abs_u128_94: struct.new "core:prelude/int128.wado//u128" { low: $av_1022, high: n_3 };
         }).low, $mv_arg_6.high, s, n_5.high < 0_i64);
         if @unlikely(local.tee $load_0(s.used + 1) > builtin::array_len(s.repr)) {
             cold_path;

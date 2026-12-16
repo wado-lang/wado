@@ -550,28 +550,28 @@ global global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelud
 
 fn "waitable_set_variant_members.wado/first_ready"() with MonotonicClock {
     let $load_0: ref null "core:prelude//$Cell<waitable_set_variant_members.wado/Timer>";
-    let $load_20: ref Array<u8>;
+    let $load_18: ref Array<u8>;
     let set: ref null "core:prelude/async.wado//WaitableSet<waitable_set_variant_members.wado/Timer>";
     let ready: ref null "core:prelude/async.wado//Ready<waitable_set_variant_members.wado/Timer>";
     let call_2: ref null "core:prelude/async.wado//AsyncCall<()>";
-    let name: ref "core:prelude/string.wado//String";
     let out_18: ref "core:prelude/string.wado//String";
     let x_188: i64;
     let q: u64;
     let tens: i32;
     let $sroa_t_h1_283: i32;
-    let n_317: i32;
     let new_used_321: i32;
     let start_322: i32;
+    let $sroa_slot_948: ref null Array<u8>;
+    let $sroa_slot_949: i32;
     "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<waitable_set_variant_members.wado/Timer>::insert"(local.tee set(struct.new "core:prelude/async.wado//WaitableSet<waitable_set_variant_members.wado/Timer>" { raw: struct.new "core:prelude//$Resource" { value: "wasi/waitable-set-new"(), backing: ref.null eq }, members: struct.new "core:prelude/list.wado//List<waitable_set_variant_members.wado/Timer>" { repr: array.new_fixed<ref null "core:prelude//$Cell<waitable_set_variant_members.wado/Timer>">(), used: 0 }, ready: struct.new "core:prelude/list.wado//List<core:prelude/async.wado/Ready<waitable_set_variant_members.wado/Timer>>" { repr: array.new_fixed<ref null "core:prelude/async.wado//Ready<waitable_set_variant_members.wado/Timer>">(), used: 0 } }), struct.new "waitable_set_variant_members.wado//Timer::Long" { discriminant: 1, payload_0: "waitable_set_variant_members.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#wait-for$specialized0"(60000000000_i64) });
     "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<waitable_set_variant_members.wado/Timer>::insert"(set, struct.new "waitable_set_variant_members.wado//Timer::Short" { discriminant: 0, payload_0: "waitable_set_variant_members.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#wait-for$specialized1"(0_i64) });
     ready = "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<waitable_set_variant_members.wado/Timer>::wait"(set);
     let $match_scrut_0: ref null "waitable_set_variant_members.wado//Timer";
-    name = (if ref.test "waitable_set_variant_members.wado//Timer::Short"(local.tee $match_scrut_0((if ref.is_null(local.tee $load_0(ready.member)) -> ref null "waitable_set_variant_members.wado//Timer" {
+    if ref.test "waitable_set_variant_members.wado//Timer::Short"(local.tee $match_scrut_0((if ref.is_null(local.tee $load_0(ready.member)) -> ref null "waitable_set_variant_members.wado//Timer" {
         ref.null none;
     } else {
         $load_0.value;
-    }))) -> ref "core:prelude/string.wado//String" {
+    }))) {
         call_2 = ref.cast "waitable_set_variant_members.wado//Timer::Short"($match_scrut_0).payload_0;
         if ref.is_null($load_0) {
             ready.member = struct.new "core:prelude//$Cell<waitable_set_variant_members.wado/Timer>" { value: ref.null none };
@@ -579,7 +579,8 @@ fn "waitable_set_variant_members.wado/first_ready"() with MonotonicClock {
             $load_0.value = ref.null none;
         }
         "core:prelude/async.wado/core:prelude/async.wado/AsyncCall<()>::wait"(call_2);
-        struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("short"), used: 5 };
+        $sroa_slot_948 = array.new_data<u8>("short");
+        $sroa_slot_949 = 5;
     } else {
         call_2 = ref.cast "waitable_set_variant_members.wado//Timer::Long"($match_scrut_0).payload_0;
         if ref.is_null($load_0) {
@@ -588,8 +589,9 @@ fn "waitable_set_variant_members.wado/first_ready"() with MonotonicClock {
             $load_0.value = ref.null none;
         }
         "core:prelude/async.wado/core:prelude/async.wado/AsyncCall<()>::wait"(call_2);
-        struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(108, 111, 110, 103), used: 4 };
-    });
+        $sroa_slot_948 = array.new_fixed<u8>(108, 111, 110, 103);
+        $sroa_slot_949 = 4;
+    }
     $sroa_t_h1_283 = set.members.used + set.ready.used;
     out_18 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(45), used: 0 };
     $inline_core_prelude_string_wado_String__internal_push_view_19: block {
@@ -598,26 +600,26 @@ fn "waitable_set_variant_members.wado/first_ready"() with MonotonicClock {
     $inline_core_prelude_format_wado_pad_text_core_prelude_string_wado_String__27: block {
         $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0: block {
             $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_2: block {
-                break_if $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_2 local.tee n_317(name.used) == 0;
-                if @unlikely(local.tee new_used_321(0 + n_317) > builtin::array_len(out_18.repr)) {
+                break_if $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_2 $sroa_slot_949 == 0;
+                if @unlikely(local.tee new_used_321(0 + $sroa_slot_949) > builtin::array_len(out_18.repr)) {
                     cold_path;
                     "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_18, new_used_321);
                 }
                 start_322 = out_18.used;
                 out_18.used = new_used_321;
-                builtin::array_copy<u8>(out_18.repr, start_322, name.repr, 0, n_317);
+                builtin::array_copy<u8>(out_18.repr, start_322, $sroa_slot_948, 0, $sroa_slot_949);
             };
             break $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0;
         };
         break $inline_core_prelude_format_wado_pad_text_core_prelude_string_wado_String__27;
     };
-    if @unlikely(local.tee n_317(out_18.used + 8) > builtin::array_len(out_18.repr)) {
+    if @unlikely(local.tee $sroa_slot_949(out_18.used + 8) > builtin::array_len(out_18.repr)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_18, n_317);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_18, $sroa_slot_949);
     }
     new_used_321 = out_18.used;
-    out_18.used = n_317;
-    builtin::array_copy<u8>(local.tee $load_20(out_18.repr), new_used_321, global:waitable_set_variant_members.wado::$const_obj_1, 0, 8);
+    out_18.used = $sroa_slot_949;
+    builtin::array_copy<u8>(local.tee $load_18(out_18.repr), new_used_321, global:waitable_set_variant_members.wado::$const_obj_1, 0, 8);
     new_used_321 = $sroa_t_h1_283 < 0;
     x_188 = builtin::i64_extend_i32_s($sroa_t_h1_283);
     x_188 = select i64(x_188 < 0_i64, 0_i64 - x_188, x_188);
@@ -682,45 +684,45 @@ fn "waitable_set_variant_members.wado/first_ready"() with MonotonicClock {
         break $inline_count_digits_u64_10: 20;
     };
     if new_used_321 {
-        if @unlikely(local.tee n_317(n_317 + 1) > builtin::array_len($load_20)) {
+        if @unlikely(local.tee $sroa_slot_949($sroa_slot_949 + 1) > builtin::array_len($load_18)) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_18, n_317);
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_18, $sroa_slot_949);
         }
         new_used_321 = out_18.used;
-        out_18.used = n_317;
+        out_18.used = $sroa_slot_949;
         builtin::array_set_u8(out_18.repr, new_used_321, 45);
     } else {
     }
-    if @unlikely(local.tee n_317(out_18.used + $sroa_t_h1_283) > builtin::array_len(out_18.repr)) {
+    if @unlikely(local.tee $sroa_slot_949(out_18.used + $sroa_t_h1_283) > builtin::array_len(out_18.repr)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_18, n_317);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_18, $sroa_slot_949);
     }
     new_used_321 = out_18.used;
-    out_18.used = n_317;
-    $load_20 = out_18.repr;
+    out_18.used = $sroa_slot_949;
+    $load_18 = out_18.repr;
     $sroa_t_h1_283 = new_used_321 + $sroa_t_h1_283;
     b28: block {
         l29: loop {
             break_if b28 ($sroa_t_h1_283 - new_used_321) < 2;
             q = x_188 /u 100_i64;
             tens = local.tee start_322(builtin::i32_wrap_i64(x_188 - (q * 100_i64))) / 10;
-            builtin::array_set_u8($load_20, $sroa_t_h1_283 - 1, (48 + start_322) - (tens * 10));
-            builtin::array_set_u8($load_20, $sroa_t_h1_283 - 2, 48 + tens);
+            builtin::array_set_u8($load_18, $sroa_t_h1_283 - 1, (48 + start_322) - (tens * 10));
+            builtin::array_set_u8($load_18, $sroa_t_h1_283 - 2, 48 + tens);
             $sroa_t_h1_283 = $sroa_t_h1_283 - 2;
             x_188 = q;
             continue l29;
         };
     };
     if $sroa_t_h1_283 > new_used_321 {
-        builtin::array_set_u8($load_20, new_used_321, 48 + builtin::i32_wrap_i64(x_188 %u 10_i64));
+        builtin::array_set_u8($load_18, new_used_321, 48 + builtin::i32_wrap_i64(x_188 %u 10_i64));
     }
-    if @unlikely(local.tee $sroa_t_h1_283(n_317 + 5) > builtin::array_len($load_20)) {
+    if @unlikely(local.tee $sroa_slot_949($sroa_slot_949 + 5) > builtin::array_len($load_18)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_18, $sroa_t_h1_283);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_18, $sroa_slot_949);
     }
-    n_317 = out_18.used;
-    out_18.used = $sroa_t_h1_283;
-    builtin::array_copy<u8>(out_18.repr, n_317, global:waitable_set_variant_members.wado::$const_obj_0, 0, 5);
+    $sroa_t_h1_283 = out_18.used;
+    out_18.used = $sroa_slot_949;
+    builtin::array_copy<u8>(out_18.repr, $sroa_t_h1_283, global:waitable_set_variant_members.wado::$const_obj_0, 0, 5);
     if ref.is_null(ready) == 0 {
         if ref.is_null((if ref.is_null(local.tee $load_0(ready.member)) -> ref null "waitable_set_variant_members.wado//Timer" {
             ref.null none;
