@@ -925,8 +925,8 @@ input with nothing after it, and for gzip the header `compress` was given.
 The round trip is proved for an input below `2^26` bytes, and for gzip a header
 whose optional fields hold under `2^26` bytes. The bound is the proofs', not
 `core:zlib`'s. At up to 19 bits a byte, such an input keeps a block below the
-`2^31` bits the `BitWriter` proofs count in, and below the `2^28` bytes
-`push_ok` grows a `List<u8>` to. Lifting it means counting in wider numbers
+`2^31` bits the `BitWriter` proofs count in, and below the `2^28` bytes of
+`List<u8>` that `push_ok` is proved for. Lifting it means counting in wider numbers
 through every proof that carries those counts. `core:zlib`'s own bit counts do
 not wrap: it prices a block in `i64`, and `BitWriter` holds fewer than 32
 unwritten bits.
