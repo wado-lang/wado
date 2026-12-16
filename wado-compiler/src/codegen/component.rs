@@ -7,7 +7,7 @@ mod guest_callbacks;
 
 use super::ProviderMismatch;
 use super::component_context::{CmTypeKey, ComponentModelContext};
-use crate::ast::{AstId, CmImport, NamedType, Type, cm_function_path};
+use crate::ast::{AstId, NamedType, Type, cm_function_path};
 use crate::canonical::{
     CanonicalIntrinsic, CmDecl, CmDeclKind, CmFuturePayload, CmPayloadType, CmScalarType,
     CmStreamPayload,
@@ -972,8 +972,6 @@ fn emit_kiln_world_types(
         builder,
         ctx,
         "core:kiln/types@0.1.0",
-        "kiln-types",
-        "kiln-types-instance-type",
         &instance_type,
         None,
     );
@@ -1247,10 +1245,7 @@ fn decl_export<'a>(project: &'a NirPackage, decl: &CmDecl) -> (String, &'a str) 
                 decl.name_suffix()
             )
         });
-    let import = CmImport::parse(fq).unwrap_or_else(|| {
-        panic!("CM interface `{fq}` has no `scheme:pkg/iface` shape");
-    });
-    (cm_instance_key(&import.package, &import.interface), cm_name)
+    (cm_instance_key(fq), cm_name)
 }
 
 /// The outer type index a canonical's declaration is bound to, or the alias its
@@ -1951,26 +1946,26 @@ fn generate_cm_imports(
     }
 }
 
-/// Import `interface` as an instance of `instance_type`, which `type_name`
-/// labels, and name the instance `key`. `error_code` is the CM name the
-/// instance type exports its `error-code` under, if it does.
+/// Import `interface` as an instance of `instance_type`, under its
+/// [`cm_instance_key`]. `error_code` is the CM name the instance type exports
+/// its `error-code` under, if it does.
 fn import_instance(
     builder: &mut ComponentBuilder,
     ctx: &mut ComponentModelContext,
     interface: &str,
-    key: &str,
-    type_name: &str,
     instance_type: &InstanceType,
     error_code: Option<&str>,
 ) -> u32 {
-    let instance_type_idx = builder.type_instance(Some(type_name), instance_type);
+    let key = cm_instance_key(interface);
+    let instance_type_idx =
+        builder.type_instance(Some(&format!("{key}-instance-type")), instance_type);
     let instance = builder.import(
         interface,
         wasm_encoder::ComponentTypeRef::Instance(instance_type_idx),
     );
-    ctx.bind_instance(key, instance);
+    ctx.bind_instance(&key, instance);
     if let Some(cm_name) = error_code {
-        ctx.record_instance_error_code(key, cm_name);
+        ctx.record_instance_error_code(&key, cm_name);
     }
     instance
 }
@@ -2005,8 +2000,6 @@ fn import_cli_types(
         builder,
         ctx,
         &cli_types_interface,
-        "cli-types",
-        "types-instance-type",
         &instance_type,
         Some(error_code_cm_name),
     );
@@ -2054,7 +2047,6 @@ fn import_function_interface(
             .map(|(wado_name, _)| (interface_info.path.clone(), wado_name.to_string())),
     );
 
-    let instance_type_name = format!("{}-instance-type", interface_info.interface);
     let mut type_gen = import_type_gen(&interface_info.path, project, ctx);
     let exported_error_code: Option<String>;
     let instance_type = {
@@ -2118,8 +2110,6 @@ fn import_function_interface(
         builder,
         ctx,
         &interface_info.path,
-        &interface_info.instance_key(),
-        &instance_type_name,
         &instance_type,
         exported_error_code.as_deref(),
     );
@@ -2341,7 +2331,6 @@ fn import_resource_defining_interface(
         })
         .collect();
 
-    let instance_type_name = format!("{pkg}-types-instance-type");
     let mut type_gen = import_type_gen(types_fq, project, ctx);
     let exported_error_code: Option<String>;
     let instance_type = {
@@ -2376,13 +2365,11 @@ fn import_resource_defining_interface(
 
         instance_type
     };
-    let types_instance = format!("{pkg}-types");
+    let types_instance = interface.instance_key();
     let instance = import_instance(
         builder,
         ctx,
         types_fq,
-        &types_instance,
-        &instance_type_name,
         &instance_type,
         exported_error_code.as_deref(),
     );
@@ -2483,7 +2470,6 @@ fn import_interface_with_resource(
         &resource.cm_name,
     );
 
-    let instance_type_name = format!("{}-instance-type", interface_info.interface);
     let instance_type = {
         let mut instance_type = InstanceType::new();
 
@@ -2512,8 +2498,6 @@ fn import_interface_with_resource(
         builder,
         ctx,
         &interface_info.path,
-        &interface_info.instance_key(),
-        &instance_type_name,
         &instance_type,
         None,
     );
@@ -2546,14 +2530,8 @@ fn import_type_source(
     interface: &str,
     provides: &IndexSet<String>,
 ) {
-    let cm_import = CmImport::parse(interface).expect("a planned interface FQ");
     let registry = &project.cm_interface_registry;
-
-    // Package-qualified names avoid collisions between same-named interfaces from
-    // different packages (e.g. `wasi:cli/types` vs `wasi:filesystem/types`, both
-    // interface `types`).
-    let instance_name = cm_instance_key(&cm_import.package, &cm_import.interface);
-    let instance_type_name = format!("{instance_name}-instance-type");
+    let instance_name = cm_instance_key(interface);
 
     let resources: Vec<(String, String)> = registry
         .resources_for_interface(interface)
@@ -2585,8 +2563,6 @@ fn import_type_source(
         builder,
         ctx,
         interface,
-        &instance_name,
-        &instance_type_name,
         &instance_type,
         error_code_cm_name.as_deref(),
     );

@@ -929,21 +929,22 @@ struct CmRegistration {
     name: String,
 }
 
-/// The codegen component-instance key `"{package}-{interface}"` (e.g.
-/// `"http-types"`). Package-qualified because a bare interface name collides
-/// across packages (`wasi:cli/types` vs `wasi:http/types`). Both
-/// [`CmInterfaceInfo`] and [`crate::ast::CmImport`] name the same instance, so
-/// both build the key here.
+/// The codegen key `"{package}-{interface}"` (e.g. `"http-types"`) of the
+/// component instance the interface `fq` is imported as. Package-qualified
+/// because a bare interface name collides across packages (`wasi:cli/types` vs
+/// `wasi:http/types`).
 #[must_use]
-pub fn cm_instance_key(package: &str, interface: &str) -> String {
-    format!("{package}-{interface}")
+pub fn cm_instance_key(fq: &str) -> String {
+    let import = CmImport::parse(fq)
+        .unwrap_or_else(|| panic!("CM interface `{fq}` has no `scheme:pkg/iface` shape"));
+    format!("{}-{}", import.package, import.interface)
 }
 
 impl CmInterfaceInfo {
     /// This interface's [`cm_instance_key`].
     #[must_use]
     pub fn instance_key(&self) -> String {
-        cm_instance_key(&self.package, &self.interface)
+        cm_instance_key(&self.path)
     }
 }
 

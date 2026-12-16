@@ -15,7 +15,6 @@ use wasm_encoder::{
 };
 
 use super::{alias_interface_func, collect_component_asset};
-use crate::ast::CmImport;
 use crate::codegen::component_context::ComponentModelContext;
 use crate::component_model::{
     CmDefined, CmInterfaceInfo, CmTypeGen, CmTypeSink, ResourceExports, cm_instance_key,
@@ -139,7 +138,7 @@ pub(super) fn nest_dependencies(
     for interface in nested.iter().flat_map(|dependency| dependency.imports) {
         let interface = interface.as_str();
         if registry.declares_functions(interface)
-            || ctx.has_instance(&imported_instance_key(interface))
+            || ctx.has_instance(&cm_instance_key(interface))
         {
             continue;
         }
@@ -187,7 +186,7 @@ pub(super) fn nest_dependencies(
                 let instance = if instances.contains_key(fq.as_str()) {
                     ctx.instance_idx(&defined_instance_key(fq))
                 } else {
-                    ctx.instance_idx(&imported_instance_key(fq))
+                    ctx.instance_idx(&cm_instance_key(fq))
                 };
                 (fq.as_str(), ComponentExportKind::Instance, instance)
             })
@@ -249,12 +248,6 @@ fn slot_alias(core_name: &str) -> String {
 /// The instance the program defines for `interface`, rather than importing.
 fn defined_instance_key(interface: &str) -> String {
     format!("defined:{interface}")
-}
-
-/// The instance the program imports `interface` as.
-fn imported_instance_key(interface: &str) -> String {
-    let import = CmImport::parse(interface).expect("an imported interface FQ");
-    cm_instance_key(&import.package, &import.interface)
 }
 
 /// The registry's interface `fq`, which the program imports.
