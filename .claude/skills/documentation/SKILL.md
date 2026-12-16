@@ -36,7 +36,6 @@ serves that.
 
 ## Numbers
 
-- No wall-clock seconds. This machine is the fastest one, so write the ratio.
 - A measured figure belongs in the table that holds its measurement, not in
   prose beside it: the table gets refreshed and the prose does not.
 - A table whose refresh you cannot see is a reason to find how it was measured,
