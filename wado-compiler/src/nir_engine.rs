@@ -292,14 +292,13 @@ impl EngineBuffers {
     /// rule places it, so its mentions are no more the body's than a dropped
     /// subtree's.
     fn drop_unplaced(&mut self) {
-        let mut unplaced = std::mem::take(&mut self.unplaced);
-        for &node in &unplaced {
+        for i in 0..self.unplaced.len() {
+            let node = self.unplaced[i];
             if self.parent(node).is_none() {
                 self.drop_parent(node);
             }
         }
-        unplaced.clear();
-        self.unplaced = unplaced;
+        self.unplaced.clear();
     }
 
     fn write_parent(&mut self, node: NodeRef, parent: Option<NodeRef>, dropped: bool) {
