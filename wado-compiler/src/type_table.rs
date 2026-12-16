@@ -7573,17 +7573,6 @@ impl TypeTable {
         &self.impl_target(def).args
     }
 
-    /// What a receiver's arguments are read against in impl block `def`'s
-    /// target: the arguments of the head it names, or the elements of a tuple
-    /// it writes, which a tuple receiver's arguments are.
-    pub fn impl_target_positions(&self, def: DefId) -> Vec<TypeId> {
-        let whole = self.peel_refs(self.impl_target_whole(def));
-        match self.as_tuple(whole) {
-            Some(elements) => elements,
-            None => self.impl_target_args(def).to_vec(),
-        }
-    }
-
     /// The slots each of impl block `def`'s target positions holds, at any
     /// depth, filled from the receiver's arguments: `T` in `Pair<List<T>, i32>`
     /// from `Pair<List<String>, i32>`, then the slots its bounds project from
@@ -7594,40 +7583,6 @@ impl TypeTable {
         let written = self.impl_target_args(def).to_vec();
         self.bind_each_into(&written, receiver_args, &mut slots);
         self.project_impl_slots(def, &mut slots);
-        slots
-    }
-
-    /// The slots impl block `def`'s target binds at `receiver`: its positions
-    /// at the link of the receiver's newtype chain the target declares, or, a
-    /// target naming no declaration (a value blanket's parameter), the
-    /// receiver whole.
-    pub fn impl_receiver_slots(&mut self, def: DefId, receiver: TypeId) -> TypeArgMap {
-        let Some(decl) = self.impl_target_decl(def) else {
-            let mut slots = TypeArgMap::default();
-            self.bind_each_into(&[self.impl_target_whole(def)], &[receiver], &mut slots);
-            self.project_impl_slots(def, &mut slots);
-            return slots;
-        };
-        if self.impl_target_args(def).is_empty() {
-            return self.impl_slots(def, &[]);
-        }
-        let args = self
-            .args_at_decl(receiver, decl)
-            .expect("a receiver reaches the declaration its impl targets");
-        self.impl_slots(def, &args)
-    }
-
-    /// The slots of impl block `def` a spelled list fills: its target's
-    /// positions as [`Self::impl_slots`] reads them, then the slots past them
-    /// by index.
-    pub fn impl_spelled_slots(&mut self, def: DefId, spelled: &[TypeId]) -> TypeArgMap {
-        let positions = self.impl_target_args(def).len().min(spelled.len());
-        let mut slots = self.impl_slots(def, &spelled[..positions]);
-        for (index, &arg) in (positions as u32..).zip(&spelled[positions..]) {
-            slots
-                .entry(TypeParamId { owner: def, index })
-                .or_insert(arg);
-        }
         slots
     }
 
@@ -7830,16 +7785,10 @@ impl TypeTable {
             .flatten()
     }
 
-    /// Whether impl block `def` reaches the receiver type `instance`. Reference
-    /// targets share one `&` head, so their referents' heads must agree too.
-    pub fn impl_reaches_instance(&self, def: DefId, instance: TypeId) -> bool {
-        self.impl_instance_positions(def, instance)
-            .is_some_and(|args| self.impl_target_reaches(&self.impl_target(def).args, &args))
-    }
-
     /// The positions impl block `def`'s target reads off the receiver type
     /// `instance`, or `None` where a reference target's referent names another
-    /// declaration than any link of the receiver's referent does.
+    /// declaration than any link of the receiver's referent does: reference
+    /// targets share one `&` head, so their referents' heads must agree too.
     pub fn impl_instance_positions(&self, def: DefId, instance: TypeId) -> Option<Vec<TypeId>> {
         let target = self.impl_target(def);
         if let ResolvedType::Ref(written) | ResolvedType::MutRef(written) = self.get(target.whole)
@@ -7947,11 +7896,6 @@ impl TypeTable {
     ) -> Option<TypeArgMap> {
         let binding = self.matched_type_params(written, concrete)?;
         Some(self.settle_runs(binding).slots)
-    }
-
-    /// Whether `concrete` fills `written`, as [`Self::bind_type_params`] binds it.
-    pub fn binds_type_params(&self, written: &[TypeId], concrete: &[TypeId]) -> bool {
-        self.matched_type_params(written, concrete).is_some()
     }
 
     fn matched_type_params(

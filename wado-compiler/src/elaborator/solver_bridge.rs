@@ -3182,11 +3182,13 @@ impl SolverBridge {
                 unknowns: Vec::new(),
             };
         }
+        // A header the lowering dropped is in no program, so selection never
+        // reaches it either.
         let def = match self.lowering.written_impls.get(&block) {
             Some(&id) => self.program.impl_def(id),
             None => match self.lowering.source_impls.get(&block) {
                 Some(def) => def,
-                None => return Matched::Unsaid,
+                None => return Matched::Misses,
             },
         };
         let noted = RefCell::new(IndexMap::default());
@@ -3206,33 +3208,39 @@ impl SolverBridge {
         };
         let literal = |_| false;
         let variables = Variables::Asked { literal: &literal };
-        // A position not known yet, holding a run of elements whose length is
-        // not, or naming a type whose failure was reported, constrains
-        // nothing. A slot it binds holds it as it is, and nothing where it is
-        // not known.
-        let lowered = said(positions.iter().enumerate().map(|(at, &position)| {
-            let lowered = (position != TypeTable::UNKNOWN)
+        // A position not known yet, or one the lowering cannot say (a run of
+        // elements whose length is not known, a reported failure, a shape it
+        // has no words for), constrains nothing. A slot it binds holds it as
+        // it is, and nothing where it is not known.
+        let mut fresh = 0;
+        let mut unknown = |position: Option<TypeId>| {
+            let var = Var::Infer {
+                id: UNKNOWN_POSITION_VAR - fresh,
+                literal: false,
+            };
+            fresh += 1;
+            match position {
+                Some(position) => {
+                    noted.borrow_mut().insert(SolverType::Var(var), position);
+                }
+                None => unknowns.push(var),
+            }
+            SolverType::Var(var)
+        };
+        let mut lowered: Vec<SolverType> = Vec::with_capacity(positions.len());
+        for &position in positions {
+            let said = (position != TypeTable::UNKNOWN)
                 .then(|| {
                     self.lowering
                         .lower_noting(table, position, &place, variables, Some(&noted))
+                        .ok()
                 })
-                .filter(|lowered| !matches!(lowered, Err(Unsaid::Failed | Unsaid::Open)));
-            lowered.unwrap_or_else(|| {
-                let var = Var::Infer {
-                    id: UNKNOWN_POSITION_VAR - u32::try_from(at).expect("few positions"),
-                    literal: false,
-                };
-                if position == TypeTable::UNKNOWN {
-                    unknowns.push(var);
-                } else {
-                    noted.borrow_mut().insert(SolverType::Var(var), position);
-                }
-                Ok(SolverType::Var(var))
-            })
-        }));
-        let Ok(lowered) = lowered else {
-            return Matched::Unsaid;
-        };
+                .flatten();
+            lowered.push(match said {
+                Some(said) => said,
+                None => unknown((position != TypeTable::UNKNOWN).then_some(position)),
+            });
+        }
         // A binder past the frame's is known by its closure bound alone.
         let mut env = frame.map_or_else(Env::default, |frame| frame.env.clone());
         let mut at = 0;
@@ -3248,43 +3256,30 @@ impl SolverBridge {
                 Binder::Param(param) => table.fn_bound(param),
                 Binder::Family(_) => None,
             };
-            let bound = match bound.map(|bound| {
+            // One the lowering cannot say leaves the binder unknown.
+            let bound = bound.and_then(|bound| {
                 self.lowering
                     .lower_noting(table, bound, &place, variables, Some(&noted))
-            }) {
-                Some(Err(_)) => return Matched::Unsaid,
-                Some(Ok(bound)) => Some(bound),
-                None => None,
-            };
+                    .ok()
+            });
             env.param_bounds.push(Vec::new());
             env.param_assoc.push(Vec::new());
             env.param_fn_bounds.push(bound);
         }
         let (asked, trait_args) = match ask {
             ImplAsk::Positions(_) => (
-                self.lowering.asked_at_positions(&def.target, lowered),
+                self.lowering
+                    .asked_at_positions(&def.target, lowered, &mut || unknown(None)),
                 Vec::new(),
             ),
-            ImplAsk::Whole(_) => (lowered.into_iter().next(), Vec::new()),
-            // Any receiver: a variable past every position's.
-            ImplAsk::FirstTraitArg(_) => {
-                let receiver = Var::Infer {
-                    id: UNKNOWN_POSITION_VAR - 1,
-                    literal: false,
-                };
-                unknowns.push(receiver);
-                (
-                    Some(SolverType::Var(receiver)),
-                    lowered.into_iter().map(Some).collect(),
-                )
+            ImplAsk::Whole(_) => {
+                let [receiver] =
+                    <[SolverType; 1]>::try_from(lowered).expect("a whole receiver is one position");
+                (receiver, Vec::new())
             }
+            // Any receiver: a variable past every position's.
+            ImplAsk::FirstTraitArg(_) => (unknown(None), lowered.into_iter().map(Some).collect()),
         };
-        let Some(asked) = asked else {
-            return Matched::Unsaid;
-        };
-        if frame.is_some_and(|frame| frame.said_of(&asked).is_err()) {
-            return Matched::Unsaid;
-        }
         match impl_binding(&self.program, &env, def, &asked, &trait_args) {
             Some(binding) => Matched::Reaches {
                 binding,
@@ -3296,25 +3291,23 @@ impl SolverBridge {
     }
 
     /// Whether the written impl block `block` reaches the receiver `ask`
-    /// names, as [`Self::impl_binding_at`] matches it; `None` where the
-    /// lowering states nothing of the question.
+    /// names, as [`Self::impl_binding_at`] matches it.
     pub(crate) fn impl_reaches_at(
         &self,
         table: &TypeTable,
         frame: Option<&FrameEnv>,
         block: DefId,
         ask: ImplAsk<'_>,
-    ) -> Option<bool> {
-        match self.matched_at(table, frame, block, ask) {
-            Matched::Reaches { .. } => Some(true),
-            Matched::Misses => Some(false),
-            Matched::Unsaid => None,
-        }
+    ) -> bool {
+        matches!(
+            self.matched_at(table, frame, block, ask),
+            Matched::Reaches { .. }
+        )
     }
 
     /// The slots impl block `block` binds at a receiver with `receiver_args`,
     /// as the solver matches its target, then the slots its bounds project
-    /// from those.
+    /// from those. A block that misses the receiver binds none of them.
     pub(crate) fn impl_slots(
         &self,
         table: &mut TypeTable,
@@ -3324,13 +3317,12 @@ impl SolverBridge {
         receiver_args: &[TypeId],
     ) -> TypeArgMap {
         let ask = ImplAsk::Positions(receiver_args);
-        match self.impl_binding_at(table, frame, trait_env, block, ask) {
-            ImplReach::Binds(mut slots) => {
-                table.project_impl_slots(block, &mut slots);
-                slots
-            }
-            ImplReach::Misses | ImplReach::Unsaid => table.impl_slots(block, receiver_args),
-        }
+        let mut slots = match self.impl_binding_at(table, frame, trait_env, block, ask) {
+            ImplReach::Binds(slots) => slots,
+            ImplReach::Misses => TypeArgMap::default(),
+        };
+        table.project_impl_slots(block, &mut slots);
+        slots
     }
 
     /// Whether the impl block `block` reaches the receiver type `instance`,
@@ -3346,9 +3338,6 @@ impl SolverBridge {
             .impl_instance_positions(block, instance)
             .is_some_and(|positions| {
                 self.impl_reaches_at(table, frame, block, ImplAsk::Positions(&positions))
-                    .unwrap_or_else(|| {
-                        table.impl_target_reaches(table.impl_target_args(block), &positions)
-                    })
             })
     }
 
@@ -3367,7 +3356,6 @@ impl SolverBridge {
         match self.impl_bound_at(table, frame, trait_env, block, ask) {
             ImplReach::Binds(bound) => ImplReach::Binds(bound.slots),
             ImplReach::Misses => ImplReach::Misses,
-            ImplReach::Unsaid => ImplReach::Unsaid,
         }
     }
 
@@ -3388,7 +3376,6 @@ impl SolverBridge {
                 unknowns,
             } => (binding, noted, unknowns),
             Matched::Misses => return ImplReach::Misses,
-            Matched::Unsaid => return ImplReach::Unsaid,
         };
         let header = &trait_env.impl_headers[&block];
         let slots = ImplParamSlots::of(&header.ty, &header.type_params);
@@ -3398,11 +3385,10 @@ impl SolverBridge {
             let (Some(answer), Some(slot)) = (answer, slots.of_name(&param.name)) else {
                 continue;
             };
-            if matches!(answer, SolverType::Var(var) if unknowns.contains(var)) {
-                continue;
-            }
+            // An answer naming a position not known, or one built in a
+            // shape the lowering does not build back, leaves the slot open.
             let Some(read) = raise(answer) else {
-                return ImplReach::Unsaid;
+                continue;
             };
             bound.slots.insert(
                 TypeParamId {
@@ -3416,8 +3402,9 @@ impl SolverBridge {
             if unknowns.contains(var) {
                 continue;
             }
+            // A variable whose answer is not built back stays open.
             let (Some(var), Some(answer)) = (raise(&SolverType::Var(*var)), raise(answer)) else {
-                return ImplReach::Unsaid;
+                continue;
             };
             if var != answer {
                 bound.answers.insert(var, answer);
@@ -3514,35 +3501,37 @@ impl Lowering {
         &self,
         target: &SolverType,
         mut positions: Vec<SolverType>,
-    ) -> Option<SolverType> {
+        unknown: &mut dyn FnMut() -> SolverType,
+    ) -> SolverType {
         let fn_head = |head: TypeDeclId| {
             [false, true]
                 .into_iter()
                 .any(|is_mut| self.known_type(&DeclKey::FnShape { is_mut }) == Some(head))
         };
         match target {
+            // A position the caller left off constrains nothing.
             SolverType::Decl(head, written) if !fn_head(*head) => {
-                if positions.len() < written.len() {
-                    return None;
-                }
                 positions.truncate(written.len());
-                Some(SolverType::Decl(*head, positions))
+                while positions.len() < written.len() {
+                    positions.push(unknown());
+                }
+                SolverType::Decl(*head, positions)
             }
-            SolverType::Ref { is_mut, inner } => Some(SolverType::Ref {
+            SolverType::Ref { is_mut, inner } => SolverType::Ref {
                 is_mut: *is_mut,
-                inner: Box::new(self.asked_at_positions(inner, positions)?),
-            }),
+                inner: Box::new(self.asked_at_positions(inner, positions, unknown)),
+            },
             // A pack takes the run of whatever positions there are.
             SolverType::Tuple(written)
                 if written.iter().any(|w| matches!(w, SolverType::Pack(_))) =>
             {
-                Some(SolverType::Tuple(positions))
+                SolverType::Tuple(positions)
             }
             SolverType::Tuple(written) => {
                 positions.truncate(written.len());
-                Some(SolverType::Tuple(positions))
+                SolverType::Tuple(positions)
             }
-            _ => positions.into_iter().next(),
+            _ => positions.into_iter().next().unwrap_or_else(unknown),
         }
     }
 }
@@ -3601,7 +3590,6 @@ enum Matched {
         unknowns: Vec<Var>,
     },
     Misses,
-    Unsaid,
 }
 
 /// What an impl block binds at a receiver whose arguments hold variables.
@@ -3620,8 +3608,6 @@ pub(crate) enum ImplReach<B = TypeArgMap> {
     Binds(B),
     /// The block reaches no instance of the receiver.
     Misses,
-    /// The question is outside what the lowering states.
-    Unsaid,
 }
 
 /// The impl the order selects for an instance: where its body comes from, and
