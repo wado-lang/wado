@@ -2082,7 +2082,10 @@ impl<affine G: Graph> Run<G> {
         let bound = self.length_at(g, node, attention.bounded, &mut next);
         let rotary: Option<Rotary<G, E, Untyped, Untyped>> = if attention.rotary {
             next += 2;
-            Option::Some(Rotary { cos: &self.at(g, node, next - 2), sin: &self.at(g, node, next - 1) });
+            Option::Some(Rotary {
+                cos: &self.at(g, node, next - 2),
+                sin: &self.at(g, node, next - 1),
+            });
         } else {
             null;
         };

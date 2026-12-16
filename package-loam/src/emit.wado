@@ -2855,9 +2855,7 @@ fn attention_call(
     };
     let mut lines: List<String> = [];
     let mut fields = [
-        `q: ${exprs.reference(&query)}`,
-        `k: ${as_axes(&key, &new_axes)}`,
-        `v: ${as_axes(&value, &new_axes)}`,
+        `q: ${exprs.reference(&query)}`, `k: ${as_axes(&key, &new_axes)}`, `v: ${as_axes(&value, &new_axes)}`,
     ] as List<String>;
     let positions = if let Some([past_k, past_v]) = given.past {
         let positions = shapes[past_k].axes[2];
@@ -2868,7 +2866,10 @@ fn attention_call(
         // the attention is given bound each row's keys in the buffer as it is.
         let padded = given.sequence_lengths == null && symbols.reads_lengths(&positions.extent.poly());
         let room = symbols.spell_extent(&present.axes[2].extent.poly())?;
-        for let [field, past] of [["past_k", past_k], ["past_v", past_v]] as List<[String, String]> {
+        for let [field, past] of [
+            ["past_k", past_k],
+            ["past_v", past_v],
+        ] as List<[String, String]> {
             let operand = as_axes(&past, &held);
             let read = if padded {
                 `&fitted::<${BACKEND_PARAM}, ${element}, [${held}]>(backend, ${operand}, 2, ${room})`;
