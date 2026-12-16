@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797409710983,
+  "lastUpdate": 1797414860796,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -94393,6 +94393,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/eb775aa5ee64647402d70d2bab7b5ac910e5de2d"
         },
         "date": 1797409710329,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7688,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25900,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346769,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5c3c6aa9c5ae2a54d12025254397befb984f96d7",
+          "message": "Merge pull request #3081 from wado-lang/gfx/focused-allen-t5aml3\n\ndocs: hold package docs to the documentation skill",
+          "timestamp": "2026-12-16T17:51:51+09:00",
+          "tree_id": "f1be7713f5ba7d7682d85fd522a48996fee7058b",
+          "url": "https://github.com/wado-lang/wado/commit/5c3c6aa9c5ae2a54d12025254397befb984f96d7"
+        },
+        "date": 1797414859871,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
