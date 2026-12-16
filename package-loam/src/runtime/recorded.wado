@@ -1982,21 +1982,13 @@ impl<affine G: Graph> Run<G> {
             QuantizedProduct(q) => E::any::<G>(
                 g.quantized_product::<E, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped>(
                     self.of::<E>(node, 0),
-                    &QuantizedWeight {
-                        packed: &self.at(g, node, 1),
-                        scales: &self.at(g, node, 2),
-                        zero_points: optional(&self.zero_points_at(g, node, q)),
-                    },
+                    &self.weight_at(g, node, 1, q),
                     &q.quantized,
                 ),
             ),
             QuantizedGather(q) => E::any::<G>(
                 g.quantized_gather::<E, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped>(
-                    &QuantizedWeight {
-                        packed: &self.at(g, node, 0),
-                        scales: &self.at(g, node, 2),
-                        zero_points: optional(&self.zero_points_at(g, node, q)),
-                    },
+                    &self.weight_at(g, node, 0, q),
                     i64s(self.operand(node, 1)),
                     &q.quantized,
                 ),
@@ -2057,12 +2049,25 @@ impl<affine G: Graph> Run<G> {
         };
     }
 
-    /// A quantized node's zero points, its last operand where it has them.
-    fn zero_points_at(&self, g: &G, node: &RecordedNode, q: &QuantizedNode) -> Option<G::Tensor<u8, [Untyped, Untyped]>> {
-        if !q.zero_points {
-            return null;
-        }
-        return Option::Some(self.at(g, node, 3));
+    /// A quantized node's weight: its packed values at operand `packed`, its
+    /// scales at 2, and its zero points last, where it has them.
+    fn weight_at<E: Erasable + Float, Packed>(
+        &self,
+        g: &G,
+        node: &RecordedNode,
+        packed: i32,
+        q: &QuantizedNode,
+    ) -> QuantizedWeight<G, E, Packed, [Untyped, Untyped], [Untyped, Untyped]> {
+        let zero_points: Option<G::Tensor<u8, [Untyped, Untyped]>> = if q.zero_points {
+            Option::Some(self.at(g, node, 3));
+        } else {
+            null;
+        };
+        return QuantizedWeight {
+            packed: &self.at(g, node, packed),
+            scales: &self.at(g, node, 2),
+            zero_points: optional(&zero_points),
+        };
     }
 
     /// The length at `node`'s operand `next` where it is `given`, which then
