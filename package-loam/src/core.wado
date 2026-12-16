@@ -233,20 +233,16 @@ pub global PRODUCT_G_IDX: i32 = 4;
 /// The bias a `MatMulNBits` adds.
 pub global PRODUCT_BIAS: i32 = 5;
 
-/// A `GatherBlockQuantized`'s table. Its indices are operand 1.
+/// A `GatherBlockQuantized`'s table.
 pub global GATHERED_TABLE: PackedWeight = PackedWeight { packed: 0, scales: 2, zero_points: 3 };
+
+/// The indices a `GatherBlockQuantized` takes rows of its table at.
+pub global GATHERED_INDICES: i32 = 1;
 
 /// One projection of a `QMoE`'s experts: its packed weight and its bias.
 pub struct ExpertProjection {
     pub weight: PackedWeight,
     pub bias: i32,
-}
-
-impl ExpertProjection {
-    /// The projection's operands, in the order a pool holds them.
-    pub fn slots(&self) -> List<i32> {
-        return [self.weight.packed, self.weight.scales, self.bias, self.weight.zero_points];
-    }
 }
 
 /// The projection of a `QMoE` giving each expert's gate and up values. Its
@@ -264,8 +260,10 @@ pub global EXPERTS_DOWN: ExpertProjection = ExpertProjection {
 
 /// The operands of a `QMoE` indexed by expert, in the order a pool holds them.
 pub fn expert_operands() -> List<i32> {
-    let mut all = EXPERTS_UP.slots();
-    all.extend(&EXPERTS_DOWN.slots());
+    let mut all: List<i32> = [];
+    for let p of [EXPERTS_UP, EXPERTS_DOWN] {
+        all.extend(&([p.weight.packed, p.weight.scales, p.bias, p.weight.zero_points] as List<i32>));
+    }
     return all;
 }
 

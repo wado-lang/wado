@@ -33,6 +33,7 @@ use {
     EXPERTS_DOWN,
     EXPERTS_UP,
     ExpertMixture,
+    GATHERED_INDICES,
     GATHERED_TABLE,
     PRODUCT_BIAS,
     PRODUCT_WEIGHT,
@@ -1274,7 +1275,7 @@ fn packed_element(
             [ElementKind::U8, "the weight is packed in"];
         } else if weights.into_iter().any(|w| w.zero_points == index) {
             [ElementKind::U8, "zero points are packed in"];
-        } else if gathers && index == 1 {
+        } else if gathers && index == GATHERED_INDICES {
             if !is_index(p) {
                 return Result::Err(refusal(operation, `operand ${input} is ${p}, and ${op} indexes with i64 or i32`));
             }
@@ -1714,7 +1715,7 @@ fn packed_gather_shape(operation: &CoreNode, q: &Quantization, scope: &mut Check
     if operation.has_operand(t.zero_points) {
         laid_along(operation, scope, t.zero_points, [rows, zero_bytes], &[data.axes[0]])?;
     }
-    let indices = scope.shapes[operation.operands[1]];
+    let indices = scope.shapes[operation.operands[GATHERED_INDICES]];
     let mut axes = indices.axes;
     axes.push(new_axis(&operation.results[0], indices.rank(), Extent::Static(width), &mut scope.axes));
     return Result::Ok(Shape { axes });
@@ -1736,6 +1737,7 @@ fn mixture(operation: &CoreNode, m: &ExpertMixture, scope: &mut Checked) -> Resu
             ));
         }
     }
+    // The input and the router, then the experts' weights.
     let mut read: List<i32> = [0, 1];
     read.extend(&expert_operands());
     for let index of (0..<operation.operands.len()).into_iter().filter(|i| !read.contains(&i)) {

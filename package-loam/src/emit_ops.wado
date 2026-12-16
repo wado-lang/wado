@@ -9,6 +9,7 @@ use {
     EXPERTS_DOWN,
     EXPERTS_UP,
     ExpertMixture,
+    GATHERED_INDICES,
     GATHERED_TABLE,
     GemmOptions,
     PRODUCT_BIAS,
@@ -531,13 +532,13 @@ fn built_quantized(
     let quantized = `&Quantized { bits: ${q.bits}, block: ${q.block} }`;
     if gathers {
         let table = shape_of(w.packed);
+        let indices = exprs.indices(&operation.operands[GATHERED_INDICES], checked);
         return Result::Ok(
             `backend.quantized_gather::<${element}, ${table.axes[0].name}, ${table.axes[1].name}, [${axis_list(
-                &shape_of(1),
-            )}], ${scales.axes[1].name}, ${zeros}, [${axis_list(&out)}]>(${reference(w.packed)}, ${exprs.indices(
-                &operation.operands[1],
-                checked,
-            )}, ${reference(w.scales)}, ${zero_points}, ${quantized})`,
+                &shape_of(GATHERED_INDICES),
+            )}], ${scales.axes[1].name}, ${zeros}, [${axis_list(&out)}]>(${reference(
+                w.packed,
+            )}, ${indices}, ${reference(w.scales)}, ${zero_points}, ${quantized})`,
         );
     }
     let biased = operation.has_operand(PRODUCT_BIAS);
