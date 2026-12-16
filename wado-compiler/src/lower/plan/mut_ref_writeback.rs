@@ -20,7 +20,8 @@ use crate::tir::{
     TirStmt, TirStmtKind, TirUnaryOp, TypeId, assign, capture_source_locals,
 };
 use crate::tir_place::{
-    Step, hoist_place, mut_ref_detaches, past_reinterprets, past_reinterprets_mut, root, step,
+    Step, hoist_place, mut_ref_detaches, past_reinterprets, past_reinterprets_mut, root, slots_mut,
+    step,
 };
 use crate::tir_visitor::{TirOptVisitor, TirRefVisitor, opt_walk_expr, opt_walk_stmt};
 use crate::token::Span;
@@ -68,6 +69,7 @@ pub fn insert_write_backs(
             local_count,
             local_base: 0,
             locals,
+            params_mut: Vec::new(),
             detached_locals: IndexSet::default(),
             referenced_locals: func.address_taken_locals.clone(),
             lent_to_scopes,
@@ -263,6 +265,8 @@ struct WriteBack<'a> {
     /// so its base is 0; a closure keeps parameters outside `body_locals`.
     local_base: u32,
     locals: Vec<TirLocal>,
+    /// Whether each slot below `local_base`, a closure's parameter, is `mut`.
+    params_mut: Vec<bool>,
     /// Local slots this body bound a detached reference to. Reading one yields
     /// that reference, so a sink reached through the variable is the same escape
     /// as spelling the reference there.
@@ -428,12 +432,12 @@ impl WriteBack<'_> {
     /// address-taken set — which is what `boxing` reads on the way in.
     fn visit_closure(
         &mut self,
-        param_count: usize,
+        params_mut: Vec<bool>,
         body: &mut TirExpr,
         address_taken_locals: &mut IndexSet<u32>,
         body_locals: &mut Vec<TirLocal>,
     ) -> bool {
-        let local_base = u32::try_from(param_count).unwrap();
+        let local_base = u32::try_from(params_mut.len()).unwrap();
         let mut inner = WriteBack {
             type_table: self.type_table,
             carrying: self.carrying,
@@ -450,6 +454,7 @@ impl WriteBack<'_> {
             local_count: local_base + u32::try_from(body_locals.len()).unwrap(),
             local_base,
             locals: std::mem::take(body_locals),
+            params_mut,
             detached_locals: IndexSet::default(),
             referenced_locals: address_taken_locals.clone(),
             lent_to_scopes: lent_only_to_scopes(
@@ -852,7 +857,8 @@ impl WriteBack<'_> {
             // The place is spelled twice — read before the call, assigned
             // after — so anything in it that is not a plain slot is read once
             // into a temp first.
-            hoist_place(self.type_table, &mut place, &mut |step, storage| {
+            let slots_mut = slots_mut(&self.params_mut, &self.locals);
+            hoist_place(self.type_table, &slots_mut, &mut place, &mut |step, storage| {
                 self.hoist_argument(step, &mut prefix, storage);
             });
             // The temp aliases the place, so payload mutation through it lands
@@ -1131,7 +1137,8 @@ impl TirOptVisitor for WriteBack<'_> {
             ..
         } = &mut expr.kind
         {
-            return self.visit_closure(params.len(), body, address_taken_locals, body_locals);
+            let params_mut = params.iter().map(|param| param.is_mut).collect();
+            return self.visit_closure(params_mut, body, address_taken_locals, body_locals);
         }
         match &expr.kind {
             TirExprKind::VariantConstruct {

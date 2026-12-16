@@ -3,7 +3,7 @@
 //! accepts.
 
 use crate::compiler_item::{CompilerItem, CompilerItems};
-use crate::tir::{FunctionRef, LetStorage, TirExpr, TirExprKind, TirUnaryOp};
+use crate::tir::{FunctionRef, LetStorage, TirExpr, TirExprKind, TirLocal, TirUnaryOp};
 use crate::type_table::TypeTable;
 
 /// One step from a place toward its root.
@@ -343,19 +343,30 @@ pub fn mut_ref_detaches(type_table: &TypeTable, place: &TirExpr) -> bool {
 /// moves it into a temp with the storage given and leaves a read of it behind,
 /// so spelling the place a second time re-runs no side effect. A global named
 /// whole is the slot the store lands on; as a base it is read once, as
-/// another argument may replace it.
+/// another argument may replace it. `slots_mut`, from [`slots_mut`], says
+/// which locals a later step could rebind.
 pub fn hoist_place(
     type_table: &TypeTable,
+    slots_mut: &[bool],
     place: &mut TirExpr,
     bind: &mut impl FnMut(&mut TirExpr, LetStorage),
 ) {
     if !matches!(place.kind, TirExprKind::GlobalVarGet { .. }) {
-        hoist_steps(type_table, place, bind);
+        hoist_steps(type_table, slots_mut, place, bind);
     }
+}
+
+/// Whether each local slot of a frame is `mut`: the parameters a closure keeps
+/// apart from its locals, then the locals. Taken before [`hoist_place`], whose
+/// `bind` adds locals.
+pub fn slots_mut(params_mut: &[bool], locals: &[TirLocal]) -> Vec<bool> {
+    let locals_mut = locals.iter().map(|local| local.is_mut);
+    params_mut.iter().copied().chain(locals_mut).collect()
 }
 
 fn hoist_steps(
     type_table: &TypeTable,
+    slots_mut: &[bool],
     place: &mut TirExpr,
     bind: &mut impl FnMut(&mut TirExpr, LetStorage),
 ) {
@@ -364,9 +375,9 @@ fn hoist_steps(
         | TirExprKind::Unary {
             op: TirUnaryOp::Deref,
             expr,
-        } => hoist_base(type_table, expr, bind),
+        } => hoist_base(type_table, slots_mut, expr, bind),
         TirExprKind::Index { expr, index } => {
-            hoist_base(type_table, expr, bind);
+            hoist_base(type_table, slots_mut, expr, bind);
             hoist_operand(index, bind);
         }
         // A cast makes a value of its own, which the write lands on.
@@ -378,16 +389,18 @@ fn hoist_steps(
 }
 
 /// A base that is a reference names another place, which rebinding the slot
-/// holding it between the two spellings would change, so it is read once.
+/// holding it between the two spellings would change, so it is read once —
+/// unless it is a local nothing can rebind.
 fn hoist_base(
     type_table: &TypeTable,
+    slots_mut: &[bool],
     base: &mut TirExpr,
     bind: &mut impl FnMut(&mut TirExpr, LetStorage),
 ) {
-    if type_table.is_reference(base.type_id) {
-        bind(base, LetStorage::Aliased);
-    } else {
-        hoist_steps(type_table, base, bind);
+    match base.kind {
+        TirExprKind::Local { index, .. } if !slots_mut[index as usize] => {}
+        _ if type_table.is_reference(base.type_id) => bind(base, LetStorage::Aliased),
+        _ => hoist_steps(type_table, slots_mut, base, bind),
     }
 }
 

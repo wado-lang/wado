@@ -35,7 +35,7 @@ use crate::tir::{
     TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirMatchArm, TirPattern, TirStmt,
     TirStmtKind, TirUnaryOp, TypeId, field_access,
 };
-use crate::tir_place::{Step, field_root, hoist_place, mut_ref_detaches, step_mut};
+use crate::tir_place::{Step, field_root, hoist_place, mut_ref_detaches, slots_mut, step_mut};
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
 use crate::token::Span;
 use crate::type_table::{TypeMemo, TypeTable};
@@ -98,6 +98,8 @@ struct Cx<'a> {
     /// parameters precede its body locals and are not listed.
     locals: &'a mut Vec<TirLocal>,
     local_base: u32,
+    /// Whether each slot below `local_base`, a closure's parameter, is `mut`.
+    params_mut: Vec<bool>,
     /// The function's local count, kept in step; a closure keeps none.
     local_count: Option<&'a mut u32>,
     /// The affine locals each open scope declared, outermost first.
@@ -672,6 +674,7 @@ fn build_drop_glue(
         affine_types,
         locals: &mut locals,
         local_base: 0,
+        params_mut: Vec::new(),
         local_count: Some(&mut local_count),
         scopes: Vec::new(),
         owners: Vec::new(),
@@ -746,6 +749,7 @@ fn elaborate_function(func: &mut TirFunction, affine_types: AffineTypes, glue: &
         affine_types,
         locals,
         local_base: 0,
+        params_mut: Vec::new(),
         local_count: Some(local_count),
         scopes: Vec::new(),
         owners: Vec::new(),
@@ -1991,7 +1995,8 @@ fn replace_projection(mut place: TirExpr, value: TirExpr, span: Span, cx: &mut C
     let type_id = place.type_id;
     let mut stmts = Vec::new();
     let type_table = cx.affine_types.tt;
-    hoist_place(&type_table.borrow(), &mut place, &mut |step, storage| {
+    let slots_mut = slots_mut(&cx.params_mut, cx.locals);
+    hoist_place(&type_table.borrow(), &slots_mut, &mut place, &mut |step, storage| {
         let step_type = step.type_id;
         let (local, name) = cx.alloc_local(step_type, "place");
         stmts.push(TirStmt::new(
@@ -2202,6 +2207,7 @@ fn elab_closure(
         affine_types: cx.affine_types,
         locals: body_locals,
         local_base: params.len() as u32,
+        params_mut: params.iter().map(|param| param.is_mut).collect(),
         local_count: None,
         scopes: Vec::new(),
         owners: Vec::new(),
