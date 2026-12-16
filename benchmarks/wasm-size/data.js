@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797437844761,
+  "lastUpdate": 1797458940039,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -94745,6 +94745,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/648c1517591b172414a90bd68545543c78843626"
         },
         "date": 1797437843652,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7701,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25887,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 347173,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3e5a50a55fc7158d096741776a0898943047ae3d",
+          "message": "Merge pull request #3089 from wado-lang/refactor/loam-run-op\n\nrefactor(loam): passes after stage 0 see only the operations the run computes",
+          "timestamp": "2026-12-17T06:49:34+09:00",
+          "tree_id": "c56c2b88a1f3b6ec1c697ae6d0735b6b53a6b429",
+          "url": "https://github.com/wado-lang/wado/commit/3e5a50a55fc7158d096741776a0898943047ae3d"
+        },
+        "date": 1797458938774,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
