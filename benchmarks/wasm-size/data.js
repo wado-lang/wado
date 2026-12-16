@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797458940039,
+  "lastUpdate": 1797461658371,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -94789,6 +94789,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/3e5a50a55fc7158d096741776a0898943047ae3d"
         },
         "date": 1797458938774,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7701,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25887,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 347173,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1709ea5197da861cc6459ff84c05e4781d136626",
+          "message": "Merge pull request #3084 from wado-lang/gfx/exciting-noether-lunu8j\n\nfix(codegen): bind each component-level name once, and let a dependency provide its resources",
+          "timestamp": "2026-12-17T07:36:23+09:00",
+          "tree_id": "4fa4c2b3c1e4eae45c9e1fc912569fee25187b2b",
+          "url": "https://github.com/wado-lang/wado/commit/1709ea5197da861cc6459ff84c05e4781d136626"
+        },
+        "date": 1797461657602,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
