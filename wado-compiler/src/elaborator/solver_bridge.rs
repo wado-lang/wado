@@ -3157,6 +3157,10 @@ impl SolverBridge {
         block: DefId,
         positions: &[TypeId],
     ) -> ImplReach {
+        // No position asks anything of the target.
+        if positions.is_empty() {
+            return ImplReach::Binds(TypeArgMap::default());
+        }
         let Some(&id) = self.lowering.written_impls.get(&block) else {
             return ImplReach::Unsaid;
         };
@@ -3174,21 +3178,32 @@ impl SolverBridge {
         let table = tysys.type_table.borrow();
         let literal = |_| false;
         let variables = Variables::Asked { literal: &literal };
+        // A position not known yet, holding a run of elements whose length is
+        // not, or naming a type whose failure was reported, constrains
+        // nothing. A slot it binds holds it as it is, and nothing where it is
+        // not known.
         let lowered = said(positions.iter().enumerate().map(|(at, &position)| {
-            if position == TypeTable::UNKNOWN {
+            let lowered = (position != TypeTable::UNKNOWN)
+                .then(|| {
+                    self.lowering
+                        .lower_noting(&table, position, &place, variables, Some(&noted))
+                })
+                .filter(|lowered| !matches!(lowered, Err(Unsaid::Failed | Unsaid::Open)));
+            lowered.unwrap_or_else(|| {
                 let var = Var::Infer {
                     id: UNKNOWN_POSITION_VAR - u32::try_from(at).expect("few positions"),
                     literal: false,
                 };
-                unknowns.push(var);
-                return Ok(SolverType::Var(var));
-            }
-            self.lowering
-                .lower_noting(&table, position, &place, variables, Some(&noted))
+                if position == TypeTable::UNKNOWN {
+                    unknowns.push(var);
+                } else {
+                    noted.borrow_mut().insert(SolverType::Var(var), position);
+                }
+                Ok(SolverType::Var(var))
+            })
         }));
-        let lowered = match lowered {
-            Ok(lowered) => lowered,
-            Err(_) => return ImplReach::Unsaid,
+        let Ok(lowered) = lowered else {
+            return ImplReach::Unsaid;
         };
         // What each closure-bound binder is known to be: its bound.
         let mut env = Env::default();
@@ -3209,28 +3224,8 @@ impl SolverBridge {
             env.param_fn_bounds.push(bound);
         }
         drop(table);
-        let asked = match &def.target {
-            SolverType::Tuple(written)
-                if written.iter().any(|w| matches!(w, SolverType::Pack(_))) =>
-            {
-                SolverType::Tuple(lowered)
-            }
-            SolverType::Decl(head, written) if written.len() == lowered.len() => {
-                SolverType::Decl(*head, lowered)
-            }
-            SolverType::Ref { is_mut, inner } => match &**inner {
-                SolverType::Decl(head, written) if written.len() == lowered.len() => {
-                    SolverType::Ref {
-                        is_mut: *is_mut,
-                        inner: Box::new(SolverType::Decl(*head, lowered)),
-                    }
-                }
-                _ => return ImplReach::Unsaid,
-            },
-            SolverType::Tuple(written) if written.len() == lowered.len() => {
-                SolverType::Tuple(lowered)
-            }
-            _ => return ImplReach::Unsaid,
+        let Some(asked) = self.lowering.asked_at_positions(&def.target, lowered) else {
+            return ImplReach::Unsaid;
         };
         let Some(matched) = impl_binding(&self.program, &env, id, &asked, &[]) else {
             return ImplReach::Misses;
@@ -3238,6 +3233,7 @@ impl SolverBridge {
         let header = &tysys.trait_env.impl_headers[&block];
         let slots = ImplParamSlots::of(&header.ty, &header.type_params);
         let noted = noted.into_inner();
+        let mut table = tysys.type_table.borrow_mut();
         let mut bound = TypeArgMap::default();
         for (param, answer) in header.type_params.iter().zip(matched) {
             let (Some(answer), Some(slot)) = (answer, slots.of_name(&param.name)) else {
@@ -3246,7 +3242,7 @@ impl SolverBridge {
             if matches!(&answer, SolverType::Var(var) if unknowns.contains(var)) {
                 continue;
             }
-            let Some(&read) = noted.get(&answer) else {
+            let Some(read) = read_back(&answer, &noted, &mut table) else {
                 return ImplReach::Unsaid;
             };
             bound.insert(
@@ -3278,6 +3274,70 @@ impl SolverBridge {
             .copied()
             .filter(|&block| !self.impl_covers_every_instance(block))
             .collect()
+    }
+}
+
+/// An answer the solver gave in parts of the asked type, as the type it is: a
+/// part as the type it was lowered from, and a pack's run, which no one part
+/// was, as the tuple of its elements.
+fn read_back(
+    answer: &SolverType,
+    noted: &IndexMap<SolverType, TypeId>,
+    table: &mut TypeTable,
+) -> Option<TypeId> {
+    if let Some(&read) = noted.get(answer) {
+        return Some(read);
+    }
+    let SolverType::Tuple(elements) = answer else {
+        return None;
+    };
+    let elements = elements
+        .iter()
+        .map(|element| read_back(element, noted, table))
+        .collect::<Option<Vec<_>>>()?;
+    Some(table.make_tuple(elements))
+}
+
+impl Lowering {
+    /// The type an impl `target` is asked at, from the receiver `positions`
+    /// its caller read: a declaration's arguments, and behind a reference its
+    /// pointee's; a tuple's elements; or, where the target is a binder or a
+    /// function type, the receiver itself. Positions past those the target
+    /// spells are its trait's arguments, which the target does not read.
+    fn asked_at_positions(
+        &self,
+        target: &SolverType,
+        mut positions: Vec<SolverType>,
+    ) -> Option<SolverType> {
+        let fn_head = |head: TypeDeclId| {
+            [false, true]
+                .into_iter()
+                .any(|is_mut| self.known_type(&DeclKey::FnShape { is_mut }) == Some(head))
+        };
+        match target {
+            SolverType::Decl(head, written) if !fn_head(*head) => {
+                if positions.len() < written.len() {
+                    return None;
+                }
+                positions.truncate(written.len());
+                Some(SolverType::Decl(*head, positions))
+            }
+            SolverType::Ref { is_mut, inner } => Some(SolverType::Ref {
+                is_mut: *is_mut,
+                inner: Box::new(self.asked_at_positions(inner, positions)?),
+            }),
+            // A pack takes the run of whatever positions there are.
+            SolverType::Tuple(written)
+                if written.iter().any(|w| matches!(w, SolverType::Pack(_))) =>
+            {
+                Some(SolverType::Tuple(positions))
+            }
+            SolverType::Tuple(written) => {
+                positions.truncate(written.len());
+                Some(SolverType::Tuple(positions))
+            }
+            _ => positions.into_iter().next(),
+        }
     }
 }
 
