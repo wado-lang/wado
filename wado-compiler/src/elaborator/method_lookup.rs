@@ -38,6 +38,7 @@ use super::infer::{infer_var_answers, unify};
 use super::infer_hole::{BoundRows, DeclaredBound, Obligation};
 use super::instantiate::{InstanceKind, Instantiated, Instantiation};
 use super::sig::{InstantiatedImplSig, MethodSig, Param, ReceivedSig};
+use super::solver_bridge::ImplReach;
 use super::synth::{ArgClass, ArgProbe, ArgSource, KeyedAccess, OpaqueReason};
 use super::trait_env::{ImplHeader, ImplMethodHeader, TraitEnv, header_as_written};
 use super::types::{
@@ -422,8 +423,31 @@ impl TypeSystem {
         let Some(receiver_args) = receiver_args else {
             return true;
         };
+        if let Some(solver) = self.solver.as_ref() {
+            match solver.borrow().impl_binding_at(self, def, receiver_args) {
+                ImplReach::Binds(_) => return true,
+                ImplReach::Misses => return false,
+                ImplReach::Unsaid => {}
+            }
+        }
         let table = self.type_table.borrow();
         table.impl_target_reaches(table.impl_target_args(def), receiver_args)
+    }
+
+    /// The slots impl block `def` binds at a receiver with `receiver_args`,
+    /// as the solver matches its target, then the slots its bounds project
+    /// from those.
+    pub(crate) fn impl_slots(&self, def: DefId, receiver_args: &[TypeId]) -> TypeArgMap {
+        if let Some(solver) = self.solver.as_ref()
+            && let ImplReach::Binds(mut slots) =
+                solver.borrow().impl_binding_at(self, def, receiver_args)
+        {
+            self.type_table
+                .borrow_mut()
+                .project_impl_slots(def, &mut slots);
+            return slots;
+        }
+        self.type_table.borrow_mut().impl_slots(def, receiver_args)
     }
 
     /// Whether every head inside the impl target argument `arg` names a
@@ -2820,11 +2844,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // A parameter nested in a target argument (`T` in `impl<T> Peek for
             // Listed<Option<T>>`) is what matching the target binds.
             if blanket_name.is_none() {
-                let filled = scope
-                    .tysys
-                    .type_table
-                    .borrow_mut()
-                    .impl_slots(impl_ref.0, type_args);
+                let filled = scope.tysys.impl_slots(impl_ref.0, type_args);
                 Self::bind_from_slots(&mut scope, header, &param_slots, impl_ref.0, &filled);
             }
             // For variadic pack params (..T in impl<..T> Trait for [..T]),
@@ -4074,11 +4094,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 // in the impl's frame; instantiating it with the receiver's
                 // type arguments is what the by-name re-resolution below used
                 // to approximate.
-                let mut slots = s
-                    .tysys
-                    .type_table
-                    .borrow_mut()
-                    .impl_slots(impl_ref.0, &concrete_type_args);
+                let mut slots = s.tysys.impl_slots(impl_ref.0, &concrete_type_args);
                 if let Some(pointee) = pointee {
                     if !s
                         .tysys
@@ -4815,10 +4831,7 @@ impl TypeSystem {
         let method_header = header.methods.iter().find(|m| m.name == method_name)?;
         let sig = self.signatures.method_sig(method_header.def)?;
         let receiver_type_args = receiver_type_args.unwrap_or(&[]);
-        let slots = self
-            .type_table
-            .borrow_mut()
-            .impl_slots(impl_ref.0, receiver_type_args);
+        let slots = self.impl_slots(impl_ref.0, receiver_type_args);
         let effect_binding = self
             .type_table
             .borrow()

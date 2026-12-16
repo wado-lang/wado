@@ -875,10 +875,16 @@ impl Program {
         ImplId(self.impls.last().map_or(0, |(last, _)| last.0 + 1))
     }
 
+    /// Impl `id` as the program states it.
+    #[must_use]
+    pub fn impl_def(&self, id: ImplId) -> &ImplDef {
+        &self.impls[&id]
+    }
+
     /// Whether impl `id` reaches every instance of its target's head.
     #[must_use]
     pub fn impl_covers_every_instance(&self, id: ImplId) -> bool {
-        self.impls[&id].covers_every_instance()
+        self.impl_def(id).covers_every_instance()
     }
 
     /// Add one impl at the id after the last.

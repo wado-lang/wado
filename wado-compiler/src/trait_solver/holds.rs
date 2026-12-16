@@ -484,42 +484,16 @@ impl Query<'_> {
         if value_blanket && matches!(ty, SolverType::Ref { .. }) {
             return Verdict::Fails;
         }
-        let depth = u32::try_from(self.asking.len()).expect("fewer than 2^32 open questions");
-        let mut unifier = Unifier::new(depth);
-        // A variable may yet be a reference.
-        unifier.undecided = value_blanket && matches!(ty, SolverType::Var(_));
-        let mut bindings: Vec<Option<Binding>> = vec![None; def.params.len()];
-        let mut deferred = Vec::new();
-        if !match_target(&def.target, ty, &mut bindings, &mut deferred, &mut unifier) {
+        let Some(TargetMatch {
+            mut bindings,
+            mut deferred,
+            mut unifier,
+            left_to_the_call,
+            through,
+        }) = self.match_impl(def, ty, asked)
+        else {
             return Verdict::Fails;
-        }
-        // A parameter the trait reference alone determines, `impl<U> Tr<U>
-        // for X`, is what the bound asks at its position.
-        let offered = program.per_param(def.trait_, &def.trait_args);
-        let mut left_to_the_call = vec![false; def.params.len()];
-        for (at, offer) in offered.iter().enumerate() {
-            let Some(offer) = offer else {
-                continue;
-            };
-            match asked.get(at).and_then(Option::as_ref) {
-                Some(ask) => {
-                    if !match_target(offer, ask, &mut bindings, &mut deferred, &mut unifier) {
-                        return Verdict::Fails;
-                    }
-                }
-                // A selection asking no argument there leaves what only that
-                // argument names to the call's own inference.
-                None => {
-                    for (index, open) in left_to_the_call.iter_mut().enumerate() {
-                        *open |= offer.mentions_param(index as u32);
-                    }
-                }
-            }
-        }
-        if !self.fits_fn_bounds(def, &mut bindings, &mut deferred, &mut unifier) {
-            return Verdict::Fails;
-        }
-        let through = self.bound_through_projections(&mut deferred, &mut bindings, &mut unifier);
+        };
         // A check failing where the match left a part undecided may have failed
         // for that part alone, and so may one asked without the binding a pin
         // of an answer not yet known would supply. Any other failure fails at
@@ -765,6 +739,63 @@ impl Query<'_> {
             }
         }
         true
+    }
+
+    /// `def`'s target matched against `ty`, then its trait arguments against
+    /// `asked` and its closure bounds against what they hold, binding each
+    /// parameter that any of them places. `None` where any of them misses.
+    /// A parameter only a trait argument names that `asked` leaves open is
+    /// left to the call.
+    fn match_impl(
+        &mut self,
+        def: &ImplDef,
+        ty: &SolverType,
+        asked: &[Option<SolverType>],
+    ) -> Option<TargetMatch> {
+        let depth = u32::try_from(self.asking.len()).expect("fewer than 2^32 open questions");
+        let mut unifier = Unifier::new(depth);
+        // A variable may yet be a reference.
+        unifier.undecided =
+            matches!(def.target, SolverType::Param(_)) && matches!(ty, SolverType::Var(_));
+        let mut bindings: Vec<Option<Binding>> = vec![None; def.params.len()];
+        let mut deferred = Vec::new();
+        if !match_target(&def.target, ty, &mut bindings, &mut deferred, &mut unifier) {
+            return None;
+        }
+        // A parameter the trait reference alone determines, `impl<U> Tr<U>
+        // for X`, is what the bound asks at its position.
+        let offered = self.program.per_param(def.trait_, &def.trait_args);
+        let mut left_to_the_call = vec![false; def.params.len()];
+        for (at, offer) in offered.iter().enumerate() {
+            let Some(offer) = offer else {
+                continue;
+            };
+            match asked.get(at).and_then(Option::as_ref) {
+                Some(ask) => {
+                    if !match_target(offer, ask, &mut bindings, &mut deferred, &mut unifier) {
+                        return None;
+                    }
+                }
+                // A selection asking no argument there leaves what only that
+                // argument names to the call's own inference.
+                None => {
+                    for (index, open) in left_to_the_call.iter_mut().enumerate() {
+                        *open |= offer.mentions_param(index as u32);
+                    }
+                }
+            }
+        }
+        if !self.fits_fn_bounds(def, &mut bindings, &mut deferred, &mut unifier) {
+            return None;
+        }
+        let through = self.bound_through_projections(&mut deferred, &mut bindings, &mut unifier);
+        Some(TargetMatch {
+            bindings,
+            deferred,
+            unifier,
+            left_to_the_call,
+            through,
+        })
     }
 
     /// [`fits_fn_bounds`] in this question's environment.
@@ -1200,6 +1231,61 @@ enum OpenArguments {
     Unbound,
     /// At a variable the call settles and owes, so the impl stays a candidate.
     OwedByTheCall,
+}
+
+/// What matching one impl against one type left: a binding for each parameter
+/// the match placed, the projections still to read, and whether every
+/// projection read so far met what it was matched against.
+struct TargetMatch {
+    bindings: Vec<Option<Binding>>,
+    deferred: Vec<(SolverType, SolverType)>,
+    unifier: Unifier,
+    left_to_the_call: Vec<bool>,
+    through: bool,
+}
+
+/// What each parameter of impl `id` binds to where its target and trait
+/// arguments meet `ty` and `asked`, as [`Query::impl_answers`] matches them
+/// before it asks the impl's bounds; `None` where the impl misses `ty`. A
+/// parameter the match leaves unplaced, one only a trait argument `asked`
+/// leaves open names, is `None` in the list.
+#[must_use]
+pub fn impl_binding(
+    program: &Program,
+    env: &Env,
+    id: ImplId,
+    ty: &SolverType,
+    asked: &[Option<SolverType>],
+) -> Option<Vec<Option<SolverType>>> {
+    let mut query = Query {
+        program,
+        env,
+        asking: Vec::new(),
+        member_next: false,
+        at_itself: None,
+        following: Vec::new(),
+    };
+    let def = program.impl_def(id);
+    let TargetMatch {
+        bindings,
+        deferred,
+        mut unifier,
+        through,
+        ..
+    } = query.match_impl(def, ty, asked)?;
+    if !through || query.projections_refuted(&deferred, &bindings, &mut unifier) {
+        return None;
+    }
+    Some(
+        bindings
+            .iter()
+            .map(|binding| {
+                binding
+                    .as_ref()
+                    .map(|binding| unifier.resolve(&binding.as_type()))
+            })
+            .collect(),
+    )
 }
 
 /// One impl applying to one type. `holds` reads the bound it answers; selection
@@ -1844,20 +1930,36 @@ fn match_target(
                 inner: ty_inner,
             },
         ) => is_mut == ty_mut && each(inner, ty_inner),
-        (SolverType::Tuple(elems), SolverType::Tuple(ty_elems)) => match elems.split_last() {
-            Some((SolverType::Pack(index), prefix)) => {
-                ty_elems.len() >= prefix.len()
-                    && prefix.iter().zip(ty_elems).all(|(a, b)| each(a, b))
-                    && {
-                        bindings[*index as usize] =
-                            Some(Binding::Pack(ty_elems[prefix.len()..].to_vec()));
-                        true
-                    }
+        // A pack takes the run between the elements written before and after
+        // it.
+        (SolverType::Tuple(elems), SolverType::Tuple(ty_elems)) => {
+            match elems.iter().position(|e| matches!(e, SolverType::Pack(_))) {
+                Some(at) => {
+                    let SolverType::Pack(index) = elems[at] else {
+                        unreachable!("the position found a pack")
+                    };
+                    let (prefix, suffix) = (&elems[..at], &elems[at + 1..]);
+                    let Some(run_end) = ty_elems.len().checked_sub(suffix.len()) else {
+                        return false;
+                    };
+                    run_end >= prefix.len()
+                        && prefix.iter().zip(ty_elems).all(|(a, b)| each(a, b))
+                        && suffix
+                            .iter()
+                            .zip(&ty_elems[run_end..])
+                            .all(|(a, b)| each(a, b))
+                        && {
+                            bindings[index as usize] =
+                                Some(Binding::Pack(ty_elems[prefix.len()..run_end].to_vec()));
+                            true
+                        }
+                }
+                None => {
+                    elems.len() == ty_elems.len()
+                        && elems.iter().zip(ty_elems).all(|(a, b)| each(a, b))
+                }
             }
-            _ => {
-                elems.len() == ty_elems.len() && elems.iter().zip(ty_elems).all(|(a, b)| each(a, b))
-            }
-        },
+        }
         (SolverType::Pack(index), SolverType::Tuple(ty_elems)) => {
             bindings[*index as usize] = Some(Binding::Pack(ty_elems.clone()));
             true
@@ -3022,6 +3124,35 @@ mod tests {
             ),
             None
         );
+    }
+
+    /// `impl<..T> Alpha for (..T, i32)`: the fixed suffix must be there, and
+    /// the pack takes what precedes it.
+    #[test]
+    fn a_pack_before_a_suffix_needs_the_suffix() {
+        let p = Builder::default()
+            .bounded(
+                ALPHA,
+                SolverType::Tuple(vec![SolverType::Pack(0), decl(I32)]),
+                vec![],
+            )
+            .build();
+        for tuple in [
+            SolverType::Tuple(vec![decl(I32)]),
+            SolverType::Tuple(vec![decl(POINT), decl(POINT), decl(I32)]),
+        ] {
+            assert_eq!(
+                holds(&p, &Env::default(), &tuple, ALPHA),
+                Some(Holds::default()),
+                "{tuple:?}"
+            );
+        }
+        for tuple in [
+            SolverType::Tuple(vec![]),
+            SolverType::Tuple(vec![decl(I32), decl(POINT)]),
+        ] {
+            assert_eq!(holds(&p, &Env::default(), &tuple, ALPHA), None, "{tuple:?}");
+        }
     }
 
     /// `impl<..T: Beta> Alpha for (..T)`: a bound on the pack holds of each

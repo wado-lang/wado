@@ -1,9 +1,12 @@
 //! The lowering from the compiler's tables into the solver's [`Program`], and
 //! the solver's answers read back as the compiler keys them.
 
+use std::cell::RefCell;
+
 use crate::ast::{AstId, GenericParam, NamedType, Type};
 use crate::compiler_item::CompilerItem;
 use crate::defs::{DefId, DefKind, DefTable};
+use crate::elaborator::ImplParamSlots;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::name::{
@@ -12,15 +15,15 @@ use crate::name::{
 };
 use crate::primitive::PrimitiveType;
 use crate::synthesis::traits::REFLECT_FIELD_INPUTS_ASSOC;
-use crate::tir::{EffectRef, InferVarId, ResolvedType, TypeId, TypeParamId};
+use crate::tir::{EffectRef, InferVarId, ResolvedType, TypeArgMap, TypeId, TypeParamId};
 use crate::trait_solver::{
     ArgDefault, AssocEquality, AssocId, Candidate, Candidates, Declaration, Env, Fact, FnBound,
     ImplDef, ImplId, ImplOrigin, MethodId, ModuleId, ModuleScope, ParamBound, ParamDef, Pin,
     Program, RefRule, Selection, SolverType, Source, TraitDeclId, TypeDeclId, TypeDef, Var,
     Verdict, answering_link, bound_candidates, bound_candidates_at_any_args, candidates,
-    cmp_giving_eq, comparison_row, derive, derive_alongside, holds_with_args, instance_candidates,
-    mark_rejected, owed, pair_comparisons, rank, rank_open, sourced, written_comparison,
-    written_over,
+    cmp_giving_eq, comparison_row, derive, derive_alongside, holds_with_args, impl_binding,
+    instance_candidates, mark_rejected, owed, pair_comparisons, rank, rank_open, sourced,
+    written_comparison, written_over,
 };
 use crate::type_table::{AnonStructId, TypeTable};
 
@@ -164,7 +167,7 @@ impl ParamKind {
 }
 
 /// A rigid binder a resolved type names, for the caller to place.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Binder {
     /// A type parameter or pack.
     Param(TypeParamId),
@@ -692,7 +695,36 @@ impl Lowering {
         param: &dyn Fn(Binder) -> Option<u32>,
         variables: Variables,
     ) -> Result<SolverType, Unsaid> {
-        let lower = |a: TypeId| self.lower_type(table, a, param, variables);
+        self.lower_noting(table, id, param, variables, None)
+    }
+
+    /// [`Self::lower_type`], noting in `noted` the type each part of the
+    /// answer was lowered from, the first where two parts lower alike: what
+    /// reads an answer the solver gives in these parts back as the type it is.
+    fn lower_noting(
+        &self,
+        table: &TypeTable,
+        id: TypeId,
+        param: &dyn Fn(Binder) -> Option<u32>,
+        variables: Variables,
+        noted: Option<&RefCell<IndexMap<SolverType, TypeId>>>,
+    ) -> Result<SolverType, Unsaid> {
+        let lowered = self.lower_shape(table, id, param, variables, noted);
+        if let (Ok(lowered), Some(noted)) = (&lowered, noted) {
+            noted.borrow_mut().entry(lowered.clone()).or_insert(id);
+        }
+        lowered
+    }
+
+    fn lower_shape(
+        &self,
+        table: &TypeTable,
+        id: TypeId,
+        param: &dyn Fn(Binder) -> Option<u32>,
+        variables: Variables,
+        noted: Option<&RefCell<IndexMap<SolverType, TypeId>>>,
+    ) -> Result<SolverType, Unsaid> {
+        let lower = |a: TypeId| self.lower_noting(table, a, param, variables, noted);
         let decl = |key: DeclKey, args: Vec<SolverType>| {
             self.known_type(&key)
                 .map(|id| SolverType::Decl(id, args))
@@ -3115,6 +3147,119 @@ impl SolverBridge {
         self.lowering.impl_defs.get(&impl_).copied()
     }
 
+    /// What each slot of the written impl block `block` binds to at a receiver
+    /// whose target positions hold `positions`, as the solver matches the
+    /// block's target, closure bounds and projections against it. A position
+    /// holding [`TypeTable::UNKNOWN`] constrains nothing.
+    pub(crate) fn impl_binding_at(
+        &self,
+        tysys: &TypeSystem,
+        block: DefId,
+        positions: &[TypeId],
+    ) -> ImplReach {
+        let Some(&id) = self.lowering.written_impls.get(&block) else {
+            return ImplReach::Unsaid;
+        };
+        let def = self.program.impl_def(id);
+        let noted = RefCell::new(IndexMap::default());
+        let mut unknowns = Vec::new();
+        // The asking frame's binders, each a rigid parameter at the position
+        // it is first met at.
+        let binders: RefCell<IndexMap<Binder, u32>> = RefCell::new(IndexMap::default());
+        let place = |binder: Binder| {
+            let mut binders = binders.borrow_mut();
+            let next = u32::try_from(binders.len()).expect("fewer than 2^32 binders");
+            Some(*binders.entry(binder).or_insert(next))
+        };
+        let table = tysys.type_table.borrow();
+        let literal = |_| false;
+        let variables = Variables::Asked { literal: &literal };
+        let lowered = said(positions.iter().enumerate().map(|(at, &position)| {
+            if position == TypeTable::UNKNOWN {
+                let var = Var::Infer {
+                    id: UNKNOWN_POSITION_VAR - u32::try_from(at).expect("few positions"),
+                    literal: false,
+                };
+                unknowns.push(var);
+                return Ok(SolverType::Var(var));
+            }
+            self.lowering
+                .lower_noting(&table, position, &place, variables, Some(&noted))
+        }));
+        let lowered = match lowered {
+            Ok(lowered) => lowered,
+            Err(_) => return ImplReach::Unsaid,
+        };
+        // What each closure-bound binder is known to be: its bound.
+        let mut env = Env::default();
+        let met: Vec<Binder> = binders.borrow().keys().copied().collect();
+        for binder in met {
+            let bound = match binder {
+                Binder::Param(param) => table.fn_bound(param),
+                Binder::Family(_) => None,
+            };
+            let bound = match bound.map(|bound| {
+                self.lowering
+                    .lower_noting(&table, bound, &place, variables, Some(&noted))
+            }) {
+                Some(Err(_)) => return ImplReach::Unsaid,
+                Some(Ok(bound)) => Some(bound),
+                None => None,
+            };
+            env.param_fn_bounds.push(bound);
+        }
+        drop(table);
+        let asked = match &def.target {
+            SolverType::Tuple(written)
+                if written.iter().any(|w| matches!(w, SolverType::Pack(_))) =>
+            {
+                SolverType::Tuple(lowered)
+            }
+            SolverType::Decl(head, written) if written.len() == lowered.len() => {
+                SolverType::Decl(*head, lowered)
+            }
+            SolverType::Ref { is_mut, inner } => match &**inner {
+                SolverType::Decl(head, written) if written.len() == lowered.len() => {
+                    SolverType::Ref {
+                        is_mut: *is_mut,
+                        inner: Box::new(SolverType::Decl(*head, lowered)),
+                    }
+                }
+                _ => return ImplReach::Unsaid,
+            },
+            SolverType::Tuple(written) if written.len() == lowered.len() => {
+                SolverType::Tuple(lowered)
+            }
+            _ => return ImplReach::Unsaid,
+        };
+        let Some(matched) = impl_binding(&self.program, &env, id, &asked, &[]) else {
+            return ImplReach::Misses;
+        };
+        let header = &tysys.trait_env.impl_headers[&block];
+        let slots = ImplParamSlots::of(&header.ty, &header.type_params);
+        let noted = noted.into_inner();
+        let mut bound = TypeArgMap::default();
+        for (param, answer) in header.type_params.iter().zip(matched) {
+            let (Some(answer), Some(slot)) = (answer, slots.of_name(&param.name)) else {
+                continue;
+            };
+            if matches!(&answer, SolverType::Var(var) if unknowns.contains(var)) {
+                continue;
+            }
+            let Some(&read) = noted.get(&answer) else {
+                return ImplReach::Unsaid;
+            };
+            bound.insert(
+                TypeParamId {
+                    owner: block,
+                    index: slot,
+                },
+                read,
+            );
+        }
+        ImplReach::Binds(bound)
+    }
+
     /// Whether the written impl block `block` reaches every instance of its
     /// target's head, as the derivation reads it. A block the lowering could
     /// not say reaches none the solver knows of.
@@ -3134,6 +3279,21 @@ impl SolverBridge {
             .filter(|&block| !self.impl_covers_every_instance(block))
             .collect()
     }
+}
+
+/// The variable a receiver position the caller does not know yet stands for,
+/// counting down from here: past any variable the elaborator mints.
+const UNKNOWN_POSITION_VAR: u32 = u32::MAX;
+
+/// What the solver says of one impl block at one receiver.
+#[derive(Debug)]
+pub(crate) enum ImplReach {
+    /// The block reaches the receiver, binding these slots.
+    Binds(TypeArgMap),
+    /// The block reaches no instance of the receiver.
+    Misses,
+    /// The question is outside what the lowering states.
+    Unsaid,
 }
 
 /// The impl the order selects for an instance: where its body comes from, and

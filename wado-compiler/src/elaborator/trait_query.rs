@@ -1826,7 +1826,7 @@ impl TypeSystem {
         let slots = ImplParamSlots::of(&header.ty, &header.type_params);
         // Matched against the target at any depth: `T` in
         // `impl<T> Mark<T> for W<List<T>>` is the receiver's `List` element.
-        let placed = self.type_table.borrow_mut().impl_slots(block, type_args);
+        let placed = self.impl_slots(block, type_args);
         let at_receiver: Vec<FqTypeName> = {
             let table = self.type_table.borrow();
             // A pack's slot is where its spread stands in the target, not one
@@ -2847,7 +2847,7 @@ impl TypeSystem {
         // `&Container<T>` reads the pointee's arguments, as its positions do.
         let impl_ty = header.ty.referent();
         if let ast::Type::Generic(_) = impl_ty {
-            let slots = self.type_table.borrow_mut().impl_slots(def, type_args);
+            let slots = self.impl_slots(def, type_args);
             return self.unmet_slot_bound(ctx, def, &slots, unsettled);
         }
         // Variadic tuple impl (`impl<..T: Trait> Trait for [..T]`, e.g.
@@ -3935,11 +3935,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // binds `T` to `u8`, and `impl<T> Tr for Wrap<Option<T>>` for
             // `Wrap<Option<S>>` binds `T` to `S`: the target, matched at any
             // depth, says what each slot holds.
-            let slots = scope
-                .tysys
-                .type_table
-                .borrow_mut()
-                .impl_slots(info.def, &concrete_type_args);
+            let slots = scope.tysys.impl_slots(info.def, &concrete_type_args);
             for (param, slot) in &info.type_params {
                 let Some(slot) = *slot else {
                     continue;
