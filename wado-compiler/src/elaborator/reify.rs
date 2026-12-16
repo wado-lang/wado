@@ -2812,20 +2812,26 @@ impl<'a> Reify<'a> {
                 span,
             );
         }
-        let widened = self
-            .ann_widenings(expr.id())
-            .or(expected_type)
-            .filter(|&slot| widens(tir.type_id, slot, &self.tysys.type_table.borrow()));
-        match widened {
-            Some(widened) => TirExpr::new(
-                TirExprKind::Widen {
-                    value: Box::new(tir),
-                },
-                widened,
-                span,
-            ),
+        match self.ann_widenings(expr.id()).or(expected_type) {
+            Some(slot) => self.widened_to(tir, slot),
             None => tir,
         }
+    }
+
+    /// `tir` as a value of `slot`: rebuilt where it holds an `Option<!>` that
+    /// `slot` holds as an `Option<T>`, else as it is.
+    fn widened_to(&self, tir: TirExpr, slot: TypeId) -> TirExpr {
+        if !widens(tir.type_id, slot, &self.tysys.type_table.borrow()) {
+            return tir;
+        }
+        let span = tir.span;
+        TirExpr::new(
+            TirExprKind::Widen {
+                value: Box::new(tir),
+            },
+            slot,
+            span,
+        )
     }
 
     /// The type a value of node `id` is built at. The recorded type is the
@@ -8025,8 +8031,9 @@ impl<'a> Reify<'a> {
     /// The call of `default`'s `holder` at `site`, as `expected`, passing
     /// `named` for the parameters the default names and, where it reports one,
     /// the site's location. The call stands for the default, so it carries the
-    /// default's span. A newtype inheriting a static is `Self` at the site, so
-    /// the base value its default returns is reinterpreted as it.
+    /// default's span. Its value goes to `expected` as any value does; and a
+    /// newtype inheriting a static is `Self` at the site, so the base value its
+    /// default returns is reinterpreted as it.
     fn default_holder_call(
         &self,
         site: &DefaultSite,
@@ -8052,7 +8059,7 @@ impl<'a> Reify<'a> {
         if site.stands_for_self(expected, returns, &self.tysys.type_table.borrow()) {
             return reinterpret(call, expected, default.span());
         }
-        call
+        self.widened_to(call, expected)
     }
 
     /// The call of `holder` from its own declaration's frame, as a derived
