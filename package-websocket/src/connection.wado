@@ -105,17 +105,48 @@ enum State {
 struct Partial {
     opcode: Opcode,
     data: ByteList,
-    /// How far a text message's `data` is known to be UTF-8. What follows is
-    /// at most the start of one code point, which the next fragment completes.
-    checked: i32,
 }
 
-/// A server's end of one connection. Feed it what the client sends with
-/// `receive`, and write what `take_outgoing` returns to the client.
+/// Checks text as UTF-8 piece by piece, as it arrives (§8.1).
+struct Utf8Check {
+    /// The start of a code point the pieces so far cut short.
+    tail: ByteList,
+}
+
+impl Utf8Check {
+    /// Takes the next piece. False once the text cannot be UTF-8, whatever
+    /// follows.
+    fn feed(&mut self, piece: &ByteList) -> bool {
+        let mut text = builtin::replace(&mut self.tail, []);
+        text.extend(piece);
+        let Err(error) = String::try_from_utf8(&text) else {
+            return true;
+        };
+        if error.error_len() matches { Some(_) } {
+            return false;
+        }
+        self.tail = text.slice(error.valid_up_to(), text.len()).to_list() as ByteList;
+        return true;
+    }
+
+    /// Whether the text so far ends on a whole code point.
+    fn is_whole(&self) -> bool {
+        return self.tail.is_empty();
+    }
+}
+
+/// A server's end of one connection. Hand it what the client sends with
+/// `push`, take what that completed one event at a time with `next`, and
+/// write what `take_outgoing` returns to the client.
 pub struct Connection {
     decoder: FrameDecoder,
     max_message: i32,
     partial: Option<Partial>,
+    /// The text message being read, checked as far as it has arrived: the
+    /// whole frames in `partial`, and of the frame still arriving, its first
+    /// `arriving_checked` bytes.
+    text: Utf8Check,
+    arriving_checked: i32,
     outgoing: ByteList,
     state: State,
 }
@@ -126,37 +157,49 @@ impl Connection {
             decoder: FrameDecoder::new(Sender::Client, limits.max_frame),
             max_message: limits.max_message,
             partial: null,
+            text: Utf8Check { tail: [] },
+            arriving_checked: 0,
             outgoing: [],
             state: State::Open,
         };
     }
 
-    /// Reads `bytes` from the client, and returns what they completed. A Ping
-    /// is answered and a Close frame echoed in `take_outgoing`. Bytes after
-    /// the connection closed are ignored (§7.1.7).
-    pub fn receive(&mut self, bytes: &ByteList) -> List<Event> {
-        let mut events: List<Event> = [];
-        if self.state == State::Closed {
-            return events;
+    /// Takes `bytes` from the client. Bytes after the connection closed are
+    /// ignored (§7.1.7).
+    pub fn push(&mut self, bytes: &ByteList) {
+        if self.state != State::Closed {
+            self.decoder.push(bytes);
         }
-        self.decoder.push(bytes);
+    }
+
+    /// What the bytes pushed so far complete next, or None until more arrive.
+    /// A Ping is answered and a Close frame echoed in `take_outgoing`. Each
+    /// event is returned before a frame after it is read, so what is sent in
+    /// answer to a message goes out before a failure a later frame causes.
+    pub fn next(&mut self) -> Option<Event> {
         while self.state != State::Closed {
             match self.decoder.next() {
-                Ok(Some(frame)) => self.on_frame(frame, &mut events),
+                Ok(Some(frame)) => {
+                    let event = self.on_frame(frame);
+                    if event matches { Some(_) } {
+                        return event;
+                    }
+                },
                 Ok(null) => {
-                    break;
+                    return self.check_arriving();
                 },
                 Err(error) => {
                     let code = if error matches { _::TooLarge } { MESSAGE_TOO_BIG } else { PROTOCOL_ERROR };
-                    self.fail(code, `${error}`, &mut events);
+                    return Option::Some(self.fail(code, `${error}`));
                 },
             }
         }
-        return events;
+        return null;
     }
 
     /// The transport delivered its last byte. Unless the connection already
-    /// closed, it closes abnormally (§7.1.5, 1006).
+    /// closed, it closes abnormally (§7.1.5, 1006). Call it once `next` has
+    /// returned None: what was pushed before the end is read first.
     pub fn receive_end(&mut self) -> Option<Closure> {
         if self.state == State::Closed {
             return null;
@@ -221,62 +264,65 @@ impl Connection {
         self.outgoing.extend(&Frame { fin: true, opcode, payload }.encode());
     }
 
-    fn on_frame(&mut self, frame: Frame, events: &mut List<Event>) {
+    /// A whole frame arrived; the event it completes, if any.
+    fn on_frame(&mut self, frame: Frame) -> Option<Event> {
+        let checked = builtin::replace(&mut self.arriving_checked, 0);
         match frame.opcode {
             // Only data frames stop at this end's Close (§5.5.1), so a Ping
             // after it is still answered (§5.5.2).
-            _::Ping => self.queue(Opcode::Pong, frame.payload),
-            _::Pong => events.push(Event::Pong(frame.payload)),
-            _::Close => self.on_close(frame.payload, events),
+            _::Ping => {
+                self.queue(Opcode::Pong, frame.payload);
+                return null;
+            },
+            _::Pong => {
+                return Option::Some(Event::Pong(frame.payload));
+            },
+            _::Close => {
+                return Option::Some(self.on_close(frame.payload));
+            },
             _::Continuation => {
-                let Some(mut partial) = self.partial.take() else {
-                    self.fail(PROTOCOL_ERROR, "a continuation frame continues no message", events);
-                    return;
+                let Some(partial) = self.partial.take() else {
+                    return Option::Some(self.fail(PROTOCOL_ERROR, "a continuation frame continues no message"));
                 };
                 if frame.payload.len() > self.max_message - partial.data.len() {
-                    self.fail(MESSAGE_TOO_BIG, "the message is larger than the limit", events);
-                    return;
+                    return Option::Some(self.fail(MESSAGE_TOO_BIG, "the message is larger than the limit"));
                 }
-                partial.data.extend(&frame.payload);
-                self.continue_message(partial, frame.fin, events);
+                return self.add_fragment(partial, frame, checked);
             },
             _::Text | _::Binary => {
                 if self.partial matches { Some(_) } {
-                    self.fail(PROTOCOL_ERROR, "a new message began before the last one ended", events);
-                    return;
+                    return Option::Some(self.fail(PROTOCOL_ERROR, "a new message began before the last one ended"));
                 }
                 if frame.payload.len() > self.max_message {
-                    self.fail(MESSAGE_TOO_BIG, "the message is larger than the limit", events);
-                    return;
+                    return Option::Some(self.fail(MESSAGE_TOO_BIG, "the message is larger than the limit"));
                 }
-                self.continue_message(
-                    Partial { opcode: frame.opcode, data: frame.payload, checked: 0 },
-                    frame.fin,
-                    events,
-                );
+                if checked == 0 {
+                    self.text = Utf8Check { tail: [] };
+                }
+                return self.add_fragment(Partial { opcode: frame.opcode, data: [] }, frame, checked);
             },
         }
     }
 
-    /// A fragment of `partial` arrived: deliver the message if it was the
-    /// final one, and keep it otherwise. Text that cannot become UTF-8 fails
-    /// the connection at the fragment that shows it (§8.1), not at the end.
-    fn continue_message(&mut self, mut partial: Partial, fin: bool, events: &mut List<Event>) {
+    /// A fragment of `partial` arrived, its first `checked` bytes already
+    /// checked as text. Delivers the message if it was the final fragment, and
+    /// keeps it otherwise. Text that cannot become UTF-8 fails the connection
+    /// at the fragment that shows it (§8.1), not at the end.
+    fn add_fragment(&mut self, mut partial: Partial, frame: Frame, checked: i32) -> Option<Event> {
         if partial.opcode == Opcode::Text {
-            match String::try_from_utf8(partial.data.slice(partial.checked, partial.data.len()) as ByteSlice) {
-                Ok(_) => partial.checked = partial.data.len(),
-                Err(error) => {
-                    if fin || error.error_len() matches { Some(_) } {
-                        self.fail(INVALID_PAYLOAD, "a text message is not UTF-8", events);
-                        return;
-                    }
-                    partial.checked += error.valid_up_to();
-                },
+            let rest = frame.payload.slice(checked, frame.payload.len()).to_list() as ByteList;
+            if !self.text.feed(&rest) || frame.fin && !self.text.is_whole() {
+                return Option::Some(self.fail(INVALID_PAYLOAD, "a text message is not UTF-8"));
             }
         }
-        if !fin {
+        if partial.data.is_empty() {
+            partial.data = frame.payload;
+        } else {
+            partial.data.extend(&frame.payload);
+        }
+        if !frame.fin {
             self.partial = Option::Some(partial);
-            return;
+            return null;
         }
         // Data frames that arrive after this end sent its Close are still the
         // client's; they are delivered, and nothing more is sent.
@@ -285,27 +331,49 @@ impl Connection {
         } else {
             Message::Binary(partial.data);
         };
-        events.push(Event::Message(message));
+        return Option::Some(Event::Message(message));
+    }
+
+    /// Checks what has arrived of a text frame whose payload has not all
+    /// arrived, so text that cannot become UTF-8 fails the connection at the
+    /// bytes that show it (§8.1).
+    fn check_arriving(&mut self) -> Option<Event> {
+        let Some(frame) = self.decoder.partial(self.arriving_checked) else {
+            return null;
+        };
+        let is_text = match frame.opcode {
+            _::Text => self.partial matches { null },
+            _::Continuation => self.partial matches { Some(partial) && partial.opcode == Opcode::Text },
+            _ => false,
+        };
+        if !is_text {
+            return null;
+        }
+        if frame.opcode == Opcode::Text && self.arriving_checked == 0 {
+            self.text = Utf8Check { tail: [] };
+        }
+        self.arriving_checked += frame.payload.len();
+        if !self.text.feed(&frame.payload) {
+            return Option::Some(self.fail(INVALID_PAYLOAD, "a text message is not UTF-8"));
+        }
+        return null;
     }
 
     /// A Close frame arrived (§5.5.1): echo its code unless this end already
     /// sent one, and the connection is closed.
-    fn on_close(&mut self, payload: ByteList, events: &mut List<Event>) {
+    fn on_close(&mut self, payload: ByteList) -> Event {
         if payload.len() == 1 {
-            self.fail(PROTOCOL_ERROR, "a Close frame's body is one byte", events);
-            return;
+            return self.fail(PROTOCOL_ERROR, "a Close frame's body is one byte");
         }
         let mut code = NO_STATUS;
         let mut reason = "";
         if payload.len() >= 2 {
             code = payload[0] as u16 << 8 | payload[1] as u16;
             if !is_sendable_code(code) {
-                self.fail(PROTOCOL_ERROR, `close code ${code} may not be sent`, events);
-                return;
+                return self.fail(PROTOCOL_ERROR, `close code ${code} may not be sent`);
             }
             let Ok(text) = String::try_from_utf8(payload.slice(2, payload.len()) as ByteSlice) else {
-                self.fail(INVALID_PAYLOAD, "a close reason is not UTF-8", events);
-                return;
+                return self.fail(INVALID_PAYLOAD, "a close reason is not UTF-8");
             };
             reason = text;
         }
@@ -314,17 +382,17 @@ impl Connection {
             self.queue(Opcode::Close, echo);
         }
         self.state = State::Closed;
-        events.push(Event::Closed(Closure { code, reason, clean: true }));
+        return Event::Closed(Closure { code, reason, clean: true });
     }
 
     /// Fails the connection (§7.1.7): a Close frame with `code` where this end
     /// has sent none yet, and nothing more is read.
-    fn fail(&mut self, code: u16, reason: String, events: &mut List<Event>) {
+    fn fail(&mut self, code: u16, reason: String) -> Event {
         if self.state == State::Open {
             self.queue(Opcode::Close, close_payload(code, ""));
         }
         self.state = State::Closed;
-        events.push(Event::Closed(Closure { code, reason, clean: false }));
+        return Event::Closed(Closure { code, reason, clean: false });
     }
 }
 

@@ -5,7 +5,7 @@
 use { TcpSocket, IpSocketAddress, IpAddressFamily, ErrorCode } from "wasi:sockets";
 use { MonotonicClock, Mark, Duration } from "wasi:clocks";
 use { Request, RequestReader, reject } from "./handshake.wado";
-use { Connection, Event, Message, Closure, Limits, SendError, ABNORMAL, POLICY_VIOLATION } from "./connection.wado";
+use { Connection, Message, Closure, Limits, SendError, ABNORMAL, POLICY_VIOLATION } from "./connection.wado";
 use { MAX_CONTROL_PAYLOAD } from "./frame.wado";
 
 /// Bytes one read asks the host for.
@@ -151,6 +151,8 @@ pub affine struct Server {
     ready: List<ServerEvent>,
     limits: Limits,
     serials: i32,
+    /// The client `pull` took an event from last.
+    turn: i32,
 }
 
 /// Listens on `address` for `ws://` connections. Port 0 lets the host pick
@@ -178,6 +180,7 @@ pub fn listen(
         ready: [],
         limits,
         serials: 0,
+        turn: 0,
     };
     server.accept_from(accepted);
     return Ok(server);
@@ -210,6 +213,9 @@ impl Server {
             }
             if let Some(event) = self.ready.pop() {
                 return Option::Some(event);
+            }
+            if self.pull() {
+                continue;
             }
             if self.clients.is_empty() && self.acceptor matches { _::Failed } {
                 return null;
@@ -272,9 +278,9 @@ impl Server {
             unreachable();
         };
         let _ = self.write(at, request.accept(protocol));
-        self.clients[at].stage = Stage::Open(Open { connection: Connection::new(self.limits), deadline: null });
-        self.receive(at, &rest, false);
-        self.resume_read(at);
+        let mut connection = Connection::new(self.limits);
+        connection.push(&rest);
+        self.clients[at].stage = Stage::Open(Open { connection, deadline: null });
     }
 
     /// Refuses a `Connecting` client's handshake with an HTTP `status`, such
@@ -413,7 +419,11 @@ impl Server {
                     },
                 }
             },
-            Open(_) => self.receive(at, &bytes, ended),
+            // `pull` reads it, and reads on once it is read.
+            Open(open) => {
+                open.connection.push(&bytes);
+                return;
+            },
             Deciding(_) => unreachable(),
             Closing(_) => {
             },
@@ -423,26 +433,55 @@ impl Server {
         }
     }
 
-    /// Hands what an open client sent to its connection, reports what that
-    /// completed, and writes what it answered.
-    fn receive(&mut self, at: i32, bytes: &ByteList, ended: bool) with (StreamWritable, MonotonicClock) {
+    /// Takes the next event from an open client whose read has finished, the
+    /// clients taken in turn, so that one sending a burst does not hold the
+    /// others back. Each event is reported, and what the program sends in
+    /// answer is queued, before the client's next frame is read. False where
+    /// every such client has read all it was sent, which resumes its read.
+    fn pull(&mut self) -> bool with (Stream, StreamWritable, MonotonicClock) {
+        for let mut tried = 0; tried < self.clients.len(); tried += 1 {
+            self.turn = (self.turn + 1) % self.clients.len();
+            let at = self.turn;
+            if self.clients[at].inlet matches { _::Reading } || !self.clients[at].stage matches { Open(_) } {
+                continue;
+            }
+            if self.take_event(at) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// Takes the next event the open client `at` completes, and writes what
+    /// its connection answered. False where it completes none.
+    fn take_event(&mut self, at: i32) -> bool with (Stream, StreamWritable, MonotonicClock) {
+        let id = self.clients[at].id;
+        let ended = self.clients[at].inlet matches { _::Ended };
         let Open(open) = &mut self.clients[at].stage else {
             unreachable();
         };
-        let mut events = open.connection.receive(bytes);
-        if ended && let Some(closure) = open.connection.receive_end() {
-            events.push(Event::Closed(closure));
-        }
-        let id = self.clients[at].id;
         let mut closure: Option<Closure> = null;
-        for let event of events {
-            match event {
-                Message(message) => self.events.push(ServerEvent::Message([id, message])),
-                Pong(data) => self.events.push(ServerEvent::Pong([id, data])),
-                Closed(closed) => closure = Option::Some(closed),
-            }
+        match open.connection.next() {
+            Some(Message(message)) => self.events.push(ServerEvent::Message([id, message])),
+            Some(Pong(data)) => self.events.push(ServerEvent::Pong([id, data])),
+            Some(Closed(closed)) => closure = Option::Some(closed),
+            null => {
+                if !ended {
+                    let _ = self.flush(at, null);
+                    self.resume_read(at);
+                    return false;
+                }
+                closure = open.connection.receive_end();
+            },
         }
         let _ = self.flush(at, closure);
+        // A closing client's read drains what it sends until it closes its
+        // side.
+        if self.clients[at].stage matches { Closing(_) } && self.clients[at].inlet matches { Paused(_) } {
+            self.resume_read(at);
+        }
+        self.retire(at);
+        return true;
     }
 
     /// Writes what the open client's connection has queued. Once the

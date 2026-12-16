@@ -67,6 +67,23 @@ test "a frame split anywhere is read once the rest arrives" {
     }
 }
 
+test "the payload of a frame still arriving is offered unmasked, from where it is asked" {
+    let bytes: ByteList = [0x81, 0x85, 0x37, 0xfa, 0x21, 0x3d, 0x7f, 0x9f, 0x4d, 0x51, 0x58];
+    let mut decoder = FrameDecoder::new(Sender::Client, 1 << 20);
+    decoder.push(&(bytes.slice(0, 5).to_list() as ByteList));
+    assert decoder.partial(0) matches { null };
+    decoder.push(&(bytes.slice(5, 9).to_list() as ByteList));
+    assert decoder.next() matches { Ok(null) };
+    assert decoder.partial(0) matches { Some(frame) && frame.fin
+        && frame.opcode == Opcode::Text
+        && frame.payload == "Hel".bytes().collect::<ByteList>() };
+    assert decoder.partial(2) matches { Some(frame) && frame.payload == "l".bytes().collect::<ByteList>() };
+    decoder.push(&(bytes.slice(9, 11).to_list() as ByteList));
+    assert decoder.partial(0) matches { null };
+    assert decoder.next() matches { Ok(Some(frame)) && frame.payload == hello() };
+    assert decoder.partial(0) matches { null };
+}
+
 test "a frame breaking the framing rules is refused" {
     assert decode_one(Sender::Server, [0xC1, 0x00]) matches { Err(FrameError::ReservedBits) };
     assert decode_one(Sender::Server, [0x83, 0x00]) matches { Err(FrameError::ReservedOpcode(3)) };

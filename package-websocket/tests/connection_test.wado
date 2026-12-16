@@ -15,6 +15,16 @@ fn close_body(code: u16, reason: String) -> ByteList {
     return body;
 }
 
+/// Pushes `input`, and takes every event it completes.
+fn receive(connection: &mut Connection, input: &ByteList) -> List<Event> {
+    connection.push(input);
+    let mut events: List<Event> = [];
+    while let Some(event) = connection.next() {
+        events.push(event);
+    }
+    return events;
+}
+
 /// The frames the connection has queued for the client.
 fn sent(connection: &mut Connection) -> List<Frame> {
     let mut decoder = FrameDecoder::new(Sender::Server, 1 << 20);
@@ -43,7 +53,7 @@ test "a message split into fragments arrives whole, and the next frame starts a 
     input.extend(&from_client(false, Opcode::Continuation, bytes("l")));
     input.extend(&from_client(true, Opcode::Continuation, bytes("o")));
     input.extend(&from_client(true, Opcode::Binary, [1]));
-    let events = connection.receive(&input);
+    let events = receive(&mut connection, &input);
     assert events.len() == 2;
     assert events[0] matches { Message(Text(text)) && text == "Hello" };
     assert events[1] matches { Message(Binary(data)) && data == [1] as ByteList };
@@ -54,7 +64,7 @@ test "bytes split anywhere arrive as the same messages" {
     let mut connection = Connection::new(Limits {});
     let mut events: List<Event> = [];
     for let byte of input.iter_ref() {
-        events.extend(&connection.receive(&[*byte]));
+        events.extend(&receive(&mut connection, &[*byte]));
     }
     assert events.len() == 1 && events[0] matches { Message(Binary(data)) && data == [1, 2, 3] as ByteList };
 }
@@ -65,7 +75,7 @@ test "a control frame between fragments is handled at once" {
     input.extend(&from_client(true, Opcode::Ping, bytes("p")));
     input.extend(&from_client(true, Opcode::Pong, bytes("q")));
     input.extend(&from_client(true, Opcode::Continuation, bytes("b")));
-    let events = connection.receive(&input);
+    let events = receive(&mut connection, &input);
     assert events.len() == 2;
     assert events[0] matches { Pong(data) && data == bytes("q") };
     assert events[1] matches { Message(Text(text)) && text == "ab" };
@@ -75,7 +85,7 @@ test "a control frame between fragments is handled at once" {
 
 test "a client's Close is echoed with its code" {
     let mut connection = Connection::new(Limits {});
-    let events = connection.receive(&from_client(true, Opcode::Close, close_body(1001, "bye")));
+    let events = receive(&mut connection, &from_client(true, Opcode::Close, close_body(1001, "bye")));
     assert events.len() == 1
         && events[0] matches { Closed(closure) && closure.code == 1001 && closure.reason == "bye" && closure.clean };
     assert close_sent(&mut connection) == 1001;
@@ -85,7 +95,7 @@ test "a client's Close is echoed with its code" {
 
 test "a Close without a body is echoed without one, and reports 1005" {
     let mut connection = Connection::new(Limits {});
-    let events = connection.receive(&from_client(true, Opcode::Close, []));
+    let events = receive(&mut connection, &from_client(true, Opcode::Close, []));
     assert closed_with(&events, 1005, true);
     let frames = sent(&mut connection);
     assert frames.len() == 1 && frames[0].opcode == Opcode::Close && frames[0].payload.is_empty();
@@ -105,7 +115,7 @@ test "a server-started close ends when the client answers" {
     let mut input = from_client(true, Opcode::Text, bytes("x"));
     input.extend(&from_client(true, Opcode::Ping, []));
     input.extend(&from_client(true, Opcode::Close, close_body(1000, "")));
-    let events = connection.receive(&input);
+    let events = receive(&mut connection, &input);
     assert events.len() == 2 && events[0] matches { Message(Text(_)) };
     assert events[1] matches { Closed(closure) && closure.code == 1000 && closure.clean };
     let answered = sent(&mut connection);
@@ -123,7 +133,7 @@ test "a long close reason is cut at a character boundary" {
 
 test "text that is not UTF-8 fails the connection with 1007" {
     let mut connection = Connection::new(Limits {});
-    let events = connection.receive(&from_client(true, Opcode::Text, [0xff]));
+    let events = receive(&mut connection, &from_client(true, Opcode::Text, [0xff]));
     assert closed_with(&events, 1007, false);
     assert close_sent(&mut connection) == 1007;
 }
@@ -135,12 +145,34 @@ test "text fails with 1007 at the fragment that breaks UTF-8, before the message
         [0x61, 0xf4, 0x90],
     ] as List<ByteList> {
         let mut connection = Connection::new(Limits {});
-        let events = connection.receive(&from_client(false, Opcode::Text, fragment));
+        let events = receive(&mut connection, &from_client(false, Opcode::Text, fragment));
         assert closed_with(&events, 1007, false);
     }
     let mut later = Connection::new(Limits {});
-    assert later.receive(&from_client(false, Opcode::Text, bytes("ok"))).is_empty();
-    assert closed_with(&later.receive(&from_client(false, Opcode::Continuation, [0xc0, 0x80])), 1007, false);
+    assert receive(&mut later, &from_client(false, Opcode::Text, bytes("ok"))).is_empty();
+    assert closed_with(&receive(&mut later, &from_client(false, Opcode::Continuation, [0xc0, 0x80])), 1007, false);
+}
+
+test "text fails with 1007 at the bytes that break UTF-8, before their frame ends" {
+    let whole = from_client(true, Opcode::Text, [0x61, 0xf4, 0x90, 0x80, 0x80, 0x62]);
+    let mut connection = Connection::new(Limits {});
+    // The header, its masking key, then "a" and the start of a code point
+    // past U+10FFFF.
+    assert receive(&mut connection, &(whole.slice(0, 7).to_list() as ByteList)).is_empty();
+    assert closed_with(&receive(&mut connection, &(whole.slice(7, 9).to_list() as ByteList)), 1007, false);
+    assert close_sent(&mut connection) == 1007;
+}
+
+test "a message is answered before the frame after it is read" {
+    let mut connection = Connection::new(Limits {});
+    let mut input = from_client(true, Opcode::Text, bytes("a"));
+    input.extend(&from_client(true, Opcode::Continuation, []));
+    connection.push(&input);
+    assert connection.next() matches { Some(Message(Text(text))) && text == "a" };
+    assert connection.send_text("echo") matches { Ok(_) };
+    assert connection.next() matches { Some(Closed(closure)) && closure.code == 1002 };
+    let frames = sent(&mut connection);
+    assert frames.len() == 2 && frames[0].opcode == Opcode::Text && frames[1].opcode == Opcode::Close;
 }
 
 test "a code point split across fragments arrives whole" {
@@ -148,7 +180,7 @@ test "a code point split across fragments arrives whole" {
     let mut input = from_client(false, Opcode::Text, [0x61, 0xf0, 0x9f]);
     input.extend(&from_client(false, Opcode::Continuation, [0x98]));
     input.extend(&from_client(true, Opcode::Continuation, [0x80]));
-    let events = connection.receive(&input);
+    let events = receive(&mut connection, &input);
     assert events.len() == 1 && events[0] matches { Message(Text(text)) && text == "a\u{1F600}" };
 }
 
@@ -156,12 +188,12 @@ test "text whose last code point is cut short fails with 1007" {
     let mut connection = Connection::new(Limits {});
     let mut input = from_client(false, Opcode::Text, [0xe2, 0x82]);
     input.extend(&from_client(true, Opcode::Continuation, []));
-    assert closed_with(&connection.receive(&input), 1007, false);
+    assert closed_with(&receive(&mut connection, &input), 1007, false);
 }
 
 test "a close reason that is not UTF-8 fails the connection with 1007" {
     let mut connection = Connection::new(Limits {});
-    let events = connection.receive(&from_client(true, Opcode::Close, [0x03, 0xe8, 0xff]));
+    let events = receive(&mut connection, &from_client(true, Opcode::Close, [0x03, 0xe8, 0xff]));
     assert closed_with(&events, 1007, false);
 }
 
@@ -176,7 +208,7 @@ test "a Close with a one-byte body or a reserved code fails with 1002" {
         close_body(2999, ""),
     ] {
         let mut connection = Connection::new(Limits {});
-        let events = connection.receive(&from_client(true, Opcode::Close, body));
+        let events = receive(&mut connection, &from_client(true, Opcode::Close, body));
         assert closed_with(&events, 1002, false);
         assert close_sent(&mut connection) == 1002;
     }
@@ -184,39 +216,39 @@ test "a Close with a one-byte body or a reserved code fails with 1002" {
 
 test "a continuation with no message, or a message inside one, fails with 1002" {
     let mut stray = Connection::new(Limits {});
-    assert closed_with(&stray.receive(&from_client(true, Opcode::Continuation, [])), 1002, false);
+    assert closed_with(&receive(&mut stray, &from_client(true, Opcode::Continuation, [])), 1002, false);
 
     let mut nested = Connection::new(Limits {});
     let mut input = from_client(false, Opcode::Text, bytes("a"));
     input.extend(&from_client(true, Opcode::Text, bytes("b")));
-    assert closed_with(&nested.receive(&input), 1002, false);
+    assert closed_with(&receive(&mut nested, &input), 1002, false);
 }
 
 test "an unmasked frame fails with 1002" {
     let mut connection = Connection::new(Limits {});
-    let events = connection.receive(&Frame { fin: true, opcode: Opcode::Text, payload: bytes("a") }.encode());
+    let events = receive(&mut connection, &Frame { fin: true, opcode: Opcode::Text, payload: bytes("a") }.encode());
     assert closed_with(&events, 1002, false);
 }
 
 test "a frame or message past the limits fails with 1009" {
     let limits = Limits { max_frame: 200, max_message: 300 };
     let mut frame = Connection::new(limits);
-    assert closed_with(&frame.receive(&from_client(true, Opcode::Binary, ByteList::filled(201, 0))), 1009, false);
+    assert closed_with(&receive(&mut frame, &from_client(true, Opcode::Binary, ByteList::filled(201, 0))), 1009, false);
 
     let mut message = Connection::new(limits);
     let mut input = from_client(false, Opcode::Binary, ByteList::filled(200, 0));
     input.extend(&from_client(true, Opcode::Continuation, ByteList::filled(101, 0)));
-    assert closed_with(&message.receive(&input), 1009, false);
+    assert closed_with(&receive(&mut message, &input), 1009, false);
 
     let mut single = Connection::new(Limits { max_frame: 200, max_message: 150 });
-    assert closed_with(&single.receive(&from_client(true, Opcode::Binary, ByteList::filled(151, 0))), 1009, false);
+    assert closed_with(&receive(&mut single, &from_client(true, Opcode::Binary, ByteList::filled(151, 0))), 1009, false);
 }
 
 test "bytes after the close are ignored" {
     let mut connection = Connection::new(Limits {});
-    let _ = connection.receive(&from_client(true, Opcode::Close, []));
+    let _ = receive(&mut connection, &from_client(true, Opcode::Close, []));
     let _ = connection.take_outgoing();
-    assert connection.receive(&from_client(true, Opcode::Text, bytes("x"))).is_empty();
+    assert receive(&mut connection, &from_client(true, Opcode::Text, bytes("x"))).is_empty();
     assert connection.take_outgoing().is_empty();
     assert connection.receive_end() matches { null };
 }
@@ -225,9 +257,9 @@ test "nothing is read after the connection fails" {
     let mut connection = Connection::new(Limits {});
     let mut input = from_client(true, Opcode::Continuation, []);
     input.extend(&from_client(true, Opcode::Ping, []));
-    assert closed_with(&connection.receive(&input), 1002, false);
+    assert closed_with(&receive(&mut connection, &input), 1002, false);
     assert close_sent(&mut connection) == 1002;
-    assert connection.receive(&from_client(true, Opcode::Ping, [])).is_empty();
+    assert receive(&mut connection, &from_client(true, Opcode::Ping, [])).is_empty();
     assert connection.take_outgoing().is_empty();
 }
 

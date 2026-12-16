@@ -35,10 +35,10 @@ fn masked(opcode: Opcode, payload: ByteList) -> ByteList {
     return Frame { fin: true, opcode, payload }.encode_masked(0x37fa213d);
 }
 
-/// Where the response head that `bytes` starts with ends, past its empty line.
-fn head_end(bytes: &ByteList) -> Option<i32> {
-    for let mut at = 3; at < bytes.len(); at += 1 {
-        if bytes[at - 3] == b'\r' && bytes[at - 2] == b'\n' && bytes[at - 1] == b'\r' && bytes[at] == b'\n' {
+/// Where the response head that `input` starts with ends, past its empty line.
+fn head_end(input: &ByteList) -> Option<i32> {
+    for let mut at = 3; at < input.len(); at += 1 {
+        if input[at - 3] == b'\r' && input[at - 2] == b'\n' && input[at - 1] == b'\r' && input[at] == b'\n' {
             return Option::Some(at + 1);
         }
     }
@@ -70,11 +70,11 @@ fn connect(port: u16) -> Peer with (TcpSocket, Stream) {
 }
 
 impl Peer {
-    fn send(&self, bytes: ByteList) with StreamWritable {
+    fn send(&self, output: ByteList) with StreamWritable {
         let Some(writer) = &self.writer else {
             unreachable();
         };
-        let _ = writer.write_all(bytes as List<u8>);
+        let _ = writer.write_all(output as List<u8>);
     }
 
     /// Closes this side of the connection.
@@ -125,10 +125,10 @@ impl Peer {
             if let Some(frame) = decoder.next().unwrap() {
                 return Option::Some(frame);
             }
-            let Some(bytes) = self.read_some() else {
+            let Some(chunk) = self.read_some() else {
                 return null;
             };
-            decoder.push(&bytes);
+            decoder.push(&chunk);
         }
     }
 
@@ -249,7 +249,7 @@ test "a client that never reads stalls no other, and its cutoff ends its connect
     server.send_binary(&id, ByteList::filled(1 << 25, 0)).unwrap();
     stalled.send(masked(Opcode::Text, bytes("hi")));
     // Past the close of `/done`, which the worker left without a Close.
-    assert server.next() matches { Some(Closed([done, closure])) && done != id && closure.code == 1006 };
+    assert server.next() matches { Some(Closed([other, closure])) && other != id && closure.code == 1006 };
     assert server.next() matches { Some(Message([_, Text(text)])) && text == "hi" };
 
     // The echo of its Close does, so it is reported closed by the cutoff,
@@ -310,14 +310,14 @@ test "a Close whose echo is never written is not a clean close" {
 
 test "a client that never answers this end's Close is dropped once the close timeout passes" {
     let mut server = listen(loopback(0), Limits { close_timeout: 50_000_000 }).unwrap();
-    let [mut silent, id] = accept_stalled(&mut server);
+    let [mut peer, id] = accept_stalled(&mut server);
     assert server.close(&id, 1001, "bye") matches { Ok(_) };
     assert server.next() matches { Some(Closed([closed, closure])) && closed == id
         && closure.code == 1006
         && !closure.clean };
-    assert silent.read_head() == "HTTP/1.1 101 Switching Protocols";
-    let mut decoder = silent.frames();
-    assert silent.frames_until_closed(&mut decoder) == ["Opcode::Close [3, 233, 98, 121, 101] as ByteList"];
+    assert peer.read_head() == "HTTP/1.1 101 Switching Protocols";
+    let mut decoder = peer.frames();
+    assert peer.frames_until_closed(&mut decoder) == ["Opcode::Close [3, 233, 98, 121, 101] as ByteList"];
 }
 
 #[expect_trap]
