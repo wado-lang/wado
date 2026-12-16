@@ -608,7 +608,7 @@ Three boundary invariants keep it that way:
   map sees the module's own walk with each tuple `for-of` element's entries
   already peeled out of it — not a stale answer but a missing one.
 - Single source for the projection rule. The "dense, real type params"
-  predicate (`!effect && !fn-bound`) that fixes positional monomorph slots
+  predicate (`!effect`) that fixes positional monomorph slots
   lives once, as `ast::GenericParam::is_real_type_param`, and the sites that
   filter call it rather than re-spell it.
 

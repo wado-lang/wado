@@ -461,8 +461,8 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
     }
 
     /// A declaration's parameters for the TIR: those taking a slot, which an
-    /// instance and an impl over it take one argument for. An effect or
-    /// `fn`-bound one takes none.
+    /// instance and an impl over it take one argument for. An effect one takes
+    /// none.
     ///
     /// Resolved in this frame, where a default naming a sibling (`<A, B = A>`)
     /// reaches it and the frame binds each parameter; once the frame is torn
@@ -536,12 +536,6 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
             let Some(slot) = slots.of_name(name) else {
                 continue;
             };
-            let decl = impl_declared_params.iter().find(|p| &p.name == name);
-            // `<F: fn(...)>` is its signature, which `bind_fn_bound_params`
-            // binds once the bounds it may project off are in force.
-            if decl.is_some_and(|p| !p.is_real_type_param()) {
-                continue;
-            }
             params.push(self.bind_target_param(
                 impl_def,
                 name,
@@ -743,7 +737,6 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
                 Some(param),
             ));
         }
-        self.bind_fn_bound_params(impl_declared_params);
 
         // After the impl's own parameters, which `Maker<Container<U>>` names,
         // and before the trait's, whose bounds pin the `Self` they mean.
@@ -752,6 +745,7 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
         if let Some(trait_t) = trait_type {
             self.bind_trait_type_params_from_impl(trait_t, implementing);
         }
+        self.record_fn_bounds(impl_declared_params);
         impl_type_params
     }
 
@@ -1017,9 +1011,8 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
             })
             .collect();
 
-        // Only the parameters taking a slot reach the inference cache: an
-        // `fn`-bound one is its concrete signature, no generic. The method
-        // owns them, so they number from 0 whatever frame walks its body: a
+        // Only the parameters taking a slot reach the inference cache. The
+        // method owns them, so they number from 0 whatever frame walks its body: a
         // trait's default body is walked under every impl inheriting it.
         let method_type_params = self.register_generic_params(method_def, &func.type_params, 0);
         MethodFrame {
@@ -2161,11 +2154,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             }
             let method_def = method_scope.tysys.def_at(method.id);
             method_scope.register_generic_params(method_def, &method.type_params, 0);
-            // Only slot-consuming parameters. A `fn`-bound one registers as
-            // its bound's function type, so admitting it here put a
-            // `Function` where a slot belongs — and made a trait's signature
-            // count its parameters differently from an impl's, which counts
-            // them by the same rule below.
+            // Only slot-consuming parameters, counted as an impl's are below.
             let method_slots: Vec<(String, TypeId)> = method
                 .type_params
                 .iter()
@@ -3241,7 +3230,7 @@ impl TypeSystem {
             && args.iter().all(|a| self.arg_pins(a, type_params))
             && type_params
                 .iter()
-                .filter(|param| param.fills_impl_slot())
+                .filter(|param| param.is_real_type_param())
                 .all(|param| args.iter().any(|a| a.mentions(&param.name)))
     }
 }

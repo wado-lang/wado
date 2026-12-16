@@ -854,8 +854,14 @@ export fn run() with Stdout {
 }
 ```
 
-A type parameter may be bounded by a closure type. The bound names the type
-once, so the parameter can be reused across positions:
+A type parameter may be bounded by a closure type. The bound is an upper bound.
+The parameter takes the argument's own function type, and that type fits under
+the bound: its parameter and return types are the bound's, and it is a
+`fn mut` only where the bound is. So a `fn mut` bound takes a `fn` or a
+`fn mut`, and a `fn` bound takes only a `fn`. A newtype over a function type is
+a function type, and it fits as its base does. The body is checked once for any
+type that fits, so a value of the parameter is called through the bound, and
+no other closure is ever of the parameter's type:
 
 <!-- {"fixture":"spec_functions_closure_bound.wado"} -->
 
@@ -863,6 +869,7 @@ once, so the parameter can be reused across positions:
 fn apply<F: fn(i32) -> i32>(f: F, x: i32) -> i32 { return f(x); }
 fn invoke<F: fn mut(i32)>(mut f: F) { f(1); f(2); }
 fn dup<F: fn(i32) -> i32>(f: F) -> [F, F] { return [f, f]; }
+fn keep<F: fn mut(i32) -> i32>(f: F) -> F { return f; }
 
 test {
     assert apply(|x| x + 1, 1) == 2;
@@ -871,9 +878,15 @@ test {
     assert sum == 3;
     let [f, g] = dup(|x| x * 10);
     assert f(1) + g(2) == 30;
+    let k: fn(i32) -> i32 = keep(|x| x - 1);   // `F` is the `fn` it was given
+    assert k(1) == 0;
 }
 ```
 
+A closure literal passed for such a parameter takes its parameter types from
+the bound and keeps its own `fn` or `fn mut`. The parameter takes a slot like
+any other type parameter: a turbofish names it in its position, and a default
+(`F: fn(i32) -> bool = fn(i32) -> bool`) applies where nothing else settles it.
 Only a function value satisfies such a bound. No user-defined type can be made
 callable. A function generic over the effects of a closure it takes declares an
 effect parameter (see

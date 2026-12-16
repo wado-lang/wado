@@ -212,6 +212,28 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.attach_infer_var_blame(var, of.span, name, owner);
             inferred.push(true);
         }
+        // Once every slot has its variable, which a closure bound may name
+        // (`F: fn mut(T) -> U`).
+        let fn_bounds: Vec<(TypeId, TypeId)> = {
+            let mut table = self.tysys.type_table.borrow_mut();
+            slots
+                .iter()
+                .zip(&vars)
+                .filter_map(|(&slot, &var)| {
+                    if !table.is_infer_var(var) {
+                        return None;
+                    }
+                    let bound = table.declared_fn_bound(table.type_param_id(slot)?)?;
+                    Some((var, table.substitute_type_params(bound, &subst)))
+                })
+                .collect()
+        };
+        for (var, bound) in fn_bounds {
+            // Read at this frame, whose bounds answer a projection the bound
+            // writes: `I::Item` under `I: Iterator<Item = i32>`.
+            let bound = self.answer_frame_projections(bound);
+            self.attach_fn_bound(var, bound, of.span);
+        }
         Instantiated {
             vars,
             subst,

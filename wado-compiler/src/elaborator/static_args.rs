@@ -63,8 +63,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         given: Option<GivenSlots<'_>>,
     ) -> Option<StaticTypeArgs> {
         // The method's own parameters, in the dense space its type arguments
-        // are indexed by — an effect or `fn`-bound parameter holds no slot in
-        // one.
+        // are indexed by — an effect parameter holds no slot in one.
         let params: Vec<ast::GenericParam> = self
             .lookup_static_method_type_params(callee.receiver, callee.method_name)
             .into_iter()

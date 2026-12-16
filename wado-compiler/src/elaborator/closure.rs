@@ -114,9 +114,9 @@ impl TypeSystem {
         let tt = self.type_table.borrow();
         // See through newtype layers so a closure assigned to a `type Handler =
         // fn(...)` newtype still gets its parameter types inferred from the
-        // underlying fn signature.
-        let base_id = tt.representation_head(tid);
-        match tt.get(base_id) {
+        // underlying fn signature. A parameter bounded `<F: fn(...)>` lends its
+        // bound the parameter types, though no closure literal is ever an `F`.
+        match tt.get(tt.callable_head(tid)) {
             ResolvedType::Function {
                 params,
                 return_type,

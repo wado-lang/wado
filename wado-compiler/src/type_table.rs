@@ -82,6 +82,13 @@ pub struct TypeTable {
     /// How each declaration spells its type parameters and packs, for
     /// messages and mangled names. Beside the variant for the same reason.
     param_names: IndexMap<TypeParamId, String>,
+    /// The closure type bounding each parameter declared `<F: fn(...)>`, the
+    /// upper bound its argument's own function type fits under, as the
+    /// declaration's own frame reads it: what a use site instantiates.
+    declared_fn_bounds: IndexMap<TypeParamId, TypeId>,
+    /// The same bound as the frame walked last reads it: a trait default's
+    /// body is walked once per implementing block, `Self` that block's target.
+    fn_bounds: IndexMap<TypeParamId, TypeId>,
     /// How each trait spells its generic associated types' own parameters.
     assoc_param_names: IndexMap<AssocParamId, String>,
     /// The id the next [`EffectRef::Var`] takes.
@@ -334,6 +341,8 @@ impl TypeTable {
             intern_map: IndexMap::default(),
             infer_var_names: IndexMap::default(),
             param_names: IndexMap::default(),
+            declared_fn_bounds: IndexMap::default(),
+            fn_bounds: IndexMap::default(),
             assoc_param_names: IndexMap::default(),
             next_effect_var: 0,
             effect_vars_solved: false,
@@ -3519,6 +3528,33 @@ impl TypeTable {
             .unwrap_or_else(|| panic!("a parameter is named where it is declared: {id:?}"))
     }
 
+    /// Record that `id` is bounded by the closure type `bound`, read in the
+    /// frame being entered. The first frame to record it is the declaration's.
+    pub fn bound_by_fn(&mut self, id: TypeParamId, bound: TypeId) {
+        self.declared_fn_bounds.entry(id).or_insert(bound);
+        self.fn_bounds.insert(id, bound);
+    }
+
+    /// Record that `id`, a use site's slot, is bounded by `bound` there.
+    pub fn bound_at_use(&mut self, id: TypeParamId, bound: TypeId) {
+        self.declared_fn_bounds.insert(id, bound);
+        self.fn_bounds.insert(id, bound);
+    }
+
+    /// The closure type bounding `id` in the frame walked now, where it is
+    /// declared `<F: fn(...)>`: what a call through a value of it reads.
+    #[must_use]
+    pub fn fn_bound(&self, id: TypeParamId) -> Option<TypeId> {
+        self.fn_bounds.get(&id).copied()
+    }
+
+    /// The closure type bounding `id` in its declaration's frame: what a use
+    /// site instantiates.
+    #[must_use]
+    pub fn declared_fn_bound(&self, id: TypeParamId) -> Option<TypeId> {
+        self.declared_fn_bounds.get(&id).copied()
+    }
+
     /// How the trait declaring `id` spells it.
     #[must_use]
     pub fn assoc_param_name(&self, id: &AssocParamId) -> &str {
@@ -5210,8 +5246,16 @@ impl TypeTable {
             all(da, aa, each);
             return;
         }
-        let declared = self.representation_head(declared);
-        let actual = self.representation_head(actual);
+        // A parameter bounded `<F: fn(...)>` carries its rows in the bound,
+        // which the argument's own function type fits under.
+        let through_bound = |ty: TypeId| {
+            let head = self.representation_head(ty);
+            self.type_param_id(head)
+                .and_then(|id| self.declared_fn_bound(id))
+                .unwrap_or(head)
+        };
+        let declared = through_bound(declared);
+        let actual = through_bound(actual);
         match (self.get(declared), self.get(actual)) {
             (
                 ResolvedType::Function {
@@ -7698,6 +7742,60 @@ impl TypeTable {
                     slots.entry(slot).or_insert(ty);
                 }
             }
+        }
+        self.project_fn_bound_slots(def, slots);
+    }
+
+    /// Bind the slots of impl block `def` that only a closure bound names, `U`
+    /// in `impl<F: fn mut(I::Item) -> U> … for IterMap<I, F>`, from what its
+    /// bounded slot holds: the function type fitting under the bound.
+    fn project_fn_bound_slots(&mut self, def: DefId, slots: &mut TypeArgMap) {
+        let bounded: Vec<(TypeParamId, TypeId)> = self
+            .declared_fn_bounds
+            .iter()
+            .filter(|(id, _)| id.owner == def)
+            .map(|(&id, &bound)| (id, bound))
+            .collect();
+        for (id, bound) in bounded {
+            let Some(&answer) = slots.get(&id) else {
+                continue;
+            };
+            let Some(answer) = self.function_parts(answer) else {
+                continue;
+            };
+            let Some(bound) = self.function_parts(bound) else {
+                continue;
+            };
+            for (written, concrete) in bound.into_iter().zip(answer) {
+                if let Some(bound) = self.bind_type_params(&[written], &[concrete]) {
+                    for (slot, ty) in bound {
+                        slots.entry(slot).or_insert(ty);
+                    }
+                }
+            }
+        }
+    }
+
+    /// What `ty` is called as: its representation head, and for a parameter
+    /// declared `<F: fn(...)>`, the bound the frame walked now reads it under.
+    #[must_use]
+    pub fn callable_head(&self, ty: TypeId) -> TypeId {
+        let head = self.representation_head(ty);
+        self.type_param_id(head)
+            .and_then(|id| self.fn_bound(id))
+            .unwrap_or(head)
+    }
+
+    /// A function type's parameter types and then its return type, as
+    /// [`Self::callable_head`] reads it. `None` for any other type.
+    fn function_parts(&self, ty: TypeId) -> Option<Vec<TypeId>> {
+        match self.get(self.callable_head(ty)) {
+            ResolvedType::Function {
+                params,
+                return_type,
+                ..
+            } => Some(params.iter().copied().chain([*return_type]).collect()),
+            _ => None,
         }
     }
 

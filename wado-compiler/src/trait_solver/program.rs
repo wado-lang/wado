@@ -393,6 +393,19 @@ pub struct ParamDef {
     /// declared `affine`. A kind, not a bound, so it ranks no impl above
     /// another.
     pub copyable: bool,
+    /// The closure type the parameter is bounded by (`F: fn mut(I::Item) ->
+    /// U`), which its argument's own function type fits under.
+    pub fn_bound: Option<FnBound>,
+}
+
+/// A closure-type bound on an impl parameter: an upper bound, met by a
+/// function type of one of the heads it admits whose signature is the bound's.
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+pub struct FnBound {
+    /// The bound itself, in the impl's parameter space.
+    pub shape: SolverType,
+    /// The function heads fitting under it: `fn` alone, or `fn` and `fn mut`.
+    pub admits: Vec<TypeDeclId>,
 }
 
 impl ParamDef {
@@ -774,6 +787,10 @@ pub struct Env {
     /// `I: Iterator<Item = i32>` says `<I as Iterator>::Item` is `i32`. A
     /// parameter past the end binds none.
     pub param_assoc: Vec<Vec<AssocEquality>>,
+    /// The closure type each parameter declared `<F: fn(...)>` is bounded
+    /// by: all that is known of the function type it stands for. A parameter
+    /// past the end has none.
+    pub param_fn_bounds: Vec<Option<SolverType>>,
 }
 
 /// `Assoc = ty` written in a bound on `trait_`.

@@ -43,6 +43,7 @@ pub fn derive(program: &mut Program, trait_: TraitDeclId, declarations: &[Declar
                 })
                 .collect(),
             param_assoc: Vec::new(),
+            param_fn_bounds: Vec::new(),
         };
         standing.push((decl, id, env));
     }

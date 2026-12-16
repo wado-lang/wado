@@ -13,7 +13,7 @@ struct core:prelude/string.wado//StrCharIter {  // TypeId(1)
     mut byte_index: i32,
 }
 
-struct core:prelude/iter.wado//IterMap<core:prelude/string.wado/StrCharIter,fn mut(char)->char> {  // TypeId(2)
+struct core:prelude/iter.wado//IterMap<core:prelude/string.wado/StrCharIter,fn(char)->char> {  // TypeId(2)
     mut inner: ref "core:prelude/string.wado//StrCharIter",
     mut f: ref "canonical//CanonicalClosure_0",
 }
@@ -63,7 +63,7 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::reallo
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(23)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::from_iter<core:prelude/iter.wado/IterMap<core:prelude/string.wado/StrCharIter,fn mut(char)->char>>with()" = fn(ref "core:prelude/iter.wado//IterMap<core:prelude/string.wado/StrCharIter,fn mut(char)->char>") -> [ref Array<u8>, i32];  // TypeId(24)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::from_iter<core:prelude/iter.wado/IterMap<core:prelude/string.wado/StrCharIter,fn(char)->char>>with()" = fn(ref "core:prelude/iter.wado//IterMap<core:prelude/string.wado/StrCharIter,fn(char)->char>") -> [ref Array<u8>, i32];  // TypeId(24)
 
 type "functype//value_copy_return_rebound_param.wado/value_copy_return_rebound_param.wado/$Closure_0::$call$dae[self]" = fn(char) -> char;  // TypeId(25)
 
@@ -99,7 +99,7 @@ fn "value_copy_return_rebound_param.wado/shout"(s) {
     end = s.used;
     self_8 = struct.new "core:prelude/string.wado//StrCharIter" { repr: s.repr, used: end, byte_index: 0 };
     f = global:core:builtin::$shared$value_copy_return_rebound_param.wado//$Closure_0$0;
-    return let $mv_repr_1: ref Array<u8>, multivalue_bind [$mv_repr_1, end] = "core:prelude/string.wado/core:prelude/string.wado/String::from_iter<core:prelude/iter.wado/IterMap<core:prelude/string.wado/StrCharIter,fn mut(char)->char>>with()"(struct.new "core:prelude/iter.wado//IterMap<core:prelude/string.wado/StrCharIter,fn mut(char)->char>" { inner: self_8, f: struct.new "canonical//CanonicalClosure_0" { env: f, func: ref.func "closure/value_copy_return_rebound_param.wado/$closure_wrapper_0" } }), struct.new "core:prelude/string.wado//String" { repr: $mv_repr_1, used: end };
+    return let $mv_repr_1: ref Array<u8>, multivalue_bind [$mv_repr_1, end] = "core:prelude/string.wado/core:prelude/string.wado/String::from_iter<core:prelude/iter.wado/IterMap<core:prelude/string.wado/StrCharIter,fn(char)->char>>with()"(struct.new "core:prelude/iter.wado//IterMap<core:prelude/string.wado/StrCharIter,fn(char)->char>" { inner: self_8, f: struct.new "canonical//CanonicalClosure_0" { env: f, func: ref.func "closure/value_copy_return_rebound_param.wado/$closure_wrapper_0" } }), struct.new "core:prelude/string.wado//String" { repr: $mv_repr_1, used: end };
 }
 
 fn "value_copy_return_rebound_param.wado/caller"() {
@@ -274,7 +274,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
     "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, "core:prelude/array.wado/grown_capacity"(capacity, select i32(min_capacity > 8, min_capacity, 8)));
 }
 
-fn "core:prelude/string.wado/core:prelude/string.wado/String::from_iter<core:prelude/iter.wado/IterMap<core:prelude/string.wado/StrCharIter,fn mut(char)->char>>with()"(iter) {
+fn "core:prelude/string.wado/core:prelude/string.wado/String::from_iter<core:prelude/iter.wado/IterMap<core:prelude/string.wado/StrCharIter,fn(char)->char>>with()"(iter) {
     let $licm_inner_74: ref "core:prelude/string.wado//StrCharIter";
     let $licm_f_75: ref "canonical//CanonicalClosure_0";
     let $licm_used_76: i32;
@@ -296,9 +296,9 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::from_iter<core:pre
     $hfs_used_105 = 0;
     b22: block {
         l23: loop {
-            $fused_$inline_core_prelude_iter_wado_IterMap_core_prelude_string_wado_StrCharIter_fn_mut_char___char__core_prelude_iter_wado_Iterator__next_sroa_return__0: block {
-                $inline_core_prelude_iter_wado_IterMap_core_prelude_string_wado_StrCharIter_fn_mut_char___char__core_prelude_iter_wado_Iterator__next_sroa_return__0__$fused_$inline_core_prelude_string_wado_StrCharIter_core_prelude_iter_wado_Iterator__next_sroa_return__0: block {
-                    break_if $inline_core_prelude_iter_wado_IterMap_core_prelude_string_wado_StrCharIter_fn_mut_char___char__core_prelude_iter_wado_Iterator__next_sroa_return__0__$fused_$inline_core_prelude_string_wado_StrCharIter_core_prelude_iter_wado_Iterator__next_sroa_return__0 $hfs_byte_index_104 >= $licm_used_76;
+            $fused_$inline_core_prelude_iter_wado_IterMap_core_prelude_string_wado_StrCharIter_fn_char___char__core_prelude_iter_wado_Iterator__next_sroa_return__0: block {
+                $inline_core_prelude_iter_wado_IterMap_core_prelude_string_wado_StrCharIter_fn_char___char__core_prelude_iter_wado_Iterator__next_sroa_return__0__$fused_$inline_core_prelude_string_wado_StrCharIter_core_prelude_iter_wado_Iterator__next_sroa_return__0: block {
+                    break_if $inline_core_prelude_iter_wado_IterMap_core_prelude_string_wado_StrCharIter_fn_char___char__core_prelude_iter_wado_Iterator__next_sroa_return__0__$fused_$inline_core_prelude_string_wado_StrCharIter_core_prelude_iter_wado_Iterator__next_sroa_return__0 $hfs_byte_index_104 >= $licm_used_76;
                     $inline_decode_char_at_0: block {
                         if local.tee b0(builtin::array_get_value<u8>($licm_repr_77, $hfs_byte_index_104)) <u 128 {
                             $sroa_slot_103 = 1;
@@ -368,7 +368,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::from_iter<core:pre
                             break $inline_encode_char_1: 4;
                         };
                     };
-                    break $fused_$inline_core_prelude_iter_wado_IterMap_core_prelude_string_wado_StrCharIter_fn_mut_char___char__core_prelude_iter_wado_Iterator__next_sroa_return__0;
+                    break $fused_$inline_core_prelude_iter_wado_IterMap_core_prelude_string_wado_StrCharIter_fn_char___char__core_prelude_iter_wado_Iterator__next_sroa_return__0;
                 };
                 $licm_inner_74.byte_index = $hfs_byte_index_104;
                 break b22;

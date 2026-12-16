@@ -837,11 +837,10 @@ sites reach then carries two numbers for one parameter, and the cross-check
 against the trait solver reports it as a disagreement about whether the impl
 applies at all.
 
-A trait declaration carries two numberings, and they do not count the same
-parameters. An argument position counts every parameter a site may write; a slot
-counts only those a substitution fills, and an `fn`-bound parameter takes the
-first and not the second. `trait_params_from_impl` reports both, so a reader
-asking for one cannot land on the other.
+A trait declaration carries two numberings. An argument position counts from 0
+among the parameters a site may write; a slot counts from 1, past the trait's
+`Self`. `trait_params_from_impl` reports both, so a reader asking for one cannot
+land on the other.
 
 ### The head finds the candidates, the arguments choose
 

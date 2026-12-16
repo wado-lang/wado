@@ -516,6 +516,9 @@ impl Query<'_> {
                 }
             }
         }
+        if !self.fits_fn_bounds(def, &mut bindings, &mut deferred, &mut unifier) {
+            return Verdict::Fails;
+        }
         let through = self.bound_through_projections(&mut deferred, &mut bindings, &mut unifier);
         // A check failing where the match left a part undecided may have failed
         // for that part alone, and so may one asked without the binding a pin
@@ -759,6 +762,63 @@ impl Query<'_> {
             };
             if !met {
                 return false;
+            }
+        }
+        true
+    }
+
+    /// Whether what each closure-bound parameter of `def` is bound to fits
+    /// under its bound: a function type of a head the bound admits, whose
+    /// signature matches the bound's, binding what the bound alone names (`U`
+    /// in `F: fn mut(I::Item) -> U`). A newtype is read as its base, and the
+    /// asking frame's own closure-bound parameter as its bound.
+    fn fits_fn_bounds(
+        &self,
+        def: &ImplDef,
+        bindings: &mut [Option<Binding>],
+        deferred: &mut Vec<(SolverType, SolverType)>,
+        unifier: &mut Unifier,
+    ) -> bool {
+        for (index, param) in def.params.iter().enumerate() {
+            let Some(fn_bound) = &param.fn_bound else {
+                continue;
+            };
+            let Some(Binding::One(bound_to)) = bindings[index].clone() else {
+                continue;
+            };
+            let met = match unifier.resolve(&bound_to) {
+                SolverType::Param(asking) => self
+                    .env
+                    .param_fn_bounds
+                    .get(asking as usize)
+                    .cloned()
+                    .flatten(),
+                // A newtype over a function type is that function type.
+                met => Some(peel_newtypes(self.program, &met)),
+            };
+            match met {
+                Some(SolverType::Decl(head, signature)) if fn_bound.admits.contains(&head) => {
+                    let SolverType::Decl(bound_head, _) = &fn_bound.shape else {
+                        unreachable!("a closure bound is a function type")
+                    };
+                    let fitted = SolverType::Decl(*bound_head, signature);
+                    if !match_target(&fn_bound.shape, &fitted, bindings, deferred, unifier) {
+                        return false;
+                    }
+                }
+                Some(
+                    SolverType::Var(_) | SolverType::Projection { .. } | SolverType::OpenRow(_),
+                ) => {
+                    unifier.undecided = true;
+                }
+                Some(
+                    SolverType::Decl(..)
+                    | SolverType::Param(_)
+                    | SolverType::Pack(_)
+                    | SolverType::Ref { .. }
+                    | SolverType::Tuple(_),
+                )
+                | None => return false,
             }
         }
         true
@@ -1767,8 +1827,8 @@ fn any_of(verdicts: impl IntoIterator<Item = Verdict<()>>) -> Verdict<()> {
 }
 
 /// Match an impl target against a type, binding the target's parameters by
-/// position. A projection the target writes, inside an `<F: fn(...)>`
-/// signature, is decided only once its base is bound, so it is left in
+/// position. A projection the target writes, inside a closure bound it is
+/// matched against, is decided only once its base is bound, so it is left in
 /// `deferred` beside the type it met. A variable the target meets is bound to
 /// the target, its parameters minted as variables of their own.
 fn match_target(
@@ -1947,6 +2007,7 @@ mod tests {
                 .map(|b| b.into_iter().map(ParamBound::bare).collect())
                 .collect(),
             param_assoc: Vec::new(),
+            param_fn_bounds: Vec::new(),
         }
     }
 
@@ -2165,6 +2226,7 @@ mod tests {
         let env = Env {
             param_bounds: vec![vec![ParamBound::bare(EQ)]],
             param_assoc: Vec::new(),
+            param_fn_bounds: Vec::new(),
         };
         assert_eq!(
             holds_with_args(&p, &env, &SolverType::Param(0), EQ, &[]),
@@ -2207,6 +2269,7 @@ mod tests {
                 args: vec![decl(I32)],
             }]],
             param_assoc: Vec::new(),
+            param_fn_bounds: Vec::new(),
         };
         assert_eq!(
             holds_with_args(&p, &env, &SolverType::Param(0), EQ, &[decl(I32)]),
@@ -2333,6 +2396,7 @@ mod tests {
                 args: vec![decl(I32)],
             }]],
             param_assoc: Vec::new(),
+            param_fn_bounds: Vec::new(),
         };
         let ask = |trait_: TraitDeclId, args: &[SolverType]| {
             holds_with_args(&p, &bound, &SolverType::Param(0), trait_, args)
@@ -2387,6 +2451,7 @@ mod tests {
                 args: vec![decl(I32), decl(POINT)],
             }]],
             param_assoc: Vec::new(),
+            param_fn_bounds: Vec::new(),
         };
         let ask =
             |args: &[SolverType]| holds_with_args(&p, &bound, &SolverType::Param(0), SUB, args);
@@ -3009,7 +3074,7 @@ mod tests {
                         assoc: OUTPUT,
                         ty: SolverType::Param(0),
                     }],
-                    copyable: false,
+                    ..ParamDef::default()
                 }],
                 ..concrete(PRODUCT, SolverType::Param(0))
             })
@@ -3057,7 +3122,7 @@ mod tests {
                             assoc: OUTPUT,
                             ty: SolverType::Param(1),
                         }],
-                        copyable: false,
+                        ..ParamDef::default()
                     },
                     ParamDef::default(),
                 ],
@@ -3110,7 +3175,7 @@ mod tests {
                             assoc: FIELDS,
                             ty: SolverType::Tuple(vec![SolverType::Pack(1)]),
                         }],
-                        copyable: false,
+                        ..ParamDef::default()
                     },
                     ParamDef::bounded(vec![ARBITRARY]),
                 ],

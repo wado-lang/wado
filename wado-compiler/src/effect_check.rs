@@ -843,10 +843,18 @@ struct ImplEffects {
 
 /// Impl block `def`'s target arguments as written, rows included.
 fn spelled_target_args(types: &TypeTable, def: DefId) -> Vec<FqTypeName> {
+    // A parameter bounded `<F: fn(...) with E>` writes its rows in the bound,
+    // which the receiver's function type meets at the same place.
     types
         .impl_target_args(def)
         .iter()
-        .map(|&arg| types.fq_type_name(arg))
+        .map(|&arg| {
+            let written = types
+                .type_param_id(arg)
+                .and_then(|id| types.declared_fn_bound(id))
+                .unwrap_or(arg);
+            types.fq_type_name(written)
+        })
         .collect()
 }
 

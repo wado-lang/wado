@@ -1,7 +1,7 @@
 //! The lowering from the compiler's tables into the solver's [`Program`], and
 //! the solver's answers read back as the compiler keys them.
 
-use crate::ast::{AstId, FunctionType, GenericParam, NamedType, Type};
+use crate::ast::{AstId, GenericParam, NamedType, Type};
 use crate::compiler_item::CompilerItem;
 use crate::defs::{DefId, DefKind, DefTable};
 use crate::hashmap::{IndexMap, IndexSet};
@@ -14,12 +14,13 @@ use crate::primitive::PrimitiveType;
 use crate::synthesis::traits::REFLECT_FIELD_INPUTS_ASSOC;
 use crate::tir::{EffectRef, InferVarId, ResolvedType, TypeId, TypeParamId};
 use crate::trait_solver::{
-    ArgDefault, AssocEquality, AssocId, Candidate, Candidates, Declaration, Env, Fact, ImplDef,
-    ImplId, ImplOrigin, MethodId, ModuleId, ModuleScope, ParamBound, ParamDef, Pin, Program,
-    RefRule, Selection, SolverType, Source, TraitDeclId, TypeDeclId, TypeDef, Var, Verdict,
-    answering_link, bound_candidates, bound_candidates_at_any_args, candidates, cmp_giving_eq,
-    comparison_row, derive, derive_alongside, holds_with_args, instance_candidates, mark_rejected,
-    owed, pair_comparisons, rank, rank_open, sourced, written_comparison, written_over,
+    ArgDefault, AssocEquality, AssocId, Candidate, Candidates, Declaration, Env, Fact, FnBound,
+    ImplDef, ImplId, ImplOrigin, MethodId, ModuleId, ModuleScope, ParamBound, ParamDef, Pin,
+    Program, RefRule, Selection, SolverType, Source, TraitDeclId, TypeDeclId, TypeDef, Var,
+    Verdict, answering_link, bound_candidates, bound_candidates_at_any_args, candidates,
+    cmp_giving_eq, comparison_row, derive, derive_alongside, holds_with_args, instance_candidates,
+    mark_rejected, owed, pair_comparisons, rank, rank_open, sourced, written_comparison,
+    written_over,
 };
 use crate::type_table::{AnonStructId, TypeTable};
 
@@ -136,8 +137,6 @@ fn declaring_among<'p>(
 enum ParamKind {
     Type(u32),
     Pack(u32),
-    /// `<F: fn(...)>`: the parameter is that signature, a type and no slot.
-    Signature(Box<FunctionType>),
 }
 
 impl ParamKind {
@@ -148,23 +147,18 @@ impl ParamKind {
             .enumerate()
             .find(|(_, p)| p.name == name)?;
         let index = u32::try_from(at).expect("fewer than 2^32 params");
-        let signature = (!declared.is_pack)
-            .then(|| declared.bounds.iter().find_map(|b| b.fn_signature.as_ref()))
-            .flatten();
-        Some(match signature {
-            Some(sig) => Self::Signature(sig.clone()),
-            None if declared.is_pack => Self::Pack(index),
-            None => Self::Type(index),
+        Some(if declared.is_pack {
+            Self::Pack(index)
+        } else {
+            Self::Type(index)
         })
     }
 
-    /// The slot this parameter holds. A signature holds none, and is lowered
-    /// where its written form is at hand.
-    fn spelled(&self) -> Result<SolverType, Unsaid> {
+    /// The slot this parameter holds.
+    fn spelled(&self) -> SolverType {
         match self {
-            Self::Type(index) => Ok(SolverType::Param(*index)),
-            Self::Pack(index) => Ok(SolverType::Pack(*index)),
-            Self::Signature(_) => Err(Unsaid::Unsayable),
+            Self::Type(index) => SolverType::Param(*index),
+            Self::Pack(index) => SolverType::Pack(*index),
         }
     }
 }
@@ -461,7 +455,7 @@ impl Lowering {
                 .map(|arg| self.named_arg(table, arg, param)),
         )?;
         let pointee = match name.head() {
-            binder @ TypeHead::Binder { .. } => param(binder).ok_or(Unsaid::Open)?.spelled()?,
+            binder @ TypeHead::Binder { .. } => param(binder).ok_or(Unsaid::Open)?.spelled(),
             TypeHead::Tuple => SolverType::Tuple(args),
             TypeHead::Builtin(builtin) => SolverType::Decl(
                 self.known_type(&DeclKey::Builtin(builtin.clone()))
@@ -591,8 +585,7 @@ impl Lowering {
                 written.self_type.cloned().ok_or(Unsaid::Unsayable)
             }
             Type::Named(named) => match (written.param)(named.id, &named.name) {
-                Some(ParamKind::Signature(sig)) => self.ast_type(&Type::Function(sig), written),
-                Some(kind) => kind.spelled(),
+                Some(kind) => Ok(kind.spelled()),
                 None => Ok(SolverType::Decl(declared(named.id)?, Vec::new())),
             },
             Type::Generic(generic) => {
@@ -603,7 +596,6 @@ impl Lowering {
             Type::TypePackSpread(NamedType { id, name, .. }) => {
                 match (written.param)(*id, name).ok_or(Unsaid::Open)? {
                     ParamKind::Pack(index) | ParamKind::Type(index) => Ok(SolverType::Pack(index)),
-                    ParamKind::Signature(_) => Err(Unsaid::Unsayable),
                 }
             }
             Type::Reference(inner) | Type::MutReference(inner) => Ok(SolverType::Ref {
@@ -620,7 +612,7 @@ impl Lowering {
                 } else {
                     (written.param)(projection.id, &projection.namespace)
                         .ok_or(Unsaid::Open)?
-                        .spelled()?
+                        .spelled()
                 };
                 let trait_ =
                     (written.declaring)(projection.id, &projection.namespace, &projection.name)
@@ -957,6 +949,21 @@ fn lower_header(
                 copyable: !p.is_affine,
                 ..ParamDef::default()
             };
+            if let Some(signature) = p.fn_bound() {
+                let shape = lowering
+                    .ast_type(&Type::Function(Box::new(signature.clone())), &space)
+                    .ok()?;
+                let head = |is_mut| {
+                    lowering
+                        .known_type(&DeclKey::FnShape { is_mut })
+                        .expect("`Lowering::new` interns both function heads")
+                };
+                let mut admits = vec![head(false)];
+                if signature.is_mut {
+                    admits.push(head(true));
+                }
+                def.fn_bound = Some(FnBound { shape, admits });
+            }
             for b in &p.bounds {
                 let Some(bound) = resolutions.bound_decl(b) else {
                     continue;
@@ -1004,7 +1011,6 @@ fn lower_header(
             let in_family = |site, name: &str| match ParamKind::of(&binding.type_params, name) {
                 Some(ParamKind::Type(j)) => Some(ParamKind::Type(past + j)),
                 Some(ParamKind::Pack(j)) => Some(ParamKind::Pack(past + j)),
-                Some(signature @ ParamKind::Signature(_)) => Some(signature),
                 None => param(site, name),
             };
             let family = Written {
@@ -2194,7 +2200,18 @@ impl SolverBridge {
                         .bound_named(&table, declared, &named)
                         .map(|bound| (bound, Vec::new()))
                 });
-            let scoped = binder.bounds.iter().map(|scoped| {
+            // A closure bound names no trait: it is what the function type the
+            // parameter stands for is known to be.
+            let fn_bound = table
+                .type_param_id(binder.type_id)
+                .and_then(|id| table.fn_bound(id))
+                .and_then(|bound| self.lowering.type_id(&table, bound, &placed).ok());
+            env.param_fn_bounds.push(fn_bound);
+            let traits = binder
+                .bounds
+                .iter()
+                .filter(|scoped| scoped.bound.names_a_trait());
+            let scoped = traits.map(|scoped| {
                 let self_type = scoped
                     .self_binding
                     .filter(|_| scoped.bound.writes_self())

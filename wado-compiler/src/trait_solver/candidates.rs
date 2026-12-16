@@ -883,6 +883,7 @@ mod tests {
         let env = Env {
             param_bounds: vec![vec![ParamBound::bare(LIMIT)]],
             param_assoc: Vec::new(),
+            param_fn_bounds: Vec::new(),
         };
         let found = candidates(&p, &env, &SolverType::Param(0), M, HERE, &[]);
         assert_eq!(found.in_scope.len(), 1);
@@ -903,7 +904,7 @@ mod tests {
                             assoc: AssocId(0),
                             ty: decl(I32),
                         }],
-                        copyable: false,
+                        ..ParamDef::default()
                     }],
                     ..concrete(TR, SolverType::Param(0))
                 }),

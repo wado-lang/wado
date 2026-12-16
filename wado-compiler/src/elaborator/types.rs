@@ -4603,8 +4603,8 @@ impl From<&ast::GenericParam> for ParamSlot {
 pub(crate) struct RealTypeParams(Vec<ast::GenericParam>);
 
 impl RealTypeParams {
-    // An effect or `fn`-bound parameter holds no position in that space, so
-    // counting one leaves a slot no argument can fill (`register_generic_params`).
+    // An effect parameter holds no position in that space, so counting one
+    // leaves a slot no argument can fill (`register_generic_params`).
     pub(super) fn of(params: &[ast::GenericParam]) -> Self {
         Self(Self::borrowed(params).into_iter().cloned().collect())
     }
@@ -4632,16 +4632,6 @@ impl ParamSlot {
     pub(super) fn list(params: &[ast::GenericParam]) -> Vec<Self> {
         RealTypeParams::borrowed(params)
             .into_iter()
-            .map(Self::from)
-            .collect()
-    }
-
-    /// An `impl` head's parameters as slots, [`Self::list`] minus the effect
-    /// parameters, which are no type. The target says where each one sits.
-    pub(super) fn impl_list(params: &[ast::GenericParam]) -> Vec<Self> {
-        params
-            .iter()
-            .filter(|param| param.fills_impl_slot())
             .map(Self::from)
             .collect()
     }

@@ -96,6 +96,14 @@ pub(super) enum Obligation {
         bound: DeclaredBound,
         span: Span,
     },
+    /// `var`'s answer is a function type fitting under the closure type
+    /// `bound` its slot declared (`<F: fn mut(i32) -> U>`): its parameters and
+    /// return meet the bound's, and it is a `fn mut` only where the bound is.
+    FnBound {
+        var: TypeId,
+        bound: TypeId,
+        span: Span,
+    },
     /// `ty`, which a slot not declared `affine` was given, answers no affine
     /// type once its variables settle, read in the scope that queued it.
     Copyable {
@@ -194,6 +202,7 @@ impl InferHoleTable {
             .map(|o| match o {
                 Obligation::Pending(waiting) => waiting,
                 Obligation::Bound { .. }
+                | Obligation::FnBound { .. }
                 | Obligation::Copyable { .. }
                 | Obligation::Projection(_)
                 | Obligation::Selection(_)
@@ -608,11 +617,90 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     self.holds_class_of(link.target, var) && !self.holds_class_of(link.owner, var)
                 }
                 Obligation::Bound { .. }
+                | Obligation::FnBound { .. }
                 | Obligation::Copyable { .. }
                 | Obligation::Selection(_)
                 | Obligation::Check(_)
                 | Obligation::Pending(_) => false,
             })
+    }
+
+    /// The closure type bounding the slot `ty` stands for, while `ty` is the
+    /// open variable of a `<F: fn(...)>` slot: what an argument for it is
+    /// checked against, so a closure literal takes its parameter types from
+    /// the bound and keeps its own `fn` or `fn mut`.
+    pub(super) fn open_fn_bound(&self, ty: TypeId) -> Option<TypeId> {
+        let open = self.apply_infer_holes(ty);
+        if !self.infer_holes.vars.is_unanswered(open) {
+            return None;
+        }
+        let bound = self
+            .infer_holes
+            .obligations
+            .borrow()
+            .iter()
+            .find_map(|o| match o {
+                Obligation::FnBound { var, bound, .. } if self.holds_class_of(*var, open) => {
+                    Some(*bound)
+                }
+                Obligation::Bound { .. }
+                | Obligation::FnBound { .. }
+                | Obligation::Copyable { .. }
+                | Obligation::Projection(_)
+                | Obligation::Selection(_)
+                | Obligation::Check(_)
+                | Obligation::Pending(_) => None,
+            })?;
+        Some(self.apply_infer_holes(bound))
+    }
+
+    /// Require of `var`'s answer that it fit under the closure type `bound`.
+    pub(super) fn attach_fn_bound(&mut self, var: TypeId, bound: TypeId, span: Span) {
+        self.infer_holes
+            .require(Obligation::FnBound { var, bound, span });
+        self.run_obligations();
+    }
+
+    /// Fit the settled `answer` under the closure type `bound`, equating what
+    /// the two leave open; whether it fits.
+    fn fits_fn_bound(&mut self, answer: TypeId, bound: TypeId) -> bool {
+        let table = self.tysys.type_table.borrow();
+        let fitted = match (table.get(table.callable_head(answer)), table.get(bound)) {
+            (
+                ResolvedType::Function {
+                    is_mut,
+                    params,
+                    return_type,
+                    ..
+                },
+                ResolvedType::Function {
+                    is_mut: bound_mut,
+                    params: bound_params,
+                    return_type: bound_return,
+                    ..
+                },
+            ) if params.len() == bound_params.len() && (!is_mut || *bound_mut) => Some(
+                params
+                    .iter()
+                    .copied()
+                    .zip(bound_params.iter().copied())
+                    .chain([(*return_type, *bound_return)])
+                    .collect::<Vec<_>>(),
+            ),
+            _ => None,
+        };
+        drop(table);
+        let Some(pairs) = fitted else {
+            return false;
+        };
+        pairs.into_iter().all(|(actual, expected)| {
+            self.equate(actual, expected);
+            let actual = self.apply_infer_holes(actual);
+            let expected = self.apply_infer_holes(expected);
+            !self.is_settled(actual)
+                || !self.is_settled(expected)
+                || self.tysys.typecheck(actual, expected).is_ok()
+        })
     }
 
     /// Whether `ty` is a `_` the source wrote for a whole slot, still open.
@@ -1499,6 +1587,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 }
                 None
             }
+            Obligation::FnBound { var, bound, span } => {
+                let answer = self.apply_infer_holes(var);
+                if self.infer_holes.vars.is_unanswered(answer) {
+                    return Some(Obligation::FnBound { var, bound, span });
+                }
+                let bound = self.apply_infer_holes(bound);
+                if answer != TypeTable::ERROR && !self.fits_fn_bound(answer, bound) {
+                    let _ = self.emit(TypeError::TypeMismatch {
+                        expected: self.tysys.type_id_to_string(bound),
+                        found: self.tysys.type_id_to_string(answer),
+                        span,
+                    });
+                }
+                None
+            }
             Obligation::Copyable {
                 ty,
                 is_pack,
@@ -1800,7 +1903,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 Obligation::Selection(commitment) => Some(commitment),
                 // An owner closed behind a report has no projection to give.
                 Obligation::Projection(_) => None,
-                Obligation::Bound { .. } | Obligation::Copyable { .. } | Obligation::Check(_) => {
+                Obligation::Bound { .. }
+                | Obligation::FnBound { .. }
+                | Obligation::Copyable { .. }
+                | Obligation::Check(_) => {
                     unreachable!("a settled variable decides a bound or a check")
                 }
                 Obligation::Pending(_) => {

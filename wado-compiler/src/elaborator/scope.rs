@@ -405,9 +405,6 @@ pub(super) struct TraitParamFromImpl<'p, 'a, A> {
     /// The slot the parameter occupies in the trait's own numbering, counted
     /// from 1 since slot 0 is the trait's `Self`.
     pub(super) slot: u32,
-    /// Whether the parameter occupies `slot` at all. An `fn`-bound one is
-    /// realised in its own type, so it takes an argument position and no slot.
-    pub(super) takes_a_slot: bool,
     pub(super) bounds: Vec<ScopedBound>,
 }
 
@@ -418,22 +415,16 @@ pub(super) fn trait_params_from_impl<'p, 'a, A>(
     args: &'a [A],
     implementing: Option<SelfBinding>,
 ) -> Vec<TraitParamFromImpl<'p, 'a, A>> {
-    let mut slot = 1;
     params
         .iter()
-        .filter(|param| param.fills_impl_slot())
+        .filter(|param| param.is_real_type_param())
+        .zip(1..)
         .enumerate()
-        .map(|(at, param)| {
-            let takes_a_slot = param.is_real_type_param();
-            let this = TraitParamFromImpl {
-                param,
-                arg: args.get(at),
-                slot,
-                takes_a_slot,
-                bounds: ScopedBound::pin_declared(param, implementing),
-            };
-            slot += u32::from(takes_a_slot);
-            this
+        .map(|(at, (param, slot))| TraitParamFromImpl {
+            param,
+            arg: args.get(at),
+            slot,
+            bounds: ScopedBound::pin_declared(param, implementing),
         })
         .collect()
 }
@@ -719,9 +710,8 @@ impl TraitContext {
     /// Bind `name` to `binder`, keeping the binder it shadows.
     ///
     /// A binder of the type the name already reaches is a second parameter
-    /// standing for that type: a callee's `K` bound to the caller's `K`, or
-    /// two `fn`-bound parameters of one signature. Both stay reachable by
-    /// identity, each with its own bounds.
+    /// standing for that type: a callee's `K` bound to the caller's `K`. Both
+    /// stay reachable by identity, each with its own bounds.
     pub(super) fn bind(&mut self, name: &str, binder: BinderInScope) {
         let Some(held) = self.type_params.insert(name.to_string(), binder) else {
             return;
@@ -1195,8 +1185,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
 
     /// The parameters the enclosing generic scope owns: a slot bound to one of
     /// them is the caller forwarding its generics, not inference giving up. A
-    /// binder standing on a concrete type (an impl's `Self`, an `fn`-bound
-    /// parameter) is no parameter to forward.
+    /// binder standing on a concrete type (an impl's `Self`) is no parameter
+    /// to forward.
     pub(super) fn scope_type_param_ids(&self) -> ScopeParams {
         let tt = RefCell::borrow(&self.tysys.type_table);
         ScopeParams(
@@ -1209,42 +1199,25 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         )
     }
 
-    /// Bind each of `params` written `<F: fn(...)>` that the frame does not
-    /// bind yet to that function type, as [`Self::register_generic_params`]
-    /// does: such a parameter is the signature, filling no slot, so its index
-    /// is never read. An impl's placed nowhere in its target is bound by
-    /// nothing else. Returns each one bound, by its position in `params`, with
-    /// its type.
-    pub(super) fn bind_fn_bound_params(
-        &mut self,
-        params: &[ast::GenericParam],
-    ) -> Vec<(usize, TypeId)> {
-        let mut bound = Vec::new();
-        for (at, param) in params.iter().enumerate() {
-            if param.is_pack || param.is_effect {
-                continue;
-            }
-            let index = self.annotate_ctx.trait_ctx.type_params.len() as u32;
-            let Some(sig) = param.bounds.iter().find_map(|b| b.fn_signature.as_ref()) else {
+    /// Record the closure type bounding each of `params` written
+    /// `<F: fn(...)>`, once every parameter it may name is bound: the bound is
+    /// the upper bound `F`'s argument fits under, and `F` the argument's own
+    /// type.
+    pub(super) fn record_fn_bounds(&mut self, params: &[ast::GenericParam]) {
+        for param in params {
+            let Some(sig) = param.fn_bound() else {
                 continue;
             };
-            if self
-                .annotate_ctx
-                .trait_ctx
-                .type_params
-                .contains_key(&param.name)
-            {
+            let Some(binder) = self.annotate_ctx.trait_ctx.type_params.get(&param.name) else {
                 continue;
-            }
-            let type_id = self.resolve_type(&ast::Type::Function(sig.clone()));
-            self.bind_param(
-                &param.name,
-                BinderInScope::declared(index, type_id, param),
-                Vec::new(),
-            );
-            bound.push((at, type_id));
+            };
+            let Some(id) = RefCell::borrow(&self.tysys.type_table).type_param_id(binder.type_id)
+            else {
+                continue;
+            };
+            let bound = self.resolve_type(&ast::Type::Function(Box::new(sig.clone())));
+            self.tysys.type_table.borrow_mut().bound_by_fn(id, bound);
         }
-        bound
     }
 
     /// Register the generic parameters `owner` declares as `TypeParam` /
@@ -1260,39 +1233,21 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         params: &[ast::GenericParam],
         offset: u32,
     ) -> Vec<(String, TypeId)> {
-        let mut idx = offset;
         let mut slotted = Vec::new();
         let mut owed = Vec::new();
-        for tp in params.iter().filter(|p| !p.is_effect) {
-            // `<F: fn(...)>` binds the parameter directly to the bound's function
-            // type: the bound is surface syntax for "F is exactly this
-            // signature". Such params take no slot, so a use site's arguments,
-            // which fill only the parameters binding a type, line up with them.
-            let fn_bound_sig = if tp.is_pack {
-                None
-            } else {
-                tp.bounds.iter().find_map(|b| b.fn_signature.as_ref())
-            };
-            let (type_id, consumed_index) = match fn_bound_sig {
-                Some(sig) => (self.resolve_type(&ast::Type::Function(sig.clone())), false),
-                None => (
-                    self.tysys.type_table.borrow_mut().make_declared_param(
-                        owner,
-                        tp.name.clone(),
-                        idx,
-                        tp.is_pack,
-                    ),
-                    true,
-                ),
-            };
+        for (idx, tp) in (offset..).zip(params.iter().filter(|p| p.is_real_type_param())) {
+            let type_id = self.tysys.type_table.borrow_mut().make_declared_param(
+                owner,
+                tp.name.clone(),
+                idx,
+                tp.is_pack,
+            );
             let bounds = self.scoped_bounds(tp);
             owed.extend(bounds.iter().map(|bound| (bound.clone(), type_id)));
             self.bind_param(&tp.name, BinderInScope::declared(idx, type_id, tp), bounds);
-            if consumed_index {
-                slotted.push((tp.name.clone(), type_id));
-                idx += 1;
-            }
+            slotted.push((tp.name.clone(), type_id));
         }
+        self.record_fn_bounds(params);
         self.check_bound_trait_args(owed);
         slotted
     }

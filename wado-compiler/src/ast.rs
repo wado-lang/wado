@@ -5058,29 +5058,20 @@ impl GenericParam {
         !(self.is_effect && self.name == EFFECT_HOLE) && repeated_element(&self.name).is_none()
     }
 
-    /// Whether this param carries an `fn`-signature bound (`<F: fn(...)>`).
-    /// Such params are erased before codegen, so they occupy no positional
-    /// monomorphization slot.
-    pub fn has_fn_bound(&self) -> bool {
-        self.bounds.iter().any(|b| !b.names_a_trait())
+    /// The closure type bounding this param (`<F: fn(...)>`), the upper bound
+    /// its argument's own function type fits under. A pack takes none.
+    pub fn fn_bound(&self) -> Option<&FunctionType> {
+        if self.is_pack {
+            return None;
+        }
+        self.bounds.iter().find_map(|b| b.fn_signature.as_deref())
     }
 
     /// Whether this param occupies a dense, positional slot — the "real" type
     /// params monomorphization substitutes by index. Excludes effect params
-    /// (`effect E`) and `fn`-bound params (`<F: fn(...)>`), whose bound already
-    /// fixes them to a concrete function type. A *pack* consumes a slot
-    /// whatever it is bounded by, which is what registers it: both places that
-    /// assign slots resolve a pack's shape before they look at its bounds.
-    /// Single source for the projection rule shared by the annotate walk and
-    /// reify.
+    /// (`effect E`), which are no type. Single source for the projection rule
+    /// shared by the annotate walk and reify.
     pub fn is_real_type_param(&self) -> bool {
-        !self.is_effect && (self.is_pack || !self.has_fn_bound())
-    }
-
-    /// Whether this parameter of an `impl` head takes an argument position.
-    /// A `fn`-bound one can still be a target argument — `Holder<F>` puts `F`
-    /// at position 0 — so only an effect parameter, which is no type, is out.
-    pub fn fills_impl_slot(&self) -> bool {
         !self.is_effect
     }
 }

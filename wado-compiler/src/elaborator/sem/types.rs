@@ -430,9 +430,9 @@ pub(crate) struct TypeAnnotations {
     /// TIR type params per declaration `AstId` (function, method, struct,
     /// variant), with each `default` resolved while the decl's type-param scope
     /// was alive (so a default referencing an earlier param resolves
-    /// correctly). Effect / `fn`-bound params are filtered out and indices are
-    /// dense. Reify reads these instead of re-projecting / re-resolving them
-    /// after its own scope is torn down. `AstId` is dense per module across all
+    /// correctly). Effect params are filtered out and indices are dense.
+    /// Reify reads these instead of re-projecting / re-resolving them after
+    /// its own scope is torn down. `AstId` is dense per module across all
     /// item kinds, so function and decl entries never collide.
     pub(crate) decl_type_params: IndexMap<AstId, Vec<TirTypeParam>>,
     /// The type pack a spread operand's static call is made on

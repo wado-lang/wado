@@ -303,14 +303,14 @@ impl ImplParamSlots {
         };
         let mut slots: IndexMap<String, u32> = params
             .iter()
-            .filter(|param| param.fills_impl_slot())
+            .filter(|param| param.is_real_type_param())
             .filter_map(|param| Some((param.name.clone(), written(param)?)))
             .collect();
         // Every written slot is a position in `args`, so its length is past
         // them all, concrete arguments the target wrote included.
         let mut next = args.len() as u32;
         assert!(slots.values().all(|&slot| slot < next));
-        for param in params.iter().filter(|param| param.fills_impl_slot()) {
+        for param in params.iter().filter(|param| param.is_real_type_param()) {
             if slots.contains_key(&param.name) {
                 continue;
             }
@@ -444,18 +444,7 @@ impl TypeSystem {
             }
             Type::Generic(g) => self.head_is_declared(arg) && nested_pin(&g.args),
             Type::NamespacedGeneric(ns) => self.head_is_declared(arg) && nested_pin(&ns.args),
-            Type::Named(named) => {
-                self.head_is_declared(arg)
-                    || type_params
-                        .iter()
-                        .filter(|param| param.name == named.name)
-                        .flat_map(|param| &param.bounds)
-                        .find_map(|bound| bound.fn_signature.as_deref())
-                        .is_some_and(|signature| {
-                            nested_pin(&signature.params)
-                                && self.arg_pins(&signature.return_type, type_params)
-                        })
-            }
+            Type::Named(_) => self.head_is_declared(arg),
             // A pack, an `_`, a parse error: nothing to name.
             Type::TypePackSpread(..) | Type::Infer(_) | Type::Error(_) => false,
         }
@@ -2860,9 +2849,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // the impl gave it. That is 0 only when the receiver is the first
         // parameter written: `impl<A, T: Holder<Item = A>> Trait for T` puts it
         // at 1, and binding it at 0 leaves the target itself unsubstituted.
-        // Finding the slot is what asks whether there is one — an effect or
-        // `fn`-bound parameter holds none, and binding such a name to slot 0
-        // would claim another parameter's.
+        // Finding the slot is what asks whether there is one — an effect
+        // parameter holds none, and binding such a name to slot 0 would claim
+        // another parameter's.
         if let Some(ref name) = blanket_name
             && !scope.annotate_ctx.trait_ctx.type_params.contains_key(name)
             && let Some(slot) = header

@@ -582,8 +582,8 @@ pub(super) struct TraitDeclHeader {
 
 impl TraitDeclHeader {
     /// Report a reference to this trait writing more type arguments than it
-    /// declares parameters. An `fn`-bound parameter takes an argument though no
-    /// slot, an effect parameter takes neither, and a pack takes any surplus.
+    /// declares parameters. An effect parameter takes none, and a pack takes
+    /// any surplus.
     pub(super) fn surplus_type_args(&self, written: usize, span: Span) -> Option<TypeError> {
         if self.type_params.iter().any(|p| p.is_pack) {
             return None;
@@ -612,7 +612,7 @@ impl DeclaredDefaults {
         // One per argument a reference to the trait writes.
         let params: Vec<&ast::GenericParam> = params
             .iter()
-            .filter(|param| param.fills_impl_slot())
+            .filter(|param| param.is_real_type_param())
             .collect();
         Self {
             binders: params
@@ -1473,7 +1473,7 @@ impl TraitEnv {
     pub(super) fn trait_type_params(&self, trait_: DefId) -> Vec<&ast::GenericParam> {
         self.trait_decl_params(trait_)
             .iter()
-            .filter(|param| param.fills_impl_slot())
+            .filter(|param| param.is_real_type_param())
             .collect()
     }
 
@@ -2565,7 +2565,7 @@ fn check_variadic_impl_targets(
                 let beside = header
                     .type_params
                     .iter()
-                    .find(|param| param.fills_impl_slot() && !param.is_pack)?;
+                    .find(|param| param.is_real_type_param() && !param.is_pack)?;
                 TypeError::VariadicImplParamBesidePack {
                     param: beside.name.clone(),
                     span: header.span,
@@ -2856,14 +2856,7 @@ pub(super) fn written_type_arg(ty: &ast::Type, resolutions: &Resolutions) -> nam
         _ => {
             let head = match head_site(ty).map(|site| resolutions.get(site)) {
                 Some(Resolution::Def(def)) => name::FqTypeName::of_head(resolutions.defs(), def),
-                // `<F: fn(...)>` is that signature, spelled as the type it is.
                 Some(Resolution::Binder(binder)) => {
-                    if let Some(sig) = resolutions.fn_bound_signature(binder) {
-                        return written_type_arg(
-                            &ast::Type::Function(Box::new(sig.clone())),
-                            resolutions,
-                        );
-                    }
                     written_binder(binder, &get_type_name_static(ty), resolutions)
                 }
                 // A projection names no type until its base is one, and the

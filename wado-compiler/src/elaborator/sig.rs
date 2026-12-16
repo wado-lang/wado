@@ -485,6 +485,14 @@ impl MethodSig {
             self.decl
                 .instantiate_moving(type_table, substitution, projections, bound, &renames);
         let mut table = type_table.borrow_mut();
+        // A moved slot is bounded as it reads at this receiver.
+        for (&param, &moved) in &renames {
+            if let Some(bound) = table.declared_fn_bound(param) {
+                let bound =
+                    table.substitute_type_params_moving(bound, substitution, projections, &renames);
+                table.bound_at_use(moved, bound);
+            }
+        }
         let own_slots = self
             .own_type_params()
             .iter()

@@ -1,0 +1,61 @@
+// A closure-type bound is an upper bound: the parameter takes the argument's
+// own function type, `fn` where the bound says `fn mut` (issue #3074).
+
+struct Holder<F> { f: F }
+
+fn always(x: i32) -> bool { return true; }
+
+fn hold<effect E, F: fn mut(i32) -> bool with E = fn(i32) -> bool>(f: F = always) -> Holder<F> {
+    return Holder { f };
+}
+
+impl<effect E, F: fn mut(i32) -> bool with E> Holder<F> {
+    fn call(&mut self, x: i32) -> bool with E { return (self.f)(x); }
+}
+
+fn invoke<F: fn mut(i32) -> i32>(mut f: F, x: i32) -> i32 { return f(x); }
+
+fn keep<F: fn mut(i32) -> i32>(f: F) -> F { return f; }
+
+type Pred = fn(i32) -> bool;
+
+test "a fn fills a fn mut bound in an impl" {
+    let f: fn(i32) -> bool = |x| x < 3;
+    let mut h: Holder<fn(i32) -> bool> = Holder { f };
+    assert h.call(1);
+    assert !h.call(5);
+}
+
+test "a fn mut still fills it" {
+    let mut seen = 0;
+    let mut h = hold(|x| { seen += x; return x > 0; });
+    assert h.call(4);
+    assert seen == 4;
+}
+
+test "the default takes effect" {
+    let d: Holder<fn(i32) -> bool> = hold();
+    let mut d = d;
+    assert d.call(7);
+}
+
+test "the parameter is the argument's own type" {
+    let g: fn(i32) -> i32 = keep(|x| x + 1);
+    assert g(1) == 2;
+    assert invoke(g, 2) == 3;
+    let mut n = 0;
+    let mut m: fn mut(i32) -> i32 = keep(|x| { n += x; return n; });
+    assert m(5) == 5;
+}
+
+test "a newtype over a function type fills it" {
+    let p: Pred = |x| x == 2;
+    let mut h: Holder<Pred> = Holder { f: p };
+    assert h.call(2);
+}
+
+test "an adapter over a fn closure" {
+    let xs: List<i32> = [1, 2, 3];
+    let doubled = xs.into_iter().map(|x| x * 2).collect();
+    assert doubled == [2, 4, 6] as List<i32>;
+}

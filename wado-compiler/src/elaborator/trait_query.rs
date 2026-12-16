@@ -683,10 +683,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let mut slots = TypeArgMap::default();
         slots.insert(self_slot, target);
         for supplied in trait_params_from_impl(&header.type_params, &trait_args, None) {
-            if supplied.takes_a_slot {
-                let &arg = supplied.arg.expect("defaults fill every argument");
-                slots.insert(slot(supplied.slot), arg);
-            }
+            let &arg = supplied.arg.expect("defaults fill every argument");
+            slots.insert(slot(supplied.slot), arg);
         }
         let answers: Vec<ProjectionAnswer> = impl_sig
             .associated_types
@@ -2975,12 +2973,11 @@ pub(super) enum UnmetKind {
 impl<H: CompilerHost> Elaborator<'_, H> {
     /// Check trait bounds on a generic function's type arguments.
     ///
-    /// A type argument list is dense: an effect parameter and a `fn`-bound one
-    /// hold no slot in it (see [`ast::GenericParam::is_real_type_param`], the
-    /// filter inference and projection pair by). Zipping the declared list
-    /// instead would shift every parameter after one of those onto the next
-    /// argument's bounds. `effect_rows` is what the call binds the callee's own
-    /// effect parameters to.
+    /// A type argument list is dense: an effect parameter holds no slot in it
+    /// (see [`ast::GenericParam::is_real_type_param`], the filter inference and
+    /// projection pair by). Zipping the declared list instead would shift every
+    /// parameter after one onto the next argument's bounds. `effect_rows` is
+    /// what the call binds the callee's own effect parameters to.
     pub(super) fn check_function_type_arg_bounds(
         &mut self,
         callee: &CalleeRef,
@@ -3579,7 +3576,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let written: Vec<(u32, ast::Type, BoundSelf)> =
             trait_params_from_impl(&trait_params, &bound.type_args, None)
                 .into_iter()
-                .filter(|supplied| supplied.takes_a_slot)
                 .filter_map(|supplied| match supplied.arg {
                     Some(ty) => Some((supplied.slot, ty.clone(), written_self)),
                     None => supplied.param.default.as_ref().map(|ty| {
