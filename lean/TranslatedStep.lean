@@ -45,13 +45,12 @@ theorem grownSize_doubles (B need : Nat) (hB : B ≤ 1073741823) : grownSize B n
   simp only [grownSize, show ¬1073741823 < B by omega, ↓reduceIte]
 
 @[wado_step]
-theorem i64_clamp (v lo hi : Nat) (hv : v < 2 ^ 63) (hlo : lo < 2 ^ 63) (hhi : hi < 2 ^ 63) (h : lo ≤ hi) :
-    «core:prelude/numeric.wado/i64::clamp» (Int64.ofNat v) (Int64.ofNat lo) (Int64.ofNat hi) =
+theorem i64_clamp_unchecked (v lo hi : Nat) (hv : v < 2 ^ 63) (hlo : lo < 2 ^ 63) (hhi : hi < 2 ^ 63) :
+    «core:prelude/numeric.wado/i64::clamp$unchecked» (Int64.ofNat v) (Int64.ofNat lo) (Int64.ofNat hi) =
       pure (Int64.ofNat (min (max v lo) hi)) := by
-  simp only [«core:prelude/numeric.wado/i64::clamp», «core:prelude/numeric.wado/i64::clamp$unchecked»,
-    «core:prelude/numeric.wado/i64::max», «core:prelude/numeric.wado/i64::min», Builtin.select, gt_iff_lt,
-    i64_le lo hi hlo hhi, h, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte, i64_lt lo v hlo hv,
-    pure_bind, decide_eq_true_eq]
+  simp only [«core:prelude/numeric.wado/i64::clamp$unchecked», «core:prelude/numeric.wado/i64::max»,
+    «core:prelude/numeric.wado/i64::min», Builtin.select, gt_iff_lt, i64_lt lo v hlo hv, pure_bind,
+    decide_eq_true_eq]
   by_cases h1 : lo < v
   · simp only [h1, ↓reduceIte, i64_lt v hi hv hhi, Nat.max_eq_left (Nat.le_of_lt h1)]
     by_cases h2 : v < hi
@@ -68,7 +67,7 @@ theorem grown_capacity (B need : Nat) (hB : B < 2 ^ 31) (hn : need < 2 ^ 31) :
   have hm : min (max (B * 2) need) 2147483647 = grownSize B need := by simp only [grownSize]; split <;> omega
   simp only [«core:prelude/array.wado/grown_capacity», i32_lit, i64_lit, cast_i32_i64 B hB, cast_i32_i64 need hn,
     cast_i32_i64 2147483647 (by omega), i64_mul,
-    i64_clamp (B * 2) need 2147483647 (by omega) (by omega) (by omega) (by omega), pure_bind, hm]
+    i64_clamp_unchecked (B * 2) need 2147483647 (by omega) (by omega) (by omega), pure_bind, hm]
   rw [cast_i64_i32 (grownSize B need) (grownSize_bounds B need hB hn).2]
 
 @[wado_step]
@@ -172,8 +171,8 @@ attribute [wado_step] «core:zlib/GZIP_MAGIC1» «core:zlib/GZIP_MAGIC2» «core
 /-- info: 'TranslatedStep.grown_capacity' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms grown_capacity
 
-/-- info: 'TranslatedStep.i64_clamp' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in #print axioms i64_clamp
+/-- info: 'TranslatedStep.i64_clamp_unchecked' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in #print axioms i64_clamp_unchecked
 
 /-- info: 'TranslatedStep.grownSize_doubles' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in #print axioms grownSize_doubles
