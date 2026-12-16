@@ -7756,12 +7756,10 @@ impl TypeTable {
             let Some(&answer) = slots.get(&id) else {
                 continue;
             };
-            let Some((_, answer)) = self.function_parts(answer) else {
+            let Some(pairs) = self.fn_shape_fit(answer, bound) else {
                 continue;
             };
-            let (_, bound) = self
-                .function_parts(bound)
-                .expect("a closure bound is a function type");
+            let (answer, bound): (Vec<TypeId>, Vec<TypeId>) = pairs.into_iter().unzip();
             self.bind_each_into(&bound, &answer, slots);
         }
     }
@@ -7776,11 +7774,21 @@ impl TypeTable {
             .unwrap_or(head)
     }
 
+    /// Where `answer` has the shape the closure type `bound` admits, a function
+    /// type of its arity and a `fn mut` only where `bound` is one: the two
+    /// types' parameter and return types, paired, for the caller to match.
+    #[must_use]
+    pub fn fn_shape_fit(&self, answer: TypeId, bound: TypeId) -> Option<Vec<(TypeId, TypeId)>> {
+        let (is_mut, parts) = self.function_parts(answer)?;
+        let (bound_mut, bound_parts) = self.function_parts(bound)?;
+        (parts.len() == bound_parts.len() && (!is_mut || bound_mut))
+            .then(|| parts.into_iter().zip(bound_parts).collect())
+    }
+
     /// Whether a function type is a `fn mut`, and its parameter types and then
     /// its return type, as [`Self::callable_head`] reads it. `None` for any
     /// other type.
-    #[must_use]
-    pub fn function_parts(&self, ty: TypeId) -> Option<(bool, Vec<TypeId>)> {
+    fn function_parts(&self, ty: TypeId) -> Option<(bool, Vec<TypeId>)> {
         match self.get(self.callable_head(ty)) {
             ResolvedType::Function {
                 is_mut,
@@ -7938,7 +7946,15 @@ impl TypeTable {
                 &mut binding,
             ),
         };
-        bound.then_some(binding)
+        // A closure-bound slot reaches only a function type fitting under its
+        // bound; a variable is the receiver's to settle.
+        let fits = binding.slots.iter().all(|(&id, &answer)| {
+            self.is_infer_var(answer)
+                || self
+                    .declared_fn_bound(id)
+                    .is_none_or(|bound| self.fn_shape_fit(answer, bound).is_some())
+        });
+        (bound && fits).then_some(binding)
     }
 
     /// The type parameters `concrete` fills in `written`, at any depth; `None`

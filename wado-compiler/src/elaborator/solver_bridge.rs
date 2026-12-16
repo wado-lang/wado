@@ -2201,11 +2201,20 @@ impl SolverBridge {
                         .map(|bound| (bound, Vec::new()))
                 });
             // A closure bound names no trait: it is what the function type the
-            // parameter stands for is known to be.
+            // parameter stands for is known to be. One the lowering cannot say
+            // leaves the question unsaid, as a trait bound does.
             let fn_bound = table
                 .type_param_id(binder.type_id)
                 .and_then(|id| table.fn_bound(id))
-                .and_then(|bound| self.lowering.type_id(&table, bound, &placed).ok());
+                .and_then(
+                    |bound| match self.lowering.type_id(&table, bound, &placed) {
+                        Ok(bound) => Some(bound),
+                        Err(unsaid) => {
+                            unstated.push((position as u32, unsaid));
+                            None
+                        }
+                    },
+                );
             env.param_fn_bounds.push(fn_bound);
             let traits = binder
                 .bounds

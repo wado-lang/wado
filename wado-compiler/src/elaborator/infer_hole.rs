@@ -664,17 +664,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Fit the settled `answer` under the closure type `bound`, equating what
     /// the two leave open; whether it fits.
     fn fits_fn_bound(&mut self, answer: TypeId, bound: TypeId) -> bool {
-        let parts = {
-            let table = self.tysys.type_table.borrow();
-            (table.function_parts(answer), table.function_parts(bound))
-        };
-        let (Some((is_mut, actual)), Some((bound_mut, expected))) = parts else {
+        let fit = self.tysys.type_table.borrow().fn_shape_fit(answer, bound);
+        let Some(pairs) = fit else {
             return false;
         };
-        if actual.len() != expected.len() || (is_mut && !bound_mut) {
-            return false;
-        }
-        actual.into_iter().zip(expected).all(|(actual, expected)| {
+        pairs.into_iter().all(|(actual, expected)| {
             self.equate(actual, expected);
             let actual = self.apply_infer_holes(actual);
             let expected = self.apply_infer_holes(expected);
