@@ -4,7 +4,19 @@
 //! softmax.
 
 use { ElementKind, Float, element_count, optional } from "./tensor.wado";
-use { Binary, Comparison, Graph, One, Quantized, Unary, full, rows_at, scalar, softmax } from "./hlo.wado";
+use {
+    Binary,
+    Comparison,
+    Graph,
+    One,
+    Quantized,
+    QuantizedWeight,
+    Unary,
+    full,
+    rows_at,
+    scalar,
+    softmax,
+} from "./hlo.wado";
 use { Any, Untyped, typed } from "./recorded.wado";
 
 /// What a `QMoE` computes beyond its operands, off its attributes.
@@ -59,6 +71,13 @@ struct Pair {
 pub struct ExpertPicks {
 }
 
+/// One of the experts' two products as the pools hold it, each pool's first
+/// axis its slots: the weight, and each expert's bias.
+pub struct ProjectionPools<affine G: Graph, E: Float, S, N, P, Blocks, Z> {
+    pub weight: QuantizedWeight<G, E, [S, N, P], [S, N, Blocks], [S, N, Z]>,
+    pub bias: Option<&G::Tensor<E, [S, N]>>,
+}
+
 /// One of an expert's two products, each expert's tensors a row of the flat
 /// ones. The scales and the bias stay in `E`, so a run widens to f32 only the
 /// expert it reads.
@@ -100,14 +119,8 @@ pub fn mixture_of_experts<affine G: Graph, E: Float, In, T, X, S, N, P, Blocks, 
     g: &mut G,
     x: &G::Tensor<E, In>,
     router: &G::Tensor<E, [T, X]>,
-    up: &G::Tensor<u8, [S, N, P]>,
-    up_scales: &G::Tensor<E, [S, N, Blocks]>,
-    up_bias: Option<&G::Tensor<E, [S, N]>>,
-    up_zero_points: Option<&G::Tensor<u8, [S, N, Z]>>,
-    down: &G::Tensor<u8, [S, H, P2]>,
-    down_scales: &G::Tensor<E, [S, H, Blocks2]>,
-    down_bias: Option<&G::Tensor<E, [S, H]>>,
-    down_zero_points: Option<&G::Tensor<u8, [S, H, Z2]>>,
+    up: &ProjectionPools<G, E, S, N, P, Blocks, Z>,
+    down: &ProjectionPools<G, E, S, H, P2, Blocks2, Z2>,
     experts: &Experts,
 ) -> G::Tensor<E, In> with _
     contract 0 < experts.k
@@ -120,11 +133,11 @@ pub fn mixture_of_experts<affine G: Graph, E: Float, In, T, X, S, N, P, Blocks, 
     assert tokens * hidden == element_count(&extents), "the router holds a row for each token";
     let rows: G::Tensor<f32, [Picked, Hidden]> = g.convert(&g.reshape::<E, In, [Picked, Hidden]>(x, [tokens, hidden]));
     let ffn = [
-        projection_of::<G, E, S, N, P, Blocks, Z>(g, up, up_scales, up_bias, up_zero_points),
-        projection_of::<G, E, S, H, P2, Blocks2, Z2>(g, down, down_scales, down_bias, down_zero_points),
+        projection_of::<G, E, S, N, P, Blocks, Z>(g, up),
+        projection_of::<G, E, S, H, P2, Blocks2, Z2>(g, down),
     ];
     let routing = routed::<G, E, T, X>(g, router, experts);
-    let held = held_experts(g, &routing, &rows, g.extents_of(up)[0], pool, experts);
+    let held = held_experts(g, &routing, &rows, g.extents_of(up.weight.packed)[0], pool, experts);
     let result = g.expert_mixture::<E>(&rows, &routing, &held, &ffn, experts);
     return g.reshape(&g.convert::<f32, E, [Picked, Hidden]>(&result), extents);
 }
@@ -424,28 +437,25 @@ pub fn decomposed_routing<affine G: Graph>(
     };
 }
 
-/// The product `packed`, `scales`, `bias` and `zero_points` hold one expert's
-/// weight of, each expert's tensors laid flat as a row.
+/// The product `pools` hold, each expert's tensors laid flat as a row.
 fn projection_of<affine G: Graph, E: Float, S, N, P, Blocks, Z>(
     g: &mut G,
-    packed: &G::Tensor<u8, [S, N, P]>,
-    scales: &G::Tensor<E, [S, N, Blocks]>,
-    bias: Option<&G::Tensor<E, [S, N]>>,
-    zero_points: Option<&G::Tensor<u8, [S, N, Z]>>,
+    pools: &ProjectionPools<G, E, S, N, P, Blocks, Z>,
 ) -> Projection<G, E> with _ {
-    let weight = g.extents_of(packed);
+    let w = &pools.weight;
+    let weight = g.extents_of(w.packed);
     let [slots, rows, bytes] = [weight[0], weight[1], weight[2]];
-    let blocks = g.extents_of(scales)[2];
+    let blocks = g.extents_of(w.scales)[2];
     assert bytes % blocks == 0, "a row's bytes are whole blocks";
     let flat = |extents: List<i32>| [slots, element_count(&extents) / slots] as List<i32>;
     return Projection {
-        packed: g.reshape(packed, [slots, rows * bytes]),
-        scales: g.reshape(scales, flat(g.extents_of(scales))),
-        bias: match bias {
+        packed: g.reshape(w.packed, [slots, rows * bytes]),
+        scales: g.reshape(w.scales, flat(g.extents_of(w.scales))),
+        bias: match pools.bias {
             Some(b) => Option::Some(g.reshape(b, flat(g.extents_of(b)))),
             null => null,
         },
-        zero_points: match zero_points {
+        zero_points: match w.zero_points {
             Some(z) => Option::Some(g.reshape(z, flat(g.extents_of(z)))),
             null => null,
         },
@@ -453,7 +463,7 @@ fn projection_of<affine G: Graph, E: Float, S, N, P, Blocks, Z>(
             rows,
             blocks,
             blob: bytes / blocks,
-            zero_bytes: match zero_points {
+            zero_bytes: match w.zero_points {
                 Some(z) => g.extents_of(z)[2],
                 null => 0,
             },
@@ -500,9 +510,7 @@ fn projected<affine G: Graph, E: Float, C>(
     };
     let product = g.quantized_product::<f32, [Picked, C], Width, Flat, Pair, Pair, [Picked, Width]>(
         rows,
-        &packed,
-        &scales,
-        optional(&zero_points),
+        &QuantizedWeight { packed: &packed, scales: &scales, zero_points: optional(&zero_points) },
         quantized,
     );
     let Some(b) = &p.bias else {

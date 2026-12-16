@@ -577,33 +577,38 @@ fn built_quantized(
     let w = if gathers { GATHERED_TABLE } else { PRODUCT_WEIGHT };
     let scales = shape_of(w.scales);
     let zeros = zero_point_blocks(operation, &w, tensors);
-    let zero_points = tensors.optional(operation, w.zero_points);
     let quantized = `&Quantized { bits: ${q.bits}, block: ${q.block} }`;
     if gathers {
         let table = shape_of(w.packed);
         let indices = tensors.indices(&operation.operands[GATHERED_INDICES]);
+        let weight = quantized_weight(operation, &w, reference(w.scales), tensors);
         return Result::Ok(
             `backend.quantized_gather::<${element}, ${table.axes[0].name}, ${table.axes[1].name}, [${axis_list(
                 &shape_of(GATHERED_INDICES),
-            )}], ${scales.axes[1].name}, ${zeros}, [${axis_list(&out)}]>(${reference(
-                w.packed,
-            )}, ${indices}, ${reference(w.scales)}, ${zero_points}, ${quantized})`,
+            )}], ${scales.axes[1].name}, ${zeros}, [${axis_list(&out)}]>(&${weight}, ${indices}, ${quantized})`,
         );
     }
     let biased = operation.has_operand(PRODUCT_BIAS);
     let computed = Computed::new(element, biased);
     let wide = computed.element();
     let read = |at: i32| computed.read(tensors, &operation.operands[at]);
+    let weight = quantized_weight(operation, &w, read(w.scales), tensors);
     let mut call = `backend.quantized_product::<${wide}, [${axis_list(&shape_of(0))}], ${axis_list(
         &shape_of(w.packed),
-    )}, ${zeros}, [${axis_list(&out)}]>(${read(0)}, ${reference(w.packed)}, ${read(
-        w.scales,
-    )}, ${zero_points}, ${quantized})`;
+    )}, ${zeros}, [${axis_list(&out)}]>(${read(0)}, &${weight}, ${quantized})`;
     if biased {
         let bias = stretched_operand(&wide, &shape_of(PRODUCT_BIAS), &out, read(PRODUCT_BIAS), 0, symbols)?;
         call = `backend.binary::<${wide}, [${axis_list(&out)}]>(Binary::Add, &${call}, ${bias})`;
     }
     return Result::Ok(computed.result(call, &out));
+}
+
+/// The `QuantizedWeight` of `operation`'s operands `w`, its scales read as
+/// `scales`.
+fn quantized_weight(operation: &CoreNode, w: &PackedWeight, scales: String, tensors: &Tensors) -> String {
+    let packed = tensors.reference(&operation.operands[w.packed]);
+    let zero_points = tensors.optional(operation, w.zero_points);
+    return `QuantizedWeight { packed: ${packed}, scales: ${scales}, zero_points: ${zero_points} }`;
 }
 
 /// The axis `w`'s zero points pack their blocks along, their last, spelled as
@@ -642,12 +647,8 @@ fn built_experts(operation: &CoreNode, m: &ExpertMixture, tensors: &Tensors) -> 
         let scales = shape_of(w.scales);
         let zero_axis = zero_point_blocks(operation, &w, tensors);
         turbofish.extend(&([weight.axes[1].name, weight.axes[2].name, scales.axes[2].name, zero_axis] as List<String>));
-        operands.extend(&([
-            tensors.reference(&operation.operands[w.packed]),
-            tensors.reference(&operation.operands[w.scales]),
-            tensors.optional(operation, p.bias),
-            tensors.optional(operation, w.zero_points),
-        ] as List<String>));
+        let pooled = quantized_weight(operation, &w, tensors.reference(&operation.operands[w.scales]), tensors);
+        operands.push(`&ProjectionPools { weight: ${pooled}, bias: ${tensors.optional(operation, p.bias)} }`);
     }
     operands.push(
         `&Experts { k: ${options.k}, normalized: ${options.normalized}, alpha: ${f32_literal(options.alpha)}, beta: ${f32_literal(

@@ -43,6 +43,7 @@ use {
     HostWeight,
     Placed,
     Quantized,
+    QuantizedWeight,
     resized,
     Slots,
     strided_gather,
@@ -357,15 +358,17 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
             data: [1.0],
             extents: [1, 1],
         }),
-        &gpu.upload(&Tensor::<u8, [cases::C, cases::Blocks, cases::Blob]> {
-            data: padding,
-            extents: [1, 1, 16],
-        }),
-        &gpu.upload(&Tensor::<f16, [cases::C, cases::Blocks]> {
-            data: [10000.0],
-            extents: [1, 1],
-        }),
-        null,
+        &QuantizedWeight {
+            packed: &gpu.upload(&Tensor::<u8, [cases::C, cases::Blocks, cases::Blob]> {
+                data: padding,
+                extents: [1, 1, 16],
+            }),
+            scales: &gpu.upload(&Tensor::<f16, [cases::C, cases::Blocks]> {
+                data: [10000.0],
+                extents: [1, 1],
+            }),
+            zero_points: null,
+        },
         &Quantized { bits: 4, block: 32 },
     );
     assert gpu.download(&padded).data == [0.0] as List<f16>, "a padding value adds nothing";
@@ -386,15 +389,17 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
                 data: first,
                 extents: [1, 32],
             }),
-            &device.upload(&Tensor::<u8, [cases::C, cases::Blocks, cases::Blob]> {
-                data: sevens,
-                extents: [3, 1, 16],
-            }),
-            &device.upload(&Tensor::<f16, [cases::C, cases::Blocks]> {
-                data: [10000.0, f16::from_f32(3.0 / 16777216.0), 1.5],
-                extents: [3, 1],
-            }),
-            null,
+            &QuantizedWeight {
+                packed: &device.upload(&Tensor::<u8, [cases::C, cases::Blocks, cases::Blob]> {
+                    data: sevens,
+                    extents: [3, 1, 16],
+                }),
+                scales: &device.upload(&Tensor::<f16, [cases::C, cases::Blocks]> {
+                    data: [10000.0, f16::from_f32(3.0 / 16777216.0), 1.5],
+                    extents: [3, 1],
+                }),
+                zero_points: null,
+            },
             &Quantized { bits: 4, block: 32 },
         );
         let weighed = device.download(&rounded).data;

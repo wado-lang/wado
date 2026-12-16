@@ -131,6 +131,15 @@ pub struct Quantized {
     pub block: i32,
 }
 
+/// A block-quantized weight: its values packed as [`Quantized`] says, a scale
+/// for each block, and its zero points, packed as the values are, where it
+/// has its own.
+pub struct QuantizedWeight<affine G: Graph, E: Float, Packed, Scales, Zeros> {
+    pub packed: &G::Tensor<u8, Packed>,
+    pub scales: &G::Tensor<E, Scales>,
+    pub zero_points: Option<&G::Tensor<u8, Zeros>>,
+}
+
 /// What runs a pass: it records the pass once per shape class and compiles
 /// it, and `compute` then runs the program it compiled. `RefMut`, so a model
 /// can lend the backend it holds.
@@ -451,28 +460,19 @@ pub affine trait Graph: Holds with _ {
     }
 
     /// onnxruntime's `MatMulNBits`: `a` times the transpose of the `[N, K]`
-    /// matrix whose rows `packed` holds in blocks, `K` being `a`'s last extent.
+    /// matrix whose rows `weight` packs in blocks, `K` being `a`'s last extent.
     /// Value `q` of block `b` of row `n` is `(q - zero) * scales[n, b]`, where
-    /// `zero` is the `b`th value of row `n` of `zero_points`, packed as the
-    /// weight is, or `2^(bits - 1)` without them.
+    /// `zero` is the `b`th value of row `n` of the zero points, or
+    /// `2^(bits - 1)` without them.
     fn quantized_product<E: Float, In, N, Blocks, Blob, Z, Out>(
         &mut self,
         a: &Self::Tensor<E, In>,
-        packed: &Self::Tensor<u8, [N, Blocks, Blob]>,
-        scales: &Self::Tensor<E, [N, Blocks]>,
-        zero_points: Option<&Self::Tensor<u8, [N, Z]>>,
+        weight: &QuantizedWeight<Self, E, [N, Blocks, Blob], [N, Blocks], [N, Z]>,
         quantized: &Quantized,
     ) -> Self::Tensor<E, Out>
         contract 8 % quantized.bits == 0, "a byte holds a whole number of values"
     {
-        return decomposed_product::<Self, E, In, N, Blocks, Blob, Z, Out>(
-            self,
-            a,
-            packed,
-            scales,
-            zero_points,
-            quantized,
-        );
+        return decomposed_product::<Self, E, In, N, Blocks, Blob, Z, Out>(self, a, weight, quantized);
     }
 
     /// onnxruntime's `GatherBlockQuantized` of a table packed along its rows:
@@ -482,22 +482,13 @@ pub affine trait Graph: Holds with _ {
     /// which stage 0 checks.
     fn quantized_gather<E: Float, R, P, I, Blocks, Z, Out>(
         &mut self,
-        packed: &Self::Tensor<u8, [R, P]>,
+        table: &QuantizedWeight<Self, E, [R, P], [R, Blocks], [R, Z]>,
         indices: &Self::Tensor<i64, I>,
-        scales: &Self::Tensor<E, [R, Blocks]>,
-        zero_points: Option<&Self::Tensor<u8, [R, Z]>>,
         quantized: &Quantized,
     ) -> Self::Tensor<E, Out>
         contract 8 % quantized.bits == 0, "a byte holds a whole number of values"
     {
-        return decomposed_gather::<Self, E, R, P, I, Blocks, Z, Out>(
-            self,
-            packed,
-            indices,
-            scales,
-            zero_points,
-            quantized,
-        );
+        return decomposed_gather::<Self, E, R, P, I, Blocks, Z, Out>(self, table, indices, quantized);
     }
 
     /// The experts of onnxruntime's `QMoE` past its routing, Loam's own
@@ -701,23 +692,23 @@ fn unpacked4(extents: &List<i32>) -> [i32, i32, i32, i32] {
 pub fn decomposed_product<affine G: Graph, E: Float, In, N, Blocks, Blob, Z, Out>(
     g: &mut G,
     a: &G::Tensor<E, In>,
-    packed: &G::Tensor<u8, [N, Blocks, Blob]>,
-    scales: &G::Tensor<E, [N, Blocks]>,
-    zero_points: Option<&G::Tensor<u8, [N, Z]>>,
+    weight: &QuantizedWeight<G, E, [N, Blocks, Blob], [N, Blocks], [N, Z]>,
     quantized: &Quantized,
 ) -> G::Tensor<E, Out> with _ {
     let rank = g.extents_of(a).len();
     let k = g.extents_of(a)[rank - 1];
-    let [n, blocks, blob] = [
-        g.extents_of(packed)[0],
-        g.extents_of(packed)[1],
-        g.extents_of(packed)[2],
-    ];
-    let rows: G::Tensor<u8, [N, Row]> = g.reshape(packed, [n, blocks * blob]);
-    let weight = dequantized::<G, E, N, Row, Blocks, Z>(g, &rows, scales, zero_points, quantized, k);
+    let packed = g.extents_of(weight.packed);
+    let [n, blocks, blob] = [packed[0], packed[1], packed[2]];
+    let rows: G::Tensor<u8, [N, Row]> = g.reshape(weight.packed, [n, blocks * blob]);
+    let values = dequantized::<G, E, N, Row, Blocks, Z>(
+        g,
+        &QuantizedWeight { packed: &rows, scales: weight.scales, zero_points: weight.zero_points },
+        quantized,
+        k,
+    );
     return g.dot_general(
         a,
-        &weight,
+        &values,
         &DotDims {
             lhs_batch: [],
             rhs_batch: [],
@@ -731,33 +722,29 @@ pub fn decomposed_product<affine G: Graph, E: Float, In, N, Blocks, Blob, Z, Out
 /// points gathered, and only those rows dequantized.
 pub fn decomposed_gather<affine G: Graph, E: Float, R, P, I, Blocks, Z, Out>(
     g: &mut G,
-    packed: &G::Tensor<u8, [R, P]>,
+    table: &QuantizedWeight<G, E, [R, P], [R, Blocks], [R, Z]>,
     indices: &G::Tensor<i64, I>,
-    scales: &G::Tensor<E, [R, Blocks]>,
-    zero_points: Option<&G::Tensor<u8, [R, Z]>>,
     quantized: &Quantized,
 ) -> G::Tensor<E, Out> with _ {
     let [rows, bytes] = [
-        g.extents_of(packed)[0],
-        g.extents_of(packed)[1],
+        g.extents_of(table.packed)[0],
+        g.extents_of(table.packed)[1],
     ];
     assert rows > 0, "a packed table holds a row";
     let mut extents = g.extents_of(indices);
     let count = element_count(&extents);
     let flat: G::Tensor<i64, [Rows]> = g.reshape(indices, [count]);
     let at = from_end_indices::<G, [Rows]>(g, &flat, &scalar(g, rows as i64));
-    let picked_packed = rows_at::<G, u8, R, P, Rows>(g, packed, &at);
-    let picked_scales = rows_at::<G, E, R, Blocks, Rows>(g, scales, &at);
-    let picked_zeros: Option<G::Tensor<u8, [Rows, Z]>> = match zero_points {
+    let picked_packed = rows_at::<G, u8, R, P, Rows>(g, table.packed, &at);
+    let picked_scales = rows_at::<G, E, R, Blocks, Rows>(g, table.scales, &at);
+    let picked_zeros: Option<G::Tensor<u8, [Rows, Z]>> = match table.zero_points {
         Some(z) => Option::Some(rows_at::<G, u8, R, Z, Rows>(g, z, &at)),
         null => null,
     };
     let width = bytes * (8 / quantized.bits);
     let values = dequantized::<G, E, Rows, P, Blocks, Z>(
         g,
-        &picked_packed,
-        &picked_scales,
-        optional(&picked_zeros),
+        &QuantizedWeight { packed: &picked_packed, scales: &picked_scales, zero_points: optional(&picked_zeros) },
         quantized,
         width,
     );
@@ -791,27 +778,25 @@ pub fn rows_at<affine G: Graph, E: Element, R, C, I>(
     return g.gather(x, at, &dims);
 }
 
-/// The rows `packed` holds in blocks along its bytes, each value less its
+/// The rows `weight` packs in blocks along its bytes, each value less its
 /// block's zero point, times its block's scale: the first `width` of each.
 fn dequantized<affine G: Graph, E: Float, M, P, Blocks, Z>(
     g: &mut G,
-    packed: &G::Tensor<u8, [M, P]>,
-    scales: &G::Tensor<E, [M, Blocks]>,
-    zero_points: Option<&G::Tensor<u8, [M, Z]>>,
+    weight: &QuantizedWeight<G, E, [M, P], [M, Blocks], [M, Z]>,
     quantized: &Quantized,
     width: i32,
 ) -> G::Tensor<E, [M, Row]> with _ {
     let [m, blocks] = [
-        g.extents_of(scales)[0],
-        g.extents_of(scales)[1],
+        g.extents_of(weight.scales)[0],
+        g.extents_of(weight.scales)[1],
     ];
     let block = quantized.block;
-    let mut values = unpacked_values::<G, M, P>(g, packed, quantized.bits);
+    let mut values = unpacked_values::<G, M, P>(g, weight.packed, quantized.bits);
     // A table's last block may hold fewer values than a block.
     if g.extents_of(&values)[1] < blocks * block {
         values = padded_with_zeros::<G, u8, [M, Row]>(g, &values, 1, blocks * block);
     }
-    let zero: G::Tensor<E, [M, Blocks]> = match zero_points {
+    let zero: G::Tensor<E, [M, Blocks]> = match weight.zero_points {
         Some(z) => {
             let unpacked = unpacked_values::<G, M, Z>(g, z, quantized.bits);
             g.convert(&g.slice::<u8, [M, Row], [M, Blocks]>(&unpacked, [0, 0], [m, blocks], [1, 1]));
@@ -824,7 +809,7 @@ fn dequantized<affine G: Graph, E: Float, M, P, Blocks, Z>(
         held,
     ));
     let centered = g.binary(Binary::Subtract, &in_blocks, &g.broadcast_in_dim(&zero, held, [0, 1]));
-    let scaled = g.binary(Binary::Multiply, &centered, &g.broadcast_in_dim(scales, held, [0, 1]));
+    let scaled = g.binary(Binary::Multiply, &centered, &g.broadcast_in_dim(weight.scales, held, [0, 1]));
     let flat: G::Tensor<E, [M, Row]> = g.reshape(&scaled, [m, blocks * block]);
     if width == blocks * block {
         return flat;
@@ -1993,17 +1978,15 @@ impl Graph for Cpu {
     fn quantized_product<E: Float, In, N, Blocks, Blob, Z, Out>(
         &mut self,
         a: &CpuTensor<E, In>,
-        packed: &CpuTensor<u8, [N, Blocks, Blob]>,
-        scales: &CpuTensor<E, [N, Blocks]>,
-        zero_points: Option<&CpuTensor<u8, [N, Z]>>,
+        weight: &QuantizedWeight<Cpu, E, [N, Blocks, Blob], [N, Blocks], [N, Z]>,
         quantized: &Quantized,
     ) -> CpuTensor<E, Out> {
         let [a, packed, scales] = [
             self.held(a),
-            self.held(packed),
-            self.held(scales),
+            self.held(weight.packed),
+            self.held(weight.scales),
         ];
-        let zero_points = zero_points.map(|z| self.held(z));
+        let zero_points = weight.zero_points.map(|z| self.held(z));
         let mut extents = a.extents;
         let last = extents.len() - 1;
         let k = extents[last];
@@ -2034,18 +2017,16 @@ impl Graph for Cpu {
     /// table.
     fn quantized_gather<E: Float, R, P, I, Blocks, Z, Out>(
         &mut self,
-        packed: &CpuTensor<u8, [R, P]>,
+        table: &QuantizedWeight<Cpu, E, [R, P], [R, Blocks], [R, Z]>,
         indices: &CpuTensor<i64, I>,
-        scales: &CpuTensor<E, [R, Blocks]>,
-        zero_points: Option<&CpuTensor<u8, [R, Z]>>,
         quantized: &Quantized,
     ) -> CpuTensor<E, Out> {
         let [packed, indices, scales] = [
-            self.held(packed),
+            self.held(table.packed),
             self.held(indices),
-            self.held(scales),
+            self.held(table.scales),
         ];
-        let zero_points = zero_points.map(|z| self.held(z));
+        let zero_points = table.zero_points.map(|z| self.held(z));
         let [rows, bytes] = [packed.extents[0], packed.extents[1]];
         let width = bytes * (8 / quantized.bits);
         let mut values = List::<f32>::filled(width, 0.0);
