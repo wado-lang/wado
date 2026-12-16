@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797420186890,
+  "lastUpdate": 1797421754075,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -94525,6 +94525,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/46bed73caea8730fb78422907227d7d04480aafc"
         },
         "date": 1797420185813,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7688,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25900,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346790,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "848e561c4ff5176f31ad6a76157330648adaee32",
+          "message": "Merge pull request #3083 from wado-lang/refactor/loam-typed-call\n\nrefactor(loam): a lifted call reads its tensors through the same view as any call",
+          "timestamp": "2026-12-16T20:32:46+09:00",
+          "tree_id": "2f0214425775cd6f743bf819b93813ecdba1c192",
+          "url": "https://github.com/wado-lang/wado/commit/848e561c4ff5176f31ad6a76157330648adaee32"
+        },
+        "date": 1797421753030,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
