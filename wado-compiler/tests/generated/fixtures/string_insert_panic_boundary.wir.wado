@@ -179,22 +179,23 @@ global global:core:prelude/numeric.wado::$const_obj_0: ref "core:prelude/string.
 fn "string_insert_panic_boundary.wado/$cm_export__run"() {
     let capacity_26: i32;
     let new_repr: ref Array<u8>;
-    let $sroa_s_repr_38: ref Array<u8>;
-    if @unlikely((builtin::array_get_value<u8>(local.tee $sroa_s_repr_38(array.new_data<u8>("日本語")), 1) & 192) == 128) {
+    let value: i64;
+    let $sroa_s_repr_43: ref Array<u8>;
+    if @unlikely((builtin::array_get_value<u8>(local.tee $sroa_s_repr_43(array.new_data<u8>("日本語")), 1) & 192) == 128) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::insert$contract_report0"(struct.new "core:prelude/string.wado//String" { repr: $sroa_s_repr_38, used: 9 }, 1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("string_insert_panic_boundary.wado:4"), used: 35 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::insert$contract_report0"(struct.new "core:prelude/string.wado//String" { repr: $sroa_s_repr_43, used: 9 }, 1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("string_insert_panic_boundary.wado:4"), used: 35 });
         unreachable;
     }
-    if 10 > builtin::array_len($sroa_s_repr_38) {
+    if 10 > builtin::array_len($sroa_s_repr_43) {
         $inline_core_prelude_string_wado_String__insert_unchecked_2__$inline_core_prelude_string_wado_String__grow_3: block {
-            capacity_26 = builtin::array_len($sroa_s_repr_38);
+            capacity_26 = builtin::array_len($sroa_s_repr_43);
             break_if $inline_core_prelude_string_wado_String__insert_unchecked_2__$inline_core_prelude_string_wado_String__grow_3 10 <= capacity_26;
-            builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(select i32(capacity_26 > 10, local.tee capacity_26(select i32(capacity_26 > 1073741823, 2147483647, capacity_26 * 2)), 10))), 0, $sroa_s_repr_38, 0, 9);
-            $sroa_s_repr_38 = new_repr;
+            builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64(value < 2147483647_i64, local.tee value(select i64(value > 10_i64, local.tee value(builtin::i64_extend_i32_s(capacity_26) * 2_i64), 10_i64)), 2147483647_i64)))), 0, $sroa_s_repr_43, 0, 9);
+            $sroa_s_repr_43 = new_repr;
         };
     }
-    builtin::array_copy<u8>($sroa_s_repr_38, 2, $sroa_s_repr_38, 1, 8);
-    drop("core:prelude/string.wado/encode_char"($sroa_s_repr_38, 1, 88));
+    builtin::array_copy<u8>($sroa_s_repr_43, 2, $sroa_s_repr_43, 1, 8);
+    drop("core:prelude/string.wado/encode_char"($sroa_s_repr_43, 1, 88));
     "wasi/task-return"(0);
 }
 
@@ -617,12 +618,14 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
     let $load_0: ref Array<u8>;
     let capacity_2: i32;
     let new_repr: ref Array<u8>;
+    let value: i64;
+    let low: i64;
     capacity_2 = builtin::array_len(local.tee $load_0(self.repr));
     if min_capacity <= capacity_2 {
         return;
     }
     min_capacity = select i32(min_capacity > 8, min_capacity, 8);
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(select i32(capacity_2 > min_capacity, local.tee capacity_2(select i32(capacity_2 > 1073741823, 2147483647, capacity_2 * 2)), min_capacity))), 0, $load_0, 0, self.used);
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity_2) * 2_i64; low = builtin::i64_extend_i32_s(min_capacity); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64)))), 0, $load_0, 0, self.used);
     self.repr = new_repr;
 }
 
