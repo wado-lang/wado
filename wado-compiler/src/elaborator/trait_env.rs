@@ -66,7 +66,7 @@ pub(super) fn namespace_imports_of(
 }
 
 use super::scope::ParamRef;
-use super::solver_bridge::{Lowering, SolverBridge, lower_impls};
+use super::solver_bridge::{Lowering, lower_impls};
 use super::types::TypeError;
 use crate::trait_solver::{CoherenceError, ImplId, Program, coherence_errors};
 
@@ -932,9 +932,6 @@ pub struct TraitEnv {
     /// populated, the field is itself immutable; later phases either query
     /// it or replace the whole `TraitEnv` with a further-extended copy.
     pub(crate) synthesised: Option<SynthesisedImpls>,
-    /// The solver elaboration built, joined by [`Self::with_solver`] once
-    /// elaboration ends, so the phases after it ask what elaboration asked.
-    solver: Option<Arc<SolverBridge>>,
 }
 
 /// Trait impls produced by the synthesis phase but not present in the AST.
@@ -1278,7 +1275,6 @@ impl TraitEnv {
             trait_impl_modules,
             concrete_trait_impl_modules,
             synthesised: None,
-            solver: None,
         });
         violations.extend(check_impl_coherence(&env, resolutions));
         violations.extend(variadic_targets);
@@ -2000,23 +1996,6 @@ impl TraitEnv {
         };
         env.synthesised = Some(synth_impls);
         Arc::new(env)
-    }
-
-    /// `prev` with the solver elaboration built. Each must be the unique
-    /// owner, as for [`Self::extend_with_synthesised`].
-    pub(crate) fn with_solver(prev: Arc<Self>, solver: Arc<SolverBridge>) -> Arc<Self> {
-        let Ok(mut env) = Arc::try_unwrap(prev) else {
-            panic!("with_solver: TraitEnv Arc must be uniquely owned")
-        };
-        env.solver = Some(solver);
-        Arc::new(env)
-    }
-
-    /// The solver elaboration built, which the type table shares.
-    pub(crate) fn solver(&self) -> &SolverBridge {
-        self.solver
-            .as_ref()
-            .expect("the solver joins the environment when elaboration ends")
     }
 }
 

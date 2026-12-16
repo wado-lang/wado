@@ -632,8 +632,7 @@ impl TypeSystem {
         admits: impl Fn(DefId) -> bool,
     ) -> Option<TypeId> {
         let tt = self.type_table.borrow();
-        let solver = self.solver();
-        links(&tt, type_id).find(|&tid| self.link_owns(&tt, &solver, tid, trait_, &admits))
+        links(&tt, type_id).find(|&tid| self.link_owns(&tt, tid, trait_, &admits))
     }
 
     /// Every link at or below `type_id` owning an impl of `trait_`, nearest
@@ -641,9 +640,8 @@ impl TypeSystem {
     /// operand asks.
     fn impl_links(&self, type_id: TypeId, trait_: DefId) -> Vec<TypeId> {
         let tt = self.type_table.borrow();
-        let solver = self.solver();
         links(&tt, type_id)
-            .filter(|&tid| self.link_owns(&tt, &solver, tid, trait_, |_| true))
+            .filter(|&tid| self.link_owns(&tt, tid, trait_, |_| true))
             .collect()
     }
 
@@ -652,13 +650,12 @@ impl TypeSystem {
     fn link_owns(
         &self,
         tt: &TypeTable,
-        solver: &SolverBridge,
         link: TypeId,
         trait_: DefId,
         admits: impl Fn(DefId) -> bool,
     ) -> bool {
-        written_impl_reaches_where(&self.trait_env, solver, trait_, link, tt, &admits)
-            || eq_from_written_cmp(&self.trait_env, solver, trait_, link, tt)
+        written_impl_reaches_where(&self.trait_env, trait_, link, tt, &admits)
+            || eq_from_written_cmp(&self.trait_env, trait_, link, tt)
                 .is_some_and(|paired| admits(paired.block))
     }
 

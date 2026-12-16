@@ -72,7 +72,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             hole_type,
             kind,
             &self.tysys.trait_env,
-            &self.tysys.solver(),
             &self.tysys.type_table.borrow(),
         );
         if matches!(

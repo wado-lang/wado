@@ -13,7 +13,6 @@ use crate::hashmap::{IndexMap, IndexSet};
 
 use crate::ast::{NamePolicy, Visibility};
 use crate::compiler_item::CompilerItems;
-use crate::elaborator::SolverBridge;
 use crate::module_source::ModuleSource;
 use crate::name::{
     FqTraitName, FqTypeName, LocalMethodName, MethodName, TypeHead, mangle_local_trait_method,
@@ -77,7 +76,6 @@ fn serialized_field_name(f: &TirField, struct_def: &TirStruct) -> String {
 
 pub fn synthesize_serde(project: &mut Package) {
     distribute_bound_driven_requests(project);
-    let trait_env = project.trait_env.clone();
 
     for module in project.tir_modules.values_mut() {
         let requests = std::mem::take(&mut module.synthesis_requests);
@@ -88,7 +86,7 @@ pub fn synthesize_serde(project: &mut Package) {
             let tt = module.type_table.borrow();
             SerdeStdlibNames::from_type_table(&tt)
         };
-        let existing = collect_existing_trait_methods(module, trait_env.solver());
+        let existing = collect_existing_trait_methods(module);
         let mut generated = Vec::new();
 
         for req in &requests {
@@ -219,7 +217,8 @@ fn distribute_bound_driven_requests(project: &mut Package) {
 
 /// The trait methods a written impl declares for every instance of its head;
 /// one reaching only some leaves the rest to the derivation.
-fn collect_existing_trait_methods(module: &TirModule, solver: &SolverBridge) -> IndexSet<String> {
+fn collect_existing_trait_methods(module: &TirModule) -> IndexSet<String> {
+    let solver = module.type_table.borrow().solver();
     module
         .functions
         .iter()

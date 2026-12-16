@@ -186,7 +186,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         trait_args: &[TypeId],
     ) -> TypeArgMap {
         blanket_settled_slots(
-            &self.tysys.solver(),
             self.picked_blanket(blanket),
             receiver_type_id,
             trait_args,
@@ -464,7 +463,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let impl_type_args = if sets_params {
             blanket_impl_args(
                 &self.tysys.trait_env,
-                &self.tysys.solver(),
                 self.picked_blanket(blanket_def),
                 receiver_type_id,
                 &trait_args,

@@ -305,7 +305,7 @@ pub fn synthesize_traits(project: Package) -> Package {
         .bound_driven_synth_requests(|key| *key == eq_trait_key || *key == ord_trait_key)
         .into_iter()
         .collect();
-    let partial_impls = trait_env.solver().partial_impls();
+    let partial_impls = type_table.borrow().solver().partial_impls();
     // In-pass dedup, per module: two modules' same-named types each derive.
     let mut pending: SynthRequests = IndexSet::default();
     for module in project.tir_modules.values_mut() {
@@ -352,7 +352,7 @@ pub fn synthesize_defaults(project: &mut Package) {
         .bound_driven_synth_requests(|key| Some(key) == default_trait_key.as_ref())
         .into_iter()
         .collect();
-    let partial_impls = trait_env.solver().partial_impls();
+    let partial_impls = type_table.borrow().solver().partial_impls();
 
     let mut pending: SynthRequests = IndexSet::default();
     for module in project.tir_modules.values_mut() {
@@ -408,7 +408,7 @@ fn run_reflect_synthesis(
     generate_impls: fn(&mut TirModule, &mut SynthesisCtx<'_, '_, '_>, &FqTraitName),
 ) {
     let trait_env = project.trait_env.clone();
-    let partial_impls = trait_env.solver().partial_impls();
+    let partial_impls = shared_type_table(project).borrow().solver().partial_impls();
     let mut pending = SynthRequests::default();
     for module in project.tir_modules.values_mut() {
         let module_source = module.module_source.clone();
@@ -3601,10 +3601,11 @@ fn generate_eq_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_, '_, '_>)
         .trait_method_decl(eq_key, "eq")
         .expect("`Eq` declares `eq`");
 
+    let solver = tt.solver();
     let mut generated = Vec::new();
     for cmp in written_cmps(module, &tt) {
         let gives_eq = matches!(
-            ctx.trait_env.solver().comparison_written_alone(&tt, cmp.self_type),
+            solver.comparison_written_alone(&tt, cmp.self_type),
             Some((CompilerItem::Ord, block)) if block == cmp.block
         );
         if !gives_eq || !ctx.is_requested_anywhere(&cmp.receiver, &eq_key) {
@@ -3625,7 +3626,7 @@ fn generate_eq_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_, '_, '_>)
                 &Receiver::Type(target.receiver.clone()),
                 ord,
                 None,
-                |block| ctx.trait_env.solver().impl_covers_every_instance(block),
+                |block| solver.impl_covers_every_instance(block),
             )
         });
         if every_instance_from_cmp {
@@ -4984,9 +4985,7 @@ pub(super) fn trait_call_on_type(
     };
     // A newtype inheriting its base's answer is called by the base's name.
     let named = match blanket {
-        None if !is_type_param => {
-            answering_link(trait_env, trait_name, value_type, tt).unwrap_or(value_type)
-        }
+        None if !is_type_param => answering_link(trait_name, value_type, tt).unwrap_or(value_type),
         _ => value_type,
     };
 

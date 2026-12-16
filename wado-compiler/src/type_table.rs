@@ -7866,19 +7866,19 @@ impl TypeTable {
         let ResolvedType::Tuple(elements) = self.get(concrete) else {
             return Some(false);
         };
-        Some(self.bind_run(written, at, elements, Some(concrete), binding))
+        Some(self.bind_run(written, at, elements, concrete, binding))
     }
 
     /// `written`, spreading a pack at `at` among fixed neighbours, against
     /// `elements`: the neighbours take the ends, and the pack the run between
-    /// them. `whole` is the tuple `elements` make, where one exists, which a
-    /// pack with no neighbours takes as it stands.
+    /// them. `whole` is the tuple `elements` make, which a pack with no
+    /// neighbours takes as it stands.
     fn bind_run(
         &self,
         written: &[TypeId],
         at: usize,
         elements: &[TypeId],
-        whole: Option<TypeId>,
+        whole: TypeId,
         binding: &mut TargetBinding,
     ) -> bool {
         assert!(
@@ -7918,7 +7918,7 @@ impl TypeTable {
         }
         let slot = self.declared_param(written[at]);
         let run = &elements[at..end];
-        let whole = whole.filter(|_| ends.is_empty());
+        let whole = ends.is_empty().then_some(whole);
         let prior = match binding.slots.get(&slot) {
             Some(&prior) => match (self.as_tuple(prior), whole) {
                 (Some(prior), _) => Some(prior),

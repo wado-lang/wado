@@ -768,11 +768,11 @@ Fixtures: `error_user_trait_does_not_capture_add.wado`,
 An `impl` header's type arguments decide two things: how its methods are
 _named_, and which receivers reach that name. Naming asks whether every head
 inside each argument names a declaration (`TypeSystem::arg_pins`). Reach asks
-what the target binds at a receiver (`TypeTable::impl_target_binding`). Both
-read a binder at its reference site, so neither pins a position the other leaves
-free. Every path that asks whether an impl reaches a receiver asks that one
-matcher: method lookup, the operator lookups, a bound, and associated-type
-registration.
+what the target binds at a receiver, which the trait solver answers
+(`SolverBridge::impl_binding_at`). Both read a binder at its reference site, so
+neither pins a position the other leaves free. Every path that asks whether an
+impl reaches a receiver asks that one matcher: method lookup, the operator
+lookups, a bound, and associated-type resolution.
 
 Reading the target is the same hazard one step earlier, and "the target's
 arguments" is three questions. Consumers asking different ones shared a reading

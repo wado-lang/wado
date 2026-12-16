@@ -1723,7 +1723,7 @@ impl TypeSystem {
             if let Some((CompilerItem::Eq, _)) = solver.comparison_written_alone(&tt, link) {
                 return Some(link);
             }
-            if written_impl_reaches(&self.trait_env, &solver, ord, link, &tt) {
+            if written_impl_reaches(&self.trait_env, ord, link, &tt) {
                 return None;
             }
             link = tt.get_newtype_base(link)?;
@@ -1751,7 +1751,7 @@ impl TypeSystem {
         let mut link = type_id;
         loop {
             if matches!(tt.get(link), ResolvedType::Primitive(_))
-                || written_impl_reaches(&self.trait_env, &solver, hash, link, &tt)
+                || written_impl_reaches(&self.trait_env, hash, link, &tt)
             {
                 return None;
             }
@@ -4179,7 +4179,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // method; any other derived impl names no block.
         let paired = eq_from_written_cmp(
             &self.tysys.trait_env,
-            &self.tysys.solver(),
             trait_,
             lookup_type_id,
             &self.tysys.type_table.borrow(),
@@ -4240,13 +4239,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let tt = self.tysys.type_table.borrow();
                 Some((
                     link,
-                    eq_from_written_cmp(
-                        &self.tysys.trait_env,
-                        &self.tysys.solver(),
-                        trait_decl,
-                        link,
-                        &tt,
-                    )?,
+                    eq_from_written_cmp(&self.tysys.trait_env, trait_decl, link, &tt)?,
                 ))
             });
         let (

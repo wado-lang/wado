@@ -101,7 +101,6 @@ use crate::component_model::{
 };
 use crate::defs::DefId;
 use crate::elaborator::liveness::{LivenessScope, PackageScope};
-use crate::elaborator::trait_env::TraitEnv;
 use crate::escape::quoted;
 use crate::module_path::entry_dir_of;
 use crate::resolve::Shadowed;
@@ -2470,14 +2469,13 @@ fn build_after_load<H: CompilerHost>(
         "Package::new must be the unique `Rc<BuiltinRegistry>` owner; a \
          leftover per-module clone would silently fall back to a deep clone"
     );
-    let solver = tysys.solver();
     let builtin_registry =
         std::rc::Rc::try_unwrap(tysys.builtin_registry).unwrap_or_else(|rc| (*rc).clone());
     let package = Package::new(
         entry_module_source,
         tir_modules,
         symbols,
-        TraitEnv::with_solver(tysys.trait_env, solver),
+        tysys.trait_env,
         implicit_modules,
         module_name,
         tysys.cm_interface_registry,

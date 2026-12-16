@@ -1710,7 +1710,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let trait_env = Arc::clone(&self.tysys.trait_env);
         if let Some(blanket) = trait_env.blanket_of_block(block) {
             slots.extend(blanket_settled_slots(
-                &self.tysys.solver(),
                 blanket,
                 receiver,
                 &[],

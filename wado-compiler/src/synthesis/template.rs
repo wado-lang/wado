@@ -15,9 +15,7 @@ use crate::defs::{DefId, DefKind};
 use crate::elaborator::trait_env::{
     BlanketBound, BlanketImpl, BlanketReceiver, ImplReceiver, TraitEnv,
 };
-use crate::elaborator::{
-    ImplAsk, ImplReach, InstanceBody, InstanceImpl, InstanceOrder, SolverBridge,
-};
+use crate::elaborator::{ImplAsk, ImplReach, InstanceBody, InstanceImpl, InstanceOrder};
 use crate::format_spec;
 use crate::format_spec::{Align, FormatKind, TemplateFormatSpec};
 use crate::module_source::ModuleSource;
@@ -254,13 +252,8 @@ fn build_hole_fmt_helper(
             };
             let (dispatch, value) = {
                 let tt = ctx.tt.borrow();
-                let dispatch = interpolation_dispatch_type(
-                    hole.hole_type,
-                    kind,
-                    ctx.trait_env,
-                    ctx.trait_env.solver(),
-                    &tt,
-                );
+                let dispatch =
+                    interpolation_dispatch_type(hole.hole_type, kind, ctx.trait_env, &tt);
                 (
                     dispatch,
                     deref_to_layers(field, tt.ref_depth(dispatch), &tt),
@@ -393,7 +386,6 @@ pub(crate) fn interpolation_dispatch_type(
     type_id: TypeId,
     kind: FormatKind,
     trait_env: &TraitEnv,
-    solver: &SolverBridge,
     tt: &TypeTable,
 ) -> TypeId {
     if kind == FormatKind::Inspect {
@@ -405,7 +397,7 @@ pub(crate) fn interpolation_dispatch_type(
         .expect("every format kind names a prelude trait");
     let mut dispatch = type_id;
     while let ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) = tt.get(dispatch)
-        && !ref_impl_written(trait_env, solver, trait_, dispatch, tt)
+        && !ref_impl_written(trait_env, trait_, dispatch, tt)
     {
         dispatch = *inner;
     }
@@ -519,7 +511,6 @@ fn method_call_info_for_type(
         ResolvedType::Ref(inner) | ResolvedType::MutRef(inner)
             if !ref_impl_written(
                 ctx.trait_env,
-                ctx.trait_env.solver(),
                 trait_name.called_decl(),
                 type_id,
                 &tt.borrow(),
@@ -621,7 +612,7 @@ pub(crate) fn trait_method_template(
     receiver: TypeId,
     tt: &TypeTable,
 ) -> Option<TemplateId> {
-    let (_, body) = answering_instance(trait_env, trait_name, receiver, tt)?;
+    let (_, body) = answering_instance(trait_name, receiver, tt)?;
     instance_template(trait_env, body, trait_name.called_decl(), method)
 }
 
@@ -630,12 +621,11 @@ pub(crate) fn trait_method_template(
 /// answer from, whether a template or a derived body supplies it. A newtype
 /// field over an enum compares by the enum's derived `eq`, named by the enum.
 pub(crate) fn answering_link(
-    trait_env: &TraitEnv,
     trait_name: &FqTraitName,
     receiver: TypeId,
     tt: &TypeTable,
 ) -> Option<TypeId> {
-    answering_instance(trait_env, trait_name, receiver, tt).map(|(link, _)| link)
+    answering_instance(trait_name, receiver, tt).map(|(link, _)| link)
 }
 
 /// The module of the block the order selects for `receiver: trait_name`,
@@ -646,19 +636,18 @@ pub(crate) fn answering_block_module(
     receiver: TypeId,
     tt: &TypeTable,
 ) -> Option<ModuleSource> {
-    match answering_instance(trait_env, trait_name, receiver, tt)?.1 {
+    match answering_instance(trait_name, receiver, tt)?.1 {
         InstanceBody::Block(block) => Some(trait_env.impl_block_module(block).clone()),
         InstanceBody::EqFromCmp(_) | InstanceBody::Supplied => None,
     }
 }
 
 fn answering_instance(
-    trait_env: &TraitEnv,
     trait_name: &FqTraitName,
     receiver: TypeId,
     tt: &TypeTable,
 ) -> Option<(TypeId, InstanceBody)> {
-    match instance_order(trait_env, trait_name, receiver, tt)? {
+    match instance_order(trait_name, receiver, tt)? {
         InstanceOrder::One(chosen) => Some((chain_link(receiver, chosen.depth, tt), chosen.body)),
         InstanceOrder::Nothing => None,
         InstanceOrder::Tied(blocks) => unreachable!(
@@ -781,11 +770,7 @@ fn inherent_method_template(
             None,
             &[],
             method,
-            |block| {
-                trait_env
-                    .solver()
-                    .impl_reaches_instance(tt, None, block, receiver)
-            },
+            |block| tt.solver().impl_reaches_instance(tt, None, block, receiver),
         )
         .or_else(|| match tt.get(receiver) {
             ResolvedType::Newtype { base_type, .. } => {
@@ -798,26 +783,17 @@ fn inherent_method_template(
 /// Whether a written impl of `trait_` with methods reaches `receiver` itself.
 pub(crate) fn written_impl_reaches(
     trait_env: &TraitEnv,
-    solver: &SolverBridge,
     trait_: DefId,
     receiver: TypeId,
     tt: &TypeTable,
 ) -> bool {
-    written_impl_reaches_where(trait_env, solver, trait_, receiver, tt, |_| true)
+    written_impl_reaches_where(trait_env, trait_, receiver, tt, |_| true)
 }
 
 /// Whether an impl written for this reference's own referent (`&R`) reaches
-/// `receiver`, which the universal `&T` blanket does not count as. Format
-/// desugaring asks it during elaboration, before the solver joins the
-/// environment, so the caller hands the solver in.
-fn ref_impl_written(
-    trait_env: &TraitEnv,
-    solver: &SolverBridge,
-    trait_: DefId,
-    receiver: TypeId,
-    tt: &TypeTable,
-) -> bool {
-    written_impl_reaches_where(trait_env, solver, trait_, receiver, tt, |block| {
+/// `receiver`, which the universal `&T` blanket does not count as.
+fn ref_impl_written(trait_env: &TraitEnv, trait_: DefId, receiver: TypeId, tt: &TypeTable) -> bool {
+    written_impl_reaches_where(trait_env, trait_, receiver, tt, |block| {
         trait_env.blanket_of_block(block).is_none()
     })
 }
@@ -827,12 +803,12 @@ fn ref_impl_written(
 /// bounds its binders carry.
 pub(crate) fn written_impl_reaches_where(
     trait_env: &TraitEnv,
-    solver: &SolverBridge,
     trait_: DefId,
     receiver: TypeId,
     tt: &TypeTable,
     admits: impl Fn(DefId) -> bool,
 ) -> bool {
+    let solver = tt.solver();
     written_impl_reaches_by(trait_env, trait_, receiver, tt, |block| {
         admits(block) && solver.impl_reaches_instance(tt, None, block, receiver)
     })
@@ -873,7 +849,6 @@ impl PairedEq {
 /// answers `==` with it rather than with its base's.
 pub(crate) fn eq_from_written_cmp(
     trait_env: &TraitEnv,
-    solver: &SolverBridge,
     trait_: DefId,
     instance: TypeId,
     tt: &TypeTable,
@@ -881,7 +856,7 @@ pub(crate) fn eq_from_written_cmp(
     if tt.compiler_items().trait_def(CompilerItem::Eq) != Some(trait_) {
         return None;
     }
-    let (CompilerItem::Ord, block) = solver.comparison_written_alone(tt, instance)? else {
+    let (CompilerItem::Ord, block) = tt.solver().comparison_written_alone(tt, instance)? else {
         return None;
     };
     let eq = trait_env
@@ -941,7 +916,7 @@ fn ranked_blanket<'a>(
     let InstanceOrder::One(InstanceImpl {
         body: InstanceBody::Block(block),
         depth,
-    }) = instance_order(trait_env, trait_name, receiver, tt)?
+    }) = instance_order(trait_name, receiver, tt)?
     else {
         return None;
     };
@@ -952,13 +927,11 @@ fn ranked_blanket<'a>(
 /// What the order selects for `trait_name`, its arguments included, on
 /// `receiver`.
 fn instance_order(
-    trait_env: &TraitEnv,
     trait_name: &FqTraitName,
     receiver: TypeId,
     tt: &TypeTable,
 ) -> Option<InstanceOrder> {
-    trait_env
-        .solver()
+    tt.solver()
         .instance_order(tt, receiver, trait_name.canonical()?, trait_name.args())
 }
 
@@ -971,7 +944,7 @@ fn written_impl_link(
     tt: &TypeTable,
 ) -> Option<(TypeId, u32)> {
     let InstanceOrder::One(InstanceImpl { body, depth }) =
-        instance_order(trait_env, trait_name, receiver, tt)?
+        instance_order(trait_name, receiver, tt)?
     else {
         return None;
     };
@@ -1043,8 +1016,7 @@ pub(crate) fn blanket_dispatch_for(
         method_name.to_string(),
     )
     .to_mangled_name();
-    let impl_type_args =
-        blanket_impl_args(trait_env, trait_env.solver(), blanket, type_id, &[], tt)?;
+    let impl_type_args = blanket_impl_args(trait_env, blanket, type_id, &[], tt)?;
     let template = trait_env
         .method_template(blanket.def, method_name)
         .unwrap_or_else(|| panic!("a blanket of `{trait_name}` provides no `{method_name}`"));
@@ -1067,13 +1039,12 @@ pub(crate) fn blanket_dispatch_for(
 /// none to give leaves such a blanket unresolved.
 pub(crate) fn blanket_impl_args(
     trait_env: &TraitEnv,
-    solver: &SolverBridge,
     blanket: &BlanketImpl,
     receiver: TypeId,
     trait_args: &[TypeId],
     tt: &mut TypeTable,
 ) -> Option<Vec<TypeId>> {
-    let slots = blanket_settled_slots(solver, blanket, receiver, trait_args, tt);
+    let slots = blanket_settled_slots(blanket, receiver, trait_args, tt);
     (0..)
         .take(trait_env.blanket_param_sources(blanket).len())
         .map(|index| {
@@ -1091,7 +1062,6 @@ pub(crate) fn blanket_impl_args(
 /// the trait arguments bind, and what its bounds project off those. None
 /// where the blanket's target or trait arguments miss them.
 pub(crate) fn blanket_settled_slots(
-    solver: &SolverBridge,
     blanket: &BlanketImpl,
     receiver: TypeId,
     trait_args: &[TypeId],
@@ -1106,7 +1076,7 @@ pub(crate) fn blanket_settled_slots(
         receiver: Some(receiver),
         trait_args,
     };
-    match solver.impl_binding_at(tt, None, blanket.def, ask) {
+    match tt.solver().impl_binding_at(tt, None, blanket.def, ask) {
         ImplReach::Binds(slots) => slots,
         ImplReach::Misses => TypeArgMap::default(),
     }

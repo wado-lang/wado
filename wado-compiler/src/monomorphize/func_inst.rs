@@ -1211,12 +1211,10 @@ impl Monomorphizer {
             && let Some(block) = generic.impl_origin
             && !type_table.impl_trait_sets_params(block)
         {
-            substitution = self.functions.trait_env.solver().impl_slots(
-                type_table,
-                None,
-                block,
-                &key.impl_type_args,
-            );
+            substitution =
+                type_table
+                    .solver()
+                    .impl_slots(type_table, None, block, &key.impl_type_args);
         }
         let non_pack_impl_params_count = generic
             .impl_type_params
@@ -1919,7 +1917,6 @@ impl Monomorphizer {
                             let blanket_impl_args = blanket.as_ref().and_then(|b| {
                                 blanket_impl_args(
                                     &self.functions.trait_env,
-                                    self.functions.trait_env.solver(),
                                     b,
                                     concrete_type_id,
                                     &new_info.trait_type_args,
@@ -3130,17 +3127,12 @@ impl Monomorphizer {
         let block = template.block()?;
         let template = self.functions.templates.get(template)?.borrow();
         let receiver_args = type_table.generic_type_args(receiver).unwrap_or_default();
-        let mut slots = open_slots(
-            &template,
-            &receiver_args,
-            &self.functions.trait_env,
-            type_table,
-        )?;
+        let mut slots = open_slots(&template, &receiver_args, type_table)?;
         let ask = ImplAsk::Whole {
             receiver: Some(receiver),
             trait_args: asked,
         };
-        let solver = self.functions.trait_env.solver();
+        let solver = type_table.solver();
         match solver.impl_binding_at(type_table, None, block, ask) {
             ImplReach::Binds(bound) => {
                 for (slot, ty) in bound {
@@ -3291,7 +3283,6 @@ impl Monomorphizer {
             let projected = blanket.as_ref().and_then(|b| {
                 blanket_impl_args(
                     &self.functions.trait_env,
-                    self.functions.trait_env.solver(),
                     b,
                     recv_inner,
                     &new_info.trait_type_args,

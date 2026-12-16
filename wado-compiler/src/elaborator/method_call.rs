@@ -2446,7 +2446,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .expect("a match through a blanket names its block");
                 let args = blanket_impl_args(
                     &trait_env,
-                    &self.tysys.solver(),
                     blanket,
                     receiver,
                     trait_args,
