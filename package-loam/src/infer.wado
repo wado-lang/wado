@@ -30,9 +30,16 @@ use {
     CoreOp,
     CoreNode,
     Cut,
+    EXPERTS_DOWN,
+    EXPERTS_UP,
     ExpertMixture,
+    GATHERED_TABLE,
+    PRODUCT_BIAS,
+    PRODUCT_WEIGHT,
     PackedProduct,
+    PackedWeight,
     Quantization,
+    expert_operands,
 } from "./core.wado";
 use { admitted, attr_read, decomposed } from "./decompose.wado";
 use { is_index, kind_of_dtype } from "./element.wado";
@@ -956,19 +963,17 @@ fn typed_results(
         },
         PackedMatMul(p) => {
             let shape = packed_product_shape(operation, &p, scope)?;
-            Result::Ok([shape, packed_element(operation, &[1], &[3], 2, &scope.elements)?]);
+            Result::Ok([shape, packed_element(operation, &[PRODUCT_WEIGHT], &scope.elements)?]);
         },
         PackedGather(q) => {
             let shape = packed_gather_shape(operation, &q, scope)?;
-            Result::Ok([shape, packed_element(operation, &[0], &[3], 2, &scope.elements)?]);
+            Result::Ok([shape, packed_element(operation, &[GATHERED_TABLE], &scope.elements)?]);
         },
         Experts(m) => {
             let shape = mixture(operation, &m, scope)?;
             let computed = packed_element(
                 operation,
-                &[QMOE_UP, QMOE_DOWN],
-                &[QMOE_UP_ZERO_POINTS, QMOE_DOWN_ZERO_POINTS],
-                QMOE_UP + 1,
+                &[EXPERTS_UP.weight, EXPERTS_DOWN.weight],
                 &scope.elements,
             )?;
             Result::Ok([shape, computed]);
@@ -1249,27 +1254,25 @@ fn distinct(owed: List<Condition>) -> List<Condition> {
     return kept;
 }
 
-/// A packed operation's element, its scales', operand `scales_at`: the
-/// `packed` weights and the `zero_points` are `u8`, a gather's indices `i64`
-/// or `i32`, and every other operand that float.
+/// A packed operation's element, the first of its `weights`' scales': each
+/// packed weight and its zero points are `u8`, a gather's indices `i64` or
+/// `i32`, and every other operand that float.
 fn packed_element(
     operation: &CoreNode,
-    packed: &List<i32>,
-    zero_points: &List<i32>,
-    scales_at: i32,
+    weights: &List<PackedWeight>,
     elements: &HashMap<String, ElementKind>,
 ) -> Result<Option<ElementKind>, InferError> {
     let op = operation.origin.op;
     let gathers = operation.op matches { PackedGather(_) };
-    let scales = operation.operands[scales_at];
+    let scales = operation.operands[weights[0].scales];
     let element = elements.get(scales);
     for let [index, input] of operation.operands.into_iter().enumerate() {
         let Some(p) = elements.get(input) else {
             continue;
         };
-        let [wanted, why] = if packed.contains(&index) {
+        let [wanted, why] = if weights.into_iter().any(|w| w.packed == index) {
             [ElementKind::U8, "the weight is packed in"];
-        } else if zero_points.contains(&index) {
+        } else if weights.into_iter().any(|w| w.zero_points == index) {
             [ElementKind::U8, "zero points are packed in"];
         } else if gathers && index == 1 {
             if !is_index(p) {
@@ -1652,17 +1655,18 @@ fn packed_product_shape(operation: &CoreNode, p: &PackedProduct, scope: &mut Che
         return Result::Err(refusal(operation, `the input's last axis is ${last} long, and K is ${k}`));
     }
     let [blocks, zero_bytes] = blocks_of(k, &q);
-    laid_out(operation, scope, 1, [n, blocks, q.block * q.bits / 8])?;
-    let weight = scope.shapes[operation.operands[1]];
-    laid_out(operation, scope, 2, [n, blocks])?;
-    shares_axes(operation, scope, 2, &weight.axes[0..<2].to_list())?;
-    if operation.has_operand(3) {
-        laid_out(operation, scope, 3, [n, zero_bytes])?;
-        shares_axes(operation, scope, 3, &[weight.axes[0]])?;
+    let w = PRODUCT_WEIGHT;
+    laid_out(operation, scope, w.packed, [n, blocks, q.block * q.bits / 8])?;
+    let weight = scope.shapes[operation.operands[w.packed]];
+    laid_out(operation, scope, w.scales, [n, blocks])?;
+    shares_axes(operation, scope, w.scales, &weight.axes[0..<2].to_list())?;
+    if operation.has_operand(w.zero_points) {
+        laid_out(operation, scope, w.zero_points, [n, zero_bytes])?;
+        shares_axes(operation, scope, w.zero_points, &[weight.axes[0]])?;
     }
-    if operation.has_operand(5) {
-        laid_out(operation, scope, 5, [n])?;
-        shares_axes(operation, scope, 5, &[weight.axes[0]])?;
+    if operation.has_operand(PRODUCT_BIAS) {
+        laid_out(operation, scope, PRODUCT_BIAS, [n])?;
+        shares_axes(operation, scope, PRODUCT_BIAS, &[weight.axes[0]])?;
     }
     let mut axes = a.axes[0..<a.rank() - 1].to_list();
     axes.push(weight.axes[0]);
@@ -1683,9 +1687,10 @@ fn shares_axes(operation: &CoreNode, scope: &mut Checked, index: i32, axes: &Lis
 /// the row each takes. Loam gathers a table packed in `u8` as onnxruntime
 /// defines one, along its rows and quantized along each.
 fn packed_gather_shape(operation: &CoreNode, q: &Quantization, scope: &mut Checked) -> Result<Shape, InferError> {
-    let data = scope.shapes[operation.operands[0]];
+    let t = GATHERED_TABLE;
+    let data = scope.shapes[operation.operands[t.packed]];
     if data.rank() != 2 {
-        return Result::Err(operand_rank(operation, 0, data.rank(), 2));
+        return Result::Err(operand_rank(operation, t.packed, data.rank(), 2));
     }
     let [Static(rows), Static(bytes)] = [data.axes[0].extent, data.axes[1].extent] else {
         return Result::Err(refusal(operation, "a packed table's extents are static"));
@@ -1695,11 +1700,11 @@ fn packed_gather_shape(operation: &CoreNode, q: &Quantization, scope: &mut Check
     }
     let width = bytes * (8 / q.bits);
     let [blocks, zero_bytes] = blocks_of(width, q);
-    laid_out(operation, scope, 2, [rows, blocks])?;
-    shares_axes(operation, scope, 2, &[data.axes[0]])?;
-    if operation.has_operand(3) {
-        laid_out(operation, scope, 3, [rows, zero_bytes])?;
-        shares_axes(operation, scope, 3, &[data.axes[0]])?;
+    laid_out(operation, scope, t.scales, [rows, blocks])?;
+    shares_axes(operation, scope, t.scales, &[data.axes[0]])?;
+    if operation.has_operand(t.zero_points) {
+        laid_out(operation, scope, t.zero_points, [rows, zero_bytes])?;
+        shares_axes(operation, scope, t.zero_points, &[data.axes[0]])?;
     }
     let indices = scope.shapes[operation.operands[1]];
     let mut axes = indices.axes;
@@ -1707,23 +1712,15 @@ fn packed_gather_shape(operation: &CoreNode, q: &Quantization, scope: &mut Check
     return Result::Ok(Shape { axes });
 }
 
-/// The operands a `QMoE` reads: its input and router, then each projection's
-/// packed weight, scales and bias, then the zero points. Operands past the
-/// second projection's zero points are refused.
-pub global QMOE_UP: i32 = 2;
-pub global QMOE_DOWN: i32 = 5;
-global QMOE_GATED: i32 = 8;
-pub global QMOE_UP_ZERO_POINTS: i32 = 11;
-pub global QMOE_DOWN_ZERO_POINTS: i32 = 12;
-
 /// A `QMoE`'s output, its input's shape. The input is `[tokens, hidden]` or
 /// `[batch, sequence, hidden]`, and the router `[tokens, experts]`. Each
 /// expert's first projection gives a gate and an up value for each of `inner`
 /// values, interleaved, and its second gives `hidden` back, each packed as its
-/// operands' extents and the packing say.
+/// operands' extents and the packing say. An operand neither projection reads
+/// is refused.
 fn mixture(operation: &CoreNode, m: &ExpertMixture, scope: &mut Checked) -> Result<Shape, InferError> {
     let [options, q] = [m.options, m.q];
-    for let index of [QMOE_UP + 1, QMOE_DOWN, QMOE_DOWN + 1] {
+    for let index of [EXPERTS_UP.weight.scales, EXPERTS_DOWN.weight.packed, EXPERTS_DOWN.weight.scales] {
         if !operation.has_operand(index) {
             return Result::Err(refusal(
                 operation,
@@ -1731,9 +1728,9 @@ fn mixture(operation: &CoreNode, m: &ExpertMixture, scope: &mut Checked) -> Resu
             ));
         }
     }
-    for let index of (QMOE_GATED..<operation.operands.len())
-        .into_iter()
-        .filter(|i| i != QMOE_UP_ZERO_POINTS && i != QMOE_DOWN_ZERO_POINTS) {
+    let mut read: List<i32> = [0, 1];
+    read.extend(&expert_operands());
+    for let index of (0..<operation.operands.len()).into_iter().filter(|i| !read.contains(&i)) {
         if operation.has_operand(index) {
             return Result::Err(
                 refusal(
@@ -1775,7 +1772,7 @@ fn mixture(operation: &CoreNode, m: &ExpertMixture, scope: &mut Checked) -> Resu
     if options.k > experts {
         return Result::Err(attribute_error(operation, "k", `is ${options.k}, and there are ${experts} experts`));
     }
-    let Static(gated) = shape(QMOE_UP).axes[1].extent else {
+    let Static(gated) = shape(EXPERTS_UP.weight.packed).axes[1].extent else {
         return Result::Err(refusal(operation, "the experts' widths must be numbers"));
     };
     let inner = gated / 2;
@@ -1785,26 +1782,24 @@ fn mixture(operation: &CoreNode, m: &ExpertMixture, scope: &mut Checked) -> Resu
             `a gate and up row of ${gated} into ${hidden} must be whole blocks of ${q.block}, and pairs`,
         ));
     }
-    for let [at, zeros, rows, width] of [
-        [QMOE_UP, QMOE_UP_ZERO_POINTS, gated, hidden],
-        [QMOE_DOWN, QMOE_DOWN_ZERO_POINTS, hidden, inner],
-    ] {
+    for let [p, rows, width] of [[EXPERTS_UP, gated, hidden], [EXPERTS_DOWN, hidden, inner]] {
+        let w = p.weight;
         let [blocks, zero_bytes] = blocks_of(width, &q);
-        laid_out(operation, scope, at, [experts, rows, width * q.bits / 8])?;
-        let leading = shape(at).axes[0..<2].to_list();
-        laid_out(operation, scope, at + 1, [experts, rows, blocks])?;
-        shares_axes(operation, scope, at + 1, &leading)?;
-        if operation.has_operand(at + 2) {
-            laid_out(operation, scope, at + 2, [experts, rows])?;
-            shares_axes(operation, scope, at + 2, &leading)?;
+        laid_out(operation, scope, w.packed, [experts, rows, width * q.bits / 8])?;
+        let leading = shape(w.packed).axes[0..<2].to_list();
+        laid_out(operation, scope, w.scales, [experts, rows, blocks])?;
+        shares_axes(operation, scope, w.scales, &leading)?;
+        if operation.has_operand(p.bias) {
+            laid_out(operation, scope, p.bias, [experts, rows])?;
+            shares_axes(operation, scope, p.bias, &leading)?;
         }
-        if operation.has_operand(zeros) {
-            laid_out(operation, scope, zeros, [experts, rows, zero_bytes])?;
-            shares_axes(operation, scope, zeros, &leading)?;
+        if operation.has_operand(w.zero_points) {
+            laid_out(operation, scope, w.zero_points, [experts, rows, zero_bytes])?;
+            shares_axes(operation, scope, w.zero_points, &leading)?;
         }
     }
-    shares_axes(operation, scope, QMOE_UP, &[router.axes[1]])?;
-    shares_axes(operation, scope, QMOE_DOWN, &[router.axes[1], x.axes[x.rank() - 1]])?;
+    shares_axes(operation, scope, EXPERTS_UP.weight.packed, &[router.axes[1]])?;
+    shares_axes(operation, scope, EXPERTS_DOWN.weight.packed, &[router.axes[1], x.axes[x.rank() - 1]])?;
     return Result::Ok(x);
 }
 

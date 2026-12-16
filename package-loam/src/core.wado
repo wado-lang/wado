@@ -216,6 +216,59 @@ pub struct ExpertMixture {
     pub q: Quantization,
 }
 
+/// Where a packed weight's parts sit among its operation's operands, in
+/// onnxruntime's order, which a refusal names them by.
+pub struct PackedWeight {
+    pub packed: i32,
+    pub scales: i32,
+    pub zero_points: i32,
+}
+
+/// A `MatMulNBits`'s weight. Its input is operand 0.
+pub global PRODUCT_WEIGHT: PackedWeight = PackedWeight { packed: 1, scales: 2, zero_points: 3 };
+
+/// The `g_idx` a `MatMulNBits` is refused for.
+pub global PRODUCT_G_IDX: i32 = 4;
+
+/// The bias a `MatMulNBits` adds.
+pub global PRODUCT_BIAS: i32 = 5;
+
+/// A `GatherBlockQuantized`'s table. Its indices are operand 1.
+pub global GATHERED_TABLE: PackedWeight = PackedWeight { packed: 0, scales: 2, zero_points: 3 };
+
+/// One projection of a `QMoE`'s experts: its packed weight and its bias.
+pub struct ExpertProjection {
+    pub weight: PackedWeight,
+    pub bias: i32,
+}
+
+impl ExpertProjection {
+    /// The projection's operands, in the order a pool holds them.
+    pub fn slots(&self) -> List<i32> {
+        return [self.weight.packed, self.weight.scales, self.bias, self.weight.zero_points];
+    }
+}
+
+/// The projection of a `QMoE` giving each expert's gate and up values. Its
+/// input is operand 0 and its router operand 1.
+pub global EXPERTS_UP: ExpertProjection = ExpertProjection {
+    weight: PackedWeight { packed: 2, scales: 3, zero_points: 11 },
+    bias: 4,
+};
+
+/// The projection of a `QMoE` giving each expert's output.
+pub global EXPERTS_DOWN: ExpertProjection = ExpertProjection {
+    weight: PackedWeight { packed: 5, scales: 6, zero_points: 12 },
+    bias: 7,
+};
+
+/// The operands of a `QMoE` indexed by expert, in the order a pool holds them.
+pub fn expert_operands() -> List<i32> {
+    let mut all = EXPERTS_UP.slots();
+    all.extend(&EXPERTS_DOWN.slots());
+    return all;
+}
+
 /// A `Conv`'s window, and the groups its channels split into.
 pub struct ConvWindow {
     pub window: Geometry,

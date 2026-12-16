@@ -6,8 +6,13 @@ use {
     ConvWindow,
     CoreNode,
     Cut,
+    EXPERTS_DOWN,
+    EXPERTS_UP,
     ExpertMixture,
+    GATHERED_TABLE,
     GemmOptions,
+    PRODUCT_BIAS,
+    PRODUCT_WEIGHT,
     PartRun,
     Quantization,
     Reduction,
@@ -16,7 +21,7 @@ use {
 use { Geometry } from "./window.wado";
 use { Elements, settled } from "./graph.wado";
 use { BACKEND_PARAM } from "./idents.wado";
-use { Checked, QMOE_DOWN, QMOE_DOWN_ZERO_POINTS, QMOE_UP, QMOE_UP_ZERO_POINTS, range_bounds } from "./infer.wado";
+use { Checked, range_bounds } from "./infer.wado";
 use { Poly } from "./poly.wado";
 use { ElementKind } from "./runtime/tensor.wado";
 use { Axis, Shape } from "./shape.wado";
@@ -515,42 +520,42 @@ fn built_quantized(
 ) -> Result<String, EmitError> {
     let shapes = &checked.shapes;
     let shape_of = |at: i32| shapes[operation.operands[at]];
+    let reference = |at: i32| exprs.reference(&operation.operands[at]);
     let out = shapes[operation.results[0]];
     let element = checked.elements[operation.results[0]];
-    let scales = shape_of(2);
-    let zeros = if operation.has_operand(3) { shape_of(3).axes[1].name } else { scales.axes[1].name };
-    let zero_points = exprs.optional(operation, 3);
+    let gathers = operation.op matches { PackedGather(_) };
+    let w = if gathers { GATHERED_TABLE } else { PRODUCT_WEIGHT };
+    let scales = shape_of(w.scales);
+    let zeros = if operation.has_operand(w.zero_points) {
+        shape_of(w.zero_points).axes[1].name;
+    } else {
+        scales.axes[1].name;
+    };
+    let zero_points = exprs.optional(operation, w.zero_points);
     let quantized = `&Quantized { bits: ${q.bits}, block: ${q.block} }`;
-    let mut operands: List<String> = (0..<3).into_iter().map(|i| exprs.reference(&operation.operands[i])).collect();
-    if operation.op matches { PackedGather(_) } {
-        operands[1] = exprs.indices(&operation.operands[1], checked);
-        let table = shape_of(0);
+    if gathers {
+        let table = shape_of(w.packed);
         return Result::Ok(
             `backend.quantized_gather::<${element}, ${table.axes[0].name}, ${table.axes[1].name}, [${axis_list(
                 &shape_of(1),
-            )}], ${scales.axes[1].name}, ${zeros}, [${axis_list(&out)}]>(${operands.join(", ")}, ${zero_points}, ${quantized})`,
+            )}], ${scales.axes[1].name}, ${zeros}, [${axis_list(&out)}]>(${reference(w.packed)}, ${exprs.indices(
+                &operation.operands[1],
+                checked,
+            )}, ${reference(w.scales)}, ${zero_points}, ${quantized})`,
         );
     }
-    let biased = operation.has_operand(5);
+    let biased = operation.has_operand(PRODUCT_BIAS);
     let computed = Computed::new(element, biased);
     let wide = computed.element();
     let a = shape_of(0);
     let mut call = `backend.quantized_product::<${wide}, [${axis_list(&a)}], ${axis_list(
-        &shape_of(1),
-    )}, ${zeros}, [${axis_list(&out)}]>(${computed.operand(operands[0], &a)}, ${operands[1]}, ${computed.operand(
-        operands[2],
-        &scales,
-    )}, ${zero_points}, ${quantized})`;
+        &shape_of(w.packed),
+    )}, ${zeros}, [${axis_list(&out)}]>(${computed.operand(reference(0), &a)}, ${reference(
+        w.packed,
+    )}, ${computed.operand(reference(w.scales), &scales)}, ${zero_points}, ${quantized})`;
     if biased {
-        let c = shape_of(5);
-        let bias = stretched_operand(
-            &wide,
-            &c,
-            &out,
-            computed.operand(exprs.reference(&operation.operands[5]), &c),
-            0,
-            symbols,
-        )?;
+        let c = shape_of(PRODUCT_BIAS);
+        let bias = stretched_operand(&wide, &c, &out, computed.operand(reference(PRODUCT_BIAS), &c), 0, symbols)?;
         call = `backend.binary::<${wide}, [${axis_list(&out)}]>(Binary::Add, &${call}, ${bias})`;
     }
     return Result::Ok(computed.result(call, &out));
@@ -566,7 +571,7 @@ fn built_experts(operation: &CoreNode, m: &ExpertMixture, checked: &Checked, exp
     let shape_of = |at: i32| checked.shapes[operation.operands[at]];
     let [slots, step] = match &placed {
         Some(p) => [p.slots, `${p.step}`],
-        null => [shape_of(QMOE_UP).axes[0].name, "0"],
+        null => [shape_of(EXPERTS_UP.weight.packed).axes[0].name, "0"],
     };
     let mut turbofish: List<String> = [
         BACKEND_PARAM,
@@ -579,19 +584,21 @@ fn built_experts(operation: &CoreNode, m: &ExpertMixture, checked: &Checked, exp
         exprs.reference(&operation.operands[0]),
         exprs.reference(&operation.operands[1]),
     ];
-    for let [at, zeros] of [
-        [QMOE_UP, QMOE_UP_ZERO_POINTS],
-        [QMOE_DOWN, QMOE_DOWN_ZERO_POINTS],
-    ] {
-        let weight = shape_of(at);
-        let scales = shape_of(at + 1);
-        let zero_axis = if operation.has_operand(zeros) { shape_of(zeros).axes[2].name } else { scales.axes[2].name };
+    for let p of [EXPERTS_UP, EXPERTS_DOWN] {
+        let w = p.weight;
+        let weight = shape_of(w.packed);
+        let scales = shape_of(w.scales);
+        let zero_axis = if operation.has_operand(w.zero_points) {
+            shape_of(w.zero_points).axes[2].name;
+        } else {
+            scales.axes[2].name;
+        };
         turbofish.extend(&([weight.axes[1].name, weight.axes[2].name, scales.axes[2].name, zero_axis] as List<String>));
         operands.extend(&([
-            exprs.reference(&operation.operands[at]),
-            exprs.reference(&operation.operands[at + 1]),
-            exprs.optional(operation, at + 2),
-            exprs.optional(operation, zeros),
+            exprs.reference(&operation.operands[w.packed]),
+            exprs.reference(&operation.operands[w.scales]),
+            exprs.optional(operation, p.bias),
+            exprs.optional(operation, w.zero_points),
         ] as List<String>));
     }
     operands.push(
