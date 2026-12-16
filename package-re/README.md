@@ -14,6 +14,8 @@ Write either as a raw template, ``re#`…`#``, so each backslash reaches the
 pattern as written. `Regex::new` builds one at run time and returns a malformed
 pattern as an `Err`; the tags panic on one.
 
+<!-- {"source": "./tests/readme_tags_test.wado"} -->
+
 ```wado
 use { re, rex, Regex } from "wado-lang:re";
 
@@ -36,12 +38,18 @@ A hole holding text matches that text literally, so text from a user cannot
 inject syntax. A hole holding a `Regex` is spliced in as a non-capturing group,
 and its own groups keep capturing.
 
+<!-- {"source": "./tests/readme_holes_test.wado"} -->
+
 ```wado
 use { re } from "wado-lang:re";
 
-let word = re#`\w+`#;
-let prefix = "Re: [draft]";
-let greeting = re#`^${prefix}: ${word}$`#;   // `prefix` matches as plain text
+test {
+    let word = re#`\w+`#;
+    let prefix = "Re: [draft]";
+    let greeting = re#`^${prefix}: ${word}$`#;   // `prefix` matches as plain text
+    assert greeting.is_match("Re: [draft]: hello");
+    assert !greeting.is_match("Re: d: hello");
+}
 ```
 
 The modifiers `(?ims-ims:…)` set `i`, `m` and `s` for a group, since a tag

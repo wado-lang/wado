@@ -4,15 +4,20 @@ Unidiff reads a unified diff, such as `git diff` prints. It does not compute
 one: run `git diff`, or any tool that writes the format, and hand its output
 over.
 
+<!-- {"source": "./tests/readme_test.wado"} -->
+
 ```wado
 use { diff_lines, diff_files, old_ranges, AddedLines } from "wado-lang:unidiff";
 
-let diff = "diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -1,2 +1,2 @@\n a\n-b\n+c\n";
+test {
+    let diff = "diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -1,2 +1,2 @@\n a\n-b\n+c\n";
 
-diff_files(&diff);                       // ["f"]
-old_ranges(&diff, 1);                    // [[1, 2]]: the old lines each hunk replaces
-AddedLines::of(&diff).touches(&"f", 2, 2);  // true
-for let [line, kind] of diff_lines(&diff) { ... }   // each line, with its DiffLine
+    assert diff_files(&diff) == ["f"] as List<String>;
+    assert old_ranges(&diff, 1) == [[1, 2]] as List<[i32, i32]>;   // the old lines each hunk replaces
+    assert AddedLines::of(&diff).touches(&"f", 2, 2);
+    let added = diff_lines(&diff).into_iter().filter(|line| line.1 matches { _::Added }).count();
+    assert added == 1;
+}
 ```
 
 - `diff_lines` gives each line with what it is: a file's start, the path its

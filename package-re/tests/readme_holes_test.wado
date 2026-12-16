@@ -1,0 +1,9 @@
+use { re } from "wado-lang:re";
+
+test {
+    let word = re#`\w+`#;
+    let prefix = "Re: [draft]";
+    let greeting = re#`^${prefix}: ${word}$`#;   // `prefix` matches as plain text
+    assert greeting.is_match("Re: [draft]: hello");
+    assert !greeting.is_match("Re: d: hello");
+}
