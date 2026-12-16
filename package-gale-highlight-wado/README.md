@@ -76,4 +76,4 @@ Checks hold the highlight query to what `wado-compiler` colours, and
 
 The CLI is `run_cli` from `gale-highlight`, part of
 [`package-gale`](../package-gale/src/highlight/). It serves any grammar: it
-takes the grammar's `highlight` as a `fn(&String) -> String` value.
+takes a `fn(&String) -> String`, here `|src: &String| highlight(*src)`.
