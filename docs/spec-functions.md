@@ -1136,6 +1136,11 @@ takes that value, so nothing reads it ahead of the call. This holds for a type
 parameter declared `affine T` too. A default that needs part of the value takes
 the parameter as a reference, or the caller passes the argument.
 
+A default cannot lend a temporary of an affine type, such as
+`t: &Tok = &make()`: the temporary drops once the default's value is made,
+before the call reads the reference. A temporary of any other type lives as
+long as the reference does.
+
 A default may name a type parameter of the declaration that wrote it. It stands
 for the type argument the call site settled on, whether a turbofish spelled it,
 an argument beside it pinned it, or the parameter's own default supplied it:

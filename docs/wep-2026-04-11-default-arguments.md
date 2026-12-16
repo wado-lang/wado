@@ -694,6 +694,9 @@ let resp = Fetch::fetch(url, init).read();
 - [x] Auto-derive `Default` for all-defaulted non-generic structs. Generic structs are a follow-up.
 - [x] A default naming an affine parameter other than a `&mut` is an error
   (`default_names_affine_parameter_error.wado`).
+- [x] A default lending an affine temporary is an error: its holder returns a
+  reference into a temporary that drops as it returns
+  (`default_lends_affine_temporary_error.wado`).
 - [ ] One default, one body: each default elaborates once into its holder and
   every site calls it. Done when no site elaborates a default, a default
   walking a pack (`for let v of t`, a comprehension) runs at a concrete and

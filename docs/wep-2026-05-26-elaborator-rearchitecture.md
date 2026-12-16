@@ -1302,18 +1302,6 @@ Each step below lands on its own pull request.
 
 Finishing it: reify erases no layer, and one function takes a place apart.
 
-### A default's reference is not traced into a later default
-
-A later default that stores a parameter an earlier default filled through a
-`&mut` parameter escapes the move check. This declaration is accepted, and a
-call to it reads `t`'s temporary after it drops:
-
-```text
-fn keep(out: &mut &Tok, t: &Tok = &make(), _x: () = replace(out, t)) {}
-```
-
-A default storing `&make()` through `out` directly is refused.
-
 ### A data declaration admits an effect parameter it then ignores
 
 `struct Holder<effect E, T>` and `variant Maybe<effect E, T>` parse and compile.

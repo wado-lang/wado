@@ -90,9 +90,8 @@ use crate::name::{
     DEFAULT_SITE_FILE, DEFAULT_SITE_FUNCTION, DEFAULT_SITE_LINE, DeclaredHead, LocalMethodName,
     MethodName, assert_capture_name, assert_seen_name, assert_text_name,
     constant_pattern_local_name, default_holder_name, deref_capture_name, display_function_name,
-    effect_default_impl_name, for_body_label,
-    mangle_local_item_name, minted_name, minted_what, range_local_name, template_block_label,
-    template_hole_local, test_function_name,
+    effect_default_impl_name, for_body_label, mangle_local_item_name, minted_name, minted_what,
+    range_local_name, template_block_label, template_hole_local, test_function_name,
 };
 use crate::pgo::MarkMap;
 use crate::rarity::Mark;
@@ -1270,7 +1269,11 @@ impl<'a> Reify<'a> {
                 Self::reify_struct_field(field, index, type_id, default)
             })
             .collect();
-        for default in struct_decl.fields.iter().filter_map(|field| field.default.as_ref()) {
+        for default in struct_decl
+            .fields
+            .iter()
+            .filter_map(|field| field.default.as_ref())
+        {
             let holder = self.reify_default_holder(name, default, &[], &[], &affine_params);
             self.pending_field_defaults_holders.push(holder);
         }
