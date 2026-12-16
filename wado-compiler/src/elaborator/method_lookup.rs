@@ -2140,6 +2140,24 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         inferred
     }
 
+    /// The type of `place` resolved again as `&mut place` resolves it: each
+    /// subscript it passes through, and the one it is, becomes a `&mut`
+    /// subscript. `None` where it passes through no subscript, since such a
+    /// place reads and writes as one type. The write-back pass stores back an
+    /// element no `IndexRefMut` reaches, or refuses it.
+    pub(super) fn resolve_written(
+        &mut self,
+        place: &ast::Expr,
+        ctx: &mut FunctionContext,
+    ) -> Option<TypeId> {
+        let mut written = projected_subscripts_of_place(place);
+        if let ast::Expr::Index(index) = place {
+            written.push(index.id);
+        }
+        (!written.is_empty())
+            .then(|| self.resolve_expr(place, &mut ctx.marking_mut_places(&written), None))
+    }
+
     /// Reject a `&mut self` method call whose receiver place is rooted at an
     /// immutable reference: the callee's writes would land in a temporary
     /// copy, never in the storage the caller reads. Mirrors the
@@ -2156,18 +2174,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) {
         if let Some(place) = receiver_ast {
             self.record_mut_ref(place, ctx);
-            // The receiver was resolved before the dispatch said it is
-            // written, so it is resolved again as `&mut place` resolves it,
-            // the subscript it is too: a copy would take the mutation and
-            // throw it away. The write-back pass stores back an element no
-            // `IndexRefMut` reaches, or refuses it.
-            let mut written = projected_subscripts_of_place(place);
-            if let ast::Expr::Index(index) = place {
-                written.push(index.id);
-            }
-            if !written.is_empty() {
-                self.resolve_expr(place, &mut ctx.marking_mut_places(&written), None);
-            }
         }
         let immutable = self.reference_mutability(receiver) == Some(false)
             || receiver_ast.is_some_and(|e| self.place_roots_at_immutable_ref(e));

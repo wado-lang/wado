@@ -501,7 +501,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             args: args_ast,
             expected_type,
             span,
-            required_trait,
+            required_trait: given_trait,
         } = input;
         // NOTE: args are resolved later (after method lookup) to enable literal coercion
         // using the method's parameter types as expected types.
@@ -536,7 +536,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         // A default body's author reached this call through a bound, which
         // names its trait as a qualified call names one.
-        let selection = match (&required_trait, call_id) {
+        let selection = match (&given_trait, call_id) {
             (None, Some(call)) => self.abstract_selection(call),
             _ => None,
         };
@@ -557,7 +557,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // it is trait-impl lookup too, and skipping it would send
         // `IntoIterator::into_iter(&list)` to the base type's impl where
         // `(&list).into_iter()` selects `impl IntoIterator for &List<T>`.
-        let required_trait = required_trait.as_ref().or(declared_trait.as_ref());
+        let required_trait = given_trait.as_ref().or(declared_trait.as_ref());
 
         // The handle argument-directed selection classifies through (WEP
         // 2026-07-31). Constructing it costs nothing: a class is synthesized
@@ -901,6 +901,34 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let error = self.resolve_args_without_callee(args_ast, ctx);
             return MethodCallOutcome::no_dispatch(error);
         };
+
+        // A `&mut self` method writes its receiver, so a subscript the
+        // receiver place passes through is the `&mut` subscript an assignment
+        // takes: a copy would take the mutation and throw it away. The indexing
+        // traits are independent, so the place written may be of another type
+        // than the place read, and then the method is the written type's.
+        if self_kind == ast::SelfKind::MutRef
+            && !is_ref_impl
+            && let Some(written) = receiver_ast.and_then(|place| self.resolve_written(place, ctx))
+            && written != receiver
+        {
+            return self.resolve_method_call_with(
+                MethodCallInput {
+                    receiver: written,
+                    receiver_ast,
+                    method_name,
+                    method_id,
+                    call_id,
+                    defaults_site,
+                    type_args,
+                    args: args_ast,
+                    expected_type,
+                    span,
+                    required_trait: given_trait,
+                },
+                ctx,
+            );
+        }
 
         // An `#[unavailable]` reserves a name, not a signature, so checking the
         // arguments against its parameters would report on a shape that means

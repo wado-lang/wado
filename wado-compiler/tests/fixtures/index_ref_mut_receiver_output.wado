@@ -1,0 +1,65 @@
+// A `&mut self` receiver reached through a subscript takes `IndexRefMut`, so
+// the method is the one `IndexRefMut`'s `Output` has. The indexing traits are
+// independent, and `IndexValue` may hand out another type: the receiver is
+// read as the call writes it, not as a bare read would.
+
+struct Counter {
+    n: i32,
+}
+
+struct Tally {
+    n: i32,
+}
+
+struct Shown {
+    child: Counter,
+}
+
+struct Kept {
+    child: Tally,
+}
+
+impl Counter {
+    fn bump(&mut self) -> i32 {
+        self.n += 1;
+        return self.n;
+    }
+}
+
+impl Tally {
+    fn bump(&mut self) -> i32 {
+        self.n += 100;
+        return self.n;
+    }
+}
+
+struct Store {
+    shown: Shown,
+    kept: Kept,
+}
+
+impl IndexValue<i32> for Store {
+    type Output = Shown;
+
+    fn index_value(&self, _index: i32) -> Shown {
+        return self.shown;
+    }
+}
+
+impl IndexRefMut<i32> for Store {
+    type Output = Kept;
+
+    fn index_ref_mut(&mut self, _index: i32) -> &mut Kept {
+        return &mut self.kept;
+    }
+}
+
+fn store() -> Store {
+    return Store { shown: Shown { child: Counter { n: 0 } }, kept: Kept { child: Tally { n: 0 } } };
+}
+
+test "a field of the element calls the method of IndexRefMut's Output" {
+    let mut s = store();
+    assert s[0].child.bump() == 100;
+    assert s.kept.child.n == 100 && s.shown.child.n == 0;
+}
