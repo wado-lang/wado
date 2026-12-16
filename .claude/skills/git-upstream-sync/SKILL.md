@@ -53,8 +53,7 @@ After committing the unresolved state:
 
 1. Resolve the conflicts in hand-written files.
 2. Regenerate each generated file that conflicts by re-running its generator.
-   Do not hand-resolve its markers, and do not defer it to `on-task-done` or
-   CI. Never discard generated output without asking.
+   Do not hand-resolve its markers, and do not defer it to CI. Never discard generated output without asking.
 3. Stage and commit the resolution:
 
 ```sh
