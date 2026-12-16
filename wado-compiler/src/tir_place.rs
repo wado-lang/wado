@@ -364,19 +364,30 @@ fn hoist_steps(
         | TirExprKind::Unary {
             op: TirUnaryOp::Deref,
             expr,
-        } => hoist_steps(type_table, expr, bind),
+        } => hoist_base(type_table, expr, bind),
         TirExprKind::Index { expr, index } => {
-            hoist_steps(type_table, expr, bind);
+            hoist_base(type_table, expr, bind);
             hoist_operand(index, bind);
         }
         // A cast makes a value of its own, which the write lands on.
         TirExprKind::Convert { .. } | TirExprKind::Reinterpret { .. } => {
             bind(place, LetStorage::Planned);
         }
-        // A reference names another place, which rebinding the slot holding
-        // it between the two spellings would change.
-        _ if type_table.is_reference(place.type_id) => bind(place, LetStorage::Aliased),
         _ => hoist_operand(place, bind),
+    }
+}
+
+/// A base that is a reference names another place, which rebinding the slot
+/// holding it between the two spellings would change, so it is read once.
+fn hoist_base(
+    type_table: &TypeTable,
+    base: &mut TirExpr,
+    bind: &mut impl FnMut(&mut TirExpr, LetStorage),
+) {
+    if type_table.is_reference(base.type_id) {
+        bind(base, LetStorage::Aliased);
+    } else {
+        hoist_steps(type_table, base, bind);
     }
 }
 
