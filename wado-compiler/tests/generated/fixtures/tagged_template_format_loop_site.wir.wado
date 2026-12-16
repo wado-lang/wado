@@ -110,9 +110,9 @@ fn "tagged_template_format_loop_site.wado/$cm_export__run"() {
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    let $contract_arg_0: i64;
-    let $contract_arg_1: i64;
-    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
+    let value: i64;
+    let low: i64;
+    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
 }
 
 fn "core:rt/gc_array_to_memory$dae[src_start,len]"(arr, ptr) {
@@ -228,9 +228,9 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<tagged_temp
     let val_i64_67: i64;
     let q: i32;
     let digit: i32;
-    let $sroa_out_repr_327: ref Array<u8>;
-    let $sroa_write_back_334: ref "core:prelude/string.wado//String";
-    builtin::array_copy<u8>(local.tee $sroa_out_repr_327(builtin::array_new<u8>(22)), 0, global:core:prelude/string.wado::$const_obj_12, 0, 2);
+    let $sroa_out_repr_282: ref Array<u8>;
+    let $sroa_write_back_286: ref "core:prelude/string.wado//String";
+    builtin::array_copy<u8>(local.tee $sroa_out_repr_282(builtin::array_new<u8>(22)), 0, global:core:prelude/string.wado::$const_obj_12, 0, 2);
     val_i64_67 = builtin::i64_extend_i32_u(t);
     t = $inline_count_digits_u64_base_29: block -> i32 {
         if val_i64_67 == 0_i64 {
@@ -238,36 +238,36 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<tagged_temp
         }
         break $inline_count_digits_u64_base_29: select i32((t - (q * 4)) != 0, (local.tee q(local.tee t(64 - builtin::i32_wrap_i64(builtin::i64_clz(val_i64_67))) / 4) + 1) + ((t ^ 4) >> 31), q);
     };
-    builtin::array_copy<u8>($sroa_out_repr_327, 2, global:core:prelude/string.wado::$const_obj_10, 0, 2);
+    builtin::array_copy<u8>($sroa_out_repr_282, 2, global:core:prelude/string.wado::$const_obj_10, 0, 2);
     if @unlikely(local.tee q(4 + t) > 22) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_334(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_327, used: 4 }), q);
-        $sroa_out_repr_327 = $sroa_write_back_334.repr;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_286(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_282, used: 4 }), q);
+        $sroa_out_repr_282 = $sroa_write_back_286.repr;
     }
     t = 4 + t;
     if val_i64_67 == 0_i64 {
-        builtin::array_set_u8($sroa_out_repr_327, 4, 48);
+        builtin::array_set_u8($sroa_out_repr_282, 4, 48);
     } else {
         b25: block {
             l26: loop {
                 break_if b25 val_i64_67 == 0_i64;
                 t = t - 1;
                 digit = builtin::i32_wrap_i64(val_i64_67 & 15_i64);
-                builtin::array_set_u8($sroa_out_repr_327, t, select i32(digit < 10, 48 + digit, (97 + digit) - 10));
+                builtin::array_set_u8($sroa_out_repr_282, t, select i32(digit < 10, 48 + digit, (97 + digit) - 10));
                 val_i64_67 = val_i64_67 >>u 4_i64;
                 continue l26;
             };
         };
     }
-    if @unlikely(local.tee t(q + 4) > builtin::array_len($sroa_out_repr_327)) {
+    if @unlikely(local.tee t(q + 4) > builtin::array_len($sroa_out_repr_282)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_334(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_327, used: q }), t);
-        $sroa_out_repr_327 = $sroa_write_back_334.repr;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_286(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_282, used: q }), t);
+        $sroa_out_repr_282 = $sroa_write_back_286.repr;
     }
     digit = q;
     q = t;
-    builtin::array_copy<u8>($sroa_out_repr_327, digit, global:core:prelude/string.wado::$const_obj_11, 0, 4);
-    return $sroa_out_repr_327, q;
+    builtin::array_copy<u8>($sroa_out_repr_282, digit, global:core:prelude/string.wado::$const_obj_11, 0, 4);
+    return $sroa_out_repr_282, q;
 }
 
 export fn "tagged_template_format_loop_site.wado/$cm_export__run" as "run"

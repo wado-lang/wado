@@ -77,8 +77,8 @@ fn "inline_folded_cost_mut_param.wado/$cm_export__run"() {
     let x: i64;
     let new_repr: ref Array<u8>;
     let q: u64;
-    let $sroa_out_repr_548: ref Array<u8>;
-    let $sroa_write_back_551: ref "core:prelude/string.wado//String";
+    let $sroa_out_repr_547: ref Array<u8>;
+    let $sroa_write_back_550: ref "core:prelude/string.wado//String";
     seed_0 = black_box(0);
     seed_0 = ($inline_pick_3: block -> i32 {
         if local.tee limit_2(seed_0 & 7) == 0 {
@@ -141,7 +141,7 @@ fn "inline_folded_cost_mut_param.wado/$cm_export__run"() {
         }
         unreachable;
     };
-    $sroa_out_repr_548 = builtin::array_new<u8>(16);
+    $sroa_out_repr_547 = builtin::array_new<u8>(16);
     limit_2 = 0;
     $inline_core_prelude_string_wado_String__format_inline_folded_cost_mut_param_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_20: block {
         break $inline_core_prelude_string_wado_String__format_inline_folded_cost_mut_param_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_20;
@@ -211,13 +211,13 @@ fn "inline_folded_cost_mut_param.wado/$cm_export__run"() {
     };
     if acc_4 {
         limit_2 = 1;
-        builtin::array_set_u8($sroa_out_repr_548, 0, 45);
+        builtin::array_set_u8($sroa_out_repr_547, 0, 45);
     } else {
     }
     if @unlikely(local.tee acc_4(limit_2 + seed_0) > 16) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_551(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_548, used: limit_2 }), acc_4);
-        $sroa_out_repr_548 = $sroa_write_back_551.repr;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_550(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_547, used: limit_2 }), acc_4);
+        $sroa_out_repr_547 = $sroa_write_back_550.repr;
     }
     i_5 = limit_2;
     limit_2 = acc_4;
@@ -227,15 +227,15 @@ fn "inline_folded_cost_mut_param.wado/$cm_export__run"() {
             break_if b34 (seed_0 - i_5) < 2;
             q = x /u 100_i64;
             i_12 = local.tee acc_4(builtin::i32_wrap_i64(x - (q * 100_i64))) / 10;
-            builtin::array_set_u8($sroa_out_repr_548, seed_0 - 1, (48 + acc_4) - (i_12 * 10));
-            builtin::array_set_u8($sroa_out_repr_548, seed_0 - 2, 48 + i_12);
+            builtin::array_set_u8($sroa_out_repr_547, seed_0 - 1, (48 + acc_4) - (i_12 * 10));
+            builtin::array_set_u8($sroa_out_repr_547, seed_0 - 2, 48 + i_12);
             seed_0 = seed_0 - 2;
             x = q;
             continue l35;
         };
     };
     if seed_0 > i_5 {
-        builtin::array_set_u8($sroa_out_repr_548, i_5, 48 + builtin::i32_wrap_i64(x %u 10_i64));
+        builtin::array_set_u8($sroa_out_repr_547, i_5, 48 + builtin::i32_wrap_i64(x %u 10_i64));
     }
     $inline_core_prelude_string_wado_String__format_inline_folded_cost_mut_param_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_39: block {
         break $inline_core_prelude_string_wado_String__format_inline_folded_cost_mut_param_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_39;
@@ -243,7 +243,7 @@ fn "inline_folded_cost_mut_param.wado/$cm_export__run"() {
     seed_0 = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
     acc_4 = builtin::i32_wrap_i64(x >> 32_i64);
     seed_0 = "inline_folded_cost_mut_param.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(seed_0);
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(limit_2 + 1)), 0, $sroa_out_repr_548, 0, limit_2);
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(limit_2 + 1)), 0, $sroa_out_repr_547, 0, limit_2);
     builtin::array_set_u8(new_repr, limit_2, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
@@ -264,9 +264,9 @@ fn "inline_folded_cost_mut_param.wado/$cm_export__run"() {
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    let $contract_arg_0: i64;
-    let $contract_arg_1: i64;
-    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
+    let value: i64;
+    let low: i64;
+    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
 }
 
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {

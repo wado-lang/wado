@@ -189,11 +189,11 @@ type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::pad
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(69)
 
-type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = fn(i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(70)
+type "functype//remark_destructuring_assign_causes.wado/remark_destructuring_assign_causes.wado/Shelf^core:prelude/traits.wado/IndexAssign<i32>::index_assign$sroa[&mut(self.rows)]" = fn(ref "core:prelude/list.wado//List<core:prelude/list.wado/List<i32>>", i32, ref Array<i32>, i32);  // TypeId(70)
 
-type "functype//core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]" = fn(ref "core:prelude/string.wado//StrSlice", ref "core:prelude/string.wado//String");  // TypeId(71)
+type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = fn(i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(71)
 
-type "functype//remark_destructuring_assign_causes.wado/remark_destructuring_assign_causes.wado/Shelf^core:prelude/traits.wado/IndexAssign<i32>::index_assign$sroa[&mut(self.rows)]" = fn(ref "core:prelude/list.wado//List<core:prelude/list.wado/List<i32>>", i32, ref Array<i32>, i32);  // TypeId(72)
+type "functype//core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]" = fn(ref "core:prelude/string.wado//StrSlice", ref "core:prelude/string.wado//String");  // TypeId(72)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$specialized0$dae[alt_prefix]" = fn(ref null "core:prelude/format.wado//Formatter", bool, i32) -> i32;  // TypeId(73)
 
@@ -476,9 +476,9 @@ fn "remark_destructuring_assign_causes.wado/$initialize_modules$cold0"() {
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    let $contract_arg_0: i64;
-    let $contract_arg_1: i64;
-    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
+    let value: i64;
+    let low: i64;
+    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
 }
 
 fn "core:prelude/list.wado/$hole_fmt$core:prelude/list.wado/$tmpl$59e16269228f9c88"($mv$t$h0, $mv$t$h1, $mv$t$h2, index, f) {
@@ -870,8 +870,8 @@ self.used: "), used: 12 }, s2: struct.new "core:prelude/string.wado//String" { r
 }
 
 fn "core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(capacity) {
-    let $contract_arg_0: i64;
-    return builtin::i32_wrap_i64(select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > 4_i64, local.tee $contract_arg_0(builtin::i64_extend_i32_s(capacity) * 2_i64), 4_i64)), 2147483647_i64));
+    let value: i64;
+    return builtin::i32_wrap_i64(select i64(value < 2147483647_i64, local.tee value(select i64(value > 4_i64, local.tee value(builtin::i64_extend_i32_s(capacity) * 2_i64), 4_i64)), 2147483647_i64));
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"(buf) {
@@ -1361,13 +1361,50 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     };
 }
 
+fn "remark_destructuring_assign_causes.wado/remark_destructuring_assign_causes.wado/Shelf^core:prelude/traits.wado/IndexAssign<i32>::index_assign$sroa[&mut(self.rows)]"(self, index, $mv$value$repr, $mv$value$used) {
+    let $load_0: i32;
+    let $deref_ref_6: ref "core:prelude/list.wado//List<i32>";
+    if index <u local.tee $load_0(self.used) {
+        local.tee $deref_ref_6(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">(self.repr, index)).repr = $mv$value$repr;
+        $deref_ref_6.used = $mv$value$used;
+    } else {
+        $deref_ref_6 = struct.new "core:prelude/list.wado//List<i32>" { repr: let $array_clone_dst_2: ref Array<i32>; builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>($mv$value$used)), 0, $mv$value$repr, 0, $mv$value$used); $array_clone_dst_2, used: $mv$value$used };
+        if @unlikely(index >=u $load_0) {
+            cold_path;
+            "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/list.wado/List<i32>>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"(index, $load_0);
+            unreachable;
+        }
+        builtin::array_set<ref "core:prelude/list.wado//List<i32>">(self.repr, index, $deref_ref_6);
+    }
+}
+
 fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
     let is_negative: bool;
+    let arr: ref Array<u8>;
+    let q: u64;
+    let pair: i32;
+    let tens: i32;
     let x: i64;
     is_negative = self < 0;
     self = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(x = builtin::i64_extend_i32_s(self); select i64(x < 0_i64, 0_i64 - x, x)));
     is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$specialized0$dae[alt_prefix]"(f, is_negative, self);
-    "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, is_negative, x, self);
+    arr = f.buf.repr;
+    self = is_negative + self;
+    b155: block {
+        l156: loop {
+            break_if b155 (self - is_negative) < 2;
+            q = x /u 100_i64;
+            tens = local.tee pair(builtin::i32_wrap_i64(x - (q * 100_i64))) / 10;
+            builtin::array_set_u8(arr, self - 1, (48 + pair) - (tens * 10));
+            builtin::array_set_u8(arr, self - 2, 48 + tens);
+            self = self - 2;
+            x = q;
+            continue l156;
+        };
+    };
+    if self > is_negative {
+        builtin::array_set_u8(arr, is_negative, 48 + builtin::i32_wrap_i64(x %u 10_i64));
+    }
 }
 
 fn "core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]"(self, out) {
@@ -1384,23 +1421,6 @@ fn "core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/str
         out.used = new_used;
         builtin::array_copy<u8>(out.repr, start_14, self.repr, self.start, n_8);
     };
-}
-
-fn "remark_destructuring_assign_causes.wado/remark_destructuring_assign_causes.wado/Shelf^core:prelude/traits.wado/IndexAssign<i32>::index_assign$sroa[&mut(self.rows)]"(self, index, $mv$value$repr, $mv$value$used) {
-    let $load_0: i32;
-    let $deref_ref_6: ref "core:prelude/list.wado//List<i32>";
-    if index <u local.tee $load_0(self.used) {
-        local.tee $deref_ref_6(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">(self.repr, index)).repr = $mv$value$repr;
-        $deref_ref_6.used = $mv$value$used;
-    } else {
-        $deref_ref_6 = struct.new "core:prelude/list.wado//List<i32>" { repr: let $array_clone_dst_2: ref Array<i32>; builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>($mv$value$used)), 0, $mv$value$repr, 0, $mv$value$used); $array_clone_dst_2, used: $mv$value$used };
-        if @unlikely(index >=u $load_0) {
-            cold_path;
-            "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/list.wado/List<i32>>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"(index, $load_0);
-            unreachable;
-        }
-        builtin::array_set<ref "core:prelude/list.wado//List<i32>">(self.repr, index, $deref_ref_6);
-    }
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$specialized0$dae[alt_prefix]"(self, is_negative, digit_count) {

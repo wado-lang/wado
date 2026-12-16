@@ -114,7 +114,7 @@ fn "array_bounds_elim_ge_break_guard_wir.wado/$cm_export__run"() {
     let x: i64;
     let new_repr: ref Array<u8>;
     let $sroa_t_h0_132: i32;
-    let start_244: i32;
+    let start_245: i32;
     let q: u64;
     let tens: i32;
     let $sroa_out_repr_528: ref Array<u8>;
@@ -202,12 +202,12 @@ fn "array_bounds_elim_ge_break_guard_wir.wado/$cm_export__run"() {
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_531(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_528, used: $sroa_out_used_529 }), is_negative_83);
         $sroa_out_repr_528 = $sroa_write_back_531.repr;
     }
-    start_244 = $sroa_out_used_529;
+    start_245 = $sroa_out_used_529;
     $sroa_out_used_529 = is_negative_83;
-    $sroa_t_h0_132 = start_244 + $sroa_t_h0_132;
+    $sroa_t_h0_132 = start_245 + $sroa_t_h0_132;
     b27: block {
         l28: loop {
-            break_if b27 ($sroa_t_h0_132 - start_244) < 2;
+            break_if b27 ($sroa_t_h0_132 - start_245) < 2;
             q = x /u 100_i64;
             tens = local.tee is_negative_83(builtin::i32_wrap_i64(x - (q * 100_i64))) / 10;
             builtin::array_set_u8($sroa_out_repr_528, $sroa_t_h0_132 - 1, (48 + is_negative_83) - (tens * 10));
@@ -217,8 +217,8 @@ fn "array_bounds_elim_ge_break_guard_wir.wado/$cm_export__run"() {
             continue l28;
         };
     };
-    if $sroa_t_h0_132 > start_244 {
-        builtin::array_set_u8($sroa_out_repr_528, start_244, 48 + builtin::i32_wrap_i64(x %u 10_i64));
+    if $sroa_t_h0_132 > start_245 {
+        builtin::array_set_u8($sroa_out_repr_528, start_245, 48 + builtin::i32_wrap_i64(x %u 10_i64));
     }
     $inline_core_prelude_string_wado_String__format_array_bounds_elim_ge_break_guard_wir_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_39: block {
         break $inline_core_prelude_string_wado_String__format_array_bounds_elim_ge_break_guard_wir_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_39;
@@ -247,9 +247,9 @@ fn "array_bounds_elim_ge_break_guard_wir.wado/$cm_export__run"() {
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    let $contract_arg_0: i64;
-    let $contract_arg_1: i64;
-    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
+    let value: i64;
+    let low: i64;
+    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
 }
 
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {

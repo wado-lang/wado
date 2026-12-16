@@ -5443,9 +5443,9 @@ fn "affine_matrix_drops.wado/$drop$Array<affine_matrix_drops.wado/Shell>"(value)
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    let $contract_arg_0: i64;
-    let $contract_arg_1: i64;
-    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
+    let value: i64;
+    let low: i64;
+    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
 }
 
 fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_count) {
@@ -5807,8 +5807,8 @@ fn "core:rt/log_stdout$specialized3"($mv$message$repr, $mv$message$used) {
 }
 
 fn "core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(capacity) {
-    let $contract_arg_0: i64;
-    return builtin::i32_wrap_i64(select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > 4_i64, local.tee $contract_arg_0(builtin::i64_extend_i32_s(capacity) * 2_i64), 4_i64)), 2147483647_i64));
+    let value: i64;
+    return builtin::i32_wrap_i64(select i64(value < 2147483647_i64, local.tee value(select i64(value > 4_i64, local.tee value(builtin::i64_extend_i32_s(capacity) * 2_i64), 4_i64)), 2147483647_i64));
 }
 
 fn "core:rt/log_stdout$specialized4"($mv$message$repr, $mv$message$used) {
@@ -6286,37 +6286,37 @@ fn "affine_matrix_drops.wado/affine_matrix_drops.wado/Guard^core:prelude/traits.
     let t_2: i32;
     let is_negative_67: bool;
     let x: i64;
-    let start_157: i32;
-    let $sroa_out_repr_301: ref Array<u8>;
-    let $sroa_out_used_302: i32;
-    let $sroa_write_back_303: ref "core:prelude/string.wado//String";
+    let start_156: i32;
+    let $sroa_out_repr_300: ref Array<u8>;
+    let $sroa_out_used_301: i32;
+    let $sroa_write_back_302: ref "core:prelude/string.wado//String";
     t_2 = self.tok.id;
-    $sroa_out_repr_301 = builtin::array_new<u8>(22);
-    $sroa_out_used_302 = 6;
-    builtin::array_copy<u8>($sroa_out_repr_301, 0, global:affine_matrix_drops.wado::$const_obj_0, 0, 6);
+    $sroa_out_repr_300 = builtin::array_new<u8>(22);
+    $sroa_out_used_301 = 6;
+    builtin::array_copy<u8>($sroa_out_repr_300, 0, global:affine_matrix_drops.wado::$const_obj_0, 0, 6);
     is_negative_67 = t_2 < 0;
     t_2 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(x = builtin::i64_extend_i32_s(t_2); select i64(x < 0_i64, 0_i64 - x, x)));
     if is_negative_67 {
-        $sroa_out_used_302 = 7;
-        builtin::array_set_u8($sroa_out_repr_301, 6, 45);
+        $sroa_out_used_301 = 7;
+        builtin::array_set_u8($sroa_out_repr_300, 6, 45);
     } else {
     }
-    if @unlikely(local.tee is_negative_67($sroa_out_used_302 + t_2) > 22) {
+    if @unlikely(local.tee is_negative_67($sroa_out_used_301 + t_2) > 22) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_303(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_301, used: $sroa_out_used_302 }), is_negative_67);
-        $sroa_out_repr_301 = $sroa_write_back_303.repr;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_302(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_300, used: $sroa_out_used_301 }), is_negative_67);
+        $sroa_out_repr_300 = $sroa_write_back_302.repr;
     }
-    start_157 = $sroa_out_used_302;
-    $sroa_out_used_302 = is_negative_67;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_301, start_157, x, t_2);
+    start_156 = $sroa_out_used_301;
+    $sroa_out_used_301 = is_negative_67;
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_300, start_156, x, t_2);
     $inline_core_prelude_string_wado_String__format_affine_matrix_drops_wado__tmpl_fb51c04d54491732__i32___specialized0_specialized0_sroa_t_h0__0__$inline_core_prelude_string_wado_String__internal_push_view_39: block {
         break $inline_core_prelude_string_wado_String__format_affine_matrix_drops_wado__tmpl_fb51c04d54491732__i32___specialized0_specialized0_sroa_t_h0__0__$inline_core_prelude_string_wado_String__internal_push_view_39;
     };
-    "core:rt/log_stdout"($sroa_out_repr_301, $sroa_out_used_302);
+    "core:rt/log_stdout"($sroa_out_repr_300, $sroa_out_used_301);
     if ref.is_null(self) == 0 {
         if ref.is_null(local.tee $load_3(self.tok)) == 0 {
-            multivalue_bind [$sroa_out_repr_301, t_2] = "core:prelude/string.wado/core:prelude/string.wado/String::format<affine_matrix_drops.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized1$sroa[t.h0]"($load_3.id);
-            "core:rt/log_stdout"($sroa_out_repr_301, t_2);
+            multivalue_bind [$sroa_out_repr_300, t_2] = "core:prelude/string.wado/core:prelude/string.wado/String::format<affine_matrix_drops.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized1$sroa[t.h0]"($load_3.id);
+            "core:rt/log_stdout"($sroa_out_repr_300, t_2);
         }
         self.tok = ref.null none;
     }
@@ -6568,32 +6568,32 @@ fn "affine_matrix_drops.wado/affine_matrix_drops.wado/$Closure_21::$call"(self, 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<affine_matrix_drops.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized1$sroa[t.h0]"(t) {
     let is_negative_65: bool;
     let x: i64;
-    let start_164: i32;
-    let $sroa_out_repr_297: ref Array<u8>;
-    let $sroa_out_used_298: i32;
-    let $sroa_write_back_301: ref "core:prelude/string.wado//String";
-    $sroa_out_repr_297 = builtin::array_new<u8>(21);
-    $sroa_out_used_298 = 5;
-    builtin::array_copy<u8>($sroa_out_repr_297, 0, global:core:prelude/string.wado::$const_obj_586, 0, 5);
+    let start_163: i32;
+    let $sroa_out_repr_296: ref Array<u8>;
+    let $sroa_out_used_297: i32;
+    let $sroa_write_back_300: ref "core:prelude/string.wado//String";
+    $sroa_out_repr_296 = builtin::array_new<u8>(21);
+    $sroa_out_used_297 = 5;
+    builtin::array_copy<u8>($sroa_out_repr_296, 0, global:core:prelude/string.wado::$const_obj_586, 0, 5);
     is_negative_65 = t < 0;
     t = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(x = builtin::i64_extend_i32_s(t); select i64(x < 0_i64, 0_i64 - x, x)));
     if is_negative_65 {
-        $sroa_out_used_298 = 6;
-        builtin::array_set_u8($sroa_out_repr_297, 5, 45);
+        $sroa_out_used_297 = 6;
+        builtin::array_set_u8($sroa_out_repr_296, 5, 45);
     } else {
     }
-    if @unlikely(local.tee is_negative_65($sroa_out_used_298 + t) > 21) {
+    if @unlikely(local.tee is_negative_65($sroa_out_used_297 + t) > 21) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_301(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_297, used: $sroa_out_used_298 }), is_negative_65);
-        $sroa_out_repr_297 = $sroa_write_back_301.repr;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_300(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_296, used: $sroa_out_used_297 }), is_negative_65);
+        $sroa_out_repr_296 = $sroa_write_back_300.repr;
     }
-    start_164 = $sroa_out_used_298;
-    $sroa_out_used_298 = is_negative_65;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_297, start_164, x, t);
+    start_163 = $sroa_out_used_297;
+    $sroa_out_used_297 = is_negative_65;
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_296, start_163, x, t);
     $inline_core_prelude_string_wado_String__internal_push_view_39: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_39;
     };
-    return $sroa_out_repr_297, $sroa_out_used_298;
+    return $sroa_out_repr_296, $sroa_out_used_297;
 }
 
 fn "closure/affine_matrix_drops.wado/$closure_wrapper_0"($env) {

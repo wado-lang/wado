@@ -110,12 +110,12 @@ fn "effect_handler_with_do.wado/$cm_export__run"() {
     let $local_2: u64;
     let digit_count_88: i32;
     let new_repr: ref Array<u8>;
-    let new_used_202: i32;
+    let new_used_200: i32;
     let q: u64;
     let pair: i32;
     let tens: i32;
-    let $sroa_out_repr_354: ref Array<u8>;
-    let $sroa_write_back_357: ref "core:prelude/string.wado//String";
+    let $sroa_out_repr_308: ref Array<u8>;
+    let $sroa_write_back_311: ref "core:prelude/string.wado//String";
     clock = struct.new "effect_handler_with_do.wado//FixedClock" { mark: 12345_i64 };
     global:effect_handler_with_do.wado::$effect_wasi:clocks/monotonic_clock.wado/MonotonicClock = struct.new "effect_handler_with_do.wado//$Dispatch_wasi:clocks/monotonic_clock.wado/MonotonicClock" { outer: local.tee $save_wasi:clocks/monotonic_clock.wado/MonotonicClock(global:effect_handler_with_do.wado::$effect_wasi:clocks/monotonic_clock.wado/MonotonicClock), op_now: struct.new "canonical//CanonicalClosure_0" { env: struct.new "effect_handler_with_do.wado//$Closure_1" { $capture_0: clock }, func: ref.func "closure/effect_handler_with_do.wado/$closure_wrapper_0" } };
     $local_2 = $inline__effect_dispatch__wasi_clocks_monotonic_clock_wado_MonotonicClock__now_3: block -> u64 {
@@ -132,7 +132,7 @@ fn "effect_handler_with_do.wado/$cm_export__run"() {
         }
         unreachable;
     };
-    builtin::array_copy<u8>(local.tee $sroa_out_repr_354(builtin::array_new<u8>(22)), 0, global:effect_handler_with_do.wado::$const_obj_0, 0, 6);
+    builtin::array_copy<u8>(local.tee $sroa_out_repr_308(builtin::array_new<u8>(22)), 0, global:effect_handler_with_do.wado::$const_obj_0, 0, 6);
     digit_count_88 = $inline_count_digits_u64_0: block -> i32 {
         if $local_2 <u 100000_i64 {
             if $local_2 <u 100_i64 {
@@ -193,10 +193,10 @@ fn "effect_handler_with_do.wado/$cm_export__run"() {
         }
         break $inline_count_digits_u64_0: 20;
     };
-    if @unlikely(local.tee new_used_202(6 + digit_count_88) > 22) {
+    if @unlikely(local.tee new_used_200(6 + digit_count_88) > 22) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_357(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_354, used: 6 }), new_used_202);
-        $sroa_out_repr_354 = $sroa_write_back_357.repr;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_311(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_308, used: 6 }), new_used_200);
+        $sroa_out_repr_308 = $sroa_write_back_311.repr;
     }
     digit_count_88 = 6 + digit_count_88;
     b23: block {
@@ -204,15 +204,15 @@ fn "effect_handler_with_do.wado/$cm_export__run"() {
             break_if b23 (digit_count_88 - 6) < 2;
             q = $local_2 /u 100_i64;
             tens = local.tee pair(builtin::i32_wrap_i64($local_2 - (q * 100_i64))) / 10;
-            builtin::array_set_u8($sroa_out_repr_354, digit_count_88 - 1, (48 + pair) - (tens * 10));
-            builtin::array_set_u8($sroa_out_repr_354, digit_count_88 - 2, 48 + tens);
+            builtin::array_set_u8($sroa_out_repr_308, digit_count_88 - 1, (48 + pair) - (tens * 10));
+            builtin::array_set_u8($sroa_out_repr_308, digit_count_88 - 2, 48 + tens);
             digit_count_88 = digit_count_88 - 2;
             $local_2 = q;
             continue l24;
         };
     };
     if digit_count_88 > 6 {
-        builtin::array_set_u8($sroa_out_repr_354, 6, 48 + builtin::i32_wrap_i64($local_2 %u 10_i64));
+        builtin::array_set_u8($sroa_out_repr_308, 6, 48 + builtin::i32_wrap_i64($local_2 %u 10_i64));
     }
     $inline_core_prelude_string_wado_String__format_effect_handler_with_do_wado__tmpl_199b353374482c91__wasi_clocks_monotonic_clock_wado_Mark___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_38: block {
         break $inline_core_prelude_string_wado_String__format_effect_handler_with_do_wado__tmpl_199b353374482c91__wasi_clocks_monotonic_clock_wado_Mark___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_38;
@@ -220,14 +220,14 @@ fn "effect_handler_with_do.wado/$cm_export__run"() {
     digit_count_88 = builtin::i32_wrap_i64(local.tee $local_2("wasi/stream-new"()));
     pair = builtin::i32_wrap_i64($local_2 >> 32_i64);
     digit_count_88 = "effect_handler_with_do.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(digit_count_88);
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(new_used_202 + 1)), 0, $sroa_out_repr_354, 0, new_used_202);
-    builtin::array_set_u8(new_repr, new_used_202, 10);
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(new_used_200 + 1)), 0, $sroa_out_repr_308, 0, new_used_200);
+    builtin::array_set_u8(new_repr, new_used_200, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
         }
-        new_used_202 = new_used_202 + 1;
-        "core:rt/cm_stream_write_raw_all_u8"(pair, new_repr, new_used_202);
+        new_used_200 = new_used_200 + 1;
+        "core:rt/cm_stream_write_raw_all_u8"(pair, new_repr, new_used_200);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {
@@ -242,9 +242,9 @@ fn "effect_handler_with_do.wado/$cm_export__run"() {
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    let $contract_arg_0: i64;
-    let $contract_arg_1: i64;
-    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
+    let value: i64;
+    let low: i64;
+    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
 }
 
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {

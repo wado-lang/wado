@@ -88,10 +88,10 @@ global global:core:prelude/string.wado::$const_obj_7: ref Array<u8> = array.new_
 
 fn "affine_spread_overrides_every_affine_field.wado/run"() {
     let $moved_8: ref null "affine_spread_overrides_every_affine_field.wado//Pair";
-    let $sroa_d_a_1931: ref null "affine_spread_overrides_every_affine_field.wado//Tok";
+    let $sroa_d_a_1927: ref null "affine_spread_overrides_every_affine_field.wado//Tok";
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     "core:rt/log_stdout"(local.tee $mv_arg_1(global:affine_spread_overrides_every_affine_field.wado::$const_obj_4).repr, $mv_arg_1.used);
-    $sroa_d_a_1931 = struct.new "affine_spread_overrides_every_affine_field.wado//Tok" { n: 2 };
+    $sroa_d_a_1927 = struct.new "affine_spread_overrides_every_affine_field.wado//Tok" { n: 2 };
     "core:rt/log_stdout"(local.tee $mv_arg_1(global:affine_spread_overrides_every_affine_field.wado::$const_obj_3).repr, $mv_arg_1.used);
     if ref.is_null(local.tee $moved_8(struct.new "affine_spread_overrides_every_affine_field.wado//Pair" { a: struct.new "affine_spread_overrides_every_affine_field.wado//Tok" { n: 3 }, n: 6 })) == 0 {
         "core:rt/log_stdout"(local.tee $mv_arg_1(global:affine_spread_overrides_every_affine_field.wado::$const_obj_2).repr, $mv_arg_1.used);
@@ -99,7 +99,7 @@ fn "affine_spread_overrides_every_affine_field.wado/run"() {
     }
     "core:rt/log_stdout"(local.tee $mv_arg_1(global:affine_spread_overrides_every_affine_field.wado::$const_obj_1).repr, $mv_arg_1.used);
     "core:rt/log_stdout"(local.tee $mv_arg_1(global:affine_spread_overrides_every_affine_field.wado::$const_obj_0).repr, $mv_arg_1.used);
-    if ref.is_null($sroa_d_a_1931) == 0 {
+    if ref.is_null($sroa_d_a_1927) == 0 {
         let $mv_repr_6: ref Array<u8>;
         let $mv_used_7: i32;
         multivalue_bind [$mv_repr_6, $mv_used_7] = "core:prelude/string.wado/core:prelude/string.wado/String::format<affine_spread_overrides_every_affine_field.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(2);
@@ -113,9 +113,9 @@ fn "affine_spread_overrides_every_affine_field.wado/$cm_export__run"() {
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    let $contract_arg_0: i64;
-    let $contract_arg_1: i64;
-    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
+    let value: i64;
+    let low: i64;
+    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
 }
 
 fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_count) {
@@ -351,31 +351,31 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<affine_spre
     let is_negative_65: bool;
     let x: i64;
     let start_182: i32;
-    let $sroa_out_repr_470: ref Array<u8>;
-    let $sroa_out_used_471: i32;
-    let $sroa_write_back_480: ref "core:prelude/string.wado//String";
-    $sroa_out_repr_470 = builtin::array_new<u8>(21);
-    $sroa_out_used_471 = 5;
-    builtin::array_copy<u8>($sroa_out_repr_470, 0, global:core:prelude/string.wado::$const_obj_7, 0, 5);
+    let $sroa_out_repr_469: ref Array<u8>;
+    let $sroa_out_used_470: i32;
+    let $sroa_write_back_479: ref "core:prelude/string.wado//String";
+    $sroa_out_repr_469 = builtin::array_new<u8>(21);
+    $sroa_out_used_470 = 5;
+    builtin::array_copy<u8>($sroa_out_repr_469, 0, global:core:prelude/string.wado::$const_obj_7, 0, 5);
     is_negative_65 = t < 0;
     t = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(x = builtin::i64_extend_i32_s(t); select i64(x < 0_i64, 0_i64 - x, x)));
     if is_negative_65 {
-        $sroa_out_used_471 = 6;
-        builtin::array_set_u8($sroa_out_repr_470, 5, 45);
+        $sroa_out_used_470 = 6;
+        builtin::array_set_u8($sroa_out_repr_469, 5, 45);
     } else {
     }
-    if @unlikely(local.tee is_negative_65($sroa_out_used_471 + t) > 21) {
+    if @unlikely(local.tee is_negative_65($sroa_out_used_470 + t) > 21) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_480(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_470, used: $sroa_out_used_471 }), is_negative_65);
-        $sroa_out_repr_470 = $sroa_write_back_480.repr;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_479(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_469, used: $sroa_out_used_470 }), is_negative_65);
+        $sroa_out_repr_469 = $sroa_write_back_479.repr;
     }
-    start_182 = $sroa_out_used_471;
-    $sroa_out_used_471 = is_negative_65;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_470, start_182, x, t);
+    start_182 = $sroa_out_used_470;
+    $sroa_out_used_470 = is_negative_65;
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_469, start_182, x, t);
     $inline_core_prelude_string_wado_String__internal_push_view_39: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_39;
     };
-    return $sroa_out_repr_470, $sroa_out_used_471;
+    return $sroa_out_repr_469, $sroa_out_used_470;
 }
 
 export fn "affine_spread_overrides_every_affine_field.wado/$cm_export__run" as "run"

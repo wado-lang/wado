@@ -87,101 +87,101 @@ fn "hfs_nested_loop_iter_n_back_edge.wado/run"() with Stdout {
     let inner: i32;
     let x_69: i64;
     let new_repr: ref Array<u8>;
-    let start_348: i32;
-    let $sroa_out_repr_968: ref Array<u8>;
-    let $sroa_write_back_971: ref "core:prelude/string.wado//String";
-    let $hfs_pos_975: i32;
+    let start_346: i32;
+    let $sroa_out_repr_966: ref Array<u8>;
+    let $sroa_write_back_969: ref "core:prelude/string.wado//String";
+    let $hfs_pos_973: i32;
     state = struct.new "hfs_nested_loop_iter_n_back_edge.wado//State" { pos: 0 };
     sum = 0;
     outer = 0;
-    $hfs_pos_975 = 0;
+    $hfs_pos_973 = 0;
     b0: block {
         l1: loop {
             break_if b0 outer >= 3;
-            sum = sum + $hfs_pos_975;
-            $hfs_pos_975 = $hfs_pos_975 + 100;
-            sum = sum + $hfs_pos_975;
+            sum = sum + $hfs_pos_973;
+            $hfs_pos_973 = $hfs_pos_973 + 100;
+            sum = sum + $hfs_pos_973;
             inner = 0;
-            state.pos = $hfs_pos_975;
+            state.pos = $hfs_pos_973;
             b2: block {
                 l3: loop {
                     break_if b2 inner >= 2;
-                    sum = sum + $hfs_pos_975;
+                    sum = sum + $hfs_pos_973;
                     "hfs_nested_loop_iter_n_back_edge.wado/bump"(state);
                     inner = inner + 1;
-                    $hfs_pos_975 = state.pos;
+                    $hfs_pos_973 = state.pos;
                     continue l3;
                 };
             };
             outer = outer + 1;
-            $hfs_pos_975 = state.pos;
+            $hfs_pos_973 = state.pos;
             continue l1;
         };
     };
     outer = state.pos;
-    $sroa_out_repr_968 = builtin::array_new<u8>(33);
-    $hfs_pos_975 = 0;
+    $sroa_out_repr_966 = builtin::array_new<u8>(33);
+    $hfs_pos_973 = 0;
     $inline_core_prelude_string_wado_String__internal_push_view_16: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_16;
     };
     inner = sum < 0;
     sum = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_69(x_69 = builtin::i64_extend_i32_s(sum); select i64(x_69 < 0_i64, 0_i64 - x_69, x_69)));
     if inner {
-        $hfs_pos_975 = 1;
-        builtin::array_set_u8($sroa_out_repr_968, 0, 45);
+        $hfs_pos_973 = 1;
+        builtin::array_set_u8($sroa_out_repr_966, 0, 45);
     } else {
     }
-    if @unlikely(local.tee inner($hfs_pos_975 + sum) > 33) {
+    if @unlikely(local.tee inner($hfs_pos_973 + sum) > 33) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_971(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_968, used: $hfs_pos_975 }), inner);
-        $sroa_out_repr_968 = $sroa_write_back_971.repr;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_969(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_966, used: $hfs_pos_973 }), inner);
+        $sroa_out_repr_966 = $sroa_write_back_969.repr;
     }
-    start_348 = $hfs_pos_975;
-    $hfs_pos_975 = inner;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_968, start_348, x_69, sum);
-    if @unlikely(local.tee sum($hfs_pos_975 + 1) > builtin::array_len($sroa_out_repr_968)) {
+    start_346 = $hfs_pos_973;
+    $hfs_pos_973 = inner;
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_966, start_346, x_69, sum);
+    if @unlikely(local.tee sum($hfs_pos_973 + 1) > builtin::array_len($sroa_out_repr_966)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_971(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_968, used: $hfs_pos_975 }), sum);
-        $sroa_out_repr_968 = $sroa_write_back_971.repr;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_969(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_966, used: $hfs_pos_973 }), sum);
+        $sroa_out_repr_966 = $sroa_write_back_969.repr;
     }
-    inner = $hfs_pos_975;
-    $hfs_pos_975 = sum;
-    builtin::array_copy<u8>($sroa_out_repr_968, inner, global:hfs_nested_loop_iter_n_back_edge.wado::$const_obj_0, 0, 1);
+    inner = $hfs_pos_973;
+    $hfs_pos_973 = sum;
+    builtin::array_copy<u8>($sroa_out_repr_966, inner, global:hfs_nested_loop_iter_n_back_edge.wado::$const_obj_0, 0, 1);
     sum = outer < 0;
     outer = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_69(x_69 = builtin::i64_extend_i32_s(outer); select i64(x_69 < 0_i64, 0_i64 - x_69, x_69)));
     if sum {
-        if @unlikely(local.tee sum($hfs_pos_975 + 1) > builtin::array_len($sroa_out_repr_968)) {
+        if @unlikely(local.tee sum($hfs_pos_973 + 1) > builtin::array_len($sroa_out_repr_966)) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_971(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_968, used: $hfs_pos_975 }), sum);
-            $sroa_out_repr_968 = $sroa_write_back_971.repr;
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_969(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_966, used: $hfs_pos_973 }), sum);
+            $sroa_out_repr_966 = $sroa_write_back_969.repr;
         }
-        inner = $hfs_pos_975;
-        $hfs_pos_975 = sum;
-        builtin::array_set_u8($sroa_out_repr_968, inner, 45);
+        inner = $hfs_pos_973;
+        $hfs_pos_973 = sum;
+        builtin::array_set_u8($sroa_out_repr_966, inner, 45);
     } else {
     }
-    if @unlikely(local.tee sum($hfs_pos_975 + outer) > builtin::array_len($sroa_out_repr_968)) {
+    if @unlikely(local.tee sum($hfs_pos_973 + outer) > builtin::array_len($sroa_out_repr_966)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_971(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_968, used: $hfs_pos_975 }), sum);
-        $sroa_out_repr_968 = $sroa_write_back_971.repr;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_969(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_966, used: $hfs_pos_973 }), sum);
+        $sroa_out_repr_966 = $sroa_write_back_969.repr;
     }
-    inner = $hfs_pos_975;
-    $hfs_pos_975 = sum;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_968, inner, x_69, outer);
+    inner = $hfs_pos_973;
+    $hfs_pos_973 = sum;
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_966, inner, x_69, outer);
     $inline_core_prelude_string_wado_String__internal_push_view_61: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_61;
     };
     sum = builtin::i32_wrap_i64(local.tee x_69("wasi/stream-new"()));
     outer = builtin::i32_wrap_i64(x_69 >> 32_i64);
     sum = "hfs_nested_loop_iter_n_back_edge.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(sum);
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($hfs_pos_975 + 1)), 0, $sroa_out_repr_968, 0, $hfs_pos_975);
-    builtin::array_set_u8(new_repr, $hfs_pos_975, 10);
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($hfs_pos_973 + 1)), 0, $sroa_out_repr_966, 0, $hfs_pos_973);
+    builtin::array_set_u8(new_repr, $hfs_pos_973, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
         }
-        $hfs_pos_975 = $hfs_pos_975 + 1;
-        "core:rt/cm_stream_write_raw_all_u8"(outer, new_repr, $hfs_pos_975);
+        $hfs_pos_973 = $hfs_pos_973 + 1;
+        "core:rt/cm_stream_write_raw_all_u8"(outer, new_repr, $hfs_pos_973);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {
@@ -205,9 +205,9 @@ fn "hfs_nested_loop_iter_n_back_edge.wado/$cm_export__run"() {
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    let $contract_arg_0: i64;
-    let $contract_arg_1: i64;
-    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
+    let value: i64;
+    let low: i64;
+    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
 }
 
 fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_count) {
