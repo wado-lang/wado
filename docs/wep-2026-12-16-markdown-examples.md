@@ -122,7 +122,9 @@ quoted lines may sit in a function no test calls.
 - The specification keeps its own checker, and the two are not merged. The e2e
   fixtures it quotes run under the compiler's own harness, not `wado test`, so
   rule 4 has no run to ask; and its `fixture` reference reads that harness's
-  conventions, `__DATA__` and helper modules.
+  conventions, `__DATA__` and helper modules. Its `source` is a path from the
+  repository root, which has no package to be relative to; here `source` is
+  relative to the Markdown file, as a link in it is.
 
 ## Roadmap
 

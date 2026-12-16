@@ -23,6 +23,13 @@ pub struct Finding {
     pub why: String,
 }
 
+/// One Markdown file the run read, and what its blocks break.
+#[derive(Debug)]
+pub struct Audit {
+    pub path: String,
+    pub findings: Vec<Finding>,
+}
+
 /// The findings of the Markdown file at `markdown`, in the package rooted at
 /// `package`. `compiled` holds the [`absolute`] path of every file the run
 /// compiles.

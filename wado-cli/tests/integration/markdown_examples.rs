@@ -35,6 +35,21 @@ fn a_readme_that_quotes_compiled_files_passes() {
 }
 
 #[test]
+fn tap_counts_each_markdown_file_as_a_test_point() {
+    let tmp = tempfile::tempdir().unwrap();
+    package(tmp.path(), "# App\n\n```wado\nlet x = 1;\n```\n");
+    fs::write(tmp.path().join("NOTES.md"), "# Notes\n").unwrap();
+    wado_in(tmp.path())
+        .args(["test", "--no-run", "--format", "tap"])
+        .assert()
+        .failure()
+        .stdout(predicate::str::contains("1..5\n"))
+        .stdout(predicate::str::contains("\nok - NOTES.md\n"))
+        .stdout(predicate::str::contains("\nnot ok - README.md\n"))
+        .stdout(predicate::str::contains("README.md:3: a `wado` block"));
+}
+
+#[test]
 fn each_broken_rule_fails_at_its_fence() {
     let tmp = tempfile::tempdir().unwrap();
     package(

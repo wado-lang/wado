@@ -2667,10 +2667,11 @@ fn prewarm_workers(compile_jobs: usize, total_files: usize) -> usize {
 /// whether any did. A run that read two versions of a file describes neither
 /// tree; green is the dangerous outcome, since the pinned generator would
 /// otherwise let a mid-run edit pass silently against the pre-edit build.
-fn report_changed_inputs(changed: &[PathBuf]) -> bool {
+fn report_changed_inputs(changed: &[PathBuf], reporter: &dyn TestReporter) -> bool {
     if changed.is_empty() {
         return false;
     }
+    reporter.on_bail_out("source files changed while the run was in progress");
     eprintln!(
         "\nerror: {} source file(s) changed while the run was in progress, so these results \
          describe neither the old tree nor the new one:",
@@ -2706,10 +2707,10 @@ fn write_profile(
     Ok(())
 }
 
-/// What the `wado` blocks of `runs`' Markdown break of the rules
-/// `markdown_examples` holds them to, against every file the runs compile.
-/// Markdown in no package has no package to stay inside, so it is not read.
-fn audit_markdown(runs: &[PackageRun]) -> Vec<markdown_examples::Finding> {
+/// Each of `runs`' Markdown files, held to the rules `markdown_examples`
+/// states against every file the runs compile. Markdown in no package has no
+/// package to stay inside, so it is not read.
+fn audit_markdown(runs: &[PackageRun]) -> Vec<markdown_examples::Audit> {
     let compiled: IndexSet<PathBuf> = runs
         .iter()
         .flat_map(|run| &run.paths)
@@ -2717,12 +2718,14 @@ fn audit_markdown(runs: &[PackageRun]) -> Vec<markdown_examples::Finding> {
         .collect();
     runs.iter()
         .flat_map(|run| &run.markdown)
-        .flat_map(|doc| {
-            let doc = Path::new(doc);
-            let dir = doc.parent().expect("a file has a directory");
-            package_root(&absolute(dir), &Disk)
-                .map(|package| markdown_examples::audit(doc, &package, &compiled))
-                .unwrap_or_default()
+        .filter_map(|doc| {
+            let path = Path::new(doc);
+            let dir = path.parent().expect("a file has a directory");
+            let package = package_root(&absolute(dir), &Disk)?;
+            Some(markdown_examples::Audit {
+                path: doc.clone(),
+                findings: markdown_examples::audit(path, &package, &compiled),
+            })
         })
         .collect()
 }
@@ -2773,7 +2776,7 @@ pub async fn run(opts: TestOptions) -> Result<(), CliExit> {
     ));
 
     // Before the cache takes its hits out of the paths: a hit is compiled too.
-    let markdown_findings = audit_markdown(&package_runs);
+    let markdown = audit_markdown(&package_runs);
 
     // Settled before anything is sized by the work, which the hits are not.
     let cached: Vec<Vec<(String, Tally)>> = package_runs
@@ -2793,8 +2796,12 @@ pub async fn run(opts: TestOptions) -> Result<(), CliExit> {
     let reporter: Arc<dyn TestReporter> = match format {
         TestFormat::Verbose => Arc::new(VerboseReporter::new(overall_start)),
         TestFormat::Heartbeat => Arc::new(HeartbeatReporter::new(overall_start, total_files)),
-        // TAP plans a line for every file, a cached one included.
-        TestFormat::Tap => Arc::new(TapReporter::new(overall_start, total_files + cached_files)),
+        // TAP plans a line for every file, a cached one and a Markdown one
+        // included.
+        TestFormat::Tap => Arc::new(TapReporter::new(
+            overall_start,
+            total_files + cached_files + markdown.len(),
+        )),
     };
 
     // One view of the source tree for the whole run, across packages.
@@ -2870,17 +2877,13 @@ pub async fn run(opts: TestOptions) -> Result<(), CliExit> {
         Ok(())
     };
     reporter.on_recap();
-    let entries: Vec<(&str, Option<&str>)> = markdown_findings
-        .iter()
-        .map(|f| (f.at.as_str(), Some(f.why.as_str())))
-        .collect();
-    reporter.on_markdown_findings(&failure_recap_lines("markdown example failures:", &entries));
+    reporter.on_markdown(&markdown);
     reported?;
 
-    if report_changed_inputs(&changed) {
+    if report_changed_inputs(&changed, reporter.as_ref()) {
         return Err(CliExit::silent_failure(1));
     }
-    if grand.failed() || !markdown_findings.is_empty() {
+    if grand.failed() || markdown.iter().any(|a| !a.findings.is_empty()) {
         return Err(CliExit::silent_failure(1));
     }
     Ok(())
