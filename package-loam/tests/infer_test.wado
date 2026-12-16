@@ -1,7 +1,7 @@
 //! What stage 0 proves of a graph, and what it stops the build for.
 
-use { ElementKind } from "../src/runtime/tensor.wado";
-use { AttentionOperands, CoreNode } from "../src/core.wado";
+use { ElementKind, UnaryOp } from "../src/runtime/tensor.wado";
+use { AttentionOperands, CoreNode, CoreOp } from "../src/core.wado";
 use { Extent } from "../src/extent.wado";
 use { Attr, Elements, Node } from "../src/graph.wado";
 use {
@@ -842,6 +842,15 @@ test "Softmax before opset 13 normalizes from its axis on, and along the last ax
     assert last.axis == 2 && !last.flattened;
     let current = softmax_lane(&softmax(null), 3, Option::Some(13 as i64)).unwrap();
     assert current.axis == 2 && !current.flattened;
+}
+
+test "an operation's facts state how it reads each operand" {
+    let expand = CoreOp::Expand.facts();
+    assert expand.reads_elements(0) && !expand.reads_elements(1);
+    assert !CoreOp::Range.facts().reads_elements(0);
+    assert CoreOp::Gather(2).facts().gather_axis == Option::Some(2);
+    assert CoreOp::Unary(UnaryOp::Relu).facts().elementwise;
+    assert !CoreOp::Transpose([1, 0]).facts().elementwise;
 }
 
 test "arithmetic before opset 7 aligns B at A's axis and stretches it over the axes after" {

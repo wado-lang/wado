@@ -439,36 +439,49 @@ impl CoreNode {
     }
 }
 
-/// Whether `op` computes each element from its operands' at that position,
-/// which numpy's broadcast aligns at their ends.
-pub fn is_elementwise(op: &CoreOp) -> bool {
-    return match op {
-        Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) => true,
-        Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | ShapeOf(_) | _::Range | Fill(_) | Reshape(_) | Carry(_) | _::Expand | Transpose(_) | Concat(_) | Gather(_) | Slice(_) | Part(_) | MatMul(_) | Gemm(_) | Conv(_) | MaxPool(_) | Attention(_) | PackedMatMul(_) | PackedGather(_) | Experts(_) | If(_) => false,
-    };
+/// What the analyses read of an operation beyond its attributes.
+pub struct OpFacts {
+    /// Whether it computes each element from its operands' at that position,
+    /// which numpy's broadcast aligns at their ends.
+    pub elementwise: bool = false,
+    /// The operands it reads as the build knows them rather than by their
+    /// elements, as a range reads its bounds and an attention its sequence
+    /// lengths.
+    pub known_operands: KnownOperands = KnownOperands::These([]),
+    /// The axis of its first operand it gathers along, where it gathers the
+    /// slices its second operand's indices name.
+    pub gather_axis: Option<i32> = null,
 }
 
-/// The axis of its first operand that `op` gathers along, where it gathers
-/// the slices its second operand's indices name: a packed table's rows, or
-/// `Gather`'s axis.
-pub fn gather_axis(op: &CoreOp) -> Option<i32> {
-    return match op {
-        Gather(axis) => Option::Some(*axis),
-        PackedGather(_) => Option::Some(0),
-        _ => null,
-    };
+/// Which operands an operation reads as the build knows them.
+pub variant KnownOperands {
+    Every,
+    These(List<i32>),
 }
 
-/// Whether `op` reads its operand `index`'s elements, rather than read it as
-/// the build knows it, as a range reads its bounds and an attention its
-/// sequence lengths.
-pub fn reads_elements(op: &CoreOp, index: i32) -> bool {
-    return match op {
-        ShapeOf(_) | _::Range | Fill(_) => false,
-        _::Expand => index == 0,
-        Attention(_) => index != SEQUENCE_LENGTHS && index != TOTAL_LENGTH,
-        Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | Reshape(_) | Carry(_) | Transpose(_) | Concat(_) | Gather(_) | Slice(_) | Part(_) | MatMul(_) | Gemm(_) | Conv(_) | MaxPool(_) | PackedMatMul(_) | PackedGather(_) | Experts(_) | If(_) => true,
-    };
+impl OpFacts {
+    /// Whether the operation reads its operand `index`'s elements.
+    pub fn reads_elements(&self, index: i32) -> bool {
+        return match &self.known_operands {
+            _::Every => false,
+            These(known) => !known.contains(&index),
+        };
+    }
+}
+
+impl CoreOp {
+    /// One row per operation, so a new one states every fact in one place.
+    pub fn facts(&self) -> OpFacts {
+        return match self {
+            Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) => OpFacts { elementwise: true },
+            ShapeOf(_) | _::Range | Fill(_) => OpFacts { known_operands: KnownOperands::Every },
+            _::Expand => OpFacts { known_operands: KnownOperands::These([1]) },
+            Attention(_) => OpFacts { known_operands: KnownOperands::These([SEQUENCE_LENGTHS, TOTAL_LENGTH]) },
+            Gather(axis) => OpFacts { gather_axis: Option::Some(*axis) },
+            PackedGather(_) => OpFacts { gather_axis: Option::Some(0) },
+            Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | Reshape(_) | Carry(_) | Transpose(_) | Concat(_) | Slice(_) | Part(_) | MatMul(_) | Gemm(_) | Conv(_) | MaxPool(_) | PackedMatMul(_) | Experts(_) | If(_) => OpFacts {},
+        };
+    }
 }
 
 impl Applied for CoreNode {
