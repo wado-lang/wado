@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797382481239,
+  "lastUpdate": 1797384495567,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -93953,6 +93953,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/a933ff0ee2b5feb44e044702f0116445a60a38ff"
         },
         "date": 1797382480032,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7688,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25900,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346769,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3b825d384c6cd01eb0002b9ebadea9bf01e88b37",
+          "message": "Merge pull request #3068 from wado-lang/refactor/loam-decompose\n\nrefactor(loam): an ONNX node's decomposition lives apart from the core checker",
+          "timestamp": "2026-12-16T09:41:29+09:00",
+          "tree_id": "352884fb2d7ce112ceb63c92dd59cc62202b0632",
+          "url": "https://github.com/wado-lang/wado/commit/3b825d384c6cd01eb0002b9ebadea9bf01e88b37"
+        },
+        "date": 1797384495158,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
