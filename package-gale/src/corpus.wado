@@ -10,16 +10,18 @@ use { from_string, to_string_pretty } from "core:json";
 use { line_starts, line_at } from "./runtime/lex.wado";
 
 /// The paths to process: every `--paths-from <file>` list, one path per line,
-/// plus any bare argument ending in `extension`. `flags` are the arguments the
-/// caller reads itself. Any other argument stops the run, as does naming no
-/// path, and a list that cannot be read yields its own path so the run reports
-/// it: none may leave a run that checked nothing looking clean.
-pub fn collect_paths<S: AsStrSlice>(
+/// plus any bare argument ending in one of `extensions`. `flags` are the
+/// arguments the caller reads itself. Any other argument stops the run, as do
+/// a listed path without one of `extensions` and naming no path, and a list
+/// that cannot be read yields its own path so the run reports it: none may
+/// leave a run that checked nothing looking clean.
+pub fn collect_paths(
     argv: &List<String>,
-    extension: S,
+    extensions: List<String>,
     flags: List<String>,
 ) -> List<String> with (Stderr, Preopens) {
     let mut paths: List<String> = [];
+    let has_extension = |path: &String| extensions.iter_ref().any(|e| path.ends_with(e));
     for let mut i = 0; i < argv.len(); i += 1 {
         if argv[i] == "--paths-from" {
             assert i + 1 < argv.len(), "--paths-from needs a file";
@@ -28,6 +30,7 @@ pub fn collect_paths<S: AsStrSlice>(
                 Ok(list) => {
                     for let line of list.lines() {
                         if !line.is_empty() {
+                            assert has_extension(&line), `a listed path ends in one of ${extensions:?}: ${line}`;
                             paths.push(line);
                         }
                     }
@@ -37,7 +40,7 @@ pub fn collect_paths<S: AsStrSlice>(
                     paths.push(argv[i]);
                 },
             }
-        } else if argv[i].ends_with(extension) {
+        } else if has_extension(&argv[i]) {
             paths.push(argv[i]);
         } else if !flags.contains_str(&argv[i]) {
             panic(`unknown argument: ${argv[i]}`);
@@ -63,8 +66,9 @@ pub struct CheckedFile {
 
 /// Read each of `paths` and print one tab-separated line per file: `ok` and
 /// the path, or `ng`, the path, the diagnostic count, the first one's line,
-/// its message and its detail. Then a summary on stderr.
-pub fn check_corpus(paths: &List<String>, check: fn(&String) -> CheckedFile) with (Stdout, Stderr, Preopens) {
+/// its message and its detail. Then a summary on stderr. `check` takes the
+/// path and the source.
+pub fn check_corpus(paths: &List<String>, check: fn(&String, &String) -> CheckedFile) with (Stdout, Stderr, Preopens) {
     let mut bad = 0;
     for let path of paths {
         let source = match fs::read_to_string(path) {
@@ -76,7 +80,7 @@ pub fn check_corpus(paths: &List<String>, check: fn(&String) -> CheckedFile) wit
                 continue;
             },
         };
-        let c = check(&source);
+        let c = check(path, &source);
         let suffix = if c.suffix.is_empty() { "" } else { `\t${c.suffix}` };
         if c.diagnostics == 0 {
             println(`ok\t${*path}${suffix}`);

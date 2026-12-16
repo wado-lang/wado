@@ -144,7 +144,7 @@ theorem reserve_step (o : Output) (bytes : Arr) (base s n F : Nat) (pre : ByteAr
   have hlen := hh.length
   have hR : s + out.size + n ≤ reserveLen cap (s + out.size) n ∧
       reserveLen cap (s + out.size) n < 2 * (s + out.size + n) := by
-    simp only [reserveLen]; omega
+    simp only [reserveLen, grownSize]; split <;> omega
   obtain ⟨mem', P', B', bs', bins', fr', hr, h', hsz', hPB', hLR, hRB, hB'31, hcase, hcp, hce, hgl, hoth⟩ :=
     reserve_grows mem F (outWith o bytes (s + out.size)) P B cap (s + out.size) n hh hb hc rfl hown hsc hcB hB31
       (by omega) (by omega) (by omega) (fun hBR => by

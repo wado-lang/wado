@@ -4,7 +4,7 @@
 //! devices.md § "An extent that varies is a capacity".
 
 use { HashMap } from "core:collections";
-use { CoreNode, is_elementwise } from "./core.wado";
+use { CoreNode } from "./core.wado";
 use { Graph } from "./graph.wado";
 use { Checked, owed_presumed } from "./infer.wado";
 use { branches } from "./lowering.wado";
@@ -232,7 +232,7 @@ fn carried(
     };
     let out = shapes[operation.results[0]];
     let mut merges = List::<Option<List<Poly>>>::filled(out.rank(), null) as Merges;
-    if operation.op matches { _::MatMul | Gemm(_) | PackedMatMul(_) } {
+    if operation.op matches { MatMul(_) | Gemm(_) | PackedMatMul(_) } {
         // A product keeps the rows of its left operand apart, the axes before
         // the one it contracts.
         let [a, a_rank] = [operands[0], shapes[operation.operands[0]].rank()];
@@ -251,7 +251,7 @@ fn carried(
                 }
                 Result::Ok(Option::Some(merges));
             },
-            _::MatMul => {
+            MatMul(_) => {
                 let b = shapes[operation.operands[1]];
                 // A vector on the right leaves no axis of its own in the product.
                 let lead = out.rank() - a_rank + if b.rank() == 1 { 1 } else { 0 };
@@ -300,7 +300,7 @@ fn carried(
         }
         return Result::Ok(Option::Some(merges));
     }
-    if !is_elementwise(&operation.op) {
+    if !operation.op.facts().elementwise {
         return reads();
     }
     // Numpy's broadcast aligns the operands at their ends.

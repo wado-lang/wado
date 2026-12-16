@@ -197,6 +197,13 @@ impl<T> IndexValue<RangeInclusive<i32>> for Array<T> {
     }
 }
 
+/// The capacity a buffer of `capacity` grows to so it holds `needed`: double
+/// it, but no further than `i32::MAX`, where doubling would wrap negative.
+internal fn grown_capacity(capacity: i32, needed: i32) -> i32 {
+    let doubled = if capacity > i32::MAX / 2 { i32::MAX } else { capacity * 2 };
+    return i32::max(doubled, needed);
+}
+
 /// True when `a[a_start..a_end)` and `b[b_start..b_end)` hold equal elements.
 internal fn seq_eq<T: Eq>(a: &Array<T>, a_start: i32, a_end: i32, b: &Array<T>, b_start: i32, b_end: i32) -> bool {
     let len = a_end - a_start;

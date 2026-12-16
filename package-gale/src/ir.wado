@@ -22,6 +22,7 @@ use {
     DEFAULT_MODE,
     GrammarKind,
     GrammarOption,
+    ModeOp,
     NamedAction,
     NO_MODE,
     OptionValue,
@@ -299,7 +300,71 @@ internal fn check_references(grammar: &Grammar) -> Result<(), ParseError> {
             );
         }
     }
+    if grammar.kind matches { _::Parser } {
+        return Result::Ok(());
+    }
+    return check_literal_aliases(grammar);
+}
+
+/// Reject a parser literal two lexer rules spell exactly: ANTLR4 maps it to no
+/// token (error 126), whichever modes the rules sit in and whatever type they
+/// emit.
+fn check_literal_aliases(grammar: &Grammar) -> Result<(), ParseError> {
+    let mut spelled: List<String> = [];
+    let mut twice: List<String> = [];
+    for let rule of &grammar.lexer_rules {
+        if let Some(text) = lexer_alias_text(rule) {
+            if spelled.contains_str(&text) {
+                push_unique(&mut twice, text);
+            } else {
+                spelled.push(text);
+            }
+        }
+    }
+    for let rule of &grammar.parser_rules {
+        for let alt of &rule.alternatives {
+            if let Some(text) = literal_among(&alt.elements, &twice) {
+                return Result::Err(
+                    ParseError::new(
+                        `'${text}' in "${rule.name}" names no single token: more than one lexer rule spells exactly it`,
+                        Span::new(0, 0),
+                        ["a token name, or a literal one lexer rule spells"],
+                    ),
+                );
+            }
+        }
+    }
     return Result::Ok(());
+}
+
+/// The first literal in `elements`, at any depth, whose text is one of `texts`.
+fn literal_among(elements: &List<Element>, texts: &List<String>) -> Option<String> {
+    for let elem of elements {
+        let inner: List<Element> = match elem {
+            Literal(l) => {
+                if texts.contains_str(&l.text) {
+                    return Some(l.text);
+                }
+                [];
+            },
+            Repeat(rep) => [rep.element],
+            Group(g) => {
+                for let alt of &g.alternatives {
+                    if let Some(text) = literal_among(&alt.elements, texts) {
+                        return Some(text);
+                    }
+                }
+                [];
+            },
+            Label(lab) => [lab.element],
+            Not(n) => [n.element],
+            _ => [],
+        };
+        if let Some(text) = literal_among(&inner, texts) {
+            return Some(text);
+        }
+    }
+    return null;
 }
 
 /// Whether `-> type(target)` names a kind: a token of the grammar, `EOF`, or a
@@ -1102,11 +1167,8 @@ internal enum TokenSource {
 /// Mode fields:
 /// - `mode` is the index into `Grammar.mode_names` for the mode this rule
 ///   lives in (0 = DEFAULT_MODE).
-/// - `push_mode` is an index into `Grammar.mode_names` for `pushMode(X)`,
-///   or NO_MODE (-1) if no push.
-/// - `set_mode` is an index into `Grammar.mode_names` for `mode(X)` (which
-///   replaces the top of the mode stack), or NO_MODE (-1) if not set.
-/// - `pop_mode` is true if `popMode` was specified.
+/// - `mode_ops` are the rule's `pushMode` / `popMode` / `mode` commands, in
+///   the order written, which is the order ANTLR4 runs them.
 ///
 /// Token semantics fields (lexer commands per ANTLR4):
 /// - `skip` is true if `-> skip` was specified.
@@ -1124,9 +1186,7 @@ internal struct LexerRule {
     pub type_override: Option<String>,
     pub channel: i32,
     pub mode: i32,
-    pub set_mode: i32,
-    pub push_mode: i32,
-    pub pop_mode: bool,
+    pub mode_ops: List<ModeOp> = [],
     pub source: TokenSource,
     /// Its place in a lexer grammar's `tokens { }`, which ANTLR4 numbers before
     /// any rule, a rule's body or not.
@@ -1172,6 +1232,15 @@ internal fn resolve_case_insensitivity(grammar: &mut Grammar) {
 }
 
 impl LexerRule {
+    /// Whether the rule writes any `->` command.
+    pub fn has_commands(&self) -> bool {
+        return self.skip
+            || self.more
+            || self.type_override matches { Some(_) }
+            || self.channel != 0
+            || !self.mode_ops.is_empty();
+    }
+
     pub fn new<S: AsStrSlice>(name: S, is_fragment: bool, skip: bool, body: List<LexerAlternative>) -> LexerRule {
         return LexerRule {
             name: name.to_string(),
@@ -1182,9 +1251,6 @@ impl LexerRule {
             type_override: null,
             channel: 0,
             mode: DEFAULT_MODE,
-            set_mode: NO_MODE,
-            push_mode: NO_MODE,
-            pop_mode: false,
             source: TokenSource::Rule,
             options: [],
             body,
@@ -1553,11 +1619,10 @@ fn drop_empty_modes(g: &mut Grammar) {
     }
     for let r of &g.lexer_rules {
         used[r.mode] = true;
-        if r.push_mode >= 0 {
-            used[r.push_mode] = true;
-        }
-        if r.set_mode >= 0 {
-            used[r.set_mode] = true;
+        for let op of &r.mode_ops {
+            if let Some(m) = op.target() {
+                used[m] = true;
+            }
         }
     }
     let mut names: List<String> = [];
@@ -1578,12 +1643,7 @@ fn drop_empty_modes(g: &mut Grammar) {
         let r = &mut g.lexer_rules[i];
         r.mode = remap[r.mode];
         assert r.mode >= 0, "a mode holding a rule cannot be discarded";
-        if r.push_mode >= 0 {
-            r.push_mode = remap[r.push_mode];
-        }
-        if r.set_mode >= 0 {
-            r.set_mode = remap[r.set_mode];
-        }
+        r.mode_ops = r.mode_ops.iter_ref().map(|op| op.remapped(&remap)).collect();
     }
 }
 
@@ -1613,12 +1673,7 @@ fn rebase_lexer_rules(g: &Grammar, modes: &mut List<String>, channels: &mut List
     let mut out: List<LexerRule> = [];
     for let mut r of g.lexer_rules {
         r.mode = mode_remap[r.mode];
-        if r.push_mode >= 0 {
-            r.push_mode = mode_remap[r.push_mode];
-        }
-        if r.set_mode >= 0 {
-            r.set_mode = mode_remap[r.set_mode];
-        }
+        r.mode_ops = r.mode_ops.iter_ref().map(|op| op.remapped(&mode_remap)).collect();
         // A `channels { }` block is the grammar's own numbering, so inside its
         // range an id and the name declared at that index are one channel and
         // rebasing carries both. Past the range a numeric `channel(N)` has no
@@ -1717,10 +1772,12 @@ internal fn alias_parser_literals(grammar: &mut Grammar) {
     let mut names: List<String> = [];
     for let rule of &grammar.lexer_rules {
         if let Some(t) = lexer_alias_text(rule) {
-            // First rule wins; a later duplicate is already unreachable.
-            if !texts.contains_str(&t) {
+            let i = index_of_str(&texts, &t);
+            if i < 0 {
                 texts.push(t);
                 names.push(rule.name);
+            } else {
+                names[i] = "";
             }
         }
     }
@@ -1752,6 +1809,7 @@ fn alias_element(elem: &Element, texts: &List<String>, names: &List<String>) -> 
             if i < 0 {
                 *elem;
             } else {
+                assert !names[i].is_empty(), "a parser literal is spelled by one lexer rule (`check_literal_aliases`)";
                 Element::TokenRef(TokenRefElement::with_options(names[i], l.options));
             }
         },

@@ -1715,24 +1715,6 @@ fn scan_e_atom(tokens: &Array<TokenKind>, pos: i32, memo: &mut ScanMemo<()>) -> 
     return -1;
 }
 
-fn scan_e_lr_0(tokens: &Array<TokenKind>, pos: i32, memo: &mut ScanMemo<()>) -> i32 {
-    let mut pos = pos;
-    if pos >= tokens.len() || tokens[pos] != TokenKind::LIT_DOT { return -1; }
-    pos += 1;
-    if pos >= tokens.len() || tokens[pos] != TokenKind::ID { return -1; }
-    pos += 1;
-    return pos;
-}
-
-fn scan_e_lr_1(tokens: &Array<TokenKind>, pos: i32, memo: &mut ScanMemo<()>) -> i32 {
-    let mut pos = pos;
-    if pos >= tokens.len() || tokens[pos] != TokenKind::LIT_DOT { return -1; }
-    pos += 1;
-    if pos >= tokens.len() || tokens[pos] != TokenKind::LIT_this { return -1; }
-    pos += 1;
-    return pos;
-}
-
 fn scan_e_lr_3(tokens: &Array<TokenKind>, pos: i32, memo: &mut ScanMemo<()>) -> i32 {
     let mut pos = pos;
     if pos >= tokens.len() || tokens[pos] != TokenKind::LIT_STAR { return -1; }
@@ -1748,6 +1730,24 @@ fn scan_e_lr_4(tokens: &Array<TokenKind>, pos: i32, memo: &mut ScanMemo<()>) -> 
     pos += 1;
     pos = scan_e(tokens, pos, memo, 2);
     if pos < 0 { return -1; }
+    return pos;
+}
+
+fn scan_e_lr_0(tokens: &Array<TokenKind>, pos: i32, memo: &mut ScanMemo<()>) -> i32 {
+    let mut pos = pos;
+    if pos >= tokens.len() || tokens[pos] != TokenKind::LIT_DOT { return -1; }
+    pos += 1;
+    if pos >= tokens.len() || tokens[pos] != TokenKind::ID { return -1; }
+    pos += 1;
+    return pos;
+}
+
+fn scan_e_lr_1(tokens: &Array<TokenKind>, pos: i32, memo: &mut ScanMemo<()>) -> i32 {
+    let mut pos = pos;
+    if pos >= tokens.len() || tokens[pos] != TokenKind::LIT_DOT { return -1; }
+    pos += 1;
+    if pos >= tokens.len() || tokens[pos] != TokenKind::LIT_this { return -1; }
+    pos += 1;
     return pos;
 }
 
@@ -1767,7 +1767,23 @@ fn scan_e__walk(tokens: &Array<TokenKind>, pos: i32, memo: &mut ScanMemo<()>, mi
     if pos < 0 { return -1; }
     loop {
         let suffix_kind = if pos < tokens.len() { tokens[pos] } else { TokenKind::EOF };
-        if suffix_kind == TokenKind::LIT_DOT {
+        if suffix_kind == TokenKind::LIT_STAR {
+            if 2 >= min_prec {
+                let lr_saved_pos = pos;
+                pos = scan_e_lr_3(tokens, pos, memo);
+                if pos < 0 { pos = lr_saved_pos; break; }
+            } else {
+                break;
+            }
+        } else if _kind_set_1(suffix_kind) {
+            if 1 >= min_prec {
+                let lr_saved_pos = pos;
+                pos = scan_e_lr_4(tokens, pos, memo);
+                if pos < 0 { pos = lr_saved_pos; break; }
+            } else {
+                break;
+            }
+        } else if suffix_kind == TokenKind::LIT_DOT {
             let second_kind = if pos + 1 < tokens.len() { tokens[pos + 1] } else { TokenKind::EOF };
             if second_kind == TokenKind::ID {
                 if 4 >= min_prec {
@@ -1785,22 +1801,6 @@ fn scan_e__walk(tokens: &Array<TokenKind>, pos: i32, memo: &mut ScanMemo<()>, mi
                 } else {
                     break;
                 }
-            }
-        } else if suffix_kind == TokenKind::LIT_STAR {
-            if 2 >= min_prec {
-                let lr_saved_pos = pos;
-                pos = scan_e_lr_3(tokens, pos, memo);
-                if pos < 0 { pos = lr_saved_pos; break; }
-            } else {
-                break;
-            }
-        } else if _kind_set_1(suffix_kind) {
-            if 1 >= min_prec {
-                let lr_saved_pos = pos;
-                pos = scan_e_lr_4(tokens, pos, memo);
-                if pos < 0 { pos = lr_saved_pos; break; }
-            } else {
-                break;
             }
         } else {
             break;
@@ -1854,33 +1854,7 @@ fn _parse_e__inner(p: &mut Parser, min_prec: i32 = 0) {
     loop {
         if p.recovering { break; }
         let _sk = p.peek_kind();
-        if _sk == TokenKind::LIT_DOT {
-            if p.peek_at(1) == TokenKind::ID {
-                if 4 >= min_prec {
-                    if scan_e_lr_0(&p.kinds, p.pos, &mut p.memo) < 0 {
-                        break;
-                    }
-                    p.b.start_node_at(_cp, NodeKind::e, _start);
-                    p.take();
-                    p.expect(TokenKind::ID, &SYNC_1, true);
-                    p.b.finish_node(p.last_end());
-                } else {
-                    break;
-                }
-            } else {
-                if 3 >= min_prec {
-                    if scan_e_lr_1(&p.kinds, p.pos, &mut p.memo) < 0 {
-                        break;
-                    }
-                    p.b.start_node_at(_cp, NodeKind::e, _start);
-                    p.take();
-                    p.expect(TokenKind::LIT_this, &SYNC_1, true);
-                    p.b.finish_node(p.last_end());
-                } else {
-                    break;
-                }
-            }
-        } else if _sk == TokenKind::LIT_STAR {
+        if _sk == TokenKind::LIT_STAR {
             if 2 >= min_prec {
                 if scan_e_lr_3(&p.kinds, p.pos, &mut p.memo) < 0 {
                     break;
@@ -1905,6 +1879,32 @@ fn _parse_e__inner(p: &mut Parser, min_prec: i32 = 0) {
                 p.b.finish_node(p.last_end());
             } else {
                 break;
+            }
+        } else if _sk == TokenKind::LIT_DOT {
+            if p.peek_at(1) == TokenKind::ID {
+                if 4 >= min_prec {
+                    if scan_e_lr_0(&p.kinds, p.pos, &mut p.memo) < 0 {
+                        break;
+                    }
+                    p.b.start_node_at(_cp, NodeKind::e, _start);
+                    p.take();
+                    p.expect(TokenKind::ID, &SYNC_1, true);
+                    p.b.finish_node(p.last_end());
+                } else {
+                    break;
+                }
+            } else {
+                if 3 >= min_prec {
+                    if scan_e_lr_1(&p.kinds, p.pos, &mut p.memo) < 0 {
+                        break;
+                    }
+                    p.b.start_node_at(_cp, NodeKind::e, _start);
+                    p.take();
+                    p.expect(TokenKind::LIT_this, &SYNC_1, true);
+                    p.b.finish_node(p.last_end());
+                } else {
+                    break;
+                }
             }
         } else {
             break;

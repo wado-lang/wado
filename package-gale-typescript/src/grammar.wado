@@ -1,0 +1,35 @@
+//! The TypeScript recognizer, the one clause that generates it.
+
+pub use {
+    CstStore,
+    Diagnostic,
+    DiagnosticCode,
+    EventTag,
+    Lexer,
+    LexerView,
+    NodeKind,
+    ParseResult,
+    Parser,
+    TokenKind,
+    TokenStream,
+    TypeScriptLexerBase,
+    TypeScriptParserBase,
+    parse,
+    parse_program,
+    to_string_tree,
+    token_kind_name,
+    tokenize,
+} from "../assets/grammar/TypeScriptLexer.g4"
+    with {
+        generator: {
+            module: "wado-lang:gale",
+            inputs: ["../assets/grammar/TypeScriptParser.g4"],
+        },
+    };
+internal use { resolve_positions } from "../assets/grammar/TypeScriptLexer.g4"
+    with {
+        generator: {
+            module: "wado-lang:gale",
+            inputs: ["../assets/grammar/TypeScriptParser.g4"],
+        },
+    };

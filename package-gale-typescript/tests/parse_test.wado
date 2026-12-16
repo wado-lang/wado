@@ -1,23 +1,15 @@
-//! Driver test for the TypeScript grammar: tokenization and parse trees, with
-//! the base ports `tools/typescript_recognizer.wado` installs.
+//! Tokenization and parse trees, with the base ports the library installs.
 
-use ts from "./grammars/TypeScriptLexer.g4"
-    with {
-        generator: {
-            module: "../src/generator.wado",
-            inputs: ["./grammars/TypeScriptParser.g4"],
-            output_dir: "./generated/cst_typescript",
-        },
-    };
-use { normalize_tree } from "./support/tree_compare.wado";
-use { with_typescript_bases } from "../tools/typescript_recognizer.wado";
+use ts from "../src/grammar.wado";
+use { normalize_tree } from "wado-lang:gale";
+use { diagnose, parse_typescript, tokenize_typescript, with_typescript_bases, Dialect } from "../src/lib.wado";
 
 fn ts_tokenize<S: AsStrSlice>(input: S) -> ts::TokenStream {
-    return with_typescript_bases(|| ts::tokenize(input));
+    return with_typescript_bases(Dialect::Ts, || ts::tokenize(input));
 }
 
 fn ts_parse<S: AsStrSlice>(input: S) -> ts::ParseResult {
-    return with_typescript_bases(|| ts::parse(input));
+    return with_typescript_bases(Dialect::Ts, || ts::parse(input));
 }
 
 fn assert_tree<S: AsStrSlice, S1: AsStrSlice>(input: S, expected: S1) {
@@ -433,4 +425,172 @@ test "template interpolation: the base tracks which brace closes the hole" {
         }
     }
     assert backticks == 2, "expected 2 BackTick tokens (open + close)";
+}
+
+fn assert_program_parses(source: String, dialect: Dialect = Dialect::Ts) {
+    let result = parse_typescript(&source, dialect);
+    assert result.diagnostics.is_empty(), `${result.diagnostics.len()}: ${source}`;
+}
+
+test "a file may open with a hashbang, and only a file" {
+    assert_program_parses("#!/usr/bin/env node\nlet x = 1;\n");
+    assert !parse_typescript("let x = 1;\n#!/usr/bin/env node\n", Dialect::Ts).diagnostics.is_empty();
+}
+
+test "a .tsx file reads JSX where an expression starts" {
+    for let source of [
+        "const a = <div />;", "const a = <div className=\"x\" hidden>text {name} more</div>;",
+        "const a = <a.b.C {...props} key={k} />;", "const a = <svg:rect x='1' />;",
+        "const a = <>\n  <A />\n  {items.map((i) => <li key={i}>{i}</li>)}\n</>;",
+        "const a = <A render={<B />} style={{ color: 'red' }} />;", "const a = cond ? <A /> : <B data-x=\"1\" />;",
+        "const a = <p>{/* a comment */}{`t ${x} u`}</p>;",
+        "function F() { return (\n    <ul>\n      {ok && <li>yes</li>}\n    </ul>\n  ); }", "const b = x < y && y > z;",
+        "const c = new Map<string, Array<number>>();", "const d = f<number>(1);",
+    ] as List<String> {
+        assert_program_parses(source, Dialect::Tsx);
+    }
+}
+
+test "a .ts file reads `<` as a type argument or a comparison" {
+    assert_program_parses("const a = <number>x;");
+    assert !parse_typescript("const a = <div />;", Dialect::Ts).diagnostics.is_empty();
+}
+
+test "a .tsx file has no `<T>` cast" {
+    assert !parse_typescript("const a = <number>x;", Dialect::Tsx).diagnostics.is_empty();
+}
+
+// As tsc reads them: a bare `<T>` opens an element in `.tsx`, and a name
+// followed by `,` or by `extends` and a type opens type parameters.
+
+test "a .tsx file reads `<T,>` and `<T extends U>` as type parameters" {
+    for let source of [
+        "const f = <T,>(x: T) => x;", "const g = <T extends object>(x: T): T => x;",
+        "const h = <K, V>(k: K, v: V) => [k, v];", "const a = <T extends={1} />;", "const c = <T extends />;",
+        "const i = <T /*c*/,>(x: T) => x;", "const j = <T // c\n,>(x: T) => x;",
+        "const k = <T /*c*/ extends object>(x: T) => x;", "const b = <A /*c*/ b='1' />;",
+        "const l = <T = number>(x: T) => x;", "const m = <T=number,>(x: T) => x;",
+    ] as List<String> {
+        assert_program_parses(source, Dialect::Tsx);
+    }
+}
+
+test "a .tsx element starts wherever an expression may" {
+    for let source of [
+        "<div />;", "const x = 1; <div />;", "async function f() { await <div />; }", "const s = `a${<b />}c`;",
+        "if (c) {} <div />;", "const t = a + <A />;",
+    ] as List<String> {
+        assert_program_parses(source, Dialect::Tsx);
+    }
+}
+
+/// How many `/` in `source` divide; the parse accepts `/ 2 /` read as a
+/// regular expression too, so only the tokens tell the two apart.
+fn divisions(source: String, dialect: Dialect) -> i32 {
+    let tokens = tokenize_typescript(&source, dialect);
+    let mut n = 0;
+    for let mut i = 0; i < tokens.len(); i += 1 {
+        assert tokens.kinds[i] != ts::TokenKind::RegularExpressionLiteral, `a division was tokenized as a regex: ${source}`;
+        if tokens.kinds[i] == ts::TokenKind::Divide {
+            n += 1;
+        }
+    }
+    return n;
+}
+
+test "a .tsx element is an operand, so a slash after it divides" {
+    for let source of ["const x = <A /> / 2 / 3;", "const y = <A></A> / 2 / 3;", "const z = <></> / 2 / 3;"] as List<String> {
+        assert divisions(source, Dialect::Tsx) == 2;
+    }
+}
+
+test "a name after a dot is an operand, whatever token it lexes as" {
+    for let dialect of [Dialect::Tsx, Dialect::Ts] as List<Dialect> {
+        assert_program_parses("x.get<T>(); y.set<string>(1);", dialect);
+        assert divisions("const q = x.default / 2 / 3;", dialect) == 2;
+        assert divisions("const q = x?.from / 2 / 3;", dialect) == 2;
+    }
+}
+
+test "a contextual keyword that names a binding is an operand" {
+    assert divisions("const q = type / 2 / from;", Dialect::Ts) == 2;
+}
+
+test "a .tsx component tag takes type arguments" {
+    for let source of [
+        "const el = <Select<string> value=\"x\" />;", "const el = <Select<string>>x</Select>;",
+        "const el = <Grid<Map<K, Set<V>>> rows={r} />;",
+    ] as List<String> {
+        assert_program_parses(source, Dialect::Tsx);
+    }
+}
+
+test "a call takes type arguments" {
+    for let source of ["const x = f<T>();", "const y = f<T, U>(a);"] as List<String> {
+        let result = parse_typescript(&source, Dialect::Ts);
+        assert result.diagnostics.is_empty(), source;
+        assert ts::to_string_tree(&result).contains(
+            "(singleExpression (singleExpression (identifierName (identifier f))) (typeArguments",
+        ), source;
+    }
+    let relational = parse_typescript("const z = f<T>(a);", Dialect::Ts);
+    assert relational.diagnostics.is_empty();
+    assert !ts::to_string_tree(&relational).contains("typeArguments");
+}
+
+test "a .tsx closing tag names its opening tag" {
+    for let source of ["const a = <A></A>;", "const b = <a.b>x</a.b>;", "const c = <a:b></a:b>;"] as List<String> {
+        assert_program_parses(source, Dialect::Tsx);
+    }
+    for let source of ["const a = <A></B>;", "const b = <a.b></a.c>;", "const c = <A><B></A></B>;"] as List<String> {
+        let diagnostics = diagnose(source, Dialect::Tsx);
+        assert diagnostics.len() >= 1 && diagnostics[0].contains("Expected corresponding JSX closing tag"), source;
+    }
+    assert diagnose("const a =\n  <é></B>;", Dialect::Tsx)[0].contains("at 2:7:");
+}
+
+test "a .tsx generic function type spelled `<T,>` parses" {
+    for let source of ["type Id = <T,>(x: T) => T;", "const f: <T,>(x: T) => T = g;", "interface I { <T,>(x: T): T }"] as List<String> {
+        assert_program_parses(source, Dialect::Tsx);
+    }
+}
+
+test "a dialect follows the extension" {
+    assert Dialect::of_path("a/b.tsx") matches { Some(_::Tsx) };
+    assert Dialect::of_path("a/b.ts") matches { Some(_::Ts) };
+    assert Dialect::of_path("a/b.d.mts") matches { Some(_::Ts) };
+    assert Dialect::of_path("a/b.js") matches { null };
+}
+
+test "an object literal method takes a call signature" {
+    for let source of [
+        "const p = { m(): string { return 'a'; } };", "const p = { async m(u: U): Promise<string> { return 'a'; } };",
+        "const p = { m<T>(t: T): T { return t; } };",
+    ] as List<String> {
+        assert_program_parses(source);
+    }
+}
+
+test "a for-of iterates any expression" {
+    for let source of [
+        "for (const n of xs) {}", "for (const n of f(1)) {}", "for (n of f(1)) {}",
+        "for (const n of new Set([...a.keys(), ...b.keys()])) {}",
+    ] as List<String> {
+        assert_program_parses(source);
+    }
+}
+
+test "`as` takes a type" {
+    for let source of ["const s = x as Series[];", "const m = x as Map<string, number>;", "const n = x as number;"] as List<String> {
+        assert_program_parses(source);
+    }
+}
+
+test "a tuple element takes a label, and a label `?` or `...`" {
+    for let source of [
+        "type R = [from: A, to: B][];", "type F = [first: number, second?: string, ...rest: any[]];",
+        "type S = [number, ...string[]];", "let t: [number, string?, boolean?];",
+    ] as List<String> {
+        assert_program_parses(source);
+    }
 }

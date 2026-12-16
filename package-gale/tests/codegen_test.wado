@@ -8543,6 +8543,50 @@ LIT_PLUS : 'p' ;
     assert parses(combined, "s", ["p+"]) == "p+ => (s p +)\n";
 }
 
+// ANTLR4 runs a rule's lexer commands in the order written.
+
+test "lexer mode commands run in the order the rule writes them" {
+    let g4 = "lexer grammar O;
+LT : '<' -> pushMode(TAG) ;
+NOP : '!' -> pushMode(TAG), popMode ;
+W : [a-z]+ ;
+mode TAG;
+GT : '>' -> popMode, pushMode(BODY) ;
+N : [a-z]+ ;
+mode BODY;
+CLOSE : '/' -> mode(TAG), popMode ;
+T : [a-z]+ ;
+";
+    assert lexes(g4, ["a<b>c/d!e"]) == "a<b>c/d!e => W:a LT:< N:b GT:> T:c CLOSE:/ W:d NOP:! W:e\n";
+    let stacked = "lexer grammar S;
+A : 'a' -> mode(Y), pushMode(X) ;
+D : 'd' -> pushMode(X), pushMode(Y) ;
+W : 'w' ;
+mode X;
+XE : 'e' -> popMode ;
+XX : 'x' ;
+mode Y;
+YE : 'e' -> popMode ;
+YY : 'y' ;
+";
+    assert lexes(stacked, ["dyexew", "aex"]) == "dyexew => D:d YY:y YE:e XX:x XE:e W:w\naex => A:a XE:e error:x\n";
+}
+
+test "a lexer action's mode command runs before the rule's commands" {
+    let g4 = "lexer grammar AC;
+options { language = Java; }
+X : 'x' {pushMode(A);} -> popMode ;
+P : 'p' -> pushMode(A) ;
+W : 'w' ;
+mode A;
+Q : 'q' {popMode();} -> pushMode(B) ;
+Y : 'y' ;
+mode B;
+Z : 'z' -> popMode ;
+";
+    assert lexes(g4, ["xwpqzy"]) == "xwpqzy => X:x W:w P:p Q:q Z:z error:y\n";
+}
+
 test "a Java lexer action reads and assigns the token type" {
     let g4 = "lexer grammar J;
 options { language = Java; }

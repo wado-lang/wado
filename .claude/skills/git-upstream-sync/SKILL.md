@@ -1,6 +1,6 @@
 ---
 name: git-upstream-sync
-description: The only way to merge origin/main into a branch, conflicts or not. Use it every time main comes in — a PR reported conflicting or DIRTY, a branch behind origin/main, a CI failure to reproduce on the merged tree. Never run `git merge origin/main` or `git pull origin main` by hand.
+description: Applies to every merge of origin/main into a branch, whatever prompts it and whether or not it conflicts. Read this skill every time, rather than relying on memory of it.
 ---
 
 # Overview
@@ -30,7 +30,7 @@ git submodule update --recommend-shallow
 
 ### 2. If conflicts exist, commit them as-is
 
-If the merge produces conflicts, **commit the conflict markers without resolving them first**. This records the raw conflict state in a dedicated commit, separate from the resolution.
+If the merge produces conflicts, commit the conflict markers without resolving them first.
 
 ```sh
 git add -A
@@ -51,12 +51,11 @@ git update-index --cacheinfo 160000,"$(git rev-parse origin/main:vendor/wasmtime
 
 After committing the unresolved state:
 
-1. Read each conflicted file and understand both sides of the conflict
-2. Resolve conflicts **in code files** (remove conflict markers, choose correct code)
-3. For **generated files** (golden fixtures, generated parsers, …) that conflict,
-   **regenerate them** by re-running their generator and commit the fresh output —
-   do not hand-resolve the markers or defer them (see "Generated files" below)
-4. Stage and commit the resolution:
+1. Resolve the conflicts in hand-written files.
+2. Regenerate each generated file that conflicts by re-running its generator.
+   Do not hand-resolve its markers, and do not defer it to CI. Never discard
+   generated output without asking.
+3. Stage and commit the resolution:
 
 ```sh
 git add -A
@@ -75,14 +74,7 @@ changed: resolve that by running `mise run update-fuel`, as any generated file.
 
 ## Important
 
-- Always use `-c merge.conflictstyle=zdiff3` so the merge base is visible in conflict markers (with zealous zdiff3 reducing noise)
-- Always commit the unresolved conflicts first, then resolve in a separate commit — this preserves a clear record of what the conflicts looked like vs how they were resolved
-- Do NOT squash the two commits together
-
-## Generated files
-
-- **Always regenerate golden / generated files and commit.**
-  Re-run the generator (do not hand-resolve the markers) and commit its output.
-  Do not skip them or defer them to `on-task-done` / CI.
-- **Never silently discard generated output.** Commit it, or ask. Discarding generated work without
-  asking is always wrong.
+- zdiff3 shows the merge base in the conflict markers.
+- The unresolved commit and the resolution stay two commits, so the record
+  shows what the conflicts were apart from how they were resolved. Do not
+  squash them.

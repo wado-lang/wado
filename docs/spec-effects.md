@@ -1,9 +1,8 @@
 # Effect System
 
 An effect is a capability a function uses, such as writing to standard output.
-This chapter covers declaring an effect, declaring the effects a function
-performs and how they propagate to callers, functions generic over effects,
-effects on trait methods, and handlers.
+A function declares the effects it performs, its callers must hold them in
+turn, and a handler answers an effect's operations.
 
 The effect system does three jobs:
 
@@ -69,8 +68,8 @@ as `geo::Geo::Point`.
 
 A type in an interface takes no visibility modifier: it reaches as far as its
 interface. In an interface that carries `#[cm]`, every field must be `pub`,
-since a WIT record has no private field. A type an exported interface's signature names
-belongs to that interface, or to another one, and naming a type no interface
+since a WIT record has no private field. A type an exported interface's
+signature names belongs to that interface, or to another one, and naming a type no interface
 declares is an error.
 
 > Not yet implemented: a type declared in an interface
@@ -949,8 +948,8 @@ A handler runs on behalf of the code that installs it, so installing one demands
 what it performs: every effect its methods declare, a method's `with _` read at
 the handler's type as a call reads it, and `E` itself where the block ends in
 `..forward` (see
-[Operations a Handler Leaves Out](#operations-a-handler-leaves-out)). Bindings on one `with`
-install in source order, each inside the ones before it, so a binding's handler
+[Operations a Handler Leaves Out](#operations-a-handler-leaves-out)). Bindings
+on one `with` install in source order, each inside the ones before it, so a binding's handler
 also holds the effects the earlier bindings install.
 
 `with ... do` is an expression. Its value is the body's, as a block's is:

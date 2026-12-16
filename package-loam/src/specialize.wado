@@ -4,7 +4,7 @@
 
 use { HashMap, HashSet } from "core:collections";
 use { Extent, spelled_poly } from "./extent.wado";
-use { CoreNode, CoreOp, Ranking, is_elementwise } from "./core.wado";
+use { CoreNode, CoreOp, Ranking } from "./core.wado";
 use { Dim, Graph, Node, Origin, Rank, ValueInfo, function_cut } from "./graph.wado";
 use { Splice, Uses } from "./rewrite.wado";
 use { SliceBounds } from "./fold.wado";
@@ -233,14 +233,14 @@ fn computes(graph: &Graph<CoreNode>, tensor: &String) -> bool {
 
 /// Whether `tensor` names anything of `graph`: what it is given, or what it
 /// computes.
-fn names(graph: &Graph<CoreNode>, tensor: &String) -> bool {
+fn is_taken(graph: &Graph<CoreNode>, tensor: &String) -> bool {
     return graph.given().contains_str(tensor) || computes(graph, tensor);
 }
 
 /// `base`, suffixed where needed to name nothing of `graph` nor of `minted`.
 fn fresh(graph: &Graph<CoreNode>, base: String, minted: &HashSet<String>) -> String {
     let mut name = base;
-    for let mut k = 1; names(graph, &name) || minted.contains(name); k += 1 {
+    for let mut k = 1; is_taken(graph, &name) || minted.contains(name); k += 1 {
         name = `${base}_${k}`;
     }
     return name;
@@ -401,7 +401,7 @@ fn positional_reads(operation: &CoreNode, checked: &Checked, axis: i32) -> Optio
     if operation.results.len() != 1 || out.rank() < -axis {
         return null;
     }
-    if is_elementwise(&operation.op) {
+    if operation.op.facts().elementwise {
         return Option::Some(operation.operands.into_iter().map(|_| true).collect());
     }
     if operation.op matches { Reduce(_) } {
@@ -413,7 +413,7 @@ fn positional_reads(operation: &CoreNode, checked: &Checked, axis: i32) -> Optio
     }
     let ranks = |j: i32| shapes.get(operation.operands[j]).unwrap().rank();
     // A quantized product's weight is a matrix whatever its packing's rank.
-    let by_matrix = operation.op matches { _::MatMul } && ranks(1) >= 2 || operation.op matches { PackedMatMul(_) };
+    let by_matrix = operation.op matches { MatMul(_) } && ranks(1) >= 2 || operation.op matches { PackedMatMul(_) };
     if by_matrix && axis == -2 && ranks(0) >= 2 {
         return Option::Some((0..<operation.operands.len()).into_iter().map(|j| j == 0).collect());
     }
