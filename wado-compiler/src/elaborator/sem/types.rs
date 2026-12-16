@@ -736,7 +736,10 @@ impl DefaultSite {
                     self.span
                 );
                 self.self_type.unwrap_or_else(|| {
-                    panic!("a site settles `Self` where a default it leaves out reads one; at {:?}", self.span)
+                    panic!(
+                        "a site settles `Self` where a default it leaves out reads one; at {:?}",
+                        self.span
+                    )
                 })
             })
             .collect()
@@ -744,7 +747,11 @@ impl DefaultSite {
 
     /// What a call of `holder` here returns: its declared type under the
     /// type arguments [`Self::holder_type_args`] gives it.
-    pub(crate) fn holder_returns(&self, holder: &DefaultHolderSig, table: &mut TypeTable) -> TypeId {
+    pub(crate) fn holder_returns(
+        &self,
+        holder: &DefaultHolderSig,
+        table: &mut TypeTable,
+    ) -> TypeId {
         let subst = (holder.type_params.iter())
             .map(|param| param.id)
             .zip(self.holder_type_args(holder))

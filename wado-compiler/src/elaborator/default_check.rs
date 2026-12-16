@@ -11,7 +11,7 @@ use crate::ast::Module;
 use crate::elaborator::sem::{BodyKey, ModuleSemantics};
 use crate::elaborator::typecheck::{TypeCheckResult, check_assignable};
 use crate::elaborator::types::TypeError;
-use crate::elaborator::unchecked::Misplaced;
+use crate::elaborator::unchecked::BodyFault;
 use crate::hashmap::IndexMap;
 use crate::module_source::ModuleSource;
 use crate::type_table::TypeTable;
@@ -24,9 +24,13 @@ pub(super) fn mismatched_defaults(
     sem: &ModuleSemantics,
     semantics: &IndexMap<ModuleSource, Rc<ModuleSemantics>>,
     type_table: &mut TypeTable,
-) -> Vec<Misplaced> {
+) -> Vec<BodyFault> {
     let mut found = Vec::new();
-    for site in sem.types.walks().flat_map(|facts| facts.default_sites.values()) {
+    for site in sem
+        .types
+        .walks()
+        .flat_map(|facts| facts.default_sites.values())
+    {
         let holders = &semantics[&site.home].types.default_holders;
         for &(default, expected) in &site.defaults {
             let found_type = site.holder_returns(&holders[&default], type_table);
@@ -37,7 +41,7 @@ pub(super) fn mismatched_defaults(
             {
                 continue;
             }
-            found.push(Misplaced {
+            found.push(BodyFault {
                 body: BodyKey::enclosing(module, &site.span),
                 diagnostic: TypeError::TypeMismatch {
                     expected: type_table.name(expected),

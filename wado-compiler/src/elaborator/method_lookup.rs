@@ -30,8 +30,8 @@ use crate::type_table::{TargetBinding, TypeTable};
 
 use super::Elaborator;
 use super::call::{
-    CallSolve, DefaultTypeBinding, DefaultsAt, SettledAs, bind_nearer, omits_a_default,
-    slot_names, slot_type_bindings,
+    CallSolve, DefaultTypeBinding, DefaultsAt, SettledAs, bind_nearer, omits_a_default, slot_names,
+    slot_type_bindings,
 };
 use super::coercion::ExpectedReturn;
 use super::infer::{infer_var_answers, unify};
@@ -3028,9 +3028,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         });
         // A trait-declared default spells the trait's own parameters: under
         // `impl One<T> for X`, `fn m(a: A = A::f())` reaches here as `A`.
-        let declared = scope
-            .tysys
-            .trait_declared_bindings(trait_decl, &trait_args);
+        let declared = scope.tysys.trait_declared_bindings(trait_decl, &trait_args);
         bind_nearer(&mut impl_type_bindings, declared);
         let trait_name_of_impl = scope
             .tysys

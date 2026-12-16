@@ -1338,7 +1338,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 },
             );
         }
-        let filled = static_method_defaults.iter().skip(written).take(args.len() - written);
+        let filled = static_method_defaults
+            .iter()
+            .skip(written)
+            .take(args.len() - written);
         arg_sites.extend(filled.map(|(_, default)| {
             ArgSite::written(default.as_ref().expect("a filled position has a default"))
         }));

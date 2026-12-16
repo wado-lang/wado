@@ -14,9 +14,7 @@ use crate::component_model::wado_primitive_name_to_cm;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::logger::Logger;
 use crate::module_source::ModuleSource;
-use crate::name::{
-    FqTypeName, MethodName, default_holder_name, display_generic_name, global_name,
-};
+use crate::name::{FqTypeName, MethodName, default_holder_name, display_generic_name, global_name};
 use crate::tir::{
     AssocTypeSig, TirEffectOp, TirParam, TraitFrame, TraitRef, TypeId, impl_slot_end,
 };

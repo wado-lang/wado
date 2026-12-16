@@ -1622,7 +1622,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             );
             // A `fn mut` needs a `mut` root binding, Rust's FnMut rule.
             self.check_fn_mut_root_mutability(&call.callee, ctx, sig.is_mut);
-            return self.build_indirect_call(call, ctx, &sig.params, sig.return_type, pretyped_args);
+            return self.build_indirect_call(
+                call,
+                ctx,
+                &sig.params,
+                sig.return_type,
+                pretyped_args,
+            );
         }
 
         // Not "unknown function": the name is a value. A binding whose
@@ -1656,7 +1662,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // binding to be `mut` for a `fn mut`. A temporary root (call
             // result, literal, …) has no binding and is OK.
             self.check_fn_mut_root_mutability(&call.callee, ctx, sig.is_mut);
-            return self.build_indirect_call(call, ctx, &sig.params, sig.return_type, pretyped_args);
+            return self.build_indirect_call(
+                call,
+                ctx,
+                &sig.params,
+                sig.return_type,
+                pretyped_args,
+            );
         }
 
         // Not "unknown function", which a fall through to the named-function
@@ -2665,8 +2677,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         // Looked up before padding and recorded below, so reify pads from the
         // same defaults, in the same scope, rather than re-deriving them.
-        let (param_defaults, defaults_module) =
-            self.lookup_function_param_defaults(&call.callee);
+        let (param_defaults, defaults_module) = self.lookup_function_param_defaults(&call.callee);
         if let Some(home) = defaults_module {
             let type_bindings = self.callee_type_bindings(callee, &type_args);
             self.fill_trailing_defaults(

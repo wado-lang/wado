@@ -6,9 +6,7 @@
 use super::sig::{AssocConstSig, own_effect_params};
 use std::rc::Rc;
 
-use crate::ast::{
-    self, AstId, CompoundAssignOp, Expr, Item, Module, UnaryOp,
-};
+use crate::ast::{self, AstId, CompoundAssignOp, Expr, Item, Module, UnaryOp};
 use crate::attribute::{
     ALLOC, EXPORT_NAME, INLINE, SECRET, WIRE, wire_name_override, wire_name_policy, wire_value,
 };
@@ -63,10 +61,10 @@ use crate::elaborator::expr::{compose_union_plan, peel_to_struct, spread_fields}
 use crate::elaborator::float_literal::{FloatFormat, float_literal_bits};
 use crate::elaborator::method_lookup::adjusted_receiver_type;
 use crate::elaborator::sem::types::{
-    BodyFacts, CoercionKind, DeclaredAttrs, DefaultHolderSig, DefaultSite, DesugarKind, ForOfIndexWalk, ForOfIteratorInfo,
-    FromCallFacts, ImplFacts, InPlaceWalk, IndirectCallee, KeyValueCoercionFacts,
-    ListViewConversion, LiteralCallee, LiteralFromCall, MethodDispatch, MethodNames,
-    OperatorDispatch, SequenceCoercionFacts, StaticMethodDispatch, dispatched_on_cell,
+    BodyFacts, CoercionKind, DeclaredAttrs, DefaultHolderSig, DefaultSite, DesugarKind,
+    ForOfIndexWalk, ForOfIteratorInfo, FromCallFacts, ImplFacts, InPlaceWalk, IndirectCallee,
+    KeyValueCoercionFacts, ListViewConversion, LiteralCallee, LiteralFromCall, MethodDispatch,
+    MethodNames, OperatorDispatch, SequenceCoercionFacts, StaticMethodDispatch, dispatched_on_cell,
     impl_self_layers, with_body_facts,
 };
 use crate::elaborator::stmt::{
@@ -5642,12 +5640,22 @@ impl<'a> Reify<'a> {
                 let (name, field_index, field_default) = (decl_fields.iter())
                     .find_map(|(name, field_index, .., field_default)| {
                         let field_default = field_default.as_ref()?;
-                        (field_default.id() == default).then_some((name, field_index, field_default))
+                        (field_default.id() == default).then_some((
+                            name,
+                            field_index,
+                            field_default,
+                        ))
                     })
                     .expect("a literal leaves out only a field its struct declares");
                 let holder = self.default_holder(&site.home, default);
-                let value =
-                    self.default_holder_call(&site, field_default, holder, Vec::new(), expected, ctx);
+                let value = self.default_holder_call(
+                    &site,
+                    field_default,
+                    holder,
+                    Vec::new(),
+                    expected,
+                    ctx,
+                );
                 fields.push(TirStructField {
                     name: name.clone(),
                     value,
@@ -7951,7 +7959,9 @@ impl<'a> Reify<'a> {
             return Vec::new();
         }
         let site = self.ann_default_site(site).unwrap_or_else(|| {
-            panic!("annotate records every site that leaves a default out: {site:?} at {call_span:?}")
+            panic!(
+                "annotate records every site that leaves a default out: {site:?} at {call_span:?}"
+            )
         });
         let slot_of = |name: &String| {
             (func_params.iter().position(|(param, _)| param == name))
@@ -7969,7 +7979,9 @@ impl<'a> Reify<'a> {
         // Where a default names a parameter, every argument and default binds
         // ahead of the call, in call order, so a default reads what the call
         // will take. A `&mut` place stays in the call, lent to the holder again.
-        let binds_ahead = holders.iter().any(|(_, holder, _)| !holder.named.is_empty());
+        let binds_ahead = holders
+            .iter()
+            .any(|(_, holder, _)| !holder.named.is_empty());
         let mut prelude = Vec::new();
         if binds_ahead {
             for (arg, (name, _)) in args.iter_mut().zip(func_params) {
@@ -7991,7 +8003,12 @@ impl<'a> Reify<'a> {
                 .collect();
             let mut value = self.default_holder_call(&site, default, holder, named, expected, ctx);
             if binds_ahead {
-                value = handed_on(bind_fresh(ctx, &func_params[args.len()].0, value, &mut prelude));
+                value = handed_on(bind_fresh(
+                    ctx,
+                    &func_params[args.len()].0,
+                    value,
+                    &mut prelude,
+                ));
             }
             // A default is a value synthesized here, with no caller storage
             // behind it for the callee to write.
@@ -8022,7 +8039,10 @@ impl<'a> Reify<'a> {
     ) -> TirExpr {
         if holder.located {
             for part in [SitePart::File, SitePart::Line, SitePart::Function] {
-                args.push(CallArg::new(self.location_literal(part, site.span, ctx), false));
+                args.push(CallArg::new(
+                    self.location_literal(part, site.span, ctx),
+                    false,
+                ));
             }
         }
         let span = default.span();

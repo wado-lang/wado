@@ -261,9 +261,7 @@ impl PendingLiterals {
 
     /// Whether nothing waits here.
     fn is_empty(&self) -> bool {
-        self.own_vars.is_empty()
-            && self.literals.is_empty()
-            && self.operators.is_empty()
+        self.own_vars.is_empty() && self.literals.is_empty() && self.operators.is_empty()
     }
 }
 

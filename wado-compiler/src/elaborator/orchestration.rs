@@ -60,7 +60,7 @@ use crate::elaborator::trait_env::{
     ImplHeader, ImplTargetKey, TraitEnv, inherent_impl_overlaps, is_user_local,
     namespace_imports_of, written_arg_nodes,
 };
-use crate::elaborator::unchecked::{Misplaced, misplaced_unchecked};
+use crate::elaborator::unchecked::{BodyFault, misplaced_unchecked};
 use crate::elaborator::{
     build_func_index, collect_unavailable, liveness, scope, sig, transposition,
 };
@@ -1986,7 +1986,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 &mut state.tysys.type_table.borrow_mut(),
             ));
             let sem = Self::owned_semantics(state, module_source);
-            for Misplaced { body, diagnostic } in faults {
+            for BodyFault { body, diagnostic } in faults {
                 let _ = logger.error_in(module_source, diagnostic);
                 match body {
                     Some(body) => {
