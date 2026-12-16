@@ -492,9 +492,10 @@ pub fn lowering_of(operation: &CoreNode, checked: &Checked) -> Lowering {
 /// Whether an operation computes nothing, so its result is another name for
 /// its operand: a conversion to the element type the operand has.
 pub fn is_alias(operation: &CoreNode, checked: &Checked) -> bool {
-    return operation.op matches { Computed(Convert(to)) && checked.elements.get(operation.operands[0]) == Option::Some(
-        to,
-    ) };
+    let Computed(Convert(to)) = operation.op else {
+        return false;
+    };
+    return checked.elements.get(operation.operands[0]) == Option::Some(to);
 }
 
 /// One branch of an `If`: the attribute holding it, the graph stage 0 read
