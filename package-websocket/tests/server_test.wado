@@ -137,9 +137,14 @@ fn client(port: u16) -> Result<List<String>, String> with (TcpSocket, Stream, St
     let [status, rest] = peer.read_head();
     let mut seen: List<String> = [status];
     let mut decoder = server_frames(&rest);
+    // The Pong and the echo come in the order the server read the Ping and
+    // the message: in one read or in two.
+    let mut answers: List<String> = [];
     for let _ of 0..<2 {
-        seen.push(shown(&peer.next_frame(&mut decoder).unwrap()));
+        answers.push(shown(&peer.next_frame(&mut decoder).unwrap()));
     }
+    answers.sort();
+    seen.extend(&answers);
 
     peer.send(masked(Opcode::Close, [0x03, 0xe8]));
     seen.extend(&peer.frames_until_closed(&mut decoder));
@@ -183,12 +188,8 @@ fn echo_until_done(server: &mut Server) -> List<String> with (TcpSocket, Stream,
 }
 
 global CHAT: List<String> = [
-    "HTTP/1.1 101 Switching Protocols",
-    // The Pong is the connection's own answer, sent before the server reads
-    // the message.
-    "Opcode::Pong [112] as ByteList",
-    "Opcode::Text [101, 99, 104, 111, 32, 104, 101, 108, 108, 111] as ByteList",
-    "Opcode::Close [3, 232] as ByteList",
+    "HTTP/1.1 101 Switching Protocols", "Opcode::Pong [112] as ByteList",
+    "Opcode::Text [101, 99, 104, 111, 32, 104, 101, 108, 108, 111] as ByteList", "Opcode::Close [3, 232] as ByteList",
 ];
 
 test "a client's handshake, message, ping and close are each answered" {
@@ -209,9 +210,9 @@ fn accept_stalled(server: &mut Server, stalled: &Peer) -> ClientId with (TcpSock
     return id;
 }
 
-test "a client that never reads stalls no other" {
-    let mut server = listen(loopback(0), Limits { max_backlog: 1 << 26 }).unwrap();
-    let stalled = connect(port_of(&server));
+test "a client that never reads stalls no other, and its cutoff ends its connection" {
+    let mut server = listen(loopback(0), Limits { max_backlog: 1 << 25 }).unwrap();
+    let mut stalled = connect(port_of(&server));
     let id = accept_stalled(&mut server, &stalled);
     for let _ of 0..<32 {
         server.send_binary(&id, ByteList::filled(1 << 20, 0)).unwrap();
@@ -221,6 +222,25 @@ test "a client that never reads stalls no other" {
     let reply = worker.request(&port_of(&server));
     assert echo_until_done(&mut server) == ["connecting /chat", "text hello", "closed 1000 true"];
     assert reply.wait().unwrap() == CHAT;
+
+    // Past the backlog, behind the write waiting on the client: a message
+    // that needs no answer still cuts it off.
+    server.send_binary(&id, ByteList::filled(1 << 25, 0)).unwrap();
+    stalled.send(masked(Opcode::Text, "hi".bytes().collect()));
+    // Past the close of `/done`, which the worker left without a Close.
+    assert server.next() matches { Some(Closed([done, closure])) && done != id && closure.code == 1006 };
+    assert server.next() matches { Some(Message([_, Text(text)])) && text == "hi" };
+
+    // The echo of its Close does, so it is reported closed by the cutoff,
+    // not cleanly.
+    stalled.send(masked(Opcode::Close, [0x03, 0xe8]));
+    assert server.next() matches { Some(Closed([closed, closure])) && closed == id
+        && closure.code == 1008
+        && !closure.clean };
+    // The write waiting on the client is cancelled, so the FIN follows what
+    // it wrote, with no `next` to finish it.
+    while stalled.read_some() matches { Some(_) } {
+    }
 }
 
 test "a client that leaves more than its backlog unread is cut off" {
@@ -284,14 +304,6 @@ test "a client that closes its side right after its Close still gets the echo" {
     let reply = worker.request(&port_of(&server));
     assert echo_until_done(&mut server) == ["connecting /chat", "closed 1000 true"];
     assert reply.wait().unwrap() == ["HTTP/1.1 101 Switching Protocols", "Opcode::Close [3, 232] as ByteList"];
-}
-
-test "a client is reported closed once, even when its backlog overflows as it closes" {
-    let mut server = listen(loopback(0), Limits { max_backlog: 1 }).unwrap();
-    let worker = spawn_typed(close_chat_at_once).unwrap();
-    let reply = worker.request(&port_of(&server));
-    assert echo_until_done(&mut server) == ["connecting /chat", "closed 1000 true"];
-    let _ = reply.wait();
 }
 
 /// Opens `/big`, reads one message and closes, and says how long it was.

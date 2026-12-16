@@ -150,12 +150,8 @@ impl Server {
                 },
                 Write(copy) => {
                     let [end, written] = copy.finish();
-                    // A client removed while its write was in flight has no
-                    // one left to write to.
-                    let Some(at) = self.client_sending(ResourceId::of(&end)) else {
-                        end.drop();
-                        continue;
-                    };
+                    let sender = ResourceId::of(&end);
+                    let at = self.position(|client| client.sender == sender).unwrap();
                     let client = &mut self.clients[at];
                     if written.result != CopyResult::Completed {
                         // The client is gone; the read that ends says so.
@@ -187,8 +183,8 @@ impl Server {
         let mut connection = Connection::new(self.limits);
         let events = connection.receive(&rest);
         self.clients[at].phase = Phase::Open(connection);
-        self.on_events(at, events);
         self.flush(at);
+        self.on_events(at, events);
         self.resume_read(at);
     }
 
@@ -301,11 +297,11 @@ impl Server {
                 let events = connection.receive(&bytes);
                 let end_closure = if ended { connection.receive_end() } else { null };
                 self.clients[at].phase = Phase::Open(connection);
+                self.flush(at);
                 self.on_events(at, events);
                 if let Some(closure) = end_closure {
                     self.report_closed(at, closure);
                 }
-                self.flush(at);
             },
             Deciding(_) => unreachable(),
             _::Draining => {
@@ -322,8 +318,13 @@ impl Server {
         self.retire(at);
     }
 
+    /// Reports what the client did, unless it was already reported closed:
+    /// cut off by the flush that answered these events.
     fn on_events(&mut self, at: i32, events: List<Event>) {
         let id = self.clients[at].id;
+        if self.clients[at].closed_reported {
+            return;
+        }
         for let event of events {
             match event {
                 Message(message) => self.events.push(ServerEvent::Message([id, message])),
@@ -361,7 +362,7 @@ impl Server {
     /// unread is already past its backlog. One message larger than the
     /// backlog is still queued whole.
     fn write(&mut self, at: i32, bytes: ByteList) with StreamWritable {
-        if self.clients[at].shutting {
+        if self.clients[at].shutting || bytes.is_empty() {
             return;
         }
         if self.clients[at].outbox.len() <= self.limits.max_backlog {
@@ -378,6 +379,22 @@ impl Server {
         }
         self.clients[at].outbox = [];
         self.shut_down(at);
+        self.cancel_write(at);
+    }
+
+    /// Cancels the write still waiting for the client to read, which it may
+    /// never do, and so sends the FIN after what that write had written. A
+    /// write that already finished is left for `next` to take.
+    fn cancel_write(&mut self, at: i32) {
+        let sender = self.clients[at].sender;
+        for let member of self.pending.drain() {
+            if member.wait_on() matches { Host(id) && id == sender } {
+                builtin::drop(member);
+                self.clients[at].fin_sent = true;
+            } else {
+                self.pending.insert(member);
+            }
+        }
     }
 
     /// Starts writing the outbox, unless a write is in flight, whose finish
@@ -431,10 +448,6 @@ impl Server {
 
     fn client_reading(&self, reader: ResourceId) -> i32 {
         return self.position(|client| client.reader == reader).unwrap();
-    }
-
-    fn client_sending(&self, sender: ResourceId) -> Option<i32> {
-        return self.position(|client| client.sender == sender);
     }
 
     fn find(&self, id: &ClientId) -> Option<i32> {
