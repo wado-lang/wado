@@ -150,6 +150,12 @@ pub(crate) trait TestReporter: Send + Sync {
     fn on_run_done(&self, grand: &PackageTotals, multi_pkg: bool, wall: Duration);
     /// The last output of the run, after every summary.
     fn on_recap(&self) {}
+    /// The recap of the Markdown examples that break a rule, after the tests'.
+    fn on_markdown_findings(&self, lines: &[String]) {
+        for line in lines {
+            println!("{line}");
+        }
+    }
     /// The `--coverage` summary, or the profiles `--pgo` wrote, after the run
     /// is done.
     fn on_measured(&self, summary: &str) {
@@ -846,6 +852,12 @@ impl TestReporter for TapReporter {
             if !line.is_empty() {
                 self.comment(&line);
             }
+        }
+    }
+
+    fn on_markdown_findings(&self, lines: &[String]) {
+        for line in lines.iter().filter(|l| !l.is_empty()) {
+            self.comment(line);
         }
     }
 

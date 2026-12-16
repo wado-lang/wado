@@ -37,6 +37,7 @@ use crate::knobs::{
     RuntimeKnobs, cores,
 };
 use crate::manifest::package_root;
+use crate::markdown_examples;
 use crate::rss::{memory_limit, summary_line};
 use crate::run_cache::RunCache;
 use crate::runtime::{self, ProfileMode, WasiState};
@@ -196,6 +197,9 @@ pub struct PackageRun {
     /// `"."` for the root, `"subpkg"` for a nested sub-package.
     pub label: String,
     pub paths: Vec<String>,
+    /// The `*.md` files whose examples the run holds to `paths`, selected as
+    /// `paths` are.
+    pub markdown: Vec<String>,
 }
 
 #[derive(Clone, Copy)]
@@ -405,27 +409,43 @@ fn relative_label(invocation_root: &Path, pkg_root: &Path) -> String {
     )
 }
 
-fn resolve_paths(paths: Vec<String>, extra_excludes: &[String]) -> Result<Vec<String>, CliExit> {
+/// The `*.wado` files and the `*.md` files `paths` name, a directory expanded
+/// to what it holds.
+fn resolve_paths(
+    paths: Vec<String>,
+    extra_excludes: &[String],
+) -> Result<(Vec<String>, Vec<String>), CliExit> {
     let excludes = discover::ExcludeSet::compile(extra_excludes).map_err(CliExit::error)?;
     // A file named twice, or named and also under a named directory, runs once.
     let mut resolved = IndexSet::default();
+    let mut markdown = IndexSet::default();
     for path in paths {
         let p = Path::new(&path);
         if p.is_dir() {
-            let files = discover::files_in_dir(p, &|root| test_filters(root, extra_excludes))?;
+            let (files, docs) =
+                discover::sources_in_dir(p, &|root| test_filters(root, extra_excludes))?;
             resolved.extend(files.iter().map(|f| discover::display_path(f)));
+            markdown.extend(docs.iter().map(|f| discover::display_path(f)));
         } else {
             // Canonicalize so explicit args and discovered paths match
             // filters/excludes against the same shape. `--exclude` applies
             // to explicit args too — the flag is documented as "drop files
             // whose path matches".
             let canonical = discover::display_path(p);
-            if !excludes.matches_str(&canonical) {
+            if excludes.matches_str(&canonical) {
+                continue;
+            }
+            if p.extension().is_some_and(|ext| ext == "md") {
+                markdown.insert(canonical);
+            } else {
                 resolved.insert(canonical);
             }
         }
     }
-    Ok(resolved.into_iter().collect())
+    Ok((
+        resolved.into_iter().collect(),
+        markdown.into_iter().collect(),
+    ))
 }
 
 /// The ceiling on `--parallel`. A worker holds a stdlib snapshot and the memory
@@ -588,13 +608,19 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
                     .iter()
                     .map(|p| discover::display_path(p))
                     .collect(),
+                markdown: pkg
+                    .markdown
+                    .iter()
+                    .map(|p| discover::display_path(p))
+                    .collect(),
             })
             .collect()
     } else {
-        let resolved = resolve_paths(paths, &cli_excludes)?;
+        let (paths, markdown) = resolve_paths(paths, &cli_excludes)?;
         vec![PackageRun {
             label: ".".to_string(),
-            paths: resolved,
+            paths,
+            markdown,
         }]
     };
 
@@ -609,11 +635,12 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
             })
             .collect::<Result<_, _>>()?;
         for run in &mut package_runs {
-            run.paths
-                .retain(|p| patterns.iter().any(|pat| pat.matches(Path::new(p))));
+            for list in [&mut run.paths, &mut run.markdown] {
+                list.retain(|p| patterns.iter().any(|pat| pat.matches(Path::new(p))));
+            }
         }
     }
-    package_runs.retain(|run| !run.paths.is_empty());
+    package_runs.retain(|run| !run.paths.is_empty() || !run.markdown.is_empty());
     let pgo_profiles = if pgo {
         Some(pgo_profiles(&package_runs)?)
     } else {
@@ -2679,6 +2706,27 @@ fn write_profile(
     Ok(())
 }
 
+/// What the `wado` blocks of `runs`' Markdown break of the rules
+/// `markdown_examples` holds them to, against every file the runs compile.
+/// Markdown in no package has no package to stay inside, so it is not read.
+fn audit_markdown(runs: &[PackageRun]) -> Vec<markdown_examples::Finding> {
+    let compiled: IndexSet<PathBuf> = runs
+        .iter()
+        .flat_map(|run| &run.paths)
+        .map(|p| absolute(Path::new(p)))
+        .collect();
+    runs.iter()
+        .flat_map(|run| &run.markdown)
+        .flat_map(|doc| {
+            let doc = Path::new(doc);
+            let dir = doc.parent().expect("a file has a directory");
+            package_root(&absolute(dir), &Disk)
+                .map(|package| markdown_examples::audit(doc, &package, &compiled))
+                .unwrap_or_default()
+        })
+        .collect()
+}
+
 pub async fn run(opts: TestOptions) -> Result<(), CliExit> {
     let overall_start = Instant::now();
     let multi_pkg = opts.package_runs.len() > 1;
@@ -2723,6 +2771,9 @@ pub async fn run(opts: TestOptions) -> Result<(), CliExit> {
         compile_jobs,
         execute_jobs,
     ));
+
+    // Before the cache takes its hits out of the paths: a hit is compiled too.
+    let markdown_findings = audit_markdown(&package_runs);
 
     // Settled before anything is sized by the work, which the hits are not.
     let cached: Vec<Vec<(String, Tally)>> = package_runs
@@ -2819,12 +2870,17 @@ pub async fn run(opts: TestOptions) -> Result<(), CliExit> {
         Ok(())
     };
     reporter.on_recap();
+    let entries: Vec<(&str, Option<&str>)> = markdown_findings
+        .iter()
+        .map(|f| (f.at.as_str(), Some(f.why.as_str())))
+        .collect();
+    reporter.on_markdown_findings(&failure_recap_lines("markdown example failures:", &entries));
     reported?;
 
     if report_changed_inputs(&changed) {
         return Err(CliExit::silent_failure(1));
     }
-    if grand.failed() {
+    if grand.failed() || !markdown_findings.is_empty() {
         return Err(CliExit::silent_failure(1));
     }
     Ok(())
