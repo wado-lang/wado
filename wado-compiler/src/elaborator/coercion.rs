@@ -31,7 +31,7 @@ use crate::type_table::TypeTable;
 
 /// Whether `expr` is a literal — the only position implicit conversion reaches
 /// (WEP 2026-08-24). A template string, a variable, and a call are not.
-fn is_literal_expr(expr: &Expr) -> bool {
+pub(super) fn is_literal_expr(expr: &Expr) -> bool {
     match expr {
         Expr::Literal(_) | Expr::TupleLiteral(_) => true,
         Expr::StructLiteral(struct_lit) => struct_lit.name.is_none(),

@@ -20,7 +20,9 @@ use crate::type_table::TypeTable;
 
 use super::Elaborator;
 use super::call::{CaseSite, DefaultWalk, WalkedDefault, slot_type_bindings};
-use super::coercion::{is_numeric_literal_expr, is_numeric_literal_target, range_endpoint_order};
+use super::coercion::{
+    is_literal_expr, is_numeric_literal_expr, is_numeric_literal_target, range_endpoint_order,
+};
 use super::exhaustiveness::{self, Case, DomainKind, IntDomain, Pat, Witness};
 use super::instantiate::{InstanceKind, Instantiated, Instantiation};
 use super::pending_selection::{PendingOp, PendingOperator, Undecided};
@@ -296,13 +298,79 @@ pub(super) fn compose_union_plan(
     merged.into_values().collect()
 }
 
-/// What retargeting a branch tail touches: the literals that adopt the type,
-/// and the nested `if` / `match` nodes whose recorded type reify reads back as
-/// their result, so it has to follow.
+/// What retargeting a branch tail touches: the numeric literals that adopt the
+/// type, and the nested `if` / `match` nodes whose recorded type reify reads
+/// back as their result, so it has to follow. `contextual` holds the other
+/// literal tails, which only resolving again under the type can retype.
 #[derive(Default)]
-struct NumericLiteralTails<'a> {
+struct LiteralTails<'a> {
     literals: Vec<&'a ast::Expr>,
+    contextual: Vec<&'a ast::Expr>,
     branches: Vec<AstId>,
+}
+
+/// The type a branching expression's branches settled on. `literal_awaits`: a
+/// branch of literals took it from its siblings, and is to be resolved again
+/// under it.
+struct Settled {
+    result: TypeId,
+    literal_awaits: bool,
+}
+
+/// What a branch yields its value from: a match arm or `break` value is an
+/// expression, an `if` half or a labeled block's tail a block.
+#[derive(Clone, Copy)]
+enum BranchBody<'a> {
+    Expr(&'a ast::Expr),
+    Block(&'a ast::Block),
+}
+
+/// Whether every value `body` can yield is written as a literal, through
+/// nested blocks, `if`s and `match`es: a branch that takes its type from its
+/// siblings, by its text alone.
+fn is_literal_tailed(body: BranchBody<'_>) -> bool {
+    let tail_is_literal_tailed = |stmt: Option<&ast::Stmt>| match stmt {
+        Some(ast::Stmt::Expr(e)) => is_literal_tailed(BranchBody::Expr(&e.expr)),
+        Some(ast::Stmt::If(if_expr)) => is_if_literal_tailed(if_expr),
+        Some(ast::Stmt::Match(match_expr)) => is_match_literal_tailed(match_expr),
+        _ => false,
+    };
+    match body {
+        BranchBody::Block(block) => tail_is_literal_tailed(block.stmts.last()),
+        BranchBody::Expr(ast::Expr::Block(block)) => tail_is_literal_tailed(block.stmts.last()),
+        BranchBody::Expr(ast::Expr::If(if_expr)) => is_if_literal_tailed(if_expr),
+        BranchBody::Expr(ast::Expr::Match(match_expr)) => is_match_literal_tailed(match_expr),
+        BranchBody::Expr(expr) => is_literal_expr(expr) || is_numeric_literal_expr(expr),
+    }
+}
+
+fn is_if_literal_tailed(if_expr: &IfExpr) -> bool {
+    if_expr.else_block.as_ref().is_some_and(|else_block| {
+        is_literal_tailed(BranchBody::Block(&if_expr.then_block))
+            && is_literal_tailed(BranchBody::Block(else_block))
+    })
+}
+
+fn is_match_literal_tailed(match_expr: &ast::MatchExpr) -> bool {
+    match_expr
+        .arms
+        .iter()
+        .all(|arm| is_literal_tailed(BranchBody::Expr(&arm.body)))
+}
+
+/// Whether some of `bodies` take their type from the others by their text:
+/// a first pass then types those literals by nothing, so what it reports is
+/// not yet what the program means.
+fn mixes_literal_branches<'a>(bodies: impl IntoIterator<Item = BranchBody<'a>>) -> bool {
+    let (mut literal, mut other) = (false, false);
+    for body in bodies {
+        if is_literal_tailed(body) {
+            literal = true;
+        } else {
+            other = true;
+        }
+    }
+    literal && other
 }
 
 /// Whether a branch already produces `target`; `never` fits any of them.
@@ -853,22 +921,33 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Expr::TupleLiteral(tuple_lit) => {
                 self.resolve_tuple_literal(tuple_lit, ctx, expected_type)
             }
-            Expr::LabeledBlock(lb) => self.resolve_branching(expected_type, |this, expected| {
-                let overlays_before = this.tuple_overlay_counts();
-                let mut frame = ctx.enter_labeled_block(lb.label.clone(), expected);
-                // The trailing statement is a branch beside the `break`s.
-                this.resolve_block_value(&lb.block, &mut frame, expected);
-                let target = frame.finish();
+            Expr::LabeledBlock(lb) => {
+                let bodies = break_values(&lb.block, &lb.label)
+                    .into_iter()
+                    .map(BranchBody::Expr)
+                    .chain(std::iter::once(BranchBody::Block(&lb.block)));
+                let literal_mix = mixes_literal_branches(bodies);
+                self.resolve_branching(expected_type, literal_mix, |this, expected| {
+                    let overlays_before = this.tuple_overlay_counts();
+                    let mut frame = ctx.enter_labeled_block(lb.label.clone(), expected);
+                    // The trailing statement is a branch beside the `break`s.
+                    this.resolve_block_value(&lb.block, &mut frame, expected);
+                    let target = frame.finish();
 
-                // Reify rebuilds the `LabeledBlock` from the AST, re-running
-                // the same unification; project only the result type.
-                let type_id =
-                    this.unify_labeled_block(lb, &target.break_types, expected, &overlays_before);
-                let mut branches: Vec<TypeId> =
-                    target.break_types.iter().map(|&(_, t)| t).collect();
-                branches.push(this.labeled_block_tail_type(lb));
-                (type_id, branches)
-            }),
+                    // Reify rebuilds the `LabeledBlock` from the AST, re-running
+                    // the same unification; project only the result type.
+                    let settled = this.unify_labeled_block(
+                        lb,
+                        &target.break_types,
+                        expected,
+                        &overlays_before,
+                    );
+                    let mut branches: Vec<TypeId> =
+                        target.break_types.iter().map(|&(_, t)| t).collect();
+                    branches.push(this.labeled_block_tail_type(lb));
+                    (settled, branches)
+                })
+            }
             Expr::Matches(m) => self.desugar_matches_expr(m, ctx, expected_type),
             Expr::Spread(..) => {
                 panic!("Spread expression should only appear inside TupleLiteral handling")
@@ -908,12 +987,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         breaks: &[(Option<AstId>, TypeId)],
         expected_type: Option<TypeId>,
         overlays_before: &IndexMap<AstId, usize>,
-    ) -> TypeId {
+    ) -> Settled {
         let expected_type = self.settled_result_expectation(expected_type);
         let mut tail_type = self.labeled_block_tail_type(lb);
         let mut breaks = breaks.to_vec();
+        let mut literal_awaits = false;
         if expected_type.is_none() {
-            tail_type = self.retarget_labeled_literals(lb, &mut breaks, tail_type, overlays_before);
+            (tail_type, literal_awaits) =
+                self.retarget_labeled_literals(lb, &mut breaks, tail_type, overlays_before);
         }
         let mut branch_types: Vec<TypeId> = breaks
             .iter()
@@ -933,73 +1014,90 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .map(|branch_type| (branch_type, lb.span))
             .collect();
         self.check_branch_types(expected_type, result_type, &branches);
-        result_type
+        Settled {
+            result: result_type,
+            literal_awaits,
+        }
     }
 
-    /// Give the numeric-literal branches of a labeled block the type a sibling
-    /// fixed, as [`Self::if_branch_types`] does for an `if`. A `break` with no
-    /// value yields `()`, which fixes no numeric type. The type a value fixes
-    /// is the one its `break` recorded, since a value inside a tuple for-of has
+    /// Give the literal branches of a labeled block the type a sibling fixed,
+    /// as [`Self::if_branch_types`] does for an `if`. A `break` with no value
+    /// yields `()`, which fixes no literal's type. The type a value fixes is
+    /// the one its `break` recorded, since a value inside a tuple for-of has
     /// its facts in that loop's element overlays by now. A retargeted value
-    /// updates every record of it in `breaks`. Returns the tail's type.
+    /// updates every record of it in `breaks`. Returns the tail's type, and
+    /// whether a literal branch awaits resolving again under the fixed type.
     fn retarget_labeled_literals(
         &mut self,
         lb: &LabeledBlockExpr,
         breaks: &mut [(Option<AstId>, TypeId)],
         tail_type: TypeId,
         overlays_before: &IndexMap<AstId, usize>,
-    ) -> TypeId {
+    ) -> (TypeId, bool) {
         let values: Vec<&ast::Expr> = break_values(&lb.block, &lb.label)
             .into_iter()
             .filter(|v| breaks.iter().any(|&(id, _)| id == Some(v.id())))
             .collect();
-        let mut tails = NumericLiteralTails::default();
-        let tail_is_literal = tail_type != TypeTable::NEVER
-            && self.collect_block_numeric_literal_tails(&lb.block, tail_type, &mut tails)
-            && !tails.literals.is_empty();
+        let tail = BranchBody::Block(&lb.block);
+        let tail_is_literal =
+            tail_type != TypeTable::NEVER && self.is_literal_branch(tail, tail_type);
         let fixed = breaks
             .iter()
             .filter_map(|&(id, ty)| {
                 let value = values.iter().find(|v| Some(v.id()) == id)?;
-                (!self.is_numeric_literal_arm(value, ty)).then_some(ty)
+                (!self.is_literal_branch(BranchBody::Expr(value), ty)).then_some(ty)
             })
             .chain((!tail_is_literal).then_some(tail_type))
             .find(|&t| t != TypeTable::NEVER && !self.is_undecided_branch(t));
         let Some(target) = fixed else {
-            return tail_type;
+            return (tail_type, false);
         };
+        let mut awaits = false;
         for &value in &values {
+            let body = BranchBody::Expr(value);
             // A value unrolled per element retargets in every element or in
             // none: its records carry one type, and an element left on its own
             // must keep the mismatch it is reported by.
             let mut retargets = true;
             self.in_each_store_of(value.id(), overlays_before, |this| {
-                let mut tails = NumericLiteralTails::default();
-                retargets &= this.collect_numeric_literal_tails(value, target, &mut tails);
+                retargets &= this.branch_literal_tails(body, target).is_some();
             });
             if !retargets {
                 continue;
             }
             let mut retargeted = None;
             self.in_each_store_of(value.id(), overlays_before, |this| {
-                retargeted = this
-                    .coerce_numeric_literal_tail(value, target)
-                    .or(retargeted);
+                retargeted = this.coerce_numeric_literal_tail(body, target).or(retargeted);
             });
-            if let Some(retargeted) = retargeted {
-                for (id, ty) in breaks.iter_mut() {
-                    if *id == Some(value.id()) {
-                        *ty = retargeted;
-                    }
+            let recorded = breaks
+                .iter()
+                .find(|&&(id, _)| id == Some(value.id()))
+                .map(|&(_, ty)| ty)
+                .expect("`values` holds only the values `breaks` records");
+            let retyped = match retargeted {
+                Some(retargeted) => retargeted,
+                None if self.literal_branch_awaits(body, recorded, target) => {
+                    awaits = true;
+                    target
+                }
+                None => continue,
+            };
+            for (id, ty) in breaks.iter_mut() {
+                if *id == Some(value.id()) {
+                    *ty = retyped;
                 }
             }
         }
-        if tail_is_literal {
-            return self
-                .coerce_block_numeric_literal_tail(&lb.block, target)
-                .unwrap_or(tail_type);
+        if !tail_is_literal {
+            return (tail_type, awaits);
         }
-        tail_type
+        if let Some(retargeted) = self.coerce_numeric_literal_tail(tail, target) {
+            return (retargeted, awaits);
+        }
+        if self.literal_branch_awaits(tail, tail_type, target) {
+            return (target, true);
+        }
+        (tail_type, awaits)
     }
 
     /// Run `f` with each set of body facts that records `id` installed as the
@@ -2772,8 +2870,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
         expected_type: Option<TypeId>,
     ) -> TypeId {
-        self.resolve_branching(expected_type, |this, expected| {
-            let type_id = this.resolve_if_once(if_expr, ctx, expected);
+        let bodies = std::iter::once(&if_expr.then_block)
+            .chain(&if_expr.else_block)
+            .map(BranchBody::Block);
+        let literal_mix = mixes_literal_branches(bodies);
+        self.resolve_branching(expected_type, literal_mix, |this, expected| {
+            let settled = this.resolve_if_once(if_expr, ctx, expected);
             let mut branches = vec![this.ast_block_result_type(&if_expr.then_block)];
             branches.extend(
                 if_expr
@@ -2781,36 +2883,55 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .as_ref()
                     .map(|b| this.ast_block_result_type(b)),
             );
-            (type_id, branches)
+            (settled, branches)
         })
     }
 
     /// A branching expression's type by `resolve`, which answers it beside
-    /// each branch's, resolved again under that type where a branch is still
-    /// indefinite. Such a branch was resolved before a sibling settled the
-    /// type, so it typed its parts by an unresolved `null`'s `Option<!>`: a
-    /// tuple, a generic struct or a payload holding a `null`. Only the
-    /// expectation reaches those parts, as an annotation does.
+    /// each branch's, resolved again under that type where a branch still
+    /// needs it. A literal branch took the type from its siblings, its
+    /// literals typed by nothing. An indefinite branch was resolved before a
+    /// sibling settled the type, so it typed its parts by an unresolved
+    /// `null`'s `Option<!>`: a tuple, a generic struct or a payload holding a
+    /// `null`. Only the expectation reaches those parts, as an annotation does.
+    ///
+    /// `literal_mix`: some branches are written as literals and others not
+    /// ([`mixes_literal_branches`]). With nothing expected, the first pass is
+    /// then only a question, asked quietly: a nested `if` of literals would
+    /// report its own disagreement before learning the type its sibling fixes.
     fn resolve_branching(
         &mut self,
         expected_type: Option<TypeId>,
-        mut resolve: impl FnMut(&mut Self, Option<TypeId>) -> (TypeId, Vec<TypeId>),
+        literal_mix: bool,
+        mut resolve: impl FnMut(&mut Self, Option<TypeId>) -> (Settled, Vec<TypeId>),
     ) -> TypeId {
         let overlays_before = self.tuple_overlay_counts();
-        let (agreed, branches) = resolve(self, expected_type);
         let settled = self.settled_result_expectation(expected_type);
-        if branches
-            .iter()
-            .any(|&branch| self.retyped_branch(settled, agreed, branch))
-        {
-            // The retry records each tuple for-of inside again; reify pairs an
-            // instantiation with each walk it makes, so the first pass's go.
-            for (key, instantiations) in &mut self.sem.types.tuple_overlays {
-                instantiations.truncate(overlays_before.get(key).copied().unwrap_or(0));
-            }
-            return resolve(self, Some(agreed)).0;
+        let asks = literal_mix && settled.is_none();
+        let logger = self.logger;
+        let quiet = asks.then(|| logger.quiet());
+        let (
+            Settled {
+                result: agreed,
+                literal_awaits,
+            },
+            branches,
+        ) = resolve(self, expected_type);
+        drop(quiet);
+        let retyped = literal_awaits
+            || branches
+                .iter()
+                .any(|&branch| self.retyped_branch(settled, agreed, branch));
+        if !retyped && !asks {
+            return agreed;
         }
-        agreed
+        // The next pass records each tuple for-of inside again; reify pairs an
+        // instantiation with each walk it makes, so the first pass's go.
+        for (key, instantiations) in &mut self.sem.types.tuple_overlays {
+            instantiations.truncate(overlays_before.get(key).copied().unwrap_or(0));
+        }
+        let expected = if retyped { Some(agreed) } else { expected_type };
+        resolve(self, expected).0.result
     }
 
     /// Whether [`Self::resolve_branching`] resolves `branch` again under
@@ -2841,7 +2962,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if_expr: &IfExpr,
         ctx: &mut FunctionContext,
         expected_type: Option<TypeId>,
-    ) -> TypeId {
+    ) -> Settled {
         match &if_expr.condition {
             Condition::LetChain { elements, .. } => {
                 self.record_desugar(if_expr.id, DesugarKind::IfLetChain);
@@ -2880,13 +3001,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if_expr: &IfExpr,
         expected_type: Option<TypeId>,
         then_checked: bool,
-    ) -> TypeId {
+    ) -> Settled {
         let expected_type = self.settled_result_expectation(expected_type);
+        let mut literal_awaits = false;
         // `None` once a mismatch is reported: the branches are not checked again.
         let (type_id, check_then) = if let Some(ty) = expected_type {
             (ty, Some(!then_checked))
         } else {
-            let (then_type, else_type) = self.if_branch_types(if_expr);
+            let (then_type, else_type, awaits) = self.if_branch_types(if_expr);
+            literal_awaits = awaits;
             // `never` is the bottom type and an indefinite branch defers to its
             // sibling, so either takes the other branch's type.
             match (
@@ -2930,9 +3053,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // A settled expectation skipped agreement, so each branch is checked here
         // lest one push the wrong type. An agreed type may be a join neither
         // branch was, whose row the check makes each branch's flow into. `Unit`
-        // is statement position, where none is kept.
+        // is statement position, where none is kept. A literal branch awaiting
+        // `type_id` is checked by the pass resolving it again.
         if let Some(check_then) = check_then
             && type_id != TypeTable::UNIT
+            && !literal_awaits
         {
             let mut branches = Vec::new();
             if check_then {
@@ -2946,7 +3071,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             });
             self.check_branch_types(expected_type, type_id, &branches);
         }
-        type_id
+        Settled {
+            result: type_id,
+            literal_awaits,
+        }
     }
 
     /// Emit a `TypeMismatch` error when a branch's block-result type
@@ -3052,59 +3180,52 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.report_unresolved_nulls(&spans, result_type);
     }
 
-    /// The types an `if`'s two branches settle on, after a numeric literal
-    /// adopts its sibling's type. `if let` agrees its branches here too.
-    fn if_branch_types(&mut self, if_expr: &IfExpr) -> (TypeId, TypeId) {
+    /// The types an `if`'s two branches settle on, after a literal branch
+    /// adopts its sibling's type, and whether one awaits resolving again under
+    /// it. `if let` agrees its branches here too.
+    fn if_branch_types(&mut self, if_expr: &IfExpr) -> (TypeId, TypeId, bool) {
         let mut then_type = self.ast_block_result_type(&if_expr.then_block);
         let mut else_type = if_expr
             .else_block
             .as_ref()
             .map_or(TypeTable::UNIT, |b| self.ast_block_result_type(b));
+        let mut awaits = false;
 
         if then_type != else_type
             && let Some(eb) = &if_expr.else_block
         {
-            if let Some(t) = self.coerce_block_numeric_literal_tail(eb, then_type) {
+            let then_body = BranchBody::Block(&if_expr.then_block);
+            let else_body = BranchBody::Block(eb);
+            if let Some(t) = self.coerce_numeric_literal_tail(else_body, then_type) {
                 else_type = t;
-            } else if let Some(t) =
-                self.coerce_block_numeric_literal_tail(&if_expr.then_block, else_type)
-            {
+            } else if let Some(t) = self.coerce_numeric_literal_tail(then_body, else_type) {
                 then_type = t;
+            } else if !self.is_literal_branch(then_body, then_type)
+                && self.literal_branch_awaits(else_body, else_type, then_type)
+            {
+                else_type = then_type;
+                awaits = true;
+            } else if !self.is_literal_branch(else_body, else_type)
+                && self.literal_branch_awaits(then_body, then_type, else_type)
+            {
+                then_type = else_type;
+                awaits = true;
             }
         }
         let mut branches = [then_type, else_type];
         self.settle_branch_holes(&mut branches, None);
-        branches.into()
+        (branches[0], branches[1], awaits)
     }
 
     /// Give a numeric-literal branch tail the type a sibling branch fixed, as
     /// the coercion in `let x: T = <branch>` does. `None` when none applied.
-    fn coerce_numeric_literal_tail(&mut self, expr: &ast::Expr, target: TypeId) -> Option<TypeId> {
-        let mut tails = NumericLiteralTails::default();
-        if !self.collect_numeric_literal_tails(expr, target, &mut tails) {
-            return None;
-        }
-        self.retarget_numeric_literal_tails(tails, target)
-    }
-
-    fn coerce_block_numeric_literal_tail(
-        &mut self,
-        block: &ast::Block,
-        target: TypeId,
-    ) -> Option<TypeId> {
-        let mut tails = NumericLiteralTails::default();
-        if !self.collect_block_numeric_literal_tails(block, target, &mut tails) {
-            return None;
-        }
-        self.retarget_numeric_literal_tails(tails, target)
-    }
-
-    fn retarget_numeric_literal_tails(
-        &mut self,
-        tails: NumericLiteralTails<'_>,
-        target: TypeId,
-    ) -> Option<TypeId> {
-        if tails.literals.is_empty() {
+    fn coerce_numeric_literal_tail(&mut self, body: BranchBody<'_>, target: TypeId) -> Option<TypeId> {
+        let tails = self.branch_literal_tails(body, target)?;
+        let contextual_fits = tails
+            .contextual
+            .iter()
+            .all(|&tail| self.ast_expr_type(tail) == Some(target));
+        if tails.literals.is_empty() || !contextual_fits {
             return None;
         }
         for literal in tails.literals {
@@ -3118,23 +3239,38 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         Some(target)
     }
 
-    /// Collect the tails `expr` has to retarget to land on `target`. `false`
-    /// when one of them is neither a numeric literal nor already `target`: the
-    /// caller then retargets nothing and reports the branches as written.
-    fn collect_numeric_literal_tails<'a>(
+    /// The tails `body` has to retarget to land on `target`. `None` when one
+    /// of them is neither a literal nor already `target`: the caller then
+    /// retargets nothing and reports the branches as written.
+    fn branch_literal_tails<'a>(
+        &self,
+        body: BranchBody<'a>,
+        target: TypeId,
+    ) -> Option<LiteralTails<'a>> {
+        let mut tails = LiteralTails::default();
+        let all_collected = match body {
+            BranchBody::Expr(expr) => self.collect_literal_tails(expr, target, &mut tails),
+            BranchBody::Block(block) => self.collect_block_literal_tails(block, target, &mut tails),
+        };
+        all_collected.then_some(tails)
+    }
+
+    fn collect_literal_tails<'a>(
         &self,
         expr: &'a ast::Expr,
         target: TypeId,
-        out: &mut NumericLiteralTails<'a>,
+        out: &mut LiteralTails<'a>,
     ) -> bool {
         match expr {
-            ast::Expr::Block(block) => self.collect_block_numeric_literal_tails(block, target, out),
-            ast::Expr::If(if_expr) => self.collect_if_numeric_literal_tails(if_expr, target, out),
-            ast::Expr::Match(match_expr) => {
-                self.collect_match_numeric_literal_tails(match_expr, target, out)
-            }
+            ast::Expr::Block(block) => self.collect_block_literal_tails(block, target, out),
+            ast::Expr::If(if_expr) => self.collect_if_literal_tails(if_expr, target, out),
+            ast::Expr::Match(match_expr) => self.collect_match_literal_tails(match_expr, target, out),
             _ if is_numeric_literal_expr(expr) => {
                 out.literals.push(expr);
+                true
+            }
+            _ if is_literal_expr(expr) => {
+                out.contextual.push(expr);
                 true
             }
             _ => self
@@ -3143,62 +3279,78 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    fn collect_block_numeric_literal_tails<'a>(
+    fn collect_block_literal_tails<'a>(
         &self,
         block: &'a ast::Block,
         target: TypeId,
-        out: &mut NumericLiteralTails<'a>,
+        out: &mut LiteralTails<'a>,
     ) -> bool {
         match block.stmts.last() {
-            Some(ast::Stmt::Expr(e)) => self.collect_numeric_literal_tails(&e.expr, target, out),
+            Some(ast::Stmt::Expr(e)) => self.collect_literal_tails(&e.expr, target, out),
             // `block_result_type` reads a trailing `if` / `match` statement as
             // the block's value, so `else { if … }` retargets like `else if …`.
-            Some(ast::Stmt::If(if_expr)) => {
-                self.collect_if_numeric_literal_tails(if_expr, target, out)
-            }
+            Some(ast::Stmt::If(if_expr)) => self.collect_if_literal_tails(if_expr, target, out),
             Some(ast::Stmt::Match(match_expr)) => {
-                self.collect_match_numeric_literal_tails(match_expr, target, out)
+                self.collect_match_literal_tails(match_expr, target, out)
             }
             // No expression tail to retarget, so the block has to agree already.
             _ => agrees_with_target(self.ast_block_result_type(block), target),
         }
     }
 
-    /// Whether every tail of a match arm is a numeric literal, leaving the arm
-    /// no type of its own for the result to be read from.
-    fn is_numeric_literal_arm(&self, body: &ast::Expr, body_type: TypeId) -> bool {
-        let mut tails = NumericLiteralTails::default();
-        self.collect_numeric_literal_tails(body, body_type, &mut tails)
-            && !tails.literals.is_empty()
+    /// Whether a branch has no type of its own for the result to be read from:
+    /// every tail is written as a literal, or is a numeric literal or already
+    /// of the type those take.
+    fn is_literal_branch(&self, body: BranchBody<'_>, body_type: TypeId) -> bool {
+        is_literal_tailed(body)
+            || self.branch_literal_tails(body, body_type).is_some_and(|tails| {
+                !tails.literals.is_empty()
+                    && tails
+                        .contextual
+                        .iter()
+                        .all(|&tail| self.ast_expr_type(tail) == Some(body_type))
+            })
+    }
+
+    /// Whether a branch of `body_type` written wholly as literals is to be
+    /// resolved again under `fixed`, the type its other branches agree on. Its
+    /// literals were typed with nothing expected, and resolving again types
+    /// them as `let x: T = <literal>` does. An undecided `fixed` would type
+    /// them by nothing again.
+    fn literal_branch_awaits(&self, body: BranchBody<'_>, body_type: TypeId, fixed: TypeId) -> bool {
+        body_type != fixed
+            && fixed != TypeTable::NEVER
+            && !self.is_undecided_branch(fixed)
+            && is_literal_tailed(body)
     }
 
     /// The two halves of an `if`. A missing `else` is `()`, which no numeric
     /// target accepts.
-    fn collect_if_numeric_literal_tails<'a>(
+    fn collect_if_literal_tails<'a>(
         &self,
         if_expr: &'a IfExpr,
         target: TypeId,
-        out: &mut NumericLiteralTails<'a>,
+        out: &mut LiteralTails<'a>,
     ) -> bool {
         let Some(else_block) = &if_expr.else_block else {
             return false;
         };
         out.branches.push(if_expr.id);
-        self.collect_block_numeric_literal_tails(&if_expr.then_block, target, out)
-            && self.collect_block_numeric_literal_tails(else_block, target, out)
+        self.collect_block_literal_tails(&if_expr.then_block, target, out)
+            && self.collect_block_literal_tails(else_block, target, out)
     }
 
-    fn collect_match_numeric_literal_tails<'a>(
+    fn collect_match_literal_tails<'a>(
         &self,
         match_expr: &'a ast::MatchExpr,
         target: TypeId,
-        out: &mut NumericLiteralTails<'a>,
+        out: &mut LiteralTails<'a>,
     ) -> bool {
         out.branches.push(match_expr.id);
         match_expr
             .arms
             .iter()
-            .all(|arm| self.collect_numeric_literal_tails(&arm.body, target, out))
+            .all(|arm| self.collect_literal_tails(&arm.body, target, out))
     }
 
     /// The type a set of branches agrees on, `None` when they disagree — the
@@ -3308,14 +3460,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
         expected_type: Option<TypeId>,
     ) -> TypeId {
-        self.resolve_branching(expected_type, |this, expected| {
-            let type_id = this.resolve_match_once(match_expr, ctx, expected);
+        let bodies = match_expr.arms.iter().map(|arm| BranchBody::Expr(&arm.body));
+        let literal_mix = mixes_literal_branches(bodies);
+        self.resolve_branching(expected_type, literal_mix, |this, expected| {
+            let settled = this.resolve_match_once(match_expr, ctx, expected);
             let arms = match_expr
                 .arms
                 .iter()
                 .filter_map(|arm| this.ast_expr_type(&arm.body))
                 .collect();
-            (type_id, arms)
+            (settled, arms)
         })
     }
 
@@ -3324,7 +3478,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         match_expr: &ast::MatchExpr,
         ctx: &mut FunctionContext,
         expected_type: Option<TypeId>,
-    ) -> TypeId {
+    ) -> Settled {
         let mut scrutinee_type = self.resolve_scrutinee(&match_expr.expr, ctx);
 
         // Resolve each arm for its facts (binding + guard + body). Surface only
@@ -3348,15 +3502,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         self.check_match_exhaustiveness(&match_expr.arms, scrutinee_type, match_expr.span);
 
-        // A numeric-literal arm holds its default type for want of a sibling
-        // saying otherwise, so it is in no position to fix the result: without
-        // this, `match k { 1 => 0, _ => a }` resolves to `i32` and rejects the
-        // `u64` arm, while the same match with its arms swapped compiles.
+        // A literal arm holds its default type for want of a sibling saying
+        // otherwise, so it is in no position to fix the result: without this,
+        // `match k { 1 => 0, _ => a }` resolves to `i32` and rejects the `u64`
+        // arm, while the same match with its arms swapped compiles.
         let literal_arms: Vec<bool> = match_expr
             .arms
             .iter()
             .zip(&arm_bodies)
-            .map(|(arm, &(arm_type, _))| self.is_numeric_literal_arm(&arm.body, arm_type))
+            .map(|(arm, &(arm_type, _))| {
+                self.is_literal_branch(BranchBody::Expr(&arm.body), arm_type)
+            })
             .collect();
 
         let type_id = expected_type.unwrap_or_else(|| {
@@ -3407,26 +3563,44 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.report_unresolved_null_match_arms(type_id, match_expr);
 
         // Retarget literal arms to the unified type before the arm-agreement
-        // check below would reject their `i32`/`f64` default.
+        // check below would reject their `i32`/`f64` default. One a
+        // non-literal arm fixed is resolved again under it where it cannot be
+        // retargeted in place.
+        let fixed_by_non_literal = arm_bodies
+            .iter()
+            .zip(&literal_arms)
+            .any(|(&(arm_type, _), &is_literal)| !is_literal && arm_type == type_id);
+        let mut literal_awaits = false;
         for (i, arm) in match_expr.arms.iter().enumerate() {
-            if arm_bodies[i].0 != type_id
-                && let Some(t) = self.coerce_numeric_literal_tail(&arm.body, type_id)
-            {
+            let body = BranchBody::Expr(&arm.body);
+            if arm_bodies[i].0 == type_id {
+                continue;
+            }
+            if let Some(t) = self.coerce_numeric_literal_tail(body, type_id) {
                 arm_bodies[i].0 = t;
+            } else if expected_type.is_none()
+                && fixed_by_non_literal
+                && self.literal_branch_awaits(body, arm_bodies[i].0, type_id)
+            {
+                literal_awaits = true;
             }
         }
 
         // Reject arms whose body type disagrees with the match's result type;
         // otherwise the wasm result is picked from one arm while another pushes
         // something else. Skipped at `Unit`, which is statement position —
-        // `translate_match` drops each arm's value there.
-        if type_id != TypeTable::UNIT {
+        // `translate_match` drops each arm's value there — and where a literal
+        // arm awaits the pass that checks it.
+        if type_id != TypeTable::UNIT && !literal_awaits {
             self.check_branch_types(expected_type, type_id, &arm_bodies);
         }
 
         // No analysis reads a resolved match structure — missing-return walks
         // the arms off the AST in `control_flow.rs`.
-        type_id
+        Settled {
+            result: type_id,
+            literal_awaits,
+        }
     }
 
     /// Resolve one match arm for its facts: bind the arm pattern into `ctx`,

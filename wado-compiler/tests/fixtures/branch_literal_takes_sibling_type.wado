@@ -1,0 +1,67 @@
+// A branch whose every tail is a literal takes the type its other branches fix,
+// whichever side it is written on, as `let x: T = <literal>` would: a sequence
+// or key-value literal becomes the collection, a string the newtype, and a
+// tuple literal the tuple type with its elements typed to match.
+
+use { HashMap } from "core:collections";
+
+type Name = String;
+
+fn made() -> List<i32> {
+    return [1];
+}
+
+fn named() -> Name {
+    return "n";
+}
+
+fn scores() -> HashMap<String, i32> {
+    return { a: 1 };
+}
+
+fn pair() -> [i64, i64] {
+    return [1, 2];
+}
+
+test "an if branch of literals takes its sibling's type" {
+    let c = builtin::black_box(true);
+    let a = if c { made() } else { [2, 3] };
+    let b = if c { [2, 3] } else { made() };
+    let e = if c { [] } else { made() };
+    let n = if c { "x" } else { named() };
+    let m = if c { scores() } else { { b: 2 } };
+    let p = if c { [5, 6] } else { pair() };
+    let q = if c { made() } else if builtin::black_box(false) { [7] } else { [] };
+    let r = if !c { [] } else if c { [3] } else { made() };
+    assert a.len() == 1 && b.len() == 2 && e.len() == 0;
+    assert n.len() == 1 && m.len() == 1 && m["a"] == 1;
+    assert p.0 + p.1 == 11;
+    assert q == [1] as List<i32> && r == [3] as List<i32>;
+}
+
+test "a match arm of literals takes its siblings' type" {
+    let k = builtin::black_box(2);
+    let xs = match k {
+        0 => [],
+        1 => made(),
+        _ => [4, 5, 6],
+    };
+    assert xs.len() == 3;
+}
+
+test "a labeled block's literal tail and breaks take a sibling's type" {
+    let c = builtin::black_box(false);
+    let xs = pick: {
+        if c {
+            break pick: made();
+        }
+        [8, 9]
+    };
+    let ys = pick: {
+        if !c {
+            break pick: [];
+        }
+        made()
+    };
+    assert xs.len() == 2 && ys.len() == 0;
+}

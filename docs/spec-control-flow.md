@@ -43,6 +43,23 @@ let grade = if score >= 90 { "A" } else if score >= 80 { "B" } else { "C" };
 assert grade == "B";
 ```
 
+An `if` with an `else` has one type, which both branches agree on. Where a type
+is expected of the `if`, each branch is checked against it. Where none is, a
+branch whose every value is a [literal](./spec-literals.md#implicit-conversion)
+takes the type the other branch fixes, on whichever side it is written, as
+`let x: T = <literal>` would. An `else if` chain is one branch, so its literals
+take that type too.
+
+<!-- {"fixture":"spec_control_flow_conditionals.wado"} -->
+
+```wado
+let base: List<i32> = [1, 2];
+let full = builtin::black_box(true);
+let xs = if full { base } else { [] };              // `[]` is a `List<i32>`
+let ys = if !full { [] } else if full { [3] } else { base };
+assert xs.len() == 2 && ys == [3] as List<i32>;
+```
+
 ### If Let Pattern Matching
 
 <!-- {"fixture":"spec_control_flow_conditionals.wado"} -->
@@ -524,8 +541,8 @@ A labeled block used as a value yields two ways: through `break LABEL: expr`,
 and through its trailing statement on the path that reaches the end. Both are
 branches, so every path must agree on one type. They unify against the type
 expected where the block sits, so a literal coerces to that rather than to its
-own default. Where nothing is expected, a numeric literal takes the type a
-sibling branch fixes, as an `if`'s branches do. Any expression position takes
+own default. Where nothing is expected, a branch of literals takes the type its
+siblings fix, as an [`if`'s branches](#if-expression) do. Any expression position takes
 one, not only the right-hand side of a `let`.
 
 <!-- {"fixture":"spec_control_flow_labeled_blocks.wado"} -->
@@ -590,8 +607,9 @@ fn f(x: i32 = pick: { if builtin::black_box(true) { continue; } 1 }) -> i32 {
 
 A `match` tests its scrutinee against each arm's pattern in order and runs the
 first arm that matches. Its arms must be
-[exhaustive](./spec-patterns.md#exhaustiveness). A `match` produces a value, or
-stands as a statement:
+[exhaustive](./spec-patterns.md#exhaustiveness). A `match` produces a value, its
+arms agreeing on its type as an [`if`'s branches](#if-expression) do, or stands
+as a statement:
 
 <!-- {"fixture":"spec_control_flow_match.wado"} -->
 

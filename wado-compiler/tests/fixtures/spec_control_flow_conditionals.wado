@@ -23,6 +23,14 @@ test "if as an expression" {
     assert grade == "B";
 }
 
+test "a literal branch takes its sibling's type" {
+    let base: List<i32> = [1, 2];
+    let full = builtin::black_box(true);
+    let xs = if full { base } else { [] };              // `[]` is a `List<i32>`
+    let ys = if !full { [] } else if full { [3] } else { base };
+    assert xs.len() == 2 && ys == [3] as List<i32>;
+}
+
 test "if let" {
     let opt: Option<i32> = Option::<i32>::Some(42);
     let mut got = 0;

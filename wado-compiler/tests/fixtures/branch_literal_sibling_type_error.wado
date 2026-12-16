@@ -1,0 +1,14 @@
+// A literal branch takes its sibling's type as `let x: T = <literal>` would, so
+// a literal that `T` does not accept is reported at the literal, against `T`.
+
+fn made() -> List<i32> {
+    return [1];
+}
+
+export fn run() {
+    let c = builtin::black_box(true);
+    let a = if c { made() } else if c { [] } else { "x" };
+}
+
+__DATA__
+{"compile_error": ":10:51: type mismatch: expected 'List<i32>', found 'String'"}

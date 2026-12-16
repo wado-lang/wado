@@ -768,6 +768,7 @@ if x > 0 {
 
 // If expression
 let abs = if x < 0 { -x } else { x };
+let xs = if c { make() } else { [] };   // a branch of literals takes its sibling's type
 
 // If let pattern matching
 if let Some(x) = opt {
