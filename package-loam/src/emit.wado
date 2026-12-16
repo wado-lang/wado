@@ -2611,14 +2611,14 @@ fn owed_checks(checked: &Checked, symbols: &mut Symbols) -> Result<List<String>,
 fn held_conditions(graph: &Graph<CoreNode>, checked: &Checked, inputs: &List<String>) -> List<String> {
     let mut found: List<String> = [];
     for let operation of &graph.nodes {
-        if !operation.op matches { If(_) } {
+        let Some(pair) = branches(operation, checked) else {
             continue;
-        }
+        };
         let condition = operation.operands[0];
         if inputs.contains(&condition) && !found.contains(&condition) {
             found.push(condition);
         }
-        for let b of branches(operation, checked) {
+        for let b of pair {
             for let c of held_conditions(&b.graph, &b.checked, inputs) {
                 if !found.contains(&c) {
                     found.push(c);
@@ -2655,12 +2655,12 @@ fn branch_checks(
 ) -> Result<List<String>, EmitError> {
     let mut lines: List<String> = [];
     for let operation of &graph.nodes {
-        if !operation.op matches { If(_) } {
+        let Some(pair) = branches(operation, checked) else {
             continue;
-        }
+        };
         let condition = operation.operands[0];
         let mut owed: List<List<String>> = [];
-        for let b of branches(operation, checked) {
+        for let b of pair {
             let mut scope = checks_at(&b.checked, symbols, at_end)?;
             scope.extend(&branch_checks(&b.graph, &b.checked, names, conditions, symbols, at_end)?);
             owed.push(scope);
@@ -2714,38 +2714,30 @@ fn scope_body(
                     exprs.borrowed.insert(*output);
                 }
             },
-            _::Branch => {
-                body.extend(&branch_block(operation, checked, names, exprs, symbols)?);
+            Branch(pair) => {
+                body.extend(&branch_block(operation, &pair, checked, names, exprs, symbols)?);
             },
-            _::Operation => body.extend(&node_calls(operation, checked, names, exprs, symbols)?),
+            Computed(op) => body.push(computed_call(operation, &op, checked, names, exprs, symbols)?),
+            Attention(options) => body.extend(&attention_call(operation, &options, checked, names, exprs, symbols)?),
         }
     }
     return Result::Ok(body);
 }
 
-/// An operation's call, bound to the output it computes, or the outputs of an
-/// attention.
-fn node_calls(
+/// The call computing `operation`'s output, `op`, bound to it.
+fn computed_call(
     operation: &CoreNode,
+    op: &ComputedOp,
     checked: &Checked,
     names: &Names,
     exprs: &mut Operands,
     symbols: &mut Symbols,
-) -> Result<List<String>, EmitError> {
-    let op = match &operation.op {
-        Computed(op) => op,
-        Attention(options) => {
-            return attention_call(operation, options, checked, names, exprs, symbols);
-        },
-        // Stage 0 folds a constant and a shape, and `lowering_of` sends an
-        // `If` to `branch_block`.
-        Constant(_) | ShapeOf(_) | If(_) => unreachable(),
+) -> Result<String, EmitError> {
+    let call = match lifted_call(operation, op, checked, exprs, symbols)? {
+        Some(lifted) => lifted,
+        null => typed_call(operation, op, &Tensors { checked, exprs }, symbols)?,
     };
-    if let Some(call) = lifted_call(operation, op, checked, exprs, symbols)? {
-        return Result::Ok([bound_to(&operation.results[0], call, names, exprs)]);
-    }
-    let call = typed_call(operation, op, &Tensors { checked, exprs }, symbols)?;
-    return Result::Ok([bound_to(&operation.results[0], call, names, exprs)]);
+    return Result::Ok(bound_to(&operation.results[0], call, names, exprs));
 }
 
 /// `node`'s call where it reads a tensor each row's lengths computed, or
@@ -2841,7 +2833,7 @@ fn attention_call(
     symbols: &mut Symbols,
 ) -> Result<List<String>, EmitError> {
     let shapes = &checked.shapes;
-    let given = AttentionOperands::of(operation);
+    let given = AttentionOperands::of(&operation.operands);
     let [query, key, value] = [given.query, given.key, given.value];
     let output = operation.results[0];
     let present_tensor = named_present(operation).unwrap();
@@ -2984,12 +2976,13 @@ fn bound_to(output: &String, call: String, names: &Names, exprs: &mut Operands) 
 /// blocks.
 fn branch_block(
     operation: &CoreNode,
+    pair: &[IfBranch, IfBranch],
     checked: &Checked,
     names: &Names,
     exprs: &mut Operands,
     symbols: &mut Symbols,
 ) -> Result<List<String>, EmitError> {
-    let [then_branch, else_branch] = branches(operation, checked);
+    let [then_branch, else_branch] = *pair;
     let results = &operation.results;
     let outputs: List<String> = results.into_iter().map(|o| names.get(o)).collect();
     let bound = if outputs.len() == 1 { outputs[0] } else { `[${outputs.join(", ")}]` };
@@ -3122,8 +3115,8 @@ fn read_by_graph(read: &mut HashSet<String>, graph: &Graph<CoreNode>, checked: &
         read.insert(vi.name);
     }
     for let operation of graph.nodes {
-        if operation.op matches { If(_) } {
-            for let b of branches(&operation, checked) {
+        if let Some(pair) = branches(&operation, checked) {
+            for let b of pair {
                 read_by_graph(read, &b.graph, &b.checked);
             }
         }

@@ -157,10 +157,10 @@ fn judge_scope(
         }
         // A folded output is spelled at the capacity too.
         refuse(shrinking(&operation.results, checked), Why::Shrinks);
-        if !folded && operation.op matches { If(_) } {
+        if !folded && let Some(pair) = branches(operation, checked) {
             // Sibling branches may reuse a name, so each reads only what
             // merged around it.
-            for let b of branches(operation, checked) {
+            for let b of pair {
                 let mut around = *merged;
                 judge_scope(&b.graph, &b.checked, refusals, ties, &mut around);
             }

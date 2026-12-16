@@ -3,7 +3,7 @@
 
 use { HashMap } from "core:collections";
 use { Extent } from "./extent.wado";
-use { CoreNode, Cut, Span } from "./core.wado";
+use { CoreNode, CoreOp, Cut, Span } from "./core.wado";
 use { Named } from "./element.wado";
 use { AttrError, Elements, Known, Node, Stored, data_type } from "./graph.wado";
 use { Binary } from "./runtime/hlo.wado";
@@ -21,7 +21,7 @@ use { Shape } from "./shape.wado";
 /// `None` where the run computes it. `Err` says why the build cannot evaluate
 /// it.
 pub fn fold(
-    operation: &CoreNode,
+    operation: &CoreNode<CoreOp>,
     known: &HashMap<String, Known>,
     shapes: &HashMap<String, Shape>,
 ) -> Result<Option<Known>, String> {
@@ -86,7 +86,7 @@ pub fn fold(
 /// `k` as its ONNX element holds it: an int32 keeps the low 32 bits of each
 /// value, which the run derives where only it knows the value, as `operation`
 /// computes it, and a half rounds each value to one it holds.
-fn in_width(k: Known, operation: &CoreNode) -> Known {
+fn in_width(k: Known, operation: &CoreNode<CoreOp>) -> Known {
     let elements = match [k.stored, k.elements] {
         [_::Computed, _] => {
             return k;
@@ -679,7 +679,7 @@ pub fn fill_of(node: &Node) -> Result<Known, AttrError> {
 }
 
 /// `op` of each pair of `a`'s and `b`'s elements, as `operation` computes it.
-fn arithmetic(op: Binary, a: &Known, b: &Known, operation: &CoreNode) -> Result<Known, String> {
+fn arithmetic(op: Binary, a: &Known, b: &Known, operation: &CoreNode<CoreOp>) -> Result<Known, String> {
     let Some(extents) = broadcast_extents(&a.extents, &b.extents) else {
         return Result::Err(`operands of extents ${a.extents:?} and ${b.extents:?} do not broadcast`);
     };

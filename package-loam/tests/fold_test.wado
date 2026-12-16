@@ -33,7 +33,7 @@ fn onnx_node(op: OnnxOp, inputs: List<String>, attrs: List<Attr>) -> Node {
 }
 
 /// A `Slice` of `inputs`, the first known in `k`, as stage 0 writes it.
-fn slice(inputs: List<String>, k: &HashMap<String, Known>) -> Result<CoreNode, String> {
+fn slice(inputs: List<String>, k: &HashMap<String, Known>) -> Result<CoreNode<CoreOp>, String> {
     let n = onnx_node(_::Slice, inputs, []);
     let bounds = slice_bounds(&n, k)?;
     let cuts = slice_cuts(&n, &bounds, &extents_of(k, &inputs[0])).map_err(|e| `${e}`)?;
@@ -41,7 +41,7 @@ fn slice(inputs: List<String>, k: &HashMap<String, Known>) -> Result<CoreNode, S
 }
 
 /// `op`, written for an `onnx` node.
-fn written(op: CoreOp, onnx: OnnxOp, inputs: List<String>) -> CoreNode {
+fn written(op: CoreOp, onnx: OnnxOp, inputs: List<String>) -> CoreNode<CoreOp> {
     return CoreNode {
         op,
         operands: inputs,
@@ -51,23 +51,23 @@ fn written(op: CoreOp, onnx: OnnxOp, inputs: List<String>) -> CoreNode {
 }
 
 /// The computed `op`, written for an `onnx` node.
-fn typed(op: ComputedOp, onnx: OnnxOp, inputs: List<String>) -> CoreNode {
+fn typed(op: ComputedOp, onnx: OnnxOp, inputs: List<String>) -> CoreNode<CoreOp> {
     return written(CoreOp::Computed(op), onnx, inputs);
 }
 
 /// An elementwise operator, as stage 0 writes it.
-fn elementwise(op: OnnxOp, inputs: List<String>) -> CoreNode {
+fn elementwise(op: OnnxOp, inputs: List<String>) -> CoreNode<CoreOp> {
     return typed(elementwise_op(op).unwrap(), op, inputs);
 }
 
 /// A `Shape` of `X`, of rank `rank`, as stage 0 writes it.
-fn shape(rank: i32, attrs: List<Attr>) -> CoreNode {
+fn shape(rank: i32, attrs: List<Attr>) -> CoreNode<CoreOp> {
     let span = shape_span(&onnx_node(_::Shape, ["X"], attrs), rank).unwrap();
     return written(CoreOp::ShapeOf(span), _::Shape, ["X"]);
 }
 
 /// A `Range` of `S` to `L` by `D`, as stage 0 writes it.
-fn range() -> CoreNode {
+fn range() -> CoreNode<CoreOp> {
     return typed(ComputedOp::Range, _::Range, ["S", "L", "D"]);
 }
 
@@ -77,7 +77,7 @@ fn extents_of(k: &HashMap<String, Known>, tensor: &String) -> List<Extent> {
 }
 
 /// A `Reshape` of `D` to the target `T`, as stage 0 writes it.
-fn reshape(k: &HashMap<String, Known>) -> Result<CoreNode, String> {
+fn reshape(k: &HashMap<String, Known>) -> Result<CoreNode<CoreOp>, String> {
     let mut owed: List<Condition> = [];
     let n = onnx_node(_::Reshape, ["D", "T"], []);
     let targets = reshape_target(&n, k, &extents_of(k, &"D"), &mut owed)?;
@@ -85,13 +85,13 @@ fn reshape(k: &HashMap<String, Known>) -> Result<CoreNode, String> {
 }
 
 /// An `Unsqueeze` or `Squeeze` of `S`, as stage 0 writes it.
-fn carry(op: OnnxOp, inputs: List<String>, attrs: List<Attr>, k: &HashMap<String, Known>) -> CoreNode {
+fn carry(op: OnnxOp, inputs: List<String>, attrs: List<Attr>, k: &HashMap<String, Known>) -> CoreNode<CoreOp> {
     let picks = carried_axes(&onnx_node(op, inputs, attrs), k, &extents_of(k, &inputs[0])).unwrap();
     return typed(ComputedOp::Carry(picks), op, [inputs[0]]);
 }
 
 /// A `Cast` of `D` to `to`, as stage 0 writes it.
-fn convert(to: ElementKind) -> CoreNode {
+fn convert(to: ElementKind) -> CoreNode<CoreOp> {
     return typed(ComputedOp::Convert(to), _::Cast, ["D"]);
 }
 
@@ -115,7 +115,7 @@ fn runtime(extents: List<i32>) -> HashMap<String, Shape> {
     return shapes;
 }
 
-fn folded(n: CoreNode, k: HashMap<String, Known>) -> Known {
+fn folded(n: CoreNode<CoreOp>, k: HashMap<String, Known>) -> Known {
     return fold(&n, &k, &runtime([2, 3, 4])).unwrap().unwrap();
 }
 

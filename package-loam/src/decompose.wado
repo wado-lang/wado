@@ -105,7 +105,7 @@ internal fn decomposed(
     origin: &Origin,
     scope: &Checked,
     opset: Option<i64>,
-) -> Result<List<CoreNode>, InferError> {
+) -> Result<List<CoreNode<CoreOp>>, InferError> {
     let written = |op: CoreOp, operands: List<String>| CoreNode { op, operands, results: node.outputs, origin: *origin };
     let typed = |op: ComputedOp, operands: List<String>| written(CoreOp::Computed(op), operands);
     let of_first = |op: ComputedOp| typed(op, [node.inputs[0]]);
@@ -184,7 +184,7 @@ internal fn decomposed(
         _::Split => {
             let x = extents_in(scope, &node.inputs[0]);
             let axis = axis_within(node, x.len())?;
-            let mut parts: List<CoreNode> = [];
+            let mut parts: List<CoreNode<CoreOp>> = [];
             let mut start = Poly::constant(0);
             let mut owed: List<Condition> = [];
             for let [i, length] of split_parts(node, &scope.known, &x, axis, &mut owed)?.into_iter().enumerate() {
@@ -299,7 +299,12 @@ fn known_element(node: &Node, index: i32, scope: &Checked) -> Result<ElementKind
 /// `operation`, `node`'s, reading B with a unit axis after it for each of A's
 /// that follows where the node aligns B at A's `axis`, as before opset 7, so
 /// that the broadcast stretches B from the end.
-fn aligned(node: &Node, origin: &Origin, scope: &Checked, operation: CoreNode) -> Result<List<CoreNode>, InferError> {
+fn aligned(
+    node: &Node,
+    origin: &Origin,
+    scope: &Checked,
+    operation: CoreNode<CoreOp>,
+) -> Result<List<CoreNode<CoreOp>>, InferError> {
     let [a_rank, b_rank] = [
         rank_in(scope, &node.inputs[0]),
         rank_in(scope, &node.inputs[1]),
