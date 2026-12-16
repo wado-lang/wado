@@ -7739,28 +7739,14 @@ impl TypeTable {
             };
             self.bind_each_into(&[projection.pattern], &[concrete], slots);
         }
-        self.project_fn_bound_slots(def, slots);
-    }
-
-    /// Bind the slots of impl block `def` that only a closure bound names, `U`
-    /// in `impl<F: fn mut(I::Item) -> U> … for IterMap<I, F>`, from what its
-    /// bounded slot holds: the function type fitting under the bound.
-    fn project_fn_bound_slots(&mut self, def: DefId, slots: &mut TypeArgMap) {
-        let bounded: Vec<(TypeParamId, TypeId)> = self
-            .declared_fn_bounds
-            .iter()
-            .filter(|(id, _)| id.owner == def)
-            .map(|(&id, &bound)| (id, bound))
-            .collect();
-        for (id, bound) in bounded {
-            let Some(&answer) = slots.get(&id) else {
-                continue;
-            };
-            let Some(pairs) = self.fn_shape_fit(answer, bound) else {
-                continue;
-            };
-            let (answer, bound): (Vec<TypeId>, Vec<TypeId>) = pairs.into_iter().unzip();
-            self.bind_each_into(&bound, &answer, slots);
+        // The slots only a closure bound names, from the function type its
+        // bounded slot holds. A slot that fits under no bound binds nothing.
+        let mut binding = TargetBinding {
+            slots: slots.clone(),
+            ..TargetBinding::default()
+        };
+        if self.bind_fn_bounds(&|_| false, &mut binding) {
+            *slots = self.settle_runs(binding).slots;
         }
     }
 
@@ -7899,15 +7885,26 @@ impl TypeTable {
                 &mut binding,
             ),
         };
-        // A closure-bound slot reaches only a function type fitting under its
-        // bound; a variable is the receiver's to settle.
-        let fits = binding.slots.iter().all(|(&id, &answer)| {
-            self.is_infer_var(answer)
-                || self
-                    .declared_fn_bound(id)
-                    .is_none_or(|bound| self.fn_shape_fit(answer, bound).is_some())
-        });
-        (bound && fits).then_some(binding)
+        (bound && self.bind_fn_bounds(open, &mut binding)).then_some(binding)
+    }
+
+    /// Fit what each closure-bound slot of `binding` holds under its bound,
+    /// binding the slots only the bound names (`U` in `impl<F: fn mut(I::Item)
+    /// -> U> … for IterMap<I, F>`); whether every one fits. A variable is the
+    /// receiver's to settle.
+    fn bind_fn_bounds(&self, open: &dyn Fn(TypeId) -> bool, binding: &mut TargetBinding) -> bool {
+        let bounded: Vec<(TypeId, TypeId)> = binding
+            .slots
+            .iter()
+            .filter(|&(_, &answer)| !self.is_infer_var(answer))
+            .filter_map(|(&id, &answer)| Some((answer, self.declared_fn_bound(id)?)))
+            .collect();
+        bounded.into_iter().all(|(answer, bound)| {
+            self.fn_shape_fit(answer, bound).is_some_and(|pairs| {
+                let (answer, bound): (Vec<TypeId>, Vec<TypeId>) = pairs.into_iter().unzip();
+                self.bind_all(&bound, &answer, open, binding)
+            })
+        })
     }
 
     /// The type parameters `concrete` fills in `written`, at any depth; `None`
@@ -7975,9 +7972,9 @@ impl TypeTable {
         ) {
             return true;
         }
-        // A projection, written inside an `<F: fn(...)>` signature or as a
-        // block's target, is its base's binding's, which the solver checks
-        // once the base is bound. One still standing off a parameter names no
+        // A projection, written inside a closure bound or as a block's target,
+        // is its base's binding's, which the solver checks once the base is
+        // bound. One still standing off a parameter names no
         // type yet, so the same projection binds what its parts agree on; a
         // part that disagrees leaves the answer to the solver, as two
         // projections can still name one type.
