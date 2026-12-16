@@ -53,8 +53,9 @@ file.
 
 ### The rule
 
-1. A ` ```wado ` block in a Markdown file of the package may name a source
-   file in an HTML comment directly before it:
+1. A ` ```wado ` block in a Markdown file the run reads, the package's
+   `README.md` included, may name a source file in an HTML comment directly
+   before it:
 
    ````markdown
    <!-- {"source": "./tests/parse_test.wado"} -->
@@ -76,6 +77,11 @@ with `{` names nothing. One that does names a file: it holds exactly `source`,
 and anything else (a body that does not parse, another key, a `source` that is
 not a string) is an error, so a misspelled key is caught rather than read as no
 reference.
+
+A run reads a `*.md` file exactly where it would compile a `*.wado` file at the
+same path: discovery's walk, a path named on the command line, `--filter` and
+`[test].exclude` select both alike. Rule 4 then holds as written, so a block
+whose named file the run does not compile fails, whatever left that file out.
 
 A block that breaks a rule is a failure of the run, reported at the Markdown
 file and the line of its opening fence, beside the failures of the tests.
@@ -115,7 +121,5 @@ quoted lines may sit in a function no test calls.
 
 - A compiled file is not a run line. `wado test --coverage` knows which lines
   ran, and nothing asks it whether the quoted ones did.
-- Which Markdown files a run reads, under `--filter` and `[test].exclude`, and
-  what a block whose file a filter dropped does, is not decided.
 - Nothing in this repository requires a package README's `wado` block to name a
   file; a block that names none is unchecked.
