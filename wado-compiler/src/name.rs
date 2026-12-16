@@ -235,9 +235,9 @@ pub fn is_effect_default(name: &str) -> bool {
 /// storage name is an internal detail, so it renders as the operation it
 /// implements (`Log::event`), and a Kiln generator's own function as the
 /// `generate` its author wrote. Where no function encloses the code, it names
-/// the item that does: a field default's holder its struct (`Stamp`), and a
-/// global of `module` its initializer (`G`). Every other name passes through
-/// unchanged.
+/// the item that does: a field default's holder names its struct (`Stamp`),
+/// and the initializer of a global declared in `module` names the global
+/// (`G`). Every other name passes through unchanged.
 #[must_use]
 pub fn display_function_name(name: &str, module: &ModuleSource) -> String {
     if name == KILN_ADAPTER_GENERATE {
