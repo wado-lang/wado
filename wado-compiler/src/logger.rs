@@ -49,6 +49,9 @@ pub struct Logger<'a, H: CompilerHost> {
     /// Nesting depth of [`Logger::quiet`] scopes. While non-zero, an error is
     /// dropped instead of emitted and does not count.
     quiet_depth: Cell<usize>,
+    /// The errors each open [`Logger::defer`] scope holds back, innermost
+    /// last.
+    deferred: std::cell::RefCell<Vec<Vec<Diagnostic>>>,
     /// Error diagnostics already emitted. A signature is walked by more than
     /// one phase, and the same message at the same place is the same fault —
     /// saying it twice gives the reader nothing to act on.
@@ -73,6 +76,25 @@ impl Drop for QuietScope<'_> {
     }
 }
 
+/// Holds error diagnostics back for as long as it lives. See [`Logger::defer`].
+pub struct DeferScope<'l> {
+    deferred: &'l std::cell::RefCell<Vec<Vec<Diagnostic>>>,
+    depth: usize,
+}
+
+impl DeferScope<'_> {
+    /// Close the scope, answering what it held.
+    pub fn finish(self) -> Vec<Diagnostic> {
+        let mut deferred = self.deferred.borrow_mut();
+        assert_eq!(
+            deferred.len(),
+            self.depth,
+            "defer scopes close innermost first"
+        );
+        deferred.pop().expect("an open scope holds its entry")
+    }
+}
+
 impl<'a, H: CompilerHost> Logger<'a, H> {
     /// Create a new logger with the given host and log level
     pub fn new(host: &'a H, level: LogLevel) -> Self {
@@ -82,6 +104,7 @@ impl<'a, H: CompilerHost> Logger<'a, H> {
             error_count: Cell::new(0),
             offered_error_count: Cell::new(0),
             quiet_depth: Cell::new(0),
+            deferred: std::cell::RefCell::default(),
             reported: std::cell::RefCell::default(),
             parses: std::cell::RefCell::default(),
             asset_origins: std::cell::RefCell::default(),
@@ -133,6 +156,32 @@ impl<'a, H: CompilerHost> Logger<'a, H> {
         }
     }
 
+    /// Hold error diagnostics back until the returned scope finishes, counting
+    /// each as offered, so a walk asking whether it reported is answered
+    /// truly.
+    ///
+    /// For a pass the compiler commits to unless what it learns sends it to
+    /// resolve again under a new expectation: the caller [`Self::replay`]s what
+    /// the scope held when it keeps the pass, and drops it when the new pass
+    /// will report for itself. A scope opened inside another hands what it
+    /// replays to the outer one.
+    pub fn defer(&self) -> DeferScope<'_> {
+        let mut deferred = self.deferred.borrow_mut();
+        deferred.push(Vec::new());
+        DeferScope {
+            deferred: &self.deferred,
+            depth: deferred.len(),
+        }
+    }
+
+    /// Report what a [`Self::defer`] scope held.
+    pub fn replay(&self, diags: Vec<Diagnostic>) -> Result<(), Bail> {
+        for diag in diags {
+            self.deliver_error(diag)?;
+        }
+        Ok(())
+    }
+
     /// Whether a [`Self::quiet`] scope is open, so a walk that only reports
     /// can skip the work.
     pub fn is_quiet(&self) -> bool {
@@ -156,6 +205,16 @@ impl<'a, H: CompilerHost> Logger<'a, H> {
         }
         self.offered_error_count
             .set(self.offered_error_count.get() + 1);
+        self.deliver_error(diag)
+    }
+
+    /// Hold an offered error in the innermost [`Self::defer`] scope, or dedup,
+    /// count and emit it.
+    fn deliver_error(&self, diag: Diagnostic) -> Result<(), Bail> {
+        if let Some(held) = self.deferred.borrow_mut().last_mut() {
+            held.push(diag);
+            return Ok(());
+        }
         if let Some(identity) = Self::identity(&diag)
             && !self.reported.borrow_mut().insert(identity)
         {
@@ -246,10 +305,15 @@ impl<'a, H: CompilerHost> Logger<'a, H> {
         if self.quiet_depth.get() > 0 {
             return Err(Bail);
         }
-        self.error_count.set(self.error_count.get() + 1);
         self.offered_error_count
             .set(self.offered_error_count.get() + 1);
-        self.emit(err.into());
+        let diag = err.into();
+        if let Some(held) = self.deferred.borrow_mut().last_mut() {
+            held.push(diag);
+            return Err(Bail);
+        }
+        self.error_count.set(self.error_count.get() + 1);
+        self.emit(diag);
         Err(Bail)
     }
 
@@ -624,6 +688,49 @@ mod tests {
         assert!(
             logger.offered_error_count() > before,
             "but the second walk did report, and must be able to tell"
+        );
+    }
+
+    /// A deferred error counts as offered at once, prints only when replayed,
+    /// and an inner scope's replay lands in the outer one.
+    #[test]
+    fn test_defer_counts_holds_and_replays() {
+        let host = InMemoryCompilerHost::new();
+        let logger = Logger::new(&host, LogLevel::Error);
+        let error = |message: &str| Diagnostic {
+            severity: Severity::Error,
+            code: Code::TypeMismatch,
+            message: message.to_string(),
+            span: None,
+        };
+
+        let outer = logger.defer();
+        let _ = logger.error(error("outer"));
+        let inner = logger.defer();
+        let _ = logger.error(error("inner"));
+        assert_eq!(logger.offered_error_count(), 2);
+        assert_eq!(logger.error_count(), 0, "held, not printed");
+
+        let _ = logger.replay(inner.finish());
+        let held = outer.finish();
+        assert_eq!(held.len(), 2, "the inner replay went to the outer scope");
+        assert_eq!(logger.error_count(), 0);
+
+        let _ = logger.replay(held);
+        assert_eq!(logger.error_count(), 2);
+        assert_eq!(
+            logger.offered_error_count(),
+            2,
+            "a replay offers nothing new"
+        );
+
+        let dropped = logger.defer();
+        let _ = logger.error(error("superseded"));
+        drop(dropped.finish());
+        assert_eq!(
+            logger.error_count(),
+            2,
+            "a finished scope not replayed prints nothing"
         );
     }
 

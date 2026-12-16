@@ -9,6 +9,7 @@ use crate::ast::{
 };
 use crate::compiler_host::CompilerHost;
 use crate::cut_memo::CutWalk;
+use crate::logger::DeferScope;
 use crate::module_source::ModuleSource;
 use crate::name::{FqTraitName, UNIT_TYPE_NAME, mangle_generic_name, split_local_method};
 use crate::tir::{
@@ -2898,9 +2899,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// `null`. Only the expectation reaches those parts, as an annotation does.
     ///
     /// `literal_mix`: some branches are written as literals and others not
-    /// ([`mixes_literal_branches`]). With nothing expected, the first pass is
-    /// then only a question, asked quietly: a nested `if` of literals would
-    /// report its own disagreement before learning the type its sibling fixes.
+    /// ([`mixes_literal_branches`]). With nothing expected, the first pass then
+    /// holds its errors back: a nested `if` of literals would report its own
+    /// disagreement before learning the type its sibling fixes. A pass kept
+    /// reports them; one resolved again under the agreed type reports afresh.
+    /// Only a new expectation resolves again, so nesting adds no pass.
     fn resolve_branching(
         &mut self,
         expected_type: Option<TypeId>,
@@ -2909,9 +2912,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) -> TypeId {
         let overlays_before = self.tuple_overlay_counts();
         let settled = self.settled_result_expectation(expected_type);
-        let asks = literal_mix && settled.is_none();
         let logger = self.logger;
-        let quiet = asks.then(|| logger.quiet());
+        let deferred = (literal_mix && settled.is_none()).then(|| logger.defer());
         let (
             Settled {
                 result: agreed,
@@ -2919,12 +2921,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             },
             branches,
         ) = resolve(self, expected_type);
-        drop(quiet);
+        let held = deferred.map(DeferScope::finish);
         let retyped = literal_awaits
             || branches
                 .iter()
                 .any(|&branch| self.retyped_branch(settled, agreed, branch));
-        if !retyped && !asks {
+        if !retyped {
+            if let Some(held) = held {
+                let _ = logger.replay(held);
+            }
             return agreed;
         }
         // The next pass records each tuple for-of inside again; reify pairs an
@@ -2932,8 +2937,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         for (key, instantiations) in &mut self.sem.types.tuple_overlays {
             instantiations.truncate(overlays_before.get(key).copied().unwrap_or(0));
         }
-        let expected = if retyped { Some(agreed) } else { expected_type };
-        resolve(self, expected).0.result
+        resolve(self, Some(agreed)).0.result
     }
 
     /// Whether [`Self::resolve_branching`] resolves `branch` again under
