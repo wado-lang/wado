@@ -60,8 +60,6 @@ struct WirEmitter<'a> {
     /// For arrays: maps to the array type index.
     /// For funcs: maps to the func type index.
     type_index_map: IndexMap<u32, u32>,
-    /// Variant case type indices: `wir_type_idx` → vec of (`case_index`, `wasm_type_idx`).
-    variant_case_types: IndexMap<u32, Vec<(u32, u32)>>,
     /// Struct field indices: `wir_type_idx` → map of `field_name` → `field_index`.
     struct_field_map: IndexMap<u32, IndexMap<String, u32>>,
     /// Function index offset (import count).
@@ -76,10 +74,6 @@ struct WirEmitter<'a> {
     current_locals: IndexMap<String, u32>,
     /// Next local index for current function.
     next_local: u32,
-    /// Wasm type section counter.
-    next_type_idx: u32,
-    /// Pre-assigned variant type info: `wir_type_idx` → (`base_wasm_idx`, vec of (`case_idx`, `wasm_idx`)).
-    variant_pre_assigned: IndexMap<u32, (u32, Vec<(u32, u32)>)>,
     /// Branch hints for the current function being emitted.
     current_branch_hints: Vec<(u32, bool)>,
     /// All collected branch hints: (`func_index`, vec of (`instr_offset`, likely)).
@@ -104,7 +98,6 @@ impl<'a> WirEmitter<'a> {
             memory64_index,
             wir,
             type_index_map: IndexMap::default(),
-            variant_case_types: IndexMap::default(),
             struct_field_map: IndexMap::default(),
             func_index_offset: 0,
             func_index_map: IndexMap::default(),
@@ -112,8 +105,6 @@ impl<'a> WirEmitter<'a> {
             current_function: String::new(),
             current_locals: IndexMap::default(),
             next_local: 0,
-            next_type_idx: 0,
-            variant_pre_assigned: IndexMap::default(),
             current_branch_hints: Vec::new(),
             all_branch_hints: Vec::new(),
             strip_names,
@@ -311,33 +302,24 @@ impl<'a> WirEmitter<'a> {
                     next_idx += 1;
                 }
                 WirTypeDef::Variant(v) => {
+                    // The base type, then one subtype per case in declaration order.
+                    self.type_index_map.insert(wir_idx, next_idx);
+                    let first_case_idx = next_idx + 1;
+                    next_idx = first_case_idx + u32::try_from(v.cases.len()).unwrap();
+
+                    for (&case_wir_idx, &(variant_wir_idx, case_idx)) in &self.wir.variant_case_info
                     {
-                        // Base type
-                        self.type_index_map.insert(wir_idx, next_idx);
-                        let base_idx = next_idx;
-                        next_idx += 1;
-
-                        // Case subtypes
-                        let mut case_types = Vec::new();
-                        for case in &v.cases {
-                            case_types.push((case.index, next_idx));
-                            next_idx += 1;
+                        if variant_wir_idx == wir_idx {
+                            let position = v
+                                .cases
+                                .iter()
+                                .position(|case| case.index == case_idx)
+                                .expect("a case struct names a case of its variant");
+                            self.type_index_map.insert(
+                                case_wir_idx,
+                                first_case_idx + u32::try_from(position).unwrap(),
+                            );
                         }
-
-                        // Map variant case WIR type indices to their Wasm type indices
-                        for (&case_wir_idx, &(variant_wir_idx, case_idx)) in
-                            &self.wir.variant_case_info
-                        {
-                            if variant_wir_idx == wir_idx
-                                && let Some(&(_, wasm_idx)) =
-                                    case_types.iter().find(|(idx, _)| *idx == case_idx)
-                            {
-                                self.type_index_map.insert(case_wir_idx, wasm_idx);
-                            }
-                        }
-
-                        self.variant_pre_assigned
-                            .insert(wir_idx, (base_idx, case_types));
                     }
                 }
                 WirTypeDef::Func(_) if gc_func_types.contains(&wir_idx) => {
@@ -362,8 +344,6 @@ impl<'a> WirEmitter<'a> {
                 next_idx += 1;
             }
         }
-
-        self.next_type_idx = next_idx;
     }
 
     /// Find func type indices that are referenced from struct fields.
@@ -464,13 +444,7 @@ impl<'a> WirEmitter<'a> {
         wir_idx: u32,
         subtypes: &mut Vec<SubType>,
     ) {
-        // Type indices already pre-assigned by pre_assign_type_indices
         let base_type_idx = self.type_index_map[&wir_idx];
-        let case_types = self
-            .variant_pre_assigned
-            .get(&wir_idx)
-            .map(|(_, ct)| ct.clone())
-            .unwrap_or_default();
 
         // Build field map for the base type
         let mut field_map = IndexMap::default();
@@ -520,7 +494,6 @@ impl<'a> WirEmitter<'a> {
                 },
             });
         }
-        self.variant_case_types.insert(wir_idx, case_types);
 
         // Register field maps for variant case structs
         for (&case_wir_idx, &(variant_wir_idx, case_idx)) in &self.wir.variant_case_info {

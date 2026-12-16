@@ -1,6 +1,6 @@
 ---
 name: rust-move
-description: Move Rust items (a function, a type, a method of an inherent impl) to another file with `wado-dev-tools rust-move`, which widens the visibilities and repeats the imports the move needs from what rust-analyzer resolves. Read before moving Rust code between files.
+description: Applies to moving any Rust item to another file. Read this skill every time, rather than relying on memory of it.
 ---
 
 # rust-move

@@ -62,10 +62,10 @@ No build removes an assertion. At every optimization level the condition is
 evaluated, and a false one traps. An invariant an `assert` states therefore
 holds in every build, so a program can rely on `assert` to protect its state.
 
-Checking costs run time. The part that can be dropped is the power-assert
-overhead: capturing the operands and building the failure message. Under
-`-f bare-asserts` a failed assertion traps without printing anything, and
-nothing that captures or builds the message is compiled in. `-Os` turns it on,
+A build can drop only the power-assert overhead: capturing the operands and
+building the failure message. Under `-f bare-asserts` a failed assertion traps
+without printing anything, and nothing that captures or builds the message is
+compiled in. `-Os` turns it on,
 and `-f no-bare-asserts` turns it back off:
 
 ```sh
@@ -157,17 +157,17 @@ fn pick_through<P: Pick>(p: &P, i: i32) -> i32 {
 }
 ```
 
-A caller that guarantees the contract itself marks the call
-with the prefix operator `unchecked`, and a marked call is checked only where
-the build checks contracts. A call without the marker is checked in every
-build. The operand of `unchecked` is a call to a function with a contract, or
-an index `c[i]` whose index method has one (see
+A caller that guarantees the contract itself marks the call with the prefix
+operator `unchecked`, and a marked call is checked only where the build checks
+contracts. A call without the marker is checked in every build.
+
+The operand of `unchecked` is a call to a function with a contract, or an index
+`c[i]` whose index method has one (see
 [Indexing Traits](./spec-standard-traits.md#indexing-traits)); anything else is
 a compile error. A marked index is the place `c[i]` names, referenced or written
 through only where `c[i]` could be, but an index assignment takes no marker.
-Postfix operators bind tighter, so
-`unchecked f(x)?` marks the `?`, an error, and `(unchecked f(x))?` marks the
-call.
+Postfix operators bind tighter, so `unchecked f(x)?` marks the `?`, an error,
+and `(unchecked f(x))?` marks the call.
 
 <!-- {"fixture":"contract_clause.wado"} -->
 

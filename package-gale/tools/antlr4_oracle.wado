@@ -73,8 +73,9 @@ global CACHE_DIR: String = "package-gale/build/antlr4";
 global WORK_ROOT: String = "package-gale/build/oracle";
 global MAVEN_SEARCH_URL: String = "https://search.maven.org/solrsearch/select?q=g:%22org.antlr%22+AND+a:%22antlr4%22&rows=1&wt=json";
 global LATEST_VERSION_TTL_SECONDS: i64 = 86400;
-/// A TestRig tree of a whole source file passes the default capture limit.
-global TREE_CAPTURE_LIMIT: i32 = 1 << 30;
+/// A parse tree of a whole source file, the jar's or Gale's, passes the
+/// default capture limit.
+internal global TREE_CAPTURE_LIMIT: i32 = 1 << 30;
 
 // ===== The jar =====
 
@@ -320,7 +321,7 @@ fn ident_at(s: &String, from: i32) -> String {
 /// Where `word` ends when it starts at `from` and at least one space follows.
 fn word_then_space(s: &String, from: i32, word: String) -> Option<i32> {
     let end = from + word.len();
-    if end < s.len() && s.substr_bytes(from, end) == word && s.byte_at(end).is_ascii_whitespace() {
+    if end < s.len() && s.as_bytes().slice(from, end) == word.as_bytes() && s.byte_at(end).is_ascii_whitespace() {
         return Some(end);
     }
     return null;
@@ -416,6 +417,8 @@ internal struct Request {
     supers: List<String>,
     /// The name TestRig loads the recognizer by: a split pair's shared `<N>`.
     testrig_name: String,
+    /// `-D` system properties for TestRig's JVM, which a base class may read.
+    properties: List<String>,
 }
 
 fn usage() -> String {
@@ -428,6 +431,7 @@ Options:
   --probe-super     report what the input does against a synthesized base
                     class; diagnostic only, always exits 3
   --lexer <file>    the lexer grammar of a split parser grammar
+  --define <k=v>    set a system property a base class reads (repeatable)
 ";
 }
 
@@ -464,6 +468,7 @@ internal fn parse_request(arguments: List<String>) -> Result<Request, String> wi
     let mut probe_super = false;
     let mut lexer_path: Option<String> = null;
     let mut supers: List<String> = [];
+    let mut properties: List<String> = [];
     let mut i = 0;
     while i < arguments.len() {
         let a = arguments[i];
@@ -472,14 +477,16 @@ internal fn parse_request(arguments: List<String>) -> Result<Request, String> wi
             tokens = true;
         } else if a == "--probe-super" {
             probe_super = true;
-        } else if a == "--super" || a == "--lexer" {
+        } else if a == "--super" || a == "--lexer" || a == "--define" {
             let Some(v) = value else {
                 return Err(usage());
             };
             if a == "--super" {
                 supers.push(v);
-            } else {
+            } else if a == "--lexer" {
                 lexer_path = Some(v);
+            } else {
+                properties.push(`-D${v}`);
             }
             i += 1;
         } else if let Some(v) = a.strip_prefix("--super=") {
@@ -544,7 +551,7 @@ internal fn parse_request(arguments: List<String>) -> Result<Request, String> wi
     if probe_super && grammar.super_class matches { null } {
         return Err(`oracle: --probe-super given but ${grammar.name} declares no superClass\n`);
     }
-    return Ok(Request { mode, probe_super, grammar, lexer, supers, testrig_name });
+    return Ok(Request { mode, probe_super, grammar, lexer, supers, testrig_name, properties });
 }
 
 // ===== Running the jar =====
@@ -704,7 +711,11 @@ internal fn parse<T: AsByteSlice>(recognizer: &Recognizer, input: &T) -> Ran wit
             _::Tokens => ["tokens", "-tokens"],
         };
         let classpath = `${jar.path}:${*work}`;
+        // The input is read and the answer printed as UTF-8 whatever the
+        // locale, or a non-ASCII character comes back as `?`.
         return match Command::new("java")
+            .args(["-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8"])
+            .args(request.properties)
             .args(props)
             .args(["-cp", classpath, "org.antlr.v4.gui.TestRig", request.testrig_name, start, flag, input_path])
             .capture_limit(TREE_CAPTURE_LIMIT)

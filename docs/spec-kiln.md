@@ -169,8 +169,8 @@ clauses of one package that share a primary input but disagree on any of those
 are an error naming both. A file a package names by a path and by a package
 reference is one primary input under two names, and the generator sees the name
 a clause writes, so the two clauses are an error even where they agree on the
-rest. Clauses of two packages are never one invocation:
-each names its files from its own root, so each generates its own output.
+rest. Clauses of two packages are never one invocation: each names its files
+from its own root, so each generates its own output.
 
 ## Options
 
@@ -274,8 +274,8 @@ export struct Options {
 ```
 
 Only the flag's default changes what a use site of the source generator may
-leave out; the other fields may be left out without one. The rest are
-for the `loam` command, which reads the struct from JSON through `core:serde`,
+leave out; the other fields may be left out without one. The rest are for the
+`loam` command, which reads the struct from JSON through `core:serde`,
 where a field without a default is required. From a prebuilt Loam, `embed` is
 required.
 
@@ -520,8 +520,8 @@ pub affine struct Request<T = NoOptions> {
 - `options` is the use site's options, with defaults filled in.
 
 An input file carries its path from the root of the clause's package,
-normalized, the content as a byte stream, and the `type` the use site gave it. So `./sub/../sub/v.txt`
-written in `src/main.wado` arrives as `src/sub/v.txt`. A file a dependency
+normalized, the content as a byte stream, and the `type` the use site gave it.
+So `./sub/../sub/v.txt` written in `src/main.wado` arrives as `src/sub/v.txt`. A file a dependency
 exports arrives as the dependency's coordinate and the exported path,
 `acme:schemas@0.2.0/assets/a.idl`, never where the dependency lies on this
 machine, and the cache records it the same way:
@@ -777,8 +777,8 @@ invocation hands it: the input files, the name it was invoked under, and the
 options.
 
 - The host provides `wasi:random/insecure`, `wasi:random/insecure-seed`,
-  `wasi:cli/stdout` and `wasi:cli/stderr`, and nothing else. Stdout and stderr reach the build as
-  [diagnostics](#diagnostics).
+  `wasi:cli/stdout` and `wasi:cli/stderr`, and nothing else. Stdout and stderr
+  reach the build as [diagnostics](#diagnostics).
 - A generator that logs through `core:log`'s `TextSink<WallClock>` imports a
   clock, so it is refused as below.
 - Both random interfaces answer the same on every run, which both permit.
@@ -850,8 +850,8 @@ use { answer } from "./value.txt"
   The lock of the build's root package pins it, as it pins a dependency's
   generator, and the generator's package gets no lock of its own.
 - An invocation is placed relative to the build's root. A clause in another
-  package's generator writes into that build's
-  `build/kiln`, whatever `output_dir` it gives, as a dependency's clause does,
+  package's generator writes into that build's `build/kiln`, whatever
+  `output_dir` it gives, as a dependency's clause does,
   so a generator's package is never written to. Two builds whose locks pin the
   inner generator's dependencies apart each get their own output. Within one
   package, one schema has one output directory, whether a program or a

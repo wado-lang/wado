@@ -1,8 +1,7 @@
 # Statements and Expressions
 
-A function body is a sequence of statements. This chapter covers what a
-statement is, how variables and globals are declared and scoped, the operators
-and their precedence, and ranges. Branches and loops are in
+A function body is a sequence of statements. A statement declares a variable,
+or evaluates an expression built from operators. Branches and loops are in
 [Control Flow](./spec-control-flow.md), and literal values in
 [Literals](./spec-literals.md).
 
@@ -40,7 +39,8 @@ statements always need a `;` between them:
 let x = 1 let y = 2    // error: expected `;`
 ```
 
-Consecutive semicolons enclose empty statements, which mean nothing. `wado format` removes them.
+Consecutive semicolons enclose empty statements, which mean nothing.
+`wado format` removes them.
 
 A block's value is its last expression whether or not a `;` follows it. Unlike
 in Rust, a trailing `;` does not turn it into `()`. Write `()` to mean `()`:
@@ -220,7 +220,8 @@ assigns counts after it.
 
 ## Variable Scoping
 
-Variables are scoped to their enclosing block. Variables declared inside control flow bodies (`if`, `while`, `for`, `loop`) are not accessible outside.
+A variable is scoped to its enclosing block. One declared inside a control flow
+body (`if`, `while`, `for`, `loop`) is not accessible outside it.
 
 <!-- {"fixture":"spec_lexical_block_scope.wado"} -->
 
@@ -516,8 +517,9 @@ From the tightest binding to the loosest:
 | `..<`, `..=`                                    | Range          | None: `a..<b..<c` is an error   |
 | `=`, `+=`, `-=`, `*=`, `/=`, `%=`, and the rest | Assignment     | Right                           |
 
-The bitwise operators bind tighter than comparison, so `flags & MASK == EXPECTED` is `(flags & MASK) == EXPECTED`. A postfix operator binds tighter than
-a prefix one, so `-x?` is `-(x?)` and `*p.x` is `*(p.x)`. The postfix `?` is
+The bitwise operators bind tighter than comparison, so
+`flags & MASK == EXPECTED` is `(flags & MASK) == EXPECTED`. A postfix operator
+binds tighter than a prefix one, so `-x?` is `-(x?)` and `*p.x` is `*(p.x)`. The postfix `?` is
 [error propagation](./spec-control-flow.md#error-propagation).
 
 ### `matches` and `!`
@@ -550,8 +552,8 @@ checked or saturating arithmetic, is a method rather than an operator.
 
 So integer `+`, `-` and `*` wrap in two's complement at every width, signed and
 unsigned alike, as does unary `-` on a signed integer, and their overflow never
-traps. An integer `/` or `%` whose divisor is zero traps. A signed `MIN / -1` traps, as `div_s` does, because
-the quotient is one past `MAX`. A signed `MIN % -1` is 0, as `rem_s` gives. A
+traps. An integer `/` or `%` whose divisor is zero traps. A signed `MIN / -1`
+traps, as `div_s` does, because the quotient is one past `MAX`. A signed `MIN % -1` is 0, as `rem_s` gives. A
 float operation follows IEEE 754: dividing by zero gives an infinity, or NaN for
 `0.0 / 0.0`.
 
@@ -914,8 +916,8 @@ assert a == 1 && b == 3 && c == 2;
 
 Each target is anything that may stand alone on the left of `=`: a local, a
 field, a subscript, a dereference, or a mutable global. The left side is a flat
-tuple of at least one target, with no rest. The right side is any expression of a tuple type
-with one element per target:
+tuple of at least one target, with no rest. The right side is any expression of
+a tuple type with one element per target:
 
 <!-- {"fixture":"destructuring_assign_basic.wado"} -->
 
@@ -1057,6 +1059,7 @@ assert steps == [0, 3, 6, 9];
 
 Iteration never steps past `T`'s maximum. `0 as u8..=255` yields all 256 values
 and stops. A `char` range steps from `'\u{D7FF}'` straight to `'\u{E000}'`,
-since the surrogates between are no `char`. A float range does not iterate, but `contains` still works on it.
+since the surrogates between are no `char`. A float range does not iterate, but
+`contains` still works on it.
 
 Rationale: [WEP: Range Object](./wep-2026-03-03-range-object.md).

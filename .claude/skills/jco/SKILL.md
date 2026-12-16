@@ -1,25 +1,13 @@
 ---
 name: jco
-description: Transpile Wado Wasm components to JS with jco, then run, debug, and benchmark them on Node. Use for anything that involves jco, Node, or a browser as the host.
+description: Applies to anything that runs a Wado component through jco, on Node or in a browser. Read this skill every time, rather than relying on memory of it.
 ---
 
 # Running Wado on Node via jco
 
 jco (bytecodealliance) transpiles a Wasm **component** into JS + core Wasm so it
 runs on a plain Wasm engine (V8/Node, browsers) instead of a Component Model
-runtime. Wado targets WASI P3; this doc covers what the released jco does for
-Wado today and what is still blocked.
-
-## TL;DR
-
-- Use the **released npm jco as a library** (`tools/jco`, `mise run jco-*`).
-- Compile Wado with **`-f no-wide-arithmetic`** — V8 has no wide-arithmetic
-  proposal, and float formatting / `i128` emit it.
-- Run on **Node 26+** — stable JSPI, no flag.
-- **Compute and filesystem programs work** (including float formatting). A
-  filesystem program needs its preopen set with `_setPreopens` (see below).
-- Quick check: `mise run jco-hello-released`. Benchmark:
-  `mise run jco-bench <program.wado>`.
+runtime.
 
 ## Environment
 
@@ -30,8 +18,6 @@ Wado today and what is still blocked.
 - **`/tmp` pitfall:** outside the repo, `node` may resolve to a system Node 22
   (mise activation is path-scoped). Run inside the repo, or use the pinned
   binary's absolute path.
-- **V8 has no wide-arithmetic** in any version (no flag exists). This is a V8
-  gap, not a jco one — handled by `-f no-wide-arithmetic` (see below).
 
 ## Vendor-free pipeline (`tools/jco`)
 
@@ -149,11 +135,7 @@ The other filesystem benchmarks (json-{twitter,canada,catalog}, sqlite-parse,
 syntax-highlight, cbor) load their data the same way, outside the timed loop,
 but have not been run on Node yet.
 
-## Known blockers (jco / V8 gaps)
-
-### wide-arithmetic (V8)
-
-Not jco. Handled by `-f no-wide-arithmetic`.
+## Known blockers
 
 ### Reusing an instance (jco)
 
@@ -189,12 +171,11 @@ Transpiled output is one large JS file. Useful canonical-builtin → JS mappings
 
 ### Common error patterns
 
-| Error                                                | Likely cause                                                                                     |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `invalid numeric opcode: 0xfc16`                     | Wide-arithmetic — recompile with `-f no-wide-arithmetic`                                         |
-| `WebAssembly.Suspending is not a constructor`        | Node < 24, or Node 22 picked up outside the repo (use Node 26)                                   |
-| `FutureReadableEnd is not defined`                   | Future-end classes not injected (run via `transpile-released.mjs`)                               |
-| stdout empty or missing lines                        | The runner exits or empties the event loop before the shim's worker flushes (wait after `run()`) |
-| Bare `unreachable` from a program that reads files   | No preopen set (`_setPreopens`), or a path outside it; the panic message is lost with the exit   |
-| `wide arithmetic support is not enabled` (transpile) | Compile with `-f no-wide-arithmetic`; V8 cannot run the opcodes either                           |
-| Hang / timeout                                       | JSPI Suspending missing on a trampoline, or a stream rendezvous deadlock                         |
+| Error                                                                                     | Likely cause                                                                                     |
+| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `invalid numeric opcode: 0xfc16`, or `wide arithmetic support is not enabled` (transpile) | Wide-arithmetic — recompile with `-f no-wide-arithmetic`                                         |
+| `WebAssembly.Suspending is not a constructor`                                             | Node < 24, or Node 22 picked up outside the repo (use Node 26)                                   |
+| `FutureReadableEnd is not defined`                                                        | Future-end classes not injected (run via `transpile-released.mjs`)                               |
+| stdout empty or missing lines                                                             | The runner exits or empties the event loop before the shim's worker flushes (wait after `run()`) |
+| Bare `unreachable` from a program that reads files                                        | No preopen set (`_setPreopens`), or a path outside it; the panic message is lost with the exit   |
+| Hang / timeout                                                                            | JSPI Suspending missing on a trampoline, or a stream rendezvous deadlock                         |

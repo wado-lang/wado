@@ -1,5 +1,6 @@
 use { LexerRule, merge_grammars } from "../../src/ir.wado";
-use { GrammarOption, RepeatKind, CharClass, CharRange } from "../../src/ir_vocab.wado";
+use { index_of_str } from "../../src/list_util.wado";
+use { GrammarOption, RepeatKind, CharClass, CharRange, ModeOp } from "../../src/ir_vocab.wado";
 use { parse, parse_checked } from "../../src/g4/parser.wado";
 
 test "minimal grammar" {
@@ -1266,13 +1267,12 @@ STRING : '\"' -> mode(DEFAULT_MODE) ;";
     assert g.lexer_rules.len() == 2;
     assert g.lexer_rules[0].name == "LQUOTE";
     assert g.lexer_rules[0].mode == 0;
-    assert g.lexer_rules[0].set_mode != -1;
-    assert g.mode_names[g.lexer_rules[0].set_mode as i32] == "STR";
+    assert g.lexer_rules[0].mode_ops == [ModeOp::Set(index_of_str(&g.mode_names, "STR"))] as List<ModeOp>;
     assert g.lexer_rules[0].more == true;
     assert g.lexer_rules[1].name == "STRING";
     assert g.lexer_rules[1].mode == 1;
     assert g.mode_names[g.lexer_rules[1].mode as i32] == "STR";
-    assert g.lexer_rules[1].set_mode == 0;
+    assert g.lexer_rules[1].mode_ops == [ModeOp::Set(0)] as List<ModeOp>;
 }
 
 test "lexer command channel with integer literal" {
@@ -1343,8 +1343,7 @@ INSIDE : 'x' -> more ;";
     let g = parse(input).unwrap();
     assert g.lexer_rules.len() == 2;
     assert g.lexer_rules[0].more == true;
-    assert g.lexer_rules[0].push_mode != -1;
-    assert g.mode_names[g.lexer_rules[0].push_mode as i32] == "PROC";
+    assert g.lexer_rules[0].mode_ops == [ModeOp::Push(index_of_str(&g.mode_names, "PROC"))] as List<ModeOp>;
     assert g.lexer_rules[1].more == true;
     assert g.lexer_rules[1].mode == 1;
 }
@@ -1446,6 +1445,24 @@ GT   : '>' -> popMode ;";
     assert g.mode_names.contains(&"INTAG"), "INTAG mode should be registered";
     let name_rule = g.lexer_rules.iter_ref().find(|r: &LexerRule| r.name == "NAME").unwrap();
     assert g.mode_names[name_rule.mode as i32] == "INTAG", "NAME should live in INTAG mode";
+}
+
+test "a lexer rule keeps its mode commands in the order written" {
+    let input = "lexer grammar T;
+X : 'x' -> mode(A), popMode, pushMode(B), pushMode(A) ;
+mode A;
+Y : 'y' ;
+mode B;
+Z : 'z' ;";
+    let g = parse(input).unwrap();
+    let a = index_of_str(&g.mode_names, "A");
+    let b = index_of_str(&g.mode_names, "B");
+    assert g.lexer_rules[0].mode_ops == [
+        ModeOp::Set(a),
+        ModeOp::Pop,
+        ModeOp::Push(b),
+        ModeOp::Push(a),
+    ] as List<ModeOp>;
 }
 
 test "tilde applied to rule reference is rejected" {

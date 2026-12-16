@@ -4513,103 +4513,102 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
         let mut best_kind = TokenKind::ERROR;
         let mut end: i32 = -1;
         let first_char = char_at(&lexer.src, start);
-        let mut best_push_mode: i32 = -1;
-        let mut best_pop_mode = false;
+        let mut best_mode_ops: i32 = -1;
         let mut best_channel: i32 = 0;
         if current_mode == 0 {
             match first_char {
                 '\t' | '\n' | '\r' | ' ' => {
                     end = try_SEA_WS(&lexer.src, start);
-                    if end > best_end { best_end = end; best_kind = TokenKind::SEA_WS; best_push_mode = -1; best_pop_mode = false; best_channel = 0; }
+                    if end > best_end { best_end = end; best_kind = TokenKind::SEA_WS; best_mode_ops = -1; best_channel = 0; }
                     end = try_HTML_TEXT(&lexer.src, start);
-                    if end > best_end { best_end = end; best_kind = TokenKind::HTML_TEXT; best_push_mode = -1; best_pop_mode = false; best_channel = 0; }
+                    if end > best_end { best_end = end; best_kind = TokenKind::HTML_TEXT; best_mode_ops = -1; best_channel = 0; }
                 },
                 '\u{b}'..='\u{c}' | '\u{e}'..='\u{1f}' | '!'..=';' => {
                     end = try_HTML_TEXT(&lexer.src, start);
-                    if end > best_end { best_end = end; best_kind = TokenKind::HTML_TEXT; best_push_mode = -1; best_pop_mode = false; best_channel = 0; }
+                    if end > best_end { best_end = end; best_kind = TokenKind::HTML_TEXT; best_mode_ops = -1; best_channel = 0; }
                 },
                 '<' => {
                     let second_char = char_after(&lexer.src, start);
                     match second_char {
                         '!' => {
                             end = try_HTML_COMMENT(&lexer.src, start);
-                            if end > best_end { best_end = end; best_kind = TokenKind::HTML_COMMENT; best_push_mode = -1; best_pop_mode = false; best_channel = 0; }
+                            if end > best_end { best_end = end; best_kind = TokenKind::HTML_COMMENT; best_mode_ops = -1; best_channel = 0; }
                             end = try_HTML_CONDITIONAL_COMMENT(&lexer.src, start);
-                            if end > best_end { best_end = end; best_kind = TokenKind::HTML_CONDITIONAL_COMMENT; best_push_mode = -1; best_pop_mode = false; best_channel = 0; }
+                            if end > best_end { best_end = end; best_kind = TokenKind::HTML_CONDITIONAL_COMMENT; best_mode_ops = -1; best_channel = 0; }
                             end = try_CDATA(&lexer.src, start);
-                            if end > best_end { best_end = end; best_kind = TokenKind::CDATA; best_push_mode = -1; best_pop_mode = false; best_channel = 0; }
+                            if end > best_end { best_end = end; best_kind = TokenKind::CDATA; best_mode_ops = -1; best_channel = 0; }
                             end = try_DTD(&lexer.src, start);
-                            if end > best_end { best_end = end; best_kind = TokenKind::DTD; best_push_mode = -1; best_pop_mode = false; best_channel = 0; }
+                            if end > best_end { best_end = end; best_kind = TokenKind::DTD; best_mode_ops = -1; best_channel = 0; }
                         },
                         '%' => {
                             end = try_SCRIPTLET(&lexer.src, start);
-                            if end > best_end { best_end = end; best_kind = TokenKind::SCRIPTLET; best_push_mode = -1; best_pop_mode = false; best_channel = 0; }
+                            if end > best_end { best_end = end; best_kind = TokenKind::SCRIPTLET; best_mode_ops = -1; best_channel = 0; }
                         },
                         '?' => {
                             end = try_XML(&lexer.src, start);
-                            if end > best_end { best_end = end; best_kind = TokenKind::XML; best_push_mode = -1; best_pop_mode = false; best_channel = 0; }
+                            if end > best_end { best_end = end; best_kind = TokenKind::XML; best_mode_ops = -1; best_channel = 0; }
                             end = try_SCRIPTLET(&lexer.src, start);
-                            if end > best_end { best_end = end; best_kind = TokenKind::SCRIPTLET; best_push_mode = -1; best_pop_mode = false; best_channel = 0; }
+                            if end > best_end { best_end = end; best_kind = TokenKind::SCRIPTLET; best_mode_ops = -1; best_channel = 0; }
                         },
                         's' => {
                             end = try_SCRIPT_OPEN(&lexer.src, start);
-                            if end > best_end { best_end = end; best_kind = TokenKind::SCRIPT_OPEN; best_push_mode = 1; best_pop_mode = false; best_channel = 0; }
+                            if end > best_end { best_end = end; best_kind = TokenKind::SCRIPT_OPEN; best_mode_ops = 0; best_channel = 0; }
                             end = try_STYLE_OPEN(&lexer.src, start);
-                            if end > best_end { best_end = end; best_kind = TokenKind::STYLE_OPEN; best_push_mode = 2; best_pop_mode = false; best_channel = 0; }
+                            if end > best_end { best_end = end; best_kind = TokenKind::STYLE_OPEN; best_mode_ops = 1; best_channel = 0; }
                         },
                         _ => {
                         },
                     }
                     end = try_TAG_OPEN(&lexer.src, start);
-                    if end > best_end { best_end = end; best_kind = TokenKind::TAG_OPEN; best_push_mode = 3; best_pop_mode = false; best_channel = 0; }
+                    if end > best_end { best_end = end; best_kind = TokenKind::TAG_OPEN; best_mode_ops = 2; best_channel = 0; }
                     end = try_HTML_TEXT(&lexer.src, start);
-                    if end > best_end { best_end = end; best_kind = TokenKind::HTML_TEXT; best_push_mode = -1; best_pop_mode = false; best_channel = 0; }
+                    if end > best_end { best_end = end; best_kind = TokenKind::HTML_TEXT; best_mode_ops = -1; best_channel = 0; }
                 },
                 _ => {
                     end = try_HTML_TEXT(&lexer.src, start);
-                    if end > best_end { best_end = end; best_kind = TokenKind::HTML_TEXT; best_push_mode = -1; best_pop_mode = false; best_channel = 0; }
+                    if end > best_end { best_end = end; best_kind = TokenKind::HTML_TEXT; best_mode_ops = -1; best_channel = 0; }
                 },
             }
         } else if current_mode == 1 {
             end = try_SCRIPT_BODY(&lexer.src, start);
-            if end > best_end { best_end = end; best_kind = TokenKind::SCRIPT_BODY; best_push_mode = -1; best_pop_mode = true; best_channel = 0; }
+            if end > best_end { best_end = end; best_kind = TokenKind::SCRIPT_BODY; best_mode_ops = 3; best_channel = 0; }
             end = try_SCRIPT_SHORT_BODY(&lexer.src, start);
-            if end > best_end { best_end = end; best_kind = TokenKind::SCRIPT_SHORT_BODY; best_push_mode = -1; best_pop_mode = true; best_channel = 0; }
+            if end > best_end { best_end = end; best_kind = TokenKind::SCRIPT_SHORT_BODY; best_mode_ops = 3; best_channel = 0; }
         } else if current_mode == 2 {
             end = try_STYLE_BODY(&lexer.src, start);
-            if end > best_end { best_end = end; best_kind = TokenKind::STYLE_BODY; best_push_mode = -1; best_pop_mode = true; best_channel = 0; }
+            if end > best_end { best_end = end; best_kind = TokenKind::STYLE_BODY; best_mode_ops = 3; best_channel = 0; }
             end = try_STYLE_SHORT_BODY(&lexer.src, start);
-            if end > best_end { best_end = end; best_kind = TokenKind::STYLE_SHORT_BODY; best_push_mode = -1; best_pop_mode = true; best_channel = 0; }
+            if end > best_end { best_end = end; best_kind = TokenKind::STYLE_SHORT_BODY; best_mode_ops = 3; best_channel = 0; }
         } else if current_mode == 3 {
             match first_char {
                 '\t' | '\n' | '\r' | ' ' => {
                     end = try_TAG_WHITESPACE(&lexer.src, start);
-                    if end > best_end { best_end = end; best_kind = TokenKind::TAG_WHITESPACE; best_push_mode = -1; best_pop_mode = false; best_channel = 1; }
+                    if end > best_end { best_end = end; best_kind = TokenKind::TAG_WHITESPACE; best_mode_ops = -1; best_channel = 1; }
                 },
                 '/' => {
                     let second_char = char_after(&lexer.src, start);
                     match second_char {
                         '>' => {
                             end = try_TAG_SLASH_CLOSE(&lexer.src, start);
-                            if end > best_end { best_end = end; best_kind = TokenKind::TAG_SLASH_CLOSE; best_push_mode = -1; best_pop_mode = true; best_channel = 0; }
+                            if end > best_end { best_end = end; best_kind = TokenKind::TAG_SLASH_CLOSE; best_mode_ops = 3; best_channel = 0; }
                         },
                         _ => {
                         },
                     }
                     end = try_TAG_SLASH(&lexer.src, start);
-                    if end > best_end { best_end = end; best_kind = TokenKind::TAG_SLASH; best_push_mode = -1; best_pop_mode = false; best_channel = 0; }
+                    if end > best_end { best_end = end; best_kind = TokenKind::TAG_SLASH; best_mode_ops = -1; best_channel = 0; }
                 },
                 ':' | 'A'..='Z' | 'a'..='z' | '⁰'..='\u{218f}' | 'Ⰰ'..='\u{2fef}' | '、'..='\u{d7ff}' | '豈'..='﷏' | 'ﷰ'..='�' => {
                     end = try_TAG_NAME(&lexer.src, start);
-                    if end > best_end { best_end = end; best_kind = TokenKind::TAG_NAME; best_push_mode = -1; best_pop_mode = false; best_channel = 0; }
+                    if end > best_end { best_end = end; best_kind = TokenKind::TAG_NAME; best_mode_ops = -1; best_channel = 0; }
                 },
                 '=' => {
                     end = try_TAG_EQUALS(&lexer.src, start);
-                    if end > best_end { best_end = end; best_kind = TokenKind::TAG_EQUALS; best_push_mode = 4; best_pop_mode = false; best_channel = 0; }
+                    if end > best_end { best_end = end; best_kind = TokenKind::TAG_EQUALS; best_mode_ops = 4; best_channel = 0; }
                 },
                 '>' => {
                     end = try_TAG_CLOSE(&lexer.src, start);
-                    if end > best_end { best_end = end; best_kind = TokenKind::TAG_CLOSE; best_push_mode = -1; best_pop_mode = true; best_channel = 0; }
+                    if end > best_end { best_end = end; best_kind = TokenKind::TAG_CLOSE; best_mode_ops = 3; best_channel = 0; }
                 },
                 _ => {},
             }
@@ -4617,18 +4616,18 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
             match first_char {
                 ' ' => {
                     end = try_ATTVALUE_VALUE(&lexer.src, start);
-                    if end > best_end { best_end = end; best_kind = TokenKind::ATTVALUE_VALUE; best_push_mode = -1; best_pop_mode = true; best_channel = 0; }
+                    if end > best_end { best_end = end; best_kind = TokenKind::ATTVALUE_VALUE; best_mode_ops = 3; best_channel = 0; }
                 },
                 '"' | '#' | '\'' | '+' | ',' | '-' | '.' | '/' | '0'..='9' | ':' | ';' | '=' | '?' | 'A'..='Z' | '_' | 'a'..='z' => {
                     end = try_ATTVALUE_VALUE(&lexer.src, start);
-                    if end > best_end { best_end = end; best_kind = TokenKind::ATTVALUE_VALUE; best_push_mode = -1; best_pop_mode = true; best_channel = 0; }
+                    if end > best_end { best_end = end; best_kind = TokenKind::ATTVALUE_VALUE; best_mode_ops = 3; best_channel = 0; }
                     end = try_ATTRIBUTE(&lexer.src, start);
-                    if end > best_end { best_end = end; best_kind = TokenKind::ATTRIBUTE; best_push_mode = -1; best_pop_mode = false; best_channel = 0; }
+                    if end > best_end { best_end = end; best_kind = TokenKind::ATTRIBUTE; best_mode_ops = -1; best_channel = 0; }
                 },
                 _ => {},
             }
         }
-        if best_end < start || (best_end == start && best_push_mode < 0 && !best_pop_mode) {
+        if best_end < start || (best_end == start && best_mode_ops < 0) {
             let error_end = lexer.src.ceil_char_boundary(start + 1);
             let _ = ts.push_token_flagged(TokenKind::ERROR, start, error_end, triv_lo, ts.trivia_mark(), TokenFlags::LexError);
             triv_lo = ts.trivia_mark();
@@ -4641,19 +4640,16 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
                 ts.push_token(best_kind, tok_start, best_end, triv_lo, ts.trivia_mark());
                 triv_lo = ts.trivia_mark();
             }
-            if best_push_mode >= 0 {
-                mode_stack.push(current_mode);
-                current_mode = best_push_mode;
-                best_push_mode = -1;
-            }
-            if best_pop_mode {
-                if mode_stack.is_empty() {
-                    current_mode = 0;
-                } else {
-                    current_mode = mode_stack[mode_stack.len() - 1];
-                    mode_stack.pop();
-                }
-                best_pop_mode = false;
+            if best_mode_ops == 0 {
+                mode_stack.push(current_mode); current_mode = 1;
+            } else if best_mode_ops == 1 {
+                mode_stack.push(current_mode); current_mode = 2;
+            } else if best_mode_ops == 2 {
+                mode_stack.push(current_mode); current_mode = 3;
+            } else if best_mode_ops == 3 {
+                current_mode = mode_stack.pop().unwrap_or(0);
+            } else if best_mode_ops == 4 {
+                mode_stack.push(current_mode); current_mode = 4;
             }
             lexer.pos = best_end;
         }

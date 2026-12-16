@@ -510,8 +510,8 @@ test "an enum case handle holds its value" {
 
 ### Flags
 
-`ReflectFlags` describes a flags type. `bits(&v)` returns `v`'s bits
-as a `u64`, whatever the type's width. `from_bits(raw)` returns the value with
+`ReflectFlags` describes a flags type. `bits(&v)` returns `v`'s bits as a
+`u64`, whatever the type's width. `from_bits(raw)` returns the value with
 those bits, or `None` when a bit no member owns is set:
 
 <!-- {"fixture":"spec_reflection_enum_flags.wado"} -->
@@ -547,8 +547,8 @@ test "a flags bit handle holds its single-bit value" {
 
 ### Newtypes
 
-`ReflectNewtype` describes a newtype. It has no members. `Base` names the
-type it wraps, and a derivation crosses between the two with `as`:
+`ReflectNewtype` describes a newtype. It has no members. `Base` names the type
+it wraps, and a derivation crosses between the two with `as`:
 
 <!-- {"fixture":"spec_reflection_newtype.wado"} -->
 
@@ -827,9 +827,9 @@ ladder file-private < `internal` < `pub`. Otherwise it is closed:
 | private    | open             | open                | open                 |
 
 An anonymous struct is open. A newtype over a struct is open or closed as that
-struct is, since it inherits the structure. A closed struct's `FieldInputs` is `!`, so no
-argument reaches `from_fields`, and code outside the struct's module cannot
-forge one:
+struct is, since it inherits the structure. A closed struct's `FieldInputs` is
+`!`, so no argument reaches `from_fields`, and code outside the struct's module
+cannot forge one:
 
 <!-- {"fixture":"reflect_closed_struct_from_fields_error.wado"} -->
 
