@@ -19,7 +19,7 @@ use crate::token::Span;
 use crate::type_table::TypeTable;
 
 use super::Elaborator;
-use super::call::{CaseSite, DefaultsAt, slot_type_bindings};
+use super::call::{CaseSite, DefaultCallee, DefaultsAt, slot_type_bindings};
 use super::coercion::{is_numeric_literal_expr, is_numeric_literal_target, range_endpoint_order};
 use super::exhaustiveness::{self, Case, DomainKind, IntDomain, Pat, Witness};
 use super::instantiate::{InstanceKind, Instantiated, Instantiation};
@@ -5225,8 +5225,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 span: struct_lit.span,
             },
             home,
-            None,
-            &bindings,
+            DefaultCallee::Free(bindings),
             defaults,
         );
     }

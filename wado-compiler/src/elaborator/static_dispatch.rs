@@ -7,17 +7,18 @@ use super::Elaborator;
 use super::call::ArgSite;
 use super::call::ArgsSite;
 use super::call::CaseSite;
-use super::call::DefaultReceiver;
+use super::call::DefaultCallee;
 use super::call::DefaultsAt;
 use super::call::GivenSlots;
 use super::call::InheritedStatic;
+use super::call::OwnSlots;
 use super::call::PathCall;
 use super::call::ResolvedArgs;
+use super::call::SettledFrame;
 use super::call::SigChoice;
 use super::call::StaticArgsReceiver;
 use super::call::StaticCallee;
 use super::call::StaticTypeArgs;
-use super::call::bind_nearer;
 use super::callee::StaticMethodRef;
 use super::coercion::ExpectedReturn;
 use super::instantiate::InstanceKind;
@@ -653,15 +654,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // The method's own slots, as the turbofish spelled them or the
             // solve above settled them. The receiver is the bound's own
             // parameter, which the monomorphizer binds.
-            let self_binding = SelfBinding::of_static(type_param_type_id, trait_decl);
-            let type_bindings = self.own_slot_default_bindings(
-                &param_defaults,
-                &own_params,
-                &method_slots,
-                self_binding,
-                method_type_args_for_defaults,
-                Some(defaults_module.clone()),
-            );
             self.record_default_walk(
                 DefaultsAt {
                     id: call.id,
@@ -671,11 +663,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 &param_types,
                 &param_defaults,
                 defaults_module,
-                Some(DefaultReceiver {
-                    binding: self_binding,
-                    trait_args: &method_info_result.trait_args,
-                }),
-                &type_bindings,
+                DefaultCallee::Method {
+                    receiver: SelfBinding::of_static(type_param_type_id, trait_decl),
+                    frame: SettledFrame {
+                        impl_bindings: Vec::new(),
+                        trait_args: method_info_result.trait_args.clone(),
+                    },
+                    own: OwnSlots {
+                        params: &own_params,
+                        ids: &method_slots,
+                        known: method_type_args_for_defaults,
+                    },
+                },
             );
             let key = call.id;
             self.sem.types.static_method_dispatch.insert(
@@ -1130,9 +1129,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // the slots' bounds say, as an instance call's does.
         let mut own_inst = None;
         let args: Vec<TypeId> = if let Some(sig) = open_own_slots {
-            let (_, impl_bindings, _) =
-                self.static_impl_bindings(target_type_id, &[], sig.declaring_impl);
-            let impl_args = settled_impl_args(&impl_bindings);
+            let (_, frame) = self.static_impl_bindings(target_type_id, &[], sig.declaring_impl);
+            let impl_args = settled_impl_args(&frame.impl_bindings);
             let declaring_trait = self.tysys.signatures.declaring_trait(sig);
             let (args, inst) = self.resolve_args_through_slots(
                 ctx,
@@ -1227,8 +1225,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         let mut arg_sites: Vec<ArgSite> = static_call.args.iter().map(ArgSite::written).collect();
 
-        let (declaring_args, impl_bindings, trait_args) =
-            self.static_impl_bindings(target_type_id, &[], declaring_impl);
+        let (declaring_args, frame) = self.static_impl_bindings(target_type_id, &[], declaring_impl);
         let declaring_trait =
             declaring_impl.and_then(|block| self.tysys.signatures.impl_trait(block));
         let own_type_param_ids = callee_sig
@@ -1268,7 +1265,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let declared_return = self.answer_frame_projections(declared_return);
             // A bound on the method may name the block's parameters, which
             // the receiver settles.
-            let impl_args = settled_impl_args(&impl_bindings);
+            let impl_args = settled_impl_args(&frame.impl_bindings);
             let qualified = format!("{receiver}::{}", static_call.method);
             let (args_at_base, expected_at_base) =
                 self.at_inherited_base(newtype, declaring_link, &args, expected_type);
@@ -1313,23 +1310,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         //
         // The declaring block's type parameters stand for the receiver's type
         // arguments, so a default naming one (`v: T = T::default()`) resolves
-        // against what `Type::<i32>::method()` spelled.
-        let mut static_type_bindings = impl_bindings;
-        // The static's own slots, as the turbofish spelled them, as the block
-        // above solved them, or as their own type defaults settle them. That
-        // last source is the one the block above cannot reach: it runs only
-        // where the declaring block has slots of its own, and a block with none
-        // leaves the method's unbound rather than wrong.
-        let self_binding = SelfBinding::of_static(target_type_id, declaring_trait);
-        let own = self.own_slot_default_bindings(
-            &static_method_defaults,
-            &own_params,
-            &own_type_param_ids,
-            self_binding,
-            method_type_args.clone(),
-            static_method_module.clone(),
-        );
-        bind_nearer(&mut static_type_bindings, own);
+        // against what `Type::<i32>::method()` spelled. The static's own slots
+        // are as the turbofish spelled them or the block above solved them.
+        let callee = || DefaultCallee::Method {
+            receiver: SelfBinding::of_static(target_type_id, declaring_trait),
+            frame: frame.clone(),
+            own: OwnSlots {
+                params: &own_params,
+                ids: &own_type_param_ids,
+                known: method_type_args.clone(),
+            },
+        };
         let written = args.len();
         if let Some(home) = static_method_module.clone() {
             self.fill_trailing_defaults(
@@ -1337,11 +1328,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 &param_types,
                 &static_method_defaults,
                 home,
-                Some(DefaultReceiver {
-                    binding: self_binding,
-                    trait_args: &trait_args,
-                }),
-                &static_type_bindings,
+                callee(),
                 DefaultsAt {
                     id: static_call.id,
                     span: static_call.span,
@@ -1616,11 +1603,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             &param_types,
             &static_method_defaults,
             defaults_module,
-            Some(DefaultReceiver {
-                binding: self_binding,
-                trait_args: &trait_args,
-            }),
-            &static_type_bindings,
+            callee(),
         );
         let key = static_call.id;
         self.sem.types.static_method_dispatch.insert(
@@ -1833,29 +1816,26 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Some((newtype, _, _)) => SelfBinding::of_static(*newtype, declaring_trait),
             None => self.tysys.base_self_binding(receiver_type, declaring_trait),
         };
-        let (_, mut type_bindings, trait_args) =
-            self.static_impl_bindings(link_type, impl_type_args, block);
-        if let Some(sig) = &callee_sig {
-            let own = self.value_default_slot_bindings(
-                &sig.own_params,
-                &sig.own_type_param_ids(),
-                self_binding,
-                method_type_args.to_vec(),
-                Some(defaults_module.clone()),
-            );
-            bind_nearer(&mut type_bindings, own);
-        }
+        let (_, frame) = self.static_impl_bindings(link_type, impl_type_args, block);
+        let own_ids = (callee_sig.as_ref())
+            .map(MethodSig::own_type_param_ids)
+            .unwrap_or_default();
+        let own = OwnSlots {
+            params: callee_sig.as_ref().map_or(&[], |sig| &sig.own_params),
+            ids: &own_ids,
+            known: method_type_args.to_vec(),
+        };
         self.record_default_walk(
             DefaultsAt { id: call_id, span },
             args,
             &callee_params.param_types,
             &callee_params.param_defaults,
             defaults_module,
-            Some(DefaultReceiver {
-                binding: self_binding,
-                trait_args: &trait_args,
-            }),
-            &type_bindings,
+            DefaultCallee::Method {
+                receiver: self_binding,
+                frame,
+                own,
+            },
         );
 
         let StaticMethodRef {

@@ -20,7 +20,9 @@ use crate::tir::{
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
-use super::call::{CallSolve, DefaultReceiver, DefaultsAt, bind_nearer};
+use super::call::{
+    CallSolve, DefaultCallee, DefaultsAt, OwnSlots, SettledFrame, omits_a_default,
+};
 use super::callee::StaticMethodRef;
 use super::coercion::ExpectedReturn;
 use super::expr::IndexAccess;
@@ -1056,10 +1058,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .cloned()
             .zip(param_defaults.iter().cloned())
             .collect();
-        // Runs only where a value default names one of the method's own slots.
-        // `Iterator::collect` would otherwise resolve `= List<Self::Item>` here,
-        // before the receiver's associated types are registered.
-        let mut default_type_bindings = impl_type_bindings;
         // The selected impl's own target: a `&A` impl's `Self` is the
         // reference it matched over the base type, which a receiver read
         // through more references than that does not spell.
@@ -1075,7 +1073,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             type_id: self_type,
             declaring_trait: trait_name.as_ref().and_then(FqTraitName::canonical),
         };
-        if !method_type_param_ids.is_empty() && defaults.iter().any(|(_, d)| d.is_some()) {
+        // Solved only where the call leaves a default out. `Iterator::collect`
+        // would otherwise resolve `= List<Self::Item>` here, before the
+        // receiver's associated types are registered.
+        let mut known = Vec::new();
+        if !method_type_param_ids.is_empty() && omits_a_default(args.len(), &defaults) {
             let inst = inst
                 .as_ref()
                 .expect("a method with slots instantiates them");
@@ -1083,7 +1085,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // receiver's arguments meet.
             let param_types = self.instantiate_types(&solve_params, inst);
             let solve_args = InheritedFrame::solved_at(inherited, &self.tysys, &args);
-            let mut known = self.solve_call_in_context(CallSolve {
+            known = self.solve_call_in_context(CallSolve {
                 slots: &inst.vars,
                 param_types: &param_types,
                 args: &solve_args,
@@ -1101,14 +1103,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 &mut known,
                 &reached,
             );
-            let own = self.value_default_slot_bindings(
-                &method_own_params,
-                &method_type_param_ids,
-                self_binding,
-                known,
-                defaults_module.clone(),
-            );
-            bind_nearer(&mut default_type_bindings, own);
         }
         let default_expected = match &inst {
             Some(inst) => self.instantiate_types(&expected_param_types, inst),
@@ -1124,11 +1118,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 &default_expected,
                 &defaults,
                 callee_module.clone(),
-                Some(DefaultReceiver {
-                    binding: self_binding,
-                    trait_args: &trait_args,
-                }),
-                &default_type_bindings,
+                DefaultCallee::Method {
+                    receiver: self_binding,
+                    frame: SettledFrame {
+                        impl_bindings: impl_type_bindings,
+                        trait_args: trait_args.clone(),
+                    },
+                    own: OwnSlots {
+                        params: &method_own_params,
+                        ids: &method_type_param_ids,
+                        known,
+                    },
+                },
                 DefaultsAt { id, span },
             );
         }

@@ -406,18 +406,55 @@ pub(super) struct DefaultsAt {
     pub(super) span: Span,
 }
 
-/// The receiver of a method call leaving defaults out: its `Self`, and the
-/// arguments of the trait reference the call reaches the method through, at
-/// which a trait-declared default's own parameters stand.
-#[derive(Clone, Copy)]
-pub(super) struct DefaultReceiver<'a> {
-    pub(super) binding: SelfBinding,
-    pub(super) trait_args: &'a [TypeId],
+/// What a call leaving defaults out selected, from which
+/// [`Elaborator::record_default_site`] alone derives what the defaults' frame
+/// binds.
+pub(super) enum DefaultCallee<'a> {
+    /// A function or a struct literal: its slots as the site settled them.
+    Free(Vec<DefaultTypeBinding>),
+    /// A method reached on `receiver` through `frame`.
+    Method {
+        receiver: SelfBinding,
+        frame: SettledFrame,
+        own: OwnSlots<'a>,
+    },
+}
+
+/// What the block or bound a method was selected through settles: the
+/// block's parameters, and the arguments of the trait reference it reaches
+/// the method through, at which a trait-declared default's parameters stand.
+#[derive(Clone, Default)]
+pub(super) struct SettledFrame {
+    pub(super) impl_bindings: Vec<DefaultTypeBinding>,
+    pub(super) trait_args: Vec<TypeId>,
+}
+
+impl SettledFrame {
+    /// Impl block `def` at `slots`, its slots at its receiver. The trait
+    /// arguments are the ones the block writes, whether or not the call wrote
+    /// them.
+    pub(super) fn of_block(table: &mut TypeTable, def: DefId, slots: &TypeArgMap) -> Self {
+        Self {
+            impl_bindings: impl_slot_bindings(table, def, slots),
+            trait_args: (table.impl_trait_args(def).to_vec().into_iter())
+                .map(|arg| table.substitute_type_params(arg, slots))
+                .collect(),
+        }
+    }
+}
+
+/// A method's own type parameters and what the call knows of them: the
+/// turbofish, or a solve over the written arguments. A slot neither pinned
+/// takes the type default its declaration wrote.
+pub(super) struct OwnSlots<'a> {
+    pub(super) params: &'a [ast::GenericParam],
+    pub(super) ids: &'a [TypeId],
+    pub(super) known: Vec<TypeId>,
 }
 
 /// Add each of `nearer` to `bindings`, replacing the entry for the same
 /// parameter.
-pub(super) fn bind_nearer(bindings: &mut Vec<DefaultTypeBinding>, nearer: Vec<DefaultTypeBinding>) {
+fn bind_nearer(bindings: &mut Vec<DefaultTypeBinding>, nearer: Vec<DefaultTypeBinding>) {
     for binding in nearer {
         match bindings.iter_mut().find(|held| held.param == binding.param) {
             Some(held) => *held = binding,
@@ -543,19 +580,6 @@ pub(super) fn impl_slot_bindings(
                 SettledAs::Type(type_id)
             },
         })
-        .collect()
-}
-
-/// The trait arguments impl block `def` writes, under `slots`, its slots at
-/// its receiver: what a default the trait declares binds the trait's
-/// parameters to, whether or not the call wrote them.
-pub(super) fn impl_slot_trait_args(
-    table: &mut TypeTable,
-    def: DefId,
-    slots: &TypeArgMap,
-) -> Vec<TypeId> {
-    (table.impl_trait_args(def).to_vec().into_iter())
-        .map(|arg| table.substitute_type_params(arg, slots))
         .collect()
 }
 
@@ -2731,8 +2755,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 &check_param_types,
                 &param_defaults,
                 home,
-                None,
-                &type_bindings,
+                DefaultCallee::Free(type_bindings),
                 DefaultsAt {
                     id: call.id,
                     span: call.span,
@@ -3043,7 +3066,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ///
     /// Every route resolving a call reaches this or
     /// [`Self::fill_trailing_defaults`]; `reify_apply_param_defaults` asserts it.
-    #[expect(clippy::too_many_arguments)]
     pub(super) fn record_default_walk(
         &mut self,
         site: DefaultsAt,
@@ -3051,8 +3073,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         param_types: &[TypeId],
         defaults: &[(String, Option<Expr>)],
         defaults_module: ModuleSource,
-        receiver: Option<DefaultReceiver<'_>>,
-        type_bindings: &[DefaultTypeBinding],
+        callee: DefaultCallee<'_>,
     ) {
         // Two spellings may reach one call, and the first records it.
         if self.sem.types.body.default_sites.contains_key(&site.id) {
@@ -3063,8 +3084,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             param_types,
             defaults,
             defaults_module,
-            receiver,
-            type_bindings,
+            callee,
             site,
         );
     }
@@ -3072,15 +3092,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Fill `args` from `defaults` up to `param_types`, each with the type the
     /// site settled its parameter to, and record the defaults `site` leaves
     /// out. A position no default covers is left to the arity check.
-    #[expect(clippy::too_many_arguments)]
     pub(super) fn fill_trailing_defaults(
         &mut self,
         args: &mut Vec<TypeId>,
         param_types: &[TypeId],
         defaults: &[(String, Option<Expr>)],
         home: ModuleSource,
-        receiver: Option<DefaultReceiver<'_>>,
-        type_bindings: &[DefaultTypeBinding],
+        callee: DefaultCallee<'_>,
         site: DefaultsAt,
     ) {
         if args.len() >= param_types.len() || !omits_a_default(args.len(), defaults) {
@@ -3090,37 +3108,59 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .map_while(|i| Some((defaults.get(i)?.1.as_ref()?.id(), param_types[i])))
             .collect();
         args.extend(left_out.iter().map(|&(_, expected)| expected));
-        self.record_default_site(site, home, receiver, type_bindings, left_out);
+        self.record_default_site(site, home, callee, left_out);
     }
 
     /// Record that `site` leaves out `defaults`, each paired with the type the
-    /// site settled it to, under the type arguments `type_bindings` settle and
-    /// the trait arguments `receiver` reaches the method through.
+    /// site settled it to, under what `callee` settles the defaults' frame to:
+    /// the trait's parameters at the arguments the method is reached through,
+    /// then the block's, then the method's own, each nearer one replacing a
+    /// farther one of the same name.
     /// [`mismatched_defaults`](super::default_check::mismatched_defaults)
     /// holds each default's declared type to that.
     pub(super) fn record_default_site(
         &mut self,
         site: DefaultsAt,
         home: ModuleSource,
-        receiver: Option<DefaultReceiver<'_>>,
-        type_bindings: &[DefaultTypeBinding],
+        callee: DefaultCallee<'_>,
         defaults: Vec<(AstId, TypeId)>,
     ) {
-        let mut bindings = (receiver.and_then(|receiver| {
-            let trait_decl = receiver.binding.declaring_trait?;
-            Some((self.tysys).trait_declared_bindings(trait_decl, receiver.trait_args))
-        }))
-        .unwrap_or_default();
-        bind_nearer(&mut bindings, type_bindings.to_vec());
+        let (self_type, bindings) = match callee {
+            DefaultCallee::Free(bindings) => (None, bindings),
+            DefaultCallee::Method {
+                receiver,
+                frame,
+                own,
+            } => {
+                let mut bindings = (receiver.declaring_trait)
+                    .map(|trait_decl| {
+                        (self.tysys).trait_declared_bindings(trait_decl, &frame.trait_args)
+                    })
+                    .unwrap_or_default();
+                bind_nearer(&mut bindings, frame.impl_bindings);
+                let own = self.value_default_slot_bindings(
+                    own.params,
+                    own.ids,
+                    receiver,
+                    own.known,
+                    Some(home.clone()),
+                );
+                bind_nearer(&mut bindings, own);
+                (Some(receiver.type_id), bindings)
+            }
+        };
         let settled = (bindings.iter())
-            .filter_map(|b| Some((b.param.owner?, b.param.name.clone(), b.settled.type_arg())))
+            .filter_map(|b| {
+                let settled = self.apply_infer_holes(b.settled.type_arg());
+                Some((b.param.owner?, b.param.name.clone(), settled))
+            })
             .collect();
         self.sem.types.default_sites.insert(
             site.id,
             DefaultSite {
                 span: site.span,
                 home,
-                self_type: receiver.map(|receiver| receiver.binding.type_id),
+                self_type,
                 settled,
                 defaults,
             },

@@ -6,10 +6,11 @@ use std::sync::Arc;
 use super::Elaborator;
 use super::call::ArgSite;
 use super::call::CalleeSignature;
-use super::call::DefaultReceiver;
+use super::call::DefaultCallee;
 use super::call::DefaultsAt;
 use super::call::GivenSlots;
-use super::call::impl_slot_trait_args;
+use super::call::OwnSlots;
+use super::call::SettledFrame;
 use super::instantiate::InstanceKind;
 use super::method_call::UnappliedStatic;
 use super::method_lookup::MethodInferenceInput;
@@ -488,22 +489,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }),
             method_info: Some(method_info),
         };
-        let block_trait_args = impl_slot_trait_args(
-            &mut self.tysys.type_table.borrow_mut(),
-            blanket_def,
-            &block_slots,
-        );
-        let block_trait_args = self.apply_infer_holes_each(&block_trait_args);
         // The template is written against the blanket parameter, which the
         // monomorphizer binds to the receiver. A default reads the method's own
         // slots as the call solved them.
-        let own_bindings = self.own_slot_default_bindings(
-            &static_method_defaults,
-            &own_params,
-            &slots,
-            self_binding,
-            method_type_args.clone(),
-            Some(defaults_module.clone()),
+        let frame = SettledFrame::of_block(
+            &mut self.tysys.type_table.borrow_mut(),
+            blanket_def,
+            &block_slots,
         );
         self.record_default_walk(
             DefaultsAt { id: call_id, span },
@@ -511,11 +503,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             &param_types,
             &static_method_defaults,
             defaults_module,
-            Some(DefaultReceiver {
-                binding: self_binding,
-                trait_args: &block_trait_args,
-            }),
-            &own_bindings,
+            DefaultCallee::Method {
+                receiver: self_binding,
+                frame,
+                own: OwnSlots {
+                    params: &own_params,
+                    ids: &slots,
+                    known: method_type_args.clone(),
+                },
+            },
         );
         self.sem.types.static_method_dispatch.insert(
             call_id,

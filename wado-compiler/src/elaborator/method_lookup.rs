@@ -30,8 +30,8 @@ use crate::type_table::{TargetBinding, TypeTable};
 
 use super::Elaborator;
 use super::call::{
-    CallSolve, DefaultReceiver, DefaultTypeBinding, DefaultsAt, SettledAs, bind_nearer,
-    impl_slot_bindings, omits_a_default, slot_names, slot_type_bindings,
+    CallSolve, DefaultCallee, DefaultTypeBinding, DefaultsAt, OwnSlots, SettledAs, SettledFrame,
+    impl_slot_bindings, slot_names, slot_type_bindings,
 };
 use super::coercion::ExpectedReturn;
 use super::infer::{infer_var_answers, unify};
@@ -1839,31 +1839,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .collect()
             })
         })
-    }
-
-    /// What a static's omitted value defaults read its own slots as:
-    /// [`Self::value_default_slot_bindings`] where it declares one, else the
-    /// slots at `known`.
-    pub(super) fn own_slot_default_bindings(
-        &mut self,
-        defaults: &[(String, Option<ast::Expr>)],
-        own_params: &[ast::GenericParam],
-        own_ids: &[TypeId],
-        declaring: SelfBinding,
-        known: Vec<TypeId>,
-        declaring_module: Option<ModuleSource>,
-    ) -> Vec<DefaultTypeBinding> {
-        if defaults.iter().any(|(_, d)| d.is_some()) {
-            self.value_default_slot_bindings(
-                own_params,
-                own_ids,
-                declaring,
-                known,
-                declaring_module,
-            )
-        } else {
-            slot_type_bindings(&self.tysys.type_table, own_ids, &known)
-        }
     }
 
     /// What a value default naming one of the method's own type parameters
@@ -4665,32 +4640,28 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let defaults_module = defaults_module
             .or_else(|| impl_module.clone())
             .unwrap_or_else(|| self.current_module_source.clone());
-        if omits_a_default(args.len(), &defaults) {
-            let mut type_bindings = impl_type_bindings;
-            let own = self.value_default_slot_bindings(
-                &method_own_params,
-                &method_type_param_ids,
-                self_binding,
-                type_args.clone(),
-                Some(defaults_module.clone()),
-            );
-            bind_nearer(&mut type_bindings, own);
-            self.record_default_walk(
-                DefaultsAt {
-                    id: method_call.id,
-                    span: method_call.span,
+        self.record_default_walk(
+            DefaultsAt {
+                id: method_call.id,
+                span: method_call.span,
+            },
+            &args,
+            &param_types,
+            &defaults,
+            defaults_module,
+            DefaultCallee::Method {
+                receiver: self_binding,
+                frame: SettledFrame {
+                    impl_bindings: impl_type_bindings,
+                    trait_args: trait_args.clone(),
                 },
-                &args,
-                &param_types,
-                &defaults,
-                defaults_module,
-                Some(DefaultReceiver {
-                    binding: self_binding,
-                    trait_args: &trait_args,
-                }),
-                &type_bindings,
-            );
-        }
+                own: OwnSlots {
+                    params: &method_own_params,
+                    ids: &method_type_param_ids,
+                    known: type_args.clone(),
+                },
+            },
+        );
 
         let output_fq = self
             .tysys

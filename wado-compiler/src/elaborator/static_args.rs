@@ -4,14 +4,12 @@
 use super::Elaborator;
 use super::call::ArgSite;
 use super::call::CallSolve;
-use super::call::DefaultTypeBinding;
 use super::call::GivenSlots;
 use super::call::InheritedStatic;
+use super::call::SettledFrame;
 use super::call::SigChoice;
 use super::call::StaticCallee;
 use super::call::StaticTypeArgs;
-use super::call::impl_slot_bindings;
-use super::call::impl_slot_trait_args;
 use super::infer_hole::BoundRows;
 use super::instantiate::InstanceKind;
 use super::instantiate::Instantiation;
@@ -556,26 +554,24 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// The type parameters of the block `declaring_impl` as the static's
     /// receiver `target` settles them, or `receiver_args` where the call
-    /// settled the receiver's own: the arguments, the bindings, then the
-    /// arguments of the trait the block implements.
+    /// settled the receiver's own: the arguments, then what the block settles.
     pub(super) fn static_impl_bindings(
         &self,
         target: TypeId,
         receiver_args: &[TypeId],
         declaring_impl: Option<DefId>,
-    ) -> (Vec<TypeId>, Vec<DefaultTypeBinding>, Vec<TypeId>) {
+    ) -> (Vec<TypeId>, SettledFrame) {
         let declaring_args = self
             .tysys
             .receiver_args_at_impl(Some(target), receiver_args, declaring_impl)
             .unwrap_or_default();
         let Some(id) = declaring_impl else {
-            return (declaring_args, Vec::new(), Vec::new());
+            return (declaring_args, SettledFrame::default());
         };
         let mut table = self.tysys.type_table.borrow_mut();
         let slots = table.impl_slots(id, &declaring_args);
-        let impl_bindings = impl_slot_bindings(&table, id, &slots);
-        let trait_args = impl_slot_trait_args(&mut table, id, &slots);
-        (declaring_args, impl_bindings, trait_args)
+        let frame = SettledFrame::of_block(&mut table, id, &slots);
+        (declaring_args, frame)
     }
 
     /// Report an argument list a static method's signature cannot accept,
