@@ -348,21 +348,38 @@ impl<'a> WirEmitter<'a> {
 
     /// Find func type indices that are referenced from struct fields.
     /// These must go in the rec group to avoid forward reference errors.
+    ///
+    /// A closure value is a struct, so a struct field is the only place a type
+    /// definition names a func type; anywhere else it would name a standalone
+    /// type the type section emits after it.
     fn find_gc_referenced_func_types(&self) -> IndexSet<u32> {
+        let func_type_of = |ty: &WirType| match ty {
+            WirType::Ref { type_id, .. }
+                if matches!(
+                    self.wir.types[type_id.index() as usize],
+                    WirTypeDef::Func(_)
+                ) =>
+            {
+                Some(type_id.index())
+            }
+            _ => None,
+        };
         let mut gc_func_types = IndexSet::default();
         for typedef in &self.wir.types {
-            if let WirTypeDef::Struct(s) = typedef {
-                for field in &s.fields {
-                    if let WirType::Ref { type_id, .. } = &field.ty {
-                        let ref_idx = type_id.index();
-                        if (ref_idx as usize) < self.wir.types.len()
-                            && matches!(self.wir.types[ref_idx as usize], WirTypeDef::Func(_))
-                        {
-                            gc_func_types.insert(ref_idx);
-                        }
-                    }
+            let elsewhere: Vec<&WirType> = match typedef {
+                WirTypeDef::Struct(s) => {
+                    gc_func_types.extend(s.fields.iter().filter_map(|f| func_type_of(&f.ty)));
+                    continue;
                 }
-            }
+                WirTypeDef::Array(a) => vec![&a.element_type],
+                WirTypeDef::Variant(v) => v.cases.iter().flat_map(|c| &c.payload).collect(),
+                WirTypeDef::Func(f) => f.params.iter().chain(&f.results).collect(),
+                WirTypeDef::Enum(_) | WirTypeDef::Flags(_) => Vec::new(),
+            };
+            assert!(
+                elsewhere.into_iter().all(|ty| func_type_of(ty).is_none()),
+                "a func type is named by a type definition only through a struct field"
+            );
         }
         gc_func_types
     }
