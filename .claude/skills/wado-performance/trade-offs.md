@@ -12,6 +12,33 @@ An entry names the price that changed (a constant, a predicate), the A/B for
 every row whose wasm changed, the reason the losing row lost, and who decided
 to keep the change.
 
+## Two parameters whose types cannot share an object are told apart (2026-12-16)
+
+`heap_effect`'s `meets` took any two objects from outside the body to be
+possibly the same. `Classes::provs_meet` now asks the parameters' types
+(`ParamPlace`): two parameters may share an object only where one's type nests
+in the other's, or one reaches the other's object types past a reference. A
+global still meets everything. Every pass reading `meets` sees the change, not
+only `copy_elision`.
+
+Fuel at `-O2`, against the build before the rule:
+
+| Row                       | Change      |
+| ------------------------- | ----------- |
+| gale/generate             | +0.17%      |
+| codec/zlib/decompress     | +0.095%     |
+| Dart corpus, 150 files    | +0.11%      |
+| codec/zlib/compress       | **−0.001%** |
+| every other benchmark row | unchanged   |
+
+zlib compress lost 960 fuel in `write_dynamic_block`. The finer aliasing lets
+`nir/loop_version_bce` version more of its loops, from 15 loops to 24; with that
+pass skipped, both builds emit the function at the same size. Its loops run too
+few iterations for the version check to pay. The loss is that pass's price, not
+the aliasing rule's.
+
+The user chose to keep the rule.
+
 ## A hot site does not raise the price of a looping callee whose copies in one loop outgrow a hot splice (2026-11-24)
 
 A hot site prices its callee at 5× the plain threshold. `write_escaped_string`
