@@ -3051,7 +3051,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         } else {
             (
                 "into_iter",
-                self.tysys.required_compiler_trait(CompilerItem::IntoIterator),
+                self.tysys
+                    .required_compiler_trait(CompilerItem::IntoIterator),
             )
         };
 

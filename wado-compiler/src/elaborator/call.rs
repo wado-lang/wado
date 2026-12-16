@@ -3093,25 +3093,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         type_bindings: &[DefaultTypeBinding],
         defaults: Vec<(AstId, TypeId)>,
     ) {
-        let mut bindings = match receiver {
-            Some(DefaultReceiver {
-                binding:
-                    SelfBinding {
-                        declaring_trait: Some(trait_decl),
-                        ..
-                    },
-                trait_args,
-            }) => self.tysys.trait_declared_bindings(trait_decl, trait_args),
-            Some(DefaultReceiver {
-                binding:
-                    SelfBinding {
-                        declaring_trait: None,
-                        ..
-                    },
-                ..
-            })
-            | None => Vec::new(),
-        };
+        let mut bindings = (receiver.and_then(|receiver| {
+            let trait_decl = receiver.binding.declaring_trait?;
+            Some((self.tysys).trait_declared_bindings(trait_decl, receiver.trait_args))
+        }))
+        .unwrap_or_default();
         bind_nearer(&mut bindings, type_bindings.to_vec());
         let settled = (bindings.iter())
             .filter_map(|b| Some((b.param.owner?, b.param.name.clone(), b.settled.type_arg())))

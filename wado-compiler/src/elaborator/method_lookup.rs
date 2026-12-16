@@ -31,8 +31,7 @@ use crate::type_table::{TargetBinding, TypeTable};
 use super::Elaborator;
 use super::call::{
     CallSolve, DefaultReceiver, DefaultTypeBinding, DefaultsAt, SettledAs, bind_nearer,
-    impl_slot_bindings, omits_a_default, slot_names,
-    slot_type_bindings,
+    impl_slot_bindings, omits_a_default, slot_names, slot_type_bindings,
 };
 use super::coercion::ExpectedReturn;
 use super::infer::{infer_var_answers, unify};

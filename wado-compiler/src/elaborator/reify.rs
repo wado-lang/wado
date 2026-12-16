@@ -61,11 +61,11 @@ use crate::elaborator::expr::{compose_union_plan, peel_to_struct, spread_fields}
 use crate::elaborator::float_literal::{FloatFormat, float_literal_bits};
 use crate::elaborator::method_lookup::adjusted_receiver_type;
 use crate::elaborator::sem::types::{
-    BodyFacts, CoercionKind, DeclaredAttrs, DefaultHolderSig, DefaultSite, DesugarKind, site_params,
+    BodyFacts, CoercionKind, DeclaredAttrs, DefaultHolderSig, DefaultSite, DesugarKind,
     ForOfIndexWalk, ForOfIteratorInfo, FromCallFacts, ImplFacts, InPlaceWalk, IndirectCallee,
     KeyValueCoercionFacts, ListViewConversion, LiteralCallee, LiteralFromCall, MethodDispatch,
     MethodNames, OperatorDispatch, SequenceCoercionFacts, StaticMethodDispatch, dispatched_on_cell,
-    impl_self_layers, with_body_facts,
+    impl_self_layers, site_params, with_body_facts,
 };
 use crate::elaborator::stmt::{
     RefBinding, collect_pattern_bindings_with_index, remap_pattern_local,
@@ -85,8 +85,8 @@ use crate::format_spec::FormatKind;
 use crate::hashmap;
 use crate::lexer::defaults_to_float;
 use crate::name::{
-    DeclaredHead, LocalMethodName, MethodName, assert_capture_name, assert_seen_name, assert_text_name,
-    constant_pattern_local_name, deref_capture_name, display_function_name,
+    DeclaredHead, LocalMethodName, MethodName, assert_capture_name, assert_seen_name,
+    assert_text_name, constant_pattern_local_name, deref_capture_name, display_function_name,
     effect_default_impl_name, for_body_label, mangle_local_item_name, minted_name, minted_what,
     range_local_name, template_block_label, template_hole_local, test_function_name,
 };
