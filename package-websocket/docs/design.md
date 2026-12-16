@@ -1,0 +1,222 @@
+# Design
+
+## A TCP Listener, Not `wasi:http`
+
+The opening handshake is an HTTP request that asks to upgrade the connection.
+`wasi:http` cannot carry it: wasmtime refuses the `Connection` and `Upgrade`
+headers as hop-by-hop, and a handler hands back a response, not the connection.
+So the server listens on a `wasi:sockets` TCP socket and reads the HTTP request
+head itself.
+
+## `ws://` Only
+
+`wasi:tls` offers a client and no server, so the server cannot terminate TLS.
+A `wss://` endpoint is served by a proxy in front of it.
+
+## Layers
+
+Each layer is usable without the one above it, and only the last does I/O.
+
+1. `frame` encodes and decodes frames (RFC 6455 §5). It enforces each rule a
+   single frame can break.
+2. `handshake` reads the client's opening handshake and writes the server's
+   answer (RFC 6455 §4.2, RFC 9112, RFC 9110).
+3. `connection` is one open connection. It reassembles fragments, answers
+   Pings, runs the closing handshake, and fails the connection on a protocol
+   error (RFC 6455 §5.4, §5.5, §7).
+4. `server` moves bytes between the sockets and the connections.
+
+## A Request Is Bytes
+
+RFC 9112 §2.2 requires a recipient to "parse an HTTP message as a sequence of
+octets". `handshake` splits the head into lines and fields as bytes, and keeps
+each field value as bytes. A value is read as text only where its grammar is
+ASCII, such as a token list, and otherwise offered as bytes with a text view
+that fails on what is not UTF-8. An `obs-text` octet passes through untouched
+(RFC 9110 §5.5).
+
+The handshake describes no content (RFC 6455 §4.2.1), so a request that frames
+any is refused with 400: a `Transfer-Encoding`, or a `Content-Length` other
+than 0.
+
+## One Event at a Time
+
+`Server::next` returns one event, and the program answers it before asking for
+the next. The server needs no callbacks and no concurrency from its user. A
+`Connecting` client is not read until the program accepts or rejects it, so a
+program can decide on its own time.
+
+Every read and every write is in flight in one waitable set, which `next`
+waits on. Nothing waits for one client alone, so a client that stops reading
+holds up no other.
+
+## A Client Is One State
+
+A client's whole lifecycle is one enum, and each case holds exactly what that
+stage needs:
+
+1. reading the request head, against the handshake deadline;
+2. waiting for the program to accept or reject it;
+3. open;
+4. closing: the Close frames are exchanged or the connection failed, the queue
+   is being written, and then the read side is drained until the client closes
+   its side, against the closing deadline;
+5. gone, once it is reported.
+
+The write side is part of the state, not a set of flags beside it. A
+transition is a function from one case to the next, so a combination no stage
+has cannot be written.
+
+## Limits
+
+`Limits` bounds what a client may cost:
+
+- `max_head`: the size of the request head. Past it, the request is refused
+  with 414 where the request line is what is long, and 431 otherwise.
+- `max_frame` and `max_message`: what a client may send (RFC 6455 §10.4). Past
+  either, the connection fails with 1009.
+- `max_backlog`: what a client may leave unread. A send to a client already
+  past it cuts the client off with 1008. A single message larger than it is
+  still sent whole.
+- `max_clients`: how many clients the server holds at once, in any state. The
+  listener is not accepted from while the server is full, so the kernel's
+  backlog holds the rest.
+- `handshake_timeout`: how long a client may take to send its request head. A
+  client past it is dropped without an answer.
+- `close_timeout`: how long a closing client may take to close its side of the
+  TCP connection. A client past it is dropped.
+
+The deadlines are read from `wasi:clocks`' monotonic clock, and the nearest is
+in the same waitable set as the reads and writes.
+
+## A Client Belongs to Its Server
+
+A `ClientId` carries the server that issued it. Passing it to another server
+breaks the method's contract, which the call checks.
+
+## Closing the TCP Connection
+
+After the Close frames are exchanged, the server writes what is queued, shuts
+its side of the TCP connection down and reads until the client closes its side
+(RFC 6455 §5.5.1, §7.1.1). A connection that fails is shut down the same way. A
+client's Close is reported once its echo is written and the FIN has followed
+it, since only then is the closing handshake complete (RFC 6455 §7.1.4).
+
+## Conformance
+
+Every MUST and SHOULD a server is bound by in RFC 6455, and in RFC 9112 and
+RFC 9110 where they govern the request that opens the connection. A rule aimed
+only at clients or intermediaries is not listed. Each table holds the rules
+one layer decides, and each row names the test in `tests/<layer>_test.wado`
+that holds it.
+
+### `handshake`
+
+| §                           | Rule                                                                                                                                                                   | Held by                                                                             |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| 9112 §2.2                   | "A recipient MUST parse an HTTP message as a sequence of octets in an encoding that is a superset of US-ASCII"                                                         | a field value is bytes, with a text view                                            |
+| 9112 §2.2                   | "A recipient of such a bare CR MUST consider that element to be invalid or replace each bare CR with SP"                                                               | a bare CR is malformed                                                              |
+| 9112 §2.2                   | "a server that is expecting to receive and parse a request-line SHOULD ignore at least one empty line (CRLF) received prior to the request-line"                       | empty lines before the request line are ignored, and a bare LF ends a line          |
+| 9112 §2.2                   | "A recipient that receives whitespace between the start-line and the first header field MUST either reject the message as invalid or consume …"                       | a field line that starts with whitespace is malformed                               |
+| 9112 §2.2                   | a request that "does not match the HTTP-message grammar … SHOULD respond with a 400 (Bad Request) response and close the connection"                                   | a request line that breaks its grammar is malformed                                 |
+| 9112 §3                     | "A server that receives a method longer than any that it implements SHOULD respond with a 501 (Not Implemented)"                                                       | a method other than GET is refused                                                  |
+| 9112 §3                     | "A server that receives a request-target longer than any URI it wishes to parse MUST respond with a 414 (URI Too Long)"                                                | a head past the limit is refused, by its target where that is what is long          |
+| 9112 §3.2                   | "Recipients of an invalid request-line SHOULD respond with either a 400 (Bad Request) error or a 301"                                                                  | a request line that breaks its grammar is malformed                                 |
+| 9112 §3.2                   | "A server MUST respond with a 400 (Bad Request) status code to any HTTP/1.1 request message that lacks a Host header field … more than one Host …"                     | a Host that is missing, repeated or invalid is refused                              |
+| 9112 §3.2.2                 | "the origin server MUST ignore the received Host header field (if any) and instead use the host information of the request-target"                                     | an absolute-form target names the host and the resource                             |
+| 9112 §3.2.2                 | "A server MUST accept the absolute-form in requests"                                                                                                                   | an absolute-form target names the host and the resource                             |
+| 9112 §5.1                   | "A server MUST reject, with a response status code of 400 (Bad Request), any received request message that contains whitespace between a header field name and colon" | a field name that is no token, or is followed by whitespace, is malformed          |
+| 9112 §5.2                   | "A server that receives an obs-fold in a request message … MUST either reject the message by sending a 400 (Bad Request) … or replace each received obs-fold"          | a field line that starts with whitespace is malformed                               |
+| 9112 §6.3                   | Transfer-Encoding on a request without chunked last: "the server MUST respond with the 400 (Bad Request) status code and then close the connection"                    | a request that carries or frames content is refused                                 |
+| 9112 §6.3                   | an invalid Content-Length in a request: "the server MUST respond with a 400 (Bad Request) status code and then close the connection"                                   | a request that carries or frames content is refused                                 |
+| 9110 §5.1                   | "Other recipients SHOULD ignore unrecognized header and trailer fields"                                                                                                | an unknown field is ignored                                                         |
+| 9110 §5.3                   | "A server MUST NOT apply a request to the target resource until it receives the entire request header section"                                                         | a head split at any byte is read once its end arrives, and what follows it is kept |
+| 9110 §5.4                   | "A server that receives a request header field line, field value, or set of fields larger than it wishes to process MUST respond with an appropriate 4xx"              | a head past the limit is refused, by its target where that is what is long          |
+| 9110 §5.5                   | "a field parsing implementation MUST exclude such whitespace prior to evaluating the field value"                                                                      | a field value is trimmed of whitespace, and refuses a control but keeps obs-text    |
+| 9110 §5.5                   | "A recipient SHOULD treat other allowed octets in field content (i.e., obs-text) as opaque data"                                                                       | a field value is bytes, with a text view                                            |
+| 9110 §5.5                   | "a recipient of CR, LF, or NUL within a field value MUST either reject the message or replace each of those characters with SP"                                        | a field value is trimmed of whitespace, and refuses a control but keeps obs-text    |
+| 9110 §5.6.1.2               | "a recipient MUST parse and ignore a reasonable number of empty list elements"                                                                                         | Sec-WebSocket-Protocol is a token list, split across lines or not                   |
+| 9110 §5.6.4                 | "Recipients that process the value of a quoted-string MUST handle a quoted-pair as if it were replaced by the octet following the backslash"                           | Sec-WebSocket-Extensions is checked against its grammar, and none is accepted       |
+| 9110 §7.8                   | "recipients SHOULD use case-insensitive comparison when matching each protocol-name"                                                                                   | Upgrade and Connection are token lists, matched case-insensitively                  |
+| 9110 §7.8                   | "A server that sends a 101 (Switching Protocols) response MUST send an Upgrade header field"                                                                           | the handshake of RFC 6455 §1.2 is answered with a 101                               |
+| 9110 §7.8                   | "A server MUST NOT switch to a protocol that was not indicated by the client"                                                                                          | a request that does not ask to upgrade to websocket is told to                      |
+| 9110 §7.8                   | "A server that sends a 426 (Upgrade Required) response MUST send an Upgrade header field"                                                                              | a request that does not ask to upgrade to websocket is told to                      |
+| 9110 §7.8                   | "A sender of Upgrade MUST also send an "Upgrade" connection option in the Connection header field"                                                                     | a request that does not ask to upgrade to websocket is told to                      |
+| 9110 §7.8                   | "A server that receives an Upgrade header field in an HTTP/1.0 request MUST ignore that Upgrade field"                                                                 | a request below HTTP/1.1 is not an upgrade, and one above HTTP/1 is not served      |
+| 9110 §7.8                   | "If a server receives both an Upgrade and an Expect header field with the "100-continue" expectation … MUST send a 100 (Continue) response before … 101"               | an expectation of 100-continue is met before the 101, and another refused           |
+| 6455 §4.2.1                 | a handshake that does not match, "including … any violations of the ABNF grammar", "the server MUST stop processing … and return … (such as 400 Bad Request)"          | a request line that breaks its grammar is malformed                                 |
+| 6455 §4.2.1 ¶1              | "An HTTP/1.1 or higher GET request"                                                                                                                                    | a request below HTTP/1.1 is not an upgrade, and one above HTTP/1 is not served      |
+| 6455 §4.2.1 ¶3–4            | `Upgrade` holds "websocket", `Connection` holds "Upgrade", each "treated as an ASCII case-insensitive value"                                                           | Upgrade and Connection are token lists, matched case-insensitively                  |
+| 6455 §4.2.1 ¶5              | `Sec-WebSocket-Key`: "a base64-encoded … value that, when decoded, is 16 bytes in length"                                                                              | a Sec-WebSocket-Key that is missing, repeated or not 16 bytes of base64 is refused  |
+| 6455 §4.2.1 ¶6              | `Sec-WebSocket-Version` "with a value of 13"                                                                                                                           | a Sec-WebSocket-Version other than 13 is refused with the version served            |
+| 6455 §4.2.2 /origin/        | "If the server does not wish to accept this connection, it MUST return an appropriate HTTP error code (e.g., 403 Forbidden)"                                           | a refusal the program chooses closes the connection                                 |
+| 6455 §4.2.2 /version/       | "the server MUST abort … and instead send an appropriate HTTP error code (such as 426 Upgrade Required) and a Sec-WebSocket-Version header field"                      | a Sec-WebSocket-Version other than 13 is refused with the version served            |
+| 6455 §4.2.2 /resource name/ | "If the requested service is not available, the server MUST send an appropriate HTTP error code (such as 404 Not Found)"                                               | a refusal the program chooses closes the connection                                 |
+| 6455 §4.2.2 /subprotocol/   | "The value chosen MUST be derived from the client's handshake"                                                                                                         | accepting with a subprotocol the client did not offer breaks the contract           |
+| 6455 §4.2.2 /subprotocol/   | "if the server does not wish to agree to one of the suggested subprotocols, it MUST NOT send back a Sec-WebSocket-Protocol header field"                               | the handshake of RFC 6455 §1.2 is answered with a 101                               |
+| 6455 §4.2.2 /extensions/    | "Extensions not listed by the client MUST NOT be listed"                                                                                                               | Sec-WebSocket-Extensions is checked against its grammar, and none is accepted       |
+| 6455 §4.2.2 ¶5              | the 101 response: status line, `Upgrade: websocket`, `Connection: Upgrade`, and `Sec-WebSocket-Accept`                                                                 | the handshake of RFC 6455 §1.2 is answered with a 101                               |
+| 6455 §4.3                   | `Sec-WebSocket-Protocol-Client = 1#token`                                                                                                                              | Sec-WebSocket-Protocol is a token list, split across lines or not                   |
+| 6455 §4.3                   | `version` is 0–255 "with no leading zeros"                                                                                                                             | a Sec-WebSocket-Version other than 13 is refused with the version served            |
+| 6455 §4.4                   | "it MUST respond with a Sec-WebSocket-Version header field … containing all versions it is willing to use"                                                             | a Sec-WebSocket-Version other than 13 is refused with the version served            |
+| 6455 §9.1                   | "If a value is received … that does not conform to the ABNF below, the recipient of such malformed data MUST immediately _Fail the WebSocket Connection_"              | Sec-WebSocket-Extensions is checked against its grammar, and none is accepted       |
+| 6455 §10.2                  | "Servers that are not intended to process input from any web page but only for certain sites SHOULD verify the Origin field"                                           | a field value is bytes, with a text view                                            |
+| 6455 §10.7                  | "If the invalid data is sent during the WebSocket handshake, the server SHOULD return an appropriate HTTP [RFC2616] status code"                                       | a request line that breaks its grammar is malformed                                 |
+| 6455 §11.3.1                | "The Sec-WebSocket-Key header field MUST NOT appear more than once in an HTTP request"                                                                                 | a Sec-WebSocket-Key that is missing, repeated or not 16 bytes of base64 is refused  |
+| 6455 §11.3.5                | "the Sec-WebSocket-Version header field MUST NOT appear more than once in an HTTP request"                                                                             | a Sec-WebSocket-Version other than 13 is refused with the version served            |
+
+### `frame`
+
+| §          | Rule                                                                                                                                       | Held by                                  |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------- |
+| 6455 §5.1  | "The server MUST close the connection upon receiving a frame that is not masked"                                                           | a frame breaking the framing rules is refused |
+| 6455 §5.1  | "A server MUST NOT mask any frames that it sends to the client"                                                                            | a single-frame unmasked text message     |
+| 6455 §5.2  | RSV1–3: "If a nonzero value is received and none of the negotiated extensions defines the meaning … MUST _Fail the WebSocket Connection_" | a frame breaking the framing rules is refused |
+| 6455 §5.2  | "If an unknown opcode is received, the receiving endpoint MUST _Fail the WebSocket Connection_"                                            | a frame breaking the framing rules is refused |
+| 6455 §5.2  | a 64-bit length: "the most significant bit MUST be 0"                                                                                      | a frame breaking the framing rules is refused |
+| 6455 §5.2  | "in all cases, the minimal number of bytes MUST be used to encode the length"                                                              | a frame breaking the framing rules is refused |
+| 6455 §5.4  | "Control frames themselves MUST NOT be fragmented"                                                                                         | a frame breaking the framing rules is refused |
+| 6455 §5.5  | "All control frames MUST have a payload length of 125 bytes or less"                                                                       | a frame breaking the framing rules is refused |
+| 6455 §6.2  | "A server MUST remove masking for data frames received from a client"                                                                      | a single-frame masked text message       |
+| 6455 §10.4 | a frame past the size limit: "MUST protect themselves against exceeding those limits"                                                      | a payload past the limit is refused before it arrives |
+
+### `connection`
+
+| §               | Rule                                                                                                                                                                                                           | Held by |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| 6455 §5.4       | "An endpoint MUST be capable of handling control frames in the middle of a fragmented message"                                                                                                                 |         |
+| 6455 §5.4       | "Clients and servers MUST support receiving both fragmented and unfragmented messages"                                                                                                                         |         |
+| 6455 §5.4       | a continuation with no message open, and a data frame inside an open one, break "a single frame with the FIN bit clear and an opcode other than 0, followed by … opcode set to 0"                              |         |
+| 6455 §5.5.1     | a Close body: "the first two bytes of the body MUST be a 2-byte unsigned integer", followed by UTF-8                                                                                                           |         |
+| 6455 §5.5.1     | "The application MUST NOT send any more data frames after sending a Close frame"                                                                                                                               |         |
+| 6455 §5.5.1     | "If an endpoint receives a Close frame and did not previously send a Close frame, the endpoint MUST send a Close frame in response"; "SHOULD do so as soon as practical"                                       |         |
+| 6455 §5.5.2     | "Upon receipt of a Ping frame, an endpoint MUST send a Pong frame in response, unless it already received a Close frame"; "SHOULD respond … as soon as is practical"                                          |         |
+| 6455 §5.5.3     | "A Pong frame sent in response to a Ping frame must have identical "Application data""                                                                                                                         |         |
+| 6455 §5.6, §8.1 | text: "the whole message MUST contain valid UTF-8"; otherwise "that endpoint MUST _Fail the WebSocket Connection_"                                                                                             |         |
+| 6455 §6.1       | the server's own messages: the opcode of the first frame, and "The FIN bit … of the last frame … MUST be set to 1"                                                                                             |         |
+| 6455 §6.2       | "Subsequent data frames MUST be interpreted as belonging to a new WebSocket message"                                                                                                                           |         |
+| 6455 §7.1.2     | "an endpoint MUST send a Close control frame … whose status code is set to /code/"; "Once an endpoint has both sent and received a Close control frame, that endpoint SHOULD _Close the WebSocket Connection_" |         |
+| 6455 §7.1.5–6   | the close code is 1005 when the Close carries none and 1006 when none arrived; the reason is "the empty string" without data                                                                                   |         |
+| 6455 §7.1.7     | "the endpoint SHOULD send a Close frame with an appropriate status code … before proceeding to _Close the WebSocket Connection_"                                                                               |         |
+| 6455 §7.1.7     | "An endpoint MUST NOT continue to attempt to process data (including a responding Close frame) … after being instructed to _Fail the WebSocket Connection_"                                                    |         |
+| 6455 §7.4.1     | 1005, 1006 and 1015 "MUST NOT be set as a status code in a Close control frame by an endpoint"                                                                                                                  |         |
+| 6455 §7.4.2     | a received code below 1000, or in 1000–2999 and not defined, is not one an endpoint may send                                                                                                                   |         |
+| 6455 §10.4      | a message past the size limit: "MUST protect themselves against exceeding those limits"; "SHOULD impose a limit"                                                                                               |         |
+| 6455 §10.7      | "If the invalid data was received after a successful WebSocket handshake, the endpoint SHOULD send a Close frame with an appropriate status code"                                                              |         |
+
+### `server`
+
+| §           | Rule                                                                                                                                                                        | Held by |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| 6455 §5.5.1 | "After both sending and receiving a Close message, an endpoint … MUST close the underlying TCP connection. The server MUST close the underlying TCP connection immediately" |         |
+| 6455 §7.1.1 | "An endpoint SHOULD use a method that cleanly closes the TCP connection … discarding any trailing bytes"                                                                    |         |
+| 6455 §7.1.1 | "when a server is instructed to _Close the WebSocket Connection_ it SHOULD initiate a TCP Close immediately"                                                                |         |
+| 6455 §7.1.7 | to fail, "the server MUST _Close the WebSocket Connection_, and SHOULD log the problem"                                                                                     |         |
+| 6455 §7.2.2 | to abort during the opening handshake, "the server MUST simply _Close the WebSocket Connection_"                                                                            |         |
+
+### Left Out
+
+| §                     | Rule                                                                                                                   | Why                                                                         |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| 6455 §4.2.2 ¶1, §10.6 | TLS: "all further communication … MUST run through the encrypted tunnel"; "WebSocket implementations MUST support TLS" | `wasi:tls` has no server; a proxy in front terminates `wss://`.             |
+| 6455 §9               | negotiating an extension                                                                                               | No extension is offered, so the response lists none and the RSV bits are 0. |
