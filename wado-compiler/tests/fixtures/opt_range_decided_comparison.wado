@@ -1,0 +1,43 @@
+// A comparison whose operands' ranges decide it folds to its answer: an `i32`
+// widened to `i64` never passes `i32::MAX`, and a `u8` never reaches 256. A
+// contract check is such a comparison, so `i64::clamp`'s `low <= high` goes
+// where `low` is a widened `i32` and `high` is `i32::MAX`.
+
+use { println, Stdout } from "core:cli";
+
+#[inline("never")]
+fn grown(capacity: i32, needed: i32) -> i32 {
+    return i64::clamp(capacity as i64 * 2, needed as i64, i32::MAX as i64) as i32;
+}
+
+#[inline("never")]
+fn widened_past_max(x: i32) -> bool {
+    let w = x as i64;
+    return w > 2147483647;
+}
+
+#[inline("never")]
+fn byte_reaches(b: u8) -> bool {
+    return (b as i32) >= 256;
+}
+
+// Undecided: a `u8` can be 200.
+#[inline("never")]
+fn byte_above(b: u8) -> bool {
+    return (b as i32) > 199;
+}
+
+export fn run() with Stdout {
+    println(`${grown(builtin::black_box(3), builtin::black_box(4))} ${grown(builtin::black_box(3), builtin::black_box(9))}`);
+    println(`${widened_past_max(builtin::black_box(i32::MAX))} ${byte_reaches(builtin::black_box(255 as u8))}`);
+    println(`${byte_above(builtin::black_box(200 as u8))} ${byte_above(builtin::black_box(199 as u8))}`);
+}
+
+__DATA__
+{
+    "stdout": "6 9\nfalse false\ntrue false\n",
+    "wir_pass": {"O2": ["nir/peephole/range_decided_comparison"]},
+    "wir_not_expect:O2": ["contract_report", "x > 2147483647", "b >= 256"],
+    "wir_expect:O2": ["b > 199"],
+    "wir_contrast": {"O2": [{"(b as i32) > 199": "(b as i32) > 255"}]}
+}

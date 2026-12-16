@@ -25,6 +25,7 @@ use super::elide_box_local::build_elide_box_local;
 use super::elide_local::ElideRule;
 use super::gate::{FunctionGate, GatedPass};
 use super::guarded_narrowing::GuardedNarrowingRule;
+use super::range_comparison::RangeDecidedComparisonRule;
 use super::identity_cast::{FieldThroughRefRule, IdentityCastRule, IdentityDerefRule};
 use super::if_chain_to_match::IfChainToMatchRule;
 use super::known_case::KnownCaseRule;
@@ -153,6 +154,7 @@ pub(super) fn run_peephole(
                 PeepholeRule::KnownCase => &known_case_rule,
                 PeepholeRule::ArmScrutinee => &ArmScrutineeRule,
                 PeepholeRule::GuardedNarrowing => &GuardedNarrowingRule,
+                PeepholeRule::RangeDecidedComparison => &RangeDecidedComparisonRule,
                 PeepholeRule::IdentityCast => &IdentityCastRule,
                 PeepholeRule::IdentityDeref => &IdentityDerefRule,
                 PeepholeRule::FieldThroughRef => &FieldThroughRefRule,
@@ -270,6 +272,9 @@ peephole_rules! {
     /// Ahead of `IdentityCast`, which drops the `x as T` it leaves where `x`
     /// already is a `T`.
     GuardedNarrowing = "guarded_narrowing" on Both,
+    /// Ahead of `BranchPrune`, which drops the branch a decided condition
+    /// leaves dead.
+    RangeDecidedComparison = "range_decided_comparison" on Both,
     /// Ahead of every rule matching on the shape of a value: a cast that
     /// changes no representation is what hides that shape.
     IdentityCast = "identity_cast" on Both,
