@@ -1,5 +1,6 @@
 use fs from "core:fs";
-use { ErrorCode, Preopens, Descriptor, FileRange, FsError } from "core:fs";
+use { ErrorCode, Preopens, Descriptor, FileRange, FsError, PathPattern } from "core:fs";
+use { from_string } from "core:json";
 
 // `wado test` preopens the package root, so each test owns a directory
 // under the gitignored `target/` and reads only what it wrote there. The
@@ -417,6 +418,108 @@ test "a walk skips the subtree it is told not to enter" {
     assert names[0] == `${dir}/keep`;
     assert names[1] == `${dir}/keep/leaf.txt`;
     assert names[2] == `${dir}/skip`;
+}
+
+struct SharedPathPatternCases {
+    matches: List<PathPatternCase>,
+    malformed: List<String>,
+}
+
+struct PathPatternCase {
+    pattern: String,
+    path: String,
+    matches: bool,
+}
+
+test "a path pattern agrees with the toolchain's on the shared cases" {
+    let cases = from_string::<SharedPathPatternCases>(#include_str("./fs/path_pattern_cases.json")).unwrap();
+    for let case of cases.matches {
+        let pattern = PathPattern::parse(&case.pattern).unwrap();
+        assert pattern.matches(&case.path) == case.matches, `${case.pattern} on ${case.path}`;
+    }
+    for let pattern of cases.malformed {
+        assert PathPattern::parse(&pattern).is_err(), `${pattern:?} is malformed`;
+    }
+}
+
+test "a malformed path pattern says what is wrong with it" {
+    assert `${PathPattern::parse("").unwrap_err()}` == "a path pattern must not be empty";
+    assert `${PathPattern::parse("a//b").unwrap_err()}` == "a path pattern must not hold an empty component";
+    assert `${PathPattern::parse("x/a**").unwrap_err()}` == "`**` must be a whole component, not part of `a**`";
+    assert `${PathPattern::parse("../a").unwrap_err()}` == "a path pattern must not hold a `..` component";
+    assert `${PathPattern::parse("*.[ch]").unwrap_err()}` == "`[` is reserved in a path pattern; `\\[` matches it";
+    assert `${PathPattern::parse("a\\.b").unwrap_err()}` == "a `\\` must precede `*`, `?`, `[` or `\\`, in `a\\.b`";
+}
+
+test "a path pattern enters only a directory that may hold a match" {
+    let pattern = PathPattern::parse("src/**/*_test.wado").unwrap();
+    assert pattern.may_hold("src");
+    assert pattern.may_hold("src/a/b");
+    assert !pattern.may_hold("lib");
+    assert !PathPattern::parse("src/*.wado").unwrap().may_hold("src/a");
+    assert PathPattern::parse("*/x").unwrap().may_hold("a");
+}
+
+test "glob yields every entry the pattern matches, and nothing else" {
+    let dir = scratch("glob");
+    fs::create_dir_all(`${dir}/src/a`).unwrap();
+    fs::create_dir_all(`${dir}/lib`).unwrap();
+    fs::write(`${dir}/src/main.wado`, &"").unwrap();
+    fs::write(`${dir}/src/main_test.wado`, &"").unwrap();
+    fs::write(`${dir}/src/a/deep_test.wado`, &"").unwrap();
+    fs::write(`${dir}/lib/lib_test.wado`, &"").unwrap();
+
+    let pattern = PathPattern::parse(`${dir}/src/**/*_test.wado`).unwrap();
+    let mut found: List<String> = [];
+    for let entry of fs::glob(&pattern).unwrap() {
+        found.push(entry.unwrap().path);
+    }
+    found.sort();
+    assert found.len() == 2;
+    assert found[0] == `${dir}/src/a/deep_test.wado`;
+    assert found[1] == `${dir}/src/main_test.wado`;
+}
+
+test "glob yields a directory the pattern names, and nothing where no path matches" {
+    let dir = scratch("glob-dir");
+    fs::create_dir_all(`${dir}/one/two`).unwrap();
+
+    let mut found: List<String> = [];
+    for let entry of fs::glob(&PathPattern::parse(`${dir}/*/two`).unwrap()).unwrap() {
+        found.push(entry.unwrap().path);
+    }
+    assert found.len() == 1;
+    assert found[0] == `${dir}/one/two`;
+    assert fs::glob(PathPattern::parse(`${dir}/none/*`).unwrap()).unwrap().next() == null;
+}
+
+test "glob takes the text of a pattern, and reports a malformed one as its error" {
+    let dir = scratch("glob-text");
+    fs::write(`${dir}/a.txt`, &"").unwrap();
+
+    let mut found: List<String> = [];
+    for let entry of fs::glob(`${dir}/*.txt`).unwrap() {
+        found.push(entry.unwrap().path);
+    }
+    assert found.len() == 1 && found[0] == `${dir}/a.txt`;
+
+    let e = fs::glob("src/a?").unwrap_err();
+    assert e.kind matches { InvalidPattern(_::Reserved('?')) };
+    assert `${e}` == "src/a?: `?` is reserved in a path pattern; `\\?` matches it";
+}
+
+test "glob fails without a preopen, and yields a directory it cannot list as its error" {
+    let dir = scratch("glob-fail");
+    let pattern = PathPattern::parse(`${dir}/**`).unwrap();
+    let mut none = Rationed { left: 0 };
+    with Preopens => &mut none do {
+        assert fs::glob(&pattern).unwrap_err().kind matches { _::NoPreopen };
+    };
+    // The one lookup lists the preopen; entering `target` then fails.
+    let mut one = Rationed { left: 1 };
+    with Preopens => &mut one do {
+        assert no_preopen(fs::glob(&pattern).unwrap().next().unwrap());
+    };
 }
 
 test "walking an empty directory answers nothing" {
