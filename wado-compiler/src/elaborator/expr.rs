@@ -3327,7 +3327,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// resolved again under `fixed`, the type its other branches agree on. Its
     /// literals were typed with nothing expected, and resolving again types
     /// them as `let x: T = <literal>` does. An undecided `fixed` would type
-    /// them by nothing again.
+    /// them by nothing again, and under `()` only `()` resolves, which agrees
+    /// already.
     fn literal_branch_awaits(
         &self,
         body: BranchBody<'_>,
@@ -3336,6 +3337,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) -> bool {
         body_type != fixed
             && fixed != TypeTable::NEVER
+            && fixed != TypeTable::UNIT
             && !self.is_undecided_branch(fixed)
             && is_literal_tailed(body)
     }
