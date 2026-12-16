@@ -163,6 +163,11 @@ pub fn parse_request(head: &ByteList) -> Result<Request, HandshakeError> {
     let Ok(text) = String::try_from_utf8(head) else {
         return Err(malformed("the request is not UTF-8"));
     };
+    for let line of text.split("\r\n") {
+        if holds_control(line) {
+            return Err(malformed(`a line holds a control character: ${line.to_string():?}`));
+        }
+    }
     let mut lines = text.split("\r\n");
     let Some(request_line) = lines.next() else {
         return Err(malformed("the request is empty"));
@@ -190,8 +195,8 @@ pub fn parse_request(head: &ByteList) -> Result<Request, HandshakeError> {
             return Err(malformed(`a header line has no colon: ${line.to_string():?}`));
         };
         let name = line.slice(0, colon);
-        if name.is_empty() || name.to_string() != name.trim().to_string() {
-            return Err(malformed(`a header name is empty or has whitespace: ${line.to_string():?}`));
+        if !is_token(name) {
+            return Err(malformed(`a field name is no token: ${line.to_string():?}`));
         }
         headers.push([
             name.to_string(),
@@ -221,12 +226,44 @@ pub fn parse_request(head: &ByteList) -> Result<Request, HandshakeError> {
     if !base64::decode(&key) matches { Some(nonce) && nonce.len() == 16 } {
         return Err(malformed("the Sec-WebSocket-Key field is not 16 bytes in base64"));
     }
+    // §4.3: `Sec-WebSocket-Protocol-Client = 1#token`.
+    for let protocol of request.protocols() {
+        if !is_token(&protocol) {
+            return Err(malformed(`an offered subprotocol is no token: ${protocol:?}`));
+        }
+    }
     request.key = key;
     return Ok(request);
 }
 
 fn malformed(why: String) -> HandshakeError {
     return HandshakeError::Malformed(why);
+}
+
+/// Whether a line holds a character no request line or field may: RFC 9110
+/// §5.5 admits only `field-vchar = VCHAR / obs-text`, SP and HTAB in a value.
+fn holds_control<S: AsStrSlice>(line: S) -> bool {
+    for let c of line.chars() {
+        if c < ' ' && c != '\t' || c == '\u{7f}' {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// RFC 9110 §5.6.2: `token = 1*tchar`, and `tchar = "!" / "#" / "$" / "%" /
+/// "&" / "'" / "*" / "+" / "-" / "." / "^" / "_" / "`" / "|" / "~" / DIGIT /
+/// ALPHA`.
+fn is_token<S: AsStrSlice>(text: S) -> bool {
+    if text.len() == 0 {
+        return false;
+    }
+    for let c of text.chars() {
+        if !c matches { 'a'..='z' | 'A'..='Z' | '0'..='9' | '!' | '#' | '$' | '%' | '&' | '\'' | '*' | '+' | '-' | '.' | '^' | '_' | '`' | '|' | '~' } {
+            return false;
+        }
+    }
+    return true;
 }
 
 /// Whether `version` is `HTTP/<major>.<minor>` at 1.1 or above (§4.2.1 item

@@ -86,7 +86,11 @@ pub affine struct Server {
     listener: TcpSocket,
     pending: WaitableSet<Pending>,
     clients: List<Client>,
+    /// What happened, oldest first, and below it in `ready` what `next`
+    /// returns before any of it, newest first: popping from the end keeps
+    /// taking the oldest event constant-time.
     events: List<ServerEvent>,
+    ready: List<ServerEvent>,
     limits: Limits,
     serials: i32,
 }
@@ -104,7 +108,7 @@ pub fn listen(
     let accepted = listener.listen()?;
     let mut pending = WaitableSet::<Pending>::new();
     pending.insert(Pending::Accept(accepted.start_read(ACCEPT_BATCH)));
-    return Ok(Server { listener, pending, clients: [], events: [], limits, serials: 0 });
+    return Ok(Server { listener, pending, clients: [], events: [], ready: [], limits, serials: 0 });
 }
 
 fn family_of(address: &IpSocketAddress) -> IpAddressFamily {
@@ -124,8 +128,12 @@ impl Server {
     /// wait for: the listener failed, and every client is gone.
     pub fn next(&mut self) -> Option<ServerEvent> with (TcpSocket, Stream, StreamWritable) {
         loop {
-            if !self.events.is_empty() {
-                return Option::Some(self.events.remove(0));
+            if self.ready.is_empty() {
+                self.ready = builtin::replace(&mut self.events, []);
+                self.ready.reverse();
+            }
+            if let Some(event) = self.ready.pop() {
+                return Option::Some(event);
             }
             if self.pending.is_empty() {
                 return null;

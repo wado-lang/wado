@@ -42,6 +42,31 @@ test "a subprotocol the client did not offer is refused" {
     assert req.offers(&null);
 }
 
+/// SAMPLE with `line` added among its fields.
+fn with_line(line: String) -> String {
+    return SAMPLE.replace("Host:", `${line}\r\nHost:`);
+}
+
+test "a field whose name is no token, or whose value holds a control, is malformed" {
+    for let line of [
+        "X Bad: v", "X@Bad: v", "X-Note: a\nX-Injected: v", "X-Note: a\rb", "X-Note: a\u{0}b", "X-Note: a\u{7f}b",
+    ] as List<String> {
+        assert request(with_line(line)) matches { Err(HandshakeError::Malformed(_)) }, line;
+    }
+    assert request(with_line("X-Note: a\tb é")) matches { Ok(_) };
+}
+
+test "a request line holding a control is malformed" {
+    assert request(SAMPLE.replace("/chat", "/ch\nat")) matches { Err(HandshakeError::Malformed(_)) };
+}
+
+test "a subprotocol that is no token is malformed" {
+    for let offered of ["chat;x", "a b", "\"chat\""] as List<String> {
+        let line = `Sec-WebSocket-Protocol: ${offered}`;
+        assert request(SAMPLE.replace("Sec-WebSocket-Protocol: chat, superchat", line)) matches { Err(HandshakeError::Malformed(_)) }, line;
+    }
+}
+
 fn without(field: String) -> String {
     let mut out = "";
     for let line of SAMPLE.split("\r\n") {
