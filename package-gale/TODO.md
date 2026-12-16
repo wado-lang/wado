@@ -20,7 +20,7 @@ implies. Its context is in:
 The highest-risk bugs: a static-prediction edge or a parse/scan asymmetry that
 can mis-parse valid input. An entry says how to reproduce it.
 
-- [ ] **The TypeScript parser's tournament and lookahead DFA disagree with the
+- **The TypeScript parser's tournament and lookahead DFA disagree with the
   simulator.** On `benchmark/typescript/input.ts`, the tournament picks 3 at
   decision 230, token 595, where the simulator picks 2, so `longest` builds
   another tree than `exact` there. Decision 230 is `singleExpression`'s atom
@@ -32,7 +32,7 @@ can mis-parse valid input. An entry says how to reproduce it.
   simulator picks 0, so `exact`'s tree may differ from the jar's. The
   TypeScript driver and tools generate with `exact` rather than `verify` until
   both are closed.
-- [ ] **The Rust parser's tournament disagrees with the simulator.** At a
+- **The Rust parser's tournament disagrees with the simulator.** At a
   decision in `type_` the tournament picks 2 and the simulator 0.
   `package-gale-rust/tools/reduce.wado wado-cli/src/registry.rs` reduces the
   file to `fn on_blocking() where T: , F: FnOnce() -> ProviderError + { }`,
@@ -44,7 +44,7 @@ can mis-parse valid input. An entry says how to reproduce it.
   `fn f() where T: , F: G() -> H +`. `package-gale-rust/tests/parse_test.wado`'s
   own inputs agree. The Rust driver and tools generate with `exact` rather than
   `verify` until this is closed.
-- [ ] **Recovery trees diverge from ANTLR4 where the edit is Gale's own.**
+- **Recovery trees diverge from ANTLR4 where the edit is Gale's own.**
   Decision sync and rule-level resync follow ANTLR4 (`resilient-parser.md`,
   "Building: TreeBuilder + recovery"), pinned against the jar in
   `tests/driver_cst_antlr_recovery_test.wado`. These places differ:
@@ -60,7 +60,7 @@ can mis-parse valid input. An entry says how to reproduce it.
     `(r o y <missing 'v'> !)`. The same shape with `*` matches the jar.
   - A non-greedy loop has no loop-back sync, and a group the op walker emits
     has no entry sync.
-- [ ] **Under `longest`, a contested decision ignores a predicate only the
+- **Under `longest`, a contested decision ignores a predicate only the
   simulator weighs.** Such a predicate calls a member, so no scan answers it,
   and the static pick reads the tokens alone. With
   `s : q* 'a'? EOF ; q : {this.pred(false)}? 'a' | 'b' ;`, where `pred` prints
@@ -70,30 +70,30 @@ can mis-parse valid input. An entry says how to reproduce it.
   `a c d` fails, and the jar gives `(r (x a c) d)`. `exact` hands both
   decisions to the simulator and agrees with the jar, and `verify` reports
   them. With `{false}?` in place of the call, every mode agrees with the jar.
-- [ ] **A lexer alternation whose arms stop at different lengths can pick an
+- **A lexer alternation whose arms stop at different lengths can pick an
   arm the rest of the token cannot follow.** `A : ('q' ('y' | 'yz') | 'w') 'h' ;`
   lexes `qyzh` as four tokens, and so does `B : 'k' ('y' | 'yz')? 'h' ;` on
   `kyzh`; the jar gives one token each. A fragment whose body is such an
   alternation, or a single-alternative group or fragment ending in one, lexes
   as the jar does (`lexer_alt_suffix_shapes.g4`).
-- [ ] **A lexer rule called from a rule that folds case differently takes the
+- **A lexer rule called from a rule that folds case differently takes the
   first arm of its alternation.** With
   `A : B 'z' ; B options { caseInsensitive = true; } : 'a' | 'ab' ;`, `abz`
   lexes as `B:a` and two errors, and `ab` as `B:a` and an error; the jar gives
   `A:abz` and `B:ab`. The same grammar with the option on both rules, or on
   neither, lexes as the jar does.
-- [ ] **`~X` and `.` match a token whose numeric type lies past the grammar's
+- **`~X` and `.` match a token whose numeric type lies past the grammar's
   vocabulary.** With `r : ~X* ; s : r A EOF ;` and `H : '#' -> type(100) ;`,
   Gale parses `# a` as `(s (r #) a)`; the jar matches no set against type 100
   and reports `extraneous input '#'`.
-- [ ] **A decision with 1024 or more alternatives stops the generator.**
+- **A decision with 1024 or more alternatives stops the generator.**
   grammars-v4's `sql/plsql/PlSqlParser.g4` fails in `build_atn_with` on a
   1755-alternative decision: `ATN_FAILED_ALT` (1024) marks a failed
   alternative by adding itself to the alternative's number, and the config key
   in `atn_predict.wado` packs the alternative into 12 bits
   (`CFG_KEY_ALT_SLOT`) beside the state and the guard. The jar accepts the
   grammar.
-- [ ] **A grammar with more than 1022 continuation sites stops the generator
+- **A grammar with more than 1022 continuation sites stops the generator
   under `longest`.** A continuation slot holds a site id in 10 bits
   (`FOLLOW_SLOT_BITS`), and `gen_follow_tables` asserts `FOLLOW_SITE_LIMIT`.
   Rust's grammar (197 rules) interns 164 sites; PL/SQL hits the decision limit
@@ -101,12 +101,12 @@ can mis-parse valid input. An entry says how to reproduce it.
 
 ### Robustness on hostile input
 
-- [ ] **Mid operands nested in each other take time growing as the fourth
+- **Mid operands nested in each other take time growing as the fourth
   power of the depth.** With `lr_mid_operand.g4`, `x` followed by `n` ×
   `between y` and then `n` × `and z` takes 0.18M fuel at `n = 4`, 1.1M at 8,
   16M at 16 and 349M at 32 under `longest`. An `and` or `or` chain after one
   `between` grows linearly.
-- [ ] **A generated parser exhausts the Wasm call stack on deeply nested
+- **A generated parser exhausts the Wasm call stack on deeply nested
   input.** It traps instead of reporting a diagnostic. Grog's `Protobuf.g4`
   parser traps in `scan_message_def` / `scan_message_body` /
   `scan_message_element` on 20000 nested `message M {` … `}`, and Wado.g4's on
@@ -127,11 +127,11 @@ resolves against the rule its own alternative called. A body the translator
 refuses is reported and dropped rather than replayed (`UnsupportedAction`,
 warn-and-emit).
 
-- [ ] **The lexer's `$line` has no `$`-form.** A reference to it is a loud
+- **The lexer's `$line` has no `$`-form.** A reference to it is a loud
   error. The runtime's line index (`line_starts`) covers the whole input and is
   built after tokenizing, so a read while lexing would rescan from the start.
   No grammar asks for it.
-- [ ] **A Wado `@members` block is Gale's own syntax, and nothing specifies
+- **A Wado `@members` block is Gale's own syntax, and nothing specifies
   it.** It is neither a Wado item nor Java. A field is `name: Type = init` like
   a struct field, but a method follows it as in an `impl`, and fields end at
   `;` or `,` like statements or struct fields. The only definition is what
@@ -140,7 +140,7 @@ warn-and-emit).
   field and a method may be, what separates them, and where an initializer
   ends. An initializer ending is found by scanning brackets, so the spec must
   say which commas belong to it (a turbofish's and a closure's parameters do).
-- [ ] **A caller's scan reads a called rule's predicate that reads parser
+- **A caller's scan reads a called rule's predicate that reads parser
   state as true.** A scan evaluates a called rule's predicate only when it
   reads no parser state or only fields the scan gate simulates. `action.md`
   counts every predicate without `$arg` / `$local` / `$ret` as
@@ -154,10 +154,10 @@ warn-and-emit).
 grammar, so an action printing one is out of scope (`action.md`, "Runtime
 context API").
 
-- [ ] **The ATN-class lexer path refuses predicates.** Evaluating them inside
+- **The ATN-class lexer path refuses predicates.** Evaluating them inside
   `latn_match` needs a predicate transition in the blob and in the simulator.
   No grammar asks for it yet.
-- [ ] **java2wado does not apply Java's numeric promotion.** An `i32` token
+- **java2wado does not apply Java's numeric promotion.** An `i32` token
   member (`$X.int` / `.type` / `.line` / `.pos` / `.index`) mixed with a wider
   value-channel field (`returns [long v]` / `[float]` / `[double]`) mismatches
   Wado's strict widths, since Wado has no implicit widening. It is a loud
@@ -201,14 +201,14 @@ ATN traces and 3 more are StringTemplate directives, out of scope for the
 reasons above. What remains is a rule the extractor applies, not a
 per-descriptor accident:
 
-- [ ] **An empty `[input]` is read as "nothing to feed the parser".** Ten
+- **An empty `[input]` is read as "nothing to feed the parser".** Ten
   descriptors lose their test to that one conjunct, though the empty string is
   an input. Three are Lexer descriptors whose `[output]` is a real token dump
   for the empty string (`LexerExec/EOFByItself`, `EOFSuffixInFirstRule_1`,
   `EscapeTargetStringLiteral`), five are `ParserExec` ones with a non-empty
   expected print (`AStar_1`, `AorAStar_1`, `AorBStar_1`, `LL1OptionalBlock_1`,
   `ReferenceToATN_1`), and two are `ParserErrors` ones.
-- [ ] **An error descriptor's `[output]` is never compared.** 15 of the 37
+- **An error descriptor's `[output]` is never compared.** 15 of the 37
   `ParserErrors` / `LexerErrors` descriptors carry one alongside `[errors]`
   (`ParserErrors/ExtraneousInput`, `LexerErrors/DFAToATNThatFailsBackToDFA`,
   …), and claim (c) asserts only that the parse fails. That output is what
@@ -219,12 +219,12 @@ per-descriptor accident:
   recovery output is part of the compatibility contract, and these are 15 pins
   with some marked `[stage_a_todo]`, or it is not, and that answer belongs
   here. Do not pin it to whatever Gale prints.
-- [ ] **A Lexer descriptor with both `[output]` and `[errors]` matches no
+- **A Lexer descriptor with both `[output]` and `[errors]` matches no
   claim.** `LexerExec/RecursiveLexerRuleRefWithWildcardPlus_2` and `..Star_2`,
   excluded by the `errors.is_empty()` conjunct in claim (d). It needs the same
   decision as above, in the lexer: their expected dumps are the token stream
   ANTLR4 produces _after_ recognition errors.
-- [ ] **No claim compares diagnostics.** Six descriptors outside
+- **No claim compares diagnostics.** Six descriptors outside
   `ParserErrors` / `LexerErrors` carry `[errors]` that report ambiguity or a
   predicate result without failing the parse
   (`SemPredEvalParser/SimpleValidate`, `NoTruePredsThrowsNoViableAlt`, …).
@@ -234,22 +234,22 @@ per-descriptor accident:
   positions to be part of the contract, which they are not. `[errors]` also
   carries ANTLR-simulator vocabulary (`reportAttemptingFullContext d=1`) that
   has no Gale counterpart, so the portable subset needs a decision first.
-- [ ] **The `superClass` lexers have no Stage B′ key of their own.**
+- **The `superClass` lexers have no Stage B′ key of their own.**
   `antlr4_oracle.wado --super` answers for `RustLexer` against the same base
   class `package-gale-rust/src/lib.wado` ports, so its token stream could be
   oracle-pinned the way `sqlite` and `json` pin trees. `regen_oracle.wado` pins
   `to_string_tree()` output only.
-- [ ] **`ANTLRv4Lexer` has no oracle.** It needs a base class on both sides.
+- **`ANTLRv4Lexer` has no oracle.** It needs a base class on both sides.
   The Wado `impl` exists in `src/g4/antlr4.wado`, and `Antlr4Base::emit` asks
   `core:icu` for `Character.isUpperCase` through the same classifier the `.g4`
   parser reads; the `tests/grammars/java/` twin does not exist.
   `--probe-super` does not substitute, so the grammar is pinned only by
   parse-success.
-- [ ] **TypeScript has both twins but no pinned oracle trees.** A file is
+- **TypeScript has both twins but no pinned oracle trees.** A file is
   compared on demand, and no test holds the jar's trees. Both twins
   approximate `IsStrictMode` the same way, from a `'use strict'` literal alone,
   since the lexer cannot see the parser's notion of scope.
-- [ ] **Three descriptors are skipped, each held by a directive that changes
+- **Three descriptors are skipped, each held by a directive that changes
   what the parser produces.** `ParseTrees/AltNum` (`contextSuperClass` +
   `<TreeNodeWithAltNumField>` render alt numbers into node names),
   `ParserExec/ParserProperty` (`<ParserPropertyMember()>` declares the member
@@ -258,7 +258,7 @@ per-descriptor accident:
   away would leave a test that no longer tests what the descriptor is for.
   Each needs the host-side construct modelled, or the judgement that it is
   target-language-specific and stays skipped.
-- [ ] **Stage B compares its expected trees through `normalize_tree`.** That
+- **Stage B compares its expected trees through `normalize_tree`.** That
   can mask a divergence in a token whose own text ends in a space, which is why
   Stage B′ does not normalize. No committed Stage B expected tree contains
   whitespace inside token text, so this is latent rather than live.
@@ -270,7 +270,7 @@ The composition contract is in [`import.md`](./docs/import.md). All 17
 eligibility rules: 15 claim (b), 2 claim (d) token dumps that pin the
 composite's token numbering, and 11 Stage C output-compares, none triaged.
 
-- [ ] **`import Foo = Bar;` is a loud error.** ANTLR4 accepts the aliased
+- **`import Foo = Bar;` is a loud error.** ANTLR4 accepts the aliased
   form, so rejecting it breaks Stage A claim (a) for a grammar upstream
   compiles, and claim (a) carves it out. The alias binds the same delegate
   `import Bar;` would. What is missing is the surface the alias exists for,
@@ -279,7 +279,7 @@ composite's token numbering, and 11 Stage C output-compares, none triaged.
   and an alias shadowing another supplied grammar's declared name. Accepting
   the binding without the qualified references would silently drop what the
   form means.
-- [ ] **An embedded delegate cannot also be used on its own.** Nesting a
+- **An embedded delegate cannot also be used on its own.** Nesting a
   language needs the delegate's lexer rules in a mode (`example/MiniCss.g4`),
   and which mode a rule sits in is decided by the file that declares it. So a
   delegate written to be embedded starts standalone in an empty
@@ -287,14 +287,14 @@ composite's token numbering, and 11 Stage C output-compares, none triaged.
   swallowed by the host's catch-all rule when composed. Letting the host say
   where a delegate's rules land needs `.g4` syntax ANTLR4 has no counterpart
   for, so it is a compatibility decision rather than an implementation one.
-- [ ] **A composite holds one action language; a delegate cannot bring its
+- **A composite holds one action language; a delegate cannot bring its
   own.** `options { language = X }` is read per grammar into
   `Grammar.action_language`, but a composite is one `Grammar`, so the master's
   choice governs every body, and a delegate written in another language is fed
   to the wrong translator. That fails loudly rather than silently, since
   java2wado refuses a Wado body, but it stops a Java grammar importing a Wado
   one, which is the natural way to extend a vendored grammar.
-- [ ] **Stage B′ does not oracle a composite.** `antlr4_oracle.wado` invokes
+- **Stage B′ does not oracle a composite.** `antlr4_oracle.wado` invokes
   the jar on one grammar file with no slave lookup, so
   `stage_b_oracle_eligible` excludes them.
 
@@ -306,7 +306,7 @@ static repairs that each silently broke a real grammar). Revisit only when a
 descriptor or a real grammar surfaces a regression, and pair any repair with a
 rejection-case fixture.
 
-- [ ] **Opaque first sets in the LR routing and precedence checks.**
+- **Opaque first sets in the LR routing and precedence checks.**
   `op_first_has_lr` in `lower.wado` answers that any rule call may start with a
   loop operator. So a self-reference nested in a subrule and followed by a call
   (`e : e '(' (e g)? ')' | e '+' e | ID ; g : ':' ID ;`) routes the whole rule
