@@ -109,9 +109,10 @@ quoted lines may sit in a function no test calls.
   `wado test`, until the block names a file or becomes ` ```text `.
 - A block shows statements as a function body holds them, as the cheatsheet
   does; it needs no `fn main` around it, since the named file supplies one.
-- The specification keeps its own checker. Its `fixture` reference reads the e2e
-  suite's conventions, `__DATA__` and helper modules, which are this
-  repository's, not a package's.
+- The specification keeps its own checker, and the two are not merged. The e2e
+  fixtures it quotes run under the compiler's own harness, not `wado test`, so
+  rule 4 has no run to ask; and its `fixture` reference reads that harness's
+  conventions, `__DATA__` and helper modules.
 
 ## Roadmap
 
