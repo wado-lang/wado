@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797428118022,
+  "lastUpdate": 1797431428264,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -94633,6 +94633,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 346790,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d561d9e6ce6df2db8ae5cfccc51de3ab0da6e70a",
+          "message": "Merge pull request #3076 from wado-lang/claude/grow-capacity-clamp-fn\n\nperf(optimize): fold comparisons their operands' ranges decide",
+          "timestamp": "2026-12-16T23:07:29+09:00",
+          "tree_id": "74d2621827e24090d651981228947915e1a7459c",
+          "url": "https://github.com/wado-lang/wado/commit/d561d9e6ce6df2db8ae5cfccc51de3ab0da6e70a"
+        },
+        "date": 1797431426952,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7701,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25887,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 347173,
             "unit": "bytes"
           }
         ]
