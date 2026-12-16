@@ -187,6 +187,12 @@ test "parse lr_binary_before_suffix.g4" {
     assert g.parser_rules.len() == 6;
 }
 
+test "parse lr_suffix_longest.g4" {
+    let g = parse(#include_str("../grammars/lr_suffix_longest.g4")).unwrap();
+    assert g.name == "lr_suffix_longest";
+    assert g.parser_rules.len() == 4;
+}
+
 test "parse ANTLRv4Lexer.g4" {
     let input = #include_str("../../assets/grammar/ANTLRv4Lexer.g4");
     let result = parse(input);

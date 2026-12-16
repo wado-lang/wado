@@ -507,15 +507,20 @@ fn lower_lr_rule(rule: &ParserRule, ctx: &mut LowerContext) -> LeftRecursiveRule
     }
     // The jar's loop ranks every binary alternative ahead of every suffix one,
     // each kind in written order, so an input both read goes to the binary.
-    let mut ranked: List<LrAlt> = [];
-    for let binary of [true, false] {
-        for let a of &lr_alts {
-            if lr_alt_is_binary(&rule.alternatives[a.alt_index], &rule.name) == binary {
-                ranked.push(*a);
+    // The static path commits to the first candidate that scans, so under
+    // `longest` the written order stays: a binary scanning `< a` would cut
+    // short a suffix reading all of `<a>()`.
+    if ctx.simulator_takes_contested() {
+        let mut ranked: List<LrAlt> = [];
+        for let binary of [true, false] {
+            for let a of &lr_alts {
+                if lr_alt_is_binary(&rule.alternatives[a.alt_index], &rule.name) == binary {
+                    ranked.push(*a);
+                }
             }
         }
+        lr_alts = ranked;
     }
-    lr_alts = ranked;
     let mut loop_edges = 0;
     for let a of &mut lr_alts {
         if lr_alt_has_suffix(&rule.alternatives[a.alt_index]) {
