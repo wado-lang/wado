@@ -1658,19 +1658,29 @@ fn packed_product_shape(operation: &CoreNode, p: &PackedProduct, scope: &mut Che
     let w = PRODUCT_WEIGHT;
     laid_out(operation, scope, w.packed, [n, blocks, q.block * q.bits / 8])?;
     let weight = scope.shapes[operation.operands[w.packed]];
-    laid_out(operation, scope, w.scales, [n, blocks])?;
-    shares_axes(operation, scope, w.scales, &weight.axes[0..<2].to_list())?;
+    laid_along(operation, scope, w.scales, [n, blocks], &weight.axes[0..<2].to_list())?;
     if operation.has_operand(w.zero_points) {
-        laid_out(operation, scope, w.zero_points, [n, zero_bytes])?;
-        shares_axes(operation, scope, w.zero_points, &[weight.axes[0]])?;
+        laid_along(operation, scope, w.zero_points, [n, zero_bytes], &[weight.axes[0]])?;
     }
     if operation.has_operand(PRODUCT_BIAS) {
-        laid_out(operation, scope, PRODUCT_BIAS, [n])?;
-        shares_axes(operation, scope, PRODUCT_BIAS, &[weight.axes[0]])?;
+        laid_along(operation, scope, PRODUCT_BIAS, [n], &[weight.axes[0]])?;
     }
     let mut axes = a.axes[0..<a.rank() - 1].to_list();
     axes.push(weight.axes[0]);
     return Result::Ok(Shape { axes });
+}
+
+/// Operand `index` of `extents`, its leading axes made `axes`, which its
+/// packing lays it out along.
+fn laid_along(
+    operation: &CoreNode,
+    scope: &mut Checked,
+    index: i32,
+    extents: List<i32>,
+    axes: &List<Axis>,
+) -> Result<(), InferError> {
+    laid_out(operation, scope, index, extents)?;
+    return shares_axes(operation, scope, index, axes);
 }
 
 /// Operand `index`'s leading axes made `axes`, which its packing lays it out
@@ -1700,11 +1710,9 @@ fn packed_gather_shape(operation: &CoreNode, q: &Quantization, scope: &mut Check
     }
     let width = bytes * (8 / q.bits);
     let [blocks, zero_bytes] = blocks_of(width, q);
-    laid_out(operation, scope, t.scales, [rows, blocks])?;
-    shares_axes(operation, scope, t.scales, &[data.axes[0]])?;
+    laid_along(operation, scope, t.scales, [rows, blocks], &[data.axes[0]])?;
     if operation.has_operand(t.zero_points) {
-        laid_out(operation, scope, t.zero_points, [rows, zero_bytes])?;
-        shares_axes(operation, scope, t.zero_points, &[data.axes[0]])?;
+        laid_along(operation, scope, t.zero_points, [rows, zero_bytes], &[data.axes[0]])?;
     }
     let indices = scope.shapes[operation.operands[1]];
     let mut axes = indices.axes;
@@ -1782,20 +1790,20 @@ fn mixture(operation: &CoreNode, m: &ExpertMixture, scope: &mut Checked) -> Resu
             `a gate and up row of ${gated} into ${hidden} must be whole blocks of ${q.block}, and pairs`,
         ));
     }
-    for let [p, rows, width] of [[EXPERTS_UP, gated, hidden], [EXPERTS_DOWN, hidden, inner]] {
+    for let [p, rows, width] of [
+        [EXPERTS_UP, gated, hidden],
+        [EXPERTS_DOWN, hidden, inner],
+    ] {
         let w = p.weight;
         let [blocks, zero_bytes] = blocks_of(width, &q);
         laid_out(operation, scope, w.packed, [experts, rows, width * q.bits / 8])?;
         let leading = shape(w.packed).axes[0..<2].to_list();
-        laid_out(operation, scope, w.scales, [experts, rows, blocks])?;
-        shares_axes(operation, scope, w.scales, &leading)?;
+        laid_along(operation, scope, w.scales, [experts, rows, blocks], &leading)?;
         if operation.has_operand(p.bias) {
-            laid_out(operation, scope, p.bias, [experts, rows])?;
-            shares_axes(operation, scope, p.bias, &leading)?;
+            laid_along(operation, scope, p.bias, [experts, rows], &leading)?;
         }
         if operation.has_operand(w.zero_points) {
-            laid_out(operation, scope, w.zero_points, [experts, rows, zero_bytes])?;
-            shares_axes(operation, scope, w.zero_points, &leading)?;
+            laid_along(operation, scope, w.zero_points, [experts, rows, zero_bytes], &leading)?;
         }
     }
     shares_axes(operation, scope, EXPERTS_UP.weight.packed, &[router.axes[1]])?;

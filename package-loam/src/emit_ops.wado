@@ -13,6 +13,7 @@ use {
     GemmOptions,
     PRODUCT_BIAS,
     PRODUCT_WEIGHT,
+    PackedWeight,
     PartRun,
     Quantization,
     Reduction,
@@ -509,8 +510,7 @@ fn built_gather(
 }
 
 /// A `MatMulNBits` or a `GatherBlockQuantized` as its composite's call, and a
-/// product's bias added after it, both in f32 over halves. Without zero points the turbofish spells
-/// the scales' blocks for theirs.
+/// product's bias added after it, both in f32 over halves.
 fn built_quantized(
     operation: &CoreNode,
     q: &Quantization,
@@ -526,11 +526,7 @@ fn built_quantized(
     let gathers = operation.op matches { PackedGather(_) };
     let w = if gathers { GATHERED_TABLE } else { PRODUCT_WEIGHT };
     let scales = shape_of(w.scales);
-    let zeros = if operation.has_operand(w.zero_points) {
-        shape_of(w.zero_points).axes[1].name;
-    } else {
-        scales.axes[1].name;
-    };
+    let zeros = zero_point_blocks(operation, &w, checked);
     let zero_points = exprs.optional(operation, w.zero_points);
     let quantized = `&Quantized { bits: ${q.bits}, block: ${q.block} }`;
     if gathers {
@@ -561,8 +557,15 @@ fn built_quantized(
     return Result::Ok(computed.result(call, &out));
 }
 
-/// A `QMoE` as its composite's call. An absent zero point's axes are spelled as
-/// its scales'. A pooled one reads its weights as pools, their first axis its
+/// The axis `w`'s zero points pack their blocks along, their last, spelled as
+/// its scales' where none are given.
+fn zero_point_blocks(operation: &CoreNode, w: &PackedWeight, checked: &Checked) -> String {
+    let at = if operation.has_operand(w.zero_points) { w.zero_points } else { w.scales };
+    let axes = checked.shapes[operation.operands[at]].axes;
+    return axes[axes.len() - 1].name;
+}
+
+/// A `QMoE` as its composite's call. A pooled one reads its weights as pools, their first axis its
 /// layout's slots.
 fn built_experts(operation: &CoreNode, m: &ExpertMixture, checked: &Checked, exprs: &Operands) -> String {
     let element = checked.elements[operation.results[0]];
@@ -588,11 +591,7 @@ fn built_experts(operation: &CoreNode, m: &ExpertMixture, checked: &Checked, exp
         let w = p.weight;
         let weight = shape_of(w.packed);
         let scales = shape_of(w.scales);
-        let zero_axis = if operation.has_operand(w.zero_points) {
-            shape_of(w.zero_points).axes[2].name;
-        } else {
-            scales.axes[2].name;
-        };
+        let zero_axis = zero_point_blocks(operation, &w, checked);
         turbofish.extend(&([weight.axes[1].name, weight.axes[2].name, scales.axes[2].name, zero_axis] as List<String>));
         operands.extend(&([
             exprs.reference(&operation.operands[w.packed]),
