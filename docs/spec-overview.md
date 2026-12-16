@@ -13,9 +13,9 @@ The specification states what a program can observe. How the compiler produces
 it, such as which copies it makes or what it inlines or folds, is not part of
 the language, so the specification does not say.
 
-So if the specification and the implementation disagree, something is wrong.
-Which of the two is wrong is not decided in advance: the specification can be
-the mistaken one. That gets settled when the disagreement is found.
+Where the specification and the implementation disagree, one of them is wrong.
+Which one is not decided in advance: the specification can be the mistaken one,
+and the disagreement is settled when it is found.
 
 What is not allowed is leaving the disagreement in place as an accepted
 difference. If it is not resolved, it becomes a Known gap in the WEP that

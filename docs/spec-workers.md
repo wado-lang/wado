@@ -73,9 +73,8 @@ export fn run() with Worker {
 ```
 
 A program whose code names neither `spawn` nor `spawn_typed`, as a call or as
-a value, exports no `respond`. The
-program's own names are untouched, so a library's own export named `respond`
-is another export.
+a value, exports no `respond`. The program's own names are untouched, so a
+library's own export named `respond` is another export.
 
 `spawn` fails with `SpawnError::NoRespond` where the component exports no
 `respond`, which a component Wado compiles never does.
@@ -96,8 +95,8 @@ is another export.
   program that wants one back starts another.
 - Dropping the responder ends the worker, and with it the request it is
   answering, without waiting for either: what the worker holds may outlive
-  the drop. A request running code may still run to its answer
-  first, except under `wado test`, which interrupts it.
+  the drop. A request running code may still run to its answer first, except
+  under `wado test`, which interrupts it.
 - `Responder::close` ends the worker as a drop does, and returns once it has
   ended and released what it held. `TypedResponder::close` closes the
   responder it holds.
@@ -193,5 +192,5 @@ A test may start workers, as any program may.
 
 `available_parallelism()` is how many workers the host runs in parallel. It
 differs from one machine to the next. A program that splits its work by it
-owes combining the answers in an order the count does not change, or its result
+must combine the answers in an order the count does not change, or its result
 changes with the machine: a float sum taken in another order rounds otherwise.
