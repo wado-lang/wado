@@ -1948,8 +1948,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .is_some()
             });
         inherent
-            || self.tysys.solver.as_ref().is_some_and(|bridge| {
-                bridge.borrow().may_answer(
+            || self.tysys.built_solver().is_some_and(|bridge| {
+                bridge.may_answer(
                     &self.tysys,
                     &self.annotate_ctx,
                     self.frame_module(),

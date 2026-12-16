@@ -1073,7 +1073,7 @@ pub(crate) fn blanket_impl_args(
     trait_args: &[TypeId],
     tt: &mut TypeTable,
 ) -> Option<Vec<TypeId>> {
-    let slots = blanket_settled_slots(trait_env, solver, blanket, receiver, trait_args, tt);
+    let slots = blanket_settled_slots(solver, blanket, receiver, trait_args, tt);
     (0..)
         .take(trait_env.blanket_param_sources(blanket).len())
         .map(|index| {
@@ -1091,7 +1091,6 @@ pub(crate) fn blanket_impl_args(
 /// the trait arguments bind, and what its bounds project off those. None
 /// where the blanket's target or trait arguments miss them.
 pub(crate) fn blanket_settled_slots(
-    trait_env: &TraitEnv,
     solver: &SolverBridge,
     blanket: &BlanketImpl,
     receiver: TypeId,
@@ -1107,7 +1106,7 @@ pub(crate) fn blanket_settled_slots(
         receiver: Some(receiver),
         trait_args,
     };
-    match solver.impl_binding_at(tt, None, trait_env, blanket.def, ask) {
+    match solver.impl_binding_at(tt, None, blanket.def, ask) {
         ImplReach::Binds(slots) => slots,
         ImplReach::Misses => TypeArgMap::default(),
     }

@@ -2470,16 +2470,14 @@ fn build_after_load<H: CompilerHost>(
         "Package::new must be the unique `Rc<BuiltinRegistry>` owner; a \
          leftover per-module clone would silently fall back to a deep clone"
     );
+    let solver = tysys.solver();
     let builtin_registry =
         std::rc::Rc::try_unwrap(tysys.builtin_registry).unwrap_or_else(|rc| (*rc).clone());
     let package = Package::new(
         entry_module_source,
         tir_modules,
         symbols,
-        TraitEnv::with_solver(
-            tysys.trait_env,
-            tysys.solver.expect("elaboration builds the solver"),
-        ),
+        TraitEnv::with_solver(tysys.trait_env, solver),
         implicit_modules,
         module_name,
         tysys.cm_interface_registry,

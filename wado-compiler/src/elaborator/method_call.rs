@@ -1973,7 +1973,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         method_name: &str,
         reach: Reach,
     ) -> Option<(u32, Vec<DefId>)> {
-        let bridge = self.tysys.solver.as_ref()?.borrow();
+        let bridge = self.tysys.built_solver()?;
         let module = self.frame_module();
         nearest_link(
             [None, Some(false), Some(true)]
@@ -2184,9 +2184,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         inherent_link: u32,
     ) -> bool {
         inherent_link > 0
-            && self.tysys.solver.as_ref().is_some_and(|bridge| {
+            && self.tysys.built_solver().is_some_and(|bridge| {
                 bridge
-                    .borrow()
                     .answering_link(
                         &self.tysys,
                         &self.annotate_ctx,

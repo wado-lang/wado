@@ -3125,7 +3125,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// in the frame it was met in.
     pub(super) fn check_deferred_decl_arg_bounds(&mut self) {
         assert!(
-            self.tysys.solver.is_some(),
+            self.tysys.solver_built,
             "deferred bounds wait for the solver"
         );
         let pending = std::mem::take(&mut self.sem.decls.pending_bounds);
@@ -3360,7 +3360,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // the parameters they name.
         let deferred = match &mut self.annotate_ctx.held_bounds {
             Some(held) => Some(held),
-            None if self.tysys.solver.is_none() => Some(&mut self.sem.decls.pending_bounds),
+            None if !self.tysys.solver_built => Some(&mut self.sem.decls.pending_bounds),
             None => None,
         };
         if let Some(deferred) = deferred {
@@ -3504,13 +3504,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         let trait_ = &trait_;
         if self.check_and_register_bound(type_arg, trait_) {
-            let tied = self.tysys.solver.as_ref().map_or_else(Vec::new, |bridge| {
-                bridge.borrow().tied_through_bound(
-                    &self.tysys,
-                    &self.annotate_ctx,
-                    type_arg,
-                    trait_,
-                )
+            let tied = self.tysys.built_solver().map_or_else(Vec::new, |bridge| {
+                bridge.tied_through_bound(&self.tysys, &self.annotate_ctx, type_arg, trait_)
             });
             self.report_tied_impls(&tied, trait_, type_arg, span);
             return true;

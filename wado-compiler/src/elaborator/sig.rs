@@ -852,7 +852,7 @@ mod tests {
             def,
             TypeTable::UNKNOWN,
             vec![TypeTable::U8, v],
-            vec![],
+            &[],
             vec![TypeTable::I32],
         );
         ImplSig {
@@ -866,24 +866,6 @@ mod tests {
     /// The block [`partially_concrete_impl`] records.
     fn partially_concrete_block() -> DefId {
         DefId::for_test(1)
-    }
-
-    #[test]
-    fn only_type_parameter_positions_bind_slots() {
-        let table = RefCell::new(TypeTable::new());
-        partially_concrete_impl(&table);
-        let block = partially_concrete_block();
-
-        let slots = table
-            .borrow_mut()
-            .impl_slots(block, &[TypeTable::U8, TypeTable::BOOL]);
-
-        let v = TypeParamId {
-            owner: block,
-            index: 1,
-        };
-        assert_eq!(slots.len(), 1);
-        assert_eq!(slots.get(&v), Some(&TypeTable::BOOL));
     }
 
     #[test]

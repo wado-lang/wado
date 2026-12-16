@@ -7,7 +7,6 @@ use super::trait_env::ImplTargetKey;
 use super::trait_query::{DerivedAt, SelfBinding, UnmetImplBound, UnmetKind, Unsettled};
 use super::type_resolution::ParamSpace;
 use std::borrow::Cow;
-use std::cell::Ref;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -448,12 +447,10 @@ impl TypeSystem {
     fn solver_in<'s>(
         &self,
         ctx: impl Into<Option<&'s Scope>>,
-    ) -> (Ref<'_, SolverBridge>, Option<FrameEnv>) {
+    ) -> (Arc<SolverBridge>, Option<FrameEnv>) {
         let solver = self
-            .solver
-            .as_ref()
-            .expect("no impl is asked about before the solver is built")
-            .borrow();
+            .built_solver()
+            .expect("no impl is asked about before the solver is built");
         let frame = ctx.into().map(|ctx| solver.frame_env(self, ctx));
         (solver, frame)
     }
@@ -476,7 +473,7 @@ impl TypeSystem {
     pub(super) fn impl_reach(&self, ctx: &Scope, def: DefId, ask: ImplAsk<'_>) -> ImplReach {
         let (solver, frame) = self.solver_in(ctx);
         let mut table = self.type_table.borrow_mut();
-        solver.impl_binding_at(&mut table, frame.as_ref(), &self.trait_env, def, ask)
+        solver.impl_binding_at(&mut table, frame.as_ref(), def, ask)
     }
 
     /// The slots impl block `def` binds at the receiver `ask` names, as the
@@ -509,13 +506,7 @@ impl TypeSystem {
     ) -> TypeArgMap {
         let (solver, frame) = self.solver_in(ctx);
         let mut table = self.type_table.borrow_mut();
-        solver.impl_slots(
-            &mut table,
-            frame.as_ref(),
-            &self.trait_env,
-            def,
-            receiver_args,
-        )
+        solver.impl_slots(&mut table, frame.as_ref(), def, receiver_args)
     }
 
     /// The slots of impl block `def` a spelled list fills: its target's
@@ -586,7 +577,6 @@ impl TypeSystem {
         match solver.impl_bound_at(
             &mut table,
             frame.as_ref(),
-            &self.trait_env,
             def,
             ImplAsk::Positions(receiver_args),
         ) {
@@ -1720,7 +1710,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let trait_env = Arc::clone(&self.tysys.trait_env);
         if let Some(blanket) = trait_env.blanket_of_block(block) {
             slots.extend(blanket_settled_slots(
-                &trait_env,
                 &self.tysys.solver(),
                 blanket,
                 receiver,
@@ -3482,7 +3471,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         method_name: &str,
         required_trait: Option<&RequiredTrait>,
     ) -> Option<(Ordered, Option<Commitment>)> {
-        let bridge = self.tysys.solver.as_ref()?.borrow();
+        let bridge = self.tysys.built_solver()?;
         let required = match required_trait.map(|r| r.decl) {
             Some(Resolution::Def(def)) => Some(def),
             // A qualified trait that resolved to nothing is already reported.

@@ -6,8 +6,6 @@
 
 use std::borrow::Borrow;
 use std::cell::Cell;
-use std::cell::RefCell;
-use std::rc::Rc;
 use std::sync::Arc;
 
 use crate::ast::{self, AstVisitor, Item, Module, Type};
@@ -936,7 +934,7 @@ pub struct TraitEnv {
     pub(crate) synthesised: Option<SynthesisedImpls>,
     /// The solver elaboration built, joined by [`Self::with_solver`] once
     /// elaboration ends, so the phases after it ask what elaboration asked.
-    solver: Option<SolverBridge>,
+    solver: Option<Arc<SolverBridge>>,
 }
 
 /// Trait impls produced by the synthesis phase but not present in the AST.
@@ -2006,18 +2004,15 @@ impl TraitEnv {
 
     /// `prev` with the solver elaboration built. Each must be the unique
     /// owner, as for [`Self::extend_with_synthesised`].
-    pub(crate) fn with_solver(prev: Arc<Self>, solver: Rc<RefCell<SolverBridge>>) -> Arc<Self> {
+    pub(crate) fn with_solver(prev: Arc<Self>, solver: Arc<SolverBridge>) -> Arc<Self> {
         let Ok(mut env) = Arc::try_unwrap(prev) else {
             panic!("with_solver: TraitEnv Arc must be uniquely owned")
         };
-        let Ok(solver) = Rc::try_unwrap(solver) else {
-            panic!("with_solver: the solver must be uniquely owned")
-        };
-        env.solver = Some(solver.into_inner());
+        env.solver = Some(solver);
         Arc::new(env)
     }
 
-    /// The solver elaboration built.
+    /// The solver elaboration built, which the type table shares.
     pub(crate) fn solver(&self) -> &SolverBridge {
         self.solver
             .as_ref()

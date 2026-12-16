@@ -5,6 +5,8 @@ use std::cell::RefCell;
 use std::hash::Hash;
 use std::sync::Arc;
 
+use crate::elaborator::{ImplAsk, ImplReach, SolverBridge};
+
 use rustc_hash::FxBuildHasher;
 use sha2::Digest;
 
@@ -149,6 +151,9 @@ pub struct TypeTable {
     erasures: TypeMap<TypeId>,
     /// Whether erasure is done, so [`Self::intern`] answers erased ids.
     erased: bool,
+    /// The solver, once elaboration builds it: what picks the impl answering
+    /// an associated type, as it picks every impl.
+    solver: Option<Arc<SolverBridge>>,
     /// Whether erasure maps a cell to the `&mut T` it is stored as, which
     /// [`Self::erase_cells`] turns on.
     cells_erased: bool,
@@ -360,6 +365,7 @@ impl TypeTable {
             projection_bounds_cache: IndexMap::default(),
             erasures: TypeMap::default(),
             erased: false,
+            solver: None,
             cells_erased: false,
             slot_boxes: IndexMap::default(),
             newtype_decls: IndexMap::default(),
@@ -4686,9 +4692,31 @@ impl TypeTable {
             .then_some((trait_decl, last))
     }
 
+    /// Install the solver elaboration built, or one a body's declarations
+    /// extended.
+    pub(crate) fn set_solver(&mut self, solver: Arc<SolverBridge>) {
+        self.solver = Some(solver);
+    }
+
+    /// Take the solver back, so its holder is its only owner while it extends
+    /// it.
+    pub(crate) fn take_solver(&mut self) -> Option<Arc<SolverBridge>> {
+        self.solver.take()
+    }
+
+    /// The solver [`Self::set_solver`] installed. Every associated type
+    /// resolved through an impl is resolved once elaboration has built it.
+    pub(crate) fn solver(&self) -> Arc<SolverBridge> {
+        Arc::clone(
+            self.solver
+                .as_ref()
+                .expect("an associated type is resolved through an impl once the solver is built"),
+        )
+    }
+
     /// The parameters a generic `entry` is written over, at an instance of
-    /// declaration `decl` taking `type_args`: what its impl's target binds
-    /// there, then what its bounds project from those. An impl's parameters
+    /// declaration `decl` taking `type_args`, as the solver binds its impl
+    /// there; `None` where the impl misses the instance. An impl's parameters
     /// need not stand at the declaration's positions: one is nested in an
     /// argument (`impl<T> Tr for W<List<T>>`), written only in an
     /// `<F: fn(...)>` signature, or projected (`impl<T: Tr<Out = U>, U>`).
@@ -4698,15 +4726,26 @@ impl TypeTable {
         decl: AstId,
         type_args: &[TypeId],
     ) -> Option<TypeArgMap> {
-        match entry.impl_def {
-            Some(def) => {
-                let written = self.impl_target_args(def).to_vec();
-                let mut slots = self.impl_target_binding(&written, type_args)?;
-                self.project_impl_slots(def, &mut slots);
-                Some(slots)
-            }
-            None => Some(positional_substitution(self.defs().def_at(decl), type_args)),
+        let Some(def) = entry.impl_def else {
+            return Some(positional_substitution(self.defs().def_at(decl), type_args));
+        };
+        let solver = self.solver();
+        let ask = ImplAsk::Positions(type_args);
+        match solver.impl_binding_at(self, None, def, ask) {
+            ImplReach::Binds(slots) => Some(slots),
+            ImplReach::Misses => None,
         }
+    }
+
+    /// [`Self::entry_slots`] of an entry [`Self::entry_reaches`] kept.
+    fn reaching_entry_slots(
+        &mut self,
+        entry: &AssocAnswer,
+        decl: AstId,
+        type_args: &[TypeId],
+    ) -> TypeArgMap {
+        self.entry_slots(entry, decl, type_args)
+            .expect("an entry kept for reaching the instance binds there")
     }
 
     /// `type_id`, written over `entry`'s impl, at an instance taking
@@ -4729,15 +4768,19 @@ impl TypeTable {
         }
     }
 
-    /// Whether `entry`'s impl's target binds at `type_args`:
-    /// `impl<T> Tr for W<List<T>>` answers nothing at `W<i32>`. An impl whose
-    /// header is still being resolved answers nothing yet, so a header naming
-    /// its own associated type (`impl Conv<Self::Item> for X`) finds none.
+    /// Whether `entry`'s impl reaches the instance taking `type_args`, as the
+    /// solver matches it: `impl<T> Tr for W<List<T>>` answers nothing at
+    /// `W<i32>`, nor at `W<?n>` until `?n` is known. An impl whose header is
+    /// still being resolved answers nothing
+    /// yet, so a header naming its own associated type (`impl Conv<Self::Item>
+    /// for X`) finds none.
     fn entry_reaches(&self, entry: &AssocAnswer, type_args: &[TypeId]) -> bool {
         entry.impl_def.is_none_or(|def| {
-            self.impl_targets
-                .get(&def)
-                .is_some_and(|target| self.impl_target_reaches(&target.args, type_args))
+            let ask = ImplAsk::Positions(type_args);
+            self.impl_targets.contains_key(&def)
+                && self
+                    .solver()
+                    .impl_reaches_every_instance_at(self, None, def, ask)
         })
     }
 
@@ -4750,20 +4793,6 @@ impl TypeTable {
                 .cloned()
                 .collect(),
         )
-    }
-
-    /// [`Self::entry_slots`] with the slots the impl's bounds project from
-    /// those, which interning reaches.
-    fn entry_slots_mut(
-        &mut self,
-        entry: &AssocAnswer,
-        decl: AstId,
-        type_args: &[TypeId],
-    ) -> TypeArgMap {
-        match entry.impl_def {
-            Some(def) => self.impl_slots(def, type_args),
-            None => positional_substitution(self.defs().def_at(decl), type_args),
-        }
     }
 
     /// Register associated-type resolutions for a freshly monomorphized struct:
@@ -4788,7 +4817,7 @@ impl TypeTable {
             })
             .collect();
         for (trait_decl, assoc_name, entry) in defs {
-            let slots = self.entry_slots_mut(&entry, base_decl, type_args);
+            let slots = self.reaching_entry_slots(&entry, base_decl, type_args);
             // The header's arguments are written over the impl's parameters too.
             let args = entry
                 .written
@@ -4930,7 +4959,7 @@ impl TypeTable {
             assoc_name,
             Some(&type_args),
         )?;
-        let slots = self.entry_slots_mut(&entry, decl, &type_args);
+        let slots = self.reaching_entry_slots(&entry, decl, &type_args);
         Some((
             owner,
             self.at_entry(&entry, entry.answer, &slots, &type_args),
@@ -4976,10 +5005,21 @@ impl TypeTable {
         // Host`) is read off `wanted`.
         let reached = trait_args.and_then(|wanted| {
             answers.0.iter().find_map(|entry| {
-                let mut slots = self.entry_slots_mut(entry, decl, &type_args);
-                if let Some(def) = entry.impl_def {
-                    self.bind_impl_slots_asked(def, wanted, concrete_id, &mut slots);
-                }
+                let slots = match entry.impl_def {
+                    Some(def) => {
+                        let ask = ImplAsk::Whole {
+                            receiver: Some(concrete_id),
+                            trait_args: wanted,
+                        };
+                        let solver = self.solver();
+                        let bound = solver.impl_binding_at(self, None, def, ask);
+                        match bound {
+                            ImplReach::Binds(slots) => slots,
+                            ImplReach::Misses => return None,
+                        }
+                    }
+                    None => self.reaching_entry_slots(entry, decl, &type_args),
+                };
                 let at = TraitRef::new(
                     *trait_key,
                     entry
@@ -4997,7 +5037,7 @@ impl TypeTable {
             return reached;
         }
         let entry = answers.bare_entry()?.clone();
-        let slots = self.entry_slots_mut(&entry, decl, &type_args);
+        let slots = self.reaching_entry_slots(&entry, decl, &type_args);
         Some(self.at_entry(&entry, entry.answer, &slots, &type_args))
     }
 
@@ -7420,26 +7460,12 @@ struct ImplTarget {
     /// The arguments of the head it names past any reference, a binder as its
     /// own `TypeParam`.
     args: Vec<TypeId>,
-    projections: Vec<ImplProjection>,
     /// The arguments the block's trait reference writes, empty for an
     /// inherent block.
     trait_args: Vec<TypeId>,
     /// The slots only `trait_args` determine (`G` in `impl<G: Back> Shown<G>
     /// for i32`), each the call's to bind or infer.
     trait_arg_slots: Vec<TypeParamId>,
-}
-
-/// Slots of an impl block that a bound determines rather than its target:
-/// `B` in `impl<N: Tr<Assoc = B>, B> W<N>` is whatever `Assoc` is for the type
-/// filling `N`.
-#[derive(Debug, Clone)]
-pub struct ImplProjection {
-    /// The parameter whose bound carries the constraint.
-    pub source: TypeParamId,
-    pub trait_: DefId,
-    pub assoc: String,
-    /// The constraint as written, its slots as `TypeParam`s.
-    pub pattern: TypeId,
 }
 
 /// What an impl target binds at a receiver's arguments.
@@ -7468,14 +7494,15 @@ impl TargetBinding {
 
 impl TypeTable {
     /// Record what impl block `def`'s target writes: `whole`, and `args` for
-    /// the head it names, with the slots its bounds determine and the
-    /// arguments its trait reference writes.
+    /// the head it names, with what its bounds pin an associated type to
+    /// (`pinned`, the `List<X>` of `T: Tr<Assoc = List<X>>`), which determines
+    /// the slots it names, and the arguments its trait reference writes.
     pub fn record_impl_target(
         &mut self,
         def: DefId,
         whole: TypeId,
         args: Vec<TypeId>,
-        projections: Vec<ImplProjection>,
+        pinned: &[TypeId],
         trait_args: Vec<TypeId>,
     ) {
         // The whole target, since a value blanket's receiver is a parameter no
@@ -7483,11 +7510,7 @@ impl TypeTable {
         // `Pair<G::Two<i32>>`) is the trait reference's to bind.
         let mut determined = IndexSet::default();
         self.type_params_matched_in(whole, &mut determined);
-        determined.extend(
-            projections
-                .iter()
-                .flat_map(|p| self.type_params_in(p.pattern)),
-        );
+        determined.extend(pinned.iter().flat_map(|&ty| self.type_params_in(ty)));
         let trait_arg_slots: Vec<TypeParamId> = trait_args
             .iter()
             .flat_map(|&ty| self.type_params_in(ty))
@@ -7500,7 +7523,6 @@ impl TypeTable {
             ImplTarget {
                 whole,
                 args,
-                projections,
                 trait_args,
                 trait_arg_slots,
             },
@@ -7565,19 +7587,6 @@ impl TypeTable {
         &self.impl_target(def).args
     }
 
-    /// The slots each of impl block `def`'s target positions holds, at any
-    /// depth, filled from the receiver's arguments: `T` in `Pair<List<T>, i32>`
-    /// from `Pair<List<String>, i32>`, then the slots its bounds project from
-    /// those. The target is recorded as its module's decl pass reaches the
-    /// block, so an earlier module's bound check can ask.
-    pub fn impl_slots(&mut self, def: DefId, receiver_args: &[TypeId]) -> TypeArgMap {
-        let mut slots = IndexMap::default();
-        let written = self.impl_target_args(def).to_vec();
-        self.bind_each_into(&written, receiver_args, &mut slots);
-        self.project_impl_slots(def, &mut slots);
-        slots
-    }
-
     /// Bind each of `written` against the one in `concrete` at its position
     /// into `slots`, keeping a slot already filled.
     pub fn bind_each_into(
@@ -7611,34 +7620,6 @@ impl TypeTable {
             .into_iter()
             .map(|arg| self.substitute_type_params(arg, slots))
             .collect()
-    }
-
-    /// Fill the slots of impl block `def` its trait reference binds from the
-    /// arguments a call names: each argument the reference writes against the
-    /// one `asked` at its position, then the target read at what `slots` then
-    /// holds against `receiver`. A target projecting off a parameter binds
-    /// only this way: `G::Of<E>` reads `Boxed<E>` once `G` is `Host`, and
-    /// `Boxed<f32>` then fills `E`. What one read fills can settle another
-    /// projection's base, or a slot a bound projects (`X` in
-    /// `impl<T: Left<Out = X>, X>`), so both are read until nothing more fills.
-    pub fn bind_impl_slots_asked(
-        &mut self,
-        def: DefId,
-        asked: &[TypeId],
-        receiver: TypeId,
-        slots: &mut TypeArgMap,
-    ) {
-        let written = self.impl_target(def).trait_args.clone();
-        self.bind_each_into(&written, asked, slots);
-        loop {
-            let filled = slots.len();
-            let target = self.substitute_type_params(self.impl_target_whole(def), slots);
-            self.bind_each_into(&[target], &[receiver], slots);
-            self.project_impl_slots(def, slots);
-            if slots.len() == filled {
-                return;
-            }
-        }
     }
 
     /// Whether impl block `def` is written for a projection (`G::Of<E>`),
@@ -7689,55 +7670,6 @@ impl TypeTable {
                 return receiver;
             };
             link = *base_type;
-        }
-    }
-
-    /// Fill the slots impl block `def`'s bounds project from those `slots`
-    /// already holds: `X` in `impl<T: Tr<Assoc = List<X>>, X>` once `T` is
-    /// settled, read through `Tr` itself, so another trait's `Assoc` on the
-    /// same type cannot answer.
-    pub fn project_impl_slots(&mut self, def: DefId, slots: &mut TypeArgMap) {
-        for projection in self.impl_target(def).projections.clone() {
-            let Some(&source) = slots.get(&projection.source) else {
-                continue;
-            };
-            let concrete = match self.resolve_trait_assoc_type_of_instance(
-                source,
-                &projection.trait_,
-                None,
-                &projection.assoc,
-            ) {
-                Some(concrete) => {
-                    self.register_assoc_type_resolution(
-                        source,
-                        TraitRef::bare(projection.trait_),
-                        projection.assoc,
-                        concrete,
-                    );
-                    concrete
-                }
-                // A caller's own parameter names no member yet: the slot holds
-                // the projection off it, which the caller's bounds answer.
-                None if self.type_param_id(source).is_some() => self.make_assoc_type_projection(
-                    source,
-                    projection.trait_,
-                    None,
-                    projection.assoc,
-                    Vec::new(),
-                    Vec::new(),
-                ),
-                None => continue,
-            };
-            self.bind_each_into(&[projection.pattern], &[concrete], slots);
-        }
-        // The slots only a closure bound names, from the function type its
-        // bounded slot holds. A slot that fits under no bound binds nothing.
-        let mut binding = TargetBinding {
-            slots: slots.clone(),
-            ..TargetBinding::default()
-        };
-        if self.bind_fn_bounds(&mut binding) {
-            *slots = self.settle_runs(binding).slots;
         }
     }
 
@@ -7825,23 +7757,6 @@ impl TypeTable {
         })
     }
 
-    /// What a target writing `written` binds at a receiver with `receiver_args`,
-    /// or `None` where it misses it. Unknown arguments pin none.
-    pub fn impl_target_binding(
-        &mut self,
-        written: &[TypeId],
-        receiver_args: &[TypeId],
-    ) -> Option<TypeArgMap> {
-        let binding = self.target_binding(written, receiver_args)?;
-        Some(self.settle_runs(binding).slots)
-    }
-
-    /// Whether a target writing `written` reaches a receiver with
-    /// `receiver_args`, as [`Self::impl_target_binding`] binds it.
-    pub fn impl_target_reaches(&self, written: &[TypeId], receiver_args: &[TypeId]) -> bool {
-        self.target_binding(written, receiver_args).is_some()
-    }
-
     /// `binding` with each pack's run held in its slot as one tuple.
     pub fn settle_runs(&mut self, mut binding: TargetBinding) -> TargetBinding {
         for (slot, run) in std::mem::take(&mut binding.runs) {
@@ -7849,42 +7764,6 @@ impl TypeTable {
             binding.slots.insert(slot, tuple);
         }
         binding
-    }
-
-    /// [`Self::impl_target_binding`] before each pack's run is settled.
-    fn target_binding(
-        &self,
-        written: &[TypeId],
-        receiver_args: &[TypeId],
-    ) -> Option<TargetBinding> {
-        let mut binding = TargetBinding::default();
-        if written.is_empty() || receiver_args.is_empty() {
-            return Some(binding);
-        }
-        let bound = match written.iter().position(|&w| self.is_type_pack(w)) {
-            Some(at) => self.bind_run(written, at, receiver_args, None, &mut binding),
-            None => self.bind_all(written, receiver_args.get(..written.len())?, &mut binding),
-        };
-        (bound && self.bind_fn_bounds(&mut binding)).then_some(binding)
-    }
-
-    /// Fit what each closure-bound slot of `binding` holds under its bound,
-    /// binding the slots only the bound names (`U` in `impl<F: fn mut(I::Item)
-    /// -> U> … for IterMap<I, F>`); whether every one fits. A variable is the
-    /// receiver's to settle.
-    fn bind_fn_bounds(&self, binding: &mut TargetBinding) -> bool {
-        let bounded: Vec<(TypeId, TypeId)> = binding
-            .slots
-            .iter()
-            .filter(|&(_, &answer)| !self.is_infer_var(answer))
-            .filter_map(|(&id, &answer)| Some((answer, self.declared_fn_bound(id)?)))
-            .collect();
-        bounded.into_iter().all(|(answer, bound)| {
-            self.fn_shape_fit(answer, bound).is_some_and(|pairs| {
-                let (answer, bound): (Vec<TypeId>, Vec<TypeId>) = pairs.into_iter().unzip();
-                self.bind_all(&bound, &answer, binding)
-            })
-        })
     }
 
     /// The type parameters `concrete` fills in `written`, at any depth; `None`

@@ -1510,7 +1510,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             _ => (receiver, None),
         };
         let method = self.tysys.resolutions.defs().name(candidates[0].method_id);
-        let bridge = self.tysys.solver.as_ref()?.borrow();
+        let bridge = self.tysys.built_solver()?;
         let (ordered, commitment) = bridge.select(
             &self.tysys,
             &self.annotate_ctx,

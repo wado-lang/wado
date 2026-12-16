@@ -652,6 +652,14 @@ nothing; and an answer the bridge does not build back as a type leaves its
 parameter unbound. The type table matches no impl target against a receiver for
 any of these questions.
 
+An associated type of a concrete type (`<List<i32> as IntoIterator>::Item`) is
+answered the same way. The type table records what each impl binds it to
+(`AssocAnswers`), and asks the solver which of those impls reach the instance
+and what their parameters are there. A signature names one before the
+declarations it would need are resolved (`Self::Item` in `impl W<K>`), so the
+table holds a solver built over the impl headers alone, which lower from their
+source, until the declaration passes end and the full one replaces it.
+
 ### One resolution for every call form
 
 Every call that reaches a trait method asks one question: does `Self: Trait<Args>` hold, through which impl, and with which value for each of that impl's parameters. The
@@ -895,17 +903,13 @@ each from its own candidate list. An instance is keyed by every slot in slot ord
 trait reference sets one and for a value blanket, and by the target's positions
 otherwise.
 
-### The type table resolves associated types itself
+### A signature reads no associated type a declaration's facts answer
 
-An associated type of a concrete type (`<List<i32> as IntoIterator>::Item`) is
-answered by the type table, not by the solver. The table records each impl's
-binding (`AssocAnswers`), keeps the entries whose target reaches the instance
-(`entry_reaches`), binds the impl's parameters there (`entry_slots`), and
-applies its own agreement rule among several. That is a second impl selection
-beside the order, with its own matcher over impl targets. The solver reads its
-answers, since a projection on a concrete type reaches it already normalized.
-`project_impl_slots`, which fills the parameters an impl's bounds project after
-the solver binds its target, asks the same table.
+The solver a signature is resolved under knows the impl headers and nothing the
+declarations state: no derived impl, and no reflection fact (`Members`,
+`FieldTypes`). An associated type of a concrete type
+that only one of those answers is unresolved in a signature, where a body
+resolves it.
 
 ### Specificity is refused, and now has a named cost
 

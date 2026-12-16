@@ -42,7 +42,7 @@ use crate::tir::StructDef;
 /// What a [`TypeDeclId`] stands for: a declaration, or a shape no module
 /// declares — a primitive, which the compiler answers for by name, or an
 /// anonymous struct.
-#[derive(PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 enum DeclKey {
     Def(DefId),
     Builtin(String),
@@ -192,6 +192,7 @@ enum Variables<'a> {
 
 /// The interning both directions share, so an impl lowered from its header
 /// and a receiver lowered from the type table name one declaration by one id.
+#[derive(Clone)]
 pub(super) struct Lowering {
     decls: IndexMap<DeclKey, u32>,
     /// Each declared effect's head, by the reference a function type carries
@@ -222,6 +223,9 @@ pub(super) struct Lowering {
     /// holds none of them, the derivation answering for each declaration, but
     /// its target is matched as any block's is.
     source_impls: IndexMap<DefId, ImplDef>,
+    /// The slot each of an impl block's parameters fills, in the order the
+    /// lowered impl numbers them; `None` for one no slot holds.
+    param_slots: IndexMap<DefId, Vec<Option<u32>>>,
     /// Heads the program names before it knows their members: a struct or
     /// newtype declared in a body, until annotate resolves its block
     /// ([`SolverBridge::state_local`]). Only the compiler answers for one.
@@ -250,6 +254,7 @@ impl Lowering {
             written_impls: IndexMap::default(),
             derivation_source: IndexMap::default(),
             source_impls: IndexMap::default(),
+            param_slots: IndexMap::default(),
             unstated: IndexSet::default(),
         };
         for key in [
@@ -1163,6 +1168,7 @@ fn newtype_decls<'a>(
 }
 
 /// The solver's view of the whole program.
+#[derive(Clone)]
 pub(crate) struct SolverBridge {
     program: Program,
     lowering: Lowering,
@@ -1234,6 +1240,16 @@ impl SolverBridge {
         program.copyable = Self::derived_trait(tysys, &mut lowering, CompilerItem::Copyable);
         program.never = Some(lowering.builtin(NEVER_TYPE_NAME));
         program.literal_types = Self::literal_types(&table, &mut lowering);
+        lowering.param_slots = tysys
+            .trait_env
+            .impl_headers
+            .iter()
+            .map(|(&def, header)| {
+                let slots = ImplParamSlots::of(&header.ty, &header.type_params);
+                let params = header.type_params.iter();
+                (def, params.map(|p| slots.of_name(&p.name)).collect())
+            })
+            .collect();
         let derivation_sources = Self::derivation_sources(tysys);
         for (&def, &kind) in &derivation_sources {
             let header = &tysys.trait_env.impl_headers[&def];
@@ -3235,6 +3251,7 @@ impl SolverBridge {
                 binding: ImplBinding::default(),
                 noted: IndexMap::default(),
                 unknowns: Vec::new(),
+                minted: 0,
             };
         }
         // A header the lowering dropped is in no program, so selection never
@@ -3342,6 +3359,7 @@ impl SolverBridge {
                 binding,
                 noted: noted.into_inner(),
                 unknowns,
+                minted: fresh,
             },
             None => Matched::Misses,
         }
@@ -3362,6 +3380,31 @@ impl SolverBridge {
         )
     }
 
+    /// Whether the written impl block `block` reaches the receiver `ask`
+    /// names whatever its variables turn out to be. A match that needs one of
+    /// them to take a type (`W<?n>` meeting `impl<T> Tr for W<List<T>>`)
+    /// reaches only some of the instances, which answer what it binds only
+    /// once the variable is known.
+    pub(crate) fn impl_reaches_every_instance_at(
+        &self,
+        table: &TypeTable,
+        frame: Option<&FrameEnv>,
+        block: DefId,
+        ask: ImplAsk<'_>,
+    ) -> bool {
+        match self.matched_at(table, frame, block, ask) {
+            Matched::Reaches {
+                binding, minted, ..
+            } => binding.answered.iter().all(|(var, _)| {
+                let Var::Infer { id, .. } = var else {
+                    unreachable!("an impl binding answers inference variables")
+                };
+                *id > UNKNOWN_POSITION_VAR - minted
+            }),
+            Matched::Misses => false,
+        }
+    }
+
     /// The slots impl block `block` binds at a receiver with `receiver_args`,
     /// as [`Self::impl_binding_at`] binds them. A block that misses the
     /// receiver binds none of them.
@@ -3369,12 +3412,11 @@ impl SolverBridge {
         &self,
         table: &mut TypeTable,
         frame: Option<&FrameEnv>,
-        trait_env: &TraitEnv,
         block: DefId,
         receiver_args: &[TypeId],
     ) -> TypeArgMap {
         let ask = ImplAsk::Positions(receiver_args);
-        match self.impl_binding_at(table, frame, trait_env, block, ask) {
+        match self.impl_binding_at(table, frame, block, ask) {
             ImplReach::Binds(slots) => slots,
             ImplReach::Misses => TypeArgMap::default(),
         }
@@ -3404,11 +3446,10 @@ impl SolverBridge {
         &self,
         table: &mut TypeTable,
         frame: Option<&FrameEnv>,
-        trait_env: &TraitEnv,
         block: DefId,
         ask: ImplAsk<'_>,
     ) -> ImplReach {
-        match self.impl_bound_at(table, frame, trait_env, block, ask) {
+        match self.impl_bound_at(table, frame, block, ask) {
             ImplReach::Binds(bound) => ImplReach::Binds(bound.slots),
             ImplReach::Misses => ImplReach::Misses,
         }
@@ -3420,7 +3461,6 @@ impl SolverBridge {
         &self,
         table: &mut TypeTable,
         frame: Option<&FrameEnv>,
-        trait_env: &TraitEnv,
         block: DefId,
         ask: ImplAsk<'_>,
     ) -> ImplReach<ImplBound> {
@@ -3429,18 +3469,18 @@ impl SolverBridge {
                 binding,
                 noted,
                 unknowns,
+                ..
             } => (binding, noted, unknowns),
             Matched::Misses => return ImplReach::Misses,
         };
-        let header = &trait_env.impl_headers[&block];
-        let slots = ImplParamSlots::of(&header.ty, &header.type_params);
+        let slots = &self.lowering.param_slots[&block];
         let mut raise = |answer: &SolverType| {
             self.lowering
                 .raise(&self.program, answer, &noted, &unknowns, table)
         };
         let mut bound = ImplBound::default();
-        for (param, answer) in header.type_params.iter().zip(&binding.params) {
-            let (Some(answer), Some(slot)) = (answer, slots.of_name(&param.name)) else {
+        for (&slot, answer) in slots.iter().zip(&binding.params) {
+            let (Some(answer), Some(slot)) = (answer, slot) else {
                 continue;
             };
             // An answer naming a position not known, or one built in a
@@ -3720,6 +3760,10 @@ enum Matched {
         noted: IndexMap<SolverType, TypeId>,
         /// The variables standing for positions not known yet.
         unknowns: Vec<Var>,
+        /// How many variables the match minted for positions it could not
+        /// say, counting down from [`UNKNOWN_POSITION_VAR`]; the rest are the
+        /// caller's.
+        minted: u32,
     },
     Misses,
 }

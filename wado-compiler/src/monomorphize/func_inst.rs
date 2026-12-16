@@ -1211,11 +1211,9 @@ impl Monomorphizer {
             && let Some(block) = generic.impl_origin
             && !type_table.impl_trait_sets_params(block)
         {
-            let trait_env = &self.functions.trait_env;
-            substitution = trait_env.solver().impl_slots(
+            substitution = self.functions.trait_env.solver().impl_slots(
                 type_table,
                 None,
-                trait_env,
                 block,
                 &key.impl_type_args,
             );
@@ -3138,15 +3136,12 @@ impl Monomorphizer {
             &self.functions.trait_env,
             type_table,
         )?;
-        let trait_env = &self.functions.trait_env;
         let ask = ImplAsk::Whole {
             receiver: Some(receiver),
             trait_args: asked,
         };
-        match trait_env
-            .solver()
-            .impl_binding_at(type_table, None, trait_env, block, ask)
-        {
+        let solver = self.functions.trait_env.solver();
+        match solver.impl_binding_at(type_table, None, block, ask) {
             ImplReach::Binds(bound) => {
                 for (slot, ty) in bound {
                     slots.entry(slot).or_insert(ty);

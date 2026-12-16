@@ -19,7 +19,7 @@ use crate::tir::{
     AssocTypeSig, TirEffectOp, TirParam, TraitFrame, TraitRef, TypeId, impl_slot_end,
 };
 use crate::token::Span;
-use crate::type_table::{ImplProjection, TypeTable};
+use crate::type_table::TypeTable;
 
 use super::held_mut_ref::Holder;
 use super::infer_hole::InferHoleTable;
@@ -826,12 +826,12 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
         // The block's name-level facts. Answered here because this is the only
         // phase standing in the block's own frame.
         let target_fq = scope.impl_receiver_name(impl_block);
-        let projections = scope.impl_projections(impl_block);
+        let pinned = scope.impl_pinned_types(impl_block);
         scope.tysys.type_table.borrow_mut().record_impl_target(
             impl_def,
             target,
             target_type_args,
-            projections,
+            &pinned,
             trait_type_args.clone(),
         );
         let sig = ImplSig {
@@ -873,37 +873,30 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
         });
     }
 
-    /// Every `P: Trait<Assoc = …>` bound on the block's parameters that names
-    /// another of them, which a use site then reads off `P`'s argument.
-    fn impl_projections(&mut self, impl_block: &ast::ImplBlock) -> Vec<ImplProjection> {
+    /// What each `P: Trait<Assoc = …>` bound on the block's parameters pins
+    /// an associated type to, where that names another of them: a use site
+    /// reads it off `P`'s argument.
+    fn impl_pinned_types(&mut self, impl_block: &ast::ImplBlock) -> Vec<TypeId> {
         let slots = ImplParamSlots::of(&impl_block.ty, &impl_block.type_params);
-        let owner = self.tysys.def_at(impl_block.id);
-        let mut projections = Vec::new();
+        let mut pinned = Vec::new();
         for param in &impl_block.type_params {
-            let Some(index) = slots.of_name(&param.name) else {
+            if slots.of_name(&param.name).is_none() {
                 continue;
-            };
-            let source = TypeParamId { owner, index };
+            }
             for bound in &param.bounds {
-                let Some(trait_) = self.tysys.resolutions.bound_decl(bound) else {
+                if self.tysys.resolutions.bound_decl(bound).is_none() {
                     continue;
-                };
+                }
                 for assoc in &bound.assoc_types {
                     let mut named = Vec::new();
                     assoc.ty.mentioned_names(&mut named);
-                    if !named.iter().any(|n| slots.of_name(n).is_some()) {
-                        continue;
+                    if named.iter().any(|n| slots.of_name(n).is_some()) {
+                        pinned.push(self.resolve_type(&assoc.ty));
                     }
-                    projections.push(ImplProjection {
-                        source,
-                        trait_,
-                        assoc: assoc.name.clone(),
-                        pattern: self.resolve_type(&assoc.ty),
-                    });
                 }
             }
         }
-        projections
+        pinned
     }
 
     /// Require the impl's target and trait reference to name, between them, every

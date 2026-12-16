@@ -1891,14 +1891,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 }
             })
             .collect();
-        let Some(solver) = self.tysys.solver.as_ref() else {
+        let Some(bridge) = self.tysys.built_solver() else {
             assert!(commitments.is_empty(), "a commitment comes from the solver");
             return;
         };
         if self.logger.has_errors() {
             return;
         }
-        let bridge = solver.borrow();
         let solution = |var: InferVarId| subst.get(&var).copied().unwrap_or(TypeTable::ERROR);
         for commitment in &commitments {
             bridge.check_commitment(&self.tysys, commitment, &solution);

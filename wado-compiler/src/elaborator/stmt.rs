@@ -1,6 +1,7 @@
 //! Statement resolution (let, return, if, loop, break, continue, etc.).
 
 use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::ast::{
     self, AstId, AstVisitor, Block, BreakStmt, Condition, ConditionElement, Expr, ExprStmt,
@@ -178,10 +179,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Rc::make_mut(&mut self.tysys.data).publish(&self.sem.decls.local, &defs);
             self.sem.decls.fn_local_defs.extend(&defs);
         }
-        if let Some(solver) = &self.tysys.solver {
-            solver
+        if self.tysys.solver_built {
+            // Taken out of the table, which every clone of the type system
+            // shares, the solver extends in place rather than as a copy.
+            let mut solver = self
+                .tysys
+                .type_table
                 .borrow_mut()
-                .state_local(&self.tysys, &self.sem.decls.local, &defs);
+                .take_solver()
+                .expect("the table holds the built solver");
+            Arc::make_mut(&mut solver).state_local(&self.tysys, &self.sem.decls.local, &defs);
+            self.tysys.type_table.borrow_mut().set_solver(solver);
         }
         self.release_bounds(held);
         // A default is an expression over the whole block's types, so it waits
