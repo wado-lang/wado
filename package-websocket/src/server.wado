@@ -1,0 +1,678 @@
+//! A WebSocket server on a TCP listener (`wasi:sockets`): it accepts
+//! connections, runs each opening handshake, and hands what the clients send
+//! back as events, one at a time.
+
+use { TcpSocket, IpSocketAddress, IpAddressFamily, ErrorCode } from "wasi:sockets";
+use { MonotonicClock, Mark, Duration } from "wasi:clocks";
+use { Request, RequestReader, reject } from "./handshake.wado";
+use { Connection, Event, Message, Closure, Limits, SendError, ABNORMAL, POLICY_VIOLATION } from "./connection.wado";
+use { MAX_CONTROL_PAYLOAD } from "./frame.wado";
+
+/// Bytes one read asks the host for.
+global READ_CHUNK: i32 = 65536;
+
+/// Sockets one read of the listener asks the host for, at most.
+global ACCEPT_BATCH: i32 = 16;
+
+/// The most bytes one write offers the host, which bounds what a write the
+/// host takes only part of hands back.
+global WRITE_CHUNK: i32 = 1 << 20;
+
+/// The servers this instance has made, so that each `ClientId` names its own.
+global mut SERVERS: i32 = 0;
+
+/// A client of one server, from its connection to its `Closed` event. Two
+/// clients never share one, and a client of one server is never one of
+/// another's.
+pub struct ClientId {
+    server: i32,
+    serial: i32,
+}
+
+/// What a client did.
+pub variant ServerEvent {
+    /// A client asks to open a WebSocket connection. Answer it with
+    /// `Server::accept` or `Server::reject`; until then nothing more is read
+    /// from it.
+    Connecting([ClientId, Request]),
+    Message([ClientId, Message]),
+    Pong([ClientId, ByteList]),
+    /// The connection closed. Its id names no client from then on.
+    Closed([ClientId, Closure]),
+}
+
+/// Where a client's connection stands. A client leaves the server once both
+/// sides of its TCP connection are closed.
+variant Stage {
+    /// Reading the request head, until the handshake deadline.
+    Head(Head),
+    /// The request, waiting for `accept` or `reject`, and the bytes that
+    /// followed its head.
+    Deciding([Request, ByteList]),
+    Open(Open),
+    /// The connection is over. What is queued is written, then the FIN, and
+    /// the read side is drained until the client closes its side (§7.1.1), or
+    /// until the closing deadline.
+    Closing(Closing),
+}
+
+struct Head {
+    reader: RequestReader,
+    deadline: Mark,
+}
+
+struct Open {
+    connection: Connection,
+    /// Once this end sent its Close, the client's must arrive by then.
+    deadline: Option<Mark>,
+}
+
+struct Closing {
+    /// The client's Close, reported once the FIN has followed its echo: only
+    /// then is the closing handshake complete (§7.1.4).
+    unreported: Option<Closure>,
+    deadline: Mark,
+}
+
+/// The client's receive stream.
+affine variant Inlet {
+    /// A read is in flight; the server's waitable set holds the stream.
+    Reading,
+    /// No read is in flight, while the program decides on the request.
+    Paused(Stream<u8>),
+    /// The client closed its side.
+    Ended,
+}
+
+/// The client's send stream.
+affine variant Outlet {
+    /// No write is in flight.
+    Idle(StreamWritable<u8>),
+    /// A write of this many bytes from `Client::sent` is in flight; the
+    /// server's waitable set holds the stream.
+    Writing(i32),
+    /// The stream is dropped, which sent the FIN.
+    Shut,
+    /// A write failed: what was queued never reached the client.
+    Failed,
+}
+
+affine struct Client {
+    id: ClientId,
+    socket: TcpSocket,
+    /// The identities of the receive and send streams, to find the client a
+    /// finished read or write belongs to.
+    reader: ResourceId,
+    sender: ResourceId,
+    inlet: Inlet,
+    outlet: Outlet,
+    /// What is queued for the client, written up to `sent`. A client that
+    /// does not read lets the rest grow, and is cut off past
+    /// `Limits::max_backlog`.
+    outbox: ByteList,
+    sent: i32,
+    stage: Stage,
+}
+
+/// The listener's stream of accepted sockets.
+affine variant Acceptor {
+    /// A read is in flight; the server's waitable set holds the stream.
+    Accepting,
+    /// The server holds `Limits::max_clients`, so nothing is accepted until
+    /// one leaves; the host's backlog holds the rest.
+    Full(Stream<TcpSocket>),
+    /// The listener failed. The clients already admitted are still served.
+    Failed,
+}
+
+affine variant Pending {
+    Accept(ReadCopy<TcpSocket>),
+    Read(ReadCopy<u8>),
+    Write(WriteCopy<u8>),
+    /// Some client's deadline. When one fires, every client past its own is
+    /// dropped.
+    Deadline(AsyncCall<()>),
+}
+
+impl Waitable for Pending;
+
+/// A WebSocket server listening on one address. Serve it by calling `next`
+/// in a loop, and answer each event as it comes.
+pub affine struct Server {
+    serial: i32,
+    listener: TcpSocket,
+    acceptor: Acceptor,
+    pending: WaitableSet<Pending>,
+    clients: List<Client>,
+    /// What happened, oldest first, and below it in `ready` what `next`
+    /// returns before any of it, newest first: popping from the end keeps
+    /// taking the oldest event constant-time.
+    events: List<ServerEvent>,
+    ready: List<ServerEvent>,
+    limits: Limits,
+    serials: i32,
+}
+
+/// Listens on `address` for `ws://` connections. Port 0 lets the host pick
+/// one, which `Server::local_address` names.
+pub fn listen(
+    address: IpSocketAddress,
+    limits: Limits = Limits {},
+) -> Result<Server, ErrorCode> with (TcpSocket, Stream)
+    contract limits.max_head > 0
+    contract limits.max_frame >= MAX_CONTROL_PAYLOAD
+    contract limits.max_backlog >= 0
+    contract limits.max_clients > 0
+{
+    let listener = TcpSocket::create(family_of(&address))?;
+    listener.bind(address)?;
+    let accepted = listener.listen()?;
+    SERVERS += 1;
+    let mut server = Server {
+        serial: SERVERS,
+        listener,
+        acceptor: Acceptor::Accepting,
+        pending: WaitableSet::<Pending>::new(),
+        clients: [],
+        events: [],
+        ready: [],
+        limits,
+        serials: 0,
+    };
+    server.accept_from(accepted);
+    return Ok(server);
+}
+
+fn family_of(address: &IpSocketAddress) -> IpAddressFamily {
+    return match address {
+        Ipv4(_) => IpAddressFamily::Ipv4,
+        Ipv6(_) => IpAddressFamily::Ipv6,
+    };
+}
+
+impl Server {
+    /// The address the server listens on.
+    pub fn local_address(&self) -> Result<IpSocketAddress, ErrorCode> with TcpSocket {
+        return self.listener.get_local_address();
+    }
+
+    /// Waits for what a client does next. None once there is nothing left to
+    /// wait for: the listener failed, and every client is gone.
+    ///
+    /// What the protocol answers on its own, a Pong or the echo of a Close, is
+    /// queued before the events of the read that called for it are returned,
+    /// but written only as later calls let the writes progress.
+    pub fn next(&mut self) -> Option<ServerEvent> with (TcpSocket, Stream, StreamWritable, MonotonicClock) {
+        loop {
+            if self.ready.is_empty() {
+                self.ready = builtin::replace(&mut self.events, []);
+                self.ready.reverse();
+            }
+            if let Some(event) = self.ready.pop() {
+                return Option::Some(event);
+            }
+            if self.clients.is_empty() && self.acceptor matches { _::Failed } {
+                return null;
+            }
+            match self.pending.wait().member {
+                Accept(copy) => {
+                    let [accepted, chunk] = copy.finish();
+                    for let socket of chunk.items {
+                        self.admit(socket);
+                    }
+                    // The listener's stream ends only on a fatal error.
+                    if chunk.result == CopyResult::Completed {
+                        self.accept_from(accepted);
+                    } else {
+                        self.acceptor = Acceptor::Failed;
+                    }
+                },
+                Read(copy) => {
+                    let [end, chunk] = copy.finish();
+                    let at = self.client_reading(ResourceId::of(&end));
+                    let ended = chunk.result != CopyResult::Completed;
+                    self.clients[at].inlet = if ended { Inlet::Ended } else { Inlet::Paused(end) };
+                    self.on_read(at, chunk.items as ByteList, ended);
+                    self.retire(at);
+                },
+                Write(copy) => {
+                    let [end, written] = copy.finish();
+                    let at = self.client_sending(ResourceId::of(&end));
+                    if written.result == CopyResult::Completed {
+                        let Writing(offered) = builtin::replace(&mut self.clients[at].outlet, Outlet::Idle(end)) else {
+                            unreachable();
+                        };
+                        self.clients[at].sent += offered - written.rest.len();
+                        self.send_queued(at);
+                    } else {
+                        // The client is gone; the read that ends says so.
+                        end.drop();
+                        self.clients[at].outlet = Outlet::Failed;
+                        self.clients[at].outbox = [];
+                        self.clients[at].sent = 0;
+                        self.settle(at);
+                    }
+                    self.retire(at);
+                },
+                Deadline(call) => {
+                    call.wait();
+                    self.expire();
+                },
+            }
+        }
+    }
+
+    /// Accepts a `Connecting` client's handshake, with `protocol` as the
+    /// subprotocol: None, or one the request offers.
+    pub fn accept(&mut self, id: &ClientId, protocol: Option<String>) with (Stream, StreamWritable, MonotonicClock)
+        contract id.server == self.serial, "the client is one of this server's"
+    {
+        let at = self.deciding(id);
+        let Deciding([request, rest]) = self.clients[at].stage else {
+            unreachable();
+        };
+        let _ = self.write(at, request.accept(protocol));
+        self.clients[at].stage = Stage::Open(Open { connection: Connection::new(self.limits), deadline: null });
+        self.receive(at, &rest, false);
+        self.resume_read(at);
+    }
+
+    /// Refuses a `Connecting` client's handshake with an HTTP `status`, such
+    /// as 403 for an origin the server does not serve (§4.2.2).
+    pub fn reject(&mut self, id: &ClientId, status: i32) with (Stream, StreamWritable, MonotonicClock)
+        contract id.server == self.serial, "the client is one of this server's"
+    {
+        let at = self.deciding(id);
+        let _ = self.write(at, reject(status));
+        self.shut_down(at, null);
+        self.resume_read(at);
+    }
+
+    pub fn send_text<S: AsStrSlice>(
+        &mut self,
+        id: &ClientId,
+        text: S,
+    ) -> Result<(), SendError> with (StreamWritable, MonotonicClock)
+        contract id.server == self.serial, "the client is one of this server's"
+    {
+        return self.send(id, |connection| connection.send_text(text));
+    }
+
+    pub fn send_binary(
+        &mut self,
+        id: &ClientId,
+        data: ByteList,
+    ) -> Result<(), SendError> with (StreamWritable, MonotonicClock)
+        contract id.server == self.serial, "the client is one of this server's"
+    {
+        return self.send(id, |connection| connection.send_binary(data));
+    }
+
+    /// Sends a Ping; the client's Pong comes back as a `Pong` event.
+    pub fn ping(&mut self, id: &ClientId, data: ByteList) -> Result<(), SendError> with (StreamWritable, MonotonicClock)
+        contract id.server == self.serial, "the client is one of this server's"
+    {
+        return self.send(id, |connection| connection.ping(data));
+    }
+
+    /// Starts the closing handshake. A `Closed` event follows once the client
+    /// answers, or once `Limits::close_timeout` passes without an answer.
+    pub fn close<S: AsStrSlice>(
+        &mut self,
+        id: &ClientId,
+        code: u16,
+        reason: S,
+    ) -> Result<(), SendError> with (StreamWritable, MonotonicClock)
+        contract id.server == self.serial, "the client is one of this server's"
+    {
+        self.send(id, |connection| connection.close(code, reason))?;
+        let Open(open) = &mut self.clients[self.open(id)].stage else {
+            unreachable();
+        };
+        open.deadline = Option::Some(self.deadline(self.limits.close_timeout));
+        return Ok(());
+    }
+
+    /// Hands the open connection of client `id` to `queue`, and writes what it
+    /// queued.
+    fn send(
+        &mut self,
+        id: &ClientId,
+        queue: fn(&mut Connection) -> Result<(), SendError>,
+    ) -> Result<(), SendError> with (StreamWritable, MonotonicClock) {
+        let at = self.open(id);
+        if at < 0 {
+            return Err(SendError::Closed);
+        }
+        let Open(open) = &mut self.clients[at].stage else {
+            unreachable();
+        };
+        queue(&mut open.connection)?;
+        if !self.flush(at, null) {
+            return Err(SendError::CutOff);
+        }
+        return Ok(());
+    }
+
+    /// Reads from the listener as many sockets as the server has room for, or
+    /// waits for room.
+    fn accept_from(&mut self, accepted: Stream<TcpSocket>) with Stream {
+        let room = self.limits.max_clients - self.clients.len();
+        if room <= 0 {
+            self.acceptor = Acceptor::Full(accepted);
+            return;
+        }
+        self.acceptor = Acceptor::Accepting;
+        self.pending.insert(Pending::Accept(accepted.start_read(i32::min(room, ACCEPT_BATCH))));
+    }
+
+    fn admit(&mut self, socket: TcpSocket) with (TcpSocket, Stream, MonotonicClock) {
+        let [received, _received_end] = socket.receive();
+        let [sent, writer] = Stream::<u8>::new();
+        let _sent_end = socket.send(sent);
+        self.serials += 1;
+        let reader = ResourceId::of(&received);
+        let sender = ResourceId::of(&writer);
+        let deadline = self.deadline(self.limits.handshake_timeout);
+        self.clients.push(Client {
+            id: ClientId { server: self.serial, serial: self.serials },
+            socket,
+            reader,
+            sender,
+            inlet: Inlet::Paused(received),
+            outlet: Outlet::Idle(writer),
+            outbox: [],
+            sent: 0,
+            stage: Stage::Head(Head { reader: RequestReader::new(self.limits.max_head), deadline }),
+        });
+        self.resume_read(self.clients.len() - 1);
+    }
+
+    /// The client sent `bytes`, its last where `ended`.
+    fn on_read(&mut self, at: i32, bytes: ByteList, ended: bool) with (Stream, StreamWritable, MonotonicClock) {
+        match &mut self.clients[at].stage {
+            Head(head) => {
+                head.reader.push(&bytes);
+                match head.reader.next() {
+                    // A client gone before its answer is never offered.
+                    Ok(Some(request)) && !ended => {
+                        let rest = head.reader.rest();
+                        let id = self.clients[at].id;
+                        self.clients[at].stage = Stage::Deciding([request, rest]);
+                        self.events.push(ServerEvent::Connecting([id, request]));
+                        return;
+                    },
+                    Ok(_) => {
+                        if ended {
+                            self.shut_down(at, null);
+                        }
+                    },
+                    Err(refusal) => {
+                        let _ = self.write(at, refusal.response());
+                        self.shut_down(at, null);
+                    },
+                }
+            },
+            Open(_) => self.receive(at, &bytes, ended),
+            Deciding(_) => unreachable(),
+            Closing(_) => {
+            },
+        }
+        if !ended {
+            self.resume_read(at);
+        }
+    }
+
+    /// Hands what an open client sent to its connection, reports what that
+    /// completed, and writes what it answered.
+    fn receive(&mut self, at: i32, bytes: &ByteList, ended: bool) with (StreamWritable, MonotonicClock) {
+        let Open(open) = &mut self.clients[at].stage else {
+            unreachable();
+        };
+        let mut events = open.connection.receive(bytes);
+        if ended && let Some(closure) = open.connection.receive_end() {
+            events.push(Event::Closed(closure));
+        }
+        let id = self.clients[at].id;
+        let mut closure: Option<Closure> = null;
+        for let event of events {
+            match event {
+                Message(message) => self.events.push(ServerEvent::Message([id, message])),
+                Pong(data) => self.events.push(ServerEvent::Pong([id, data])),
+                Closed(closed) => closure = Option::Some(closed),
+            }
+        }
+        let _ = self.flush(at, closure);
+    }
+
+    /// Writes what the open client's connection has queued. Once the
+    /// connection is closed with `closure`, reports it, or for a clean close
+    /// waits for the FIN to follow the echo, and shuts the TCP connection
+    /// down. False where the client was cut off instead, as `write` says.
+    fn flush(&mut self, at: i32, closure: Option<Closure>) -> bool with (StreamWritable, MonotonicClock) {
+        let Open(open) = &mut self.clients[at].stage else {
+            unreachable();
+        };
+        let outgoing = open.connection.take_outgoing();
+        let closed = open.connection.is_closed();
+        if !self.write(at, outgoing) {
+            self.report(at, Closure { code: POLICY_VIOLATION, reason: "the client reads too slowly", clean: false });
+            self.shut_down(at, null);
+            return false;
+        }
+        if closed {
+            let Some(closure) = closure else {
+                unreachable();
+            };
+            if closure.clean {
+                self.shut_down(at, Option::Some(closure));
+            } else {
+                self.report(at, closure);
+                self.shut_down(at, null);
+            }
+        }
+        return true;
+    }
+
+    /// Queues `bytes` for the client, unless what it left unread is already
+    /// past its backlog: then it is cut off instead, which the false returned
+    /// says. One message larger than the backlog is still queued whole.
+    fn write(&mut self, at: i32, bytes: ByteList) -> bool with StreamWritable {
+        let client = &mut self.clients[at];
+        if bytes.is_empty() || client.outlet matches { _::Shut | _::Failed } {
+            return true;
+        }
+        if client.outbox.len() - client.sent <= self.limits.max_backlog {
+            client.outbox.extend(&bytes);
+            self.send_queued(at);
+            return true;
+        }
+        client.outbox = [];
+        client.sent = 0;
+        // Dropping the write in flight, or the idle stream, sends the FIN
+        // behind what the host already took.
+        let sender = client.sender;
+        self.cancel(|member| member matches { Write(copy) && ResourceId::of(copy.end()) == sender });
+        builtin::drop(builtin::replace(&mut self.clients[at].outlet, Outlet::Shut));
+        return false;
+    }
+
+    /// Starts writing the outbox, at most `WRITE_CHUNK` bytes, unless a write
+    /// is in flight, whose finish writes the rest. Once the outbox is written
+    /// and the client is closing, sends the FIN.
+    fn send_queued(&mut self, at: i32) with StreamWritable {
+        let client = &mut self.clients[at];
+        if !client.outlet matches { Idle(_) } {
+            return;
+        }
+        let Idle(writer) = builtin::replace(&mut client.outlet, Outlet::Shut) else {
+            unreachable();
+        };
+        // What was written goes once it is half the outbox, so each byte is
+        // moved a bounded number of times.
+        if client.sent * 2 >= client.outbox.len() {
+            client.outbox = client.outbox.slice(client.sent, client.outbox.len()).to_list() as ByteList;
+            client.sent = 0;
+        }
+        if !client.outbox.is_empty() {
+            let end = i32::min(client.outbox.len(), client.sent + WRITE_CHUNK);
+            client.outlet = Outlet::Writing(end - client.sent);
+            let bytes = client.outbox.slice(client.sent, end).to_list();
+            self.pending.insert(Pending::Write(writer.start_write(bytes)));
+        } else if client.stage matches { Closing(_) } {
+            writer.drop();
+            self.settle(at);
+        } else {
+            client.outlet = Outlet::Idle(writer);
+        }
+    }
+
+    /// The connection is over: sends the FIN once what is queued is written,
+    /// and reads until the client sends its own (§7.1.1). `unreported` is the
+    /// client's Close, reported once the FIN follows its echo.
+    fn shut_down(&mut self, at: i32, unreported: Option<Closure>) with (StreamWritable, MonotonicClock) {
+        let deadline = self.deadline(self.limits.close_timeout);
+        self.clients[at].stage = Stage::Closing(Closing { unreported, deadline });
+        self.send_queued(at);
+        self.settle(at);
+    }
+
+    /// Reports the client's Close once the FIN has followed the echo, and as
+    /// unclean where a failed write kept the echo from the client.
+    fn settle(&mut self, at: i32) {
+        let client = &mut self.clients[at];
+        let Closing(closing) = &mut client.stage else {
+            return;
+        };
+        if client.outlet matches { Idle(_) | Writing(_) } {
+            return;
+        }
+        let Some(mut closure) = closing.unreported.take() else {
+            return;
+        };
+        closure.clean = client.outlet matches { _::Shut };
+        self.report(at, closure);
+    }
+
+    fn report(&mut self, at: i32, closure: Closure) {
+        self.events.push(ServerEvent::Closed([self.clients[at].id, closure]));
+    }
+
+    fn resume_read(&mut self, at: i32) with Stream {
+        let Paused(end) = builtin::replace(&mut self.clients[at].inlet, Inlet::Reading) else {
+            unreachable();
+        };
+        self.pending.insert(Pending::Read(end.start_read(READ_CHUNK)));
+    }
+
+    /// The mark `timeout` from now, which a deadline in the waitable set
+    /// wakes `next` at.
+    fn deadline(&mut self, timeout: Duration) -> Mark with MonotonicClock {
+        let mark = MonotonicClock::now() + timeout as Mark;
+        self.pending.insert(Pending::Deadline(MonotonicClock::wait_until(mark)));
+        return mark;
+    }
+
+    /// Drops every client past its deadline. A client still sending its head
+    /// gets no answer, and an open one that never answered this end's Close,
+    /// or a closing one, is reported closed abnormally if it was not yet.
+    fn expire(&mut self) with (Stream, MonotonicClock) {
+        let now = MonotonicClock::now();
+        for let mut at = self.clients.len() - 1; at >= 0; at -= 1 {
+            match &mut self.clients[at].stage {
+                Head(head) && head.deadline <= now => self.remove(at),
+                Open(open) && open.deadline matches { Some(deadline) && deadline <= now } => {
+                    self.report(at, Closure {
+                        code: ABNORMAL,
+                        reason: "the client did not answer the Close",
+                        clean: false,
+                    });
+                    self.remove(at);
+                },
+                Closing(closing) && closing.deadline <= now => {
+                    if let Some(mut closure) = closing.unreported.take() {
+                        closure.clean = false;
+                        self.report(at, closure);
+                    }
+                    self.remove(at);
+                },
+                _ => {
+                },
+            }
+        }
+    }
+
+    /// Removes the client once both sides of its TCP connection are closed.
+    fn retire(&mut self, at: i32) with Stream {
+        let client = &self.clients[at];
+        if client.inlet matches { _::Ended } && client.outlet matches { _::Shut | _::Failed } {
+            self.remove(at);
+        }
+    }
+
+    /// Drops the client and the read and write in flight for it, and makes
+    /// room for the next one.
+    fn remove(&mut self, at: i32) with Stream {
+        let reader = self.clients[at].reader;
+        let sender = self.clients[at].sender;
+        if self.clients[at].inlet matches { _::Reading } || self.clients[at].outlet matches { Writing(_) } {
+            self.cancel(|member| match member {
+                Read(copy) => ResourceId::of(copy.end()) == reader,
+                Write(copy) => ResourceId::of(copy.end()) == sender,
+                _ => false,
+            });
+        }
+        builtin::drop(self.clients.remove(at));
+        if self.acceptor matches { Full(_) } {
+            let Full(accepted) = builtin::replace(&mut self.acceptor, Acceptor::Accepting) else {
+                unreachable();
+            };
+            self.accept_from(accepted);
+        }
+    }
+
+    /// Drops the members of the waitable set `unwanted` picks.
+    fn cancel(&mut self, unwanted: fn(&Pending) -> bool) {
+        for let member of self.pending.drain() {
+            if unwanted(&member) {
+                builtin::drop(member);
+            } else {
+                self.pending.insert(member);
+            }
+        }
+    }
+
+    fn position(&self, wanted: fn(&Client) -> bool) -> i32 {
+        for let mut at = 0; at < self.clients.len(); at += 1 {
+            if wanted(&self.clients[at]) {
+                return at;
+            }
+        }
+        return -1;
+    }
+
+    fn client_reading(&self, reader: ResourceId) -> i32 {
+        let at = self.position(|client| client.reader == reader);
+        assert at >= 0;
+        return at;
+    }
+
+    /// Where the client is: one is removed only once no write to it is left.
+    fn client_sending(&self, sender: ResourceId) -> i32 {
+        let at = self.position(|client| client.sender == sender);
+        assert at >= 0;
+        return at;
+    }
+
+    /// Where the `Connecting` client `id` is.
+    fn deciding(&self, id: &ClientId) -> i32 {
+        let at = self.position(|client| client.id == *id && client.stage matches { Deciding(_) });
+        assert at >= 0, "the client must be one a `Connecting` event named, not yet answered";
+        return at;
+    }
+
+    /// Where the client `id` is while its connection is open, or -1.
+    fn open(&self, id: &ClientId) -> i32 {
+        return self.position(|client| client.id == *id && client.stage matches { Open(_) });
+    }
+}

@@ -1,9 +1,10 @@
 //! A WebSocket server (RFC 6455) for `ws://`, on a TCP listener.
 //!
 //! The pieces under the server work without I/O: `RequestReader` and
-//! `Request::accept` run the opening handshake, and `Frame` and `FrameDecoder`
-//! the framing.
+//! `Request::accept` run the opening handshake, `Connection` runs one open
+//! connection, and `Frame` and `FrameDecoder` the framing.
 
+pub use { Server, ServerEvent, ClientId, listen } from "./server.wado";
 pub use { Request, RequestReader, Refusal, FieldValue, accept_key, reject, VERSION } from "./handshake.wado";
 pub use {
     Connection,

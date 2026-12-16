@@ -63,9 +63,10 @@ stage needs:
    its side, against the closing deadline;
 5. gone, once it is reported.
 
-The write side is part of the state, not a set of flags beside it. A
-transition is a function from one case to the next, so a combination no stage
-has cannot be written.
+The read side and the write side are each one enum too, not a set of flags: a
+read in flight, paused or ended; a write idle, in flight, shut by the FIN, or
+failed. A client leaves once its read has ended and its write is shut or
+failed.
 
 ## Limits
 
@@ -83,11 +84,13 @@ has cannot be written.
   backlog holds the rest.
 - `handshake_timeout`: how long a client may take to send its request head. A
   client past it is dropped without an answer.
-- `close_timeout`: how long a closing client may take to close its side of the
-  TCP connection. A client past it is dropped.
+- `close_timeout`: how long a client may take to answer the server's Close,
+  and how long a closing client may take to close its side of the TCP
+  connection. A client past it is dropped, and reported closed abnormally if
+  it was not yet.
 
-The deadlines are read from `wasi:clocks`' monotonic clock, and the nearest is
-in the same waitable set as the reads and writes.
+The deadlines are read from `wasi:clocks`' monotonic clock. Each is a timer in
+the same waitable set as the reads and writes.
 
 ## A Client Belongs to Its Server
 
@@ -208,11 +211,11 @@ that holds it.
 
 | §           | Rule                                                                                                                                                                        | Held by |
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| 6455 §5.5.1 | "After both sending and receiving a Close message, an endpoint … MUST close the underlying TCP connection. The server MUST close the underlying TCP connection immediately" |         |
-| 6455 §7.1.1 | "An endpoint SHOULD use a method that cleanly closes the TCP connection … discarding any trailing bytes"                                                                    |         |
-| 6455 §7.1.1 | "when a server is instructed to _Close the WebSocket Connection_ it SHOULD initiate a TCP Close immediately"                                                                |         |
-| 6455 §7.1.7 | to fail, "the server MUST _Close the WebSocket Connection_, and SHOULD log the problem"                                                                                     |         |
-| 6455 §7.2.2 | to abort during the opening handshake, "the server MUST simply _Close the WebSocket Connection_"                                                                            |         |
+| 6455 §5.5.1 | "After both sending and receiving a Close message, an endpoint … MUST close the underlying TCP connection. The server MUST close the underlying TCP connection immediately" | a client's handshake, message, ping and close are each answered |
+| 6455 §7.1.1 | "An endpoint SHOULD use a method that cleanly closes the TCP connection … discarding any trailing bytes"                                                                    | a client that closes its side right after its Close gets the echo, and what follows is discarded |
+| 6455 §7.1.1 | "when a server is instructed to _Close the WebSocket Connection_ it SHOULD initiate a TCP Close immediately"                                                                | a client's handshake, message, ping and close are each answered; a client that never answers this end's Close is dropped once the close timeout passes |
+| 6455 §7.1.7 | to fail, "the server MUST _Close the WebSocket Connection_, and SHOULD log the problem"                                                                                     | a connection that fails is reported with its reason, and its TCP connection closed |
+| 6455 §7.2.2 | to abort during the opening handshake, "the server MUST simply _Close the WebSocket Connection_"                                                                            | a request head past the limit is refused; a client that sends no request head in time is dropped unanswered |
 
 ### Left Out
 

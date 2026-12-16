@@ -318,7 +318,7 @@ fn parse(head: &ByteList) -> Result<Request, Refusal> {
             return Err(refuse(400, "a bare CR"));
         }
     }
-    let [target_form, http_1_0] = request_line(&all[0])?;
+    let [form, http_1_0] = request_line(&all[0])?;
     let mut fields: List<Field> = [];
     for let mut i = 1; i < all.len(); i += 1 {
         fields.push(field_line(&all[i])?);
@@ -327,7 +327,7 @@ fn parse(head: &ByteList) -> Result<Request, Refusal> {
     // RFC 9112 §3.2: a Host is required, once and valid, even where an
     // absolute-form target overrides it (§3.2.2).
     let host_field = single(&fields, "host")?;
-    let [host, target] = match target_form {
+    let [host, target] = match form {
         Absolute(parts) => parts,
         Origin(path) => [host_field, path],
     };
@@ -370,7 +370,7 @@ fn request_line(line: &ByteList) -> Result<[TargetForm, bool], Refusal> {
     if parts.len() != 3 {
         return Err(refuse(400, "the request line is not three parts"));
     }
-    let [Some(method), Some(target), Some(version)] = [
+    let [Some(method), Some(target), Some(http_version)] = [
         ascii(&parts[0]),
         ascii(&parts[1]),
         ascii(&parts[2]),
@@ -382,8 +382,8 @@ fn request_line(line: &ByteList) -> Result<[TargetForm, bool], Refusal> {
     }
     // RFC 9112 §2.3: `HTTP-version = HTTP-name "/" DIGIT "." DIGIT`, case-
     // sensitive.
-    let v = version.as_bytes();
-    if v.len() != 8 || !version.starts_with("HTTP/") || !is_digit(v[5]) || v[6] != b'.' || !is_digit(v[7]) {
+    let v = http_version.as_bytes();
+    if v.len() != 8 || !http_version.starts_with("HTTP/") || !is_digit(v[5]) || v[6] != b'.' || !is_digit(v[7]) {
         return Err(refuse(400, "the HTTP version is malformed"));
     }
     if v[5] != b'1' {
@@ -658,9 +658,9 @@ fn extensions(fields: &List<Field>) -> Result<(), Refusal> {
             i += 1;
             continue;
         }
-        let Token(_) = items[i] else {
+        if !items[i] matches { Token(_) } {
             return Err(refuse(400, "Sec-WebSocket-Extensions is malformed"));
-        };
+        }
         i += 1;
         count += 1;
         while i < items.len() && items[i] matches { Separator(b';') } {

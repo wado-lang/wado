@@ -1,6 +1,7 @@
 //! A server's end of an open WebSocket connection, without I/O: bytes in,
 //! events and bytes to send out. The opening handshake has already happened.
 
+use { Duration } from "wasi:clocks";
 use { Frame, FrameDecoder, Opcode, Sender, MAX_CONTROL_PAYLOAD } from "./frame.wado";
 
 /// A message the client sent, reassembled from its fragments (§6.2).
@@ -70,8 +71,12 @@ impl Display for SendError {
 impl Error for SendError {
 }
 
-/// Bounds on what a client may send (§10.4), and on what it may leave unread.
+/// Bounds on what a client may cost: what it may send (§10.4), what it may
+/// leave unread, and how long it may take. A `Connection` reads the frame and
+/// message bounds; a `Server` reads them all.
 pub struct Limits {
+    /// The longest request head, in bytes.
+    pub max_head: i32 = 16384,
     /// The longest frame payload, in bytes: at least `MAX_CONTROL_PAYLOAD`,
     /// since every control frame must fit.
     pub max_frame: i32 = 1 << 20,
@@ -80,6 +85,13 @@ pub struct Limits {
     /// The most bytes a `Server` queues for a client beyond what its socket
     /// has taken. A client that reads too slowly to stay under it is cut off.
     pub max_backlog: i32 = 1 << 26,
+    /// The most clients a `Server` holds at once, in any stage.
+    pub max_clients: i32 = 1024,
+    /// How long a client may take to send its request head, in nanoseconds.
+    pub handshake_timeout: Duration = 10_000_000_000,
+    /// How long a client may take to answer this end's Close, and then to
+    /// close its side of the TCP connection, in nanoseconds.
+    pub close_timeout: Duration = 5_000_000_000,
 }
 
 enum State {
