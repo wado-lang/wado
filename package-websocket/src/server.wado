@@ -16,6 +16,10 @@ global READ_CHUNK: i32 = 65536;
 /// Sockets one read of the listener asks the host for.
 global ACCEPT_BATCH: i32 = 16;
 
+/// The most bytes one write offers the host, which bounds what a write the
+/// host takes only part of hands back.
+global WRITE_CHUNK: i32 = 1 << 20;
+
 /// A client the server holds, as long as its TCP connection is open. Two
 /// clients never share one.
 pub struct ClientId {
@@ -58,12 +62,21 @@ affine struct Client {
     /// The send stream while no write is in flight on it. Dropping it sends a
     /// FIN.
     writer: Option<StreamWritable<u8>>,
-    /// What waits to be written. A client that does not read lets it grow,
-    /// and is cut off past `Limits::max_backlog`.
+    /// What is queued for the client, written up to `sent`. A client that
+    /// does not read lets the rest grow, and is cut off past
+    /// `Limits::max_backlog`.
     outbox: ByteList,
+    sent: i32,
+    /// The bytes from `sent` the write in flight offered.
+    offered: i32,
     /// The FIN is sent once the outbox is written, and nothing more is queued.
     shutting: bool,
     fin_sent: bool,
+    /// A write failed, so what was queued never reached the client.
+    write_failed: bool,
+    /// The client's Close, reported once the echo is written and the FIN
+    /// follows it: only then is the closing handshake complete (§7.1.4).
+    closing: Option<Closure>,
     /// The client closed its side; the client is removed once `fin_sent`.
     read_ended: bool,
     closed_reported: bool,
@@ -102,6 +115,7 @@ pub fn listen(
     limits: Limits = Limits {},
 ) -> Result<Server, ErrorCode> with (TcpSocket, Stream)
     contract limits.max_frame >= MAX_CONTROL_PAYLOAD
+    contract limits.max_backlog >= 0
 {
     let listener = TcpSocket::create(family_of(&address))?;
     listener.bind(address)?;
@@ -126,6 +140,10 @@ impl Server {
 
     /// Waits for what a client does next. None once there is nothing left to
     /// wait for: the listener failed, and every client is gone.
+    ///
+    /// What the protocol answers on its own, a Pong or the echo of a Close, is
+    /// queued before the events of the read that called for it are returned,
+    /// but written only as later calls let the writes progress.
     pub fn next(&mut self) -> Option<ServerEvent> with (TcpSocket, Stream, StreamWritable) {
         loop {
             if self.ready.is_empty() {
@@ -164,12 +182,13 @@ impl Server {
                         // The client is gone; the read that ends says so.
                         end.drop();
                         client.outbox = [];
+                        client.sent = 0;
                         client.shutting = true;
                         client.fin_sent = true;
+                        client.write_failed = true;
+                        self.settle_closing(at);
                     } else {
-                        let mut unwritten = written.rest as ByteList;
-                        unwritten.extend(&client.outbox);
-                        client.outbox = unwritten;
+                        client.sent += client.offered - written.rest.len();
                         client.writer = Option::Some(end);
                         self.send_queued(at);
                     }
@@ -242,7 +261,9 @@ impl Server {
             unreachable();
         };
         queue(connection)?;
-        self.flush(at);
+        if !self.flush(at) {
+            return Err(SendError::CutOff);
+        }
         return Ok(());
     }
 
@@ -260,8 +281,12 @@ impl Server {
             sender,
             writer: Option::Some(writer),
             outbox: [],
+            sent: 0,
+            offered: 0,
             shutting: false,
             fin_sent: false,
+            write_failed: false,
+            closing: null,
             read_ended: false,
             closed_reported: false,
             paused: Option::Some(received),
@@ -336,9 +361,27 @@ impl Server {
             match event {
                 Message(message) => self.events.push(ServerEvent::Message([id, message])),
                 Pong(data) => self.events.push(ServerEvent::Pong([id, data])),
+                Closed(closure) && closure.clean => {
+                    self.clients[at].closing = Option::Some(closure);
+                    self.settle_closing(at);
+                },
                 Closed(closure) => self.report_closed(at, closure),
             }
         }
+    }
+
+    /// Reports the client's Close once the FIN has followed the echo, and as
+    /// unclean where a failed write kept the echo from the client.
+    fn settle_closing(&mut self, at: i32) {
+        let client = &mut self.clients[at];
+        if !client.fin_sent {
+            return;
+        }
+        let Some(mut closure) = client.closing.take() else {
+            return;
+        };
+        closure.clean = !client.write_failed;
+        self.report_closed(at, closure);
     }
 
     /// Reports the client closed, unless it already was: its id is gone from
@@ -352,30 +395,33 @@ impl Server {
     }
 
     /// Writes what the connection has queued, and shuts the TCP connection
-    /// down once the connection is closed.
-    fn flush(&mut self, at: i32) with StreamWritable {
+    /// down once the connection is closed. False where it cut the client off
+    /// instead, as `write` does.
+    fn flush(&mut self, at: i32) -> bool with StreamWritable {
         let Open(connection) = &mut self.clients[at].phase else {
             unreachable();
         };
         let outgoing = connection.take_outgoing();
         let closed = connection.is_closed();
-        self.write(at, outgoing);
+        let queued = self.write(at, outgoing);
         if closed {
             self.shut_down(at);
         }
+        return queued;
     }
 
     /// Queues `bytes` for the client, and cuts it off instead if what it left
-    /// unread is already past its backlog. One message larger than the
-    /// backlog is still queued whole.
-    fn write(&mut self, at: i32, bytes: ByteList) with StreamWritable {
-        if self.clients[at].shutting || bytes.is_empty() {
-            return;
+    /// unread is already past its backlog, which the false returned says. One
+    /// message larger than the backlog is still queued whole.
+    fn write(&mut self, at: i32, bytes: ByteList) -> bool with StreamWritable {
+        let client = &self.clients[at];
+        if client.shutting || bytes.is_empty() {
+            return true;
         }
-        if self.clients[at].outbox.len() <= self.limits.max_backlog {
+        if client.outbox.len() - client.sent <= self.limits.max_backlog {
             self.clients[at].outbox.extend(&bytes);
             self.send_queued(at);
-            return;
+            return true;
         }
         if self.clients[at].phase matches { Open(_) } {
             self.report_closed(at, Closure {
@@ -385,17 +431,19 @@ impl Server {
             });
         }
         self.clients[at].outbox = [];
+        self.clients[at].sent = 0;
         self.shut_down(at);
         self.cancel_write(at);
+        return false;
     }
 
-    /// Cancels the write still waiting for the client to read, which it may
-    /// never do, and so sends the FIN after what that write had written. A
-    /// write that already finished is left for `next` to take.
+    /// Cancels the client's write, which waits for it to read, as it may never
+    /// do, or settled with what it left unwritten, which is not sent either.
+    /// The FIN then follows what the write had written.
     fn cancel_write(&mut self, at: i32) {
         let sender = self.clients[at].sender;
         for let member of self.pending.drain() {
-            if member.wait_on() matches { Host(id) && id == sender } {
+            if member matches { Write(copy) && ResourceId::of(copy.end()) == sender } {
                 builtin::drop(member);
                 self.clients[at].fin_sent = true;
             } else {
@@ -404,20 +452,29 @@ impl Server {
         }
     }
 
-    /// Starts writing the outbox, unless a write is in flight, whose finish
-    /// writes the rest. Once the outbox is empty and the server is shutting
-    /// the connection down, sends the FIN.
+    /// Starts writing the outbox, at most `WRITE_CHUNK` bytes, unless a write
+    /// is in flight, whose finish writes the rest. Once the outbox is written
+    /// and the server is shutting the connection down, sends the FIN.
     fn send_queued(&mut self, at: i32) with StreamWritable {
         let client = &mut self.clients[at];
         let Some(writer) = client.writer.take() else {
             return;
         };
+        // What was written goes once it is half the outbox, so each byte is
+        // moved a bounded number of times.
+        if client.sent * 2 >= client.outbox.len() {
+            client.outbox = client.outbox.slice(client.sent, client.outbox.len()).to_list() as ByteList;
+            client.sent = 0;
+        }
         if !client.outbox.is_empty() {
-            let bytes = builtin::replace(&mut client.outbox, []);
-            self.pending.insert(Pending::Write(writer.start_write(bytes as List<u8>)));
+            let end = i32::min(client.outbox.len(), client.sent + WRITE_CHUNK);
+            client.offered = end - client.sent;
+            let bytes = client.outbox.slice(client.sent, end).to_list();
+            self.pending.insert(Pending::Write(writer.start_write(bytes)));
         } else if client.shutting {
             writer.drop();
             client.fin_sent = true;
+            self.settle_closing(at);
         } else {
             client.writer = Option::Some(writer);
         }

@@ -39,10 +39,20 @@ waits on. Nothing waits for one client alone, so a client that stops reading
 holds up no other. What it leaves unread queues up to `Limits::max_backlog`;
 a send that finds the queue past it cuts the client off instead. Checking
 before the send, not after, lets one message larger than the backlog through.
-A cutoff cancels the write waiting on the client, which it may never read, so
-the FIN does not wait on it. The answer to what a client sent goes out before
-what it sent is reported, so a client its answer cuts off is reported closed
-by the cutoff alone.
+A cutoff cancels the write waiting on the client, which it may never read, and
+drops one that settled with bytes left unwritten, so the FIN waits on neither.
+`WriteCopy::end` tells the client's write apart either way. The answer to what
+a client sent is queued before what it sent is reported, so a client its answer
+cuts off is reported closed by the cutoff alone.
+
+A write offers the host at most `WRITE_CHUNK` bytes from an offset into the
+queue. What the host leaves is not copied out again, and what was written is
+dropped from the queue once it is half of it, so each byte moves a bounded
+number of times however the host splits the writes.
+
+A client's Close is reported once its echo is written and the FIN has followed
+it, since only then is the closing handshake complete (§7.1.4). A write that
+fails first reports it unclean.
 
 ## Closing the TCP Connection
 

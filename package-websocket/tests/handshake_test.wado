@@ -84,6 +84,21 @@ test "a request missing a required field is malformed" {
     }
 }
 
+test "a field that may appear once is malformed twice" {
+    for let line of ["Host: other.example.com", "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ=="] as List<String> {
+        assert request(with_line(line)) matches { Err(HandshakeError::Malformed(_)) }, line;
+    }
+}
+
+test "only spaces and tabs around a value are trimmed" {
+    let Ok(req) = request(with_line("X-Note: \t\u{a0}v\u{a0} ")) else {
+        unreachable();
+    };
+    assert req.header("X-Note") == Option::Some("\u{a0}v\u{a0}");
+    let offered = SAMPLE.replace("chat, superchat", "chat,\u{a0}superchat");
+    assert request(offered) matches { Err(HandshakeError::Malformed(_)) };
+}
+
 test "a request that is not a GET over HTTP/1.1 or later is malformed" {
     let post = SAMPLE.replace("GET /chat", "POST /chat");
     assert request(post) matches { Err(HandshakeError::Malformed(_)) };

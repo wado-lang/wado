@@ -1,6 +1,6 @@
 use { spawn_typed } from "core:worker";
 use { TcpSocket, IpAddressFamily, IpSocketAddress, Ipv4SocketAddress } from "wasi:sockets";
-use { ClientId, Frame, FrameDecoder, Limits, Opcode, Sender, Server, listen } from "../src/lib.wado";
+use { ClientId, Frame, FrameDecoder, Limits, Opcode, SendError, Sender, Server, listen } from "../src/lib.wado";
 use { head_end } from "../src/handshake.wado";
 
 fn loopback(port: u16) -> IpSocketAddress {
@@ -248,13 +248,51 @@ test "a client that leaves more than its backlog unread is cut off" {
     let stalled = connect(port_of(&server));
     let id = accept_stalled(&mut server, &stalled);
     let mut sent = 0;
-    while server.send_binary(&id, ByteList::filled(1 << 20, 0)) matches { Ok(_) } {
-        sent += 1;
-        assert sent < 64;
-    }
+    let refused = cut: {
+        loop {
+            let Err(error) = server.send_binary(&id, ByteList::filled(1 << 20, 0)) else {
+                sent += 1;
+                assert sent < 64;
+                continue;
+            };
+            break cut: error;
+        }
+    };
+    // The send that cut the client off did not queue its message.
+    assert refused == SendError::CutOff;
     assert server.next() matches { Some(Closed([closed, closure])) && closed == id
         && closure.code == 1008
         && !closure.clean };
+}
+
+test "a cutoff sends the FIN at once, even after a write that already settled" {
+    let mut server = listen(loopback(0), Limits { max_backlog: 1 << 20 }).unwrap();
+    let mut stalled = connect(port_of(&server));
+    let id = accept_stalled(&mut server, &stalled);
+    // The host takes part of the first message as the write starts, and the
+    // rest queues behind it until the cutoff.
+    for let _ of 0..<3 {
+        let _ = server.send_binary(&id, ByteList::filled(4 << 20, 0));
+    }
+    // Nothing more is written, and no `next` is needed to send the FIN.
+    while stalled.read_some() matches { Some(_) } {
+    }
+}
+
+test "a Close whose echo is never written is not a clean close" {
+    let mut server = listen(loopback(0)).unwrap();
+    let mut stalled = connect(port_of(&server));
+    let id = accept_stalled(&mut server, &stalled);
+    server.send_binary(&id, ByteList::filled(16 << 20, 0)).unwrap();
+    stalled.send(masked(Opcode::Close, [0x03, 0xe8]));
+    stalled.close_side();
+    builtin::drop(stalled);
+    assert server.next() matches { Some(Closed([closed, closure])) && closed == id && !closure.clean };
+}
+
+#[expect_trap]
+test "a negative backlog breaks listen's contract" {
+    let _ = listen(loopback(0), Limits { max_backlog: -1 });
 }
 
 /// Sends `port` a request head past the server's limit in one write, and

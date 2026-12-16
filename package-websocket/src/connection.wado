@@ -53,11 +53,17 @@ pub enum SendError {
     /// A Close frame was already sent or received: no data frame follows one
     /// (§5.5.1).
     Closed,
+    /// The client left more than `Limits::max_backlog` unread, so the server
+    /// cut it off instead of queueing the message.
+    CutOff,
 }
 
 impl Display for SendError {
     fn fmt(&self, f: &mut Formatter) {
-        f.write_str("the connection is closing");
+        f.write_str(match self {
+            _::Closed => "the connection is closing",
+            _::CutOff => "the client reads too slowly, so it was cut off",
+        });
     }
 }
 

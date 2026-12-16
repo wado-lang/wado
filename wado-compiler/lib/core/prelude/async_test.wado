@@ -90,6 +90,20 @@ test "a write copy a set reported drops without a cancel" {
     assert chunk.items == [5];
 }
 
+test "a write copy names its end, settled or not" {
+    let [reader, writer] = Stream::<u8>::new();
+    let id = ResourceId::of(&writer);
+    let writing = writer.start_write([3]);
+    assert ResourceId::of(writing.end()) == id;
+    let [rx, _] = reader.start_read(4).finish();
+    rx.drop();
+    let mut set = WaitableSet::<WriteCopy<u8>>::new();
+    set.insert(writing);
+    let settled = set.wait().member;
+    assert ResourceId::of(settled.end()) == id;
+    builtin::drop(settled);
+}
+
 test "a copy that settled as it started enters ready with its result" {
     let [reader, writer] = Stream::<u8>::new();
     let writing = writer.start_write([6]);

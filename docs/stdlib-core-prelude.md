@@ -6219,6 +6219,11 @@ Dropping one in flight cancels it.
 
 _Fields are private._
 
+#### `pub fn end(&self) -> &StreamWritable<T>`
+
+The end the copy writes to, which tells copies apart whether or not
+they have settled.
+
 #### `pub fn finish(self) -> [StreamWritable<T>, StreamWrite<T>]`
 
 The end and what the copy left of its data. Waits for a copy that has

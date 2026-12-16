@@ -45,7 +45,10 @@ Sending queues the bytes and returns at once. `Server::next` writes them while
 it waits, so a client that stops reading holds up no other. Keep calling `next`
 for as long as the server runs: a write still queued when you stop is lost.
 
-The server answers a Ping and echoes a Close by itself. It fails a connection
+The server answers a Ping and echoes a Close by itself. A client's Close is
+reported once the echo is written, with `clean` false where it never was. The
+answers are queued before the events of the read that called for them are
+returned, and written as later calls to `next` let them. It fails a connection
 that breaks the protocol, with the close code RFC 6455 gives for the fault, and
 reports it as a `Closed` event whose `clean` is false.
 
@@ -57,8 +60,9 @@ reports it as a `Closed` event whose `clean` is false.
 
 `max_backlog` bounds what a client may leave unread: the bytes queued for it
 beyond what its socket has taken. A send to a client already past it cuts the
-client off, and reports a `Closed` event with code 1008 whose `clean` is false.
-A single message larger than `max_backlog` is still sent whole.
+client off instead of queueing, returns `SendError::CutOff`, and reports a
+`Closed` event with code 1008 whose `clean` is false. A single message larger
+than `max_backlog` is still sent whole, and `max_backlog` is at least 0.
 
 Pass your own `Limits` as `listen`'s second argument.
 
