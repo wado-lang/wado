@@ -1990,7 +1990,8 @@ fn detached_projection<'e>(reference: &'e TirExpr, tt: &TypeTable) -> Option<&'e
 fn replace_projection(mut place: TirExpr, value: TirExpr, span: Span, cx: &mut Cx) -> TirExpr {
     let type_id = place.type_id;
     let mut stmts = Vec::new();
-    hoist_place(&mut place, &mut |step, storage| {
+    let type_table = cx.affine_types.tt;
+    hoist_place(&type_table.borrow(), &mut place, &mut |step, storage| {
         let step_type = step.type_id;
         let (local, name) = cx.alloc_local(step_type, "place");
         stmts.push(TirStmt::new(

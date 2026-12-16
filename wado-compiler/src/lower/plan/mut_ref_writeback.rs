@@ -852,7 +852,7 @@ impl WriteBack<'_> {
             // The place is spelled twice — read before the call, assigned
             // after — so anything in it that is not a plain slot is read once
             // into a temp first.
-            hoist_place(&mut place, &mut |step, storage| {
+            hoist_place(self.type_table, &mut place, &mut |step, storage| {
                 self.hoist_argument(step, &mut prefix, storage);
             });
             // The temp aliases the place, so payload mutation through it lands

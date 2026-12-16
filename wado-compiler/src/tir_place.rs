@@ -344,27 +344,38 @@ pub fn mut_ref_detaches(type_table: &TypeTable, place: &TirExpr) -> bool {
 /// so spelling the place a second time re-runs no side effect. A global named
 /// whole is the slot the store lands on; as a base it is read once, as
 /// another argument may replace it.
-pub fn hoist_place(place: &mut TirExpr, bind: &mut impl FnMut(&mut TirExpr, LetStorage)) {
+pub fn hoist_place(
+    type_table: &TypeTable,
+    place: &mut TirExpr,
+    bind: &mut impl FnMut(&mut TirExpr, LetStorage),
+) {
     if !matches!(place.kind, TirExprKind::GlobalVarGet { .. }) {
-        hoist_steps(place, bind);
+        hoist_steps(type_table, place, bind);
     }
 }
 
-fn hoist_steps(place: &mut TirExpr, bind: &mut impl FnMut(&mut TirExpr, LetStorage)) {
+fn hoist_steps(
+    type_table: &TypeTable,
+    place: &mut TirExpr,
+    bind: &mut impl FnMut(&mut TirExpr, LetStorage),
+) {
     match &mut place.kind {
         TirExprKind::FieldAccess { expr, .. }
         | TirExprKind::Unary {
             op: TirUnaryOp::Deref,
             expr,
-        } => hoist_steps(expr, bind),
+        } => hoist_steps(type_table, expr, bind),
         TirExprKind::Index { expr, index } => {
-            hoist_steps(expr, bind);
+            hoist_steps(type_table, expr, bind);
             hoist_operand(index, bind);
         }
         // A cast makes a value of its own, which the write lands on.
         TirExprKind::Convert { .. } | TirExprKind::Reinterpret { .. } => {
             bind(place, LetStorage::Planned);
         }
+        // A reference names another place, which rebinding the slot holding
+        // it between the two spellings would change.
+        _ if type_table.is_reference(place.type_id) => bind(place, LetStorage::Aliased),
         _ => hoist_operand(place, bind),
     }
 }
