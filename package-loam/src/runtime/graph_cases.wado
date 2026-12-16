@@ -10,6 +10,7 @@ use {
     GatherDims,
     Graph,
     Quantized,
+    QuantizedWeight,
     ScatterDims,
     Slots,
     Unary,
@@ -18,7 +19,7 @@ use {
     shared,
 } from "./hlo.wado";
 use { Any, Programs, Recorded, Recorder, Untyped, Value, typed } from "./recorded.wado";
-use { Experts, Picked, Pool, Routing, mixture_of_experts } from "./experts.wado";
+use { Experts, Picked, Pool, ProjectionPools, Routing, mixture_of_experts } from "./experts.wado";
 use { Budget, ExpertBytes, ExpertCounts, ExpertLayout, HeldExperts, StoredExperts } from "./held_experts.wado";
 use { HashMap } from "core:collections";
 use { HostWeight, stored_bytes } from "./weight.wado";
@@ -486,16 +487,12 @@ pub fn quantizing<affine G: Graph, E: Float = f32>(
     let quantized = Quantized { bits: 4, block: 32 };
     let product = g.quantized_product::<E, [A, B], C, Blocks, Blob, Zeros, [A, C]>(
         a,
-        &weight.0,
-        &weight.1,
-        Option::Some(&weight.2),
+        &QuantizedWeight { packed: &weight.0, scales: &weight.1, zero_points: Option::Some(&weight.2) },
         &quantized,
     );
     let rows = g.quantized_gather::<E, Rows, Blob, [A], Blocks, Zeros, [A, B]>(
-        &table.0,
+        &QuantizedWeight { packed: &table.0, scales: &table.1, zero_points: null },
         ids,
-        &table.1,
-        null,
         &quantized,
     );
     return [product, rows];
@@ -572,14 +569,14 @@ pub fn mixing<affine G: Graph, E: Float = f32>(
         g,
         x,
         router,
-        &up.0,
-        &up.1,
-        Option::Some(&up.2),
-        null,
-        &down.0,
-        &down.1,
-        Option::Some(&down.2),
-        null,
+        &ProjectionPools {
+            weight: QuantizedWeight { packed: &up.0, scales: &up.1, zero_points: null },
+            bias: Option::Some(&up.2),
+        },
+        &ProjectionPools {
+            weight: QuantizedWeight { packed: &down.0, scales: &down.1, zero_points: null },
+            bias: Option::Some(&down.2),
+        },
         &Experts {
             k: 2,
             normalized: true,
@@ -822,9 +819,7 @@ pub fn quantized_then<affine G: Graph>(
 ) -> G::Tensor<f32, [A, C]> with _ {
     let product = g.quantized_product::<f32, [A, B], C, Blocks, Blob, Zeros, [A, C]>(
         a,
-        &weight.0,
-        &weight.1,
-        Option::Some(&weight.2),
+        &QuantizedWeight { packed: &weight.0, scales: &weight.1, zero_points: Option::Some(&weight.2) },
         &Quantized { bits: 4, block: 32 },
     );
     let sums = g.reduce::<f32, [A, B], [A]>(a, Binary::Add, 0.0, [1]);
@@ -860,9 +855,7 @@ pub fn quantized_layer<affine G: Graph>(
     for let w of weights {
         products.push(g.quantized_product::<f32, [A, B], C, Blocks, Blob, Zeros, [A, C]>(
             a,
-            &w.0,
-            &w.1,
-            Option::Some(&w.2),
+            &QuantizedWeight { packed: &w.0, scales: &w.1, zero_points: Option::Some(&w.2) },
             &quantized,
         ));
     }

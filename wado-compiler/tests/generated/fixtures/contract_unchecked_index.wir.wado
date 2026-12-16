@@ -289,7 +289,9 @@ fn "contract_unchecked_index.wado/$cm_export__run"() {
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let value: i64;
+    let low: i64;
+    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
 }
 
 fn "core:prelude/list.wado/$hole_fmt$core:prelude/list.wado/$tmpl$59e16269228f9c88"($mv$t$h0, $mv$t$h1, $mv$t$h2, index, f) {
@@ -775,10 +777,6 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::from_iter<core:pre
                             $sroa_s_repr_106 = $sroa_write_back_108.repr;
                         }
                         $hfs_used_105 = $hfs_used_105 + $inline_encode_char_2: block -> i32 {
-                            if b0 <u 128 {
-                                builtin::array_set_u8($sroa_s_repr_106, $hfs_used_105, b0);
-                                break $inline_encode_char_2: 1;
-                            }
                             if b0 <u 2048 {
                                 builtin::array_set_u8($sroa_s_repr_106, $hfs_used_105, 192 | (b0 >>u 6));
                                 builtin::array_set_u8($sroa_s_repr_106, $hfs_used_105 + 1, 128 | (b0 & 63));
@@ -925,11 +923,11 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     $licm_repr_30 = self.repr;
     $licm_arith_31 = c <u 128;
     $hfs_used_33 = self.used;
-    b91: block {
-        l92: loop {
+    b90: block {
+        l91: loop {
             if i >= n {
                 self.used = $hfs_used_33;
-                break b91;
+                break b90;
             }
             $inline_core_prelude_string_wado_String__push_0: block {
                 if $licm_arith_31 {
@@ -953,7 +951,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
                 $hfs_used_33 = $hfs_used_33 + "core:prelude/string.wado/encode_char"($licm_repr_30, $hfs_used_33, c);
             };
             i = i + 1;
-            continue l92;
+            continue l91;
         };
     };
 }
@@ -1031,16 +1029,16 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
     is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$specialized0$dae[alt_prefix]"(f, is_negative, self);
     arr = f.buf.repr;
     self = is_negative + self;
-    b116: block {
-        l117: loop {
-            break_if b116 (self - is_negative) < 2;
+    b115: block {
+        l116: loop {
+            break_if b115 (self - is_negative) < 2;
             q = x /u 100_i64;
             tens = local.tee pair(builtin::i32_wrap_i64(x - (q * 100_i64))) / 10;
             builtin::array_set_u8(arr, self - 1, (48 + pair) - (tens * 10));
             builtin::array_set_u8(arr, self - 2, 48 + tens);
             self = self - 2;
             x = q;
-            continue l117;
+            continue l116;
         };
     };
     if self > is_negative {
@@ -1319,16 +1317,16 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<contract_un
     start_183 = $sroa_out_used_481;
     $sroa_out_used_481 = is_negative_65;
     t = start_183 + t;
-    b174: block {
-        l175: loop {
-            break_if b174 (t - start_183) < 2;
+    b173: block {
+        l174: loop {
+            break_if b173 (t - start_183) < 2;
             q = x /u 100_i64;
             tens = local.tee is_negative_65(builtin::i32_wrap_i64(x - (q * 100_i64))) / 10;
             builtin::array_set_u8($sroa_out_repr_480, t - 1, (48 + is_negative_65) - (tens * 10));
             builtin::array_set_u8($sroa_out_repr_480, t - 2, 48 + tens);
             t = t - 2;
             x = q;
-            continue l175;
+            continue l174;
         };
     };
     if t > start_183 {

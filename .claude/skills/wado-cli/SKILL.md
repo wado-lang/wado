@@ -325,8 +325,7 @@ the raw hints instead, positioned in the LSP's default UTF-16 encoding.
 `scip` takes a directory (default `.`) and writes a
 [SCIP](https://github.com/scip-code/scip) index of every `.wado` file under it,
 each analyzed as its own entry, to `--output` (default `index.scip`).
-`--exclude <pattern>`, a path pattern (`docs/spec-packages.md` § Path
-Patterns), repeatable and relative to that directory, leaves files out:
+`--exclude <pattern>`, a path pattern (`docs/spec-path-patterns.md`), repeatable and relative to that directory, leaves files out:
 
 ```sh
 wado query scip --output wado.scip --exclude 'wado-compiler/tests/**' .

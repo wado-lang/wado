@@ -1793,7 +1793,7 @@ boundaries (each sub-package is run in its own context). Add
 `[test].exclude = ["..."]` to `wado.toml` to skip extra paths. Files without
 `test` blocks are still parsed and compiled.
 
-`--filter <pattern>` is a [path pattern](./spec-packages.md#path-patterns),
+`--filter <pattern>` is a [path pattern](./spec-path-patterns.md),
 not a regex: `*` stays inside one path component and `**` spans any number. To
 match a file name at any depth, write `'**/*foo*'`. The runner exits non-zero
 on any compile failure, test failure, or `#[TODO]` test that unexpectedly
@@ -1971,6 +1971,13 @@ for let found of fs::walk_dir("src")? {          // lists each directory as it r
 }
 // `e.path` reaches the entry from the walk's root, so a name is compared as one
 for let found of fs::walk_dir(".", |e| fs::file_name(&e.path).unwrap() != ".git")? { ... }
+
+// A path pattern, as `wado.toml` and `--filter` read one; `glob` enters only
+// the directories a match may lie under
+let tests = fs::PathPattern::parse("src/**/*_test.wado")?;   // `?`, `[` reserved; `\*` is a `*`
+tests.matches("src/a/b_test.wado");                      // true, no I/O
+for let found of fs::glob(&tests)? { println(`${found?.path}`); }
+for let found of fs::glob("docs/*.md")? { ... }          // text: InvalidPattern if malformed
 
 // Path text, no I/O: `/`-separated and preopen-relative, never URL rules
 fs::join("build", "out.json");                   // "build/out.json"

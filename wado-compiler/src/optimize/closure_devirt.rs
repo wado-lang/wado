@@ -168,7 +168,7 @@ fn field_read_only_local(engine: &mut Engine, local: u32) -> bool {
     if engine.promoted_read_count(local) > 0 || engine.body_address_taken().contains(&local) {
         return false;
     }
-    let reads = engine.local_reads(local).to_vec();
+    let reads: Vec<ExprId> = engine.local_reads(local).collect();
     reads.iter().all(|&read| {
         let Some(NodeRef::Expr(access)) = engine.parent_of(NodeRef::Expr(read)) else {
             return false;

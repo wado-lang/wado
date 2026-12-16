@@ -1,7 +1,7 @@
 # Web Development Guide
 
 `wado-lang:web` binds the browser's DOM to Wado, generated from WebIDL, and
-serves the same bindings without a browser through `SurfaceDom`. The
+serves part of them without a browser through `SurfaceDom`. The
 `wado-package-standard` skill says where each kind of file goes.
 [README.md](./README.md) is the user manual, and
 [WEP: The Web Interface for Wado](../docs/wep-2026-04-01-web.md) the design.
@@ -10,10 +10,10 @@ serves the same bindings without a browser through `SurfaceDom`. The
 
 `idl/dom.webidl.json` is the vendored WebIDL slice, as a webidl2 AST.
 `wado-from-idl` generates two things from it: the bindings in `src/dom.wado`,
-and the browser glue in `glue/dom.js`, one shim per member over the main
-module's own signature. An object crosses as itself, so the glue keeps no
-table. `SurfaceDom` is written by hand; each node lives in its handle, linked
-to the others by theirs. `src/lib.wado` is the facade `wado-lang:web` names.
+and the browser glue in `glue/dom.js`, which answers the bindings from the
+page's own DOM. `SurfaceDom` answers part of the bindings without a browser,
+and a call it does not answer traps. It is written by hand. `src/lib.wado` is
+the facade `wado-lang:web` names.
 
 ## Generated Files
 

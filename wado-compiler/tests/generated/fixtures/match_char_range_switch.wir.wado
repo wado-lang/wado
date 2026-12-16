@@ -75,41 +75,41 @@ fn "match_char_range_switch.wado/run"() with Stdout {
     let b3: u32;
     let arr: ref Array<u8>;
     let q: u64;
-    let $cse_201: i32;
-    let $cse_202: i32;
+    let $cse_195: i32;
+    let $cse_196: i32;
     sum = 0;
     $sroa_$iter_0_byte_index_125 = 0;
     b0: block {
         l1: loop {
             break_if b0 $sroa_$iter_0_byte_index_125 >= 5;
-            $cse_201 = $sroa_$iter_0_byte_index_125 + 1;
-            $cse_202 = $sroa_$iter_0_byte_index_125 + 2;
+            $cse_195 = $sroa_$iter_0_byte_index_125 + 1;
+            $cse_196 = $sroa_$iter_0_byte_index_125 + 2;
             $inline_decode_char_at_1: block {
                 if local.tee b0(builtin::array_get_value<u8>(global:match_char_range_switch.wado::$const_obj_0, $sroa_$iter_0_byte_index_125)) <u 128 {
-                    $cse_201 = 1;
+                    $cse_195 = 1;
                     break $inline_decode_char_at_1;
                 }
                 if b0 <u 224 {
-                    $cse_201 = builtin::array_get_value<u8>(global:match_char_range_switch.wado::$const_obj_0, $cse_201);
-                    b0 = ((b0 & 31) << 6) | ($cse_201 & 63);
-                    $cse_201 = 2;
+                    $cse_195 = builtin::array_get_value<u8>(global:match_char_range_switch.wado::$const_obj_0, $cse_195);
+                    b0 = ((b0 & 31) << 6) | ($cse_195 & 63);
+                    $cse_195 = 2;
                     break $inline_decode_char_at_1;
                 }
                 if b0 <u 240 {
-                    $cse_201 = builtin::array_get_value<u8>(global:match_char_range_switch.wado::$const_obj_0, $cse_201);
-                    $cse_202 = builtin::array_get_value<u8>(global:match_char_range_switch.wado::$const_obj_0, $cse_202);
-                    b0 = (((b0 & 15) << 12) | (($cse_201 & 63) << 6)) | ($cse_202 & 63);
-                    $cse_201 = 3;
+                    $cse_195 = builtin::array_get_value<u8>(global:match_char_range_switch.wado::$const_obj_0, $cse_195);
+                    $cse_196 = builtin::array_get_value<u8>(global:match_char_range_switch.wado::$const_obj_0, $cse_196);
+                    b0 = (((b0 & 15) << 12) | (($cse_195 & 63) << 6)) | ($cse_196 & 63);
+                    $cse_195 = 3;
                     break $inline_decode_char_at_1;
                 }
-                $cse_201 = builtin::array_get_value<u8>(global:match_char_range_switch.wado::$const_obj_0, $cse_201);
-                $cse_202 = builtin::array_get_value<u8>(global:match_char_range_switch.wado::$const_obj_0, $cse_202);
+                $cse_195 = builtin::array_get_value<u8>(global:match_char_range_switch.wado::$const_obj_0, $cse_195);
+                $cse_196 = builtin::array_get_value<u8>(global:match_char_range_switch.wado::$const_obj_0, $cse_196);
                 b3 = builtin::array_get_value<u8>(global:match_char_range_switch.wado::$const_obj_0, $sroa_$iter_0_byte_index_125 + 3);
-                b0 = ((((b0 & 7) << 18) | (($cse_201 & 63) << 12)) | (($cse_202 & 63) << 6)) | (b3 & 63);
-                $cse_201 = 4;
+                b0 = ((((b0 & 7) << 18) | (($cse_195 & 63) << 12)) | (($cse_196 & 63) << 6)) | (b3 & 63);
+                $cse_195 = 4;
                 break $inline_decode_char_at_1;
             };
-            $sroa_$iter_0_byte_index_125 = $sroa_$iter_0_byte_index_125 + $cse_201;
+            $sroa_$iter_0_byte_index_125 = $sroa_$iter_0_byte_index_125 + $cse_195;
             sum = sum + b5: block -> i32 {
                 b6: block {
                     b7: block {
@@ -207,33 +207,33 @@ fn "match_char_range_switch.wado/run"() with Stdout {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_25, $sroa_$iter_0_byte_index_125);
         }
-        $cse_201 = out_25.used;
+        $cse_195 = out_25.used;
         out_25.used = $sroa_$iter_0_byte_index_125;
-        builtin::array_set_u8(out_25.repr, $cse_201, 45);
+        builtin::array_set_u8(out_25.repr, $cse_195, 45);
     } else {
     }
     if @unlikely(local.tee $sroa_$iter_0_byte_index_125(out_25.used + sum) > builtin::array_len(out_25.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_25, $sroa_$iter_0_byte_index_125);
     }
-    $cse_201 = out_25.used;
+    $cse_195 = out_25.used;
     out_25.used = $sroa_$iter_0_byte_index_125;
     arr = out_25.repr;
-    sum = $cse_201 + sum;
+    sum = $cse_195 + sum;
     b33: block {
         l34: loop {
-            break_if b33 (sum - $cse_201) < 2;
+            break_if b33 (sum - $cse_195) < 2;
             q = x /u 100_i64;
-            $cse_202 = local.tee $sroa_$iter_0_byte_index_125(builtin::i32_wrap_i64(x - (q * 100_i64))) / 10;
-            builtin::array_set_u8(arr, sum - 1, (48 + $sroa_$iter_0_byte_index_125) - ($cse_202 * 10));
-            builtin::array_set_u8(arr, sum - 2, 48 + $cse_202);
+            $cse_196 = local.tee $sroa_$iter_0_byte_index_125(builtin::i32_wrap_i64(x - (q * 100_i64))) / 10;
+            builtin::array_set_u8(arr, sum - 1, (48 + $sroa_$iter_0_byte_index_125) - ($cse_196 * 10));
+            builtin::array_set_u8(arr, sum - 2, 48 + $cse_196);
             sum = sum - 2;
             x = q;
             continue l34;
         };
     };
-    if sum > $cse_201 {
-        builtin::array_set_u8(arr, $cse_201, 48 + builtin::i32_wrap_i64(x %u 10_i64));
+    if sum > $cse_195 {
+        builtin::array_set_u8(arr, $cse_195, 48 + builtin::i32_wrap_i64(x %u 10_i64));
     }
     $inline_core_prelude_string_wado_String__internal_push_view_46: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_46;
@@ -241,14 +241,14 @@ fn "match_char_range_switch.wado/run"() with Stdout {
     sum = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
     $sroa_$iter_0_byte_index_125 = builtin::i32_wrap_i64(x >> 32_i64);
     sum = "match_char_range_switch.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(sum);
-    builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(local.tee $cse_201(out_25.used) + 1)), 0, out_25.repr, 0, $cse_201);
-    builtin::array_set_u8(arr, $cse_201, 10);
+    builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(local.tee $cse_195(out_25.used) + 1)), 0, out_25.repr, 0, $cse_195);
+    builtin::array_set_u8(arr, $cse_195, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
         }
-        $cse_201 = $cse_201 + 1;
-        "core:rt/cm_stream_write_raw_all_u8"($sroa_$iter_0_byte_index_125, arr, $cse_201);
+        $cse_195 = $cse_195 + 1;
+        "core:rt/cm_stream_write_raw_all_u8"($sroa_$iter_0_byte_index_125, arr, $cse_195);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {
@@ -272,7 +272,9 @@ fn "match_char_range_switch.wado/$cm_export__run"() {
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let value: i64;
+    let low: i64;
+    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
 }
 
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {

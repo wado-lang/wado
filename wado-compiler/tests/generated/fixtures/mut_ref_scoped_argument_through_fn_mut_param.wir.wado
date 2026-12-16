@@ -320,13 +320,13 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 global global:core:prelude/numeric.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 
 fn "mut_ref_scoped_argument_through_fn_mut_param.wado/$cm_export__$test_0_a_fn_closure_through_a_fn_mut_parameter_writes_the_element"() {
-    let $sroa_xs_repr_46: ref Array<i32>;
-    let $sroa_$held_0_value_48: i32;
-    $sroa_$held_0_value_48 = builtin::array_get_value<i32>(local.tee $sroa_xs_repr_46(array.new_fixed<i32>(1)), 0) + 1;
-    builtin::array_set<i32>($sroa_xs_repr_46, 0, $sroa_$held_0_value_48);
-    if @unlikely(local.tee $sroa_$held_0_value_48(builtin::array_get_value<i32>($sroa_xs_repr_46, 0)) != 2) {
+    let $sroa_xs_repr_45: ref Array<i32>;
+    let $sroa_$held_0_value_47: i32;
+    $sroa_$held_0_value_47 = builtin::array_get_value<i32>(local.tee $sroa_xs_repr_45(array.new_fixed<i32>(1)), 0) + 1;
+    builtin::array_set<i32>($sroa_xs_repr_45, 0, $sroa_$held_0_value_47);
+    if @unlikely(local.tee $sroa_$held_0_value_47(builtin::array_get_value<i32>($sroa_xs_repr_45, 0)) != 2) {
         cold_path;
-        "mut_ref_scoped_argument_through_fn_mut_param.wado/$test_0_a_fn_closure_through_a_fn_mut_parameter_writes_the_element$cold0"($sroa_$held_0_value_48);
+        "mut_ref_scoped_argument_through_fn_mut_param.wado/$test_0_a_fn_closure_through_a_fn_mut_parameter_writes_the_element$cold0"($sroa_$held_0_value_47);
         unreachable;
     }
     "wasi/task-return"(0);
@@ -351,7 +351,9 @@ fn "mut_ref_scoped_argument_through_fn_mut_param.wado/$hole_fmt$mut_ref_scoped_a
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let $contract_arg_0: i64;
+    let $contract_arg_1: i64;
+    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {

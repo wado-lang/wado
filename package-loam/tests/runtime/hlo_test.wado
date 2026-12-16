@@ -6,6 +6,7 @@ use {
     GatherDims,
     Graph,
     Quantized,
+    QuantizedWeight,
     ScatterDims,
     Slots,
     Unary,
@@ -671,14 +672,13 @@ test "a quantized product of one row sums as the same row among several does" {
         extents: [3, 2],
     });
     let quantized = Quantized { bits: 4, block: 16 };
+    let weight = QuantizedWeight { packed: &packed, scales: &scales, zero_points: null };
     let both = g.quantized_product::<f16, [A, B], C, D, B, D, [A, C]>(
         &cpu(Tensor {
             data: rows,
             extents: [2, k],
         }),
-        &packed,
-        &scales,
-        null,
+        &weight,
         &quantized,
     );
     for let r of 0..<2 {
@@ -687,9 +687,7 @@ test "a quantized product of one row sums as the same row among several does" {
                 data: rows[r * k..<(r + 1) * k].to_list(),
                 extents: [1, k],
             }),
-            &packed,
-            &scales,
-            null,
+            &weight,
             &quantized,
         );
         assert alone.value().data == both.value().data[r * 3..<(r + 1) * 3].to_list();
@@ -705,9 +703,7 @@ test "a quantized product reads each block less its zero point, times its scale"
     });
     let y: CpuTensor<f32, [A, C]> = g.quantized_product(
         &a,
-        &packed,
-        &scales,
-        Option::Some(&zero_points),
+        &QuantizedWeight { packed: &packed, scales: &scales, zero_points: Option::Some(&zero_points) },
         &Quantized { bits: 4, block: 16 },
     );
     assert y.value().extents == [2, 2] as List<i32>;
@@ -719,9 +715,7 @@ test "a quantized product without zero points centers each value at half its ran
     let [a, packed, scales] = quantized_weight();
     let y = g.quantized_product::<f32, [A, B], C, D, B, D, [A, C]>(
         &a,
-        &packed,
-        &scales,
-        null,
+        &QuantizedWeight { packed: &packed, scales: &scales, zero_points: null },
         &Quantized { bits: 4, block: 16 },
     );
     assert y.value().data == [0.5, 1.75, -24.0, 10.0] as List<f32>;
@@ -744,12 +738,14 @@ test "a quantized product unpacks two and eight bits as it does four" {
             data: a,
             extents: [2, 16],
         }),
-        &cpu(Tensor::<u8, [C, D, B]> {
-            data: pairs,
-            extents: [1, 1, 4],
-        }),
-        &one,
-        null,
+        &QuantizedWeight {
+            packed: &cpu(Tensor::<u8, [C, D, B]> {
+                data: pairs,
+                extents: [1, 1, 4],
+            }),
+            scales: &one,
+            zero_points: null,
+        },
         &Quantized { bits: 2, block: 16 },
     );
     assert twos.value().data == [0.5, -1.0] as List<f32>;
@@ -762,12 +758,14 @@ test "a quantized product unpacks two and eight bits as it does four" {
             data: b,
             extents: [1, 16],
         }),
-        &cpu(Tensor::<u8, [C, D, B]> {
-            data: bytes,
-            extents: [1, 1, 16],
-        }),
-        &one,
-        null,
+        &QuantizedWeight {
+            packed: &cpu(Tensor::<u8, [C, D, B]> {
+                data: bytes,
+                extents: [1, 1, 16],
+            }),
+            scales: &one,
+            zero_points: null,
+        },
         &Quantized { bits: 8, block: 16 },
     );
     assert eights.value().data == [36.0] as List<f32>;
@@ -819,10 +817,8 @@ test "a quantized gather dequantizes the rows it takes, and zeros for an index o
         extents: [2, 2],
     });
     let y: CpuTensor<f32, [C, D, B]> = g.quantized_gather(
-        &table,
+        &QuantizedWeight { packed: &table, scales: &scales, zero_points: Option::Some(&zero_points) },
         &indices,
-        &scales,
-        Option::Some(&zero_points),
         &Quantized { bits: 4, block: 16 },
     );
     assert y.value().extents == [2, 2, 20] as List<i32>;

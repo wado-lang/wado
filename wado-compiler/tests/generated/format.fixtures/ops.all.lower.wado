@@ -1878,12 +1878,7 @@ pub fn i8x16_eq(a: v128, b: v128) -> v128;
 pub fn i8x16_all_true(a: v128) -> bool;
 
 fn grown_capacity(capacity: i32, needed: i32) -> i32 {
-    let doubled: i32 = if (capacity > 1073741823) {
-        2147483647;
-    } else {
-        (capacity * 2);
-    };
-    return "core:prelude/numeric.wado::i32::max"(doubled, needed);
+    return "core:prelude/numeric.wado::i64::clamp$unchecked"((capacity as i64 * 2), needed as i64, 2147483647) as i32;
 }
 
 fn write_copy_is_final(result: core:prelude/async.wado/CopyResult, delivered: i32) -> bool {
@@ -2271,6 +2266,18 @@ fn i32::fmt_decimal(self: &i32, f: &mut core:prelude/format.wado/Formatter) {
 
 fn i32::fmt_into(self: &i32, f: &mut core:prelude/format.wado/Formatter) {
     self.i32::fmt_decimal(f);
+}
+
+pub fn i64::max(a: i64, b: i64) -> i64 {
+    return "core:builtin::core:builtin/select<i64>"((a > b), a, b);
+}
+
+pub fn i64::min(a: i64, b: i64) -> i64 {
+    return "core:builtin::core:builtin/select<i64>"((a < b), a, b);
+}
+
+pub fn "i64::clamp$unchecked"(value: i64, low: i64, high: i64) -> i64 {
+    return "core:prelude/numeric.wado::i64::min"("core:prelude/numeric.wado::i64::max"(value, low), high);
 }
 
 pub fn i64::abs(x: i64) -> i64 {
@@ -3175,6 +3182,8 @@ pub fn "core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/strin
 fn "core:prelude/slice.wado/Slice<u8>::internal_new"(repr: &Array<u8>, start: i32, end: i32) -> core:prelude/slice.wado/Slice<u8> {
     return Slice<u8> { repr: repr, start: start, end: end };
 }
+
+pub fn "core:builtin/select<i64>"(cond: bool, if_true: i64, if_false: i64) -> i64;
 
 pub fn "$variant_tag$core:prelude/option.wado/Option<i32>"(self: &core:prelude/option.wado/Option<i32>) -> i32 {
     return $variant_tag(self.value);

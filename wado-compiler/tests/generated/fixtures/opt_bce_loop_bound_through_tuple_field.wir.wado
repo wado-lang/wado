@@ -225,7 +225,7 @@ fn "opt_bce_loop_bound_through_tuple_field.wado/$cm_export__run"() {
     let new_repr: ref Array<u8>;
     let is_negative_109: bool;
     let x_113: i64;
-    let start_356: i32;
+    let start_364: i32;
     let $sroa_t_h1_981: i32;
     let $sroa_out_repr_1000: ref Array<u8>;
     let $sroa_out_used_1001: i32;
@@ -258,9 +258,9 @@ fn "opt_bce_loop_bound_through_tuple_field.wado/$cm_export__run"() {
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_1003(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1000, used: $sroa_out_used_1001 }), is_negative_109);
         $sroa_out_repr_1000 = $sroa_write_back_1003.repr;
     }
-    start_356 = $sroa_out_used_1001;
+    start_364 = $sroa_out_used_1001;
     $sroa_out_used_1001 = is_negative_109;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_1000, start_356, x_113, $load_3);
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_1000, start_364, x_113, $load_3);
     if @unlikely(local.tee $load_3($sroa_out_used_1001 + 1) > builtin::array_len($sroa_out_repr_1000)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_1003(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1000, used: $sroa_out_used_1001 }), $load_3);
@@ -317,7 +317,9 @@ fn "opt_bce_loop_bound_through_tuple_field.wado/$cm_export__run"() {
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let value: i64;
+    let low: i64;
+    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
 }
 
 fn "core:prelude/list.wado/$hole_fmt$core:prelude/list.wado/$tmpl$59e16269228f9c88"($mv$t$h0, $mv$t$h1, $mv$t$h2, index, f) {

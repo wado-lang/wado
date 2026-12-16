@@ -25,21 +25,22 @@ A review takes three steps:
    come from its parser (`package-gale-rust`, `package-wado`); a file in
    another language, or one that does not parse, is read in windows around its
    changed lines. The code comes before the tests and the most changed first.
-   Up to `--reviewers` reviewers (20) each read a batch of about 7k tokens of
-   them, and the units past the last batch go unread. The ten most changed
-   units are read twice, in two batches. Each reviewer reviews the logic as it
-   stands, so a defect the change left in place is a candidate too. They run nothing and report candidates, the
-   uncertain ones included. `tools/units.wado` prints the units of a merge.
+   Up to `--reviewers` reviewers each read a batch of them, and the units past
+   the last batch go unread. The most changed units are read twice, in two
+   batches. Each reviewer reviews the logic as it stands, so a defect the
+   change left in place is a candidate too. They run nothing and report
+   candidates, the uncertain ones included. `tools/units.wado` prints the units
+   of a merge.
 2. Triage. One call merges the candidates that name one defect and keeps the
-   twenty most severe. It reads the candidates alone, not the diff, and judges
-   none of them right or wrong. Where the call fails, the first twenty as the
+   most severe. It reads the candidates alone, not the diff, and judges none of
+   them right or wrong. Where the call fails, the first candidates as the
    searches found them go on.
 3. Reproduce. A reproducer per candidate kept reads the diff of the
    candidate's file and has three runs to show it with a test. Reading settles
    nothing: a candidate no run shows is not reported. Before the review Eddy
-   builds the tests of each package the change touches and the `wado` binary.
-   A Run that builds for longer than the API keeps its cache would otherwise
-   have the whole conversation written to the cache again.
+   builds the `wado` binary and the tests of each package the change touches.
+   A reproducer's run then does not build for longer than the API keeps its
+   cache, which would have the whole conversation written to the cache again.
 
 The steps run one after another, so a review takes longer than a single
 reviewer would.
@@ -83,7 +84,7 @@ takes a comment on a line, or 0.
 
 The reviewers are asked for none of this. Their instructions hold the review
 alone: what to look for, and for a reproducer, to show a candidate with a test
-that asserts the right behaviour. A second, smaller model (`--reporter`, Claude Haiku 5.5)
+that asserts the right behaviour. A second, smaller model (`--reporter`)
 then reads each reproducer's finding, the files it wrote and the runs it made,
 and names the finding's line, its test and the run that failed. Anything
 about how a finding is reported goes into that second prompt, so it cannot
@@ -121,8 +122,8 @@ file:
 wado run package-eddy/tools/spend.wado -- scratchpad/wiki/reviews/<head>/<review>.json
 ```
 
-In a Claude Code session the `eddy` skill runs
-the review and hands the findings to `code-review-response`.
+In a Claude Code session the `eddy` skill runs the review and hands the
+findings to `code-review-response`.
 
 ## Reviewing a Pull Request
 

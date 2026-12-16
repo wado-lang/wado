@@ -2,15 +2,14 @@
 
 The Wado language as a package: `assets/grammar/Wado.g4`, the grammar of
 Wado's whole syntax, and a parser [Gale](../package-gale) generates from it at
-build time. The Gale runtime is inlined into the generated parser, so none of it
-leaks to consumers.
+build time. A consumer depends on no Gale runtime.
 
 ## Library
 
 ```wado
 use { parse } from "wado-lang:wado";
 
-let result = parse(&src);
+let result = parse(&"fn main() { let x = 1; }");
 assert result.ok();
 ```
 

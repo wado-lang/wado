@@ -139,9 +139,5 @@ what the in-process test saves.
 
 ## Plan
 
-- [x] `verify` returns the mismatch as a `Result` error naming its rule.
-- [x] The engine, `src/reduce.wado`, with the input phase's transformations.
-- [x] The input phase on the Rust divergence: `package-gale-rust/tools/reduce.wado`.
-- [ ] The input phase on the TypeScript divergence.
-- [x] The grammar phase on the Rust divergence: `package-gale-rust/tools/reduce_grammar.wado`.
-- [ ] Alternate the input and grammar phases until neither shrinks.
+- The input phase on the TypeScript divergence.
+- Alternate the input and grammar phases until neither shrinks.

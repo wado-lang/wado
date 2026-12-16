@@ -52,6 +52,7 @@ pub(crate) mod multi_value_param;
 pub(crate) mod multi_value_return;
 mod param_specialize;
 mod peephole;
+mod range_comparison;
 mod ref_elim;
 mod scalar_forward;
 mod select_lowering;

@@ -106,7 +106,7 @@ fn "niri_if_arm_meet_nested_match_arm.wado/$cm_export__run"() {
     let b: i32;
     let new_repr: ref Array<u8>;
     let is_negative_86: bool;
-    let start_331: i32;
+    let start_339: i32;
     let $sroa_out_repr_975: ref Array<u8>;
     let $sroa_out_used_976: i32;
     let $sroa_write_back_978: ref "core:prelude/string.wado//String";
@@ -130,9 +130,9 @@ fn "niri_if_arm_meet_nested_match_arm.wado/$cm_export__run"() {
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_978(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_975, used: $sroa_out_used_976 }), is_negative_86);
         $sroa_out_repr_975 = $sroa_write_back_978.repr;
     }
-    start_331 = $sroa_out_used_976;
+    start_339 = $sroa_out_used_976;
     $sroa_out_used_976 = is_negative_86;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_975, start_331, now, a);
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_975, start_339, now, a);
     if @unlikely(local.tee a($sroa_out_used_976 + 1) > builtin::array_len($sroa_out_repr_975)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_978(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_975, used: $sroa_out_used_976 }), a);
@@ -189,7 +189,9 @@ fn "niri_if_arm_meet_nested_match_arm.wado/$cm_export__run"() {
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let value: i64;
+    let low: i64;
+    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
 }
 
 fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_count) {

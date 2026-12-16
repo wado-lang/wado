@@ -80,14 +80,5 @@ belongs where the model is trained.
 
 ## Roadmap
 
-- [x] GPT-2's pipeline.
-- [x] Gemma 3's pipeline, SentencePiece's spelling: the `Replace` normalizer
-  that spells a space as `▁`, no pre-tokenizer, BPE that falls back to `<0xXX>`
-  byte tokens, a `TemplateProcessing` that puts `<bos>` first, and the decoder
-  that reverses them. Under it the decoder runs over added tokens too, so `▁▁`
-  decodes as two spaces.
-- [x] gpt-oss's pipeline: a `Split` by o200k's pattern ahead of a `ByteLevel`
-  that applies none, and BPE that ignores merges, taking a piece the
-  vocabulary spells whole as that token.
-- [ ] Load time. Building the maps of Gemma's 262144 tokens and 514906 merges
+- Load time. Building the maps of Gemma's 262144 tokens and 514906 merges
   dominates the first call.

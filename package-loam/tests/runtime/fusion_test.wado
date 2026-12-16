@@ -1,4 +1,4 @@
-use { Binary, DotDims, Graph, Quantized, Unary } from "../../src/runtime/hlo.wado";
+use { Binary, DotDims, Graph, Quantized, QuantizedWeight, Unary } from "../../src/runtime/hlo.wado";
 use { Kernel, Plan, planned, replanned, splats_of } from "../../src/runtime/fusion.wado";
 use { Any, Recorded, Recorder, Untyped, Value, constants, typed } from "../../src/runtime/recorded.wado";
 use {
@@ -318,9 +318,7 @@ test "a quantized product computes what follows it in its epilogue" {
     let residual = r.parameter::<f32, Untyped>([1, 3, 4]);
     let product = r.quantized_product::<f32, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped>(
         &x,
-        &packed,
-        &scales,
-        null,
+        &QuantizedWeight { packed: &packed, scales: &scales, zero_points: null },
         &Quantized { bits: 4, block: 32 },
     );
     let y = r.binary(Binary::Add, &product, &residual);
@@ -340,9 +338,7 @@ fn quantized_by(r: &mut Recorder, x: &Value<f32, Untyped>, columns: i32) -> Valu
     let scales = r.parameter::<f32, [Untyped, Untyped]>([columns, 2]);
     return r.quantized_product::<f32, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped>(
         x,
-        &packed,
-        &scales,
-        null,
+        &QuantizedWeight { packed: &packed, scales: &scales, zero_points: null },
         &Quantized { bits: 4, block: 32 },
     );
 }
@@ -377,9 +373,7 @@ test "quantized products by weights of other blocks do not launch as one" {
     let scales = r.parameter::<f32, [Untyped, Untyped]>([4, 4]);
     let k = r.quantized_product::<f32, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped>(
         &x,
-        &packed,
-        &scales,
-        null,
+        &QuantizedWeight { packed: &packed, scales: &scales, zero_points: null },
         &Quantized { bits: 4, block: 16 },
     );
     let recorded = r.finished([q.id, k.id]);

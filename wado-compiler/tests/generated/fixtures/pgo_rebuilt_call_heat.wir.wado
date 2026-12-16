@@ -85,13 +85,13 @@ fn "pgo_rebuilt_call_heat.wado/mix"(x) {
 fn "pgo_rebuilt_call_heat.wado/hot"(n) {
     let s: i32;
     let current: i32;
-    let $sroa_$iter_0_next_20: i32;
+    let $sroa_$iter_0_next_19: i32;
     s = 0;
-    $sroa_$iter_0_next_20 = 0;
+    $sroa_$iter_0_next_19 = 0;
     b0: block {
         l1: loop {
-            break_if b0 $sroa_$iter_0_next_20 >= n;
-            $sroa_$iter_0_next_20 = local.tee current($sroa_$iter_0_next_20) + 1;
+            break_if b0 $sroa_$iter_0_next_19 >= n;
+            $sroa_$iter_0_next_19 = local.tee current($sroa_$iter_0_next_19) + 1;
             s = s + (local.tee s(((local.tee s(((local.tee s(((local.tee s(((local.tee s(((local.tee s((current * 31) + black_box(7)) ^ (s >> 3)) * 17) + black_box(5)) ^ (s >> 5)) * 13) + black_box(3)) ^ (s >> 7)) * 11) + black_box(2)) ^ (s >> 11)) * 7) + black_box(1)) ^ (s >> 13)) * 5) + black_box(9)) ^ (s >> 2) + 1);
             continue l1;
         };
@@ -151,7 +151,9 @@ fn "pgo_rebuilt_call_heat.wado/$cm_export__run"() {
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let value: i64;
+    let low: i64;
+    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
 }
 
 fn "core:prelude/numeric.wado/count_digits_u64"(val) {

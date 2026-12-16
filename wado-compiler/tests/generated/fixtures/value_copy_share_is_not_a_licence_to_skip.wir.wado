@@ -438,14 +438,14 @@ fn "value_copy_share_is_not_a_licence_to_skip.wado/$cm_export__$test_4_a_release
 
 fn "value_copy_share_is_not_a_licence_to_skip.wado/$cm_export__$test_5_a_share_does_not_outlive_an_in_place_assignment_under_a_stored_reference"() {
     let $sroa_b_repr_30: ref Array<i32>;
-    let $sroa_write_back_38: ref "core:prelude/list.wado//List<i32>";
+    let $sroa_write_back_37: ref "core:prelude/list.wado//List<i32>";
     $sroa_b_repr_30 = array.new_fixed<i32>(1, 2);
     let $array_clone_dst_2: ref Array<i32>;
     builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>(2)), 0, $sroa_b_repr_30, 0, 2);
     if @unlikely(2 >= builtin::array_len($array_clone_dst_2)) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_38(struct.new "core:prelude/list.wado//List<i32>" { repr: $array_clone_dst_2, used: 2 }));
-        $array_clone_dst_2 = $sroa_write_back_38.repr;
+        "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_37(struct.new "core:prelude/list.wado//List<i32>" { repr: $array_clone_dst_2, used: 2 }));
+        $array_clone_dst_2 = $sroa_write_back_37.repr;
     }
     builtin::array_set<i32>($array_clone_dst_2, 2, 3);
     "wasi/task-return"(0);
@@ -453,14 +453,14 @@ fn "value_copy_share_is_not_a_licence_to_skip.wado/$cm_export__$test_5_a_share_d
 
 fn "value_copy_share_is_not_a_licence_to_skip.wado/$cm_export__$test_6_a_share_does_not_outlive_an_in_place_assignment_under_a_reference_local"() {
     let $sroa_b_repr_28: ref Array<i32>;
-    let $sroa_write_back_36: ref "core:prelude/list.wado//List<i32>";
+    let $sroa_write_back_35: ref "core:prelude/list.wado//List<i32>";
     $sroa_b_repr_28 = array.new_fixed<i32>(1, 2);
     let $array_clone_dst_2: ref Array<i32>;
     builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>(2)), 0, $sroa_b_repr_28, 0, 2);
     if @unlikely(2 >= builtin::array_len($array_clone_dst_2)) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_36(struct.new "core:prelude/list.wado//List<i32>" { repr: $array_clone_dst_2, used: 2 }));
-        $array_clone_dst_2 = $sroa_write_back_36.repr;
+        "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_35(struct.new "core:prelude/list.wado//List<i32>" { repr: $array_clone_dst_2, used: 2 }));
+        $array_clone_dst_2 = $sroa_write_back_35.repr;
     }
     builtin::array_set<i32>($array_clone_dst_2, 2, 3);
     "wasi/task-return"(0);
@@ -495,7 +495,9 @@ fn "value_copy_share_is_not_a_licence_to_skip.wado/$hole_fmt$value_copy_share_is
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let $contract_arg_0: i64;
+    let $contract_arg_1: i64;
+    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {
@@ -1046,7 +1048,8 @@ fn "core:prelude/string.wado/$hole_fmt$core:prelude/string.wado/$tmpl$ce9bda9252
 }
 
 fn "core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(capacity) {
-    return select i32(capacity > 4, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), 4);
+    let $contract_arg_0: i64;
+    return builtin::i32_wrap_i64(select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > 4_i64, local.tee $contract_arg_0(builtin::i64_extend_i32_s(capacity) * 2_i64), 4_i64)), 2147483647_i64));
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"(buf) {

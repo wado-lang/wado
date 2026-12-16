@@ -7,7 +7,7 @@ use { Deserialize } from "core:serde";
 use { CodeWriter, FnSpec, ImplSpec, ParamSpec, StructSpec, Vis, byte_string_literal, wado } from "wado-lang:wadopoet";
 use { ExpertPlan } from "./emit_experts.wado";
 use { AttentionOperands, AttentionOptions, CoreNode } from "./core.wado";
-use { from_i64, typed_call } from "./emit_ops.wado";
+use { Lifted, Tensors, from_i64, typed_call } from "./emit_ops.wado";
 use {
     Carrier,
     Grown,
@@ -46,7 +46,7 @@ use {
 use { padding } from "./pad.wado";
 use { Condition, Poly, equalities } from "./poly.wado";
 use { Axis, Shape } from "./shape.wado";
-use { Elements, Graph, InPlace, Known, ValueInfo, settled } from "./graph.wado";
+use { Elements, Graph, InPlace, ValueInfo, settled } from "./graph.wado";
 use { kind_of_dtype } from "./element.wado";
 use { ElementKind } from "./runtime/tensor.wado";
 use { IfBranch, branches, branches_of, lowering_of } from "./lowering.wado";
@@ -1029,7 +1029,7 @@ fn emit_compute(
     if room matches { Some(_) } {
         compute.add_param({ name: "room", type: "i32" });
     }
-    let Entry { lines: mut lines, symbols: mut symbols, taken_args, first_weight, class, chosen, cache_fits } = entry;
+    let Entry { lines: mut lines, symbols: mut symbols, arguments, class, chosen, cache_fits } = entry;
     // `recorded` takes the branches where it takes the lengths.
     let [record, least] = if chosen.is_empty() {
         [RECORDED, `${RECORDED}(recorder, &${LEAST_EXTENTS}())`];
@@ -1040,7 +1040,7 @@ fn emit_compute(
             `${RECORDED}(recorder, &${LEAST_EXTENTS}(), &${CHOSEN} { ${unchosen.join(", ")} })`,
         ];
     };
-    let erased = erased_arguments(&taken_args, first_weight);
+    let erased = arguments.erased();
     lines.push(
         `let results = model.programs.run(backend, [${class.join(", ")}], ${record}, || [${erased.join(
             ", ",
@@ -1098,9 +1098,9 @@ compiled for the capacities.${room_note}`,
             w.line(&line);
         }
     });
-    emit_recorded(w, names, &taken_args, first_weight, &returned, crossing, !chosen.is_empty(), false);
-    emit_least_extents(w, checked, carriers, names, owed, padded, &taken_args, per_row)?;
-    emit_held(w, graph, checked, kept, context.experts, first_weight, least);
+    emit_recorded(w, names, &arguments, &returned, crossing, !chosen.is_empty(), false);
+    emit_least_extents(w, checked, carriers, names, owed, padded, &arguments, per_row)?;
+    emit_held(w, graph, checked, kept, context.experts, arguments.first(Crossed::Weight), least);
     return Result::Ok(());
 }
 
@@ -1129,14 +1129,12 @@ struct EntryContext {
 }
 
 /// What an entry has made by the time it can run its program: its `lines`, the
-/// lengths, what the program takes, its weights from `first_weight` on, what
-/// tells its programs apart, the fields of `chosen`, and what `fitted_fields`
-/// fits the cache to the capacities by.
+/// lengths, what the program takes, what tells its programs apart, the fields
+/// of `chosen`, and what `fitted_fields` fits the cache to the capacities by.
 struct Entry {
     lines: List<String>,
     symbols: Symbols,
-    taken_args: List<ProgramArgument>,
-    first_weight: i32,
+    arguments: ProgramArguments,
     class: List<String>,
     chosen: List<String>,
     cache_fits: String,
@@ -1244,17 +1242,19 @@ fn prepared_entry(
     }
     // A capacity reads its length, and an unpadded symbol is its own capacity.
     symbols.use_what(&capacities);
-    // What the program takes, in the order `recorded` makes its parameters:
-    // the inputs and the cache, whose extents are the shape class, then the
-    // lengths and the weights.
-    let mut taken_args: List<ProgramArgument> = [];
+    let mut arguments = ProgramArguments {};
     for let vi of &taken {
-        taken_args.push(ProgramArgument::of(checked, names, &vi.name, Crossed::Input));
+        arguments.push(ProgramArgument::of(checked, names, &vi.name, Crossed::Input));
     }
     for let [past, _] of crossing.pairs {
-        taken_args.push(ProgramArgument::of(checked, names, &past, Crossed::Cache));
+        arguments.push(ProgramArgument::of(checked, names, &past, Crossed::Cache));
     }
-    let mut class: List<String> = taken_args.into_iter().map(|a| `backend.extents_of(&${a.held()})`).collect();
+    // The extents of the inputs and the cache are the shape class.
+    let mut class: List<String> = arguments.taken
+        .into_iter()
+        .take(arguments.first(Crossed::Length))
+        .map(|a| `backend.extents_of(&${a.held()})`)
+        .collect();
     // The branches the host took tell the programs apart too.
     for let c of chosen {
         class.push(`[chosen.${c}.unwrap() as i32]`);
@@ -1281,7 +1281,7 @@ fn prepared_entry(
                 },
             };
             fields.push(`${ident}: backend.upload(&Tensor::<i64, ${axes}> { data: ${data}, extents: ${extents} })`);
-            taken_args.push(ProgramArgument {
+            arguments.push(ProgramArgument {
                 crossed: Crossed::Length,
                 tensor: symbol,
                 ident,
@@ -1293,15 +1293,13 @@ fn prepared_entry(
         // A program holds as many rows of lengths as it was recorded with.
         class.push(`backend.extents_of(&lengths.${symbols.ident(&read[0])})`);
     }
-    let first_weight = taken_args.len();
     for let weight of weight_names(graph, kept, experts) {
-        taken_args.push(ProgramArgument::of(checked, names, &weight, Crossed::Weight));
+        arguments.push(ProgramArgument::of(checked, names, &weight, Crossed::Weight));
     }
     return Result::Ok(Entry {
         lines,
         symbols,
-        taken_args,
-        first_weight,
+        arguments,
         class,
         chosen,
         cache_fits,
@@ -1439,8 +1437,8 @@ fn emit_decode(
     class.push("sampler.key()");
     class.push("backend.extents_of(&decoding.tokens)");
     class.push("backend.extents_of(&decoding.position)");
-    let taken = entry.taken_args;
-    let erased = erased_arguments(&taken, entry.first_weight);
+    let arguments = entry.arguments;
+    let erased = arguments.erased();
     let chosen_argument = if chooses { ", &chosen" } else { "" };
     lines.push(
         `let results = model.programs.run(backend, [${class.join(
@@ -1507,8 +1505,8 @@ token's among them, and the cache the ones before it.";
     });
     // Both entries run one program, which `decode` emits.
     if !apart {
-        emit_decoded(w, context, axes, &taken, chooses)?;
-        emit_recorded(w, names, &taken, entry.first_weight, &[], crossing, chooses, true);
+        emit_decoded(w, context, axes, &arguments, chooses)?;
+        emit_recorded(w, names, &arguments, &[], crossing, chooses, true);
     }
     return Result::Ok(());
 }
@@ -1694,7 +1692,7 @@ fn emit_decoded(
     w: &mut CodeWriter,
     context: &EntryContext,
     axes: &DecodingAxes,
-    taken: &List<ProgramArgument>,
+    arguments: &ProgramArguments,
     chooses: bool,
 ) -> Result<(), EmitError> {
     let EntryContext { checked, names, read, owed, per_row, .. } = *context;
@@ -1708,7 +1706,7 @@ fn emit_decoded(
     let mut build_arguments: List<String> = ["backend"];
     // Where the cache starts among what a step carries: past the inputs it carries.
     let mut first_cached = 0;
-    for let a of *taken {
+    for let a of arguments.taken {
         if a.crossed matches { _::Input } {
             decoded.add_param({ name: a.ident, type: `&${bk}::Tensor<${a.element}, ${a.axes}>` });
             if a.tensor != axes.ids && a.tensor != axes.mask {
@@ -1833,7 +1831,7 @@ fn emit_least_extents(
     names: &Names,
     owed: &List<[Grown, Option<Poly>]>,
     padded: &List<String>,
-    taken: &List<ProgramArgument>,
+    arguments: &ProgramArguments,
     per_row: bool,
 ) -> Result<(), EmitError> {
     let mut symbols = Symbols::at_one(carriers, names);
@@ -1841,7 +1839,7 @@ fn emit_least_extents(
     let mut lines: List<String> = [];
     let mut capacities = at_capacities(&mut symbols, &mut lines, padded, owed, names, &null)?;
     let mut extents: List<String> = [];
-    for let a of *taken {
+    for let a of &arguments.taken {
         extents.push(if a.crossed matches { _::Length } {
             // One length every row shares, where each row holds its own.
             if per_row {
@@ -1957,7 +1955,8 @@ fn at_capacities(
 }
 
 /// Where an argument of the program crosses from: as `build` takes it, and
-/// so as `compute` holds it and `recorded` binds it.
+/// so as `compute` holds it and `recorded` binds it. The program takes them
+/// in this order.
 enum Crossed {
     Input,
     Cache,
@@ -2014,8 +2013,8 @@ impl ProgramArgument {
     }
 
     /// The parameter `recorded` makes of the argument, of the extents at `at`.
-    fn parameter(&self, at: &String) -> String {
-        return `recorder.parameter::<${self.element}, ${self.axes}>(extents[${*at}])`;
+    fn parameter(&self, at: i32) -> String {
+        return `recorder.parameter::<${self.element}, ${self.axes}>(extents[${at}])`;
     }
 }
 
@@ -2030,9 +2029,52 @@ fn cache_from_results(first: i32) -> String {
     return `restored_fields(backend, &results, ${first})`;
 }
 
-/// `taken` up to `first_weight` as the program takes it.
-fn erased_arguments(taken: &List<ProgramArgument>, first_weight: i32) -> List<String> {
-    return taken.into_iter().take(first_weight).map(|a| a.erased()).collect();
+/// What an entry's program takes, in the order `recorded` makes its
+/// parameters, which is the order `Crossed` lists. A decoding program takes
+/// its own values between the lengths and the weights.
+struct ProgramArguments {
+    taken: List<ProgramArgument> = [],
+}
+
+impl ProgramArguments {
+    fn push(&mut self, argument: ProgramArgument) {
+        if let Some(last) = self.taken.last() {
+            assert last.crossed <= argument.crossed, "the arguments are taken in the order `Crossed` lists";
+        }
+        self.taken.push(argument);
+    }
+
+    /// Where the arguments crossing as `crossed` begin, before any decoding
+    /// values.
+    fn first(&self, crossed: Crossed) -> i32 {
+        return self.taken.into_iter().filter(|a| a.crossed < crossed).count();
+    }
+
+    /// The arguments crossing as `crossed`, which come before any decoding
+    /// values, each beside its name and the parameter `recorded` makes of it.
+    fn parameters(&self, crossed: Crossed) -> List<[String, String]> {
+        assert crossed != Crossed::Weight, "the weights' place moves with the decoding values";
+        let first = self.first(crossed);
+        let mut all: List<[String, String]> = [];
+        for let [at, a] of self.taken.into_iter().filter(|a| a.crossed == crossed).enumerate() {
+            all.push([a.ident, a.parameter(first + at)]);
+        }
+        return all;
+    }
+
+    /// Where the weights' extents begin. Where `decoding`, the decoding values
+    /// come before them, so they are counted from the end.
+    fn weights_at(&self, decoding: bool) -> String {
+        if decoding {
+            return `extents.len() - ${self.taken.len() - self.first(Crossed::Weight)}`;
+        }
+        return `${self.first(Crossed::Weight)}`;
+    }
+
+    /// The arguments before the weights, as the program takes them.
+    fn erased(&self) -> List<String> {
+        return self.taken.into_iter().take(self.first(Crossed::Weight)).map(|a| a.erased()).collect();
+    }
 }
 
 /// The weights as the program takes them.
@@ -2116,15 +2158,14 @@ they do not read from `source` as a pass picks them.",
     });
 }
 
-/// `recorded`: [`build`] recorded over parameters, one for each of `taken`,
-/// in its order, for a backend to compile, taking the branches `chosen` where
-/// `chooses`. `decoding` records [`DECODED`] as `RECORDED_DECODED` instead,
-/// over what `Decoding` takes between `taken` and its weights.
+/// `recorded`: [`build`] recorded over parameters, one for each of
+/// `arguments`, in its order, for a backend to compile, taking the branches
+/// `chosen` where `chooses`. `decoding` records [`DECODED`] as
+/// `RECORDED_DECODED` instead, over what `Decoding` takes before the weights.
 fn emit_recorded(
     w: &mut CodeWriter,
     names: &Names,
-    taken: &List<ProgramArgument>,
-    first_weight: i32,
+    arguments: &ProgramArguments,
     returned: &List<String>,
     crossing: &Crossing,
     chooses: bool,
@@ -2144,48 +2185,41 @@ fn emit_recorded(
     if chooses {
         recorded.add_param({ name: "chosen", type: `&${CHOSEN}` });
     }
+    let [first_cache, first_weight] = [
+        arguments.first(Crossed::Cache),
+        arguments.first(Crossed::Weight),
+    ];
+    let weights_at = arguments.weights_at(decoding);
     recorded.set_return_type("Recorded").emit(w, |w| {
-        // The weights come last, past however many values the sampler takes.
-        let extents_at = |at: i32| if decoding && at >= first_weight {
-            `extents.len() - ${taken.len() - at}`;
-        } else {
-            `${at}`;
-        };
-        let mut arguments: List<String> = ["recorder"];
-        for let [at, a] of taken.into_iter().enumerate() {
-            if a.crossed matches { _::Input } {
-                w.line(`let ${a.ident} = ${a.parameter(&extents_at(at))};`);
-                arguments.push(`&${a.ident}`);
-            }
+        let mut passing: List<String> = ["recorder"];
+        for let [ident, parameter] of arguments.parameters(Crossed::Input) {
+            w.line(`let ${ident} = ${parameter};`);
+            passing.push(`&${ident}`);
         }
         if crossing.has_cache() {
-            // The cache follows the inputs.
-            let first_cache = taken.into_iter().filter(|a| a.crossed matches { _::Input }).count();
             w.line(`let cache: ${CACHE}<Recorder> = recorded_fields(recorder, extents, ${first_cache});`);
-            arguments.push("&cache");
+            passing.push("&cache");
         }
         let mut lengths: List<String> = [];
-        for let [at, a] of taken.into_iter().enumerate() {
-            if a.crossed matches { _::Length } {
-                lengths.push(`${a.ident}: ${a.parameter(&extents_at(at))}`);
-            }
+        for let [ident, parameter] of arguments.parameters(Crossed::Length) {
+            lengths.push(`${ident}: ${parameter}`);
         }
         if !lengths.is_empty() {
             w.line(`let lengths = ${LENGTHS}::<Recorder> { ${lengths.join(", ")} };`);
-            arguments.push("&lengths");
+            passing.push("&lengths");
         }
         if decoding {
             w.line(`let decoding = Decoding::recorded(recorder, extents, ${first_weight}, sampler);`);
         }
         if chooses {
-            arguments.push("chosen");
+            passing.push("chosen");
         }
-        w.line(`let weights: ${PARAMS}<Recorder> = recorded_fields(recorder, extents, ${extents_at(first_weight)});`);
-        arguments.push("&weights");
+        w.line(`let weights: ${PARAMS}<Recorder> = recorded_fields(recorder, extents, ${weights_at});`);
+        passing.push("&weights");
         if decoding {
-            arguments.push("&decoding");
+            passing.push("&decoding");
         }
-        w.line(`let passed = ${if decoding { DECODED } else { "build" }}(${arguments.join(", ")});`);
+        w.line(`let passed = ${if decoding { DECODED } else { "build" }}(${passing.join(", ")});`);
         let mut results: List<String> = [];
         if decoding {
             results.push("passed.0.id");
@@ -2704,7 +2738,8 @@ fn node_calls(
     if let Attention(options) = &operation.op {
         return attention_call(operation, options, checked, names, exprs, symbols);
     }
-    return Result::Ok([bound_to(&operation.results[0], typed_call(operation, checked, exprs, symbols)?, names, exprs)]);
+    let call = typed_call(operation, &Tensors { checked, exprs }, symbols)?;
+    return Result::Ok([bound_to(&operation.results[0], call, names, exprs)]);
 }
 
 /// `node`'s call where it reads a tensor each row's lengths computed, or
@@ -2734,46 +2769,23 @@ fn lifted_call(
         Lifted(read) => [read, false],
         Folded(read) => [read, true],
     };
-    // A builder reads only the node's own tensors, so a scope of those stands in.
-    let mut local = Checked {
-        shapes: HashMap::<String, Shape>::new(),
-        elements: HashMap::<String, ElementKind>::new(),
-        known: HashMap::<String, Known>::new(),
-        owed: [],
-    };
-    let mut operands = Operands {};
-    for let tensor of operation.operands.into_iter().chain(operation.results.into_iter()) {
-        if let Some(shape) = shapes.get(tensor) {
-            local.shapes[tensor] = shape;
-            local.elements[tensor] = checked.elements[tensor];
-        }
-        if let Some(known) = checked.known.get(tensor) {
-            local.known[tensor] = known;
-        }
-        if let Some(value) = exprs.values.get(tensor) {
-            operands.values[tensor] = value;
-        }
-        if exprs.borrowed.contains(tensor) {
-            operands.borrowed.insert(tensor);
-        }
-    }
+    let mut lifted = Lifted {};
     for let tensor of read {
-        let lifted = lifted_shape(&shapes[tensor]);
+        let rows = lifted_shape(&shapes[tensor]);
         if !folds {
-            local.shapes[tensor] = lifted;
+            lifted.shapes[tensor] = rows;
             continue;
         }
         let folded = folded_rows(&shapes[tensor], &out, &symbols.rows().unwrap()).unwrap();
-        operands.values[tensor] = `backend.reshape::<${checked.elements[tensor]}, [${axis_list(&lifted)}], [${axis_list(
+        lifted.values[tensor] = `backend.reshape::<${checked.elements[tensor]}, [${axis_list(&rows)}], [${axis_list(
             &folded,
         )}]>(${exprs.reference(&tensor)}, ${symbols.spell_shape(&folded)?})`;
-        operands.borrowed.remove(tensor);
-        local.shapes[tensor] = folded;
+        lifted.shapes[tensor] = folded;
     }
     if !folds {
-        local.shapes[output] = lifted_shape(&out);
+        lifted.shapes[output] = lifted_shape(&out);
     }
-    return Result::Ok(Option::Some(typed_call(operation, &local, &operands, symbols)?));
+    return Result::Ok(Option::Some(typed_call(operation, &Tensors { checked, exprs, lifted }, symbols)?));
 }
 
 /// `shape` with the rows of `[Slots]` ahead of its axes.
