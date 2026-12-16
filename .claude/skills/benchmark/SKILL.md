@@ -52,8 +52,7 @@ mise run on-task-started
    the lowest ms/iter (throttling only ever slows things down).
    `benchmark/tools/pick.wado` prints the same choice as text. http-routing's
    tables are written by hand: req/s (higher is better), one table per worker
-   shape. Keep measured figures inside tables — prose around them is not
-   re-measured and drifts. An input size in the prose comes from the program's
+   shape. An input size in the prose comes from the program's
    output, so compare each one with the run.
 6. wasm-size: `mise run report-wasm-size`, then update `wasm-size/README.md`.
    `mise -C wasm-size ls` names Zig, and `moon version` names Moonbit.

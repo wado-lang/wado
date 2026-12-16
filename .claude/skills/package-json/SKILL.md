@@ -16,13 +16,11 @@ benchmarks commit none, so they measure against the newest release of each.
 - Write `"latest"` for every dependency, `devDependencies` included.
 - `latest` is a dist-tag, not "the newest version". Some packages publish their
   newest line under another tag, and `latest` then installs an older release
-  without a warning. For such a package write that tag (`"next"`).
+  without a warning. For such a package write that tag.
   `npm view <package> dist-tags` shows the tags.
 - Leave a package undeclared when another dependency's `peerDependencies` names
   it, even where your code imports it. npm installs the peer on its own, within
   the range required, where a direct `"latest"` could fall outside it.
-  `@vscode/wasm-wasi-lsp` in `wado-vscode/` brings `vscode-languageclient` and
-  `@vscode/wasm-wasi` this way.
 - `@types/vscode` takes the newest release that is not above `engines.vscode`,
   as a `~` range: `vsce` refuses a dist-tag there, and a newer one. Raise both
   together, `engines.vscode` to the newest VS Code. Wado is too new to support
@@ -35,8 +33,7 @@ bug, and supporting it would bend this repository around that bug. It is not
 allowed because the newest release needs work here.
 
 A pin carries its reason beside it, in a `"//"` key of the same
-`package.json`: the bug and the upstream issue, written fully qualified
-(`bytecodealliance/jco#123`). Remove the pin once a release fixes the bug.
+`package.json`: the bug and the upstream issue. Remove the pin once a release fixes the bug.
 
 ## Updates
 

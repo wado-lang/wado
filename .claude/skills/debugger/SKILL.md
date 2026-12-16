@@ -88,21 +88,9 @@ grep -a '^\$[0-9]* = ' scratchpad/gdb.log | sort -u
 
 The debugger answers "what is this value here". When the question is "where
 else does this invariant break", an assertion at the point the invariant must
-hold enumerates every violation in one run and keeps doing so afterwards —
-the same reason a newtype that makes an illegal name unconstructible beats
-chasing one miscompile at a time. Reach for `debug_assert!` / `assert!` in the
-merge or registration step first, and for gdb once it fires and you need the
-values behind it.
-
-## Common commands
-
-| Command       | Description                   |
-| ------------- | ----------------------------- |
-| `info locals` | Show local variables          |
-| `info args`   | Show function arguments       |
-| `print *expr` | Dereference and print pointer |
-| `bt 5`        | Backtrace (top 5 frames)      |
-| `continue`    | Resume execution              |
+hold enumerates every violation in one run and keeps doing so afterwards.
+Reach for `debug_assert!` / `assert!` there first, and for gdb once it fires
+and you need the values behind it.
 
 ## Notes
 

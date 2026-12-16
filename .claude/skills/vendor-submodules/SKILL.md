@@ -58,7 +58,7 @@ wasmtime-wasi-http = { path = "vendor/wasmtime/crates/wasi-http" }
 wasmtime-wasi-tls = { path = "vendor/wasmtime/crates/wasi-tls" }
 ```
 
-Those four names redirect 31 crates. The `cranelift-*`, `pulley-*`,
+Those four names redirect every wasmtime crate. The `cranelift-*`, `pulley-*`,
 `wasmtime-internal-*` and `wiggle*` crates follow through the dependency graph.
 `sync-vendor` already holds the submodule at the `Cargo.lock` version, so the
 sources match what the workspace expects and nothing needs porting.

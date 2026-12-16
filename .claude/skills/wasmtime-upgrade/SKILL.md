@@ -19,9 +19,7 @@ limits, and security fixes.
 
 A new default limit on a store guards against an untrusted guest, and a Wado
 guest is the user's own program. `guest_store` in `wado-host/src/engine.rs`
-lifts each such cap, and every host builds its guest stores through it. wasmtime
-51's cap of 64 live fibers per store trapped `wado serve` past 64 handlers in
-flight, until `guest_store` lifted it.
+lifts each such cap, and every host builds its guest stores through it.
 
 ## 2. Re-pin the root workspace
 

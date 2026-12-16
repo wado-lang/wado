@@ -14,8 +14,7 @@ tools/dev-bin.sh wado-dev-tools rust-rename [--workspace DIR] [--apply] LOCATOR 
 ```
 
 - `--workspace DIR` is the Cargo workspace to load, the current directory by
-  default. `wado-run-webgpu/` is a workspace of its own, so a rename there
-  passes `--workspace wado-run-webgpu`.
+  default.
 - Without `--apply`, it prints each site as ``file:line:col: `old` -> `new` ``
   and writes nothing.
 - The server is the `rust-analyzer` that rustup resolves in `DIR`, so
@@ -47,7 +46,7 @@ or several, fails and lists the candidates' positions to pass instead.
 Each call starts rust-analyzer, which loads the workspace before it renames,
 running `cargo check` for the build scripts and proc macros. Loading is nearly
 the whole call, so a rename of thousands of sites costs about what a rename of
-two does. Run it in the background. A preview followed by `--apply` loads the
+two does. A preview followed by `--apply` loads the
 workspace twice, so pass `--apply` at once where the locator is certain.
 
 ## What it leaves

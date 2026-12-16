@@ -40,8 +40,7 @@ $B/wasm-opt "${FEATURES[@]}" -O3 $S/jco/prog.core.wasm -o $S/O3.wasm
   wasm-opt drops by default.
 - `-f no-wide-arithmetic` is required, since the module is run on V8 (see the
   `jco` skill).
-- Name the features explicitly, as an array because zsh does not word-split a
-  string. Never pass `-all`: it lets wasm-opt emit proposals V8 cannot load,
+- Name the features explicitly, as an array. Never pass `-all`: it lets wasm-opt emit proposals V8 cannot load,
   compact imports among them.
 - The run with no pass (`none.wasm`) re-encodes the module and nothing more,
   so it separates encoding waste from optimization.

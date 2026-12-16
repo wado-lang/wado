@@ -9,8 +9,6 @@ description: Applies to every invocation of the `wado` binary. Read this skill e
 states the allocator modes and their per-world defaults, the optimization
 levels, every `dump` phase, and every `query` kind. Run it rather than guessing.
 
-Inside the wado repository, `wado` means `cargo run --bin wado --`.
-
 ## Commands
 
 ```
@@ -376,12 +374,8 @@ package skips `**/generated/**` and `**/build/**` plus its own `[format] exclude
 hand-authored layouts that are part of the test.
 
 A directory argument is walked from the package that encloses it, so the
-patterns match as authored whichever subdirectory you name. `wado format --apply wado-compiler/tests` formats nothing and reports that directory as empty.
-
-**Caution:** naming a file bypasses the filters. The golden-fixture scripts
-rewrite excluded fixtures that way, so `wado format --apply wado-compiler/tests/fixtures/x.wado` reformats it too, silently discarding a
-layout the test depends on. When the syntax is updated, make sure to add tests
-to `wado-compiler/tests/format.rs`.
+patterns match as authored whichever subdirectory you name. Naming a file
+bypasses the filters.
 
 What the formatter decides — width, wrapping, comment placement — is in
 `docs/formatter.md`.

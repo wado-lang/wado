@@ -65,25 +65,13 @@ WADO_SKIP_PASS=nir/licm cargo run --bin wado --quiet -- compile -O3 file.wado -o
 
 Same comma-separated list as `WADO_DUMP_PASS_*`, with one extra
 convenience: a `@N` suffix targets the Nth invocation of a pass within
-the fixed-point loop (1-based). `WADO_SKIP_PASS=nir/licm@2` skips `licm`
-only on the second iteration — invaluable for iteration-dependent bugs
-whose failing test passes on the first iteration and only diverges once
-the inliner expands an additional function on a later one.
+the fixed-point loop (1-based), for a bug that depends on the iteration.
 
 Passes and the optimization decisions made outside them are skippable;
-confirm a name with `WADO_LIST_PASSES=1` first. A rule of the peephole
-session is `nir/peephole/<rule>` (`nir/peephole/ref_elim`); `nir/peephole`
-skips the whole session. Lowering's value-copy elisions are
-`lower/value_copy/{move,owned,share,confined,pass_through}`, and
-`-f no-cold-paths` dropping the markers is `lower/drop_cold_markers`. The
-value pool folding a constant operation as it interns it, in lowering and in
-every NIR pass, is `nir/value_pool/fold_const`. The WIR builder's are
-`wir_build/exhaustive_last_arm` (the exhaustive match's unchecked last arm),
-`wir_build/branch_hints` (hints from cold paths) and
-`wir_build/elide_terminator_unreachable` (no `unreachable` after a
-terminator). A CM binding lifting a `list` of numbers by one copy out of
-linear memory is `synthesis/cm_lift_bulk`. A decision is listed once per
-compile and takes no `@N`: the optimizer's threads ask it in no fixed order.
+`WADO_LIST_PASSES=1` names them all. A rule of the peephole session is
+`nir/peephole/<rule>`, and `nir/peephole` skips the whole session. A decision
+is listed once per compile and takes no `@N`: the optimizer's threads ask it
+in no fixed order.
 
 When a pass is the only one whose skipping makes the bug go away that
 just narrows the _participants_ in the buggy interaction — it does not
@@ -112,10 +100,6 @@ use crate::compiler_trace;
 compiler_trace!("sroa_return", "candidates = {}", candidates.len());
 compiler_trace!("sroa_return", "rewriting return at {span:?}");
 ```
-
-The cost when the target is disabled is one `OnceLock` get + a linear
-scan of the configured target list — fine for any rate that makes
-sense in a compiler pass.
 
 ## Workflow for a fixed-point loop that never converges
 
@@ -164,13 +148,10 @@ recognise, and the second pass is the one to fix.
 1. Bisect on the knob, not the source — `--optimize-inline-threshold` one step
    at a time until the expectation flips. One step is one callee, so the
    before/after `dump --nir` diff is small enough to read.
-2. `WADO_TRACE=<pass>` for the pass that stopped firing. `const_object_globalization`
-   names each function it walks and, per `let`, either the hoist or the check
-   that declined it.
+2. `WADO_TRACE=<pass>` for the pass that stopped firing.
 3. Read the declined shape in the NIR. A shape that is accepted in one syntactic
-   position and rejected in another — `&x` as a call argument versus `&x` bound
-   by a `let` — is the hole; the inliner just moved it from the first to the
-   second.
+   position and rejected in another is the hole; the knob just moved it from
+   the first to the second.
 
 ## Workflow for a "WIR pipeline generated invalid core Wasm module" ICE
 
@@ -180,11 +161,7 @@ Walk the pass pipeline like this:
 
 1. Get the failing fixture compiling at `-O0` first to confirm it is an
    optimization-introduced bug (not a lower/codegen bug).
-2. List the passes that run at the failing `-Ox` level:
-
-   ```sh
-   WADO_LIST_PASSES=1 cargo run --bin wado --quiet -- compile -O1 fixture.wado -o scratchpad/out.wasm 2>&1 | grep '\[pass\]'
-   ```
+2. List the passes that run at the failing `-Ox` level with `WADO_LIST_PASSES`.
 3. Bisect: pick a pass roughly mid-pipeline, dump after it, and check
    whether the IR is already broken. If it is, the bug is at or before
    that pass; otherwise it is later.

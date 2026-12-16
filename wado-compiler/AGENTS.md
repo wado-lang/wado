@@ -71,6 +71,9 @@ directory. `tests/` is a package of its own, `wado-compiler-tests`; its
   source, and writes their outputs under `build/kiln/` in the fixture's
   directory. Fixtures share that directory, so a clause naming its own
   `output_dir` is refused.
+- A fixture is named for the language feature it states, not the compiler part
+  it reaches, and fixtures of one feature share a name prefix. Add a case to an
+  existing fixture of that feature before writing a new one.
 - Run `touch tests/e2e.rs` after adding or removing a fixture, or after changing
   `WADO_FULL_TEST`. `datatest_mini` resolves fixtures at macro-expansion time and
   an incremental `cargo test` will not re-expand on its own.
