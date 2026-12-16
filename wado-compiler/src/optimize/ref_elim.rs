@@ -718,6 +718,21 @@ impl Analysis<'_> {
                     self.analyze_use(arg, refs, |info| info.passes_whole);
                 }
             }
+            // `*r = v` writes into the object `r` names; `E = v` would rebind
+            // `E` to `v` instead.
+            ExprKind::Assign { target, value } => {
+                let (target, value) = (*target, *value);
+                if let ExprKind::Unary {
+                    op: NirUnaryOp::Deref,
+                    expr: inner,
+                } = body.exprs[target].kind
+                {
+                    self.analyze_use(inner, refs, |_| false);
+                } else {
+                    self.analyze_expr(target, refs);
+                }
+                self.analyze_expr_operand(value, refs);
+            }
             // Any other use of a tracked ref local: non-eliminable.
             ExprKind::Local { index, .. } => {
                 let index = *index;
