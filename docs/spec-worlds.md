@@ -597,8 +597,8 @@ export async fn run() with Stdout {
 `test` is a synthetic world. `wado test` compiles each file for it and runs the
 file's `test` blocks. The world exports those blocks and nothing else, so a
 file needs no entry point to be tested. A file that has one keeps it as an
-ordinary function. [Testing](./spec-testing.md) holds the rules
-for `test` blocks.
+ordinary function. [Testing](./spec-testing.md) holds the rules for `test`
+blocks.
 
 <!-- {"fixture":"spec_worlds_test.wado"} -->
 
@@ -624,8 +624,8 @@ test "run prints without declaring Stdout" {
 ```
 
 A test may perform any effect ([Syntax Rules](./spec-testing.md#syntax-rules)),
-so it may call a command's `run` and a service's `handle`. The call returns what the handler's
-`task return` delivered:
+so it may call a command's `run` and a service's `handle`. The call returns
+what the handler's `task return` delivered:
 
 <!-- {"fixture":"spec_worlds_test_handler.wado"} -->
 

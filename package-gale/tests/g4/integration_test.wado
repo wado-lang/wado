@@ -1,4 +1,5 @@
 use { merge_grammars, check_references } from "../../src/ir.wado";
+use { ModeOp } from "../../src/ir_vocab.wado";
 use { parse, assemble_grammar } from "../../src/g4/parser.wado";
 
 test "parse JSON.g4" {
@@ -118,17 +119,16 @@ test "parse HTMLLexer.g4" {
     for let rule of g.lexer_rules {
         if rule.name == "TAG_CLOSE" {
             assert g.mode_names[rule.mode] == "TAG";
-            assert rule.pop_mode == true;
+            assert rule.mode_ops == [ModeOp::Pop] as List<ModeOp>;
             found_tag_close = true;
         }
         if rule.name == "TAG_OPEN" {
             assert rule.mode == 0;  // DEFAULT_MODE
-            assert rule.push_mode >= 0, "TAG_OPEN should have pushMode(TAG)";
-            assert g.mode_names[rule.push_mode] == "TAG";
+            assert rule.mode_ops == [ModeOp::Push(g.mode_names.iter_ref().position(|m| *m == "TAG").unwrap())] as List<ModeOp>;
         }
         if rule.name == "SCRIPT_BODY" {
             assert g.mode_names[rule.mode] == "SCRIPT";
-            assert rule.pop_mode == true;
+            assert rule.mode_ops == [ModeOp::Pop] as List<ModeOp>;
         }
         if rule.name == "TAG_WHITESPACE" {
             // -> channel(HIDDEN) sets channel to 1 (HIDDEN's predefined id).
@@ -181,6 +181,18 @@ test "parse type_bound_plus.g4" {
     assert g.parser_rules.len() == 7;
 }
 
+test "parse lr_binary_before_suffix.g4" {
+    let g = parse(#include_str("../grammars/lr_binary_before_suffix.g4")).unwrap();
+    assert g.name == "lr_binary_before_suffix";
+    assert g.parser_rules.len() == 6;
+}
+
+test "parse lr_suffix_longest.g4" {
+    let g = parse(#include_str("../grammars/lr_suffix_longest.g4")).unwrap();
+    assert g.name == "lr_suffix_longest";
+    assert g.parser_rules.len() == 4;
+}
+
 test "parse ANTLRv4Lexer.g4" {
     let input = #include_str("../../assets/grammar/ANTLRv4Lexer.g4");
     let result = parse(input);
@@ -231,7 +243,7 @@ test "parse RustParser.g4" {
 }
 
 test "parse TypeScriptLexer.g4" {
-    let input = #include_str("../grammars/TypeScriptLexer.g4");
+    let input = #include_str("../../../package-gale-typescript/assets/grammar/TypeScriptLexer.g4");
     let result = parse(input);
     if let Err(e) = result {
         panic(`parse failed: ${e.message} at ${e.span.start}..${e.span.end}`);
@@ -250,7 +262,7 @@ test "parse TypeScriptLexer.g4" {
             } else {
                 panic("BackTickInside should have type_override");
             }
-            assert rule.pop_mode == true;
+            assert rule.mode_ops == [ModeOp::Pop] as List<ModeOp>;
             found_back_tick_inside = true;
         }
     }
@@ -259,7 +271,7 @@ test "parse TypeScriptLexer.g4" {
 
 #[timeout(seconds = 30)]
 test "parse TypeScriptParser.g4" {
-    let input = #include_str("../grammars/TypeScriptParser.g4");
+    let input = #include_str("../../../package-gale-typescript/assets/grammar/TypeScriptParser.g4");
     let result = parse(input);
     if let Err(e) = result {
         panic(`parse failed: ${e.message} at ${e.span.start}..${e.span.end}`);
@@ -308,8 +320,8 @@ test "merge ANTLR4 grammars" {
 
 #[timeout(seconds = 30)]
 test "merge TypeScript grammars" {
-    let lexer_g = parse(#include_str("../grammars/TypeScriptLexer.g4")).unwrap();
-    let parser_g = parse(#include_str("../grammars/TypeScriptParser.g4")).unwrap();
+    let lexer_g = parse(#include_str("../../../package-gale-typescript/assets/grammar/TypeScriptLexer.g4")).unwrap();
+    let parser_g = parse(#include_str("../../../package-gale-typescript/assets/grammar/TypeScriptParser.g4")).unwrap();
     let merged = merge_grammars([lexer_g, parser_g]);
     assert merged.name == "TypeScript";
     assert merged.lexer_rules.len() > 20;

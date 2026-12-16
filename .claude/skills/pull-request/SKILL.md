@@ -1,6 +1,6 @@
 ---
 name: pull-request
-description: The rules for opening a PR you must read before creating or editing any pull request.
+description: Applies to creating or editing any pull request. Read this skill every time, rather than relying on memory of it.
 ---
 
 ## Prerequisites
@@ -52,9 +52,6 @@ or a fetched one would otherwise bury the change the PR is actually about. Say
 in the description that the generated output was regenerated, not what moved
 inside it.
 
-Revise the branch while you are there: clean up comments and docs according to
-the project rules.
-
 ## Title
 
 A short summary of the value the branch creates, not of what was edited. A
@@ -80,14 +77,10 @@ to the description.
 Open with the outcome, in a paragraph a reader can stop after: what holds once
 this is merged, and what it is worth. Mechanism comes after, under headings.
 
-Do not include trial-and-error history in the description; the commit history is
-the SSoT. That is any sentence which only parses against the pre-branch state:
-"previously X, now Y", "an earlier approach", "X was replaced by Y", a count
-given as a delta ("2 -> 0"). Read each sentence back and ask whether it works
-for someone who sees only the merged tree. If it needs the old state, cut it.
-
-- No: "Codegen looked the global up by name; it now compares the read's type."
-- Yes: "Codegen compares the read site's `result_ty` against the slot's type."
+The description is a doc, so it states what the merged tree is, not how the
+branch got there; the commit history holds that. A count given as a delta is
+such history too. Read each sentence back and ask whether it works for someone
+who sees only the merged tree. If it needs the old state, cut it.
 
 The opening paragraph is the hardest place to hold that line: a speedup is worth
 stating, the struggle to find it is not.

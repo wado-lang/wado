@@ -12,7 +12,7 @@ use { Preopens } from "core:fs";
 export fn run() with (Stdout, Stderr, Environment, Preopens) {
     let argv = args();
     let with_hash = argv.contains_str("--tree-hash");
-    check_corpus(&collect_paths(&argv, ".rs", ["--tree-hash"]), |source| {
+    check_corpus(&collect_paths(&argv, [".rs"], ["--tree-hash"]), |_path, source| {
         let result = parse_rust(source);
         let suffix = if with_hash { `${tree_hash(&result.cst):016x}` } else { "" };
         let Some(first) = result.diagnostics.first() else {

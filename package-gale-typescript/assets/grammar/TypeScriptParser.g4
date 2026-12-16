@@ -55,8 +55,10 @@ bindingPattern
 
 // TypeScript SPart
 // A.1 Types
+// LOCAL: tsc takes a trailing comma after the last type parameter, and `.tsx`
+// spells a generic arrow `<T,>(x: T) => x` so that `<T>` does not open JSX.
 typeParameters
-    : '<' typeParameterList? '>'
+    : '<' (typeParameterList ','?)? '>'
     ;
 
 typeParameterList
@@ -172,7 +174,22 @@ tupleType
 
 // Tuples can have a trailing comma. See https://github.com/Microsoft/TypeScript/issues/28893
 tupleElementTypes
-    : type_ (',' type_)* ','?
+    : tupleElement (',' tupleElement)* ','?
+    ;
+
+// LOCAL: labeled, optional and rest elements, absent upstream. The TypeScript
+// 4.0 release notes: "tuples types can now provide labels", as in
+// `type Range = [start: number, end: number];`, and "the syntax for rest
+// elements and optional elements mirrors the syntax for parameter lists", as in
+// `type Foo = [first: number, second?: string, ...rest: any[]];`. That every
+// element is labeled once one is, is a type checker's rule: tsc's parser
+// takes `[a: number, string]` without a diagnostic. An unlabeled
+// element takes `?` too, from the TypeScript 3.0 release notes: "Tuple types
+// now permit a `?` postfix on element types to indicate that the element is
+// optional", as in `let t: [number, string?, boolean?];`.
+tupleElement
+    : Ellipsis? identifierName '?'? ':' type_
+    | Ellipsis? type_ '?'?
     ;
 
 functionType
@@ -348,6 +365,7 @@ sourceElement
 
 statement
     : block
+    | namespaceDeclaration //ADDED
     | variableStatement
     | importStatement
     | exportStatement
@@ -355,9 +373,7 @@ statement
     | abstractDeclaration //ADDED
     | classDeclaration
     | functionDeclaration
-    | expressionStatement
     | interfaceDeclaration //ADDED
-    | namespaceDeclaration //ADDED
     | ifStatement
     | iterationStatement
     | continueStatement
@@ -375,6 +391,7 @@ statement
     | typeAliasDeclaration //ADDED
     | enumDeclaration      //ADDED
     | Export statement
+    | expressionStatement
     ;
 
 block
@@ -468,8 +485,13 @@ variableDeclarationList
     : variableDeclaration (',' variableDeclaration)*
     ;
 
+// LOCAL: no `singleExpression?` after the type annotation. The TypeScript
+// specification (5.2.1, "Simple Variable Declarations"):
+// `SimpleVariableDeclaration: BindingIdentifier TypeAnnotation? Initializer?`,
+// with nothing between the two. Upstream's optional expression took the `of`
+// of `for (const n of f(1))`, so the `of` predicate failed on `f`.
 variableDeclaration
-    : (identifierOrKeyWord | arrayLiteral | objectLiteral) typeAnnotation? singleExpression? (
+    : (identifierOrKeyWord | arrayLiteral | objectLiteral) typeAnnotation? (
         '=' typeParameters? singleExpression
     )? // ECMAScript 6: Array & Object Matching
     ;
@@ -493,8 +515,14 @@ iterationStatement
     | For '(' varModifier variableDeclarationList SemiColon expressionSequence? SemiColon expressionSequence? ')' statement # ForVarStatement
     | For '(' singleExpression In expressionSequence ')' statement                                                          # ForInStatement
     | For '(' varModifier variableDeclaration In expressionSequence ')' statement                                           # ForVarInStatement
-    | For Await? '(' singleExpression identifier {this.p("of")}? expressionSequence (As type_)? ')' statement                            # ForOfStatement
+    // LOCAL: the declaration form first. ECMA-262 reads `for (const n of xs)`
+    // through `ForDeclaration`, never as an expression, since `const` is a
+    // reserved word. This grammar lets a keyword stand as an expression, so
+    // `const n of [a]` also scans as `const`, `n` and the expression `of[a]`;
+    // the `of` predicate comes after the decision, and ANTLR4 takes the lowest
+    // of two alternatives that both scan.
     | For Await? '(' varModifier variableDeclaration identifier {this.p("of")}? expressionSequence (As type_)? ')' statement             # ForVarOfStatement
+    | For Await? '(' singleExpression identifier {this.p("of")}? expressionSequence (As type_)? ')' statement                            # ForOfStatement
     ;
 
 varModifier
@@ -615,8 +643,13 @@ indexMemberDeclaration
     : indexSignature SemiColon
     ;
 
+// LOCAL: `typeParameters?` and `typeAnnotation?`, absent upstream. The
+// TypeScript specification (4.5, "Object Literals"): "Object literals are
+// extended to support type annotations in methods", by `PropertyName
+// CallSignature { FunctionBody }`, where `CallSignature: TypeParameters? (
+// ParameterList? ) TypeAnnotation?`.
 generatorMethod
-    : (Async {this.notLineTerminator()}?)? '*'? propertyName '(' formalParameterList? ')' '{' functionBody '}'
+    : (Async {this.notLineTerminator()}?)? '*'? propertyName typeParameters? '(' formalParameterList? ')' typeAnnotation? '{' functionBody '}'
     ;
 
 generatorFunctionDeclaration
@@ -743,7 +776,11 @@ singleExpression
     // Split to try `new Date()` first, then `new Date`.
     | New singleExpression typeArguments? arguments                   # NewExpression
     | New singleExpression typeArguments?                             # NewExpression
-    | singleExpression arguments                                      # ArgumentsExpression
+    // LOCAL: type arguments, absent upstream, which reached a call only
+    // through the optional expression after a name dropped below. tsc reads
+    // `f<T>()` and `f<T, U>(a)` as calls. `f<T>(a)` stays `(f < T) > (a)`:
+    // where a binary reading parses, ANTLR4 takes it over a suffix one.
+    | singleExpression typeArguments? arguments                       # ArgumentsExpression
     | singleExpression {this.notLineTerminator()}? '++'               # PostIncrementExpression
     | singleExpression {this.notLineTerminator()}? '--'               # PostDecreaseExpression
     | Delete singleExpression                                         # DeleteExpression
@@ -779,11 +816,20 @@ singleExpression
     | generatorFunctionDeclaration                                    # GeneratorsFunctionExpression // ECMAScript 6
     | yieldStatement                                                  # YieldExpression              // ECMAScript 6
     | This                                                            # ThisExpression
-    | identifierName singleExpression?                                # IdentifierExpression
+    // LOCAL: no `singleExpression?` after the name. ECMA-262's
+    // `PrimaryExpression` takes an `IdentifierReference` alone, and upstream's
+    // optional expression read `n of` in `for (n of f(1))` as one expression,
+    // so the `of` predicate failed on `f`.
+    | identifierName                                                  # IdentifierExpression
     | Super                                                           # SuperExpression
     | literal                                                         # LiteralExpression
     | arrayLiteral                                                    # ArrayLiteralExpression
     | objectLiteral                                                   # ObjectLiteralExpression
+    // LOCAL: JSX, absent upstream. The JSX specification (1.1): "JSX extends
+    // the PrimaryExpression in the ECMAScript (ECMA-262) grammar:
+    // `PrimaryExpression : JSXElement JSXFragment`".
+    | jsxElement                                                      # JsxElementExpression
+    | jsxFragment                                                     # JsxFragmentExpression
     | '(' expressionSequence ')'                                      # ParenthesizedExpression
     | typeArguments expressionSequence?                               # GenericTypes
     | singleExpression As asExpression                                # CastAsExpression
@@ -791,9 +837,82 @@ singleExpression
     | singleExpression '!'                                            # NonNullAssertionExpression
     ;
 
+// LOCAL: `type_`, absent upstream, so `x as Series[]` parses. The TypeScript
+// 1.6 release notes give `var x = foo as any;` as equivalent to
+// `var x = <any> foo;`, and the specification (4.16, "Type Assertions") reads
+// the latter as `AssertionExpression: < Type > UnaryExpression`.
 asExpression
     : predefinedType ('[' ']')?
+    | type_
     | singleExpression
+    ;
+
+// LOCAL: the JSX specification's syntax (1.2 to 1.4). `JSXSelfClosingElement`
+// and `JSXOpeningElement JSXChildren? JSXClosingElement` share their head, so
+// one rule takes both, and the end of the head tells them apart; "It is a
+// Syntax Error if the source text matched by the JSXElementName of
+// JSXOpeningElement does not equal to the source text matched by the
+// JSXElementName of JSXClosingElement" is `check_closing_tags` in
+// `src/lib.wado`, after the parse.
+jsxElement
+    : JsxTagOpen jsxElementName jsxTypeArguments? jsxAttributes? (JsxTagSelfClose | JsxTagClose jsxChildren? jsxClosingElement)
+    ;
+
+// The type arguments of a generic component, which tsc takes:
+// `<Select<string> value="x" />`.
+jsxTypeArguments
+    : JsxTypeArgumentsOpen typeArgumentList JsxTypeArgumentsClose
+    ;
+
+jsxClosingElement
+    : JsxClosingOpen jsxElementName JsxClosingClose
+    ;
+
+jsxFragment
+    : JsxTagOpen JsxTagClose jsxChildren? JsxClosingOpen JsxClosingClose
+    ;
+
+// `JSXElementName : JSXIdentifier | JSXNamespacedName | JSXMemberExpression`.
+jsxElementName
+    : JsxIdentifier (':' JsxIdentifier | ('.' JsxIdentifier)*)
+    ;
+
+jsxAttributes
+    : (jsxSpreadAttribute | jsxAttribute)+
+    ;
+
+jsxSpreadAttribute
+    : '{' '...' singleExpression '}'
+    ;
+
+jsxAttribute
+    : jsxAttributeName ('=' jsxAttributeValue)?
+    ;
+
+jsxAttributeName
+    : JsxIdentifier (':' JsxIdentifier)?
+    ;
+
+jsxAttributeValue
+    : JsxString
+    | '{' singleExpression '}'
+    | jsxElement
+    | jsxFragment
+    ;
+
+jsxChildren
+    : jsxChild+
+    ;
+
+jsxChild
+    : JsxText
+    | jsxElement
+    | jsxFragment
+    | '{' jsxChildExpression? '}'
+    ;
+
+jsxChildExpression
+    : '...'? singleExpression
     ;
 
 assignable

@@ -13,7 +13,7 @@ use { args, Stdout, Stderr, Environment } from "core:cli";
 use { Preopens } from "core:fs";
 
 export fn run() with (Stdout, Stderr, Environment, Preopens) {
-    check_corpus(&collect_paths(&args(), ".wado", []), |src| {
+    check_corpus(&collect_paths(&args(), [".wado"], []), |_path, src| {
         let result = parse(src);
         let Some(d) = result.diagnostics.first() else {
             return CheckedFile {};

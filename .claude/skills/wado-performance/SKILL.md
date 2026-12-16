@@ -1,6 +1,6 @@
 ---
 name: wado-performance
-description: Analyze and improve the runtime speed of a Wado program's compiled guest Wasm — profile hot functions, read the generated WIR for allocations and copies, reason about the WasmGC cost model, and A/B-measure a fix. Use for any guest-side speed question, whatever the program does. For host-side native compiler profiling see profiling-wado-compiler; for wrong code out of an optimizer pass see optimizer-debug.
+description: Applies to the runtime speed of any Wado program's compiled guest Wasm, but not to the native compiler's, which is profiling-wado-compiler's, nor to wrong code out of an optimizer pass, which is optimizer-debug's. Read this skill every time, rather than relying on memory of it.
 ---
 
 # Wado Performance
@@ -259,9 +259,8 @@ contortion reaches one call site and hides the gap from every other.
 Raising the threshold wholesale is not the lever: it bloats hot loops and
 measured slower. The lever is a price that matches what the spliced code costs.
 
-A split that is right on its own stays. A slow path that is not rare is one: a
-`width > 0` branch runs every time a width is set, so it is hot when taken and
-no `cold_path()` marker should claim otherwise. A rare heavy sub-case needs no
+A split that is right on its own stays. A slow path that is not rare is one,
+and no `cold_path()` marker should claim otherwise. A rare heavy sub-case needs no
 hand-split at all: `nir/cold_outline` moves the marker's cold run into a
 function of its own, so the leaf inlines at its hot-path size. A marker
 `cold_outline` cannot take (mid-loop-body, see that pass's module doc) is a gap
@@ -411,9 +410,6 @@ a `FAILED` row is one to go and read, and it carries the diagnostic explaining
 it. `wado compile` reports on stderr even when it succeeds, so its output is
 held back and printed with the failure, which keeps the sweep's own lines
 readable.
-
-Keep the world one `--world=…` token: zsh does not word-split an expansion, so
-two words in a variable reach `wado` as a single flag it rejects.
 
 ```sh
 for f in benchmark/*/*.wado; do
@@ -567,8 +563,5 @@ Stop when the floor is the representation — a store-bound loop on an
 
 ## See also
 
-- `dead-ends.md` — what has already been measured and dropped.
-- `trade-offs.md` — what was kept although some row got slower.
-- `profiling-wado-compiler` — the native `wado` binary (host side).
 - `benchmark` — run the suite / wasm-size report.
 - `optimizer-debug` — a NIR/WIR pass producing _wrong_ code, not just slow.

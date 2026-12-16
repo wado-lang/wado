@@ -1,9 +1,8 @@
 # Memory Model
 
-This chapter covers how values are copied and shared: value semantics,
-references, and how parameters and receivers hold their arguments. Values are
-garbage-collected, so a program writes no lifetimes and frees nothing. The last
-section covers the linear memory beside them.
+A value is copied, and a reference shares one. Values are garbage-collected, so
+a program writes no lifetimes and frees nothing. Beside them is linear memory,
+bytes a program reaches by address.
 
 ## Value Semantics
 
@@ -241,16 +240,17 @@ closure, so a function value is called the same way whatever the function
 keeps. Retention is not an effect either. It grants no authority and no handler
 intercepts it, so it has no place in a `with` clause.
 
-A declaration with no body has nothing to infer from, so it states what it keeps with
-[`#[storage(...)]`](./spec-attributes.md#storage).
+A declaration with no body has nothing to infer from, so it states what it
+keeps with [`#[storage(...)]`](./spec-attributes.md#storage).
 
 Rationale: [WEP: Value Semantics and Reference Retention](./wep-2026-01-12-value-semantics-and-retention.md).
 
 ### References to a Value Replaced on Assignment
 
 A primitive, `enum`, `flags`, copyable `variant`, `fn`, `&` reference or
-[shared cell](#shared-cells) is replaced on assignment: it has no storage a reference could share, and it is
-not [`RefMut`](./spec-standard-traits.md#dispatch). A `struct`, a tuple, a
+[shared cell](#shared-cells) is replaced on assignment: it has no storage a
+reference could share, and it is not
+[`RefMut`](./spec-standard-traits.md#dispatch). A `struct`, a tuple, a
 `List` and a `String` are written in place, and a reference to one shares its
 storage.
 
@@ -294,13 +294,15 @@ fixes the point its value goes back to the place:
 Binding one to a variable, storing one in a value and returning one are compile
 errors. A closure that captures a scope's binding holds it, so storing or
 returning the closure, or handing it to a callee that keeps it, is an error too;
-calling it inside the scope is not. A destructuring `let` and a `let … else` bind variables with no arm to
-end, so such a binding under a `&mut` scrutinee is an error too. State that outlives a scope is a [shared cell](#shared-cells). The rule
-is by type alone: a local, a field and an element take the same `&mut`.
+calling it inside the scope is not. A destructuring `let` and a `let … else`
+bind variables with no arm to end, so such a binding under a `&mut` scrutinee
+is an error too. State that outlives a scope is a [shared cell](#shared-cells).
+The rule is by type alone: a local, a field and an element take the same
+`&mut`.
 
 A generic body that only uses a `p: &mut T` takes every `T`. One that binds,
-stores or returns a `&mut T` needs `T: RefMut`. A `&mut self` method called on a reference
-field reaches the referent, so it takes no `&mut` of the field.
+stores or returns a `&mut T` needs `T: RefMut`. A `&mut self` method called on
+a reference field reaches the referent, so it takes no `&mut` of the field.
 
 A scope stores back at every exit, whether or not its binding was written: its
 end, a `return`, a `break`, a `continue` and a `?`. A trap is no exit: it
@@ -340,12 +342,12 @@ a field, an element.
 Identity is guaranteed in one direction only. Two references to one place are
 always `ref_eq` where its type is written in place or is affine: `&x` taken
 twice of one variable, or a reference and a copy of it. References to distinct
-places may also be `ref_eq`, because the copies value
-semantics promise are as-if: the implementation may store equal content once,
-by eliding a copy or by interning a constant `String` or `List`. Whether it
-does is [unspecified](./spec-overview.md#behavior-classes), so a `ref_eq` that
-is true only by such sharing is unpredictable. Java's `==` on
-strings behaves the same way.
+places may also be `ref_eq`, because the copies value semantics promise are
+as-if: the implementation may store equal content once, by eliding a copy or by
+interning a constant `String` or `List`. Whether it does is
+[unspecified](./spec-overview.md#behavior-classes), so a `ref_eq` that is true
+only by such sharing is unpredictable. Java's `==` on strings behaves the same
+way.
 
 <!-- {"fixture": "spec_memory_ref_identity.wado"} -->
 
@@ -402,9 +404,9 @@ again. A field access, a method call, an index and a `for` loop dereference a
 cell as they do a `&mut`, so `for let x of c` is `for let x of &mut *c`. The
 exception is a cell holding an iterator that is not `RefMut`, which no `&mut`
 holds across turns: the loop keeps the cell and calls `next` on what it holds
-each turn, so every copy of the cell sees where the loop stopped. A cell
-passes where a `&T` is expected, as a `&mut T` does, and only a cell
-where a cell is.
+each turn, so every copy of the cell sees where the loop stopped. A cell passes
+where a `&T` is expected, as a `&mut T` does, and only a cell passes where a
+cell is expected.
 
 A copy of a cell is the same cell, so the deep copy of a value stops at one.
 `Shared::new(*c)` makes a separate cell. `T` is not affine: an affine value has
@@ -602,8 +604,9 @@ fn bad(n: i32) {
 
 ## Linear Memory
 
-Beside the GC heap, a program has linear memory: bytes it reaches by address. The `builtin` functions below read and write it, and are as raw as the
-Wasm instructions they lower to. An address outside the memory traps. Nothing
+Beside the GC heap, a program has linear memory: bytes it reaches by address.
+The `builtin` functions below read and write it, and are as raw as the Wasm
+instructions they lower to. An address outside the memory traps. Nothing
 else is checked, so which bytes an address names is the caller's to keep right.
 
 ### `AnyBits`

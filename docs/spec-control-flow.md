@@ -1,9 +1,8 @@
 # Control Flow
 
-This chapter covers what decides which code runs next: conditionals, loops,
-`break` and `continue`, labeled blocks, `match` and `matches`, branch hints, and
-error handling. The patterns these statements take apart are in
-[Patterns](./spec-patterns.md).
+Conditionals, loops, `break` and `continue`, labeled blocks, `match`, and error
+handling decide which code runs next. The patterns these statements take apart
+are in [Patterns](./spec-patterns.md).
 
 ## Conditional Statements
 
@@ -62,8 +61,8 @@ assert got == 42;
 ### Let Chains
 
 A condition may be a let chain, as in Rust. A let chain is a list of operands
-joined by `&&`. Each operand is
-either a `bool` expression or `let PATTERN = EXPR`, and at least one is a `let`.
+joined by `&&`. Each operand is either a `bool` expression or
+`let PATTERN = EXPR`, and at least one is a `let`.
 `if let` and `while let` are the chains with one operand.
 
 The operands run left to right. A `bool` that is `false`, or a pattern that does
@@ -72,8 +71,8 @@ not match, stops the chain: the operands after it do not run, `if` takes its
 
 A `let` binds its names for the operands after it and for the body: the `if`'s
 then-block, or the loop body and a `for`'s update. The `else` block and the
-operands before the `let` do not see them. A later `let` may bind a name again, and the later binding
-holds from there on.
+operands before the `let` do not see them. A later `let` may bind a name again,
+and the later binding holds from there on.
 
 <!-- {"fixture":"spec_control_flow_conditionals.wado"} -->
 
@@ -189,7 +188,8 @@ The loop runs while the pattern matches, and ends the first time it does not.
 
 ## For Loop
 
-C-style for loop with initialization, condition, and update. Parentheses are optional:
+A C-style `for` loop has an initialization, a condition and an update.
+Parentheses around them are optional:
 
 <!-- {"fixture":"spec_control_flow_loops.wado"} -->
 
@@ -323,18 +323,18 @@ element, is advanced where it is, so it must be writable: rooted at a `let mut`
 binding, or reached through a `&mut`. Its subscripts and the reference it is
 reached through are read once, before the first iteration, so a body that
 reassigns them still advances the place the loop started on. A `&mut` to an
-iterator is walked at what it points to. An `IntoIterator`
-written for a reference, or one a newtype it points to inherits, comes first:
-the loop calls its `into_iter()` as for any other operand.
+iterator is walked at what it points to. An `IntoIterator` written for a
+reference, or one a newtype it points to inherits, comes first: the loop calls
+its `into_iter()` as for any other operand.
 
-An [affine](./spec-affine.md) operand whose type implements the
-prelude trait `ForOf` is walked through it instead. The loop passes the operand
-by value to `ForOf::start` once, then calls `next()` on the state it returns.
-So the loop owns what it walks: the operand moves into the loop, each element
-moves into the binding, and leaving the loop early drops the elements it did not
-reach. `List<T>` and `Array<T>` implement `ForOf` for an affine `T`. `for let x of &xs` and
-`for let x of &mut xs` walk an affine list by reference and leave it with its
-owner.
+An [affine](./spec-affine.md) operand whose type implements the prelude trait
+`ForOf` is walked through it instead. The loop passes the operand by value to
+`ForOf::start` once, then calls `next()` on the state it returns. So the loop
+owns what it walks: the operand moves into the loop, each element moves into
+the binding, and leaving the loop early drops the elements it did not reach.
+`List<T>` and `Array<T>` implement `ForOf` for an affine `T`. `for let x of &xs`
+and `for let x of &mut xs` walk an affine list by reference and leave it with
+its owner.
 
 The binding is a copy of each element
 ([Value Semantics](./spec-memory.md#value-semantics)), so changing it does not
@@ -349,9 +349,9 @@ Over elements replaced on assignment, `for let x of &mut xs` binds a
 and assigns it back when the turn ends. `List` and `Array` are such, and a map
 is not.
 
-> Not yet implemented: such a loop is a compile error.
-> Each iteration binds it anew, so a closure or a reference taken in one iteration
-> keeps that iteration's element.
+> Not yet implemented: such a loop is a compile error. Each iteration binds it
+> anew, so a closure or a reference taken in one iteration keeps that
+> iteration's element.
 
 Iterating a `List` reads the list's own storage, so a body that shrinks the
 list it walks breaks the contract a shrinking list puts on its
@@ -385,9 +385,9 @@ not iterations of one loop.
 
 In a generic body, a walk over a pack (`[..T]`) types its binding as the pack's
 element, which is rigid, as a type parameter is. Each walk binds an element of
-its own. Two nested walks over one pack bind two element types. They are distinct
-even though the walks share the pack, since over `[1, "a"]` one run pairs an
-`i32` with a `String`.
+its own. Two nested walks over one pack bind two element types. They are
+distinct even though the walks share the pack, since over `[1, "a"]` one run
+pairs an `i32` with a `String`.
 
 `.enumerate()` binds the index beside the element:
 `for let [i, v] of t.enumerate()`. The index is a compile-time constant, so it
@@ -570,8 +570,8 @@ assert found == 8;
 Some expressions run apart from the code written around them: a default value
 of a parameter or a field runs at each use, a global initializer runs before
 the first read, an associated constant's value runs where it is read, and a
-[contract clause](./spec-assertions.md#contract-checks)
-runs at each call. A jump in one of them must land inside it. `return`,
+[contract clause](./spec-assertions.md#contract-checks) runs at each call. A
+jump in one of them must land inside it. `return`,
 `resume`, `task return` and `?` are compile errors there, and so is a `break`
 or `continue` that no loop or labeled block inside the expression binds.
 Otherwise the jump would leave whatever surrounds the use: the caller, a loop
@@ -737,8 +737,7 @@ A profile may override the marker ([Markers](./spec-pgo.md#markers)).
 
 `builtin::black_box(value)` returns `value` unchanged but never as a
 compile-time constant, so the compiler does not fold away a computation reading
-it. Use it to keep a test or benchmark measuring the
-work it names:
+it. Use it to keep a test or benchmark measuring the work it names:
 
 <!-- {"fixture":"spec_control_flow_branch_hints.wado"} -->
 

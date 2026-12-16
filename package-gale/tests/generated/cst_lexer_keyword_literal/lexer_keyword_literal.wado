@@ -1176,45 +1176,44 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
         let mut best_kind = TokenKind::ERROR;
         let mut end: i32 = -1;
         let first_char = char_at(&lexer.src, start);
-        let mut best_push_mode: i32 = -1;
-        let mut best_pop_mode = false;
+        let mut best_mode_ops: i32 = -1;
         let mut best_channel: i32 = 0;
         if current_mode == 0 {
             match first_char {
                 ' ' => {
                     end = try_WS(&lexer.src, start);
-                    if end > best_end { best_end = end; best_kind = TokenKind::WS; best_push_mode = -1; best_pop_mode = false; best_channel = 0; }
+                    if end > best_end { best_end = end; best_kind = TokenKind::WS; best_mode_ops = -1; best_channel = 0; }
                 },
                 '0' | '2'..='9' => {
                     end = try_NUM(&lexer.src, start);
-                    if end > best_end { best_end = end; best_kind = TokenKind::NUM; best_push_mode = -1; best_pop_mode = false; best_channel = 0; }
+                    if end > best_end { best_end = end; best_kind = TokenKind::NUM; best_mode_ops = -1; best_channel = 0; }
                 },
                 '1' => {
                     let second_char = char_after(&lexer.src, start);
                     match second_char {
                         'a' => {
                             end = try_K1(&lexer.src, start);
-                            if end > best_end { best_end = end; best_kind = TokenKind::K1; best_push_mode = -1; best_pop_mode = false; best_channel = 0; }
+                            if end > best_end { best_end = end; best_kind = TokenKind::K1; best_mode_ops = -1; best_channel = 0; }
                         },
                         _ => {
                         },
                     }
                     end = try_NUM(&lexer.src, start);
-                    if end > best_end { best_end = end; best_kind = TokenKind::NUM; best_push_mode = -1; best_pop_mode = false; best_channel = 0; }
+                    if end > best_end { best_end = end; best_kind = TokenKind::NUM; best_mode_ops = -1; best_channel = 0; }
                 },
                 '<' => {
                     end = try_OPEN(&lexer.src, start);
-                    if end > best_end { best_end = end; best_kind = TokenKind::OPEN; best_push_mode = 1; best_pop_mode = false; best_channel = 0; }
+                    if end > best_end { best_end = end; best_kind = TokenKind::OPEN; best_mode_ops = 0; best_channel = 0; }
                 },
                 'A'..='Z' | 'a'..='c' | 'e'..='z' => {
                     end = try_ID(&lexer.src, start);
-                    if end > best_end { best_end = end; best_kind = TokenKind::ID; best_push_mode = -1; best_pop_mode = false; best_channel = 0; }
+                    if end > best_end { best_end = end; best_kind = TokenKind::ID; best_mode_ops = -1; best_channel = 0; }
                 },
                 'd' => {
                     end = try_HIDE(&lexer.src, start);
-                    if end > best_end { best_end = end; best_kind = TokenKind::HIDE; best_push_mode = -1; best_pop_mode = false; best_channel = 1; }
+                    if end > best_end { best_end = end; best_kind = TokenKind::HIDE; best_mode_ops = -1; best_channel = 1; }
                     end = try_ID(&lexer.src, start);
-                    if end > best_end { best_end = end; best_kind = TokenKind::ID; best_push_mode = -1; best_pop_mode = false; best_channel = 0; }
+                    if end > best_end { best_end = end; best_kind = TokenKind::ID; best_mode_ops = -1; best_channel = 0; }
                 },
                 _ => {},
             }
@@ -1222,23 +1221,23 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
             match first_char {
                 '>' => {
                     end = try_CLOSE(&lexer.src, start);
-                    if end > best_end { best_end = end; best_kind = TokenKind::CLOSE; best_push_mode = -1; best_pop_mode = true; best_channel = 0; }
+                    if end > best_end { best_end = end; best_kind = TokenKind::CLOSE; best_mode_ops = 1; best_channel = 0; }
                 },
                 'A'..='Z' | 'a'..='z' => {
                     end = try_TEXT(&lexer.src, start);
-                    if end > best_end { best_end = end; best_kind = TokenKind::TEXT; best_push_mode = -1; best_pop_mode = false; best_channel = 0; }
+                    if end > best_end { best_end = end; best_kind = TokenKind::TEXT; best_mode_ops = -1; best_channel = 0; }
                 },
                 _ => {},
             }
         }
-        if best_end < start || (best_end == start && best_push_mode < 0 && !best_pop_mode) {
+        if best_end < start || (best_end == start && best_mode_ops < 0) {
             let error_end = lexer.src.ceil_char_boundary(start + 1);
             let _ = ts.push_token_flagged(TokenKind::ERROR, start, error_end, triv_lo, ts.trivia_mark(), TokenFlags::LexError);
             triv_lo = ts.trivia_mark();
             lexer.pos = error_end;
         } else {
             if current_mode == 0 && best_kind matches { == TokenKind::HIDE | == TokenKind::ID } {
-                if let Some(kw_kind) = classify_keyword(&lexer.src, start, best_end) { best_kind = kw_kind; best_push_mode = -1; best_pop_mode = false; best_channel = 0; }
+                if let Some(kw_kind) = classify_keyword(&lexer.src, start, best_end) { best_kind = kw_kind; best_mode_ops = -1; best_channel = 0; }
             }
             let tok_start = start;
             let is_skip = best_kind matches { == TokenKind::WS };
@@ -1250,19 +1249,10 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
                 ts.push_token(best_kind, tok_start, best_end, triv_lo, ts.trivia_mark());
                 triv_lo = ts.trivia_mark();
             }
-            if best_push_mode >= 0 {
-                mode_stack.push(current_mode);
-                current_mode = best_push_mode;
-                best_push_mode = -1;
-            }
-            if best_pop_mode {
-                if mode_stack.is_empty() {
-                    current_mode = 0;
-                } else {
-                    current_mode = mode_stack[mode_stack.len() - 1];
-                    mode_stack.pop();
-                }
-                best_pop_mode = false;
+            if best_mode_ops == 0 {
+                mode_stack.push(current_mode); current_mode = 1;
+            } else if best_mode_ops == 1 {
+                current_mode = mode_stack.pop().unwrap_or(0);
             }
             lexer.pos = best_end;
         }
