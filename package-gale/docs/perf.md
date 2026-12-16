@@ -759,22 +759,22 @@ re-measure before committing. Candidates read off the profile above:
 
 Found by reading generated code (2026-09), not yet measured on a benchmark:
 
-- [ ] **Left-recursive wraps shift the event columns.** `start_node_at` inserts
+- **Left-recursive wraps shift the event columns.** `start_node_at` inserts
   into four columns at the loop's checkpoint on every LR iteration, so a
   chain of N operators moves O(N²) rows. A forward-parent record resolved in
   `finish()` would make each wrap O(1).
-- [ ] **`atn_predict` allocates per prediction.** Each call builds a fresh
+- **`atn_predict` allocates per prediction.** Each call builds a fresh
   `CtxArena` and `ClosureScratch`, and each step a new `AtnKeyMap`, move list
   and one `AtnConfig` per work item. Keeping the scratch in `AtnPredictor` and
   clearing it would remove most of that.
-- [ ] **The LR scan gate runs before every suffix.** `scan_<rule>_lr_N` re-scans
+- **The LR scan gate runs before every suffix.** `scan_<rule>_lr_N` re-scans
   the right operand even where the suffix's first token already decides.
   Emitting it only when FIRST(suffix) meets the atom's FIRST or the non-LR
   FOLLOW would skip it on plain arithmetic.
-- [ ] **A loop's reserve walk can scan to EOF.** After Rust's last `#![..]`, the
+- **A loop's reserve walk can scan to EOF.** After Rust's last `#![..]`, the
   `innerAttribute*` reserve check scans `item* EOF`, the whole file. Two
   tokens (`# !` against `# [`) already decide it.
-- [ ] **`exact` parses Rust and TypeScript about twice as slowly as
+- **`exact` parses Rust and TypeScript about twice as slowly as
   `longest` (2026-10).** One run each of
   `package-gale-rust/benchmark` and `package-gale/benchmark/typescript` in
   ms/iter, under the modes then named `never` and `always`:
@@ -787,7 +787,7 @@ Found by reading generated code (2026-09), not yet measured on a benchmark:
   A third mode, since removed, let the lookahead DFA, the LR table and the
   tournament settle what they could, and ran 5.50 and 9.32: slower than
   giving the simulator everything.
-- [ ] **The lexer ATN re-walks its closure per character.** Rules without
+- **The lexer ATN re-walks its closure per character.** Rules without
   recursion are regular, so a DFA built lazily per (state set, char class)
   would make an ATN-routed string rule as cheap as a static one.
 
@@ -1035,14 +1035,14 @@ These did not pay, measured on the same harness:
 
 Open levers on `benchmark/gale_gen`:
 
-- [ ] **Kind sets still arrive as names.** `kind_check_str` gets `TokenKind::*` names
+- **Kind sets still arrive as names.** `kind_check_str` gets `TokenKind::*` names
   from the lowered IR, so `names_to_ids` interns each name again through a
   string-keyed map. Fixing this means threading ids through `lower` and
   prediction.
-- [ ] **The rule-name maps behind the SCC-memoised analyses** (`first_of_rule_at`,
+- **The rule-name maps behind the SCC-memoised analyses** (`first_of_rule_at`,
   `rule_is_nullable_at` and the rest) hash the rule name on every visit. A
   stamped rule index measured flat at 512m only; sweep it before deciding.
-- [ ] **`second_char_arms` tests every member's ranges at every cut point**,
+- **`second_char_arms` tests every member's ranges at every cut point**,
   and formats each span's pattern before knowing whether its arm survives.
 
 ## Tried and didn't pan out

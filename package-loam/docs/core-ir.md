@@ -132,43 +132,43 @@ node and its operator, never the core operation alone.
 
 Each step leaves every test passing.
 
-- [x] Decompositions into the operators Loam lowers, which serve as the core
+- Decompositions into the operators Loam lowers, which serve as the core
   set for now.
-- [x] The forms are generated, and the reader checks each node of a lowered
+- The forms are generated, and the reader checks each node of a lowered
   operator against its form.
-- [x] `OnnxOp` is generated with the forms, and `Node.op` is one.
-- [x] `CoreOp` is added with a temporary `CoreOp::Legacy(Node)` case, through
+- `OnnxOp` is generated with the forms, and `Node.op` is one.
+- `CoreOp` is added with a temporary `CoreOp::Legacy(Node)` case, through
   which every analysis runs as it did. The readers write a `Graph<Node>`, and
   stage 0 a `Graph<CoreNode>`, which every later pass reads.
-- [x] The operators move from `Legacy` to core operations one family at a
+- The operators move from `Legacy` to core operations one family at a
   time. Each family's ONNX rules in `infer.wado`, `fold.wado` and
   `emit_ops.wado` go with it.
-  - [x] Elementwise: `Unary`, `Binary`, `Compare`, `Select` and `Convert`,
+  - Elementwise: `Unary`, `Binary`, `Compare`, `Select` and `Convert`,
     from the arithmetic, `Less`, `Where`, `Cast`, `CastLike` and `Identity`.
-  - [x] Reductions: `Reduce`, `ArgMax` and `Softmax`, from `ReduceSum`,
+  - Reductions: `Reduce`, `ArgMax` and `Softmax`, from `ReduceSum`,
     `ReduceMean`, `ArgMax` and `Softmax`, each axis resolved against the
     operand's rank.
-  - [x] Constants and shapes: `Constant`, `ShapeOf`, `Range` and `Fill`, from
+  - Constants and shapes: `Constant`, `ShapeOf`, `Range` and `Fill`, from
     `Constant`, `Shape`, `Range` and `ConstantOfShape`.
-  - [x] Regroupings: `Reshape`, `Carry` and `Expand`, from `Reshape`,
+  - Regroupings: `Reshape`, `Carry` and `Expand`, from `Reshape`,
     `Flatten`, `Unsqueeze`, `Squeeze` and `Expand`, and the `Unsqueeze` a
     broadcast aligns its operands with.
-  - [x] Permutation and selection: `Transpose`, `Concat`, `Gather`, `Slice`
+  - Permutation and selection: `Transpose`, `Concat`, `Gather`, `Slice`
     and `Part`, from `Transpose`, `Concat`, `Gather`, `Slice` and `Split`,
     one `Part` for each output a `Split` names.
-  - [x] Products: `MatMul` and `Gemm`, a `Gemm` one operation so that a
+  - Products: `MatMul` and `Gemm`, a `Gemm` one operation so that a
     half-precision one rounds once.
-  - [x] Convolution and pooling: `Conv` and `MaxPool`, each holding the
+  - Convolution and pooling: `Conv` and `MaxPool`, each holding the
     window stage 0 read.
-  - [x] onnxruntime's operators: `Attention`, `PackedMatMul`, `PackedGather`
+  - onnxruntime's operators: `Attention`, `PackedMatMul`, `PackedGather`
     and `Experts`, from `GroupQueryAttention`, `MatMulNBits`,
     `GatherBlockQuantized` and `QMoE`, each its kernel's operation with the
     attributes stage 0 read.
-- [x] `Legacy` is removed.
-- [x] The kernels' operations reach composites, `Graph` methods each
+- `Legacy` is removed.
+- The kernels' operations reach composites, `Graph` methods each
   decomposed by its default body.
-- [x] A GPU measures whether GPT-2's attention and `Experts` stay composites.
-- [x] GPT-2's attention, spelled in parts, becomes the core operation
+- A GPU measures whether GPT-2's attention and `Experts` stay composites.
+- GPT-2's attention, spelled in parts, becomes the core operation
   `Attention`.
 
 ## Open questions

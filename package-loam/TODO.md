@@ -162,12 +162,11 @@ Work no roadmap item holds yet. It is unordered.
   operator over `double` that onnxruntime does, and `WebGpuBackend` still
   rejects it.
 
-- TPU and WebGPU at their best speed. A pass is a graph built once per
-  shape class and compiled for each device: StableHLO through `wado-lang:pjrt` for
-  a TPU, Loam's own compiler for WebGPU. See
-  [Loam on TPU and WebGPU](./docs/devices.md), whose plan lists the steps, a TPU
-  run and many requests at once among them. Finished when every step of that
-  plan is.
+- TPU and WebGPU at their best speed. A pass is a graph built once per shape
+  class and compiled for each device: StableHLO through `wado-lang:pjrt` for a
+  TPU, Loam's own compiler for WebGPU. See
+  [Loam on TPU and WebGPU](./docs/devices.md), whose plan lists the steps left.
+  Finished when every step of that plan is.
 - Narrowed outputs. A use site can name an output that each call reads at
   one position per row, and optionally only at some token ids. The call gives
   the positions and the ids. The generated module then computes only those
