@@ -19,7 +19,7 @@ use { ReflectTemplate } from "core:prelude/reflect.wado";
 use { Formatter } from "core:prelude/format.wado";
 use { Option, Result } from "core:prelude/option.wado";
 use { Slice } from "core:prelude/slice.wado";
-use { Array, seq_eq, seq_cmp } from "core:prelude/array.wado";
+use { Array, seq_eq, seq_cmp, grown_capacity } from "core:prelude/array.wado";
 use { List } from "core:prelude/list.wado";
 use { ByteSlice, ByteList, ByteArray, AsByteSlice } from "core:prelude/bytes.wado";
 use { memory_into_gc_array } from "core:rt";
@@ -598,7 +598,7 @@ impl String {
         if min_capacity <= capacity {
             return;
         }
-        self.realloc_to(i32::max(i32::max(capacity * 2, min_capacity), 8));
+        self.realloc_to(grown_capacity(capacity, i32::max(min_capacity, 8)));
     }
 
     /// Internal: reserve `n` uninitialised bytes at the end and return their offset

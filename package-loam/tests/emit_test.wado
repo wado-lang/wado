@@ -12,7 +12,7 @@ global RUNTIME: String = "wado-lang:loam";
 global CHECKPOINT: Placement = Placement::File("model.safetensors");
 
 fn generate(source: String) -> Result<String, EmitError> {
-    let { graph, checked } = infer(read(&source).unwrap()).unwrap();
+    let { graph, checked, .. } = infer(read(&source).unwrap()).unwrap();
     return emit(&graph, &checked, &RUNTIME, CHECKPOINT);
 }
 
@@ -89,7 +89,7 @@ test "an element type the kernels cannot compute in names itself" {
 /// Why each row of `source`'s batch shares the lengths, by the node refusing
 /// its own, where one does.
 fn shared_rows(source: String) -> String {
-    let { graph, checked } = infer(read(&source).unwrap()).unwrap();
+    let { graph, checked, .. } = infer(read(&source).unwrap()).unwrap();
     let Err(Shared(refusal)) = rows_judged(&graph, &checked) else {
         return "";
     };
@@ -270,7 +270,7 @@ test "decode refuses a graph with no cache" {
         &"<ir_version: 8, opset_import: [ \"\" : 17 ]>\nplain (int64[1, N] ids) => (float[1, N] Y)\n{\n    Y = Cast<to = 1>(ids)\n}\n",
     ).unwrap();
     let decode = Decode { ids: "ids", mask: "ids", logits: "Y" };
-    let { graph, checked } = infer(graph).unwrap();
+    let { graph, checked, .. } = infer(graph).unwrap();
     assert refused_for(
         emit(&graph, &checked, &RUNTIME, CHECKPOINT, Option::Some(decode)),
         "no cache",
