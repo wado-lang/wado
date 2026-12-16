@@ -8,7 +8,7 @@
     (global (;0;) (mut i32) (i32.const 8))
     (export "realloc" (func $realloc))
     (export "memory" (memory 0))
-    (func $memory_bytes (;0;) (type 0) (result i64)
+    (func $core:allocator/memory_bytes (;0;) (type 0) (result i64)
       (return
         (i64.mul
           (i64.extend_i32_s
@@ -16,10 +16,10 @@
           (i64.const 65536)))
       (unreachable)
     )
-    (func $grow_memory (;1;) (type 1) (param i64)
+    (func $core:allocator/grow_memory (;1;) (type 1) (param i64)
       (local i64)
       (local.set 1
-        (call $memory_bytes))
+        (call $core:allocator/memory_bytes))
       (local.set 0
         (i64.sub
           (local.get 0)
@@ -154,7 +154,7 @@
               (memory.size))
             (i64.const 65536)))
         (then
-          (call $grow_memory
+          (call $core:allocator/grow_memory
             (local.get 4))))
       (global.set 0
         (i32.wrap_i64

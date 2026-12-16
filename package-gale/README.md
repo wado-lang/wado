@@ -2,13 +2,13 @@
 
 Gale turns an ANTLR4 `.g4` grammar into a single, self-contained Wado parser.
 You write a grammar, point a Wado `use` at it, and the compiler hands you a
-parser — lexer, recursive-descent parser, and an error-resilient parse tree —
-with no runtime to install and no version to keep in sync.
+parser: a lexer, a recursive-descent parser and an error-resilient parse tree.
+There is no runtime to install and no version to keep in sync.
 
 The `.g4` format is ANTLR4's; for the full grammar language, see ANTLR4's
 [documentation](https://github.com/antlr/antlr4/tree/master/doc). Gale accepts
-every grammar ANTLR4 accepts bar one — and a few it rejects, where the meaning
-is unambiguous. [`docs/design.md`](./docs/design.md) holds the design.
+every grammar ANTLR4 accepts but one, and a few that ANTLR4 rejects where the
+meaning is unambiguous. [`docs/design.md`](./docs/design.md) holds the design.
 
 ## Tutorial: a four-function calculator
 
@@ -41,7 +41,7 @@ Everything you need to read this:
   UPPERCASE rules are lexer (token) rules and lowercase rules are parser rules.
 - `INT : [0-9]+ ;` is a token rule: `[...]` is a character class, and `+`/`*`/`?`
   are "one or more / zero or more / optional", as in a regex. `'...'` is a
-  literal. `-> skip` throws a token away — here, whitespace.
+  literal. `-> skip` throws a token away, here whitespace.
 - In a parser rule, `|` separates alternatives, `( )` groups, and `EOF` matches
   the end of input.
 - `# Label` names an alternative. Gale uses these labels to give you a typed
@@ -55,7 +55,7 @@ Everything you need to read this:
 ### 2. Generating the parser
 
 Point a Wado `use` at the grammar and Gale generates the parser as part of the
-compile — no separate build step. This is the opening of
+compile, with no separate build step. This is the opening of
 [`example/eval.wado`](./example/eval.wado):
 
 ```wado
@@ -67,8 +67,8 @@ use arith from "./Arith.g4"
     };
 ```
 
-`arith` is now an ordinary Wado module. It exports `parse`, the parse-tree
-types, and — because the rules are labeled — an `ExprAlt` enum with an
+`arith` is now an ordinary Wado module. It exports `parse` and the parse-tree
+types. Because the rules are labeled, it also exports an `ExprAlt` enum with an
 `expr_alt` accessor. The generated source defaults to `build/kiln/<id>/`
 (gitignored, regenerated when the grammar changes); add an `output_dir`
 (resolved relative to this file) to commit it to a tracked path instead.
@@ -79,7 +79,7 @@ types, and — because the rules are labeled — an `ExprAlt` enum with an
 `result.ok() == true`; `result.cst` is the tree and `result.tokens` holds the
 terminals it indexes.
 
-The tree is a flat store read through a cursor — a `CstStore` method over a row
+The tree is a flat store read through a cursor: a `CstStore` method over a row
 index (`i32`), where row 0 is the root. A node's children are walked with
 `first_child` / `next_sibling`, and each is classified by `child_kind`:
 
@@ -103,11 +103,10 @@ impl CstStore {
 
 `kind` answers with a constant of `NodeKind`, one per rule. Its name is the
 rule's name as written, so `valueInfo` is `NodeKind::valueInfo` and `match` is
-`NodeKind::match`. Every name
-Gale generates from a rule keeps the rule's spelling the same way, as ANTLR4's
-do: `parse_valueInfo`, `ValueInfoAlt` and `s.valueInfo_alt(node)`, beside
-`parse_value_info` and `Value_infoAlt` for a rule `value_info`. The constants
-belong to the type, so a package that
+`NodeKind::match`. Every name Gale generates from a rule keeps the rule's
+spelling the same way, as ANTLR4's do: `parse_valueInfo`, `ValueInfoAlt` and
+`s.valueInfo_alt(node)`, beside `parse_value_info` and `Value_infoAlt` for a
+rule `value_info`. The constants belong to the type, so a package that
 re-exports `NodeKind` exports every rule's kind with it. `NodeKind` prints its
 rule name through `Display`, so an unexpected node reads as its rule in a
 message.
@@ -136,7 +135,7 @@ pub fn expr_alt(&self, node: i32) -> Option<ExprAlt>   // on CstStore
 
 The accessor returns `Option`: a node that isn't a parsed `expr` (an
 error-recovery node, say) is `None`, never a silent first alternative. So the
-interpreter dispatches on the label — no need to inspect the tree shape.
+interpreter dispatches on the label, with no need to inspect the tree shape.
 Precedence and associativity are already baked into the tree, so evaluation is
 a plain fold (from [`example/eval.wado`](./example/eval.wado)):
 
@@ -153,19 +152,19 @@ fn eval_expr(s: &arith::CstStore, node: i32, toks: &arith::TokenStream) -> Resul
 ```
 
 `fold_binary` walks the node's children with
-`for let mut c = s.first_child(node); c >= 0; c = s.next_sibling(c)`, matching
-each on `s.child_kind(c)` — sub-`expr` nodes (`Node`) and the operator token
-(`Token`, read with `toks.token_text(s.token_index(c))`) — and applies the
-operator. `int_value` reads a `Num` node's single `INT` token. The public entry
-point surfaces a syntax error — or a runtime error like division by zero — as
-`Err` instead of trapping:
+`for let mut c = s.first_child(node); c >= 0; c = s.next_sibling(c)`. It
+matches each on `s.child_kind(c)`: the sub-`expr` nodes are `Node`, and the
+operator is a `Token`, read with `toks.token_text(s.token_index(c))`. Then it
+applies the operator. `int_value` reads a `Num` node's single `INT` token. The
+public entry point returns a syntax error, or a runtime error like division by
+zero, as `Err` instead of trapping:
 
 ```wado
 pub fn eval(input: &String) -> Result<i64, String> {
     let result = arith::parse(input);
     if !result.ok() {
         let d = &result.diagnostics[0];
-        return Result::Err(`{d.line}:{d.col}: {d.message}`);
+        return Result::Err(`${d.line}:${d.col}: ${d.message}`);
     }
     return eval_first_child(&result.cst, 0, &result.tokens);
 }
@@ -216,12 +215,12 @@ expr : INT                          # Num
 The keyword `and` is used two ways: as the binary operator in `A and B`, and as
 the mandatory separator inside `between LO and HI`. At `between LO ⟨and⟩ …`, the
 parser must decide whether that `and` closes the `between` or continues `LO` as
-a binary `and` — and no fixed amount of lookahead settles it, because `LO` can
-be arbitrarily large. Gale detects this and emits its runtime ATN simulator for
+a binary `and`. No fixed amount of lookahead settles it, because `LO` can be
+arbitrarily large. Gale detects this and emits its runtime ATN simulator for
 just this rule; the parser binds the `and` correctly with full context.
 
 The interpreter ([`example/logic.wado`](./example/logic.wado)) is the same
-shape as the calculator — dispatch on the generated `ExprAlt` enum
+shape as the calculator: dispatch on the generated `ExprAlt` enum
 (`Num`/`And`/`Or`/`Between`) and fold. You never touch the simulator; it is an
 implementation detail of the generated parser. Run the tests:
 
@@ -249,8 +248,8 @@ is faster and can build a different one.
 `"exact"` builds the tree the ANTLR4 jar builds, on every input; where it does
 not yet is a bug, listed in [`TODO.md`](./TODO.md). The name means only that; it
 is not ANTLR4's `PredictionMode`, which chooses among the simulator's own
-algorithms. The static path keeps a decision only where it is
-proven to pick as the simulator does, and a decision moves to it only by such a
+algorithms. The static path keeps a decision only where it is proven to pick
+as the simulator does, and a decision moves to it only by such a
 proof, never because no input was found where the two differ.
 
 `"longest"` is a dialect: every ambiguity goes to the tournament, which takes the
@@ -262,13 +261,13 @@ simulator to settle an ambiguity, the parser also runs the pick `"longest"`
 would make there, and keeps the first decision where the two differ. Every
 parse entry then returns `Result<ParseResult, VerifyMismatch>`. A parse that
 ends with no syntax error returns that decision as the error: its rule, number
-and token, both picks, and the parse. One that ends with a syntax error does not: on input
-the jar rejects, the simulator's pick is a guess at how to fail, and a different
-pick is not a wrong one. The
-left-recursion loop's choice of suffix, the lookahead DFA and the LR table are
-static shortcuts `"exact"` takes too, and are checked against the simulator the
-same way. A non-greedy `??` `*?` `+?` is not checked, nor is a decision in a
-left-recursive rule the simulator decides as a whole. The pick computed beside
+and token, both picks, and the parse. One that ends with a syntax error does
+not: on input the jar rejects, the simulator's pick is a guess at how to fail,
+and a different pick is not a wrong one. The left-recursion loop's choice of
+suffix, the lookahead DFA and the LR table are static shortcuts `"exact"` takes
+too, and are checked against the simulator the same way. A non-greedy `??`
+`*?` `+?` is not checked, nor is a decision in a left-recursive rule the
+simulator decides as a whole. The pick computed beside
 the simulator's is the one `"longest"` would make within `"exact"`'s parse, so
 where `"longest"` reaches a decision by another path, around a left-recursive
 atom say, its tree can still differ unreported. What the static path's
@@ -307,8 +306,7 @@ The test passed to `reduce` must accept the input it starts from, and it is
 asked once per distinct candidate. [`docs/reducer.md`](./docs/reducer.md) says
 how the reducer works.
 
-The generated SQLite parser is 1.0 MB under `"longest"`, 2.9 MB under `"exact"`
-and 3.5 MB under `"verify"` (`gale gen --prediction <mode>`).
+A mode that asks the simulator more emits a larger parser.
 
 A `?` `*` `+` is ambiguous where its body and what follows it can start on one
 token. One at the end of its alternative counts too, since its caller's
@@ -328,10 +326,10 @@ use { Parser } from "./Grammar.g4" with {
 
 ## Resilient parsing
 
-A generated parser is **infallible**: it never throws and never bails on a
-syntax error. It always returns a tree plus a list of diagnostics, repairing
-the input locally and recording every repair _in the tree_ — so a broken file
-still yields a usable, complete tree. This is what editors, linters, and
+A generated parser is infallible: it never throws and never bails on a syntax
+error. It always returns a tree plus a list of diagnostics. It repairs the
+input locally and records every repair in the tree, so a broken file still
+yields a usable, complete tree. This is what editors, linters, and
 language servers need: they run on half-typed code far more often than on
 valid code.
 
@@ -364,12 +362,12 @@ come back in source order, and the cap keeps the earliest.
 ### Parsing a fragment
 
 `parse` begins at the grammar's start rule, so it expects a _whole_ document.
-Tooling often runs on a snippet instead — a few statements in a REPL, a
-selection sent to a highlighter — that the start rule can't derive. Those tokens
-are otherwise left unstructured.
+Tooling often runs on a snippet instead, such as a few statements in a REPL or
+a selection sent to a highlighter, that the start rule can't derive. Those
+tokens are otherwise left unstructured.
 
-Set `fragment_entries` to the rule(s) a fragment is a sequence of — a statement
-rule, usually — and a snippet builds real subtrees:
+Set `fragment_entries` to the rules a fragment is a sequence of, usually a
+statement rule, and a snippet builds real subtrees:
 
 ```wado
 use lang from "./Lang.g4"
@@ -382,13 +380,13 @@ use lang from "./Lang.g4"
 ```
 
 With a start rule of `file : item* EOF`, a pasted `let x = 1; f(x);` is not a
-valid `file`, but it _is_ a run of `statement`s — so it now parses as a sequence
-of `statement` nodes instead of being dropped. List several unit rules
+valid `file`, but it _is_ a run of `statement`s, so it parses as a sequence of
+`statement` nodes instead of being dropped. List several unit rules
 (`["statement", "item"]`) to try them in order. This is what lets a highlighter
 color a snippet's interpolations and its keywords in context.
 
-The fragment is still reported as incomplete — `result.ok()` is `false`, with a
-diagnostic — the option only adds the structure. It acts only where recovery is
+The fragment is still reported as incomplete: `result.ok()` is `false`, with a
+diagnostic. The option only adds the structure. It acts only where recovery is
 back at the start rule, so an error inside a nested rule recovers as it would
 without it. Unset, it costs nothing.
 
@@ -488,11 +486,11 @@ in a test needs `wado test -D log.level=trace` as well.
 ## Syntax highlighting
 
 Gale can emit a `highlight(input) -> String` function that renders source to
-HTML `<span class="…">` spans. It is enabled by supplying a **highlight query**
-— a subset of tree-sitter's `highlights.scm` — as a generator input of
+HTML `<span class="…">` spans. A highlight query, a subset of tree-sitter's
+`highlights.scm`, enables it when it is supplied as a generator input of
 `type: "tree-sitter-highlights"`. Gale reads an input by its `type`, never its
-extension, and an input of `type: "antlr4"`, or of none, is a grammar. No
-query, no highlighter (output stays byte-identical).
+extension, and an input of `type: "antlr4"`, or of none, is a grammar. Without
+a query, Gale emits no highlighter.
 
 ```wado
 use hl from "./JSON.g4"
@@ -507,7 +505,7 @@ use hl from "./JSON.g4"
 let html = hl::highlight(&"{\"k\": 42}");
 ```
 
-Alongside it Gale emits `capture_vocabulary() -> List<String>` — the distinct
+Alongside it Gale emits `capture_vocabulary() -> List<String>`: the distinct
 capture classes this grammar can emit, sorted. Feed it to `gale-highlight`'s
 `Theme::unstyled` / `Theme::unknown` to catch a class a theme drops or
 misspells instead of shipping it unstyled.
@@ -534,14 +532,14 @@ yourself. Three forms:
 An override or a rule capture beats a default. For one rule and one token, the
 capture written last wins. Across rules, the capture written first wins.
 
-Match a token by its **lexer-rule name** `(NAME)` when the parser references it
-by name, and by **literal text** `"…"` when it appears inline in parser rules
-(e.g. punctuation and operators). Unknown names are reported as build warnings
+Match a token by its lexer-rule name `(NAME)` when the parser references it by
+name, and by literal text `"…"` when it appears inline in parser rules, as
+punctuation and operators do. Unknown names are reported as build warnings
 and skipped.
 
 ### Starter query
 
-A general-purpose starting point — adapt the token names to your grammar:
+A general-purpose starting point. Adapt the token names to your grammar:
 
 ```scheme
 ; Comments, strings, numbers (by lexer-rule name)
@@ -599,8 +597,8 @@ one `use` builds a single recognizer: one lexer with three modes, one parser,
 one tree. The three highlight queries ride in beside the grammars and are
 concatenated, so each language keeps its own.
 
-Embedding is the vehicle. The point is one line of
-[`MiniJs.highlights.scm`](./example/MiniJs.highlights.scm):
+One line of [`MiniJs.highlights.scm`](./example/MiniJs.highlights.scm) shows
+what a token stream cannot do:
 
 ```scheme
 (params (JS_IDENT) @variable.parameter)
@@ -645,17 +643,17 @@ wado test package-gale/example/highlight_test.wado
 ### Composing a grammar for an embedded language
 
 The example is also what `import` looks like for an embedded language. It needs
-no feature beyond composition itself; two conventions carry it:
+no feature beyond composition itself; three conventions carry it:
 
-- **The embedded grammar's lexer rules live in a mode of its own** (`mode CSS;`).
+- The embedded grammar's lexer rules live in a mode of its own (`mode CSS;`).
   A composite has one lexer, so without a mode `MiniHtml`'s `TEXT` would
   swallow a stylesheet whole.
-- **Its token names are prefixed** (`CSS_IDENT`, `JS_IDENT`). A composite has
-  one token space, where the first rule of a given name wins and the rest are
+- Its token names are prefixed (`CSS_IDENT`, `JS_IDENT`). A composite has one
+  token space, where the first rule of a given name wins and the rest are
   dropped.
-- **Its parser rules name their tokens rather than spelling them**
-  (`CSS_COLON`, not `':'`). A parser literal aliases only to a `DEFAULT_MODE`
-  rule, so spelling one mints a token the delegate's mode never produces.
+- Its parser rules name their tokens rather than spelling them (`CSS_COLON`,
+  not `':'`). A parser literal aliases only to a `DEFAULT_MODE` rule, so
+  spelling one mints a token the delegate's mode never produces.
 
 The host owns the boundaries and nothing else: `MiniHtml.g4` declares
 `mode CSS` itself, holding just the `</style>` that leaves it, and composition
@@ -675,5 +673,3 @@ described in [the design](./docs/design.md).
   contract, the descriptor-based test suite, and how to run it.
 - [WEP: Kiln](../docs/wep-2026-04-12-kiln.md) — the `use ... with { generator }`
   mechanism Gale plugs into.
-- [WEP: Compile-Time File Inclusion](../docs/wep-2026-03-02-include-str.md) —
-  `#include_str`, used to inline the runtime.

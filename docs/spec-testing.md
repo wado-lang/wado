@@ -179,11 +179,10 @@ than a `#![TODO]` module, which counts as a pending TODO instead.
 
 A file whose tests all passed, or trapped as pending TODOs, or that compiled and
 declares no `test` block, is not compiled or run again while nothing that
-decided the outcome has changed. That is the
-`wado` binary, the stdlib it compiles against, the run's options, the `WADO_*`
-environment, and every file and environment variable the file's compile read.
-Those files include Kiln generators and their inputs, and the manifests that
-resolve its imports. The
+decided the outcome has changed. That is the `wado` binary, the stdlib it
+compiles against, the run's options, the `WADO_*` environment, and every file
+and environment variable the file's compile read. Those files include Kiln
+generators and their inputs, and the manifests that resolve its imports. The
 summary counts the file's tests as they went before and names the file on a
 `cached:` line.
 
@@ -244,7 +243,7 @@ include = ["lib/**/*_test.wado"]
 ```
 
 `exclude` and `include` are lists of
-[path patterns](./spec-packages.md#path-patterns), relative to the package
+[path patterns](./spec-path-patterns.md), relative to the package
 root. `include` carves files back out of what `exclude` removes: a file both
 match is discovered. Neither reaches what git ignores.
 
@@ -328,9 +327,8 @@ adds one run for each region it reached.
 A region that leads to nothing but a call to `unreachable()` is not one: the
 call, returned or not, is all it holds, or it holds nothing and only the call
 follows it, as an omitted `else` or an empty arm may. The call is its author's
-claim that no run reaches it, so there is no path to test. A
-region holding `panic` or `assert` is one, since a caller that breaks a contract
-reaches it. See [Unrecoverable Errors](./spec-control-flow.md#unrecoverable-errors-traps).
+claim that no run reaches it, so there is no path to test. A region holding
+`panic` or `assert` is one, since a caller that breaks a contract reaches it. See [Unrecoverable Errors](./spec-control-flow.md#unrecoverable-errors-traps).
 
 Three measures derive from regions:
 

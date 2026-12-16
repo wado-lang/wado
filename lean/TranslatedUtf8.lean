@@ -133,6 +133,8 @@ theorem push_ok (F : Nat) (s : Str) (u : Nat) (c : UInt32) (h : StrOk s u) (hu :
   simp only at hused hle hcap
   subst hused
   have := c.toNat_lt
+  have := TranslatedStep.grownSize_bounds repr.size (max (u + 1) 8) hcap (by omega)
+  have := TranslatedStep.grownSize_bounds repr.size (max (u + 4) 8) hcap (by omega)
   rw [«core:prelude/string.wado/core:prelude/string.wado/String::push»]
   wado_cases [«core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte»,
     «core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit»,

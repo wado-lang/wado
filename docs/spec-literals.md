@@ -1,10 +1,9 @@
 # Literals
 
-This chapter covers the values a program writes directly: booleans, `null`,
-characters, numbers, strings and byte strings, template strings and their
-format specifiers, tuple, list and object literals, and the compile-time
-literals that start with `#`. The types these values have are in
-[Types](./spec-types.md).
+A literal writes a value directly in the source: a boolean, `null`, a
+character, a number, a string or byte string, a template string, a tuple, list
+or object, or a compile-time value that starts with `#`. The types these values
+have are in [Types](./spec-types.md).
 
 ## Primitive Literals
 
@@ -697,10 +696,9 @@ Whitespace around the expression and around the specifier is ignored, so
 A raw template is a template between `` #` `` and `` `# ``: a
 [raw string](#raw-strings) with holes. A backslash in it is itself: it starts no
 escape, so no escape is an error there. `${` still opens an interpolation, and
-everything else, line breaks included, is literal text. A
-raw template means what the template that escapes each of its backslashes and
-backticks means, so it is a `String`, and a tag before it takes it as it takes
-any template.
+everything else, line breaks included, is literal text. A raw template means
+what the template that escapes each of its backslashes and backticks means, so
+it is a `String`, and a tag before it takes it as it takes any template.
 
 The opener may carry more `#`s, and the closer is a backtick followed by as
 many. So the text may hold a backtick, or a backtick followed by fewer `#`s:
@@ -957,8 +955,8 @@ pub affine trait Display with () {
 
 Each method is named after its trait (`inspect`, `fmt_binary`, `fmt_octal`,
 `fmt_lower_hex`, `fmt_upper_hex`, `fmt_lower_exp`, `fmt_upper_exp`), so a type
-implementing several declares no overloads. Every format trait is `with ()`, so rendering a value performs no
-effect.
+implementing several declares no overloads. Every format trait is `with ()`, so
+rendering a value performs no effect.
 
 An interpolation builds one `Formatter` from its spec and calls the one method
 its type character selects. It writes nothing around that call. Padding, sign
@@ -1070,11 +1068,12 @@ Rules the table does not carry:
   default included, so the output names the instance. A struct or variant
   spells them as a turbofish, as its construction is spelled
   (`Option::<i32>::Some(42)`). A newtype and an affine resource spell them as
-  a type (`1.5 as Wrapper<f64>`, `Stream<u8>#0x1f`). Each argument is written as
-  source spells a type, with no module.
+  a type (`1.5 as Wrapper<f64>`, `Stream<u8>#0x1f`). Each argument is written
+  as source spells a type, with no module.
 - A struct writes its fields in declaration order. A
-  [`#[secret]`](./spec-attributes.md#secret) field is left out and `..` appended:
-  `User { name: "Alice", .. }`, or `Name { .. }` when every field is secret.
+  [`#[secret]`](./spec-attributes.md#secret) field is left out and `..`
+  appended: `User { name: "Alice", .. }`, or `Name { .. }` when every field is
+  secret.
 - An enum, variant or flags case is always qualified by its type, as its
   construction is spelled. `Option` and `Result` are ordinary variants and get
   no short form.
@@ -1153,15 +1152,15 @@ call result or a parenthesized expression, is a syntax error. A path naming a
 variant case or a closure-typed binding is rejected as a tag. The literal is
 lexed exactly as an untagged template, so every escape in a cooked template
 must still be one the lexer knows even where the tag preserves it; a text full
-of backslashes is written as a
-[raw template](#raw-template-strings) instead.
+of backslashes is written as a [raw template](#raw-template-strings) instead.
 
 A tag is an ordinary function whose first parameter takes the template by value
 and is bound by `ReflectTemplate`, the reflected kind of a template literal. The
 template is the call's one written argument. Trailing parameters with defaults
-are filled as in any call (see [Default Arguments](./spec-functions.md#default-arguments)). A first
-parameter of any other type, `&T` included, is reported as a tag error. Nothing
-on the declaration marks a function as a tag.
+are filled as in any call (see
+[Default Arguments](./spec-functions.md#default-arguments)). A first parameter
+of any other type, `&T` included, is reported as a tag error. Nothing on the
+declaration marks a function as a tag.
 
 Each template shape has an anonymous type of its own. The shape is the
 template's delimiters and its holes, each a type and a specifier, so
@@ -1172,10 +1171,9 @@ bound; a diagnostic and `Reflect::decl_name()` show it as its delimiters around
 its holes, each spelled by its type and specifier, `` `${i32:04}` `` or
 ``#`${i32}`#``, cut at 50 characters with `...`.
 
-`ReflectTemplate` is
-[sealed](./spec-reflection.md#sealed-traits), as the whole family is. Its
-associated type `Holes` is the tuple of hole types,
-and `Members` the tuple of hole handles `members()` returns. The tag walks the
+`ReflectTemplate` is [sealed](./spec-reflection.md#sealed-traits), as the
+whole family is. Its associated type `Holes` is the tuple of hole types, and
+`Members` the tuple of hole handles `members()` returns. The tag walks the
 holes with tuple `for-of`:
 
 <!-- {"fixture":"spec_functions_tagged_template.wado"} -->
@@ -1217,8 +1215,7 @@ so reading one copies nothing. `index()`, `spec()`, `has_spec()` and
 
 A template value inspects as the template it was written as: its delimiters,
 each segment raw, and each hole as its value inspected, followed by its
-specifier.
-`` `${t:?}` `` on `` id`n=${n:04}\n` `` with `n = 7` renders
+specifier. `` `${t:?}` `` on `` id`n=${n:04}\n` `` with `n = 7` renders
 `` `n=${7:04}\n` ``. `==` compares the text as written as well as the holes, so
 the form shows the text: `` `a${n}` `` does not equal `` `\u{61}${n}` ``. The
 delimiters are part of the shape, so `` `a${n}` `` and ``#`a${n}`#`` are two
@@ -1244,8 +1241,8 @@ is the one it had at its own position, so a later hole that writes to its
 storage changes nothing the tag sees: `` String::format`${a} ${bump(&mut a)}` ``
 renders `a` as it was before `bump` ran. A place whose type is affine is the
 exception: it cannot be copied, so the tag reads it as it is once every hole has
-run, and `` `${c:?} ${c.bump()}` `` renders `c` after the bump. A tag may carry effects,
-which the caller declares as for any call, and return any type.
+run, and `` `${c:?} ${c.bump()}` `` renders `c` after the bump. A tag may
+carry effects, which the caller declares as for any call, and return any type.
 
 The `String::format` tag renders each hole through its specifier into one
 buffer, and returns it. An untagged template is sugar for it (see
@@ -1508,8 +1505,8 @@ These are compile errors:
 - the same key written twice as an explicit member.
 
 A sequence literal cannot carry a spread: `[..xs, 4]` is a
-[tuple spread](#value-spread). The struct forms of `..base`
-are in [Struct Construction](./spec-types.md#struct-construction) and
+[tuple spread](#value-spread). The struct forms of `..base` are in
+[Struct Construction](./spec-types.md#struct-construction) and
 [Anonymous Structs](./spec-types.md#composition).
 
 Rationale: [WEP: Literal Coercion as `From<Array<…>>`](./wep-2026-08-24-literal-from-array.md),

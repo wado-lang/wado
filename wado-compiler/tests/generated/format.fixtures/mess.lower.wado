@@ -1938,6 +1938,10 @@ pub fn i8x16_eq(a: v128, b: v128) -> v128;
 
 pub fn i8x16_all_true(a: v128) -> bool;
 
+fn grown_capacity(capacity: i32, needed: i32) -> i32 {
+    return "core:prelude/numeric.wado::i64::clamp$unchecked"((capacity as i64 * 2), needed as i64, 2147483647) as i32;
+}
+
 fn write_copy_is_final(result: core:prelude/async.wado/CopyResult, delivered: i32) -> bool {
     return ((result != core:prelude/async.wado/CopyResult::Completed) || (delivered <= 0));
 }
@@ -2325,6 +2329,18 @@ fn i32::fmt_into(self: &i32, f: &mut core:prelude/format.wado/Formatter) {
     self.i32::fmt_decimal(f);
 }
 
+pub fn i64::max(a: i64, b: i64) -> i64 {
+    return "core:builtin::core:builtin/select<i64>"((a > b), a, b);
+}
+
+pub fn i64::min(a: i64, b: i64) -> i64 {
+    return "core:builtin::core:builtin/select<i64>"((a < b), a, b);
+}
+
+pub fn "i64::clamp$unchecked"(value: i64, low: i64, high: i64) -> i64 {
+    return "core:prelude/numeric.wado::i64::min"("core:prelude/numeric.wado::i64::max"(value, low), high);
+}
+
 pub fn i64::abs(x: i64) -> i64 {
     return if (x < 0) {
         -x;
@@ -2600,7 +2616,7 @@ pub fn "core:prelude/string.wado/String::grow"(self: &mut core:prelude/string.wa
     if (min_capacity <= capacity) {
         return;
     }
-    self."core:prelude/string.wado/String::realloc_to"("core:prelude/numeric.wado::i32::max"("core:prelude/numeric.wado::i32::max"((capacity * 2), min_capacity), 8));
+    self."core:prelude/string.wado/String::realloc_to"("core:prelude/array.wado::grown_capacity"(capacity, "core:prelude/numeric.wado::i32::max"(min_capacity, 8)));
 }
 
 fn "core:prelude/string.wado/String::internal_reserve_uninit"(self: &mut core:prelude/string.wado/String, n: i32) -> i32 {
@@ -3239,6 +3255,8 @@ fn "core:prelude/slice.wado/Slice<u8>::internal_new"(repr: &Array<u8>, start: i3
 pub fn "core:prelude/string.wado/String::push_str<core:prelude/string.wado/StrSlice>"(self: &mut core:prelude/string.wado/String, other: core:prelude/string.wado/StrSlice) {
     other."core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to"(self);
 }
+
+pub fn "core:builtin/select<i64>"(cond: bool, if_true: i64, if_false: i64) -> i64;
 
 pub fn "$variant_tag$core:prelude/option.wado/Option<i32>"(self: &core:prelude/option.wado/Option<i32>) -> i32 {
     return $variant_tag(self.value);

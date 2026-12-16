@@ -1,9 +1,9 @@
 # Module System
 
-A module is one Wado file. This chapter covers how far a declaration reaches,
-how a module names another, and how it imports and re-exports names. The import
-syntax follows ES modules (`use { x } from "module"`), since JavaScript is a
-primary host for Wado.
+A module is one Wado file. Its declarations reach as far as their visibility
+says, and it names other modules to import and re-export their names. The
+import syntax follows ES modules (`use { x } from "module"`), since JavaScript
+is a primary host for Wado.
 
 ## Visibility
 
@@ -81,9 +81,9 @@ modules it admits instead ([Path-Scoped Reach](#path-scoped-reach)).
 
 The ladder applies to top-level items, struct fields, and `impl` members
 (methods, associated constants); reaching one beyond its rung is a compile
-error. `export` on a member is an error, because a method has no CM boundary. Only an
-_inherent_ member has a ladder; a trait impl's members reach as far as the
-trait.
+error. `export` on a member is an error, because a method has no CM boundary.
+Only an _inherent_ member has a ladder; a trait impl's members reach as far as
+the trait.
 
 <!-- {"fixture":"spec_modules_visibility.wado"} -->
 
@@ -130,7 +130,7 @@ internal struct Holder {
 
 A path is relative to the file it is written in, as a `use` path is, and must
 start with `./` or `../`. Those leading components name the directory it starts
-from, and the rest is a [path pattern](./spec-packages.md#path-patterns) matched
+from, and the rest is a [path pattern](./spec-path-patterns.md) matched
 below it: `*` stays inside a component, `**` spans directories, and a `..` after
 the first other component is an error. A path that climbs out of the package
 root is an error too, since an `internal` item never leaves its package. So is
@@ -140,8 +140,8 @@ such as a generated one, takes no paths.
 
 A path matches against every module the package could hold, not against the
 files a compile loads, so a reach is a set of paths, whatever their extension,
-since a `use` reads any file as Wado source. One reach lies within
-another when every path the first admits, the second admits too. That is how
+since a `use` reads any file as Wado source. One reach lies within another when
+every path the first admits, the second admits too. That is how
 every rule below compares two reaches, and so no answer changes when a file is
 added. `core:` and `wasi:` modules follow the same rule, by their paths inside
 the standard library.
@@ -188,17 +188,18 @@ pub fn make() -> Hidden { return Hidden { n: 0 }; }   // ERROR: widen `Hidden`, 
 
 The rule holds at every rung: an item may not name a type whose reach leaves
 out a module the item reaches, so an `internal` item that reaches another
-module may not name a file-private type either. `export` counts as `pub` here. Whether the type crosses the CM
-boundary is a separate question, answered at the definition site.
+module may not name a file-private type either. `export` counts as `pub` here.
+Whether the type crosses the CM boundary is a separate question, answered at
+the definition site.
 
 A member reaches no further than what encloses it, whatever its own modifier
-says. A struct field reaches no further than its struct. An impl's member reaches
-no further than the impl's head, and a trait impl's no further than the trait
-either: a caller has to be able to write the head to name the member. This cap
-is the member's reach for access as well as for its signature, so a `pub`
-field of a file-private struct is file-private. So
-`impl Add for Local` on a file-private `Local` gives its `add` that same reach,
-and `add` may then name `Local` freely. An impl's own bounds count as part of
+says. A struct field reaches no further than its struct. An impl's member
+reaches no further than the impl's head, and a trait impl's no further than the
+trait either: a caller has to be able to write the head to name the member.
+This cap is the member's reach for access as well as for its signature, so a
+`pub` field of a file-private struct is file-private. So `impl Add for Local` on
+a file-private `Local` gives its `add` that same reach, and `add` may then name
+`Local` freely. An impl's own bounds count as part of
 its head: a type that cannot name `T`'s bound cannot satisfy it, so
 `impl<T: Local> Add for T` confines `add` the same way.
 
@@ -258,8 +259,9 @@ and [WEP: Path-Scoped Visibility](./wep-2026-11-29-path-scoped-visibility.md).
 | Local file                                             | `"./<path>"` or `"../<path>"` | `"./utils.wado"`, `"../config.wado"` |
 | [Remote file](#remote-modules)                         | `"https://<host>/<path>"`     | `"https://example.com/util.wado"`    |
 
-A specifier names a package, a local file, or a remote file. It never carries an interface segment: interfaces and their members
-are selected in the `use { ... }` list (`Iface`, `Iface::{op}`). `core:` and
+A specifier names a package, a local file, or a remote file. It never carries
+an interface segment: interfaces and their members are selected in the
+`use { ... }` list (`Iface`, `Iface::{op}`). `core:` and
 `wasi:` are coordinates whose namespace is bundled with the compiler, not a
 separate scheme. Nested namespaces (`a:b:pkg`) follow WIT.
 
@@ -327,8 +329,8 @@ pinned by the same rules.
 A remote module reaches no local file. A `./` or `../` path inside it, whether
 in a `use` or an `#include_*`, names the URL beside the module, resolved as
 [RFC 3986](https://www.rfc-editor.org/rfc/rfc3986#section-5) resolves a
-reference: an empty segment in the module's path stays. No `use` names
-an included file, so only `wado.lock` pins it, and a file in no package cannot
+reference: an empty segment in the module's path stays. No `use` names an
+included file, so only `wado.lock` pins it, and a file in no package cannot
 import a remote module that includes one.
 
 ## Symbol Notation
@@ -462,9 +464,10 @@ test {
 The other keys have sections of their own. The dependency source keys give a
 dependency its source with no `wado.toml`
 ([Inline Sources](./spec-packages.md#inline-sources)). `integrity` pins a
-[remote module](#remote-modules) or an inline registry source. `generator` makes the
-import a [generated import](./spec-kiln.md), and `provider` satisfies a
-component's guest effect ([Wasm Module and Component Imports](#wasm-module-and-component-imports)).
+[remote module](#remote-modules) or an inline registry source. `generator` makes
+the import a [generated import](./spec-kiln.md), and `provider` satisfies a
+component's guest effect
+([Wasm Module and Component Imports](#wasm-module-and-component-imports)).
 
 Any other key is an error, and so is a value of the wrong kind. Every key but
 `generator` takes a string:
@@ -555,11 +558,11 @@ test {
 ### Core Modules
 
 Each function export becomes a free function named by its export's
-`snake_case` reading: `add-one` and `addOne` are both `add_one`. A reading that is a Wado keyword takes a trailing `_`
-(`use { resume_ as seven } from ...`), unless that keyword may also be a name:
-`type` stays `type`. A call to it calls that export, whatever
-the name: an export named like a `core:builtin` intrinsic or like another
-asset's export is still its own asset's function.
+`snake_case` reading: `add-one` and `addOne` are both `add_one`. A reading that
+is a Wado keyword takes a trailing `_` (`use { resume_ as seven } from ...`),
+unless that keyword may also be a name: `type` stays `type`. A call to it calls
+that export, whatever the name: an export named like a `core:builtin` intrinsic
+or like another asset's export is still its own asset's function.
 
 An asset is embedded in the output and shares the component's memory. The
 memory's first pages, as many as the asset's own memory declares at minimum,
@@ -619,16 +622,16 @@ or side-car `.wit` is involved.
   through it, as `SystemClock::Instant`.
 - A non-WASI interface the component imports is an item of its module too,
   named by the same rules as an export. An imported interface name has one
-  declaration in the whole program, so two components importing it name one Wado
-  interface, and their shapes of it must agree. Naming an interface the
+  declaration in the whole program, so two components importing it name one
+  Wado interface, and their shapes of it must agree. Naming an interface the
   component both imports and exports is an error.
 - The default interface is the one named after its own package
   (`acme:geo/geo`), which is the interface a Wado library exports
   ([The Library World as a Component](./spec-packages.md#the-library-world-as-a-component)).
   Each of its functions is also a free function of the module, named as a core
   module's export is ([Core Modules](#core-modules)), and each of its types an
-  item of the module, imported by bare name. So a `use` of a library
-  reads the same whether its source is Wado code or a component. Any other
+  item of the module, imported by bare name. So a `use` of a library reads the
+  same whether its source is Wado code or a component. Any other
   interface, an imported one included, is reached only through its name.
 - A function the component's world exports directly becomes a free function,
   imported by bare name.
@@ -641,16 +644,15 @@ or side-car `.wit` is involved.
 
 > Not yet implemented: an interface offered at two versions, a `wasi:*` type
 > declared inside its interface, and one declaration per imported interface
-> name
-> ([WEP](./wep-2026-10-22-component-export-names.md)).
+> name ([WEP](./wep-2026-10-22-component-export-names.md)).
 
 The dependency is statically composed into the output, so the result is one
 self-contained component that runs standalone.
 
 An imported interface is not an effect by construction, and neither is a
 resource it declares. Calling into a component requires the effects its own
-host imports map to
-(`wasi:clocks/monotonic-clock` requires `MonotonicClock`), and a component that
+host imports map to (`wasi:clocks/monotonic-clock` requires `MonotonicClock`),
+and a component that
 imports nothing from the host requires no effect. A component that imports an
 interface no host provides (a guest effect) makes that interface an effect its
 caller must handle. The handler installed where the caller calls into the
@@ -678,8 +680,8 @@ test {
 }
 ```
 
-`with { provider: "./impl.wado" }` supplies the interface instead: the
-named Wado file is compiled into a component that exports the interface, bound
+`with { provider: "./impl.wado" }` supplies the interface instead: the named
+Wado file is compiled into a component that exports the interface, bound
 by operation name, and composed in, so the caller needs no handler. A `provider`
 on a component that imports no guest effect is an error. So is one that does not
 export every operation of the interface with the signature the component
@@ -926,8 +928,7 @@ an error). The builtin type names (`i32`, `bool`, ...) stay reserved under
 the compiler's intrinsics, in every module and with no `use`:
 `builtin::black_box` ([Optimization Barrier](./spec-control-flow.md#optimization-barrier))
 and `builtin::cold_path` ([Branch Hints](./spec-control-flow.md#branch-hints))
-among them. The
-prefix reaches no more than an import would: a declaration of `core:builtin`
+among them. The prefix reaches no more than an import would: a declaration of `core:builtin`
 that is not visible to the calling module is an error to name.
 
 The prefix has that one meaning, so a module can neither declare nor import the

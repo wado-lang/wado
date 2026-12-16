@@ -14,9 +14,9 @@ nothing. Correctness and speed come first.
 
 The Kiln generator reads an ONNX graph, checks its shapes and names its axes,
 folds what it can at build time, and writes a Wado module whose `compute` calls
-a backend. The backends are in `src/runtime/`. `tests/conformance/` is a package of
-its own that consumes Loam the way a user does, to run the onnxruntime
-oracles.
+a backend. The backends are in `src/runtime/`. `tests/conformance/` is a
+package of its own that consumes Loam the way a user does, to run the
+onnxruntime oracles.
 
 ## Sources
 
@@ -52,8 +52,8 @@ touched. Test outward from the change, as
 once, last.
 
 CI tests the logic on every device with very small programs, which should
-reach as many operations and paths as they can. A real model
-runs by hand, and its figures go in a measurement table.
+reach as many operations and paths as they can. A real model runs by hand, and
+its figures go in a measurement table.
 
 ## Measuring speed
 
@@ -66,10 +66,10 @@ its README's table.
 
 The procedures are in [docs/tools.md](./docs/tools.md#oracles).
 
-A case in `tests/conformance/operators_test.wado` or `semantics_test.wado` where Loam
-does not match onnxruntime yet is a `#[TODO]` test, so the run lists where the
-two part.
+A case in `tests/conformance/operators_test.wado` or `semantics_test.wado`
+where Loam does not match onnxruntime yet is a `#[TODO]` test, so the run lists
+where the two part.
 
 Loam does not reproduce a bug of onnxruntime's. It may part from onnxruntime
-for a plain and sound reason. The
-case then states that reason beside the bound it holds Loam to.
+for a plain and sound reason. The case then states that reason beside the bound
+it holds Loam to.

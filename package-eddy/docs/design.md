@@ -6,18 +6,18 @@ research points. The evidence behind them is in
 
 ## Decisions
 
-- [x] A reproduction agent is part of the pipeline. A severe finding is tried
+- A reproduction agent is part of the pipeline. A severe finding is tried
   in a local environment before it is posted, and the post says whether it
   reproduced.
-- [x] No agent calls `core:process`. Every capability an agent has reaches it as
+- No agent calls `core:process`. Every capability an agent has reaches it as
   a tool or an MCP server, because current agentic models are trained to
   act through tool calls.
-- [x] Learning ships in the first version.
-- [x] Eddy learns from outcomes, not from what people say about its comments.
+- Learning ships in the first version.
+- Eddy learns from outcomes, not from what people say about its comments.
   It watches whether a finding was addressed by a later commit in the PR, and
   whether the merged change was reverted or needed a follow-up fix within a
   threshold time.
-- [x] A learning found harmful is deleted without a person deciding it. A
+- A learning found harmful is deleted without a person deciding it. A
   learning is data with provenance (the outcome that produced it, the model
   that wrote it) and a scope (the paths it applies to). Three mechanisms act
   on it:
@@ -30,7 +30,7 @@ research points. The evidence behind them is in
   - Quarantine by model. A learning written from one model's run reaches the
     other models only after it passed the gate, since reward hacking spreads
     through shared memory.
-- [x] Code search is an MCP tool shaped for the agent, not the LSP protocol
+- Code search is an MCP tool shaped for the agent, not the LSP protocol
   passed through. Its answers are built to raise the agent's precision and
   recall: exact references from the language service, and every textual
   occurrence too, each labelled as a definition, a reference, a comment, a
@@ -40,33 +40,33 @@ research points. The evidence behind them is in
   own service: `wado query` for Wado, rust-analyzer for Rust, which much of
   the repository is written in. The method carries to any language with a
   language server.
-- [x] The strongest model sits where findings merge, not where work is split.
+- The strongest model sits where findings merge, not where work is split.
   It receives structured, verified findings, so that its context holds
   evidence rather than transcripts.
-- [x] Searching and reproducing are separate steps. Reviewers each search a
+- Searching and reproducing are separate steps. Reviewers each search a
   batch of the change's units, reading only, one call merges their candidates
   and keeps the twenty most severe, and a reproducer per candidate tries it
   with three runs. A reviewer that reproduced as it searched spent its turns on its first
   suspicion and reported about one finding, and one reviewer confirming every
   candidate dropped most by reading. The searches overlap in what they read,
   but not in what they run, which costs the most.
-- [x] A reviewer reads the definitions a change touched, whole, not the diff.
+- A reviewer reads the definitions a change touched, whole, not the diff.
   Eddy picks them from the diff, so the reviewer's tokens go to logic rather
   than to a diff of hundreds of thousands of tokens, which cost each search
   most of its price. A defect the change left in place is a finding too, and
   is not told apart: whether to fix it with the change is each project's
   call. On #1697 the culprit's defect lay in a whole function's logic that no
   diff-reading search named.
-- [x] Only a finding a test reproduced is reported. One nobody reproduced
+- Only a finding a test reproduced is reported. One nobody reproduced
   leaves the reproduction to whoever reads it, and when that reader fails to
   reproduce it the review cost them twice; the reviewer and the programmer are
   both models now, so the reviewer pays. The record keeps the rest.
-- [x] Part of the offline evaluation set stays out of learning's reach. The
+- Part of the offline evaluation set stays out of learning's reach. The
   outcomes learning feeds on are what the metrics count, so only a set the
   learning never saw tells improvement from fitting.
-- [x] Eddy points at problems and proposes no fixes.
-- [x] Every model call uses prompt caching.
-- [x] The API holds every reply to the JSON Schema of the type it is read into
+- Eddy points at problems and proposes no fixes.
+- Every model call uses prompt caching.
+- The API holds every reply to the JSON Schema of the type it is read into
   (`output_config.format`), which Jade derives from the type. A reply is never
   searched for JSON: a model asked in the prompt alone writes prose around its
   answer, and that prose can hold braces of its own. Three things measured on
@@ -78,24 +78,24 @@ research points. The evidence behind them is in
     reporter's.
   - The reporter's model thinks more often under a format, and a reply takes
     longer by what it thought.
-- [x] The thresholds (the outcome window, the expiry, the weights) start as
+- The thresholds (the outcome window, the expiry, the weights) start as
   guesses and are tuned in operation, on outcomes outside the held-out set.
-- [x] The reproduction agent reads `AGENTS.md` from the base revision, inside
+- The reproduction agent reads `AGENTS.md` from the base revision, inside
   its sandbox. A pull request can rewrite the file, and the agent runs what it
   says.
-- [x] An outcome is tied to a finding by the symbol the language service
+- An outcome is tied to a finding by the symbol the language service
   resolves, with line overlap as supporting evidence.
 
 ## Leanings
 
-- [ ] Show `AGENTS.md` to the reproduction agent only. It holds how to build,
+- Show `AGENTS.md` to the reproduction agent only. It holds how to build,
   test and run the project, which reproduction needs; to a reviewer most of
   it is noise that it would follow literally.
-- [ ] Choose the verifier by measurement, not by vendor. Across vendors errors
+- Choose the verifier by measurement, not by vendor. Across vendors errors
   still correlate; what pays is the pair that rarely misses the same defect on
   Eddy's evaluation set, a verifier no weaker than the code's author, and
   judges that cannot see who wrote the code or the finding.
-- [ ] Run on a GitHub Actions runner, Google Cloud Run, or a Cloudflare
+- Run on a GitHub Actions runner, Google Cloud Run, or a Cloudflare
   Worker.
 
 ## Deferred

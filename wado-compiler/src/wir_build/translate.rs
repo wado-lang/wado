@@ -3,6 +3,7 @@
 //! This is the core of the `tir_to_wir` phase, translating each TIR function body
 //! into a sequence of WIR instructions.
 
+use crate::ModuleSource;
 use crate::compiler_item::SeqField;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::name::{
@@ -323,10 +324,10 @@ pub fn register_closure_wrappers(ctx: &mut WirContext<'_>) {
 
         // Register the call wrapper.
         let global_id = ctx.closure_wrapper_funcs.len();
-        let call_wrapper_fq = closure_call_wrapper_name(module_source, global_id);
         let call_wrapper_id = register_call_wrapper(
             ctx,
-            &call_wrapper_fq,
+            module_source,
+            global_id,
             call_fn_type_id,
             functor_struct_type_id.clone(),
             functor_wir_type.clone(),
@@ -460,7 +461,8 @@ enum CallWrapperArg {
 /// which `$call` params have been DAE'd.
 fn register_call_wrapper(
     ctx: &mut WirContext<'_>,
-    wrapper_fq: &str,
+    module_source: &ModuleSource,
+    global_id: usize,
     fn_type_id: WirTypeId,
     functor_struct_type_id: WirTypeId,
     functor_wir_type: WirType,
@@ -523,12 +525,15 @@ fn register_call_wrapper(
 
     let func = WirFunction {
         name: WirName {
-            fq: wrapper_fq.to_string(),
+            fq: closure_call_wrapper_name(module_source, global_id),
         },
         type_id: fn_type_id,
         param_names,
         body: Some(body),
-        meta: WirMeta::default(),
+        meta: WirMeta {
+            module_source: Some(module_source.clone()),
+            ..WirMeta::default()
+        },
         generic_origin: None,
         effects: Vec::new(),
         retains: Vec::new(),
@@ -656,13 +661,17 @@ fn register_inspect_wrapper(
         }
     };
 
-    let wrapper_fq = closure_inspect_wrapper_name(module_source, global_id);
     let func = WirFunction {
-        name: WirName { fq: wrapper_fq },
+        name: WirName {
+            fq: closure_inspect_wrapper_name(module_source, global_id),
+        },
         type_id: callback_fn_type_id,
         param_names: vec![env_local, formatter_local],
         body: Some(body),
-        meta: WirMeta::default(),
+        meta: WirMeta {
+            module_source: Some(module_source.clone()),
+            ..WirMeta::default()
+        },
         generic_origin: None,
         effects: Vec::new(),
         retains: Vec::new(),

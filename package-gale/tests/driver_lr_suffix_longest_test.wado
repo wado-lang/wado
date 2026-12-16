@@ -1,0 +1,17 @@
+//! Under `prediction: "longest"` a binary that scans a prefix does not cut short
+//! a suffix that reads the whole input.
+
+use g from "./grammars/lr_suffix_longest.g4"
+    with {
+        generator: {
+            module: "../src/generator.wado",
+            output_dir: "./generated/lr_suffix_longest",
+            options: { prediction: "longest" },
+        },
+    };
+
+test "a suffix reading the whole input is taken" {
+    let r = g::parse_call("f<a>();");
+    assert r.ok();
+    assert g::to_string_tree(&r) == "(call (c (c f) (targs < a >) (args ( ))) ;)";
+}

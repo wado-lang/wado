@@ -13,9 +13,9 @@ The specification states what a program can observe. How the compiler produces
 it, such as which copies it makes or what it inlines or folds, is not part of
 the language, so the specification does not say.
 
-So if the specification and the implementation disagree, something is wrong.
-Which of the two is wrong is not decided in advance: the specification can be
-the mistaken one. That gets settled when the disagreement is found.
+Where the specification and the implementation disagree, one of them is wrong.
+Which one is not decided in advance: the specification can be the mistaken one,
+and the disagreement is settled when it is found.
 
 What is not allowed is leaving the disagreement in place as an accepted
 difference. If it is not resolved, it becomes a Known gap in the WEP that
@@ -100,15 +100,16 @@ Each chapter builds on the ones before it.
 15. [Module System](./spec-modules.md): visibility, imports and re-exports.
 16. [Packages](./spec-packages.md): the manifest, dependencies and package specifiers.
 17. [The Standard Package Layout](./spec-package-standard.md): where a package keeps each kind of file.
-18. [Kiln Generators](./spec-kiln.md): imports that a build-time generator writes.
-19. [Worlds and Entry Points](./spec-worlds.md): what a program imports from its host and exports to it.
-20. [Components](./spec-components.md): the Component Model boundary, concurrency and resources.
-21. [Workers and Messages](./spec-workers.md): running work on other cores, and the requests that reach it.
-22. [Serialization](./spec-serialization.md): `Serialize`, `Deserialize` and wire formats.
-23. [Compiler Attributes](./spec-attributes.md): the `#[...]` attributes.
-24. [Diagnostics](./spec-diagnostics.md): the warnings and remarks lints report on code the compiler accepts.
-25. [Testing](./spec-testing.md): `test` blocks, their outcomes and how `wado test` finds them.
-26. [Profile-Guided Optimization](./spec-pgo.md): recording how often code runs, and compiling by it.
+18. [Path Patterns](./spec-path-patterns.md): the one glob syntax of the toolchain and the standard library.
+19. [Kiln Generators](./spec-kiln.md): imports that a build-time generator writes.
+20. [Worlds and Entry Points](./spec-worlds.md): what a program imports from its host and exports to it.
+21. [Components](./spec-components.md): the Component Model boundary, concurrency and resources.
+22. [Workers and Messages](./spec-workers.md): running work on other cores, and the requests that reach it.
+23. [Serialization](./spec-serialization.md): `Serialize`, `Deserialize` and wire formats.
+24. [Compiler Attributes](./spec-attributes.md): the `#[...]` attributes.
+25. [Diagnostics](./spec-diagnostics.md): the warnings and remarks lints report on code the compiler accepts.
+26. [Testing](./spec-testing.md): `test` blocks, their outcomes and how `wado test` finds them.
+27. [Profile-Guided Optimization](./spec-pgo.md): recording how often code runs, and compiling by it.
 
 ## Design Philosophy
 

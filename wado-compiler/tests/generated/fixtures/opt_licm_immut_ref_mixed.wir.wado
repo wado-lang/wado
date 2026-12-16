@@ -42,29 +42,31 @@ type "functype//opt_licm_immut_ref_mixed.wado/run" = fn();  // TypeId(14)
 
 type "functype//opt_licm_immut_ref_mixed.wado/$cm_export__run" = fn();  // TypeId(15)
 
-type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(16)
+type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(16)
 
-type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(17)
+type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(17)
 
-type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(18)
+type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(18)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(19)
+type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(19)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(20)
+type "functype//core:rt/unreachable" = fn();  // TypeId(20)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(21)
+type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(21)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(22)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(22)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(23)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(23)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(24)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(24)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(25)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(25)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(26)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(26)
 
-type "functype//opt_licm_immut_ref_mixed.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(27)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(27)
+
+type "functype//opt_licm_immut_ref_mixed.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(28)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -95,9 +97,9 @@ fn "opt_licm_immut_ref_mixed.wado/run"() with Stdout {
     let x_85: i64;
     let $licm_threshold_188: i32;
     let new_repr: ref Array<u8>;
-    let start_367: i32;
-    let $sroa_out_repr_987: ref Array<u8>;
-    let $sroa_write_back_990: ref "core:prelude/string.wado//String";
+    let start_369: i32;
+    let $sroa_out_repr_981: ref Array<u8>;
+    let $sroa_write_back_984: ref "core:prelude/string.wado//String";
     elements = array.new_fixed<ref "opt_licm_immut_ref_mixed.wado//Config">(struct.new "opt_licm_immut_ref_mixed.wado//Config" { threshold: black_box(10) });
     counter = struct.new "opt_licm_immut_ref_mixed.wado//Counter" { value: 0, limit: 100 };
     cr = builtin::array_get_value<ref "opt_licm_immut_ref_mixed.wado//Config">(elements, 0);
@@ -114,7 +116,7 @@ fn "opt_licm_immut_ref_mixed.wado/run"() with Stdout {
         };
     };
     i = counter.limit;
-    $sroa_out_repr_987 = builtin::array_new<u8>(33);
+    $sroa_out_repr_981 = builtin::array_new<u8>(33);
     $licm_threshold_188 = 0;
     $inline_core_prelude_string_wado_String__internal_push_view_19: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_19;
@@ -123,53 +125,53 @@ fn "opt_licm_immut_ref_mixed.wado/run"() with Stdout {
     sum = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_85(x_85 = builtin::i64_extend_i32_s(sum); select i64(x_85 < 0_i64, 0_i64 - x_85, x_85)));
     if is_negative_81 {
         $licm_threshold_188 = 1;
-        builtin::array_set_u8($sroa_out_repr_987, 0, 45);
+        builtin::array_set_u8($sroa_out_repr_981, 0, 45);
     } else {
     }
     if @unlikely(local.tee is_negative_81($licm_threshold_188 + sum) > 33) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_990(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_987, used: $licm_threshold_188 }), is_negative_81);
-        $sroa_out_repr_987 = $sroa_write_back_990.repr;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_984(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_981, used: $licm_threshold_188 }), is_negative_81);
+        $sroa_out_repr_981 = $sroa_write_back_984.repr;
     }
-    start_367 = $licm_threshold_188;
+    start_369 = $licm_threshold_188;
     $licm_threshold_188 = is_negative_81;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_987, start_367, x_85, sum);
-    if @unlikely(local.tee sum($licm_threshold_188 + 1) > builtin::array_len($sroa_out_repr_987)) {
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_981, start_369, x_85, sum);
+    if @unlikely(local.tee sum($licm_threshold_188 + 1) > builtin::array_len($sroa_out_repr_981)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_990(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_987, used: $licm_threshold_188 }), sum);
-        $sroa_out_repr_987 = $sroa_write_back_990.repr;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_984(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_981, used: $licm_threshold_188 }), sum);
+        $sroa_out_repr_981 = $sroa_write_back_984.repr;
     }
     is_negative_81 = $licm_threshold_188;
     $licm_threshold_188 = sum;
-    builtin::array_copy<u8>($sroa_out_repr_987, is_negative_81, global:opt_licm_immut_ref_mixed.wado::$const_obj_0, 0, 1);
+    builtin::array_copy<u8>($sroa_out_repr_981, is_negative_81, global:opt_licm_immut_ref_mixed.wado::$const_obj_0, 0, 1);
     sum = i < 0;
     i = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_85(x_85 = builtin::i64_extend_i32_s(i); select i64(x_85 < 0_i64, 0_i64 - x_85, x_85)));
     if sum {
-        if @unlikely(local.tee sum($licm_threshold_188 + 1) > builtin::array_len($sroa_out_repr_987)) {
+        if @unlikely(local.tee sum($licm_threshold_188 + 1) > builtin::array_len($sroa_out_repr_981)) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_990(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_987, used: $licm_threshold_188 }), sum);
-            $sroa_out_repr_987 = $sroa_write_back_990.repr;
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_984(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_981, used: $licm_threshold_188 }), sum);
+            $sroa_out_repr_981 = $sroa_write_back_984.repr;
         }
         is_negative_81 = $licm_threshold_188;
         $licm_threshold_188 = sum;
-        builtin::array_set_u8($sroa_out_repr_987, is_negative_81, 45);
+        builtin::array_set_u8($sroa_out_repr_981, is_negative_81, 45);
     } else {
     }
-    if @unlikely(local.tee sum($licm_threshold_188 + i) > builtin::array_len($sroa_out_repr_987)) {
+    if @unlikely(local.tee sum($licm_threshold_188 + i) > builtin::array_len($sroa_out_repr_981)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_990(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_987, used: $licm_threshold_188 }), sum);
-        $sroa_out_repr_987 = $sroa_write_back_990.repr;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_984(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_981, used: $licm_threshold_188 }), sum);
+        $sroa_out_repr_981 = $sroa_write_back_984.repr;
     }
     is_negative_81 = $licm_threshold_188;
     $licm_threshold_188 = sum;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_987, is_negative_81, x_85, i);
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_981, is_negative_81, x_85, i);
     $inline_core_prelude_string_wado_String__internal_push_view_64: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_64;
     };
     sum = builtin::i32_wrap_i64(local.tee x_85("wasi/stream-new"()));
     i = builtin::i32_wrap_i64(x_85 >> 32_i64);
     sum = "opt_licm_immut_ref_mixed.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(sum);
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($licm_threshold_188 + 1)), 0, $sroa_out_repr_987, 0, $licm_threshold_188);
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($licm_threshold_188 + 1)), 0, $sroa_out_repr_981, 0, $licm_threshold_188);
     builtin::array_set_u8(new_repr, $licm_threshold_188, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
@@ -197,6 +199,12 @@ fn "opt_licm_immut_ref_mixed.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-s
 fn "opt_licm_immut_ref_mixed.wado/$cm_export__run"() {
     "opt_licm_immut_ref_mixed.wado/run"();
     "wasi/task-return"(0);
+}
+
+fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
+    let value: i64;
+    let low: i64;
+    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
 }
 
 fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_count) {
@@ -396,7 +404,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
     if min_capacity <= capacity {
         return;
     }
-    "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, select i32(min_capacity > 8, local.tee min_capacity(select i32(capacity > min_capacity, local.tee capacity(capacity * 2), min_capacity)), 8));
+    "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, "core:prelude/array.wado/grown_capacity"(capacity, select i32(min_capacity > 8, min_capacity, 8)));
 }
 
 export fn "opt_licm_immut_ref_mixed.wado/$cm_export__run" as "run"

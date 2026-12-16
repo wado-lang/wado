@@ -1,9 +1,9 @@
 # Functions
 
-This chapter covers functions and what calls them: declarations and calls,
-methods, generic functions, closures and function values, and default
-arguments. It ends with variadic type packs, which let one function take tuples
-of any arity.
+A function takes parameters, runs a body, and returns a value. A method is a
+function declared on a type, a closure is a function written as an expression,
+and a function's name is itself a value. A parameter may declare a default, and
+a variadic type pack lets one function take tuples of any arity.
 
 ## Function Declarations
 
@@ -45,7 +45,8 @@ fn area(side: i32, side: i32) -> i32 {
 
 A parameter is a local binding of the body. It holds the callee's own copy of
 the argument ([Value Semantics](./spec-memory.md#value-semantics)). It is
-immutable unless declared `mut` ([`mut` Parameters](./spec-memory.md#mut-parameters)).
+immutable unless declared `mut`
+([`mut` Parameters](./spec-memory.md#mut-parameters)).
 
 ### Return Values
 
@@ -152,8 +153,8 @@ A function that never returns declares `-> !`
 ### Calls
 
 A call `f(args)` passes one argument per parameter, in order. A trailing
-parameter with a default may be left out ([Default Arguments](#default-arguments)).
-Any other count is an error:
+parameter with a default may be left out
+([Default Arguments](#default-arguments)). Any other count is an error:
 
 <!-- {"fixture":"spec_functions_arg_count.wado"} -->
 
@@ -1116,8 +1117,8 @@ test "a default names an earlier parameter" {
 }
 ```
 
-Where the named parameter is a `&mut`, the default takes `&mut` of the same place again,
-and the callee's writes still reach it:
+Where the named parameter is a `&mut`, the default takes `&mut` of the same
+place again, and the callee's writes still reach it:
 
 <!-- {"fixture":"spec_functions_default_args.wado"} -->
 
@@ -1345,7 +1346,8 @@ as `[a, ..rest]` does.
 A pack is inferred as a scalar parameter is
 ([Generic Type Inference](./spec-types.md#generic-type-inference)). Its default
 is the empty pack, which fills it where inference leaves it unbound, as a
-declared default fills a scalar ([Type Parameter Defaults](#type-parameter-defaults)).
+declared default fills a scalar
+([Type Parameter Defaults](#type-parameter-defaults)).
 
 <!-- {"fixture":"spec_functions_type_packs.wado"} -->
 
@@ -1413,14 +1415,14 @@ joined([[1], [true]], [1, true, "x"]);    // ERROR: expected `[i32, bool]`
 To settle both packs from one value, give each a tuple of its own
 (`[[..A], [..B]]`).
 
-Where such a tuple is produced, its ends still place elements. The elements ahead
-of the first pack and behind the last keep their positions, so `[X, ..A, ..B, Y]`
-settles `X` and `Y` and nothing else. An element between two packs is settled by
-no argument, so name it in a turbofish.
+Where such a tuple is produced, its ends still place elements. The elements
+ahead of the first pack and behind the last keep their positions, so
+`[X, ..A, ..B, Y]` settles `X` and `Y` and nothing else. An element between two
+packs is settled by no argument, so name it in a turbofish.
 
-Inside the body that declares them, packs are rigid, as a scalar parameter is. A
-value matches such a tuple by layout: the same fixed positions and the same packs
-in the same order. Naming the same packs is not enough.
+Inside the body that declares them, packs are rigid, as a scalar parameter is.
+A value matches such a tuple by layout: the same fixed positions and the same
+packs in the same order. Naming the same packs is not enough.
 
 <!-- {"fixture":"spec_functions_type_packs.wado"} -->
 
@@ -1470,9 +1472,9 @@ rejected where it is written.
 
 ### Homogeneous Packs
 
-A spread over a type that is not a pack, `[..X]`, is a tuple of any length whose
-every element is `X`. The function takes it without declaring a pack. A walk over
-it binds `X` itself, so the body treats every element as one type.
+A spread over a type that is not a pack, `[..X]`, is a tuple of any length
+whose every element is `X`. The function takes it without declaring a pack. A
+walk over it binds `X` itself, so the body treats every element as one type.
 
 <!-- {"fixture":"variadic_homogeneous_pack.wado"} -->
 

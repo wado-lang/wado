@@ -31,25 +31,27 @@ type "functype//trait_generic_assoc_type_return.wado/$cm_export__run" = fn();  /
 
 type "functype//core:cli/println" = fn(ref Array<u8>, i32);  // TypeId(12)
 
-type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(13)
+type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(13)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(14)
+type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(14)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(15)
+type "functype//core:rt/unreachable" = fn();  // TypeId(15)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(16)
+type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(16)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(17)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(17)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(18)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(18)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(19)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(19)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(20)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(20)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(21)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(21)
 
-type "functype//trait_generic_assoc_type_return.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(22)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(22)
+
+type "functype//trait_generic_assoc_type_return.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(23)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -75,17 +77,17 @@ fn "trait_generic_assoc_type_return.wado/$cm_binding__wasi:cli/stdout@0.3.0#writ
 }
 
 fn "trait_generic_assoc_type_return.wado/$cm_export__run"() {
-    let is_negative_222: bool;
+    let is_negative_215: bool;
     let new_repr: ref Array<u8>;
-    let $sroa_slot_273: ref null "core:prelude/numparse.wado//ParseIntError";
+    let $sroa_slot_266: ref null "core:prelude/numparse.wado//ParseIntError";
     let acc: u64;
     let i: i32;
     let d64: u64;
-    let b_322: u8;
-    let start_375: i32;
+    let b_315: u8;
+    let start_368: i32;
     let tens: i32;
-    let $sroa_out_repr_534: ref Array<u8>;
-    let $sroa_write_back_538: ref "core:prelude/string.wado//String";
+    let $sroa_out_repr_527: ref Array<u8>;
+    let $sroa_write_back_531: ref "core:prelude/string.wado//String";
     $fused_$inline_trait_generic_assoc_type_return_wado_parse_view_i32__sroa_return__3: block {
         i = builtin::i32_wrap_i64($fused_$inline_parse_u64_digits_unchecked_sroa_return__0: block {
             acc = 0_i64;
@@ -93,25 +95,25 @@ fn "trait_generic_assoc_type_return.wado/$cm_export__run"() {
             b1: block {
                 l2: loop {
                     break_if b1 (builtin::i64_extend_i32_s(i) + 1_i64) >= builtin::i64_extend_i32_s(3);
-                    b_322 = $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: block -> i32 {
-                        if (local.tee b_322(builtin::array_get_value<u8>(global:trait_generic_assoc_type_return.wado::$const_obj_1, 3 + i)) >= 48) & (b_322 <= 57) {
-                            break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: b_322 - 48;
+                    b_315 = $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: block -> i32 {
+                        if (local.tee b_315(builtin::array_get_value<u8>(global:trait_generic_assoc_type_return.wado::$const_obj_1, 3 + i)) >= 48) & (b_315 <= 57) {
+                            break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: b_315 - 48;
                         }
-                        if (b_322 >= 97) & (b_322 <= 122) {
-                            break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: (b_322 - 97) + 10;
+                        if (b_315 >= 97) & (b_315 <= 122) {
+                            break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: (b_315 - 97) + 10;
                         }
-                        if (b_322 >= 65) & (b_322 <= 90) {
-                            break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: (b_322 - 65) + 10;
+                        if (b_315 >= 65) & (b_315 <= 90) {
+                            break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: (b_315 - 65) + 10;
                         }
                         break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: -1;
                     };
-                    if 10 <=u b_322 {
+                    if 10 <=u b_315 {
                         i = 1;
                         acc = 0_i64;
-                        $sroa_slot_273 = global:core:builtin::$shared$core:prelude/numparse.wado//ParseIntError$0;
+                        $sroa_slot_266 = global:core:builtin::$shared$core:prelude/numparse.wado//ParseIntError$0;
                         break $fused_$inline_parse_u64_digits_unchecked_sroa_return__0;
                     }
-                    d64 = builtin::i64_extend_i32_s(b_322);
+                    d64 = builtin::i64_extend_i32_s(b_315);
                     if (if acc >u 1844674407370955161_i64 -> i32 {
                         1;
                     } else {
@@ -119,30 +121,30 @@ fn "trait_generic_assoc_type_return.wado/$cm_export__run"() {
                     }) {
                         i = 1;
                         acc = 0_i64;
-                        $sroa_slot_273 = global:core:builtin::$shared$core:prelude/numparse.wado//ParseIntError$0;
+                        $sroa_slot_266 = global:core:builtin::$shared$core:prelude/numparse.wado//ParseIntError$0;
                         break $fused_$inline_parse_u64_digits_unchecked_sroa_return__0;
                     }
                     acc = (acc * 10_i64) + d64;
                     i = i + 1;
-                    b_322 = $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: block -> i32 {
-                        if (local.tee b_322(builtin::array_get_value<u8>(global:trait_generic_assoc_type_return.wado::$const_obj_1, 3 + i)) >= 48) & (b_322 <= 57) {
-                            break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: b_322 - 48;
+                    b_315 = $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: block -> i32 {
+                        if (local.tee b_315(builtin::array_get_value<u8>(global:trait_generic_assoc_type_return.wado::$const_obj_1, 3 + i)) >= 48) & (b_315 <= 57) {
+                            break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: b_315 - 48;
                         }
-                        if (b_322 >= 97) & (b_322 <= 122) {
-                            break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: (b_322 - 97) + 10;
+                        if (b_315 >= 97) & (b_315 <= 122) {
+                            break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: (b_315 - 97) + 10;
                         }
-                        if (b_322 >= 65) & (b_322 <= 90) {
-                            break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: (b_322 - 65) + 10;
+                        if (b_315 >= 65) & (b_315 <= 90) {
+                            break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: (b_315 - 65) + 10;
                         }
                         break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: -1;
                     };
-                    if 10 <=u b_322 {
+                    if 10 <=u b_315 {
                         i = 1;
                         acc = 0_i64;
-                        $sroa_slot_273 = global:core:builtin::$shared$core:prelude/numparse.wado//ParseIntError$0;
+                        $sroa_slot_266 = global:core:builtin::$shared$core:prelude/numparse.wado//ParseIntError$0;
                         break $fused_$inline_parse_u64_digits_unchecked_sroa_return__0;
                     }
-                    d64 = builtin::i64_extend_i32_s(b_322);
+                    d64 = builtin::i64_extend_i32_s(b_315);
                     if (if acc >u 1844674407370955161_i64 -> i32 {
                         1;
                     } else {
@@ -150,7 +152,7 @@ fn "trait_generic_assoc_type_return.wado/$cm_export__run"() {
                     }) {
                         i = 1;
                         acc = 0_i64;
-                        $sroa_slot_273 = global:core:builtin::$shared$core:prelude/numparse.wado//ParseIntError$0;
+                        $sroa_slot_266 = global:core:builtin::$shared$core:prelude/numparse.wado//ParseIntError$0;
                         break $fused_$inline_parse_u64_digits_unchecked_sroa_return__0;
                     }
                     acc = (acc * 10_i64) + d64;
@@ -161,25 +163,25 @@ fn "trait_generic_assoc_type_return.wado/$cm_export__run"() {
             b15: block {
                 l16: loop {
                     break_if b15 i >= 3;
-                    b_322 = $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: block -> i32 {
-                        if (local.tee b_322(builtin::array_get_value<u8>(global:trait_generic_assoc_type_return.wado::$const_obj_1, 3 + i)) >= 48) & (b_322 <= 57) {
-                            break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: b_322 - 48;
+                    b_315 = $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: block -> i32 {
+                        if (local.tee b_315(builtin::array_get_value<u8>(global:trait_generic_assoc_type_return.wado::$const_obj_1, 3 + i)) >= 48) & (b_315 <= 57) {
+                            break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: b_315 - 48;
                         }
-                        if (b_322 >= 97) & (b_322 <= 122) {
-                            break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: (b_322 - 97) + 10;
+                        if (b_315 >= 97) & (b_315 <= 122) {
+                            break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: (b_315 - 97) + 10;
                         }
-                        if (b_322 >= 65) & (b_322 <= 90) {
-                            break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: (b_322 - 65) + 10;
+                        if (b_315 >= 65) & (b_315 <= 90) {
+                            break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: (b_315 - 65) + 10;
                         }
                         break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: -1;
                     };
-                    if 10 <=u b_322 {
+                    if 10 <=u b_315 {
                         i = 1;
                         acc = 0_i64;
-                        $sroa_slot_273 = global:core:builtin::$shared$core:prelude/numparse.wado//ParseIntError$0;
+                        $sroa_slot_266 = global:core:builtin::$shared$core:prelude/numparse.wado//ParseIntError$0;
                         break $fused_$inline_parse_u64_digits_unchecked_sroa_return__0;
                     }
-                    d64 = builtin::i64_extend_i32_s(b_322);
+                    d64 = builtin::i64_extend_i32_s(b_315);
                     if (if acc >u 1844674407370955161_i64 -> i32 {
                         1;
                     } else {
@@ -187,7 +189,7 @@ fn "trait_generic_assoc_type_return.wado/$cm_export__run"() {
                     }) {
                         i = 1;
                         acc = 0_i64;
-                        $sroa_slot_273 = global:core:builtin::$shared$core:prelude/numparse.wado//ParseIntError$0;
+                        $sroa_slot_266 = global:core:builtin::$shared$core:prelude/numparse.wado//ParseIntError$0;
                         break $fused_$inline_parse_u64_digits_unchecked_sroa_return__0;
                     }
                     acc = (acc * 10_i64) + d64;
@@ -198,27 +200,27 @@ fn "trait_generic_assoc_type_return.wado/$cm_export__run"() {
             if acc >u 2147483647_i64 {
                 i = 1;
                 acc = 0_i64;
-                $sroa_slot_273 = global:core:builtin::$shared$core:prelude/numparse.wado//ParseIntError$0;
+                $sroa_slot_266 = global:core:builtin::$shared$core:prelude/numparse.wado//ParseIntError$0;
             } else {
                 i = 0;
-                $sroa_slot_273 = ref.null none;
+                $sroa_slot_266 = ref.null none;
             }
             break $fused_$inline_parse_u64_digits_unchecked_sroa_return__0;
         }; (if @likely(i == 0) -> i64 {
             acc;
         } else if @likely(i == 1) -> i64 {
             cold_path;
-            drop(ref.as_non_null($sroa_slot_273));
+            drop(ref.as_non_null($sroa_slot_266));
             cold_path;
             "core:cli/println"(array.new_fixed<u8>(69, 82, 82), 3);
             break $fused_$inline_trait_generic_assoc_type_return_wado_parse_view_i32__sroa_return__3;
         } else {
             unreachable;
         }));
-        $sroa_out_repr_534 = builtin::array_new<u8>(20);
-        b_322 = 4;
-        builtin::array_copy<u8>($sroa_out_repr_534, 0, global:trait_generic_assoc_type_return.wado::$const_obj_0, 0, 4);
-        is_negative_222 = i < 0;
+        $sroa_out_repr_527 = builtin::array_new<u8>(20);
+        b_315 = 4;
+        builtin::array_copy<u8>($sroa_out_repr_527, 0, global:trait_generic_assoc_type_return.wado::$const_obj_0, 0, 4);
+        is_negative_215 = i < 0;
         acc = builtin::i64_extend_i32_s(i);
         acc = select i64(acc < 0_i64, 0_i64 - acc, acc);
         i = $inline_count_digits_u64_1: block -> i32 {
@@ -281,52 +283,52 @@ fn "trait_generic_assoc_type_return.wado/$cm_export__run"() {
             }
             break $inline_count_digits_u64_1: 20;
         };
-        if is_negative_222 {
-            b_322 = 5;
-            builtin::array_set_u8($sroa_out_repr_534, 4, 45);
+        if is_negative_215 {
+            b_315 = 5;
+            builtin::array_set_u8($sroa_out_repr_527, 4, 45);
         } else {
         }
-        if @unlikely(local.tee is_negative_222(b_322 + i) > 20) {
+        if @unlikely(local.tee is_negative_215(b_315 + i) > 20) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_538(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_534, used: b_322 }), is_negative_222);
-            $sroa_out_repr_534 = $sroa_write_back_538.repr;
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_531(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_527, used: b_315 }), is_negative_215);
+            $sroa_out_repr_527 = $sroa_write_back_531.repr;
         }
-        start_375 = b_322;
-        b_322 = is_negative_222;
-        i = start_375 + i;
+        start_368 = b_315;
+        b_315 = is_negative_215;
+        i = start_368 + i;
         b47: block {
             l48: loop {
-                break_if b47 (i - start_375) < 2;
+                break_if b47 (i - start_368) < 2;
                 d64 = acc /u 100_i64;
-                tens = local.tee is_negative_222(builtin::i32_wrap_i64(acc - (d64 * 100_i64))) / 10;
-                builtin::array_set_u8($sroa_out_repr_534, i - 1, (48 + is_negative_222) - (tens * 10));
-                builtin::array_set_u8($sroa_out_repr_534, i - 2, 48 + tens);
+                tens = local.tee is_negative_215(builtin::i32_wrap_i64(acc - (d64 * 100_i64))) / 10;
+                builtin::array_set_u8($sroa_out_repr_527, i - 1, (48 + is_negative_215) - (tens * 10));
+                builtin::array_set_u8($sroa_out_repr_527, i - 2, 48 + tens);
                 i = i - 2;
                 acc = d64;
                 continue l48;
             };
         };
-        if i > start_375 {
-            builtin::array_set_u8($sroa_out_repr_534, start_375, 48 + builtin::i32_wrap_i64(acc %u 10_i64));
+        if i > start_368 {
+            builtin::array_set_u8($sroa_out_repr_527, start_368, 48 + builtin::i32_wrap_i64(acc %u 10_i64));
         }
         $inline_core_prelude_string_wado_String__format_trait_generic_assoc_type_return_wado__tmpl_fb51c04d54491732__i32___specialized0_4__$inline_core_prelude_string_wado_String__internal_push_view_39: block {
             break $inline_core_prelude_string_wado_String__format_trait_generic_assoc_type_return_wado__tmpl_fb51c04d54491732__i32___specialized0_4__$inline_core_prelude_string_wado_String__internal_push_view_39;
         };
         i = builtin::i32_wrap_i64(local.tee acc("wasi/stream-new"()));
-        is_negative_222 = builtin::i32_wrap_i64(acc >> 32_i64);
+        is_negative_215 = builtin::i32_wrap_i64(acc >> 32_i64);
         i = "trait_generic_assoc_type_return.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(i);
-        builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(b_322 + 1)), 0, $sroa_out_repr_534, 0, b_322);
-        builtin::array_set_u8(new_repr, b_322, 10);
+        builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(b_315 + 1)), 0, $sroa_out_repr_527, 0, b_315);
+        builtin::array_set_u8(new_repr, b_315, 10);
         drop(block -> "core:prelude/async.wado//enum:CopyResult" {
             if @unlikely(ref.is_null(ref.null eq) == 0) {
                 unreachable;
             }
-            b_322 = b_322 + 1;
-            "core:rt/cm_stream_write_raw_all_u8"(is_negative_222, new_repr, b_322);
+            b_315 = b_315 + 1;
+            "core:rt/cm_stream_write_raw_all_u8"(is_negative_215, new_repr, b_315);
         });
         if ref.is_null(ref.null eq) == 0 {
         } else {
-            "wasi/stream-drop-writable"(is_negative_222);
+            "wasi/stream-drop-writable"(is_negative_215);
         }
         if ref.is_null(ref.null eq) == 0 {
         } else {
@@ -362,6 +364,12 @@ fn "core:cli/println"($mv$message$repr, $mv$message$used) with Stdout {
     } else {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13);
     }
+}
+
+fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
+    let value: i64;
+    let low: i64;
+    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
 }
 
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
@@ -478,7 +486,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
     if min_capacity <= capacity {
         return;
     }
-    "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, select i32(min_capacity > 8, local.tee min_capacity(select i32(capacity > min_capacity, local.tee capacity(capacity * 2), min_capacity)), 8));
+    "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, "core:prelude/array.wado/grown_capacity"(capacity, select i32(min_capacity > 8, min_capacity, 8)));
 }
 
 export fn "trait_generic_assoc_type_return.wado/$cm_export__run" as "run"

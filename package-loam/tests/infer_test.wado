@@ -1,7 +1,7 @@
 //! What stage 0 proves of a graph, and what it stops the build for.
 
-use { ElementKind } from "../src/runtime/tensor.wado";
-use { AttentionOperands, CoreNode } from "../src/core.wado";
+use { ElementKind, UnaryOp } from "../src/runtime/tensor.wado";
+use { AttentionOperands, CoreNode, CoreOp } from "../src/core.wado";
 use { Extent } from "../src/extent.wado";
 use { Attr, Elements, Node } from "../src/graph.wado";
 use {
@@ -17,8 +17,8 @@ use {
     OutputCountConflict,
     Refusal,
     infer,
-    softmax_lane,
 } from "../src/infer.wado";
+use { softmax_lane } from "../src/decompose.wado";
 use { read } from "../src/onnx_text.wado";
 use { Poly } from "../src/poly.wado";
 use { AxisConflict } from "../src/shape.wado";
@@ -193,7 +193,7 @@ test "a dim_param naming one of the module's own names takes another" {
 
 test "each axis's name says where it came from" {
     let graph = read(&mlp(64)).unwrap();
-    let names = infer(graph).unwrap().checked.axis_names;
+    let names = infer(graph).unwrap().sources.named;
     let said: List<String> = names.into_iter().map(|n| `${n.name}: ${n.source}`).collect();
     assert said == ["N: dim_param N at X", "X1: minted from X[1]", "Y1: minted from Y[1]", "W11: minted from W1[1]"] as List<String>;
 }
@@ -844,6 +844,15 @@ test "Softmax before opset 13 normalizes from its axis on, and along the last ax
     assert current.axis == 2 && !current.flattened;
 }
 
+test "an operation's facts state how it reads each operand" {
+    let expand = CoreOp::Expand.facts();
+    assert expand.reads_elements(0) && !expand.reads_elements(1);
+    assert !CoreOp::Range.facts().reads_elements(0);
+    assert CoreOp::Gather(2).facts().gather_axis == Option::Some(2);
+    assert CoreOp::Unary(UnaryOp::Relu).facts().elementwise;
+    assert !CoreOp::Transpose([1, 0]).facts().elementwise;
+}
+
 test "arithmetic before opset 7 aligns B at A's axis and stretches it over the axes after" {
     let source = `<ir_version: 3, opset_import: ["" : 6]>
     g (float[2, 4, 8] X, float[4] B) => (float[2, 4, 8] Y) {
@@ -935,7 +944,7 @@ fn exact_over_integers(op: String, operands: String, integer: String) -> bool {
         Y = ${op}(${operands})
     }`,
     ).unwrap();
-    let { graph, checked } = infer(graph).unwrap();
+    let { graph, checked, .. } = infer(graph).unwrap();
     let converts_x = |n: &CoreNode| n.op matches { Convert(_) } && n.operands.contains_str("X");
     return checked.elements["Y"] == checked.elements["X"]
         && graph.nodes.into_iter().all(|n| !converts_x(&n) || n.op matches { Convert(_::I64) });

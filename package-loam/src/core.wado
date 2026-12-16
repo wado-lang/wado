@@ -1,5 +1,5 @@
 //! The core operations stage 0 writes each ONNX node in, which every analysis
-//! after it reads. See `docs/core-ir.md`.
+//! after it reads. See The Core IR in `docs/design.md`.
 
 use { Applied, Graph, Known, Located, Origin } from "./graph.wado";
 use { OnnxOp } from "./onnx_op.wado";
@@ -214,6 +214,57 @@ pub struct ExpertOptions {
 pub struct ExpertMixture {
     pub options: ExpertOptions,
     pub q: Quantization,
+}
+
+/// Where a packed weight's parts sit among its operation's operands, in
+/// onnxruntime's order, which a refusal names them by.
+pub struct PackedWeight {
+    pub packed: i32,
+    pub scales: i32,
+    pub zero_points: i32,
+}
+
+/// A `MatMulNBits`'s weight. Its input is operand 0.
+pub global PRODUCT_WEIGHT: PackedWeight = PackedWeight { packed: 1, scales: 2, zero_points: 3 };
+
+/// The `g_idx` a `MatMulNBits` is refused for.
+pub global PRODUCT_G_IDX: i32 = 4;
+
+/// The bias a `MatMulNBits` adds.
+pub global PRODUCT_BIAS: i32 = 5;
+
+/// A `GatherBlockQuantized`'s table.
+pub global GATHERED_TABLE: PackedWeight = PackedWeight { packed: 0, scales: 2, zero_points: 3 };
+
+/// The indices a `GatherBlockQuantized` takes rows of its table at.
+pub global GATHERED_INDICES: i32 = 1;
+
+/// One projection of a `QMoE`'s experts: its packed weight and its bias.
+pub struct ExpertProjection {
+    pub weight: PackedWeight,
+    pub bias: i32,
+}
+
+/// The projection of a `QMoE` giving each expert's gate and up values. Its
+/// input is operand 0 and its router operand 1.
+pub global EXPERTS_UP: ExpertProjection = ExpertProjection {
+    weight: PackedWeight { packed: 2, scales: 3, zero_points: 11 },
+    bias: 4,
+};
+
+/// The projection of a `QMoE` giving each expert's output.
+pub global EXPERTS_DOWN: ExpertProjection = ExpertProjection {
+    weight: PackedWeight { packed: 5, scales: 6, zero_points: 12 },
+    bias: 7,
+};
+
+/// The operands of a `QMoE` indexed by expert, in the order a pool holds them.
+pub fn expert_operands() -> List<i32> {
+    let mut all: List<i32> = [];
+    for let p of [EXPERTS_UP, EXPERTS_DOWN] {
+        all.extend(&([p.weight.packed, p.weight.scales, p.bias, p.weight.zero_points] as List<i32>));
+    }
+    return all;
 }
 
 /// A `Conv`'s window, and the groups its channels split into.
@@ -439,36 +490,49 @@ impl CoreNode {
     }
 }
 
-/// Whether `op` computes each element from its operands' at that position,
-/// which numpy's broadcast aligns at their ends.
-pub fn is_elementwise(op: &CoreOp) -> bool {
-    return match op {
-        Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) => true,
-        Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | ShapeOf(_) | _::Range | Fill(_) | Reshape(_) | Carry(_) | _::Expand | Transpose(_) | Concat(_) | Gather(_) | Slice(_) | Part(_) | MatMul(_) | Gemm(_) | Conv(_) | MaxPool(_) | Attention(_) | PackedMatMul(_) | PackedGather(_) | Experts(_) | If(_) => false,
-    };
+/// What the analyses read of an operation beyond its attributes.
+pub struct OpFacts {
+    /// Whether it computes each element from its operands' at that position,
+    /// which numpy's broadcast aligns at their ends.
+    pub elementwise: bool = false,
+    /// The operands it reads as the build knows them rather than by their
+    /// elements, as a range reads its bounds and an attention its sequence
+    /// lengths.
+    pub known_operands: KnownOperands = KnownOperands::These([]),
+    /// The axis of its first operand it gathers along, where it gathers the
+    /// slices its second operand's indices name.
+    pub gather_axis: Option<i32> = null,
 }
 
-/// The axis of its first operand that `op` gathers along, where it gathers
-/// the slices its second operand's indices name: a packed table's rows, or
-/// `Gather`'s axis.
-pub fn gather_axis(op: &CoreOp) -> Option<i32> {
-    return match op {
-        Gather(axis) => Option::Some(*axis),
-        PackedGather(_) => Option::Some(0),
-        _ => null,
-    };
+/// Which operands an operation reads as the build knows them.
+pub variant KnownOperands {
+    Every,
+    These(List<i32>),
 }
 
-/// Whether `op` reads its operand `index`'s elements, rather than read it as
-/// the build knows it, as a range reads its bounds and an attention its
-/// sequence lengths.
-pub fn reads_elements(op: &CoreOp, index: i32) -> bool {
-    return match op {
-        ShapeOf(_) | _::Range | Fill(_) => false,
-        _::Expand => index == 0,
-        Attention(_) => index != SEQUENCE_LENGTHS && index != TOTAL_LENGTH,
-        Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | Reshape(_) | Carry(_) | Transpose(_) | Concat(_) | Gather(_) | Slice(_) | Part(_) | MatMul(_) | Gemm(_) | Conv(_) | MaxPool(_) | PackedMatMul(_) | PackedGather(_) | Experts(_) | If(_) => true,
-    };
+impl OpFacts {
+    /// Whether the operation reads its operand `index`'s elements.
+    pub fn reads_elements(&self, index: i32) -> bool {
+        return match &self.known_operands {
+            _::Every => false,
+            These(known) => !known.contains(&index),
+        };
+    }
+}
+
+impl CoreOp {
+    /// One row per operation, so a new one states every fact in one place.
+    pub fn facts(&self) -> OpFacts {
+        return match self {
+            Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) => OpFacts { elementwise: true },
+            ShapeOf(_) | _::Range | Fill(_) => OpFacts { known_operands: KnownOperands::Every },
+            _::Expand => OpFacts { known_operands: KnownOperands::These([1]) },
+            Attention(_) => OpFacts { known_operands: KnownOperands::These([SEQUENCE_LENGTHS, TOTAL_LENGTH]) },
+            Gather(axis) => OpFacts { gather_axis: Option::Some(*axis) },
+            PackedGather(_) => OpFacts { gather_axis: Option::Some(0) },
+            Reduce(_) | ArgMax(_) | Softmax(_) | Constant(_) | Reshape(_) | Carry(_) | Transpose(_) | Concat(_) | Slice(_) | Part(_) | MatMul(_) | Gemm(_) | Conv(_) | MaxPool(_) | PackedMatMul(_) | Experts(_) | If(_) => OpFacts {},
+        };
+    }
 }
 
 impl Applied for CoreNode {

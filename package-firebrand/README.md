@@ -46,8 +46,9 @@ the type an `impl` names (either side of `impl Trait for Type`, and `f64` in
 instead be the last module segment, so `type_table::find` names a top-level
 function. A symbol without an owner names only top-level declarations. Each
 remaining segment must name a directory or the file of the declaration's path,
-or an inline `mod` around it, in order. `-` reads as `_`, a `wado-lang:<name>` module is the `package-<name>`
-directory, and `crate`, `self` and `super` match anywhere.
+or an inline `mod` around it, in order. `-` reads as `_`, a `wado-lang:<name>`
+module is the `package-<name>` directory, and `crate`, `self` and `super` match
+anywhere.
 
 A symbol prints at most `--limit` declarations, saying on standard error how
 many more it names. One that names nothing prints the nearest matches of the

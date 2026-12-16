@@ -36,25 +36,27 @@ type "functype//opt_licm_mut_ref_unwritten_field.wado/run" = fn();  // TypeId(12
 
 type "functype//opt_licm_mut_ref_unwritten_field.wado/$cm_export__run" = fn();  // TypeId(13)
 
-type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(14)
+type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(14)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(15)
+type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(15)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(16)
+type "functype//core:rt/unreachable" = fn();  // TypeId(16)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(17)
+type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(17)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(18)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(18)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(19)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(19)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(20)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(20)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(21)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(21)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(22)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(22)
 
-type "functype//opt_licm_mut_ref_unwritten_field.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(23)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(23)
+
+type "functype//opt_licm_mut_ref_unwritten_field.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(24)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -79,19 +81,19 @@ fn "opt_licm_mut_ref_unwritten_field.wado/run"() with Stdout {
     let i: i32;
     let out_16: ref "core:prelude/string.wado//String";
     let x: i64;
-    let $licm_threshold_117: i32;
+    let $licm_threshold_122: i32;
     let arr: ref Array<u8>;
     let q: u64;
     let tens: i32;
     config = struct.new "opt_licm_mut_ref_unwritten_field.wado//Config" { threshold: black_box(100), scale: 2 };
     sum = 0;
     i = 0;
-    $licm_threshold_117 = config.threshold;
+    $licm_threshold_122 = config.threshold;
     b0: block {
         l1: loop {
             break_if b0 i >= 5;
             "opt_licm_mut_ref_unwritten_field.wado/increment_scale"(config);
-            sum = sum + (($licm_threshold_117 * i) + config.scale);
+            sum = sum + (($licm_threshold_122 * i) + config.scale);
             i = i + 1;
             continue l1;
         };
@@ -168,22 +170,22 @@ fn "opt_licm_mut_ref_unwritten_field.wado/run"() with Stdout {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_16, i);
         }
-        $licm_threshold_117 = out_16.used;
+        $licm_threshold_122 = out_16.used;
         out_16.used = i;
-        builtin::array_set_u8(out_16.repr, $licm_threshold_117, 45);
+        builtin::array_set_u8(out_16.repr, $licm_threshold_122, 45);
     } else {
     }
     if @unlikely(local.tee i(out_16.used + sum) > builtin::array_len(out_16.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_16, i);
     }
-    $licm_threshold_117 = out_16.used;
+    $licm_threshold_122 = out_16.used;
     out_16.used = i;
     arr = out_16.repr;
-    sum = $licm_threshold_117 + sum;
+    sum = $licm_threshold_122 + sum;
     b24: block {
         l25: loop {
-            break_if b24 (sum - $licm_threshold_117) < 2;
+            break_if b24 (sum - $licm_threshold_122) < 2;
             q = x /u 100_i64;
             tens = local.tee i(builtin::i32_wrap_i64(x - (q * 100_i64))) / 10;
             builtin::array_set_u8(arr, sum - 1, (48 + i) - (tens * 10));
@@ -193,8 +195,8 @@ fn "opt_licm_mut_ref_unwritten_field.wado/run"() with Stdout {
             continue l25;
         };
     };
-    if sum > $licm_threshold_117 {
-        builtin::array_set_u8(arr, $licm_threshold_117, 48 + builtin::i32_wrap_i64(x %u 10_i64));
+    if sum > $licm_threshold_122 {
+        builtin::array_set_u8(arr, $licm_threshold_122, 48 + builtin::i32_wrap_i64(x %u 10_i64));
     }
     $inline_core_prelude_string_wado_String__internal_push_view_42: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_42;
@@ -202,14 +204,14 @@ fn "opt_licm_mut_ref_unwritten_field.wado/run"() with Stdout {
     sum = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
     i = builtin::i32_wrap_i64(x >> 32_i64);
     sum = "opt_licm_mut_ref_unwritten_field.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(sum);
-    builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(local.tee $licm_threshold_117(out_16.used) + 1)), 0, out_16.repr, 0, $licm_threshold_117);
-    builtin::array_set_u8(arr, $licm_threshold_117, 10);
+    builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(local.tee $licm_threshold_122(out_16.used) + 1)), 0, out_16.repr, 0, $licm_threshold_122);
+    builtin::array_set_u8(arr, $licm_threshold_122, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
         }
-        $licm_threshold_117 = $licm_threshold_117 + 1;
-        "core:rt/cm_stream_write_raw_all_u8"(i, arr, $licm_threshold_117);
+        $licm_threshold_122 = $licm_threshold_122 + 1;
+        "core:rt/cm_stream_write_raw_all_u8"(i, arr, $licm_threshold_122);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {
@@ -230,6 +232,12 @@ fn "opt_licm_mut_ref_unwritten_field.wado/$cm_binding__wasi:cli/stdout@0.3.0#wri
 fn "opt_licm_mut_ref_unwritten_field.wado/$cm_export__run"() {
     "opt_licm_mut_ref_unwritten_field.wado/run"();
     "wasi/task-return"(0);
+}
+
+fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
+    let value: i64;
+    let low: i64;
+    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
 }
 
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
@@ -346,7 +354,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
     if min_capacity <= capacity {
         return;
     }
-    "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, select i32(min_capacity > 8, local.tee min_capacity(select i32(capacity > min_capacity, local.tee capacity(capacity * 2), min_capacity)), 8));
+    "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, "core:prelude/array.wado/grown_capacity"(capacity, select i32(min_capacity > 8, min_capacity, 8)));
 }
 
 export fn "opt_licm_mut_ref_unwritten_field.wado/$cm_export__run" as "run"

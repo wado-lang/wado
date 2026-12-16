@@ -1,6 +1,6 @@
 ---
 name: package-json
-description: "The rules for every package.json in the repository: each dependency follows the newest release by dist-tag (`latest`, or the tag that carries the newest line), a package another dependency names as a peer is left undeclared, `@types/vscode` follows `engines.vscode`, and a pin is only for a release with a bug that working around would bend this repository. Read before adding, changing or removing an npm dependency."
+description: "Applies to every package.json in the repository: adding, changing or removing an npm dependency. Read this skill every time, rather than relying on memory of it."
 ---
 
 # package.json
@@ -16,13 +16,11 @@ benchmarks commit none, so they measure against the newest release of each.
 - Write `"latest"` for every dependency, `devDependencies` included.
 - `latest` is a dist-tag, not "the newest version". Some packages publish their
   newest line under another tag, and `latest` then installs an older release
-  without a warning. For such a package write that tag (`"next"`).
+  without a warning. For such a package write that tag.
   `npm view <package> dist-tags` shows the tags.
 - Leave a package undeclared when another dependency's `peerDependencies` names
   it, even where your code imports it. npm installs the peer on its own, within
   the range required, where a direct `"latest"` could fall outside it.
-  `@vscode/wasm-wasi-lsp` in `wado-vscode/` brings `vscode-languageclient` and
-  `@vscode/wasm-wasi` this way.
 - `@types/vscode` takes the newest release that is not above `engines.vscode`,
   as a `~` range: `vsce` refuses a dist-tag there, and a newer one. Raise both
   together, `engines.vscode` to the newest VS Code. Wado is too new to support
@@ -35,8 +33,7 @@ bug, and supporting it would bend this repository around that bug. It is not
 allowed because the newest release needs work here.
 
 A pin carries its reason beside it, in a `"//"` key of the same
-`package.json`: the bug and the upstream issue, written fully qualified
-(`bytecodealliance/jco#123`). Remove the pin once a release fixes the bug.
+`package.json`: the bug and the upstream issue. Remove the pin once a release fixes the bug.
 
 ## Updates
 

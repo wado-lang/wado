@@ -35,7 +35,7 @@ fn line_at(source: &String, offset: i32) -> i32 {
 
 export fn run() with (Stderr, Environment, Preopens, Exit) {
     let mut found = 0;
-    for let path of collect_paths(&args(), ".wado", []) {
+    for let path of collect_paths(&args(), [".wado"], []) {
         let source = fs::read_to_string(&path).unwrap();
         for let line of comment_lines(&source) {
             eprintln(`${path}:${line}: a comment`);

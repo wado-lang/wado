@@ -35,27 +35,29 @@ type "functype//pgo_cold_path_conflict.wado/$cm_export__run" = fn();  // TypeId(
 
 type "functype//pgo_cold_path_conflict.wado/sum_digits$specialized0$sroa[return]" = fn(ref Array<u8>, i32) -> [i32, i32, ref null "core:prelude/string.wado//String"];  // TypeId(12)
 
-type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(13)
+type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(13)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(14)
+type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(14)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(15)
+type "functype//core:rt/unreachable" = fn();  // TypeId(15)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(16)
+type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(16)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(17)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(17)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<pgo_cold_path_conflict.wado/$tmpl$039317f8e40a52b7,[i32,bool]>$specialized0$specialized0$sroa[t.h1]" = fn(bool) -> [ref Array<u8>, i32];  // TypeId(18)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(18)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(19)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<pgo_cold_path_conflict.wado/$tmpl$039317f8e40a52b7,[i32,bool]>$specialized0$specialized0$sroa[t.h1]" = fn(bool) -> [ref Array<u8>, i32];  // TypeId(19)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(20)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(20)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(21)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(21)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(22)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(22)
 
-type "functype//pgo_cold_path_conflict.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(23)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(23)
+
+type "functype//pgo_cold_path_conflict.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(24)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -167,6 +169,12 @@ fn "pgo_cold_path_conflict.wado/sum_digits$specialized0$sroa[return]"($mv$s$repr
         };
     };
     return 0, total, ref.null none;
+}
+
+fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
+    let value: i64;
+    let low: i64;
+    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
 }
 
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
@@ -283,7 +291,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
     if min_capacity <= capacity {
         return;
     }
-    "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, select i32(min_capacity > 8, local.tee min_capacity(select i32(capacity > min_capacity, local.tee capacity(capacity * 2), min_capacity)), 8));
+    "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, "core:prelude/array.wado/grown_capacity"(capacity, select i32(min_capacity > 8, min_capacity, 8)));
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<pgo_cold_path_conflict.wado/$tmpl$039317f8e40a52b7,[i32,bool]>$specialized0$specialized0$sroa[t.h1]"(t) {
@@ -292,10 +300,10 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<pgo_cold_pa
     let q: u64;
     let pair: i32;
     let tens: i32;
-    let $sroa_slot_610: ref null Array<u8>;
-    let $sroa_out_repr_616: ref Array<u8>;
-    let $sroa_write_back_627: ref "core:prelude/string.wado//String";
-    $sroa_out_repr_616 = builtin::array_new<u8>(33);
+    let $sroa_slot_614: ref null Array<u8>;
+    let $sroa_out_repr_620: ref Array<u8>;
+    let $sroa_write_back_625: ref "core:prelude/string.wado//String";
+    $sroa_out_repr_620 = builtin::array_new<u8>(33);
     $inline_core_prelude_string_wado_String__internal_push_view_13: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_13;
     };
@@ -306,23 +314,23 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<pgo_cold_pa
             break_if b29 pos_166 < 2;
             q = t_167 /u 100_i64;
             tens = local.tee pair(builtin::i32_wrap_i64(t_167 - (q * 100_i64))) / 10;
-            builtin::array_set_u8($sroa_out_repr_616, pos_166 - 1, (48 + pair) - (tens * 10));
-            builtin::array_set_u8($sroa_out_repr_616, pos_166 - 2, 48 + tens);
+            builtin::array_set_u8($sroa_out_repr_620, pos_166 - 1, (48 + pair) - (tens * 10));
+            builtin::array_set_u8($sroa_out_repr_620, pos_166 - 2, 48 + tens);
             pos_166 = pos_166 - 2;
             t_167 = q;
             continue l30;
         };
     };
     if pos_166 > 0 {
-        builtin::array_set_u8($sroa_out_repr_616, 0, 48 + builtin::i32_wrap_i64(t_167 %u 10_i64));
+        builtin::array_set_u8($sroa_out_repr_620, 0, 48 + builtin::i32_wrap_i64(t_167 %u 10_i64));
     }
     pos_166 = 2;
-    builtin::array_copy<u8>($sroa_out_repr_616, 1, global:core:prelude/string.wado::$const_obj_5, 0, 1);
+    builtin::array_copy<u8>($sroa_out_repr_620, 1, global:core:prelude/string.wado::$const_obj_5, 0, 1);
     if t {
-        $sroa_slot_610 = array.new_fixed<u8>(116, 114, 117, 101);
+        $sroa_slot_614 = array.new_fixed<u8>(116, 114, 117, 101);
         t = 4;
     } else {
-        $sroa_slot_610 = array.new_data<u8>("false");
+        $sroa_slot_614 = array.new_data<u8>("false");
         t = 5;
     }
     $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__2: block {
@@ -330,17 +338,17 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<pgo_cold_pa
             break_if $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__2__$inline_core_prelude_string_wado_String__internal_push_string_2 t == 0;
             if @unlikely(local.tee pos_166(2 + t) > 33) {
                 cold_path;
-                "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_627(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_616, used: 2 }), pos_166);
-                $sroa_out_repr_616 = $sroa_write_back_627.repr;
+                "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_625(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_620, used: 2 }), pos_166);
+                $sroa_out_repr_620 = $sroa_write_back_625.repr;
             }
-            builtin::array_copy<u8>($sroa_out_repr_616, 2, $sroa_slot_610, 0, t);
+            builtin::array_copy<u8>($sroa_out_repr_620, 2, $sroa_slot_614, 0, t);
         };
         break $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__2;
     };
     $inline_core_prelude_string_wado_String__internal_push_view_52: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_52;
     };
-    return $sroa_out_repr_616, pos_166;
+    return $sroa_out_repr_620, pos_166;
 }
 
 export fn "pgo_cold_path_conflict.wado/$cm_export__run" as "run"
