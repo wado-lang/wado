@@ -12,7 +12,7 @@ use {
     find_lexer_rule,
     grammar_case_insensitive,
 } from "./ir.wado";
-use { RepeatKind, CharClass, CharRange, AltAction, ActionKind, NO_MODE, has_modes } from "./ir_vocab.wado";
+use { RepeatKind, CharClass, CharRange, AltAction, ActionKind, ModeOp, has_modes } from "./ir_vocab.wado";
 use { LitToken } from "./token_kinds.wado";
 use {
     LexerAltsEmit,
@@ -602,16 +602,9 @@ fn spliceable_token_body<S: AsStrSlice>(name: S, scope: &SpliceScope) -> Option<
     let Some(r) = find_lexer_rule(rules, name) else {
         return null;
     };
-    let commanded = r.skip
-        || r.more
-        || r.type_override matches { Some(_) }
-        || r.channel != 0
-        || r.set_mode != NO_MODE
-        || r.push_mode != NO_MODE
-        || r.pop_mode;
     if r.is_fragment
         || r.is_virtual()
-        || commanded
+        || r.has_commands()
         || r.case_insensitive != scope.ci
         || lexer_rule_reaches_self(r, rules) {
         return null;
@@ -2294,14 +2287,7 @@ fn try_extract_keyword_info(rule: &LexerRule, all_rules: &List<LexerRule>) -> Op
     // Rules carrying lexer commands (more, channel, type(X), mode(X)/pushMode/popMode, skip)
     // cannot be shortcut via keyword dispatch — the keyword classifier only rewrites
     // `best_kind`, it does not propagate the command state to the tokenize loop.
-    if rule.skip
-        || rule.more
-        || rule.channel != 0
-        || rule.type_override matches { Some(_) }
-        || rule.mode != 0
-        || rule.set_mode >= 0
-        || rule.push_mode >= 0
-        || rule.pop_mode {
+    if rule.has_commands() || rule.mode != 0 {
         return null;
     }
     // An action or a predicate is the same problem in the same place: the
@@ -2713,10 +2699,6 @@ fn literal_duplicate_const(
     return null;
 }
 
-fn has_set_mode(rules: &List<LexerRule>) -> bool {
-    return rules.iter_ref().any(|r| r.set_mode >= 0);
-}
-
 fn has_more(rules: &List<LexerRule>) -> bool {
     return rules.iter_ref().any(|r| r.more);
 }
@@ -2791,19 +2773,34 @@ struct TryCall {
     second_chars: Option<SecondChars>,
 }
 
-fn rule_commands(rule: &LexerRule) -> LexerCommands {
+fn rule_commands(rule: &LexerRule, mode_sequences: &List<List<ModeOp>>) -> LexerCommands {
     return LexerCommands {
-        push_mode: rule.push_mode,
-        pop_mode: rule.pop_mode,
-        set_mode: rule.set_mode,
+        mode_ops: mode_sequences.iter_ref().position(|s| *s == rule.mode_ops).unwrap_or(-1),
         more: rule.more,
         channel: rule.channel,
     };
 }
 
+/// The distinct mode command sequences the rules write, numbered for
+/// `LexerCommands.mode_ops`.
+fn distinct_mode_sequences(rules: &List<LexerRule>) -> List<List<ModeOp>> {
+    let mut out: List<List<ModeOp>> = [];
+    for let r of rules {
+        if !r.mode_ops.is_empty() && !out.contains(&r.mode_ops) {
+            out.push(r.mode_ops);
+        }
+    }
+    return out;
+}
+
 /// A parser literal's commands: those of the default-mode rule spelling the
 /// same text in the same folding, which the shared matcher stands in for.
-fn literal_commands(lit: &LitToken, lexer_rules: &List<LexerRule>, grammar_ci: bool) -> LexerCommands {
+fn literal_commands(
+    lit: &LitToken,
+    lexer_rules: &List<LexerRule>,
+    mode_sequences: &List<List<ModeOp>>,
+    grammar_ci: bool,
+) -> LexerCommands {
     for let rule of lexer_rules {
         if rule.is_fragment || rule.is_virtual() || rule.mode != 0 {
             continue;
@@ -2812,7 +2809,7 @@ fn literal_commands(lit: &LitToken, lexer_rules: &List<LexerRule>, grammar_ci: b
             continue;
         }
         if try_extract_fixed_text(rule) == Option::Some(lit.text) {
-            return rule_commands(rule);
+            return rule_commands(rule, mode_sequences);
         }
     }
     return LexerCommands {};
@@ -2827,7 +2824,12 @@ fn lexer_rule_token_kind(rule: &LexerRule) -> String {
     return token_kind_path(&rule.name);
 }
 
-fn build_rule_try_call(rule: &LexerRule, all_rules: &List<LexerRule>, act_index: i32) -> TryCall {
+fn build_rule_try_call(
+    rule: &LexerRule,
+    all_rules: &List<LexerRule>,
+    mode_sequences: &List<List<ModeOp>>,
+    act_index: i32,
+) -> TryCall {
     let [chars, is_wc] = rule_first_chars(rule, all_rules);
     // A catch-all (`UNEXPECTED_CHAR : .`) matches any single character, so it
     // is redundant only in a branch whose rules all match on their first
@@ -2840,7 +2842,7 @@ fn build_rule_try_call(rule: &LexerRule, all_rules: &List<LexerRule>, act_index:
         call: LexerTryCall {
             fn_name: lexer_try_fn_name(&rule.name),
             kind: lexer_rule_token_kind(rule),
-            commands: rule_commands(rule),
+            commands: rule_commands(rule, mode_sequences),
             act_index,
         },
         first_chars: chars,
@@ -3160,6 +3162,7 @@ fn char_arms_by_first_char(calls: &List<TryCall>) -> List<LexerCharArm> {
 fn build_mode_try_calls(
     mode: i32,
     lexer_rules: &List<LexerRule>,
+    mode_sequences: &List<List<ModeOp>>,
     lit_tokens: &List<LitToken>,
     routes: &List<LexerRuleRoute>,
     grammar_ci: bool,
@@ -3178,7 +3181,7 @@ fn build_mode_try_calls(
                 call: LexerTryCall {
                     fn_name: lit_try_fn_name(&lit.const_name),
                     kind: lit.const_name,
-                    commands: literal_commands(lit, lexer_rules, grammar_ci),
+                    commands: literal_commands(lit, lexer_rules, mode_sequences, grammar_ci),
                 },
                 first_chars: fc,
                 is_wildcard: false,
@@ -3195,7 +3198,9 @@ fn build_mode_try_calls(
     for let mut i = 0; i < lexer_rules.len(); i += 1 {
         let rule = &lexer_rules[i];
         if rule.mode == mode && routes[i].is_dispatched() {
-            calls.push(build_rule_try_call(rule, lexer_rules, index_of_str(act_rule_names, &rule.name)));
+            calls.push(
+                build_rule_try_call(rule, lexer_rules, mode_sequences, index_of_str(act_rule_names, &rule.name)),
+            );
         }
     }
     return calls;
@@ -3308,16 +3313,15 @@ fn lexer_tokenize_plan(
     let lexer_rules = &grammar.lexer_rules;
     let actions = !act_rule_names.is_empty();
     let use_modes = has_modes(&grammar.mode_names);
-    // An action may call `lx.more()` / `lx.set_channel(n)` / `lx.set_mode(m)`, so
-    // a grammar that runs actions carries that machinery even where no rule
-    // writes the command. `set_mode` applies only in a `mode` grammar.
+    // An action may call `lx.more()` / `lx.set_channel(n)`, so a grammar that
+    // runs actions carries that machinery even where no rule writes the command.
     let commits = LexerCommitMachinery {
-        set_mode: has_set_mode(lexer_rules) || actions && use_modes,
         more: has_more(lexer_rules) || actions,
         channel: has_channel(lexer_rules) || actions,
         actions,
     };
     let mode_count = if use_modes { grammar.mode_names.len() } else { 1 };
+    let mode_sequences: List<List<ModeOp>> = if use_modes { distinct_mode_sequences(lexer_rules) } else { [] };
     let mut modes: List<LexerModeDispatch> = [];
     for let mi of 0..<mode_count {
         modes.push(
@@ -3325,6 +3329,7 @@ fn lexer_tokenize_plan(
                 build_mode_try_calls(
                     mi,
                     lexer_rules,
+                    &mode_sequences,
                     lit_tokens,
                     routes,
                     grammar_ci,
@@ -3342,6 +3347,7 @@ fn lexer_tokenize_plan(
     return LexerTokenizePlan {
         modes,
         use_modes,
+        mode_sequences,
         commits,
         keyword_carriers,
         skip_kinds: lexer_rules.iter_ref().filter(|rule| rule.skip).map(|rule| token_kind_path(&rule.name)).collect(),

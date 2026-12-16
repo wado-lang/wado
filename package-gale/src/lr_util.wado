@@ -20,6 +20,12 @@ internal fn lr_alt_has_suffix(alt: &Alternative) -> bool {
     return alt.elements.len() > 1;
 }
 
+/// Whether a left-recursive alternative is ANTLR4's binary shape, `e ... e`,
+/// rather than a suffix (`e ...` ending elsewhere).
+internal fn lr_alt_is_binary<S: AsStrSlice>(alt: &Alternative, rule_name: S) -> bool {
+    return lr_alt_has_suffix(alt) && element_is_self_ref(&alt.elements[alt.elements.len() - 1], rule_name);
+}
+
 /// Whether any alternative is directly left-recursive. ANTLR4 rewrites only
 /// direct LR (`vendor/antlr4/doc/left-recursion.md`).
 internal fn rule_is_left_recursive(rule: &ParserRule) -> bool {

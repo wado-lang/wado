@@ -776,7 +776,7 @@ Found by reading generated code (2026-09), not yet measured on a benchmark:
   tokens (`# !` against `# [`) already decide it.
 - **`exact` parses Rust and TypeScript about twice as slowly as
   `longest` (2026-10).** One run each of
-  `package-gale-rust/benchmark` and `package-gale/benchmark/typescript` in
+  `package-gale-rust/benchmark` and `package-gale-typescript/benchmark` in
   ms/iter, under the modes then named `never` and `always`:
 
   | Grammar    | longest | exact |

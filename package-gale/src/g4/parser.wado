@@ -45,7 +45,7 @@ use {
     CharRange,
     Visibility,
     DEFAULT_MODE,
-    NO_MODE,
+    ModeOp,
     DEFAULT_CHANNEL,
     HIDDEN_CHANNEL,
 } from "../ir_vocab.wado";
@@ -111,9 +111,7 @@ struct LexerCommands {
     more: bool,
     type_override: Option<String>,
     channel: i32,
-    set_mode: i32,
-    push_mode: i32,
-    pop_mode: bool,
+    mode_ops: List<ModeOp>,
 }
 
 impl LexerCommands {
@@ -123,9 +121,7 @@ impl LexerCommands {
             more: false,
             type_override: null,
             channel: 0,
-            set_mode: NO_MODE,
-            push_mode: NO_MODE,
-            pop_mode: false,
+            mode_ops: [],
         };
     }
 }
@@ -1314,9 +1310,7 @@ impl G4Parser {
                 type_override: actions.type_override,
                 channel: actions.channel,
                 mode,
-                set_mode: actions.set_mode,
-                push_mode: actions.push_mode,
-                pop_mode: actions.pop_mode,
+                mode_ops: actions.mode_ops,
                 source: TokenSource::Rule,
                 options,
                 body,
@@ -1395,14 +1389,14 @@ impl G4Parser {
                 },
                 "pushMode" => {
                     let mode_name = self.parse_lexer_command_arg("pushMode", false)?;
-                    actions.push_mode = intern_str(mode_names, &mode_name);
+                    actions.mode_ops.push(ModeOp::Push(intern_str(mode_names, &mode_name)));
                 },
                 "popMode" => {
-                    actions.pop_mode = true;
+                    actions.mode_ops.push(ModeOp::Pop);
                 },
                 "mode" => {
                     let mode_name = self.parse_lexer_command_arg("mode", false)?;
-                    actions.set_mode = intern_str(mode_names, &mode_name);
+                    actions.mode_ops.push(ModeOp::Set(intern_str(mode_names, &mode_name)));
                 },
                 "channel" => {
                     self.expect(G4Token::LParen)?;

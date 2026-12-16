@@ -186,6 +186,7 @@ hand-authored layout. Naming a file bypasses the exclusion, so never
 - `package-gale-highlight-html/` — a syntax highlighter for HTML that highlights embedded CSS and JavaScript as those languages, built with `package-gale` on the grammars-v4 grammars.
 - `package-gale-highlight-wado/` — a syntax highlighter for Wado source code, built with `package-gale` from `package-wado`'s grammar.
 - `package-gale-rust/` — a Rust parser, built with `package-gale` from the grammars-v4 grammar, and the repository's Rust corpus checks.
+- `package-gale-typescript/` — a TypeScript parser, built with `package-gale` from the grammars-v4 grammar.
 - `package-grog/` — a Protocol Buffers compiler in Wado: a `.proto` becomes Wado declarations, and the runtime library encodes them.
 - `package-jade/` — a JSON Schema 2020-12 validator in Wado.
 - `package-marl/` — a CommonMark subset in Wado.

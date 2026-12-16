@@ -555,7 +555,7 @@ run = "tools/dev-bin.sh wado run package-gale/tools/antlr4_oracle_selftest.wado"
 [tasks.oracle-gale-regen]
 description = "Regenerate Gale's oracle-pinned driver tests (sqlite, json, or all)"
 tools = { java = "{{vars.java}}" }
-run = 'WADO="$(tools/dev-bin.sh --path wado)" tools/dev-bin.sh wado run package-gale/tools/regen_oracle.wado'
+run = 'export WADO="$(tools/dev-bin.sh --path wado)"; tools/dev-bin.sh wado run --process-read "$WADO" package-gale/tools/regen_oracle.wado'
 
 [tasks.oracle-re]
 description = "Regenerate Re's oracle-pinned tests from Node's RegExp (package-re/tools/oracle.mjs)"
@@ -576,7 +576,7 @@ run = "tools/dev-bin.sh wado run tools/affine_matrix/main.wado"
 [tasks.oracle-gale-typescript]
 description = "List where Gale's TypeScript parse tree for a file differs from the ANTLR4 jar's"
 tools = { java = "{{vars.java}}" }
-run = "tools/dev-bin.sh wado run package-gale/tools/oracle_typescript.wado"
+run = 'export WADO="$(tools/dev-bin.sh --path wado)"; tools/dev-bin.sh wado run --process-read "$WADO" package-gale/tools/oracle_typescript.wado'
 
 [tasks.extract-gale-descriptors]
 description = "Regenerate Gale's ANTLR4 descriptor corpus (all categories, or those named)"
