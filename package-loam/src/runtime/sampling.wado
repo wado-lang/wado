@@ -18,7 +18,7 @@ use {
     strided_gather,
     written_at,
 } from "./hlo.wado";
-use { Cpu, Float, Holds, Tensor } from "./tensor.wado";
+use { Cpu, Float, Holds, Tensor, refuse, to_extent, unmet } from "./tensor.wado";
 use { Any, Recorder, Untyped } from "./recorded.wado";
 
 /// One token of the vocabulary.
@@ -84,6 +84,16 @@ impl Sampling {
     /// call's first token after another call, or one the host picked.
     pub fn ended(&self, tokens: &List<i64>) -> List<bool> {
         return tokens.into_iter().map(|t| self.ends.contains(t)).collect();
+    }
+
+    /// `ended` of each row's last token, then each row up to `held`, which a
+    /// capacity adds, ended.
+    pub fn ended_held(&self, tokens: &List<i64>, held: i32) -> List<bool> {
+        let mut ended = self.ended(tokens);
+        while ended.len() < held {
+            ended.push(true);
+        }
+        return ended;
     }
 
     /// The draws of `steps` positions from `at`, `rows` of them each, in `[0,
@@ -446,4 +456,98 @@ fn categorical<affine G: Graph>(
     // Ranked, as a conversion to i64 would leave the device.
     let index: G::Tensor<i64, [Slots, Tokens]> = g.arg_max(&g.convert::<bool, f32, [Slots, Tokens]>(&landed), 1);
     return g.reshape(&index, rows);
+}
+
+/// What the requests decoding side by side keep of each slot beside the cache:
+/// its past, its last token, and whether a request is in it. Each slot holds
+/// `capacity` positions.
+pub struct RequestSlots {
+    pasts: List<i64>,
+    tokens: List<i64>,
+    active: List<bool>,
+    capacity: i32,
+}
+
+impl RequestSlots {
+    /// `slots` empty slots of `capacity` positions, each a capacity of its own.
+    pub fn new(slots: i32, capacity: i32) -> RequestSlots {
+        assert capacity_of(slots) == slots && capacity_of(capacity) == capacity, "a slot count and a capacity are each one capacity_of gives";
+        return RequestSlots {
+            pasts: List::<i64>::filled(slots, 0),
+            tokens: List::<i64>::filled(slots, 0),
+            active: List::<bool>::filled(slots, false),
+            capacity,
+        };
+    }
+
+    pub fn pasts(&self) -> &List<i64> {
+        return &self.pasts;
+    }
+
+    /// A request in `slot`, its prompt `past` positions long, `token` picked
+    /// after it.
+    pub fn placed(&mut self, slot: i32, past: i64, token: i64) {
+        assert !self.active[slot], "a request is placed in an empty slot";
+        assert past < self.capacity as i64, "a prompt leaves its slot a position for its steps";
+        self.pasts[slot] = past;
+        self.tokens[slot] = token;
+        self.active[slot] = true;
+    }
+
+    /// Empties `slot`. Its row goes on running, and no one reads it.
+    pub fn release(&mut self, slot: i32) {
+        self.pasts[slot] = 0;
+        self.tokens[slot] = 0;
+        self.active[slot] = false;
+    }
+
+    /// Each slot's last token, one a row.
+    pub fn last_tokens<Axes>(&self) -> Tensor<i64, Axes> {
+        return Tensor {
+            data: self.tokens,
+            extents: [self.pasts.len(), 1],
+        };
+    }
+
+    /// Each slot's mask: its past and its last token open, the rest of its
+    /// capacity closed.
+    pub fn open_positions<Axes>(&self) -> Tensor<i64, Axes> {
+        let mut open: List<i64> = [];
+        for let past of self.pasts {
+            let reach = to_extent(past + 1);
+            open.extend(&List::<i64>::filled(reach, 1));
+            open.extend(&List::<i64>::filled(self.capacity - reach, 0));
+        }
+        return Tensor {
+            data: open,
+            extents: [self.pasts.len(), self.capacity],
+        };
+    }
+
+    /// Each active slot moved past the `steps` tokens it picked, its last one
+    /// its token.
+    pub fn advanced(&mut self, tokens: &Tensor<i64, [Slots, Picks]>, steps: i32) {
+        for let slot of 0..<self.pasts.len() {
+            if self.active[slot] {
+                self.pasts[slot] += steps as i64;
+                self.tokens[slot] = tokens.data[slot * steps + steps - 1];
+            }
+        }
+    }
+}
+
+/// Each of the `rows` pasts, which with `steps` must fit the mask's `total`
+/// positions, then an empty past for each row up to `held`, the rows a
+/// capacity adds.
+pub fn held_pasts(pasts: &List<i64>, rows: i32, total: i64, steps: i32, held: i32) -> List<i64> {
+    assert pasts.len() == rows, "decode_rows takes a past for each row";
+    for let past of pasts {
+        refuse(unmet(*past, "a row's past must not be negative"));
+        refuse(unmet(total - *past - steps as i64, "a row's past and its steps must fit the mask"));
+    }
+    let mut all = *pasts;
+    while all.len() < held {
+        all.push(0);
+    }
+    return all;
 }
