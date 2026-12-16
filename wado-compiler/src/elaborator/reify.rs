@@ -642,6 +642,17 @@ pub(crate) struct SiteParams {
     function: u32,
 }
 
+/// What a call of a default's holder is made with, besides the holder.
+struct HolderCall {
+    /// The module that declared the default.
+    home: ModuleSource,
+    type_args: Vec<TypeId>,
+    returns: TypeId,
+    /// Where a location the holder takes is read.
+    location_at: Span,
+    span: Span,
+}
+
 /// One part of a site a location literal reads.
 #[derive(Clone, Copy)]
 enum SitePart {
@@ -1188,7 +1199,7 @@ impl<'a> Reify<'a> {
         let field_types = self
             .ann_struct_field_types(struct_decl.id)
             .expect("resolve_struct records the field types for every struct reify emits");
-        let (fields, default_frame) = self.reify_fields(struct_decl, &field_types);
+        let fields = self.reify_fields(struct_decl, &field_types);
 
         // Single source of truth: the body walk projected these type
         // params with each default resolved while the decl's type-param scope
@@ -1208,7 +1219,6 @@ impl<'a> Reify<'a> {
             type_params,
             monomorph_info: None,
             fields,
-            default_frame,
             span: struct_decl.span,
             wire_name_policy,
             doc: struct_decl.doc.clone(),
@@ -1216,42 +1226,29 @@ impl<'a> Reify<'a> {
     }
 
     /// `struct_decl`'s fields, typed by `field_types` in declaration order,
-    /// and the frame their defaults were reified in. The holders of its
-    /// defaults wait for the module with its local items.
+    /// each default a call of its holder. The holders wait for the module with
+    /// its local items.
     fn reify_fields(
         &mut self,
         struct_decl: &ast::StructDecl,
         field_types: &[TypeId],
-    ) -> (Vec<TirField>, LocalFrame) {
+    ) -> Vec<TirField> {
         assert_eq!(field_types.len(), struct_decl.fields.len());
         let affine_params = self
             .ann_decl_affine_params(struct_decl.id)
             .expect("a struct's field defaults are resolved with its affine parameters recorded");
-        // A default resolves with no `self` and no other field in scope, in a
-        // context named as `resolve_struct` names it, so both see the same TIR.
-        let mut field_ctx =
-            FunctionContext::new(TypeTable::UNIT, format!("struct:{}", struct_decl.name));
-        let fields: Vec<TirField> = struct_decl
-            .fields
-            .iter()
-            .zip(field_types)
-            .enumerate()
+        // Named as `resolve_struct` names the frame a default is walked in.
+        let field_ctx = FunctionContext::new(TypeTable::UNIT, format!("struct:{}", struct_decl.name));
+        (struct_decl.fields.iter().zip(field_types).enumerate())
             .map(|(index, (field, &type_id))| {
                 let default = field.default.as_ref().map(|default| {
-                    self.reify_default(default, &affine_params, &mut field_ctx, type_id)
+                    let holder = self.reify_default_holder(default, &[], &[], &affine_params);
+                    self.pending_field_defaults_holders.push(holder);
+                    self.default_in_frame(default, &field_ctx)
                 });
                 Self::reify_struct_field(field, index, type_id, default)
             })
-            .collect();
-        for default in struct_decl
-            .fields
-            .iter()
-            .filter_map(|field| field.default.as_ref())
-        {
-            let holder = self.reify_default_holder(default, &[], &[], &affine_params);
-            self.pending_field_defaults_holders.push(holder);
-        }
-        (fields, field_ctx.into_frame())
+            .collect()
     }
 
     /// A declaration's `default`, of type `type_id`, reified in `ctx` with
@@ -1374,7 +1371,7 @@ impl<'a> Reify<'a> {
         let info = &self.sem.decls.local.struct_fields[&def];
         let name = info.name.clone();
         let field_types: Vec<TypeId> = info.fields.iter().map(|&(_, ty, _)| ty).collect();
-        let (fields, default_frame) = self.reify_fields(struct_decl, &field_types);
+        let fields = self.reify_fields(struct_decl, &field_types);
         // Single source of truth, as for a top-level struct: the body walk
         // projected these with the struct's own type-param scope alive.
         let type_params = self.ann_decl_type_params(struct_decl.id).expect(
@@ -1391,7 +1388,6 @@ impl<'a> Reify<'a> {
                 type_params,
                 monomorph_info: None,
                 fields,
-                default_frame,
                 span: struct_decl.span,
                 wire_name_policy: wire_name_policy(&struct_decl.attrs),
                 doc: struct_decl.doc.clone(),
@@ -8033,25 +8029,80 @@ impl<'a> Reify<'a> {
         site: &DefaultSite,
         default: &ast::Expr,
         holder: &DefaultHolderSig,
-        mut args: Vec<CallArg>,
+        args: Vec<CallArg>,
         expected: TypeId,
+        ctx: &FunctionContext,
+    ) -> TirExpr {
+        let returns = site.holder_returns(holder, &mut self.tysys.type_table.borrow_mut());
+        let call = self.holder_call(
+            HolderCall {
+                home: site.home.clone(),
+                type_args: site.holder_type_args(holder),
+                returns,
+                location_at: site.span,
+                span: default.span(),
+            },
+            holder,
+            args,
+            ctx,
+        );
+        if (self.tysys.type_table.borrow()).newtype_chain_holds(expected, returns) {
+            return reinterpret(call, expected, default.span());
+        }
+        call
+    }
+
+    /// The call of `holder` from its own declaration's frame, as a derived
+    /// impl evaluates the default: each binder of the frame stands for itself,
+    /// and the location is the default's own.
+    fn default_in_frame(&mut self, default: &ast::Expr, ctx: &FunctionContext) -> TirExpr {
+        let holder = self.default_holder(&self.current_module_source, default.id());
+        let type_args = {
+            let mut table = self.tysys.type_table.borrow_mut();
+            (holder.type_params.iter())
+                .map(|param| {
+                    let (owner, name, index) = (param.id.owner, param.name.clone(), param.id.index);
+                    if param.is_pack {
+                        table.make_type_pack(owner, name, index)
+                    } else {
+                        table.make_type_param(owner, name, index)
+                    }
+                })
+                .collect()
+        };
+        let call = HolderCall {
+            home: self.current_module_source.clone(),
+            type_args,
+            returns: holder.returns,
+            location_at: default.span(),
+            span: default.span(),
+        };
+        self.holder_call(call, holder, Vec::new(), ctx)
+    }
+
+    /// The call `call` describes of `holder`, passing `args` for the
+    /// parameters its default names and, where it reports one, the location
+    /// at `call.location_at`.
+    fn holder_call(
+        &mut self,
+        call: HolderCall,
+        holder: &DefaultHolderSig,
+        mut args: Vec<CallArg>,
         ctx: &FunctionContext,
     ) -> TirExpr {
         if holder.located {
             for part in [SitePart::File, SitePart::Line, SitePart::Function] {
                 args.push(CallArg::new(
-                    self.location_literal(part, site.span, ctx),
+                    self.location_literal(part, call.location_at, ctx),
                     false,
                 ));
             }
         }
-        let span = default.span();
-        let returns = site.holder_returns(holder, &mut self.tysys.type_table.borrow_mut());
-        let call = TirExpr::new(
+        TirExpr::new(
             TirExprKind::Call {
-                type_args: site.holder_type_args(holder),
+                type_args: call.type_args,
                 func: Box::new(FunctionRef {
-                    module_source: site.home.clone(),
+                    module_source: call.home,
                     name: holder.name.clone(),
                     template: Some(TemplateId::Default {
                         of: holder.of,
@@ -8062,13 +8113,9 @@ impl<'a> Reify<'a> {
                 }),
                 args: CallArgs::free(args),
             },
-            returns,
-            span,
-        );
-        if (self.tysys.type_table.borrow()).newtype_chain_holds(expected, returns) {
-            return reinterpret(call, expected, span);
-        }
-        call
+            call.returns,
+            call.span,
+        )
     }
 
     /// The callee value of a call annotate recorded as indirect, read down to

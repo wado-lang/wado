@@ -128,7 +128,6 @@ pub trait TirMutVisitor {
             type_params,
             monomorph_info,
             fields,
-            default_frame,
             span: _,
             wire_name_policy: _,
             doc: _,
@@ -138,7 +137,6 @@ pub trait TirMutVisitor {
         if let Some(info) = monomorph_info {
             self.walk_monomorph_info(info);
         }
-        self.walk_locals(&mut default_frame.locals);
         for field in fields {
             self.visit_type_id(&mut field.type_id);
             if let Some(default) = &mut field.default_expr {

@@ -15,7 +15,7 @@ use crate::name::{
     functor_specialization_suffix, is_fn_type_name, mangle_local_method,
 };
 use crate::tir::{
-    CallArg, CaptureSource, ClosureFunctor, FunctionKind, FunctionRef, InlineHint, LocalFrame,
+    CallArg, CaptureSource, ClosureFunctor, FunctionKind, FunctionRef, InlineHint,
     ResolvedType, StructDef, TirBlock, TirCapture, TirExpr, TirExprKind, TirField, TirFunction,
     TirLocal, TirParam, TirPattern, TirStmt, TirStmtKind, TirStruct, TirStructField, TirUnaryOp,
     TypeId, capture_at, capture_source_locals, field_access,
@@ -609,7 +609,6 @@ impl ClosureLowerer {
                 type_params: Vec::new(),
                 monomorph_info: None,
                 fields,
-                default_frame: LocalFrame::default(),
                 span: collected.span,
                 wire_name_policy: None,
                 doc: None,

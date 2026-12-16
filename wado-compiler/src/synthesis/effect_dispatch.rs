@@ -28,7 +28,7 @@ use crate::synthesis::common::{
 };
 use crate::tir::{
     CallArg, CaptureSource, EffectRef, ExitScope, FunctionKind, FunctionRef, GlobalInit,
-    GlobalRole, InlineHint, LetStorage, LocalFrame, MonomorphInfo, ResolvedType, StructDef,
+    GlobalRole, InlineHint, LetStorage, MonomorphInfo, ResolvedType, StructDef,
     TemplateId, TirBlock, TirCapture, TirEffectOp, TirExpr, TirExprKind, TirField, TirFunction,
     TirGlobal, TirLocal, TirMatchArm, TirParam, TirPattern, TirStmt, TirStmtKind, TirStruct,
     TirStructField, TypeId, field_access, positional_substitution,
@@ -478,7 +478,6 @@ fn synthesize_dispatch_struct(
         type_params: vec![],
         monomorph_info: None,
         fields,
-        default_frame: LocalFrame::default(),
         span: synth_span(),
         wire_name_policy: None,
         doc: None,

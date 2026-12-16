@@ -4006,9 +4006,6 @@ pub struct TirStruct {
     /// If this struct was created by monomorphization, contains the origin info
     pub monomorph_info: Option<MonomorphInfo>,
     pub fields: Vec<TirField>,
-    /// The frame the fields' defaults were reified in, one for them all. A
-    /// body embedding a default takes it whole.
-    pub default_frame: LocalFrame,
     pub span: Span,
     /// `#[wire(name_policy = "...")]` — naming strategy for all fields.
     pub wire_name_policy: Option<NamePolicy>,
@@ -4045,7 +4042,6 @@ impl TirStruct {
                     TirField::plain(name.clone(), Visibility::Public, *ty, i as u32, span)
                 })
                 .collect(),
-            default_frame: LocalFrame::default(),
             span,
             wire_name_policy: None,
             doc: None,
@@ -4082,8 +4078,8 @@ pub struct TirField {
     /// (never matched by name) and `positional_at` enumerates it. Name-only and
     /// sequence-only formats ignore it; `core:args` binds it to a bare token.
     pub serde_positional: bool,
-    /// Resolved default expression for `struct S { x: T = expr }`.
-    /// Inserted by the elaborator when the field is omitted in a struct literal.
+    /// The default of `struct S { x: T = expr }`, as a call of its holder in
+    /// the struct's frame: what a derived impl evaluates for it.
     pub default_expr: Option<Box<TirExpr>>,
     pub doc: Option<String>,
 }

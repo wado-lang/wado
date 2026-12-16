@@ -23,7 +23,7 @@ use crate::tir::{
     TirPattern, TirStmt, TirStmtKind, TirStructField, TirTypeParam, TirVariantCase, TraitRef,
     TypeId, field_access,
 };
-use crate::tir_visitor::{TirMutVisitor, shift_locals};
+use crate::tir_visitor::TirMutVisitor;
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
@@ -476,8 +476,7 @@ struct ReflectFieldInfo {
     wire_name_override: Option<String>,
     is_secret: bool,
     has_default: bool,
-    /// The declared default (`f: T = expr`), reified in the struct's
-    /// [`ReflectTarget::default_frame`].
+    /// The declared default (`f: T = expr`), a call of its holder.
     default_expr: Option<Box<TirExpr>>,
     doc: Option<String>,
 }
@@ -491,8 +490,6 @@ struct ReflectTarget {
     receiver: FqTypeName,
     type_params: Vec<TirTypeParam>,
     fields: Vec<ReflectFieldInfo>,
-    /// The frame the fields' defaults were reified in.
-    default_frame: LocalFrame,
     openness: Openness,
     wire_name_policy: Option<NamePolicy>,
     doc: Option<String>,
@@ -541,7 +538,6 @@ fn collect_reflect_targets(module: &TirModule) -> Vec<ReflectTarget> {
                     doc: f.doc.clone(),
                 })
                 .collect(),
-            default_frame: s.default_frame.clone(),
             openness: match tt.defs().reaches().first_hidden_field(
                 s.visibility,
                 &s.module_source,
@@ -571,7 +567,6 @@ fn generate_struct_reflect_methods(
         receiver,
         type_params,
         fields,
-        default_frame,
         openness,
         wire_name_policy: name_policy,
         doc,
@@ -675,7 +670,6 @@ fn generate_struct_reflect_methods(
         reflect_trait_name,
         receiver,
         fields,
-        default_frame,
         &slot_types,
         slots_tuple_type,
         span,
@@ -1022,15 +1016,12 @@ fn generate_struct_members_fn(
 
 /// Build `S^ReflectStruct::default_slot(index) -> [Option<F_0>, …]`:
 /// `return [match index { 0 => Option::Some(<default_0>), _ => Option::None }, …];`.
-///
-/// The defaults' frame follows `index`, so each default is shifted past it.
 fn generate_struct_default_slot_fn(
     type_table: &RefCell<TypeTable>,
     env: &ReflectSynthEnv,
     reflect_trait_name: &FqTraitName,
     receiver: &FqTypeName,
     fields: &[ReflectFieldInfo],
-    default_frame: &LocalFrame,
     slot_types: &[TypeId],
     slots_tuple_type: TypeId,
     span: Span,
@@ -1045,16 +1036,14 @@ fn generate_struct_default_slot_fn(
         is_mut: false,
         span,
     }];
-    let mut frame = LocalFrame::from(locals_from_params(&params));
-    let offset = frame.absorb(default_frame.clone());
+    let frame = LocalFrame::from(locals_from_params(&params));
     let items = type_table.borrow().compiler_items().clone();
     let elements = fields
         .iter()
         .zip(slot_types)
         .map(|(f, &slot_type)| match &f.default_expr {
             Some(default) => {
-                let mut value = default.as_ref().clone();
-                shift_locals(&mut value, offset);
+                let value = default.as_ref().clone();
                 let arm = |pattern, body| TirMatchArm {
                     pattern,
                     guard: None,
@@ -4096,7 +4085,7 @@ fn generate_struct_default_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<
         .compiler_trait_fq(CompilerItem::Default);
     let mut tt = module.type_table.borrow_mut();
 
-    let infos: Vec<(Vec<TirStructField>, &LocalFrame, Span, StructDef)> = module
+    let infos: Vec<(Vec<TirStructField>, Span, StructDef)> = module
         .structs
         .iter()
         .filter(|s| s.type_params.is_empty() && s.monomorph_info.is_none())
@@ -4112,11 +4101,11 @@ fn generate_struct_default_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<
                     })
                 })
                 .collect();
-            fields.map(|fields| (fields, &s.default_frame, s.span, s.def))
+            fields.map(|fields| (fields, s.span, s.def))
         })
         .collect();
 
-    for (fields, frame, span, def) in infos {
+    for (fields, span, def) in infos {
         let receiver = &tt.fq_struct_head(def);
         if !ctx.should_synthesize(receiver, &default_trait_name.canonical().expect(KEYED)) {
             continue;
@@ -4125,7 +4114,6 @@ fn generate_struct_default_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<
         let func = generate_struct_default_fn(
             receiver,
             fields,
-            frame.clone(),
             struct_type,
             &default_trait_name,
             span,
@@ -4139,12 +4127,10 @@ fn generate_struct_default_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<
 }
 
 /// Generate `StructName^Default::default() -> StructName` for a non-generic
-/// struct whose fields all have default expressions, `fields` reified in
-/// `frame`.
+/// struct whose fields all have default expressions.
 fn generate_struct_default_fn(
     receiver: &FqTypeName,
     fields: Vec<TirStructField>,
-    frame: LocalFrame,
     struct_type: TypeId,
     default_trait_name: &FqTraitName,
     span: Span,
@@ -4170,7 +4156,7 @@ fn generate_struct_default_fn(
         vec![],
         struct_type,
         body,
-        frame,
+        LocalFrame::default(),
     )
 }
 

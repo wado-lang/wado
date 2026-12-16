@@ -523,9 +523,9 @@ frame, as the walk resolved it there: a parameter default, a field default, a
   (`FunctionKind::DefaultHolder`), generic over the frame's binders. It takes
   the earlier parameters the default names and, where the default may read
   one, the site's location. A trait method's are the trait's, in its frame,
-  rather than one per impl. A site that omits the default calls its holder.
-- A field default is also the field's `default_expr`, reified in its struct's
-  frame, which a derived `Default` or `Deserialize` reads.
+  rather than one per impl. A site that omits the default calls its holder,
+  and so does a derived `Default` or `Deserialize`: the field's `default_expr`
+  is that call, in its struct's frame.
 - A function's own `contract` clauses open its body. A trait's are in the
   holder the parser makes for them, which each impl inherits as a default
   body.
