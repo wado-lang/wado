@@ -1,0 +1,37 @@
+// `for let r of &xs` binds `let repr = &xs.repr` for the iterator. Once SROA
+// splits `xs`, that is `let repr = &$sroa_xs_repr`, a reference to a local the
+// `push` loop reassigns. Nothing reassigns it between the binding and its one
+// read, so copy_prop forwards it as it forwards `&xs.repr`, and the iterator is
+// split into locals rather than allocated.
+
+fn crosses(n: i32) -> bool {
+    let mut evens: List<i32> = [];
+    let mut threes: List<i32> = [];
+    for let mut i = 0; i < n; i += 1 {
+        if builtin::black_box(i) % 2 == 0 {
+            evens.push(i);
+        }
+        if builtin::black_box(i) % 3 == 0 {
+            threes.push(i);
+        }
+    }
+    for let e of &evens {
+        for let t of &threes {
+            if *e != *t {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+test {
+    assert !crosses(builtin::black_box(1));
+    assert crosses(builtin::black_box(3));
+}
+
+__DATA__
+{
+    "test": {},
+    "wir_not_expect:O2": ["SliceRefIter"]
+}
