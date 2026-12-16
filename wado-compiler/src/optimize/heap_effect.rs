@@ -1071,10 +1071,18 @@ impl HeapEffects<'_> {
         seen: &mut IndexSet<TypeId>,
         out: &mut ObjectTypes,
     ) {
+        match self.payload_instance(payload, variant, args) {
+            Some(ty) => self.reach_into(ty, seen, out),
+            None => out.set_any(),
+        }
+    }
+
+    /// The type a variant case's payload, written over `variant`'s
+    /// parameters, is with `args` for them; `None` where that is not known.
+    fn payload_instance(&self, payload: TypeId, variant: DefId, args: &[TypeId]) -> Option<TypeId> {
         let tt = self.type_table;
         if !tt.contains_type_param(payload) {
-            self.reach_into(payload, seen, out);
-            return;
+            return Some(payload);
         }
         let arg_of = |param: TypeId| {
             let id = tt.type_param_id(param)?;
@@ -1085,30 +1093,18 @@ impl HeapEffects<'_> {
             args.get(id.index as usize).copied()
         };
         match tt.get(payload) {
-            ResolvedType::TypeParam { .. } => match arg_of(payload) {
-                Some(arg) => self.reach_into(arg, seen, out),
-                None => {
-                    out.set_any();
-                }
-            },
+            ResolvedType::TypeParam { .. } => arg_of(payload),
             ResolvedType::Ref(_) | ResolvedType::MutRef(_) => {
                 let pointee = tt.peel_refs(payload);
                 if !matches!(tt.get(pointee), ResolvedType::TypeParam { .. }) {
-                    out.set_any();
-                    return;
+                    return None;
                 }
-                let Some(arg) = arg_of(pointee) else {
-                    out.set_any();
-                    return;
-                };
+                let arg = arg_of(pointee)?;
                 // A table without the instance holds no value of it, so no
                 // cell its layers would be.
-                let reached = instantiated_reference(tt, payload, arg).unwrap_or(arg);
-                self.reach_into(reached, seen, out);
+                Some(instantiated_reference(tt, payload, arg).unwrap_or(arg))
             }
-            _ => {
-                out.set_any();
-            }
+            _ => None,
         }
     }
 
@@ -1117,23 +1113,13 @@ impl HeapEffects<'_> {
         let tt = self.type_table;
         let root = referent(tt, ty);
         let mut place = ParamPlace::default();
-        if tt.heap_object_key(root).is_none() {
-            // A cell, or a value holding no object.
-            if !matches!(
-                tt.get(tt.strip_handles(ty)),
-                ResolvedType::Primitive(_)
-                    | ResolvedType::Unit
-                    | ResolvedType::Never
-                    | ResolvedType::Enum { .. }
-                    | ResolvedType::Flags { .. }
-                    | ResolvedType::Resource { .. }
-            ) {
-                place.set_anywhere();
-            }
-            return place;
+        if tt.heap_object_key(root).is_some() {
+            place.root = Some(root);
+            self.place_into(root, &mut IndexSet::default(), &mut place);
+        } else {
+            // A cell, which only a reference reaches, or a value holding none.
+            self.place_into(ty, &mut IndexSet::default(), &mut place);
         }
-        place.root = Some(tt.strip_handles(root));
-        self.place_into(root, &mut IndexSet::default(), &mut place);
         place
     }
 
@@ -1178,22 +1164,19 @@ impl HeapEffects<'_> {
                     return;
                 };
                 for &(_, _, payload) in cases {
-                    if !tt.contains_type_param(payload) {
-                        self.place_into(payload, seen, place);
-                        continue;
-                    }
-                    let arg = tt
-                        .type_param_id(tt.peel_refs(payload))
-                        .and_then(|id| type_args.get(id.index as usize).copied());
-                    match (tt.get(payload), arg) {
-                        (ResolvedType::TypeParam { .. }, Some(arg)) => {
-                            self.place_into(arg, seen, place);
-                        }
-                        (ResolvedType::Ref(_) | ResolvedType::MutRef(_), Some(arg)) => {
-                            let reached = instantiated_reference(tt, payload, arg).unwrap_or(arg);
+                    match self.payload_instance(payload, *def, type_args) {
+                        // Past a reference, even where the table lacks the
+                        // reference's own instance.
+                        Some(reached)
+                            if matches!(
+                                tt.get(payload),
+                                ResolvedType::Ref(_) | ResolvedType::MutRef(_)
+                            ) =>
+                        {
                             place.beyond.union(&self.reach(reached));
                         }
-                        _ => place.set_anywhere(),
+                        Some(instance) => self.place_into(instance, seen, place),
+                        None => place.set_anywhere(),
                     }
                 }
             }
@@ -3033,8 +3016,9 @@ struct Reach {
 }
 
 /// Whether objects at `level` may be ones `reach` (`None`: anything) covers:
-/// on its chain, from outside the body where the chain is too, or in the
-/// `ELSEWHERE` class of a partial frame.
+/// on its chain, from outside the body where the chain's may be the same
+/// objects ([`Classes::provs_meet`]), or in the `ELSEWHERE` class of a partial
+/// frame.
 fn meets(classes: &Classes, reach: Option<&Reach>, level: Level) -> bool {
     let Some(reach) = reach else {
         return true;
