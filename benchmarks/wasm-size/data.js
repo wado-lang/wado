@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797417463533,
+  "lastUpdate": 1797420186890,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -94501,6 +94501,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 346769,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "46bed73caea8730fb78422907227d7d04480aafc",
+          "message": "Merge pull request #3077 from wado-lang/gfx/confident-bell-gtof8o\n\nperf(optimizer): keep the NIR use index exact so copy_prop and ref_elim fold more",
+          "timestamp": "2026-12-16T20:02:03+09:00",
+          "tree_id": "f935f5daf5dcc81759e77b8fd96b59b6c8a5e135",
+          "url": "https://github.com/wado-lang/wado/commit/46bed73caea8730fb78422907227d7d04480aafc"
+        },
+        "date": 1797420185813,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7688,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25900,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346790,
             "unit": "bytes"
           }
         ]
