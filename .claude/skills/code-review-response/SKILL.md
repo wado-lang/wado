@@ -1,6 +1,6 @@
 ---
 name: code-review-response
-description: "How to answer code review feedback, from any reviewer. A fixed sequence: verify each finding against a primary source, find its class by search, close the class at the one place that decides, then /distill and the replies. Invoke when responding to review comments on a pull request, or to the findings of a /code-review run."
+description: "Applies to answering any code review finding, from any reviewer: review comments on a pull request, or the findings of a /code-review run. Read this skill every time, rather than relying on memory of it."
 ---
 
 # Answering a code review

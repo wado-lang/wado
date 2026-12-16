@@ -1,9 +1,8 @@
 # Packages
 
 A package is a set of modules that is built, versioned and depended on as one
-unit. This chapter covers which modules make up a package, the manifest that
-describes it, the dependencies it declares, and what it offers the packages that
-depend on it.
+unit. Its manifest describes it and declares its dependencies, and its library
+world is what it offers the packages that depend on it.
 
 ## The Modules of a Package
 
@@ -161,7 +160,8 @@ license-file = "LICENSE.txt"   # error: `license` and `license-file` are mutuall
 
 `lib` names the library world's entry module. That module is what the package
 offers other packages ([The Library World](#the-library-world)). A package
-declares at least one world ([Selecting a World](./spec-worlds.md#selecting-a-world)).
+declares at least one world
+([Selecting a World](./spec-worlds.md#selecting-a-world)).
 
 ## Dependencies
 
@@ -442,9 +442,9 @@ two places:
 1. The `use` writes it as `integrity: "sha256:<64 lowercase hex digits>"`.
 2. The `wado.lock` of the package that builds the program records it as a
    `[[package]]` entry, or a `[[build-dependency]]` entry for a module of a
-   git generator ([Kiln](./spec-kiln.md#manifest)). Where the lock
-   has none at the version the source names, the build takes the digest the
-   tag names and adds the entry.
+   git generator ([Kiln](./spec-kiln.md#manifest)). Where the lock has none at
+   the version the source names, the build takes the digest the tag names and
+   adds the entry.
 
 A build in no package has no `wado.lock`, so its `use` must write the pin. The
 error for a missing pin names the digest to write. `wado update` takes each
@@ -462,11 +462,12 @@ acme = "oci://registry.acme.example/wado"
 ```
 
 A registry is an OCI registry, written `oci://<host>[/<prefix>]`. The package
-`namespace:name` at version `x.y.z` is the image `<host>/<prefix>/<namespace>/<name>`
-tagged `x.y.z`. With the `default` above, `wado-lang:cm-catalog` version `0.1.0`
-is `ghcr.io/wado-lang/cm-catalog:0.1.0`. That image holds the library world. Each
-other world a package publishes is its own image, one path segment further down,
-named after the world with `:` and `/` written as `-`:
+`namespace:name` at version `x.y.z` is the image
+`<host>/<prefix>/<namespace>/<name>` tagged `x.y.z`. With the `default` above,
+`wado-lang:cm-catalog` version `0.1.0` is `ghcr.io/wado-lang/cm-catalog:0.1.0`.
+That image holds the library world. Each other world a package publishes is its
+own image, one path segment further down, named after the world with `:` and
+`/` written as `-`:
 `ghcr.io/wado-lang/gale/core-kiln-generator:0.0.9`.
 
 A registry package is a prebuilt component. Its specifier imports the
@@ -659,8 +660,8 @@ declare it are one package claimed twice. The first one the build reaches holds
 the package, the entry's own package first, and a `use` that reaches the second
 one is an error, wherever in the dependency graph it sits. Resolving the path
 dependencies of one package that reach both is an error naming the two
-directories. A path is text: it is joined onto the directory of what declares it,
-and `.` and `name/..` are folded out by text. Two spellings that fold to one
+directories. A path is text: it is joined onto the directory of what declares
+it, and `.` and `name/..` are folded out by text. Two spellings that fold to one
 text are one place. A symbolic link is not resolved, so one directory reached
 under two names is two places. Versions in two compatibility ranges are two
 packages.
@@ -681,8 +682,8 @@ the package's default interface, which carries every `export` item of the entry
 module and no `pub`-only item. Its functions never become world-level exports,
 whatever their signatures name. The interface is named after the package,
 `<namespace>:<name>/<name>@<version>`. The world itself is named `root`, so no
-package may take that name, in any letter case. An entry module that exports nothing gives the
-component no interface, and building it is an error.
+package may take that name, in any letter case. An entry module that exports
+nothing gives the component no interface, and building it is an error.
 
 ## The Lock File
 
@@ -1068,8 +1069,8 @@ The `wado` command reads the manifest and the lock file.
 
 ### Resolving, Fetching and Publishing
 
-`wado update` resolves the dependencies afresh and writes `wado.lock`. It then builds each
-entry of each member, every world and every file `wado test` runs, and records
+`wado update` resolves the dependencies afresh and writes `wado.lock`. It then
+builds each entry of each member, every world and every file `wado test` runs, and records
 what those builds reach as any build does. A build of a member after it changes
 nothing in the lock. An update that fails leaves the lock as it was.
 
@@ -1101,8 +1102,8 @@ existing file is a file, and anything else is a key.
 `build/<world>.wasm` under the package root. `<world>` is the world's fully
 qualified name without its `@version`, with `:` and `/` written as `-`:
 `build/wasi-cli-command.wasm`. The library world builds to `build/lib.wasm`.
-A file argument builds that file alone, as
-`wado compile` does, and `-o` names the output.
+A file argument builds that file alone, as `wado compile` does, and `-o` names
+the output.
 
 `wado check` with no file checks what `wado build` would build. Given a file, it
 checks that file alone, for the world whose `[world]` entry names it, or else
@@ -1128,15 +1129,15 @@ clone, named by its version and the first 8 hex digits of the commit.
 
 `wado clean` removes the worktrees, which `wado fetch` makes again from the
 lock. `--all` removes the whole Wado root, and with it anything else kept there,
-such as the clones of a root shared with `ghq`. `--global`
-instead removes the user cache, `$XDG_CACHE_HOME/wado` (else `~/.cache/wado`),
+such as the clones of a root shared with `ghq`. `--global` instead removes the
+user cache, `$XDG_CACHE_HOME/wado` (else `~/.cache/wado`),
 where `run`, `serve`, `test` and `core:eval` keep what they built for files in
 no package. A package keeps its own in its `build/`. Neither form needs a
 package.
 
 ### Creating Packages
 
-These commands create what this chapter describes:
+These commands create a package or a workspace:
 
 | Command                    | Creates                                                          |
 | -------------------------- | ---------------------------------------------------------------- |

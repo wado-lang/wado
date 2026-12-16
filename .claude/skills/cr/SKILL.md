@@ -1,6 +1,6 @@
 ---
 name: cr
-description: Check the branch marks its generated files, review it with /code-review at high, then answer the findings with /code-review-response.
+description: Applies to reviewing the branch and answering the findings, whenever /cr is invoked. Read this skill every time, rather than relying on memory of it.
 ---
 
 # Code Review and Response

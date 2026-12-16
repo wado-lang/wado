@@ -2,12 +2,11 @@
 
 This is the documentation directory of Wado.
 
-## Rules for Markdown
+## Rules for Docs
 
-The `markdown` skill holds the rules for every Markdown file. These add what is
+The `documentation` skill holds the rules for every doc. These add what is
 particular to `docs/`.
 
-- Don't document implementation details outside a WEP. They go stale, and a reader this far from the code has no way to notice.
 - A document's first `#` heading is its title in the index below.
 - After adding, removing, or retitling a document, run `mise run update-docs-index`.
 
@@ -19,10 +18,10 @@ exactly one place. The specification says what a rule is. How the rule came to
 be belongs to the WEP that proposed it.
 
 The specification states exactly how the language should behave. It is not the
-place for implementation details or bugs. Where the compiler falls short of a
-rule, the shortfall is a known gap in the WEP that proposed the rule. The one
-exception is a rule adopted but not built yet: it carries a
-`> Not yet implemented: …` note, as `spec-overview.md` § Status says.
+place for bugs. Where the compiler falls short of a rule, the shortfall is a
+known gap in the WEP that proposed the rule. The one exception is a rule adopted
+but not built yet: it carries a `> Not yet implemented: …` note, as
+`spec-overview.md` § Status says.
 
 A `wado` code block quotes an e2e fixture or a source file, named in an HTML
 comment before it (`<!-- {"fixture": "name.wado"} -->`, or

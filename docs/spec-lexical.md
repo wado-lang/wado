@@ -1,8 +1,8 @@
 # Lexical Structure
 
-This chapter covers how source text splits into tokens: whitespace, comments,
-the shebang and the data section, identifiers, and keywords. Literal tokens are
-in [Literals](./spec-literals.md), and operators in
+Source text splits into tokens: whitespace, comments, the shebang and the data
+section, identifiers, and keywords. Literal tokens are in
+[Literals](./spec-literals.md), and operators in
 [Operators](./spec-expressions.md#operators).
 
 ## Whitespace
@@ -277,9 +277,8 @@ assert sum == 6;
 
 `resume` is the exception. It begins a statement (`resume value;`) wherever a
 statement can start, and is an error wherever an expression can, so a name
-spelled `resume` could never be read. A
-variable, parameter, item or import may not take it, and a
-[member](#keywords) may.
+spelled `resume` could never be read. A variable, parameter, item or import may
+not take it, and a [member](#keywords) may.
 
 ## Nesting Depth
 
