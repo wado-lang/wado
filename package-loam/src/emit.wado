@@ -1580,11 +1580,14 @@ fn emit_requests(w: &mut CodeWriter, context: &EntryContext, axes: &DecodingAxes
     }
     let mask = names.get(&axes.mask);
     let logits = names.get(&axes.logits);
-    let [ids_axes, mask_axes] = [axis_list(&checked.shapes[axes.ids]), axis_list(&checked.shapes[axes.mask])];
+    let [ids_axes, mask_axes] = [
+        axis_list(&checked.shapes[axes.ids]),
+        axis_list(&checked.shapes[axes.mask]),
+    ];
     let mut requests = StructSpec::new(REQUESTS, Vis::Pub);
     requests.add_generic(HOLDS_BOUND);
     requests.add_field({ name: "cache", type: `${CACHE}<${bk}>`, vis: Vis::Pub });
-    requests.add_field({ name: "slots", type: "RequestSlots", vis: Vis::Pub });
+    requests.add_field({ name: "slots", type: "RequestSlots" });
     requests.set_doc(
         "The requests decoding side by side, one in each slot: a row of the cache,
 which `slots` keeps the rest of. The cache is kept through these calls.",

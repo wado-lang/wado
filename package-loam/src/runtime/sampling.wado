@@ -503,7 +503,10 @@ impl RequestSlots {
 
     /// Each slot's last token, one a row.
     pub fn last_tokens<Axes>(&self) -> Tensor<i64, Axes> {
-        return Tensor { data: self.tokens, extents: [self.pasts.len(), 1] };
+        return Tensor {
+            data: self.tokens,
+            extents: [self.pasts.len(), 1],
+        };
     }
 
     /// Each slot's mask: its past and its last token open, the rest of its
@@ -515,7 +518,10 @@ impl RequestSlots {
             open.extend(&List::<i64>::filled(reach, 1));
             open.extend(&List::<i64>::filled(self.capacity - reach, 0));
         }
-        return Tensor { data: open, extents: [self.pasts.len(), self.capacity] };
+        return Tensor {
+            data: open,
+            extents: [self.pasts.len(), self.capacity],
+        };
     }
 
     /// Each active slot moved past the `steps` tokens it picked, its last one
