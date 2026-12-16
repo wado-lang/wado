@@ -25,7 +25,7 @@ use { IntoIterator, ForOf, FromIterator } from "core:prelude/iter.wado";
 use { Option } from "core:prelude/option.wado";
 use { String, AsStrSlice } from "core:prelude/string.wado";
 use { Formatter } from "core:prelude/format.wado";
-use { write_seq_inspect, seq_eq, seq_cmp } from "core:prelude/array.wado";
+use { write_seq_inspect, seq_eq, seq_cmp, grown_capacity } from "core:prelude/array.wado";
 use { RangeExclusive, RangeInclusive } from "core:prelude/range.wado";
 use {
     AsSlice,
@@ -65,7 +65,7 @@ impl<affine T> List<T> {
 
     pub fn grow(&mut self) {
         let capacity = self.repr.len();
-        let new_capacity = i32::max(capacity * 2, 4);
+        let new_capacity = grown_capacity(capacity, 4);
         let mut new_repr: Array<T> = builtin::array_new(new_capacity);
         builtin::array_move(&mut new_repr, 0, &self.repr, 0, self.used);
         self.repr = new_repr;
@@ -76,7 +76,7 @@ impl<affine T> List<T> {
         if min_capacity <= capacity {
             return;
         }
-        let new_capacity = i32::max(i32::max(capacity * 2, min_capacity), 4);
+        let new_capacity = grown_capacity(capacity, i32::max(min_capacity, 4));
         let mut new_repr: Array<T> = builtin::array_new(new_capacity);
         builtin::array_move(&mut new_repr, 0, &self.repr, 0, self.used);
         self.repr = new_repr;
@@ -333,7 +333,7 @@ impl<T> List<T> {
         let capacity = self.repr.len();
         if new_used > capacity {
             builtin::cold_path();
-            let new_capacity = i32::max(new_used, capacity * 2);
+            let new_capacity = grown_capacity(capacity, new_used);
             let mut new_repr: Array<T> = builtin::array_new(new_capacity);
             builtin::array_move(&mut new_repr, 0, &self.repr, 0, self.used);
             self.repr = new_repr;

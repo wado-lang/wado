@@ -1,4 +1,5 @@
 import TranslatedAllocatorRealloc
+import TranslatedStep
 
 /-!
 # `Output::reserve` grows the output's block, keeping what it holds
@@ -13,13 +14,7 @@ namespace TranslatedInflateReserve
 
 open Wado Translated TranslatedAllocator
 
-/-- The size `grown` asks for: double the block, or what is needed, capped at
-`i32::MAX`. -/
-def grownSize (B need : Nat) : Nat := if 1073741823 < B then 2147483647 else max (B * 2) need
-
-theorem grownSize_bounds (B need : Nat) (hB : B < 2 ^ 31) (hn : need < 2 ^ 31) :
-    need ≤ grownSize B need ∧ grownSize B need < 2 ^ 31 := by
-  simp only [grownSize]; split <;> omega
+export TranslatedStep (grownSize grownSize_bounds)
 
 /-- An array's block: one handed out, or none, at address 0 with 0 bytes. -/
 def Owns (mem : Mem) (P B : Nat) : Prop := (P, B) ∈ mem.blocks ∨ (P = 0 ∧ B = 0)
@@ -50,20 +45,10 @@ theorem grown_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem
         let ptr ← Builtin.realloc «core:allocator/freelist_realloc» 0 0 16 (Int32.ofNat (grownSize B (cap + more)))
         Builtin.memory_copy ptr (Int32.ofNat P) (Int32.ofNat cap)
         pure { ptr := ptr, bytes := Int32.ofNat (grownSize B (cap + more)) }) := by
-    have hdiv : (WDiv.div (Int32.ofNat 2147483647) (Int32.ofNat 2) : M Int32) = pure (Int32.ofNat 1073741823) := rfl
     simp only [«core:linear/grown», «core:linear/ALIGN», pure_bind, i32_lit, gt_iff_lt,
       i32_sub 2147483647 cap (by omega), i32_lt (2147483647 - cap) more (by omega) (by omega),
-      show ¬ 2147483647 - cap < more from by omega, decide_false, Bool.false_eq_true, ↓reduceIte, hdiv,
-      i32_lt 1073741823 B (by omega) hB, Bool.not_true]
-    by_cases hb : 1073741823 < B
-    · simp only [hb, decide_true, ↓reduceIte, grownSize]
-    · simp only [hb, decide_false, Bool.false_eq_true, ↓reduceIte, grownSize, i32_mul, i32_add,
-        «core:prelude/numeric.wado/i32::max», Builtin.select, i32_lt (cap + more) (B * 2) (by omega) (by omega),
-        pure_bind]
-      by_cases hc : cap + more < B * 2
-      · simp only [hc, decide_true, ↓reduceIte, show max (B * 2) (cap + more) = B * 2 from by omega]
-      · simp only [hc, decide_false, Bool.false_eq_true, ↓reduceIte,
-          show max (B * 2) (cap + more) = cap + more from by omega]
+      show ¬ 2147483647 - cap < more from by omega, decide_false, Bool.false_eq_true, ↓reduceIte,
+      i32_add, TranslatedStep.grown_capacity B (cap + more) hB hmore, Bool.not_true]
   have hPB' := hown.bound h
   have hsz0 := h.hsz
   obtain ⟨m1, p, bs1, bins1, fr1, hr, h1, hfr1, hbl, hpG, hsz1, hap, -, hce, hgl, hko⟩ :=
@@ -174,36 +159,17 @@ theorem lengthen_fits (mem : Mem) (F : Nat) (a : Arr) (P B cap len : Nat)
   rfl
 
 /-- The length `reserve` lengthens the output's array to: what is needed, or
-double the array, capped below `i32::MAX`. -/
-def reserveLen (cap L n : Nat) : Nat := max (L + n) (min cap 1073741823 * 2)
+double the array, capped at `i32::MAX`. -/
+def reserveLen (cap L n : Nat) : Nat := grownSize cap (L + n)
 
 theorem reserve_eq (o : «core:zlib/Output») (cap L n : Nat) (hcap : o.bytes.len = Int32.ofNat cap)
     (hl : o.len = Int32.ofNat L) (hL : L ≤ cap) (hcap31 : cap < 2 ^ 31) (hn : L + n < 2 ^ 31) (hgrow : cap < L + n) :
     «core:zlib/core:zlib/Output::reserve» o (Int32.ofNat n) = (do
       let r ← «core:linear/core:linear/LinearArray<u8>::lengthen» o.bytes (Int32.ofNat (reserveLen cap L n))
       pure ((), { o with bytes := r.2 })) := by
-  have hdiv : (WDiv.div (Int32.ofNat 2147483647) (Int32.ofNat 2) : M Int32) = pure (Int32.ofNat 1073741823) := rfl
   simp (disch := omega) only [«core:zlib/core:zlib/Output::reserve», «core:linear/core:linear/LinearArray<u8>::len»,
-    hcap, hl, pure_bind, i32_lit, i32_sub, i32_lt, show cap - L < n from by omega, decide_true, ↓reduceIte, hdiv,
-    i32_add, «core:prelude/numeric.wado/i32::min», «core:prelude/numeric.wado/i32::max», Builtin.select]
-  have harg : (if decide (Int32.ofNat (L + n) > (if decide (cap < 1073741823) = true then Int32.ofNat cap
-      else Int32.ofNat 1073741823) * Int32.ofNat 2) = true then Int32.ofNat (L + n)
-      else (if decide (cap < 1073741823) = true then Int32.ofNat cap else Int32.ofNat 1073741823) * Int32.ofNat 2) =
-      Int32.ofNat (reserveLen cap L n) := by
-    have hd : min cap 1073741823 * 2 < 2 ^ 31 := by omega
-    by_cases hc : cap < 1073741823
-    · simp only [hc, decide_true, ↓reduceIte, i32_mul, gt_iff_lt, i32_lt (cap * 2) (L + n) (by omega) hn,
-        reserveLen, show min cap 1073741823 = cap from by omega]
-      by_cases hd : cap * 2 < L + n
-      · simp only [hd, decide_true, ↓reduceIte, show max (L + n) (cap * 2) = L + n from by omega]
-      · simp only [hd, decide_false, Bool.false_eq_true, ↓reduceIte, show max (L + n) (cap * 2) = cap * 2 from by omega]
-    · simp only [hc, decide_false, Bool.false_eq_true, ↓reduceIte, i32_mul, gt_iff_lt,
-        i32_lt (1073741823 * 2) (L + n) (by omega) hn, reserveLen, show min cap 1073741823 = 1073741823 from by omega]
-      by_cases hd : 1073741823 * 2 < L + n
-      · simp only [hd, decide_true, ↓reduceIte, show max (L + n) (1073741823 * 2) = L + n from by omega]
-      · simp only [hd, decide_false, Bool.false_eq_true, ↓reduceIte,
-          show max (L + n) (1073741823 * 2) = 1073741823 * 2 from by omega]
-  rw [harg]
+    hcap, hl, pure_bind, i32_sub, i32_lt, show cap - L < n from by omega, decide_true, ↓reduceIte,
+    i32_add, TranslatedStep.grown_capacity cap (L + n) hcap31 hn, reserveLen]
 
 /-- Where the output lacks the room asked for, `reserve` lengthens its array
 past what is needed, within a block of the heap that holds the array's bytes,
@@ -228,7 +194,7 @@ theorem reserve_grows {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem 
       (∀ g, g ≠ "core:allocator/heap_offset" → mem'.globals.lookup g = mem.globals.lookup g) ∧
       ∀ q m, (q, m) ∈ mem.blocks → q ≠ P → (q, m) ∈ mem'.blocks ∧ (q + m ≤ P' ∨ P' + B' ≤ q) ∧
         ∀ j, q ≤ j → j < q + m → mem'.bytes[j]! = mem.bytes[j]! ∧ mem'.written[j]! = mem.written[j]! := by
-  have hR : L + n ≤ reserveLen cap L n ∧ reserveLen cap L n < 2 ^ 31 := by simp only [reserveLen]; omega
+  have hR : L + n ≤ reserveLen cap L n ∧ reserveLen cap L n < 2 ^ 31 := grownSize_bounds cap (L + n) (by omega) hn
   rw [reserve_eq o cap L n hcap hl hL (by omega) hn hgrow]
   by_cases hfit : reserveLen cap L n ≤ B
   · have hPB : (P, B) ∈ mem.blocks := hown.resolve_right (by omega)

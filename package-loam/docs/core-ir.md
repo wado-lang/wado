@@ -70,13 +70,12 @@ the decomposition, as
 says, so the decomposition is written once, in the runtime. Emission calls the
 methods for a core operation:
 
-- `Attention`: `group_query_attention`.
+- `Attention`: `group_query_attention`. GPT-2's attention, which the check
+  makes of its parts with `spell_attentions` in `lowering.wado`, is one too.
 - `PackedMatMul`: `quantized_product`.
 - `PackedGather`: `quantized_gather`.
 - `Experts`: the function `mixture_of_experts`, which calls the methods
   `routing` and then `expert_mixture`.
-- `SpelledAttention`, GPT-2's attention, which the check makes of its parts
-  with `spell_attentions` in `lowering.wado`: `group_query_attention`.
 
 Stage 0 reads a core operation by its shape rule and does not see inside the
 methods.
@@ -170,7 +169,7 @@ Each step leaves every test passing.
   decomposed by its default body.
 - [x] A GPU measures whether GPT-2's attention and `Experts` stay composites.
 - [x] GPT-2's attention, spelled in parts, becomes the core operation
-  `SpelledAttention`.
+  `Attention`.
 
 ## Open questions
 

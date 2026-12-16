@@ -1296,7 +1296,8 @@ impl Interpreter<'_> {
     /// retained past the callee's return is refused. An alias local passes its
     /// place's value, as `&place` does: the parameter reads through what it
     /// receives. A block argument reads as the value
-    /// [`Self::exec_block_args`] ran it to.
+    /// [`Self::exec_block_args`] ran it to, and a call argument as the
+    /// value its callee computes, since folding one writes nothing.
     fn shared_ref_arg_value(&mut self, body: &Body, arg: Operand) -> Option<Value> {
         if let Some(e) = arg.as_expr()
             && let Some(value) = self.frame.scratch_folds.get(&e)
@@ -1311,6 +1312,11 @@ impl Interpreter<'_> {
         {
             let inner = *inner;
             return self.operand_lattice_folded(body, inner).as_const();
+        }
+        if let Some(e) = arg.as_expr()
+            && matches!(body.exprs[e].kind, ExprKind::Call { .. })
+        {
+            return self.try_call_fold(body, e).as_const();
         }
         if named_local(body, arg).is_some_and(|index| self.frame.place_aliases.contains_key(&index))
         {

@@ -1,0 +1,45 @@
+// A field default that moves an affine value drops it once, wherever the
+// default is filled in: a literal, or the derived `Default`. Each local the
+// default binds, by `let` or by a pattern, comes along with it.
+
+use { println, log_stdout, Stdout } from "core:cli";
+
+affine struct Tok {
+    id: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+        log_stdout(`drop ${self.id}`);
+    }
+}
+
+fn eat(t: Tok) -> i32 {
+    return t.id;
+}
+
+struct Holder {
+    n: i32 = init: {
+        let t = Tok { id: 1 };
+        let held = t;
+        eat(held)
+    },
+    m: i64 = init: {
+        let wide: i64 = 10;
+        let picked = match Option::Some(Tok { id: 2 }) {
+            Some(t) => eat(t),
+            null => 0,
+        };
+        wide + picked as i64
+    },
+}
+
+export fn run() with Stdout {
+    let h = Holder {};
+    println(`${h.n} ${h.m}`);
+    let d = Holder::default();
+    println(`${d.n} ${d.m}`);
+}
+
+__DATA__
+{"stdout": "drop 1\ndrop 2\n1 12\ndrop 1\ndrop 2\n1 12\n"}

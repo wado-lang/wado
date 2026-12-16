@@ -6,20 +6,7 @@ use { HashMap, HashSet } from "core:collections";
 use { Deserialize } from "core:serde";
 use { CodeWriter, FnSpec, ImplSpec, ParamSpec, StructSpec, Vis, byte_string_literal, wado } from "wado-lang:wadopoet";
 use { ExpertPlan } from "./emit_experts.wado";
-use {
-    ATTENTION_BIAS,
-    AttentionOptions,
-    CoreNode,
-    HEAD_SINK,
-    ROTARY_COS,
-    ROTARY_SIN,
-    SEQUENCE_LENGTHS,
-    SPELLED_BIAS,
-    SPELLED_PAST_KEY,
-    SPELLED_PAST_VALUE,
-    SpelledOptions,
-    is_elementwise,
-} from "./core.wado";
+use { AttentionOperands, AttentionOptions, CoreNode } from "./core.wado";
 use { from_i64, typed_call } from "./emit_ops.wado";
 use {
     Carrier,
@@ -54,6 +41,7 @@ use {
     REQUESTS,
     RUNTIME_NAMES,
     SOURCE_PARAM,
+    module_names,
 } from "./idents.wado";
 use { padding } from "./pad.wado";
 use { Condition, Poly, equalities } from "./poly.wado";
@@ -61,9 +49,9 @@ use { Axis, Shape } from "./shape.wado";
 use { Elements, Graph, InPlace, Known, ValueInfo, settled } from "./graph.wado";
 use { kind_of_dtype } from "./element.wado";
 use { ElementKind } from "./runtime/tensor.wado";
-use { IfBranch, branches, branches_of, lowerings } from "./lowering.wado";
+use { IfBranch, branches, branches_of, lowering_of } from "./lowering.wado";
 use { Expected } from "./runtime/checkpoint.wado";
-use { RowRefusal, SLOTS, folded_rows, graph_operands, judged_rows, keeps_lifted, lifted_operands } from "./rows.wado";
+use { RowRefusal, RowScope, Rows, SLOTS, folded_rows, graph_operands, judged_rows } from "./rows.wado";
 use { expected } from "./safetensors.wado";
 use { Checked, named_present, range_bounds } from "./infer.wado";
 
@@ -126,12 +114,11 @@ pub fn emit(
     return prepared.written(graph, checked, runtime, &placement, decode, &prepared.built(graph, checked, rows)?);
 }
 
-/// The axis the rows of a batch run along where each row holds lengths of its
-/// own in what `emit` writes, `null` where the inputs pad no length, and the
-/// refusal where the rows share their lengths.
-pub fn rows_judged(graph: &Graph<CoreNode>, checked: &Checked) -> Result<Option<String>, EmitError> {
-    let rows = Prepared::of(graph, checked)?.rows(graph, checked).map_err(|r| EmitError::Shared(r))?;
-    return Result::Ok(rows.map(|r| r.name));
+/// Where each row of a batch holds lengths of its own in what `emit` writes,
+/// `null` where the inputs pad no length, and the refusal where the rows share
+/// their lengths.
+pub fn rows_judged(graph: &Graph<CoreNode>, checked: &Checked) -> Result<Option<Rows>, EmitError> {
+    return Prepared::of(graph, checked)?.rows(graph, checked).map_err(|r| EmitError::Shared(r));
 }
 
 /// The lengths `build` pads to a capacity: each one no node refuses and an
@@ -174,7 +161,12 @@ impl Prepared {
         }
         refuse_unmapped_dtype(graph)?;
         let mut axes = axis_names(graph, checked);
-        let mut minted = checked.names;
+        // Stage 0 minted the axes' names past the module's own, and every
+        // other name is minted past both.
+        let mut minted = module_names();
+        for let axis of &axes {
+            minted.bind(axis);
+        }
         let experts = ExpertPlan::of(graph, checked, &mut minted);
         for let group of &experts.groups {
             axes.push(group.slots);
@@ -203,22 +195,24 @@ impl Prepared {
     }
 
     /// `judged_rows` of the lengths `build` pads.
-    fn rows(&self, graph: &Graph<CoreNode>, checked: &Checked) -> Result<Option<Axis>, RowRefusal> {
+    fn rows(&self, graph: &Graph<CoreNode>, checked: &Checked) -> Result<Option<Rows>, RowRefusal> {
         let grown: List<String> = self.padded_grown().into_iter().map(|o| o.0.symbol).collect();
         return judged_rows(graph, checked, &self.padded, &grown);
     }
 
-    /// `build`, each row's lengths its own along `rows` where it is an axis,
-    /// which `rows` must have judged.
-    fn built(&self, graph: &Graph<CoreNode>, checked: &Checked, rows: Option<Axis>) -> Result<Built, EmitError> {
+    /// `build`, each row's lengths its own where `rows`, which `rows` must
+    /// have judged, says.
+    fn built(&self, graph: &Graph<CoreNode>, checked: &Checked, rows: Option<Rows>) -> Result<Built, EmitError> {
         let held_symbols = Symbols::of(
             &self.carriers,
             &self.names,
             |input, axis| `backend.extents_of(${*input})[${axis}]`,
         );
         let mut symbols = held_symbols.padded(&self.padded, &self.padded_grown(), &self.conditions, &self.names);
+        let mut plan = RowScope {};
         if let Some(r) = rows {
-            symbols.along_rows(r.name, r.extent.poly().symbols());
+            symbols.along_rows(r.axis.name, r.axis.extent.poly().symbols());
+            plan = r.scope;
         }
         let mut source = CodeWriter::with_capacity(8192);
         let read = emit_build(
@@ -229,6 +223,7 @@ impl Prepared {
             &self.literals,
             &self.kept,
             symbols,
+            plan,
             &self.crossing,
             &self.conditions,
             &self.experts,
@@ -972,13 +967,14 @@ fn emit_build(
     literals: &Literals,
     kept: &List<String>,
     symbols: Symbols,
+    rows: RowScope,
     crossing: &Crossing,
     conditions: &List<String>,
     experts: &ExpertPlan,
 ) -> Result<List<String>, EmitError> {
     let spelled = symbols;
     let axes = if symbols.per_row() { "[Slots]" } else { "[]" };
-    let read = emit_entry(w, graph, checked, names, literals, kept, symbols, crossing, experts)?;
+    let read = emit_entry(w, graph, checked, names, literals, kept, symbols, rows, crossing, experts)?;
     if !read.is_empty() {
         let mut lengths = StructSpec::new(LENGTHS, Vis::Pub);
         lengths.add_generic(HOLDS_BOUND);
@@ -989,9 +985,9 @@ fn emit_build(
                 vis: Vis::Pub,
             });
         }
-        let rows = if axes != "[]" { "\nEach holds one length per row, or one every row shares." } else { "" };
+        let per_row = if axes != "[]" { "\nEach holds one length per row, or one every row shares." } else { "" };
         lengths.set_doc(
-            `The valid length of each length the inputs pad to a capacity, their\nextent, where \`build\` reads it.${rows}`,
+            `The valid length of each length the inputs pad to a capacity, their\nextent, where \`build\` reads it.${per_row}`,
         );
         w.blank();
         lengths.emit(w);
@@ -2407,11 +2403,12 @@ fn emit_entry(
     literals: &Literals,
     kept: &List<String>,
     mut symbols: Symbols,
+    rows: RowScope,
     crossing: &Crossing,
     experts: &ExpertPlan,
 ) -> Result<List<String>, EmitError> {
     let shapes = &checked.shapes;
-    let mut exprs = Operands { experts: experts.placements() };
+    let mut exprs = Operands { experts: experts.placements(), rows };
     let mut entry = FnSpec::new("build", Vis::Pub);
     entry.set_doc("The graph's pass, each operation added to the graph `backend` builds,\nover inputs it holds.");
     entry.add_generic(GRAPH_BOUND).add_param({ name: "backend", type: `&mut ${BACKEND_PARAM}` });
@@ -2441,9 +2438,6 @@ fn emit_entry(
     // A symbol is bound once something spells it, and a valid length taken
     // once something reads it, which the body decides.
     let body = scope_body(graph, checked, names, &mut exprs, literals, &mut symbols)?;
-    for let tensor of returned.into_iter().chain(crossing.pairs.into_iter().map(|p| p.1)) {
-        exprs.unlifted(&tensor);
-    }
     let read = symbols.read_lengths();
     // The rows a tensor each row's lengths computed holds, as many as the lengths do.
     if symbols.uses(&SLOTS) {
@@ -2693,8 +2687,7 @@ fn branch_checks(
 }
 
 /// One scope's statements: the literals it spells that no scope around it
-/// did, then each node's operations, but for a weight's transpose, which the
-/// product reading it reads past.
+/// did, then each node's operations.
 fn scope_body(
     graph: &Graph<CoreNode>,
     checked: &Checked,
@@ -2717,30 +2710,20 @@ fn scope_body(
             exprs.values[*alias] = exprs.value(spelled);
         }
     }
-    let lowered = lowerings(graph, checked);
-    for let [at, operation] of graph.nodes.into_iter().enumerate() {
+    for let operation of &graph.nodes {
         let output = &operation.results[0];
-        match lowered[at] {
-            _::Transposed => {
-                let weight = operation.operands[0];
-                exprs.transposed[*output] = weight;
-                exprs.unlifted(&weight);
-            },
+        match lowering_of(operation, checked) {
             _::Alias => {
                 let operand = operation.operands[0];
                 exprs.values[*output] = exprs.values.get(operand).unwrap();
                 if exprs.borrowed.contains(operand) {
                     exprs.borrowed.insert(*output);
                 }
-                if exprs.lifted.contains(operand) {
-                    exprs.lifted.insert(*output);
-                }
             },
             _::Branch => {
-                exprs.unlifted(&operation.operands[0]);
-                body.extend(&branch_block(&operation, checked, names, exprs, symbols)?);
+                body.extend(&branch_block(operation, checked, names, exprs, symbols)?);
             },
-            _::Operation => body.extend(&node_calls(&operation, checked, names, exprs, symbols)?),
+            _::Operation => body.extend(&node_calls(operation, checked, names, exprs, symbols)?),
         }
     }
     return Result::Ok(body);
@@ -2758,66 +2741,39 @@ fn node_calls(
     if let Some(call) = lifted_call(operation, checked, exprs, symbols)? {
         return Result::Ok([bound_to(&operation.results[0], call, names, exprs)]);
     }
-    if let SpelledAttention(options) = &operation.op {
-        return spelled_attention_call(operation, options, checked, names, exprs, symbols);
-    }
     if let Attention(options) = &operation.op {
-        let mut bound: List<String> = [];
-        for let output of operation.results {
-            if output == "" {
-                bound.push("_");
-                continue;
-            }
-            let ident = names.get(&output);
-            exprs.values[output] = ident;
-            bound.push(ident);
-        }
-        // The composite computes every output, so an unnamed one is dropped.
-        while bound.len() < 3 {
-            bound.push("_");
-        }
-        return Result::Ok([
-            `let [${bound.join(", ")}] = ${attention_call(operation, options, checked, exprs, symbols)?};`,
-        ]);
+        return attention_call(operation, options, checked, names, exprs, symbols);
     }
     return Result::Ok([bound_to(&operation.results[0], typed_call(operation, checked, exprs, symbols)?, names, exprs)]);
 }
 
 /// `node`'s call where it reads a tensor each row's lengths computed, or
-/// computes one: `null` where it does neither. Such a tensor holds the rows of
-/// `[Slots]` ahead of its axes, which an elementwise operation, a reshape and
-/// a gather by it keep there, until an operand meets the batch whose rows they
-/// are, where they fold into its axis.
+/// computes one, as the rows judged: `null` where it does neither. Such a
+/// tensor holds the rows of `[Slots]` ahead of its axes.
 fn lifted_call(
     operation: &CoreNode,
     checked: &Checked,
-    exprs: &mut Operands,
+    exprs: &Operands,
     symbols: &mut Symbols,
 ) -> Result<Option<String>, EmitError> {
-    let Some(rows) = symbols.rows() else {
-        return Result::Ok(null);
-    };
     let shapes = &checked.shapes;
     let output = operation.results[0];
     let out = shapes[output];
-    if operation.op matches { _::Range } {
-        let [start, _, delta] = settled(range_bounds(&operation.origin, &operation.operands, &checked.known));
-        if !symbols.reads_lengths(&start) && !symbols.reads_lengths(&delta) {
-            return Result::Ok(null);
-        }
-        let axis = out.axes[0];
-        exprs.lifted.insert(output);
-        let call = `row_range::<${BACKEND_PARAM}, ${axis.name}>(backend, &${symbols.row_lengths(&start)?}, ${symbols.spell_extent(
-            &axis.extent.poly(),
-        )?}, &${symbols.row_lengths(&delta)?})`;
-        return Result::Ok(Option::Some(from_i64(call, &checked.elements[output], &axis_list(&lifted_shape(&out)))));
-    }
-    let read = lifted_operands(operation, &exprs.lifted);
-    if read.is_empty() {
+    let Some(lowering) = exprs.rows.lowered.get(output) else {
         return Result::Ok(null);
-    }
-    assert keeps_lifted(operation, &read), "only a node keeping them apart reads what each row's lengths computed";
-    let folds = is_elementwise(&operation.op) && out.axes.into_iter().any(|a| a.name == rows);
+    };
+    let [read, folds] = match lowering {
+        _::Range => {
+            let [start, _, delta] = settled(range_bounds(&operation.origin, &operation.operands, &checked.known));
+            let axis = out.axes[0];
+            let call = `row_range::<${BACKEND_PARAM}, ${axis.name}>(backend, &${symbols.row_lengths(&start)?}, ${symbols.spell_extent(
+                &axis.extent.poly(),
+            )?}, &${symbols.row_lengths(&delta)?})`;
+            return Result::Ok(Option::Some(from_i64(call, &checked.elements[output], &axis_list(&lifted_shape(&out)))));
+        },
+        Lifted(read) => [read, false],
+        Folded(read) => [read, true],
+    };
     // A builder reads only the node's own tensors, so a scope of those stands in.
     let mut local = Checked {
         shapes: HashMap::<String, Shape>::new(),
@@ -2847,7 +2803,7 @@ fn lifted_call(
             local.shapes[tensor] = lifted;
             continue;
         }
-        let folded = folded_rows(&shapes[tensor], &out, &rows).expect("an operand holds one element ahead of its rows");
+        let folded = folded_rows(&shapes[tensor], &out, &symbols.rows().unwrap()).unwrap();
         operands.values[tensor] = `backend.reshape::<${checked.elements[tensor]}, [${axis_list(&lifted)}], [${axis_list(
             &folded,
         )}]>(${exprs.reference(&tensor)}, ${symbols.spell_shape(&folded)?})`;
@@ -2856,7 +2812,6 @@ fn lifted_call(
     }
     if !folds {
         local.shapes[output] = lifted_shape(&out);
-        exprs.lifted.insert(output);
     }
     return Result::Ok(Option::Some(typed_call(operation, &local, &operands, symbols)?));
 }
@@ -2870,106 +2825,50 @@ fn lifted_shape(shape: &Shape) -> Shape {
     return Shape { axes };
 }
 
-/// A `GroupQueryAttention` as its composite's call. An optional operand absent
-/// still needs its axes named, so the turbofish spells the query's for it. The
-/// composite takes a padded past as a buffer of fixed capacity, with its valid
-/// length.
-fn attention_call(
-    operation: &CoreNode,
-    options: &AttentionOptions,
-    checked: &Checked,
-    exprs: &Operands,
-    symbols: &mut Symbols,
-) -> Result<String, EmitError> {
-    let shapes = &checked.shapes;
-    let shape_of = |index: i32| shapes[operation.operands[index]];
-    let q = shape_of(0);
-    let k = shape_of(1);
-    let past = shape_of(3);
-    let total = shapes[named_present(operation).unwrap()].axes[2].name;
-    let [pos, half] = if operation.has_operand(ROTARY_COS) {
-        let cache = shape_of(ROTARY_COS);
-        [cache.axes[0].name, cache.axes[1].name];
-    } else {
-        [q.axes[1].name, past.axes[3].name];
-    };
-    let [bias_batch, bias_heads] = if operation.has_operand(ATTENTION_BIAS) {
-        let bias = shape_of(ATTENTION_BIAS);
-        [bias.axes[0].name, bias.axes[1].name];
-    } else {
-        [q.axes[0].name, past.axes[1].name];
-    };
-    let sink_heads = if operation.has_operand(HEAD_SINK) { shape_of(HEAD_SINK).axes[0].name } else { q.axes[2].name };
-    let turbofish = [
-        `${checked.elements[operation.results[0]]}`, q.axes[0].name, q.axes[1].name, q.axes[2].name, k.axes[2].name,
-        past.axes[1].name, past.axes[2].name, total, past.axes[3].name, pos, half, bias_batch, bias_heads,
-        q.axes[1].name, sink_heads,
-    ] as List<String>;
-    let head = past.axes[3].static_extent();
-    let scale = options.scale.unwrap_or(1.0 / f32::sqrt(head as f32));
-    let attention = `&Attention { heads: ${options.heads}, kv_heads: ${options.kv_heads}, scale: ${f32_literal(scale)}, softcap: ${f32_literal(
-        options.softcap,
-    )}, window: ${options.window}, causal: ${options.causal} }`;
-    let mut operands: List<String> = [];
-    for let i of 0..<5 {
-        operands.push(exprs.reference(&operation.operands[i]));
-    }
-    operands.push(symbols.length_operand(&past.axes[2].extent.poly(), &q)?);
-    operands.push(reach_of_lengths(operation, checked, exprs, symbols, &q)?);
-    // The caches are read only where the attribute asks for rotation.
-    for let index of [ROTARY_COS, ROTARY_SIN] {
-        operands.push(if options.rotary { exprs.optional(operation, index) } else { "null" });
-    }
-    operands.push(exprs.optional(operation, ATTENTION_BIAS));
-    operands.push(exprs.optional(operation, HEAD_SINK));
-    operands.push(attention);
-    return Result::Ok(`backend.group_query_attention::<${turbofish.join(", ")}>(${operands.join(", ")})`);
-}
-
-/// The `reach` a `GroupQueryAttention` passes its composite: none where the
-/// build knows `seqlens_k`, which infer holds to every position, and otherwise
-/// each row's length one past it, as i64 over `[Slots]`, past which a key is
-/// padding.
+/// The `reach` an attention given its sequence lengths passes its composite:
+/// none where the build knows them, which infer holds to every position, and
+/// otherwise each row's length one past it, as i64 over `[Slots]`, past which
+/// a key is padding.
 fn reach_of_lengths(
-    operation: &CoreNode,
+    lengths: &String,
     checked: &Checked,
     exprs: &Operands,
     symbols: &mut Symbols,
     q: &Shape,
 ) -> Result<String, EmitError> {
-    let lengths = operation.operands[SEQUENCE_LENGTHS];
-    if checked.known.contains_key(lengths) {
+    if checked.known.contains_key(*lengths) {
         return Result::Ok("null");
     }
-    let axes = axis_list(&checked.shapes[lengths]);
+    let axes = axis_list(&checked.shapes[*lengths]);
     let rows = `[${symbols.spell_extent(&q.axes[0].extent.poly())?}]`;
-    let wide = `backend.convert::<${checked.elements[lengths]}, i64, [${axes}]>(${exprs.reference(&lengths)})`;
+    let wide = `backend.convert::<${checked.elements[*lengths]}, i64, [${axes}]>(${exprs.reference(lengths)})`;
     let flat = `backend.reshape::<i64, [${axes}], [Slots]>(&${wide}, ${rows})`;
     let one = `full::<${BACKEND_PARAM}, i64, [Slots]>(backend, 1 as i64, ${rows})`;
     return Result::Ok(`Option::Some(&backend.binary::<i64, [Slots]>(Binary::Add, &${flat}, &${one}))`);
 }
 
-/// A spelled attention as the composite's call, computing the attended
-/// queries and the presents. The call names each axis once, so an operand or
-/// result the graph names otherwise crosses by `relabeled`. With no past it
-/// joins the new positions to an empty one, bound to the present value's
-/// name, which the call then binds to the present.
-fn spelled_attention_call(
+/// An attention as the composite's call, computing the attended queries and
+/// the presents. The call names each axis once, so an operand or result the
+/// graph names otherwise crosses by `relabeled`, and an optional operand absent
+/// still has its axes named. With no past it joins the new positions to an
+/// empty one, bound to the first present's name, which the call then binds to
+/// the present.
+fn attention_call(
     operation: &CoreNode,
-    a: &SpelledOptions,
+    a: &AttentionOptions,
     checked: &Checked,
     names: &Names,
     exprs: &mut Operands,
     symbols: &mut Symbols,
 ) -> Result<List<String>, EmitError> {
     let shapes = &checked.shapes;
-    let [query, key, value] = [operation.operands[0], operation.operands[1], operation.operands[2]];
-    let [output, present_key_tensor, present_value_tensor] = [
-        operation.results[0], operation.results[1], operation.results[2],
-    ];
+    let given = AttentionOperands::of(operation);
+    let [query, key, value] = [given.query, given.key, given.value];
+    let output = operation.results[0];
+    let present_tensor = named_present(operation).unwrap();
     let element = checked.elements[output];
     let q = shapes[query];
-    let present = shapes[present_value_tensor];
+    let present = shapes[present_tensor];
     let [batch, sequence] = [q.axes[0].name, q.axes[1].name];
     let [heads, total, width] = [present.axes[1].name, present.axes[2].name, present.axes[3].name];
     let key_width = shapes[key].axes[2].name;
@@ -2983,20 +2882,19 @@ fn spelled_attention_call(
         return `&backend.relabeled::<${element}, [${from}], [${to}]>(${exprs.reference(tensor)})`;
     };
     let mut lines: List<String> = [];
-    let present_value = names.get(&present_value_tensor);
     let mut operands = [
         exprs.reference(&query),
         as_axes(&key, &new_axes),
         as_axes(&value, &new_axes),
     ] as List<String>;
-    let positions = if operation.has_operand(SPELLED_PAST_KEY) {
-        let [past_k, past_v] = [operation.operands[SPELLED_PAST_KEY], operation.operands[SPELLED_PAST_VALUE]];
+    let positions = if let Some([past_k, past_v]) = given.past {
         let positions = shapes[past_k].axes[2];
         let held = held_axes(&positions.name);
         // The present is the past's buffer, written after its valid
         // positions, so a padded past takes the present's extent first: a
-        // cache arrives at it, and anything else at its own capacity.
-        let padded = symbols.reads_lengths(&positions.extent.poly());
+        // cache arrives at it, and anything else at its own capacity. Lengths
+        // the attention is given bound each row's keys in the buffer as it is.
+        let padded = given.sequence_lengths == null && symbols.reads_lengths(&positions.extent.poly());
         let room = symbols.spell_extent(&present.axes[2].extent.poly())?;
         for let past of [past_k, past_v] {
             let operand = as_axes(&past, &held);
@@ -3011,59 +2909,82 @@ fn spelled_attention_call(
         operands.push(symbols.length_operand(&positions.extent.poly(), &q)?);
         positions.name;
     } else {
-        let extents = [symbols.spell_extent(&present.axes[0].extent.poly())?, `${a.heads}`, "0", `${a.width}`] as List<String>;
+        let empty = names.get(&present_tensor);
+        let extents = [symbols.spell_extent(&present.axes[0].extent.poly())?, `${a.kv_heads}`, "0", `${a.width}`] as List<String>;
         lines.push(
-            `let ${present_value} = backend.upload(&Tensor::<${element}, [${held_axes(&total)}]> { data: [], extents: [${extents.join(
+            `let ${empty} = backend.upload(&Tensor::<${element}, [${held_axes(&total)}]> { data: [], extents: [${extents.join(
                 ", ",
             )}] });`,
         );
-        operands.push(`&${present_value}`);
-        operands.push(`&${present_value}`);
+        operands.push(`&${empty}`);
+        operands.push(`&${empty}`);
         operands.push("null");
         total;
     };
-    operands.push(symbols.length_operand(&present.axes[2].extent.poly(), &q)?);
-    // No rotary tables.
-    operands.push("null");
-    operands.push("null");
-    let bias_axes = if operation.has_operand(SPELLED_BIAS) {
-        let bias = operation.operands[SPELLED_BIAS];
-        let own = shapes[bias];
+    operands.push(
+        match &given.sequence_lengths {
+            Some(lengths) => reach_of_lengths(lengths, checked, exprs, symbols, &q)?,
+            null => symbols.length_operand(&present.axes[2].extent.poly(), &q)?,
+        },
+    );
+    let [pos, half] = if let Some([cos, sin]) = &given.rotary {
+        operands.push(`Option::Some(${exprs.reference(cos)})`);
+        operands.push(`Option::Some(${exprs.reference(sin)})`);
+        let cache = shapes[*cos];
+        [cache.axes[0].name, cache.axes[1].name];
+    } else {
+        operands.push("null");
+        operands.push("null");
+        [sequence, width];
+    };
+    let bias_axes = if let Some(bias) = &given.bias {
+        let own = shapes[*bias];
         let axes = [own.axes[0].name, own.axes[1].name, own.axes[2].name] as List<String>;
-        operands.push(`Option::Some(${as_axes(&bias, &`${axes.join(", ")}, ${total}`)})`);
+        operands.push(`Option::Some(${as_axes(bias, &`${axes.join(", ")}, ${total}`)})`);
         axes;
     } else {
         operands.push("null");
         [batch, heads, sequence] as List<String>;
     };
-    // No sinks.
-    operands.push("null");
+    let sink_heads = if let Some(sink) = &given.head_sink {
+        operands.push(`Option::Some(${exprs.reference(sink)})`);
+        shapes[*sink].axes[0].name;
+    } else {
+        operands.push("null");
+        heads;
+    };
+    let scale = a.scale.unwrap_or(1.0 / f32::sqrt(a.width as f32));
+    let hidden = match a.hidden {
+        Some(h) => `Option::Some(${f32_literal(h)})`,
+        null => "null",
+    };
     operands.push(
-        `&Attention { heads: ${a.heads}, kv_heads: ${a.heads}, scale: ${f32_literal(a.scale)}, divides: ${a.divides}, softcap: 0.0, window: -1, causal: true, hidden: Option::Some(${f32_literal(
-            a.hidden,
-        )}) }`,
+        `&Attention { heads: ${a.heads}, kv_heads: ${a.kv_heads}, scale: ${f32_literal(scale)}, divides: ${a.divides}, softcap: ${f32_literal(
+            a.softcap,
+        )}, window: ${a.window}, causal: ${a.causal}, hidden: ${hidden} }`,
     );
     let mut turbofish = [
-        `${element}`, batch, sequence, q.axes[2].name, key_width, heads, positions, total, width, sequence, width,
+        `${element}`, batch, sequence, q.axes[2].name, key_width, heads, positions, total, width, pos, half,
     ] as List<String>;
     turbofish.extend(&bias_axes);
-    turbofish.push(heads);
-    let attended = names.get(&output);
-    let computes_key = present_key_tensor != "";
-    let present_key = if computes_key { names.get(&present_key_tensor) } else { "_" };
-    lines.push(
-        `let [${attended}, ${present_key}, ${present_value}] = backend.group_query_attention::<${turbofish.join(", ")}>(${operands.join(
-            ", ",
-        )});`,
-    );
-    let mut results = [
-        [output, attended, axis_list(&q)],
-        [present_value_tensor, present_value, held_axes(&total)],
-    ] as List<[String, String, String]>;
-    if computes_key {
-        results.push([present_key_tensor, present_key, held_axes(&total)]);
+    turbofish.push(sink_heads);
+    let mut bound: List<String> = operation.results
+        .into_iter()
+        .map(|r| if r == "" { "_" } else { names.get(&r) })
+        .collect();
+    // The composite computes every output, so an unnamed one is dropped.
+    while bound.len() < 3 {
+        bound.push("_");
     }
-    for let [tensor, ident, from] of results {
+    lines.push(
+        `let [${bound.join(", ")}] = backend.group_query_attention::<${turbofish.join(", ")}>(${operands.join(", ")});`,
+    );
+    for let [at, tensor] of operation.results.into_iter().enumerate() {
+        if tensor == "" {
+            continue;
+        }
+        let ident = bound[at];
+        let from = if at == 0 { axis_list(&q) } else { held_axes(&total) };
         exprs.values[tensor] = ident;
         let to = axis_list(&shapes[tensor]);
         if from != to {
@@ -3105,10 +3026,11 @@ fn branch_block(
         Some(chosen) => `branched::<${BACKEND_PARAM}, [${axes}], ${yielded}>(backend, ${condition}, ${chosen}, || {`,
         null => `backend.conditional::<[${axes}], ${yielded}>(${condition}, || {`,
     };
+    let [then_rows, else_rows] = exprs.rows.branches_of(&results[0]);
     let mut lines: List<String> = [`let ${bound} = ${opening}`];
-    lines.extend(&indented(branch_lines(results, &then_branch, checked, names, exprs, symbols)?));
+    lines.extend(&indented(branch_lines(results, &then_branch, then_rows, checked, names, exprs, symbols)?));
     lines.push("}, || {");
-    lines.extend(&indented(branch_lines(results, &else_branch, checked, names, exprs, symbols)?));
+    lines.extend(&indented(branch_lines(results, &else_branch, else_rows, checked, names, exprs, symbols)?));
     lines.push("});");
     for let [i, output] of (*results).into_iter().enumerate() {
         exprs.values[output] = outputs[i];
@@ -3116,11 +3038,12 @@ fn branch_block(
     return Result::Ok(lines);
 }
 
-/// One branch's block, in a copy of the operands around it, yielding the
-/// `If`'s `results`.
+/// One branch's block, written as `rows` plans, in a copy of the operands
+/// around it, yielding the `If`'s `results`.
 fn branch_lines(
     results: &List<String>,
     taken: &IfBranch,
+    rows: RowScope,
     around: &Checked,
     names: &Names,
     exprs: &Operands,
@@ -3128,7 +3051,7 @@ fn branch_lines(
 ) -> Result<List<String>, EmitError> {
     let graph = &taken.graph;
     let branch = &taken.checked;
-    let mut inner = Operands { values: exprs.values, borrowed: exprs.borrowed, lifted: exprs.lifted };
+    let mut inner = Operands { values: exprs.values, borrowed: exprs.borrowed, rows };
     // A branch checks against a copy of the shapes around it.
     for let [tensor, _] of exprs.values.entries() {
         let [Some(from), Some(to)] = [
@@ -3146,7 +3069,6 @@ fn branch_lines(
     lines.extend(&scope_body(graph, branch, names, &mut inner, &graph_literals(graph, branch), symbols)?);
     let mut yielded: List<String> = [];
     for let [i, vi] of graph.outputs.into_iter().enumerate() {
-        inner.unlifted(&vi.name);
         let from = branch.shapes[vi.name];
         let to = around.shapes[results[i]];
         let element = &around.elements[results[i]];
