@@ -1067,7 +1067,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
             let mut retargeted = None;
             self.in_each_store_of(value.id(), overlays_before, |this| {
-                retargeted = this.coerce_numeric_literal_tail(body, target).or(retargeted);
+                retargeted = this
+                    .coerce_numeric_literal_tail(body, target)
+                    .or(retargeted);
             });
             let recorded = breaks
                 .iter()
@@ -3219,13 +3221,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// Give a numeric-literal branch tail the type a sibling branch fixed, as
     /// the coercion in `let x: T = <branch>` does. `None` when none applied.
-    fn coerce_numeric_literal_tail(&mut self, body: BranchBody<'_>, target: TypeId) -> Option<TypeId> {
+    fn coerce_numeric_literal_tail(
+        &mut self,
+        body: BranchBody<'_>,
+        target: TypeId,
+    ) -> Option<TypeId> {
         let tails = self.branch_literal_tails(body, target)?;
-        let contextual_fits = tails
-            .contextual
-            .iter()
-            .all(|&tail| self.ast_expr_type(tail) == Some(target));
-        if tails.literals.is_empty() || !contextual_fits {
+        if !self.numeric_tails_land_on(&tails, target) {
             return None;
         }
         for literal in tails.literals {
@@ -3264,7 +3266,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         match expr {
             ast::Expr::Block(block) => self.collect_block_literal_tails(block, target, out),
             ast::Expr::If(if_expr) => self.collect_if_literal_tails(if_expr, target, out),
-            ast::Expr::Match(match_expr) => self.collect_match_literal_tails(match_expr, target, out),
+            ast::Expr::Match(match_expr) => {
+                self.collect_match_literal_tails(match_expr, target, out)
+            }
             _ if is_numeric_literal_expr(expr) => {
                 out.literals.push(expr);
                 true
@@ -3303,13 +3307,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// of the type those take.
     fn is_literal_branch(&self, body: BranchBody<'_>, body_type: TypeId) -> bool {
         is_literal_tailed(body)
-            || self.branch_literal_tails(body, body_type).is_some_and(|tails| {
-                !tails.literals.is_empty()
-                    && tails
-                        .contextual
-                        .iter()
-                        .all(|&tail| self.ast_expr_type(tail) == Some(body_type))
-            })
+            || self
+                .branch_literal_tails(body, body_type)
+                .is_some_and(|tails| self.numeric_tails_land_on(&tails, body_type))
+    }
+
+    /// Whether retargeting `tails`' numeric literals lands the branch on
+    /// `target`: there is one to retarget, and every other literal tail is
+    /// `target` already.
+    fn numeric_tails_land_on(&self, tails: &LiteralTails<'_>, target: TypeId) -> bool {
+        !tails.literals.is_empty()
+            && tails
+                .contextual
+                .iter()
+                .all(|&tail| self.ast_expr_type(tail) == Some(target))
     }
 
     /// Whether a branch of `body_type` written wholly as literals is to be
@@ -3317,7 +3328,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// literals were typed with nothing expected, and resolving again types
     /// them as `let x: T = <literal>` does. An undecided `fixed` would type
     /// them by nothing again.
-    fn literal_branch_awaits(&self, body: BranchBody<'_>, body_type: TypeId, fixed: TypeId) -> bool {
+    fn literal_branch_awaits(
+        &self,
+        body: BranchBody<'_>,
+        body_type: TypeId,
+        fixed: TypeId,
+    ) -> bool {
         body_type != fixed
             && fixed != TypeTable::NEVER
             && !self.is_undecided_branch(fixed)
@@ -3460,7 +3476,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
         expected_type: Option<TypeId>,
     ) -> TypeId {
-        let bodies = match_expr.arms.iter().map(|arm| BranchBody::Expr(&arm.body));
+        let bodies = match_expr
+            .arms
+            .iter()
+            .map(|arm| BranchBody::Expr(&arm.body));
         let literal_mix = mixes_literal_branches(bodies);
         self.resolve_branching(expected_type, literal_mix, |this, expected| {
             let settled = this.resolve_match_once(match_expr, ctx, expected);
