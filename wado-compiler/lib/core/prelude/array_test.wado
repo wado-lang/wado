@@ -1,5 +1,15 @@
 // Tests for the raw GC array `Array<T>` (WEP-2026-06-02).
 
+use { grown_capacity } from "core:prelude/array.wado";
+
+test "grown_capacity doubles up to i32::MAX" {
+    assert grown_capacity(3, 4) == 6;
+    assert grown_capacity(0, 4) == 4;
+    assert grown_capacity(10, 100) == 100;
+    assert grown_capacity(1 << 30, 4) == i32::MAX;
+    assert grown_capacity(i32::MAX, 4) == i32::MAX;
+}
+
 test "new initialises to default" {
     let a: Array<i32> = Array::new(3);
     assert a.len() == 3;

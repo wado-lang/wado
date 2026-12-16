@@ -30,6 +30,24 @@ theorem i32_max (a b : Nat) (ha : a < 2 ^ 31) (hb : b < 2 ^ 31) :
   · simp only [h, decide_true, ↓reduceIte, Nat.max_eq_left (Nat.le_of_lt h)]
   · simp only [h, decide_false, Bool.false_eq_true, ↓reduceIte, Nat.max_eq_right (Nat.le_of_not_lt h)]
 
+/-- The capacity `grown_capacity` returns: double the block, or what is needed,
+capped at `i32::MAX`. -/
+def grownSize (B need : Nat) : Nat := if 1073741823 < B then 2147483647 else max (B * 2) need
+
+theorem grownSize_bounds (B need : Nat) (hB : B < 2 ^ 31) (hn : need < 2 ^ 31) :
+    need ≤ grownSize B need ∧ grownSize B need < 2 ^ 31 := by
+  simp only [grownSize]; split <;> omega
+
+@[wado_step]
+theorem grown_capacity (B need : Nat) (hB : B < 2 ^ 31) (hn : need < 2 ^ 31) :
+    «core:prelude/array.wado/grown_capacity» (Int32.ofNat B) (Int32.ofNat need) = pure (Int32.ofNat (grownSize B need)) := by
+  have hdiv : (WDiv.div (Int32.ofNat 2147483647) (Int32.ofNat 2) : M Int32) = pure (Int32.ofNat 1073741823) := rfl
+  simp only [«core:prelude/array.wado/grown_capacity», i32_lit, pure_bind, hdiv, gt_iff_lt,
+    i32_lt 1073741823 B (by omega) hB, grownSize]
+  by_cases hb : 1073741823 < B
+  · simp only [hb, decide_true, ↓reduceIte, i32_max 2147483647 need (by omega) hn, show max 2147483647 need = 2147483647 from by omega]
+  · simp only [hb, decide_false, Bool.false_eq_true, ↓reduceIte, i32_mul, i32_max (B * 2) need (by omega) hn]
+
 @[wado_step]
 theorem array_new_ok {α : Type} [Inhabited α] (n : Nat) (hn : n < 2 ^ 31) :
     Builtin.array_new (α := α) (Int32.ofNat n) = pure (Array.replicate n default) := by
@@ -127,6 +145,9 @@ theorem slice_at (r : Array UInt8) (a b k : Nat) (hk : k < b - a) (hb : b ≤ r.
 
 attribute [wado_step] «core:zlib/GZIP_MAGIC1» «core:zlib/GZIP_MAGIC2» «core:zlib/GZIP_FRESERVED» «core:zlib/GZIP_FTEXT»
   «core:zlib/GZIP_FHCRC» «core:zlib/GZIP_FEXTRA» «core:zlib/GZIP_FNAME» «core:zlib/GZIP_FCOMMENT»
+
+/-- info: 'TranslatedStep.grown_capacity' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms grown_capacity
 
 end TranslatedStep
 
