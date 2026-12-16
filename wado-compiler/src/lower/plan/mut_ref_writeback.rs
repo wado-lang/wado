@@ -19,7 +19,10 @@ use crate::tir::{
     LetStorage, ResolvedType, TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirLocal, TirPattern,
     TirStmt, TirStmtKind, TirUnaryOp, TypeId, assign, capture_source_locals,
 };
-use crate::tir_place::{Step, past_reinterprets, past_reinterprets_mut, root, step};
+use crate::tir_place::{
+    Step, hoist_place, mut_ref_detaches, past_reinterprets, past_reinterprets_mut, root, slots_mut,
+    step,
+};
 use crate::tir_visitor::{TirOptVisitor, TirRefVisitor, opt_walk_expr, opt_walk_stmt};
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -66,6 +69,7 @@ pub fn insert_write_backs(
             local_count,
             local_base: 0,
             locals,
+            params_mut: Vec::new(),
             detached_locals: IndexSet::default(),
             referenced_locals: func.address_taken_locals.clone(),
             lent_to_scopes,
@@ -261,6 +265,8 @@ struct WriteBack<'a> {
     /// so its base is 0; a closure keeps parameters outside `body_locals`.
     local_base: u32,
     locals: Vec<TirLocal>,
+    /// Whether each slot below `local_base`, a closure's parameter, is `mut`.
+    params_mut: Vec<bool>,
     /// Local slots this body bound a detached reference to. Reading one yields
     /// that reference, so a sink reached through the variable is the same escape
     /// as spelling the reference there.
@@ -426,12 +432,12 @@ impl WriteBack<'_> {
     /// address-taken set — which is what `boxing` reads on the way in.
     fn visit_closure(
         &mut self,
-        param_count: usize,
+        params_mut: Vec<bool>,
         body: &mut TirExpr,
         address_taken_locals: &mut IndexSet<u32>,
         body_locals: &mut Vec<TirLocal>,
     ) -> bool {
-        let local_base = u32::try_from(param_count).unwrap();
+        let local_base = u32::try_from(params_mut.len()).unwrap();
         let mut inner = WriteBack {
             type_table: self.type_table,
             carrying: self.carrying,
@@ -448,6 +454,7 @@ impl WriteBack<'_> {
             local_count: local_base + u32::try_from(body_locals.len()).unwrap(),
             local_base,
             locals: std::mem::take(body_locals),
+            params_mut,
             detached_locals: IndexSet::default(),
             referenced_locals: address_taken_locals.clone(),
             lent_to_scopes: lent_only_to_scopes(
@@ -470,23 +477,6 @@ impl WriteBack<'_> {
             self.refuse(span, reason);
         }
         changed
-    }
-
-    /// Whether a `&mut` to `place` is a detached box: a replace type's. Only a
-    /// `variant` is written so, and only a generic body hides the rest — the
-    /// reference site refuses theirs where it can read the type. A field or an
-    /// element boxed by [`TypeTable::boxes_slot`] is its own box, which `*r`
-    /// reaches.
-    fn detaches(&self, place: &TirExpr) -> bool {
-        self.type_table.is_boxed_reference_target(place.type_id)
-            && !(matches!(
-                place.kind,
-                TirExprKind::FieldAccess { .. }
-                    | TirExprKind::Unary {
-                        op: TirUnaryOp::Deref,
-                        ..
-                    }
-            ) && self.type_table.boxes_slot(place.type_id))
     }
 
     /// Whether `arg` *takes* a detached reference, by any route. Forwarding one it
@@ -569,7 +559,7 @@ impl WriteBack<'_> {
             TirExprKind::Local { index, .. } => self.lent_to_scopes.contains(&index),
             _ => false,
         };
-        (detached && self.detaches(place)).then_some(place.as_ref())
+        (detached && mut_ref_detaches(self.type_table, place)).then_some(place.as_ref())
     }
 
     /// The subset [`Self::wrap`] can also store back to: a place whose
@@ -618,49 +608,6 @@ impl WriteBack<'_> {
         }
         place_root(sibling) == Some(root)
             || matches!(root, Root::Local(index) if self.referenced_locals.contains(&index))
-    }
-
-    /// Read every step of `place` that is not already a slot into a temp, so
-    /// spelling the place a second time re-runs no side effect. A global named
-    /// whole is the slot the store lands on; as a base it is read once, as
-    /// another argument may replace it.
-    fn hoist_place(&mut self, place: &mut TirExpr, prefix: &mut Vec<TirStmt>) {
-        if !matches!(place.kind, TirExprKind::GlobalVarGet { .. }) {
-            self.hoist_steps(place, prefix);
-        }
-    }
-
-    fn hoist_steps(&mut self, place: &mut TirExpr, prefix: &mut Vec<TirStmt>) {
-        match &mut place.kind {
-            TirExprKind::FieldAccess { expr, .. }
-            | TirExprKind::Unary {
-                op: TirUnaryOp::Deref,
-                expr,
-            } => self.hoist_steps(expr, prefix),
-            TirExprKind::Index { expr, index } => {
-                self.hoist_steps(expr, prefix);
-                self.hoist_operand(index, prefix);
-            }
-            // A cast makes a value of its own, which the write lands on.
-            TirExprKind::Convert { .. } | TirExprKind::Reinterpret { .. } => {
-                self.hoist_argument(place, prefix, LetStorage::Planned);
-            }
-            _ => self.hoist_operand(place, prefix),
-        }
-    }
-
-    /// Bind a step of a place, which stands in for the place's own storage, to
-    /// a temp and leave a read of it behind — unless re-reading it costs
-    /// nothing and still names the same thing: a slot, which the place's own
-    /// assignment re-reads the same way.
-    fn hoist_operand(&mut self, expr: &mut TirExpr, prefix: &mut Vec<TirStmt>) {
-        if matches!(
-            expr.kind,
-            TirExprKind::Local { .. } | TirExprKind::Capture { .. }
-        ) {
-            return;
-        }
-        self.hoist_argument(expr, prefix, LetStorage::Aliased);
     }
 
     /// The same for an argument moved ahead of the call, where a slot is *not*
@@ -910,7 +857,15 @@ impl WriteBack<'_> {
             // The place is spelled twice — read before the call, assigned
             // after — so anything in it that is not a plain slot is read once
             // into a temp first.
-            self.hoist_place(&mut place, &mut prefix);
+            let slots_mut = slots_mut(&self.params_mut, &self.locals);
+            hoist_place(
+                self.type_table,
+                &slots_mut,
+                &mut place,
+                &mut |step, storage| {
+                    self.hoist_argument(step, &mut prefix, storage);
+                },
+            );
             // The temp aliases the place, so payload mutation through it lands
             // without any store back.
             let temp = self.bind(
@@ -1187,7 +1142,8 @@ impl TirOptVisitor for WriteBack<'_> {
             ..
         } = &mut expr.kind
         {
-            return self.visit_closure(params.len(), body, address_taken_locals, body_locals);
+            let params_mut = params.iter().map(|param| param.is_mut).collect();
+            return self.visit_closure(params_mut, body, address_taken_locals, body_locals);
         }
         match &expr.kind {
             TirExprKind::VariantConstruct {

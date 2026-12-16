@@ -3,7 +3,8 @@
 //! accepts.
 
 use crate::compiler_item::{CompilerItem, CompilerItems};
-use crate::tir::{FunctionRef, TirExpr, TirExprKind, TirUnaryOp};
+use crate::tir::{FunctionRef, LetStorage, TirExpr, TirExprKind, TirLocal, TirUnaryOp};
+use crate::type_table::TypeTable;
 
 /// One step from a place toward its root.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -318,6 +319,102 @@ pub fn is_index_accessor(func: &FunctionRef, items: &CompilerItems) -> bool {
         None => return false,
     };
     method.declared_method_name() == accessor
+}
+
+/// Whether a `&mut` to `place` is a detached box: a replace type's. Only a
+/// `variant` is written so, and only a generic body hides the rest — the
+/// reference site refuses theirs where it can read the type. A field or an
+/// element boxed by [`TypeTable::boxes_slot`] is its own box, which `*r`
+/// reaches.
+#[must_use]
+pub fn mut_ref_detaches(type_table: &TypeTable, place: &TirExpr) -> bool {
+    type_table.is_boxed_reference_target(place.type_id)
+        && !(matches!(
+            place.kind,
+            TirExprKind::FieldAccess { .. }
+                | TirExprKind::Unary {
+                    op: TirUnaryOp::Deref,
+                    ..
+                }
+        ) && type_table.boxes_slot(place.type_id))
+}
+
+/// Hand every step of `place` that is not already a slot to `bind`, which
+/// moves it into a temp with the storage given and leaves a read of it behind,
+/// so spelling the place a second time re-runs no side effect. A global named
+/// whole is the slot the store lands on; as a base it is read once, as
+/// another argument may replace it. `slots_mut`, from [`slots_mut`], says
+/// which locals a later step could rebind.
+pub fn hoist_place(
+    type_table: &TypeTable,
+    slots_mut: &[bool],
+    place: &mut TirExpr,
+    bind: &mut impl FnMut(&mut TirExpr, LetStorage),
+) {
+    if !matches!(place.kind, TirExprKind::GlobalVarGet { .. }) {
+        hoist_steps(type_table, slots_mut, place, bind);
+    }
+}
+
+/// Whether each local slot of a frame is `mut`: the parameters a closure keeps
+/// apart from its locals, then the locals. Taken before [`hoist_place`], whose
+/// `bind` adds locals.
+pub fn slots_mut(params_mut: &[bool], locals: &[TirLocal]) -> Vec<bool> {
+    let locals_mut = locals.iter().map(|local| local.is_mut);
+    params_mut.iter().copied().chain(locals_mut).collect()
+}
+
+fn hoist_steps(
+    type_table: &TypeTable,
+    slots_mut: &[bool],
+    place: &mut TirExpr,
+    bind: &mut impl FnMut(&mut TirExpr, LetStorage),
+) {
+    match &mut place.kind {
+        TirExprKind::FieldAccess { expr, .. }
+        | TirExprKind::Unary {
+            op: TirUnaryOp::Deref,
+            expr,
+        } => hoist_base(type_table, slots_mut, expr, bind),
+        TirExprKind::Index { expr, index } => {
+            hoist_base(type_table, slots_mut, expr, bind);
+            hoist_operand(index, bind);
+        }
+        // A cast makes a value of its own, which the write lands on.
+        TirExprKind::Convert { .. } | TirExprKind::Reinterpret { .. } => {
+            bind(place, LetStorage::Planned);
+        }
+        _ => hoist_operand(place, bind),
+    }
+}
+
+/// A base that is a reference names another place, which rebinding the slot
+/// holding it between the two spellings would change, so it is read once —
+/// unless it is a local nothing can rebind.
+fn hoist_base(
+    type_table: &TypeTable,
+    slots_mut: &[bool],
+    base: &mut TirExpr,
+    bind: &mut impl FnMut(&mut TirExpr, LetStorage),
+) {
+    match base.kind {
+        TirExprKind::Local { index, .. } if !slots_mut[index as usize] => {}
+        _ if type_table.is_reference(base.type_id) => bind(base, LetStorage::Aliased),
+        _ => hoist_steps(type_table, slots_mut, base, bind),
+    }
+}
+
+/// Bind a step of a place, which stands in for the place's own storage, to
+/// a temp and leave a read of it behind — unless re-reading it costs
+/// nothing and still names the same thing: a slot, which the place's own
+/// assignment re-reads the same way.
+fn hoist_operand(expr: &mut TirExpr, bind: &mut impl FnMut(&mut TirExpr, LetStorage)) {
+    if !matches!(
+        expr.kind,
+        TirExprKind::Local { .. } | TirExprKind::Capture { .. }
+    ) {
+        bind(expr, LetStorage::Aliased);
+    }
 }
 
 /// Peel representation-preserving casts off a materialization: a newtype hands

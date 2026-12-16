@@ -37,6 +37,7 @@ use super::coercion::ExpectedReturn;
 use super::infer::{infer_var_answers, unify};
 use super::infer_hole::{BoundRows, DeclaredBound, Obligation};
 use super::instantiate::{InstanceKind, Instantiated, Instantiation};
+use super::operators::projected_subscripts_of_place;
 use super::sig::{InstantiatedImplSig, MethodSig, Param, ReceivedSig};
 use super::synth::{ArgClass, ArgProbe, ArgSource, KeyedAccess, OpaqueReason};
 use super::trait_env::{ImplHeader, ImplMethodHeader, TraitEnv, header_as_written};
@@ -2146,7 +2147,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// non-place receiver (call result, literal) stays legal — mutating an
     /// owned temporary is well-defined.
     pub(super) fn check_mut_receiver(
-        &self,
+        &mut self,
         receiver: TypeId,
         receiver_ast: Option<&ast::Expr>,
         method_name: &str,
@@ -2155,6 +2156,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) {
         if let Some(place) = receiver_ast {
             self.record_mut_ref(place, ctx);
+            // The receiver was resolved before the dispatch said it is
+            // written, so it is resolved again as `&mut place` resolves it,
+            // the subscript it is too: a copy would take the mutation and
+            // throw it away. The write-back pass stores back an element no
+            // `IndexRefMut` reaches, or refuses it.
+            let mut written = projected_subscripts_of_place(place);
+            if let ast::Expr::Index(index) = place {
+                written.push(index.id);
+            }
+            if !written.is_empty() {
+                self.resolve_expr(place, &mut ctx.marking_mut_places(&written), None);
+            }
         }
         let immutable = self.reference_mutability(receiver) == Some(false)
             || receiver_ast.is_some_and(|e| self.place_roots_at_immutable_ref(e));
@@ -4415,34 +4428,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             index_expr.index.span(),
         )?;
         Some(self.resolve_expr(&index_expr.index, ctx, Some(key)))
-    }
-
-    /// Whether `xs[i]` hands its element over as a copy because `IndexRefMut`
-    /// declines it: an element replaced on assignment (WEP 2026-01-20's
-    /// `RefMut` marker). A `&mut self` receiver has to be the scoped `&mut`
-    /// the store back follows; a plain copy takes the mutation and is thrown
-    /// away.
-    ///
-    /// Asked only where [`Self::try_resolve_index_mut_method_call`] declines,
-    /// which owns every element a `&mut` does write through.
-    pub(super) fn index_element_denies_ref_mut(
-        &mut self,
-        index_expr: &ast::IndexExpr,
-        ctx: &mut FunctionContext,
-    ) -> bool {
-        let Some(base_type_id) = self.index_container_type(index_expr, ctx) else {
-            return false;
-        };
-        let Some(index_type) = self.index_key_at(index_expr, base_type_id, ctx) else {
-            return false;
-        };
-        // The lookup `resolve_index` makes for a `&mut` subscript, newtype base
-        // included, so the answer is the route it will take.
-        let lookup_type_id = self.tysys.newtype_base_lookup(base_type_id);
-        self.index_lookup_or_newtype_base(base_type_id, lookup_type_id, |s, t| {
-            s.find_index_mut_trait_impl_as_ref(t, Some(index_type))
-        })
-        .is_none()
     }
 
     /// The result type of a `&mut self` method call on `xs[i]`, resolved

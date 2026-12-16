@@ -978,9 +978,8 @@ fn "shared_cell.wado/$cm_export__$test_9_a_path_through_a_cell_is_writable_under
     let $load_2: ref "shared_cell.wado//Point";
     let $v_3: i32;
     let held: ref "shared_cell.wado//Point";
-    let self_22: ref "shared_cell.wado//Point";
     local.tee held(struct.new "shared_cell.wado//Point" { x: 0, y: 0 }).x = 2;
-    local.tee self_22(ref.as_non_null(local.tee $load_2(builtin::array_get_value<ref "shared_cell.wado//Point">(array.new_fixed<ref "shared_cell.wado//Point">(held), 0)))).x = self_22.x + 1;
+    local.tee $load_2(builtin::array_get_value<ref "shared_cell.wado//Point">(array.new_fixed<ref "shared_cell.wado//Point">(held), 0)).x = $load_2.x + 1;
     $load_2.y = 7;
     if @unlikely(local.tee $v_3(held.x + held.y) != 10) {
         cold_path;

@@ -1047,6 +1047,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
             UnaryOp::Neg | UnaryOp::BitNot | UnaryOp::Not | UnaryOp::Deref => None,
         };
+        // A `&mut` of a place writes it as an assignment to the place does, so
+        // the subscripts it projects through take the `&mut` subscript the
+        // assignment takes.
+        let written = if unary.op == UnaryOp::MutRef {
+            projected_subscripts_of_place(&unary.expr)
+        } else {
+            Vec::new()
+        };
+        let marked = &mut ctx.marking_mut_places(&written);
+        let ctx = &mut **marked;
         // `&mut xs[i]` is the one position that reaches an element mutably, so the
         // subscript resolves through `IndexRefMut` and carries the mutability in
         // the accessor's signature rather than upgrading a `&` reference.
@@ -2876,7 +2886,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 /// `o[0][0].n` — the one place a subscript names a `&mut` rather than a value
 /// read. A target that is the subscript itself is excluded: `IndexAssign`
 /// writes into that one.
-fn projected_subscripts_of_place(target: &ast::Expr) -> Vec<AstId> {
+pub(super) fn projected_subscripts_of_place(target: &ast::Expr) -> Vec<AstId> {
     place_bases(target).filter_map(subscript_id).collect()
 }
 
