@@ -11,6 +11,7 @@ use wado_lsp::host::discovery::absolute;
 
 use crate::discover::display_path;
 use crate::markdown::fenced_blocks;
+use crate::run_cache::RunCache;
 
 /// The README every `wado` block of which names a file, at a package's root.
 const README: &str = "README.md";
@@ -32,10 +33,21 @@ pub struct Audit {
 
 /// The findings of the Markdown file at `markdown`, in the package rooted at
 /// `package`. `compiled` holds the [`absolute`] path of every file the run
-/// compiles.
-pub fn audit(markdown: &Path, package: &Path, compiled: &IndexSet<PathBuf>) -> Vec<Finding> {
+/// compiles. Each file it reads goes into `run`'s watch, so an edit to one
+/// before the run ends is reported with the run's other changed inputs.
+pub fn audit(
+    markdown: &Path,
+    package: &Path,
+    compiled: &IndexSet<PathBuf>,
+    run: &RunCache,
+) -> Vec<Finding> {
+    let read = |path: &Path| {
+        let text = fs::read_to_string(path)?;
+        run.observe(path, None, text.as_bytes());
+        Ok::<_, std::io::Error>(text)
+    };
     let at = |line: usize| format!("{}:{line}", display_path(markdown));
-    let text = match fs::read_to_string(markdown) {
+    let text = match read(markdown) {
         Ok(text) => text,
         Err(e) => {
             return vec![Finding {
@@ -66,7 +78,7 @@ pub fn audit(markdown: &Path, package: &Path, compiled: &IndexSet<PathBuf>) -> V
                 } else if !compiled.contains(&target) {
                     Some(format!("this run does not compile `{source}`"))
                 } else {
-                    match fs::read_to_string(&target) {
+                    match read(&target) {
                         Err(e) => Some(format!("cannot read `{source}`: {e}")),
                         Ok(quoted) if quotes(&quoted, &block.code) => None,
                         Ok(_) => Some(format!("`{source}` does not hold this block verbatim")),
@@ -202,7 +214,7 @@ mod tests {
         } else {
             IndexSet::default()
         };
-        audit(&doc, &root, &set)
+        audit(&doc, &root, &set, &RunCache::new())
             .into_iter()
             .map(|f| {
                 let line = f.at.rsplit_once(':').unwrap().1.to_string();
@@ -212,6 +224,29 @@ mod tests {
     }
 
     const NAMED: &str = "<!-- {\"source\": \"./tests/a.wado\"} -->\n\n```wado\nlet x = 1;\n```\n";
+
+    // The run's watch holds what the audit read, so an edit to the README or
+    // to a file it quotes before the run ends is reported as one.
+    #[test]
+    fn an_audit_reads_through_the_run_watch() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("pkg");
+        fs::create_dir_all(&root).unwrap();
+        write_manifest(&root, "");
+        let quoted = root.join("tests/a.wado");
+        write(&quoted, "fn main() {\n    let x = 1;\n}\n");
+        let doc = root.join("README.md");
+        write(&doc, NAMED);
+        let run = RunCache::new();
+        let compiled = IndexSet::from_iter([absolute(&quoted)]);
+        assert_eq!(audit(&doc, &root, &compiled, &run), []);
+
+        write(&quoted, "fn main() {\n    let x = 2;\n}\n");
+        write(&doc, "# Edited\n");
+        let changed = run.inputs().changed();
+        assert!(changed.contains(&absolute(&quoted)), "{changed:?}");
+        assert!(changed.contains(&absolute(&doc)), "{changed:?}");
+    }
 
     #[test]
     fn a_block_that_keeps_every_rule_passes() {

@@ -2710,7 +2710,7 @@ fn write_profile(
 /// Each of `runs`' Markdown files, held to the rules `markdown_examples`
 /// states against every file the runs compile. Markdown in no package has no
 /// package to stay inside, so it is not read.
-fn audit_markdown(runs: &[PackageRun]) -> Vec<markdown_examples::Audit> {
+fn audit_markdown(runs: &[PackageRun], run_cache: &RunCache) -> Vec<markdown_examples::Audit> {
     let compiled: IndexSet<PathBuf> = runs
         .iter()
         .flat_map(|run| &run.paths)
@@ -2724,7 +2724,7 @@ fn audit_markdown(runs: &[PackageRun]) -> Vec<markdown_examples::Audit> {
             let package = package_root(&absolute(dir), &Disk)?;
             Some(markdown_examples::Audit {
                 path: doc.clone(),
-                findings: markdown_examples::audit(path, &package, &compiled),
+                findings: markdown_examples::audit(path, &package, &compiled, run_cache),
             })
         })
         .collect()
@@ -2775,8 +2775,10 @@ pub async fn run(opts: TestOptions) -> Result<(), CliExit> {
         execute_jobs,
     ));
 
+    // One view of the source tree for the whole run, across packages.
+    let run_cache = Arc::new(RunCache::new());
     // Before the cache takes its hits out of the paths: a hit is compiled too.
-    let markdown = audit_markdown(&package_runs);
+    let markdown = audit_markdown(&package_runs, &run_cache);
 
     // Settled before anything is sized by the work, which the hits are not.
     let cached: Vec<Vec<(String, Tally)>> = package_runs
@@ -2804,8 +2806,6 @@ pub async fn run(opts: TestOptions) -> Result<(), CliExit> {
         )),
     };
 
-    // One view of the source tree for the whole run, across packages.
-    let run_cache = Arc::new(RunCache::new());
     let eval_host = Arc::new(EvalHost::new(&flags.knobs, Arc::clone(&budget.cpu), jobs));
     // `parse_args` admits one file under `--profile`, so this one slot holds
     // the run's only profiler and the write below happens once.
