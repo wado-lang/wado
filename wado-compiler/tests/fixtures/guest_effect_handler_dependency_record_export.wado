@@ -1,0 +1,23 @@
+// A library export may name a record a dependency it nests declares: the
+// program reaches the type through that dependency, as it does a resource.
+use { Api, Host, Pair } from "./sub/wasm_import_cm_guest_effect_record.wat" with { type: "wat" };
+
+struct Seven {}
+
+impl Host for Seven {
+    fn get(&mut self) -> u32 {
+        resume 7
+    }
+}
+
+export fn make() -> Pair {
+    let mut seven = Seven {};
+    let mut out = Pair { a: 0 };
+    with Host => &mut seven do {
+        out = Api::get();
+    }
+    return out;
+}
+
+__DATA__
+{"lib_world": "test:pairs/pairs@0.1.0", "compile_only": true}
