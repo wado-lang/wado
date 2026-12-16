@@ -4,7 +4,7 @@
 
 use { HashMap, HashSet } from "core:collections";
 use { Extent } from "./extent.wado";
-use { AttentionOperands, CoreNode, Cut, RightMatrix, gather_axis, is_elementwise, reads_elements } from "./core.wado";
+use { AttentionOperands, CoreNode, Cut, RightMatrix } from "./core.wado";
 use { Graph, settled } from "./graph.wado";
 use { Checked, named_present, range_bounds } from "./infer.wado";
 use { branches, lowering_of } from "./lowering.wado";
@@ -122,10 +122,8 @@ pub fn judged_rows(
 /// The operands `operation` reads as tensors. The rest are extents, positions
 /// or axes, which the build reads from the folded values.
 pub fn graph_operands(operation: &CoreNode) -> List<i32> {
-    return match &operation.op {
-        If(_) => [0],
-        _ => (0..<operation.operands.len()).into_iter().filter(|i| reads_elements(&operation.op, i)).collect(),
-    };
+    let facts = operation.op.facts();
+    return (0..<operation.operands.len()).into_iter().filter(|i| facts.reads_elements(i)).collect();
 }
 
 /// The tensors among `operation`'s operands that each row's lengths computed.
@@ -171,10 +169,11 @@ pub fn folded_rows(shape: &Shape, out: &Shape, rows: &String) -> Option<Shape> {
 /// Whether `operation`, reading the tensors each row's lengths computed, keeps
 /// them apart: an elementwise operation, a regrouping, or a gather by them.
 fn keeps_lifted(operation: &CoreNode, read: &List<String>) -> bool {
-    if let Some(axis) = gather_axis(&operation.op) {
+    let facts = operation.op.facts();
+    if let Some(axis) = facts.gather_axis {
         return axis == 0 && !read.contains(&operation.operands[0]);
     }
-    return is_elementwise(&operation.op) || operation.op matches { Reshape(_) | Carry(_) };
+    return facts.elementwise || operation.op matches { Reshape(_) | Carry(_) };
 }
 
 /// The rows' own lengths as one batch reads them: along `rows`, counted by
@@ -375,7 +374,8 @@ impl Judge {
             return self.value(&delta);
         }
         let read = lifted_operands(operation, lifted);
-        if is_elementwise(&operation.op) {
+        let facts = operation.op.facts();
+        if facts.elementwise {
             // An elementwise operation keeps the rows apart, and folds them
             // into the output's axis where it has one.
             if read.is_empty() {
@@ -400,7 +400,7 @@ impl Judge {
                 return lifted_read(lifted, &read[0]);
             }
             plan.lowers(&output, RowLowering::Lifted(read), lifted);
-            if let Some(axis) = gather_axis(&operation.op) {
+            if let Some(axis) = facts.gather_axis {
                 return self.gathered(&shapes[operation.operands[0]], axis);
             }
             return null;

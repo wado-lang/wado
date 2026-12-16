@@ -4,7 +4,7 @@
 
 use { HashMap, HashSet } from "core:collections";
 use { Extent, spelled_poly } from "./extent.wado";
-use { CoreNode, CoreOp, Ranking, is_elementwise } from "./core.wado";
+use { CoreNode, CoreOp, Ranking } from "./core.wado";
 use { Dim, Graph, Node, Origin, Rank, ValueInfo, function_cut } from "./graph.wado";
 use { Splice, Uses } from "./rewrite.wado";
 use { SliceBounds } from "./fold.wado";
@@ -401,7 +401,7 @@ fn positional_reads(operation: &CoreNode, checked: &Checked, axis: i32) -> Optio
     if operation.results.len() != 1 || out.rank() < -axis {
         return null;
     }
-    if is_elementwise(&operation.op) {
+    if operation.op.facts().elementwise {
         return Option::Some(operation.operands.into_iter().map(|_| true).collect());
     }
     if operation.op matches { Reduce(_) } {
