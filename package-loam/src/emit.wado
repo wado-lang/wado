@@ -2854,10 +2854,10 @@ fn attention_call(
         return `&backend.relabeled::<${element}, [${from}], [${to}]>(${exprs.reference(tensor)})`;
     };
     let mut lines: List<String> = [];
-    let mut operands = [
-        exprs.reference(&query),
-        as_axes(&key, &new_axes),
-        as_axes(&value, &new_axes),
+    let mut fields = [
+        `q: ${exprs.reference(&query)}`,
+        `k: ${as_axes(&key, &new_axes)}`,
+        `v: ${as_axes(&value, &new_axes)}`,
     ] as List<String>;
     let positions = if let Some([past_k, past_v]) = given.past {
         let positions = shapes[past_k].axes[2];
@@ -2868,17 +2868,16 @@ fn attention_call(
         // the attention is given bound each row's keys in the buffer as it is.
         let padded = given.sequence_lengths == null && symbols.reads_lengths(&positions.extent.poly());
         let room = symbols.spell_extent(&present.axes[2].extent.poly())?;
-        for let past of [past_k, past_v] {
+        for let [field, past] of [["past_k", past_k], ["past_v", past_v]] as List<[String, String]> {
             let operand = as_axes(&past, &held);
-            operands.push(
-                if padded {
-                    `&fitted::<${BACKEND_PARAM}, ${element}, [${held}]>(backend, ${operand}, 2, ${room})`;
-                } else {
-                    operand;
-                },
-            );
+            let read = if padded {
+                `&fitted::<${BACKEND_PARAM}, ${element}, [${held}]>(backend, ${operand}, 2, ${room})`;
+            } else {
+                operand;
+            };
+            fields.push(`${field}: ${read}`);
         }
-        operands.push(symbols.length_operand(&positions.extent.poly(), &q)?);
+        fields.push(`past_length: ${symbols.length_operand(&positions.extent.poly(), &q)?}`);
         positions.name;
     } else {
         let empty = names.get(&present_tensor);
@@ -2888,41 +2887,38 @@ fn attention_call(
                 ", ",
             )}] });`,
         );
-        operands.push(`&${empty}`);
-        operands.push(`&${empty}`);
-        operands.push("null");
+        fields.push(`past_k: &${empty}`);
+        fields.push(`past_v: &${empty}`);
+        fields.push("past_length: null");
         total;
     };
-    operands.push(
-        match &given.sequence_lengths {
-            Some(lengths) => reach_of_lengths(lengths, checked, exprs, symbols, &q)?,
-            null => symbols.length_operand(&present.axes[2].extent.poly(), &q)?,
-        },
-    );
+    let reach = match &given.sequence_lengths {
+        Some(lengths) => reach_of_lengths(lengths, checked, exprs, symbols, &q)?,
+        null => symbols.length_operand(&present.axes[2].extent.poly(), &q)?,
+    };
+    fields.push(`reach: ${reach}`);
     let [pos, half] = if let Some([cos, sin]) = &given.rotary {
-        operands.push(`Option::Some(${exprs.reference(cos)})`);
-        operands.push(`Option::Some(${exprs.reference(sin)})`);
+        fields.push(`rotary: Option::Some(Rotary { cos: ${exprs.reference(cos)}, sin: ${exprs.reference(sin)} })`);
         let cache = shapes[*cos];
         [cache.axes[0].name, cache.axes[1].name];
     } else {
-        operands.push("null");
-        operands.push("null");
+        fields.push("rotary: null");
         [sequence, width];
     };
     let bias_axes = if let Some(bias) = &given.bias {
         let own = shapes[*bias];
         let axes = [own.axes[0].name, own.axes[1].name, own.axes[2].name] as List<String>;
-        operands.push(`Option::Some(${as_axes(bias, &`${axes.join(", ")}, ${total}`)})`);
+        fields.push(`bias: Option::Some(${as_axes(bias, &`${axes.join(", ")}, ${total}`)})`);
         axes;
     } else {
-        operands.push("null");
+        fields.push("bias: null");
         [batch, heads, sequence] as List<String>;
     };
     let sink_heads = if let Some(sink) = &given.head_sink {
-        operands.push(`Option::Some(${exprs.reference(sink)})`);
+        fields.push(`sinks: Option::Some(${exprs.reference(sink)})`);
         shapes[*sink].axes[0].name;
     } else {
-        operands.push("null");
+        fields.push("sinks: null");
         heads;
     };
     let scale = a.scale.unwrap_or(1.0 / f32::sqrt(a.width as f32));
@@ -2930,11 +2926,9 @@ fn attention_call(
         Some(h) => `Option::Some(${f32_literal(h)})`,
         null => "null",
     };
-    operands.push(
-        `&Attention { heads: ${a.heads}, kv_heads: ${a.kv_heads}, scale: ${f32_literal(scale)}, divides: ${a.divides}, softcap: ${f32_literal(
-            a.softcap,
-        )}, window: ${a.window}, causal: ${a.causal}, hidden: ${hidden} }`,
-    );
+    let options = `&Attention { heads: ${a.heads}, kv_heads: ${a.kv_heads}, scale: ${f32_literal(scale)}, divides: ${a.divides}, softcap: ${f32_literal(
+        a.softcap,
+    )}, window: ${a.window}, causal: ${a.causal}, hidden: ${hidden} }`;
     let mut turbofish = [
         `${element}`, batch, sequence, q.axes[2].name, key_width, heads, positions, total, width, pos, half,
     ] as List<String>;
@@ -2949,7 +2943,9 @@ fn attention_call(
         bound.push("_");
     }
     lines.push(
-        `let [${bound.join(", ")}] = backend.group_query_attention::<${turbofish.join(", ")}>(${operands.join(", ")});`,
+        `let [${bound.join(", ")}] = backend.group_query_attention::<${turbofish.join(
+            ", ",
+        )}>(&AttentionInputs { ${fields.join(", ")} }, ${options});`,
     );
     for let [at, tensor] of operation.results.into_iter().enumerate() {
         if tensor == "" {

@@ -19,6 +19,7 @@ use {
     runs_by_picks,
 } from "./experts.wado";
 use {
+    AttentionInputs,
     Binary,
     Comparison,
     Convolution,
@@ -28,6 +29,7 @@ use {
     Graph,
     Quantized,
     QuantizedWeight,
+    Rotary,
     ScatterDims,
     Slots,
     Unary,
@@ -607,33 +609,14 @@ impl Graph for Recorder {
 
     fn group_query_attention<E: Float, B, S, Q, K, H, P, T, D, Pos, Half, BB, BH, BS, SH>(
         &mut self,
-        q: &Value<E, [B, S, Q]>,
-        k: &Value<E, [B, S, K]>,
-        v: &Value<E, [B, S, K]>,
-        past_k: &Value<E, [B, H, P, D]>,
-        past_v: &Value<E, [B, H, P, D]>,
-        past_length: Option<&Value<i64, [Slots]>>,
-        reach: Option<&Value<i64, [Slots]>>,
-        cos: Option<&Value<E, [Pos, Half]>>,
-        sin: Option<&Value<E, [Pos, Half]>>,
-        bias: Option<&Value<E, [BB, BH, BS, T]>>,
-        sinks: Option<&Value<E, [SH]>>,
+        inputs: &AttentionInputs<Recorder, E, B, S, Q, K, H, P, T, D, Pos, Half, BB, BH, BS, SH>,
         options: &Attention,
     ) -> [Value<E, [B, S, Q]>, Value<E, [B, H, T, D]>, Value<E, [B, H, T, D]>] {
+        let AttentionInputs { q, k, v, past_k, past_v, past_length, reach, rotary, bias, sinks } = *inputs;
         if self.decomposes {
             let attended = decomposed_attention::<Recorder, E, B, S, Q, K, H, P, T, D, Pos, Half, BB, BH, BS, SH>(
                 self,
-                q,
-                k,
-                v,
-                past_k,
-                past_v,
-                past_length,
-                reach,
-                cos,
-                sin,
-                bias,
-                sinks,
+                inputs,
                 options,
             );
             if past_length matches { Some(_) } {
@@ -659,9 +642,9 @@ impl Graph for Recorder {
             operands.push(l.id);
             node.bounded = true;
         }
-        if let Some(c) = cos && let Some(n) = sin {
-            operands.push(c.id);
-            operands.push(n.id);
+        if let Some(r) = rotary {
+            operands.push(r.cos.id);
+            operands.push(r.sin.id);
             node.rotary = true;
         }
         if let Some(b) = bias {
@@ -2097,14 +2080,11 @@ impl<affine G: Graph> Run<G> {
         let mut next = 5;
         let past_length = self.length_at(g, node, attention.shared, &mut next);
         let bound = self.length_at(g, node, attention.bounded, &mut next);
-        let [cos, sin]: [Option<G::Tensor<E, [Untyped, Untyped]>>, Option<G::Tensor<E, [Untyped, Untyped]>>] = if attention.rotary {
+        let rotary: Option<Rotary<G, E, Untyped, Untyped>> = if attention.rotary {
             next += 2;
-            [
-                Option::Some(self.at(g, node, next - 2)),
-                Option::Some(self.at(g, node, next - 1)),
-            ];
+            Option::Some(Rotary { cos: &self.at(g, node, next - 2), sin: &self.at(g, node, next - 1) });
         } else {
-            [null, null];
+            null;
         };
         let bias: Option<G::Tensor<E, [Untyped, Untyped, Untyped, Untyped]>> = if attention.biased {
             next += 1;
@@ -2118,17 +2098,18 @@ impl<affine G: Graph> Run<G> {
             null;
         };
         let [a, k, v] = g.group_query_attention::<E, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped>(
-            &self.at(g, node, 0),
-            &self.at(g, node, 1),
-            &self.at(g, node, 2),
-            &self.at(g, node, 3),
-            &self.at(g, node, 4),
-            optional(&past_length),
-            optional(&bound),
-            optional(&cos),
-            optional(&sin),
-            optional(&bias),
-            optional(&sinks),
+            &AttentionInputs {
+                q: &self.at(g, node, 0),
+                k: &self.at(g, node, 1),
+                v: &self.at(g, node, 2),
+                past_k: &self.at(g, node, 3),
+                past_v: &self.at(g, node, 4),
+                past_length: optional(&past_length),
+                reach: optional(&bound),
+                rotary,
+                bias: optional(&bias),
+                sinks: optional(&sinks),
+            },
             &attention.options,
         );
         return [

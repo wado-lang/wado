@@ -140,6 +140,27 @@ pub struct QuantizedWeight<affine G: Graph, E: Float, Packed, Scales, Zeros> {
     pub zero_points: Option<&G::Tensor<u8, Zeros>>,
 }
 
+/// What `Graph::group_query_attention` attends: the new queries, keys and
+/// values, the past keys and values, and what it is given beyond them.
+pub struct AttentionInputs<affine G: Graph, E: Float, B, S, Q, K, H, P, T, D, Pos, Half, BB, BH, BS, SH> {
+    pub q: &G::Tensor<E, [B, S, Q]>,
+    pub k: &G::Tensor<E, [B, S, K]>,
+    pub v: &G::Tensor<E, [B, S, K]>,
+    pub past_k: &G::Tensor<E, [B, H, P, D]>,
+    pub past_v: &G::Tensor<E, [B, H, P, D]>,
+    pub past_length: Option<&G::Tensor<i64, [Slots]>>,
+    pub reach: Option<&G::Tensor<i64, [Slots]>>,
+    pub rotary: Option<Rotary<G, E, Pos, Half>>,
+    pub bias: Option<&G::Tensor<E, [BB, BH, BS, T]>>,
+    pub sinks: Option<&G::Tensor<E, [SH]>>,
+}
+
+/// The rows a rotary embedding turns position `p` by: row `p` of each.
+pub struct Rotary<affine G: Graph, E: Float, Pos, Half> {
+    pub cos: &G::Tensor<E, [Pos, Half]>,
+    pub sin: &G::Tensor<E, [Pos, Half]>,
+}
+
 /// What runs a pass: it records the pass once per shape class and compiles
 /// it, and `compute` then runs the program it compiled. `RefMut`, so a model
 /// can lend the backend it holds.
@@ -407,8 +428,8 @@ pub affine trait Graph: Holds with _ {
     /// decomposed into the operations above, over `[batch, sequence, heads ×
     /// head]` queries, keys and values, the `S` new positions after the `P` a
     /// past of `[batch, key heads, P, head]` caches. Each key head serves
-    /// `heads / kv_heads` query heads. Where `cos` and `sin` are given, a query
-    /// or key at position `p` turns its halves `(a, b)` by
+    /// `heads / kv_heads` query heads. Where `rotary` is given, a query or key
+    /// at position `p` turns its halves `(a, b)` by
     /// `(a cos − b sin, b cos + a sin)` of row `p`. Each score is scaled,
     /// capped, and biased by the row of `bias` an extent of 1 repeats, then
     /// masked by `options`, or masked and then biased where `options.hidden`
@@ -427,36 +448,12 @@ pub affine trait Graph: Holds with _ {
     /// no value.
     fn group_query_attention<E: Float, B, S, Q, K, H, P, T, D, Pos, Half, BB, BH, BS, SH>(
         &mut self,
-        q: &Self::Tensor<E, [B, S, Q]>,
-        k: &Self::Tensor<E, [B, S, K]>,
-        v: &Self::Tensor<E, [B, S, K]>,
-        past_k: &Self::Tensor<E, [B, H, P, D]>,
-        past_v: &Self::Tensor<E, [B, H, P, D]>,
-        past_length: Option<&Self::Tensor<i64, [Slots]>>,
-        reach: Option<&Self::Tensor<i64, [Slots]>>,
-        cos: Option<&Self::Tensor<E, [Pos, Half]>>,
-        sin: Option<&Self::Tensor<E, [Pos, Half]>>,
-        bias: Option<&Self::Tensor<E, [BB, BH, BS, T]>>,
-        sinks: Option<&Self::Tensor<E, [SH]>>,
+        inputs: &AttentionInputs<Self, E, B, S, Q, K, H, P, T, D, Pos, Half, BB, BH, BS, SH>,
         options: &Attention,
     ) -> [Self::Tensor<E, [B, S, Q]>, Self::Tensor<E, [B, H, T, D]>, Self::Tensor<E, [B, H, T, D]>]
-        contract past_length matches { null } || options.causal, "a shared buffer's padding is masked causally"
+        contract inputs.past_length matches { null } || options.causal, "a shared buffer's padding is masked causally"
     {
-        return decomposed_attention::<Self, E, B, S, Q, K, H, P, T, D, Pos, Half, BB, BH, BS, SH>(
-            self,
-            q,
-            k,
-            v,
-            past_k,
-            past_v,
-            past_length,
-            reach,
-            cos,
-            sin,
-            bias,
-            sinks,
-            options,
-        );
+        return decomposed_attention::<Self, E, B, S, Q, K, H, P, T, D, Pos, Half, BB, BH, BS, SH>(self, inputs, options);
     }
 
     /// onnxruntime's `MatMulNBits`: `a` times the transpose of the `[N, K]`
@@ -524,19 +521,10 @@ pub affine trait Graph: Holds with _ {
 /// some cases as a kernel of its own runs for the rest.
 pub fn decomposed_attention<affine G: Graph, E: Float, B, S, Q, K, H, P, T, D, Pos, Half, BB, BH, BS, SH>(
     g: &mut G,
-    q: &G::Tensor<E, [B, S, Q]>,
-    k: &G::Tensor<E, [B, S, K]>,
-    v: &G::Tensor<E, [B, S, K]>,
-    past_k: &G::Tensor<E, [B, H, P, D]>,
-    past_v: &G::Tensor<E, [B, H, P, D]>,
-    past_length: Option<&G::Tensor<i64, [Slots]>>,
-    reach: Option<&G::Tensor<i64, [Slots]>>,
-    cos: Option<&G::Tensor<E, [Pos, Half]>>,
-    sin: Option<&G::Tensor<E, [Pos, Half]>>,
-    bias: Option<&G::Tensor<E, [BB, BH, BS, T]>>,
-    sinks: Option<&G::Tensor<E, [SH]>>,
+    inputs: &AttentionInputs<G, E, B, S, Q, K, H, P, T, D, Pos, Half, BB, BH, BS, SH>,
     options: &Attention,
 ) -> [G::Tensor<E, [B, S, Q]>, G::Tensor<E, [B, H, T, D]>, G::Tensor<E, [B, H, T, D]>] with _ {
+    let AttentionInputs { q, k, v, past_k, past_v, past_length, reach, rotary, bias, sinks } = *inputs;
     let [batch, s, past, d] = [
         g.extents_of(q)[0],
         g.extents_of(q)[1],
@@ -551,9 +539,9 @@ pub fn decomposed_attention<affine G: Graph, E: Float, B, S, Q, K, H, P, T, D, P
     let mut query = heads_first::<G, E, B, S, Q, Heads, D>(g, q, heads, d);
     let mut key = heads_first::<G, E, B, S, K, H, D>(g, k, kv, d);
     let value = heads_first::<G, E, B, S, K, H, D>(g, v, kv, d);
-    if let Some(c) = cos && let Some(n) = sin {
-        let cos_rows = positions_of::<G, E, Pos, Half, S>(g, c, &first, s);
-        let sin_rows = positions_of::<G, E, Pos, Half, S>(g, n, &first, s);
+    if let Some(r) = rotary {
+        let cos_rows = positions_of::<G, E, Pos, Half, S>(g, r.cos, &first, s);
+        let sin_rows = positions_of::<G, E, Pos, Half, S>(g, r.sin, &first, s);
         query = turned::<G, E, B, Heads, S, D, Half>(g, &query, &cos_rows, &sin_rows);
         key = turned::<G, E, B, H, S, D, Half>(g, &key, &cos_rows, &sin_rows);
     }

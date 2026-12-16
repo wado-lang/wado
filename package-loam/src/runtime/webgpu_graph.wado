@@ -23,6 +23,7 @@ use {
     Comparison,
     Convolution,
     DotDims,
+    AttentionInputs,
     GatherDims,
     Graph,
     Quantized,
@@ -778,19 +779,10 @@ impl Graph for WebGpuBackend {
     /// kernels compute what the decomposition does.
     fn group_query_attention<E: Float, B, S, Q, K, H, P, T, D, Pos, Half, BB, BH, BS, SH>(
         &mut self,
-        q: &Placed<E, [B, S, Q]>,
-        k: &Placed<E, [B, S, K]>,
-        v: &Placed<E, [B, S, K]>,
-        past_k: &Placed<E, [B, H, P, D]>,
-        past_v: &Placed<E, [B, H, P, D]>,
-        past_length: Option<&Placed<i64, [Slots]>>,
-        reach: Option<&Placed<i64, [Slots]>>,
-        cos: Option<&Placed<E, [Pos, Half]>>,
-        sin: Option<&Placed<E, [Pos, Half]>>,
-        bias: Option<&Placed<E, [BB, BH, BS, T]>>,
-        sinks: Option<&Placed<E, [SH]>>,
+        inputs: &AttentionInputs<WebGpuBackend, E, B, S, Q, K, H, P, T, D, Pos, Half, BB, BH, BS, SH>,
         options: &Attention,
     ) -> [Placed<E, [B, S, Q]>, Placed<E, [B, H, T, D]>, Placed<E, [B, H, T, D]>] with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+        let AttentionInputs { q, k, v, past_k, past_v, past_length, reach, rotary, bias, sinks } = *inputs;
         let shared = past_length matches { Some(_) };
         kernels: {
             if shared && !options.causal {
@@ -804,12 +796,12 @@ impl Graph for WebGpuBackend {
             for let row of 0..<rows {
                 assert !shared || valid[row] + fresh <= positions, "a shared past holds the new positions after its valid ones";
             }
-            let rotary = match [cos, sin] {
-                [Some(c), Some(s)] => Option::Some([
-                    self.device_view(c),
-                    self.device_view(s),
+            let turned = match rotary {
+                Some(r) => Option::Some([
+                    self.device_view(r.cos),
+                    self.device_view(r.sin),
                 ]),
-                _ => null,
+                null => null,
             };
             let [held_k, held_v] = [
                 self.device_view(past_k),
@@ -833,7 +825,7 @@ impl Graph for WebGpuBackend {
                 &valid,
                 &attended,
                 shared,
-                &rotary,
+                &turned,
                 &biased,
                 &sunk,
                 options,
@@ -849,17 +841,7 @@ impl Graph for WebGpuBackend {
         }
         return decomposed_attention::<WebGpuBackend, E, B, S, Q, K, H, P, T, D, Pos, Half, BB, BH, BS, SH>(
             self,
-            q,
-            k,
-            v,
-            past_k,
-            past_v,
-            past_length,
-            reach,
-            cos,
-            sin,
-            bias,
-            sinks,
+            inputs,
             options,
         );
     }
