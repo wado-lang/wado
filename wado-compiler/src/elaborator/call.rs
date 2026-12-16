@@ -546,6 +546,19 @@ pub(super) fn impl_slot_bindings(
         .collect()
 }
 
+/// The trait arguments impl block `def` writes, under `slots`, its slots at
+/// its receiver: what a default the trait declares binds the trait's
+/// parameters to, whether or not the call wrote them.
+pub(super) fn impl_slot_trait_args(
+    table: &mut TypeTable,
+    def: DefId,
+    slots: &TypeArgMap,
+) -> Vec<TypeId> {
+    (table.impl_trait_args(def).to_vec().into_iter())
+        .map(|arg| table.substitute_type_params(arg, slots))
+        .collect()
+}
+
 /// View of a `ResolvedType::Function` after peeling references and
 /// fn-type newtypes. Returned by [`TypeSystem::as_fn_signature`].
 pub(super) struct FnSignature {

@@ -22,6 +22,17 @@ impl<A, T: Marked> Tk<A> for T {
     }
 }
 
+// The blanket writes the trait's argument itself, so no call writes it.
+trait Made<B> with () {
+    fn made(tag: i32 = 3) -> i32;
+}
+
+impl<T: Marked> Made<i32> for T {
+    fn made(tag: i32) -> i32 {
+        return tag + 1;
+    }
+}
+
 fn through_static<T: Tk<i64>>(seed: T) -> i64 {
     return T::take(seed, 6);
 }
@@ -35,4 +46,5 @@ test {
     assert through_static(S { v: 1 }) == 6;
     assert through_instance(S { v: 1 }) == 6;
     assert Tk::<i64, Self = S>::take(S { v: 1 }, 5) == 5;
+    assert S::made() == 4;
 }

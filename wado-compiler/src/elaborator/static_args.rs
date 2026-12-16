@@ -11,6 +11,7 @@ use super::call::SigChoice;
 use super::call::StaticCallee;
 use super::call::StaticTypeArgs;
 use super::call::impl_slot_bindings;
+use super::call::impl_slot_trait_args;
 use super::infer_hole::BoundRows;
 use super::instantiate::InstanceKind;
 use super::instantiate::Instantiation;
@@ -573,9 +574,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let mut table = self.tysys.type_table.borrow_mut();
         let slots = table.impl_slots(id, &declaring_args);
         let impl_bindings = impl_slot_bindings(&table, id, &slots);
-        let trait_args = (self.tysys.signatures.impl_sig(id).trait_type_args.iter())
-            .map(|&arg| table.substitute_type_params(arg, &slots))
-            .collect();
+        let trait_args = impl_slot_trait_args(&mut table, id, &slots);
         (declaring_args, impl_bindings, trait_args)
     }
 
