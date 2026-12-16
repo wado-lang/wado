@@ -453,20 +453,8 @@ pub fn normalize<S: AsStrSlice>(path: S) -> Result<String, FsError> {
     if path.starts_with("/") {
         return Result::Err(failure(path, ErrorCode::NotPermitted));
     }
-    let view = path.as_str_slice();
     let mut kept: List<StrSlice> = [];
-    let mut start = 0;
-    while start <= view.len() {
-        let rest = view.slice(start, view.len());
-        let end = match rest.find("/") {
-            Some(at) => start + at,
-            null => view.len(),
-        };
-        let part = view.slice(start, end);
-        start = end + 1;
-        if part.is_empty() || part == "." {
-            continue;
-        }
+    for let part of named_components(path) {
         if part == ".." {
             if kept.is_empty() {
                 return Result::Err(failure(path, ErrorCode::NotPermitted));
@@ -757,9 +745,7 @@ fn parse_component(component: &String) -> Result<PatternComponent, PathPatternEr
         let piece = match c {
             '*' => SegmentPiece::Star,
             '\\' => match chars.next() {
-                Some(escaped) && escaped == '*' || escaped == '?' || escaped == '[' || escaped == '\\' => SegmentPiece::Char(
-                    escaped,
-                ),
+                Some(escaped) && escaped matches { '*' | '?' | '[' | '\\' } => SegmentPiece::Char(escaped),
                 _ => {
                     return Result::Err(PathPatternError::InvalidEscape(*component));
                 },
@@ -780,11 +766,20 @@ fn parse_component(component: &String) -> Result<PatternComponent, PathPatternEr
 /// `path` as the names a pattern is matched against: `.` and empty components
 /// dropped, and an absolute path's root kept as an empty first name.
 fn path_names<S: AsStrSlice>(path: S) -> List<StrSlice> {
+    let mut names: List<StrSlice> = [];
+    if path.starts_with("/") {
+        names.push(path.as_str_slice().slice(0, 0));
+    }
+    names.extend(&named_components(path));
+    return names;
+}
+
+/// The components of `path` that move through the tree. An empty one (from
+/// `//`, or a leading or trailing `/`) and `.` stay in place, so both are
+/// dropped.
+fn named_components<S: AsStrSlice>(path: S) -> List<StrSlice> {
     let view = path.as_str_slice();
     let mut names: List<StrSlice> = [];
-    if view.starts_with("/") {
-        names.push(view.slice(0, 0));
-    }
     let mut start = 0;
     while start < view.len() {
         let end = match view.slice(start, view.len()).find("/") {
