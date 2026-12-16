@@ -94,6 +94,7 @@ use {
     compute_prefix_self_ref_min_prec,
     element_is_self_ref,
     lr_alt_has_suffix,
+    lr_alt_is_binary,
     rule_is_left_recursive,
 } from "./lr_util.wado";
 use {
@@ -504,6 +505,22 @@ fn lower_lr_rule(rule: &ParserRule, ctx: &mut LowerContext) -> LeftRecursiveRule
         lr_alts.push(lower_lr_alt(rule, *lr_idx, own_prec, conflict_min, ctx, &case_names, &alt_gc_starts));
         lr_position += 1;
     }
+    // The jar's loop ranks every binary alternative ahead of every suffix one,
+    // each kind in written order, so an input both read goes to the binary.
+    // The static path commits to the first candidate that scans, so under
+    // `longest` the written order stays: a binary scanning `< a` would cut
+    // short a suffix reading all of `<a>()`.
+    if ctx.simulator_takes_contested() {
+        let mut ranked: List<LrAlt> = [];
+        for let binary of [true, false] {
+            for let a of &lr_alts {
+                if lr_alt_is_binary(&rule.alternatives[a.alt_index], &rule.name) == binary {
+                    ranked.push(*a);
+                }
+            }
+        }
+        lr_alts = ranked;
+    }
     let mut loop_edges = 0;
     for let a of &mut lr_alts {
         if lr_alt_has_suffix(&rule.alternatives[a.alt_index]) {
@@ -523,7 +540,11 @@ fn lower_lr_rule(rule: &ParserRule, ctx: &mut LowerContext) -> LeftRecursiveRule
     // initializer: `()` is the `new`'s, not a call suffix).
     let suffix_classes = lr_suffix_classes(rule, &lr_alts, ctx);
     let atom_routes = ctx.simulator_makes_choice(rule, non_lr_indices, false);
+    // An ambiguity between a binary and a suffix goes where the prediction
+    // mode sends every ambiguity: to the simulator, or under `longest` to the
+    // tournament.
     let atn_class = atom_routes
+        || ctx.simulator_takes_contested() && binary_meets_suffix(rule, &lr_alts)
         || lr_rule_is_atn_class(rule, &non_lr_indices, &lr_alts, &suffix_classes, &mut ctx.analysis);
     if atn_class {
         ctx.mark_needs_lr_atn(
@@ -634,6 +655,36 @@ fn lr_rule_is_atn_class(
             let tok = fixed_token_kind(&alt.elements[i + 1], analysis);
             if let Some(t) = tok {
                 if suffix_first_tokens.contains(&t) {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+/// Whether a binary and a suffix share a loop entry that their second token does
+/// not separate (an empty second set cannot). The jar takes the binary only
+/// where the rest of the input still parses (`a < b > (c)`, but not
+/// `f < a > ()`), which no scan of either suffix alone sees.
+fn binary_meets_suffix(rule: &ParserRule, lr_alts: &List<LrAlt>) -> bool {
+    for let a of lr_alts {
+        if !lr_alt_is_binary(&rule.alternatives[a.alt_index], &rule.name) {
+            continue;
+        }
+        for let b of lr_alts {
+            if b.loop_edge < 0 || lr_alt_is_binary(&rule.alternatives[b.alt_index], &rule.name) {
+                continue;
+            }
+            for let t of &a.suffix_first {
+                if !b.suffix_first.contains(t) {
+                    continue;
+                }
+                let [sa, sb] = [
+                    a.second_token(*t),
+                    b.second_token(*t),
+                ];
+                if sa.is_empty() || sb.is_empty() || sets_overlap(sa, sb) {
                     return true;
                 }
             }
