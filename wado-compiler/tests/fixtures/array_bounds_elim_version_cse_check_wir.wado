@@ -1,0 +1,44 @@
+// Loop-versioned BCE where CSE has bound a check shared by several arms to a
+// temp, `let $cse = !(0 <= j & j < used)`, read by each arm's `if $cse`. The
+// inner loop leaves the outer one to the relational proof, which versions it on
+// `extra.len() >= syms.len()`. The clone binds `$cse` a second time, and its
+// fast arm still keeps none of the checks.
+
+use { println, Stdout } from "core:cli";
+
+fn emit(syms: &List<i32>, extra: &List<i32>) -> i32 {
+    let mut out = 0;
+    let mut bits = 0;
+    for let mut j = 0; j < syms.len(); j += 1 {
+        let sym = syms[j];
+        bits += sym;
+        while bits >= 8 {
+            out += 1;
+            bits -= 8;
+        }
+        if sym == 16 {
+            out += extra[j] * 2;
+        } else if sym == 17 {
+            out += extra[j] * 3;
+        } else if sym == 18 {
+            out += extra[j] * 7;
+        }
+    }
+    return out;
+}
+
+export fn run() with Stdout {
+    let syms: List<i32> = builtin::black_box([16, 1, 17, 18, 2]);
+    let extra: List<i32> = builtin::black_box([1, 0, 2, 3, 0]);
+    println(`${emit(&syms, &extra)}`);
+}
+
+__DATA__
+{
+    "stdout": "35\n",
+    "wir_pass": {"O2": ["nir/loop_version_bce"]},
+    "wir_expect:O2": [
+        "if $licm_used_53 >= $licm_used_51 {",
+        "out_122 = out_122 + (builtin::array_get_value<i32>($licm_repr_54, j) * 2);"
+    ]
+}
