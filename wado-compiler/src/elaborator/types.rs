@@ -1412,6 +1412,15 @@ pub enum TypeError {
         span: Span,
     },
 
+    /// A call through a subscript whose element is written as another type
+    /// than it is read, and the method of the written element reads its
+    /// receiver: it is reached through neither route.
+    MethodReadsWrittenElement {
+        method_name: String,
+        written: String,
+        span: Span,
+    },
+
     /// Invalid use of ? operator
     InvalidQuestionMark {
         message: String,
@@ -2993,6 +3002,18 @@ impl TypeError {
                 } else {
                     format!("no method '{method_name}' found on type '{type_name}'; {hint}")
                 },
+                *span,
+            ),
+            TypeError::MethodReadsWrittenElement {
+                method_name,
+                written,
+                span,
+            } => (
+                Code::MethodNotFound,
+                format!(
+                    "'{method_name}' of '{written}', the element `IndexRefMut` hands out, \
+                     does not write its receiver, so no route reaches it"
+                ),
                 *span,
             ),
             TypeError::InvalidQuestionMark { message, span } => {

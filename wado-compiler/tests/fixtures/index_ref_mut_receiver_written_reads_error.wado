@@ -1,0 +1,40 @@
+// A method the element read lacks is looked up on the element written. One
+// there that reads its receiver is reached through neither route.
+
+struct Tally {
+    n: i32,
+}
+
+impl Tally {
+    fn peek(&self) -> i32 {
+        return self.n;
+    }
+}
+
+struct Gauge {
+    tally: Tally,
+}
+
+impl IndexValue<i32> for Gauge {
+    type Output = i32;
+
+    fn index_value(&self, _index: i32) -> i32 {
+        return self.tally.n;
+    }
+}
+
+impl IndexRefMut<i32> for Gauge {
+    type Output = Tally;
+
+    fn index_ref_mut(&mut self, _index: i32) -> &mut Tally {
+        return &mut self.tally;
+    }
+}
+
+export fn run() {
+    let mut g = Gauge { tally: Tally { n: 0 } };
+    assert g[0].peek() == 0;
+}
+
+__DATA__
+{"compile_error": ":36:12: analysis error: 'peek' of 'Tally', the element `IndexRefMut` hands out, does not write its receiver, so no route reaches it", "compile_error_count": 1}

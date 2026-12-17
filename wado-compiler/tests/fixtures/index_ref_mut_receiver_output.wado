@@ -81,3 +81,29 @@ test "a container with only IndexRefMut serves a written receiver" {
     assert v[0].child.bump() == 100;
     assert v.kept.child.n == 100;
 }
+
+struct Gauge {
+    tally: Tally,
+}
+
+impl IndexValue<i32> for Gauge {
+    type Output = i32;
+
+    fn index_value(&self, _index: i32) -> i32 {
+        return self.tally.n;
+    }
+}
+
+impl IndexRefMut<i32> for Gauge {
+    type Output = Tally;
+
+    fn index_ref_mut(&mut self, _index: i32) -> &mut Tally {
+        return &mut self.tally;
+    }
+}
+
+test "a method the element read lacks is the element written's" {
+    let mut g = Gauge { tally: Tally { n: 0 } };
+    assert g[0].bump() == 100;
+    assert g[0] == 100;
+}
