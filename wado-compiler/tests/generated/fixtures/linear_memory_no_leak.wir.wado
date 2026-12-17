@@ -4299,12 +4299,12 @@ fn "core:zlib/sort_ranked"($mv$list$repr, $mv$list$used) {
 fn "core:zlib/limit_counts"($mv$count$repr, $mv$count$used, max_bits) {
     let kraft: i32;
     let bits_3: i32;
-    let $licm_arith_98: i32;
     let $licm_arith_99: i32;
-    let $licm_arith_110: bool;
-    $licm_arith_98 = 1 << max_bits;
-    $licm_arith_99 = max_bits - 1;
-    $licm_arith_110 = max_bits >=u $mv$count$used;
+    let $licm_arith_100: i32;
+    let $licm_arith_111: bool;
+    $licm_arith_99 = 1 << max_bits;
+    $licm_arith_100 = max_bits - 1;
+    $licm_arith_111 = max_bits >=u $mv$count$used;
     if (if max_bits >= 0 -> i32 {
         builtin::i64_extend_i32_s($mv$count$used) >= (builtin::i64_extend_i32_s(max_bits) + 1_i64);
     } else {
@@ -4361,8 +4361,8 @@ fn "core:zlib/limit_counts"($mv$count$repr, $mv$count$used, max_bits) {
                         };
                     };
                 }
-                break_if b560 kraft <= $licm_arith_98;
-                kraft = $licm_arith_99;
+                break_if b560 kraft <= $licm_arith_99;
+                kraft = $licm_arith_100;
                 b571: block {
                     l572: loop {
                         break_if b571 (if kraft > 0 -> i32 {
@@ -4439,8 +4439,8 @@ fn "core:zlib/limit_counts"($mv$count$repr, $mv$count$used, max_bits) {
                         };
                     };
                 }
-                break_if b577 kraft <= $licm_arith_98;
-                kraft = $licm_arith_99;
+                break_if b577 kraft <= $licm_arith_99;
+                kraft = $licm_arith_100;
                 b587: block {
                     l588: loop {
                         break_if b587 (if kraft > 0 -> i32 {
@@ -4470,7 +4470,7 @@ fn "core:zlib/limit_counts"($mv$count$repr, $mv$count$used, max_bits) {
                 kraft = kraft + 1;
                 bits_3 = builtin::array_get_value<i32>($mv$count$repr, kraft) + 2;
                 builtin::array_set<i32>($mv$count$repr, kraft, bits_3);
-                kraft = if @unlikely($licm_arith_110) {
+                kraft = if @unlikely($licm_arith_111) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(max_bits, $mv$count$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:1879"), used: 14 });
                     unreachable;
