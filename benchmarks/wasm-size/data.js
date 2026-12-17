@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797503050624,
+  "lastUpdate": 1797509863976,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -95361,6 +95361,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/19bd1fc8219f208500d39dc9fde887e872ae4aa0"
         },
         "date": 1797503049718,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7701,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25834,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 347167,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9e1347a6352b268f9d658c35f6c3c7f883b7c8b6",
+          "message": "Merge pull request #3110 from wado-lang/gfx/admiring-keller-861dqk\n\nchore(ci): run wado-vscode only when wado-lsp or the extension changes",
+          "timestamp": "2026-12-17T20:52:53+09:00",
+          "tree_id": "d82615638df8cf49e0dd9c782d2ecbb7758bf840",
+          "url": "https://github.com/wado-lang/wado/commit/9e1347a6352b268f9d658c35f6c3c7f883b7c8b6"
+        },
+        "date": 1797509863353,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
