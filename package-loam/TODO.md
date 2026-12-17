@@ -44,9 +44,8 @@ beside the roadmap and holds no item up.
    ones Loam lowers. Any other operator stops the build naming itself. Each
    group is finished when `operators_test.wado` holds each of its operators to
    onnxruntime at every opset version the operator has.
-   - Logic: `Not`, `And`, `Or`, `Xor`, `IsNaN`, `IsInf`, and the bitwise
-     operators. The comparisons are done; the comparisons over `bool`, which
-     `Equal` takes, wait on these.
+   - Bitwise and logic: `BitwiseAnd`, `BitwiseOr`, `BitwiseXor`,
+     `BitwiseNot`, `BitShift`, and `Equal` over `bool`, which it refuses.
    - Elementwise arithmetic and activations: `Floor`, `Ceil`, `Round`,
      `Sign`, `Mod`, the trigonometric and hyperbolic functions, `Swish`,
      `ThresholdedRelu`, `Shrink`, `Dropout` and `Size`.

@@ -2193,6 +2193,92 @@ fn cases() -> Vec<(String, Spec)> {
         ..Oracle::default()
     });
     add("GreaterAtAxis", legacy);
+    // A logical operator over the bools two comparisons make, A's broadcast
+    // against B's, since the boundary holds no bool.
+    let zero = || floats(&[1], &[0.0]);
+    for op in ["And", "Or", "Xor"] {
+        add(
+            &format!("{op}Broadcast"),
+            Spec::new(
+                &[("A", float(&[2, 3])), ("B", float(&[3]))],
+                vec![
+                    node("Greater", &["A", "Z"], &["P"], &[]),
+                    node("Less", &["B", "Z"], &["Q"], &[]),
+                    node(op, &["P", "Q"], &["M"], &[]),
+                    node("Cast", &["M"], &["Y"], &[to(FLOAT)]),
+                ],
+            )
+            .inits(&[("Z", zero())]),
+        );
+    }
+    // Before opset 7, B aligns at A's `axis` where `broadcast` says to.
+    let mut legacy = Spec::new(
+        &[("A", float(&[2, 3, 4])), ("B", float(&[3]))],
+        vec![
+            node("Greater", &["A", "Z"], &["P"], &[("broadcast", i(1))]),
+            node("Less", &["B", "Z"], &["Q"], &[("broadcast", i(1))]),
+            node(
+                "Or",
+                &["P", "Q"],
+                &["M"],
+                &[("broadcast", i(1)), ("axis", i(1))],
+            ),
+            node("Cast", &["M"], &["Y"], &[to(FLOAT)]),
+        ],
+    )
+    .inits(&[("Z", zero())])
+    .opset(6);
+    legacy.oracle = Some(Oracle {
+        inits: Some(named(&[("Z", zero()), ("S", int64(&[1], &[1.0]))])),
+        nodes: Some(vec![
+            node("Greater", &["A", "Z"], &["P"], &[]),
+            node("Less", &["B", "Z"], &["Q"], &[]),
+            node("Unsqueeze", &["Q", "S"], &["U"], &[]),
+            node("Or", &["P", "U"], &["M"], &[]),
+            node("Cast", &["M"], &["Y"], &[to(FLOAT)]),
+        ]),
+        opset: Some(13),
+        ..Oracle::default()
+    });
+    add("OrAtAxis", legacy);
+    add(
+        "Not",
+        Spec::new(
+            &[("A", float(&[2, 3]))],
+            vec![
+                node("Greater", &["A", "Z"], &["P"], &[]),
+                node("Not", &["P"], &["M"], &[]),
+                node("Cast", &["M"], &["Y"], &[to(FLOAT)]),
+            ],
+        )
+        .inits(&[("Z", zero())]),
+    );
+    let tested = |op: &str, attrs: &[(&str, Attr)]| {
+        Spec::new(
+            &[("A", floats(&[6], &odd))],
+            vec![
+                node(op, &["A"], &["M"], attrs),
+                node("Cast", &["M"], &["Y"], &[to(FLOAT)]),
+            ],
+        )
+    };
+    add("IsNaN", tested("IsNaN", &[]));
+    add("IsInf", tested("IsInf", &[]));
+    add(
+        "IsInfPositive",
+        tested("IsInf", &[("detect_negative", i(0))]),
+    );
+    add(
+        "IsInfNegative",
+        tested("IsInf", &[("detect_positive", i(0))]),
+    );
+    add(
+        "IsInfNeither",
+        tested(
+            "IsInf",
+            &[("detect_negative", i(0)), ("detect_positive", i(0))],
+        ),
+    );
 
     // An operator reducing its one operand A. A composite reduction names its
     // axes as an attribute before opset 18 and as an operand from it.

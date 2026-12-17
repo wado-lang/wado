@@ -856,6 +856,12 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::ReduceLogSum, needed: 1, stretched: [], write: composite_reduction },
     Function { op: _::GlobalAveragePool, needed: 1, stretched: [], write: global_average_pool },
     Function { op: _::MeanVarianceNormalization, needed: 1, stretched: [], write: mean_variance_normalization },
+    Function { op: _::Not, needed: 1, stretched: [], write: negation },
+    Function { op: _::And, needed: 2, stretched: [], write: logical },
+    Function { op: _::Or, needed: 2, stretched: [], write: logical },
+    Function { op: _::Xor, needed: 2, stretched: [], write: logical },
+    Function { op: _::IsNaN, needed: 1, stretched: [], write: is_nan },
+    Function { op: _::IsInf, needed: 1, stretched: [], write: is_inf },
 ];
 
 /// The operands of `node`, whose body is `body`, that its specification
@@ -1401,6 +1407,62 @@ fn clip(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), Stri
     return Result::Ok(());
 }
 
+/// `Not`, a `Where` choosing `false` or `true`.
+fn negation(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    body.output(body.negated(&node.inputs[0]), &node);
+    return Result::Ok(());
+}
+
+/// `And`, `Or` and `Xor` over their operands as 0 and 1: the product, the
+/// greater, and the difference, which is not 0 where they differ. The node's
+/// attributes go to that arithmetic, which aligns B at A's `axis` before opset 7.
+fn logical(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.handed_on();
+    body.computes_in(ElementKind::F32);
+    let op = match node.op {
+        _::And => OnnxOp::Mul,
+        _::Or => OnnxOp::Max,
+        _::Xor => OnnxOp::Sub,
+        _ => unreachable(),
+    };
+    let ab = body.node(op, [
+        body.cast(node.inputs[0]),
+        body.cast(node.inputs[1]),
+    ], node.attrs);
+    body.output(body.cast_to(ab, ElementKind::Bool), &node);
+    return Result::Ok(());
+}
+
+/// `IsNaN`: a NaN is the one value not equal to itself.
+fn is_nan(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let x = node.inputs[0];
+    body.output(body.negated(&body.binary(_::Equal, &x, &x)), &node);
+    return Result::Ok(());
+}
+
+/// `IsInf`: `x` equal to the infinity of each sign the node detects.
+fn is_inf(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let x = node.inputs[0];
+    let negative = decomposed.int_attr("detect_negative")? != 0;
+    let positive = decomposed.int_attr("detect_positive")? != 0;
+    let y = match [negative, positive] {
+        [true, true] => body.binary(_::Equal, &body.unary(_::Abs, &x), &body.constant(f32::INFINITY)),
+        [false, true] => body.binary(_::Equal, &x, &body.constant(f32::INFINITY)),
+        [true, false] => body.binary(_::Equal, &x, &body.constant(f32::NEG_INFINITY)),
+        // Detecting neither sign holds no element.
+        [false, false] => body.node(_::Where, [
+            body.binary(_::Equal, &x, &x),
+            body.truth(false),
+            body.truth(false),
+        ], []),
+    };
+    body.output(y, &node);
+    return Result::Ok(());
+}
+
 /// A function's body as it is written out, each tensor named under `prefix`.
 struct FunctionBody {
     prefix: String,
@@ -1465,6 +1527,27 @@ impl FunctionBody {
         let tail = self.unary(_::Exp, &self.unary(_::Neg, &self.unary(_::Abs, x)));
         let log = self.unary(_::Log, &self.binary(_::Add, &tail, &self.constant(1.0)));
         return self.binary(_::Add, &self.unary(_::Relu, x), &log);
+    }
+
+    /// `x`, a bool, negated.
+    fn negated(&mut self, x: &String) -> String {
+        return self.node(_::Where, [
+            *x,
+            self.truth(false),
+            self.truth(true),
+        ], []);
+    }
+
+    /// The bool `value`, whatever the body computes in.
+    fn truth(&mut self, value: bool) -> String {
+        let written = self.node(_::Constant, [], [
+            Attr {
+                name: "value_int",
+                values: [if value { "1" } else { "0" }],
+                is_list: false,
+            },
+        ]);
+        return self.cast_to(written, ElementKind::Bool);
     }
 
     /// `below` where `x < 0`, and `x` elsewhere.

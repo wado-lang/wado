@@ -1194,6 +1194,54 @@ test "Greater before opset 7 aligns B at A's axis" {
     );
 }
 
+test "And broadcasts its operands against each other" {
+    assert_agrees(#include_bytes("./operators/AndBroadcast.onnx"), #include_str("./operators/AndBroadcast.txt"), EXACT);
+}
+
+test "Or broadcasts its operands against each other" {
+    assert_agrees(#include_bytes("./operators/OrBroadcast.onnx"), #include_str("./operators/OrBroadcast.txt"), EXACT);
+}
+
+test "Xor broadcasts its operands against each other" {
+    assert_agrees(#include_bytes("./operators/XorBroadcast.onnx"), #include_str("./operators/XorBroadcast.txt"), EXACT);
+}
+
+test "Or before opset 7 aligns B at A's axis" {
+    assert_agrees(#include_bytes("./operators/OrAtAxis.onnx"), #include_str("./operators/OrAtAxis.txt"), EXACT);
+}
+
+test "Not" {
+    assert_agrees(#include_bytes("./operators/Not.onnx"), #include_str("./operators/Not.txt"), EXACT);
+}
+
+test "IsNaN" {
+    assert_agrees(#include_bytes("./operators/IsNaN.onnx"), #include_str("./operators/IsNaN.txt"), EXACT);
+}
+
+test "IsInf detects both signs by default" {
+    assert_agrees(#include_bytes("./operators/IsInf.onnx"), #include_str("./operators/IsInf.txt"), EXACT);
+}
+
+test "IsInf detecting the positive infinity alone" {
+    assert_agrees(
+        #include_bytes("./operators/IsInfPositive.onnx"),
+        #include_str("./operators/IsInfPositive.txt"),
+        EXACT,
+    );
+}
+
+test "IsInf detecting the negative infinity alone" {
+    assert_agrees(
+        #include_bytes("./operators/IsInfNegative.onnx"),
+        #include_str("./operators/IsInfNegative.txt"),
+        EXACT,
+    );
+}
+
+test "IsInf detecting neither sign holds no element" {
+    assert_agrees(#include_bytes("./operators/IsInfNeither.onnx"), #include_str("./operators/IsInfNeither.txt"), EXACT);
+}
+
 test "ReduceSumSquare over an axis named as an attribute" {
     assert_agrees(
         #include_bytes("./operators/ReduceSumSquareKept.onnx"),
