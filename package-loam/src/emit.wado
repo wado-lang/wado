@@ -333,7 +333,10 @@ fn boundary_extents(graph: &Graph<CoreNode>, shapes: &HashMap<String, Shape>) ->
 /// with `present.<rest>`. A past no present pairs with stays an input, as a
 /// decoder's encoder keys or `past_sequence_length` do, and a present no past
 /// pairs with stays an output.
-fn cache_pairs(graph: &Graph<CoreNode>, named: &Option<HashMap<String, String>>) -> Result<List<[String, String]>, EmitError> {
+fn cache_pairs(
+    graph: &Graph<CoreNode>,
+    named: &Option<HashMap<String, String>>,
+) -> Result<List<[String, String]>, EmitError> {
     let outputs: List<String> = graph.outputs.into_iter().map(|vi| vi.name).collect();
     if let Some(pairs) = named {
         let mut paired = HashSet::<String>::new();
