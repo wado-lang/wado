@@ -1152,13 +1152,38 @@ impl FunctionTranslator<'_, '_> {
         self.ctx.struct_def(struct_type_id).field_index(name)
     }
 
+    /// `struct.get` of the field `name` of the struct `type_id` off `expr`, and
+    /// the field's type.
+    pub(super) fn named_field_get(
+        &self,
+        type_id: WirTypeId,
+        name: &str,
+        expr: WirInstr,
+    ) -> (WirInstr, WirType) {
+        let field = self.field_index(&type_id, name);
+        self.field_get(type_id, field, expr)
+    }
+
+    /// `struct.get` of field `field` of the struct `type_id` off `expr`, and
+    /// the field's type.
+    pub(super) fn field_get(
+        &self,
+        type_id: WirTypeId,
+        field: WirFieldIdx,
+        expr: WirInstr,
+    ) -> (WirInstr, WirType) {
+        let ty = self.struct_field_wir_type(&type_id, field);
+        (self.ctx.struct_get(type_id, field, expr), ty)
+    }
+
     /// The field of the `List` struct `list` its backing array is in.
     pub(super) fn list_backing_field(&self, list: &WirTypeId) -> WirFieldIdx {
         self.field_index(list, SeqField::Backing.field_name())
     }
 
-    /// The backing array of `arr`, a value of the `List` struct `list`.
-    pub(super) fn list_backing(&self, list: WirTypeId, arr: WirInstr) -> WirInstr {
+    /// The backing array of `arr`, a value of the `List` type `list_type`.
+    pub(super) fn list_backing(&self, list_type: TypeId, arr: WirInstr) -> WirInstr {
+        let list = self.ref_type_id(list_type);
         let field = self.list_backing_field(&list);
         self.ctx.struct_get(list, field, arr)
     }
@@ -1808,9 +1833,7 @@ impl FunctionTranslator<'_, '_> {
                 self.operand_type_id(receiver)
             );
         };
-        let field = self.field_index(&type_id, field_name);
-        let result_ty = self.struct_field_wir_type(&type_id, field);
-        (self.ctx.struct_get(type_id, field, recv), result_ty)
+        self.named_field_get(type_id, field_name, recv)
     }
 
     /// The name of the field at NIR index `field_index` of the struct
@@ -3084,9 +3107,7 @@ impl FunctionTranslator<'_, '_> {
                     return self.read_slot(held, &ty, type_id);
                 }
                 let recv = self.extract_value(receiver);
-                let field = self.field_index(&struct_tid, &field_name);
-                let result_ty = self.struct_field_wir_type(&struct_tid, field);
-                let held = self.ctx.struct_get(struct_tid, field, recv);
+                let (held, result_ty) = self.named_field_get(struct_tid, &field_name, recv);
                 self.read_slot(held, &result_ty, type_id)
             }
             other => panic!("extract_value: non-constant kind not promotable yet: {other:?}"),

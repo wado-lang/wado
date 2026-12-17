@@ -219,6 +219,32 @@ fn strip_nonnull_in_return(instr: &mut WirInstr, result_nullable: &[bool]) {
     instr.for_each_child_mut(&mut |child| strip_nonnull_in_return(child, result_nullable));
 }
 
+/// The nullable payload type standing for the case struct `type_idx`, where it
+/// is the payload case of a `NullableRef` variant.
+fn payload_case_type<'a>(
+    type_idx: u32,
+    vci: &IndexMap<u32, (u32, u32)>,
+    nullable_map: &'a IndexMap<u32, (u32, WirType)>,
+) -> Option<&'a WirType> {
+    let (variant_idx, case_idx) = vci.get(&type_idx)?;
+    let (payload_case, nullable_payload) = nullable_map.get(variant_idx)?;
+    (case_idx == payload_case).then_some(nullable_payload)
+}
+
+/// Retype `ty`, a reference to the payload case struct of a `NullableRef`
+/// variant, to the nullable payload standing for it.
+fn retype_case_struct(
+    ty: &mut WirType,
+    vci: &IndexMap<u32, (u32, u32)>,
+    nullable_map: &IndexMap<u32, (u32, WirType)>,
+) {
+    if let WirType::Ref { type_id, .. } = ty
+        && let Some(nullable_payload) = payload_case_type(type_id.index(), vci, nullable_map)
+    {
+        *ty = nullable_payload.clone();
+    }
+}
+
 /// Recursively transform a single WIR instruction.
 ///
 /// Matches and rewrites variant operations for `NullableRef` types:
@@ -256,15 +282,7 @@ fn transform_instr(
 
         // A CASE STRUCT type (pattern match temporaries like $cast_2) takes the
         // nullable payload type too.
-        WirInstr::DeclareLocal { ty, .. } => {
-            if let WirType::Ref { type_id, .. } = ty
-                && let Some(&(variant_idx, case_idx)) = vci.get(&type_id.index())
-                && let Some(&(payload_case, ref nullable_payload)) = nullable_map.get(&variant_idx)
-                && case_idx == payload_case
-            {
-                *ty = nullable_payload.clone();
-            }
-        }
+        WirInstr::DeclareLocal { ty, .. } => retype_case_struct(ty, vci, nullable_map),
 
         // StructNew: variant case construction.
         //
@@ -345,10 +363,7 @@ fn transform_instr(
         // RefCast to a payload case struct → RefAsNonNull(expr).
         // This handles the pattern where RefCast is stored in a local (e.g., $cast_2).
         WirInstr::RefCast { type_id, expr, .. } => {
-            if let Some(&(variant_idx, case_idx)) = vci.get(&type_id.index())
-                && let Some(&(payload_case, _)) = nullable_map.get(&variant_idx)
-                && case_idx == payload_case
-            {
+            if payload_case_type(type_id.index(), vci, nullable_map).is_some() {
                 transform_instr(expr, types, vci, nullable_map);
                 let inner = std::mem::replace(expr, Box::new(WirInstr::Nop));
                 *instr = WirInstr::RefAsNonNull(inner);
@@ -359,10 +374,7 @@ fn transform_instr(
 
         // RefTest on a payload case struct → I32Eqz(RefIsNull(scrutinee)).
         WirInstr::RefTest { type_id, expr, .. } => {
-            if let Some(&(variant_idx, case_idx)) = vci.get(&type_id.index())
-                && let Some(&(payload_case, _)) = nullable_map.get(&variant_idx)
-                && case_idx == payload_case
-            {
+            if payload_case_type(type_id.index(), vci, nullable_map).is_some() {
                 transform_instr(expr, types, vci, nullable_map);
                 let scrutinee = std::mem::replace(expr, Box::new(WirInstr::Nop));
                 *instr = WirInstr::I32Eqz(Box::new(WirInstr::RefIsNull(scrutinee)));
@@ -411,9 +423,7 @@ fn transform_instr(
             result_ty,
         } => {
             if *field != WirFieldIdx::VARIANT_DISCRIMINANT
-                && let Some(&(variant_idx, case_idx)) = vci.get(&type_id.index())
-                && let Some(&(payload_case, _)) = nullable_map.get(&variant_idx)
-                && case_idx == payload_case
+                && payload_case_type(type_id.index(), vci, nullable_map).is_some()
             {
                 transform_instr(expr, types, vci, nullable_map);
                 let inner = std::mem::replace(expr, Box::new(WirInstr::Nop));
@@ -496,13 +506,7 @@ fn transform_instr(
             // Case struct types — same substitution as the DeclareLocal case.
             // e.g., `$cast_N: Ref { CaseStruct, non-null }` becomes `nullable_payload` after
             // NullableRef, so result_ty must reflect this to avoid stale is_nonnull_result().
-            if let WirType::Ref { type_id, .. } = result_ty
-                && let Some(&(variant_idx, case_idx)) = vci.get(&type_id.index())
-                && let Some(&(payload_case, ref nullable_payload)) = nullable_map.get(&variant_idx)
-                && case_idx == payload_case
-            {
-                *result_ty = nullable_payload.clone();
-            }
+            retype_case_struct(result_ty, vci, nullable_map);
         }
         WirInstr::ArrayGet {
             array,

@@ -1096,7 +1096,7 @@ impl FunctionTranslator<'_, '_> {
             nullable: true,
         };
         let value = self.field_index(&slot_box, CELL_FIELD);
-        let value_ty = self.struct_field_wir_type(&slot_box, value).as_nullable();
+        let value_ty = self.cell_value_type(&slot_box).as_nullable();
         let name = self.fresh_local("slot_box");
         let read = local_get(&name, &box_ty);
         let [declare, set] = declare_and_set_local(name, box_ty, boxed);
@@ -1115,6 +1115,11 @@ impl FunctionTranslator<'_, '_> {
                 }]),
             },
         ])
+    }
+
+    /// The type of what the cell struct `cell` holds.
+    fn cell_value_type(&self, cell: &WirTypeId) -> WirType {
+        self.struct_field_wir_type(cell, self.field_index(cell, CELL_FIELD))
     }
 
     /// The box a slot of WIR type `slot_ty` holds a `type_id` in. The slot's
@@ -1197,8 +1202,7 @@ impl FunctionTranslator<'_, '_> {
             type_id: type_id.clone(),
             nullable: true,
         };
-        let value_ty =
-            self.struct_field_wir_type(&element_box, self.field_index(&element_box, CELL_FIELD));
+        let value_ty = self.cell_value_type(&element_box);
         let mut seq = Vec::new();
         let [arr, idx, value] = self.spill_instrs(
             [(array, array_ty), (index, WirType::I32), (value, value_ty)],
@@ -1232,8 +1236,7 @@ impl FunctionTranslator<'_, '_> {
             type_id: type_id.clone(),
             nullable: true,
         };
-        let value_ty =
-            self.struct_field_wir_type(&field_box, self.field_index(&field_box, CELL_FIELD));
+        let value_ty = self.cell_value_type(&field_box);
         let mut seq = Vec::new();
         let [receiver, value] =
             self.spill_instrs([(receiver, receiver_ty), (value, value_ty)], &mut seq);

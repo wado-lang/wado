@@ -882,21 +882,8 @@ impl FunctionTranslator<'_, '_> {
         array_type_id: TypeId,
         element_type_id: TypeId,
     ) -> WirInstr {
-        // Get the List<T> struct WirType
-        let list_struct_wir = self.ctx.type_id_to_wir_type(self.type_table, array_type_id);
-        let WirType::Ref {
-            type_id: list_struct_type,
-            ..
-        } = list_struct_wir
-        else {
-            panic!(
-                "[WIR] build_list_get: expected Ref List<T> struct, got {list_struct_wir:?} (array_type_id={array_type_id:?})"
-            );
-        };
-
         let raw_type = self.ctx.array_type(self.type_table, element_type_id);
-
-        let raw_arr = self.list_backing(list_struct_type, arr);
+        let raw_arr = self.list_backing(array_type_id, arr);
 
         // Determine appropriate array get instruction based on element type
         let elem_resolved = self.type_table.get(element_type_id);
@@ -964,17 +951,8 @@ impl FunctionTranslator<'_, '_> {
         let base_type_id = self.type_table.peel_refs(self.operand_type_id(array_op));
 
         if let Some(element_type_id) = self.type_table.as_list(base_type_id) {
-            let list_struct_wir = self.ctx.type_id_to_wir_type(self.type_table, base_type_id);
-            let WirType::Ref {
-                type_id: list_struct_type,
-                ..
-            } = list_struct_wir
-            else {
-                unreachable!("a `List` is a struct, not {list_struct_wir:?}");
-            };
             let raw_type = self.ctx.array_type(self.type_table, element_type_id);
-
-            let raw_arr = self.list_backing(list_struct_type, arr);
+            let raw_arr = self.list_backing(base_type_id, arr);
 
             match self.element_box(base_type_id) {
                 Some(element_box) => {

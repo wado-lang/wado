@@ -376,13 +376,13 @@ impl<'a> FieldKnowledge<'a> {
         if self.aliased.contains(local_name) {
             return;
         }
-        let Some(WirTypeDef::Struct(st)) = self.types.get(type_id.index() as usize) else {
+        if !matches!(
+            self.types.get(type_id.index() as usize),
+            Some(WirTypeDef::Struct(_))
+        ) {
             return;
-        };
-        for i in 0..st.fields.len() {
-            let Some(field_instr) = fields.get(i) else {
-                continue;
-            };
+        }
+        for (i, field_instr) in fields.iter().enumerate() {
             if !is_forwardable(field_instr) {
                 continue;
             }

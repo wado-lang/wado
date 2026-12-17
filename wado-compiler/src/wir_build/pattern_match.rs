@@ -378,17 +378,14 @@ impl FunctionTranslator<'_, '_> {
                         continue;
                     }
                     if matches!(arena.pats[*sub_pattern].kind, PatKind::Binding { .. }) {
-                        let index = self.field_index(&type_id, &format!("{i}"));
-                        let field_result_ty = self.struct_field_wir_type(&type_id, index);
-                        let field = WirInstr::StructGet {
-                            type_id: type_id.clone(),
-                            field: index,
-                            expr: Box::new(WirInstr::LocalGet {
+                        let (field, field_result_ty) = self.named_field_get(
+                            type_id.clone(),
+                            &format!("{i}"),
+                            WirInstr::LocalGet {
                                 name: temp_name.clone(),
                                 result_ty: wir_type.clone(),
-                            }),
-                            result_ty: field_result_ty.clone(),
-                        };
+                            },
+                        );
                         self.emit_pattern_binding_set(
                             *sub_pattern,
                             &field_result_ty,
@@ -1117,15 +1114,11 @@ impl FunctionTranslator<'_, '_> {
                     };
                     // Extract each payload binding via struct.get from the cast source
                     for (i, binding) in bindings.iter().enumerate() {
-                        let payload_field = WirFieldIdx::variant_payload(i);
-                        let payload_result_ty =
-                            self.struct_field_wir_type(&case_type_id, payload_field);
-                        let payload_get = WirInstr::StructGet {
-                            type_id: case_type_id.clone(),
-                            field: payload_field,
-                            expr: Box::new(cast_source(self)),
-                            result_ty: payload_result_ty.clone(),
-                        };
+                        let (payload_get, payload_result_ty) = self.field_get(
+                            case_type_id.clone(),
+                            WirFieldIdx::variant_payload(i),
+                            cast_source(self),
+                        );
                         if matches!(arena.pats[*binding].kind, PatKind::Binding { .. }) {
                             self.emit_pattern_binding_set(
                                 *binding,
@@ -1195,17 +1188,14 @@ impl FunctionTranslator<'_, '_> {
                     if self.is_unit_element(elem_type) {
                         continue;
                     }
-                    let index = self.field_index(type_id, &format!("{i}"));
-                    let field_result_ty = self.struct_field_wir_type(type_id, index);
-                    let field_get = WirInstr::StructGet {
-                        type_id: type_id.clone(),
-                        field: index,
-                        expr: Box::new(WirInstr::LocalGet {
+                    let (field_get, field_result_ty) = self.named_field_get(
+                        type_id.clone(),
+                        &format!("{i}"),
+                        WirInstr::LocalGet {
                             name: scrut_local.to_string(),
                             result_ty: wir_type.clone(),
-                        }),
-                        result_ty: field_result_ty.clone(),
-                    };
+                        },
+                    );
                     match &arena.pats[*sub_pattern].kind {
                         PatKind::Binding { .. } => {
                             self.emit_pattern_binding_set(
@@ -1236,17 +1226,14 @@ impl FunctionTranslator<'_, '_> {
                 let wir_type = self.wir_type(scrut_type);
                 let type_id = &self.ref_type_id(scrut_type);
                 for field in fields {
-                    let index = self.field_index(type_id, &field.field_name);
-                    let field_result_ty = self.struct_field_wir_type(type_id, index);
-                    let field_get = WirInstr::StructGet {
-                        type_id: type_id.clone(),
-                        field: index,
-                        expr: Box::new(WirInstr::LocalGet {
+                    let (field_get, field_result_ty) = self.named_field_get(
+                        type_id.clone(),
+                        &field.field_name,
+                        WirInstr::LocalGet {
                             name: scrut_local.to_string(),
                             result_ty: wir_type.clone(),
-                        }),
-                        result_ty: field_result_ty.clone(),
-                    };
+                        },
+                    );
                     match &arena.pats[field.pattern].kind {
                         PatKind::Binding { .. } => {
                             self.emit_pattern_binding_set(
@@ -1493,14 +1480,8 @@ impl FunctionTranslator<'_, '_> {
             nullable: false,
             expr: Box::new(val),
         };
-        let payload_field = WirFieldIdx::variant_payload(0);
-        let payload_result_ty = self.struct_field_wir_type(&case_type_id, payload_field);
-        let get = WirInstr::StructGet {
-            type_id: case_type_id,
-            field: payload_field,
-            expr: Box::new(cast),
-            result_ty: payload_result_ty.clone(),
-        };
+        let (get, payload_result_ty) =
+            self.field_get(case_type_id, WirFieldIdx::variant_payload(0), cast);
         if self.held_box(&payload_result_ty, payload_type).is_some() {
             return self.read_slot(get, &payload_result_ty, payload_type);
         }

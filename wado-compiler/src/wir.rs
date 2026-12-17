@@ -1,9 +1,10 @@
 //! WIR — the tree-structured IR between TIR and the Wasm binary, mapping almost
 //! 1:1 to Wasm instructions while staying readable: locals and types are named
-//! rather than indexed (a struct field is indexed, its name resolved once where
-//! it is built, and unparse prints the name back), value types keep their Wado distinctions instead of
+//! rather than indexed, value types keep their Wado distinctions instead of
 //! collapsing to `i32`, control flow is a tree rather than a flat sequence, value
-//! copies are explicit, and TIR metadata survives for unparse.
+//! copies are explicit, and TIR metadata survives for unparse. A struct field is
+//! the exception to naming: an access carries its index, resolved from the name
+//! once where the access is built, and unparse prints the name back.
 //!
 //! An instruction's operands are its children, not stack values, so a body
 //! reads as an expression and flattens to the stack machine by a post-order
