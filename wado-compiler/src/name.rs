@@ -16,6 +16,7 @@ use crate::lexer::is_ident_continue;
 use crate::module_source::ModuleSource;
 use crate::nir_package::{FieldForm, ReturnShape};
 use crate::syntax::{CONTEXTUAL_KEYWORDS, KEYWORDS, NAME_KEYWORDS};
+use crate::token::Span;
 use heck::{ToKebabCase, ToSnakeCase, ToUpperCamelCase};
 use sha2::{Digest, Sha256};
 use std::fmt;
@@ -185,17 +186,20 @@ pub fn contract_holder_name(method: &str) -> String {
 
 const CONTRACT_HOLDER_PREFIX: &str = "$contract$";
 
-/// The name of the function holding the parameter defaults `function`
-/// declares.
-pub fn defaults_holder_name(function: &str) -> String {
-    format!("$defaults${function}")
+/// The name of the function holding the default written at `at` in the
+/// declaration named `owner`. The declaration's module holds it, where no two
+/// defaults are written at one place.
+pub fn default_holder_name(owner: &str, at: &Span) -> String {
+    format!("{DEFAULT_HOLDER_PREFIX}{owner}${}_{}", at.line, at.column)
 }
 
-/// The name of the function holding the field defaults the struct
-/// `struct_name` declares.
-pub fn field_defaults_holder_name(struct_name: &str) -> String {
-    format!("$field_defaults${struct_name}")
-}
+const DEFAULT_HOLDER_PREFIX: &str = "$default$";
+
+/// The names a default's holder takes the site's file, line and function
+/// under, after the parameters the default names.
+pub const DEFAULT_SITE_FILE: &str = "$site_file";
+pub const DEFAULT_SITE_LINE: &str = "$site_line";
+pub const DEFAULT_SITE_FUNCTION: &str = "$site_function";
 
 /// Whether `function_name` names a trait's `contract` clause holder.
 pub fn is_contract_holder(function_name: &str) -> bool {
@@ -230,11 +234,23 @@ pub fn is_effect_default(name: &str) -> bool {
 /// call-site name a defaulted argument captures. A default implementation's
 /// storage name is an internal detail, so it renders as the operation it
 /// implements (`Log::event`), and a Kiln generator's own function as the
-/// `generate` its author wrote; every other name passes through unchanged.
+/// `generate` its author wrote. Where no function encloses the code, it names
+/// the item that does: a field default's holder names its struct (`Stamp`),
+/// and the initializer of a global declared in `module` names the global
+/// (`G`). Every other name passes through unchanged.
 #[must_use]
-pub fn display_function_name(name: &str) -> String {
+pub fn display_function_name(name: &str, module: &ModuleSource) -> String {
     if name == KILN_ADAPTER_GENERATE {
         return KILN_GENERATE.to_string();
+    }
+    if let Some(global) = name.strip_prefix(&global_name(module, "")) {
+        return global.to_string();
+    }
+    if let Some(rest) = name.strip_prefix(DEFAULT_HOLDER_PREFIX) {
+        let (owner, at) = (rest.split_once('$'))
+            .expect("a default holder's name ends in the place of its default");
+        let closures = at.find("::").map_or("", |from| &at[from..]);
+        return format!("{owner}{closures}");
     }
     let Some(rest) = name.strip_prefix(EFFECT_DEFAULT_PREFIX) else {
         return name.to_string();

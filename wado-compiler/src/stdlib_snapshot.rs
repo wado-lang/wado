@@ -311,15 +311,16 @@ pub(crate) fn rehydrate_tir_module(
 
 /// Whether the program keeps `f`, given the declarations liveness reached, or
 /// every declaration where `live` is `None`, as a snapshot being built does.
-/// An `unchecked` twin goes with the function it was split from, and a defaults
-/// holder, which nothing calls, never stays. Any other synthesized function
+/// An `unchecked` twin and a default's holder go with the declaration they
+/// were made for, and a trait's copy of a default method, which nothing calls,
+/// never stays. Any other synthesized function
 /// declares nothing, so nothing in the graph can name it and it is never
 /// dropped. Nor is a declaration stating its facts: the call naming it may be
 /// one synthesis mints later, and link snapshots it.
 pub(crate) fn kept_by(live: Option<&IndexSet<DefId>>, f: &TirFunction) -> bool {
     let declaration = match f.kind {
-        FunctionKind::UncheckedTwin { of } => Some(of),
-        FunctionKind::DefaultsHolder { .. } | FunctionKind::TraitDefault { .. } => return false,
+        FunctionKind::UncheckedTwin { of } | FunctionKind::DefaultHolder { of, .. } => Some(of),
+        FunctionKind::TraitDefault { .. } => return false,
         FunctionKind::Regular
         | FunctionKind::ValueCopy { .. }
         | FunctionKind::ContractReport

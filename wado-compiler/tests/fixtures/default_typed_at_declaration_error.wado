@@ -1,0 +1,14 @@
+// A default is typed once, at its declaration, with the type parameter's own
+// default applied: the `0` is an `i64`. A site settling `T` to `u8` takes an
+// `i64` it does not fit, rather than a `0` re-typed as `u8`.
+
+fn g<T = i64>(x: T = 0) -> T {
+    return x;
+}
+
+export fn run() {
+    let _ = g::<u8>();
+}
+
+__DATA__
+{"compile_error": ":10:13: analysis error: type mismatch: expected 'u8', found 'i64'", "compile_error_count": 1}

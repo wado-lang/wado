@@ -28,7 +28,7 @@ use crate::knobs::{
     CompileKnobOpt, CompileKnobs, GraphKnobOpt, GraphKnobs, HostKnobOpt, HostKnobs,
 };
 use crate::manifest;
-use crate::test::test_filters;
+use crate::test::{TEST_WORLD, test_filters};
 
 #[derive(Debug)]
 pub struct CheckOptions {
@@ -226,25 +226,19 @@ async fn check_declared_worlds(
         );
         settled.extend(walked);
     }
-    if whole_package && opts.knobs.lints != wado_compiler::Lints::Off {
-        Box::pin(check_package_unused(
-            project,
-            &targets,
-            &entry_runs,
-            settled,
-            opts,
-        ))
-        .await?;
+    if whole_package {
+        Box::pin(check_package(project, &targets, &entry_runs, settled, opts)).await?;
     }
     Ok(())
 }
 
-/// Report the unused items of the package rooted at `project`, decided over
-/// every member at once: what `targets` reach is production code, the rest of
-/// the members are its tests. `entry_runs` holds what each target's own check
-/// generated, and `settled` the modules those checks walked, so a generator
-/// clause runs and warns once, in the first walk that reaches its module.
-async fn check_package_unused(
+/// Check the package rooted at `project` as one program
+/// ([`wado_compiler::compile_package`]): its unused items, decided over every
+/// member at once, and the members no target reaches, its tests. `entry_runs`
+/// holds what each target's own check generated, and `settled` the modules
+/// those checks walked, so a generator clause runs and warns once, in the
+/// first walk that reaches its module.
+async fn check_package(
     project: &manifest::ProjectManifest,
     targets: &[build::BuildTarget],
     entry_runs: &[InvocationIndex],
@@ -347,18 +341,19 @@ async fn check_package_unused(
         );
     }
     host.settle_pins();
-    let lints = wado_compiler::package_unused_diagnostics(
-        &host,
-        &package,
+    let options = wado_compiler::CompilerOptions {
+        log_level: Some(opts.knobs.log_level),
+        lints: opts.knobs.lints,
         invocations,
-        opts.knobs.lints,
-        opts.knobs.log_level,
-    )
-    .await;
-    for lint in lints.into_iter().flatten() {
-        wado_compiler::CompilerHost::emit_diagnostic(&host, lint);
-    }
-    check_outcome(&host, false, opts)
+        ..Default::default()
+    };
+    // The test world, as `wado test` compiles each member: a member that is a
+    // program of another world (a generator, a script) keeps its own exports.
+    let world = CheckWorld::Target(TEST_WORLD.to_string());
+    let failed = wado_compiler::compile_package(&host, package, analysis(world, options))
+        .await
+        .is_err();
+    check_outcome(&host, failed, opts)
 }
 
 /// Check `path` against `world`, under `manifest_pair`, the manifest nearest it.
@@ -405,21 +400,28 @@ pub(crate) async fn analyze(
     world: CheckWorld,
     options: wado_compiler::CompilerOptions,
 ) -> Result<(), wado_compiler::CompileFailure> {
+    let entry_name = path.to_string_lossy().into_owned();
+    wado_compiler::compile_with_options(source, host, Some(&entry_name), analysis(world, options))
+        .await
+        .map(drop)
+}
+
+/// `options` for a compile whose component is discarded, under `world`. At
+/// `O0`: the optimization loop reports nothing, and on a large program it is
+/// most of the run. The phases around it stay, so every diagnostic a build
+/// produces still lands.
+fn analysis(
+    world: CheckWorld,
+    options: wado_compiler::CompilerOptions,
+) -> wado_compiler::CompilerOptions {
     let (target_world, lib_world) = world.options();
-    // At `O0`, since the component is discarded: the optimization loop reports
-    // nothing, and on a large program it is most of the run. The phases around
-    // it stay, so every diagnostic a build produces still lands.
-    let options = wado_compiler::CompilerOptions {
+    wado_compiler::CompilerOptions {
         target_world,
         lib_world,
         opt_level: wado_compiler::OptLevel::O0,
         analysis_only: true,
         ..options
-    };
-    let entry_name = path.to_string_lossy().into_owned();
-    wado_compiler::compile_with_options(source, host, Some(&entry_name), options)
-        .await
-        .map(drop)
+    }
 }
 
 /// How a check ends once `host` holds what it reported: an error fails it,

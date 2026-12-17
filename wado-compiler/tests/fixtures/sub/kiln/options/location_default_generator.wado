@@ -1,0 +1,18 @@
+// A Kiln generator whose option defaults to a location literal, which reports
+// this file, where the struct is declared.
+
+use { Request, Response, OutputFile, Error } from "core:kiln";
+
+export struct Options {
+    pub line: i32 = #line,
+}
+
+export fn generate(req: Request<Options>) -> Result<Response, Error> {
+    return Result::Ok(Response {
+        files: [OutputFile {
+            path: "greeting.wado",
+            content: `${req.origin().header()}pub fn greeting() -> String { return "${req.options.line}"; }`,
+            is_entry: true,
+        }],
+    });
+}

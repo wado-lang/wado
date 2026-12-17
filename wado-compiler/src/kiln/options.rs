@@ -16,9 +16,11 @@ use crate::primitive::PrimitiveType;
 use crate::reach::Reach;
 use crate::semantics::Semantics;
 use crate::symbol::SymbolKind;
-use crate::tir::{FunctionRef, ResolvedType, TirExpr, TirExprKind, TirField, TirModule, TypeId};
+use crate::tir::{
+    FunctionRef, ResolvedType, TemplateId, TirExpr, TirExprKind, TirField, TirModule, TirStmtKind,
+    TypeId,
+};
 use crate::token::Span;
-use crate::type_table::TypeTable;
 
 /// Structural description of a generator's `export struct Options`.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -253,7 +255,7 @@ fn lower_field(
     let default = field
         .default_expr
         .as_deref()
-        .and_then(|e| evaluate_literal(e, &ty, &sem.types, module, &field.name, diagnostics));
+        .and_then(|e| evaluate_literal(e, &ty, sem, module, &field.name, diagnostics));
     Some(OptionsField {
         name: field.name.clone(),
         ty,
@@ -481,11 +483,14 @@ fn enum_variants(
 fn evaluate_literal(
     expr: &TirExpr,
     ty: &OptionsType,
-    types: &TypeTable,
+    sem: &Semantics,
     module: &ModuleSource,
     field_name: &str,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Option<CanonicalValue> {
+    if let Some(held) = held_default(expr, sem) {
+        return evaluate_literal(&held, ty, sem, module, field_name, diagnostics);
+    }
     match (&expr.kind, ty) {
         (TirExprKind::BoolLiteral(b), OptionsType::Bool) => Some(CanonicalValue::Bool(*b)),
         (
@@ -534,7 +539,7 @@ fn evaluate_literal(
                     Some(f) => evaluate_literal(
                         &f.value,
                         &desc_field.ty,
-                        types,
+                        sem,
                         module,
                         &desc_field.name,
                         diagnostics,
@@ -561,12 +566,12 @@ fn evaluate_literal(
             Some(CanonicalValue::Struct(out))
         }
         (_, OptionsType::Option(inner)) => {
-            evaluate_literal(expr, inner, types, module, field_name, diagnostics)
+            evaluate_literal(expr, inner, sem, module, field_name, diagnostics)
                 .map(|v| CanonicalValue::Some(Box::new(v)))
         }
         (_, OptionsType::List(inner)) if let Some(elements) = coerced_array(expr) => elements
             .iter()
-            .map(|e| evaluate_literal(e, inner, types, module, field_name, diagnostics))
+            .map(|e| evaluate_literal(e, inner, sem, module, field_name, diagnostics))
             .collect::<Option<Vec<_>>>()
             .map(CanonicalValue::List),
         (_, OptionsType::Map(inner))
@@ -577,7 +582,7 @@ fn evaluate_literal(
             // carries, keeps its last value as that call does.
             let mut entries = BTreeMap::new();
             for (key, value) in pairs {
-                let value = evaluate_literal(value, inner, types, module, field_name, diagnostics)?;
+                let value = evaluate_literal(value, inner, sem, module, field_name, diagnostics)?;
                 entries.insert(key.to_string(), value);
             }
             Some(CanonicalValue::Map(entries.into_iter().collect()))
@@ -592,6 +597,29 @@ fn evaluate_literal(
             None
         }
     }
+}
+
+/// What the holder `expr` calls returns, where `expr` calls a default's
+/// holder: a field's default, or one a nested struct literal omits.
+fn held_default(expr: &TirExpr, sem: &Semantics) -> Option<TirExpr> {
+    let TirExprKind::Call { func, .. } = &expr.kind else {
+        return None;
+    };
+    let Some(TemplateId::Default { .. }) = func.template else {
+        return None;
+    };
+    let holder = (sem.tir_modules.get(&func.module_source))
+        .and_then(|home| home.find_function(&func.name))
+        .expect("a struct's module keeps its defaults' holders");
+    let holder = holder.borrow();
+    let body = holder.body.as_ref().expect("a holder has a body");
+    let [stmt] = body.stmts.as_slice() else {
+        unreachable!("a holder's body is the one return of its default");
+    };
+    let TirStmtKind::Return { value: Some(value) } = &stmt.kind else {
+        unreachable!("a holder's body is the one return of its default");
+    };
+    Some(value.clone())
 }
 
 /// The elements of a `[…]` or `{ k: v, … }` literal, which literal coercion

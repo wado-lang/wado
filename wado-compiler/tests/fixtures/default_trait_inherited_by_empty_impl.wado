@@ -1,0 +1,16 @@
+// A trait method's default fills where an impl inherits the method whole,
+// the block writing nothing of its own.
+
+trait Tr<A> with () {
+    fn f(x: i32 = 1) -> i32 { return x; }
+    fn g(&self, x: i32 = 2) -> i32 { return x; }
+}
+
+struct S { v: i32 }
+
+impl Tr<i32> for S {}
+
+test {
+    assert S::f() == 1;
+    assert S { v: 0 }.g() == 2;
+}
