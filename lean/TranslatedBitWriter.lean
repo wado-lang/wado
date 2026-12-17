@@ -229,7 +229,7 @@ theorem flush_holds (F : Nat) (hF : 4 < F) (w : BW) (bs : List Bool) (h : Holds 
 
 theorem new_ok (F : Nat) : ∃ w, Yields F «core:zlib/core:zlib/BitWriter::new» w ∧ Holds w [] := by
   refine ⟨⟨⟨#[], Int32.ofNat 0⟩, UInt64.ofNat 0, Int32.ofNat 0⟩, ?_, [], [], rfl, rfl, by simp, rfl, rfl,
-    ⟨⟨rfl, fun k hk => by simp [packBits_size] at hk, by simp [packBits_size], by simp [packBits_size]⟩, by simp⟩⟩
+    ⟨⟨⟨rfl, by simp [packBits_size], fun k hk => by simp [packBits_size] at hk⟩, by simp [packBits_size]⟩, by simp⟩⟩
   rw [«core:zlib/core:zlib/BitWriter::new»]
   wado_step [«core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2503>>::from»,
     Builtin.array_len]

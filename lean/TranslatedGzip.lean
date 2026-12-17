@@ -25,10 +25,6 @@ theorem starts_eq {input : Bytes} {data : ByteArray} (hr : Rep input data) (i : 
 def FieldEnd (data : ByteArray) (pos q : Nat) : Prop :=
   skipZeroTerminated data pos = .ok q ∨ q = data.size ∧ ∃ e, skipZeroTerminated data pos = .error e
 
-/-- A translated byte list or string that holds the bytes `d`. -/
-def HoldsBytes (repr : Array UInt8) (used : Int32) (d : ByteArray) : Prop :=
-  used = Int32.ofNat d.size ∧ d.size ≤ repr.size ∧ ∀ k < d.size, repr[k]! = d[k]!
-
 /-- The bytes Wado copied out of `data` from `a`, up to `b` or the end. -/
 theorem holds_extract {input : Bytes} {data : ByteArray} (hr : Rep input data) {a b : Nat}
     {repr : Array UInt8} {used : Int32} (hu : used = Int32.ofNat (min b data.size - a))

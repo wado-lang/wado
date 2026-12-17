@@ -27,7 +27,7 @@ theorem holds_set (repr : Array UInt8) (d : ByteArray) (v : UInt8) (hd : ∀ k <
     (hg : d.size < repr.size) (hcap : repr.size < 2 ^ 30) :
     Filled ⟨repr.set! d.size v, Int32.ofNat (d.size + 1)⟩ (d ++ ⟨#[v]⟩) := by
   have hsz : (d ++ ⟨#[v]⟩).size = d.size + 1 := by rw [ByteArray.size_append, one_size]
-  refine ⟨⟨by rw [hsz], fun k hk => ?_, by simp only [hsz, Array.size_set!]; omega, by omega⟩,
+  refine ⟨⟨⟨by rw [hsz], by simp only [hsz, Array.size_set!]; omega, fun k hk => ?_⟩, by omega⟩,
     by simp only [Array.size_set!]; omega⟩
   rw [hsz] at hk
   rw [append_get! d _ k (by rw [one_size]; omega), Array.set!_eq_setIfInBounds,
@@ -41,7 +41,7 @@ theorem holds_set (repr : Array UInt8) (d : ByteArray) (v : UInt8) (hd : ∀ k <
 theorem push_ok (l : Bytes) (d : ByteArray) (v : UInt8) (h : Filled l d) (hs : d.size < 2 ^ 28) :
     ∃ l', «core:prelude/list.wado/core:prelude/list.wado/List<u8>::push» l v = pure ((), l') ∧
       Filled l' (d ++ ⟨#[v]⟩) := by
-  obtain ⟨⟨hu, hd, hsz, -⟩, hcap⟩ := h
+  obtain ⟨⟨⟨hu, hsz, hd⟩, -⟩, hcap⟩ := h
   obtain ⟨repr, used⟩ := l
   simp only at hu hd hsz hcap
   subst hu
@@ -66,16 +66,16 @@ theorem push_ok (l : Bytes) (d : ByteArray) (v : UInt8) (h : Filled l d) (hs : d
 theorem reserve_ok (l : Bytes) (d : ByteArray) (w : Nat) (h : Filled l d) (hs : d.size + w < 2 ^ 28) :
     ∃ l', «core:prelude/list.wado/core:prelude/list.wado/List<u8>::reserve» l (Int32.ofNat w) = pure ((), l') ∧
       Filled l' d ∧ d.size + w ≤ l'.repr.size := by
-  obtain ⟨⟨hu, hd, hsz, h30⟩, hcap⟩ := h
+  obtain ⟨⟨⟨hu, hsz, hd⟩, h30⟩, hcap⟩ := h
   obtain ⟨repr, used⟩ := l
   simp only at hu hd hsz hcap
   subst hu
   by_cases hg : d.size + w ≤ repr.size
-  · refine ⟨⟨repr, Int32.ofNat d.size⟩, ?_, ⟨⟨rfl, hd, hsz, h30⟩, hcap⟩, hg⟩
+  · refine ⟨⟨repr, Int32.ofNat d.size⟩, ?_, ⟨⟨⟨rfl, hsz, hd⟩, h30⟩, hcap⟩, hg⟩
     wado_step [«core:prelude/list.wado/core:prelude/list.wado/List<u8>::reserve»,
       «core:prelude/array.wado/Array<u8>::len», Builtin.array_len, hg]
   · refine ⟨⟨copied (Array.replicate (max (repr.size * 2) (max (d.size + w) 4)) default) 0 repr 0 d.size,
-      Int32.ofNat d.size⟩, ?_, ⟨⟨rfl, fun k hk => ?_, by simp; omega, h30⟩, by simp; omega⟩, by simp; omega⟩
+      Int32.ofNat d.size⟩, ?_, ⟨⟨⟨rfl, by simp; omega, fun k hk => ?_⟩, h30⟩, by simp; omega⟩, by simp; omega⟩
     · wado_step [«core:prelude/list.wado/core:prelude/list.wado/List<u8>::reserve»,
         «core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow_to»,
         «core:prelude/array.wado/Array<u8>::len», Builtin.array_len, Builtin.array_move, hg]
@@ -129,7 +129,7 @@ theorem pushes_holds (l : Bytes) (d : ByteArray) (f : Nat → UInt8) (h : Filled
     rw [e]; exact h
   | succ i ih =>
     intro hi
-    obtain ⟨⟨⟨hu, hd, hsz, -⟩, hcap⟩, hrs⟩ := ih (by omega)
+    obtain ⟨⟨⟨⟨hu, hsz, hd⟩, -⟩, hcap⟩, hrs⟩ := ih (by omega)
     have hds : (d ++ byteRun f i).size = d.size + i := by simp [ByteArray.size_append, byteRun_size]
     rw [hds] at hd hsz
     have := holds_set (pushes l d.size f i).repr (d ++ byteRun f i) (f i)
@@ -161,7 +161,7 @@ theorem le_loop (F w : Nat) (hw : w ≤ 4) (hF : w < F) (x : UInt64) (l : Bytes)
   have hc := h.cap
   refine loop_yields _ _ (fun i => (pushes l d.size (leByte x.toNat) i, Int32.ofNat i)) w F rfl hF ?_ ?_
   · intro i hi
-    obtain ⟨⟨⟨hu, -, hsz, -⟩, -⟩, hrs⟩ := pushes_holds l d (leByte x.toNat) h i (by omega)
+    obtain ⟨⟨⟨⟨hu, hsz, -⟩, -⟩, -⟩, hrs⟩ := pushes_holds l d (leByte x.toNat) h i (by omega)
     simp only [ByteArray.size_append, leBytes_size] at hu hsz
     wado_step [push_within_ok _ _ _ hu (by omega), hi, le_byte x i (by omega)]
     exact Yields.pure_of_eq rfl
@@ -209,7 +209,7 @@ theorem holds_copy (dst : Array UInt8) (d e : ByteArray) (r : Array UInt8) (a : 
     (he : a + e.size ≤ r.size) (hr : ∀ k < e.size, r[a + k]! = e[k]!) :
     Filled ⟨copied dst d.size r a e.size, Int32.ofNat (d.size + e.size)⟩ (d ++ e) := by
   have hsz : (d ++ e).size = d.size + e.size := ByteArray.size_append
-  refine ⟨⟨by rw [hsz], fun k hk => ?_, by simp only [hsz, copied_size]; omega, by omega⟩,
+  refine ⟨⟨⟨by rw [hsz], by simp only [hsz, copied_size]; omega, fun k hk => ?_⟩, by omega⟩,
     by simp only [copied_size]; omega⟩
   rw [hsz] at hk
   rw [copied_get _ _ _ _ _ _ (by omega), append_get! d e k (by omega)]
@@ -228,12 +228,12 @@ theorem extend_from_slice_ok (l : Bytes) (d e : ByteArray) (r : Array UInt8) (a 
     (hs : d.size + e.size < 2 ^ 28) :
     ∃ l', «core:prelude/list.wado/core:prelude/list.wado/List<u8>::extend_from_slice» l
         ⟨r, Int32.ofNat a, Int32.ofNat (a + e.size)⟩ = pure ((), l') ∧ Filled l' (d ++ e) := by
-  obtain ⟨⟨hu, hd, hsz, h30⟩, hcap⟩ := h
+  obtain ⟨⟨⟨hu, hsz, hd⟩, h30⟩, hcap⟩ := h
   obtain ⟨repr, used⟩ := l
   simp only at hu hd hsz hcap
   subst hu
   by_cases h0 : e.size = 0
-  · refine ⟨⟨repr, Int32.ofNat d.size⟩, ?_, by rw [append_empty d e h0]; exact ⟨⟨rfl, hd, hsz, h30⟩, hcap⟩⟩
+  · refine ⟨⟨repr, Int32.ofNat d.size⟩, ?_, by rw [append_empty d e h0]; exact ⟨⟨⟨rfl, hsz, hd⟩, h30⟩, hcap⟩⟩
     wado_step [«core:prelude/list.wado/core:prelude/list.wado/List<u8>::extend_from_slice», h0]
   by_cases hg : d.size + e.size ≤ repr.size
   · refine ⟨_, ?_, holds_copy repr d e r a hd hg hcap he hr⟩
@@ -275,7 +275,7 @@ theorem with_capacity_ok (cap : Nat) (hcap : cap < 2 ^ 30) :
     «core:prelude/list.wado/core:prelude/list.wado/List<u8>::with_capacity» (Int32.ofNat cap) =
       pure ⟨Array.replicate cap default, 0⟩ ∧ Filled ⟨Array.replicate cap default, 0⟩ .empty :=
   ⟨by wado_step [«core:prelude/list.wado/core:prelude/list.wado/List<u8>::with_capacity»],
-    ⟨⟨rfl, fun _ h => absurd h (Nat.not_lt_zero _), Nat.zero_le _, by decide⟩, by simp; omega⟩⟩
+    ⟨⟨⟨rfl, Nat.zero_le _, fun _ h => absurd h (Nat.not_lt_zero _)⟩, by decide⟩, by simp; omega⟩⟩
 
 /-! ## The header's fields -/
 
@@ -394,7 +394,7 @@ theorem lowered_list_ok (l : Bytes) (D : ByteArray) (h : Filled l D) (h0 : 0 < D
         .ok (⟨Int32.ofNat p, Int32.ofNat D.size, Int32.ofNat D.size, ⟨mem.cells.size⟩, .None, false⟩, mem1) ∧
       Heap bs1 bins1 fr1 mem1 ∧ fr1 ≤ fr + wide D.size ∧ mem1.blocks = (p, D.size) :: mem.blocks ∧
       (∀ q m, (q, m) ∈ mem.blocks → q ≠ p) ∧ Viewed p D 0 D.size ⟨mem.cells.size⟩ mem1 := by
-  obtain ⟨⟨hu, hd, hsz, h30⟩, -⟩ := h
+  obtain ⟨⟨⟨hu, hsz, hd⟩, h30⟩, -⟩ := h
   obtain ⟨mem', p, bs', bins', fr', hr, hh', hfr', hbl, hpb, hsz', hap, -, hce, -, -⟩ :=
     realloc_alloc_ok mem F D.size hh 0 1 h0 (by omega) hF hroom
   have hblk := hh'.block (p := p) (m := D.size) (by rw [hbl]; exact List.mem_cons_self ..)
@@ -575,7 +575,7 @@ theorem gzip_header_bytes_reads_back (w : «core:zlib/GzipHeader») (os : Nat) (
     unfold wide; rw [specOf, hds]; omega
   obtain ⟨out, mem', bs', bins', fr', ev, hout, hh', hbl, -⟩ := gzip_header_bytes_ok w os e n c cap hos hos8 he hn hc
     he16 hsz hcap mem F hh hF (by omega)
-  obtain ⟨⟨hu, hd, hs, -⟩, -⟩ := hout
+  obtain ⟨⟨⟨hu, hs, hd⟩, -⟩, -⟩ := hout
   refine ⟨out, mem', bs', bins', fr', ev, hh', hbl, _, ⟨hu, hs, hd⟩, fun rest => ?_, ?_⟩
   · refine gzipHeader_headerBytes _ ⟨hos8, fun x hx => ?_, fun x hx => ?_, fun x hx => ?_⟩ rest
     · rw [opt_some hx]; exact he16
