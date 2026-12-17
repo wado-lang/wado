@@ -3292,7 +3292,7 @@ impl SolverBridge {
     ) -> Matched {
         let reached = || Matched::Reaches {
             binding: ImplBinding::default(),
-            noted: Noted::default(),
+            noted: Box::default(),
             unknowns: Vec::new(),
             minted: 0,
         };
@@ -3461,7 +3461,7 @@ impl SolverBridge {
         match impl_binding(&self.program, &env, def, &asked, &trait_args) {
             Some(binding) => Matched::Reaches {
                 binding,
-                noted: noted.into_inner(),
+                noted: Box::new(noted.into_inner()),
                 unknowns: unknowns.into_inner(),
                 minted: fresh,
             },
@@ -3861,7 +3861,7 @@ enum Matched {
         /// What the match binds, in the solver's terms.
         binding: ImplBinding,
         /// The type each part of the asked type was lowered from.
-        noted: Noted,
+        noted: Box<Noted>,
         /// The variables standing for positions not known yet.
         unknowns: Vec<Var>,
         /// How many variables the match minted for positions it could not
