@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797479778522,
+  "lastUpdate": 1797481865445,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -94985,6 +94985,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 347173,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "58c59181a217341c61aada028a2df8ce6a256edc",
+          "message": "Merge pull request #3095 from wado-lang/gfx/focused-allen-t5aml3\n\nfeat(test): hold package README examples to the code the tests compile",
+          "timestamp": "2026-12-17T12:36:33+09:00",
+          "tree_id": "8553be7b8d39737a2295bde6245833261faa4a64",
+          "url": "https://github.com/wado-lang/wado/commit/58c59181a217341c61aada028a2df8ce6a256edc"
+        },
+        "date": 1797481865169,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7701,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25860,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 347167,
             "unit": "bytes"
           }
         ]
