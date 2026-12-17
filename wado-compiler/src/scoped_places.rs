@@ -170,6 +170,9 @@ struct Scope {
     written: Option<Span>,
     /// Whether a stale read was reported, so one scope warns once.
     reported: bool,
+    /// The container and key of a held element, which run before the scope
+    /// reads the copy it holds, so nothing they write is lost to its store.
+    ahead: Option<Span>,
 }
 
 struct Checker<'a> {
@@ -320,6 +323,7 @@ impl Checker<'_> {
         if let Some(lent) = source_place::lent(scrutinee) {
             return self
                 .held_element(Write::Lend(lent))
+                .map(|(element, _)| element)
                 .or_else(|| self.place(lent));
         }
         let ty = self.sem.expression_type(scrutinee.id())?;
@@ -349,13 +353,14 @@ impl Checker<'_> {
         bindings.1
     }
 
-    fn open(&mut self, place: Place, kind: ScopeKind) {
+    fn open(&mut self, place: Place, kind: ScopeKind, ahead: Option<Span>) {
         self.scopes.push(Scope {
             place,
             kind,
             depth: self.depth + 1,
             written: None,
             reported: false,
+            ahead,
         });
     }
 
@@ -365,9 +370,9 @@ impl Checker<'_> {
         // A scrutinee holding a copy of an element stores it back after the
         // arm, whatever the pattern binds.
         if let Some(lent) = source_place::lent(scrutinee)
-            && let Some(element) = self.held_element(Write::Lend(lent))
+            && let Some((element, ahead)) = self.held_element(Write::Lend(lent))
         {
-            self.open(element, ScopeKind::Held);
+            self.open(element, ScopeKind::Held, Some(ahead));
             return true;
         }
         let Some(place) = self.lent_place(scrutinee) else {
@@ -377,7 +382,7 @@ impl Checker<'_> {
         if holders.is_empty() {
             return false;
         }
-        self.open(place, ScopeKind::Arm { holders });
+        self.open(place, ScopeKind::Arm { holders }, None);
         true
     }
 
@@ -399,7 +404,7 @@ impl Checker<'_> {
         if self.written_in_guard(&written, span) {
             return;
         }
-        let found = self.innermost(written.root, |scope| {
+        let found = self.innermost(written.root, span, |scope| {
             let (w, p) = (&written.spelled, &scope.place.spelled);
             match (&scope.kind, written.overlap(&scope.place)) {
                 (ScopeKind::Arm { .. }, Overlap::Certain) => Some(Found::Error(format!(
@@ -440,7 +445,7 @@ impl Checker<'_> {
                 _ => None,
             }
         });
-        let found = found.or_else(|| self.aliased(&written));
+        let found = found.or_else(|| self.aliased(&written, span));
         self.found(found, span);
     }
 
@@ -454,7 +459,7 @@ impl Checker<'_> {
         if self.written_in_guard(&lent, span) {
             return;
         }
-        let found = self.innermost(lent.root, |scope| {
+        let found = self.innermost(lent.root, span, |scope| {
             let (l, p) = (&lent.spelled, &scope.place.spelled);
             match scope.kind {
                 _ if lent.overlap(&scope.place) == Overlap::None => None,
@@ -471,7 +476,7 @@ impl Checker<'_> {
                 ))),
             }
         });
-        let found = found.or_else(|| self.aliased(&lent));
+        let found = found.or_else(|| self.aliased(&lent, span));
         self.found(found, span);
     }
 
@@ -492,9 +497,10 @@ impl Checker<'_> {
         true
     }
 
-    /// A write to `written` through a reference that may name a scope's root:
-    /// one of the root's type, reaching the scope's place along the same steps.
-    fn aliased(&self, written: &Place) -> Option<Found> {
+    /// A write to `written`, at `at`, through a reference that may name a
+    /// scope's root: one of the root's type, reaching the scope's place along
+    /// the same steps.
+    fn aliased(&self, written: &Place, at: Span) -> Option<Found> {
         let types = &self.sem.types;
         let pointee = |root: AstId| self.sem.local_type(root).map(|ty| types.peel_refs(ty));
         let through = self.sem.local_type(written.root)?;
@@ -504,7 +510,7 @@ impl Checker<'_> {
         if !types.is_reference(through) || holds_an_arm {
             return None;
         }
-        self.scopes.iter().rev().find_map(|scope| {
+        self.around(at).find_map(|scope| {
             let mut as_scope = written.clone();
             as_scope.root = scope.place.root;
             (written.root != scope.place.root
@@ -520,12 +526,25 @@ impl Checker<'_> {
         })
     }
 
-    /// The verdict of the innermost scope `verdict` answers for. An arm whose
-    /// binding `root` is ends the search: a write through it is the arm's own.
-    fn innermost(&self, root: AstId, verdict: impl Fn(&Scope) -> Option<Found>) -> Option<Found> {
+    /// The open scopes a write at `at` runs inside, innermost first: a held
+    /// element's container and key run before its scope holds it.
+    fn around(&self, at: Span) -> impl Iterator<Item = &Scope> {
         self.scopes
             .iter()
             .rev()
+            .filter(move |scope| !scope.ahead.is_some_and(|ahead| ahead.encloses(&at)))
+    }
+
+    /// The verdict of the innermost scope around a write at `at` that
+    /// `verdict` answers for. An arm whose binding `root` is ends the search:
+    /// a write through it is the arm's own.
+    fn innermost(
+        &self,
+        root: AstId,
+        at: Span,
+        verdict: impl Fn(&Scope) -> Option<Found>,
+    ) -> Option<Found> {
+        self.around(at)
             .take_while(
                 |scope| !matches!(&scope.kind, ScopeKind::Arm { holders } if holders.contains(&root)),
             )
@@ -547,37 +566,41 @@ impl Checker<'_> {
     }
 
     /// The outermost element `write` holds a copy of, which `IndexAssign`
-    /// stores back whole when the hold ends, spelled as `write` names it.
-    fn held_element(&self, write: Write<'_>) -> Option<Place> {
+    /// stores back whole when the hold ends, spelled as `write` names it, and
+    /// the span of its container and key.
+    fn held_element(&self, write: Write<'_>) -> Option<(Place, Span)> {
         let element = landing_subscripts(write, &self.sem.types, |id| self.sem.expression_type(id))
             .into_iter()
             .rfind(|index| self.sem.stores_element_back(index.id))?;
-        Some(Place {
+        let place = Place {
             spelled: unparse_expr_source(write.place()),
             ..self.index_place(element)?
-        })
+        };
+        Some((place, element.span))
     }
 
     /// The places a call stores back to when it returns: the element a
     /// `&mut self` `receiver` or a `&mut` argument holds a copy of, or a place
     /// of a type replaced on assignment an argument lends. Each is paired with
-    /// whether it is a held element.
-    fn scoped_operands(&self, receiver: Option<&Expr>, args: &[Expr]) -> Vec<(Place, Span, bool)> {
+    /// its operand's span and, for a held element, the span of its container
+    /// and key.
+    fn scoped_operands(
+        &self,
+        receiver: Option<&Expr>,
+        args: &[Expr],
+    ) -> Vec<(Place, Span, Option<Span>)> {
         let held_receiver = receiver.and_then(|receiver| {
-            Some((
-                self.held_element(Write::Receiver(receiver))?,
-                receiver.span(),
-                true,
-            ))
+            let (element, ahead) = self.held_element(Write::Receiver(receiver))?;
+            Some((element, receiver.span(), Some(ahead)))
         });
         let lent = args.iter().filter_map(|arg| {
             let lent = source_place::lent(arg)?;
-            if let Some(element) = self.held_element(Write::Lend(lent)) {
-                return Some((element, arg.span(), true));
+            if let Some((element, ahead)) = self.held_element(Write::Lend(lent)) {
+                return Some((element, arg.span(), Some(ahead)));
             }
             let ty = self.sem.expression_type(lent.id())?;
             self.stores_back(ty)
-                .then(|| Some((self.place(lent)?, arg.span(), false)))?
+                .then(|| Some((self.place(lent)?, arg.span(), None)))?
         });
         held_receiver.into_iter().chain(lent).collect()
     }
@@ -618,12 +641,12 @@ impl Checker<'_> {
         let scoped = self.scoped_operands(receiver, args);
         let refused: Vec<Span> = scoped
             .iter()
-            .filter(|&&(ref place, at, held)| held && self.refuse_nested_hold(place, at))
+            .filter(|&&(ref place, at, ahead)| ahead.is_some() && self.refuse_nested_hold(place, at))
             .map(|&(_, at, _)| at)
             .collect();
         let open = self.scopes.len();
-        for (place, _, _) in &scoped {
-            self.open(place.clone(), ScopeKind::Call);
+        for &(ref place, _, ahead) in &scoped {
+            self.open(place.clone(), ScopeKind::Call, ahead);
         }
         walk(self);
         self.scopes.truncate(open);
@@ -701,10 +724,10 @@ impl Checker<'_> {
         let held = self.held_element(Write::Assign(target));
         let refused = held
             .as_ref()
-            .is_some_and(|element| self.refuse_nested_hold(element, target.span()));
+            .is_some_and(|(element, _)| self.refuse_nested_hold(element, target.span()));
         let open = self.scopes.len();
-        if let Some(element) = held {
-            self.open(element, ScopeKind::Held);
+        if let Some((element, ahead)) = held {
+            self.open(element, ScopeKind::Held, Some(ahead));
         }
         value_walk(self);
         self.visit_subscripts(target);
@@ -869,7 +892,7 @@ impl AstVisitor<'_> for Checker<'_> {
                 if self.sem.walks_by_index(s.id)
                     && let Some(place) = self.lent_place(&s.iterable)
                 {
-                    self.open(place, ScopeKind::Turn);
+                    self.open(place, ScopeKind::Turn, None);
                 }
                 self.visit_block(&s.body);
                 self.scopes.truncate(open);

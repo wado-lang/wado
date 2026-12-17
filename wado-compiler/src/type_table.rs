@@ -8264,49 +8264,52 @@ impl TypeTable {
         self.unify_apart((Side::Left, a), (Side::Right, b), &mut subst)
     }
 
-    /// Whether every instance of the types `specific` on which each pair of
-    /// types `within` is one is an instance of `general`, the parameters of
-    /// `general` kept apart from the rest: matching binds only `general`'s,
-    /// each parameter once across the list. Where the pairs never meet, no
-    /// instance is left to cover.
-    pub fn covers<const N: usize, const M: usize>(
-        &self,
-        general: [TypeId; N],
-        specific: [TypeId; N],
-        within: [[TypeId; 2]; M],
-    ) -> bool {
+    /// Whether every instance of the types `specific` is one of `general`, the
+    /// two sides' type parameters kept apart: matching binds only `general`'s,
+    /// each parameter once across the list.
+    pub fn covers<const N: usize>(&self, general: [TypeId; N], specific: [TypeId; N]) -> bool {
         let mut subst = IndexMap::default();
-        if !within
-            .into_iter()
-            .all(|[a, b]| self.unify_apart((Side::Right, a), (Side::Right, b), &mut subst))
-        {
-            return true;
-        }
-        let narrowed = subst.len();
         general.into_iter().zip(specific).all(|(general, specific)| {
             self.unify_apart((Side::Left, general), (Side::Right, specific), &mut subst)
-        }) && subst.keys().skip(narrowed).all(|&(side, _)| side == Side::Left)
+        }) && subst.keys().all(|&(side, _)| side == Side::Left)
     }
 
-    /// Whether two impls' `[target, key, output]` name one output wherever
-    /// their targets and keys both apply, their type parameters kept apart:
-    /// `None` where no type instantiates both, else whether the outputs are one
-    /// type under the most general instance of both.
-    pub fn overlapping_outputs_agree(&self, a: [TypeId; 3], b: [TypeId; 3]) -> Option<bool> {
+    /// Where the types `a` and `b` of two declarations' heads meet: the most
+    /// general instance of both, their type parameters kept apart. `None`
+    /// where no type instantiates both.
+    pub fn meet<const N: usize>(&self, a: [TypeId; N], b: [TypeId; N]) -> Option<Meet> {
         let mut subst = IndexMap::default();
-        let mut unify =
-            |at: usize| self.unify_apart((Side::Left, a[at]), (Side::Right, b[at]), &mut subst);
-        if !(unify(0) && unify(1)) {
-            return None;
-        }
-        drop(unify);
+        a.into_iter()
+            .zip(b)
+            .all(|(a, b)| self.unify_apart((Side::Left, a), (Side::Right, b), &mut subst))
+            .then_some(Meet(subst))
+    }
+
+    /// Whether `a`, of the first head's declaration, and `b`, of the second's,
+    /// are one type wherever the heads meet: one without narrowing `meet`.
+    pub fn one_at(&self, meet: &Meet, a: TypeId, b: TypeId) -> bool {
+        let mut subst = meet.0.clone();
         let bound = subst.len();
-        // Binding a parameter more would make the outputs one only on a
-        // narrower instance than the overlap.
-        Some(
-            self.unify_apart((Side::Left, a[2]), (Side::Right, b[2]), &mut subst)
-                && subst.len() == bound,
-        )
+        self.unify_apart((Side::Left, a), (Side::Right, b), &mut subst) && subst.len() == bound
+    }
+
+    /// `ty`, of either head's declaration, where the heads meet. A parameter
+    /// is told apart by its declaration, so two declarations' do not clash.
+    pub fn at_meet(&mut self, meet: &Meet, mut ty: TypeId) -> TypeId {
+        let values: TypeArgMap = meet
+            .0
+            .iter()
+            .map(|(&(_, param), &(_, value))| (param, value))
+            .collect();
+        // A value may name a parameter bound in turn; the occurs check keeps
+        // the chain finite.
+        loop {
+            let next = self.substitute_type_params(ty, &values);
+            if next == ty {
+                return ty;
+            }
+            ty = next;
+        }
     }
 
     fn unify_apart(
@@ -8381,6 +8384,10 @@ enum Side {
 }
 
 type Term = (Side, TypeId);
+
+/// The most general instance of two declarations' heads, as
+/// [`TypeTable::meet`] finds it.
+pub struct Meet(IndexMap<(Side, TypeParamId), Term>);
 
 /// How many characters of a template's text its type name shows.
 const TEMPLATE_NAME_MAX_CHARS: usize = 50;

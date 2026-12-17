@@ -26,7 +26,7 @@ use crate::tir::{
     positional_substitution, slots_from_impl_args,
 };
 use crate::token::Span;
-use crate::type_table::{TargetBinding, TypeTable};
+use crate::type_table::{Meet, TargetBinding, TypeTable};
 
 use super::Elaborator;
 use super::call::{
@@ -3737,44 +3737,58 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             if at == position {
                 continue;
             }
+            // This impl and one of `theirs` meet where `on`, the target as
+            // that impl names it, and their target take one instance, at one
+            // key: there both bounds must hold for the outputs to clash.
+            let meet = |on: TypeId, [their_target, their_key, _]: [TypeId; 3]| {
+                let tt = self.tysys.type_table.borrow();
+                tt.meet([on, key], [their_target, their_key])
+            };
+            let at_meet = |meet: &Meet, ty: TypeId| {
+                self.tysys.type_table.borrow_mut().at_meet(meet, ty)
+            };
             // Each impl of an overlapping pair meets the other, so the pair is
             // reported once, at the impl of the trait listed later. An impl a
             // newtype inherits knows no newtype, so it is reported here.
-            let clash = |on: TypeId, mine: Option<DefId>, theirs: &[(DefId, [TypeId; 3])]| {
+            let clash = |on: TypeId, theirs: &[(DefId, [TypeId; 3])]| {
                 theirs
                     .iter()
-                    .filter(|&&(block, [their_target, _, _])| {
-                        !self.bounds_rule_out(block, on)
-                            && mine.is_none_or(|mine| !self.bounds_rule_out(mine, their_target))
+                    .find(|&&(block, head @ [their_target, _, their_output])| {
+                        let Some(meet) = meet(on, head) else {
+                            return false;
+                        };
+                        !self.tysys.type_table.borrow().one_at(&meet, output, their_output)
+                            && !self.bounds_rule_out(def, at_meet(&meet, target))
+                            && !self.bounds_rule_out(block, at_meet(&meet, their_target))
                     })
-                    .find(|&&(_, t)| {
-                        let tt = self.tysys.type_table.borrow();
-                        tt.overlapping_outputs_agree([on, key, output], t) == Some(false)
-                    })
-                    .map(|&(_, t)| t)
+                    .map(|&(_, head)| head)
             };
             let own = self.index_impl_heads(target, other);
-            // A newtype's own impl answering every instance and key both this
-            // impl and the inherited one reach shadows the inherited one.
+            // A newtype's own impl answering every instance and key where this
+            // impl and the inherited one meet shadows the inherited one.
             let inherited: Vec<_> = if inherited_from == target {
                 Vec::new()
             } else {
                 self.index_impl_heads(inherited_from, other)
                     .into_iter()
-                    .filter(|&(_, [their_target, their_key, _])| {
+                    .filter(|&(_, head)| {
+                        let Some(meet) = meet(inherited_from, head) else {
+                            return false;
+                        };
+                        let [target, key] = [target, key].map(|ty| at_meet(&meet, ty));
                         !own.iter().any(|&(block, [own_target, own_key, _])| {
-                            self.tysys.type_table.borrow().covers(
-                                [own_target, own_key],
-                                [target, key],
-                                [[inherited_from, their_target], [key, their_key]],
-                            ) && self.impl_bounds_hold(block, target, Unsettled::Fails)
+                            self.tysys
+                                .type_table
+                                .borrow()
+                                .covers([own_target, own_key], [target, key])
+                                && self.impl_bounds_hold(block, target, Unsettled::Fails)
                         })
                     })
                     .collect()
             };
-            let found = match clash(target, Some(def), &own) {
+            let found = match clash(target, &own) {
                 Some(own) if at < position => Some(own),
-                _ => clash(inherited_from, None, &inherited),
+                _ => clash(inherited_from, &inherited),
             };
             let Some([_, other_key, other_output]) = found else {
                 continue;

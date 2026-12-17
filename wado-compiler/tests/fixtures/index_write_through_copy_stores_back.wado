@@ -568,3 +568,17 @@ test "destructuring stores each held element back in turn" {
     [p[0].left.n, p[0].right.n] = [1, 2];
     assert p.n == 3;
 }
+
+test "a key writing the container runs before its element is held" {
+    let mut c = Counter { n: 1 };
+    c[key: {
+        c = Counter { n: 10 };
+        0
+    }].n += 7;
+    assert c.n == 17;
+    bump_tally(&mut c[key: {
+        c = Counter { n: 20 };
+        0
+    }]);
+    assert c.n == 21;
+}

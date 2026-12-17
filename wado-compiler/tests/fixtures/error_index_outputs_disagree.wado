@@ -290,6 +290,30 @@ impl IndexAssign<i32> for Ledge {
     fn index_assign(&mut self, _index: i32, _value: i32) {}
 }
 
+// Two impls meet only at `Sack<String>`, where the read's bound fails, so no
+// subscript reaches both.
+trait Petite {}
+
+impl Petite for i32 {}
+
+struct Sack<T> {
+    held: T,
+}
+
+impl<T: Petite> IndexValue<T> for Sack<T> {
+    type Output = i32;
+
+    fn index_value(&self, _index: T) -> i32 {
+        return 0;
+    }
+}
+
+impl<U> IndexAssign<String> for Sack<U> {
+    type Output = String;
+
+    fn index_assign(&mut self, _index: String, _value: String) {}
+}
+
 export fn run() {}
 
 __DATA__
@@ -303,5 +327,5 @@ __DATA__
         "`IndexValue<K>` for 'Stall' names `Output = i32`, but `IndexAssign<String>` names `Output = String`",
         "`IndexValue<i32>` for 'Ward<T>' names `Output = i32`, but `IndexAssign<i32>` names `Output = String`"
     ],
-    "compile_errors_not_contains": ["'Bag", "'Spring", "'Pot", "'Jar", "'Ledge", "'Shelf"]
+    "compile_errors_not_contains": ["'Bag", "'Spring", "'Pot", "'Jar", "'Ledge", "'Shelf", "'Sack"]
 }
