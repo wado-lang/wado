@@ -14,8 +14,8 @@ use crate::component_model::wado_primitive_name_to_cm;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::logger::Logger;
 use crate::module_source::ModuleSource;
-use crate::resolve::Resolution;
 use crate::name::{FqTypeName, MethodName, default_holder_name, display_generic_name, global_name};
+use crate::resolve::Resolution;
 use crate::tir::{
     AssocTypeSig, TirEffectOp, TirParam, TraitFrame, TraitRef, TypeId, impl_slot_end,
 };
@@ -1445,9 +1445,11 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 }) = self_binding
                     && type_id == binder.type_id
                 {
-                    pending.extend((binders.iter()).map(|b| b.type_id).filter(|&b| {
-                        table.type_param_id(b).is_some_and(|p| p.owner == owner)
-                    }));
+                    pending.extend(
+                        (binders.iter())
+                            .map(|b| b.type_id)
+                            .filter(|&b| table.type_param_id(b).is_some_and(|p| p.owner == owner)),
+                    );
                 }
             }
         }
@@ -1464,16 +1466,16 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 Resolution::Binder(binder) | Resolution::Projection(binder) => Some(binder),
                 Resolution::Def(_) | Resolution::Unresolved => None,
             })
-            .filter_map(|binder| match trait_ctx.binder_declared_by(binder) {
-                Some(declared) => Some(declared.type_id),
-                None => {
-                    assert!(
-                        resolutions.defs().of_ast_id(binder).is_some(),
-                        "a binder no parameter of the frame declares is `Self`, resolved to \
-                         the item introducing it"
-                    );
-                    self.self_binding().map(|binding| binding.type_id)
+            .filter_map(|binder| {
+                if let Some(declared) = trait_ctx.binder_declared_by(binder) {
+                    return Some(declared.type_id);
                 }
+                assert!(
+                    resolutions.defs().of_ast_id(binder).is_some(),
+                    "a binder no parameter of the frame declares is `Self`, resolved to the \
+                     item introducing it"
+                );
+                self.self_binding().map(|binding| binding.type_id)
             })
             .collect()
     }

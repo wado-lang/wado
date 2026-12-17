@@ -3569,15 +3569,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return slots;
         };
         if self.is_own_self(self_type_id, decl, bound) {
-            let frame =
-                (self.trait_frame(decl)).expect("a trait reached on its own `Self` has a frame");
-            let declared = trait_params_from_impl::<ast::Type>(&trait_params, &[]);
-            assert_eq!(declared.len(), frame.params.len());
-            for (supplied, param) in declared.iter().zip(&frame.params) {
-                if supplied.takes_a_slot
-                    && let Some(ty) = *param
-                {
-                    let index = supplied.slot;
+            for (slot, param) in self.trait_positions(decl) {
+                if let (Some(index), Some(ty)) = (slot, param) {
                     slots.insert(TypeParamId { owner: decl, index }, ty);
                 }
             }
@@ -3619,26 +3612,35 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// `fn`-bound one is its signature read in them. They stop at the first
     /// parameter `slots` leaves open.
     fn trait_args_at_slots(&mut self, decl: DefId, slots: &TypeArgMap) -> Vec<TypeId> {
+        let mut args = Vec::new();
+        for (slot, param) in self.trait_positions(decl) {
+            let arg = match slot {
+                Some(index) => slots.get(&TypeParamId { owner: decl, index }).copied(),
+                None => {
+                    let signature = param.expect("an `fn`-bound parameter is its signature");
+                    let mut table = self.tysys.type_table.borrow_mut();
+                    Some(table.substitute_type_params(signature, slots))
+                }
+            };
+            let Some(arg) = arg else { break };
+            args.push(arg);
+        }
+        args
+    }
+
+    /// Each of `decl`'s parameters by argument position: the slot it takes,
+    /// `None` for an `fn`-bound one, and what the trait's own frame binds it
+    /// to.
+    fn trait_positions(&mut self, decl: DefId) -> Vec<(Option<u32>, Option<TypeId>)> {
         let Some(trait_params) = self.tysys.trait_decl_type_params_of(&decl) else {
             return Vec::new();
         };
         let frame = (self.trait_frame(decl)).expect("a declared trait has a frame");
         let declared = trait_params_from_impl::<ast::Type>(&trait_params, &[]);
         assert_eq!(declared.len(), frame.params.len());
-        let mut args = Vec::new();
-        for (supplied, param) in declared.iter().zip(&frame.params) {
-            let arg = if supplied.takes_a_slot {
-                let index = supplied.slot;
-                slots.get(&TypeParamId { owner: decl, index }).copied()
-            } else {
-                let signature = param.expect("an `fn`-bound parameter is its signature");
-                let mut table = self.tysys.type_table.borrow_mut();
-                Some(table.substitute_type_params(signature, slots))
-            };
-            let Some(arg) = arg else { break };
-            args.push(arg);
-        }
-        args
+        (declared.iter().zip(&frame.params))
+            .map(|(supplied, &param)| (supplied.takes_a_slot.then_some(supplied.slot), param))
+            .collect()
     }
 
     /// Check a bound's associated-type constraints (`T: Collect<Item = i32>`)

@@ -916,6 +916,7 @@ A bound that writes no argument names the declared default. `T: Add` is
 which `impl Add for Cm` answers and `impl Add<Inch> for Cm` does not. A
 parameter with no default is left open by a bound that writes nothing there:
 `T: Pick` holds for every `impl Pick<K>`, and the body cannot say which `K`.
+So a call through it cannot leave out a default that reads `K`.
 `T: Pick<String>` names it, and holds only for `impl Pick<String>`.
 
 A bound that writes an argument asks for that argument. `T: Eq<String>` reaches
