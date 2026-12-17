@@ -1251,19 +1251,28 @@ impl TirRefVisitor for BreakValues<'_> {
     }
 }
 
+struct Reads(IndexSet<u32>);
+
+impl TirRefVisitor for Reads {
+    fn visit_expr(&mut self, expr: &TirExpr) {
+        if let TirExprKind::Local { index, .. } = &expr.kind {
+            self.0.insert(*index);
+        }
+        self.walk_expr(expr);
+    }
+}
+
 /// The locals `expr` reads.
 pub fn mentioned_locals(expr: &TirExpr) -> IndexSet<u32> {
-    struct Reads(IndexSet<u32>);
-    impl TirRefVisitor for Reads {
-        fn visit_expr(&mut self, expr: &TirExpr) {
-            if let TirExprKind::Local { index, .. } = &expr.kind {
-                self.0.insert(*index);
-            }
-            self.walk_expr(expr);
-        }
-    }
     let mut reads = Reads(IndexSet::default());
     reads.visit_expr(expr);
+    reads.0
+}
+
+/// The locals `block` reads.
+pub fn mentioned_locals_in_block(block: &TirBlock) -> IndexSet<u32> {
+    let mut reads = Reads(IndexSet::default());
+    reads.visit_block(block);
     reads.0
 }
 

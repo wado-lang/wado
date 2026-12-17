@@ -103,7 +103,8 @@ theorem bit_step (c : UInt32) :
 
 theorem table_yields (F : Nat) (hF : 256 < F) (H : Mem → Prop) :
     Yields F «core:zlib/build_crc_table» ({ repr := rows 256, used := 256 } : Table) H := by
-  simp only [«core:zlib/build_crc_table»]
+  simp only [«core:zlib/build_crc_table», «core:zlib/build_crc_table$loop_1».eq_unfold,
+    «core:zlib/build_crc_table$loop_2».eq_unfold]
   refine Yields.bind (filled_yields 256 F (by decide) H) ?_
   refine Yields.bind (loop_yields _ _
     (fun i => (({ repr := rows i, used := 256 } : Table), Int32.ofNat i)) 256 F
@@ -155,7 +156,8 @@ theorem unchecked_yields (data : ByteArray) (buf : «core:linear/ListView<u8>»)
     Yields F («core:zlib/crc32$unchecked» crc buf (Int32.ofNat q) (Int32.ofNat len))
       (go Zlib.crcByte data len q (crc ^^^ 0xFFFFFFFF) ^^^ 0xFFFFFFFF)
       (Viewed P data q (q + len) buf.released) := by
-  simp only [«core:zlib/crc32$unchecked», «core:zlib/CRC_TABLE», «core:zlib/$init$CRC_TABLE»]
+  simp only [«core:zlib/crc32$unchecked», «core:zlib/crc32$unchecked$loop_1».eq_unfold, «core:zlib/CRC_TABLE»,
+    «core:zlib/$init$CRC_TABLE»]
   refine Yields.bind (table_yields F (by omega) _) ?_
   refine Yields.bind (loop_yields _ _
     (fun i => (go Zlib.crcByte data i q (crc ^^^ 0xFFFFFFFF), Int32.ofNat i)) len F

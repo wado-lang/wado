@@ -211,7 +211,7 @@ theorem clamped_depths_ok (leaves : Rows) (vs : List Row) (hr : RowsHold leaves 
       pure ⟨#[], 0⟩ := rfl
   have hI0 : RowsHold ⟨#[], 0⟩ (rankRows vs e 0) :=
     ⟨rfl, by simp [rankRows], by simp [rankRows], fun k hk => absurd hk (by simp [rankRows])⟩
-  simp only [«core:zlib/clamped_depths»]
+  simp only [«core:zlib/clamped_depths», «core:zlib/clamped_depths$loop_1».eq_unfold]
   rw [hm1, hcl0, hr0]
   simp only [pure_bind]
   let I : Ints × Rows × Int32 → Prop := fun s => ∃ p, s.2.2 = Int32.ofNat p ∧ p ≤ vs.length ∧
@@ -362,7 +362,8 @@ theorem assign_lengths_ok (cl : Ints) (c : Nat → Nat) (m : Nat) (hc : Counts c
       Yields F («core:zlib/assign_lengths» cl rl (Int32.ofNat m) ll) r H by
     obtain ⟨_, ⟨ll', L, rfl, h1, h2⟩, hy⟩ := hs
     exact ⟨ll', L, hy, h1, h2⟩
-  simp only [«core:zlib/assign_lengths»]
+  simp only [«core:zlib/assign_lengths», «core:zlib/assign_lengths$loop_1».eq_unfold,
+    «core:zlib/assign_lengths$loop_2».eq_unfold]
   let I : Lens × Int32 × Int32 → Prop := fun s => ∃ b L, s.2.1 = Int32.ofNat (total c (b - 1)) ∧
     s.2.2 = Int32.ofNat b ∧ 1 ≤ b ∧ b ≤ m + 1 ∧ LensHold s.1 L S ∧ Assigned c τ L S (total c (b - 1))
   let μ : Lens × Int32 × Int32 → Nat := fun s => m + 1 - s.2.2.toBitVec.toNat

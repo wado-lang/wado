@@ -65,16 +65,13 @@ theorem u8_continuation (x : UInt8) : ((x &&& 192).toNat = 128) = (128 ≤ x.toN
 code, reading `N - 1` bytes after `i`. -/
 theorem code_loop_ok (F N : Nat) (r : Array UInt8) (a b i : Nat) (c : UInt32) (hb : b ≤ r.size) (h31 : b < 2 ^ 31)
     (hN : N ≤ 4) (hav : i + N ≤ b - a) (hF : 4 < F) :
-    Keeps F (Wado.loop (c, Int32.ofNat 1) fun (x : UInt32 × Int32) =>
-      if (!decide (x.snd < Int32.ofNat N)) = true then pure (Step.done 0 (x.fst, x.snd))
-      else do
-        let d ← «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$unchecked»
-          (sl r a b) (Int32.ofNat i + x.snd)
-        pure (Step.next (x.fst <<< UInt32.ofNat 6 ||| Wado.cast d &&& UInt32.ofNat 63, x.snd + Int32.ofNat 1)))
+    Keeps F (Wado.loop (c, Int32.ofNat 1)
+      («core:prelude/string.wado/decode_utf8_scalar$loop_1» (sl r a b) (Int32.ofNat i) (Int32.ofNat N)))
       fun _ => True := by
   refine Keeps.loop (fun m (s : UInt32 × Int32) => ∃ j, s.2 = Int32.ofNat j ∧ 1 ≤ j ∧ j ≤ max N 1 ∧ m = N - j)
     (fun _ => True) ?_ ⟨1, rfl, Nat.le_refl _, by omega, rfl⟩ (by omega)
   rintro m ⟨c, _⟩ ⟨j, rfl, hj, hjN', rfl⟩
+  simp only [«core:prelude/string.wado/decode_utf8_scalar$loop_1»]
   by_cases hjN : j < N
   · wado_step [hjN]
     exact Keeps.pure ⟨N - (j + 1), by omega, j + 1, rfl, by omega, by omega, rfl⟩
@@ -169,16 +166,14 @@ theorem seq_len_ok (F : Nat) (r : Array UInt8) (a b i : Nat) (hb : b ≤ r.size)
 /-- The run of ASCII bytes `utf8_valid_prefix` skips in one loop. -/
 theorem ascii_loop_ok (F : Nat) (r : Array UInt8) (a b j : Nat) (hb : b ≤ r.size) (h31 : b < 2 ^ 31) (hab : a ≤ b)
     (hj : j ≤ b - a) (hF : b - a < F) :
-    Keeps F (Wado.loop (Int32.ofNat j) fun (i : Int32) =>
-      if decide (i < Int32.ofNat (b - a)) = true then do
-        let x ← «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$unchecked»
-          (sl r a b) i
-        pure (if (!decide (x.toNat < 128)) = true then Step.done 0 i else Step.next (i + Int32.ofNat 1))
-      else pure (Step.done 0 i))
+    Keeps F (Wado.loop (Int32.ofNat j)
+      («core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix$loop_2» (sl r a b)
+        (Int32.ofNat (b - a))))
       fun e => ∃ j', e.2 = Int32.ofNat j' ∧ j ≤ j' ∧ j' ≤ b - a := by
   refine Keeps.loop (fun m (i : Int32) => ∃ j', i = Int32.ofNat j' ∧ j ≤ j' ∧ j' ≤ b - a ∧ m = b - a - j')
     (fun e => ∃ j', e.2 = Int32.ofNat j' ∧ j ≤ j' ∧ j' ≤ b - a) ?_ ⟨j, rfl, Nat.le_refl _, hj, rfl⟩ (by omega)
   rintro m _ ⟨j', rfl, h1, h2, rfl⟩
+  simp only [«core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix$loop_2»]
   obtain h | h : j' < b - a ∨ j' = b - a := by omega
   · wado_cases
     · exact Keeps.pure ⟨j', rfl, h1, h2⟩
@@ -199,7 +194,8 @@ set_option maxHeartbeats 1000000 in
 theorem valid_prefix_ok (F : Nat) (r : Array UInt8) (a b : Nat) (hb : b ≤ r.size) (h31 : b + 4 < 2 ^ 31) (hab : a ≤ b)
     (hF : b - a < F) :
     Keeps F («core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix» (sl r a b)) fun _ => True := by
-  rw [«core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix»]
+  rw [«core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix»,
+    «core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix$loop_1».eq_unfold]
   wado_step [slice_len]
   refine Keeps.bind (Keeps.loop (fun m (s : Int32 × Int32) => ∃ j, s.1 = Int32.ofNat j ∧ j ≤ b - a ∧ m = b - a - j)
     (fun _ => True) ?_ ⟨0, rfl, Nat.zero_le _, rfl⟩ (by omega)) fun _ _ => ?_
@@ -235,6 +231,7 @@ theorem from_utf8_lossy_ok (F : Nat) (r : Array UInt8) (a b : Nat) (hb : b ≤ r
   wado_cases [«core:prelude/string.wado/core:prelude/string.wado/String::copy_validated»,
     «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::to_array»,
     «core:prelude/string.wado/core:prelude/string.wado/String::with_capacity»,
+    «core:prelude/string.wado/core:prelude/string.wado/String::from_utf8_lossy<core:prelude/bytes.wado/ByteSlice>$loop_1».eq_unfold,
     «core:prelude/primitive.wado/char::from_u32$unchecked», Builtin.i32_as_char]
   all_goals first
     | exact Keeps.pure trivial
@@ -275,18 +272,16 @@ theorem seq_len_valid (F : Nat) (r : Array UInt8) (a b i k : Nat) (hb : b ≤ r.
 
 theorem ascii_loop_valid (F : Nat) (r : Array UInt8) (a b j : Nat) (hb : b ≤ r.size) (h31 : b < 2 ^ 31) (hab : a ≤ b)
     (hj : j ≤ b - a) (hF : b - a < F) (hv : Utf8.Valid ⟨r⟩ b (a + j)) :
-    Keeps F (Wado.loop (Int32.ofNat j) fun (i : Int32) =>
-      if decide (i < Int32.ofNat (b - a)) = true then do
-        let x ← «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$unchecked»
-          (sl r a b) i
-        pure (if (!decide (x.toNat < 128)) = true then Step.done 0 i else Step.next (i + Int32.ofNat 1))
-      else pure (Step.done 0 i))
+    Keeps F (Wado.loop (Int32.ofNat j)
+      («core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix$loop_2» (sl r a b)
+        (Int32.ofNat (b - a))))
       fun e => ∃ j', e.2 = Int32.ofNat j' ∧ j ≤ j' ∧ j' ≤ b - a ∧ Utf8.Valid ⟨r⟩ b (a + j') := by
   refine Keeps.loop
     (fun m (i : Int32) => ∃ j', i = Int32.ofNat j' ∧ j ≤ j' ∧ j' ≤ b - a ∧ Utf8.Valid ⟨r⟩ b (a + j') ∧ m = b - a - j')
     (fun e => ∃ j', e.2 = Int32.ofNat j' ∧ j ≤ j' ∧ j' ≤ b - a ∧ Utf8.Valid ⟨r⟩ b (a + j')) ?_
     ⟨j, rfl, Nat.le_refl _, hj, hv, rfl⟩ (by omega)
   rintro m _ ⟨j', rfl, h1, h2, hv, rfl⟩
+  simp only [«core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix$loop_2»]
   obtain h | h : j' < b - a ∨ j' = b - a := by omega
   · obtain ⟨k, hs, hk⟩ := hv.at (by omega)
     simp only [Utf8.Shape, Nat.add_zero] at hs
@@ -302,7 +297,8 @@ theorem valid_prefix_valid (F : Nat) (r : Array UInt8) (a b : Nat) (hb : b ≤ r
     (hab : a ≤ b) (hF : b - a < F) (hv : Utf8.Valid ⟨r⟩ b a) :
     Keeps F («core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix» (sl r a b))
       fun n => n = Int32.ofNat (b - a) := by
-  rw [«core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix»]
+  rw [«core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix»,
+    «core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix$loop_1».eq_unfold]
   wado_step [slice_len]
   refine Keeps.bind (Keeps.loop
     (fun m (s : Int32 × Int32) => ∃ j, s.1 = Int32.ofNat j ∧ j ≤ b - a ∧ Utf8.Valid ⟨r⟩ b (a + j) ∧ m = b - a - j)

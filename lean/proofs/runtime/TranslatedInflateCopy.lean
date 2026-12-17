@@ -147,7 +147,8 @@ theorem to_memory_runs (arr : Array UInt8) (data : ByteArray) (src P F : Nat) (m
     (h31 : src + data.size < 2 ^ 30) (hP : P + data.size < 2 ^ 32) (hF : data.size < F) :
     Runs F («core:rt/gc_array_to_memory» arr (Int32.ofNat src) (Int32.ofNat P) (Int32.ofNat data.size)) ()
       (Copied P data 0 data.size mem0) (Copied P data data.size data.size mem0) := by
-  simp only [«core:rt/gc_array_to_memory»]
+  simp only [«core:rt/gc_array_to_memory», «core:rt/gc_array_to_memory$loop_1».eq_unfold,
+    «core:rt/gc_array_to_memory$loop_2».eq_unfold]
   refine Runs.bind (loop_runs _ _ (fun i => Int32.ofNat (16 * i)) (fun i => Copied P data (16 * i) data.size mem0)
     (Copied P data (16 * (data.size / 16)) data.size mem0) (data.size / 16) F 0 (Int32.ofNat (16 * (data.size / 16)))
     rfl (by omega) ?_ ?_) ?_
@@ -314,6 +315,7 @@ theorem to_list_yields (out : ByteArray) (P F : Nat) (hs : out.size < 2 ^ 30) (h
       Int32.toInt_ofNat_of_lt (show out.size < 2 ^ 31 by omega), Int.toNat_natCast]
     rfl
   simp only [«core:rt/memory_to_byte_list», «core:rt/memory_to_gc_array», «core:rt/memory_into_gc_array»,
+    «core:rt/memory_into_gc_array$loop_1».eq_unfold, «core:rt/memory_into_gc_array$loop_2».eq_unfold,
     «core:prelude/list.wado/core:prelude/list.wado/List<u8>::internal_from_raw», hn, pure_bind, bind_assoc]
   refine Yields.bind (loop_yields _ _ (fun j => (pre out (8 * j), Int32.ofNat (8 * j))) (out.size / 8) F rfl
     (by omega) ?_ ?_) ?_

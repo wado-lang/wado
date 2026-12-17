@@ -29,7 +29,7 @@ theorem bi_reverse_ok (F : Nat) (hF : 32 < F) (c n : Nat) (hc : c < 2 ^ 32) (hn1
   have hlt : ∀ i, bitsVal (msbBits c i) < 2 ^ i := fun i => by
     simpa only [msbBits_length] using bitsVal_lt (msbBits c i)
   have hp : ∀ i j, i ≤ j → 2 ^ i ≤ 2 ^ j := fun i j h => Nat.pow_le_pow_right (by omega) h
-  rw [«core:zlib/bi_reverse»]
+  rw [«core:zlib/bi_reverse», «core:zlib/bi_reverse$loop_1».eq_unfold]
   refine Yields.bind (loop_exits _ _
     (fun i => (UInt32.ofNat (2 * bitsVal (msbBits c i)), UInt32.ofNat (c / 2 ^ i), Int32.ofNat (n - i)))
     (n - 1) F (UInt32.ofNat (bitsVal (msbBits c n)), UInt32.ofNat (c / 2 ^ n), Int32.ofNat 0)
@@ -97,7 +97,7 @@ theorem write_bits_ok (F : Nat) (hF : 4 < F) (w : BW) (bs : List Bool) (h : Hold
   by_cases hlt : rest.length + count < 32
   · refine ⟨⟨out, UInt64.ofNat (bitsVal r'), Int32.ofNat (rest.length + count)⟩, ?_,
       full, r', rfl, ha, by omega, by rw [hl], rfl, hout⟩
-    rw [«core:zlib/core:zlib/BitWriter::write_bits»]
+    rw [«core:zlib/core:zlib/BitWriter::write_bits», «core:zlib/core:zlib/BitWriter::write_bits$loop_1».eq_unfold]
     simp only [hor, i32_add]
     refine Yields.bind (loop_yields _ _ (fun _ => ⟨out, UInt64.ofNat (bitsVal r'), Int32.ofNat (rest.length + count)⟩)
       0 F rfl (by omega) (fun i hi => by omega) ?_) (Yields.pure F _ _)
@@ -108,7 +108,7 @@ theorem write_bits_ok (F : Nat) (hF : 4 < F) (w : BW) (bs : List Bool) (h : Hold
     obtain ⟨l', yl, hl'⟩ := push_le32_ok F hF out (packBits full) (UInt32.ofNat (bitsVal r')) hout hfull
     refine ⟨⟨l', UInt64.ofNat (bitsVal r' / 2 ^ 32), Int32.ofNat (rest.length + count - 32)⟩, ?_,
       full ++ r'.take 32, r'.drop 32, by rw [List.append_assoc, List.take_append_drop], ?_, ?_, ?_, ?_, ?_⟩
-    · rw [«core:zlib/core:zlib/BitWriter::write_bits»]
+    · rw [«core:zlib/core:zlib/BitWriter::write_bits», «core:zlib/core:zlib/BitWriter::write_bits$loop_1».eq_unfold]
       simp only [hor, i32_add]
       refine Yields.bind (loop_yields _ _
         (fun i => if i = 0 then ⟨out, UInt64.ofNat (bitsVal r'), Int32.ofNat (rest.length + count)⟩
@@ -159,7 +159,7 @@ theorem flush_ok (F : Nat) (hF : 4 < F) (w : BW) (bs : List Bool) (h : Holds w b
     simpa using this
   obtain ⟨⟨u, w'⟩, ⟨hzb, hzu, hzo⟩, hy⟩ : ∃ b : Unit × BW, (b.2.bits = Int32.ofNat 0 ∧ b.2.buf = UInt64.ofNat 0 ∧
       Filled b.2.output (packBits (full ++ rest))) ∧ Yields F («core:zlib/core:zlib/BitWriter::flush» w) b := by
-    rw [«core:zlib/core:zlib/BitWriter::flush»]
+    rw [«core:zlib/core:zlib/BitWriter::flush», «core:zlib/core:zlib/BitWriter::flush$loop_1».eq_unfold]
     refine loop_bind_ex _ _ _ (Flushed full rest) (rest.length / 8) F (by omega) ?_ ?_
       ⟨by simp [hbits], by simp [hbuf], by simpa using hout⟩ _ ?_
     · intro i s hi ⟨hsb, hsu, hso⟩

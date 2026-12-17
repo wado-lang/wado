@@ -364,7 +364,8 @@ theorem allocate_ok{bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : M
   have hw16 : wide n % 16 = 0 := by simp only [wide]; omega
   have hw32 : 32 ≤ wide n := by simp only [wide]; omega
   have hwn : n + 16 ≤ wide n := by simp only [wide]; omega
-  simp only [«core:allocator/fl_allocate», cast_i32_u32 n hn, cast_u32_u64 n (by omega), u64_lit, u64_add,
+  simp only [«core:allocator/fl_allocate», «core:allocator/fl_allocate$loop_1».eq_unfold,
+    «core:allocator/fl_allocate$loop_2».eq_unfold,cast_i32_u32 n hn, cast_u32_u64 n (by omega), u64_lit, u64_add,
     u64_and_not15 (n + 15) (by omega), GT.gt, «core:allocator/MAX_ADDRESS», cast_u64_u32, show 16 * ((n + 15) / 16) + 16 = wide n from rfl, fl_bin_ok (wide n) hw32 (by omega), pure_bind]
   simp only [u64_lt _ _ (show 4294967295 < 2 ^ 64 by decide) (show wide n < 2 ^ 64 by omega),
     show ¬ 4294967295 < wide n by omega, decide_false, Bool.false_eq_true, ↓reduceIte]

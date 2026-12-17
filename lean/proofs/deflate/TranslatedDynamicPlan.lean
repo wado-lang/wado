@@ -120,7 +120,8 @@ theorem encoded_data_bits_ok (lf df : Ints) (ll dl : Lens) (vL vD : Nat → Int3
     ∃ v, Yields F («core:zlib/encoded_data_bits» lf df ll dl) v H := by
   suffices hs : ∃ v, True ∧ Yields F («core:zlib/encoded_data_bits» lf df ll dl) v H by
     obtain ⟨v, _, hy⟩ := hs; exact ⟨v, hy⟩
-  simp only [«core:zlib/encoded_data_bits», i32_lit]
+  simp only [«core:zlib/encoded_data_bits», «core:zlib/encoded_data_bits$loop_1».eq_unfold,
+    «core:zlib/encoded_data_bits$loop_2».eq_unfold, «core:zlib/encoded_data_bits$loop_3».eq_unfold, i32_lit]
   refine for_bind 286 (by omega) (fun _ _ => True) _ trivial _ F (by omega) ?_ ?_ _ _ ?_
   · intro i s hi _
     simp only [i32_lt i 286 (by omega) (by omega), hi, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
@@ -601,7 +602,13 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
       Yields F («core:zlib/plan_dynamic_block» lf df) r H by
     obtain ⟨⟨p, df'⟩, ⟨h1, h2⟩, hy⟩ := hs
     exact ⟨p, df', hy, h1, h2⟩
-  simp (config := { zeta := false }) only [«core:zlib/plan_dynamic_block», i32_lit]
+  simp (config := { zeta := false }) only [«core:zlib/plan_dynamic_block»,
+    «core:zlib/plan_dynamic_block$loop_1».eq_unfold, «core:zlib/plan_dynamic_block$loop_2».eq_unfold,
+    «core:zlib/plan_dynamic_block$loop_3».eq_unfold, «core:zlib/plan_dynamic_block$loop_4».eq_unfold,
+    «core:zlib/plan_dynamic_block$loop_5».eq_unfold, «core:zlib/plan_dynamic_block$loop_6».eq_unfold,
+    «core:zlib/plan_dynamic_block$loop_7».eq_unfold, «core:zlib/plan_dynamic_block$loop_8».eq_unfold,
+    «core:zlib/plan_dynamic_block$loop_9».eq_unfold, «core:zlib/plan_dynamic_block$loop_10».eq_unfold,
+    «core:zlib/plan_dynamic_block$loop_11».eq_unfold, «core:zlib/plan_dynamic_block$loop_12».eq_unfold, i32_lit]
   refine for_bind 30 (by omega) (fun i b => (b = true ↔ NoDist fD i)) true (by simp [NoDist]) _ F (by omega)
     ?_ ?_ _ _ ?_
   · intro i b hi hb

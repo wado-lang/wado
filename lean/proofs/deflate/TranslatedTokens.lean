@@ -154,7 +154,7 @@ theorem literal_tokens_ok (lowered : «core:linear/LinearArray<u8>») (P : Nat) 
     ∃ l, (∃ ts, IntsHold l (ts.map pack) ∧ Explained (input data n) ts) ∧
       Yields F («core:zlib/literal_tokens» lowered (Int32.ofNat n)) l (Holds P data 0 data.size) := by
   obtain ⟨hw, h0⟩ := with_capacity_ok n (by omega)
-  simp only [«core:zlib/literal_tokens», hw, pure_bind]
+  simp only [«core:zlib/literal_tokens», «core:zlib/literal_tokens$loop_1».eq_unfold, hw, pure_bind]
   refine loop_bind_ex _ _ _ (fun i s => ∃ l ts, s = (l, Int32.ofNat i) ∧ IntsHold l (ts.map pack) ∧
       ts.length = i ∧ Prefix (input data n) i ts) n F hF ?_ ?_ ⟨_, [], rfl, h0, rfl, Prefix.nil _⟩ _ ?_
   · rintro i _ hi ⟨l, ts, rfl, hl, hlen', hpre⟩
@@ -190,7 +190,8 @@ theorem rle_tokens_ok (lowered : «core:linear/LinearArray<u8>») (P : Nat) (dat
     ∃ l, (∃ ts, IntsHold l (ts.map pack) ∧ Explained (input data n) ts) ∧
       Yields F («core:zlib/rle_tokens» lowered (Int32.ofNat n)) l (Holds P data 0 data.size) := by
   obtain ⟨hw, h0⟩ := with_capacity_ok n (by omega)
-  simp only [«core:zlib/rle_tokens», hw, pure_bind]
+  simp only [«core:zlib/rle_tokens», «core:zlib/rle_tokens$loop_1».eq_unfold, «core:zlib/rle_tokens$loop_2».eq_unfold,
+    hw, pure_bind]
   let x := input data n
   have hx : x.length = n := input_length data n
   let I : Ints × Int32 → Prop := fun s => ∃ l ts p, s = (l, Int32.ofNat p) ∧ IntsHold l (ts.map pack) ∧
@@ -427,7 +428,8 @@ theorem insert_run_reaches (m : Matcher) (P Qh Qp : Nat) (data : ByteArray) (L p
     (hsz : data.size = L + 16) (hL : L + 16 < 2 ^ 31) (hpos : pos ≤ L) (hrun : run ≤ 258) (hF : 258 < F) :
     Reaches F («core:zlib/core:zlib/Matcher::insert_run» m (Int32.ofNat pos) h (Int32.ofNat run))
       (MT P Qh Qp data) (fun r mem => r = ((), m) ∧ MT P Qh Qp data mem) := by
-  simp only [«core:zlib/core:zlib/Matcher::insert_run», hlen]
+  simp only [«core:zlib/core:zlib/Matcher::insert_run», «core:zlib/core:zlib/Matcher::insert_run$loop_1».eq_unfold,
+    hlen]
   let Q : Nat × (Matcher × Int32 × Int32) → Mem → Prop := fun r mem => r.2.1 = m ∧ MT P Qh Qp data mem
   have hk : ∀ r, Reaches F (pure ((), r.2.1)) (Q r) (fun r mem => r = ((), m) ∧ MT P Qh Qp data mem) :=
     fun r mem ⟨e, hm⟩ => ⟨_, mem, rfl, by rw [e], hm⟩
@@ -604,7 +606,7 @@ theorem fast_tokens_ok (m : Matcher) (config : Config) (P Qh Qp : Nat) (data : B
     (hF : L < F) (hFmc : mc < F) (hF258 : 258 < F) :
     Reaches F («core:zlib/fast_tokens» m config) (MT P Qh Qp data) (Emitted m P Qh Qp data L) := by
   obtain ⟨hw, h0⟩ := with_capacity_ok L (by omega)
-  simp only [«core:zlib/fast_tokens», hlen, hw, pure_bind]
+  simp only [«core:zlib/fast_tokens», «core:zlib/fast_tokens$loop_1».eq_unfold, hlen, hw, pure_bind]
   let x := input data L
   have hx : x.length = L := input_length data L
   let I : Nat → Matcher × Ints × Int32 → Mem → Prop := fun n s mem => ∃ l ts p, s = (m, l, Int32.ofNat p) ∧
@@ -667,7 +669,7 @@ theorem lazy_tokens_ok (m : Matcher) (config : Config) (P Qh Qp : Nat) (data : B
     (hF : L < F) (hFmc : mc < F) (hF258 : 258 < F) :
     Reaches F («core:zlib/lazy_tokens» m config) (MT P Qh Qp data) (Emitted m P Qh Qp data L) := by
   obtain ⟨hw, h0⟩ := with_capacity_ok L (by omega)
-  simp only [«core:zlib/lazy_tokens», hlen, hw, pure_bind]
+  simp only [«core:zlib/lazy_tokens», «core:zlib/lazy_tokens$loop_1».eq_unfold, hlen, hw, pure_bind]
   let x := input data L
   have hx : x.length = L := input_length data L
   let I : Nat → Matcher × Ints × Int32 × Int32 × Int32 × Bool → Mem → Prop := fun n s mem =>

@@ -69,7 +69,7 @@ theorem count_block_freqs_ok (tl : TranslatedTokens.Ints) (ts : List Lz77.Token)
     exact ⟨lf, df, hy, h1, h2⟩
   obtain ⟨l0, hl0, hh0⟩ := ints_filled 286 (by omega) (Int32.ofNat 0)
   obtain ⟨d0, hd0, hdd0⟩ := ints_filled 30 (by omega) (Int32.ofNat 0)
-  simp only [«core:zlib/count_block_freqs», i32_lit, hl0, hd0, pure_bind]
+  simp only [«core:zlib/count_block_freqs», «core:zlib/count_block_freqs$loop_1».eq_unfold, i32_lit, hl0, hd0, pure_bind]
   refine loop_bind_measure (l0, d0, Int32.ofNat 0) _ _
     (fun st => ∃ i, i ≤ ts.length ∧ st.2.2 = Int32.ofNat i ∧
       IntsHold st.1 (fun x => Int32.ofNat (cntL (ts.take i) x)) 286 ∧

@@ -368,7 +368,7 @@ theorem tree_depth_ok (l : Ints) (P : Nat → Option Nat) (M : Nat) (h : DadHold
     (x : Nat) (hx : x < M) (F : Nat) (hF : M < F) (H : Mem → Prop) :
     Yields F («core:zlib/tree_depth» l (Int32.ofNat x)) (Int32.ofNat (walk P M x)) H := by
   have hs := h.ints.small
-  simp only [«core:zlib/tree_depth»]
+  simp only [«core:zlib/tree_depth», «core:zlib/tree_depth$loop_1».eq_unfold]
   let I : Int32 × Int32 → Prop := fun s => ∃ y d, s = (Int32.ofNat d, Int32.ofNat y) ∧ y < M ∧
     d + walk P M y = walk P M x
   let μ : Int32 × Int32 → Nat := fun s => M - s.2.toBitVec.toNat
@@ -821,7 +821,8 @@ theorem huffman_parents_ok (l : Rows) (vs : List Row) (hr : RowsHold l vs) (S : 
   obtain ⟨dl, hdl, hd0⟩ := dad_init (2 * S + 1) (by omega)
   have h2S : (2 : Int32) * Int32.ofNat S + 1 = Int32.ofNat (2 * S + 1) := by
     simp only [i32_lit, i32_mul, i32_add]
-  simp only [«core:zlib/huffman_parents»]
+  simp only [«core:zlib/huffman_parents», «core:zlib/huffman_parents$loop_1».eq_unfold,
+    «core:zlib/huffman_parents$loop_2».eq_unfold]
   rw [h2S, hdl]
   simp only [(merged_init S).1, rows_len l vs hr, pure_bind]
   suffices h : ∃ b, (∃ P, DadHolds b P (2 * S + 1) ∧
