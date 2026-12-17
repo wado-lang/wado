@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797502008179,
+  "lastUpdate": 1797503050624,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -95317,6 +95317,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/75124f080a9b00c7c14b411b8e0e769350641a92"
         },
         "date": 1797502007494,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7701,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25834,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 347167,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "19bd1fc8219f208500d39dc9fde887e872ae4aa0",
+          "message": "Merge pull request #3109 from wado-lang/claude/lean-readme-trim\n\nrefactor(lean): directories by what they prove, and a README that describes them",
+          "timestamp": "2026-12-17T19:00:03+09:00",
+          "tree_id": "1a34ef132f56a5d5455692335e56ebe66dbe9079",
+          "url": "https://github.com/wado-lang/wado/commit/19bd1fc8219f208500d39dc9fde887e872ae4aa0"
+        },
+        "date": 1797503049718,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
