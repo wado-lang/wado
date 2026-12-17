@@ -265,25 +265,19 @@ pub fn field_root(expr: &TirExpr) -> &TirExpr {
     base_through(expr, |step| step == Step::Field)
 }
 
-/// [`root`] over a mutable expression.
-pub fn root_mut(expr: &mut TirExpr) -> &mut TirExpr {
-    base_through_mut(expr, |_| true)
-}
-
-/// [`base_through`] over a mutable expression.
-pub fn base_through_mut(expr: &mut TirExpr, passes: impl Fn(Step) -> bool) -> &mut TirExpr {
-    if !step(expr).is_some_and(|(step, _)| passes(step)) {
-        return expr;
+/// Where a write to `place` lands: the reference or cell its path passes
+/// through nearest the place, which names the object written, or else its
+/// root. A borrow of a place lands where that place does.
+pub fn landing_mut<'e>(place: &'e mut TirExpr, type_table: &TypeTable) -> &'e mut TirExpr {
+    let handle = (type_table.is_reference(place.type_id) || type_table.is_cell(place.type_id))
+        && !matches!(step(place), Some((Step::Ref | Step::MutRef, _)));
+    if handle || step(place).is_none() {
+        return place;
     }
-    let Some((step, base)) = step_mut(expr) else {
+    let Some((_, base)) = step_mut(place) else {
         unreachable!()
     };
-    let base = if step == Step::Field {
-        past_deref_mut(base)
-    } else {
-        base
-    };
-    base_through_mut(base, passes)
+    landing_mut(base, type_table)
 }
 
 /// Whether this callee is what `a[i]` dispatches to: the `Index*` trait method,

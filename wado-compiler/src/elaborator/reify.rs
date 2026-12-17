@@ -112,7 +112,7 @@ use crate::tir::{
     deref_to_layers, hold_hole, to_layers_of, wrapped_reference,
 };
 use crate::tir_place::{
-    Step, base_through, local_index, reborrowed, root_mut, source_root, strip_casts,
+    Step, base_through, landing_mut, local_index, reborrowed, source_root, strip_casts,
 };
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, remap_pattern_locals};
 use crate::token::{Quote, Span};
@@ -7855,8 +7855,9 @@ impl<'a> Reify<'a> {
         place
     }
 
-    /// `place` with its base read once ahead, unless it is a variable holding
-    /// the storage itself, which the place reaches anew whatever the body does.
+    /// `place` with where it lands ([`landing_mut`]) read once ahead, unless
+    /// that is a variable holding the storage itself, which the place reaches
+    /// anew whatever the body does.
     fn bind_place_base(
         &self,
         ctx: &mut FunctionContext,
@@ -7864,13 +7865,16 @@ impl<'a> Reify<'a> {
         what: &str,
         stmts: &mut Vec<TirStmt>,
     ) -> TirExpr {
-        let base = root_mut(&mut place);
+        let type_table = self.tysys.type_table.borrow();
+        let landing = landing_mut(&mut place, &type_table);
         let names_storage = matches!(
-            base.kind,
+            landing.kind,
             TirExprKind::Local { .. } | TirExprKind::GlobalVarGet { .. }
-        ) && !self.tysys.type_table.borrow().is_reference(base.type_id);
+        ) && !type_table.is_reference(landing.type_id)
+            && !type_table.is_cell(landing.type_id);
+        drop(type_table);
         if !names_storage {
-            *base = bind_fresh(ctx, what, base.clone(), stmts);
+            *landing = bind_fresh(ctx, what, landing.clone(), stmts);
         }
         place
     }
@@ -10632,8 +10636,8 @@ impl<'a> Reify<'a> {
         } = &scrutinee.kind
             && is_place(expr)
         {
-            let place = self.bind_subscripts_ahead(ctx, (**expr).clone(), "matched_index", prefix);
-            let place = self.bind_place_base(ctx, place, "matched_root", prefix);
+            let place = self.bind_place_base(ctx, (**expr).clone(), "matched_root", prefix);
+            let place = self.bind_subscripts_ahead(ctx, place, "matched_index", prefix);
             let scrutinee = mut_ref_expr(place.clone(), scrutinee.type_id, scrutinee.span);
             return (scrutinee, place);
         }

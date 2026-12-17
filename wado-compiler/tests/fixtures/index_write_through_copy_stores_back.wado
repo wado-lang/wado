@@ -597,3 +597,33 @@ test "a key writing the container runs before its element is held" {
     }]);
     assert c.n == 21;
 }
+
+struct CounterCell {
+    counter: Shared<Counter>,
+}
+
+affine struct CounterRef {
+    counter: &mut Counter,
+}
+
+test "a key rebinding the reference a container is reached through writes the one it named" {
+    let a = Shared::new(Counter { n: 1 });
+    let b = Shared::new(Counter { n: 10 });
+    let mut cell = CounterCell { counter: a };
+    cell.counter[key: {
+        cell.counter = b;
+        0
+    }].n = 7;
+    assert a.n == 7;
+    assert b.n == 10;
+
+    let mut x = Counter { n: 1 };
+    let mut y = Counter { n: 10 };
+    let mut r = CounterRef { counter: &mut x };
+    bump_tally(&mut r.counter[key: {
+        r.counter = &mut y;
+        0
+    }]);
+    assert x.n == 2;
+    assert y.n == 10;
+}
