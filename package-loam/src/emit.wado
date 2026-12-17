@@ -11,6 +11,7 @@ use { Lifted, Tensors, from_i64, typed_call } from "./emit_ops.wado";
 use {
     Carrier,
     Grown,
+    GrownLength,
     Names,
     Operands,
     Symbols,
@@ -140,7 +141,7 @@ struct Prepared {
     carriers: List<Carrier>,
     names: Names,
     kept: List<String>,
-    grown: List<[Grown, Option<Poly>]>,
+    grown: List<GrownLength>,
     padded: List<String>,
     conditions: List<String>,
     experts: ExpertPlan,
@@ -191,13 +192,13 @@ impl Prepared {
     }
 
     /// The lengths that grow, as the graph owes them, that `build` pads.
-    fn padded_grown(&self) -> List<[Grown, Option<Poly>]> {
-        return self.grown.into_iter().filter(|o| self.padded.contains(&o.0.symbol)).collect();
+    fn padded_grown(&self) -> List<GrownLength> {
+        return self.grown.into_iter().filter(|g| self.padded.contains(&g.grown.symbol)).collect();
     }
 
     /// `judged_rows` of the lengths `build` pads.
     fn rows(&self, graph: &Graph<CoreNode>, checked: &Checked) -> Result<Option<Rows>, RowRefusal> {
-        let grown: List<String> = self.padded_grown().into_iter().map(|o| o.0.symbol).collect();
+        let grown: List<String> = self.padded_grown().into_iter().map(|g| g.grown.symbol).collect();
         return judged_rows(graph, checked, &self.padded, &grown);
     }
 
@@ -280,8 +281,8 @@ impl Prepared {
             let grown = &self.grown;
             if per_row
                 && let Some(first) = grown.into_iter().next()
-                && grown.into_iter().all(|g| g.0.symbol == first.0.symbol) {
-                let past = first.0.symbol;
+                && grown.into_iter().all(|g| g.grown.symbol == first.grown.symbol) {
+                let past = first.grown.symbol;
                 assert self.padded.contains(&past), "each row's past is a length a row of its own holds apart";
                 emit_decode(&mut w, &context, host_symbols, decoded, Option::Some(past))?;
                 emit_requests(&mut w, &context, decoded);
@@ -1161,7 +1162,7 @@ fn prepared_entry(
     if let Some(r) = room {
         let mut end = symbols;
         let mut moving: List<String> = [r.symbol];
-        moving.extend(&grown.into_iter().map(|o| o.0.symbol).collect());
+        moving.extend(&grown.into_iter().map(|g| g.grown.symbol).collect());
         for let symbol of moving {
             if moves_a_step(&symbol, &r.symbol, grown)? {
                 end.spell_as(&symbol, `(${symbols.ident(&symbol)} + ${r.spelled})`);
@@ -1182,7 +1183,7 @@ fn prepared_entry(
         lines.push(`let chosen = ${CHOSEN} { ${fields.join(", ")} };`);
     }
     let mut nonnegative = HashSet::<String>::new();
-    for let [g, _] of *grown {
+    for let { grown: g, .. } of *grown {
         let past = symbols.spell(&Poly::symbol(&g.symbol))?;
         let held_extent = `backend.extents_of(&cache.${names.get(&g.past)})[${g.axis}] as i64`;
         if nonnegative.insert(g.symbol) {
@@ -1346,7 +1347,7 @@ fn decoding_axes(
     if !padded.contains(&total) {
         return refused(`${total} must be a length held at a capacity`);
     }
-    for let [g, _] of *grown {
+    for let { grown: g, .. } of *grown {
         if !padded.contains(&g.symbol) {
             return refused(`${g.past} must be a buffer the pass writes in place, as ${g.symbol} grows`);
         }
@@ -1354,7 +1355,7 @@ fn decoding_axes(
     for let [past, present] of crossing.pairs {
         let held = checked.shapes[present].axes;
         for let [i, axis] of checked.shapes[past].axes.into_iter().enumerate() {
-            let grows = grown.into_iter().any(|o| o.0.past == past && o.0.axis == i);
+            let grows = grown.into_iter().any(|g| g.grown.past == past && g.grown.axis == i);
             if !grows && !axis.extent.agrees(&held[i].extent) {
                 return refused(`${past} must keep its extents through a step, as ${present} does not`);
             }
@@ -1497,7 +1498,7 @@ fn emit_requests(w: &mut CodeWriter, context: &EntryContext, axes: &DecodingAxes
     let mut grown_indices: List<String> = [];
     for let [past, _] of crossing.pairs {
         let shape = checked.shapes[past];
-        let Some([g, _]) = grown.into_iter().find(|o| o.0.past == past) else {
+        let Some({ grown: g, .. }) = grown.into_iter().find(|g| g.grown.past == past) else {
             return;
         };
         let mut extents: List<String> = [];
@@ -1774,11 +1775,11 @@ fn emit_decoded(
 /// Whether `symbol` moves in a step, by 1 as `total` does. One that no past's
 /// arithmetic ties to `total` is an input's other than the mask's, which no
 /// step changes.
-fn moves_a_step(symbol: &String, total: &String, owed: &List<[Grown, Option<Poly>]>) -> Result<bool, EmitError> {
+fn moves_a_step(symbol: &String, total: &String, grown: &List<GrownLength>) -> Result<bool, EmitError> {
     if symbol == total {
         return Result::Ok(true);
     }
-    let Some([_, Some(v)]) = owed.into_iter().find(|o| o.0.symbol == *symbol) else {
+    let Some({ owed: Some(v), .. }) = grown.into_iter().find(|g| g.grown.symbol == *symbol) else {
         return Result::Ok(false);
     };
     if !v.symbols().contains(total) {
@@ -1798,15 +1799,15 @@ fn emit_least_extents(
     checked: &Checked,
     carriers: &List<Carrier>,
     names: &Names,
-    owed: &List<[Grown, Option<Poly>]>,
+    grown: &List<GrownLength>,
     padded: &List<String>,
     arguments: &ProgramArguments,
     per_row: bool,
 ) -> Result<(), EmitError> {
     let mut symbols = Symbols::at_one(carriers, names);
-    symbols.derive_owed(owed);
+    symbols.derive_owed(grown);
     let mut lines: List<String> = [];
-    let mut capacities = at_capacities(&mut symbols, &mut lines, padded, owed, names, &null)?;
+    let mut capacities = at_capacities(&mut symbols, &mut lines, padded, grown, names, &null)?;
     let mut extents: List<String> = [];
     for let a of &arguments.taken {
         extents.push(if a.crossed matches { _::Length } {
@@ -1889,12 +1890,12 @@ fn at_capacities(
     symbols: &mut Symbols,
     lines: &mut List<String>,
     padded: &List<String>,
-    owed: &List<[Grown, Option<Poly>]>,
+    grown: &List<GrownLength>,
     names: &Names,
     room: &Option<Room>,
 ) -> Result<Symbols, EmitError> {
     let mut capacities = *symbols;
-    let grows = |symbol: &String| owed.into_iter().find(|o| o.0.symbol == *symbol);
+    let grows = |symbol: &String| grown.into_iter().find(|g| g.grown.symbol == *symbol);
     let more = if let Some(r) = room {
         ` + ${r.spelled}`;
     } else {
@@ -1905,7 +1906,7 @@ fn at_capacities(
     ordered.extend(&padded.into_iter().filter(|s| grows(s) matches { Some(_) }).map(|s| *s).collect());
     for let symbol of ordered {
         let capacity = names.get(&capacity_key(&symbol));
-        let Some([g, _]) = grows(&symbol) else {
+        let Some({ grown: g, .. }) = grows(&symbol) else {
             let own_more = if room matches { Some(r) && r.symbol == symbol } { more } else { "" };
             lines.push(
                 `let ${capacity} = capacity_of(to_extent(${symbols.spell(&Poly::symbol(&symbol))?}${own_more})) as i64;`,
@@ -2236,22 +2237,22 @@ fn grown_lengths(
     checked: &Checked,
     crossing: &Crossing,
     carriers: &List<Carrier>,
-) -> Result<List<[Grown, Option<Poly>]>, EmitError> {
-    let grown = grown_axes(checked, crossing);
-    let mut owed: List<[Grown, Option<Poly>]> = [];
-    for let g of grown {
+) -> Result<List<GrownLength>, EmitError> {
+    let axes = grown_axes(checked, crossing);
+    let mut lengths: List<GrownLength> = [];
+    for let g of axes {
         let carried = carriers.into_iter().any(|c| c.solved.symbol == g.symbol && !crossing.cached.contains(c.input));
         if carried {
-            owed.push([g, null]);
+            lengths.push(GrownLength { grown: g, owed: null });
             continue;
         }
-        let Some(value) = owed_value(checked, &g.symbol, &grown) else {
+        let Some(value) = owed_value(checked, &g.symbol, &axes) else {
             builtin::cold_path();
             return Result::Err(EmitError::Unbound(g.symbol));
         };
-        owed.push([g, Option::Some(value)]);
+        lengths.push(GrownLength { grown: g, owed: Option::Some(value) });
     }
-    return Result::Ok(owed);
+    return Result::Ok(lengths);
 }
 
 /// The value the graph owes `symbol` to be, where it owes it to equal a sum
@@ -2305,14 +2306,14 @@ fn solved_in(owed: &List<Condition>, symbol: &String, grown: &List<Grown>) -> Op
 /// is padded, to its present's capacity.
 fn fits_at_capacities(
     crossing: &Crossing,
-    owed: &List<[Grown, Option<Poly>]>,
+    grown: &List<GrownLength>,
     padded: &List<String>,
     capacities: &mut Symbols,
 ) -> Result<String, EmitError> {
     let mut fields: List<String> = [];
     for let [past, _] of crossing.pairs {
         let mut fits: List<String> = [];
-        for let [g, _] of *owed {
+        for let { grown: g, .. } of *grown {
             if g.past == past && padded.contains(&g.symbol) {
                 fits.push(`[${g.axis}, ${capacities.spell_extent(&g.present)?}]`);
             }
