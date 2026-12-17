@@ -78,8 +78,8 @@ mise run lean-translate
 
 This writes `ReservedWords.lean`'s words to
 `wado-compiler/src/lean_reserved_words.txt`, where `wado lean` reads which
-names to quote. It then writes `Translated/` afresh from `harness/`, and runs
-`lake build`, which builds every library `lakefile.toml` lists: the checks
+names to quote. It then writes `Translated/` afresh from `harness/`, and
+builds every library `lakefile.toml` lists: the checks
 compare the translations with the Wado tests, and a proof fails to build once
 the translation stops matching it.
 
