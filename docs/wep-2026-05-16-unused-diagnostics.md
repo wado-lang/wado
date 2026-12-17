@@ -170,13 +170,12 @@ pipeline over the whole
 package would reject two members that generate one schema under different
 options, which Gale's descriptor corpus does.
 
-Only the modules that reach a reported member by `use` have their bodies
-walked. Any other module can name no candidate, and the impl methods its calls
-dispatch to are roots anyway, so its walk would change no verdict. Gale's
-generated parsers import only the standard library, and they are most of what
-its tests load. The loader goes one step further for a `#![generated]` module
-that imports none of the package's code: it skips its function bodies at parse
-time, so they cost no AST either.
+The package check is an ordinary compile of that synthetic entry
+(`wado_compiler::compile_package`), so it judges every member as any compile
+judges what it loads. It reports every diagnostic of test code. In production
+code it reports only the unused lints: each entry's own check judges that code,
+and a diagnostic judges the source as written, so the entry already reported
+the rest.
 
 A single-file compile and the editor keep the compilation rules above, so
 `pub` and `internal` items stay roots there.

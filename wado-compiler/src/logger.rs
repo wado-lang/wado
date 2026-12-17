@@ -60,6 +60,9 @@ pub struct Logger<'a, H: CompilerHost> {
     /// its bindings is reported. The bindings are synthesized, so a location in
     /// them indexes no text.
     asset_origins: std::cell::RefCell<hashmap::IndexMap<String, PathSite>>,
+    /// The files another compile of the same run reports on. See
+    /// [`Logger::defer_to_other_compiles`].
+    judged_elsewhere: std::cell::RefCell<hashmap::IndexSet<String>>,
 }
 
 /// Drops error diagnostics for as long as it lives. See [`Logger::quiet`].
@@ -85,7 +88,16 @@ impl<'a, H: CompilerHost> Logger<'a, H> {
             reported: std::cell::RefCell::default(),
             parses: std::cell::RefCell::default(),
             asset_origins: std::cell::RefCell::default(),
+            judged_elsewhere: std::cell::RefCell::default(),
         }
+    }
+
+    /// Leave the diagnostics located in `files` to the compiles that judge
+    /// them, all but the unused lints: those are what only this compile
+    /// decides. A diagnostic judges the source as written, so the other
+    /// compile reports the same one. An error still counts here.
+    pub fn defer_to_other_compiles(&self, files: impl IntoIterator<Item = String>) {
+        self.judged_elsewhere.borrow_mut().extend(files);
     }
 
     /// Record where each asset's bindings report ([`crate::loader::LoadResult::asset_origins`]).
@@ -143,7 +155,13 @@ impl<'a, H: CompilerHost> Logger<'a, H> {
     /// file its span indexes. Severity decides nothing here: a warning from a
     /// foreign body is as misfiled as an error would be.
     fn emit(&self, diag: Diagnostic) {
-        self.host.emit_diagnostic(self.attributed(diag));
+        let diag = self.attributed(diag);
+        let judged_elsewhere = (diag.span.as_ref())
+            .is_some_and(|span| self.judged_elsewhere.borrow().contains(&span.file));
+        if judged_elsewhere && !diag.code.is_unused_lint() {
+            return;
+        }
+        self.host.emit_diagnostic(diag);
     }
 
     /// Count the diagnostic, emit it, and signal `Bail` at `MAX_ERRORS`.

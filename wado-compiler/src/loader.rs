@@ -688,9 +688,6 @@ pub struct LoadResult {
     /// canonicalize any `ModuleSource` they construct so that ptr-eq
     /// remains a valid identity check across phases.
     pub interner: ModuleSourceInterner,
-    /// The modules whose function bodies were read as empty blocks
-    /// ([`ModuleLoader::with_generated_bodies_skipped`]).
-    pub skipped_bodies: IndexSet<ModuleSource>,
     /// The Wado modules each module's `use` declarations load, in order.
     pub imports: IndexMap<ModuleSource, Vec<ModuleSource>>,
     /// Each wasm asset's file -> the asset path of the first `use` importing
@@ -1615,9 +1612,6 @@ pub struct ModuleLoader<'a, H: CompilerHost> {
     /// module path. Consulted by `resolve_import` so a bare `use { X } from
     /// "<schema>"` picks up the generator's output.
     invocations: InvocationIndex,
-    /// Set by [`Self::with_generated_bodies_skipped`].
-    skip_generated_bodies: bool,
-    skipped_bodies: IndexSet<ModuleSource>,
     imports: IndexMap<ModuleSource, Vec<ModuleSource>>,
     asset_origins: IndexMap<String, PathSite>,
     /// Each remote file's pins, in the order its importers were read, each
@@ -1659,8 +1653,6 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
             pending_component_stdlib_deps: IndexSet::default(),
             entry_module_source: None,
             invocations: InvocationIndex::new(),
-            skip_generated_bodies: false,
-            skipped_bodies: IndexSet::default(),
             imports: IndexMap::default(),
             asset_origins: IndexMap::default(),
             remote_pins: IndexMap::default(),
@@ -1674,15 +1666,6 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
     #[must_use]
     pub(crate) fn with_roots(mut self, roots: Vec<ModuleSource>) -> Self {
         self.roots = roots;
-        self
-    }
-
-    /// Skip the function bodies of every `#![generated]` user module that
-    /// imports none of this package's code, for a caller that walks no body
-    /// such a module holds ([`LoadResult::skipped_bodies`] names them).
-    #[must_use]
-    pub(crate) fn with_generated_bodies_skipped(mut self) -> Self {
-        self.skip_generated_bodies = true;
         self
     }
 
@@ -1845,14 +1828,12 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
                 .get_source(&module_source, &site.written)
                 .await
                 .map_err(|error| error.at_path(site.at.clone()))?;
-            let skip_generated_bodies =
-                self.skip_generated_bodies && module_source.is_user_authored();
-            let (mut ast, skipped) = {
+            let ast = {
                 let _span = self.logger.span(&format!("parse {mod_name}"));
-                if module_source.keeps_parse() && !self.skip_generated_bodies {
-                    (self.parse_kept(&source, &module_source)?, None)
+                if module_source.keeps_parse() {
+                    self.parse_kept(&source, &module_source)?
                 } else {
-                    self.parse_source_with(&source, &module_source, skip_generated_bodies)?
+                    self.parse_source(&source, &module_source)?
                 }
             };
             self.report_invalid_literals(ast.invalid_literals(), &module_source);
@@ -1869,28 +1850,6 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
 
             // Collect its imports (before bind)
             self.collect_imports(&ast, &module_source, &mut pending, &mut wasm_imports)?;
-            // Another package's code never imports this package's, so a module
-            // importing only it and the standard library reaches none of this
-            // package's code, and no caller walks its bodies. One importing
-            // this package's code may be walked, and keeps them.
-            if let Some(parser) = skipped {
-                let reaches_package = |imported: &ModuleSource| {
-                    imported.is_user_authored()
-                        && !matches!(
-                            imported,
-                            ModuleSource::Dependency { .. } | ModuleSource::Remote { .. }
-                        )
-                };
-                if self
-                    .imports
-                    .get(&module_source)
-                    .is_some_and(|imported| imported.iter().any(reaches_package))
-                {
-                    Self::read_skipped_bodies(parser, &mut ast, &module_source)?;
-                } else {
-                    self.skipped_bodies.insert(module_source.clone());
-                }
-            }
 
             {
                 let _span = self.logger.span(&format!("bind {mod_name}"));
@@ -1960,7 +1919,6 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
             cm_source_interfaces: self.cm_source_interfaces,
             invocations: self.invocations,
             interner: self.interner,
-            skipped_bodies: self.skipped_bodies,
             imports: self.imports,
             asset_origins: self.asset_origins,
         })
@@ -2632,15 +2590,6 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
         Ok(())
     }
 
-    /// Parse source code into a module AST
-    fn parse_source(
-        &self,
-        source: &str,
-        module_source: &ModuleSource,
-    ) -> Result<Module, LoadError> {
-        Ok(self.parse_source_with(source, module_source, false)?.0)
-    }
-
     /// The parse of `source` for a module that [`ModuleSource::keeps_parse`]:
     /// the one an earlier compile took while the source is unchanged, since a
     /// dependency snapshot's facts key on the `AstId`s one parse mints.
@@ -2672,15 +2621,12 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
         Ok(Module::clone(&module))
     }
 
-    /// Parse `source`, skipping a generated module's function bodies when
-    /// `skip_generated_bodies`. Where they were skipped, the parser comes back
-    /// to read them on demand.
-    fn parse_source_with(
+    /// Parse source code into a module AST
+    fn parse_source(
         &self,
         source: &str,
         module_source: &ModuleSource,
-        skip_generated_bodies: bool,
-    ) -> Result<(Module, Option<Parser>), LoadError> {
+    ) -> Result<Module, LoadError> {
         let mut lex_result = lex(source);
         if let Some(e) = lex_result.errors.first() {
             return Err(LoadError::from_lex_error(e, module_source.clone()));
@@ -2688,9 +2634,6 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
         let invalid_literals = std::mem::take(&mut lex_result.invalid_literals);
 
         let mut parser = Parser::from_lex_no_trivia(lex_result);
-        if skip_generated_bodies {
-            parser = parser.skipping_generated_bodies();
-        }
         // Batch loading is fail-fast: report the first recovered syntax error
         // as a load error so compilation never proceeds on a partial AST.
         let mut ast = parser.parse();
@@ -2699,20 +2642,7 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
             return Err(LoadError::from_parse_error(e, module_source.clone()));
         }
         ast.set_invalid_literals(invalid_literals);
-        Ok((ast, parser.skipped_bodies().then_some(parser)))
-    }
-
-    /// Read the bodies `parser` skipped into `ast`, fail-fast as a parse is.
-    fn read_skipped_bodies(
-        mut parser: Parser,
-        ast: &mut Module,
-        module_source: &ModuleSource,
-    ) -> Result<(), LoadError> {
-        parser.read_skipped_bodies(ast);
-        match parser.take_errors().first() {
-            Some(e) => Err(LoadError::from_parse_error(e, module_source.clone())),
-            None => Ok(()),
-        }
+        Ok(ast)
     }
 
     /// Bind a module (local name resolution and scope checking)

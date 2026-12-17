@@ -1910,10 +1910,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 .imported_globals = imported;
         }
 
-        let walks_bodies_of = |module_source: &ModuleSource| {
-            !is_snapshot_hit(snapshot, module_source)
-                && liveness_scope.walks_bodies_of(module_source)
-        };
+        let walks_bodies_of =
+            |module_source: &ModuleSource| !is_snapshot_hit(snapshot, module_source);
         state.transpositions = Rc::new(transposition::transpositions(modules, walks_bodies_of));
         let effect_decls = OwnedEffectData::build(
             modules,
