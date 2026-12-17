@@ -1110,6 +1110,90 @@ test "Less broadcasts its operands against each other" {
     assert_agrees(#include_bytes("./operators/LessBroadcast.onnx"), #include_str("./operators/LessBroadcast.txt"));
 }
 
+test "Equal broadcasts its operands against each other" {
+    assert_agrees(
+        #include_bytes("./operators/EqualBroadcast.onnx"),
+        #include_str("./operators/EqualBroadcast.txt"),
+        EXACT,
+    );
+}
+
+test "Greater broadcasts its operands against each other" {
+    assert_agrees(
+        #include_bytes("./operators/GreaterBroadcast.onnx"),
+        #include_str("./operators/GreaterBroadcast.txt"),
+        EXACT,
+    );
+}
+
+test "GreaterOrEqual broadcasts its operands against each other" {
+    assert_agrees(
+        #include_bytes("./operators/GreaterOrEqualBroadcast.onnx"),
+        #include_str("./operators/GreaterOrEqualBroadcast.txt"),
+        EXACT,
+    );
+}
+
+test "LessOrEqual broadcasts its operands against each other" {
+    assert_agrees(
+        #include_bytes("./operators/LessOrEqualBroadcast.onnx"),
+        #include_str("./operators/LessOrEqualBroadcast.txt"),
+        EXACT,
+    );
+}
+
+test "Equal holds a NaN equal to nothing and -0 equal to 0" {
+    assert_agrees(#include_bytes("./operators/EqualEdges.onnx"), #include_str("./operators/EqualEdges.txt"), EXACT);
+}
+
+test "Greater over a NaN, signed zeros and infinities" {
+    assert_agrees(#include_bytes("./operators/GreaterEdges.onnx"), #include_str("./operators/GreaterEdges.txt"), EXACT);
+}
+
+test "GreaterOrEqual over a NaN, signed zeros and infinities" {
+    assert_agrees(
+        #include_bytes("./operators/GreaterOrEqualEdges.onnx"),
+        #include_str("./operators/GreaterOrEqualEdges.txt"),
+        EXACT,
+    );
+}
+
+test "Less over a NaN, signed zeros and infinities" {
+    assert_agrees(#include_bytes("./operators/LessEdges.onnx"), #include_str("./operators/LessEdges.txt"), EXACT);
+}
+
+test "LessOrEqual over a NaN, signed zeros and infinities" {
+    assert_agrees(
+        #include_bytes("./operators/LessOrEqualEdges.onnx"),
+        #include_str("./operators/LessOrEqualEdges.txt"),
+        EXACT,
+    );
+}
+
+test "Equal over int64 past what a float tells apart" {
+    assert_agrees(#include_bytes("./operators/EqualInt64.onnx"), #include_str("./operators/EqualInt64.txt"), EXACT);
+}
+
+test "Greater over int64 past what a float tells apart" {
+    assert_agrees(#include_bytes("./operators/GreaterInt64.onnx"), #include_str("./operators/GreaterInt64.txt"), EXACT);
+}
+
+test "LessOrEqual over int64 past what a float tells apart" {
+    assert_agrees(
+        #include_bytes("./operators/LessOrEqualInt64.onnx"),
+        #include_str("./operators/LessOrEqualInt64.txt"),
+        EXACT,
+    );
+}
+
+test "Greater before opset 7 aligns B at A's axis" {
+    assert_agrees(
+        #include_bytes("./operators/GreaterAtAxis.onnx"),
+        #include_str("./operators/GreaterAtAxis.txt"),
+        EXACT,
+    );
+}
+
 test "ReduceSumSquare over an axis named as an attribute" {
     assert_agrees(
         #include_bytes("./operators/ReduceSumSquareKept.onnx"),

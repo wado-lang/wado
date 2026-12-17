@@ -2128,6 +2128,71 @@ fn cases() -> Vec<(String, Spec)> {
             ],
         ),
     );
+    // A comparison of A and B, cast to the float the boundary holds. `halves`
+    // gives A and B the same leading elements, so each direction meets equals.
+    let compared = |op: &str, a: T, b: T| {
+        Spec::new(
+            &[("A", a), ("B", b)],
+            vec![
+                node(op, &["A", "B"], &["M"], &[]),
+                node("Cast", &["M"], &["Y"], &[to(FLOAT)]),
+            ],
+        )
+    };
+    for op in ["Equal", "Greater", "GreaterOrEqual", "LessOrEqual"] {
+        add(
+            &format!("{op}Broadcast"),
+            compared(op, float(&[2, 3]), float(&[3])),
+        );
+    }
+    // A NaN equals nothing, itself among them, and -0 equals 0.
+    let inf = f64::INFINITY;
+    let odd = [f64::NAN, 0.0, -0.0, inf, -inf, 1.5];
+    let paired = [f64::NAN, -0.0, 0.0, inf, inf, f64::NAN];
+    for op in ["Equal", "Greater", "GreaterOrEqual", "Less", "LessOrEqual"] {
+        add(
+            &format!("{op}Edges"),
+            compared(op, floats(&[6], &odd), floats(&[6], &paired)),
+        );
+    }
+    // Past f32's 24 bits of mantissa, two int64s a float would round together
+    // still differ.
+    let p53 = 9_007_199_254_740_993.0;
+    for op in ["Equal", "Greater", "LessOrEqual"] {
+        add(
+            &format!("{op}Int64"),
+            compared(
+                op,
+                int64(&[2, 2], &[5.0, -3.0, p53, 0.0]),
+                int64(&[2], &[5.0, p53 - 1.0]),
+            ),
+        );
+    }
+    // Before opset 7, B aligns at A's `axis` where `broadcast` says to.
+    let mut legacy = Spec::new(
+        &[("A", float(&[2, 3, 4])), ("B", float(&[3]))],
+        vec![
+            node(
+                "Greater",
+                &["A", "B"],
+                &["M"],
+                &[("broadcast", i(1)), ("axis", i(1))],
+            ),
+            node("Cast", &["M"], &["Y"], &[to(FLOAT)]),
+        ],
+    )
+    .opset(6);
+    legacy.oracle = Some(Oracle {
+        inits: Some(named(&[("S", int64(&[1], &[1.0]))])),
+        nodes: Some(vec![
+            node("Unsqueeze", &["B", "S"], &["U"], &[]),
+            node("Greater", &["A", "U"], &["M"], &[]),
+            node("Cast", &["M"], &["Y"], &[to(FLOAT)]),
+        ]),
+        opset: Some(13),
+        ..Oracle::default()
+    });
+    add("GreaterAtAxis", legacy);
 
     // An operator reducing its one operand A. A composite reduction names its
     // axes as an attribute before opset 18 and as an operand from it.
