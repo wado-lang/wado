@@ -3241,8 +3241,14 @@ impl SolverBridge {
             minted: 0,
         };
         // No position asks anything of the target.
-        if matches!(ask, ImplAsk::Positions([]) | ImplAsk::Whole { receiver: None, trait_args: [] })
-        {
+        if matches!(
+            ask,
+            ImplAsk::Positions([])
+                | ImplAsk::Whole {
+                    receiver: None,
+                    trait_args: []
+                }
+        ) {
             return reached();
         }
         // A header the lowering dropped is in no program, so selection never
@@ -3269,7 +3275,11 @@ impl SolverBridge {
                 let at_self = |at: usize| said.get(at) == Some(&Said::SelfDefault);
                 std::iter::once(link)
                     .chain(trait_args.iter().enumerate().map(|(at, &arg)| {
-                        if arg == receiver && at_self(at) { link } else { arg }
+                        if arg == receiver && at_self(at) {
+                            link
+                        } else {
+                            arg
+                        }
                     }))
                     .collect()
             }
