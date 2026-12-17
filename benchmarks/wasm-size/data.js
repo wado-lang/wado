@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797544433823,
+  "lastUpdate": 1797548597797,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -95625,6 +95625,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/0d354b8fbabe29ad8c6f403ccb569c181ccead2a"
         },
         "date": 1797544432905,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7701,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25834,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 347167,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b516ef8eae9e3e1193a9ee3b9078c29978137546",
+          "message": "Merge pull request #3114 from wado-lang/claude/lean-byte-loops\n\nrefactor(lean): byte-push lemmas name the translated loop bodies",
+          "timestamp": "2026-12-18T07:28:00+09:00",
+          "tree_id": "f89f10a07ee3c2704c20cc667124195f5638e005",
+          "url": "https://github.com/wado-lang/wado/commit/b516ef8eae9e3e1193a9ee3b9078c29978137546"
+        },
+        "date": 1797548596900,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
