@@ -1134,12 +1134,18 @@ fn prove(facts: &[Rc<Fact>], goals: &[Goal], allow: Allow) -> Option<Vec<Lin>> {
 
 /// Delete the checks the facts prove, versioning a loop where they prove them
 /// under a relation it can test at entry. Returns whether anything changed.
+///
+/// Both walks read the binds taken before any version: a clone binds each of
+/// its loop's locals a second time, which [`build_copy_bindings`] takes for a
+/// rebinding and drops, while each `let` in the clone binds what its original
+/// does over the same writes.
 pub(super) fn eliminate(engine: &mut Engine, descriptors: &[FunctionRef]) -> bool {
     let address_taken = engine.body_address_taken().clone();
+    let binds = build_copy_bindings(engine);
     let none = IndexMap::default();
     let mut changed = false;
     let mut versions: IndexMap<StmtId, (BlockId, Vec<Lin>)> = IndexMap::default();
-    for f in walk(engine, descriptors, &address_taken, &none, true) {
+    for f in walk(engine, &binds, descriptors, &address_taken, &none, true) {
         match f.under {
             None => {
                 eliminate_condition(engine, f.holder, f.cond);
@@ -1186,7 +1192,7 @@ pub(super) fn eliminate(engine: &mut Engine, descriptors: &[FunctionRef]) -> boo
     if assumed.is_empty() {
         return changed;
     }
-    for f in walk(engine, descriptors, &address_taken, &assumed, false) {
+    for f in walk(engine, &binds, descriptors, &address_taken, &assumed, false) {
         eliminate_condition(engine, f.holder, f.cond);
     }
     true
@@ -1194,15 +1200,15 @@ pub(super) fn eliminate(engine: &mut Engine, descriptors: &[FunctionRef]) -> boo
 
 fn walk(
     engine: &Engine,
+    binds: &Binds,
     descriptors: &[FunctionRef],
     address_taken: &IndexSet<u32>,
     assumed: &IndexMap<BlockId, Vec<Lin>>,
     versioning: bool,
 ) -> Vec<Found> {
-    let binds = build_copy_bindings(engine);
     let mut walk = Walk {
         engine,
-        binds: &binds,
+        binds,
         descriptors,
         address_taken,
         assumed,
