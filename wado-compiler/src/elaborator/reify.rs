@@ -8603,79 +8603,15 @@ impl<'a> Reify<'a> {
         TirExpr::new(TirExprKind::Unit, TypeTable::ERROR, span)
     }
 
-    /// Reify the `container[i].method(args)` `IndexMut` rewrite from two
-    /// dispatch records: `operator_dispatch[index_expr.id]` for the inner
-    /// `index_mut(idx)` and `method_dispatch[method_call.id]` for the outer
-    /// call. Builds `container.index_mut(idx)` as the outer call's receiver.
-    fn reify_index_mut_method_call(
-        &mut self,
-        method_call: &ast::MethodCallExpr,
-        ctx: &mut FunctionContext,
-        recorded_type: TypeId,
-    ) -> TirExpr {
-        // The AST receiver of the IndexMutMethodCall is always an
-        // `Expr::Index` — guaranteed by the elaborator's
-        // dispatcher; reify trusts the desugar tag's contract.
-        let ast::Expr::Index(index_expr) = &method_call.receiver else {
-            panic!(
-                "reify_index_mut_method_call: receiver is not an IndexExpr (desugar invariant violated)"
-            );
-        };
-
-        let inner_dispatch = self
-            .index_read_dispatch(index_expr)
-            .expect(
-                "reify_index_mut_method_call: inner IndexMut dispatch missing — annotate should have recorded it alongside the IndexMutMethodCall desugar tag",
-            );
-
-        let outer_dispatch = self
-            .ann_method_dispatch(method_call.id)
-            .expect(
-                "reify_index_mut_method_call: outer method dispatch missing — annotate should have recorded it via record_method_dispatch",
-            );
-
-        // Step 1: build the `container.index_mut(idx)` call.
-        let container = self.reify_expr(&index_expr.expr, ctx, None);
-        let receiver_for_index_mut = self.adjust_operator_receiver(container, &inner_dispatch, ctx);
-        let index_resolved = self.reify_expr(&index_expr.index, ctx, None);
-        let index_mut_call = build_tir_method_call(
-            receiver_for_index_mut,
-            inner_dispatch.function_ref,
-            vec![],
-            vec![CallArg::new(index_resolved, false)],
-            inner_dispatch.return_type,
-            index_expr.span,
-        );
-
-        self.reify_dispatched_method_call(
-            method_call,
-            index_mut_call,
-            outer_dispatch,
-            recorded_type,
-            ctx,
-        )
-    }
-
     /// Reify a `MethodCallExpr`. Every decision — resolved `FunctionRef`,
     /// receiver-adjustment kind, ref-impl flag, final type — is already on
-    /// `sem.types`. An `IndexMutMethodCall` desugar routes through here too,
-    /// materialising `$index_mut_val` before the dispatch.
+    /// `sem.types`.
     fn reify_method_call(
         &mut self,
         method_call: &ast::MethodCallExpr,
         ctx: &mut FunctionContext,
         recorded_type: TypeId,
     ) -> TirExpr {
-        // IndexMut rewrite gets first crack — when the elaborator
-        // tagged this call as `IndexMutMethodCall`, the receiver is an
-        // index expression that needs `$index_mut_val` synthesis.
-        if matches!(
-            self.ann_desugars(method_call.id),
-            Some(DesugarKind::IndexMutMethodCall)
-        ) {
-            return self.reify_index_mut_method_call(method_call, ctx, recorded_type);
-        }
-
         // Synthetic-call shortcuts: `tuple.len()` / `tuple.zip()`
         // bypass method dispatch entirely (the elaborator's
         // `resolve_method_call_with` short-circuits at the

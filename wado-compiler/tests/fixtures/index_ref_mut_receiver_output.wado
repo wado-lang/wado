@@ -63,3 +63,21 @@ test "a field of the element calls the method of IndexRefMut's Output" {
     assert s[0].child.bump() == 100;
     assert s.kept.child.n == 100 && s.shown.child.n == 0;
 }
+
+struct Vault {
+    kept: Kept,
+}
+
+impl IndexRefMut<i32> for Vault {
+    type Output = Kept;
+
+    fn index_ref_mut(&mut self, _index: i32) -> &mut Kept {
+        return &mut self.kept;
+    }
+}
+
+test "a container with only IndexRefMut serves a written receiver" {
+    let mut v = Vault { kept: Kept { child: Tally { n: 0 } } };
+    assert v[0].child.bump() == 100;
+    assert v.kept.child.n == 100;
+}

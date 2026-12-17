@@ -3688,15 +3688,22 @@ pub(super) struct FunctionContext {
     /// Reify-side counterpart to [`Self::assert_capture_ctx`].
     /// Independent so production and reify never share state.
     pub(super) reify_assert_capture_ctx: Option<ReifyAssertCaptureContext>,
-    /// Annotate side-channel: a compound-assign sub-piece's `AstId` → its
-    /// resolved type. [`Elaborator::resolve_expr`] returns this instead of
-    /// re-resolving the node, so it is walked once (matching reify's
-    /// `compound_overrides`). Empty outside `resolve_compound_assign`.
-    pub(super) compound_hoist_types: IndexMap<AstId, TypeId>,
+    /// Nodes walked already, each with its resolved type.
+    /// [`Elaborator::resolve_expr`] answers one from here instead of walking it
+    /// again: a compound assignment's impure operands, whose `$ca_N` locals
+    /// reify's `compound_overrides` mirror, and a written receiver's operands,
+    /// which its read walk resolved.
+    pub(super) settled_types: IndexMap<AstId, TypeId>,
     /// Subscripts an assignment target projects through (`h[0].n = v`). They
     /// name a `&mut` place rather than a value read, so they take `IndexRefMut`
     /// like `&mut h[0]` does. Empty outside an assignment target.
     pub(super) mut_place_subscripts: IndexSet<AstId>,
+    /// Subscripts a method call's receiver place passes through, read before
+    /// the method says whether it writes them. One on a container with no
+    /// route to read its element takes `IndexRefMut`, the route a written
+    /// receiver takes, and the call refuses it unless its method writes.
+    /// Empty outside a method call's receiver.
+    pub(super) receiver_subscripts: IndexSet<AstId>,
     /// The subscripts the call being resolved may take as a scoped `&mut`
     /// ([`scoped_subscripts`]). Empty outside a call's arguments.
     pub(super) scoped_subscripts: IndexSet<AstId>,
@@ -3928,6 +3935,26 @@ impl FunctionContext {
         )
     }
 
+    /// A method call's receiver, which passes through `subscripts`.
+    pub(super) fn marking_receiver(
+        &mut self,
+        subscripts: &[AstId],
+    ) -> FieldFrame<'_, IndexSet<AstId>> {
+        self.extending(
+            |ctx| &mut ctx.receiver_subscripts,
+            subscripts.iter().copied(),
+        )
+    }
+
+    /// A stretch where each node `types` names is walked already, so resolving
+    /// it again answers its type without walking it.
+    pub(super) fn settling(
+        &mut self,
+        types: impl IntoIterator<Item = (AstId, TypeId)>,
+    ) -> FieldFrame<'_, IndexMap<AstId, TypeId>> {
+        self.extending(|ctx| &mut ctx.settled_types, types)
+    }
+
     /// A call's receiver and arguments, which may take their
     /// [`scoped_subscripts`] as a scoped `&mut`.
     pub(super) fn scoping_subscripts(
@@ -4006,8 +4033,9 @@ impl FunctionContext {
             must_bind: None,
             assert_capture_ctx: None,
             reify_assert_capture_ctx: None,
-            compound_hoist_types: IndexMap::default(),
+            settled_types: IndexMap::default(),
             mut_place_subscripts: IndexSet::default(),
+            receiver_subscripts: IndexSet::default(),
             scoped_subscripts: IndexSet::default(),
             variadic_enumerate_indices: Vec::new(),
             pack_walks: 0,
@@ -4095,8 +4123,9 @@ impl FunctionContext {
             must_bind: None,
             assert_capture_ctx: None,
             reify_assert_capture_ctx: None,
-            compound_hoist_types: IndexMap::default(),
+            settled_types: IndexMap::default(),
             mut_place_subscripts: IndexSet::default(),
+            receiver_subscripts: IndexSet::default(),
             scoped_subscripts: IndexSet::default(),
             variadic_enumerate_indices: Vec::new(),
             // A walk inside the closure unrolls with the enclosing body, so

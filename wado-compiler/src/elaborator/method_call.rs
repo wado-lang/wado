@@ -25,6 +25,7 @@ use super::callee::StaticMethodRef;
 use super::coercion::ExpectedReturn;
 use super::instantiate::{InstanceKind, Instantiation};
 use super::method_lookup::{MethodInferenceInput, settled_impl_args};
+use super::operators::receiver_subscripts_of;
 use super::pending_selection::{DispatchSite, PendingCall};
 use super::reflect::ReflectDispatch;
 use super::scope::{BoundsOf, ParamRef, ScopedBound};
@@ -393,16 +394,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
         expected_type: Option<TypeId>,
     ) -> TypeId {
-        // Check for IndexMut desugaring: container[i].method() where method needs &mut self
-        // We need to detect this BEFORE resolving the receiver, because resolve_index
-        // would otherwise generate Index::index instead of IndexMut::index_mut
-        if let ast::Expr::Index(index_expr) = &method_call.receiver
-            && let Some(result) =
-                self.try_resolve_index_mut_method_call(index_expr, method_call, ctx, expected_type)
-        {
-            return result;
-        }
-
+        let subscripts: Vec<AstId> = receiver_subscripts_of(&method_call.receiver)
+            .iter()
+            .map(|index| index.id)
+            .collect();
+        let ctx = &mut ctx.marking_receiver(&subscripts);
         self.resolve_projection(
             &method_call.receiver,
             ctx,
@@ -902,13 +898,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return MethodCallOutcome::no_dispatch(error);
         };
 
-        // A `&mut self` method writes its receiver, so a subscript the
-        // receiver place passes through is the `&mut` subscript an assignment
-        // takes: a copy would take the mutation and throw it away. The indexing
-        // traits are independent, so the place written may be of another type
-        // than the place read, and then the method is the written type's.
-        if self_kind == ast::SelfKind::MutRef
-            && !is_ref_impl
+        // Whether the receiver is read or written is the method's to say, so it
+        // is settled here, before the arguments. A `&mut self` method writes
+        // it, so a subscript the receiver place passes through is the `&mut`
+        // subscript an assignment takes: a copy would take the mutation and
+        // throw it away. The indexing traits are independent, so the place
+        // written may be of another type than the place read, and then the
+        // method is the written type's.
+        let writes_receiver = self_kind == ast::SelfKind::MutRef && !is_ref_impl;
+        if !writes_receiver
+            && receiver_ast.is_some_and(|place| self.refuse_unread_receiver(place, ctx))
+        {
+            let error = self.resolve_args_without_callee(args_ast, ctx);
+            return MethodCallOutcome::no_dispatch(error);
+        }
+        if writes_receiver
             && let Some(written) = receiver_ast.and_then(|place| self.resolve_written(place, ctx))
             && written != receiver
         {

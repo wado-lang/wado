@@ -1,0 +1,37 @@
+// A `&self` receiver reads the element, through `IndexRef` or a copy
+// `IndexValue` hands out. A container offering only `IndexRefMut` has neither,
+// even though a `&mut self` receiver on it would resolve.
+
+struct Tally {
+    n: i32,
+}
+
+impl Tally {
+    fn peek(&self) -> i32 {
+        return self.n;
+    }
+}
+
+struct Kept {
+    child: Tally,
+}
+
+struct Vault {
+    kept: Kept,
+}
+
+impl IndexRefMut<i32> for Vault {
+    type Output = Kept;
+
+    fn index_ref_mut(&mut self, _index: i32) -> &mut Kept {
+        return &mut self.kept;
+    }
+}
+
+export fn run() {
+    let mut v = Vault { kept: Kept { child: Tally { n: 0 } } };
+    assert v[0].child.peek() == 0;
+}
+
+__DATA__
+{"compile_error": ":33:12: analysis error: type 'Vault' does not implement IndexValue or IndexRef"}

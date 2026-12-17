@@ -771,9 +771,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
         }
 
-        // Compound-assign once-eval hook (see `compound_hoist_types`).
-        if !ctx.compound_hoist_types.is_empty()
-            && let Some(&type_id) = ctx.compound_hoist_types.get(&expr.id())
+        if !ctx.settled_types.is_empty()
+            && let Some(&type_id) = ctx.settled_types.get(&expr.id())
         {
             return type_id;
         }
@@ -2458,6 +2457,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 self.typecheck(index_type, expected, index.index.span());
             }
 
+            // A receiver's subscript is read before its method says whether it
+            // writes. Where the container has no route to read the element,
+            // it takes the route a write takes, and the method call refuses it
+            // unless the method writes.
+            let access = if access == IndexAccess::Value
+                && ctx.receiver_subscripts.contains(&index.id)
+                && self.writes_but_cannot_read(base_type_id, lookup_type_id, index_type)
+            {
+                IndexAccess::Mutable
+            } else {
+                access
+            };
+
             if let Some(item) = self.index_waits(base_type_id, access, index_type) {
                 let result = self.mint_infer_var_named("Output");
                 self.wait_for_operator(PendingOperator {
@@ -2482,6 +2494,25 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.report_not_indexable(expr_type, index.span)
     }
 
+    /// Whether a subscript by `key` on `base` reaches its element through
+    /// `IndexRefMut` alone: no `IndexValue` or `IndexRef` impl takes the key.
+    fn writes_but_cannot_read(&mut self, base: TypeId, lookup: TypeId, key: TypeId) -> bool {
+        self.index_lookup_or_newtype_base(base, lookup, |s, t| {
+            s.find_index_mut_trait_impl_as_ref(t, Some(key))
+        })
+        .is_some()
+            && self
+                .index_lookup_or_newtype_base(base, lookup, |s, t| {
+                    s.find_index_value_trait_impl(t, Some(key))
+                })
+                .is_none()
+            && self
+                .index_lookup_or_newtype_base(base, lookup, |s, t| {
+                    s.find_index_trait_impl(t, Some(key))
+                })
+                .is_none()
+    }
+
     /// The trait the subscript `access` on `base` would select an impl of,
     /// where which impl waits on a variable `base` holds.
     fn index_waits(&self, base: TypeId, access: IndexAccess, key: TypeId) -> Option<CompilerItem> {
@@ -2501,7 +2532,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .find(|&item| self.selection_waits(base, item, Some(key)))
     }
 
-    fn report_not_indexable(&self, receiver: TypeId, span: Span) -> TypeId {
+    pub(super) fn report_not_indexable(&self, receiver: TypeId, span: Span) -> TypeId {
         if receiver == TypeTable::ERROR {
             return TypeTable::ERROR;
         }
@@ -2551,19 +2582,25 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         type_id
     }
 
+    /// Whether the subscript `index` dispatches to the indexing method named
+    /// `method`.
+    pub(super) fn subscript_dispatches_to(&self, index: AstId, method: &str) -> bool {
+        self.sem
+            .types
+            .operator_dispatch
+            .get(&index)
+            .and_then(|read| read.function_ref.method_info.as_ref())
+            .is_some_and(|info| info.method_name == method)
+    }
+
     /// Refuse `&mut index` where it outlives a call: its element is a copy the
     /// container stores back only once the call that takes it returns.
     pub(super) fn refuse_unscoped_element(&self, index: &ast::IndexExpr) {
         // An element `index_ref` hands out is the container's own object, a
         // detached one whose whole-value writes the lowering refuses.
-        let copied = self
-            .sem
-            .types
-            .operator_dispatch
-            .get(&index.id)
-            .and_then(|read| read.function_ref.method_info.as_ref())
-            .is_some_and(|method| method.method_name == "index_value");
-        if copied && self.sem.types.index_assign_dispatch.contains_key(&index.id) {
+        if self.subscript_dispatches_to(index.id, "index_value")
+            && self.sem.types.index_assign_dispatch.contains_key(&index.id)
+        {
             let _ = self.emit(TypeError::CannotMutate {
                 message: "a `&mut` to an element the container hands out as a copy lasts for \
                           one call: pass it as an argument, or keep the element in a `Shared` cell"

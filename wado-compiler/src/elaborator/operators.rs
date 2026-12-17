@@ -2061,12 +2061,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // Reserve reify's `$ca_N` locals, resolving each impure sub-piece once
         // (a subscript against its index key type) so the annotate and reify
         // frames stay identical; later walks re-encounter each piece via
-        // `compound_hoist_types` instead of re-resolving.
+        // `settled_types` instead of re-resolving.
         let mut scope = ctx.enter_scope();
         // `h[0].n += 3` reads and writes one place, so the read side takes the
         // same `&mut` subscript the write side does.
         let mut marked = scope.marking_mut_places(&projected_subscripts_of_place(&compound.target));
-        let mut frame = marked.replacing(|ctx| &mut ctx.compound_hoist_types, IndexMap::default());
+        let mut frame = marked.replacing(|ctx| &mut ctx.settled_types, IndexMap::default());
         let ctx = &mut *frame;
         let mut hoists: Vec<CompoundHoist<'_>> = Vec::new();
         collect_compound_hoists(&compound.target, &mut hoists);
@@ -2077,8 +2077,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let piece_type = self.resolve_expr(hoist.piece, ctx, expected);
             let name = minted_name("ca", ctx.fresh_serial());
             let _local_index = ctx.add_local(name, piece_type, false, None);
-            ctx.compound_hoist_types
-                .insert(hoist.piece.id(), piece_type);
+            ctx.settled_types.insert(hoist.piece.id(), piece_type);
         }
 
         let read_type = self.resolve_expr(&compound.target, ctx, None);
@@ -2888,6 +2887,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 /// writes into that one.
 pub(super) fn projected_subscripts_of_place(target: &ast::Expr) -> Vec<AstId> {
     place_bases(target).filter_map(subscript_id).collect()
+}
+
+/// The subscripts a method call's receiver `place` passes through, `place`
+/// itself among them: a method that writes its receiver writes through each.
+pub(super) fn receiver_subscripts_of(place: &ast::Expr) -> Vec<&ast::IndexExpr> {
+    std::iter::once(place)
+        .chain(place_bases(place))
+        .filter_map(|expr| match expr {
+            ast::Expr::Index(index) => Some(&**index),
+            _ => None,
+        })
+        .collect()
 }
 
 /// The expressions a place projects from, innermost last: `o[0][0]`, `o[0]`
