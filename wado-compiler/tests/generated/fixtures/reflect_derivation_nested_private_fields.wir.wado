@@ -300,11 +300,11 @@ type "functype//core:prelude/numeric.wado/i32::div_ceil$sroa[self.value]" = fn(i
 
 type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = fn(i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(99)
 
-type "functype//core:prelude/numeric.wado/u32::fmt_decimal$sroa[self.value]" = fn(u32, ref null "core:prelude/format.wado//Formatter");  // TypeId(100)
+type "functype//core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]" = fn(ref "core:prelude/string.wado//StrSlice", ref "core:prelude/string.wado//String");  // TypeId(100)
 
-type "functype//core:prelude/numeric.wado/u64::fmt_base$sroa[self.value]" = fn(u64, ref null "core:prelude/format.wado//Formatter", i32, bool, ref "core:prelude/string.wado//String");  // TypeId(101)
+type "functype//core:prelude/numeric.wado/u32::fmt_decimal$sroa[self.value]" = fn(u32, ref null "core:prelude/format.wado//Formatter");  // TypeId(101)
 
-type "functype//core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]" = fn(ref "core:prelude/string.wado//StrSlice", ref "core:prelude/string.wado//String");  // TypeId(102)
+type "functype//core:prelude/numeric.wado/u64::fmt_base$sroa[self.value]" = fn(u64, ref null "core:prelude/format.wado//Formatter", i32, bool, ref "core:prelude/string.wado//String");  // TypeId(102)
 
 type "functype//core:prelude/numeric.wado/i32^core:prelude/traits.wado/LowerHex::fmt_lower_hex$sroa[self.value]" = fn(i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(103)
 
@@ -343,7 +343,7 @@ global global:core:prelude/format.wado::$const_obj_4: ref "core:prelude/string.w
 global global:sub/reflect_derivation_nested_private_fields_lib.wado::$const_obj_5: ref Array<u8> = array.new_fixed<u8>(62);
 global global:sub/reflect_derivation_nested_private_fields_lib.wado::$const_obj_6: ref Array<u8> = array.new_fixed<u8>(79, 112, 116, 105, 111, 110, 60);
 global global:core:prelude/numeric.wado::$const_obj_8: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
-global global:core:prelude/numeric.wado::$const_obj_10: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(48, 120), used: 2 };
+global global:core:prelude/numeric.wado::$const_obj_11: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(48, 120), used: 2 };
 
 fn "reflect_derivation_nested_private_fields.wado/$cm_export__$test_0_a_derivation_recurses_through_a_field_the_library_cannot_see"() {
     let s: ref "core:prelude/string.wado//String";
@@ -433,7 +433,9 @@ fn "reflect_derivation_nested_private_fields.wado/$hole_fmt$reflect_derivation_n
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let $contract_arg_0: i64;
+    let $contract_arg_1: i64;
+    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {
@@ -2129,6 +2131,22 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
     "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, is_negative, x, self);
 }
 
+fn "core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]"(self, out) {
+    let n_8: i32;
+    let new_used: i32;
+    let start_14: i32;
+    $inline_core_prelude_string_wado_String__internal_push_view_2: block {
+        break_if $inline_core_prelude_string_wado_String__internal_push_view_2 local.tee n_8(self.end - self.start) == 0;
+        if @unlikely(local.tee new_used(out.used + n_8) > builtin::array_len(out.repr)) {
+            cold_path;
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out, new_used);
+        }
+        start_14 = out.used;
+        out.used = new_used;
+        builtin::array_copy<u8>(out.repr, start_14, self.repr, self.start, n_8);
+    };
+}
+
 fn "core:prelude/numeric.wado/u32::fmt_decimal$sroa[self.value]"(self, f) {
     let value: u64;
     let offset: i32;
@@ -2152,24 +2170,8 @@ fn "core:prelude/numeric.wado/u64::fmt_base$sroa[self.value]"(self, f, base, upp
     "core:prelude/numeric.wado/write_u64_base_digits"(f.buf.repr, offset, self, digit_count, bits_per_digit, base, upper);
 }
 
-fn "core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]"(self, out) {
-    let n_8: i32;
-    let new_used: i32;
-    let start_14: i32;
-    $inline_core_prelude_string_wado_String__internal_push_view_2: block {
-        break_if $inline_core_prelude_string_wado_String__internal_push_view_2 local.tee n_8(self.end - self.start) == 0;
-        if @unlikely(local.tee new_used(out.used + n_8) > builtin::array_len(out.repr)) {
-            cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out, new_used);
-        }
-        start_14 = out.used;
-        out.used = new_used;
-        builtin::array_copy<u8>(out.repr, start_14, self.repr, self.start, n_8);
-    };
-}
-
 fn "core:prelude/numeric.wado/i32^core:prelude/traits.wado/LowerHex::fmt_lower_hex$sroa[self.value]"(self, f) {
-    "core:prelude/numeric.wado/u64::fmt_base$sroa[self.value]"(builtin::i64_extend_i32_u(self), f, 16, 0, global:core:prelude/numeric.wado::$const_obj_10);
+    "core:prelude/numeric.wado/u64::fmt_base$sroa[self.value]"(builtin::i64_extend_i32_u(self), f, 16, 0, global:core:prelude/numeric.wado::$const_obj_11);
 }
 
 fn "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(self, f) {

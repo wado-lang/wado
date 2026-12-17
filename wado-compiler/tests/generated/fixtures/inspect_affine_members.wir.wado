@@ -400,11 +400,11 @@ type "functype//core:prelude/numeric.wado/i32::fmt_into$sroa[self.value]" = fn(i
 
 type "functype//core:prelude/numeric.wado/u32::fmt_decimal$sroa[self.value]" = fn(u32, ref null "core:prelude/format.wado//Formatter");  // TypeId(129)
 
-type "functype//core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]" = fn(ref "core:prelude/string.wado//StrSlice", ref "core:prelude/string.wado//String");  // TypeId(130)
+type "functype//core:prelude/numeric.wado/i32^core:prelude/traits.wado/LowerHex::fmt_lower_hex$sroa[self.value]" = fn(i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(130)
 
-type "functype//core:prelude/numeric.wado/i32^core:prelude/traits.wado/LowerHex::fmt_lower_hex$sroa[self.value]" = fn(i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(131)
+type "functype//core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]" = fn(bool, ref null "core:prelude/format.wado//Formatter");  // TypeId(131)
 
-type "functype//core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]" = fn(bool, ref null "core:prelude/format.wado//Formatter");  // TypeId(132)
+type "functype//core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]" = fn(ref "core:prelude/string.wado//StrSlice", ref "core:prelude/string.wado//String");  // TypeId(132)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$specialized0$dae[alt_prefix]" = fn(ref null "core:prelude/format.wado//Formatter", bool, i32) -> i32;  // TypeId(133)
 
@@ -475,8 +475,8 @@ global global:core:prelude/format.wado::$const_obj_49: ref "core:prelude/string.
 global global:core:prelude/numeric.wado::$const_obj_50: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(48, 120), used: 2 };
 global global:core:prelude/tuple.wado::$const_obj_58: ref Array<u8> = array.new_fixed<u8>(32, 32);
 global global:core:prelude/tuple.wado::$const_obj_60: ref Array<u8> = array.new_fixed<u8>(44);
-global global:core:prelude/traits.wado::$const_obj_101: ref Array<u8> = array.new_fixed<u8>(125);
-global global:core:prelude/traits.wado::$const_obj_105: ref Array<u8> = array.new_fixed<u8>(123);
+global global:core:prelude/traits.wado::$const_obj_107: ref Array<u8> = array.new_fixed<u8>(125);
+global global:core:prelude/traits.wado::$const_obj_111: ref Array<u8> = array.new_fixed<u8>(123);
 global global:core:prelude/traits.wado::$const_obj_151: ref Array<u8> = array.new_fixed<u8>(41);
 global global:core:prelude/traits.wado::$const_obj_152: ref Array<u8> = array.new_fixed<u8>(40);
 
@@ -887,7 +887,9 @@ fn "inspect_affine_members.wado/$hole_fmt$inspect_affine_members.wado/$tmpl$ebaa
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let $contract_arg_0: i64;
+    let $contract_arg_1: i64;
+    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {
@@ -2520,22 +2522,6 @@ fn "core:prelude/numeric.wado/u32::fmt_decimal$sroa[self.value]"(self, f) {
     "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, offset, value, self);
 }
 
-fn "core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]"(self, out) {
-    let n_8: i32;
-    let new_used: i32;
-    let start_14: i32;
-    $inline_core_prelude_string_wado_String__internal_push_view_2: block {
-        break_if $inline_core_prelude_string_wado_String__internal_push_view_2 local.tee n_8(self.end - self.start) == 0;
-        if @unlikely(local.tee new_used(out.used + n_8) > builtin::array_len(out.repr)) {
-            cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out, new_used);
-        }
-        start_14 = out.used;
-        out.used = new_used;
-        builtin::array_copy<u8>(out.repr, start_14, self.repr, self.start, n_8);
-    };
-}
-
 fn "core:prelude/numeric.wado/i32^core:prelude/traits.wado/LowerHex::fmt_lower_hex$sroa[self.value]"(self, f) {
     let $arg_spill_1: u64;
     $arg_spill_1 = builtin::i64_extend_i32_u(self);
@@ -2552,6 +2538,22 @@ fn "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(self, f) {
         struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("false"), used: 5 };
     });
     "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/String>"(f, text);
+}
+
+fn "core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]"(self, out) {
+    let n_8: i32;
+    let new_used: i32;
+    let start_14: i32;
+    $inline_core_prelude_string_wado_String__internal_push_view_2: block {
+        break_if $inline_core_prelude_string_wado_String__internal_push_view_2 local.tee n_8(self.end - self.start) == 0;
+        if @unlikely(local.tee new_used(out.used + n_8) > builtin::array_len(out.repr)) {
+            cold_path;
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out, new_used);
+        }
+        start_14 = out.used;
+        out.used = new_used;
+        builtin::array_copy<u8>(out.repr, start_14, self.repr, self.start, n_8);
+    };
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$specialized0$dae[alt_prefix]"(self, is_negative, digit_count) {
@@ -3017,7 +3019,7 @@ fn "core:prelude/traits.wado/inspect_affine_members.wado/Token^core:prelude/trai
             }
             start_33 = f_15.used;
             f_15.used = new_used_32;
-            builtin::array_copy<u8>(f_15.repr, start_33, global:core:prelude/traits.wado::$const_obj_105, 0, 1);
+            builtin::array_copy<u8>(f_15.repr, start_33, global:core:prelude/traits.wado::$const_obj_111, 0, 1);
             f.indent = f.indent + 1;
             f_15 = f.buf;
             $inline_core_prelude_string_wado_String__push_28: block {
@@ -3119,7 +3121,7 @@ fn "core:prelude/traits.wado/inspect_affine_members.wado/Token^core:prelude/trai
             }
             new_used_32 = f_15.used;
             f_15.used = self;
-            builtin::array_copy<u8>(f_15.repr, new_used_32, global:core:prelude/traits.wado::$const_obj_101, 0, 1);
+            builtin::array_copy<u8>(f_15.repr, new_used_32, global:core:prelude/traits.wado::$const_obj_107, 0, 1);
             break $inline_core_prelude_traits_wado_inspect_struct_alternate_inspect_affine_members_wado_Token__i32___0;
         };
         return;
@@ -3201,7 +3203,7 @@ fn "core:prelude/traits.wado/inspect_affine_members.wado/Token^core:prelude/trai
         }
         start_33 = f_15.used;
         f_15.used = new_used_32;
-        builtin::array_copy<u8>(f_15.repr, start_33, global:core:prelude/traits.wado::$const_obj_105, 0, 1);
+        builtin::array_copy<u8>(f_15.repr, start_33, global:core:prelude/traits.wado::$const_obj_111, 0, 1);
         f.indent = f.indent + 1;
         f_15 = f.buf;
         $inline_core_prelude_string_wado_String__push_28: block {
@@ -3303,7 +3305,7 @@ fn "core:prelude/traits.wado/inspect_affine_members.wado/Token^core:prelude/trai
         }
         new_used_32 = f_15.used;
         f_15.used = self;
-        builtin::array_copy<u8>(f_15.repr, new_used_32, global:core:prelude/traits.wado::$const_obj_101, 0, 1);
+        builtin::array_copy<u8>(f_15.repr, new_used_32, global:core:prelude/traits.wado::$const_obj_107, 0, 1);
         break $inline_core_prelude_traits_wado_inspect_struct_alternate_inspect_affine_members_wado_Token__i32___0;
     };
     return;

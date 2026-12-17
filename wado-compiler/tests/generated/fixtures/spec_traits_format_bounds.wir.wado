@@ -350,9 +350,9 @@ type "functype//core:prelude/numeric.wado/i32^core:prelude/traits.wado/LowerHex:
 
 type "functype//core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]" = fn(bool, ref null "core:prelude/format.wado//Formatter");  // TypeId(115)
 
-type "functype//core:prelude/format.wado/&spec_traits_format_bounds.wado/Point^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]" = fn(i32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(116)
+type "functype//core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]" = fn(ref "core:prelude/string.wado//StrSlice", ref "core:prelude/string.wado//String");  // TypeId(116)
 
-type "functype//core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]" = fn(ref "core:prelude/string.wado//StrSlice", ref "core:prelude/string.wado//String");  // TypeId(117)
+type "functype//core:prelude/format.wado/&spec_traits_format_bounds.wado/Point^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]" = fn(i32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(117)
 
 type "functype//core:prelude/format.wado/&i32^core:prelude/traits.wado/Inspect::inspect$sroa[self.value.value]" = fn(i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(118)
 
@@ -411,8 +411,8 @@ global global:core:prelude/traits.wado::$const_obj_13: ref Array<u8> = array.new
 global global:core:prelude/traits.wado::$const_obj_14: ref Array<u8> = array.new_fixed<u8>(125);
 global global:core:prelude/traits.wado::$const_obj_15: ref Array<u8> = array.new_fixed<u8>(44);
 global global:core:prelude/traits.wado::$const_obj_21: ref Array<u8> = array.new_fixed<u8>(123);
-global global:core:prelude/numeric.wado::$const_obj_26: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(48, 120), used: 2 };
-global global:core:prelude/format.wado::$const_obj_29: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(38), used: 1 };
+global global:core:prelude/numeric.wado::$const_obj_29: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(48, 120), used: 2 };
+global global:core:prelude/format.wado::$const_obj_30: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(38), used: 1 };
 
 fn "spec_traits_format_bounds.wado/$hole_fmt$spec_traits_format_bounds.wado/$tmpl$190467941b4abbb3"($mv$t$h0, $mv$t$h1, index, f) {
     if index == 0 {
@@ -563,7 +563,9 @@ label(&42): "), used: 13 }, s2: struct.new "core:prelude/string.wado//String" { 
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let $contract_arg_0: i64;
+    let $contract_arg_1: i64;
+    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {
@@ -2258,7 +2260,7 @@ fn "core:prelude/numeric.wado/i32^core:prelude/traits.wado/LowerHex::fmt_lower_h
     let $arg_spill_1: u64;
     $arg_spill_1 = builtin::i64_extend_i32_u(self);
     let $mv_arg_5: ref "core:prelude/string.wado//String";
-    $mv_arg_5 = global:core:prelude/numeric.wado::$const_obj_26;
+    $mv_arg_5 = global:core:prelude/numeric.wado::$const_obj_29;
     "core:prelude/numeric.wado/u64::fmt_base$sroa[self.value]$specialized0"($arg_spill_1, f, 16, 0, $mv_arg_5.repr, $mv_arg_5.used);
 }
 
@@ -2270,13 +2272,6 @@ fn "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(self, f) {
         struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("false"), used: 5 };
     });
     "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/String>"(f, text);
-}
-
-fn "core:prelude/format.wado/&spec_traits_format_bounds.wado/Point^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"($mv$self$x, $mv$self$y, f) {
-    let self_3: ref "core:prelude/string.wado//String";
-    self_3 = f.buf;
-    "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to$specialized1"(global:core:prelude/format.wado::$const_obj_29, self_3);
-    "core:prelude/traits.wado/spec_traits_format_bounds.wado/Point^core:prelude/traits.wado/Inspect::inspect"($mv$self$x, $mv$self$y, f);
 }
 
 fn "core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]"(self, out) {
@@ -2295,10 +2290,17 @@ fn "core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/str
     };
 }
 
+fn "core:prelude/format.wado/&spec_traits_format_bounds.wado/Point^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"($mv$self$x, $mv$self$y, f) {
+    let self_3: ref "core:prelude/string.wado//String";
+    self_3 = f.buf;
+    "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to$specialized1"(global:core:prelude/format.wado::$const_obj_30, self_3);
+    "core:prelude/traits.wado/spec_traits_format_bounds.wado/Point^core:prelude/traits.wado/Inspect::inspect"($mv$self$x, $mv$self$y, f);
+}
+
 fn "core:prelude/format.wado/&i32^core:prelude/traits.wado/Inspect::inspect$sroa[self.value.value]"(self, f) {
     let self_3: ref "core:prelude/string.wado//String";
     self_3 = f.buf;
-    "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to$specialized1"(global:core:prelude/format.wado::$const_obj_29, self_3);
+    "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to$specialized1"(global:core:prelude/format.wado::$const_obj_30, self_3);
     "core:prelude/numeric.wado/i32::fmt_into$sroa[self.value]"(self, f);
 }
 

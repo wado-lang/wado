@@ -1,0 +1,8 @@
+// Two interfaces that differ only in their namespace are two imports, each
+// answering its own calls.
+use { "acme:demo/api@0.1.0" as Acme, "other:demo/api@0.1.0" as Other } from "./sub/wasm_import_cm_two_namespaces.wat" with { type: "wat" };
+
+test {
+    assert Acme::pick() == 1;
+    assert Other::pick() == 2;
+}

@@ -881,13 +881,13 @@ type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = f
 
 type "functype//core:prelude/numeric.wado/u32::fmt_decimal$sroa[self.value]" = fn(u32, ref null "core:prelude/format.wado//Formatter");  // TypeId(268)
 
-type "functype//core:json/core:json/JsonStructAccess^core:serde/DeserializeStruct::next_field<serde_generic_deserialize.wado/Pair<i32,core:prelude/string.wado/String>>$sroa[self.value,return]" = fn(ref "core:json//JsonDeserializer") -> [i32, ref null "core:prelude/option.wado//Option<i32>", ref null "core:serde//DeserializeError"];  // TypeId(269)
+type "functype//core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]" = fn(ref "core:prelude/string.wado//StrSlice", ref "core:prelude/string.wado//String");  // TypeId(269)
 
 type "functype//core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]" = fn(bool, ref null "core:prelude/format.wado//Formatter");  // TypeId(270)
 
 type "functype//core:prelude/primitive.wado/char^core:prelude/traits.wado/Display::fmt$sroa[self.value]" = fn(char, ref null "core:prelude/format.wado//Formatter");  // TypeId(271)
 
-type "functype//core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]" = fn(ref "core:prelude/string.wado//StrSlice", ref "core:prelude/string.wado//String");  // TypeId(272)
+type "functype//core:json/core:json/JsonStructAccess^core:serde/DeserializeStruct::next_field<serde_generic_deserialize.wado/Pair<i32,core:prelude/string.wado/String>>$sroa[self.value,return]" = fn(ref "core:json//JsonDeserializer") -> [i32, ref null "core:prelude/option.wado//Option<i32>", ref null "core:serde//DeserializeError"];  // TypeId(272)
 
 type "functype//core:json/core:json/JsonStructAccess^core:serde/DeserializeStruct::next_field<serde_generic_deserialize.wado/Wrapper<serde_generic_deserialize.wado/Wrapper<i32>>>$sroa[self.value,return]" = fn(ref "core:json//JsonDeserializer") -> [i32, ref null "core:prelude/option.wado//Option<i32>", ref null "core:serde//DeserializeError"];  // TypeId(273)
 
@@ -1675,28 +1675,7 @@ fn "core:json/integral_digits$sroa[return]"($mv$n$neg, $mv$n$int_digits, $mv$n$e
                         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(digits, $cse_129 + 4);
                         $licm_repr_168 = digits.repr;
                     }
-                    digits.used = local.tee $cse_129(digits.used) + $inline_encode_char_1: block -> i32 {
-                        if $mv$input$end <u 128 {
-                            builtin::array_set_u8($licm_repr_168, $cse_129, $mv$input$end);
-                            break $inline_encode_char_1: 1;
-                        }
-                        if $mv$input$end <u 2048 {
-                            builtin::array_set_u8($licm_repr_168, $cse_129, 192 | ($mv$input$end >>u 6));
-                            builtin::array_set_u8($licm_repr_168, $cse_129 + 1, 128 | ($mv$input$end & 63));
-                            break $inline_encode_char_1: 2;
-                        }
-                        if $mv$input$end <u 65536 {
-                            builtin::array_set_u8($licm_repr_168, $cse_129, 224 | ($mv$input$end >>u 12));
-                            builtin::array_set_u8($licm_repr_168, $cse_129 + 1, 128 | (($mv$input$end >>u 6) & 63));
-                            builtin::array_set_u8($licm_repr_168, $cse_129 + 2, 128 | ($mv$input$end & 63));
-                            break $inline_encode_char_1: 3;
-                        }
-                        builtin::array_set_u8($licm_repr_168, $cse_129, 240 | ($mv$input$end >>u 18));
-                        builtin::array_set_u8($licm_repr_168, $cse_129 + 1, 128 | (($mv$input$end >>u 12) & 63));
-                        builtin::array_set_u8($licm_repr_168, $cse_129 + 2, 128 | (($mv$input$end >>u 6) & 63));
-                        builtin::array_set_u8($licm_repr_168, $cse_129 + 3, 128 | ($mv$input$end & 63));
-                        break $inline_encode_char_1: 4;
-                    };
+                    digits.used = local.tee $cse_129(digits.used) + builtin::array_set_u8($licm_repr_168, $cse_129, 192 | ($mv$input$end >>u 6)); builtin::array_set_u8($licm_repr_168, $cse_129 + 1, 128 | ($mv$input$end & 63)); 2;
                 };
                 significant = significant + 1_i64;
             }
@@ -1715,9 +1694,9 @@ fn "core:json/integral_digits$sroa[return]"($mv$n$neg, $mv$n$int_digits, $mv$n$e
         $mv$n$neg = 0;
         $mv$n$int_digits = builtin::i32_wrap_i64($mv$n$exp);
         $mv$input$repr = digits.repr;
-        b83: block {
-            l84: loop {
-                break_if b83 $mv$n$neg >= $mv$n$int_digits;
+        b80: block {
+            l81: loop {
+                break_if b80 $mv$n$neg >= $mv$n$int_digits;
                 $mv$n$neg = $mv$n$neg + 1;
                 if @unlikely(local.tee $mv$n$mantissa_start(digits.used + 1) > builtin::array_len($mv$input$repr)) {
                     cold_path;
@@ -1732,7 +1711,7 @@ fn "core:json/integral_digits$sroa[return]"($mv$n$neg, $mv$n$int_digits, $mv$n$e
                     unreachable;
                 }
                 builtin::array_set_u8($mv$input$repr, $mv$n$mantissa_end, 48);
-                continue l84;
+                continue l81;
             };
         };
     }
@@ -1780,7 +1759,9 @@ fn "core:json/$hole_fmt$core:json/$tmpl$76a7efe25cbf239f"($mv$t$h0, $mv$t$h1, $m
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let $contract_arg_0: i64;
+    let $contract_arg_1: i64;
+    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {
@@ -1816,16 +1797,16 @@ fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_coun
     let pair: i32;
     let tens: i32;
     digit_count = offset + digit_count;
-    b101: block {
-        l102: loop {
-            break_if b101 (digit_count - offset) < 2;
+    b98: block {
+        l99: loop {
+            break_if b98 (digit_count - offset) < 2;
             q = val /u 100_i64;
             tens = local.tee pair(builtin::i32_wrap_i64(val - (q * 100_i64))) / 10;
             builtin::array_set_u8(arr, digit_count - 1, (48 + pair) - (tens * 10));
             builtin::array_set_u8(arr, digit_count - 2, 48 + tens);
             digit_count = digit_count - 2;
             val = q;
-            continue l102;
+            continue l99;
         };
     };
     if digit_count > offset {
@@ -1986,9 +1967,9 @@ fn "core:prelude/string.wado/boundary_at"(repr, start, len, index) {
 fn "core:prelude/string.wado/bytes_match_at"(haystack, pos, needle, needle_at, needle_len) {
     let j: i32;
     j = 0;
-    b139: block {
-        l140: loop {
-            break_if b139 (builtin::i64_extend_i32_s(j) + 3_i64) >= builtin::i64_extend_i32_s(needle_len);
+    b136: block {
+        l137: loop {
+            break_if b136 (builtin::i64_extend_i32_s(j) + 3_i64) >= builtin::i64_extend_i32_s(needle_len);
             if builtin::array_get_value<u8>(haystack, pos + j) != builtin::array_get_value<u8>(needle, needle_at + j) {
                 return 0;
             }
@@ -2005,17 +1986,17 @@ fn "core:prelude/string.wado/bytes_match_at"(haystack, pos, needle, needle_at, n
                 return 0;
             }
             j = j + 1;
-            continue l140;
+            continue l137;
         };
     };
-    b145: block {
-        l146: loop {
-            break_if b145 j >= needle_len;
+    b142: block {
+        l143: loop {
+            break_if b142 j >= needle_len;
             if builtin::array_get_value<u8>(haystack, pos + j) != builtin::array_get_value<u8>(needle, needle_at + j) {
                 return 0;
             }
             j = j + 1;
-            continue l146;
+            continue l143;
         };
     };
     return 1;
@@ -2081,14 +2062,14 @@ fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
-    b162: block {
-        l163: loop {
-            break_if b162 i > $licm_arith_9;
+    b159: block {
+        l160: loop {
+            break_if b159 i > $licm_arith_9;
             at_5 = src_start + i;
             v = i8x16.replace_lane(15, i8x16.replace_lane(14, i8x16.replace_lane(13, i8x16.replace_lane(12, i8x16.replace_lane(11, i8x16.replace_lane(10, i8x16.replace_lane(9, i8x16.replace_lane(8, i8x16.replace_lane(7, i8x16.replace_lane(6, i8x16.replace_lane(5, i8x16.replace_lane(4, i8x16.replace_lane(3, i8x16.replace_lane(2, i8x16.replace_lane(1, i8x16.splat(builtin::array_get_value_u8(arr, at_5)), builtin::array_get_value_u8(arr, at_5 + 1)), builtin::array_get_value_u8(arr, at_5 + 2)), builtin::array_get_value_u8(arr, at_5 + 3)), builtin::array_get_value_u8(arr, at_5 + 4)), builtin::array_get_value_u8(arr, at_5 + 5)), builtin::array_get_value_u8(arr, at_5 + 6)), builtin::array_get_value_u8(arr, at_5 + 7)), builtin::array_get_value_u8(arr, at_5 + 8)), builtin::array_get_value_u8(arr, at_5 + 9)), builtin::array_get_value_u8(arr, at_5 + 10)), builtin::array_get_value_u8(arr, at_5 + 11)), builtin::array_get_value_u8(arr, at_5 + 12)), builtin::array_get_value_u8(arr, at_5 + 13)), builtin::array_get_value_u8(arr, at_5 + 14)), builtin::array_get_value_u8(arr, at_5 + 15));
             builtin::store_v128(ptr + i, v);
             i = i + 16;
-            continue l163;
+            continue l160;
         };
     };
     if i <= (len - 8) {
@@ -2097,9 +2078,9 @@ fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
         builtin::store_i64(ptr + i, w);
         i = i + 8;
     }
-    b165: block {
-        l166: loop {
-            break_if b165 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
+    b162: block {
+        l163: loop {
+            break_if b162 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
             builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
             i = i + 1;
             builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
@@ -2108,15 +2089,15 @@ fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
             i = i + 1;
             builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
             i = i + 1;
-            continue l166;
+            continue l163;
         };
     };
-    b167: block {
-        l168: loop {
-            break_if b167 i >= len;
+    b164: block {
+        l165: loop {
+            break_if b164 i >= len;
             builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
             i = i + 1;
-            continue l168;
+            continue l165;
         };
     };
 }
@@ -2194,7 +2175,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
     ptr = builtin::i32_wrap_i64("core:rt/cm_lower_list_u8"($mv$data$repr, 0, $mv$data$end));
     taken = 0;
     block {
-        l177: loop {
+        l174: loop {
             delivered_6 = local.tee written("core:rt/cm_stream_write_once"(handle, ptr + taken, $mv$data$end - taken)) >>u 4;
             written = "core:prelude/async.wado/copy_result"(written);
             taken = taken + delivered_6;
@@ -2202,7 +2183,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
                 drop("mem/realloc"(ptr, $mv$data$end, 1, 0));
                 return written;
             }
-            continue l177;
+            continue l174;
         };
     };
 }
@@ -2250,9 +2231,9 @@ fn "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/
     truncated = 0;
     $sroa_$iter_0_byte_index_484 = 0;
     $licm_arith_57 = $mv$f$precision >= 0;
-    b184: block {
-        l185: loop {
-            break_if b184 $sroa_$iter_0_byte_index_484 >= $mv$text$used;
+    b181: block {
+        l182: loop {
+            break_if b181 $sroa_$iter_0_byte_index_484 >= $mv$text$used;
             $cse_489 = $sroa_$iter_0_byte_index_484 + 1;
             $cse_490 = $sroa_$iter_0_byte_index_484 + 2;
             $inline_decode_char_at_5: block {
@@ -2292,7 +2273,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/
             }
             if select i32($licm_arith_57, start_64 >= $mv$f$precision, 0) {
                 truncated = 1;
-                break b184;
+                break b181;
             }
             if b0 == 34 {
                 if @unlikely(local.tee $cse_489(new_used_63 + 1) > builtin::array_len($mv$f$buf.repr)) {
@@ -2474,7 +2455,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/
             }
             start_64 = start_64 + 1;
             $mv$f$buf.used = new_used_63;
-            continue l185;
+            continue l182;
         };
     };
     if @unlikely(local.tee $mv$f$precision($mv$f$buf.used + 1) > builtin::array_len($mv$f$buf.repr)) {
@@ -2533,9 +2514,9 @@ fn "core:prelude/format.wado/core:prelude/format.wado/pad_text<core:prelude/stri
     "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/StrSlice>"(f, if @unlikely(local.tee $load_0($inline_core_prelude_string_wado_StrSlice__char_prefix_end_4: block -> i32 {
         end_45 = 0;
         seen = 0;
-        b232: block {
-            l233: loop {
-                break_if b232 ((end_45 < $mv$text$used) & (seen < $load_0)) == 0;
+        b229: block {
+            l230: loop {
+                break_if b229 ((end_45 < $mv$text$used) & (seen < $load_0)) == 0;
                 end_45 = end_45 + $inline_utf8_seq_len_7: block -> i32 {
                     if local.tee end_45(builtin::array_get_value<u8>($mv$text$repr, end_45)) <u 128 {
                         break $inline_utf8_seq_len_7: 1;
@@ -2549,7 +2530,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/pad_text<core:prelude/stri
                     break $inline_utf8_seq_len_7: 4;
                 };
                 seen = seen + 1;
-                continue l233;
+                continue l230;
             };
         };
         if end_45 > $mv$text$used {
@@ -2596,12 +2577,12 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<u8>$dae[ma
     truncated = 0;
     $licm_buf_35 = f.buf;
     $licm_arith_36 = limit >= 0;
-    b243: block {
-        l244: loop {
-            break_if b243 start >= end;
+    b240: block {
+        l241: loop {
+            break_if b240 start >= end;
             if select i32($licm_arith_36, shown >= limit, 0) {
                 truncated = 1;
-                break b243;
+                break b240;
             }
             if shown > 0 {
                 "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"($licm_buf_35, global:core:prelude/array.wado::$const_obj_11);
@@ -2609,7 +2590,7 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<u8>$dae[ma
             "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(builtin::array_get_value<u8>(repr, start), f);
             shown = shown + 1;
             start = start + 1;
-            continue l244;
+            continue l241;
         };
     };
     if truncated {
@@ -2636,19 +2617,19 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect_alt<u8>$da
     truncated = 0;
     $licm_buf_27 = f.buf;
     $licm_arith_28 = limit >= 0;
-    b250: block {
-        l251: loop {
-            break_if b250 start >= end;
+    b247: block {
+        l248: loop {
+            break_if b247 start >= end;
             if select i32($licm_arith_28, shown >= limit, 0) {
                 truncated = 1;
-                break b250;
+                break b247;
             }
             "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_newline_indent"(f);
             "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(builtin::array_get_value<u8>(repr, start), f);
             "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"($licm_buf_27, 44);
             shown = shown + 1;
             start = start + 1;
-            continue l251;
+            continue l248;
         };
     };
     if truncated {
@@ -3179,9 +3160,9 @@ fn "core:prelude/numparse.wado/parse_i64_radix$unchecked$sroa[return]$dae[min_ab
         i_118 = 0;
         $licm_arith_32 = $load_0 - first;
         if $v_9_41 <= $licm_arith_32 {
-            b300: block {
-                l301: loop {
-                    break_if b300 (builtin::i64_extend_i32_s(i_118) + 1_i64) >= builtin::i64_extend_i32_s($v_9_41);
+            b297: block {
+                l298: loop {
+                    break_if b297 (builtin::i64_extend_i32_s(i_118) + 1_i64) >= builtin::i64_extend_i32_s($v_9_41);
                     $load_0 = $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: block -> i32 {
                         if (local.tee $load_0(builtin::array_get_value<u8>($load_1, first + i_118)) >= 48) & ($load_0 <= 57) {
                             break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: $load_0 - 48;
@@ -3244,12 +3225,12 @@ fn "core:prelude/numparse.wado/parse_i64_radix$unchecked$sroa[return]$dae[min_ab
                     }
                     $sroa_slot_146 = ($sroa_slot_146 * 10_i64) + d64_120;
                     i_118 = i_118 + 1;
-                    continue l301;
+                    continue l298;
                 };
             };
-            b314: block {
-                l315: loop {
-                    break_if b314 i_118 >= $v_9_41;
+            b311: block {
+                l312: loop {
+                    break_if b311 i_118 >= $v_9_41;
                     $load_0 = $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: block -> i32 {
                         if (local.tee $load_0(builtin::array_get_value<u8>($load_1, first + i_118)) >= 48) & ($load_0 <= 57) {
                             break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: $load_0 - 48;
@@ -3281,7 +3262,7 @@ fn "core:prelude/numparse.wado/parse_i64_radix$unchecked$sroa[return]$dae[min_ab
                     }
                     $sroa_slot_146 = ($sroa_slot_146 * 10_i64) + d64_120;
                     i_118 = i_118 + 1;
-                    continue l315;
+                    continue l312;
                 };
             };
         } else if (if builtin::i64_extend_i32_s($load_0) >= (builtin::i64_extend_i32_s(first) + -2147483648_i64) -> i32 {
@@ -3289,9 +3270,9 @@ fn "core:prelude/numparse.wado/parse_i64_radix$unchecked$sroa[return]$dae[min_ab
         } else {
             0;
         }) {
-            b324: block {
-                l325: loop {
-                    break_if b324 (builtin::i64_extend_i32_s(i_118) + 1_i64) >= builtin::i64_extend_i32_s($v_9_41);
+            b321: block {
+                l322: loop {
+                    break_if b321 (builtin::i64_extend_i32_s(i_118) + 1_i64) >= builtin::i64_extend_i32_s($v_9_41);
                     $load_0 = $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: block -> i32 {
                         if (local.tee $load_0(builtin::array_get_value<u8>($load_1, first + i_118)) >= 48) & ($load_0 <= 57) {
                             break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: $load_0 - 48;
@@ -3354,12 +3335,12 @@ fn "core:prelude/numparse.wado/parse_i64_radix$unchecked$sroa[return]$dae[min_ab
                     }
                     $sroa_slot_146 = ($sroa_slot_146 * 10_i64) + d64_120;
                     i_118 = i_118 + 1;
-                    continue l325;
+                    continue l322;
                 };
             };
-            b338: block {
-                l339: loop {
-                    break_if b338 i_118 >= $v_9_41;
+            b335: block {
+                l336: loop {
+                    break_if b335 i_118 >= $v_9_41;
                     $load_0 = $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: block -> i32 {
                         if (local.tee $load_0(builtin::array_get_value<u8>($load_1, first + i_118)) >= 48) & ($load_0 <= 57) {
                             break $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: $load_0 - 48;
@@ -3391,13 +3372,13 @@ fn "core:prelude/numparse.wado/parse_i64_radix$unchecked$sroa[return]$dae[min_ab
                     }
                     $sroa_slot_146 = ($sroa_slot_146 * 10_i64) + d64_120;
                     i_118 = i_118 + 1;
-                    continue l339;
+                    continue l336;
                 };
             };
         } else {
-            b346: block {
-                l347: loop {
-                    break_if b346 i_118 >= $v_9_41;
+            b343: block {
+                l344: loop {
+                    break_if b343 i_118 >= $v_9_41;
                     $load_0 = $inline_parse_u64_digits_unchecked_sroa_return__0__$inline_digit_value_1: block -> i32 {
                         if @unlikely(i_118 >= $licm_arith_32) {
                             cold_path;
@@ -3434,7 +3415,7 @@ fn "core:prelude/numparse.wado/parse_i64_radix$unchecked$sroa[return]$dae[min_ab
                     }
                     $sroa_slot_146 = ($sroa_slot_146 * 10_i64) + d64_120;
                     i_118 = i_118 + 1;
-                    continue l347;
+                    continue l344;
                 };
             };
         }
@@ -3491,9 +3472,9 @@ fn "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/
     start_64 = 0;
     truncated = 0;
     $sroa_$iter_0_byte_index_484 = 0;
-    b363: block {
-        l364: loop {
-            break_if b363 $sroa_$iter_0_byte_index_484 >= 5;
+    b360: block {
+        l361: loop {
+            break_if b360 $sroa_$iter_0_byte_index_484 >= 5;
             $cse_489 = $sroa_$iter_0_byte_index_484 + 1;
             $cse_490 = $sroa_$iter_0_byte_index_484 + 2;
             $inline_decode_char_at_5: block {
@@ -3533,7 +3514,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/
             }
             if start_64 >= 256 {
                 truncated = 1;
-                break b363;
+                break b360;
             }
             if b0 == 34 {
                 if @unlikely(local.tee $cse_489(new_used_63 + 1) > builtin::array_len(f.repr)) {
@@ -3715,7 +3696,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/
             }
             start_64 = start_64 + 1;
             f.used = new_used_63;
-            continue l364;
+            continue l361;
         };
     };
     if @unlikely(local.tee new_used_63(f.used + 1) > builtin::array_len(f.repr)) {
@@ -3766,9 +3747,9 @@ fn "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/
     start_64 = 0;
     truncated = 0;
     $sroa_$iter_0_byte_index_484 = 0;
-    b407: block {
-        l408: loop {
-            break_if b407 $sroa_$iter_0_byte_index_484 >= 6;
+    b404: block {
+        l405: loop {
+            break_if b404 $sroa_$iter_0_byte_index_484 >= 6;
             $cse_489 = $sroa_$iter_0_byte_index_484 + 1;
             $cse_490 = $sroa_$iter_0_byte_index_484 + 2;
             $inline_decode_char_at_5: block {
@@ -3808,7 +3789,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/
             }
             if start_64 >= 256 {
                 truncated = 1;
-                break b407;
+                break b404;
             }
             if b0 == 34 {
                 if @unlikely(local.tee $cse_489(new_used_63 + 1) > builtin::array_len(f.repr)) {
@@ -3990,7 +3971,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/
             }
             start_64 = start_64 + 1;
             f.used = new_used_63;
-            continue l408;
+            continue l405;
         };
     };
     if @unlikely(local.tee new_used_63(f.used + 1) > builtin::array_len(f.repr)) {
@@ -4141,11 +4122,11 @@ fn "core:json/core:json/JsonDeserializer::peek_after_whitespace_run"(self, from)
     $licm_start_100 = $load_0.start;
     $licm_repr_101 = $load_0.repr;
     $hfs_pos_111 = self.pos;
-    b470: block {
-        l471: loop {
+    b467: block {
+        l468: loop {
             if (from + 4) > len {
                 self.pos = $hfs_pos_111;
-                break b470;
+                break b467;
             }
             if @unlikely(from >=u $clamped_bound_112) {
                 cold_path;
@@ -4220,7 +4201,7 @@ fn "core:json/core:json/JsonDeserializer::peek_after_whitespace_run"(self, from)
                 }
             }
             from = from + 4;
-            continue l471;
+            continue l468;
         };
     };
     $clamped_bound_112 = local.tee $load_0(self.input).end;
@@ -4228,9 +4209,9 @@ fn "core:json/core:json/JsonDeserializer::peek_after_whitespace_run"(self, from)
     $licm_repr_101 = $load_0.repr;
     $hfs_pos_111 = local.tee $clamped_bound_112($clamped_bound_112 - $licm_start_100) & (($clamped_bound_112 >> 31) ^ -1);
     if (len <= $clamped_bound_112) & (from >= 0) {
-        b490: block {
-            l491: loop {
-                break_if b490 (builtin::i64_extend_i32_s(from) + 3_i64) >= builtin::i64_extend_i32_s(len);
+        b487: block {
+            l488: loop {
+                break_if b487 (builtin::i64_extend_i32_s(from) + 3_i64) >= builtin::i64_extend_i32_s(len);
                 if local.tee b0(builtin::array_get_value<u8>($licm_repr_101, $licm_start_100 + from)) != 32 {
                     if (if b0 > 32 -> i32 {
                         1;
@@ -4275,12 +4256,12 @@ fn "core:json/core:json/JsonDeserializer::peek_after_whitespace_run"(self, from)
                     }
                 }
                 from = from + 1;
-                continue l491;
+                continue l488;
             };
         };
-        b504: block {
-            l505: loop {
-                break_if b504 from >= len;
+        b501: block {
+            l502: loop {
+                break_if b501 from >= len;
                 if local.tee b0(builtin::array_get_value<u8>($licm_repr_101, $licm_start_100 + from)) != 32 {
                     if (if b0 > 32 -> i32 {
                         1;
@@ -4292,13 +4273,13 @@ fn "core:json/core:json/JsonDeserializer::peek_after_whitespace_run"(self, from)
                     }
                 }
                 from = from + 1;
-                continue l505;
+                continue l502;
             };
         };
     } else {
-        b509: block {
-            l510: loop {
-                break_if b509 from >= len;
+        b506: block {
+            l507: loop {
+                break_if b506 from >= len;
                 if @unlikely(from >=u $hfs_pos_111) {
                     cold_path;
                     "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(from, $clamped_bound_112, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:1319"), used: 14 });
@@ -4315,7 +4296,7 @@ fn "core:json/core:json/JsonDeserializer::peek_after_whitespace_run"(self, from)
                     }
                 }
                 from = from + 1;
-                continue l510;
+                continue l507;
             };
         };
     }
@@ -4406,9 +4387,9 @@ fn "core:json/core:json/JsonDeserializer::read_json_string$sroa[return]"(self) {
     });
     self.pos = $av_37;
     self_25 = self.input;
-    b525: block {
-        l526: loop {
-            break_if b525 $mv$prefix$stop != 92;
+    b522: block {
+        l523: loop {
+            break_if b522 $mv$prefix$stop != 92;
             "core:prelude/string.wado/core:prelude/string.wado/String::push"(s, multivalue_bind [quote, $av_37, $match_7] = "core:json/core:json/JsonDeserializer::read_escape$sroa[return]"(self); (if @likely(quote == 0) -> char {
                 $av_37;
             } else if @likely(quote == 1) -> char {
@@ -4428,7 +4409,7 @@ fn "core:json/core:json/JsonDeserializer::read_json_string$sroa[return]"(self) {
                 cold_path;
                 return 1, ref.null none, $qm_e_31;
             }
-            continue l526;
+            continue l523;
         };
     };
     if @unlikely($mv$prefix$stop != 34) {
@@ -4505,9 +4486,9 @@ fn "core:json/core:json/JsonDeserializer::read_hex4$sroa[return]"(self) {
     $clamped_bound_80 = local.tee $licm_arith_53($licm_end_50 - $licm_start_51) & (($licm_arith_53 >> 31) ^ -1);
     $licm_arith_54 = builtin::i64_extend_i32_s($load_0);
     if ($licm_arith_53 >= 0) & (($load_0 >= 0) & (4 <= ($licm_arith_53 - $load_0))) {
-        b542: block {
-            l543: loop {
-                break_if b542 i >= 4;
+        b539: block {
+            l540: loop {
+                break_if b539 i >= 4;
                 $cse_55 = (local.tee $licm_end_50($licm_end_50 = $load_0 + i; builtin::array_get_value<u8>($licm_repr_52, $licm_start_51 + $licm_end_50)) - 48) <u 10;
                 $cse_58 = (97 <=u $licm_end_50) & ($licm_end_50 <=u 102);
                 $cse_61 = (65 <=u $licm_end_50) & ($licm_end_50 <=u 70);
@@ -4534,7 +4515,7 @@ fn "core:json/core:json/JsonDeserializer::read_hex4$sroa[return]"(self) {
                     unreachable;
                 };
                 i = i + 1;
-                continue l543;
+                continue l540;
             };
         };
     } else if (if select i32((if builtin::i64_extend_i32_s($licm_end_50) >= (builtin::i64_extend_i32_s($licm_start_51) + -2147483648_i64) -> i32 {
@@ -4546,9 +4527,9 @@ fn "core:json/core:json/JsonDeserializer::read_hex4$sroa[return]"(self) {
     } else {
         0;
     }) {
-        b552: block {
-            l553: loop {
-                break_if b552 i >= 4;
+        b549: block {
+            l550: loop {
+                break_if b549 i >= 4;
                 $cse_55 = (local.tee $licm_end_50($licm_end_50 = $load_0 + i; builtin::array_get_value<u8>($licm_repr_52, $licm_start_51 + $licm_end_50)) - 48) <u 10;
                 $cse_58 = (97 <=u $licm_end_50) & ($licm_end_50 <=u 102);
                 $cse_61 = (65 <=u $licm_end_50) & ($licm_end_50 <=u 70);
@@ -4575,13 +4556,13 @@ fn "core:json/core:json/JsonDeserializer::read_hex4$sroa[return]"(self) {
                     unreachable;
                 };
                 i = i + 1;
-                continue l553;
+                continue l550;
             };
         };
     } else {
-        b559: block {
-            l560: loop {
-                break_if b559 i >= 4;
+        b556: block {
+            l557: loop {
+                break_if b556 i >= 4;
                 $cse_55 = (local.tee $licm_end_50(if @unlikely(local.tee $licm_end_50($load_0 + i) >=u $clamped_bound_80) {
                     cold_path;
                     "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($licm_end_50, $licm_arith_53, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:1560"), used: 14 });
@@ -4612,7 +4593,7 @@ fn "core:json/core:json/JsonDeserializer::read_hex4$sroa[return]"(self) {
                     unreachable;
                 };
                 i = i + 1;
-                continue l560;
+                continue l557;
             };
         };
     }
@@ -4766,27 +4747,27 @@ fn "core:json/core:json/JsonDeserializer::scan_number_into"(self, lead, out) {
     $licm_repr_186 = input.repr;
     $clamped_bound_226 = local.tee $load_1($load_1 - $load_2) & (($load_1 >> 31) ^ -1);
     if (cap <= $load_1) & (pos >= 0) {
-        b592: block {
-            l593: loop {
-                break_if b592 pos >= cap;
-                break_if b592 local.tee d_13(builtin::array_get_value<u8>($licm_repr_186, $load_2 + pos) - 48) >u 9;
+        b589: block {
+            l590: loop {
+                break_if b589 pos >= cap;
+                break_if b589 local.tee d_13(builtin::array_get_value<u8>($licm_repr_186, $load_2 + pos) - 48) >u 9;
                 digits = (digits * 10_i64) + builtin::i64_extend_i32_u(d_13);
                 pos = pos + 1;
-                continue l593;
+                continue l590;
             };
         };
     } else {
-        b594: block {
-            l595: loop {
-                break_if b594 pos >= cap;
-                break_if b594 local.tee d_13(if @unlikely(pos >=u $clamped_bound_226) {
+        b591: block {
+            l592: loop {
+                break_if b591 pos >= cap;
+                break_if b591 local.tee d_13(if @unlikely(pos >=u $clamped_bound_226) {
                     cold_path;
                     "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(pos, $load_1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:1667"), used: 14 });
                     unreachable;
                 }; builtin::array_get_value<u8>($licm_repr_186, $load_2 + pos) - 48) >u 9;
                 digits = (digits * 10_i64) + builtin::i64_extend_i32_u(d_13);
                 pos = pos + 1;
-                continue l595;
+                continue l592;
             };
         };
     }
@@ -4796,12 +4777,12 @@ fn "core:json/core:json/JsonDeserializer::scan_number_into"(self, lead, out) {
         $load_2 = input.start;
         $licm_repr_186 = input.repr;
         cap = local.tee $load_1($load_1 - $load_2) & (($load_1 >> 31) ^ -1);
-        b598: block {
-            l599: loop {
+        b595: block {
+            l596: loop {
                 $clamped_bound_226 = pos <u cap;
                 d_13 = $load_2 + pos;
                 $clamped_bound_226 = $clamped_bound_226 == 0;
-                break_if b598 (if pos < len -> i32 {
+                break_if b595 (if pos < len -> i32 {
                     if @unlikely($clamped_bound_226) {
                         cold_path;
                         "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(pos, $load_1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:1676"), used: 14 });
@@ -4820,7 +4801,7 @@ fn "core:json/core:json/JsonDeserializer::scan_number_into"(self, lead, out) {
                     }; builtin::array_get_value<u8>($licm_repr_186, d_13) != 48;
                 });
                 pos = pos + 1;
-                continue l599;
+                continue l596;
             };
         };
     }
@@ -4836,9 +4817,9 @@ fn "core:json/core:json/JsonDeserializer::scan_number_into"(self, lead, out) {
             d_13 = local.tee pos(pos + 1);
             if digits == 0_i64 {
                 $clamped_bound_228 = local.tee cap(cap - $clamped_bound_226) & ((cap >> 31) ^ -1);
-                b608: block {
-                    l609: loop {
-                        break_if b608 (if pos < len -> i32 {
+                b605: block {
+                    l606: loop {
+                        break_if b605 (if pos < len -> i32 {
                             if @unlikely(pos >=u $clamped_bound_228) {
                                 cold_path;
                                 "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(pos, cap, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:1692"), used: 14 });
@@ -4848,7 +4829,7 @@ fn "core:json/core:json/JsonDeserializer::scan_number_into"(self, lead, out) {
                             0;
                         }) == 0;
                         pos = pos + 1;
-                        continue l609;
+                        continue l606;
                     };
                 };
             }
@@ -4860,27 +4841,27 @@ fn "core:json/core:json/JsonDeserializer::scan_number_into"(self, lead, out) {
             $licm_repr_186 = input.repr;
             $clamped_bound_228 = local.tee cap(cap - $clamped_bound_226) & ((cap >> 31) ^ -1);
             if (lead <= cap) & (pos >= 0) {
-                b614: block {
-                    l615: loop {
-                        break_if b614 pos >= lead;
-                        break_if b614 local.tee d_23(builtin::array_get_value<u8>($licm_repr_186, $clamped_bound_226 + pos) - 48) >u 9;
+                b611: block {
+                    l612: loop {
+                        break_if b611 pos >= lead;
+                        break_if b611 local.tee d_23(builtin::array_get_value<u8>($licm_repr_186, $clamped_bound_226 + pos) - 48) >u 9;
                         digits = (digits * 10_i64) + builtin::i64_extend_i32_u(d_23);
                         pos = pos + 1;
-                        continue l615;
+                        continue l612;
                     };
                 };
             } else {
-                b616: block {
-                    l617: loop {
-                        break_if b616 pos >= lead;
-                        break_if b616 local.tee d_23(if @unlikely(pos >=u $clamped_bound_228) {
+                b613: block {
+                    l614: loop {
+                        break_if b613 pos >= lead;
+                        break_if b613 local.tee d_23(if @unlikely(pos >=u $clamped_bound_228) {
                             cold_path;
                             "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(pos, cap, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:1703"), used: 14 });
                             unreachable;
                         }; builtin::array_get_value<u8>($licm_repr_186, $clamped_bound_226 + pos) - 48) >u 9;
                         digits = (digits * 10_i64) + builtin::i64_extend_i32_u(d_23);
                         pos = pos + 1;
-                        continue l617;
+                        continue l614;
                     };
                 };
             }
@@ -4889,12 +4870,12 @@ fn "core:json/core:json/JsonDeserializer::scan_number_into"(self, lead, out) {
                 cap = input.start;
                 $licm_repr_186 = input.repr;
                 $clamped_bound_226 = local.tee lead(lead - cap) & ((lead >> 31) ^ -1);
-                b620: block {
-                    l621: loop {
+                b617: block {
+                    l618: loop {
                         $clamped_bound_228 = pos <u $clamped_bound_226;
                         d_23 = cap + pos;
                         $clamped_bound_228 = $clamped_bound_228 == 0;
-                        break_if b620 (if pos < len -> i32 {
+                        break_if b617 (if pos < len -> i32 {
                             if @unlikely($clamped_bound_228) {
                                 cold_path;
                                 "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(pos, lead, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:1713"), used: 14 });
@@ -4913,7 +4894,7 @@ fn "core:json/core:json/JsonDeserializer::scan_number_into"(self, lead, out) {
                             }; builtin::array_get_value<u8>($licm_repr_186, d_23) != 48;
                         }));
                         pos = pos + 1;
-                        continue l621;
+                        continue l618;
                     };
                 };
             }
@@ -4955,10 +4936,10 @@ fn "core:json/core:json/JsonDeserializer::scan_number_into"(self, lead, out) {
             d_13 = pos;
             $clamped_bound_228 = local.tee inexact(inexact - cap) & ((inexact >> 31) ^ -1);
             if (len <= inexact) & (pos >= 0) {
-                b635: block {
-                    l636: loop {
-                        break_if b635 pos >= len;
-                        break_if b635 local.tee d_23(builtin::array_get_value<u8>($licm_repr_186, cap + pos) - 48) >u 9;
+                b632: block {
+                    l633: loop {
+                        break_if b632 pos >= len;
+                        break_if b632 local.tee d_23(builtin::array_get_value<u8>($licm_repr_186, cap + pos) - 48) >u 9;
                         exp = $inline_push_exponent_digit_34: block -> i64 {
                             if exp >= 1000000000000000_i64 {
                                 break $inline_push_exponent_digit_34: exp;
@@ -4966,14 +4947,14 @@ fn "core:json/core:json/JsonDeserializer::scan_number_into"(self, lead, out) {
                             break $inline_push_exponent_digit_34: (exp * 10_i64) + builtin::i64_extend_i32_u(d_23);
                         };
                         pos = pos + 1;
-                        continue l636;
+                        continue l633;
                     };
                 };
             } else {
-                b638: block {
-                    l639: loop {
-                        break_if b638 pos >= len;
-                        break_if b638 local.tee d_23(if @unlikely(pos >=u $clamped_bound_228) {
+                b635: block {
+                    l636: loop {
+                        break_if b635 pos >= len;
+                        break_if b635 local.tee d_23(if @unlikely(pos >=u $clamped_bound_228) {
                             cold_path;
                             "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(pos, inexact, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:1747"), used: 14 });
                             unreachable;
@@ -4985,7 +4966,7 @@ fn "core:json/core:json/JsonDeserializer::scan_number_into"(self, lead, out) {
                             break $inline_push_exponent_digit_34: (exp * 10_i64) + builtin::i64_extend_i32_u(d_23);
                         };
                         pos = pos + 1;
-                        continue l639;
+                        continue l636;
                     };
                 };
             }
@@ -5080,7 +5061,7 @@ fn "core:json/core:json/JsonDeserializer::skip_string"(self) {
     self.pos = local.tee $load_1(self.pos + 1);
     $licm_input_7 = self.input;
     block {
-        l654: loop {
+        l651: loop {
             let $mv$scan$end: i32;
             let $mv$scan$stop: i32;
             let $mv$scan$valid: bool;
@@ -5115,7 +5096,7 @@ fn "core:json/core:json/JsonDeserializer::skip_string"(self) {
                 unreachable;
             }));
             $load_1 = self.pos;
-            continue l654;
+            continue l651;
         };
     };
 }
@@ -5367,12 +5348,12 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"($mv
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_indent"($mv$self$indent, $mv$self$buf) {
     let i: i32;
     i = 0;
-    b700: block {
-        l701: loop {
-            break_if b700 i >= $mv$self$indent;
+    b697: block {
+        l698: loop {
+            break_if b697 i >= $mv$self$indent;
             "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"($mv$self$buf, global:core:prelude/format.wado::$const_obj_0);
             i = i + 1;
-            continue l701;
+            continue l698;
         };
     };
 }
@@ -5412,8 +5393,8 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/i
     $licm_used_14 = self.used;
     $licm_repr_15 = self.repr;
     $hfs_byte_index_16 = self.byte_index;
-    b702: block {
-        l703: loop {
+    b699: block {
+        l700: loop {
             $inline_core_prelude_string_wado_StrCharIter_core_prelude_iter_wado_Iterator__next_sroa_return__0: block {
                 if $hfs_byte_index_16 >= $licm_used_14 {
                     $sroa_slot_13 = 0;
@@ -5438,9 +5419,9 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/i
             if $sroa_slot_13 == 1 {
                 n = n + 1;
             } else {
-                break b702: self.byte_index = $hfs_byte_index_16;
+                break b699: self.byte_index = $hfs_byte_index_16;
             }
-            continue l703;
+            continue l700;
         };
     };
     return n;
@@ -5520,9 +5501,9 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix"
     $clamped_bound_75 = local.tee len($mv$bytes$end - $mv$bytes$start) & ((len >> 31) ^ -1);
     i = 0;
     if len <= 2147483646 {
-        b716: block {
-            l717: loop {
-                break_if b716 i >= len;
+        b713: block {
+            l714: loop {
+                break_if b713 i >= len;
                 if @unlikely(0 > i) {
                     cold_path;
                     "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(i, len, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1041"), used: 29 });
@@ -5530,9 +5511,9 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix"
                 }
                 if local.tee $cse_73(builtin::array_get_value<u8>($mv$bytes$repr, $mv$bytes$start + i)) <u 128 {
                     i = i + 1;
-                    b720: block {
-                        l721: loop {
-                            break_if b720 (if local.tee $cse_73(i < len) -> i32 {
+                    b717: block {
+                        l718: loop {
+                            break_if b717 (if local.tee $cse_73(i < len) -> i32 {
                                 if @unlikely(((0 <= i) & $cse_73) == 0) {
                                     cold_path;
                                     "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(i, len, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1044"), used: 29 });
@@ -5542,10 +5523,10 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix"
                                 0;
                             }) == 0;
                             i = i + 1;
-                            continue l721;
+                            continue l718;
                         };
                     };
-                    continue l717;
+                    continue l714;
                 }
                 if ((($cse_73 >=u 225) & ($cse_73 <u 240)) & ($cse_73 != 237)) & ((i + 2) < len) {
                     if (((if @unlikely(local.tee $contract_arg_0(i + 1) >=u $clamped_bound_75) {
@@ -5554,7 +5535,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix"
                         unreachable;
                     }; builtin::array_get_value<u8>($mv$bytes$repr, $mv$bytes$start + $contract_arg_0) ^ 128) & 255) | (($contract_arg_0 = i + 2; builtin::array_get_value<u8>($mv$bytes$repr, $mv$bytes$start + $contract_arg_0) ^ 128) & 255)) <u 64 {
                         i = i + 3;
-                        continue l717;
+                        continue l714;
                     }
                 }
                 if (($cse_73 >=u 194) & ($cse_73 <u 224)) & ((i + 1) < len) {
@@ -5564,7 +5545,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix"
                         unreachable;
                     }; builtin::array_get_value<u8>($mv$bytes$repr, $mv$bytes$start + $cse_73) ^ 128) & 255) <u 64 {
                         i = i + 2;
-                        continue l717;
+                        continue l714;
                     }
                 }
                 if @unlikely(local.tee $cse_73("core:prelude/string.wado/core:prelude/string.wado/String::utf8_sequence_len"($mv$bytes$repr, $mv$bytes$start, $mv$bytes$end, i, len)) <= 0) {
@@ -5572,13 +5553,23 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix"
                     return select i32($cse_73 < 0, i, -1 - i);
                 }
                 i = i + $cse_73;
-                continue l717;
+                continue l714;
             };
         };
     } else {
+<<<<<<< HEAD
         b731: block {
             l732: loop {
                 break_if b731 i >= len;
+||||||| 46bed73caea
+        b732: block {
+            l733: loop {
+                break_if b732 i >= len;
+=======
+        b729: block {
+            l730: loop {
+                break_if b729 i >= len;
+>>>>>>> origin/main
                 if @unlikely(0 > i) {
                     cold_path;
                     "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(i, len, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1041"), used: 29 });
@@ -5586,9 +5577,19 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix"
                 }
                 if local.tee $cse_73(builtin::array_get_value<u8>($mv$bytes$repr, $mv$bytes$start + i)) <u 128 {
                     i = i + 1;
+<<<<<<< HEAD
                     b735: block {
                         l736: loop {
                             break_if b735 (if local.tee $cse_73(i < len) -> i32 {
+||||||| 46bed73caea
+                    b736: block {
+                        l737: loop {
+                            break_if b736 (if local.tee $cse_73(i < len) -> i32 {
+=======
+                    b733: block {
+                        l734: loop {
+                            break_if b733 (if local.tee $cse_73(i < len) -> i32 {
+>>>>>>> origin/main
                                 if @unlikely(((0 <= i) & $cse_73) == 0) {
                                     cold_path;
                                     "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(i, len, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1044"), used: 29 });
@@ -5598,10 +5599,22 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix"
                                 0;
                             }) == 0;
                             i = i + 1;
+<<<<<<< HEAD
                             continue l736;
+||||||| 46bed73caea
+                            continue l737;
+=======
+                            continue l734;
+>>>>>>> origin/main
                         };
                     };
+<<<<<<< HEAD
                     continue l732;
+||||||| 46bed73caea
+                    continue l733;
+=======
+                    continue l730;
+>>>>>>> origin/main
                 }
                 if ((($cse_73 >=u 225) & ($cse_73 <u 240)) & ($cse_73 != 237)) & ((i + 2) < len) {
                     if (((if @unlikely(local.tee $contract_arg_0(i + 1) >=u $clamped_bound_75) {
@@ -5614,7 +5627,13 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix"
                         unreachable;
                     }; builtin::array_get_value<u8>($mv$bytes$repr, $mv$bytes$start + $contract_arg_0) ^ 128) & 255)) <u 64 {
                         i = i + 3;
+<<<<<<< HEAD
                         continue l732;
+||||||| 46bed73caea
+                        continue l733;
+=======
+                        continue l730;
+>>>>>>> origin/main
                     }
                 }
                 if (($cse_73 >=u 194) & ($cse_73 <u 224)) & ((i + 1) < len) {
@@ -5624,7 +5643,13 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix"
                         unreachable;
                     }; builtin::array_get_value<u8>($mv$bytes$repr, $mv$bytes$start + $cse_73) ^ 128) & 255) <u 64 {
                         i = i + 2;
+<<<<<<< HEAD
                         continue l732;
+||||||| 46bed73caea
+                        continue l733;
+=======
+                        continue l730;
+>>>>>>> origin/main
                     }
                 }
                 if @unlikely(local.tee $cse_73("core:prelude/string.wado/core:prelude/string.wado/String::utf8_sequence_len"($mv$bytes$repr, $mv$bytes$start, $mv$bytes$end, i, len)) <= 0) {
@@ -5632,7 +5657,13 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix"
                     return select i32($cse_73 < 0, i, -1 - i);
                 }
                 i = i + $cse_73;
+<<<<<<< HEAD
                 continue l732;
+||||||| 46bed73caea
+                continue l733;
+=======
+                continue l730;
+>>>>>>> origin/main
             };
         };
     }
@@ -6100,9 +6131,19 @@ fn "core:serde/serde_generic_deserialize.wado/Maybe<i32>^core:serde/Deserialize:
         lead_94 = 0;
         $licm_repr_236 = array.new_fixed<u8>(74, 117, 115, 116);
         $licm_repr_237 = name_98.repr;
+<<<<<<< HEAD
         b815: block {
             l816: loop {
                 break_if b815 (builtin::i64_extend_i32_s(lead_94) + 3_i64) >= builtin::i64_extend_i32_s(4);
+||||||| 46bed73caea
+        b816: block {
+            l817: loop {
+                break_if b816 (builtin::i64_extend_i32_s(lead_94) + 3_i64) >= builtin::i64_extend_i32_s(4);
+=======
+        b813: block {
+            l814: loop {
+                break_if b813 (builtin::i64_extend_i32_s(lead_94) + 3_i64) >= builtin::i64_extend_i32_s(4);
+>>>>>>> origin/main
                 if builtin::array_get_value<u8>($licm_repr_236, lead_94) != builtin::array_get_value<u8>($licm_repr_237, lead_94) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_8: 0;
                 }
@@ -6119,17 +6160,39 @@ fn "core:serde/serde_generic_deserialize.wado/Maybe<i32>^core:serde/Deserialize:
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_8: 0;
                 }
                 lead_94 = lead_94 + 1;
+<<<<<<< HEAD
                 continue l816;
+||||||| 46bed73caea
+                continue l817;
+=======
+                continue l814;
+>>>>>>> origin/main
             };
         };
+<<<<<<< HEAD
         b821: block {
             l822: loop {
                 break_if b821 lead_94 >= 4;
+||||||| 46bed73caea
+        b822: block {
+            l823: loop {
+                break_if b822 lead_94 >= 4;
+=======
+        b819: block {
+            l820: loop {
+                break_if b819 lead_94 >= 4;
+>>>>>>> origin/main
                 if builtin::array_get_value<u8>($licm_repr_236, lead_94) != builtin::array_get_value<u8>($licm_repr_237, lead_94) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_8: 0;
                 }
                 lead_94 = lead_94 + 1;
+<<<<<<< HEAD
                 continue l822;
+||||||| 46bed73caea
+                continue l823;
+=======
+                continue l820;
+>>>>>>> origin/main
             };
         };
         break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_8: 1;
@@ -6180,9 +6243,19 @@ fn "core:serde/serde_generic_deserialize.wado/Maybe<i32>^core:serde/Deserialize:
         lead_94 = 0;
         $licm_repr_236 = array.new_data<u8>("Nothing");
         $licm_repr_237 = name_98.repr;
+<<<<<<< HEAD
         b831: block {
             l832: loop {
                 break_if b831 (builtin::i64_extend_i32_s(lead_94) + 3_i64) >= builtin::i64_extend_i32_s(7);
+||||||| 46bed73caea
+        b832: block {
+            l833: loop {
+                break_if b832 (builtin::i64_extend_i32_s(lead_94) + 3_i64) >= builtin::i64_extend_i32_s(7);
+=======
+        b829: block {
+            l830: loop {
+                break_if b829 (builtin::i64_extend_i32_s(lead_94) + 3_i64) >= builtin::i64_extend_i32_s(7);
+>>>>>>> origin/main
                 if builtin::array_get_value<u8>($licm_repr_236, lead_94) != builtin::array_get_value<u8>($licm_repr_237, lead_94) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_28: 0;
                 }
@@ -6199,17 +6272,39 @@ fn "core:serde/serde_generic_deserialize.wado/Maybe<i32>^core:serde/Deserialize:
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_28: 0;
                 }
                 lead_94 = lead_94 + 1;
+<<<<<<< HEAD
                 continue l832;
+||||||| 46bed73caea
+                continue l833;
+=======
+                continue l830;
+>>>>>>> origin/main
             };
         };
+<<<<<<< HEAD
         b837: block {
             l838: loop {
                 break_if b837 lead_94 >= 7;
+||||||| 46bed73caea
+        b838: block {
+            l839: loop {
+                break_if b838 lead_94 >= 7;
+=======
+        b835: block {
+            l836: loop {
+                break_if b835 lead_94 >= 7;
+>>>>>>> origin/main
                 if builtin::array_get_value<u8>($licm_repr_236, lead_94) != builtin::array_get_value<u8>($licm_repr_237, lead_94) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_28: 0;
                 }
                 lead_94 = lead_94 + 1;
+<<<<<<< HEAD
                 continue l838;
+||||||| 46bed73caea
+                continue l839;
+=======
+                continue l836;
+>>>>>>> origin/main
             };
         };
         break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_28: 1;
@@ -7478,11 +7573,25 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     $licm_repr_36 = self.repr;
     $licm_arith_37 = c <u 128;
     $hfs_used_39 = self.used;
+<<<<<<< HEAD
     b1018: block {
         l1019: loop {
+||||||| 46bed73caea
+    b1019: block {
+        l1020: loop {
+=======
+    b1016: block {
+        l1017: loop {
+>>>>>>> origin/main
             if i >= n {
                 self.used = $hfs_used_39;
+<<<<<<< HEAD
                 break b1018;
+||||||| 46bed73caea
+                break b1019;
+=======
+                break b1016;
+>>>>>>> origin/main
             }
             $inline_core_prelude_string_wado_String__push_0: block {
                 if $licm_arith_37 {
@@ -7512,7 +7621,13 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
                 $hfs_used_39 = $hfs_used_39 + "core:prelude/string.wado/encode_char"($licm_repr_36, $hfs_used_39, c);
             };
             i = i + 1;
+<<<<<<< HEAD
             continue l1019;
+||||||| 46bed73caea
+            continue l1020;
+=======
+            continue l1017;
+>>>>>>> origin/main
         };
     };
 }
@@ -7532,6 +7647,42 @@ fn "core:prelude/numeric.wado/u32::fmt_decimal$sroa[self.value]"(self, f) {
     self = "core:prelude/numeric.wado/count_digits_u64"(local.tee value(builtin::i64_extend_i32_u(self)));
     offset = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$specialized1$dae[alt_prefix]"(f, 0, self);
     "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, offset, value, self);
+}
+
+fn "core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]"(self, out) {
+    let n_8: i32;
+    let new_used: i32;
+    let start_14: i32;
+    $inline_core_prelude_string_wado_String__internal_push_view_2: block {
+        break_if $inline_core_prelude_string_wado_String__internal_push_view_2 local.tee n_8(self.end - self.start) == 0;
+        if @unlikely(local.tee new_used(out.used + n_8) > builtin::array_len(out.repr)) {
+            cold_path;
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out, new_used);
+        }
+        start_14 = out.used;
+        out.used = new_used;
+        builtin::array_copy<u8>(out.repr, start_14, self.repr, self.start, n_8);
+    };
+}
+
+fn "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(self, f) {
+    let text: ref "core:prelude/string.wado//String";
+    text = (if self -> ref "core:prelude/string.wado//String" {
+        struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(116, 114, 117, 101), used: 4 };
+    } else {
+        struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("false"), used: 5 };
+    });
+    "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/String>"(f, text.repr, text.used);
+}
+
+fn "core:prelude/primitive.wado/char^core:prelude/traits.wado/Display::fmt$sroa[self.value]"(self, f) {
+    let s: ref "core:prelude/string.wado//String";
+    if f.width <= 0 {
+        "core:prelude/string.wado/core:prelude/string.wado/String::push"(f.buf, self);
+    } else {
+        "core:prelude/string.wado/core:prelude/string.wado/String::push"(local.tee s(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(4), used: 0 }), self);
+        "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/String>"(f, s.repr, s.used);
+    }
 }
 
 fn "core:json/core:json/JsonStructAccess^core:serde/DeserializeStruct::next_field<serde_generic_deserialize.wado/Pair<i32,core:prelude/string.wado/String>>$sroa[self.value,return]"(self) {
@@ -7635,42 +7786,6 @@ fn "core:json/core:json/JsonStructAccess^core:serde/DeserializeStruct::next_fiel
         unreachable;
     });
     return 0, struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: b_2 }, ref.null none;
-}
-
-fn "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(self, f) {
-    let text: ref "core:prelude/string.wado//String";
-    text = (if self -> ref "core:prelude/string.wado//String" {
-        struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(116, 114, 117, 101), used: 4 };
-    } else {
-        struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("false"), used: 5 };
-    });
-    "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/String>"(f, text.repr, text.used);
-}
-
-fn "core:prelude/primitive.wado/char^core:prelude/traits.wado/Display::fmt$sroa[self.value]"(self, f) {
-    let s: ref "core:prelude/string.wado//String";
-    if f.width <= 0 {
-        "core:prelude/string.wado/core:prelude/string.wado/String::push"(f.buf, self);
-    } else {
-        "core:prelude/string.wado/core:prelude/string.wado/String::push"(local.tee s(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(4), used: 0 }), self);
-        "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/String>"(f, s.repr, s.used);
-    }
-}
-
-fn "core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]"(self, out) {
-    let n_8: i32;
-    let new_used: i32;
-    let start_14: i32;
-    $inline_core_prelude_string_wado_String__internal_push_view_2: block {
-        break_if $inline_core_prelude_string_wado_String__internal_push_view_2 local.tee n_8(self.end - self.start) == 0;
-        if @unlikely(local.tee new_used(out.used + n_8) > builtin::array_len(out.repr)) {
-            cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out, new_used);
-        }
-        start_14 = out.used;
-        out.used = new_used;
-        builtin::array_copy<u8>(out.repr, start_14, self.repr, self.start, n_8);
-    };
 }
 
 fn "core:json/core:json/JsonStructAccess^core:serde/DeserializeStruct::next_field<serde_generic_deserialize.wado/Wrapper<serde_generic_deserialize.wado/Wrapper<i32>>>$sroa[self.value,return]"(self) {
@@ -8232,9 +8347,19 @@ fn "core:json/core:json/JsonDeserializer::scan_string_run$sroa[self.input]"(self
     valid = 1;
     stop = -1;
     $licm_repr_23 = self.repr;
+<<<<<<< HEAD
     b1126: block {
         l1127: loop {
             break_if b1126 from >= len;
+||||||| 46bed73caea
+    b1127: block {
+        l1128: loop {
+            break_if b1127 from >= len;
+=======
+    b1124: block {
+        l1125: loop {
+            break_if b1124 from >= len;
+>>>>>>> origin/main
             if @unlikely(0 > from) {
                 cold_path;
                 "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(from, len, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:1417"), used: 14 });
@@ -8243,23 +8368,53 @@ fn "core:json/core:json/JsonDeserializer::scan_string_run$sroa[self.input]"(self
             if (local.tee b(builtin::array_get_value<u8>($licm_repr_23, $load_1 + from)) - 32) <u 96 {
                 if (b == 34) | (b == 92) {
                     stop = b;
+<<<<<<< HEAD
                     break b1126;
+||||||| 46bed73caea
+                    break b1127;
+=======
+                    break b1124;
+>>>>>>> origin/main
                 }
                 from = from + 1;
+<<<<<<< HEAD
                 continue l1127;
+||||||| 46bed73caea
+                continue l1128;
+=======
+                continue l1125;
+>>>>>>> origin/main
             }
             if b < 32 {
                 stop = b;
+<<<<<<< HEAD
                 break b1126;
+||||||| 46bed73caea
+                break b1127;
+=======
+                break b1124;
+>>>>>>> origin/main
             }
             if @unlikely(local.tee b("core:prelude/string.wado/core:prelude/string.wado/String::utf8_sequence_len"(self.repr, self.start, self.end, from, len)) <= 0) {
                 cold_path;
                 valid = 0;
                 from = from + 1;
+<<<<<<< HEAD
                 continue l1127;
+||||||| 46bed73caea
+                continue l1128;
+=======
+                continue l1125;
+>>>>>>> origin/main
             }
             from = from + b;
+<<<<<<< HEAD
             continue l1127;
+||||||| 46bed73caea
+            continue l1128;
+=======
+            continue l1125;
+>>>>>>> origin/main
         };
     };
     return from, stop, valid;
@@ -8302,8 +8457,16 @@ fn "core:serde/serde_generic_deserialize.wado/Wrapper<i32>^core:serde/Deserializ
         break $thread_$inline_core_json_JsonDeserializer__open_container_0;
     };
     depth = d.depth;
+<<<<<<< HEAD
     b1135: block {
         l1136: loop {
+||||||| 46bed73caea
+    b1136: block {
+        l1137: loop {
+=======
+    b1133: block {
+        l1134: loop {
+>>>>>>> origin/main
             let $match_scrut_1: ref "core:prelude/option.wado//Result<core:prelude/option.wado/Option<i32>,core:serde/DeserializeError>";
             let $mv$$local_35$0: i32;
             let $mv$$local_35$1: ref null "core:prelude/option.wado//Option<i32>";
@@ -8359,9 +8522,21 @@ fn "core:serde/serde_generic_deserialize.wado/Wrapper<i32>^core:serde/Deserializ
                     }
                 }
             } else {
+<<<<<<< HEAD
                 break b1135;
+||||||| 46bed73caea
+                break b1136;
+=======
+                break b1133;
+>>>>>>> origin/main
             }
+<<<<<<< HEAD
             continue l1136;
+||||||| 46bed73caea
+            continue l1137;
+=======
+            continue l1134;
+>>>>>>> origin/main
         };
     };
     $thread_$inline_core_json_JsonStructAccess_core_serde_DeserializeStruct__end_sroa_self_value__13: block {
@@ -8424,8 +8599,16 @@ fn "core:serde/serde_generic_deserialize.wado/Wrapper<core:prelude/string.wado/S
         break $thread_$inline_core_json_JsonDeserializer__open_container_0;
     };
     depth = d.depth;
+<<<<<<< HEAD
     b1152: block {
         l1153: loop {
+||||||| 46bed73caea
+    b1153: block {
+        l1154: loop {
+=======
+    b1150: block {
+        l1151: loop {
+>>>>>>> origin/main
             let $match_scrut_1: ref "core:prelude/option.wado//Result<core:prelude/option.wado/Option<i32>,core:serde/DeserializeError>";
             let $mv$$local_35$0: i32;
             let $mv$$local_35$1: ref null "core:prelude/option.wado//Option<i32>";
@@ -8475,9 +8658,21 @@ fn "core:serde/serde_generic_deserialize.wado/Wrapper<core:prelude/string.wado/S
                     }
                 }
             } else {
+<<<<<<< HEAD
                 break b1152;
+||||||| 46bed73caea
+                break b1153;
+=======
+                break b1150;
+>>>>>>> origin/main
             }
+<<<<<<< HEAD
             continue l1153;
+||||||| 46bed73caea
+            continue l1154;
+=======
+            continue l1151;
+>>>>>>> origin/main
         };
     };
     $thread_$inline_core_json_JsonStructAccess_core_serde_DeserializeStruct__end_sroa_self_value__13: block {
@@ -8540,8 +8735,16 @@ fn "core:serde/serde_generic_deserialize.wado/Wrapper<bool>^core:serde/Deseriali
         break $thread_$inline_core_json_JsonDeserializer__open_container_0;
     };
     depth = d.depth;
+<<<<<<< HEAD
     b1167: block {
         l1168: loop {
+||||||| 46bed73caea
+    b1168: block {
+        l1169: loop {
+=======
+    b1165: block {
+        l1166: loop {
+>>>>>>> origin/main
             let $match_scrut_1: ref "core:prelude/option.wado//Result<core:prelude/option.wado/Option<i32>,core:serde/DeserializeError>";
             let $mv$$local_35$0: i32;
             let $mv$$local_35$1: ref null "core:prelude/option.wado//Option<i32>";
@@ -8592,9 +8795,21 @@ fn "core:serde/serde_generic_deserialize.wado/Wrapper<bool>^core:serde/Deseriali
                     }
                 }
             } else {
+<<<<<<< HEAD
                 break b1167;
+||||||| 46bed73caea
+                break b1168;
+=======
+                break b1165;
+>>>>>>> origin/main
             }
+<<<<<<< HEAD
             continue l1168;
+||||||| 46bed73caea
+            continue l1169;
+=======
+            continue l1166;
+>>>>>>> origin/main
         };
     };
     $thread_$inline_core_json_JsonStructAccess_core_serde_DeserializeStruct__end_sroa_self_value__12: block {
@@ -8656,8 +8871,16 @@ fn "core:serde/serde_generic_deserialize.wado/Wrapper<serde_generic_deserialize.
         d.first_entry = 1;
         break $thread_$inline_core_json_JsonDeserializer__open_container_0;
     };
+<<<<<<< HEAD
     b1183: block {
         l1184: loop {
+||||||| 46bed73caea
+    b1184: block {
+        l1185: loop {
+=======
+    b1181: block {
+        l1182: loop {
+>>>>>>> origin/main
             let $match_scrut_1: ref "core:prelude/option.wado//Result<core:prelude/option.wado/Option<i32>,core:serde/DeserializeError>";
             let $mv$$local_35$1: ref null "core:prelude/option.wado//Option<i32>";
             let $mv$$local_35$2: ref null "core:serde//DeserializeError";
@@ -8706,9 +8929,21 @@ fn "core:serde/serde_generic_deserialize.wado/Wrapper<serde_generic_deserialize.
                     }
                 }
             } else {
+<<<<<<< HEAD
                 break b1183;
+||||||| 46bed73caea
+                break b1184;
+=======
+                break b1181;
+>>>>>>> origin/main
             }
+<<<<<<< HEAD
             continue l1184;
+||||||| 46bed73caea
+            continue l1185;
+=======
+            continue l1182;
+>>>>>>> origin/main
         };
     };
     $thread_$inline_core_json_JsonStructAccess_core_serde_DeserializeStruct__end_sroa_self_value__11: block {
@@ -8773,8 +9008,16 @@ fn "core:serde/serde_generic_deserialize.wado/Pair<i32,core:prelude/string.wado/
         break $thread_$inline_core_json_JsonDeserializer__open_container_0;
     };
     depth = d.depth;
+<<<<<<< HEAD
     b1198: block {
         l1199: loop {
+||||||| 46bed73caea
+    b1199: block {
+        l1200: loop {
+=======
+    b1196: block {
+        l1197: loop {
+>>>>>>> origin/main
             let $match_scrut_1: ref "core:prelude/option.wado//Result<core:prelude/option.wado/Option<i32>,core:serde/DeserializeError>";
             let $mv$$local_47$0: i32;
             let $mv$$local_47$1: ref null "core:prelude/option.wado//Option<i32>";
@@ -8852,9 +9095,21 @@ fn "core:serde/serde_generic_deserialize.wado/Pair<i32,core:prelude/string.wado/
                     }
                 }
             } else {
+<<<<<<< HEAD
                 break b1198;
+||||||| 46bed73caea
+                break b1199;
+=======
+                break b1196;
+>>>>>>> origin/main
             }
+<<<<<<< HEAD
             continue l1199;
+||||||| 46bed73caea
+            continue l1200;
+=======
+            continue l1197;
+>>>>>>> origin/main
         };
     };
     $thread_$inline_core_json_JsonStructAccess_core_serde_DeserializeStruct__end_sroa_self_value__20: block {
@@ -9099,7 +9354,13 @@ fn "core:json/core:json/JsonDeserializer::skip_array_body$specialized0"(self, de
         return ref.null none;
     }
     block {
+<<<<<<< HEAD
         l1256: loop {
+||||||| 46bed73caea
+        l1257: loop {
+=======
+        l1254: loop {
+>>>>>>> origin/main
             if @likely(ref.is_null(local.tee $match_5("core:json/core:json/JsonDeserializer::skip_value$specialized0"(self, depth)))) {
             } else {
                 $qm_e = ref.as_non_null($match_5);
@@ -9123,7 +9384,13 @@ fn "core:json/core:json/JsonDeserializer::skip_array_body$specialized0"(self, de
                 return struct.new "core:serde//DeserializeError" { kind: 6, message: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("expected ',' or ']'"), used: 19 }, offset: builtin::i64_extend_i32_s($av_12), path: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } };
             }
             self.pos = $av_12;
+<<<<<<< HEAD
             continue l1256;
+||||||| 46bed73caea
+            continue l1257;
+=======
+            continue l1254;
+>>>>>>> origin/main
         };
     };
 }
@@ -9138,7 +9405,13 @@ fn "core:json/core:json/JsonDeserializer::skip_object_body$specialized0"(self, d
         return ref.null none;
     }
     block {
+<<<<<<< HEAD
         l1263: loop {
+||||||| 46bed73caea
+        l1264: loop {
+=======
+        l1261: loop {
+>>>>>>> origin/main
             if @unlikely(local.tee key_lead("core:json/core:json/JsonDeserializer::peek_after_whitespace"(self)) != 34) {
                 cold_path;
                 return "core:json/core:json/JsonDeserializer::key_quote_error$sroa[self.pos]"(self.pos, key_lead);
@@ -9186,7 +9459,13 @@ fn "core:json/core:json/JsonDeserializer::skip_object_body$specialized0"(self, d
                 return key_lead = $av_21, struct.new "core:serde//DeserializeError" { kind: 6, message: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("expected ',' or '}'"), used: 19 }, offset: builtin::i64_extend_i32_s(key_lead), path: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } };
             }
             self.pos = key_lead;
+<<<<<<< HEAD
             continue l1263;
+||||||| 46bed73caea
+            continue l1264;
+=======
+            continue l1261;
+>>>>>>> origin/main
         };
     };
 }
@@ -9248,14 +9527,30 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelud
     if val_i64_72 == 0_i64 {
         builtin::array_set_u8($sroa_out_repr_333, 0, 48);
     } else {
+<<<<<<< HEAD
         b1275: block {
             l1276: loop {
                 break_if b1275 val_i64_72 == 0_i64;
+||||||| 46bed73caea
+        b1276: block {
+            l1277: loop {
+                break_if b1276 val_i64_72 == 0_i64;
+=======
+        b1273: block {
+            l1274: loop {
+                break_if b1273 val_i64_72 == 0_i64;
+>>>>>>> origin/main
                 q = q - 1;
                 digit = builtin::i32_wrap_i64(val_i64_72 & 15_i64);
                 builtin::array_set_u8($sroa_out_repr_333, q, select i32(digit < 10, 48 + digit, (97 + digit) - 10));
                 val_i64_72 = val_i64_72 >>u 4_i64;
+<<<<<<< HEAD
                 continue l1276;
+||||||| 46bed73caea
+                continue l1277;
+=======
+                continue l1274;
+>>>>>>> origin/main
             };
         };
     }

@@ -309,9 +309,9 @@ type "functype//spec_effects_install.wado/$test_2_the_body_holds_what_its__with_
 
 type "functype//spec_effects_install.wado/$hole_fmt$spec_effects_install.wado/$tmpl$2e4b604754e48185$sroa[t.h0]" = fn(ref "core:prelude/list.wado//List<core:prelude/string.wado/String>", i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(61)
 
-type "functype//spec_effects_install.wado/$hole_fmt$spec_effects_install.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]" = fn(i32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(62)
+type "functype//spec_effects_install.wado/$hole_fmt$spec_effects_install.wado/$tmpl$d48748ffcad618c0$sroa[t.h0]" = fn(ref "core:prelude/string.wado//String", i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(62)
 
-type "functype//spec_effects_install.wado/$hole_fmt$spec_effects_install.wado/$tmpl$d48748ffcad618c0$sroa[t.h0]" = fn(ref "core:prelude/string.wado//String", i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(63)
+type "functype//spec_effects_install.wado/$hole_fmt$spec_effects_install.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]" = fn(i32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(63)
 
 type "functype//spec_effects_install.wado/$cm_binding__wasi:random/random@0.3.0#get-random-bytes$specialized0" = fn(i64) -> ref "core:prelude/list.wado//List<u8>";  // TypeId(64)
 
@@ -610,7 +610,7 @@ global global:core:prelude/array.wado::$const_obj_16: ref "core:prelude/string.w
 global global:core:prelude/array.wado::$const_obj_18: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(91), used: 1 };
 global global:core:prelude/array.wado::$const_obj_19: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(91, 93), used: 2 };
 global global:core:prelude/numeric.wado::$const_obj_20: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
-global global:core:prelude/numeric.wado::$const_obj_22: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(48, 120), used: 2 };
+global global:core:prelude/numeric.wado::$const_obj_23: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(48, 120), used: 2 };
 global global:core:builtin::$shared$spec_effects_install.wado//Zeros$0: ref "spec_effects_install.wado//Zeros" = struct.new "spec_effects_install.wado//Zeros" {};
 global global:core:builtin::$shared$spec_effects_install.wado//Both$1: ref "spec_effects_install.wado//Both" = struct.new "spec_effects_install.wado//Both" {};
 
@@ -995,17 +995,17 @@ fn "spec_effects_install.wado/$hole_fmt$spec_effects_install.wado/$tmpl$2e4b6047
     }
 }
 
-fn "spec_effects_install.wado/$hole_fmt$spec_effects_install.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]"(t, index, f) {
+fn "spec_effects_install.wado/$hole_fmt$spec_effects_install.wado/$tmpl$d48748ffcad618c0$sroa[t.h0]"(t, index, f) {
     if @likely(index == 0) {
-        "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(t, f);
+        "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/string.wado/String>"(f.precision, f.buf, t);
     } else {
         unreachable;
     }
 }
 
-fn "spec_effects_install.wado/$hole_fmt$spec_effects_install.wado/$tmpl$d48748ffcad618c0$sroa[t.h0]"(t, index, f) {
+fn "spec_effects_install.wado/$hole_fmt$spec_effects_install.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]"(t, index, f) {
     if @likely(index == 0) {
-        "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/string.wado/String>"(f.precision, f.buf, t);
+        "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(t, f);
     } else {
         unreachable;
     }
@@ -1030,7 +1030,9 @@ fn "spec_effects_install.wado/$cm_binding__wasi:random/random@0.3.0#get-random-b
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let $contract_arg_0: i64;
+    let $contract_arg_1: i64;
+    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {
@@ -1960,7 +1962,8 @@ fn "core:prelude/string.wado/$hole_fmt$core:prelude/string.wado/$tmpl$ce9bda9252
 }
 
 fn "core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(capacity) {
-    return select i32(capacity > 4, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), 4);
+    let $contract_arg_0: i64;
+    return builtin::i32_wrap_i64(select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > 4_i64, local.tee $contract_arg_0(builtin::i64_extend_i32_s(capacity) * 2_i64), 4_i64)), 2147483647_i64));
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"(buf) {
@@ -2946,7 +2949,7 @@ fn "core:prelude/numeric.wado/u64::fmt_base$sroa[self.value]"(self, f, base, upp
 }
 
 fn "core:prelude/numeric.wado/i32^core:prelude/traits.wado/LowerHex::fmt_lower_hex$sroa[self.value]"(self, f) {
-    "core:prelude/numeric.wado/u64::fmt_base$sroa[self.value]"(builtin::i64_extend_i32_u(self), f, 16, 0, global:core:prelude/numeric.wado::$const_obj_22);
+    "core:prelude/numeric.wado/u64::fmt_base$sroa[self.value]"(builtin::i64_extend_i32_u(self), f, 16, 0, global:core:prelude/numeric.wado::$const_obj_23);
 }
 
 fn "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(self, f) {

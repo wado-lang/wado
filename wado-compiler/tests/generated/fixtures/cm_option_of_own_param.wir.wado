@@ -148,8 +148,7 @@ fn "cm_option_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#pick"(d, label,
     $bytes_inner_0 = 0;
     $bytes_inner_1 = 0;
     if ref.is_null(bytes) == 0 {
-        $bytes_inner_1 = local.tee $local_17(ref.as_non_null(bytes)).used;
-        if @unlikely(2147483647 <u $bytes_inner_1) {
+        if @unlikely(local.tee $bytes_inner_1(local.tee $local_17(ref.as_non_null(bytes)).used) < 0) {
             cold_path;
             "core:rt/panic"(array.new_data<u8>("a buffer's length is negative or past what linear memory can address"), 68);
             unreachable;

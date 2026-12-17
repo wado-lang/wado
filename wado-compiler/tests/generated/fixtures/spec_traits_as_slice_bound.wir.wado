@@ -213,13 +213,13 @@ type "functype//spec_traits_as_slice_bound.wado/$hole_fmt$spec_traits_as_slice_b
 
 type "functype//spec_traits_as_slice_bound.wado/$cm_export__$test_0" = fn();  // TypeId(29)
 
-type "functype//spec_traits_as_slice_bound.wado/$hole_fmt$spec_traits_as_slice_bound.wado/$tmpl$de240313aeaa626e$sroa[t.h0]" = fn(ref Array<i32>, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(30)
+type "functype//spec_traits_as_slice_bound.wado/$hole_fmt$spec_traits_as_slice_bound.wado/$tmpl$93c4239c29a90451$sroa[t.h0]" = fn(ref "core:prelude/slice.wado//Slice<i32>", i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(30)
 
-type "functype//spec_traits_as_slice_bound.wado/$hole_fmt$spec_traits_as_slice_bound.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]" = fn(i32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(31)
+type "functype//spec_traits_as_slice_bound.wado/$hole_fmt$spec_traits_as_slice_bound.wado/$tmpl$de240313aeaa626e$sroa[t.h0]" = fn(ref Array<i32>, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(31)
 
-type "functype//spec_traits_as_slice_bound.wado/$hole_fmt$spec_traits_as_slice_bound.wado/$tmpl$ce9bda9252f81986$sroa[t.h0]" = fn(bool, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(32)
+type "functype//spec_traits_as_slice_bound.wado/$hole_fmt$spec_traits_as_slice_bound.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]" = fn(i32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(32)
 
-type "functype//spec_traits_as_slice_bound.wado/$hole_fmt$spec_traits_as_slice_bound.wado/$tmpl$93c4239c29a90451$sroa[t.h0]" = fn(ref "core:prelude/slice.wado//Slice<i32>", i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(33)
+type "functype//spec_traits_as_slice_bound.wado/$hole_fmt$spec_traits_as_slice_bound.wado/$tmpl$ce9bda9252f81986$sroa[t.h0]" = fn(bool, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(33)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(34)
 
@@ -605,6 +605,14 @@ total(list.as_slice()) == 6: "), used: 30 }, s10: struct.new "core:prelude/strin
     "wasi/task-return"(0);
 }
 
+fn "spec_traits_as_slice_bound.wado/$hole_fmt$spec_traits_as_slice_bound.wado/$tmpl$93c4239c29a90451$sroa[t.h0]"(t, index, f) {
+    if @likely(index == 0) {
+        "core:prelude/slice.wado/core:prelude/slice.wado/Slice<i32>^core:prelude/traits.wado/Inspect::inspect"(t.repr, t.start, t.end, f);
+    } else {
+        unreachable;
+    }
+}
+
 fn "spec_traits_as_slice_bound.wado/$hole_fmt$spec_traits_as_slice_bound.wado/$tmpl$de240313aeaa626e$sroa[t.h0]"(t, index, f) {
     if @likely(index == 0) {
         "core:prelude/array.wado/Array<i32>^core:prelude/traits.wado/Inspect::inspect"(t, f);
@@ -629,16 +637,10 @@ fn "spec_traits_as_slice_bound.wado/$hole_fmt$spec_traits_as_slice_bound.wado/$t
     }
 }
 
-fn "spec_traits_as_slice_bound.wado/$hole_fmt$spec_traits_as_slice_bound.wado/$tmpl$93c4239c29a90451$sroa[t.h0]"(t, index, f) {
-    if @likely(index == 0) {
-        "core:prelude/slice.wado/core:prelude/slice.wado/Slice<i32>^core:prelude/traits.wado/Inspect::inspect"(t.repr, t.start, t.end, f);
-    } else {
-        unreachable;
-    }
-}
-
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let $contract_arg_0: i64;
+    let $contract_arg_1: i64;
+    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {

@@ -235,9 +235,9 @@ type "functype//effect_handler_value_form.wado/$test_2_value_form_with_do_binds_
 
 type "functype//effect_handler_value_form.wado/$test_3_value_form_with_do_whose_tail_is_an_if_expression$cold0" = fn(i32);  // TypeId(46)
 
-type "functype//effect_handler_value_form.wado/$hole_fmt$effect_handler_value_form.wado/$tmpl$d48748ffcad618c0$sroa[t.h0]" = fn(ref "core:prelude/string.wado//String", i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(47)
+type "functype//effect_handler_value_form.wado/$hole_fmt$effect_handler_value_form.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]" = fn(i32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(47)
 
-type "functype//effect_handler_value_form.wado/$hole_fmt$effect_handler_value_form.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]" = fn(i32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(48)
+type "functype//effect_handler_value_form.wado/$hole_fmt$effect_handler_value_form.wado/$tmpl$d48748ffcad618c0$sroa[t.h0]" = fn(ref "core:prelude/string.wado//String", i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(48)
 
 type "functype//effect_handler_value_form.wado/$hole_fmt$effect_handler_value_form.wado/$tmpl$1dc7001ebd971fa8$sroa[t.h0]" = fn(i64, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(49)
 
@@ -786,17 +786,17 @@ x: "), used: 136 }, s1: struct.new "core:prelude/string.wado//String" { repr: ar
     unreachable;
 }
 
-fn "effect_handler_value_form.wado/$hole_fmt$effect_handler_value_form.wado/$tmpl$d48748ffcad618c0$sroa[t.h0]"(t, index, f) {
+fn "effect_handler_value_form.wado/$hole_fmt$effect_handler_value_form.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]"(t, index, f) {
     if @likely(index == 0) {
-        "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/string.wado/String>"(f.precision, f.buf, t);
+        "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(t, f);
     } else {
         unreachable;
     }
 }
 
-fn "effect_handler_value_form.wado/$hole_fmt$effect_handler_value_form.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]"(t, index, f) {
+fn "effect_handler_value_form.wado/$hole_fmt$effect_handler_value_form.wado/$tmpl$d48748ffcad618c0$sroa[t.h0]"(t, index, f) {
     if @likely(index == 0) {
-        "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(t, f);
+        "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/string.wado/String>"(f.precision, f.buf, t);
     } else {
         unreachable;
     }
@@ -811,7 +811,9 @@ fn "effect_handler_value_form.wado/$hole_fmt$effect_handler_value_form.wado/$tmp
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let $contract_arg_0: i64;
+    let $contract_arg_1: i64;
+    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {
