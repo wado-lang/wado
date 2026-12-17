@@ -1119,33 +1119,30 @@ impl Interpreter<'_> {
             .then_some(value)
     }
 
-    /// Whether binding `index` to `value` leaves a second handle to a
-    /// [`Self::names_shared_object`] object the frame cannot pair, its source
-    /// place or its place in `value` having no name, and that the body writes
-    /// through either handle. The frame holds the object by value, so the copy
-    /// would miss those writes; a handle named at both ends becomes a
-    /// [`FrameState::handle_twins`] pair instead. A handle whose source names
-    /// no local — a value block, a call, a global — is still written through
-    /// `index`.
+    /// Whether binding `index` to `value` leaves a second handle to an array
+    /// the frame cannot pair, its source place or its place in `value` having
+    /// no name, and that the body writes through either handle. An array is
+    /// one object every handle shares, and the frame holds it by value, so the
+    /// copy would miss those writes; a handle named at both ends becomes a
+    /// [`FrameState::handle_twins`] pair instead.
     fn binds_unnamed_written_handle(&self, body: &Body, index: u32, value: Operand) -> bool {
         // A local standing for another's place is written under either name.
         let roots = |op: Operand| {
             let aliased = self.frame_place_of(body, op).map(|(root, _)| root);
             write_root_local(body, op).into_iter().chain(aliased)
         };
-        let unnamed: Vec<Operand> = self
+        let unnamed: Vec<u32> = self
             .shared_handles(body, value)
             .into_iter()
             .filter(|(path, op)| path.is_none() || self.frame_place_of(body, *op).is_none())
-            .map(|(_, op)| op)
+            .flat_map(|(_, op)| roots(op))
             .collect();
         if unnamed.is_empty() {
             return false;
         }
-        let sources: Vec<u32> = unnamed.into_iter().flat_map(roots).collect();
         write_targets_under(body, NodeRef::Block(body.root()))
             .into_iter()
-            .any(|target| roots(target).any(|root| root == index || sources.contains(&root)))
+            .any(|target| roots(target).any(|root| root == index || unnamed.contains(&root)))
     }
 
     /// Resolve `index` to the place `inner` refers to, so later reads and writes
