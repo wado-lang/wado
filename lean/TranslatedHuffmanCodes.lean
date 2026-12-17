@@ -130,8 +130,7 @@ theorem kraft_left_eq (L : Nat → Nat) (S m : Nat) (hLm : ∀ x, x < S → L x 
   rw [← hsc, h15, show maxBits = 15 from rfl]
   exact lft_kraft (countOf L S) 15
 
-/-- Lengths whose Kraft sum is exactly 1 leave no bit string free: `Huffman.check`
-accepts them as a complete code. -/
+/-- Lengths whose Kraft sum is exactly 1 leave no bit string free. -/
 theorem kraft_left (L : Nat → Nat) (S m : Nat) (hLm : ∀ x, x < S → L x ≤ m) (hm : m ≤ 15)
     (hK : sumTo (fun x => if 1 ≤ L x then 2 ^ (m - L x) else 0) S = 2 ^ m) :
     (Huffman.ofLengths (lensArr L S)).left = 0 := by
