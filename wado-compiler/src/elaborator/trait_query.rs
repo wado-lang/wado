@@ -753,8 +753,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     let mut table = self.tysys.type_table.borrow_mut();
                     let declared = table.declared_fn_bound(table.type_param_id(*from)?);
                     let found = table.declared_fn_bound(table.type_param_id(*to)?);
-                    let expected =
-                        declared.map(|bound| table.substitute_type_params(bound, &method_slots));
+                    let expected = declared.map(|bound| {
+                        let bound = table.substitute_type_params(bound, &method_slots);
+                        table.substitute_effect_rows(bound, &renamed)
+                    });
                     (expected != found).then(|| {
                         (
                             SigPosition::ClosureBound(name.clone()),
@@ -3192,6 +3194,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &mut self,
         params: &[ast::GenericParam],
         type_args: &[TypeId],
+        implementing: Option<SelfBinding>,
         span: Span,
     ) {
         let site = ParamRef::space(params, type_args, &self.tysys.resolutions);
@@ -3203,9 +3206,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             {
                 continue;
             }
-            let bound = self.with_type_params_bound(&site, |e| {
-                e.resolve_type(&ast::Type::Function(Box::new(sig.clone())))
-            });
+            // A trait's bound reads `Self` as the type the reference is to.
+            let resolve = |e: &mut Self| {
+                e.with_type_params_bound(&site, |e| {
+                    e.resolve_type(&ast::Type::Function(Box::new(sig.clone())))
+                })
+            };
+            let bound = match implementing {
+                Some(binding) => self.with_self_binding(binding, resolve),
+                None => resolve(self),
+            };
             self.check_fn_bound(type_arg, bound, span);
         }
     }
@@ -3431,7 +3441,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 else {
                     return;
                 };
-                self.enforce_fn_bounds(&params, &type_args, span);
+                self.enforce_fn_bounds(&params, &type_args, None, span);
                 self.enforce_type_arg_bounds(
                     &params,
                     &type_args,
@@ -3452,7 +3462,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     type_id: subject,
                     declaring_trait: Some(trait_),
                 };
-                self.enforce_fn_bounds(&params, &type_args, span);
+                self.enforce_fn_bounds(&params, &type_args, Some(implementing), span);
                 self.enforce_type_arg_bounds(
                     &params,
                     &type_args,

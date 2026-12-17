@@ -24,7 +24,7 @@ use super::solver_bridge::{BoundImpls, Commitment};
 use super::synth::ArgClass;
 use super::trait_query::{SelfBinding, spelled_at};
 use super::type_resolution::ParamSpace;
-use super::typecheck::{TypeCheckResult, check_assignable};
+use super::typecheck::{SlotFrame, TypeCheckResult, check_assignable};
 use super::types::TypeError;
 use super::tysys::TypeSystem;
 use crate::ast::{AssocTypeBound, AstId, AstIdSpace, GenericParam};
@@ -700,12 +700,22 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         span: Span,
     ) -> TypeCheckResult {
         let fit = self.fits_fn_bound(answer, bound);
-        if fit == TypeCheckResult::Incompatible {
-            let _ = self.emit(TypeError::TypeMismatch {
-                expected: self.tysys.type_id_to_string(bound),
-                found: self.tysys.type_id_to_string(answer),
-                span,
-            });
+        match fit {
+            TypeCheckResult::Incompatible => {
+                let _ = self.emit(TypeError::TypeMismatch {
+                    expected: self.tysys.type_id_to_string(bound),
+                    found: self.tysys.type_id_to_string(answer),
+                    span,
+                });
+            }
+            // A row the fit left to a variable is the effect check's to bound
+            // by the bound's row, as for any argument meeting a callee's slot:
+            // the bound's own effect parameters are the argument's to settle.
+            TypeCheckResult::Compatible => {
+                let callable = self.tysys.type_table.borrow().callable_head(answer);
+                self.record_row_flows(callable, bound, span, SlotFrame::Callee);
+            }
+            TypeCheckResult::Deferred => {}
         }
         fit
     }

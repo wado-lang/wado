@@ -14,6 +14,13 @@ impl<F: fn()> Pair<F, F> { fn kind(&self) -> i32 { return 0; } }
 
 impl<T> Pair<T, i32> { fn kind(&self) -> i32 { return 1; } }
 
+struct Duo<A, B> { a: A, b: B }
+
+// `F` and `G` both reach `T`, and their bounds admit no one function type.
+impl<F: fn(i32), G: fn(bool)> Duo<F, G> { fn kind(&self) -> i32 { return 2; } }
+
+impl<T> Duo<T, T> { fn kind(&self) -> i32 { return 3; } }
+
 fn zero() { }
 
 fn one(x: i32) { }

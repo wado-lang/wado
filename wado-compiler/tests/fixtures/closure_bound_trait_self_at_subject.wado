@@ -1,0 +1,21 @@
+// A trait's closure bound reads `Self` as the type the reference is to, not
+// as the impl the reference is written in.
+
+trait Tr<F: fn(Self)> with () { fn go(&self, f: F); }
+
+struct Host {}
+
+struct Item {}
+
+impl Tr<fn(Item)> for Item { fn go(&self, f: fn(Item)) { f(Item {}); } }
+
+impl Host {
+    fn run<T: Tr<fn(T)>>(t: T, f: fn(T)) { t.go(f); }
+}
+
+test {
+    let mut seen = 0;
+    Host::run(Item {}, |i| { });
+    seen += 1;
+    assert seen == 1;
+}

@@ -672,8 +672,11 @@ impl Query<'_> {
             }
         }
         // A projection may name a parameter only a later pin binds, so each is
-        // read in full once every answer has bound what it binds.
-        if !self.projections_met(&deferred, &bindings, &mut unifier) {
+        // read in full once every answer has bound what it binds, and so is a
+        // closure bound on one.
+        if !self.projections_met(&deferred, &bindings, &mut unifier)
+            || !self.fits_fn_bounds(def, &mut bindings, &mut deferred, &mut unifier)
+        {
             return refuted(refutation_assumes || unifier.undecided);
         }
         // An impl applying only at some instances of the question's variables
@@ -2081,11 +2084,7 @@ fn match_target(
                             .iter()
                             .zip(&ty_elems[run_end..])
                             .all(|(a, b)| each(a, b))
-                        && {
-                            bindings[index as usize] =
-                                Some(Binding::Pack(ty_elems[prefix.len()..run_end].to_vec()));
-                            true
-                        }
+                        && bind_pack(bindings, index, &ty_elems[prefix.len()..run_end], unifier)
                 }
                 None => {
                     elems.len() == ty_elems.len()
@@ -2094,8 +2093,7 @@ fn match_target(
             }
         }
         (SolverType::Pack(index), SolverType::Tuple(ty_elems)) => {
-            bindings[*index as usize] = Some(Binding::Pack(ty_elems.clone()));
-            true
+            bind_pack(bindings, *index, ty_elems, unifier)
         }
         (
             SolverType::Decl(_, _)
@@ -2109,6 +2107,27 @@ fn match_target(
             | SolverType::Tuple(_)
             | SolverType::Projection { .. },
         ) => false,
+    }
+}
+
+/// Bind the pack `index` to `run`, or, where the target already wrote it, meet
+/// the run it holds element by element.
+fn bind_pack(
+    bindings: &mut [Option<Binding>],
+    index: u32,
+    run: &[SolverType],
+    unifier: &mut Unifier,
+) -> bool {
+    match &bindings[index as usize] {
+        None => {
+            bindings[index as usize] = Some(Binding::Pack(run.to_vec()));
+            true
+        }
+        Some(Binding::Pack(held)) => {
+            let held = held.clone();
+            held.len() == run.len() && held.iter().zip(run).all(|(a, b)| unifier.unify(a, b))
+        }
+        Some(Binding::One(_)) => false,
     }
 }
 
@@ -2227,6 +2246,12 @@ fn fits_fn_bounds(
                 if !match_target(&fn_bound.shape, &fitted, bindings, deferred, unifier) {
                     return false;
                 }
+            }
+            // A projection asked of the frame's own parameters is rigid: the
+            // frame states no closure bound on it, so it is no function type
+            // the bound can be shown to admit.
+            Some(ref projection @ SolverType::Projection { .. }) if !projection.is_open() => {
+                return false;
             }
             Some(SolverType::Var(_) | SolverType::Projection { .. } | SolverType::OpenRow(_)) => {
                 unifier.undecided = true;

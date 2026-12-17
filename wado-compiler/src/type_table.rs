@@ -8084,20 +8084,33 @@ impl TypeTable {
             && self.bounds_hold(&mut subst)
     }
 
-    /// Whether every closure-bounded parameter the substitution binds meets
-    /// what it is bound to, read once the whole unification is known: a bound
-    /// checked as it binds would miss a later binding of the type it met.
-    /// Checking a bound unifies its parts, so the check repeats until it binds
-    /// nothing new.
+    /// Whether the closure bounds the substitution brings together admit one
+    /// type, read once the whole unification is known: a bound checked as it
+    /// binds would miss a later binding of the type it met. The closure-bounded
+    /// parameters that reach one type meet it and each other. Checking a bound
+    /// unifies its parts, so the check repeats until it binds nothing new.
     fn bounds_hold(&self, subst: &mut IndexMap<(Side, TypeParamId), Term>) -> bool {
         loop {
             let bound = subst.len();
-            let bindings: Vec<_> = subst.iter().map(|(&var, &term)| (var, term)).collect();
-            if !bindings
-                .into_iter()
-                .all(|(var, term)| self.bound_meets(var, term, subst))
-            {
-                return false;
+            let mut reaching: IndexMap<Term, Vec<(Side, TypeId)>> = IndexMap::default();
+            for (&(side, var), &term) in subst.iter() {
+                if let Some(fn_bound) = self.declared_fn_bound(var) {
+                    reaching
+                        .entry(self.walk_term(term, subst))
+                        .or_default()
+                        .push((side, fn_bound));
+                }
+            }
+            for (reached, bounds) in reaching {
+                for (at, &bound) in bounds.iter().enumerate() {
+                    let met = self.bound_meets(bound, reached, subst)
+                        && bounds[..at]
+                            .iter()
+                            .all(|&other| self.bounds_meet(bound, other, true, subst));
+                    if !met {
+                        return false;
+                    }
+                }
             }
             if subst.len() == bound {
                 return true;
@@ -8130,28 +8143,35 @@ impl TypeTable {
         .unwrap_or(a.1 == b.1)
     }
 
-    /// Whether some function type fits under `var`'s closure bound and is
-    /// `term`. Against another closure bound, one with the two bounds'
-    /// parameter and return types does: a `fn` performing nothing fits under
-    /// every bound of those parts. A function type itself fits as a closure
-    /// bound admits it. A parameter with no closure bound stands for any type.
+    /// Whether some function type fits under the closure bound `bound` and is
+    /// `reached`, a type the substitution has walked to. A parameter it
+    /// reaches stands for any type, or for one under its own closure bound.
     fn bound_meets(
         &self,
-        (side, var): (Side, TypeParamId),
-        term: Term,
+        bound: Term,
+        reached: Term,
         subst: &mut IndexMap<(Side, TypeParamId), Term>,
     ) -> bool {
-        let Some(bound) = self.declared_fn_bound(var) else {
-            return true;
-        };
-        let (term_side, term_id) = self.walk_term(term, subst);
-        let (other, is_bound) = match self.type_param_id(term_id) {
-            Some(param) => match self.declared_fn_bound(param) {
-                Some(other) => (other, true),
-                None => return true,
-            },
-            None => (term_id, false),
-        };
+        match self.type_param_id(reached.1) {
+            Some(param) => self
+                .declared_fn_bound(param)
+                .is_none_or(|other| self.bounds_meet(bound, (reached.0, other), true, subst)),
+            None => self.bounds_meet(bound, reached, false, subst),
+        }
+    }
+
+    /// Whether some function type fits under the closure bound `bound` and is
+    /// `other`: a closure bound itself where `other_is_bound`, else a type.
+    /// Against another closure bound, one with the two bounds' parameter and
+    /// return types does: a `fn` performing nothing fits under every bound of
+    /// those parts. A function type itself fits as a closure bound admits it.
+    fn bounds_meet(
+        &self,
+        (side, bound): Term,
+        (other_side, other): Term,
+        other_is_bound: bool,
+        subst: &mut IndexMap<(Side, TypeParamId), Term>,
+    ) -> bool {
         if matches!(self.get(other), ResolvedType::Unknown | ResolvedType::Error) {
             return true;
         }
@@ -8160,12 +8180,12 @@ impl TypeTable {
         else {
             return false;
         };
-        let fits = is_bound || fn_head_fits((other_mut, &other_row), (bound_mut, &bound_row));
+        let fits = other_is_bound || fn_head_fits((other_mut, &other_row), (bound_mut, &bound_row));
         fits && bound_parts.len() == other_parts.len()
             && bound_parts
                 .into_iter()
                 .zip(other_parts)
-                .all(|(x, y)| self.unify_apart((side, x), (term_side, y), subst))
+                .all(|(x, y)| self.unify_apart((side, x), (other_side, y), subst))
     }
 
     /// `term` past every parameter the substitution has bound.

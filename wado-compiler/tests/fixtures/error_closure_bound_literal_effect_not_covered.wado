@@ -1,0 +1,14 @@
+// A closure literal's row is bounded by the closure bound it fills: a body
+// calling it through a pure bound performs nothing, so a printing closure
+// does not fit.
+
+use { println, Stdout } from "core:cli";
+
+fn take<F: fn()>(f: F) { f(); }
+
+export fn run() with Stdout {
+    take(|| { println("x"); });
+}
+
+__DATA__
+{"compile_error": ":10:5: analysis error: this function value performs effect 'Stdout', which the function type it is expected to be does not declare"}
