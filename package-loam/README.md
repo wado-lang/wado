@@ -25,6 +25,8 @@ A `use` names the model and what to import from it. `type` is `onnx` for a
 binary model and `onnxtext` for ONNX's text form, and `generator.options`
 fixes what the graph leaves open, such as a batch size:
 
+<!-- {"source": "./example/readme.wado"} -->
+
 ```wado
 use { Cpu, Tensor } from "wado-lang:loam";
 use { Model, N as Batch, X1 as In, Y1 as Out, Weights, compute } from "./mlp.onnxtext"

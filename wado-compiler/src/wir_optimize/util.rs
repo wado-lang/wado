@@ -3,7 +3,8 @@
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::rarity::Rarity;
 use crate::wir::{
-    PerDefinedFunc, WirExportDesc, WirInstr, WirLocals, WirPackage, WirType, WirTypeId,
+    PerDefinedFunc, WirExportDesc, WirFieldPlace, WirInstr, WirLocals, WirPackage, WirType,
+    WirTypeId,
 };
 
 use super::nullability::Nullability;
@@ -90,14 +91,13 @@ fn collect_ref_funcs_instr(instr: &WirInstr, pinned: &mut IndexSet<u32>) {
     instr.for_each_child(&mut |child| collect_ref_funcs_instr(child, pinned));
 }
 
-/// The state a subtree reads or writes: locals and struct fields by name,
-/// the rest of the heap as one region, and a call as any of it unless
+/// The state a subtree reads or writes: locals by name, struct fields by
+/// place, the rest of the heap as one region, and a call as any of it unless
 /// `CalleeWrites` knows its callee.
 #[derive(Default)]
 pub(super) struct Footprint {
     locals: IndexSet<String>,
-    /// Struct fields of any type: aliasing is by name.
-    fields: IndexSet<String>,
+    fields: IndexSet<WirFieldPlace>,
     /// Arrays, globals, linear memory and tables.
     heap: bool,
     call: bool,
@@ -145,9 +145,9 @@ impl Footprint {
         self.locals.iter().map(String::as_str)
     }
 
-    /// The fields named, or `None` where a call may reach any.
-    pub(super) fn fields(&self) -> Option<impl Iterator<Item = &str>> {
-        (!self.call).then(|| self.fields.iter().map(String::as_str))
+    /// The fields reached, or `None` where a call may reach any.
+    pub(super) fn fields(&self) -> Option<impl Iterator<Item = WirFieldPlace> + '_> {
+        (!self.call).then(|| self.fields.iter().copied())
     }
 
     pub(super) fn may_write_arrays(&self) -> bool {
@@ -163,8 +163,8 @@ impl Footprint {
             self.locals.insert(name.to_string());
         }
         match instr {
-            WirInstr::StructGet { field_name, .. } => {
-                self.fields.insert(field_name.clone());
+            WirInstr::StructGet { type_id, field, .. } => {
+                self.fields.insert(WirFieldPlace::new(type_id, *field));
             }
             WirInstr::GlobalGet { .. }
             | WirInstr::ArrayGet { .. }
@@ -216,13 +216,13 @@ impl Footprint {
         if let WirInstr::Call { func_id, .. } = instr
             && let Some(fields) = callees.and_then(|c| c.of(func_id.index()))
         {
-            self.fields.extend(fields.iter().cloned());
+            self.fields.extend(fields.iter().copied());
             self.heap = true;
             return;
         }
         match instr {
-            WirInstr::StructSet { field_name, .. } => {
-                self.fields.insert(field_name.clone());
+            WirInstr::StructSet { type_id, field, .. } => {
+                self.fields.insert(WirFieldPlace::new(type_id, *field));
             }
             WirInstr::GlobalSet { .. }
             | WirInstr::ArraySet { .. }
@@ -257,12 +257,13 @@ pub(super) fn arm_callees<'c>(
 /// included. A function reaching an import or an indirect call has none: what
 /// it writes is unknown.
 pub(super) struct CalleeWrites {
-    fields: PerDefinedFunc<Option<IndexSet<String>>>,
+    fields: PerDefinedFunc<Option<IndexSet<WirFieldPlace>>>,
 }
 
 impl CalleeWrites {
     pub(super) fn of_module(module: &WirPackage) -> Self {
-        let mut fields: Vec<Option<IndexSet<String>>> = Vec::with_capacity(module.functions.len());
+        let mut fields: Vec<Option<IndexSet<WirFieldPlace>>> =
+            Vec::with_capacity(module.functions.len());
         let mut callees: Vec<Vec<usize>> = Vec::with_capacity(module.functions.len());
         for func in &module.functions {
             let mut own = Some(IndexSet::default());
@@ -306,7 +307,7 @@ impl CalleeWrites {
     }
 
     /// The fields the function `index` names may write, or `None` if unknown.
-    fn of(&self, index: u32) -> Option<&IndexSet<String>> {
+    fn of(&self, index: u32) -> Option<&IndexSet<WirFieldPlace>> {
         self.fields.get(index)?.as_ref()
     }
 }
@@ -314,7 +315,7 @@ impl CalleeWrites {
 /// Extend what `f` writes by what each of `calls` writes, and say whether that
 /// changed it.
 fn absorb_callee_writes(
-    fields: &mut [Option<IndexSet<String>>],
+    fields: &mut [Option<IndexSet<WirFieldPlace>>],
     f: usize,
     calls: &[usize],
 ) -> bool {
@@ -327,10 +328,10 @@ fn absorb_callee_writes(
             fields[f] = None;
             return true;
         };
-        let missing: Vec<String> = written
+        let missing: Vec<WirFieldPlace> = written
             .iter()
-            .filter(|name| !own.contains(*name))
-            .cloned()
+            .filter(|place| !own.contains(*place))
+            .copied()
             .collect();
         if !missing.is_empty() {
             fields[f].as_mut().expect("bound above").extend(missing);
@@ -343,13 +344,13 @@ fn absorb_callee_writes(
 fn direct_writes(
     module: &WirPackage,
     instr: &WirInstr,
-    own: &mut Option<IndexSet<String>>,
+    own: &mut Option<IndexSet<WirFieldPlace>>,
     calls: &mut Vec<usize>,
 ) {
     match instr {
-        WirInstr::StructSet { field_name, .. } => {
+        WirInstr::StructSet { type_id, field, .. } => {
             if let Some(own) = own {
-                own.insert(field_name.clone());
+                own.insert(WirFieldPlace::new(type_id, *field));
             }
         }
         WirInstr::Call { func_id, .. } => match module.defined_func_position(func_id.index()) {

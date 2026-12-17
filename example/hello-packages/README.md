@@ -69,7 +69,9 @@ gale is published as a Kiln generator at `ghcr.io/wado-lang/gale/core-kiln-gener
 "wado-lang:gale" = { version = "^0.0.46" }
 ```
 
-```wado
+`src/main.wado` imports the grammar through it:
+
+```text
 use calc from "./Calc.g4"
     with { generator: { module: "wado-lang:gale", options: { trace: false, prediction: "exact" } } };
 ```

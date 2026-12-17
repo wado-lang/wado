@@ -85,6 +85,7 @@ mise run format          # format Rust, Markdown, and Wado files
 ## General Rules
 
 - Read the `documentation` skill before writing or editing any doc, comment, `AGENTS.md`, skill or `.md` file.
+- Write in English.
 - Commit and push each self-contained unit without asking, never onto `main`.
 - Read the whole diff before committing.
 - A defect found mid-task is fixed on the branch in hand, never on a side branch or worktree.

@@ -838,8 +838,10 @@ to build if the translation stops matching them.
   `decode` of what it returned, with a `max_output` from the input's length to
   below `2^31` and fuel past `2^34`, returns the input with nothing after it
   (`ReadsBack`). The header is none for raw and zlib, and for gzip, under a
-  header as `gzip_compress_ok` takes it, the one `compress` was given, the
-  name and comment where they are UTF-8 (`HeaderAgrees`, `TextAgrees`).
+  header as `gzip_compress_ok` takes it, one that agrees with the spec's reading
+  of the header written (`HeaderAgrees`). Where its name and comment are UTF-8,
+  `holds_of_agrees` turns that into the fields `compress` was given
+  (`HeaderHolds`); `decode` replaces bytes that are not.
   `decode_left` runs `decode` on the memory `compress`
   leaves: a `RoomyHeap` through `decode_from`, the fresh instance through
   `decode_started`. The proofs use only Lean's standard axioms.
@@ -918,9 +920,17 @@ the Lean decoder by a factor of three.
 ### Roadmap
 
 The goal is that the translated `decode` inverts the translated `compress`.
-For every input, format, level and strategy, and every gzip header the
-setters of `GzipHeader` accept, `decode` of what `compress` writes returns the
-input with nothing after it, and for gzip the header `compress` was given.
+For every input below `2^26` bytes, every format, level and strategy, and every
+gzip header the setters of `GzipHeader` accept whose optional fields hold under
+`2^26` bytes, `decode` of what `compress` writes returns the input with nothing
+after it, and for gzip the header `compress` was given.
+
+The bound is the proofs', not `core:zlib`'s. At up to 19 bits a byte, such an input keeps a block below the
+`2^31` bits the `BitWriter` proofs count in, and below the `2^28` bytes of
+`List<u8>` that `push_ok` is proved for. Lifting it means counting in wider numbers
+through every proof that carries those counts. `core:zlib`'s own bit counts do
+not wrap: it prices a block in `i64`, and `BitWriter` holds fewer than 32
+unwritten bits.
 
 #### Toward the goal
 
@@ -1016,11 +1026,6 @@ input with nothing after it, and for gzip the header `compress` was given.
   and leaves a heap (`RoomyHeap`), or for raw at level 0 the fresh instance, on
   which `decode` of what it wrote runs as `decode_zlib_eq` and its siblings
   state from a fresh one (`decode_left`)
-- [ ] Lift the `2^26`-byte bound on the input that the round trip, `compress`
-  and `deflate_lowered` take, and the `2^26`-byte bound on the gzip header's
-  optional fields. At 19 bits a byte, `2^26` bytes keep a block below the
-  `2^31` bits the `BitWriter` proofs take, and so below the `2^28` bytes
-  `push_ok` grows a `List<u8>` to
 
 #### Done
 

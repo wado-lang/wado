@@ -32,11 +32,15 @@ place.
   one place an operator Loam does not take is refused. A decomposition reads
   the node's attributes and the element and rank of each operand, and writes
   core operations. It is the only code that reads an ONNX attribute.
-- The core IR. `CoreOp` is a `variant` written by hand, a subset of StableHLO's
-  operations, each carrying its attributes as typed fields:
-  `Reduce(Reduction { reducer, axes, keep })`, `Compare(Comparison)`,
-  `Convolution { window }`. The `Graph` trait in `src/runtime/hlo.wado` is
-  nearly that set already, so emission maps one to one. Each operation's shape
+- The core IR. `CoreOp` is a `variant` written by hand. Its `Computed` case
+  holds a `ComputedOp`, a subset of StableHLO's operations, each carrying its
+  attributes as typed fields: `Reduce(Reduction { reducer, axes, keep })`,
+  `Compare(Comparison)`, `Conv(ConvWindow)`. The `Graph` trait in
+  `src/runtime/hlo.wado` is nearly that set already, so emission maps one to
+  one. The other cases are what the build folds (`Constant`, `ShapeOf`), an
+  `Attention`, and an `If`. Once stage 0 holds each fold as a constant, the
+  graph's nodes hold a `RunOp`, which has neither `Constant` nor `ShapeOf`, so
+  no analysis after it matches one. Each operation's shape
   rule is written from the StableHLO specification. Every analysis matches
   every operation with no default arm, so a core operation added stops the
   build of Loam itself until every analysis has decided what it does.

@@ -1,0 +1,13 @@
+// A component interface that defines a resource and hands one out as an option
+// is composed in like any other: the component, not the host, provides it.
+use { log_stdout } from "core:cli";
+use { Boxes } from "./sub/wasm_import_cm_resource_option.wat" with { type: "wat" };
+
+export fn run() {
+    if let Some(found) = Boxes::find() {
+        log_stdout(`${found.value()}`);
+    }
+}
+
+__DATA__
+{"stdout": "7\n"}

@@ -265,7 +265,8 @@ pub struct NirPackage {
 pub struct NestedDependency<'a> {
     pub asset: &'a WasmAsset,
     /// `(the dependency's export, the program's import of it)` per interface
-    /// the program uses.
+    /// it exports: its one instance supplies them all, whether or not the
+    /// program calls a function of each.
     pub provides: Vec<(&'a str, &'a str)>,
     /// The interfaces the dependency imports.
     pub imports: &'a [String],
@@ -554,13 +555,16 @@ impl NirPackage {
         self.wasm_assets
             .values()
             .filter_map(|asset| {
+                let used = asset
+                    .component_interfaces
+                    .iter()
+                    .find(|exported| used_interfaces.contains(&exported.import))?;
                 let provides: Vec<(&str, &str)> = asset
                     .component_interfaces
                     .iter()
-                    .filter(|exported| used_interfaces.contains(&exported.import))
                     .map(|exported| (exported.export.as_str(), exported.import.as_str()))
                     .collect();
-                let imports = registry.host_leaf_imports_for(provides.first()?.1);
+                let imports = registry.host_leaf_imports_for(&used.import);
                 imports
                     .iter()
                     .any(|fq| answered.contains(fq.as_str()))

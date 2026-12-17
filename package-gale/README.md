@@ -58,14 +58,17 @@ Point a Wado `use` at the grammar and Gale generates the parser as part of the
 compile, with no separate build step. This is the opening of
 [`example/eval.wado`](./example/eval.wado):
 
+<!-- {"source": "./example/eval.wado"} -->
+
 ```wado
 use arith from "./Arith.g4"
     with {
-        generator: {
-            module: "../src/generator.wado",   // the Gale generator
-        },
+        generator: { module: "../src/generator.wado" },
     };
 ```
+
+`module` names the Gale generator. A package that depends on Gale names it
+`"wado-lang:gale"`.
 
 `arith` is now an ordinary Wado module. It exports `parse` and the parse-tree
 types. Because the rules are labeled, it also exports an `ExprAlt` enum with an
@@ -83,7 +86,7 @@ The tree is a flat store read through a cursor: a `CstStore` method over a row
 index (`i32`), where row 0 is the root. A node's children are walked with
 `first_child` / `next_sibling`, and each is classified by `child_kind`:
 
-```wado
+```text
 pub enum ChildKind { Node, Token, Missing, Skipped }
 
 impl CstStore {
@@ -119,16 +122,23 @@ types are its own, so a reader serving the parsers of several grammars takes
 the kind type as a type parameter. A token that recovery inserted or skipped is
 left out.
 
+<!-- {"source": "./example/readme_test.wado"} -->
+
 ```wado
 let result = arith::parse(input);
 let mut depth = 0;
-result.walk(|_kind, _start, _end| depth += 1, || depth -= 1, |_index, _kind, _start, _end| {});
+result.walk(
+    |_kind, _start, _end| depth += 1,
+    || depth -= 1,
+    |_index, _kind, _start, _end| (),
+);
+assert depth == 0;
 ```
 
 Because `expr`'s alternatives are labeled, the parser stamps which one matched
 onto each node, and exposes it as a per-rule enum plus a `CstStore` method:
 
-```wado
+```text
 pub enum ExprAlt { MulDiv, AddSub, Paren, Num }
 pub fn expr_alt(&self, node: i32) -> Option<ExprAlt>   // on CstStore
 ```
@@ -138,6 +148,8 @@ error-recovery node, say) is `None`, never a silent first alternative. So the
 interpreter dispatches on the label, with no need to inspect the tree shape.
 Precedence and associativity are already baked into the tree, so evaluation is
 a plain fold (from [`example/eval.wado`](./example/eval.wado)):
+
+<!-- {"source": "./example/eval.wado"} -->
 
 ```wado
 fn eval_expr(s: &arith::CstStore, node: i32, toks: &arith::TokenStream) -> Result<i64, String> {
@@ -159,8 +171,10 @@ applies the operator. `int_value` reads a `Num` node's single `INT` token. The
 public entry point returns a syntax error, or a runtime error like division by
 zero, as `Err` instead of trapping:
 
+<!-- {"source": "./example/eval.wado"} -->
+
 ```wado
-pub fn eval(input: &String) -> Result<i64, String> {
+pub fn eval<S: AsStrSlice>(input: S) -> Result<i64, String> {
     let result = arith::parse(input);
     if !result.ok() {
         let d = &result.diagnostics[0];
@@ -192,8 +206,10 @@ ANTLR4-style S-expression, e.g. `1 + 2 * 3` →
 A test can write the tree it expects indented across lines, and compare it
 through `normalize_tree` from `wado-lang:gale`, which collapses the whitespace:
 
+<!-- {"source": "./example/readme_test.wado"} -->
+
 ```wado
-assert to_string_tree(&parse("1 + 2")) == normalize_tree("
+assert arith::to_string_tree(&arith::parse("1 + 2")) == normalize_tree("
     (prog (expr
         (expr 1) + (expr 2)))");
 ```
@@ -282,7 +298,7 @@ its syntax tree, and `ReduceTree`, the tree it reads. A parse's `walk` builds
 that tree, handing over each node's rule and span and each token's index, kind
 and span:
 
-```wado
+```text
 use { reduce, ReduceTree } from "wado-lang:gale";
 use { parse, NodeKind } from "./Arith.g4"
     with { generator: { module: "wado-lang:gale", options: { prediction: "verify" } } };
@@ -315,7 +331,7 @@ the `between` shape above, `??`, a non-greedy loop's exit no lookahead locates,
 and a group's choice between its empty alternative and another. A lexer rule the
 lexer simulator matches is not affected by `prediction`.
 
-```wado
+```text
 use { Parser } from "./Grammar.g4" with {
     generator: {
         module: "wado-lang:gale",
@@ -336,12 +352,16 @@ valid code.
 Feed the calculator a trailing operator and parse still succeeds, with the
 stray `*` captured and one diagnostic:
 
+<!-- {"source": "./example/readme_test.wado"} -->
+
 ```wado
 let r = arith::parse(&"1 + 2 *");
-// r.ok() == false
-// arith::to_string_tree(&r) == "(prog (expr (expr 1) + (expr 2)) <skip *>)"
-// r.diagnostics[0]: code ExtraToken at 1:6  ("extraneous input \"*\"")
+assert !r.ok();
+assert arith::to_string_tree(&r) == "(prog (expr (expr 1) + (expr 2)) <skip *>)";
+assert r.diagnostics.len() == 1;
 ```
+
+The one diagnostic is an `ExtraToken` at 1:6, `extraneous input "*"`.
 
 Recovery is three first-class edits, each representable in the tree, so the
 original tokens always round-trip:
@@ -369,7 +389,7 @@ tokens are otherwise left unstructured.
 Set `fragment_entries` to the rules a fragment is a sequence of, usually a
 statement rule, and a snippet builds real subtrees:
 
-```wado
+```text
 use lang from "./Lang.g4"
     with {
         generator: {
@@ -417,7 +437,7 @@ A rule with no labels stamps no alternative, so `s.alt(node)` is `-1` and there
 is no `<Rule>Alt` enum. Dispatch on the node's rule instead: `s.kind(node)`
 against the `NodeKind` constants. Two shapes cover most of a reader.
 
-```wado
+```text
 // Every child that a given rule built.
 fn children_of_kind(s: &g::CstStore, node: i32, kind: g::NodeKind) -> List<i32> {
     let mut out: List<i32> = [];
@@ -476,7 +496,7 @@ A traced parser logs through [`core:log`](../docs/stdlib-core-log.md) at
 with no sink installed, so a trace build also exports `trace_to_stderr`, which
 installs one for the duration of a call:
 
-```wado
+```text
 let tree = parser::trace_to_stderr(|| parser::to_string_tree(&parser::parse(&src)));
 ```
 
@@ -492,7 +512,7 @@ HTML `<span class="…">` spans. A highlight query, a subset of tree-sitter's
 extension, and an input of `type: "antlr4"`, or of none, is a grammar. Without
 a query, Gale emits no highlighter.
 
-```wado
+```text
 use hl from "./JSON.g4"
     with {
         generator: {

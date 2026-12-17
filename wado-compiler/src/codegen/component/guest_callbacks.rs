@@ -14,12 +14,10 @@ use wasm_encoder::{
     Module, ModuleArg, RefType, TableSection, TableType, TypeSection, ValType,
 };
 
-use super::{alias_interface_func, collect_component_asset};
-use crate::ast::CmImport;
+use super::{alias_interface_func, alias_resource_type, collect_component_asset};
 use crate::codegen::component_context::ComponentModelContext;
 use crate::component_model::{
-    CmDefined, CmInterfaceInfo, CmTypeGen, CmTypeSink, ResourceExports, cm_instance_key,
-    define_component_type,
+    CmDefined, CmInterfaceInfo, CmTypeGen, CmTypeSink, ResourceExports, define_component_type,
 };
 use crate::hashmap::IndexMap;
 use crate::nir_package::{NestedDependency, NirPackage};
@@ -138,9 +136,7 @@ pub(super) fn nest_dependencies(
     // program imports it for its own readers anyway.
     for interface in nested.iter().flat_map(|dependency| dependency.imports) {
         let interface = interface.as_str();
-        if registry.declares_functions(interface)
-            || ctx.has_instance(&imported_instance_key(interface))
-        {
+        if registry.declares_functions(interface) || ctx.has_instance(interface) {
             continue;
         }
         let type_gen = type_gens
@@ -187,7 +183,7 @@ pub(super) fn nest_dependencies(
                 let instance = if instances.contains_key(fq.as_str()) {
                     ctx.instance_idx(&defined_instance_key(fq))
                 } else {
-                    ctx.instance_idx(&imported_instance_key(fq))
+                    ctx.instance_idx(fq)
                 };
                 (fq.as_str(), ComponentExportKind::Instance, instance)
             })
@@ -196,10 +192,17 @@ pub(super) fn nest_dependencies(
             builder.instantiate(Some(&format!("dependency-{index}")), component, args);
 
         for (export, import) in &dependency.provides {
-            let interface = registry_interface(project, import);
             let provided =
                 builder.alias_export(dependency_instance, export, ComponentExportKind::Instance);
-            ctx.bind_instance(&interface.instance_key(), provided);
+            ctx.bind_instance(import, provided);
+            for (wado_name, cm_name) in registry.resources_for_interface(import) {
+                alias_resource_type(builder, ctx, project, import, wado_name, cm_name, import);
+            }
+            // A types-only interface has no functions to alias.
+            if !registry.declares_functions(import) {
+                continue;
+            }
+            let interface = registry_interface(project, import);
             for func in interface
                 .functions
                 .iter()
@@ -249,12 +252,6 @@ fn slot_alias(core_name: &str) -> String {
 /// The instance the program defines for `interface`, rather than importing.
 fn defined_instance_key(interface: &str) -> String {
     format!("defined:{interface}")
-}
-
-/// The instance the program imports `interface` as.
-fn imported_instance_key(interface: &str) -> String {
-    let import = CmImport::parse(interface).expect("an imported interface FQ");
-    cm_instance_key(&import.package, &import.interface)
 }
 
 /// The registry's interface `fq`, which the program imports.
