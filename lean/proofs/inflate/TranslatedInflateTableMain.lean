@@ -58,9 +58,9 @@ theorem runs_of_eq {α : Type} {F : Nat} {m : M α} {a b : α} {P Q : Mem → Pr
 given by equations. -/
 theorem runs_loop_pass {F : Nat} {z : Nat × Locals} {P Q : Mem → Prop} {s s' : Locals} {ts o M : Int32}
     {w e b l e' b' : L16} {mv mv' r r' E E' : Int32} {k k' : UInt32}
-    (h : Runs F (Wado.loop s (passBody ts w mv e b l o M r k E)) z P Q) (hs : s = s') (hmv : mv = mv')
+    (h : Runs F (Wado.loop s (passBody l o ts w r M b e mv k E)) z P Q) (hs : s = s') (hmv : mv = mv')
     (he : e = e') (hb : b = b') (hr : r = r') (hk : k = k') (hE : E = E') :
-    Runs F (Wado.loop s' (passBody ts w mv' e' b' l o M r' k' E')) z P Q := by
+    Runs F (Wado.loop s' (passBody l o ts w r' M b' e' mv' k' E')) z P Q := by
   subst hs hmv he hb hr hk hE; exact h
 
 /-! ## The tables `inflate_table` selects -/

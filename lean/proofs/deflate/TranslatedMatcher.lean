@@ -182,7 +182,7 @@ theorem match_len_ok (self : Matcher) (P : Nat) (data : ByteArray) (lo hi a b m 
     ∃ r, Run data a b m r ∧
       Yields F («core:zlib/core:zlib/Matcher::match_len» self (Int32.ofNat a) (Int32.ofNat b) (Int32.ofNat m))
         (Int32.ofNat r) (Holds P data lo hi) := by
-  simp only [«core:zlib/core:zlib/Matcher::match_len»]
+  simp only [«core:zlib/core:zlib/Matcher::match_len», «core:zlib/core:zlib/Matcher::match_len$loop_1».eq_unfold]
   let I : Int32 × Int32 → Prop := fun s => ∃ j, s.1 = Int32.ofNat (16 * j) ∧ 16 * j < m + 16 ∧
     ∀ i, i < 16 * j → i < m → data[a + i]! = data[b + i]!
   let μ : Int32 × Int32 → Nat := fun s => m - s.1.toBitVec.toNat
@@ -316,7 +316,8 @@ theorem longest_match_ok (self : Matcher) (P Qh Qp : Nat) (data : ByteArray) (fh
       Yields F _ v (Tables P Qh Qp data fh fp) by
     obtain ⟨_, ⟨n, d, rfl, hf⟩, hy⟩ := hs
     exact ⟨n, d, hf, hy⟩
-  simp only [«core:zlib/core:zlib/Matcher::longest_match», «core:zlib/MAX_MATCH», «core:zlib/WINDOW», hlen,
+  simp only [«core:zlib/core:zlib/Matcher::longest_match»,
+    «core:zlib/core:zlib/Matcher::longest_match$loop_1».eq_unfold, «core:zlib/MAX_MATCH», «core:zlib/WINDOW», hlen,
     pure_bind]
   refine bind_ex ((TranslatedInflateDecode.at_yields self.head Qh h vh F fh hph hh).mono fun _ h => h.2.1) ?_
   wado_step

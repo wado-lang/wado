@@ -142,7 +142,8 @@ theorem limit_counts_ok (l : Ints) (c : Nat → Nat) (m : Nat) (h : Counts l c m
       kraftTo c' m m = 2 ^ m) ∧ Yields F («core:zlib/limit_counts» l (Int32.ofNat m)) b H by
     obtain ⟨_, ⟨l', c', rfl, h1, h2, h3, h4⟩, hy⟩ := hs
     exact ⟨l', c', h1, h2, h3, h4, hy⟩
-  simp only [«core:zlib/limit_counts»]
+  simp only [«core:zlib/limit_counts», «core:zlib/limit_counts$loop_1».eq_unfold,
+    «core:zlib/limit_counts$loop_2».eq_unfold, «core:zlib/limit_counts$loop_3».eq_unfold]
   let I : Ints → Prop := fun s => ∃ c', Counts s c' m ∧ Good c'
   let μ : Ints → Nat := fun s => kraftOf s m
   let Q : Nat × Ints → Prop := fun r => ∃ c', Counts r.2 c' m ∧ total c' m = total c m ∧ c' 0 = c 0 ∧

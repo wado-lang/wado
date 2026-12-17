@@ -214,15 +214,14 @@ the round trip uses through `round_trip_raw`, `round_trip_zlib` and
   work. `Codes.enough_lens` and `Codes.enough_dists` bound the entries used by
   852 and 598 under roots of 9 and 6 bits, the `ENOUGH_LENS` and
   `ENOUGH_DISTS` of `core:zlib`.
-  `TranslatedInflateTableRun.pass_runs`: one pass of `passBody`, a copy of the
+  `TranslatedInflateTableRun.pass_runs`: one pass of `passBody`, the
   translated loop body, moves its locals and the table in linear memory as
   `step` does. `TranslatedInflateTableLoop.main_loop_runs`: the whole loop
   writes `run`'s table.
 - `TranslatedInflateTableMain.inflate_table_runs`: the translated
   `inflate_table` writes the table `run` holds after the last code, for the
   code sequence the counting sort gives (`blk`, `workArr`), and returns the
-  root's bits and the end of the entries it used. It runs `passBody` as the
-  main loop, so the proofs above are about the translation. It assumes the
+  root's bits and the end of the entries it used. It assumes the
   lengths form a complete code: at least one is nonzero, each is below 16, and
   the Kraft check leaves no code unused. It also assumes no more symbols than
   `codetype`'s table covers (19, 288 or 32), and that the call is one the

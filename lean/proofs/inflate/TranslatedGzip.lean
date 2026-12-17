@@ -58,7 +58,7 @@ theorem read_field_ok (F : Nat) {input : Bytes} {data : ByteArray} (hr : Rep inp
       fun res => ∃ q, res.2 = Int32.ofNat q ∧ FieldEnd data pos q ∧ FieldText data pos res.1 := by
   have := hr.hsz
   rw [«core:zlib/read_header_string»]
-  wado_step
+  wado_step [«core:zlib/read_header_string$loop_1».eq_unfold]
   refine Keeps.bind (Keeps.loop (fun m (e : Int32) => ∃ k, e = Int32.ofNat k ∧ pos ≤ k ∧ k ≤ data.size ∧
       (∀ t, pos ≤ t → t < k → data[t]!.toNat ≠ 0) ∧ m = data.size - k)
     (fun r => ∃ k, r.2 = Int32.ofNat k ∧ pos ≤ k ∧ k ≤ data.size ∧ (∀ t, pos ≤ t → t < k → data[t]!.toNat ≠ 0) ∧
@@ -303,7 +303,7 @@ theorem from_le_at_ok (F : Nat) {input : Bytes} {data : ByteArray} (hr : Rep inp
   have := hr.hsz
   rw [«core:prelude/bytes.wado/u32^core:prelude/bytes.wado/FromLeBytes::from_le_at», div_32_8]
   wado_step [«core:prelude/bytes.wado/le_bits», «core:prelude/bytes.wado/le_bits$unchecked»,
-    TranslatedInflateZlib.slice_len hr, Nat.reduceSub]
+    «core:prelude/bytes.wado/le_bits$unchecked$loop_1».eq_unfold, TranslatedInflateZlib.slice_len hr, Nat.reduceSub]
   refine Keeps.bind (Keeps.loop (fun m (s : UInt64 × Int32) =>
       m ≤ 4 ∧ s.2 = Int32.ofNat m - Int32.ofNat 1 ∧ s.1 = UInt64.ofNat (leTail data k m))
     (fun e => e.2.1 = UInt64.ofNat (leTail data k 0)) ?_ (n := 4) ⟨Nat.le_refl _, by decide, by simp [leTail]⟩ hF) ?_

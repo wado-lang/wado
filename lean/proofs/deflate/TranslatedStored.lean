@@ -169,7 +169,7 @@ theorem deflate_stored_ok (input : Bytes) (x : List UInt8) (hin : TranslatedInfl
       Yields F («core:zlib/deflate_stored» input) out H by
     obtain ⟨out, h1, h2⟩ := hs
     exact ⟨out, h2, h1⟩
-  simp only [«core:zlib/deflate_stored», «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len», hu,
+  simp only [«core:zlib/deflate_stored», «core:zlib/deflate_stored$loop_1».eq_unfold, «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len», hu,
     «core:zlib/STORED_MAX», i32_lit, pure_bind, i32_div n 65535 (by omega) (by omega) (by omega), i32_add, i32_mul,
     ewc]
   refine loop_bind_measure (_, Int32.ofNat 0) _ _ I μ Q F ?_

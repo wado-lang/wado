@@ -1,7 +1,7 @@
 import TranslatedInflateTable
 
 /-!
-# A copy of `inflate_table`'s translated loop body runs the model
+# `inflate_table`'s translated loop body runs the model
 
 Each pass of `passBody` takes its locals and the table in linear memory as
 `TranslatedInflateTable.step` takes the model's.
@@ -187,118 +187,12 @@ theorem filled_succ (tab : Nat → Option Nat) (next curr hb h here i : Nat) (hc
 
 /-! ## The main loop's body
 
-`passBody` is a copy of the body of `inflate_table`'s main loop as `wado lean`
-writes it, over the locals the loop reads but does not write.
-`TranslatedInflateTableMain.inflate_table_runs` runs it as the translation's
-loop, so a change to the translation breaks that proof. -/
+`passBody` is the body of `inflate_table`'s main loop as `wado lean` lifts it.
+`Locals` are the locals it writes. -/
 
 abbrev Locals := Table × L16 × UInt32 × Int32 × Int32 × Int32 × Int32 × Int32 × UInt32 × Int32 × Bool
 
-set_option linter.unusedVariables false in
-def passBody (table_start : Int32) (work : L16) (match_val : Int32) (extra_table base_table : L16)
-    (lens : L16) (lens_offset max_len root : Int32) (mask : UInt32) (enough : Int32) :
-    Locals → M (Step Locals) :=
-  fun (table, count, huff, «sym$30», len, next, curr, drop_val, low, used, done) => do
-    let mut table := table
-    let mut count := count
-    let mut huff := huff
-    let mut «sym$30» := «sym$30»
-    let mut len := len
-    let mut next := next
-    let mut curr := curr
-    let mut drop_val := drop_val
-    let mut low := low
-    let mut used := used
-    let mut done := done
-    if (!(!done)) then
-      return .done 0 (table, count, huff, «sym$30», len, next, curr, drop_val, low, used, done)
-    let here_bits : Int32 := (len - drop_val)
-    let mut here_op : Int32 := (0 : Int32)
-    let mut here_val : Int32 := (0 : Int32)
-    let work_sym : Int32 := (Wado.cast (← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» work «sym$30») : Int32)
-    if (decide ((work_sym + (1 : Int32)) < match_val)) then
-      here_op := (0 : Int32)
-      here_val := work_sym
-      pure ()
-    else
-      if (decide (work_sym ≥ match_val)) then
-        here_op := (Wado.cast (← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» extra_table (work_sym - match_val)) : Int32)
-        here_val := (Wado.cast (← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» base_table (work_sym - match_val)) : Int32)
-        pure ()
-      else
-        here_op := ((32 : Int32) + (64 : Int32))
-        here_val := (0 : Int32)
-        pure ()
-      pure ()
-    let here : Int32 := (← «core:zlib/code_pack» here_op here_bits here_val)
-    let incr_rep : UInt32 := ((1 : UInt32) <<< (Wado.cast (len - drop_val) : UInt32))
-    let mut fill : UInt32 := ((1 : UInt32) <<< (Wado.cast curr : UInt32))
-    let min_save : Int32 := (Wado.cast fill : Int32)
-    let (_, «$state_24») ← Wado.loop (table, fill) fun (table, fill) => do
-      let mut table := table
-      let mut fill := fill
-      fill := (fill - incr_rep)
-      let idx : Int32 := (next + (Wado.cast ((huff >>> (Wado.cast drop_val : UInt32)) + fill) : Int32))
-      let («$result_22», «$lent_23») ← «core:linear/core:linear/LinearArray<i32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign» table idx here
-      table := «$lent_23»
-      if (fill == (0 : UInt32)) then
-        return .done 0 (table, fill)
-      return .next (table, fill)
-    (table, fill) := «$state_24»
-    let mut incr : UInt32 := ((1 : UInt32) <<< (Wado.cast (len - (1 : Int32)) : UInt32))
-    let (_, «$state_25») ← Wado.loop (incr) fun (incr) => do
-      let mut incr := incr
-      if (!((huff &&& incr) != (0 : UInt32))) then
-        return .done 0 (incr)
-      incr := (incr >>> (1 : UInt32))
-      return .next (incr)
-    (incr) := «$state_25»
-    if (incr != (0 : UInt32)) then
-      huff := (huff &&& (incr - (1 : UInt32)))
-      huff := (huff + incr)
-      pure ()
-    else
-      huff := (0 : UInt32)
-      pure ()
-    «sym$30» := («sym$30» + (1 : Int32))
-    let («$result_26», «$lent_27») ← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign» count len ((← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» count len) - (1 : UInt16))
-    count := «$lent_27»
-    if ((← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» count len) == (0 : UInt16)) then
-      if (len == max_len) then
-        done := true
-        pure ()
-      else
-        len := (Wado.cast (← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» lens (lens_offset + (Wado.cast (← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» work «sym$30») : Int32))) : Int32)
-        pure ()
-      pure ()
-    if (if (if (!done) then (decide (len > root)) else false) then ((huff &&& mask) != low) else false) then
-      if (drop_val == (0 : Int32)) then
-        drop_val := root
-        pure ()
-      next := (next + min_save)
-      curr := (len - drop_val)
-      let mut left_sub : Int32 := ((1 : Int32) <<< curr)
-      let (_, «$state_28») ← Wado.loop (curr, left_sub) fun (curr, left_sub) => do
-        let mut curr := curr
-        let mut left_sub := left_sub
-        if (!(decide ((curr + drop_val) < max_len))) then
-          return .done 0 (curr, left_sub)
-        left_sub := (left_sub - (Wado.cast (← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» count (curr + drop_val)) : Int32))
-        if (decide (left_sub ≤ (0 : Int32))) then
-          return .done 0 (curr, left_sub)
-        curr := (curr + (1 : Int32))
-        left_sub := (left_sub <<< (1 : Int32))
-        return .next (curr, left_sub)
-      (curr, left_sub) := «$state_28»
-      used := (used + ((1 : Int32) <<< curr))
-      let «$cond$52» : Bool := (decide (used ≤ enough))
-      if (!«$cond$52») then
-        throw .assertFailed
-      low := (huff &&& mask)
-      let («$result_29», «$lent_30») ← «core:linear/core:linear/LinearArray<i32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign» table (table_start + (Wado.cast low : Int32)) (← «core:zlib/code_pack» curr root (next - table_start))
-      table := «$lent_30»
-      pure ()
-    return .next (table, count, huff, «sym$30», len, next, curr, drop_val, low, used, done)
+abbrev passBody := @«core:zlib/inflate_table$loop_7»
 
 /-- Pass `i` of the fill loop writes the entry `2 ^ hb` below the last one. -/
 theorem fill_pass_runs (t : Table) (P lo N F : Nat) (Fr : Mem → Prop) (tab : Nat → Option Nat)
@@ -689,11 +583,13 @@ theorem pass_runs (p : Params) (s : St) (t : Table) (ts : Nat) (wa : Array UInt1
     (hcnt16' : ∀ k, s.cnt' k < 2 ^ 16) (hla : la.size = nl) (hnl : nl < 2 ^ 31)
     (hnxt : s.cnt' s.len = 0 → s.len ≠ p.M → s.sym + 1 < nw ∧ off + wa[s.sym + 1]!.toNat < nl ∧
       p.l (s.sym + 1) = la[off + wa[s.sym + 1]!.toNat]!.toNat ∧ s.sym + 1 < 2 ^ 31) :
-    Runs F (passBody (Int32.ofNat ts) { repr := wa, used := Int32.ofNat nw } (Int32.ofNat mv)
-        { repr := ea, used := Int32.ofNat ea.size } { repr := ba, used := Int32.ofNat ba.size }
-        { repr := la, used := Int32.ofNat nl } (Int32.ofNat off) (Int32.ofNat p.M) (Int32.ofNat p.R) (UInt32.ofNat (2 ^ p.R - 1)) (Int32.ofNat E) (enc t s))
+    Runs F (passBody { repr := la, used := Int32.ofNat nl } (Int32.ofNat off) (Int32.ofNat ts)
+        { repr := wa, used := Int32.ofNat nw } (Int32.ofNat p.R) (Int32.ofNat p.M)
+        { repr := ba, used := Int32.ofNat ba.size } { repr := ea, used := Int32.ofNat ea.size } (Int32.ofNat mv)
+        (UInt32.ofNat (2 ^ p.R - 1)) (Int32.ofNat E) (enc t s))
       (.next (enc t (step p s))) (Tbl P N s.tab Fr) (Tbl P N (step p s).tab Fr) := by
-  unfold passBody enc
+  unfold passBody «core:zlib/inflate_table$loop_7» «core:zlib/inflate_table$loop_8» «core:zlib/inflate_table$loop_9»
+    «core:zlib/inflate_table$loop_10» enc
   simp (config := { zeta := false }) only [hdone]
   extract_lets table count huff sym len next curr drop_val low used done here_bits incr_rep fill min_save incr
     sym' next' drop' done' huff0 jp1 op0 jp0 op96

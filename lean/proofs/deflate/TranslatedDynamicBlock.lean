@@ -146,7 +146,8 @@ theorem write_dynamic_block_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (tl :
       Yields F («core:zlib/write_dynamic_block» w tl (Int32.ofNat ts.length) p ⟨lenTab, 256⟩ ⟨distTab, 512⟩) r H by
     obtain ⟨⟨_, w'⟩, hr, hy⟩ := hs
     exact ⟨w', hy, hr⟩
-  simp only [«core:zlib/write_dynamic_block», i32_lit, u32_lit]
+  simp only [«core:zlib/write_dynamic_block», «core:zlib/write_dynamic_block$loop_1».eq_unfold,
+    «core:zlib/write_dynamic_block$loop_2».eq_unfold, i32_lit, u32_lit]
   simp only [dynamicBlock, Dyn.bits, List.length_cons, List.length_append, lsbBits_length] at hbits
   refine header_bits w bs hw (by omega) F (by omega) H 2 (by decide) _ _ fun w2 hw2 => ?_
   have h257 : 257 ≤ d.hlit := hd.1

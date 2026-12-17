@@ -1262,6 +1262,12 @@ pub fn worker_entry_global(index: usize) -> String {
     format!("{INTERNAL_PREFIX}worker_entry{INTERNAL_PREFIX}{index}")
 }
 
+/// The definition `wado lean` lifts the `serial`th loop body of `function` to.
+#[must_use]
+pub fn lean_loop_body(function: &str, serial: impl fmt::Display) -> String {
+    format!("{function}{INTERNAL_PREFIX}loop_{serial}")
+}
+
 /// The function holding one global's initializer. Lowering splices these into
 /// [`MODULE_INIT_FUNCTION`] and drops them.
 #[must_use]

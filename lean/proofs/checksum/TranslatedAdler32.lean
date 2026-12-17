@@ -270,7 +270,8 @@ theorem unchecked_yields (data : ByteArray) (buf : «core:linear/ListView<u8>»)
       (Viewed P data q (q + len) buf.released) := by
   have live : ∀ mem, Viewed P data q (q + len) buf.released mem → mem.cells[buf.released.id]? = some 0 :=
     fun _ h => h.2
-  simp only [«core:zlib/adler32$unchecked», weights_low, weights_high, pure_bind]
+  simp only [«core:zlib/adler32$unchecked», «core:zlib/adler32$unchecked$loop_1».eq_unfold,
+    «core:zlib/adler32$unchecked$loop_2».eq_unfold, «core:zlib/adler32$unchecked$loop_3».eq_unfold, weights_low, weights_high, pure_bind]
   simp (disch := omega) only [low_half, high_half, cast_u32_u64, i32_add, i32_lit, splat32_zero, pure_bind]
   refine Yields.bind (loop_yields _ _ (Rout data a b q len) ((len / 16 + 2047) / 2048) F
     (by simp [Rout, taken, G, go]) (by omega) ?_ ?_) ?_
