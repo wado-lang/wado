@@ -235,8 +235,7 @@ fn check_at(
     }
 
     // Rule 7: Function types -- structural comparison of params + return type.
-    // Sub-typing: `fn <: fn mut` -- a read-only closure is assignable to a
-    // `fn mut`-typed slot, but not the reverse.
+    // Sub-typing: `fn <: fn mut` where the position admits a subtype.
     if let ResolvedType::Function {
         is_mut: actual_is_mut,
         params: actual_params,
@@ -250,8 +249,11 @@ fn check_at(
             effects: expected_effects,
         } = type_table.get(expected_inner)
     {
-        if *actual_is_mut && !*expected_is_mut {
-            // `fn mut` cannot widen to `fn`.
+        let admitted = match position {
+            Position::Covariant => !*actual_is_mut || *expected_is_mut,
+            Position::Invariant => actual_is_mut == expected_is_mut,
+        };
+        if !admitted {
             return TypeCheckResult::Incompatible;
         }
         // A call through the slot performs no more than its type says. Where a

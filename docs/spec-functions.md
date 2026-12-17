@@ -754,6 +754,10 @@ A closure's type is `fn(P...) -> R` when every capture is read-only, and
 `fn mut(P...) -> R` when any capture is written (see [Capture](#capture)).
 `fn` is a subtype of `fn mut`: a `fn` closure is accepted where a `fn mut` is
 expected, and a `fn mut` closure where a `fn` is expected is a compile error.
+The subtyping holds only where a value converts. A type argument, a function
+type's parameter or result, and the referent of a `&mut` are invariant, as for
+[resources](./spec-components.md#subtyping): `List<fn()>` is not a
+`List<fn mut()>`.
 
 <!-- {"fixture":"spec_functions_closure_types.wado"} -->
 
