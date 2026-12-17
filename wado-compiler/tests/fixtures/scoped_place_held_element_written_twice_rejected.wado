@@ -46,68 +46,73 @@ fn bump(t: &mut Tally) -> i32 {
 }
 
 // The receiver and an argument each hold the element.
-fn receiver_and_argument(pairs: &mut Pairs) {
-    pairs[0].left.take_from(&mut pairs[0].right);
+fn receiver_and_argument(receiver: &mut Pairs) {
+    receiver[0].left.take_from(&mut receiver[0].right);
+}
+
+// A cast lends the place it casts.
+fn cast_argument(cast: &mut Pairs) {
+    cast[0].left.take_from(&mut cast[0].right as &mut Tally);
 }
 
 // The target holds the element while the value lends it.
-fn compound_target(pairs: &mut Pairs) {
-    pairs[0].left.n += bump(&mut pairs[0].right);
+fn compound_target(compound: &mut Pairs) {
+    compound[0].left.n += bump(&mut compound[0].right);
 }
 
-fn plain_target(pairs: &mut Pairs) {
-    pairs[0].left.n = bump(&mut pairs[0].right);
-}
-
-// Two targets of one assignment each hold the element.
-fn destructured_targets(pairs: &mut Pairs) {
-    [pairs[0].left.n, pairs[0].right.n] = [1, 2];
+fn plain_target(plain: &mut Pairs) {
+    plain[0].left.n = bump(&mut plain[0].right);
 }
 
 // The scrutinee holds the element through the arm.
-fn match_scrutinee(pairs: &mut Pairs) {
-    match &mut pairs[0].left {
+fn match_scrutinee(scrutinee: &mut Pairs) {
+    match &mut scrutinee[0].left {
         t => {
-            bump(&mut pairs[0].right);
+            bump(&mut scrutinee[0].right);
             t.n = 1;
         },
     }
 }
 
 // The scrutinee of `matches` holds the element through its guard.
-fn matches_guard(pairs: &mut Pairs) -> bool {
-    return &mut pairs[0].left matches { t && bump(&mut pairs[0].right) == 1 };
+fn matches_guard(guarded: &mut Pairs) -> bool {
+    return &mut guarded[0].left matches { t && bump(&mut guarded[0].right) == 1 };
 }
 
 // The container is replaced while the arm holds its element.
 fn replaced_under_hold() {
-    let mut pairs = Pairs { l: 0, r: 0 };
-    match &mut pairs[0].left {
+    let mut replaced = Pairs { l: 0, r: 0 };
+    match &mut replaced[0].left {
         t => {
-            pairs = Pairs { l: 5, r: 5 };
+            replaced = Pairs { l: 5, r: 5 };
             t.n = 1;
         },
     }
 }
 
 // One write after the other stores each back in turn.
-fn in_turn(pairs: &mut Pairs) {
-    bump(&mut pairs[0].right);
-    pairs[0].left.n = 1;
+fn in_turn(ordered: &mut Pairs) {
+    bump(&mut ordered[0].right);
+    ordered[0].left.n = 1;
+}
+
+// Destructuring runs its value, then writes each target in turn.
+fn destructured(split: &mut Pairs) {
+    [split[0].left.n, split[0].right.n] = [1, 2];
 }
 
 export fn run() {}
 
 __DATA__
 {
-    "compile_error": ":50:29: analysis error: `&mut pairs[0].left` and `&mut pairs[0].right` are lent to one call, and each stores back to the same place with no order between them; lend one, or pass a value",
+    "compile_error": ":50:32: analysis error: `&mut receiver[0].left` and `&mut receiver[0].right` are lent to one call, and each stores back to the same place with no order between them; lend one, or pass a value",
     "compile_errors_contains": [
-        ":55:29: analysis error: `pairs[0].right` stores its element back inside the scope of `pairs[0].left.n`, which holds a copy of the same element and stores it back over this write; write one of them first",
-        ":59:28: analysis error: `pairs[0].right` stores its element back inside the scope of `pairs[0].left.n`",
-        ":64:23: analysis error: `pairs[0].left.n` and `pairs[0].right.n` are assigned together, and each stores back to the same place with no order between them",
-        ":71:18: analysis error: `pairs[0].right` stores its element back inside the scope of `pairs[0].left`",
-        ":79:51: analysis error: `pairs[0].right` stores its element back inside the scope of `pairs[0].left`",
-        ":87:13: analysis error: `pairs` is assigned while a copy of `pairs[0].left` is held around it, which is stored back over the assignment; assign before the hold"
+        "`&mut cast[0].left` and `&mut cast[0].right` are lent to one call",
+        "`compound[0].right` stores its element back inside the scope of `compound[0].left.n`, which holds a copy of the same element and stores it back over this write; write one of them first",
+        "`plain[0].right` stores its element back inside the scope of `plain[0].left.n`",
+        "`scrutinee[0].right` stores its element back inside the scope of `scrutinee[0].left`",
+        "`guarded[0].right` stores its element back inside the scope of `guarded[0].left`",
+        "`replaced` is assigned while a copy of `replaced[0].left` is held around it, which is stored back over the assignment; assign before the hold"
     ],
-    "compile_errors_not_contains": [":95:", ":96:"]
+    "compile_errors_not_contains": ["`ordered", "`split"]
 }

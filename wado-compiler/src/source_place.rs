@@ -107,6 +107,14 @@ impl<'e> Write<'e> {
     }
 }
 
+/// The place an argument `&mut place` lends, cast to another reference or not.
+pub fn lent(arg: &Expr) -> Option<&Expr> {
+    match arg.past_casts() {
+        Expr::Unary(unary) if unary.op == UnaryOp::MutRef => Some(&unary.expr),
+        _ => None,
+    }
+}
+
 /// Every subscript `write` may land in, before the places' types say where a
 /// reference or a cell stops it.
 pub fn reachable_subscripts(write: Write<'_>) -> Vec<&IndexExpr> {

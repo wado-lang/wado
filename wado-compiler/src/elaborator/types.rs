@@ -25,7 +25,7 @@ use crate::name::{
 };
 use crate::reach::{Reach, Reaches};
 use crate::resolve::{Resolution, Resolutions};
-use crate::source_place::{Write, reachable_subscripts};
+use crate::source_place::{self, Write, reachable_subscripts};
 use crate::tir::{LocalFrame, ResolvedType, StructDef, TirLocal, TypeArgMap, TypeId};
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -3770,15 +3770,7 @@ pub(super) fn scoped_writes<'e>(
     receiver
         .map(Write::Receiver)
         .into_iter()
-        .chain(args.iter().filter_map(lent_place).map(Write::Lend))
-}
-
-/// The place an argument `&mut place` lends, cast to another type or not.
-fn lent_place(arg: &ast::Expr) -> Option<&ast::Expr> {
-    match arg.past_casts() {
-        ast::Expr::Unary(unary) if unary.op == ast::UnaryOp::MutRef => Some(&unary.expr),
-        _ => None,
-    }
+        .chain(args.iter().filter_map(source_place::lent).map(Write::Lend))
 }
 
 /// A stretch of the walk with one `FunctionContext` field replaced. Derefs to

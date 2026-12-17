@@ -8197,6 +8197,44 @@ impl TypeTable {
                     && all(x_params, y_params)
                     && all(&[*x_ret], &[*y_ret]),
             ),
+            (
+                ResolvedType::AssocTypeProjection {
+                    param_id: x_param,
+                    assoc_name: x_name,
+                    args: x_args,
+                    owning_trait: x_trait,
+                    trait_args: x_trait_args,
+                    assoc_type_bindings: x_bindings,
+                },
+                ResolvedType::AssocTypeProjection {
+                    param_id: y_param,
+                    assoc_name: y_name,
+                    args: y_args,
+                    owning_trait: y_trait,
+                    trait_args: y_trait_args,
+                    assoc_type_bindings: y_bindings,
+                },
+            ) => {
+                let names = |bindings: &[(String, TypeId)]| -> Vec<String> {
+                    bindings.iter().map(|(name, _)| name.clone()).collect()
+                };
+                let types = |bindings: &[(String, TypeId)]| -> Vec<TypeId> {
+                    bindings.iter().map(|&(_, ty)| ty).collect()
+                };
+                Some(
+                    x_name == y_name
+                        && x_trait == y_trait
+                        && x_trait_args.is_some() == y_trait_args.is_some()
+                        && names(x_bindings) == names(y_bindings)
+                        && all(&[*x_param], &[*y_param])
+                        && all(x_args, y_args)
+                        && all(
+                            x_trait_args.as_deref().unwrap_or_default(),
+                            y_trait_args.as_deref().unwrap_or_default(),
+                        )
+                        && all(&types(x_bindings), &types(y_bindings)),
+                )
+            }
             _ => match (self.generic_type_args(a), self.generic_type_args(b)) {
                 (Some(x), Some(y)) => Some(
                     self.fq_base_type_name(a).head() == self.fq_base_type_name(b).head()
@@ -8224,6 +8262,14 @@ impl TypeTable {
     pub fn targets_overlap(&self, a: TypeId, b: TypeId) -> bool {
         let mut subst = IndexMap::default();
         self.unify_apart((Side::Left, a), (Side::Right, b), &mut subst)
+    }
+
+    /// Whether every instance of `specific` is one of `general`, their type
+    /// parameters kept apart: matching them binds only `general`'s.
+    pub fn covers(&self, general: TypeId, specific: TypeId) -> bool {
+        let mut subst = IndexMap::default();
+        self.unify_apart((Side::Left, general), (Side::Right, specific), &mut subst)
+            && subst.keys().all(|&(side, _)| side == Side::Left)
     }
 
     /// Whether two impls' `[target, key, output]` name one output wherever

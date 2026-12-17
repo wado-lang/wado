@@ -145,6 +145,61 @@ impl IndexAssign<i32> for Bag<String> {
     }
 }
 
+// A newtype's own impl shadows an inherited one only at the keys it covers:
+// at a `String` key, `Stall` reads through its own `IndexValue<K>` and writes
+// through the `IndexAssign<String>` it inherits from `Counter`.
+struct Counter {
+    n: i32,
+}
+
+impl IndexAssign<String> for Counter {
+    type Output = String;
+
+    fn index_assign(&mut self, _index: String, _value: String) {}
+}
+
+type Stall = Counter;
+
+impl<K> IndexValue<K> for Stall {
+    type Output = i32;
+
+    fn index_value(&self, _index: K) -> i32 {
+        return self.n;
+    }
+}
+
+impl IndexAssign<i32> for Stall {
+    type Output = i32;
+
+    fn index_assign(&mut self, _index: i32, value: i32) {
+        self.n = value;
+    }
+}
+
+// Outputs projected from the target's parameter are one type wherever the
+// targets are one.
+trait Source {
+    type Item;
+}
+
+struct Spring<T> {
+    t: T,
+}
+
+impl<T: Source> IndexValue<i32> for Spring<T> {
+    type Output = T::Item;
+
+    fn index_value(&self, _index: i32) -> T::Item {
+        panic("unread");
+    }
+}
+
+impl<U: Source> IndexAssign<i32> for Spring<U> {
+    type Output = U::Item;
+
+    fn index_assign(&mut self, _index: i32, _value: U::Item) {}
+}
+
 export fn run() {}
 
 __DATA__
@@ -154,7 +209,8 @@ __DATA__
         "`IndexRef<i32>` for 'Lent' names `Output = &Shown`, but `IndexValue<i32>` names `Output = Shown`",
         "`IndexValue<i32>` for 'Booth' names `Output = Shown`, but `IndexRefMut<i32>` names `Output = Kept`",
         "`IndexRefMut<i32>` for 'Crate<T>' names `Output = Kept`, but `IndexValue<i32>` names `Output = Shown`",
-        "`IndexAssign<i32>` for 'Bin<T>' names `Output = String`, but `IndexValue<i32>` names `Output = i32`"
+        "`IndexAssign<i32>` for 'Bin<T>' names `Output = String`, but `IndexValue<K>` names `Output = i32`",
+        "`IndexValue<K>` for 'Stall' names `Output = i32`, but `IndexAssign<String>` names `Output = String`"
     ],
-    "compile_errors_not_contains": ["'Bag"]
+    "compile_errors_not_contains": ["'Bag", "'Spring"]
 }

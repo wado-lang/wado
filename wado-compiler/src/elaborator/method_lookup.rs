@@ -3741,41 +3741,41 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // reported once, at the impl of the trait listed later. An impl a
             // newtype inherits knows no newtype, so it is reported here.
             let clash = |on: TypeId, mine: Option<DefId>, theirs: &[(DefId, [TypeId; 3])]| {
-                let overlapping: Vec<_> = theirs
+                theirs
                     .iter()
                     .filter(|&&(block, [their_target, _, _])| {
                         !self.bounds_rule_out(block, on)
                             && mine.is_none_or(|mine| !self.bounds_rule_out(mine, their_target))
                     })
-                    .filter_map(|&(_, t)| {
+                    .find(|&&(_, t)| {
                         let tt = self.tysys.type_table.borrow();
-                        Some((t, tt.overlapping_outputs_agree([on, key, output], t)?))
+                        tt.overlapping_outputs_agree([on, key, output], t) == Some(false)
                     })
-                    .collect();
-                (
-                    !overlapping.is_empty(),
-                    overlapping.into_iter().find(|&(_, agree)| !agree),
-                )
+                    .map(|&(_, t)| t)
             };
-            let (own_overlap, own_clash) =
-                clash(target, Some(def), &self.index_impl_heads(target, other));
-            let found = match own_clash {
-                _ if !own_overlap && inherited_from != target => {
-                    clash(
-                        inherited_from,
-                        None,
-                        &self.index_impl_heads(inherited_from, other),
-                    )
-                    .1
-                }
+            let own = self.index_impl_heads(target, other);
+            // A newtype's own impl at a key shadows the one it inherits there.
+            let inherited: Vec<_> = if inherited_from == target {
+                Vec::new()
+            } else {
+                let tt = self.tysys.type_table.borrow();
+                self.index_impl_heads(inherited_from, other)
+                    .into_iter()
+                    .filter(|&(_, [_, their_key, _])| {
+                        !own.iter()
+                            .any(|&(_, [_, own_key, _])| tt.covers(own_key, their_key))
+                    })
+                    .collect()
+            };
+            let found = match clash(target, Some(def), &own) {
                 Some(own) if at < position => Some(own),
-                _ => None,
+                _ => clash(inherited_from, None, &inherited),
             };
-            let Some(([_, _, other_output], _)) = found else {
+            let Some([_, other_key, other_output]) = found else {
                 continue;
             };
             let tt = self.tysys.type_table.borrow();
-            let at_key = |item: CompilerItem| {
+            let at_key = |item: CompilerItem, key: TypeId| {
                 let trait_ = self
                     .tysys
                     .compiler_trait_def(item)
@@ -3787,10 +3787,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 )
             };
             let error = TypeError::IndexOutputsDisagree {
-                trait_name: at_key(item),
+                trait_name: at_key(item, key),
                 type_name: tt.name(target),
                 output: tt.name(output),
-                other_trait: at_key(other),
+                other_trait: at_key(other, other_key),
                 other_output: tt.name(other_output),
                 span: impl_block.span,
             };

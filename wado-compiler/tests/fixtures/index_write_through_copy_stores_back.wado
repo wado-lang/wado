@@ -533,3 +533,38 @@ test "a bounded subscript takes the impl its key admits" {
     set_first(&mut holes);
     assert holes.tally.n == 5;
 }
+
+test "a compound key rebinding the container writes the one it named" {
+    let mut a = Counter { n: 1 };
+    let mut b = Counter { n: 10 };
+    let mut p = &mut a;
+    p[rebound: { p = &mut b; 0 }].n += 1;
+    assert a.n == 2;
+    assert b.n == 10;
+}
+
+fn defaulted(x: i32, y: i32 = x) -> i32 {
+    return y;
+}
+
+fn bump_then(t: &mut Tally, _f: fn()) {
+    t.n += 1;
+}
+
+test "a closure lent beside a held element keeps its own locals" {
+    let mut c = Counter { n: 1 };
+    bump_then(&mut c[0], || {
+        let _pad = 0;
+        let x = Tally { n: 9 };
+        defaulted(x.n);
+    });
+    assert c.n == 2;
+}
+
+test "destructuring stores each held element back in turn" {
+    let mut p = Pairs { n: 0 };
+    // Each read sees the store before it: `left` holds 1 when `right` is
+    // written, and `Pairs` stores their sum.
+    [p[0].left.n, p[0].right.n] = [1, 2];
+    assert p.n == 3;
+}

@@ -6085,8 +6085,21 @@ impl<'a> Reify<'a> {
         // `$ca_N` names out of the enclosing map.
         let mut hoists: Vec<CompoundHoist<'_>> = Vec::new();
         collect_compound_hoists(&compound.target, &mut hoists);
+        // A hoisted piece runs ahead of the target, so a reference the target
+        // is rooted at is read ahead of it too: a piece that rebinds it must
+        // not change the object the target writes.
+        let root = source_place::base_through(&compound.target, |_| true);
+        let fixed_root = (!hoists.is_empty()
+            && matches!(root, Expr::Ident(_))
+            && self
+                .ann_expression_types(root.id())
+                .is_some_and(|ty| self.tysys.type_table.borrow().is_reference(ty)))
+        .then(|| root.id());
         let hoisting = CompoundHoisting {
-            pending: hoists.iter().map(|hoist| hoist.piece.id()).collect(),
+            pending: fixed_root
+                .into_iter()
+                .chain(hoists.iter().map(|hoist| hoist.piece.id()))
+                .collect(),
             ..CompoundHoisting::default()
         };
         util::replaced(
@@ -7031,6 +7044,10 @@ impl<'a> Reify<'a> {
         // `(ref $Option)` slot another arm's `return Option::Some(..)` fixes.
         closure_ctx.return_type = body_expected.unwrap_or(cap_info.return_type);
 
+        // The body numbers locals of its own, so the elements an enclosing
+        // call holds, named by the enclosing frame's locals, are not its.
+        let outer_subscripts = std::mem::take(&mut self.scoped_subscripts);
+        let outer_elements = std::mem::take(&mut self.scoped_elements);
         // A block body is a function body, its last statement a statement.
         let body = match &closure.body {
             Expr::Block(block) => {
@@ -7040,6 +7057,8 @@ impl<'a> Reify<'a> {
             }
             body => self.reify_expr(body, &mut closure_ctx, body_expected),
         };
+        self.scoped_subscripts = outer_subscripts;
+        self.scoped_elements = outer_elements;
 
         // Step 5: assemble the capture list, making this frame capture whatever
         // the closure only reached through it, as `resolve_closure` also did.
