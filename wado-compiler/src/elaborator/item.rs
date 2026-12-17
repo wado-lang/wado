@@ -3206,10 +3206,10 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
 
 impl TypeSystem {
     /// Whether `impl_ty` is a concrete instantiation (`impl List<u8>`, `impl Tag for
-    /// [i32, i32]`): every target argument pins a position (`arg_pins`), a
-    /// parameter of `type_params` an `fn` bound fixes among them. A parameter
-    /// the target never names (`S` in `impl<S> From<S> for Bx<i32>`) leaves
-    /// the block generic, one instance per argument the trait reference takes.
+    /// [i32, i32]`): every target argument pins a position (`arg_pins`). A
+    /// parameter the target never names (`S` in `impl<S> From<S> for
+    /// Bx<i32>`) leaves the block generic, one instance per argument the trait
+    /// reference takes.
     pub(super) fn impl_is_concrete_instantiation(
         &self,
         impl_ty: &ast::Type,
@@ -3219,7 +3219,7 @@ impl TypeSystem {
             return false;
         };
         !args.is_empty()
-            && args.iter().all(|a| self.arg_pins(a, type_params))
+            && args.iter().all(|a| self.arg_pins(a))
             && type_params
                 .iter()
                 .filter(|param| param.is_real_type_param())

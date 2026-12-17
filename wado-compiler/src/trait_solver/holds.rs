@@ -308,7 +308,7 @@ impl Query<'_> {
         // fails; where one fails at some instance, none holds.
         let mut may_hold = is_opaque(ty);
         let mut may_fail = false;
-        match withholds(program, trait_, ty) {
+        match withholds(program, &self.env.param_fn_bounds, trait_, ty) {
             Verdict::Holds(()) => return Verdict::Fails,
             Verdict::Unknown => may_fail = true,
             Verdict::Fails => {}
@@ -442,7 +442,7 @@ impl Query<'_> {
                     return Verdict::Fails;
                 };
                 if program.hash == Some(trait_) {
-                    match written_comparison_reaches(program, ty) {
+                    match written_comparison_reaches(program, &self.env.param_fn_bounds, ty) {
                         Verdict::Holds(()) => return Verdict::Fails,
                         Verdict::Unknown => *may_fail = true,
                         Verdict::Fails => {}
@@ -506,10 +506,16 @@ impl Query<'_> {
         let yielded = if def.origin == ImplOrigin::Written || program.hash != Some(implemented) {
             Verdict::Fails
         } else {
-            written_comparison_reaches(program, ty)
+            written_comparison_reaches(program, &self.env.param_fn_bounds, ty)
         };
         match any_of([
-            reached_by(program, implemented, ty, def.origin.yields_to()),
+            reached_by(
+                program,
+                &self.env.param_fn_bounds,
+                implemented,
+                ty,
+                def.origin.yields_to(),
+            ),
             yielded,
         ]) {
             Verdict::Holds(()) => return refuted(refutation_assumes),
@@ -528,7 +534,7 @@ impl Query<'_> {
                         .traits
                         .get(&implemented)
                         .is_some_and(|t| t.structural)
-                        && match eq_from_cmp(program, implemented, ty) {
+                        && match eq_from_cmp(program, &self.env.param_fn_bounds, implemented, ty) {
                             Verdict::Holds(()) => false,
                             Verdict::Fails => true,
                             // What the body owes is not known yet.
@@ -852,7 +858,7 @@ impl Query<'_> {
         deferred: &mut Vec<(SolverType, SolverType)>,
         unifier: &mut Unifier,
     ) -> bool {
-        let asking = AskingFnBounds::Known(&self.env.param_fn_bounds);
+        let asking = &self.env.param_fn_bounds;
         fits_fn_bounds(self.program, asking, def, bindings, deferred, unifier)
     }
 
@@ -1098,6 +1104,7 @@ impl Query<'_> {
 /// only at the defaults, so only an impl there takes its place.
 fn reached_by(
     program: &Program,
+    asking: &[Option<SolverType>],
     trait_: TraitDeclId,
     ty: &SolverType,
     origins: &[ImplOrigin],
@@ -1109,7 +1116,7 @@ fn reached_by(
         program
             .impls_for(trait_, ty)
             .filter(|(_, def)| at_self(program, def, trait_, origins))
-            .map(|(_, def)| reaches_target(program, def, ty)),
+            .map(|(_, def)| reaches_target(program, asking, def, ty)),
     )
 }
 
@@ -1129,11 +1136,15 @@ pub(super) fn at_self(
 
 /// The trait `ty` has none of, whatever answers it: `Ord`, where a written `eq`
 /// reaches it alone.
-pub(super) fn withheld_at(program: &Program, ty: &SolverType) -> Verdict<TraitDeclId> {
+pub(super) fn withheld_at(
+    program: &Program,
+    asking: &[Option<SolverType>],
+    ty: &SolverType,
+) -> Verdict<TraitDeclId> {
     let Some((eq, ord)) = program.comparisons else {
         return Verdict::Fails;
     };
-    row_is(program, ty, eq).map(|()| ord)
+    row_is(program, asking, ty, eq).map(|()| ord)
 }
 
 /// `!` and a newtype over it hold every trait, binding each associated type to
@@ -1173,9 +1184,14 @@ fn is_never(program: &Program, ty: &SolverType) -> bool {
 
 /// Whether `ty` has no `trait_`, as `withheld_at` says, checking the trait
 /// before the row: the row scans every impl.
-fn withholds(program: &Program, trait_: TraitDeclId, ty: &SolverType) -> Verdict<()> {
+fn withholds(
+    program: &Program,
+    asking: &[Option<SolverType>],
+    trait_: TraitDeclId,
+    ty: &SolverType,
+) -> Verdict<()> {
     match program.comparisons {
-        Some((eq, ord)) if trait_ == ord => row_is(program, ty, eq),
+        Some((eq, ord)) if trait_ == ord => row_is(program, asking, ty, eq),
         Some(_) | None => Verdict::Fails,
     }
 }
@@ -1183,46 +1199,69 @@ fn withholds(program: &Program, trait_: TraitDeclId, ty: &SolverType) -> Verdict
 /// The trait only an impl written at `ty` itself answers: [`Program::hash`],
 /// where a written comparison reaches `ty`. Neither a derived body nor a
 /// newtype's base answers it there.
-pub(super) fn written_only_at(program: &Program, ty: &SolverType) -> Verdict<TraitDeclId> {
+pub(super) fn written_only_at(
+    program: &Program,
+    asking: &[Option<SolverType>],
+    ty: &SolverType,
+) -> Verdict<TraitDeclId> {
     let Some(hash) = program.hash else {
         return Verdict::Fails;
     };
-    written_comparison_reaches(program, ty).map(|()| hash)
+    written_comparison_reaches(program, asking, ty).map(|()| hash)
 }
 
 /// Whether a written impl of `Eq` or `Ord` reaches `ty`.
-fn written_comparison_reaches(program: &Program, ty: &SolverType) -> Verdict<()> {
+fn written_comparison_reaches(
+    program: &Program,
+    asking: &[Option<SolverType>],
+    ty: &SolverType,
+) -> Verdict<()> {
     let Some((eq, ord)) = program.comparisons else {
         return Verdict::Fails;
     };
     any_of(
         [eq, ord]
             .into_iter()
-            .map(|written| reached_by(program, written, ty, &[ImplOrigin::Written])),
+            .map(|written| reached_by(program, asking, written, ty, &[ImplOrigin::Written])),
     )
 }
 
 /// Which of `Eq` and `Ord` a written impl reaching `ty` implements, `Eq` first.
+/// `asking` gives each parameter `ty` names the closure bound it carries.
 #[must_use]
-pub fn written_comparison(program: &Program, ty: &SolverType) -> Option<TraitDeclId> {
+pub fn written_comparison(
+    program: &Program,
+    asking: &[Option<SolverType>],
+    ty: &SolverType,
+) -> Option<TraitDeclId> {
     let (eq, ord) = program.comparisons?;
     [eq, ord].into_iter().find(|&written| {
-        reached_by(program, written, ty, &[ImplOrigin::Written])
+        reached_by(program, asking, written, ty, &[ImplOrigin::Written])
             .settled()
             .is_some()
     })
 }
 
 /// Whether `trait_`'s body at `ty` is the `==` a `cmp` written alone gives.
-fn eq_from_cmp(program: &Program, trait_: TraitDeclId, ty: &SolverType) -> Verdict<()> {
+fn eq_from_cmp(
+    program: &Program,
+    asking: &[Option<SolverType>],
+    trait_: TraitDeclId,
+    ty: &SolverType,
+) -> Verdict<()> {
     match program.comparisons {
-        Some((eq, ord)) if trait_ == eq => row_is(program, ty, ord),
+        Some((eq, ord)) if trait_ == eq => row_is(program, asking, ty, ord),
         Some(_) | None => Verdict::Fails,
     }
 }
 
-fn row_is(program: &Program, ty: &SolverType, written: TraitDeclId) -> Verdict<()> {
-    match comparison_row_at(program, ty) {
+fn row_is(
+    program: &Program,
+    asking: &[Option<SolverType>],
+    ty: &SolverType,
+    written: TraitDeclId,
+) -> Verdict<()> {
+    match comparison_row_at(program, asking, ty) {
         Verdict::Holds((row, _)) if row == written => Verdict::Holds(()),
         Verdict::Holds(_) | Verdict::Fails => Verdict::Fails,
         Verdict::Unknown => Verdict::Unknown,
@@ -1231,15 +1270,24 @@ fn row_is(program: &Program, ty: &SolverType, written: TraitDeclId) -> Verdict<(
 
 /// The row of the comparison table `ty` reads (spec-traits.md §Derivation
 /// Policy): which of `Eq` and `Ord` a written impl reaching `ty` implements
-/// without the other, with that impl.
+/// without the other, with that impl. `asking` gives each parameter `ty`
+/// names the closure bound it carries.
 #[must_use]
-pub fn comparison_row(program: &Program, ty: &SolverType) -> Option<(TraitDeclId, ImplId)> {
-    comparison_row_at(program, ty).settled()
+pub fn comparison_row(
+    program: &Program,
+    asking: &[Option<SolverType>],
+    ty: &SolverType,
+) -> Option<(TraitDeclId, ImplId)> {
+    comparison_row_at(program, asking, ty).settled()
 }
 
 /// [`comparison_row`] at every instance of `ty`'s variables. A concrete impl
 /// answers before a generic one, as coherence Rule 1 orders them.
-fn comparison_row_at(program: &Program, ty: &SolverType) -> Verdict<(TraitDeclId, ImplId)> {
+fn comparison_row_at(
+    program: &Program,
+    asking: &[Option<SolverType>],
+    ty: &SolverType,
+) -> Verdict<(TraitDeclId, ImplId)> {
     let Some((eq, ord)) = program.comparisons else {
         return Verdict::Fails;
     };
@@ -1249,7 +1297,7 @@ fn comparison_row_at(program: &Program, ty: &SolverType) -> Verdict<(TraitDeclId
             if !at_self(program, def, trait_, &[ImplOrigin::Written]) {
                 continue;
             }
-            match reaches_target(program, def, ty) {
+            match reaches_target(program, asking, def, ty) {
                 Verdict::Holds(()) => reaching.push((id, def)),
                 Verdict::Unknown => return Verdict::Unknown,
                 Verdict::Fails => {}
@@ -1411,6 +1459,14 @@ pub(super) fn settles_nothing(program: &Program, def: &ImplDef, ty: &SolverType)
         && unifier.subst.iter().all(|(var, value)| {
             unifier.is_own(*var)
                 || matches!(var, Var::Infer { literal: true, .. }) && may_be_literal(program, value)
+        })
+        // A closure bound narrows what its parameter may be, so an open type
+        // there may yet settle to one it does not fit.
+        && def.params.iter().zip(&bindings).all(|(param, binding)| {
+            param.fn_bound.is_none()
+                || binding
+                    .as_ref()
+                    .is_none_or(|binding| !unifier.resolved(binding).as_type().is_open())
         })
 }
 
@@ -2093,41 +2149,30 @@ fn has_projection(ty: &SolverType) -> bool {
 /// every instance of `ty`'s variables. A projection is decided only against
 /// the impl's bindings, which [`Query::impl_answers`] checks, so a target
 /// writing one reaches nothing here.
-fn reaches_target(program: &Program, def: &ImplDef, ty: &SolverType) -> Verdict<()> {
+fn reaches_target(
+    program: &Program,
+    asking: &[Option<SolverType>],
+    def: &ImplDef,
+    ty: &SolverType,
+) -> Verdict<()> {
     let mut deferred = Vec::new();
     let mut unifier = Unifier::standalone();
     let mut bindings = vec![None; def.params.len()];
     let matched = match_target(&def.target, ty, &mut bindings, &mut deferred, &mut unifier)
-        && fits_fn_bounds(
-            program,
-            AskingFnBounds::Unknown,
-            def,
-            &mut bindings,
-            &mut deferred,
-            &mut unifier,
-        );
+        && fits_fn_bounds(program, asking, def, &mut bindings, &mut deferred, &mut unifier);
     unifier.verdict(matched && deferred.is_empty())
-}
-
-/// What the asking frame's own parameters are known to be bounded by as
-/// closure types.
-#[derive(Clone, Copy)]
-enum AskingFnBounds<'a> {
-    /// Each parameter's closure bound, by position.
-    Known(&'a [Option<SolverType>]),
-    /// The question carries no frame: a parameter is any type.
-    Unknown,
 }
 
 /// Whether what each closure-bound parameter of `def` is bound to fits under
 /// its bound: a function type of a head the bound admits, whose signature
 /// matches the bound's, binding what the bound alone names (`U` in
 /// `F: fn mut(I::Item) -> U`). A newtype is read as its base, and the asking
-/// frame's own closure-bound parameter as its bound. A parameter one fit
-/// binds is fitted in turn, whatever order the impl declares them in.
+/// frame's own parameter as the closure bound `asking` gives it at its
+/// position, if any. A parameter one fit binds is fitted in turn, whatever
+/// order the impl declares them in.
 fn fits_fn_bounds(
     program: &Program,
-    asking: AskingFnBounds<'_>,
+    asking: &[Option<SolverType>],
     def: &ImplDef,
     bindings: &mut [Option<Binding>],
     deferred: &mut Vec<(SolverType, SolverType)>,
@@ -2145,13 +2190,10 @@ fn fits_fn_bounds(
         let Some(Binding::One(bound_to)) = bindings[index].clone() else {
             continue;
         };
-        let met = match (unifier.resolve(&bound_to), asking) {
-            (SolverType::Param(at), AskingFnBounds::Known(bounds)) => {
-                bounds.get(at as usize).cloned().flatten()
-            }
-            (met @ SolverType::Param(_), AskingFnBounds::Unknown) => Some(met),
+        let met = match unifier.resolve(&bound_to) {
+            SolverType::Param(at) => asking.get(at as usize).cloned().flatten(),
             // A newtype over a function type is that function type.
-            (met, _) => Some(peel_newtypes(program, &met)),
+            met => Some(peel_newtypes(program, &met)),
         };
         match met {
             Some(SolverType::Decl(head, signature)) if fn_bound.admits.contains(&head) => {
@@ -2162,9 +2204,6 @@ fn fits_fn_bounds(
                 if !match_target(&fn_bound.shape, &fitted, bindings, deferred, unifier) {
                     return false;
                 }
-            }
-            Some(SolverType::Param(_)) if matches!(asking, AskingFnBounds::Unknown) => {
-                unifier.undecided = true;
             }
             Some(SolverType::Var(_) | SolverType::Projection { .. } | SolverType::OpenRow(_)) => {
                 unifier.undecided = true;
@@ -3050,18 +3089,21 @@ mod tests {
         let ord_for_all = p.push_impl(generic(1, concrete(ORD, list_of(SolverType::Param(0)))));
         p.push_impl(concrete(EQ, list_of(decl(I32))));
         assert_eq!(
-            comparison_row(&p, &list_of(decl(POINT))),
+            comparison_row(&p, &[], &list_of(decl(POINT))),
             Some((ORD, ord_for_all))
         );
-        assert_eq!(comparison_row(&p, &list_of(decl(I32))), None);
-        assert_eq!(comparison_row(&p, &ref_to(list_of(decl(POINT)))), None);
+        assert_eq!(comparison_row(&p, &[], &list_of(decl(I32))), None);
+        assert_eq!(
+            comparison_row(&p, &[], &ref_to(list_of(decl(POINT)))),
+            None
+        );
 
         let mut p = Builder::default().build();
         p.comparisons = Some((EQ, ORD));
         p.push_impl(generic(1, concrete(EQ, list_of(SolverType::Param(0)))));
         let eq_for_i32 = p.push_impl(concrete(EQ, list_of(decl(I32))));
         assert_eq!(
-            comparison_row(&p, &list_of(decl(I32))),
+            comparison_row(&p, &[], &list_of(decl(I32))),
             Some((EQ, eq_for_i32))
         );
     }

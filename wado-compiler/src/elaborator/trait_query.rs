@@ -32,6 +32,7 @@ use super::trait_env::{
     receiver_as_written,
 };
 use super::type_resolution::ParamSpace;
+use super::typecheck::TypeCheckResult;
 use super::types::{
     MethodInfo, MethodOwner, OperatorImpl, OverloadedCallForm, ParamList, ResolvedTraitMethod,
     SigPosition, TraitMethodMatch, TypeError, TypeLookup,
@@ -3024,8 +3025,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Whether filling `params` with `type_args` owes anything: a trait bound
-    /// to meet, or an argument that is or may yet be affine for a parameter
-    /// not declared `affine`.
+    /// to meet, a closure bound to fit under, or an argument that is or may yet
+    /// be affine for a parameter not declared `affine`.
     fn args_owe_anything<'p>(
         &self,
         params: impl IntoIterator<Item = &'p ast::GenericParam>,
@@ -3034,6 +3035,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let affine_params = self.annotate_ctx.trait_ctx.affine_params();
         params.into_iter().zip(type_args).any(|(p, &arg)| {
             p.bounds.iter().any(ast::TraitBound::names_a_trait)
+                || p.fn_bound().is_some()
                 || (!p.is_affine
                     && (self.tysys.type_table.borrow().contains_infer_var(arg)
                         || self.tysys.is_affine(arg, &affine_params)))
@@ -3157,6 +3159,33 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .bound_subjects(is_pack, type_arg)
             .into_iter()
             .find(|&subject| self.tysys.is_affine(subject, affine_params))
+    }
+
+    /// Require each of `type_args` the source wrote for a closure-bound one of
+    /// `params` to fit under its bound, read with `params` bound to
+    /// `type_args`. An argument inference still owes fits as it settles
+    /// (`Obligation::FnBound`), and one naming a reported error was reported
+    /// where it failed.
+    fn enforce_fn_bounds(&mut self, params: &[ast::GenericParam], type_args: &[TypeId], span: Span) {
+        let site = ParamRef::space(params, type_args, &self.tysys.resolutions);
+        for (param, &type_arg) in params.iter().zip(type_args) {
+            let Some(sig) = param.fn_bound() else {
+                continue;
+            };
+            if !self.is_settled(type_arg) || self.tysys.type_table.borrow().mentions_error(type_arg) {
+                continue;
+            }
+            let bound = self.with_type_params_bound(&site, |e| {
+                e.resolve_type(&ast::Type::Function(Box::new(sig.clone())))
+            });
+            if self.fits_fn_bound(type_arg, bound) == TypeCheckResult::Incompatible {
+                let _ = self.emit(TypeError::TypeMismatch {
+                    expected: self.tysys.type_id_to_string(bound),
+                    found: self.tysys.type_id_to_string(type_arg),
+                    span,
+                });
+            }
+        }
     }
 
     /// The single enforcement of trait bounds and `affine` marks on a generic
@@ -3380,6 +3409,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 else {
                     return;
                 };
+                self.enforce_fn_bounds(&params, &type_args, span);
                 self.enforce_type_arg_bounds(
                     &params,
                     &type_args,
@@ -3400,6 +3430,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     type_id: subject,
                     declaring_trait: Some(trait_),
                 };
+                self.enforce_fn_bounds(&params, &type_args, span);
                 self.enforce_type_arg_bounds(
                     &params,
                     &type_args,

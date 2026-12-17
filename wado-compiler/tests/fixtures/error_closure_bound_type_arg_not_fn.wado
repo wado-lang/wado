@@ -1,0 +1,11 @@
+// A type argument written for a closure-bound parameter fits under its bound,
+// in a signature as at a call: `W<i32>` names no function type.
+
+struct W<F: fn()> { f: F }
+
+fn take(w: W<i32>) { }
+
+test { }
+
+__DATA__
+{"compile_error": ":6:12: analysis error: type mismatch: expected 'fn() -> ()', found 'i32'"}

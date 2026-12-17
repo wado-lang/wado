@@ -213,7 +213,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             inferred.push(true);
         }
         // Once every slot has its variable, which a closure bound may name
-        // (`F: fn mut(T) -> U`).
+        // (`F: fn mut(T) -> U`), as it may the enclosing impl's parameters,
+        // which the receiver settles.
         let fn_bounds: Vec<(TypeId, TypeId)> = {
             let mut table = self.tysys.type_table.borrow_mut();
             slots
@@ -224,7 +225,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         return None;
                     }
                     let bound = table.declared_fn_bound(table.type_param_id(slot)?)?;
-                    Some((var, table.substitute_type_params(bound, &subst)))
+                    let mut at_site = subst.clone();
+                    for id in table.type_params_in(bound) {
+                        let settled = of.impl_args.iter().find(|(param, _)| {
+                            param.owner == Some(id.owner) && param.name == table.param_name(id)
+                        });
+                        if let Some(&(_, arg)) = settled {
+                            at_site.entry(id).or_insert(arg);
+                        }
+                    }
+                    Some((var, table.substitute_type_params(bound, &at_site)))
                 })
                 .collect()
         };

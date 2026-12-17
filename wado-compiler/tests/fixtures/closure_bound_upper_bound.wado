@@ -19,6 +19,12 @@ fn keep<F: fn mut(i32) -> i32>(f: F) -> F { return f; }
 
 type Pred = fn(i32) -> bool;
 
+struct Cell<T> { v: T }
+
+impl<T> Cell<T> {
+    fn apply<F: fn(T) -> T>(x: T, f: F) -> T { return f(x); }
+}
+
 test "a fn fills a fn mut bound in an impl" {
     let f: fn(i32) -> bool = |x| x < 3;
     let mut h: Holder<fn(i32) -> bool> = Holder { f };
@@ -52,6 +58,11 @@ test "a newtype over a function type fills it" {
     let p: Pred = |x| x == 2;
     let mut h: Holder<Pred> = Holder { f: p };
     assert h.call(2);
+}
+
+test "a bound naming the impl's parameter reads what the receiver settles" {
+    let f: fn(i32) -> i32 = |x| x + 1;
+    assert Cell::<i32>::apply(1, f) == 2;
 }
 
 test "an adapter over a fn closure" {

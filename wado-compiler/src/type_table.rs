@@ -5276,9 +5276,24 @@ impl TypeTable {
         through_params: bool,
         each: &mut impl FnMut(&[EffectRef], &[EffectRef]),
     ) {
-        let all = |d: &[TypeId], a: &[TypeId], each: &mut _| {
+        self.zip_rows_crossing(declared, actual, through_params, &mut Vec::new(), each);
+    }
+
+    /// [`Self::zip_rows`], `crossing` the closure-bound parameters whose
+    /// bounds the walk is inside. A bound may name its own parameter
+    /// (`F: fn(F)`), so one met again stands for itself.
+    fn zip_rows_crossing(
+        &self,
+        declared: TypeId,
+        actual: TypeId,
+        through_params: bool,
+        crossing: &mut Vec<TypeParamId>,
+        each: &mut impl FnMut(&[EffectRef], &[EffectRef]),
+    ) {
+        let depth = crossing.len();
+        let all = |d: &[TypeId], a: &[TypeId], crossing: &mut Vec<_>, each: &mut _| {
             for (&d, &a) in d.iter().zip(a) {
-                self.zip_rows(d, a, through_params, each);
+                self.zip_rows_crossing(d, a, through_params, crossing, each);
             }
         };
         // Two instances of one newtype meet at their own arguments, which a
@@ -5298,16 +5313,21 @@ impl TypeTable {
             && dd == ad
             && !da.is_empty()
         {
-            all(da, aa, each);
+            all(da, aa, crossing, each);
             return;
         }
         // A parameter bounded `<F: fn(...)>` carries its rows in the bound,
         // which the argument's own function type fits under.
-        let through_bound = |ty: TypeId| {
+        let mut through_bound = |ty: TypeId| {
             let head = self.representation_head(ty);
-            self.type_param_id(head)
-                .and_then(|id| self.declared_fn_bound(id))
-                .unwrap_or(head)
+            let Some(id) = self.type_param_id(head).filter(|id| !crossing.contains(id)) else {
+                return head;
+            };
+            let Some(bound) = self.declared_fn_bound(id) else {
+                return head;
+            };
+            crossing.push(id);
+            bound
         };
         let declared = through_bound(declared);
         let actual = through_bound(actual);
@@ -5328,9 +5348,9 @@ impl TypeTable {
             ) => {
                 each(de, ae);
                 if through_params {
-                    all(dp, ap, each);
+                    all(dp, ap, crossing, each);
                 }
-                all(&[*dr], &[*ar], each);
+                all(&[*dr], &[*ar], crossing, each);
             }
             (
                 ResolvedType::Ref(d)
@@ -5341,16 +5361,17 @@ impl TypeTable {
                 | ResolvedType::MutRef(a)
                 | ResolvedType::Shared(a)
                 | ResolvedType::BuiltinArray(a),
-            ) => all(&[*d], &[*a], each),
+            ) => all(&[*d], &[*a], crossing, each),
             _ => {
                 if let (Some(d), Some(a)) = (
                     self.generic_type_args(declared),
                     self.generic_type_args(actual),
                 ) {
-                    all(&d, &a, each);
+                    all(&d, &a, crossing, each);
                 }
             }
         }
+        crossing.truncate(depth);
     }
 
     /// Every effect parameter named in a row of `type_id` that

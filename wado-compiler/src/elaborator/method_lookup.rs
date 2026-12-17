@@ -614,19 +614,18 @@ impl TypeSystem {
 
     /// Whether every head inside the impl target argument `arg` names a
     /// declaration, so it stands for one type rather than whatever the receiver
-    /// supplies. A parameter of `type_params` bounded by a function type is
-    /// that type, so it pins where the type does.
-    pub(crate) fn arg_pins(&self, arg: &Type, type_params: &[ast::GenericParam]) -> bool {
-        let nested_pin = |args: &[Type]| args.iter().all(|a| self.arg_pins(a, type_params));
+    /// supplies.
+    pub(crate) fn arg_pins(&self, arg: &Type) -> bool {
+        let nested_pin = |args: &[Type]| args.iter().all(|a| self.arg_pins(a));
         match arg {
             // A reference pins what it refers to; the kind is structural.
-            Type::Reference(inner) | Type::MutReference(inner) => self.arg_pins(inner, type_params),
+            Type::Reference(inner) | Type::MutReference(inner) => self.arg_pins(inner),
             // `[]` is the unit type and pins by itself.
             Type::Tuple(elems) => nested_pin(elems),
             // A function type is spelled by its whole shape, so a head in the
             // parameter list names as much as the return type does.
             Type::Function(ft) => {
-                nested_pin(&ft.params) && self.arg_pins(&ft.return_type, type_params)
+                nested_pin(&ft.params) && self.arg_pins(&ft.return_type)
             }
             Type::Generic(g) => self.head_is_declared(arg) && nested_pin(&g.args),
             Type::NamespacedGeneric(ns) => self.head_is_declared(arg) && nested_pin(&ns.args),

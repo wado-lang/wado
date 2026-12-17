@@ -663,22 +663,30 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Fit the settled `answer` under the closure type `bound`, equating what
-    /// the two leave open; whether it fits. Only the head widens: a part is a
-    /// function type's parameter or result, where no subtype is admitted.
-    fn fits_fn_bound(&mut self, answer: TypeId, bound: TypeId) -> bool {
+    /// the two leave open: whether it fits, or `Deferred` while a part is
+    /// still open. Only the head widens: a part is a function type's parameter
+    /// or result, where no subtype is admitted.
+    pub(super) fn fits_fn_bound(&mut self, answer: TypeId, bound: TypeId) -> TypeCheckResult {
         let fit = self.tysys.type_table.borrow().fn_shape_fit(answer, bound);
         let Some(pairs) = fit else {
-            return false;
+            return TypeCheckResult::Incompatible;
         };
-        pairs.into_iter().all(|(actual, expected)| {
+        let mut verdict = TypeCheckResult::Compatible;
+        for (actual, expected) in pairs {
             self.equate(actual, expected);
             let actual = self.apply_infer_holes(actual);
             let expected = self.apply_infer_holes(expected);
-            !self.is_settled(actual)
-                || !self.is_settled(expected)
-                || check_invariant(actual, expected, &self.tysys.type_table.borrow())
-                    != TypeCheckResult::Incompatible
-        })
+            if !self.is_settled(actual) || !self.is_settled(expected) {
+                verdict = TypeCheckResult::Deferred;
+                continue;
+            }
+            match check_invariant(actual, expected, &self.tysys.type_table.borrow()) {
+                TypeCheckResult::Incompatible => return TypeCheckResult::Incompatible,
+                TypeCheckResult::Deferred => verdict = TypeCheckResult::Deferred,
+                TypeCheckResult::Compatible => {}
+            }
+        }
+        verdict
     }
 
     /// Whether `ty` is a `_` the source wrote for a whole slot, still open.
@@ -1570,15 +1578,22 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 if self.infer_holes.vars.is_unanswered(answer) {
                     return Some(Obligation::FnBound { var, bound, span });
                 }
-                let bound = self.apply_infer_holes(bound);
-                if answer != TypeTable::ERROR && !self.fits_fn_bound(answer, bound) {
-                    let _ = self.emit(TypeError::TypeMismatch {
-                        expected: self.tysys.type_id_to_string(bound),
-                        found: self.tysys.type_id_to_string(answer),
-                        span,
-                    });
+                if answer == TypeTable::ERROR {
+                    return None;
                 }
-                None
+                let bound = self.apply_infer_holes(bound);
+                match self.fits_fn_bound(answer, bound) {
+                    TypeCheckResult::Compatible => None,
+                    TypeCheckResult::Deferred => Some(Obligation::FnBound { var, bound, span }),
+                    TypeCheckResult::Incompatible => {
+                        let _ = self.emit(TypeError::TypeMismatch {
+                            expected: self.tysys.type_id_to_string(bound),
+                            found: self.tysys.type_id_to_string(answer),
+                            span,
+                        });
+                        None
+                    }
+                }
             }
             Obligation::Copyable {
                 ty,
@@ -1628,7 +1643,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Whether every variable `ty` names is answered. An anonymous shape keeps
     /// naming its variables until the sweep rewrites it in place, so naming
     /// none is too strong.
-    fn is_settled(&self, ty: TypeId) -> bool {
+    pub(super) fn is_settled(&self, ty: TypeId) -> bool {
         self.tysys
             .type_table
             .borrow()

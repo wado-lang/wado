@@ -158,13 +158,14 @@ pub fn instance_candidates(
 
 /// The written `Ord` impl whose `cmp` the `==` that `c` answers on `receiver`
 /// calls: a paired impl's, or an `Eq` marker's at a written `Ord`'s target.
+/// `receiver` is an instance, which names no parameter.
 #[must_use]
 pub fn cmp_giving_eq(program: &Program, receiver: &SolverType, c: &Candidate) -> Option<ImplId> {
     let (eq, ord) = program.comparisons?;
     if c.trait_ != eq || program.impls()[&c.impl_].origin == ImplOrigin::Written {
         return None;
     }
-    match comparison_row(program, &chain(program, receiver)[c.depth as usize])? {
+    match comparison_row(program, &[], &chain(program, receiver)[c.depth as usize])? {
         (row, written) if row == ord => Some(written),
         _ => None,
     }
@@ -203,7 +204,7 @@ fn collect(
         }
         let depth = u32::try_from(depth).expect("a chain shorter than 2^32");
         withhold(
-            withheld_at(program, ty),
+            withheld_at(program, &env.param_fn_bounds, ty),
             program.comparisons.map(|(_, ord)| ord),
             &mut withheld,
             &mut maybe_withheld,
@@ -249,7 +250,7 @@ fn collect(
             }
         }
         withhold(
-            written_only_at(program, ty),
+            written_only_at(program, &env.param_fn_bounds, ty),
             program.hash,
             &mut withheld,
             &mut maybe_withheld,
