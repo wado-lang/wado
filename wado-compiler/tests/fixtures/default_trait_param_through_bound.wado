@@ -1,0 +1,50 @@
+// A trait method's default fills through a bound and through a blanket impl,
+// where the call reaches the method by the trait's own arguments.
+
+trait Marked with () { fn mark(&self) -> i32; }
+
+struct S { v: i32 }
+impl Marked for S { fn mark(&self) -> i32 { return self.v; } }
+
+trait Tk<A> with () {
+    fn take(seed: Self, value: A, tag: i32 = 3) -> A;
+    fn get(&self, value: A, tag: i32 = 3) -> A;
+}
+
+impl<A, T: Marked> Tk<A> for T {
+    fn take(seed: T, value: A, tag: i32) -> A {
+        assert seed.mark() + tag == 4;
+        return value;
+    }
+    fn get(&self, value: A, tag: i32) -> A {
+        assert self.mark() + tag == 4;
+        return value;
+    }
+}
+
+// The blanket writes the trait's argument itself, so no call writes it.
+trait Made<B> with () {
+    fn made(tag: i32 = 3) -> i32;
+}
+
+impl<T: Marked> Made<i32> for T {
+    fn made(tag: i32) -> i32 {
+        return tag + 1;
+    }
+}
+
+fn through_static<T: Tk<i64>>(seed: T) -> i64 {
+    return T::take(seed, 6);
+}
+
+fn through_instance<T: Tk<i64>>(o: T) -> i64 {
+    return o.get(6);
+}
+
+test {
+    assert S::take(S { v: 1 }, 7) == 7;
+    assert through_static(S { v: 1 }) == 6;
+    assert through_instance(S { v: 1 }) == 6;
+    assert Tk::<i64, Self = S>::take(S { v: 1 }, 5) == 5;
+    assert S::made() == 4;
+}

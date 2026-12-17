@@ -3757,10 +3757,10 @@ fn "core:json/core:json/read_number_text<i64>$sroa[return]$specialized0"($mv$tex
             return 0, global:core:builtin::$shared$core:prelude/option.wado//Option<i64>$0, ref.null none;
         }
     }
-    $inline_i64_core_serde_Deserialize__deserialize_core_json_JsonDeserializer__sroa_return__3: block {
+    $inline_i64_core_serde_Deserialize__deserialize_core_json_JsonDeserializer__sroa_return__5: block {
         if local.tee $mv$text$end("core:json/core:json/JsonDeserializer::peek_after_whitespace"(de)) == 34 {
             multivalue_bind [$mv$text$end, $mv$$sroa_agg_99$1, $mv$$sroa_agg_99$2] = "core:json/core:json/JsonDeserializer::quoted_number<i64>$sroa[return]"(de);
-            break $inline_i64_core_serde_Deserialize__deserialize_core_json_JsonDeserializer__sroa_return__3;
+            break $inline_i64_core_serde_Deserialize__deserialize_core_json_JsonDeserializer__sroa_return__5;
         }
         $inline_core_json_JsonDeserializer__parse_i64_with_lead_sroa_return__0__fast: block {
             neg = $mv$text$end == 45;
@@ -3824,11 +3824,11 @@ fn "core:json/core:json/read_number_text<i64>$sroa[return]$specialized0"($mv$tex
                 $mv$text$end = 0;
                 $mv$$sroa_agg_99$1 = 0_i64 - $mv$$sroa_agg_99$1;
                 $mv$$sroa_agg_99$2 = ref.null none;
-                break $inline_i64_core_serde_Deserialize__deserialize_core_json_JsonDeserializer__sroa_return__3;
+                break $inline_i64_core_serde_Deserialize__deserialize_core_json_JsonDeserializer__sroa_return__5;
             }
             $mv$text$end = 0;
             $mv$$sroa_agg_99$2 = ref.null none;
-            break $inline_i64_core_serde_Deserialize__deserialize_core_json_JsonDeserializer__sroa_return__3;
+            break $inline_i64_core_serde_Deserialize__deserialize_core_json_JsonDeserializer__sroa_return__5;
         };
         cold_path;
         start = builtin::i64_extend_i32_s(de.pos);
@@ -3839,7 +3839,7 @@ fn "core:json/core:json/read_number_text<i64>$sroa[return]$specialized0"($mv$tex
             cold_path;
             $mv$text$end = 1;
             $mv$$sroa_agg_99$1 = 0_i64;
-            break $inline_i64_core_serde_Deserialize__deserialize_core_json_JsonDeserializer__sroa_return__3: $mv$$sroa_agg_99$2 = $qm_e;
+            break $inline_i64_core_serde_Deserialize__deserialize_core_json_JsonDeserializer__sroa_return__5: $mv$$sroa_agg_99$2 = $qm_e;
         }
         if n.has_frac_or_exp == 0 {
             if @unlikely((if n.int_digits > 19 -> i32 {
@@ -3851,26 +3851,34 @@ fn "core:json/core:json/read_number_text<i64>$sroa[return]$specialized0"($mv$tex
                 $mv$text$end = 1;
                 $mv$$sroa_agg_99$1 = 0_i64;
                 $mv$$sroa_agg_99$2 = struct.new "core:serde//DeserializeError" { kind: 5, message: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("value out of range for i64"), used: 26 }, offset: start, path: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } };
-                break $inline_i64_core_serde_Deserialize__deserialize_core_json_JsonDeserializer__sroa_return__3;
+                break $inline_i64_core_serde_Deserialize__deserialize_core_json_JsonDeserializer__sroa_return__5;
             }
             $mv$$sroa_agg_99$1 = n.digits;
             if n.neg {
                 if $mv$$sroa_agg_99$1 == -9223372036854775808_i64 {
                     $mv$text$end = 0;
                     $mv$$sroa_agg_99$2 = ref.null none;
-                    break $inline_i64_core_serde_Deserialize__deserialize_core_json_JsonDeserializer__sroa_return__3;
+                    break $inline_i64_core_serde_Deserialize__deserialize_core_json_JsonDeserializer__sroa_return__5;
                 }
                 $mv$text$end = 0;
                 $mv$$sroa_agg_99$1 = 0_i64 - $mv$$sroa_agg_99$1;
                 $mv$$sroa_agg_99$2 = ref.null none;
-                break $inline_i64_core_serde_Deserialize__deserialize_core_json_JsonDeserializer__sroa_return__3;
+                break $inline_i64_core_serde_Deserialize__deserialize_core_json_JsonDeserializer__sroa_return__5;
             }
             $mv$text$end = 0;
             $mv$$sroa_agg_99$2 = ref.null none;
-            break $inline_i64_core_serde_Deserialize__deserialize_core_json_JsonDeserializer__sroa_return__3;
+            break $inline_i64_core_serde_Deserialize__deserialize_core_json_JsonDeserializer__sroa_return__5;
         }
+<<<<<<< HEAD
         multivalue_bind [$mv$text$end, $mv$$sroa_agg_99$1, $mv$$sroa_agg_99$2] = ($load_0 = de.input; $arg_spill_3 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(105, 54, 52), used: 3 }; "core:json/core:json/parse_integral<i64>$sroa[return]"(n.neg, n.int_digits, n.exp, n.mantissa_start, n.mantissa_end, $load_0.repr, $load_0.start, $load_0.end, $arg_spill_3, start));
         break $inline_i64_core_serde_Deserialize__deserialize_core_json_JsonDeserializer__sroa_return__3;
+||||||| 41c77b62970
+        multivalue_bind [$mv$text$end, $mv$$sroa_agg_99$1, $mv$$sroa_agg_99$2] = ($load_0 = de.input; let $arg_spill_3: ref "core:prelude/string.wado//String"; $arg_spill_3 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(105, 54, 52), used: 3 }; "core:json/core:json/parse_integral<i64>$sroa[return]"(n.neg, n.int_digits, n.exp, n.mantissa_start, n.mantissa_end, $load_0.repr, $load_0.start, $load_0.end, $arg_spill_3, start));
+        break $inline_i64_core_serde_Deserialize__deserialize_core_json_JsonDeserializer__sroa_return__3;
+=======
+        multivalue_bind [$mv$text$end, $mv$$sroa_agg_99$1, $mv$$sroa_agg_99$2] = ($load_0 = de.input; let $arg_spill_3: ref "core:prelude/string.wado//String"; $arg_spill_3 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(105, 54, 52), used: 3 }; "core:json/core:json/parse_integral<i64>$sroa[return]"(n.neg, n.int_digits, n.exp, n.mantissa_start, n.mantissa_end, $load_0.repr, $load_0.start, $load_0.end, $arg_spill_3, start));
+        break $inline_i64_core_serde_Deserialize__deserialize_core_json_JsonDeserializer__sroa_return__5;
+>>>>>>> origin/main
     };
     if $mv$text$end == 0 {
         return 0, (if de.pos == local.tee $load_0(de.input).end - $load_0.start -> ref "core:prelude/option.wado//Option<i64>" {
@@ -3913,11 +3921,21 @@ fn "core:json/core:json/read_number_text<i32>$sroa[return]$specialized0"($mv$tex
             return 0, global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$1, ref.null none;
         }
     }
+<<<<<<< HEAD
     $inline_i32_core_serde_Deserialize__deserialize_core_json_JsonDeserializer__sroa_return__3: block {
+||||||| 41c77b62970
+    let $mv$$vr_9$1: i32;
+    let $mv$$vr_9$2: ref null "core:serde//DeserializeError";
+    $inline_i32_core_serde_Deserialize__deserialize_core_json_JsonDeserializer__sroa_return__3: block {
+=======
+    let $mv$$vr_9$1: i32;
+    let $mv$$vr_9$2: ref null "core:serde//DeserializeError";
+    $inline_i32_core_serde_Deserialize__deserialize_core_json_JsonDeserializer__sroa_return__5: block {
+>>>>>>> origin/main
         if local.tee $mv$text$end("core:json/core:json/JsonDeserializer::peek_after_whitespace"(de)) == 34 {
-            break $inline_i32_core_serde_Deserialize__deserialize_core_json_JsonDeserializer__sroa_return__3: multivalue_bind [$mv$text$end, $mv$$vr_9$1, $mv$$vr_9$2] = "core:json/core:json/JsonDeserializer::quoted_number<i32>$sroa[return]"(de);
+            break $inline_i32_core_serde_Deserialize__deserialize_core_json_JsonDeserializer__sroa_return__5: multivalue_bind [$mv$text$end, $mv$$vr_9$1, $mv$$vr_9$2] = "core:json/core:json/JsonDeserializer::quoted_number<i32>$sroa[return]"(de);
         }
-        break $inline_i32_core_serde_Deserialize__deserialize_core_json_JsonDeserializer__sroa_return__3: multivalue_bind [$mv$text$end, $mv$$vr_9$1, $mv$$vr_9$2] = "core:json/core:json/JsonDeserializer::parse_i32_with_lead$sroa[return]"(de, $mv$text$end);
+        break $inline_i32_core_serde_Deserialize__deserialize_core_json_JsonDeserializer__sroa_return__5: multivalue_bind [$mv$text$end, $mv$$vr_9$1, $mv$$vr_9$2] = "core:json/core:json/JsonDeserializer::parse_i32_with_lead$sroa[return]"(de, $mv$text$end);
     };
     if $mv$text$end == 0 {
         return 0, (if de.pos == local.tee $load_0(de.input).end - $load_0.start -> ref "core:prelude/option.wado//Option<i32>" {

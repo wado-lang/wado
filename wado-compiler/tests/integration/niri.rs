@@ -3826,11 +3826,11 @@ fn a_container_still_copying_its_contents_becomes_a_literal_once() {
 }
 
 #[test]
-fn a_write_does_not_reach_a_value_copied_out_before_it() {
-    // `let d = c` is a copy under Wado's value semantics, and the engine
-    // shares one backing between the two until something writes. That write
-    // has to fork the backing: writing where it lies would reach through every
-    // copy taken of it.
+fn a_write_reaches_a_struct_handle_bound_before_it() {
+    // A NIR `let d = c` of a struct is a second handle on `c`'s object: value
+    // semantics are the explicit `copy_value` calls lowering plants, and a
+    // bare `let` lowers to a `local.set`. The write to `c` reaches `d`, so the
+    // engine must not fold the read to the value `d` was bound to.
     let mut table = TypeTable::new();
     let list_ty = fixture_struct(&mut table, "List<u8>", ModuleSource::default());
     let set_id = next_test_func_id();
@@ -3847,6 +3847,7 @@ fn a_write_does_not_reach_a_value_copied_out_before_it() {
         )
     };
     // fn f() { let mut c = [1, 2]; let d = c; c.repr[0] = 9; return d.repr[0]; }
+    // returns 9.
     let copy_then_write = make_multi_stmt_fn(
         "copy_then_write",
         vec![],
@@ -3880,13 +3881,13 @@ fn a_write_does_not_reach_a_value_copied_out_before_it() {
     interp.with_callees(&callees);
     interp.with_ctfe_builtins(&builtins);
 
-    assert_eq!(
+    assert_ne!(
         flow_fold(&mut interp, &call_expr(&copy_then_write, vec![])),
         Some(Value::Int {
             value: 1,
             prim: PrimitiveType::U8,
         }),
-        "the copy must still hold what it was given",
+        "the write through `c` reaches `d`, which shares its object",
     );
 }
 
@@ -7770,11 +7771,10 @@ fn an_alias_captured_in_an_aggregate_is_not_a_constant() {
 }
 
 #[test]
-fn a_deref_read_binds_a_copy_not_the_place() {
-    // `let v = *p` reads *through* the reference, so `v` is a copy and a later
-    // write through `p` must not show up in it. Deciding by place shape would
-    // say otherwise: a write target wants the storage behind a deref, which is
-    // why place naming peels one and this does not.
+fn a_deref_read_of_a_struct_shares_its_object() {
+    // `let v = *p` reads *through* the reference, and a struct read is a
+    // handle on the object behind it: a later write through `p` shows up in
+    // `v`, so the engine must not fold the read to the value `v` was bound to.
     let mut table = TypeTable::new();
     let list_ty = fixture_struct(&mut table, "List<u8>", ModuleSource::default());
     let set_id = next_test_func_id();
@@ -7831,13 +7831,13 @@ fn a_deref_read_binds_a_copy_not_the_place() {
     let mut interp = Interpreter::new(&table);
     interp.with_ctfe_builtins(&builtins);
     let (mut body, e) = into_body_expr(&region);
-    assert_eq!(
+    assert_ne!(
         interp.reduce_to_lattice_full(&mut body, e),
         Lattice::Const(Value::Int {
             value: 0,
             prim: PrimitiveType::U8,
         }),
-        "the deref bound a copy, so the write through `p` must not reach it",
+        "the write through `p` reaches `v`, which shares its object",
     );
 }
 

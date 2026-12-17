@@ -1,5 +1,6 @@
 //! Which lengths the run may pad to a capacity, and the node that refuses one.
 
+use { Model } from "../src/compile.wado";
 use { report } from "../src/dump.wado";
 use { infer } from "../src/infer.wado";
 use { read } from "../src/onnx_text.wado";
@@ -7,7 +8,7 @@ use { read } from "../src/onnx_text.wado";
 /// Each symbol `source`'s inputs read, as `loam dump` reports it.
 fn judged(source: String) -> List<String> {
     let { graph, checked, sources } = infer(read(&source).unwrap()).unwrap();
-    return report(&graph, &checked, &sources).padding.into_iter().map(|j| `${j}`).collect();
+    return report(&Model { graph, checked, sources }).padding.into_iter().map(|j| `${j}`).collect();
 }
 
 test "a length every operator keeps apart, or reads masked, is padded" {

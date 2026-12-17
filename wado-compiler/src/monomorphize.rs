@@ -751,10 +751,6 @@ impl Monomorphizer {
             scanned: scanned_functions,
         };
 
-        // Phase 7.5: expand the packs their own site settled, before Phase 2
-        // holds the types that interns and Phase 8 collects the calls it makes.
-        func_inst::expand_settled_packs(self, &module.type_table, unrewritten.functions(&module));
-
         // Phase 2: what the drain instantiates — the types the bodies yet to be
         // scanned hold, and the struct fields every declaration lays out.
         {
@@ -829,7 +825,6 @@ impl Monomorphizer {
         loop {
             let taken = std::mem::take(&mut unscanned);
             let mut made_progress = !taken.is_empty();
-            func_inst::expand_settled_packs(self, &module.type_table, &taken);
             for func_rc in &taken {
                 self.note_types(&func_rc.borrow(), &module.type_table.borrow());
             }

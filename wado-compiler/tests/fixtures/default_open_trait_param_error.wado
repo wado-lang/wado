@@ -1,0 +1,32 @@
+// A bound writing no argument for a trait parameter without a default leaves
+// it open, so a call through that bound cannot leave out a default that reads
+// the parameter: nothing says which type it is. The error is at the call.
+
+struct S {
+    v: i32,
+}
+
+trait Tr<A> with () {
+    fn f(&self, xs: List<A> = []) -> i32;
+}
+
+impl Tr<i64> for S {
+    fn f(&self, xs: List<i64>) -> i32 {
+        return xs.len();
+    }
+}
+
+fn via<T: Tr>(t: &T) -> i32 {
+    return t.f();
+}
+
+export fn run() {
+    let _ = via(&S { v: 0 });
+}
+
+__DATA__
+{
+  "compile_error": ":20:12: analysis error: the default this call leaves out reads the type parameter `A`, which the call leaves open; pass the argument",
+  "compile_error_count": 1,
+  "compile_error_codes": ["NEEDS_TYPE_ANNOTATION"]
+}

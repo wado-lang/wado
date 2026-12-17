@@ -1,4 +1,5 @@
 name = "wado-lean"
+# The checks and the proofs read `Translated/`, which only `mise run translate` writes.
 defaultTargets = ["zlib-oracle"]
 
 [[lean_lib]]
@@ -11,7 +12,40 @@ root = "Main"
 [[lean_lib]]
 name = "Wado"
 
+# What `wado lean` writes under `Translated/`.
 [[lean_lib]]
 name = "Translated"
-# The checks and proofs, and what `wado lean` writes under `Translated/` for them.
-globs = ["TranslatedListView", "TranslatedCrc32", "TranslatedCrc32Combine", "TranslatedAdler32", "TranslatedAdler32Combine", "TranslatedLoops", "TranslatedDeflate", "TranslatedInflateBits", "TranslatedInflateTable", "TranslatedInflateTableRun", "TranslatedInflateTableLoop", "TranslatedInflateTablePre", "TranslatedInflateTableSort", "TranslatedInflateTableMain", "TranslatedInflateTableHuffman", "TranslatedInflateTableEdge", "TranslatedInflateDecode", "TranslatedInflateDist", "TranslatedInflateOutput", "TranslatedInflateStored", "TranslatedInflateSymbol", "TranslatedInflateCodes", "TranslatedInflateFast", "TranslatedInflateCodesRun", "TranslatedInflateDynamic", "TranslatedInflateDynamicLens", "TranslatedInflateDynamicRun", "TranslatedInflateFixed", "TranslatedAllocator", "TranslatedAllocatorHeap", "TranslatedAllocatorRun", "TranslatedAllocatorAlloc", "TranslatedAllocatorFree", "TranslatedAllocatorRealloc", "TranslatedInflateReserve", "TranslatedInflateGrow", "TranslatedInflateNew", "TranslatedInflateBlocks", "TranslatedInflateCopy", "TranslatedInflateZlib", "TranslatedInflateRaw", "TranslatedStep", "TranslatedUtf8", "TranslatedGzip", "TranslatedGzipWrite", "TranslatedBitWriter", "TranslatedMatcher", "TranslatedTokens", "TranslatedLz77", "TranslatedHuffman", "TranslatedHuffmanTree", "TranslatedHuffmanLimit", "TranslatedHuffmanBuild", "TranslatedHuffmanLengths", "TranslatedHuffmanCodes", "TranslatedCodeTables", "TranslatedWriteTokens", "TranslatedFixedBlock", "TranslatedStored", "TranslatedRle", "TranslatedDynamicPlan", "TranslatedDynamicBlock", "TranslatedBlockFreqs", "TranslatedDeflateBlock", "TranslatedHuffmanLowered", "TranslatedDeflateLowered", "TranslatedZlibWrap", "TranslatedZlibCompress", "TranslatedCompress", "TranslatedRoundTrip", "TranslatedTraps", "TranslatedGlobals", "TranslatedCells", "Translated.+"]
+globs = ["Translated.+"]
+
+# A module's name is its file's name, whichever directory below holds it.
+# `mise run translate` builds each library from here on by name.
+
+[[lean_lib]]
+name = "Checks"
+srcDir = "checks"
+globs = ["TranslatedLoops", "TranslatedTraps", "TranslatedGlobals", "TranslatedCells", "TranslatedDeflate"]
+
+[[lean_lib]]
+name = "Runtime"
+srcDir = "proofs/runtime"
+globs = ["TranslatedStep", "TranslatedListView", "TranslatedUtf8", "TranslatedAllocator", "TranslatedAllocatorHeap", "TranslatedAllocatorRun", "TranslatedAllocatorAlloc", "TranslatedAllocatorFree", "TranslatedAllocatorRealloc", "TranslatedInflateCopy"]
+
+[[lean_lib]]
+name = "Checksum"
+srcDir = "proofs/checksum"
+globs = ["TranslatedAdler32", "TranslatedAdler32Combine", "TranslatedCrc32", "TranslatedCrc32Combine"]
+
+[[lean_lib]]
+name = "Inflate"
+srcDir = "proofs/inflate"
+globs = ["TranslatedInflateBits", "TranslatedInflateTable", "TranslatedInflateTableRun", "TranslatedInflateTableLoop", "TranslatedInflateTablePre", "TranslatedInflateTableSort", "TranslatedInflateTableMain", "TranslatedInflateTableHuffman", "TranslatedInflateTableEdge", "TranslatedInflateDecode", "TranslatedInflateDist", "TranslatedInflateOutput", "TranslatedInflateStored", "TranslatedInflateSymbol", "TranslatedInflateCodes", "TranslatedInflateFast", "TranslatedInflateCodesRun", "TranslatedInflateDynamic", "TranslatedInflateDynamicLens", "TranslatedInflateDynamicRun", "TranslatedInflateFixed", "TranslatedInflateReserve", "TranslatedInflateGrow", "TranslatedInflateNew", "TranslatedInflateBlocks", "TranslatedInflateZlib", "TranslatedInflateRaw", "TranslatedGzip"]
+
+[[lean_lib]]
+name = "Deflate"
+srcDir = "proofs/deflate"
+globs = ["TranslatedGzipWrite", "TranslatedBitWriter", "TranslatedMatcher", "TranslatedTokens", "TranslatedLz77", "TranslatedHuffman", "TranslatedHuffmanTree", "TranslatedHuffmanLimit", "TranslatedHuffmanBuild", "TranslatedHuffmanLengths", "TranslatedHuffmanCodes", "TranslatedCodeTables", "TranslatedWriteTokens", "TranslatedFixedBlock", "TranslatedStored", "TranslatedRle", "TranslatedDynamicPlan", "TranslatedDynamicBlock", "TranslatedBlockFreqs", "TranslatedDeflateBlock", "TranslatedHuffmanLowered", "TranslatedDeflateLowered", "TranslatedZlibWrap", "TranslatedZlibCompress", "TranslatedCompress"]
+
+[[lean_lib]]
+name = "RoundTrip"
+srcDir = "proofs"
+globs = ["TranslatedRoundTrip"]

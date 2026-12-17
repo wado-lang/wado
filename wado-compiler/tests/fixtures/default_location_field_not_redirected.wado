@@ -1,0 +1,19 @@
+// A struct field default is not redirected: its location literals report
+// where the struct declares it, whoever constructs the struct.
+
+struct Stamp {
+    line: i32 = #line,
+}
+
+fn build() -> Stamp {
+    return Stamp {};
+}
+
+fn stamped(s: Stamp = Stamp {}) -> i32 {
+    return s.line;
+}
+
+test {
+    assert build().line == 5;
+    assert stamped() == 5;
+}

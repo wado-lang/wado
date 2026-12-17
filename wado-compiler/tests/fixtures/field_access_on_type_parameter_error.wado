@@ -1,0 +1,17 @@
+// A type parameter declares no fields, so a field read on one is refused where
+// it is written, whatever type a call later supplies.
+struct Pt {
+    x: i32,
+    y: i32,
+}
+
+fn second<T>(t: &T) -> i32 {
+    return t.y;
+}
+
+test {
+    assert second(&Pt { x: 6, y: 1 }) == 1;
+}
+
+__DATA__
+{"compile_error": ":9:12: analysis error: type 'T' has no field 'y'", "compile_error_codes": ["STRUCT_FIELD_MISMATCH"]}

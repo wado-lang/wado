@@ -129,15 +129,10 @@ fn note_fallbacks(sem: &Semantics, out: &mut [AffineMoveError]) {
     }
 }
 
-/// What a function's body is to the check.
+/// A body the check judges, of the declaration it names: a function's, a
+/// trait's default, a default's holder, or a test's (`None`).
 #[derive(Clone, Copy)]
-enum Judged {
-    /// A body of the declaration it names: a function's, a test's (`None`),
-    /// or a trait's default.
-    Body(Option<DefId>),
-    /// The parameter or field defaults of the declaration it names.
-    Defaults(DefId),
-}
+struct Judged(Option<DefId>);
 
 /// How the check judges `function`, if it does: an impl's replay of a
 /// trait's default body, an `unchecked` twin and what the compiler made are
@@ -149,15 +144,16 @@ fn judged(
 ) -> Option<Judged> {
     match function.kind {
         FunctionKind::Regular => match function.def_id {
-            Some(def) => (!trait_defaults.contains(&def)).then_some(Judged::Body(Some(def))),
+            Some(def) => (!trait_defaults.contains(&def)).then_some(Judged(Some(def))),
             None => module
                 .tests
                 .iter()
                 .any(|test| test.function_name == function.name)
-                .then_some(Judged::Body(None)),
+                .then_some(Judged(None)),
         },
-        FunctionKind::TraitDefault { of } => Some(Judged::Body(Some(of))),
-        FunctionKind::DefaultsHolder { of } => Some(Judged::Defaults(of)),
+        FunctionKind::TraitDefault { of } | FunctionKind::DefaultHolder { of, .. } => {
+            Some(Judged(Some(of)))
+        }
         FunctionKind::ValueCopy { .. }
         | FunctionKind::UncheckedTwin { .. }
         | FunctionKind::ContractReport
@@ -177,10 +173,7 @@ fn check_function(
     let Some(body) = &function.body else {
         return;
     };
-    let declaration = match judged {
-        Judged::Body(declaration) => declaration,
-        Judged::Defaults(of) => Some(of),
-    };
+    let Judged(declaration) = judged;
     let affine_params = match declaration {
         Some(def) => {
             let Some(params) = sem.affine_params(sem.types.defs().ast_id(def)) else {
@@ -214,27 +207,22 @@ fn check_function(
     let drop_self = drop_self(sem, function);
     let mut walker = Walker::new(&mut shared, affine_params, drop_self, 0);
     let outside = walker.mut_ref_params(function.params.iter().map(|p| p.local_index));
-    match judged {
-        Judged::Body(_) => {
-            // A function stating a `contract` is its clauses and a call of its
-            // `unchecked` twin, a copy of its frame holding the rest of the
-            // body, so the body runs on from where the clauses leave it.
-            let stmts: Vec<&TirStmt> = match twin {
-                Some(twin) => {
-                    let (_forward, clauses) = body
-                        .stmts
-                        .split_last()
-                        .expect("a function with a twin calls it last");
-                    let rest = &twin.body.as_ref().expect("a twin has a body").stmts;
-                    clauses.iter().chain(rest).collect()
-                }
-                None => body.stmts.iter().collect(),
-            };
-            walker.in_scope(|walker| walker.visit_stmts(&stmts));
-            walker.refuse_escapes(&outside);
+    // A function stating a `contract` is its clauses and a call of its
+    // `unchecked` twin, a copy of its frame holding the rest of the body, so
+    // the body runs on from where the clauses leave it.
+    let stmts: Vec<&TirStmt> = match twin {
+        Some(twin) => {
+            let (_forward, clauses) = body
+                .stmts
+                .split_last()
+                .expect("a function with a twin calls it last");
+            let rest = &twin.body.as_ref().expect("a twin has a body").stmts;
+            clauses.iter().chain(rest).collect()
         }
-        Judged::Defaults(_) => walker.check_defaults(body, function, &outside),
-    }
+        None => body.stmts.iter().collect(),
+    };
+    walker.in_scope(|walker| walker.visit_stmts(&stmts));
+    walker.refuse_escapes(&outside);
     out.append(&mut shared.out);
 }
 
@@ -740,51 +728,6 @@ impl<'t, 's> Walker<'t, 's> {
         match var {
             Var::Local { frame, .. } => frame == self.frame,
             Var::Temporary(_) => unreachable!("a temporary is no binding"),
-        }
-    }
-
-    /// The defaults of a declaration, each a statement of its holder's body,
-    /// walked as a call fills them in, with the parameters before them bound.
-    /// The call then passes every parameter on, so a default that moves one
-    /// is refused here, whether or not a call fills it in.
-    fn check_defaults(
-        &mut self,
-        body: &'t TirBlock,
-        function: &'t TirFunction,
-        outside: &[(Var, String)],
-    ) {
-        let reported = self.shared.out.len();
-        self.in_scope(|walker| {
-            for stmt in &body.stmts {
-                walker.visit_stmt(stmt);
-            }
-        });
-        self.refuse_escapes(outside);
-        // A later default reading a moved parameter already reported its move.
-        let reported_moves: Vec<Span> = self.shared.out[reported..]
-            .iter()
-            .filter_map(|error| match &error.kind {
-                MoveError::UseAfterMove { moved_at, .. } => Some(*moved_at),
-                _ => None,
-            })
-            .collect();
-        for param in &function.params {
-            let var = Var::Local {
-                frame: self.frame,
-                index: param.local_index,
-            };
-            if let Some(moved_at) = self.moved_overlap(var, &[])
-                && !reported_moves.contains(&moved_at)
-            {
-                let local = self.local(var);
-                self.report(
-                    MoveError::UseAfterMove {
-                        name: local.name.clone(),
-                        moved_at,
-                    },
-                    local.span,
-                );
-            }
         }
     }
 
@@ -2624,11 +2567,9 @@ impl<'t, 's> Walker<'t, 's> {
     }
 }
 
-/// Whether the body leaves `expr` unjudged: a default reify spliced into a
-/// call, judged in its holder, or a value an assert's report quotes.
+/// Whether the body leaves `expr` unjudged: a value an assert's report quotes.
 fn unjudged(expr: &TirExpr) -> bool {
-    let marks = expr.unmoved().marks();
-    marks.spliced_default || marks.reported
+    expr.unmoved().marks().reported
 }
 
 /// The callee a call's declaration names, if it has one, and its arguments in

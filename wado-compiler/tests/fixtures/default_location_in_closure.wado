@@ -1,0 +1,36 @@
+// A location literal in a closure a default holds reports the site that
+// leaves the default out, as one outside a closure does.
+
+fn line(cb: fn() -> i32 = || #line) -> i32 {
+    return cb();
+}
+
+fn function(s: String = b: {
+    let c = || #function;
+    c()
+}) -> String {
+    return s;
+}
+
+fn caller() -> String {
+    return function();
+}
+
+fn here(l: i32 = #line) -> i32 {
+    return l;
+}
+
+fn through_call(cb: fn() -> i32 = || here()) -> i32 {
+    return cb();
+}
+
+fn nested(cb: fn() -> i32 = || (|| #line)()) -> i32 {
+    return cb();
+}
+
+test {
+    assert line() == 32;
+    assert caller() == "caller";
+    assert through_call() == 34;
+    assert nested() == 35;
+}

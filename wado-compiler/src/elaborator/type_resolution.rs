@@ -1501,20 +1501,25 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         space: &ParamSpace,
         owner: DefId,
     ) -> Option<Vec<TypeId>> {
-        // On its own `Self` a trait is reached at its own parameters, which the
-        // bound its frame synthesizes does not write. The registered frame holds
-        // them by identity, which a method parameter's name cannot shadow.
-        if self.tysys.type_table.borrow().type_param_id(base)
-            == Some(TypeParamId::trait_self(owner))
-        {
-            assert!(
-                bound.bound.type_args.is_empty(),
-                "a trait's own `Self` carries only the bound its frame synthesizes"
-            );
+        if self.is_own_self(base, owner, &bound.bound) {
             return self.trait_frame(owner)?.params.iter().copied().collect();
         }
         let written = self.bound_args_where_written(bound, space);
         self.trait_args_at(owner, base, &written)
+    }
+
+    /// Whether `base` is `owner`'s own `Self`, which reaches the trait at its
+    /// own parameters: the bound its frame synthesizes writes none, and the
+    /// registered frame holds them by identity, which a method parameter's
+    /// name cannot shadow.
+    pub(super) fn is_own_self(&self, base: TypeId, owner: DefId, bound: &ast::TraitBound) -> bool {
+        let own = self.tysys.type_table.borrow().type_param_id(base)
+            == Some(TypeParamId::trait_self(owner));
+        assert!(
+            !own || bound.type_args.is_empty(),
+            "a trait's own `Self` carries only the bound its frame synthesizes"
+        );
+        own
     }
 
     /// Each argument list `bound`, on `decl`, reaches its supertrait `trait_`
