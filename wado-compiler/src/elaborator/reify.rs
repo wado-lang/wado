@@ -3845,14 +3845,14 @@ impl<'a> Reify<'a> {
 
         let next_receiver = self.adjust_receiver_for(walked, info.next_self_kind, &info.next, ctx);
         let mut next_args = Vec::new();
-        let mut prelude = self.reify_apply_param_defaults(
+        let (next_receiver, prelude) = self.reify_apply_receiver_defaults(
+            next_receiver,
             &mut next_args,
             &info.next_params,
             for_of.id,
             span,
             ctx,
         );
-        let next_receiver = self.receiver_ahead_of(ctx, next_receiver, &mut prelude);
         let option_type = self
             .tysys
             .type_table
@@ -7599,23 +7599,28 @@ impl<'a> Reify<'a> {
         }
     }
 
-    /// A method call's adjusted receiver, read ahead of the arguments and
-    /// defaults `prelude` binds where it binds any, so the call keeps its order.
-    fn receiver_ahead_of(
+    /// [`Self::reify_apply_param_defaults`] for a call holding its receiver
+    /// apart from `args`. The receiver leads the list as it leads the
+    /// declaration, so a default can name it and it is read ahead of the rest.
+    fn reify_apply_receiver_defaults(
         &mut self,
-        ctx: &mut FunctionContext,
         receiver: TirExpr,
-        prelude: &mut Vec<TirStmt>,
-    ) -> TirExpr {
-        if prelude.is_empty() {
-            return receiver;
+        args: &mut Vec<CallArg>,
+        params: &[(String, Option<ast::Expr>)],
+        site: AstId,
+        call_span: Span,
+        ctx: &mut FunctionContext,
+    ) -> (TirExpr, Vec<TirStmt>) {
+        if !omits_a_default(args.len(), params) {
+            return (receiver, Vec::new());
         }
-        let mut bound = Vec::new();
-        self.read_held_element_ahead(&receiver, &mut bound);
-        let receiver = self.bind_receiver_ahead(ctx, receiver, &mut bound);
-        bound.append(prelude);
-        *prelude = bound;
-        receiver
+        let with_receiver: Vec<(String, Option<ast::Expr>)> =
+            std::iter::once((RECEIVER.to_string(), None))
+                .chain(params.iter().cloned())
+                .collect();
+        args.insert(0, CallArg::new(receiver, false));
+        let prelude = self.reify_apply_param_defaults(args, &with_receiver, site, call_span, ctx);
+        (args.remove(0).expr, prelude)
     }
 
     /// The key and element a `&mut xs[i]` held for a call reads, moved onto
@@ -8791,13 +8796,6 @@ impl<'a> Reify<'a> {
             })
             .collect();
 
-        let mut prelude = self.reify_apply_param_defaults(
-            &mut args,
-            &dispatch.param_defaults,
-            method_call.id,
-            method_call.span,
-            ctx,
-        );
         let raw_receiver = if dispatch.through_referent {
             wrapped_reference(raw_receiver, &self.tysys.type_table.borrow())
         } else {
@@ -8809,7 +8807,14 @@ impl<'a> Reify<'a> {
             &dispatch.function_ref,
             ctx,
         );
-        let adjusted_receiver = self.receiver_ahead_of(ctx, adjusted_receiver, &mut prelude);
+        let (adjusted_receiver, prelude) = self.reify_apply_receiver_defaults(
+            adjusted_receiver,
+            &mut args,
+            &dispatch.param_defaults,
+            method_call.id,
+            method_call.span,
+            ctx,
+        );
 
         // Monomorphization queues instances off exactly what annotate resolved;
         // `monomorph_info.method_type_args` is zeroed for a blanket-impl turbofish.
