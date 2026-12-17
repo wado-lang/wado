@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797509863976,
+  "lastUpdate": 1797517124959,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -95405,6 +95405,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/9e1347a6352b268f9d658c35f6c3c7f883b7c8b6"
         },
         "date": 1797509863353,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7701,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25834,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 347167,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a781cb2168753c99174ca57c2c6c1a80c9e90c2c",
+          "message": "Merge pull request #3111 from wado-lang/refactor/loam-lifted-name\n\nrefactor(loam): name the emitter of a lifted branch tensor after its call",
+          "timestamp": "2026-12-17T22:44:30+09:00",
+          "tree_id": "911723ff397afe036dae7718330b769dc98c3335",
+          "url": "https://github.com/wado-lang/wado/commit/a781cb2168753c99174ca57c2c6c1a80c9e90c2c"
+        },
+        "date": 1797517123742,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
