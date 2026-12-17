@@ -262,9 +262,10 @@ to build if the translation stops matching them.
 
 ### What is proved
 
-A reader trusts the statements below and what they read:
-`Zlib/Inflate.lean`, `Zlib/Container.lean`, `Zlib/Checksum.lean`,
-`Zlib/Utf8.lean` and `Wado/Prelude.lean`. Lean checks the proofs. Each proof
+Lean checks the proofs. A reader checks each statement below and every
+definition it reads, as [REVIEW.md](./REVIEW.md) says. A statement about a
+translated function also rests on `Wado/Prelude.lean` and on `wado lean`
+translating as [AGENTS.md](./AGENTS.md#rules) requires. Each proof
 uses only Lean's standard axioms (`propext`, `Classical.choice` and
 `Quot.sound`) unless its entry says otherwise. `#print axioms` under
 `#guard_msgs` pins them for most theorems in their own file, and for every one
