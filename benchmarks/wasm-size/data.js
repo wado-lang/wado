@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797518215594,
+  "lastUpdate": 1797523301132,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -95493,6 +95493,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/26d7c164f17b79b75d11f23c53fcc22fb6771802"
         },
         "date": 1797518214598,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7701,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25834,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 347167,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2704b28f1e0adbd4e8989c1744131100d9fa9635",
+          "message": "Merge pull request #3113 from wado-lang/feat/loam-cache-option\n\nfeat(loam): name a decoder's cache pairs in the cache option",
+          "timestamp": "2026-12-18T00:43:36+09:00",
+          "tree_id": "b026d47c4ecc3f330ab871a5bf1d64c2a1a47251",
+          "url": "https://github.com/wado-lang/wado/commit/2704b28f1e0adbd4e8989c1744131100d9fa9635"
+        },
+        "date": 1797523300468,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
