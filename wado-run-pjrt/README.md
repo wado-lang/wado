@@ -10,7 +10,7 @@ which this directory also holds.
 "wado-lang:pjrt" = { path = "../wado-run-pjrt" }
 ```
 
-<!-- {"source": "./example/platform.wado"} -->
+<!-- {"source": "./tests/readme_test.wado"} -->
 
 ```wado
 use { println, Stdout } from "core:cli";

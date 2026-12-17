@@ -14,5 +14,6 @@ use { to_string } from \"core:json\";
 export fn run() with Stdout { print(to_string(&Point { x: 1.5 }).unwrap()); }
 ";
     let out = eval(`${source}${caller}`).unwrap();
+    assert out.status matches { Exited(0) };
     assert out.stdout == #"{"x":1.5}"#;
 }

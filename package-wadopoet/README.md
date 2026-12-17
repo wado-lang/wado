@@ -58,6 +58,7 @@ test {
 export fn run() with Stdout { print(`${sum(&Point { x: 1, y: 2 })}`); }
 ";
     let out = eval(`${caller}${w.to_string()}`).unwrap();
+    assert out.status matches { Exited(0) };
     assert out.stdout == "3";
 }
 ```
