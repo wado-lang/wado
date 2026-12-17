@@ -6610,7 +6610,7 @@ impl TypeTable {
     /// [`Self::type_params_in`] finds outside any projection, which names no
     /// type to match until its base is bound.
     fn type_params_matched_in(&self, id: TypeId, params: &mut IndexSet<TypeParamId>) {
-        if matches!(self.get(id), ResolvedType::AssocTypeProjection { .. }) {
+        if self.is_projection(id) {
             return;
         }
         if let Some(param) = self.type_param_id(id) {
@@ -7967,10 +7967,9 @@ impl TypeTable {
         // block's target, is its base's binding's, which the solver and
         // `impl_target_binding` check once the base is bound. One still
         // standing off a parameter names no type yet, so the same projection
-        // binds what its parts agree on; a
-        // part that disagrees leaves the answer to the solver, as two
-        // projections can still name one type.
-        if matches!(self.get(written), ResolvedType::AssocTypeProjection { .. }) {
+        // binds what its parts agree on; a part that disagrees leaves the
+        // answer to the solver, as two projections can still name one type.
+        if self.is_projection(written) {
             if let Some((written, concrete)) = self.projection_parts(written, concrete) {
                 let mut trial = binding.clone();
                 if self.bind_all(&written, &concrete, open, &mut trial) {
@@ -8295,14 +8294,8 @@ impl TypeTable {
                 !meet
                     .0
                     .keys()
-                    .any(|&(_, param)| specific.iter().any(|&ty| self.mentions(ty, param)))
+                    .any(|&(_, param)| specific.iter().any(|&ty| self.mentions_param(ty, param)))
             })
-    }
-
-    /// Whether the type parameter `param` appears in `ty`.
-    fn mentions(&self, ty: TypeId, param: TypeParamId) -> bool {
-        self.type_param_id(ty) == Some(param)
-            || self.any_constituent(ty, &mut |inner| self.mentions(inner, param))
     }
 
     /// Where the types `a` and `b` of two declarations' heads meet: the most
@@ -8337,10 +8330,8 @@ impl TypeTable {
         // their declarations, as `at_meet` does, so both sides are one.
         while let Some(((_, x), (_, y))) = deferred.pop() {
             let [x, y] = [x, y].map(|ty| self.at_meet(&meet, ty));
-            let projection =
-                |ty: TypeId| matches!(self.get(ty), ResolvedType::AssocTypeProjection { .. });
             let deferring = match unanswered {
-                _ if !projection(x) && !projection(y) => Some(&mut deferred),
+                _ if !self.is_projection(x) && !self.is_projection(y) => Some(&mut deferred),
                 Unanswered::MayMeet => continue,
                 Unanswered::Apart => None,
             };
@@ -8394,6 +8385,10 @@ impl TypeTable {
         }
     }
 
+    fn is_projection(&self, id: TypeId) -> bool {
+        matches!(self.get(id), ResolvedType::AssocTypeProjection { .. })
+    }
+
     /// Unify `a` and `b` into `subst`. A projection is compared by its
     /// spelling, unless `deferred` takes the pair to compare once the rest
     /// has met.
@@ -8417,10 +8412,8 @@ impl TypeTable {
         if unknown(a.1) || unknown(b.1) {
             return true;
         }
-        let projection =
-            |id: TypeId| matches!(self.get(id), ResolvedType::AssocTypeProjection { .. });
         if a.1 != b.1
-            && (projection(a.1) || projection(b.1))
+            && (self.is_projection(a.1) || self.is_projection(b.1))
             && let Some(deferred) = deferred.as_deref_mut()
         {
             deferred.push((a, b));
