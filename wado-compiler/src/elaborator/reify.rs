@@ -8861,7 +8861,9 @@ impl<'a> Reify<'a> {
                     .unwrap_or_else(|| {
                         unreachable!("annotate refuses tuple element `{field_name}`")
                     });
-                let index = field_name.parse::<u32>().expect("a tuple element is a number");
+                let index = field_name
+                    .parse::<u32>()
+                    .expect("a tuple element is a number");
                 return (index, field_name.to_string(), elem);
             }
             // Peel references and newtypes and recurse, mirroring the
@@ -8879,13 +8881,16 @@ impl<'a> Reify<'a> {
             other => unreachable!("annotate refuses field `{field_name}` of {other:?}"),
         };
 
-        let found = self.type_lookup().struct_fields_of_head(head).and_then(|info| {
-            (info.fields.iter().enumerate())
-                .find(|(_, (n, _, _))| n == field_name)
-                .map(|(idx, (n, ty, _))| {
-                    (idx as u32, n.clone(), *ty, info.type_param_type_ids.clone())
-                })
-        });
+        let found = self
+            .type_lookup()
+            .struct_fields_of_head(head)
+            .and_then(|info| {
+                (info.fields.iter().enumerate())
+                    .find(|(_, (n, _, _))| n == field_name)
+                    .map(|(idx, (n, ty, _))| {
+                        (idx as u32, n.clone(), *ty, info.type_param_type_ids.clone())
+                    })
+            });
         let (idx, canonical, raw_field_type, params) = found
             .unwrap_or_else(|| unreachable!("annotate refuses an undeclared field `{field_name}`"));
 
