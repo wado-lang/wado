@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797478000520,
+  "lastUpdate": 1797479778522,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -94921,6 +94921,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/7f7073e8c7cf56a72efa560b78ff1c9ca219ae3b"
         },
         "date": 1797477999660,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7701,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25887,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 347173,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "dd8699a0591e194ffe5508f681dd34dcc7847e52",
+          "message": "Merge pull request #3098 from wado-lang/claude/lean-gzip-text-agrees\n\nfix(lean): state the gzip header round trip in the fields compress was given",
+          "timestamp": "2026-12-17T12:27:17+09:00",
+          "tree_id": "f675ae3e4d7a95a64786fcee38fa8a25e9e77564",
+          "url": "https://github.com/wado-lang/wado/commit/dd8699a0591e194ffe5508f681dd34dcc7847e52"
+        },
+        "date": 1797479777718,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
