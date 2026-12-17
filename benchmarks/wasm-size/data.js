@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797465648619,
+  "lastUpdate": 1797478000520,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -94877,6 +94877,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/8c4f91097a6c0641eb7e7774dd3180d0a63c84d5"
         },
         "date": 1797465648228,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7701,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25887,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 347173,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7f7073e8c7cf56a72efa560b78ff1c9ca219ae3b",
+          "message": "Merge pull request #3096 from wado-lang/refactor/loam-entry-context\n\nrefactor(loam): an entry reads what emit prepared, with no copy of it",
+          "timestamp": "2026-12-17T11:59:03+09:00",
+          "tree_id": "8fd889e30b770c9c11006e7b33d06ac597ce6dcf",
+          "url": "https://github.com/wado-lang/wado/commit/7f7073e8c7cf56a72efa560b78ff1c9ca219ae3b"
+        },
+        "date": 1797477999660,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
