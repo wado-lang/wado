@@ -134,8 +134,8 @@ impl FrameState {
     }
 }
 
-/// An array handle a bound value carries: the path to it inside the value, and
-/// the place it was read from.
+/// A shared-object handle a bound value carries: the path to it inside the
+/// value, and the place it was read from.
 type HandleSource = (Vec<u32>, (u32, Vec<u32>));
 
 /// How control left a statement sequence during compile-time execution.
@@ -416,7 +416,7 @@ impl Interpreter<'_> {
                 if self.binds_unnamed_written_handle(body, index, value) {
                     return Flow::Bail;
                 }
-                let handle_sources = self.array_handle_sources(body, value);
+                let handle_sources = self.shared_handle_sources(body, value);
                 let lattice = match value.as_expr().and_then(|e| self.exec_call_stmt(body, e)) {
                     Some(Flow::Fallthrough(lattice)) => lattice,
                     Some(Flow::Bail | Flow::Return(_) | Flow::Break { .. } | Flow::Continue) => {
@@ -705,7 +705,7 @@ impl Interpreter<'_> {
         if self.binds_unnamed_written_handle(body, root, value) {
             return Flow::Bail;
         }
-        let handle_sources = self.array_handle_sources(body, value);
+        let handle_sources = self.shared_handle_sources(body, value);
         let Lattice::Const(value) = self.eval_operand(body, value) else {
             return Flow::Bail;
         };
@@ -730,12 +730,13 @@ impl Interpreter<'_> {
         Flow::Fallthrough(Lattice::Unevaluated)
     }
 
-    /// The array handles `value` carries, each with where it sits inside the
-    /// value: `value` itself, or a field of the literal it spells, at any
-    /// depth and through a cast. A literal built around a handle shares the
-    /// array as a bare binding of it does. A handle under a variant payload or
-    /// an array element sits where no field path reaches, and has none.
-    fn array_handles(&self, body: &Body, value: Operand) -> Vec<(Option<Vec<u32>>, Operand)> {
+    /// The [`Self::names_shared_object`] handles `value` carries, each with
+    /// where it sits inside the value: `value` itself, or a field of the
+    /// literal it spells, at any depth and through a cast. A literal built
+    /// around a handle shares the object as a bare binding of it does. A
+    /// handle under a variant payload or an array element sits where no field
+    /// path reaches, and has none.
+    fn shared_handles(&self, body: &Body, value: Operand) -> Vec<(Option<Vec<u32>>, Operand)> {
         let mut handles = Vec::new();
         let mut pending = vec![(Some(Vec::new()), value)];
         while let Some((path, op)) = pending.pop() {
@@ -759,7 +760,7 @@ impl Interpreter<'_> {
                         elements.iter().map(|op| (None, *op)).collect()
                     }
                     _ => {
-                        if self.names_array(body, op) {
+                        if self.names_shared_object(body, op) {
                             handles.push((path, op));
                         }
                         continue;
@@ -776,10 +777,10 @@ impl Interpreter<'_> {
         handles
     }
 
-    /// The place each of `value`'s [`Self::array_handles`] reads its handle
+    /// The place each of `value`'s [`Self::shared_handles`] reads its handle
     /// from, which a binding of `value` leaves shared.
-    fn array_handle_sources(&self, body: &Body, value: Operand) -> Vec<HandleSource> {
-        self.array_handles(body, value)
+    fn shared_handle_sources(&self, body: &Body, value: Operand) -> Vec<HandleSource> {
+        self.shared_handles(body, value)
             .into_iter()
             .filter_map(|(path, op)| Some((path?, self.frame_place_of(body, op)?)))
             .collect()
@@ -826,7 +827,7 @@ impl Interpreter<'_> {
         twins
     }
 
-    /// The places holding, through any chain of twins, the array handle a place
+    /// The places holding, through any chain of twins, the shared handle a place
     /// overlapping `from` holds. `from` itself is not among them.
     fn handle_sharers(&self, from: &(u32, Vec<u32>)) -> Vec<(u32, Vec<u32>)> {
         let mut reached: Vec<(u32, Vec<u32>)> = vec![from.clone()];
@@ -877,7 +878,7 @@ impl Interpreter<'_> {
     }
 
     /// The locals a write at `(root, path)` leaves stale: each holding, through
-    /// any chain of twins, the array handle a place the write overlaps holds.
+    /// any chain of twins, the shared handle a place the write overlaps holds.
     /// `None` when one lives in a seeded local, or in `root` itself where the
     /// write does not reach it, which unbinding would take the write down
     /// with. `None` too when the write covers two places sharing one handle:
@@ -909,10 +910,13 @@ impl Interpreter<'_> {
         (!shared_twice).then_some(stale)
     }
 
-    fn names_array(&self, body: &Body, op: Operand) -> bool {
+    /// Whether `op` is a handle on a heap object every copy of the handle
+    /// shares: an array, or a struct, whose fields a call through either copy
+    /// writes in place. `licm` hoists `self.buffer` as it hoists `self.repr`.
+    fn names_shared_object(&self, body: &Body, op: Operand) -> bool {
         matches!(
             self.type_table.get(body.operand_type(op)),
-            ResolvedType::BuiltinArray(_)
+            ResolvedType::BuiltinArray(_) | ResolvedType::Struct { .. }
         )
     }
 
@@ -1126,7 +1130,7 @@ impl Interpreter<'_> {
             write_root_local(body, op).into_iter().chain(aliased)
         };
         let unnamed: Vec<u32> = self
-            .array_handles(body, value)
+            .shared_handles(body, value)
             .into_iter()
             .filter(|(path, op)| path.is_none() || self.frame_place_of(body, *op).is_none())
             .flat_map(|(_, op)| roots(op))
@@ -1189,7 +1193,7 @@ impl Interpreter<'_> {
         if self.binds_unnamed_written_handle(body, index, value) {
             return Some(Flow::Bail);
         }
-        let handle_sources = self.array_handle_sources(body, value);
+        let handle_sources = self.shared_handle_sources(body, value);
         let mut values = Vec::with_capacity(fields.len());
         for (field, op) in fields {
             if places.iter().any(|(placed, _)| *placed == field) {
@@ -1423,7 +1427,7 @@ impl Interpreter<'_> {
                 .is_some_and(|stale| places.iter().any(|(other, _)| stale.contains(other)))
         });
         if shares_written_handle {
-            return self.decline(&key, "two arguments share an array handle");
+            return self.decline(&key, "two arguments share a handle");
         }
         // A result may embed a parameter's storage — `Formatter::new(&mut buf)`
         // returns a `Formatter` holding that reference, and a retained `&` one
