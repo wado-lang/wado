@@ -764,8 +764,9 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
           done ++ rleOps (cl.drop c) = rleOps cl ∧ done.length ≤ c)
         (fun s => T - s.2.2.toBitVec.toNat)
         (fun r => Filled r.2.1 (symBytes (rleOps cl)) ∧ IntsHas r.2.2.1 (extInts (rleOps cl))) F ?_
-        ⟨0, [], rfl, Nat.zero_le _, ⟨⟨rfl, fun _ h => absurd h (by simp [symBytes, bytesOf, ByteArray.size]),
-          by simp [symBytes, bytesOf, ByteArray.size], by simp [symBytes, bytesOf, ByteArray.size]⟩, by simp⟩,
+        ⟨0, [], rfl, Nat.zero_le _, ⟨⟨⟨rfl, by simp [symBytes, bytesOf, ByteArray.size],
+          fun _ h => absurd h (by simp [symBytes, bytesOf, ByteArray.size])⟩, by simp [symBytes, bytesOf, ByteArray.size]⟩,
+          by simp⟩,
           ⟨rfl, Nat.zero_le _, by simp, fun _ h => absurd h (by simp [extInts])⟩,
           by simp, Nat.le_refl _⟩
         (by show T - (Int32.ofNat 0).toBitVec.toNat < F; rw [toNat_ofNat 0 (by omega)]; omega) _ ?_
