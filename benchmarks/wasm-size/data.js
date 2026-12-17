@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797523301132,
+  "lastUpdate": 1797541263654,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -95537,6 +95537,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/2704b28f1e0adbd4e8989c1744131100d9fa9635"
         },
         "date": 1797523300468,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7701,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25834,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 347167,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "28a675e210f196060db5899165686be4c391ae5d",
+          "message": "Merge pull request #3115 from wado-lang/claude/emi-fix-20261218\n\nfix(EMI): fold no stale value through a shared struct handle",
+          "timestamp": "2026-12-18T05:45:59+09:00",
+          "tree_id": "2732187ba0fe541546962b3f75d9cc831bf09945",
+          "url": "https://github.com/wado-lang/wado/commit/28a675e210f196060db5899165686be4c391ae5d"
+        },
+        "date": 1797541262719,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
