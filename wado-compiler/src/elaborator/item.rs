@@ -2809,9 +2809,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         let decl = self.tysys.def_at(method.id);
         let mut earlier = Vec::new();
         for (index, param) in method.params.iter().enumerate() {
-            if param.self_kind != SelfKind::None {
-                continue;
-            }
             let type_id = self.resolve_type(&param.ty);
             if let Some(default_ast) = &param.default {
                 let of = DefaultOf { decl, index };
