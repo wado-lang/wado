@@ -93,7 +93,7 @@ fn "niri_guard_binding_survives_fold.wado/$cm_export__run"() {
     let $local_7: ref "niri_guard_binding_survives_fold.wado//Point";
     let is_negative_90: bool;
     let x_94: i64;
-    let start_335: i32;
+    let start_343: i32;
     let $sroa_out_repr_921: ref Array<u8>;
     let $sroa_out_used_922: i32;
     let $sroa_write_back_925: ref "core:prelude/string.wado//String";
@@ -123,9 +123,9 @@ fn "niri_guard_binding_survives_fold.wado/$cm_export__run"() {
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_925(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_921, used: $sroa_out_used_922 }), is_negative_90);
             $sroa_out_repr_921 = $sroa_write_back_925.repr;
         }
-        start_335 = $sroa_out_used_922;
+        start_343 = $sroa_out_used_922;
         $sroa_out_used_922 = is_negative_90;
-        "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_921, start_335, x_94, x_1);
+        "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_921, start_343, x_94, x_1);
         if @unlikely(local.tee x_1($sroa_out_used_922 + 1) > builtin::array_len($sroa_out_repr_921)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_925(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_921, used: $sroa_out_used_922 }), x_1);
@@ -192,7 +192,9 @@ fn "niri_guard_binding_survives_fold.wado/$cm_export__run"() {
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let value: i64;
+    let low: i64;
+    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
 }
 
 fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_count) {

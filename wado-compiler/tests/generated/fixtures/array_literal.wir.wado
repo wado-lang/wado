@@ -525,8 +525,8 @@ global global:core:prelude/array.wado::$const_obj_11: ref "core:prelude/string.w
 global global:core:prelude/array.wado::$const_obj_13: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(91), used: 1 };
 global global:core:prelude/array.wado::$const_obj_14: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(91, 93), used: 2 };
 global global:core:prelude/numeric.wado::$const_obj_19: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(48, 120), used: 2 };
-global global:core:prelude/numeric.wado::$const_obj_25: ref Array<u8> = array.new_fixed<u8>(78, 97, 78);
-global global:core:prelude/numeric.wado::$const_obj_26: ref Array<u8> = array.new_fixed<u8>(48);
+global global:core:prelude/numeric.wado::$const_obj_24: ref Array<u8> = array.new_fixed<u8>(78, 97, 78);
+global global:core:prelude/numeric.wado::$const_obj_25: ref Array<u8> = array.new_fixed<u8>(48);
 
 fn "array_literal.wado/$test_1_the_element_type_comes_from_an_annotation_or_a_cast"() {
     let $licm_repr_161: ref Array<u8>;
@@ -895,7 +895,9 @@ fn "array_literal.wado/$hole_fmt$array_literal.wado/$tmpl$7ab51489603b688b$sroa[
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let $contract_arg_0: i64;
+    let $contract_arg_1: i64;
+    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {
@@ -1950,7 +1952,8 @@ fn "core:prelude/string.wado/$hole_fmt$core:prelude/string.wado/$tmpl$ebaa20f4a9
 }
 
 fn "core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(capacity) {
-    return select i32(capacity > 4, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), 4);
+    let $contract_arg_0: i64;
+    return builtin::i32_wrap_i64(select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > 4_i64, local.tee $contract_arg_0(builtin::i64_extend_i32_s(capacity) * 2_i64), 4_i64)), 2147483647_i64));
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/leading_sign_byte_len<core:prelude/string.wado/StrSlice>$dae[at]$specialized0"($mv$s$repr, $mv$s$end, len) {
@@ -3408,7 +3411,7 @@ fn "core:prelude/numeric.wado/f64::fmt_into$sroa[self.value]$specialized0$sroa[f
             }
             $sroa_slot_289 = f.used;
             f.used = $sroa_slot_288;
-            builtin::array_copy<u8>(f.repr, $sroa_slot_289, global:core:prelude/numeric.wado::$const_obj_25, 0, 3);
+            builtin::array_copy<u8>(f.repr, $sroa_slot_289, global:core:prelude/numeric.wado::$const_obj_24, 0, 3);
         } else {
             $sroa_slot_288 = f.used;
             if $sroa_slot_290 == 2 {
@@ -3449,7 +3452,7 @@ fn "core:prelude/numeric.wado/f64::fmt_into$sroa[self.value]$specialized0$sroa[f
                 }
                 $sroa_slot_289 = f.used;
                 f.used = $sroa_slot_288;
-                builtin::array_copy<u8>(f.repr, $sroa_slot_289, global:core:prelude/numeric.wado::$const_obj_26, 0, 1);
+                builtin::array_copy<u8>(f.repr, $sroa_slot_289, global:core:prelude/numeric.wado::$const_obj_25, 0, 1);
             }
         }
         return;

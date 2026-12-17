@@ -442,7 +442,9 @@ r as i128: "), used: 12 }, s2: struct.new "core:prelude/string.wado//String" { r
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let $contract_arg_0: i64;
+    let $contract_arg_1: i64;
+    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {
@@ -1937,9 +1939,6 @@ fn "core:prelude/int128.wado/core:prelude/int128.wado/u128::div_rem$lend$special
 }
 
 fn "core:prelude/int128.wado/core:prelude/int128.wado/u128^core:prelude/traits.wado/Ord::cmp$specialized0$dae[other]"($mv$self$low, $mv$self$high) {
-    if $mv$self$high <u 0_i64 {
-        return 0;
-    }
     if $mv$self$high >u 0_i64 {
         return 2;
     }

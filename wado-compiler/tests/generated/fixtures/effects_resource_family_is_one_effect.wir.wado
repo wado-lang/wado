@@ -405,9 +405,9 @@ type "functype//core:prelude/numeric.wado/i32^core:prelude/traits.wado/LowerHex:
 
 type "functype//core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]" = fn(bool, ref null "core:prelude/format.wado//Formatter");  // TypeId(134)
 
-type "functype//effects_resource_family_is_one_effect.wado/effects_resource_family_is_one_effect.wado/Other^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,f.buf]" = fn(ref extern, ref "core:prelude/string.wado//String");  // TypeId(135)
+type "functype//effects_resource_family_is_one_effect.wado/effects_resource_family_is_one_effect.wado/Elem^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,f.buf]" = fn(ref extern, ref "core:prelude/string.wado//String");  // TypeId(135)
 
-type "functype//effects_resource_family_is_one_effect.wado/effects_resource_family_is_one_effect.wado/Elem^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,f.buf]" = fn(ref extern, ref "core:prelude/string.wado//String");  // TypeId(136)
+type "functype//effects_resource_family_is_one_effect.wado/effects_resource_family_is_one_effect.wado/Other^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,f.buf]" = fn(ref extern, ref "core:prelude/string.wado//String");  // TypeId(136)
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String");  // TypeId(137)
 
@@ -451,7 +451,7 @@ global global:effects_resource_family_is_one_effect.wado::$const_obj_2: ref Arra
 global global:core:prelude/format.wado::$const_obj_3: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(46, 46, 46), used: 3 };
 global global:core:prelude/format.wado::$const_obj_4: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(92, 117, 123), used: 3 };
 global global:core:prelude/numeric.wado::$const_obj_5: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
-global global:core:prelude/numeric.wado::$const_obj_7: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(48, 120), used: 2 };
+global global:core:prelude/numeric.wado::$const_obj_8: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(48, 120), used: 2 };
 global global:core:builtin::$shared$effects_resource_family_is_one_effect.wado//Mock$0: ref "effects_resource_family_is_one_effect.wado//Mock" = struct.new "effects_resource_family_is_one_effect.wado//Mock" {};
 global global:core:builtin::$shared$core:prelude//$BackedHandle$1: ref "core:prelude//$BackedHandle" = struct.new "core:prelude//$BackedHandle" { class: 1, value: ref.as_non_null(struct.new "effects_resource_family_is_one_effect.wado//Mock" {}) };
 global global:core:builtin::$shared$core:prelude//$BackedHandle$2: ref "core:prelude//$BackedHandle" = struct.new "core:prelude//$BackedHandle" { class: 2, value: ref.as_non_null(struct.new "effects_resource_family_is_one_effect.wado//Mock" {}) };
@@ -758,7 +758,9 @@ sibling(Other::backed_by(Mock {})): "), used: 37 }, s2: struct.new "core:prelude
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let $contract_arg_0: i64;
+    let $contract_arg_1: i64;
+    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {
@@ -2246,7 +2248,7 @@ fn "core:prelude/numeric.wado/u64::fmt_base$sroa[self.value]"(self, f, base, upp
 }
 
 fn "core:prelude/numeric.wado/i32^core:prelude/traits.wado/LowerHex::fmt_lower_hex$sroa[self.value]"(self, f) {
-    "core:prelude/numeric.wado/u64::fmt_base$sroa[self.value]"(builtin::i64_extend_i32_u(self), f, 16, 0, global:core:prelude/numeric.wado::$const_obj_7);
+    "core:prelude/numeric.wado/u64::fmt_base$sroa[self.value]"(builtin::i64_extend_i32_u(self), f, 16, 0, global:core:prelude/numeric.wado::$const_obj_8);
 }
 
 fn "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(self, f) {
@@ -2259,22 +2261,22 @@ fn "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(self, f) {
     "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/String>"(f, text);
 }
 
-fn "effects_resource_family_is_one_effect.wado/effects_resource_family_is_one_effect.wado/Other^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,f.buf]"(self, f) {
-    let name: ref "core:prelude/string.wado//String";
-    name = (if "core:rt/handle_class"(self) == 2 -> ref "core:prelude/string.wado//String" {
-        struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Other"), used: 5 };
-    } else {
-        struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Other"), used: 5 };
-    });
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, name);
-}
-
 fn "effects_resource_family_is_one_effect.wado/effects_resource_family_is_one_effect.wado/Elem^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,f.buf]"(self, f) {
     let name: ref "core:prelude/string.wado//String";
     name = (if "core:rt/handle_class"(self) == 1 -> ref "core:prelude/string.wado//String" {
         struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(69, 108, 101, 109), used: 4 };
     } else {
         struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(69, 108, 101, 109), used: 4 };
+    });
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, name);
+}
+
+fn "effects_resource_family_is_one_effect.wado/effects_resource_family_is_one_effect.wado/Other^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,f.buf]"(self, f) {
+    let name: ref "core:prelude/string.wado//String";
+    name = (if "core:rt/handle_class"(self) == 2 -> ref "core:prelude/string.wado//String" {
+        struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Other"), used: 5 };
+    } else {
+        struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Other"), used: 5 };
     });
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, name);
 }

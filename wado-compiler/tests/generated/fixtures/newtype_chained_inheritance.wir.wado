@@ -162,11 +162,11 @@ fn "newtype_chained_inheritance.wado/run"() {
     let $v_6: u8;
     let repr_38: ref Array<u8>;
     let ref_val: u8;
-    let $sroa_b_repr_57: ref Array<u8>;
-    let $sroa_$iter_9_index_62: i32;
-    builtin::array_set_u8(local.tee $sroa_b_repr_57(builtin::array_new<u8>(4)), 0, 1);
-    builtin::array_set_u8($sroa_b_repr_57, 1, 2);
-    builtin::array_set_u8($sroa_b_repr_57, 2, 3);
+    let $sroa_b_repr_55: ref Array<u8>;
+    let $sroa_$iter_9_index_65: i32;
+    builtin::array_set_u8(local.tee $sroa_b_repr_55(builtin::array_new<u8>(4)), 0, 1);
+    builtin::array_set_u8($sroa_b_repr_55, 1, 2);
+    builtin::array_set_u8($sroa_b_repr_55, 2, 3);
     builtin::array_fill<u8>(local.tee repr_38(builtin::array_new<u8>(2)), 0, 9, 2);
     if @unlikely(local.tee $v_6(builtin::array_get_value<u8>(repr_38, 0)) != 9) {
         cold_path;
@@ -174,12 +174,12 @@ fn "newtype_chained_inheritance.wado/run"() {
         unreachable;
     }
     $v_6 = 0;
-    $sroa_$iter_9_index_62 = 0;
+    $sroa_$iter_9_index_65 = 0;
     b1: block {
         l2: loop {
-            break_if b1 $sroa_$iter_9_index_62 >= 3;
-            ref_val = builtin::array_get_value<u8>($sroa_b_repr_57, $sroa_$iter_9_index_62);
-            $sroa_$iter_9_index_62 = $sroa_$iter_9_index_62 + 1;
+            break_if b1 $sroa_$iter_9_index_65 >= 3;
+            ref_val = builtin::array_get_value<u8>($sroa_b_repr_55, $sroa_$iter_9_index_65);
+            $sroa_$iter_9_index_65 = $sroa_$iter_9_index_65 + 1;
             $v_6 = $v_6 + ref_val;
             continue l2;
         };
@@ -233,7 +233,9 @@ fn "newtype_chained_inheritance.wado/$hole_fmt$newtype_chained_inheritance.wado/
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let value: i64;
+    let low: i64;
+    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {

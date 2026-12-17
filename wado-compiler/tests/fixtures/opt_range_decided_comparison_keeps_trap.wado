@@ -1,0 +1,13 @@
+// A comparison its operands' ranges decide still runs an operand that may
+// trap: `100 / x` is an `i32`, so its widening never passes `i32::MAX`, but a
+// zero `x` traps before the comparison answers.
+
+#[inline("never")]
+fn past_max(x: i32) -> bool {
+    return (100 / x) as i64 > 2147483647;
+}
+
+#[expect_trap]
+test "a decided comparison keeps its operand's division trap" {
+    past_max(builtin::black_box(0));
+}

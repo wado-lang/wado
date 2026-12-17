@@ -220,7 +220,7 @@ fn "value_copy_return_kept_through_black_box.wado/$cm_export__run"() {
     let new_repr: ref Array<u8>;
     let is_negative_107: bool;
     let x_111: i64;
-    let start_354: i32;
+    let start_362: i32;
     let $sroa_out_repr_998: ref Array<u8>;
     let $sroa_out_used_999: i32;
     let $sroa_write_back_1001: ref "core:prelude/string.wado//String";
@@ -260,9 +260,9 @@ fn "value_copy_return_kept_through_black_box.wado/$cm_export__run"() {
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_1001(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_998, used: $sroa_out_used_999 }), is_negative_107);
         $sroa_out_repr_998 = $sroa_write_back_1001.repr;
     }
-    start_354 = $sroa_out_used_999;
+    start_362 = $sroa_out_used_999;
     $sroa_out_used_999 = is_negative_107;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_998, start_354, x_111, self_23);
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_998, start_362, x_111, self_23);
     if @unlikely(local.tee self_23($sroa_out_used_999 + 1) > builtin::array_len($sroa_out_repr_998)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_1001(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_998, used: $sroa_out_used_999 }), self_23);
@@ -306,7 +306,9 @@ fn "value_copy_return_kept_through_black_box.wado/$cm_export__run"() {
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let value: i64;
+    let low: i64;
+    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
 }
 
 fn "core:prelude/list.wado/$hole_fmt$core:prelude/list.wado/$tmpl$59e16269228f9c88"($mv$t$h0, $mv$t$h1, $mv$t$h2, index, f) {
@@ -660,7 +662,8 @@ self.len(): "), used: 13 }, s3: struct.new "core:prelude/string.wado//String" { 
 }
 
 fn "core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(capacity) {
-    return select i32(capacity > 4, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), 4);
+    let value: i64;
+    return builtin::i32_wrap_i64(select i64(value < 2147483647_i64, local.tee value(select i64(value > 4_i64, local.tee value(builtin::i64_extend_i32_s(capacity) * 2_i64), 4_i64)), 2147483647_i64));
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"(buf) {

@@ -773,6 +773,11 @@ fn can_propagate_copy(
                 );
                 return false;
             }
+            // Nothing writes the referent between the binding and the one
+            // read, so taking the reference there takes the same one.
+            if binding.source_scope_stable {
+                return true;
+            }
             if let Some(su) = usage.get(index)
                 && su.is_assigned
             {

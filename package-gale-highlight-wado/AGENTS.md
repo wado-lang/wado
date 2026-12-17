@@ -26,5 +26,5 @@ the two together:
   the registries rather than a corpus, so it runs in milliseconds: every
   keyword carries the capture its `KeywordCategory` implies, nothing else is
   captured as one, and every keyword the parser takes as a name is a name in
-  the grammar too. That last one a corpus cannot report: a file the grammar
-  rejects is dropped from the comparison rather than compared.
+  the grammar too. A corpus cannot report that last rule, because a file the
+  grammar rejects is dropped from the comparison.

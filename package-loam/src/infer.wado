@@ -7,7 +7,7 @@ use { Extent, solved } from "./extent.wado";
 use { module_names } from "./idents.wado";
 use { NameRegistry } from "wado-lang:wadopoet";
 use { Axes, Axis, AxisConflict, Shape } from "./shape.wado";
-use { SliceBounds, axis_indices, count_of, fits, fold, known_polys } from "./fold.wado";
+use { SliceBounds, axis_indices, count_of, fits, fold, in_width, known_polys, shape_of } from "./fold.wado";
 use {
     Dim,
     Graph,
@@ -24,20 +24,31 @@ use {
     operands_short,
 } from "./graph.wado";
 use {
+    ATTENTION_FACTS,
     AttentionOperands,
     AttentionOptions,
     Branches,
+    ComputedOp,
     CoreOp,
     CoreNode,
+    RunOp,
     Cut,
+    OpFacts,
+    EXPERTS_DOWN,
+    EXPERTS_UP,
     ExpertMixture,
+    GATHERED_INDICES,
+    GATHERED_TABLE,
+    PRODUCT_BIAS,
+    PRODUCT_WEIGHT,
     PackedProduct,
+    PackedWeight,
     Quantization,
+    expert_operands,
 } from "./core.wado";
 use { admitted, attr_read, decomposed } from "./decompose.wado";
 use { is_index, kind_of_dtype } from "./element.wado";
 use { OnnxOp } from "./onnx_op.wado";
-use { Splice } from "./rewrite.wado";
 use { Condition, Poly, equalities, owe as owe_at, owe_equal as owe_equal_at } from "./poly.wado";
 use { ElementKind } from "./runtime/tensor.wado";
 use { Geometry } from "./window.wado";
@@ -317,9 +328,9 @@ internal fn owe_equal<L: Located>(
     return owe_equal_at(owed, &node.origin().site(), a, b, condition).map_err(|reason| refusal(node, reason));
 }
 
-/// A graph in core operations, and what checking it proved.
+/// A graph in the operations the run computes, and what checking it proved.
 pub struct CheckedGraph {
-    pub graph: Graph<CoreNode>,
+    pub graph: Graph<CoreNode<RunOp>>,
     pub checked: Checked,
     pub sources: AxisSources,
 }
@@ -335,45 +346,61 @@ pub fn infer(graph: Graph<Node>) -> Result<CheckedGraph, InferError> {
     return Result::Ok(closed_check(core, scope));
 }
 
-/// Check a graph already in core operations, as `infer` does, once a change
-/// to it leaves what checking it proved stale.
-pub fn reinfer(graph: Graph<CoreNode>) -> Result<CheckedGraph, InferError> {
+/// Check a graph `infer` checked, as `infer` does, once a change to it leaves
+/// what checking it proved stale.
+pub fn reinfer(graph: Graph<CoreNode<RunOp>>) -> Result<CheckedGraph, InferError> {
     let mut scope = empty_scope();
-    rechecked_graph(&graph, &mut scope)?;
-    return Result::Ok(closed_check(graph, scope));
+    let core = lifted(&graph);
+    rechecked_graph(&core, &mut scope)?;
+    return Result::Ok(closed_check(core, scope));
 }
 
 /// `graph` with what checking it found in `scope`, its axes named and its
 /// folds held.
-fn closed_check(graph: Graph<CoreNode>, scope: Checked) -> CheckedGraph {
+fn closed_check(graph: Graph<CoreNode<CoreOp>>, scope: Checked) -> CheckedGraph {
     let [checked, sources] = with_axis_names(&graph, scope);
     return CheckedGraph { graph: with_folds_held(graph, &checked), checked, sources };
 }
 
-/// `graph`, its branches' included, with each operation the check folded held
-/// as the constant it folds to, so a checked graph computes only what the run
-/// does.
-fn with_folds_held(graph: Graph<CoreNode>, checked: &Checked) -> Graph<CoreNode> {
-    let mut folded = graph;
-    let mut edits = Splice::new();
-    for let [at, operation] of graph.nodes.into_iter().enumerate() {
-        if let If(b) = &operation.op {
-            let [then_checked, else_checked] = checked.branches[operation.results[0]];
-            edits.replace(at, CoreNode {
-                ..operation,
-                op: CoreOp::If(Branches {
+/// `graph`, its branches' included, in the operations the run computes: each
+/// operation the check folded is held as the constant it folds to.
+fn with_folds_held(graph: Graph<CoreNode<CoreOp>>, checked: &Checked) -> Graph<CoreNode<RunOp>> {
+    let mut constants = graph.constants;
+    let mut run: List<CoreNode<RunOp>> = [];
+    for let operation of graph.nodes {
+        let output = operation.results[0];
+        let op = match operation.op {
+            If(b) => {
+                let [then_checked, else_checked] = checked.branches[output];
+                RunOp::If(Branches {
                     then_branch: with_folds_held(b.then_branch, &then_checked),
                     else_branch: with_folds_held(b.else_branch, &else_checked),
-                }),
-            });
-        } else if let Some(k) = checked.known.get(operation.results[0]) {
-            assert operation.results.len() == 1 && operation.owed.is_empty();
-            folded.constants[operation.results[0]] = k;
-            edits.remove(at);
-        }
+                });
+            },
+            Attention(options) => RunOp::Attention(options),
+            Computed(c) && !checked.known.contains_key(output) => RunOp::Computed(c),
+            Computed(_) | Constant(_) | ShapeOf(_) => {
+                assert operation.results.len() == 1 && operation.owed.is_empty();
+                constants[output] = checked.known[output];
+                continue;
+            },
+        };
+        run.push(operation.with_op(op));
     }
-    edits.apply(&mut folded);
-    return folded;
+    return Graph { ..graph.with_nodes(run), constants };
+}
+
+/// `graph`, its branches' included, in stage 0's operations, to check again.
+fn lifted(graph: &Graph<CoreNode<RunOp>>) -> Graph<CoreNode<CoreOp>> {
+    let nodes: List<CoreNode<CoreOp>> = graph.nodes.into_iter().map(|operation| operation.with_op(match operation.op {
+        Computed(c) => CoreOp::Computed(c),
+        Attention(options) => CoreOp::Attention(options),
+        If(b) => CoreOp::If(Branches {
+            then_branch: lifted(&b.then_branch),
+            else_branch: lifted(&b.else_branch),
+        }),
+    })).collect();
+    return graph.with_nodes(nodes);
 }
 
 fn empty_scope() -> Checked {
@@ -388,7 +415,7 @@ fn empty_scope() -> Checked {
 /// `scope`, `graph`'s, with each axis named, and where each name came from.
 /// Each name is minted past the generated module's own. See WEP 2026-09-20 §
 /// "Every Name Is Minted From One Set".
-fn with_axis_names(graph: &Graph<CoreNode>, scope: Checked) -> [Checked, AxisSources] {
+fn with_axis_names(graph: &Graph<CoreNode<CoreOp>>, scope: Checked) -> [Checked, AxisSources] {
     let mut named = scope;
     let axes = named.axes;
     let mut naming = Naming {
@@ -442,7 +469,7 @@ fn pascal(text: &String) -> String {
 /// stand, so no scope keeps it. See WEP 2026-09-20 § "Axis Names Are Inferred
 /// From the Graph".
 fn name_axes(
-    graph: &Graph<CoreNode>,
+    graph: &Graph<CoreNode<CoreOp>>,
     scope: &mut Checked,
     axes: &Axes,
     roots: &List<String>,
@@ -539,9 +566,9 @@ fn in_names(axis: &Axis, names: &HashMap<String, String>) -> Axis {
 
 /// `graph` in core operations, checked within `scope`, which gains its tensors
 /// and what it owes.
-fn checked_graph(graph: Graph<Node>, scope: &mut Checked) -> Result<Graph<CoreNode>, InferError> {
+fn checked_graph(graph: Graph<Node>, scope: &mut Checked) -> Result<Graph<CoreNode<CoreOp>>, InferError> {
     opened(&graph, scope)?;
-    let mut core: List<CoreNode> = [];
+    let mut core: List<CoreNode<CoreOp>> = [];
     for let node of graph.nodes {
         core.extend(&checked_node(&node, scope, graph.opset)?);
     }
@@ -551,7 +578,7 @@ fn checked_graph(graph: Graph<Node>, scope: &mut Checked) -> Result<Graph<CoreNo
 }
 
 /// `checked_graph` for a graph already in core operations.
-fn rechecked_graph(graph: &Graph<CoreNode>, scope: &mut Checked) -> Result<(), InferError> {
+fn rechecked_graph(graph: &Graph<CoreNode<CoreOp>>, scope: &mut Checked) -> Result<(), InferError> {
     opened(graph, scope)?;
     for let operation of &graph.nodes {
         interpret(operation, scope)?;
@@ -567,7 +594,7 @@ fn opened<N>(graph: &Graph<N>, scope: &mut Checked) -> Result<(), InferError> {
     }
     for let declared of [&graph.inputs, &graph.initializers] {
         for let vi of *declared {
-            scope.shapes[vi.name] = shape_of(&vi, &mut scope.axes)?;
+            scope.shapes[vi.name] = declared_shape(&vi, &mut scope.axes)?;
             // An element no kernel reaches is left out, for emit to name.
             if let Some(element) = kind_of_dtype(&vi.dtype) {
                 scope.elements[vi.name] = element;
@@ -582,7 +609,7 @@ fn opened<N>(graph: &Graph<N>, scope: &mut Checked) -> Result<(), InferError> {
 }
 
 /// `scope` given the outputs `graph` declares, once its nodes are checked.
-fn closed(graph: &Graph<CoreNode>, scope: &mut Checked) -> Result<(), InferError> {
+fn closed(graph: &Graph<CoreNode<CoreOp>>, scope: &mut Checked) -> Result<(), InferError> {
     for let vi of &graph.outputs {
         materialize(&vi.name, &scope.known, &mut scope.shapes, &mut scope.axes)?;
         let Some(produced) = scope.shapes.get(vi.name) else {
@@ -635,13 +662,13 @@ fn unspell_unbound<N>(graph: &Graph<N>, shapes: &mut HashMap<String, Shape>) {
 
 /// `node`'s core operations, each checked as it is written: its function's
 /// body where its operator is a function, and its own otherwise.
-fn checked_node(node: &Node, scope: &mut Checked, opset: Option<i64>) -> Result<List<CoreNode>, InferError> {
+fn checked_node(node: &Node, scope: &mut Checked, opset: Option<i64>) -> Result<List<CoreNode<CoreOp>>, InferError> {
     let body = function_body(node, opset, &scope.elements).map_err(|e| InferError::Decomposition(e))?;
     let stretched = match &body {
         Some(written) => stretched_operands(node, written),
         null => [] as List<i32>,
     };
-    let mut core: List<CoreNode> = [];
+    let mut core: List<CoreNode<CoreOp>> = [];
     // A body is written in core operators, so its nodes are not expanded
     // again.
     for let written of body.unwrap_or([*node]) {
@@ -698,34 +725,71 @@ internal fn fresh<L: Located>(
 }
 
 /// Check `operation`, whose operands `scope` holds.
-fn interpret(operation: &CoreNode, scope: &mut Checked) -> Result<(), InferError> {
+fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Result<(), InferError> {
     let site = operation.origin;
     fresh(&site, &operation.results, &operation.operands, scope)?;
     scope.owed.extend(&operation.owed);
-    if let If(b) = &operation.op {
-        return rebranched(operation, b, scope);
+    match &operation.op {
+        If(b) => {
+            return rebranched(operation, b, scope);
+        },
+        // Neither reads an operand's elements, so each folds whatever the
+        // build knows of its operands.
+        Constant(k) => {
+            hold_known(operation, in_width(*k, operation), scope);
+        },
+        ShapeOf(span) => {
+            hold_known(operation, shape_of(&operation.operands[0], span, &scope.known, &scope.shapes), scope);
+        },
+        Computed(op) => {
+            if let Some(k) = fold(operation, op, &scope.known).map_err(|reason| refusal(&site, reason))? {
+                hold_known(operation, k, scope);
+                return Result::Ok(());
+            }
+            materialize_read(operation, &op.facts(), scope)?;
+            let results = typed_results(operation, op, scope)?;
+            hold_results(operation, results, scope)?;
+        },
+        Attention(options) => {
+            let read = materialize_read(operation, &ATTENTION_FACTS, scope)?;
+            let shapes = attention(operation, options, &scope.shapes, &scope.known, &mut scope.owed, &mut scope.axes)?;
+            hold_results(operation, [shapes, shared_element(&site, &read, &scope.elements, false)?], scope)?;
+        },
     }
-    match fold(operation, &scope.known, &scope.shapes) {
-        Ok(Some(k)) => {
-            scope.elements[operation.results[0]] = k.element();
-            scope.known[operation.results[0]] = k;
-            return Result::Ok(());
-        },
-        Ok(null) => {
-        },
-        Err(reason) => {
-            return Result::Err(refusal(&site, reason));
-        },
-    }
-    let mut computed: List<String> = [];
-    let facts = operation.op.facts();
+    return Result::Ok(());
+}
+
+/// Hold `k` as the tensor `operation` produces.
+fn hold_known(operation: &CoreNode<CoreOp>, k: Known, scope: &mut Checked) {
+    scope.elements[operation.results[0]] = k.element();
+    scope.known[operation.results[0]] = k;
+}
+
+/// Materialize each operand whose elements `operation` reads, by its `facts`,
+/// and name them.
+fn materialize_read(
+    operation: &CoreNode<CoreOp>,
+    facts: &OpFacts,
+    scope: &mut Checked,
+) -> Result<List<String>, InferError> {
+    let mut read: List<String> = [];
     for let [index, input] of operation.operands.into_iter().enumerate() {
         if facts.reads_elements(index) {
             materialize(&input, &scope.known, &mut scope.shapes, &mut scope.axes)?;
-            computed.push(input);
+            read.push(input);
         }
     }
-    let [shapes, element] = typed_results(operation, &computed, scope)?;
+    return Result::Ok(read);
+}
+
+/// Hold the `shapes` of `operation`'s results, each of `element` where emit
+/// computes it.
+fn hold_results(
+    operation: &CoreNode<CoreOp>,
+    results: [List<Shape>, Option<ElementKind>],
+    scope: &mut Checked,
+) -> Result<(), InferError> {
+    let [shapes, element] = results;
     for let [i, shape] of shapes.into_iter().enumerate() {
         let output = operation.results[i];
         // An optional output left unnamed is not computed.
@@ -740,12 +804,12 @@ fn interpret(operation: &CoreNode, scope: &mut Checked) -> Result<(), InferError
     return Result::Ok(());
 }
 
-/// A typed operation's results: their shapes, and the element they produce,
-/// `None` where emit refuses it. `read` are the operands it reads the
-/// elements of. An elementwise one's operands broadcast to its shape.
+/// A computed operation's results: their shapes, and the element they
+/// produce, `None` where emit refuses it. An elementwise one's operands
+/// broadcast to its shape.
 fn typed_results(
-    operation: &CoreNode,
-    read: &List<String>,
+    operation: &CoreNode<CoreOp>,
+    op: &ComputedOp,
     scope: &mut Checked,
 ) -> Result<[List<Shape>, Option<ElementKind>], InferError> {
     let origin = &operation.origin;
@@ -756,11 +820,7 @@ fn typed_results(
         origin,
         a.elementwise(b, origin.op.name(), &mut scope.owed, &mut scope.axes),
     );
-    let one: Result<[Shape, Option<ElementKind>], InferError> = match operation.op {
-        Attention(options) => {
-            let shapes = attention(operation, &options, &scope.shapes, &scope.known, &mut scope.owed, &mut scope.axes)?;
-            return Result::Ok([shapes, shared_element(origin, read, &scope.elements, false)?]);
-        },
+    let one: Result<[Shape, Option<ElementKind>], InferError> = match *op {
         Unary(_) => Result::Ok([
             operand(0),
             computed_in(false)?,
@@ -956,26 +1016,21 @@ fn typed_results(
         },
         PackedMatMul(p) => {
             let shape = packed_product_shape(operation, &p, scope)?;
-            Result::Ok([shape, packed_element(operation, &[1], &[3], 2, &scope.elements)?]);
+            Result::Ok([shape, packed_element(operation, &[PRODUCT_WEIGHT], &scope.elements)?]);
         },
         PackedGather(q) => {
             let shape = packed_gather_shape(operation, &q, scope)?;
-            Result::Ok([shape, packed_element(operation, &[0], &[3], 2, &scope.elements)?]);
+            Result::Ok([shape, packed_element(operation, &[GATHERED_TABLE], &scope.elements)?]);
         },
         Experts(m) => {
             let shape = mixture(operation, &m, scope)?;
             let computed = packed_element(
                 operation,
-                &[QMOE_UP, QMOE_DOWN],
-                &[QMOE_UP_ZERO_POINTS, QMOE_DOWN_ZERO_POINTS],
-                QMOE_UP + 1,
+                &[EXPERTS_UP.weight, EXPERTS_DOWN.weight],
                 &scope.elements,
             )?;
             Result::Ok([shape, computed]);
         },
-        // `interpret` checks an `If` apart, and a constant and a shape always
-        // fold.
-        Constant(_) | ShapeOf(_) | If(_) => unreachable(),
     };
     let [shape, produced] = one?;
     return Result::Ok([
@@ -1015,7 +1070,7 @@ fn shared_element(
 }
 
 /// An `If` as its core operation, each branch checked in a scope of its own.
-fn branched(node: &Node, scope: &mut Checked) -> Result<CoreNode, InferError> {
+fn branched(node: &Node, scope: &mut Checked) -> Result<CoreNode<CoreOp>, InferError> {
     materialize(&node.inputs[0], &scope.known, &mut scope.shapes, &mut scope.axes)?;
     branch_condition(node, &node.inputs[0], scope)?;
     let [then_branch, then_scope] = checked_branch(node, "then_branch", scope)?;
@@ -1035,7 +1090,7 @@ fn branched(node: &Node, scope: &mut Checked) -> Result<CoreNode, InferError> {
 }
 
 /// `branched` for an `If` already in core operations.
-fn rebranched(operation: &CoreNode, b: &Branches, scope: &mut Checked) -> Result<(), InferError> {
+fn rebranched(operation: &CoreNode<CoreOp>, b: &Branches<CoreOp>, scope: &mut Checked) -> Result<(), InferError> {
     let origin = &operation.origin;
     let condition = &operation.operands[0];
     materialize(condition, &scope.known, &mut scope.shapes, &mut scope.axes)?;
@@ -1053,7 +1108,7 @@ fn rebranched(operation: &CoreNode, b: &Branches, scope: &mut Checked) -> Result
 fn joined_branches<L: Located>(
     node: &L,
     results: &List<String>,
-    arms: &Branches,
+    arms: &Branches<CoreOp>,
     then_scope: Checked,
     else_scope: Checked,
     scope: &mut Checked,
@@ -1196,7 +1251,7 @@ fn branch_condition<L: Located>(node: &L, condition: &String, scope: &Checked) -
 
 /// The graph an `If` attribute holds, checked in a copy of `scope` that owes
 /// nothing yet.
-fn checked_branch(node: &Node, attr: String, scope: &Checked) -> Result<[Graph<CoreNode>, Checked], InferError> {
+fn checked_branch(node: &Node, attr: String, scope: &Checked) -> Result<[Graph<CoreNode<CoreOp>>, Checked], InferError> {
     let Some(a) = node.attr(attr) else {
         return attr_read(node, Result::Err(absent(attr)));
     };
@@ -1222,7 +1277,7 @@ fn checked_branch(node: &Node, attr: String, scope: &Checked) -> Result<[Graph<C
 }
 
 /// The scope a branch of an already checked `graph` is checked in again.
-fn rechecked_branch(graph: &Graph<CoreNode>, scope: &Checked) -> Result<Checked, InferError> {
+fn rechecked_branch(graph: &Graph<CoreNode<CoreOp>>, scope: &Checked) -> Result<Checked, InferError> {
     let mut inner = branch_scope(scope);
     rechecked_graph(graph, &mut inner)?;
     inner.axes.depth -= 1;
@@ -1249,29 +1304,27 @@ fn distinct(owed: List<Condition>) -> List<Condition> {
     return kept;
 }
 
-/// A packed operation's element, its scales', operand `scales_at`: the
-/// `packed` weights and the `zero_points` are `u8`, a gather's indices `i64`
-/// or `i32`, and every other operand that float.
+/// A packed operation's element, the first of its `weights`' scales': each
+/// packed weight and its zero points are `u8`, a gather's indices `i64` or
+/// `i32`, and every other operand that float.
 fn packed_element(
-    operation: &CoreNode,
-    packed: &List<i32>,
-    zero_points: &List<i32>,
-    scales_at: i32,
+    operation: &CoreNode<CoreOp>,
+    weights: &List<PackedWeight>,
     elements: &HashMap<String, ElementKind>,
 ) -> Result<Option<ElementKind>, InferError> {
     let op = operation.origin.op;
-    let gathers = operation.op matches { PackedGather(_) };
-    let scales = operation.operands[scales_at];
+    let gathers = operation.op matches { Computed(PackedGather(_)) };
+    let scales = operation.operands[weights[0].scales];
     let element = elements.get(scales);
     for let [index, input] of operation.operands.into_iter().enumerate() {
         let Some(p) = elements.get(input) else {
             continue;
         };
-        let [wanted, why] = if packed.contains(&index) {
+        let [wanted, why] = if weights.into_iter().any(|w| w.packed == index) {
             [ElementKind::U8, "the weight is packed in"];
-        } else if zero_points.contains(&index) {
+        } else if weights.into_iter().any(|w| w.zero_points == index) {
             [ElementKind::U8, "zero points are packed in"];
-        } else if gathers && index == 1 {
+        } else if gathers && index == GATHERED_INDICES {
             if !is_index(p) {
                 return Result::Err(refusal(operation, `operand ${input} is ${p}, and ${op} indexes with i64 or i32`));
             }
@@ -1308,7 +1361,7 @@ fn materialize(
     for let e of k.extents {
         dims.push(Dim::Static(e));
     }
-    shapes[*tensor] = shape_of(&ValueInfo { name: *tensor, dtype: "", rank: Rank::Dims(dims) }, axes)?;
+    shapes[*tensor] = declared_shape(&ValueInfo { name: *tensor, dtype: "", rank: Rank::Dims(dims) }, axes)?;
     return Result::Ok(());
 }
 
@@ -1397,7 +1450,7 @@ fn declare_dims(vi: &ValueInfo, shape: &Shape, owed: &mut List<Condition>, axes:
 
 /// The axes a value info declares, each a class of its own, given its extent
 /// by the graph.
-fn shape_of(vi: &ValueInfo, axes: &mut Axes) -> Result<Shape, InferError> {
+fn declared_shape(vi: &ValueInfo, axes: &mut Axes) -> Result<Shape, InferError> {
     let Some(dims) = dims_of(&vi.rank) else {
         builtin::cold_path();
         return Result::Err(InferError::UnrankedTensor(vi.name));
@@ -1444,7 +1497,7 @@ fn param_of(dim: &Dim) -> Option<String> {
 /// A `Concat` the run computes, since some operand is only known then. The
 /// operands meet on every other axis, and the joined axis, as long as their
 /// parts together, is new.
-fn joined(operation: &CoreNode, axis: i32, scope: &mut Checked) -> Result<Shape, InferError> {
+fn joined(operation: &CoreNode<CoreOp>, axis: i32, scope: &mut Checked) -> Result<Shape, InferError> {
     let origin = &operation.origin;
     let first = scope.shapes[operation.operands[0]];
     if operation.operands.len() == 1 {
@@ -1508,7 +1561,7 @@ fn regrouped(output: &String, operand: &Shape, targets: &List<Extent>, classes: 
 /// An axis it narrows is new. One cut to one position keeps its class, as a
 /// reduction keeping its axis does. Where that position exists only for some
 /// inputs, as the last one of an axis that may be empty, the inputs owe it.
-fn sliced(operation: &CoreNode, x: &Shape, cuts: &List<Cut>, scope: &mut Checked) -> Shape {
+fn sliced(operation: &CoreNode<CoreOp>, x: &Shape, cuts: &List<Cut>, scope: &mut Checked) -> Shape {
     let mut axes = x.axes;
     for let cut of *cuts {
         if let Some(conditions) = cut.extent.oneness() {
@@ -1601,7 +1654,7 @@ fn filled(origin: &Origin, shape: &String, output: &String, scope: &mut Checked)
 /// the end, as arithmetic broadcasts two operands. An axis the operand stretches
 /// from 1, or lacks, is new; one it keeps owes that the target's extent is 1 or
 /// its own.
-fn expanded(operation: &CoreNode, x: &Shape, scope: &mut Checked) -> Result<Shape, InferError> {
+fn expanded(operation: &CoreNode<CoreOp>, x: &Shape, scope: &mut Checked) -> Result<Shape, InferError> {
     let node = &operation.origin;
     let target = known_polys(&operation.operands[1], &scope.known).map_err(|reason| refusal(node, reason))?;
     let rank = i32::max(x.rank(), target.len());
@@ -1639,7 +1692,11 @@ fn blocks_of(width: i32, q: &Quantization) -> [i32, i32] {
 /// A `MatMulNBits`'s output: its input with the last axis, `K` long, become
 /// the weight's `N` rows. The weight, its scales, its zero points and its bias
 /// must be laid out as `K`, `N` and the packing say.
-fn packed_product_shape(operation: &CoreNode, p: &PackedProduct, scope: &mut Checked) -> Result<Shape, InferError> {
+fn packed_product_shape(
+    operation: &CoreNode<CoreOp>,
+    p: &PackedProduct,
+    scope: &mut Checked,
+) -> Result<Shape, InferError> {
     let [q, k, n] = [p.q, p.k, p.n];
     let a = scope.shapes[operation.operands[0]];
     if a.rank() == 0 {
@@ -1652,26 +1709,42 @@ fn packed_product_shape(operation: &CoreNode, p: &PackedProduct, scope: &mut Che
         return Result::Err(refusal(operation, `the input's last axis is ${last} long, and K is ${k}`));
     }
     let [blocks, zero_bytes] = blocks_of(k, &q);
-    laid_out(operation, scope, 1, [n, blocks, q.block * q.bits / 8])?;
-    let weight = scope.shapes[operation.operands[1]];
-    laid_out(operation, scope, 2, [n, blocks])?;
-    shares_axes(operation, scope, 2, &weight.axes[0..<2].to_list())?;
-    if operation.has_operand(3) {
-        laid_out(operation, scope, 3, [n, zero_bytes])?;
-        shares_axes(operation, scope, 3, &[weight.axes[0]])?;
+    let w = PRODUCT_WEIGHT;
+    laid_out(operation, scope, w.packed, [n, blocks, q.block * q.bits / 8])?;
+    let weight = scope.shapes[operation.operands[w.packed]];
+    laid_along(operation, scope, w.scales, [n, blocks], &weight.axes[0..<2].to_list())?;
+    if operation.has_operand(w.zero_points) {
+        laid_along(operation, scope, w.zero_points, [n, zero_bytes], &[weight.axes[0]])?;
     }
-    if operation.has_operand(5) {
-        laid_out(operation, scope, 5, [n])?;
-        shares_axes(operation, scope, 5, &[weight.axes[0]])?;
+    if operation.has_operand(PRODUCT_BIAS) {
+        laid_along(operation, scope, PRODUCT_BIAS, [n], &[weight.axes[0]])?;
     }
     let mut axes = a.axes[0..<a.rank() - 1].to_list();
     axes.push(weight.axes[0]);
     return Result::Ok(Shape { axes });
 }
 
+/// Operand `index` of `extents`, its leading axes made `axes`, which its
+/// packing lays it out along.
+fn laid_along(
+    operation: &CoreNode<CoreOp>,
+    scope: &mut Checked,
+    index: i32,
+    extents: List<i32>,
+    axes: &List<Axis>,
+) -> Result<(), InferError> {
+    laid_out(operation, scope, index, extents)?;
+    return shares_axes(operation, scope, index, axes);
+}
+
 /// Operand `index`'s leading axes made `axes`, which its packing lays it out
 /// along.
-fn shares_axes(operation: &CoreNode, scope: &mut Checked, index: i32, axes: &List<Axis>) -> Result<(), InferError> {
+fn shares_axes(
+    operation: &CoreNode<CoreOp>,
+    scope: &mut Checked,
+    index: i32,
+    axes: &List<Axis>,
+) -> Result<(), InferError> {
     let own = scope.shapes[operation.operands[index]];
     for let [i, axis] of axes.into_iter().enumerate() {
         agree_at(operation, &own.axes[i], axis, &mut scope.owed, &mut scope.axes)?;
@@ -1682,10 +1755,11 @@ fn shares_axes(operation: &CoreNode, scope: &mut Checked, index: i32, axes: &Lis
 /// A `GatherBlockQuantized`'s output: its indices' axes, then the values of
 /// the row each takes. Loam gathers a table packed in `u8` as onnxruntime
 /// defines one, along its rows and quantized along each.
-fn packed_gather_shape(operation: &CoreNode, q: &Quantization, scope: &mut Checked) -> Result<Shape, InferError> {
-    let data = scope.shapes[operation.operands[0]];
+fn packed_gather_shape(operation: &CoreNode<CoreOp>, q: &Quantization, scope: &mut Checked) -> Result<Shape, InferError> {
+    let t = GATHERED_TABLE;
+    let data = scope.shapes[operation.operands[t.packed]];
     if data.rank() != 2 {
-        return Result::Err(operand_rank(operation, 0, data.rank(), 2));
+        return Result::Err(operand_rank(operation, t.packed, data.rank(), 2));
     }
     let [Static(rows), Static(bytes)] = [data.axes[0].extent, data.axes[1].extent] else {
         return Result::Err(refusal(operation, "a packed table's extents are static"));
@@ -1695,35 +1769,25 @@ fn packed_gather_shape(operation: &CoreNode, q: &Quantization, scope: &mut Check
     }
     let width = bytes * (8 / q.bits);
     let [blocks, zero_bytes] = blocks_of(width, q);
-    laid_out(operation, scope, 2, [rows, blocks])?;
-    shares_axes(operation, scope, 2, &[data.axes[0]])?;
-    if operation.has_operand(3) {
-        laid_out(operation, scope, 3, [rows, zero_bytes])?;
-        shares_axes(operation, scope, 3, &[data.axes[0]])?;
+    laid_along(operation, scope, t.scales, [rows, blocks], &[data.axes[0]])?;
+    if operation.has_operand(t.zero_points) {
+        laid_along(operation, scope, t.zero_points, [rows, zero_bytes], &[data.axes[0]])?;
     }
-    let indices = scope.shapes[operation.operands[1]];
+    let indices = scope.shapes[operation.operands[GATHERED_INDICES]];
     let mut axes = indices.axes;
     axes.push(new_axis(&operation.results[0], indices.rank(), Extent::Static(width), &mut scope.axes));
     return Result::Ok(Shape { axes });
 }
 
-/// The operands a `QMoE` reads: its input and router, then each projection's
-/// packed weight, scales and bias, then the zero points. Operands past the
-/// second projection's zero points are refused.
-pub global QMOE_UP: i32 = 2;
-pub global QMOE_DOWN: i32 = 5;
-global QMOE_GATED: i32 = 8;
-pub global QMOE_UP_ZERO_POINTS: i32 = 11;
-pub global QMOE_DOWN_ZERO_POINTS: i32 = 12;
-
 /// A `QMoE`'s output, its input's shape. The input is `[tokens, hidden]` or
 /// `[batch, sequence, hidden]`, and the router `[tokens, experts]`. Each
 /// expert's first projection gives a gate and an up value for each of `inner`
 /// values, interleaved, and its second gives `hidden` back, each packed as its
-/// operands' extents and the packing say.
-fn mixture(operation: &CoreNode, m: &ExpertMixture, scope: &mut Checked) -> Result<Shape, InferError> {
+/// operands' extents and the packing say. An operand neither projection reads
+/// is refused.
+fn mixture(operation: &CoreNode<CoreOp>, m: &ExpertMixture, scope: &mut Checked) -> Result<Shape, InferError> {
     let [options, q] = [m.options, m.q];
-    for let index of [QMOE_UP + 1, QMOE_DOWN, QMOE_DOWN + 1] {
+    for let index of [EXPERTS_UP.weight.scales, EXPERTS_DOWN.weight.packed, EXPERTS_DOWN.weight.scales] {
         if !operation.has_operand(index) {
             return Result::Err(refusal(
                 operation,
@@ -1731,9 +1795,10 @@ fn mixture(operation: &CoreNode, m: &ExpertMixture, scope: &mut Checked) -> Resu
             ));
         }
     }
-    for let index of (QMOE_GATED..<operation.operands.len())
-        .into_iter()
-        .filter(|i| i != QMOE_UP_ZERO_POINTS && i != QMOE_DOWN_ZERO_POINTS) {
+    // The input and the router, then the experts' weights.
+    let mut read: List<i32> = [0, 1];
+    read.extend(&expert_operands());
+    for let index of (0..<operation.operands.len()).into_iter().filter(|i| !read.contains(&i)) {
         if operation.has_operand(index) {
             return Result::Err(
                 refusal(
@@ -1775,7 +1840,7 @@ fn mixture(operation: &CoreNode, m: &ExpertMixture, scope: &mut Checked) -> Resu
     if options.k > experts {
         return Result::Err(attribute_error(operation, "k", `is ${options.k}, and there are ${experts} experts`));
     }
-    let Static(gated) = shape(QMOE_UP).axes[1].extent else {
+    let Static(gated) = shape(EXPERTS_UP.weight.packed).axes[1].extent else {
         return Result::Err(refusal(operation, "the experts' widths must be numbers"));
     };
     let inner = gated / 2;
@@ -1785,32 +1850,30 @@ fn mixture(operation: &CoreNode, m: &ExpertMixture, scope: &mut Checked) -> Resu
             `a gate and up row of ${gated} into ${hidden} must be whole blocks of ${q.block}, and pairs`,
         ));
     }
-    for let [at, zeros, rows, width] of [
-        [QMOE_UP, QMOE_UP_ZERO_POINTS, gated, hidden],
-        [QMOE_DOWN, QMOE_DOWN_ZERO_POINTS, hidden, inner],
+    for let [p, rows, width] of [
+        [EXPERTS_UP, gated, hidden],
+        [EXPERTS_DOWN, hidden, inner],
     ] {
+        let w = p.weight;
         let [blocks, zero_bytes] = blocks_of(width, &q);
-        laid_out(operation, scope, at, [experts, rows, width * q.bits / 8])?;
-        let leading = shape(at).axes[0..<2].to_list();
-        laid_out(operation, scope, at + 1, [experts, rows, blocks])?;
-        shares_axes(operation, scope, at + 1, &leading)?;
-        if operation.has_operand(at + 2) {
-            laid_out(operation, scope, at + 2, [experts, rows])?;
-            shares_axes(operation, scope, at + 2, &leading)?;
+        laid_out(operation, scope, w.packed, [experts, rows, width * q.bits / 8])?;
+        let leading = shape(w.packed).axes[0..<2].to_list();
+        laid_along(operation, scope, w.scales, [experts, rows, blocks], &leading)?;
+        if operation.has_operand(p.bias) {
+            laid_along(operation, scope, p.bias, [experts, rows], &leading)?;
         }
-        if operation.has_operand(zeros) {
-            laid_out(operation, scope, zeros, [experts, rows, zero_bytes])?;
-            shares_axes(operation, scope, zeros, &leading)?;
+        if operation.has_operand(w.zero_points) {
+            laid_along(operation, scope, w.zero_points, [experts, rows, zero_bytes], &leading)?;
         }
     }
-    shares_axes(operation, scope, QMOE_UP, &[router.axes[1]])?;
-    shares_axes(operation, scope, QMOE_DOWN, &[router.axes[1], x.axes[x.rank() - 1]])?;
+    shares_axes(operation, scope, EXPERTS_UP.weight.packed, &[router.axes[1]])?;
+    shares_axes(operation, scope, EXPERTS_DOWN.weight.packed, &[router.axes[1], x.axes[x.rank() - 1]])?;
     return Result::Ok(x);
 }
 
 /// Why operand `index` of a packed operation is not of `extents`, which its
 /// packing makes it.
-fn laid_out(operation: &CoreNode, scope: &Checked, index: i32, extents: List<i32>) -> Result<(), InferError> {
+fn laid_out(operation: &CoreNode<CoreOp>, scope: &Checked, index: i32, extents: List<i32>) -> Result<(), InferError> {
     let own = scope.shapes[operation.operands[index]].extents();
     if own.len() == extents.len() && (0..<own.len()).into_iter().all(|i| own[i].agrees(&Extent::Static(extents[i]))) {
         return Result::Ok(());
@@ -1825,7 +1888,7 @@ fn laid_out(operation: &CoreNode, scope: &Checked, index: i32, extents: List<i32
 
 /// The first present cache an attention names, whose axis holds the positions
 /// both caches hold.
-pub fn named_present(operation: &CoreNode) -> Option<String> {
+pub fn named_present<Op>(operation: &CoreNode<Op>) -> Option<String> {
     return operation.results.into_iter().skip(1).find(|o| o != "");
 }
 
@@ -1839,14 +1902,14 @@ pub fn named_present(operation: &CoreNode) -> Option<String> {
 /// broadcasts its mask so, and a `GroupQueryAttention` bias of one row, which
 /// onnxruntime documents at the sequence's extent, broadcasts the same.
 fn attention(
-    node: &CoreNode,
+    node: &CoreNode<CoreOp>,
     options: &AttentionOptions,
     shapes: &HashMap<String, Shape>,
     known: &HashMap<String, Known>,
     owed: &mut List<Condition>,
     classes: &mut Axes,
 ) -> Result<List<Shape>, InferError> {
-    let operands = AttentionOperands::of(node);
+    let operands = AttentionOperands::of(&node.operands);
     // The decomposition and `spell_attentions` hold each operand to its rank.
     let ranked = |tensor: &String, rank: i32| -> Shape {
         let shape = shapes[*tensor];
@@ -1973,7 +2036,7 @@ fn stated_extent<L: Located>(
 /// sequence, positions]` of the queries `q`: a score at each position, the
 /// batch stretching as a broadcast does, and no axis standing for the heads.
 fn biased_scores(
-    node: &CoreNode,
+    node: &CoreNode<CoreOp>,
     bias: &Shape,
     q: &Shape,
     positions: &Axis,
@@ -2057,7 +2120,7 @@ pub fn range_bounds(
 /// A window's output: the two leading axes it carries through, and one axis
 /// per spatial position, each new.
 fn windowed(
-    operation: &CoreNode,
+    operation: &CoreNode<CoreOp>,
     lead: [Axis, Axis],
     window: &Geometry,
     classes: &mut Axes,

@@ -4,10 +4,10 @@
 
 use { HashMap, HashSet } from "core:collections";
 use { Extent } from "./extent.wado";
-use { AttentionOperands, CoreNode, Cut, RightMatrix } from "./core.wado";
+use { AttentionOperands, ComputedOp, CoreNode, Cut, RightMatrix } from "./core.wado";
 use { Graph, settled } from "./graph.wado";
 use { Checked, named_present, range_bounds } from "./infer.wado";
-use { branches, lowering_of } from "./lowering.wado";
+use { lowering_of } from "./lowering.wado";
 use { Poly } from "./poly.wado";
 use { Axis, Shape } from "./shape.wado";
 
@@ -173,7 +173,7 @@ fn keeps_lifted(operation: &CoreNode, read: &List<String>) -> bool {
     if let Some(axis) = facts.gather_axis {
         return axis == 0 && !read.contains(&operation.operands[0]);
     }
-    return facts.elementwise || operation.op matches { Reshape(_) | Carry(_) };
+    return facts.elementwise || operation.op matches { Computed(Reshape(_) | Carry(_)) };
 }
 
 /// The rows' own lengths as one batch reads them: along `rows`, counted by
@@ -235,10 +235,10 @@ impl Judge {
                         lifted.insert(operation.results[0]);
                     }
                 },
-                _::Branch => {
+                Branch(pair) => {
                     refused_at(operation, lifted_read(lifted, &operands[0]))?;
                     let mut planned: List<RowScope> = [];
-                    for let b of branches(operation, checked) {
+                    for let b of pair {
                         let mut inner = *lifted;
                         let mut branch_plan = RowScope {};
                         self.scope(
@@ -261,7 +261,8 @@ impl Judge {
                     }
                     plan.branches[operation.results[0]] = [planned[0], planned[1]];
                 },
-                _::Operation => refused_at(operation, self.operation(operation, checked, lifted, plan))?,
+                Computed(op) => refused_at(operation, self.computed(operation, &op, checked, lifted, plan))?,
+                Attention(_) => refused_at(operation, self.attention(operation, checked, lifted))?,
             }
         }
         for let vi of &graph.outputs {
@@ -349,12 +350,34 @@ impl Judge {
         return null;
     }
 
-    /// Why `operation`, which `build` writes, refuses each row its own
-    /// lengths. A tensor it computes from them joins `lifted`, and how `build`
-    /// writes a node reading or computing one joins `plan`.
-    fn operation(
+    /// Why `operation`, an attention, refuses each row its own lengths.
+    fn attention(&self, operation: &CoreNode, checked: &Checked, lifted: &HashSet<String>) -> Option<String> {
+        let read = lifted_operands(operation, lifted);
+        if !read.is_empty() {
+            return lifted_read(lifted, &read[0]);
+        }
+        let shapes = &checked.shapes;
+        let q = shapes[operation.operands[0]];
+        let operands = AttentionOperands::of(&operation.operands);
+        if let Some([key_past, _]) = &operands.past
+            && let Some(why) = self.operand(&shapes[*key_past].axes[2].extent.poly(), &q) {
+            return Option::Some(why);
+        }
+        // Lengths it is given bound each row's keys; otherwise the positions
+        // the presents hold do.
+        if operands.sequence_lengths != null {
+            return null;
+        }
+        return self.operand(&shapes[named_present(operation).unwrap()].axes[2].extent.poly(), &q);
+    }
+
+    /// Why `operation`, which computes `op`, refuses each row its own lengths.
+    /// A tensor it computes from them joins `lifted`, and how `build` writes a
+    /// node reading or computing one joins `plan`.
+    fn computed(
         &self,
         operation: &CoreNode,
+        op: &ComputedOp,
         checked: &Checked,
         lifted: &mut HashSet<String>,
         plan: &mut RowScope,
@@ -362,7 +385,7 @@ impl Judge {
         let shapes = &checked.shapes;
         let output = operation.results[0];
         let out = shapes[output];
-        if operation.op matches { _::Range } {
+        if op matches { _::Range } {
             let [start, _, delta] = settled(range_bounds(&operation.origin, &operation.operands, &checked.known));
             if !self.reads(&start) && !self.reads(&delta) {
                 return null;
@@ -374,7 +397,7 @@ impl Judge {
             return self.value(&delta);
         }
         let read = lifted_operands(operation, lifted);
-        let facts = operation.op.facts();
+        let facts = op.facts();
         if facts.elementwise {
             // An elementwise operation keeps the rows apart, and folds them
             // into the output's axis where it has one.
@@ -406,21 +429,7 @@ impl Judge {
             return null;
         }
         let x = || shapes[operation.operands[0]];
-        return match &operation.op {
-            Attention(_) => {
-                let q = x();
-                let operands = AttentionOperands::of(operation);
-                if let Some([key_past, _]) = &operands.past
-                    && let Some(why) = self.operand(&shapes[*key_past].axes[2].extent.poly(), &q) {
-                    return Option::Some(why);
-                }
-                // Lengths it is given bound each row's keys; otherwise the
-                // positions the presents hold do.
-                if operands.sequence_lengths != null {
-                    return null;
-                }
-                self.operand(&shapes[named_present(operation).unwrap()].axes[2].extent.poly(), &q);
-            },
+        return match op {
             PackedGather(_) => self.gathered(&x(), 0),
             PackedMatMul(_) => {
                 let left = x();
@@ -446,9 +455,8 @@ impl Judge {
             Conv(_) | MaxPool(_) => null,
             Gemm(g) => self.contracted(&x(), g.contracted_a(), &shapes[operation.operands[1]], g.contracted_b()),
             Fill(_) | Part(_) | Reshape(_) | Carry(_) | _::Expand | Transpose(_) => null,
-            // The scope walk judges a branch, stage 0 folds a constant and a
-            // shape, and a range and an elementwise operation returned above.
-            _ => unreachable(),
+            // Each returned above.
+            _::Range | Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) => unreachable(),
         };
     }
 

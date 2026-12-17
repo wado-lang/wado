@@ -37,7 +37,7 @@ ${weights}
 test "a weight's transpose only a product reads is read as the weight is stored" {
     let [graph, checked] = head(false, false);
     assert graph.nodes.len() == 1;
-    assert graph.nodes[0].op matches { MatMul(_::Transposed) };
+    assert graph.nodes[0].op matches { Computed(MatMul(_::Transposed)) };
     assert `${graph.nodes[0].op}` == "MatMul<transposed>";
     assert graph.nodes[0].operands == ["X", "E"] as List<String>;
     assert checked.shapes["Y"].polys() == [
@@ -53,7 +53,7 @@ test "a transpose of an input, or one read again, stays" {
         head(false, true),
     ] {
         assert graph.nodes.len() == 2;
-        assert graph.nodes[1].op matches { MatMul(_::AsGiven) };
+        assert graph.nodes[1].op matches { Computed(MatMul(_::AsGiven)) };
     }
 }
 
@@ -148,7 +148,7 @@ test "an attention spelled in parts over a causal table is one operation" {
     let Attention(options) = a.op else {
         panic("the graph computes the spelled attention alone");
     };
-    let operands = AttentionOperands::of(&a);
+    let operands = AttentionOperands::of(&a.operands);
     assert [operands.query, operands.key, operands.value] == ["Q", "K", "V"];
     assert operands.past == Option::Some(["PastK", "PastV"]);
     assert operands.bias == Option::Some("Bias");

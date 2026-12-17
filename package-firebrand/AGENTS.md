@@ -7,19 +7,17 @@ comment, exactly or fuzzily, for a coding agent to call instead of grep. The
 
 ## Architecture
 
-A language adapter parses a file with its Gale parser and hands `decls` the
-parse's `walk`, which copies the tree's nodes and tokens into `Nodes`. A
-`Grammar`, keyed by that grammar's `NodeKind`, says which node kinds start an
-item, are its attributes, declare something, own members, name an `impl`'s
-types, name a declaration or hold test code.
-`extract` then reads the declarations off the nodes and tokens alone, so the
-two languages share it; whatever the lexer can tell is read from the tokens
-rather than the text. The search
-indexes each declaration's words by field and ranks them against the query,
-and a query that spells signature punctuation is also matched as a token
-pattern. A query shaped as a symbol is matched by name, owner and module path
-instead, and falls back to the search only when it names nothing. The CLI lists the files through Git and keeps each file's
-declarations in a cache keyed by its size and modification time.
+Firebrand has four parts: a language adapter per language, the extraction, the
+search and the CLI.
+
+- An adapter parses a file with its Gale parser, and describes its grammar's
+  node kinds to the extraction.
+- The extraction reads the declarations off the nodes and tokens alone, so the
+  two languages share it. Whatever the lexer can tell is read from the tokens
+  rather than the text.
+- The search ranks the declarations against a query. A query shaped as a
+  symbol is resolved by name, owner and module path instead.
+- The CLI chooses the files and caches each one's declarations.
 
 ## Running tests
 

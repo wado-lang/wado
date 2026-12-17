@@ -3,8 +3,9 @@
 Syntax highlighter for HTML that highlights what is embedded in a page as the
 language it is written in. A `<script>` body is highlighted as JavaScript and a
 `<style>` body as CSS. The parsers are generated at build time by
-[Gale](../package-gale) from the [grammars-v4](https://github.com/antlr/grammars-v4)
-grammars in `assets/grammar/`.
+[Gale](../package-gale) from the
+[grammars-v4](https://github.com/antlr/grammars-v4) grammars in
+`assets/grammar/`.
 [WEP: Gale Highlight Query](../docs/wep-2026-07-12-gale-highlight-query.md)
 holds the design of the highlight queries.
 
@@ -13,7 +14,7 @@ holds the design of the highlight queries.
 ```wado
 use { highlight } from "wado-lang:gale-highlight-html";
 
-let fragment = highlight(src); // <span class="..."> HTML
+let fragment = highlight("<p>hi</p>"); // <span class="..."> HTML
 ```
 
 `highlight(source: String) -> String` renders a page to an HTML fragment. It
@@ -27,7 +28,7 @@ applies. A dotted capture like `string.regexp` becomes
 ## How a Region Gets Its Language
 
 The HTML grammar lexes a `<script>` or `<style>` body as one token, as a
-browser's tokenizer does. `src/lib.wado` hands that text to the parser of its
+browser's tokenizer does. The highlighter hands that text to the parser of its
 language, shifts the captures to where the text sits in the page, and merges
 them with the markup's own.
 
@@ -45,10 +46,9 @@ The opening `<script ...>` and `<style ...>` tags are one token to the grammar
 too. They are lexed again with the element name masked, so their attributes
 are captured like any other tag's.
 
-## The JavaScript Base
+## JavaScript
 
-`JavaScriptLexer.g4` and `JavaScriptParser.g4` name a `superClass`.
-`src/javascript.wado` is the Wado twin of the upstream Java base classes. It
+The JavaScript grammar's base classes are ported to Wado, so the highlighter
 tells a division from a regular expression, closes a template interpolation at
 its own brace, tracks `"use strict"`, and finds line breaks for automatic
 semicolon insertion.

@@ -3,17 +3,11 @@
 //! alike. A budget at load sets the slots, and which layers share a pool.
 
 use { HashMap, HashSet } from "core:collections";
-use { CoreNode, Quantization } from "./core.wado";
+use { CoreNode, Quantization, expert_operands } from "./core.wado";
 use { Graph } from "./graph.wado";
-use { Checked, QMOE_DOWN, QMOE_DOWN_ZERO_POINTS, QMOE_UP, QMOE_UP_ZERO_POINTS } from "./infer.wado";
+use { Checked } from "./infer.wado";
 use { branches_of } from "./lowering.wado";
 use { NameRegistry } from "wado-lang:wadopoet";
-
-/// The operands of a `QMoE` indexed by expert, in the order a pool holds them.
-global EXPERT_OPERANDS: List<i32> = [
-    QMOE_UP, QMOE_UP + 1, QMOE_UP + 2, QMOE_UP_ZERO_POINTS, QMOE_DOWN, QMOE_DOWN + 1, QMOE_DOWN + 2,
-    QMOE_DOWN_ZERO_POINTS,
-];
 
 /// The layers of one layout: each layer's expert weights in pool order, the
 /// host step that fetches each layer's experts, the marker naming the pools'
@@ -69,10 +63,10 @@ impl ExpertPlan {
         };
         let mut layouts: List<String> = [];
         for let operation of &graph.nodes {
-            let Experts(m) = &operation.op else {
+            let Computed(Experts(m)) = &operation.op else {
                 continue;
             };
-            let weights: List<String> = EXPERT_OPERANDS
+            let weights: List<String> = expert_operands()
                 .into_iter()
                 .filter(|i| operation.has_operand(i))
                 .map(|i| operation.operands[i])
@@ -143,7 +137,7 @@ impl ExpertPlan {
 /// extents, in pool order.
 fn layout_of(operation: &CoreNode, checked: &Checked) -> String {
     let mut parts: List<String> = [];
-    for let i of EXPERT_OPERANDS {
+    for let i of expert_operands() {
         if operation.has_operand(i) {
             let t = operation.operands[i];
             parts.push(`${i}:${checked.elements[t]}:${checked.shapes[t].polys():?}`);

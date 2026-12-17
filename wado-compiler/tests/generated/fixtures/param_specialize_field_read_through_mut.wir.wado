@@ -92,7 +92,7 @@ fn "param_specialize_field_read_through_mut.wado/$cm_export__run"() {
     let new_repr: ref Array<u8>;
     let is_negative_84: bool;
     let digit_count_86: i32;
-    let start_332: i32;
+    let start_340: i32;
     let $sroa_t_h0_956: i64;
     let $sroa_out_repr_976: ref Array<u8>;
     let $sroa_out_used_977: i32;
@@ -116,9 +116,9 @@ fn "param_specialize_field_read_through_mut.wado/$cm_export__run"() {
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_979(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_976, used: $sroa_out_used_977 }), is_negative_84);
         $sroa_out_repr_976 = $sroa_write_back_979.repr;
     }
-    start_332 = $sroa_out_used_977;
+    start_340 = $sroa_out_used_977;
     $sroa_out_used_977 = is_negative_84;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_976, start_332, $sroa_t_h0_956, digit_count_86);
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_976, start_340, $sroa_t_h0_956, digit_count_86);
     if @unlikely(local.tee is_negative_84($sroa_out_used_977 + 1) > builtin::array_len($sroa_out_repr_976)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_979(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_976, used: $sroa_out_used_977 }), is_negative_84);
@@ -135,9 +135,9 @@ fn "param_specialize_field_read_through_mut.wado/$cm_export__run"() {
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_979(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_976, used: $sroa_out_used_977 }), is_negative_84);
             $sroa_out_repr_976 = $sroa_write_back_979.repr;
         }
-        start_332 = $sroa_out_used_977;
+        start_340 = $sroa_out_used_977;
         $sroa_out_used_977 = is_negative_84;
-        builtin::array_set_u8($sroa_out_repr_976, start_332, 45);
+        builtin::array_set_u8($sroa_out_repr_976, start_340, 45);
     } else {
     }
     if @unlikely(local.tee is_negative_84($sroa_out_used_977 + digit_count_86) > builtin::array_len($sroa_out_repr_976)) {
@@ -145,9 +145,9 @@ fn "param_specialize_field_read_through_mut.wado/$cm_export__run"() {
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_979(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_976, used: $sroa_out_used_977 }), is_negative_84);
         $sroa_out_repr_976 = $sroa_write_back_979.repr;
     }
-    start_332 = $sroa_out_used_977;
+    start_340 = $sroa_out_used_977;
     $sroa_out_used_977 = is_negative_84;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_976, start_332, x_0, digit_count_86);
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_976, start_340, x_0, digit_count_86);
     $inline_core_prelude_string_wado_String__format_param_specialize_field_read_through_mut_wado__tmpl_6c8b9fd616cc152b__i64_i64___specialized0_specialized0_0__$inline_core_prelude_string_wado_String__internal_push_view_58: block {
         break $inline_core_prelude_string_wado_String__format_param_specialize_field_read_through_mut_wado__tmpl_6c8b9fd616cc152b__i64_i64___specialized0_specialized0_0__$inline_core_prelude_string_wado_String__internal_push_view_58;
     };
@@ -217,7 +217,9 @@ fn "param_specialize_field_read_through_mut.wado/fixed$specialized1$dae[precisio
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let value: i64;
+    let low: i64;
+    return builtin::i32_wrap_i64(value = builtin::i64_extend_i32_s(capacity) * 2_i64; low = builtin::i64_extend_i32_s(needed); select i64(value < 2147483647_i64, local.tee value(select i64(value > low, value, low)), 2147483647_i64));
 }
 
 fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_count) {

@@ -210,9 +210,9 @@ type "functype//impl_from_pinning_nested_pair_args.wado/$hole_fmt$impl_from_pinn
 
 type "functype//impl_from_pinning_nested_pair_args.wado/$cm_export__$test_0_each_receiver_reaches_its_own_impl" = fn();  // TypeId(27)
 
-type "functype//impl_from_pinning_nested_pair_args.wado/$hole_fmt$impl_from_pinning_nested_pair_args.wado/$tmpl$ce9bda9252f81986$sroa[t.h0]" = fn(bool, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(28)
+type "functype//impl_from_pinning_nested_pair_args.wado/$hole_fmt$impl_from_pinning_nested_pair_args.wado/$tmpl$d48748ffcad618c0$sroa[t.h0]" = fn(ref "core:prelude/string.wado//String", i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(28)
 
-type "functype//impl_from_pinning_nested_pair_args.wado/$hole_fmt$impl_from_pinning_nested_pair_args.wado/$tmpl$d48748ffcad618c0$sroa[t.h0]" = fn(ref "core:prelude/string.wado//String", i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(29)
+type "functype//impl_from_pinning_nested_pair_args.wado/$hole_fmt$impl_from_pinning_nested_pair_args.wado/$tmpl$ce9bda9252f81986$sroa[t.h0]" = fn(bool, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(29)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(30)
 
@@ -642,14 +642,6 @@ q.a.1 == \"\": "), used: 14 }, s7: struct.new "core:prelude/string.wado//String"
     "wasi/task-return"(0);
 }
 
-fn "impl_from_pinning_nested_pair_args.wado/$hole_fmt$impl_from_pinning_nested_pair_args.wado/$tmpl$ce9bda9252f81986$sroa[t.h0]"(t, index, f) {
-    if @likely(index == 0) {
-        "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(t, f);
-    } else {
-        unreachable;
-    }
-}
-
 fn "impl_from_pinning_nested_pair_args.wado/$hole_fmt$impl_from_pinning_nested_pair_args.wado/$tmpl$d48748ffcad618c0$sroa[t.h0]"(t, index, f) {
     if @likely(index == 0) {
         "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/string.wado/String>"(f.precision, f.buf, t);
@@ -658,8 +650,18 @@ fn "impl_from_pinning_nested_pair_args.wado/$hole_fmt$impl_from_pinning_nested_p
     }
 }
 
+fn "impl_from_pinning_nested_pair_args.wado/$hole_fmt$impl_from_pinning_nested_pair_args.wado/$tmpl$ce9bda9252f81986$sroa[t.h0]"(t, index, f) {
+    if @likely(index == 0) {
+        "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(t, f);
+    } else {
+        unreachable;
+    }
+}
+
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    return select i32(capacity > needed, local.tee capacity(select i32(capacity > 1073741823, 2147483647, capacity * 2)), needed);
+    let $contract_arg_0: i64;
+    let $contract_arg_1: i64;
+    return builtin::i32_wrap_i64($contract_arg_0 = builtin::i64_extend_i32_s(capacity) * 2_i64; $contract_arg_1 = builtin::i64_extend_i32_s(needed); select i64($contract_arg_0 < 2147483647_i64, local.tee $contract_arg_0(select i64($contract_arg_0 > $contract_arg_1, $contract_arg_0, $contract_arg_1)), 2147483647_i64));
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {

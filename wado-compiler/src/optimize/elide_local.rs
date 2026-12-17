@@ -75,6 +75,19 @@ impl Rule for ElideRule<'_> {
         if changed {
             engine.set_block_stmts(id, new_stmts);
         }
+        // A self-update in a nested block, already visited, still reads a local
+        // whose binding just went; revisiting its block drops it too.
+        for &local in &elided {
+            let blocks: Vec<NodeRef> = engine
+                .local_reads(local)
+                .filter_map(|read| {
+                    ancestors(engine, NodeRef::Expr(read)).find(|n| matches!(n, NodeRef::Block(_)))
+                })
+                .collect();
+            for block in blocks {
+                engine.enqueue(block);
+            }
+        }
         // The session end audits these; checking here would walk the whole body
         // per block. See `Engine::note_elided_local`.
         for local in elided {
@@ -187,7 +200,7 @@ impl Kept<'_, '_> {
         let rule = self.rule;
         *self.known.entry(local).or_insert_with(|| {
             engine.reads_promoted_local(local)
-                || engine.local_reads(local).iter().any(|&mention| {
+                || engine.local_reads(local).any(|mention| {
                     !engine.is_assign_target(mention)
                         && !feeds_own_store(engine, mention, local, rule)
                 })
@@ -240,7 +253,7 @@ fn is_dead_store(engine: &mut Engine, store: StmtId, local: u32) -> bool {
         Some(&NodeRef::Block(engine.body.root())),
         "the store is reachable"
     );
-    !engine.local_reads(local).iter().any(|&mention| {
+    !engine.local_reads(local).any(|mention| {
         !engine.is_assign_target(mention) && read_follows(engine, &store_chain, mention, def)
     })
 }
