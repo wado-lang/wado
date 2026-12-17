@@ -838,8 +838,10 @@ to build if the translation stops matching them.
   `decode` of what it returned, with a `max_output` from the input's length to
   below `2^31` and fuel past `2^34`, returns the input with nothing after it
   (`ReadsBack`). The header is none for raw and zlib, and for gzip, under a
-  header as `gzip_compress_ok` takes it whose name and comment are UTF-8, as a
-  `String` is, one holding the fields `compress` was given (`HeaderHolds`).
+  header as `gzip_compress_ok` takes it, one that agrees with the spec's reading
+  of the header written (`HeaderAgrees`). Where its name and comment are UTF-8,
+  `holds_of_agrees` turns that into the fields `compress` was given
+  (`HeaderHolds`); `decode` replaces bytes that are not.
   `decode_left` runs `decode` on the memory `compress`
   leaves: a `RoomyHeap` through `decode_from`, the fresh instance through
   `decode_started`. The proofs use only Lean's standard axioms.
