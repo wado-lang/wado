@@ -616,6 +616,13 @@ test "a key rebinding the reference a container is reached through writes the on
     }].n = 7;
     assert a.n == 7;
     assert b.n == 10;
+    cell.counter = a;
+    cell.counter[key: {
+        cell.counter = b;
+        0
+    }].n += 1;
+    assert a.n == 8;
+    assert b.n == 10;
 
     let mut x = Counter { n: 1 };
     let mut y = Counter { n: 10 };
@@ -625,5 +632,12 @@ test "a key rebinding the reference a container is reached through writes the on
         0
     }]);
     assert x.n == 2;
+    assert y.n == 10;
+    r.counter = &mut x;
+    r.counter[key: {
+        r.counter = &mut y;
+        0
+    }].n += 1;
+    assert x.n == 3;
     assert y.n == 10;
 }

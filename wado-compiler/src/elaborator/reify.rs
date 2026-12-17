@@ -596,6 +596,9 @@ pub(crate) struct Reify<'a> {
     pub(crate) scoped_subscripts: IndexSet<AstId>,
     /// What [`Self::scoped_subscripts`] read so far, for the call to store back.
     pub(crate) scoped_elements: Vec<ScopedElement>,
+    /// The prefix of each element being held whose key is being reified, for
+    /// a compound-assign piece in the key to run after its container is read.
+    pub(crate) keying_prefixes: Vec<Vec<TirStmt>>,
     /// The steps from the scrutinee to the sub-pattern being reified, each
     /// with whether it was taken through a `&mut`.
     pub(crate) pattern_path: Vec<(PathStep, bool)>,
@@ -746,6 +749,7 @@ impl<'a> Reify<'a> {
             compound_hoists: CompoundHoisting::default(),
             scoped_subscripts: IndexSet::default(),
             scoped_elements: Vec::new(),
+            keying_prefixes: Vec::new(),
             pattern_path: Vec::new(),
             in_arm_pattern: false,
             arm_through_mut: false,
@@ -5722,13 +5726,15 @@ impl<'a> Reify<'a> {
     /// Bind the impure `piece` of a compound-assign target to a
     /// `let $ca_N = …;`, so every recurrence of it in the reified read / write
     /// becomes that `Local` read. The `let` runs after the read of each
-    /// element the target holds so far, and before the rest.
+    /// element the target holds so far, and of the container whose key holds
+    /// the piece, and before the rest.
     fn bind_compound_hoist(&mut self, piece: &ast::Expr, ctx: &mut FunctionContext) -> TirExpr {
         let value = self.reify_expr(piece, ctx, None);
         let name = minted_name("ca", ctx.fresh_serial());
-        let runs_in = match self.scoped_elements.last_mut() {
-            Some(element) => &mut element.prefix,
-            None => &mut self.compound_hoists.prelude,
+        let runs_in = match (self.keying_prefixes.last_mut(), self.scoped_elements.last_mut()) {
+            (Some(prefix), _) => prefix,
+            (None, Some(element)) => &mut element.prefix,
+            (None, None) => &mut self.compound_hoists.prelude,
         };
         let local = bind_to_local(ctx, name, value, runs_in);
         self.compound_hoists.bound.insert(piece.id(), local.clone());
@@ -6731,7 +6737,9 @@ impl<'a> Reify<'a> {
         let mut prefix = Vec::new();
         let container = self.bind_place_base(ctx, container, "scoped_container", &mut prefix);
         let container = self.bind_lent_ahead(ctx, container, &mut prefix);
+        self.keying_prefixes.push(prefix);
         let key = self.reify_expr(&index.index, ctx, None);
+        let mut prefix = self.keying_prefixes.pop().expect("pushed above");
         let key = Self::hoist_once(ctx, key, "scoped_key", &mut prefix);
         let (temp, held, store) = self.hold_element(
             container,
