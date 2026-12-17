@@ -44,9 +44,8 @@ use it, and links the document that holds the design: `docs/design.md`, or the
 WEP that proposed the package. Every other document in `docs/` is named for its
 topic.
 
-Every `wado` block of `README.md` quotes a file the package's tests compile, so
-an example a reader copies is code that compiles. `wado test` holds it
-([Markdown Examples](./spec-testing.md#markdown-examples)).
+Every `wado` block of `README.md` quotes a file the package's tests compile.
+`wado test` holds it ([Markdown Examples](./spec-testing.md#markdown-examples)).
 
 A package's documents are its own record. Once the WEP that proposed the
 package is complete, nothing edits the WEP, and a design decided after it is
