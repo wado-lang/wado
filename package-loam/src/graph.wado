@@ -850,6 +850,10 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::Softsign, needed: 1, stretched: [], write: activation },
     Function { op: _::Mish, needed: 1, stretched: [], write: activation },
     Function { op: _::Reciprocal, needed: 1, stretched: [], write: activation },
+    Function { op: _::Swish, needed: 1, stretched: [], write: activation },
+    Function { op: _::ThresholdedRelu, needed: 1, stretched: [], write: activation },
+    Function { op: _::Shrink, needed: 1, stretched: [], write: activation },
+    Function { op: _::Sign, needed: 1, stretched: [], write: activation },
     Function { op: _::ReduceSumSquare, needed: 1, stretched: [], write: composite_reduction },
     Function { op: _::ReduceL1, needed: 1, stretched: [], write: composite_reduction },
     Function { op: _::ReduceL2, needed: 1, stretched: [], write: composite_reduction },
@@ -1384,6 +1388,44 @@ fn activation(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<()
         _::Softsign => body.binary(_::Div, &x, &body.binary(_::Add, &body.unary(_::Abs, &x), &body.constant(1.0))),
         _::Mish => body.binary(_::Mul, &x, &body.unary(_::Tanh, &body.softplus(&x))),
         _::Reciprocal => body.binary(_::Div, &body.constant(1.0), &x),
+        _::Swish => {
+            let alpha = body.constant(decomposed.float_attr("alpha")?);
+            body.binary(_::Mul, &x, &body.unary(_::Sigmoid, &body.binary(_::Mul, &x, &alpha)));
+        },
+        // `x` where `x > alpha`, and 0 elsewhere.
+        _::ThresholdedRelu => {
+            let alpha = body.constant(decomposed.float_attr("alpha")?);
+            body.node(_::Where, [
+                body.binary(_::Greater, &x, &alpha),
+                x,
+                body.constant(0.0),
+            ], []);
+        },
+        // `x + bias` where `x < -lambd`, `x - bias` where `x > lambd`, and 0
+        // elsewhere.
+        _::Shrink => {
+            let bias = body.constant(decomposed.float_attr("bias")?);
+            let lambd = decomposed.float_attr("lambd")?;
+            let above = body.node(_::Where, [
+                body.binary(_::Greater, &x, &body.constant(lambd)),
+                body.binary(_::Sub, &x, &bias),
+                body.constant(0.0),
+            ], []);
+            body.node(_::Where, [
+                body.binary(_::Less, &x, &body.constant(-lambd)),
+                body.binary(_::Add, &x, &bias),
+                above,
+            ], []);
+        },
+        // 1 above 0, -1 below, and `x` itself at either zero and at NaN.
+        _::Sign => {
+            let below = body.below_zero(&x, &body.constant(-1.0));
+            body.node(_::Where, [
+                body.binary(_::Greater, &x, &body.constant(0.0)),
+                body.constant(1.0),
+                below,
+            ], []);
+        },
         _ => unreachable(),
     };
     body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);

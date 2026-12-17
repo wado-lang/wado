@@ -1062,6 +1062,46 @@ test "Reciprocal of 0 is an infinity of its sign" {
     assert_agrees(#include_bytes("./operators/ReciprocalOfZero.onnx"), #include_str("./operators/ReciprocalOfZero.txt"));
 }
 
+test "Swish" {
+    assert_agrees(#include_bytes("./operators/Swish.onnx"), #include_str("./operators/Swish.txt"));
+}
+
+test "Swish scales its operand by alpha inside the sigmoid" {
+    assert_agrees(#include_bytes("./operators/SwishScaled.onnx"), #include_str("./operators/SwishScaled.txt"));
+}
+
+test "ThresholdedRelu keeps no element at its threshold" {
+    assert_agrees(
+        #include_bytes("./operators/ThresholdedRelu.onnx"),
+        #include_str("./operators/ThresholdedRelu.txt"),
+        EXACT,
+    );
+}
+
+test "ThresholdedRelu below 0" {
+    assert_agrees(
+        #include_bytes("./operators/ThresholdedReluBelowZero.onnx"),
+        #include_str("./operators/ThresholdedReluBelowZero.txt"),
+        EXACT,
+    );
+}
+
+test "Shrink" {
+    assert_agrees(#include_bytes("./operators/Shrink.onnx"), #include_str("./operators/Shrink.txt"), EXACT);
+}
+
+test "Shrink with a bias, at its bounds" {
+    assert_agrees(#include_bytes("./operators/ShrinkBiased.onnx"), #include_str("./operators/ShrinkBiased.txt"), EXACT);
+}
+
+test "Sign of a NaN, signed zeros and an infinity" {
+    assert_agrees(#include_bytes("./operators/SignEdges.onnx"), #include_str("./operators/SignEdges.txt"), EXACT);
+}
+
+test "Sign over int64" {
+    assert_agrees(#include_bytes("./operators/SignInt64.onnx"), #include_str("./operators/SignInt64.txt"), EXACT);
+}
+
 test "Sum of three broadcast operands" {
     assert_agrees(#include_bytes("./operators/SumOfThree.onnx"), #include_str("./operators/SumOfThree.txt"));
 }

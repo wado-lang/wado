@@ -2077,6 +2077,38 @@ fn cases() -> Vec<(String, Spec)> {
             one("Reciprocal", &["A"], &[]),
         ),
     );
+    add("Swish", unary("Swish", 24, &[]));
+    add("SwishScaled", unary("Swish", 24, &[("alpha", f(0.5))]));
+    // `halves` holds 1, where the default threshold is not passed.
+    add("ThresholdedRelu", unary("ThresholdedRelu", 10, &[]));
+    add(
+        "ThresholdedReluBelowZero",
+        unary("ThresholdedRelu", 10, &[("alpha", f(-1.5))]),
+    );
+    add("Shrink", unary("Shrink", 9, &[]));
+    // `halves` holds ±1.5, the bounds themselves.
+    add(
+        "ShrinkBiased",
+        unary("Shrink", 9, &[("lambd", f(1.5)), ("bias", f(0.5))]),
+    );
+    add(
+        "SignEdges",
+        Spec::new(
+            &[(
+                "A",
+                floats(&[2, 3], &[f64::NAN, 0.0, -0.0, f64::INFINITY, -0.25, 3.0]),
+            )],
+            one("Sign", &["A"], &[]),
+        ),
+    );
+    add(
+        "SignInt64",
+        Spec::new(
+            &[("A", int64(&[2, 2], &[-7.0, 0.0, 5.0, -16_777_217.0]))],
+            one("Sign", &["A"], &[]),
+        )
+        .out(INT64),
+    );
     add("SumOfThree", of_three("Sum"));
     add("SumOfOne", unary("Sum", 13, &[]));
     add("MeanOfThree", of_three("Mean"));
