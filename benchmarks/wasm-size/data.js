@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797487770560,
+  "lastUpdate": 1797494269459,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -95097,6 +95097,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/be684288fe91786cffc6edfa5f08b7b144f1ae6a"
         },
         "date": 1797487770146,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7701,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25860,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 347167,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c2e0a3584a22a5a4a02ad787ce483526f0d5310a",
+          "message": "Merge pull request #3103 from wado-lang/refactor/loam-entry-mode\n\nrefactor(loam): an entry's lengths are one variant",
+          "timestamp": "2026-12-17T16:37:46+09:00",
+          "tree_id": "5101337d295d87635aae15541e13923cc658942e",
+          "url": "https://github.com/wado-lang/wado/commit/c2e0a3584a22a5a4a02ad787ce483526f0d5310a"
+        },
+        "date": 1797494268662,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
