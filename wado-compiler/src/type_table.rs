@@ -8081,6 +8081,28 @@ impl TypeTable {
     pub fn targets_overlap(&self, a: TypeId, b: TypeId) -> bool {
         let mut subst = IndexMap::default();
         self.unify_apart((Side::Left, a), (Side::Right, b), &mut subst)
+            && self.bounds_hold(&mut subst)
+    }
+
+    /// Whether every closure-bounded parameter the substitution binds meets
+    /// what it is bound to, read once the whole unification is known: a bound
+    /// checked as it binds would miss a later binding of the type it met.
+    /// Checking a bound unifies its parts, so the check repeats until it binds
+    /// nothing new.
+    fn bounds_hold(&self, subst: &mut IndexMap<(Side, TypeParamId), Term>) -> bool {
+        loop {
+            let bound = subst.len();
+            let bindings: Vec<_> = subst.iter().map(|(&var, &term)| (var, term)).collect();
+            if !bindings
+                .into_iter()
+                .all(|(var, term)| self.bound_meets(var, term, subst))
+            {
+                return false;
+            }
+            if subst.len() == bound {
+                return true;
+            }
+        }
     }
 
     fn unify_apart(
@@ -8093,16 +8115,8 @@ impl TypeTable {
         let var = |(side, id): Term| self.type_param_id(id).map(|param| (side, param));
         match (var(a), var(b)) {
             (Some(x), Some(y)) if x == y => return true,
-            (Some(x), _) => {
-                return !self.occurs(x, b, subst)
-                    && subst.insert(x, b).is_none()
-                    && self.bound_meets(x, b, subst);
-            }
-            (_, Some(y)) => {
-                return !self.occurs(y, a, subst)
-                    && subst.insert(y, a).is_none()
-                    && self.bound_meets(y, a, subst);
-            }
+            (Some(x), _) => return !self.occurs(x, b, subst) && subst.insert(x, b).is_none(),
+            (_, Some(y)) => return !self.occurs(y, a, subst) && subst.insert(y, a).is_none(),
             (None, None) => {}
         }
         let unknown =

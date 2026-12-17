@@ -7,6 +7,13 @@ impl<F: fn()> H<F> { fn arity(&self) -> i32 { return 0; } }
 
 impl<F: fn(i32)> H<F> { fn arity(&self) -> i32 { return 1; } }
 
+struct Pair<A, B> { a: A, b: B }
+
+// `F` meets `T`, and `T` then meets `i32`, which fits no closure bound.
+impl<F: fn()> Pair<F, F> { fn kind(&self) -> i32 { return 0; } }
+
+impl<T> Pair<T, i32> { fn kind(&self) -> i32 { return 1; } }
+
 fn zero() { }
 
 fn one(x: i32) { }
@@ -14,4 +21,6 @@ fn one(x: i32) { }
 test {
     assert H { f: zero }.arity() == 0;
     assert H { f: one }.arity() == 1;
+    assert Pair { a: zero, b: zero }.kind() == 0;
+    assert Pair { a: "s", b: 1 }.kind() == 1;
 }
