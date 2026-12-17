@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797495688385,
+  "lastUpdate": 1797497222950,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -95200,6 +95200,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "zlib",
             "value": 25860,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 347167,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "41c77b62970997e4d63ccaa2efa910f48ad3b4bb",
+          "message": "Merge pull request #3099 from wado-lang/gfx/confident-bell-gtof8o\n\nperf(optimizer): tell parameters apart by the objects their types can share",
+          "timestamp": "2026-12-17T17:16:10+09:00",
+          "tree_id": "486955b155ed80c759d0b0736c971abb28a31d9b",
+          "url": "https://github.com/wado-lang/wado/commit/41c77b62970997e4d63ccaa2efa910f48ad3b4bb"
+        },
+        "date": 1797497222315,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7701,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25834,
             "unit": "bytes"
           },
           {
