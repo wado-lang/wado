@@ -1145,6 +1145,11 @@ since every copy of one names the same object: on a `List<&mut P>`,
 `l[i].f = v` writes into the `P` the element refers to, and
 `l[i].cell.f = v` writes into the cell a field of the element holds.
 
+Two different keys name two different elements, and an impl that lets them
+reach one element is wrong. A write relies on this: a call lending
+`&mut c[0]` and `&mut c[1]` holds two copies, each stored back at its own key,
+so on such an impl the second store back would overwrite the first.
+
 A method call through `c[i]` may read the element or write through it, so a
 literal key there is typed from the keys of all four traits. Where more than
 one key type can take the literal, the call is ambiguous and a compile error,
