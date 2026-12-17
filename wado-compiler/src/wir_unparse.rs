@@ -2281,7 +2281,7 @@ fn format_abstract_heap_type(ht: &WirAbstractHeapType) -> &'static str {
 mod tests {
     use super::*;
     use crate::hashmap::IndexMap;
-    use crate::wir::{WirLocals, WirMeta, WirName};
+    use crate::wir::{WirFuncId, WirLocals, WirMeta, WirName};
 
     #[test]
     fn an_empty_struct_closes_before_its_comment() {
@@ -2416,7 +2416,7 @@ mod tests {
         let mut locals = WirLocals::default();
         let x = locals.add("x".to_string(), WirType::I32);
         let call = |index: u32, name: &str| WirInstr::Call {
-            func_id: crate::wir::WirFuncId::new(index, name.into()),
+            func_id: WirFuncId::new(index, name.into()),
             args: Vec::new(),
         };
         let body = vec![WirInstr::If {
