@@ -1,6 +1,8 @@
 // A closure-type bound is an upper bound: the parameter takes the argument's
 // own function type, `fn` where the bound says `fn mut` (issue #3074).
 
+use { Stdout } from "core:cli";
+
 struct Holder<F> { f: F }
 
 fn always(x: i32) -> bool { return true; }
@@ -63,6 +65,23 @@ test "a newtype over a function type fills it" {
 test "a bound naming the impl's parameter reads what the receiver settles" {
     let f: fn(i32) -> i32 = |x| x + 1;
     assert Cell::<i32>::apply(1, f) == 2;
+}
+
+fn quiet() { }
+
+fn each<F: fn() with Stdout>(f: F) with Stdout { f(); }
+
+trait Run { fn run(&self) with Stdout; }
+
+impl<F: fn() with Stdout> Run for Holder<F> {
+    fn run(&self) with Stdout { (self.f)(); }
+}
+
+test "a function performing less fills a bound's row" {
+    let g: fn() = quiet;
+    each(g);
+    let h = Holder { f: g };
+    h.run();
 }
 
 test "an adapter over a fn closure" {

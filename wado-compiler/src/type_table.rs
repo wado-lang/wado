@@ -7703,31 +7703,25 @@ impl TypeTable {
             .unwrap_or(head)
     }
 
-    /// Where `answer` has the shape the closure type `bound` admits, a function
-    /// type of its arity and a `fn mut` only where `bound` is one: the two
-    /// types' parameter and return types, paired, for the caller to match.
+    /// Where `answer` and the closure type `bound` are function types of one
+    /// arity, as [`Self::callable_head`] reads them: their parameter and
+    /// return types, paired.
     #[must_use]
-    pub fn fn_shape_fit(&self, answer: TypeId, bound: TypeId) -> Option<Vec<(TypeId, TypeId)>> {
-        let (is_mut, parts) = self.function_parts(answer)?;
-        let (bound_mut, bound_parts) = self.function_parts(bound)?;
-        (parts.len() == bound_parts.len() && (!is_mut || bound_mut))
-            .then(|| parts.into_iter().zip(bound_parts).collect())
+    pub fn fn_parts_paired(&self, answer: TypeId, bound: TypeId) -> Option<Vec<(TypeId, TypeId)>> {
+        let parts = self.function_parts(answer)?;
+        let bound_parts = self.function_parts(bound)?;
+        (parts.len() == bound_parts.len()).then(|| parts.into_iter().zip(bound_parts).collect())
     }
 
-    /// Whether a function type is a `fn mut`, and its parameter types and then
-    /// its return type, as [`Self::callable_head`] reads it. `None` for any
-    /// other type.
-    fn function_parts(&self, ty: TypeId) -> Option<(bool, Vec<TypeId>)> {
+    /// A function type's parameter types and then its return type, as
+    /// [`Self::callable_head`] reads it. `None` for any other type.
+    fn function_parts(&self, ty: TypeId) -> Option<Vec<TypeId>> {
         match self.get(self.callable_head(ty)) {
             ResolvedType::Function {
-                is_mut,
                 params,
                 return_type,
                 ..
-            } => Some((
-                *is_mut,
-                params.iter().copied().chain([*return_type]).collect(),
-            )),
+            } => Some(params.iter().copied().chain([*return_type]).collect()),
             _ => None,
         }
     }

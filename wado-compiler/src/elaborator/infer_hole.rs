@@ -24,7 +24,7 @@ use super::solver_bridge::{BoundImpls, Commitment};
 use super::synth::ArgClass;
 use super::trait_query::{SelfBinding, spelled_at};
 use super::type_resolution::ParamSpace;
-use super::typecheck::{TypeCheckResult, check_invariant};
+use super::typecheck::{TypeCheckResult, check_assignable};
 use super::types::TypeError;
 use super::tysys::TypeSystem;
 use crate::ast::{AssocTypeBound, AstId, AstIdSpace, GenericParam};
@@ -662,33 +662,29 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.run_obligations();
     }
 
-    /// Fit the settled `answer` under the closure type `bound`, equating what
-    /// the two leave open: whether it fits, or `Deferred` while a part names
-    /// an open variable. Only the head widens: a part is a function type's parameter
-    /// or result, where no subtype is admitted.
+    /// Fit the settled `answer` under the closure type `bound`, equating the
+    /// parts the two leave open: whether it is assignable to the bound, or
+    /// `Deferred` while a part names an open variable.
     fn fits_fn_bound(&mut self, answer: TypeId, bound: TypeId) -> TypeCheckResult {
-        let fit = self.tysys.type_table.borrow().fn_shape_fit(answer, bound);
-        let Some(pairs) = fit else {
+        let pairs = self.tysys.type_table.borrow().fn_parts_paired(answer, bound);
+        let Some(pairs) = pairs else {
             return TypeCheckResult::Incompatible;
         };
-        let mut verdict = TypeCheckResult::Compatible;
         for (actual, expected) in pairs {
             self.equate(actual, expected);
-            let actual = self.apply_infer_holes(actual);
-            let expected = self.apply_infer_holes(expected);
-            if !self.is_settled(actual) || !self.is_settled(expected) {
-                verdict = TypeCheckResult::Deferred;
-                continue;
-            }
-            // Settled parts that still defer name `error` or `unknown`, whose
-            // report already stands: only an open variable waits.
-            if check_invariant(actual, expected, &self.tysys.type_table.borrow())
-                == TypeCheckResult::Incompatible
-            {
-                return TypeCheckResult::Incompatible;
-            }
         }
-        verdict
+        let answer = self.apply_infer_holes(answer);
+        let bound = self.apply_infer_holes(bound);
+        if !self.is_settled(answer) || !self.is_settled(bound) {
+            return TypeCheckResult::Deferred;
+        }
+        let tt = self.tysys.type_table.borrow();
+        // Settled types that still defer name `error` or `unknown`, whose
+        // report already stands: only an open variable waits.
+        match check_assignable(tt.callable_head(answer), bound, &tt) {
+            TypeCheckResult::Incompatible => TypeCheckResult::Incompatible,
+            TypeCheckResult::Compatible | TypeCheckResult::Deferred => TypeCheckResult::Compatible,
+        }
     }
 
     /// [`Self::fits_fn_bound`], reporting at `span` an `answer` that does not

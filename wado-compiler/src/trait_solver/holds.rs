@@ -2203,10 +2203,19 @@ fn fits_fn_bounds(
             met => Some(peel_newtypes(program, &met)),
         };
         match met {
-            Some(SolverType::Decl(head, signature)) if fn_bound.admits.contains(&head) => {
-                let SolverType::Decl(bound_head, _) = &fn_bound.shape else {
+            Some(SolverType::Decl(head, mut signature)) if fn_bound.admits.contains(&head) => {
+                let SolverType::Decl(bound_head, bound_signature) = &fn_bound.shape else {
                     unreachable!("a closure bound is a function type")
                 };
+                // The row widens as the head does: a call through the bound
+                // may perform every effect the bound's row names, so a
+                // function performing some of them fits.
+                if let (Some(SolverType::Tuple(row)), Some(SolverType::Tuple(bound_row))) =
+                    (signature.last_mut(), bound_signature.last())
+                    && row.iter().all(|effect| bound_row.contains(effect))
+                {
+                    row.clone_from(bound_row);
+                }
                 let fitted = SolverType::Decl(*bound_head, signature);
                 if !match_target(&fn_bound.shape, &fitted, bindings, deferred, unifier) {
                     return false;

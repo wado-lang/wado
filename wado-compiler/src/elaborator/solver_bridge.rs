@@ -3458,10 +3458,22 @@ impl SolverBridge {
                 (asked, lowered.map(Some).collect())
             }
         };
+        let noted = noted.into_inner();
         match impl_binding(&self.program, &env, def, &asked, &trait_args) {
+            // A stand-in names a type the asker knows, so a match answering
+            // it equates that type with another the lowering could not tell
+            // apart from it.
+            Some(binding)
+                if binding
+                    .answered
+                    .iter()
+                    .any(|(var, _)| noted.stand_ins.values().any(|stand_in| stand_in == var)) =>
+            {
+                Matched::Misses
+            }
             Some(binding) => Matched::Reaches {
                 binding,
-                noted: Box::new(noted.into_inner()),
+                noted: Box::new(noted),
                 unknowns: unknowns.into_inner(),
                 minted: fresh,
             },

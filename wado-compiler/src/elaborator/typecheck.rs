@@ -76,16 +76,6 @@ pub(super) fn check_assignable(
     check_at(actual, expected, type_table, Position::Covariant, false)
 }
 
-/// [`check_assignable`] where the position admits no subtype: a function
-/// type's parameter or result.
-pub(super) fn check_invariant(
-    actual: TypeId,
-    expected: TypeId,
-    type_table: &TypeTable,
-) -> TypeCheckResult {
-    check_at(actual, expected, type_table, Position::Invariant, true)
-}
-
 /// Whether a value of `actual` holds an `Option<!>` where `expected` holds the
 /// `Option<T>` it goes to, so it must be rebuilt as one (`synthesis::widen`).
 pub(super) fn widens(actual: TypeId, expected: TypeId, type_table: &TypeTable) -> bool {
