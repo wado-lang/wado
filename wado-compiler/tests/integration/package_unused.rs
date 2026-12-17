@@ -228,6 +228,24 @@ fn unused_rule() -> i32 { return 2; }"#,
 }
 
 #[test]
+fn a_member_leaves_out_defaults_of_modules_no_lint_reports_in() {
+    let diags = package_unused(&[
+        (
+            "lib.wado",
+            r#"use { parse } from "./parser.wado";
+use { to_string } from "core:json";
+pub fn api() -> String { return `${parse()}${to_string(&1).unwrap()}`; }"#,
+        ),
+        (
+            "parser.wado",
+            r#"#![generated(by = "test")]
+pub fn parse(n: i32 = 1) -> i32 { return n; }"#,
+        ),
+    ]);
+    assert!(diags.is_empty(), "{diags:?}");
+}
+
+#[test]
 fn a_test_helper_nothing_reaches_is_never_used() {
     let diags = diagnostics();
     assert!(
