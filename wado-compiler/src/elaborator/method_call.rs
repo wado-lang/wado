@@ -25,7 +25,7 @@ use super::callee::StaticMethodRef;
 use super::coercion::ExpectedReturn;
 use super::instantiate::{InstanceKind, Instantiation};
 use super::method_lookup::{MethodInferenceInput, settled_impl_args};
-use super::operators::receiver_subscripts_of;
+use super::operators::{Write, receiver_subscripts_of};
 use super::pending_selection::{DispatchSite, PendingCall};
 use super::reflect::ReflectDispatch;
 use super::scope::{BoundsOf, ParamRef, ScopedBound};
@@ -907,7 +907,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // method was found on.
         if let Some(place) = receiver_ast {
             if self_kind == ast::SelfKind::MutRef && !is_ref_impl {
-                self.resolve_written(place, ctx);
+                self.resolve_written(Write::Receiver(place), ctx);
             } else if self.refuse_unread_receiver(place, ctx) {
                 let error = self.resolve_args_without_callee(args_ast, ctx);
                 return MethodCallOutcome::no_dispatch(error);

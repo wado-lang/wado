@@ -18,6 +18,7 @@ use crate::unparse::{case_pattern_head, unparse_instance_pattern, unparse_patter
 use super::held_mut_ref::Holder;
 use super::method_call::MethodCallInput;
 use super::method_lookup::REPLACE_ON_ASSIGN_TYPE;
+use super::operators::Write;
 use super::pending_selection::{ElementHome, Undecided};
 use super::type_resolution::slot_type_ids;
 use super::types::{BindingSite, FunctionContext, MustBind, TypeError};
@@ -27,7 +28,7 @@ use super::{Elaborator, ForwardDefaults};
 use crate::ast::{BinaryOp, RangeKind, StructPatternField};
 use crate::compiler_item::CompilerItem;
 use crate::defs::DefId;
-use crate::elaborator::expr::{IndexAccess, MemberOwner};
+use crate::elaborator::expr::MemberOwner;
 use crate::elaborator::float_literal::FloatFormat;
 use crate::elaborator::sem::types::{
     BodyFacts, DesugarKind, ForOfIndexWalk, ForOfIteratorInfo, ForOfStart, InPlaceWalk,
@@ -3268,10 +3269,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let walk = if matches!(iterable, ast::Expr::Ident(_)) {
             InPlaceWalk::EachTurn
         } else if self.borrows_in_place(iterable_type) {
-            if let ast::Expr::Index(index) = iterable {
-                self.resolve_index_access(index, ctx, IndexAccess::Mutable);
-                self.refuse_unscoped_elements(iterable, ctx);
-            }
+            self.resolve_written(Write::Lend(iterable), ctx);
+            self.refuse_unscoped_elements(iterable, ctx);
             InPlaceWalk::Held
         } else {
             if reaches_element(iterable) {

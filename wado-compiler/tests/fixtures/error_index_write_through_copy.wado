@@ -58,7 +58,60 @@ fn replace(slot: &mut Shared<Tally>) {
     *slot = Shared::new(Tally { n: 5 });
 }
 
+// A loop walks the iterator it reaches in place, which writes it.
+struct Steps {
+    left: i32,
+}
+
+impl Iterator for Steps {
+    type Item = i32;
+
+    fn next(&mut self) -> Option<i32> {
+        if self.left == 0 {
+            return null;
+        }
+        self.left -= 1;
+        return Some(self.left);
+    }
+}
+
+struct Hall {
+    steps: Steps,
+}
+
+impl IndexRef<i32> for Hall {
+    type Output = Steps;
+
+    fn index_ref(&self, _index: i32) -> &Steps {
+        return &self.steps;
+    }
+}
+
+struct Wing {
+    hall: Hall,
+}
+
+struct Wings {
+    wing: Wing,
+}
+
+impl IndexValue<i32> for Wings {
+    type Output = Wing;
+
+    fn index_value(&self, _index: i32) -> Wing {
+        return self.wing;
+    }
+}
+
+fn walk() {
+    let mut hall = Hall { steps: Steps { left: 2 } };
+    for let _x of hall[0] {}
+    let mut wings = Wings { wing: Wing { hall: Hall { steps: Steps { left: 2 } } } };
+    for let _x of wings[0].hall.steps {}
+}
+
 export fn run() {
+    walk();
     let mut cells = Cells { tally: Shared::new(Tally { n: 0 }) };
     cells[0].n = 1;
     cells[0].bump();
@@ -79,6 +132,8 @@ __DATA__
         "cannot write through an element of 'Shelf'",
         "cannot write through an element of 'Rack'",
         "cannot write through an element of 'D'",
-        "cannot write through an element of 'Cells'"
+        "cannot write through an element of 'Cells'",
+        "cannot write through an element of 'Hall'",
+        "cannot write through an element of 'Wings'"
     ]
 }

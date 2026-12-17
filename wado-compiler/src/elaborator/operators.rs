@@ -2953,6 +2953,15 @@ pub(super) enum Write<'e> {
     Receiver(&'e ast::Expr),
 }
 
+impl<'e> Write<'e> {
+    /// The place written.
+    pub(super) fn place(self) -> &'e ast::Expr {
+        match self {
+            Write::Assign(place) | Write::Lend(place) | Write::Receiver(place) => place,
+        }
+    }
+}
+
 /// The subscripts `write` lands in, outermost first, by the type `type_of`
 /// gives each place. The walk ends at the first reference or cell: a write
 /// behind one lands in what it names, whatever handed it out.

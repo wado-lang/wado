@@ -35,7 +35,7 @@ use super::call::{
 use super::infer::{infer_var_answers, unify};
 use super::infer_hole::{BoundRows, DeclaredBound, Obligation};
 use super::instantiate::Instantiated;
-use super::operators::{Write, receiver_subscripts_of};
+use super::operators::{Write, reachable_subscripts, receiver_subscripts_of};
 use super::reify::collect_compound_hoists;
 use super::sig::{InstantiatedImplSig, MethodSig, Param, ReceivedSig};
 use super::synth::{ArgClass, ArgSource, KeyedAccess, OpaqueReason};
@@ -2135,13 +2135,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         inferred
     }
 
-    /// Resolve `place` again as `&mut place` resolves it: each subscript it
-    /// passes through, and the one it is, becomes a `&mut` subscript. A place
-    /// that passes through no subscript reads and writes alike, so it is left
-    /// as read. The write-back pass stores back an element no `IndexRefMut`
-    /// reaches, or refuses it.
-    pub(super) fn resolve_written(&mut self, place: &ast::Expr, ctx: &mut FunctionContext) {
-        let written: Vec<ast::AstId> = receiver_subscripts_of(place)
+    /// Resolve the place `write` writes again as `&mut place` resolves it:
+    /// each subscript it passes through, and the one it is, becomes a `&mut`
+    /// subscript. A place that passes through no subscript reads and writes
+    /// alike, so it is left as read. The write-back pass stores back an
+    /// element no `IndexRefMut` reaches, or refuses it.
+    pub(super) fn resolve_written(&mut self, write: Write<'_>, ctx: &mut FunctionContext) {
+        let place = write.place();
+        let written: Vec<ast::AstId> = reachable_subscripts(write)
             .iter()
             .map(|index| index.id)
             .collect();
@@ -2169,7 +2170,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let mut marked = ctx.marking_mut_places(&written);
         let mut settling = marked.settling(settled);
         self.resolve_expr(place, &mut settling, None);
-        self.refuse_lost_writes(Write::Receiver(place));
+        self.refuse_lost_writes(write);
     }
 
     /// Refuse a receiver read through a subscript that only `IndexRefMut`

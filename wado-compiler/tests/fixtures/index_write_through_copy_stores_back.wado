@@ -348,6 +348,30 @@ test "held arguments read their keys in source order" {
     assert c.n == 2;
 }
 
+fn refill(w: &mut Wards) -> i32 {
+    w.n = 10;
+    return 0;
+}
+
+test "a compound write reads a held element before the keys past it" {
+    let mut w = Wards { n: 1 };
+    w[0].beds[refill(&mut w)].n += 1;
+    assert w.n == 2;
+}
+
+fn lend_first<T, C: IndexValue<i32, Output = T> + IndexAssign<i32, Output = T>>(
+    c: &mut C,
+    f: fn(&mut T),
+) {
+    f(&mut c[0]);
+}
+
+test "a copy of a type parameter's instance is stored back" {
+    let mut c = Counter { n: 1 };
+    lend_first(&mut c, bump_tally);
+    assert c.n == 2;
+}
+
 test "a copy is stored back into the container it was read from" {
     let mut a = Counter { n: 1 };
     let mut b = Counter { n: 5 };

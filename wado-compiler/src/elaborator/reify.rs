@@ -242,6 +242,20 @@ pub(super) struct CompoundHoist<'e> {
     pub(super) index_ctx: Option<&'e ast::IndexExpr>,
 }
 
+/// The [`CompoundHoist`]s of the compound-assign target being reified. Each
+/// binds where reify first reaches it, so `arr[bump()] += 1` evaluates
+/// `bump()` once, in source order, while the place skeleton (index calls,
+/// field / deref chain) stays inline and still writes back.
+#[derive(Default)]
+pub(crate) struct CompoundHoisting {
+    /// The pieces not reached yet.
+    pending: IndexSet<AstId>,
+    /// The `Local` each piece reached so far is bound to.
+    bound: IndexMap<AstId, TirExpr>,
+    /// The `let`s of the pieces reached before any element the target holds.
+    prelude: Vec<TirStmt>,
+}
+
 fn collect_hoists_of_base<'e>(base: &'e ast::Expr, out: &mut Vec<CompoundHoist<'e>>) {
     if ast_expr_is_place(base) {
         collect_compound_hoists(base, out);
@@ -575,13 +589,10 @@ pub(crate) struct Reify<'a> {
     /// once per impl and once in the trait's frame, so the counter starts over
     /// with each walk. See [`Self::reify_tuple_for_of`].
     pub(crate) tuple_overlay_visits: IndexMap<AstId, usize>,
-    /// Active `AstId` → already-reified-`Local` substitutions for the
-    /// side-effecting sub-pieces of a compound-assign target, bound once to
-    /// `let $ca_N` before the read/write. Reify returns the bound `Local` for
-    /// those exact nodes so `arr[bump()] += 1` evaluates `bump()` once while
-    /// the place skeleton (index calls, field / deref chain) stays inline and
-    /// still writes back. Empty outside `reify_compound_assign`.
-    pub(crate) compound_overrides: IndexMap<AstId, TirExpr>,
+    /// The side-effecting sub-pieces of the compound-assign target being
+    /// reified, each bound once to a `let $ca_N`. Empty outside
+    /// `reify_compound_assign`.
+    pub(crate) compound_hoists: CompoundHoisting,
     /// The subscripts the call being reified takes as a scoped `&mut`: an
     /// argument `&mut xs[i]` or a `&mut self` receiver `xs[i]` whose element
     /// the container hands out only as a copy.
@@ -731,7 +742,7 @@ impl<'a> Reify<'a> {
 
             tuple_overlay_stack: Vec::new(),
             tuple_overlay_visits: IndexMap::default(),
-            compound_overrides: IndexMap::default(),
+            compound_hoists: CompoundHoisting::default(),
             scoped_subscripts: IndexSet::default(),
             scoped_elements: Vec::new(),
             pattern_path: Vec::new(),
@@ -2835,11 +2846,12 @@ impl<'a> Reify<'a> {
             }
         }
 
-        // Compound-assign once-eval hook (see `compound_overrides`).
-        if !self.compound_overrides.is_empty()
-            && let Some(tir) = self.compound_overrides.get(&expr.id())
-        {
+        // Compound-assign once-eval hook (see `compound_hoists`).
+        if let Some(tir) = self.compound_hoists.bound.get(&expr.id()) {
             return tir.clone();
+        }
+        if self.compound_hoists.pending.swap_remove(&expr.id()) {
+            return self.bind_compound_hoist(expr, ctx);
         }
 
         let conversion = self.ann_list_view_conversions(expr.id());
@@ -5725,21 +5737,20 @@ impl<'a> Reify<'a> {
         Self::hoist_block(literal, base_binding)
     }
 
-    /// Bind each collected impure sub-piece to a `let $ca_N = …;` in `prelude`
-    /// once and register its `AstId` → `Local` override, so every recurrence
-    /// in the reified read / write becomes that `Local` read.
-    fn bind_compound_hoists(
-        &mut self,
-        hoists: &[CompoundHoist<'_>],
-        prelude: &mut Vec<TirStmt>,
-        ctx: &mut FunctionContext,
-    ) {
-        for hoist in hoists {
-            let value = self.reify_expr(hoist.piece, ctx, None);
-            let name = minted_name("ca", ctx.fresh_serial());
-            let local = bind_to_local(ctx, name, value, prelude);
-            self.compound_overrides.insert(hoist.piece.id(), local);
-        }
+    /// Bind the impure `piece` of a compound-assign target to a
+    /// `let $ca_N = …;`, so every recurrence of it in the reified read / write
+    /// becomes that `Local` read. The `let` runs after the read of each
+    /// element the target holds so far, and before the rest.
+    fn bind_compound_hoist(&mut self, piece: &ast::Expr, ctx: &mut FunctionContext) -> TirExpr {
+        let value = self.reify_expr(piece, ctx, None);
+        let name = minted_name("ca", ctx.fresh_serial());
+        let runs_in = match self.scoped_elements.last_mut() {
+            Some(element) => &mut element.prefix,
+            None => &mut self.compound_hoists.prelude,
+        };
+        let local = bind_to_local(ctx, name, value, runs_in);
+        self.compound_hoists.bound.insert(piece.id(), local.clone());
+        local
     }
 
     /// `write` in a `Block` that runs `prelude` (the once-bound sub-piece
@@ -6070,32 +6081,38 @@ impl<'a> Reify<'a> {
         };
         let span = compound.span;
 
-        // A nested compound assign keeps its own overrides; the scope keeps
+        // A nested compound assign keeps its own hoists; the scope keeps
         // `$ca_N` names out of the enclosing map.
         let mut hoists: Vec<CompoundHoist<'_>> = Vec::new();
         collect_compound_hoists(&compound.target, &mut hoists);
+        let hoisting = CompoundHoisting {
+            pending: hoists.iter().map(|hoist| hoist.piece.id()).collect(),
+            ..CompoundHoisting::default()
+        };
         util::replaced(
             self,
-            |reify| &mut reify.compound_overrides,
-            IndexMap::default(),
+            |reify| &mut reify.compound_hoists,
+            hoisting,
             |this| {
+                // The elements an enclosing call holds are not this target's:
+                // a piece reached before the target holds one binds ahead.
+                let outer_elements = std::mem::take(&mut this.scoped_elements);
                 let ctx = &mut ctx.enter_scope();
-                let mut prelude: Vec<TirStmt> = Vec::new();
-                this.bind_compound_hoists(&hoists, &mut prelude, ctx);
-                this.reify_compound_assign_body(compound, ctx, op, prelude, span)
+                let write = this.reify_compound_assign_body(compound, ctx, op, span);
+                this.scoped_elements = outer_elements;
+                write
             },
         )
         .0
     }
 
     /// Build the read + write of a compound assign with the impure-operand
-    /// overrides active.
+    /// hoists active.
     fn reify_compound_assign_body(
         &mut self,
         compound: &ast::CompoundAssignExpr,
         ctx: &mut FunctionContext,
         op: TirBinaryOp,
-        prelude: Vec<TirStmt>,
         span: Span,
     ) -> TirExpr {
         // `recv[idx] OP= v` on an `IndexAssign` type: the read
@@ -6104,10 +6121,12 @@ impl<'a> Reify<'a> {
         if let ast::Expr::Index(index_expr) = &compound.target
             && let Some(dispatch) = self.ann_index_assign_dispatch(index_expr.id)
         {
-            let (recv, elements) = self.holding_target(&compound.target, ctx, |this, ctx| {
-                this.reify_expr(&index_expr.expr, ctx, None)
-            });
-            let index = self.reify_expr(&index_expr.index, ctx, None);
+            let ((recv, index), elements) =
+                self.holding_target(&compound.target, ctx, |this, ctx| {
+                    let recv = this.reify_expr(&index_expr.expr, ctx, None);
+                    (recv, this.reify_expr(&index_expr.index, ctx, None))
+                });
+            let prelude = self.reached_hoists();
 
             let read = self.build_index_trait_read(&recv, &index, index_expr, span, ctx);
             let rhs = self.reify_expr(&compound.value, ctx, Some(read.type_id));
@@ -6128,10 +6147,21 @@ impl<'a> Reify<'a> {
         let (place, elements) = self.holding_target(&compound.target, ctx, |this, ctx| {
             this.reify_expr(&compound.target, ctx, None)
         });
+        let prelude = self.reached_hoists();
         let rhs = self.reify_expr(&compound.value, ctx, Some(place.type_id));
         let combined = self.build_compound_combined(place.clone(), rhs, op, compound);
         let write = WritePlace::Place(place).write(combined, span);
         Self::wrap_write(prelude, elements, write, span)
+    }
+
+    /// The `let`s of the hoisted pieces bound ahead of every held element,
+    /// once the target has reached them all.
+    fn reached_hoists(&mut self) -> Vec<TirStmt> {
+        assert!(
+            self.compound_hoists.pending.is_empty(),
+            "reifying the target reaches each piece it hoists"
+        );
+        std::mem::take(&mut self.compound_hoists.prelude)
     }
 
     /// Reify the `?` postfix operator into the `Match` its operand type calls
@@ -6757,14 +6787,20 @@ impl<'a> Reify<'a> {
             dispatch: Box::new(assign),
         }
         .write(held.clone(), span);
-        let store = self.store_if_replaced(held.type_id, store, span);
+        // `index_value` hands out a value of its own, which only the store
+        // brings back, whatever instance the type parameter takes.
+        let store = if read.needs_deref {
+            self.store_if_replaced(held.type_id, store, span)
+        } else {
+            store
+        };
         (temp, held, TirStmt::new(TirStmtKind::Expr(store), span))
     }
 
-    /// `store`, writing back a held value of `held_type`, where an instance of
-    /// it is replaced on assignment. A type parameter's instance written in
-    /// place held the place's own object, which the store would only copy
-    /// over itself.
+    /// `store`, writing back a held value of `held_type` read from the place
+    /// it stores into, where an instance of it is replaced on assignment. A
+    /// type parameter's instance written in place held the place's own
+    /// object, which the store would only copy over itself.
     fn store_if_replaced(&self, held_type: TypeId, store: TirExpr, span: Span) -> TirExpr {
         if !matches!(
             self.tysys.type_table.borrow().get(held_type),
