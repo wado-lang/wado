@@ -21,6 +21,40 @@ def ReadsBack (x : List UInt8) (Hd : HdrOpt → Prop) (r : DecRes) : Prop :=
   ∃ d, r = .Ok d ∧ d.output = { repr := (Zlib.BlockWrite.bytesOf x).data, used := Int32.ofNat x.length } ∧
     d.rest.start = d.rest.«end» ∧ Hd d.header
 
+/-- `h` holds `w`'s flags, MTIME and OS, and the bytes `e`, `n` and `c` as its
+extra field, name and comment. -/
+def HeaderHolds (h w : «core:zlib/GzipHeader») (e n c : ByteArray) : Prop :=
+  h.text = w.text ∧ h.hcrc = w.hcrc ∧ h.time = w.time ∧ h.os = w.os ∧ HoldsBytes h.extra.repr h.extra.used e ∧
+    HoldsBytes h.name.repr h.name.used n ∧ HoldsBytes h.comment.repr h.comment.used c
+
+theorem holds_of_size_zero {r : Array UInt8} {u : Int32} {d : ByteArray} (hu : u = Int32.ofNat 0) (hd : d.size = 0) :
+    HoldsBytes r u d :=
+  ⟨by rw [hu, hd], by omega, fun k hk => absurd hk (by omega)⟩
+
+theorem holds_of_opt {r : Array UInt8} {u : Int32} {d : ByteArray} (h : HoldsBytes r u ((opt d).getD .empty)) :
+    HoldsBytes r u d := by
+  unfold opt at h
+  split at h
+  · exact holds_of_size_zero (by rw [h.1]; rfl) (by assumption)
+  · exact h
+
+theorem text_holds {s : «core:prelude/string.wado/String»} {d : ByteArray} (h : TextAgrees s (opt d))
+    (hv : Utf8.ValidAll d) : HoldsBytes s.repr s.used d := by
+  unfold opt at h
+  split at h
+  · exact holds_of_size_zero h (by assumption)
+  · exact h hv
+
+/-- A header that agrees with the spec's reading of the one written from `w`
+and the bytes `e`, `n` and `c` holds those, where `n` and `c` are UTF-8.
+`decode` replaces bytes that are not, so the condition is needed. -/
+theorem holds_of_agrees {h w : «core:zlib/GzipHeader»} {os : Nat} {e n c : ByteArray}
+    (hos : w.os = Int32.ofNat os) (ha : HeaderAgrees h (specOf w os e n c)) (hnv : Utf8.ValidAll n)
+    (hcv : Utf8.ValidAll c) :
+    HeaderHolds h w e n c := by
+  obtain ⟨ht, hh, hm, ho, hx, hnm, hcm⟩ := ha
+  exact ⟨ht, hh, hm, by rw [ho, hos]; rfl, holds_of_opt hx, text_holds hnm hnv, text_holds hcm hcv⟩
+
 /-- `decode` of an output that is one whole stream, run on the memory
 `compress` leaves, returns what the stream holds and nothing after it. -/
 theorem decode_left (mem : Mem) (hm : mem = default ∨ RoomyHeap mem) (out : Bytes) (D : ByteArray) (hr : Rep out D)
@@ -94,7 +128,9 @@ theorem round_trip_zlib (input : «core:prelude/list.wado/List<u8>») (x : List 
     (zlib_first out D hfill.rep mx F 0 (by have := hfill.rep.h30; omega))
 
 /-- `decode` of the gzip member `compress` writes returns the input, with
-nothing after it, and a header whose fields are those `w` holds. -/
+nothing after it, and a header that agrees with the spec's reading of `w`'s.
+`holds_of_agrees` turns that into `w`'s fields where its name and comment are
+UTF-8. -/
 theorem round_trip_gzip (input : «core:prelude/list.wado/List<u8>») (x : List UInt8)
     (hin : Rep input (Zlib.BlockWrite.bytesOf x)) (hx : x.length < 2 ^ 26) (k : Nat) (hk : k ≤ 9) (strategy : Int32)
     (w : «core:zlib/GzipHeader») (os : Nat) (e n c : ByteArray)
@@ -121,6 +157,9 @@ theorem round_trip_gzip (input : «core:prelude/list.wado/List<u8>») (x : List 
 
 /-- info: 'TranslatedRoundTrip.round_trip_zlib' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms round_trip_zlib
+
+/-- info: 'TranslatedRoundTrip.holds_of_agrees' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in #print axioms holds_of_agrees
 
 /-- info: 'TranslatedRoundTrip.round_trip_gzip' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms round_trip_gzip

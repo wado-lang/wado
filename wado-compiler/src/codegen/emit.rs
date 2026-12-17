@@ -6,9 +6,9 @@
 use crate::hashmap::{IndexMap, IndexSet};
 
 use crate::wir::{
-    WirAbstractHeapType, WirArrayType, WirExportDesc, WirFuncType, WirFunction, WirImportDesc,
-    WirInstr, WirMemoryRef, WirPackage, WirScalarKind, WirStructType, WirType, WirTypeDef,
-    WirTypeId, WirVariantType,
+    WirAbstractHeapType, WirArrayType, WirExportDesc, WirFieldIdx, WirFuncType, WirFunction,
+    WirImportDesc, WirInstr, WirMemoryRef, WirPackage, WirScalarKind, WirStructType, WirType,
+    WirTypeDef, WirTypeId, WirVariantType,
 };
 
 use crate::codegen_flags::CodegenFlags;
@@ -60,8 +60,6 @@ struct WirEmitter<'a> {
     /// For arrays: maps to the array type index.
     /// For funcs: maps to the func type index.
     type_index_map: IndexMap<u32, u32>,
-    /// Struct field indices: `wir_type_idx` → map of `field_name` → `field_index`.
-    struct_field_map: IndexMap<u32, IndexMap<String, u32>>,
     /// Function index offset (import count).
     func_index_offset: u32,
     /// Map from `WirFuncId` index → Wasm function index.
@@ -98,7 +96,6 @@ impl<'a> WirEmitter<'a> {
             memory64_index,
             wir,
             type_index_map: IndexMap::default(),
-            struct_field_map: IndexMap::default(),
             func_index_offset: 0,
             func_index_map: IndexMap::default(),
             global_name_map: IndexMap::default(),
@@ -406,20 +403,14 @@ impl<'a> WirEmitter<'a> {
     ) {
         debug_assert!(self.type_index_map.contains_key(&wir_idx));
 
-        let mut field_map = IndexMap::default();
         let fields: Vec<FieldType> = s
             .fields
             .iter()
-            .enumerate()
-            .map(|(i, f)| {
-                field_map.insert(f.name.clone(), u32::try_from(i).unwrap());
-                FieldType {
-                    element_type: self.wir_type_to_storage_type(&f.ty),
-                    mutable: f.mutable,
-                }
+            .map(|f| FieldType {
+                element_type: self.wir_type_to_storage_type(&f.ty),
+                mutable: f.mutable,
             })
             .collect();
-        self.struct_field_map.insert(wir_idx, field_map);
 
         // Resolve the optional supertype to its already-emitted Wasm type
         // index. Pre-pass `pre_assign_type_indices` ensures every WirTypeId
@@ -461,11 +452,6 @@ impl<'a> WirEmitter<'a> {
         subtypes: &mut Vec<SubType>,
     ) {
         let base_type_idx = self.type_index_map[&wir_idx];
-
-        // Build field map for the base type
-        let mut field_map = IndexMap::default();
-        field_map.insert("discriminant".to_string(), 0);
-        self.struct_field_map.insert(wir_idx, field_map);
 
         // Base struct type (non-final, no supertype)
         subtypes.push(SubType {
@@ -509,21 +495,6 @@ impl<'a> WirEmitter<'a> {
                     describes: None,
                 },
             });
-        }
-
-        // Register field maps for variant case structs
-        for (&case_wir_idx, &(variant_wir_idx, case_idx)) in &self.wir.variant_case_info {
-            if variant_wir_idx == wir_idx {
-                let mut case_field_map = IndexMap::default();
-                case_field_map.insert("discriminant".to_string(), 0);
-                if let Some(case_def) = v.cases.get(case_idx as usize) {
-                    for (j, _) in case_def.payload.iter().enumerate() {
-                        case_field_map
-                            .insert(format!("payload_{j}"), u32::try_from(j + 1).unwrap());
-                    }
-                }
-                self.struct_field_map.insert(case_wir_idx, case_field_map);
-            }
         }
     }
 
@@ -1464,14 +1435,14 @@ impl<'a> WirEmitter<'a> {
             }
             WirInstr::StructGet {
                 type_id,
-                field_name,
+                field,
                 expr,
                 ..
             } => {
                 self.emit_instr(f, expr);
                 let wasm_idx = self.resolve_type_index(type_id.index());
-                let field_idx = self.resolve_field_index(type_id.index(), field_name);
-                match self.is_field_packed(type_id.index(), field_name) {
+                let field_idx = field.index();
+                match self.is_field_packed(type_id.index(), *field) {
                     Some(true) => {
                         // Signed packed (I8/I16) → struct.get_s
                         f.instruction(&Instruction::StructGetS {
@@ -1497,17 +1468,16 @@ impl<'a> WirEmitter<'a> {
             }
             WirInstr::StructSet {
                 type_id,
-                field_name,
+                field,
                 expr,
                 value,
             } => {
                 self.emit_instr(f, expr);
                 self.emit_instr(f, value);
                 let wasm_idx = self.resolve_type_index(type_id.index());
-                let field_idx = self.resolve_field_index(type_id.index(), field_name);
                 f.instruction(&Instruction::StructSet {
                     struct_type_index: wasm_idx,
-                    field_index: field_idx,
+                    field_index: field.index(),
                 });
             }
 
@@ -2197,20 +2167,6 @@ impl<'a> WirEmitter<'a> {
             })
     }
 
-    fn resolve_field_index(&self, wir_type_idx: u32, field_name: &str) -> u32 {
-        self.struct_field_map
-            .get(&wir_type_idx)
-            .and_then(|m| m.get(field_name))
-            .copied()
-            .unwrap_or_else(|| {
-                panic!(
-                    "[WIR emit] in `{}`: WIR type {wir_type_idx} ({}) has no field '{field_name}'",
-                    self.current_function,
-                    self.describe_wir_type(wir_type_idx)
-                )
-            })
-    }
-
     /// A short description of a WIR type index, for ICE messages.
     fn describe_wir_type(&self, wir_idx: u32) -> String {
         match self.wir.types.get(wir_idx as usize) {
@@ -2262,11 +2218,11 @@ impl<'a> WirEmitter<'a> {
         }
     }
 
-    fn is_field_packed(&self, wir_type_idx: u32, field_name: &str) -> Option<bool> {
+    fn is_field_packed(&self, wir_type_idx: u32, field: WirFieldIdx) -> Option<bool> {
         let Some(WirTypeDef::Struct(st)) = self.wir.types.get(wir_type_idx as usize) else {
             return None;
         };
-        packed_signedness(&st.field(field_name).ty)
+        packed_signedness(&st.field(field).ty)
     }
 
     /// Emit the `array.get` flavour the element storage type calls for.

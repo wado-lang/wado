@@ -1,0 +1,18 @@
+use { Dom, SurfaceDom } from "wado-lang:web";
+
+fn app() with Dom {
+    let doc = Dom::document();
+    let h1 = doc.create_element("h1");
+    h1.set_id("title");
+    h1.append_child(doc.create_text_node("Hello"));
+    doc.body().unwrap().append_child(h1);
+}
+
+test "the app renders a heading" {
+    let mut dom = SurfaceDom::new();
+    with &mut dom do {
+        app();
+        let h1 = Dom::document().get_element_by_id("title").unwrap();
+        assert h1.text_content() == Option::Some("Hello");
+    };
+}

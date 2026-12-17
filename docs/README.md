@@ -232,6 +232,7 @@
 - [Effect Edits — Adding the Missing and Removing the Unused `with`](./wep-2026-12-05-effect-edits.md)
 - [The Dependency Graph Is Known Before Any Generator Runs](./wep-2026-12-09-dependency-graph-before-build.md)
 - [A Keyword Names a Member](./wep-2026-12-11-keyword-member-names.md)
+- [Markdown Examples Quote Tested Files](./wep-2026-12-16-markdown-examples.md)
 
 ## Standard Library
 

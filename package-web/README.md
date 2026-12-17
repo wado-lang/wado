@@ -4,12 +4,16 @@
 from WebIDL, so a DOM type is a Wado resource and a DOM method is a method on
 it.
 
+<!-- {"source": "./tests/readme_run_test.wado"} -->
+
 ```wado
-use { Dom } from "wado-lang:web";
+use { Dom, SurfaceDom } from "wado-lang:web";
 
 export fn run() with Dom {
-    let el = Dom::document().create_element("div");
+    let doc = Dom::document();
+    let el = doc.create_element("div");
     el.set_id("app");
+    doc.body().unwrap().append_child(el);
 }
 ```
 
@@ -32,8 +36,18 @@ program that way.
 Under `wado run`, `wado test` and `wado serve` the traps stay, so the program
 instantiates anywhere, and `SurfaceDom` answers the calls instead:
 
+<!-- {"source": "./tests/readme_test.wado"} -->
+
 ```wado
 use { Dom, SurfaceDom } from "wado-lang:web";
+
+fn app() with Dom {
+    let doc = Dom::document();
+    let h1 = doc.create_element("h1");
+    h1.set_id("title");
+    h1.append_child(doc.create_text_node("Hello"));
+    doc.body().unwrap().append_child(h1);
+}
 
 test "the app renders a heading" {
     let mut dom = SurfaceDom::new();

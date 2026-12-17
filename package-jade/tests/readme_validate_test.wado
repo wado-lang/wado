@@ -1,0 +1,8 @@
+use { Document, Schema, Validator } from "wado-lang:jade";
+
+test {
+    let validator = Validator::compile(&Schema::parse(#"{"type": "integer", "minimum": 0}"#).unwrap()).unwrap();
+    let doc = Document::parse("-1").unwrap();
+    let errors = validator.validate(&doc.root()).unwrap_err();
+    assert `${errors[0]}` == ": must be at least 0 (/minimum)";
+}

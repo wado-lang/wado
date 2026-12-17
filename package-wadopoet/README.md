@@ -34,22 +34,33 @@ closure too, `emit(w, |w| …)`, which writes it into the writer it is handed an
 returns nothing. Compute what may fail before the declaration, not inside the
 closure.
 
+<!-- {"source": "./tests/readme_specs_test.wado"} -->
+
 ```wado
 use { CodeWriter, FnSpec, StructSpec, Vis } from "wado-lang:wadopoet";
+use { eval } from "core:eval";
 
-let mut w = CodeWriter::new();
-let mut s = StructSpec::new("Point", Vis::Pub);
-s.set_doc("A point in the plane.");
-s.add_field({ name: "x", type: "i32", vis: Vis::Pub }).add_field({ name: "y", type: "i32", vis: Vis::Pub });
-s.add_field({ name: "label", type: "String", default: Option::Some("\"\"") });
-s.emit(&mut w);
-w.blank();
+test {
+    let mut w = CodeWriter::new();
+    let mut s = StructSpec::new("Point", Vis::Pub);
+    s.set_doc("A point in the plane.");
+    s.add_field({ name: "x", type: "i32", vis: Vis::Pub }).add_field({ name: "y", type: "i32", vis: Vis::Pub });
+    s.add_field({ name: "label", type: "String", default: Option::Some("\"\"") });
+    s.emit(&mut w);
+    w.blank();
 
-FnSpec::new("sum").add_param({ name: "p", type: "&Point" }).set_return_type("i32").emit(&mut w, |w| {
-    w.line("return p.x + p.y;");
-});
+    FnSpec::new("sum").add_param({ name: "p", type: "&Point" }).set_return_type("i32").emit(&mut w, |w| {
+        w.line("return p.x + p.y;");
+    });
 
-let source = w.to_string();
+    // Run what it wrote: a caller builds a `Point`, `label` left to its default.
+    let caller = "use { print, Stdout } from \"core:cli\";
+export fn run() with Stdout { print(`${sum(&Point { x: 1, y: 2 })}`); }
+";
+    let out = eval(`${caller}${w.to_string()}`).unwrap();
+    assert out.status matches { Exited(0) };
+    assert out.stdout == "3";
+}
 ```
 
 Write a declaration through its spec, not as a line of text. `prune` reads a
@@ -65,13 +76,21 @@ Build a body in its own writer and append it, rather than printing it with
 `ModuleSpec` writes the `#![generated]` header a generated module opens with.
 Kiln refuses a generator's file without one. A Kiln generator builds the spec
 from its request's origin, taken before an input is read, since reading moves
-the input's content out of the request. A script that writes a module of its
+the input's content out of the request, with
+`ModuleSpec::from_origin(&req.origin())`. A script that writes a module of its
 own names itself with `ModuleSpec::new`.
 
+<!-- {"source": "./tests/readme_module_test.wado"} -->
+
 ```wado
-let module = ModuleSpec::from_origin(&req.origin());
-let mut w = CodeWriter::new();
-module.emit(&mut w);
+use { CodeWriter, ModuleSpec } from "wado-lang:wadopoet";
+
+test {
+    let module = ModuleSpec::new("my-script", ["point.schema.json"]);
+    let mut w = CodeWriter::new();
+    module.emit(&mut w);
+    assert w.to_string().starts_with("#![generated(by = \"my-script\"");
+}
 ```
 
 ## Pruning Functions
@@ -119,15 +138,28 @@ call. Two owners wanting one name are refused. A name nothing holds or binds is
 taken as it is, and the rest are renamed past every name the set takes, so each
 owner's name is the same whatever the order of the set.
 
+<!-- {"source": "./tests/readme_names_test.wado"} -->
+
 ```wado
-let mut names = NameRegistry::new();
-names.bind("grog");
-assert names.claim("List", "pkg.List") == Ok("List_");
-assert names.claim("List", "other.List") == Err(NameClash { name: "List_", holder: "pkg.List", claimant: "other.List" });
-assert names.fresh("grog", "runtime alias") == "grog_";
-let wants: List<[String, String]> = [["Point", "a"], ["Point_", "b"]];
-names.bind("Point");
-assert names.claim_all(&wants) == Ok(["Point__", "Point_"] as List<String>);
+use { NameClash, NameRegistry } from "wado-lang:wadopoet";
+
+test {
+    let mut names = NameRegistry::new();
+    names.bind("grog");
+    assert names.claim("List", "pkg.List") == Ok("List_");
+    assert names.claim("List", "other.List") == Err(NameClash {
+        name: "List_",
+        holder: "pkg.List",
+        claimant: "other.List",
+    });
+    assert names.fresh("grog", "runtime alias") == "grog_";
+    let wants: List<[String, String]> = [
+        ["Point", "a"],
+        ["Point_", "b"],
+    ];
+    names.bind("Point");
+    assert names.claim_all(&wants) == Ok(["Point__", "Point_"] as List<String>);
+}
 ```
 
 `IdGen` hands out 0, 1, 2, …, for the locals a generator suffixes so two never
@@ -142,16 +174,22 @@ distinct `key`. The closure writes it under the name it is handed, and
 `wado` is a tagged template. Each hole is escaped for the literal it sits in,
 so a value cannot break out of its string.
 
-```wado
-let text = "say \"hi\"\n";
-let quote = '\'';
-let hole = "${x}";
-let name = "expr_list";
+<!-- {"source": "./tests/readme_tag_test.wado"} -->
 
-wado`let s = "${text}";`      // let s = "say \"hi\"\n";
-wado`let c = '${quote}';`     // let c = '\'';
-wado`print(\`${hole}\`);`     // print(`\${x}`);
-wado`pos = ${name}(tokens);`  // pos = expr_list(tokens);
+```wado
+use { wado } from "wado-lang:wadopoet";
+
+test {
+    let text = "say \"hi\"\n";
+    let quote = '\'';
+    let hole = "${x}";
+    let name = "expr_list";
+
+    assert wado`let s = "${text}";` == #"let s = "say \"hi\"\n";"#;
+    assert wado`let c = '${quote}';` == #"let c = '\'';"#;
+    assert wado`print(\`${hole}\`);` == #"print(`\${x}`);"#;
+    assert wado`pos = ${name}(tokens);` == "pos = expr_list(tokens);";
+}
 ```
 
 The tag tracks what the template's own text has opened: code, a string, a char

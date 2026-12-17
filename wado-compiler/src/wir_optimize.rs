@@ -207,7 +207,7 @@ fn optimize_scoped(
                 let locals = func.typed_locals(types);
                 if let Some(body) = &mut func.body {
                     let null = nullability::Nullability::new(&locals);
-                    run_peephole(body, &null, types);
+                    run_peephole(body, &null);
                 }
             });
         });

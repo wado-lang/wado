@@ -1,0 +1,11 @@
+use grog from "wado-lang:grog";
+use { Account } from "./demo.proto"
+    with {
+        generator: { module: "wado-lang:grog" },
+    };
+
+test {
+    let account = Account { id: 7, name: "Ada" };
+    let bytes = grog::encode(&account);
+    assert grog::decode::<Account, ByteList>(bytes).unwrap() == account;
+}

@@ -15,7 +15,7 @@ use crate::optimize::pass_dump;
 use crate::primitive::PrimitiveType;
 use crate::tir::{ResolvedType, TypeId};
 use crate::type_table::TypeTable;
-use crate::wir::{WirFunction, WirInstr, WirName, WirType, WirTypeDef, WirTypeId};
+use crate::wir::{WirFieldIdx, WirFunction, WirInstr, WirName, WirType, WirTypeDef, WirTypeId};
 
 use super::context::{SplitParam, WirContext};
 use super::primitive_ops::Narrowing;
@@ -37,7 +37,7 @@ use crate::token::Span;
 use crate::wir::{
     CmImportViolation, TraitBoundViolation, WirAbstractHeapType, WirFuncId, WirLocals, WirMeta,
 };
-use crate::wir_build::context::{CANONICAL_INSPECT_SLOT, ClosureWrapperFuncs};
+use crate::wir_build::context::{CANONICAL_INSPECT_SLOT, CLOSURE_ENV_FIELD, ClosureWrapperFuncs};
 use crate::{nir, tir};
 
 pub(super) fn ref_binding_needs_boxing(binding_wir: &WirType, source_wir: &WirType) -> bool {
@@ -391,7 +391,12 @@ fn split_param_fields(
 
 /// What a wrapper hands a parameter for the local `name` of type `ty`: its
 /// value, or the fields `split` names, read off it.
-fn forwarded(name: String, ty: WirType, split: Option<&[(String, WirType)]>) -> Vec<WirInstr> {
+fn forwarded(
+    ctx: &WirContext<'_>,
+    name: String,
+    ty: WirType,
+    split: Option<&[(String, WirType)]>,
+) -> Vec<WirInstr> {
     let value = WirInstr::LocalGet {
         name,
         result_ty: ty.clone(),
@@ -402,11 +407,12 @@ fn forwarded(name: String, ty: WirType, split: Option<&[(String, WirType)]>) -> 
     let WirType::Ref { type_id, .. } = ty else {
         unreachable!("a split parameter holds a struct or a reference to one");
     };
+    let st = ctx.struct_def(&type_id);
     fields
         .iter()
         .map(|(field_name, result_ty)| WirInstr::StructGet {
             type_id: type_id.clone(),
-            field_name: field_name.clone(),
+            field: st.field_index(field_name),
             expr: Box::new(value.clone()),
             result_ty: result_ty.clone(),
         })
@@ -502,7 +508,7 @@ fn register_call_wrapper(
                     (positional_param_name(*idx), user_params[*idx].clone())
                 }
             };
-            forwarded(name, ty, split.as_deref())
+            forwarded(ctx, name, ty, split.as_deref())
         })
         .collect();
 
@@ -649,7 +655,7 @@ fn register_inspect_wrapper(
                         nullable: false,
                     };
                     let split = split_param_fields(ctx, type_table, impl_id, at);
-                    forwarded(local, ty, split.as_deref())
+                    forwarded(ctx, local, ty, split.as_deref())
                 })
                 .collect();
 
@@ -714,8 +720,8 @@ fn build_fn_canonical_dispatch_body(
             _ => return None,
         };
         WirInstr::StructGet {
+            field: ctx.struct_def(&box_wir_type_id).field_index(CELL_FIELD),
             type_id: box_wir_type_id.clone(),
-            field_name: CELL_FIELD.to_string(),
             expr: Box::new(WirInstr::LocalGet {
                 name: self_param_name,
                 result_ty: WirType::Ref {
@@ -735,6 +741,9 @@ fn build_fn_canonical_dispatch_body(
     // Local that holds the refcast `self` so we can read both
     // `env` and the chosen vtable slot off it without re-casting.
     let typed_self = "$typed_self".to_string();
+    let base = ctx.struct_def(&base_type_id);
+    let inspect_field = base.field_index(CANONICAL_INSPECT_SLOT);
+    let env_field = base.field_index(CLOSURE_ENV_FIELD);
     Some(vec![
         WirInstr::DeclareLocal {
             name: typed_self.clone(),
@@ -755,7 +764,7 @@ fn build_fn_canonical_dispatch_body(
             type_id: callback_fn_type_id.clone(),
             func_ref: Box::new(WirInstr::StructGet {
                 type_id: base_type_id.clone(),
-                field_name: CANONICAL_INSPECT_SLOT.to_string(),
+                field: inspect_field,
                 expr: Box::new(WirInstr::LocalGet {
                     name: typed_self.clone(),
                     result_ty: WirType::Ref {
@@ -771,7 +780,7 @@ fn build_fn_canonical_dispatch_body(
             args: vec![
                 WirInstr::StructGet {
                     type_id: base_type_id.clone(),
-                    field_name: "env".to_string(),
+                    field: env_field,
                     expr: Box::new(WirInstr::LocalGet {
                         name: typed_self,
                         result_ty: WirType::Ref {
@@ -1129,25 +1138,54 @@ impl FunctionTranslator<'_, '_> {
         }
     }
 
-    /// Look up the WIR type of a struct field.
+    /// The WIR type of field `field` of the struct `struct_type_id`.
     pub(super) fn struct_field_wir_type(
         &self,
         struct_type_id: &WirTypeId,
-        field_name: &str,
+        field: WirFieldIdx,
     ) -> WirType {
-        let Some(WirTypeDef::Struct(st)) = self.ctx.types.get(struct_type_id.index() as usize)
-        else {
-            panic!(
-                "[WIR] field `{field_name}` read from type {}, which is not a registered struct",
-                struct_type_id.index()
-            );
-        };
-        st.fields
-            .iter()
-            .find(|f| f.name == field_name)
-            .unwrap_or_else(|| panic!("[WIR] struct `{}` has no field `{field_name}`", st.name.fq))
-            .ty
-            .clone()
+        self.ctx.struct_def(struct_type_id).field(field).ty.clone()
+    }
+
+    /// Field `name` of the struct `struct_type_id`.
+    pub(super) fn field_index(&self, struct_type_id: &WirTypeId, name: &str) -> WirFieldIdx {
+        self.ctx.struct_def(struct_type_id).field_index(name)
+    }
+
+    /// `struct.get` of the field `name` of the struct `type_id` off `expr`, and
+    /// the field's type.
+    pub(super) fn named_field_get(
+        &self,
+        type_id: WirTypeId,
+        name: &str,
+        expr: WirInstr,
+    ) -> (WirInstr, WirType) {
+        let field = self.field_index(&type_id, name);
+        self.field_get(type_id, field, expr)
+    }
+
+    /// `struct.get` of field `field` of the struct `type_id` off `expr`, and
+    /// the field's type.
+    pub(super) fn field_get(
+        &self,
+        type_id: WirTypeId,
+        field: WirFieldIdx,
+        expr: WirInstr,
+    ) -> (WirInstr, WirType) {
+        let ty = self.struct_field_wir_type(&type_id, field);
+        (self.ctx.struct_get(type_id, field, expr), ty)
+    }
+
+    /// The field of the `List` struct `list` its backing array is in.
+    pub(super) fn list_backing_field(&self, list: &WirTypeId) -> WirFieldIdx {
+        self.field_index(list, SeqField::Backing.field_name())
+    }
+
+    /// The backing array of `arr`, a value of the `List` type `list_type`.
+    pub(super) fn list_backing(&self, list_type: TypeId, arr: WirInstr) -> WirInstr {
+        let list = self.ref_type_id(list_type);
+        let field = self.list_backing_field(&list);
+        self.ctx.struct_get(list, field, arr)
     }
 
     /// Look up the element WIR type of an array type.
@@ -1363,11 +1401,12 @@ impl FunctionTranslator<'_, '_> {
         fields: &[(String, TypeId)],
     ) -> Vec<WirInstr> {
         let struct_type = self.ref_type_id(self.operand_type_id(op));
+        let st = self.ctx.struct_def(&struct_type);
         fields
             .iter()
             .map(|(field_name, field_type)| WirInstr::StructGet {
                 type_id: struct_type.clone(),
-                field_name: field_name.clone(),
+                field: st.field_index(field_name),
                 expr: Box::new(whole.clone()),
                 result_ty: self.ctx.type_id_to_wir_type(self.type_table, *field_type),
             })
@@ -1627,12 +1666,13 @@ impl FunctionTranslator<'_, '_> {
         };
         let type_id = type_id.clone();
         let name = self.fresh_local("mv_return");
+        let st = self.ctx.struct_def(&type_id);
         let fields: Vec<WirInstr> = field_names
             .iter()
             .zip(&result_types)
             .map(|(field_name, result_type)| WirInstr::StructGet {
                 type_id: type_id.clone(),
-                field_name: field_name.clone(),
+                field: st.field_index(field_name),
                 expr: Box::new(WirInstr::LocalGet {
                     name: name.clone(),
                     result_ty: aggregate.clone(),
@@ -1711,7 +1751,7 @@ impl FunctionTranslator<'_, '_> {
             let WirType::Ref {
                 type_id: raw_array_type_id,
                 ..
-            } = self.struct_field_wir_type(&type_id, SeqField::Backing.field_name())
+            } = self.struct_field_wir_type(&type_id, self.list_backing_field(&type_id))
             else {
                 panic!("[WIR] ArrayLiteral: List<T> struct {type_id:?} has no `repr` array field");
             };
@@ -1793,14 +1833,7 @@ impl FunctionTranslator<'_, '_> {
                 self.operand_type_id(receiver)
             );
         };
-        let result_ty = self.struct_field_wir_type(&type_id, field_name);
-        let held = WirInstr::StructGet {
-            type_id,
-            field_name: field_name.clone(),
-            expr: Box::new(recv),
-            result_ty: result_ty.clone(),
-        };
-        (held, result_ty)
+        self.named_field_get(type_id, field_name, recv)
     }
 
     /// The name of the field at NIR index `field_index` of the struct
@@ -1821,18 +1854,18 @@ impl FunctionTranslator<'_, '_> {
     fn struct_set(
         &self,
         type_id: WirTypeId,
-        field_name: String,
+        field: WirFieldIdx,
         expr: WirInstr,
         value: WirInstr,
     ) -> WirInstr {
-        let value = if self.is_field_nonnull_ref(&type_id, &field_name) {
+        let value = if self.struct_field_wir_type(&type_id, field).is_nonnull_ref() {
             WirInstr::RefAsNonNull(Box::new(value))
         } else {
             value
         };
         WirInstr::StructSet {
             type_id,
-            field_name,
+            field,
             expr: Box::new(expr),
             value: Box::new(value),
         }
@@ -1861,7 +1894,7 @@ impl FunctionTranslator<'_, '_> {
     pub(super) fn resource_field(&self, resource: WirInstr, field: ResourceField) -> WirInstr {
         WirInstr::StructGet {
             type_id: self.ctx.handle_box().clone(),
-            field_name: field.name().to_string(),
+            field: field.index(),
             expr: Box::new(resource),
             result_ty: field.ty(),
         }
@@ -1876,7 +1909,7 @@ impl FunctionTranslator<'_, '_> {
     ) -> WirInstr {
         WirInstr::StructSet {
             type_id: self.ctx.handle_box().clone(),
-            field_name: field.name().to_string(),
+            field: field.index(),
             expr: Box::new(resource),
             value: Box::new(value),
         }
@@ -1962,8 +1995,8 @@ impl FunctionTranslator<'_, '_> {
     ) -> WirInstr {
         let backed = self.ctx.backed_handle().clone();
         WirInstr::StructGet {
+            field: self.field_index(&backed, field_name),
             type_id: backed.clone(),
-            field_name: field_name.to_string(),
             expr: Box::new(WirInstr::RefCast {
                 type_id: backed,
                 nullable: false,
@@ -1993,8 +2026,8 @@ impl FunctionTranslator<'_, '_> {
             panic!("a reference to an extern handle is a cell");
         };
         WirInstr::StructGet {
+            field: self.field_index(&cell, CELL_FIELD),
             type_id: cell,
-            field_name: CELL_FIELD.to_string(),
             expr: Box::new(self.translate_operand(reference)),
             result_ty: WirType::EXTERN,
         }
@@ -2037,13 +2070,12 @@ impl FunctionTranslator<'_, '_> {
             panic!("[WIR] deref-assign referent expected Ref WirType, got {wir_type:?}");
         };
         let type_id = type_id.clone();
-        let Some(WirTypeDef::Struct(st)) = self.ctx.types.get(type_id.index() as usize) else {
-            panic!("[WIR] deref-assign referent is not a struct type: {type_id:?}");
-        };
-        let fields: Vec<(String, WirType)> = st
+        let fields: Vec<WirType> = self
+            .ctx
+            .struct_def(&type_id)
             .fields
             .iter()
-            .map(|f| (f.name.clone(), f.ty.clone()))
+            .map(|f| f.ty.clone())
             .collect();
 
         // WIR-unique prefix: codegen dedups `DeclareLocal` by name, so this must
@@ -2063,21 +2095,22 @@ impl FunctionTranslator<'_, '_> {
             ref_ty.clone(),
             val,
         ));
-        for (field_name, field_ty) in fields {
+        for (index, field_ty) in (0..).zip(fields) {
+            let field = WirFieldIdx::new(index);
             let target = WirInstr::LocalGet {
                 name: ref_local.clone(),
                 result_ty: ref_ty.clone(),
             };
             let source = WirInstr::StructGet {
                 type_id: type_id.clone(),
-                field_name: field_name.clone(),
+                field,
                 expr: Box::new(WirInstr::LocalGet {
                     name: val_local.clone(),
                     result_ty: ref_ty.clone(),
                 }),
                 result_ty: field_ty,
             };
-            instrs.push(self.struct_set(type_id.clone(), field_name, target, source));
+            instrs.push(self.struct_set(type_id.clone(), field, target, source));
         }
         WirInstr::Seq(instrs)
     }
@@ -2102,20 +2135,6 @@ impl FunctionTranslator<'_, '_> {
                 .collect()
         } else {
             fields
-        }
-    }
-
-    /// Check if a named field of a struct type is a non-nullable reference.
-    fn is_field_nonnull_ref(&self, type_id: &WirTypeId, field_name: &str) -> bool {
-        let idx = type_id.index() as usize;
-        if idx < self.ctx.types.len()
-            && let WirTypeDef::Struct(st) = &self.ctx.types[idx]
-        {
-            st.fields
-                .iter()
-                .any(|f| f.name == field_name && f.ty.is_nonnull_ref())
-        } else {
-            false
         }
     }
 
@@ -3088,13 +3107,7 @@ impl FunctionTranslator<'_, '_> {
                     return self.read_slot(held, &ty, type_id);
                 }
                 let recv = self.extract_value(receiver);
-                let result_ty = self.struct_field_wir_type(&struct_tid, &field_name);
-                let held = WirInstr::StructGet {
-                    type_id: struct_tid,
-                    field_name,
-                    expr: Box::new(recv),
-                    result_ty: result_ty.clone(),
-                };
+                let (held, result_ty) = self.named_field_get(struct_tid, &field_name, recv);
                 self.read_slot(held, &result_ty, type_id)
             }
             other => panic!("extract_value: non-constant kind not promotable yet: {other:?}"),
@@ -3317,12 +3330,13 @@ impl FunctionTranslator<'_, '_> {
                             );
                         };
                         let target_type = arena.exprs[target].type_id;
-                        let slot_ty = self.struct_field_wir_type(&type_id, field_name);
+                        let field = self.field_index(&type_id, field_name);
+                        let slot_ty = self.struct_field_wir_type(&type_id, field);
                         match self.held_box(&slot_ty, target_type) {
                             Some(field_box) => {
-                                self.store_boxed_field(type_id, field_name, [recv, val], field_box)
+                                self.store_boxed_field(type_id, field, [recv, val], field_box)
                             }
-                            None => self.struct_set(type_id, field_name.clone(), recv, val),
+                            None => self.struct_set(type_id, field, recv, val),
                         }
                     }
                     ExprKind::Index {
@@ -3436,7 +3450,7 @@ impl FunctionTranslator<'_, '_> {
                 if let WirType::Ref { type_id, .. } = wir_type {
                     WirInstr::StructGet {
                         type_id,
-                        field_name: "discriminant".to_string(),
+                        field: WirFieldIdx::VARIANT_DISCRIMINANT,
                         expr: Box::new(val),
                         result_ty: WirType::I32,
                     }

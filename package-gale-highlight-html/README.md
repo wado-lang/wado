@@ -11,10 +11,15 @@ holds the design of the highlight queries.
 
 ## Library
 
+<!-- {"source": "./tests/readme_test.wado"} -->
+
 ```wado
 use { highlight } from "wado-lang:gale-highlight-html";
 
-let fragment = highlight("<p>hi</p>"); // <span class="..."> HTML
+test {
+    let fragment = highlight("<p>hi</p>");
+    assert fragment.contains("<span class=\"tag\">p</span>");
+}
 ```
 
 `highlight(source: String) -> String` renders a page to an HTML fragment. It

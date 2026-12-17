@@ -1,0 +1,13 @@
+use { wado } from "wado-lang:wadopoet";
+
+test {
+    let text = "say \"hi\"\n";
+    let quote = '\'';
+    let hole = "${x}";
+    let name = "expr_list";
+
+    assert wado`let s = "${text}";` == #"let s = "say \"hi\"\n";"#;
+    assert wado`let c = '${quote}';` == #"let c = '\'';"#;
+    assert wado`print(\`${hole}\`);` == #"print(`\${x}`);"#;
+    assert wado`pos = ${name}(tokens);` == "pos = expr_list(tokens);";
+}

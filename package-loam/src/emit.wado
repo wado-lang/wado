@@ -150,6 +150,7 @@ struct Prepared {
 struct Built {
     source: CodeWriter,
     read: List<String>,
+    /// Whether each row holds lengths of its own, each a value of `[Slots]`.
     per_row: bool,
 }
 
@@ -215,19 +216,7 @@ impl Prepared {
             plan = r.scope;
         }
         let mut source = CodeWriter::with_capacity(8192);
-        let read = emit_build(
-            &mut source,
-            graph,
-            checked,
-            &self.names,
-            &self.literals,
-            &self.kept,
-            symbols,
-            plan,
-            &self.crossing,
-            &self.conditions,
-            &self.experts,
-        )?;
+        let read = emit_build(&mut source, graph, checked, self, symbols, plan)?;
         return Result::Ok(Built { source, read, per_row: rows matches { Some(_) } });
     }
 
@@ -281,23 +270,10 @@ impl Prepared {
         let mut decoding: Option<DecodingAxes> = null;
         if let Some(d) = &decode {
             decoding = Option::Some(
-                decoding_axes(d, graph, checked, crossing, &self.padded, &self.grown, &self.conditions)?,
+                decoding_axes(d, graph, checked, self)?,
             );
         }
-        let context = EntryContext {
-            graph,
-            checked,
-            names,
-            carriers: &self.carriers,
-            padded: &self.padded,
-            read: &built.read,
-            kept: &self.kept,
-            experts: &self.experts,
-            crossing,
-            owed: &self.grown,
-            conditions: &self.conditions,
-            per_row,
-        };
+        let context = EntryContext { graph, checked, prepared: self, built };
         emit_compute(&mut w, &context, host_symbols, &decoding)?;
         if let Some(decoded) = &decoding {
             emit_decode(&mut w, &context, host_symbols, decoded, null)?;
@@ -963,18 +939,13 @@ fn emit_build(
     w: &mut CodeWriter,
     graph: &Graph<CoreNode>,
     checked: &Checked,
-    names: &Names,
-    literals: &Literals,
-    kept: &List<String>,
+    prepared: &Prepared,
     symbols: Symbols,
     rows: RowScope,
-    crossing: &Crossing,
-    conditions: &List<String>,
-    experts: &ExpertPlan,
 ) -> Result<List<String>, EmitError> {
     let spelled = symbols;
     let axes = if symbols.per_row() { "[Slots]" } else { "[]" };
-    let read = emit_entry(w, graph, checked, names, literals, kept, symbols, rows, crossing, experts)?;
+    let read = emit_entry(w, graph, checked, prepared, symbols, rows)?;
     if !read.is_empty() {
         let mut lengths = StructSpec::new(LENGTHS, Vis::Pub);
         lengths.add_generic(HOLDS_BOUND);
@@ -992,6 +963,7 @@ fn emit_build(
         w.blank();
         lengths.emit(w);
     }
+    let Prepared { conditions, names, .. } = prepared;
     if !conditions.is_empty() {
         let mut chosen = StructSpec::new(CHOSEN, Vis::Pub);
         for let c of *conditions {
@@ -1016,7 +988,8 @@ fn emit_compute(
     given: Symbols,
     decoding: &Option<DecodingAxes>,
 ) -> Result<(), EmitError> {
-    let EntryContext { graph, checked, names, carriers, padded, kept, crossing, owed, per_row, .. } = *context;
+    let EntryContext { graph, checked, prepared, built } = *context;
+    let Prepared { names, carriers, padded, kept, experts, crossing, grown, .. } = prepared;
     let shapes = &checked.shapes;
     let returned = crossing.returned;
     let has_cache = crossing.has_cache();
@@ -1099,8 +1072,8 @@ compiled for the capacities.${room_note}`,
         }
     });
     emit_recorded(w, names, &arguments, &returned, crossing, !chosen.is_empty(), false);
-    emit_least_extents(w, checked, carriers, names, owed, padded, &arguments, per_row)?;
-    emit_held(w, graph, checked, kept, context.experts, arguments.first(Crossed::Weight), least);
+    emit_least_extents(w, checked, carriers, names, grown, padded, &arguments, built.per_row)?;
+    emit_held(w, graph, checked, kept, experts, arguments.first(Crossed::Weight), least);
     return Result::Ok(());
 }
 
@@ -1111,21 +1084,13 @@ struct Room {
     spelled: String,
 }
 
-/// What `compute` and `decode` each read of the graph.
+/// What `compute` and `decode` each read of the graph: what `emit` prepared,
+/// and `build`.
 struct EntryContext {
     graph: &Graph<CoreNode>,
     checked: &Checked,
-    names: &Names,
-    carriers: &List<Carrier>,
-    padded: &List<String>,
-    read: &List<String>,
-    kept: &List<String>,
-    experts: &ExpertPlan,
-    crossing: &Crossing,
-    owed: &List<[Grown, Option<Poly>]>,
-    conditions: &List<String>,
-    /// Whether each row holds lengths of its own, each a value of `[Slots]`.
-    per_row: bool,
+    prepared: &Prepared,
+    built: &Built,
 }
 
 /// What an entry has made by the time it can run its program: its `lines`, the
@@ -1157,12 +1122,13 @@ fn prepared_entry(
     room: &Option<Room>,
     apart: Option<Apart> = null,
 ) -> Result<Entry, EmitError> {
-    let EntryContext { graph, checked, names, carriers, padded, read, kept, experts, crossing, owed, conditions, per_row } = *context;
+    let EntryContext { graph, checked, prepared, built } = *context;
+    let Prepared { names, carriers, padded, kept, experts, crossing, grown, conditions, .. } = prepared;
     let shapes = &checked.shapes;
     let has_cache = crossing.has_cache();
     // The cache holds a past at a capacity, so its length is what the graph
     // owes it to be, given the other inputs'.
-    symbols.derive_owed(owed);
+    symbols.derive_owed(grown);
     spec.add_generic(BACKEND_BOUND).add_param({ name: "backend", type: `&mut ${BACKEND_PARAM}` });
     let mut lines: List<String> = [];
     let taken: List<ValueInfo> = graph.inputs.into_iter().filter(|vi| !crossing.cached.contains(vi.name)).collect();
@@ -1195,9 +1161,9 @@ fn prepared_entry(
     if let Some(r) = room {
         let mut end = symbols;
         let mut moving: List<String> = [r.symbol];
-        moving.extend(&owed.into_iter().map(|o| o.0.symbol).collect());
+        moving.extend(&grown.into_iter().map(|o| o.0.symbol).collect());
         for let symbol of moving {
-            if moves_a_step(&symbol, &r.symbol, owed)? {
+            if moves_a_step(&symbol, &r.symbol, grown)? {
                 end.spell_as(&symbol, `(${symbols.ident(&symbol)} + ${r.spelled})`);
             }
         }
@@ -1216,7 +1182,7 @@ fn prepared_entry(
         lines.push(`let chosen = ${CHOSEN} { ${fields.join(", ")} };`);
     }
     let mut nonnegative = HashSet::<String>::new();
-    for let [g, _] of *owed {
+    for let [g, _] of *grown {
         let past = symbols.spell(&Poly::symbol(&g.symbol))?;
         let held_extent = `backend.extents_of(&cache.${names.get(&g.past)})[${g.axis}] as i64`;
         if nonnegative.insert(g.symbol) {
@@ -1224,7 +1190,7 @@ fn prepared_entry(
         }
         lines.push(wado`refuse(unmet(${held_extent} - ${past}, "${g.past} holds fewer positions than ${g.symbol}"));`);
     }
-    let mut capacities = at_capacities(&mut symbols, &mut lines, padded, owed, names, room)?;
+    let mut capacities = at_capacities(&mut symbols, &mut lines, padded, grown, names, room)?;
     // The cache was computed before the pass this call begins.
     if has_cache {
         lines.push("retain_fields(backend, cache);");
@@ -1236,7 +1202,7 @@ fn prepared_entry(
         lines.push(`let ${ident} = backend.upload(${padded_to});`);
     }
     // The cache at the capacities, both as the pass takes it and as it returns it.
-    let cache_fits = fits_at_capacities(crossing, owed, padded, &mut capacities)?;
+    let cache_fits = fits_at_capacities(crossing, grown, padded, &mut capacities)?;
     if has_cache {
         lines.push(`let cache = fitted_fields(backend, cache, ${cache_fits});`);
     }
@@ -1259,11 +1225,12 @@ fn prepared_entry(
     for let c of chosen {
         class.push(`[chosen.${c}.unwrap() as i32]`);
     }
+    let read = &built.read;
     if !read.is_empty() {
         // The host's one length, which every row shares, or each row's own.
         let [axes, extents] = if apart matches { Some(_) } {
             ["[Slots]", "[pasts.len()]"];
-        } else if per_row {
+        } else if built.per_row {
             ["[Slots]", "[1]"];
         } else {
             ["[]", "[]"];
@@ -1274,7 +1241,7 @@ fn prepared_entry(
             let host = symbols.spell(&Poly::symbol(&symbol))?;
             let data = match &apart {
                 null => `[${host}]`,
-                Some(a) => if moves_a_step(&symbol, &a.total, owed)? {
+                Some(a) => if moves_a_step(&symbol, &a.total, grown)? {
                     at_each_past(host, symbols.spell(&Poly::symbol(&a.past))?);
                 } else {
                     `List::<i64>::filled(pasts.len(), ${host})`;
@@ -1309,7 +1276,8 @@ fn prepared_entry(
 /// An entry's body: the checks first, as a binding reads an extent they check
 /// is there.
 fn entry_lines(context: &EntryContext, symbols: &Symbols, lines: &List<String>) -> List<String> {
-    let mut all = input_checks(context.graph, &context.checked.shapes, context.names, &context.crossing.cached).host;
+    let Prepared { names, crossing, .. } = context.prepared;
+    let mut all = input_checks(context.graph, &context.checked.shapes, names, &crossing.cached).host;
     all.extend(&symbols.bindings());
     all.extend(lines);
     return all;
@@ -1331,11 +1299,9 @@ fn decoding_axes(
     decode: &Decode,
     graph: &Graph<CoreNode>,
     checked: &Checked,
-    crossing: &Crossing,
-    padded: &List<String>,
-    owed: &List<[Grown, Option<Poly>]>,
-    conditions: &List<String>,
+    prepared: &Prepared,
 ) -> Result<DecodingAxes, EmitError> {
+    let Prepared { crossing, padded, grown, conditions, .. } = prepared;
     let refused = |why: String| Result::<DecodingAxes, EmitError>::Err(EmitError::Undecodable(why));
     if !crossing.has_cache() {
         return refused("the graph holds no cache to carry its positions from one step to the next");
@@ -1380,7 +1346,7 @@ fn decoding_axes(
     if !padded.contains(&total) {
         return refused(`${total} must be a length held at a capacity`);
     }
-    for let [g, _] of *owed {
+    for let [g, _] of *grown {
         if !padded.contains(&g.symbol) {
             return refused(`${g.past} must be a buffer the pass writes in place, as ${g.symbol} grows`);
         }
@@ -1388,7 +1354,7 @@ fn decoding_axes(
     for let [past, present] of crossing.pairs {
         let held = checked.shapes[present].axes;
         for let [i, axis] of checked.shapes[past].axes.into_iter().enumerate() {
-            let grows = owed.into_iter().any(|o| o.0.past == past && o.0.axis == i);
+            let grows = grown.into_iter().any(|o| o.0.past == past && o.0.axis == i);
             if !grows && !axis.extent.agrees(&held[i].extent) {
                 return refused(`${past} must keep its extents through a step, as ${present} does not`);
             }
@@ -1409,7 +1375,8 @@ fn emit_decode(
     axes: &DecodingAxes,
     rows_past: Option<String>,
 ) -> Result<(), EmitError> {
-    let EntryContext { checked, names, crossing, padded, .. } = *context;
+    let checked = context.checked;
+    let Prepared { names, crossing, padded, .. } = context.prepared;
     let apart = rows_past matches { Some(_) };
     let mut decode = FnSpec::new(if apart { DECODE_ROWS } else { DECODE }, Vis::Pub);
     let room = if apart { null } else { Option::Some(Room { symbol: axes.total, spelled: "(steps - 1) as i64" }) };
@@ -1523,16 +1490,16 @@ fn at_each_past(host: String, past: String) -> String {
 /// every row's steps in one call. Nothing is emitted where a past does not
 /// grow, or its extent has an open axis besides its rows and its length.
 fn emit_requests(w: &mut CodeWriter, context: &EntryContext, axes: &DecodingAxes) {
-    let EntryContext { graph, checked, names, crossing, owed, .. } = *context;
+    let EntryContext { graph, checked, prepared, .. } = *context;
+    let Prepared { names, crossing, grown, .. } = prepared;
     let bk = BACKEND_PARAM;
     let mut empties: List<String> = [];
     let mut grown_indices: List<String> = [];
     for let [past, _] of crossing.pairs {
         let shape = checked.shapes[past];
-        let Some([g, _]) = owed.into_iter().find(|o| o.0.past == past) else {
+        let Some([g, _]) = grown.into_iter().find(|o| o.0.past == past) else {
             return;
         };
-        let grown = g.axis;
         let mut extents: List<String> = [];
         for let [i, axis] of shape.axes.into_iter().enumerate() {
             // The slots are the rows, the one length `Cache::empty` takes.
@@ -1541,7 +1508,7 @@ fn emit_requests(w: &mut CodeWriter, context: &EntryContext, axes: &DecodingAxes
                     return;
                 }
                 "slots";
-            } else if i == grown {
+            } else if i == g.axis {
                 "capacity";
             } else if let Static(n) = axis.extent {
                 `${n}`;
@@ -1551,7 +1518,7 @@ fn emit_requests(w: &mut CodeWriter, context: &EntryContext, axes: &DecodingAxes
             extents.push(extent);
         }
         empties.push(`[${extents.join(", ")}]`);
-        grown_indices.push(`${grown}`);
+        grown_indices.push(`${g.axis}`);
     }
     let taken: List<String> = graph.inputs
         .into_iter()
@@ -1695,7 +1662,9 @@ fn emit_decoded(
     arguments: &ProgramArguments,
     chooses: bool,
 ) -> Result<(), EmitError> {
-    let EntryContext { checked, names, read, owed, per_row, .. } = *context;
+    let EntryContext { checked, prepared, built, .. } = *context;
+    let Prepared { names, grown, .. } = prepared;
+    let read = &built.read;
     let bk = BACKEND_PARAM;
     let mut decoded = FnSpec::new(DECODED);
     decoded.add_generic(GRAPH_BOUND).add_param({ name: "backend", type: `&mut ${bk}` });
@@ -1746,8 +1715,8 @@ fn emit_decoded(
     for let symbol of *read {
         let ident = names.get(&symbol_key(&symbol));
         moved.push(
-            if moves_a_step(&symbol, &axes.total, owed)? {
-                if per_row {
+            if moves_a_step(&symbol, &axes.total, grown)? {
+                if built.per_row {
                     `${ident}: row_binary::<${bk}>(backend, Binary::Add, &lengths.${ident}, &shared::<${bk}>(backend, step))`;
                 } else {
                     `${ident}: backend.binary::<i64, []>(Binary::Add, &lengths.${ident}, step)`;
@@ -2393,14 +2362,11 @@ fn emit_entry(
     w: &mut CodeWriter,
     graph: &Graph<CoreNode>,
     checked: &Checked,
-    names: &Names,
-    literals: &Literals,
-    kept: &List<String>,
+    prepared: &Prepared,
     mut symbols: Symbols,
     rows: RowScope,
-    crossing: &Crossing,
-    experts: &ExpertPlan,
 ) -> Result<List<String>, EmitError> {
+    let Prepared { names, literals, kept, crossing, experts, .. } = prepared;
     let shapes = &checked.shapes;
     let mut exprs = Operands { experts: experts.placements(), rows };
     let mut entry = FnSpec::new("build", Vis::Pub);
