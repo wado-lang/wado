@@ -2116,9 +2116,10 @@ impl<'a> WirUnparser<'a> {
     /// Try to inline a scrutinee local into its single-use condition.
     ///
     /// Recognises the enum/variant pattern-match preamble `[LocalSet(X, value)]`
-    /// followed by `X == constant`, where nothing else in the function names
-    /// `X`. Returns a new `I32Eq(value, constant)` with the local eliminated, or
-    /// `None` if the pattern does not match.
+    /// followed by `X == other` or `other == X`, where nothing else in the
+    /// function names `X`. Returns `value == other`, `value` first since the
+    /// store runs before `other` is evaluated, or `None` if the pattern does
+    /// not match.
     fn try_inline_scrutinee(&self, preamble: &[WirInstr], cond: &WirInstr) -> Option<WirInstr> {
         let [WirInstr::LocalSet { local, value }] = preamble else {
             return None;
@@ -2127,15 +2128,17 @@ impl<'a> WirUnparser<'a> {
         if self.local_uses[local.index()] != 2 {
             return None;
         }
-        if let WirInstr::I32Eq(a, b) = cond {
-            if a.local_read() == Some(*local) {
-                return Some(WirInstr::I32Eq(value.clone(), b.clone()));
-            }
-            if b.local_read() == Some(*local) {
-                return Some(WirInstr::I32Eq(a.clone(), value.clone()));
-            }
-        }
-        None
+        let WirInstr::I32Eq(a, b) = cond else {
+            return None;
+        };
+        let other = if a.local_read() == Some(*local) {
+            b
+        } else if b.local_read() == Some(*local) {
+            a
+        } else {
+            return None;
+        };
+        Some(WirInstr::I32Eq(value.clone(), other.clone()))
     }
 
     fn write(&mut self, s: &str) {
@@ -2404,6 +2407,44 @@ mod tests {
             .push(WirFunction::for_test("app//f", locals, body));
         let text = unparse_wir(&package);
         assert!(text.contains("k = 7;"), "{text}");
+    }
+
+    /// A store folded into the comparison that reads it is printed first, where
+    /// it is evaluated, whichever side reads it.
+    #[test]
+    fn a_folded_store_keeps_its_evaluation_order() {
+        let mut locals = WirLocals::default();
+        let x = locals.add("x".to_string(), WirType::I32);
+        let call = |index: u32, name: &str| WirInstr::Call {
+            func_id: crate::wir::WirFuncId::new(index, name.into()),
+            args: Vec::new(),
+        };
+        let body = vec![WirInstr::If {
+            condition: Box::new(WirInstr::Seq(vec![
+                WirInstr::LocalSet {
+                    local: x,
+                    value: Box::new(call(0, "f")),
+                },
+                WirInstr::I32Eq(
+                    Box::new(call(1, "g")),
+                    Box::new(WirInstr::LocalGet {
+                        local: x,
+                        result_ty: WirType::I32,
+                    }),
+                ),
+            ])),
+            result: None,
+            then_body: vec![WirInstr::Nop],
+            else_body: None,
+        }];
+        let mut package = WirPackage::empty();
+        package
+            .functions
+            .push(WirFunction::for_test("app//h", locals, body));
+        let text = unparse_wir(&package);
+        let f = text.find("f(").unwrap_or_else(|| panic!("{text}"));
+        let g = text.find("g(").unwrap_or_else(|| panic!("{text}"));
+        assert!(f < g, "{text}");
     }
 
     /// An `else if` whose condition keeps a store renders it inside the
