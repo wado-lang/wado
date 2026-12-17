@@ -3745,20 +3745,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// the one a newtype target inherits: a subscript takes whichever trait its
     /// access needs, so they must agree on the element.
     pub(super) fn enforce_index_outputs_agree(&mut self, impl_block: &ast::ImplBlock) {
-        const OUTPUT_TRAITS: [(CompilerItem, &str); 4] = [
-            (CompilerItem::IndexValue, "index_value"),
-            (CompilerItem::IndexAssign, "index_assign"),
-            (CompilerItem::IndexRef, "index_ref"),
-            (CompilerItem::IndexRefMut, "index_ref_mut"),
-        ];
+        let output_traits = KeyedAccess::Either.serving();
         let def = self.tysys.def_at(impl_block.id);
         let sig = self.tysys.signatures.impl_sig(def).clone();
-        let Some(position) = OUTPUT_TRAITS.iter().position(|&(item, _)| {
+        let Some(position) = output_traits.iter().position(|&(item, _)| {
             sig.trait_decl.is_some() && sig.trait_decl == self.tysys.compiler_trait_def(item)
         }) else {
             return;
         };
-        let item = OUTPUT_TRAITS[position].0;
+        let item = output_traits[position].0;
         let [key] = sig.trait_type_args[..] else {
             return;
         };
@@ -3767,7 +3762,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         let target = self.tysys.type_table.borrow().impl_target_whole(def);
         let inherited_from = self.tysys.newtype_base_lookup(target);
-        for (at, &(other, method_name)) in OUTPUT_TRAITS.iter().enumerate() {
+        for (at, &(other, method_name)) in output_traits.iter().enumerate() {
             if at == position {
                 continue;
             }

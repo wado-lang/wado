@@ -1136,6 +1136,10 @@ target passes through is written through: `o[i][j] = v` and `o[i][j].f = v`
 write through `o[i]`. A copy reached by `IndexRef` or `IndexValue` is written,
 and then `IndexAssign` stores it back once the write is done. Without
 `IndexAssign` the write would be lost with the copy, so it is a compile error.
+A `&mut` through such a copy, to the element or to a part of it, is stored back
+when its call returns, so it
+[lasts for a scope](./spec-memory.md#mut-lasts-for-a-scope) whatever its type:
+binding one to a variable is a compile error.
 A write that lands behind a `Shared` cell or a reference needs no store back,
 since every copy of one names the same object: on a `List<&mut P>`,
 `l[i].f = v` writes into the `P` the element refers to, and
@@ -1150,7 +1154,8 @@ The five traits are independent: a container implements only the ones it
 supports. What it implements at one key names one element type: the `Output` of
 each of `IndexValue`, `IndexAssign`, `IndexRef` and `IndexRefMut` at that key is
 the same type, and an impl whose `Output` differs from another's is a compile
-error. A use site may then take whichever trait its access needs, and a method
+error. A newtype's own impls and those it inherits from its base serve one
+subscript, so the rule holds across them. A use site may then take whichever trait its access needs, and a method
 call through `c[i]` finds the same method whether it reads the element or
 writes it. A subscript names the prelude's declarations, as an operator does, so
 a user trait spelled `IndexValue` does not answer `c[i]`. On a container whose
