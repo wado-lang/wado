@@ -236,6 +236,34 @@ impl IndexAssign<i32> for Ward<i32> {
     fn index_assign(&mut self, _index: i32, _value: i32) {}
 }
 
+// An inherited impl on one instance meets an own impl only there, and the own
+// impl at that instance shadows it: `Pot<T>` agrees.
+struct Jar<T> {
+    held: T,
+}
+
+type Pot<T> = Jar<T>;
+
+impl IndexAssign<i32> for Jar<i32> {
+    type Output = String;
+
+    fn index_assign(&mut self, _index: i32, _value: String) {}
+}
+
+impl<T> IndexValue<i32> for Pot<T> {
+    type Output = i32;
+
+    fn index_value(&self, index: i32) -> i32 {
+        return index;
+    }
+}
+
+impl IndexAssign<i32> for Pot<i32> {
+    type Output = i32;
+
+    fn index_assign(&mut self, _index: i32, _value: i32) {}
+}
+
 export fn run() {}
 
 __DATA__
@@ -249,5 +277,5 @@ __DATA__
         "`IndexValue<K>` for 'Stall' names `Output = i32`, but `IndexAssign<String>` names `Output = String`",
         "`IndexValue<i32>` for 'Ward<T>' names `Output = i32`, but `IndexAssign<i32>` names `Output = String`"
     ],
-    "compile_errors_not_contains": ["'Bag", "'Spring"]
+    "compile_errors_not_contains": ["'Bag", "'Spring", "'Pot", "'Jar"]
 }
