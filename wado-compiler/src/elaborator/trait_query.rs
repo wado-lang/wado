@@ -3568,19 +3568,24 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         written_self: BoundSelf,
     ) -> TypeArgMap {
         let mut slots = TypeArgMap::from_iter([(TypeParamId::trait_self(decl), self_type_id)]);
+        let Some(trait_params) = self.tysys.trait_decl_type_params_of(&decl) else {
+            return slots;
+        };
         if self.is_own_self(self_type_id, decl, bound) {
             let frame =
                 (self.trait_frame(decl)).expect("a trait reached on its own `Self` has a frame");
-            for (index, param) in (1..).zip(&frame.params) {
-                if let Some(ty) = *param {
+            let declared = trait_params_from_impl::<ast::Type>(&trait_params, &[]);
+            assert_eq!(declared.len(), frame.params.len());
+            for (supplied, param) in declared.iter().zip(&frame.params) {
+                if supplied.takes_a_slot
+                    && let Some(ty) = *param
+                {
+                    let index = supplied.slot;
                     slots.insert(TypeParamId { owner: decl, index }, ty);
                 }
             }
             return slots;
         }
-        let Some(trait_params) = self.tysys.trait_decl_type_params_of(&decl) else {
-            return slots;
-        };
         // Slot 0 is the trait's `Self`. An argument the bound wrote means
         // whatever wrote it; a defaulted one (`Eq<Rhs = Self>`) is written in
         // the trait's space and means the bounded type.
