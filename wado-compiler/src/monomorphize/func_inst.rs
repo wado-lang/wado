@@ -2800,21 +2800,21 @@ impl Monomorphizer {
             return None;
         };
         let trait_env = &self.functions.trait_env;
+        let trait_fq = info.trait_name.as_ref()?;
+        let trait_ = trait_env.trait_def_of_fq(trait_fq)?;
         let mut link = *referent;
-        let (at_bound, trait_fq, block) = loop {
+        let (at_bound, block) = loop {
             let at_link = info.at_owner(&type_table.fq_type_name(link).with_reference(kind));
-            let trait_fq = at_link.trait_name.clone()?;
-            let trait_ = trait_env.trait_def_of_fq(&trait_fq)?;
-            if let Some(block) = trait_env.answering_impl(at_link.receiver(), trait_, trait_fq.args())
+            if let Some(block) =
+                trait_env.answering_impl(at_link.receiver(), trait_, trait_fq.args())
             {
-                break (at_link, trait_fq, block);
+                break (at_link, block);
             }
             let ResolvedType::Newtype { base_type, .. } = type_table.get(link) else {
                 return None;
             };
             link = *base_type;
         };
-        let trait_ = trait_env.trait_def_of_fq(&trait_fq)?;
         let named = at_bound.with_trait_type_args(trait_env.spelled_trait_args(block, trait_));
         let template = trait_env
             .method_template(block, named.declared_method_name())?
