@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797461658371,
+  "lastUpdate": 1797465648619,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -94833,6 +94833,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/1709ea5197da861cc6459ff84c05e4781d136626"
         },
         "date": 1797461657602,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7701,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25887,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 347173,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8c4f91097a6c0641eb7e7774dd3180d0a63c84d5",
+          "message": "Merge pull request #3093 from wado-lang/refactor/loam-interpret-dispatch\n\nrefactor(loam): stage 0 handles each operation once, with no unreachable case",
+          "timestamp": "2026-12-17T08:30:27+09:00",
+          "tree_id": "ecd8c71bfb7792daf0fa900f35cd2a76563c5010",
+          "url": "https://github.com/wado-lang/wado/commit/8c4f91097a6c0641eb7e7774dd3180d0a63c84d5"
+        },
+        "date": 1797465648228,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
