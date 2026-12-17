@@ -4,6 +4,7 @@
 use { HashMap } from "core:collections";
 use { EmitError, Operands, Symbols, axis_list, f32_literal, number_literal } from "./emit_symbols.wado";
 use {
+    ComputedOp,
     ConvWindow,
     CoreNode,
     Cut,
@@ -96,7 +97,12 @@ impl Tensors {
 /// One operation as the operations of `Graph` that compute it, nested in one
 /// expression. The operand expressions are already in scope, since a graph's
 /// nodes are in topological order.
-internal fn typed_call(operation: &CoreNode, tensors: &Tensors, symbols: &mut Symbols) -> Result<String, EmitError> {
+internal fn typed_call(
+    operation: &CoreNode,
+    op: &ComputedOp,
+    tensors: &Tensors,
+    symbols: &mut Symbols,
+) -> Result<String, EmitError> {
     let out = tensors.shape(&operation.results[0]);
     let axes = axis_list(&out);
     let element = tensors.element(&operation.results[0]);
@@ -108,7 +114,7 @@ internal fn typed_call(operation: &CoreNode, tensors: &Tensors, symbols: &mut Sy
         }
         return Result::Ok(operands.join(", "));
     };
-    return match operation.op {
+    return match *op {
         Unary(_::Relu) => {
             let zero = `&full::<${BACKEND_PARAM}, ${element}, [${axes}]>(backend, ${number_literal(&element, 0.0)}, ${symbols.spell_shape(
                 &out,
@@ -197,9 +203,6 @@ internal fn typed_call(operation: &CoreNode, tensors: &Tensors, symbols: &mut Sy
         PackedMatMul(p) => built_quantized(operation, &p.q, tensors, symbols),
         PackedGather(q) => built_quantized(operation, &q, tensors, symbols),
         Experts(m) => Result::Ok(built_experts(operation, &m, tensors)),
-        // `node_calls` binds each attention's results apart, the lowering walk
-        // builds an `If`'s call, and stage 0 folds a constant and a shape.
-        Attention(_) | Constant(_) | ShapeOf(_) | If(_) => unreachable(),
     };
 }
 
@@ -573,7 +576,7 @@ fn built_quantized(
     let reference = |at: i32| tensors.reference(&operation.operands[at]);
     let out = tensors.shape(&operation.results[0]);
     let element = tensors.element(&operation.results[0]);
-    let gathers = operation.op matches { PackedGather(_) };
+    let gathers = operation.op matches { Computed(PackedGather(_)) };
     let w = if gathers { GATHERED_TABLE } else { PRODUCT_WEIGHT };
     let scales = shape_of(w.scales);
     let zeros = zero_point_blocks(operation, &w, tensors);

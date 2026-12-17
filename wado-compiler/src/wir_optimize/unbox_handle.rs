@@ -18,13 +18,12 @@
 use crate::graph::DisjointSets;
 use crate::hashmap::IndexMap;
 use crate::module_source::ModuleSource;
-use crate::name::{
-    RESOURCE_BACKING_FIELD, RESOURCE_HANDLE_FIELD, RESOURCE_OBJECT_STRUCT, wir_type_key,
-};
+use crate::name::{RESOURCE_OBJECT_STRUCT, wir_type_key};
 use crate::wir::{
-    WirAbstractHeapType, WirFuncId, WirFuncType, WirInstr, WirPackage, WirType, WirTypeDef,
-    WirTypeId,
+    WirAbstractHeapType, WirFieldIdx, WirFuncId, WirFuncType, WirInstr, WirPackage, WirType,
+    WirTypeDef, WirTypeId,
 };
+use crate::wir_build::ResourceField;
 
 use super::util::{collect_pinned_func_ids, may_exit_enclosing_block};
 
@@ -277,12 +276,12 @@ impl Scan<'_> {
             }
             WirInstr::StructSet {
                 type_id,
-                field_name,
+                field,
                 expr,
                 value,
             } if self.places.is_box(type_id) => {
-                let zeroes_place = is_empty_field(field_name, value)
-                    && matches!(**expr, WirInstr::LocalGet { .. });
+                let zeroes_place =
+                    is_empty_field(*field, value) && matches!(**expr, WirInstr::LocalGet { .. });
                 self.consume(
                     expr,
                     if zeroes_place {
@@ -377,12 +376,12 @@ fn is_unbacked(fields: &[WirInstr]) -> bool {
     matches!(backing, WirInstr::RefNull { .. })
 }
 
-/// Whether storing `value` into the box field `field_name` empties it: 0 for
-/// the handle, null for the backing.
-fn is_empty_field(field_name: &str, value: &WirInstr) -> bool {
+/// Whether storing `value` into the box field `field` empties it: 0 for the
+/// handle, null for the backing.
+fn is_empty_field(field: WirFieldIdx, value: &WirInstr) -> bool {
     match value {
-        WirInstr::I32Const(0) => field_name == RESOURCE_HANDLE_FIELD,
-        WirInstr::RefNull { .. } => field_name == RESOURCE_BACKING_FIELD,
+        WirInstr::I32Const(0) => field == ResourceField::Handle.index(),
+        WirInstr::RefNull { .. } => field == ResourceField::Backing.index(),
         _ => false,
     }
 }
@@ -469,13 +468,13 @@ impl Rewrite<'_> {
             }
             WirInstr::StructGet {
                 type_id,
-                field_name,
+                field,
                 expr,
                 ..
             } if self.places.is_box(type_id) && self.yields_handle(expr) => {
                 self.rewrite(expr);
                 let handle = std::mem::replace(&mut **expr, WirInstr::Nop);
-                *instr = if field_name == RESOURCE_HANDLE_FIELD {
+                *instr = if *field == ResourceField::Handle.index() {
                     handle
                 } else {
                     WirInstr::Seq(vec![
@@ -493,7 +492,7 @@ impl Rewrite<'_> {
             }
             WirInstr::StructSet {
                 type_id,
-                field_name,
+                field,
                 expr,
                 ..
             } if self.places.is_box(type_id) && self.yields_handle(expr) => {
@@ -502,7 +501,7 @@ impl Rewrite<'_> {
                 };
                 // An unboxed class holds no guest value, so nulling one is
                 // already done.
-                *instr = if field_name == RESOURCE_HANDLE_FIELD {
+                *instr = if *field == ResourceField::Handle.index() {
                     WirInstr::LocalSet {
                         name: name.clone(),
                         value: Box::new(WirInstr::I32Const(0)),

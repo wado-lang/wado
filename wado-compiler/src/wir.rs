@@ -2,7 +2,9 @@
 //! 1:1 to Wasm instructions while staying readable: locals and types are named
 //! rather than indexed, value types keep their Wado distinctions instead of
 //! collapsing to `i32`, control flow is a tree rather than a flat sequence, value
-//! copies are explicit, and TIR metadata survives for unparse.
+//! copies are explicit, and TIR metadata survives for unparse. A struct field is
+//! the exception to naming: an access carries its index, resolved from the name
+//! once where the access is built, and unparse prints the name back.
 //!
 //! An instruction's operands are its children, not stack values, so a body
 //! reads as an expression and flattens to the stack machine by a post-order
@@ -57,9 +59,6 @@ pub enum ImportKind {
     /// whose `Request::get-options` returns `option<request-options>`). The
     /// combined shape — resources plus a getter — is encoded as one instance.
     ResourceDefiningInterface,
-    /// An interface imported from a CM component dependency. Codegen imports it
-    /// like a host interface, then composes the dependency in with `wasm-compose`.
-    Component,
     /// A world-level function imported from a CM component dependency (Phase 9).
     /// `fq` holds the label the program imports it under
     /// (`CmFunctionInfo::cm_identifier`). Codegen imports it as a top-level
@@ -68,11 +67,26 @@ pub enum ImportKind {
     WorldFunction,
 }
 
-/// One entry of the WIR-level import plan: a CM interface FQ and its category.
+/// Who supplies an imported interface, whatever its [`ImportKind`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImportProvider {
+    Host,
+    /// A CM component dependency. Codegen imports the interface as from the
+    /// host, then `wasm-compose` wires the dependency's export to the import.
+    Component,
+    /// A dependency the program's component nests
+    /// (`NirPackage::nested_dependencies`). Never imported: the nested
+    /// dependency's instance supplies its functions and resources.
+    Nested,
+}
+
+/// One entry of the WIR-level import plan: a CM interface FQ, its category and
+/// its provider.
 #[derive(Debug, Clone)]
 pub struct ImportEntry {
     pub fq: String,
     pub kind: ImportKind,
+    pub provider: ImportProvider,
     /// The value types this interface declares that another import reaches, by
     /// Wado name. Its instance exports each, and the component aliases each into
     /// outer scope for the readers to alias in turn, as a WIT `use` reads.
@@ -665,11 +679,63 @@ pub struct WirStructType {
 }
 
 impl WirStructType {
-    pub fn field(&self, name: &str) -> &WirField {
-        self.fields
+    pub fn field(&self, field: WirFieldIdx) -> &WirField {
+        &self.fields[field.0 as usize]
+    }
+
+    /// The field named `name`, which the struct declares: resolved once, where
+    /// a builder turns a source-level field into an instruction.
+    pub fn field_index(&self, name: &str) -> WirFieldIdx {
+        let position = self
+            .fields
             .iter()
-            .find(|f| f.name == name)
-            .expect("a field access names a field of its struct")
+            .position(|f| f.name == name)
+            .unwrap_or_else(|| panic!("[WIR] struct `{}` has no field `{name}`", self.name.fq));
+        WirFieldIdx(u32::try_from(position).expect("a struct's fields fit a u32"))
+    }
+}
+
+/// The place a `struct.get` reads or a `struct.set` writes: two accesses reach
+/// one place exactly when their places are equal. A field a subtype inherits
+/// is reached through either type, but it is immutable (`register_type`
+/// asserts it), so no write reaches it under another place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct WirFieldPlace {
+    type_index: u32,
+    field: WirFieldIdx,
+}
+
+impl WirFieldPlace {
+    pub fn new(type_id: &WirTypeId, field: WirFieldIdx) -> Self {
+        Self {
+            type_index: type_id.index(),
+            field,
+        }
+    }
+}
+
+/// A field of a WIR struct, by its position: the index `struct.get` and
+/// `struct.set` carry in Wasm.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct WirFieldIdx(u32);
+
+impl WirFieldIdx {
+    /// A variant's discriminant, first in its base struct and in every case
+    /// struct.
+    pub const VARIANT_DISCRIMINANT: Self = Self(0);
+
+    pub const fn new(index: u32) -> Self {
+        Self(index)
+    }
+
+    pub const fn index(self) -> u32 {
+        self.0
+    }
+
+    /// The `index`-th payload of a variant case struct, after the
+    /// discriminant.
+    pub fn variant_payload(index: usize) -> Self {
+        Self(u32::try_from(index + 1).expect("a case's payloads fit a u32"))
     }
 }
 
@@ -1598,17 +1664,17 @@ pub enum WirInstr {
         type_id: WirTypeId,
         fields: Vec<WirInstr>,
     },
-    /// `struct.get` with type ID and field name (field index resolved by emitter).
+    /// `struct.get` of field `field` of the struct `type_id`.
     StructGet {
         type_id: WirTypeId,
-        field_name: String,
+        field: WirFieldIdx,
         expr: Box<WirInstr>,
         result_ty: WirType,
     },
-    /// `struct.set` with type ID and field name (field index resolved by emitter).
+    /// `struct.set` of field `field` of the struct `type_id`.
     StructSet {
         type_id: WirTypeId,
-        field_name: String,
+        field: WirFieldIdx,
         expr: Box<WirInstr>,
         value: Box<WirInstr>,
     },

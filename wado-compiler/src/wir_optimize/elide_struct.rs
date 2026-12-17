@@ -10,7 +10,7 @@
 
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::parallel::Executor;
-use crate::wir::{WirInstr, WirPackage, WirType};
+use crate::wir::{WirFieldIdx, WirInstr, WirPackage, WirType};
 use crate::wir_visitor::WirMutVisitor;
 
 #[derive(Default)]
@@ -22,7 +22,7 @@ struct LocalStats {
     /// Every `LocalSet(name, _)` or `LocalTee(name, _)` occurrence.
     defs: u32,
     /// Per-field use counts for `StructGet(LocalGet(name), field)`.
-    field_uses: IndexMap<String, u32>,
+    field_uses: IndexMap<WirFieldIdx, u32>,
 }
 
 /// Single traversal: populate `stats` with def/use counts per local name and
@@ -49,14 +49,12 @@ fn collect_stats(
             stats.entry(name.clone()).or_default().defs += 1;
             collect_stats(value, stats, candidates);
         }
-        WirInstr::StructGet {
-            expr, field_name, ..
-        } => {
+        WirInstr::StructGet { expr, field, .. } => {
             if let WirInstr::LocalGet { name, .. } = expr.as_ref() {
                 let s = stats.entry(name.clone()).or_default();
                 s.total_localgets += 1;
                 s.structget_uses += 1;
-                *s.field_uses.entry(field_name.clone()).or_insert(0) += 1;
+                *s.field_uses.entry(*field).or_insert(0) += 1;
                 // Don't recurse into expr — it's the LocalGet we just counted.
             } else {
                 collect_stats(expr, stats, candidates);
@@ -191,10 +189,10 @@ impl AdjacentBoxElider<'_> {
             let Some((name, field, inner)) = self.describe_box_def(&stmts[p]) else {
                 continue;
             };
-            let Some(k) = find_adjacent_box_use(stmts, p + 1, &name, &field) else {
+            let Some(k) = find_adjacent_box_use(stmts, p + 1, &name, field) else {
                 continue;
             };
-            if substitute_box_use(&mut stmts[k], &name, &field, &inner) {
+            if substitute_box_use(&mut stmts[k], &name, field, &inner) {
                 stmts[p] = WirInstr::Nop;
                 self.changed = true;
             }
@@ -204,7 +202,7 @@ impl AdjacentBoxElider<'_> {
     /// `LocalSet(name, StructNew{[inner]})` defined once, read once as
     /// `StructGet(LocalGet(name), field)`, with an `inner` safe to relocate to
     /// the use site (no own effect, no other-candidate read).
-    fn describe_box_def(&self, stmt: &WirInstr) -> Option<(String, String, WirInstr)> {
+    fn describe_box_def(&self, stmt: &WirInstr) -> Option<(String, WirFieldIdx, WirInstr)> {
         let WirInstr::LocalSet { name, value } = stmt else {
             return None;
         };
@@ -225,7 +223,7 @@ impl AdjacentBoxElider<'_> {
         if inner_has_effect(inner) || inner_refs_any_candidate(inner, self.candidate_names, name) {
             return None;
         }
-        let field = s.field_uses.keys().next()?.clone();
+        let field = *s.field_uses.keys().next()?;
         Some((name.clone(), field, inner.clone()))
     }
 }
@@ -253,7 +251,7 @@ fn find_adjacent_box_use(
     stmts: &[WirInstr],
     from: usize,
     name: &str,
-    field: &str,
+    field: WirFieldIdx,
 ) -> Option<usize> {
     let k = (from..stmts.len()).find(|&k| !matches!(stmts[k], WirInstr::Nop))?;
     match leftmost_box_use(&stmts[k], name, field) {
@@ -263,11 +261,11 @@ fn find_adjacent_box_use(
 }
 
 /// Is `instr` the target `StructGet(LocalGet(name), field)`?
-fn is_box_use(instr: &WirInstr, name: &str, field: &str) -> bool {
+fn is_box_use(instr: &WirInstr, name: &str, field: WirFieldIdx) -> bool {
     matches!(
         instr,
-        WirInstr::StructGet { field_name, expr, .. }
-            if field_name == field
+        WirInstr::StructGet { field: read, expr, .. }
+            if *read == field
                 && matches!(expr.as_ref(), WirInstr::LocalGet { name: n, .. } if n == name)
     )
 }
@@ -322,7 +320,7 @@ fn is_control_barrier(instr: &WirInstr) -> bool {
 /// operands left to right; the barrier lists must stay exhaustive over every
 /// call, write, and branch for the pure-by-default arm to be sound. A trap or
 /// heap read before the use is harmless — the relocated initializer is effect-free.
-fn leftmost_box_use(instr: &WirInstr, name: &str, field: &str) -> BoxUseWalk {
+fn leftmost_box_use(instr: &WirInstr, name: &str, field: WirFieldIdx) -> BoxUseWalk {
     if is_box_use(instr, name, field) {
         return BoxUseWalk::Found;
     }
@@ -343,7 +341,12 @@ fn leftmost_box_use(instr: &WirInstr, name: &str, field: &str) -> BoxUseWalk {
 }
 
 /// Replace the box's single `StructGet(LocalGet(name), field)` use with `inner`.
-fn substitute_box_use(instr: &mut WirInstr, name: &str, field: &str, inner: &WirInstr) -> bool {
+fn substitute_box_use(
+    instr: &mut WirInstr,
+    name: &str,
+    field: WirFieldIdx,
+    inner: &WirInstr,
+) -> bool {
     if is_box_use(instr, name, field) {
         *instr = inner.clone();
         return true;
@@ -370,7 +373,7 @@ pub(super) fn unwrap_box_locals(module: &mut WirPackage) {
         for instr in body.iter() {
             collect_stats(instr, &mut stats, &mut candidates);
         }
-        let mut targets: IndexMap<String, (String, Option<WirType>)> = IndexMap::default();
+        let mut targets: IndexMap<String, (WirFieldIdx, Option<WirType>)> = IndexMap::default();
         for name in &candidates {
             if params.contains(name) {
                 continue;
@@ -382,7 +385,7 @@ pub(super) fn unwrap_box_locals(module: &mut WirPackage) {
             if s.field_uses.len() != 1 {
                 continue;
             }
-            let field = s.field_uses.keys().next().expect("one field").clone();
+            let field = *s.field_uses.keys().next().expect("one field");
             targets.insert(name.clone(), (field, None));
         }
         if targets.is_empty() {
@@ -400,20 +403,20 @@ pub(super) fn unwrap_box_locals(module: &mut WirPackage) {
 /// Rewrites the def and the reads, recording each local's new type from the
 /// `StructGet` it replaces.
 struct BoxUnwrapper {
-    targets: IndexMap<String, (String, Option<WirType>)>,
+    targets: IndexMap<String, (WirFieldIdx, Option<WirType>)>,
 }
 
 impl WirMutVisitor for BoxUnwrapper {
     fn visit_instr(&mut self, instr: &mut WirInstr) {
         if let WirInstr::StructGet {
-            field_name,
+            field: read,
             expr,
             result_ty,
             ..
         } = instr
             && let WirInstr::LocalGet { name, .. } = expr.as_ref()
             && let Some((field, ty)) = self.targets.get_mut(name)
-            && field == field_name
+            && field == read
         {
             *ty = Some(result_ty.clone());
             *instr = WirInstr::LocalGet {
@@ -436,7 +439,7 @@ impl WirMutVisitor for BoxUnwrapper {
 
 /// Point each rewritten local's declaration at the field type.
 struct BoxLocalRetyper<'a> {
-    targets: &'a IndexMap<String, (String, Option<WirType>)>,
+    targets: &'a IndexMap<String, (WirFieldIdx, Option<WirType>)>,
 }
 
 impl WirMutVisitor for BoxLocalRetyper<'_> {
@@ -458,7 +461,8 @@ mod adjacent_box_tests {
     use std::sync::Arc;
 
     const NAME: &str = "b";
-    const FIELD: &str = "value";
+    const FIELD: WirFieldIdx = WirFieldIdx::new(0);
+    const OTHER_FIELD: WirFieldIdx = WirFieldIdx::new(1);
 
     fn tid() -> WirTypeId {
         WirTypeId::new(0, Arc::from("Box"))
@@ -469,11 +473,11 @@ mod adjacent_box_tests {
             result_ty: WirType::I32,
         }
     }
-    /// The target `StructGet(LocalGet("b"), "value")`.
+    /// The target `StructGet(LocalGet("b"), FIELD)`.
     fn use_box() -> WirInstr {
         WirInstr::StructGet {
             type_id: tid(),
-            field_name: FIELD.to_string(),
+            field: FIELD,
             expr: Box::new(lget(NAME)),
             result_ty: WirType::I32,
         }
@@ -530,7 +534,7 @@ mod adjacent_box_tests {
     fn blocked_by_heap_write_before_use() {
         let write = WirInstr::StructSet {
             type_id: tid(),
-            field_name: "f".to_string(),
+            field: OTHER_FIELD,
             expr: Box::new(lget("obj")),
             value: Box::new(WirInstr::I32Const(1)),
         };
@@ -555,7 +559,7 @@ mod adjacent_box_tests {
     fn found_use_after_heap_read() {
         let other_read = WirInstr::StructGet {
             type_id: tid(),
-            field_name: "other".to_string(),
+            field: OTHER_FIELD,
             expr: Box::new(lget("obj")),
             result_ty: WirType::I32,
         };
@@ -571,7 +575,7 @@ mod adjacent_box_tests {
         // pure heap read (the intended payload-read case) → relocatable
         let read = WirInstr::StructGet {
             type_id: tid(),
-            field_name: "payload_0".to_string(),
+            field: WirFieldIdx::variant_payload(0),
             expr: Box::new(lget("scrut")),
             result_ty: WirType::I32,
         };

@@ -929,24 +929,6 @@ struct CmRegistration {
     name: String,
 }
 
-/// The codegen component-instance key `"{package}-{interface}"` (e.g.
-/// `"http-types"`). Package-qualified because a bare interface name collides
-/// across packages (`wasi:cli/types` vs `wasi:http/types`). Both
-/// [`CmInterfaceInfo`] and [`crate::ast::CmImport`] name the same instance, so
-/// both build the key here.
-#[must_use]
-pub fn cm_instance_key(package: &str, interface: &str) -> String {
-    format!("{package}-{interface}")
-}
-
-impl CmInterfaceInfo {
-    /// This interface's [`cm_instance_key`].
-    #[must_use]
-    pub fn instance_key(&self) -> String {
-        cm_instance_key(&self.package, &self.interface)
-    }
-}
-
 /// Why a caller of a component's exports must hold one of its imports.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Demand {
@@ -1042,7 +1024,7 @@ pub struct CmInterfaceRegistry {
     known_names: OnceLock<KnownNames>,
 
     /// FQs of interfaces imported from a CM component dependency. The plan
-    /// classifies these as [`crate::wir::ImportKind::Component`] for composition.
+    /// gives these [`crate::wir::ImportProvider::Component`] for composition.
     component_interfaces: IndexSet<String>,
 
     /// Per component-dependency interface FQ, the host-leaf import FQs the
@@ -2632,7 +2614,8 @@ impl CmInterfaceRegistry {
 
     /// Register a component dependency's binding module via the stdlib's
     /// `Self::register_module_decls` path, recording each interface FQ as a
-    /// component import for [`crate::wir::ImportKind::Component`] classification.
+    /// component import, which the plan gives
+    /// [`crate::wir::ImportProvider::Component`].
     pub fn register_component_decls(
         &mut self,
         module: &ast::Module,

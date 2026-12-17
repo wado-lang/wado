@@ -8,7 +8,9 @@
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::name::minted_name;
 use crate::parallel::Executor;
-use crate::wir::{WirInstr, WirPackage, WirType, WirTypeDef, WirTypeId};
+use crate::wir::{
+    WirFieldIdx, WirFieldPlace, WirInstr, WirPackage, WirType, WirTypeDef, WirTypeId,
+};
 
 use super::util::{CalleeWrites, Footprint, arm_callees};
 
@@ -17,7 +19,7 @@ use super::util::{CalleeWrites, Footprint, arm_callees};
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub(super) struct Key {
     root: String,
-    fields: Vec<(WirTypeId, String)>,
+    fields: Vec<WirFieldPlace>,
     elem: Option<Elem>,
 }
 
@@ -130,12 +132,12 @@ impl Key {
         let mut cur = instr;
         while let WirInstr::StructGet {
             type_id,
-            field_name,
+            field,
             expr,
             ..
         } = cur
         {
-            fields.push((type_id.clone(), field_name.clone()));
+            fields.push(WirFieldPlace::new(type_id, *field));
             cur = expr;
         }
         let WirInstr::LocalGet { name, .. } = cur else {
@@ -161,19 +163,20 @@ impl Key {
         out
     }
 
-    /// The chain a `struct.set` of `field_name` on `receiver` writes, or `None`
-    /// where the store may move that chain: one it reads through a field of the
-    /// same name.
+    /// The chain a `struct.set` of `field` on `receiver` writes, or `None`
+    /// where the store may move that chain: one it reads through the field it
+    /// writes.
     pub(super) fn of_store(
         receiver: &WirInstr,
         type_id: &WirTypeId,
-        field_name: &str,
+        field: WirFieldIdx,
     ) -> Option<Self> {
         let mut key = Self::of_base(receiver)?;
-        if key.fields.iter().any(|(_, name)| name == field_name) {
+        let place = WirFieldPlace::new(type_id, field);
+        if key.fields.contains(&place) {
             return None;
         }
-        key.fields.push((type_id.clone(), field_name.to_string()));
+        key.fields.push(place);
         Some(key)
     }
 
@@ -184,12 +187,12 @@ impl Key {
             return true;
         };
         let through = &self.fields[..self.fields.len() - 1];
-        writes.has_local(&self.root) || fields.any(|f| through.iter().any(|(_, name)| name == f))
+        writes.has_local(&self.root) || fields.any(|f| through.contains(&f))
     }
 
     /// The last field, the one the chain names.
-    pub(super) fn field(&self) -> &str {
-        &self.fields.last().expect("a chain names a field").1
+    pub(super) fn field(&self) -> WirFieldPlace {
+        *self.fields.last().expect("a chain names a field")
     }
 }
 
@@ -205,7 +208,7 @@ struct Avail {
     /// others. They hold exactly the keys of `chains`, as every `If` clones
     /// them.
     by_local: IndexMap<String, IndexSet<usize>>,
-    by_field: IndexMap<String, IndexSet<usize>>,
+    by_field: IndexMap<WirFieldPlace, IndexSet<usize>>,
     elems: IndexSet<usize>,
 }
 
@@ -222,11 +225,8 @@ impl Avail {
                 .or_default()
                 .insert(chain);
         }
-        for (_, field) in &key.fields {
-            self.by_field
-                .entry(field.clone())
-                .or_default()
-                .insert(chain);
+        for field in &key.fields {
+            self.by_field.entry(*field).or_default().insert(chain);
         }
         if key.elem.is_some() {
             self.elems.insert(chain);
@@ -255,7 +255,7 @@ impl Avail {
         let ended: Vec<usize> = writes
             .locals()
             .filter_map(|local| self.by_local.get(local))
-            .chain(fields.filter_map(|field| self.by_field.get(field)))
+            .chain(fields.filter_map(|field| self.by_field.get(&field)))
             .chain(elems)
             .flatten()
             .copied()
@@ -276,7 +276,7 @@ impl Avail {
             }
         }
         self.elems.swap_remove(&chain);
-        for (_, field) in &key.fields {
+        for field in &key.fields {
             if let Some(chains) = self.by_field.get_mut(field) {
                 chains.swap_remove(&chain);
             }
@@ -401,14 +401,14 @@ impl Reuser<'_> {
         let own_writes = Footprint::writes_of_node(instr, self.callees);
         let WirInstr::StructSet {
             type_id,
-            field_name,
+            field,
             expr,
             value,
         } = instr
         else {
             unreachable!("visit_store takes a struct.set");
         };
-        let key = Key::of_store(expr, type_id, field_name);
+        let key = Key::of_store(expr, type_id, *field);
         self.visit(expr);
         self.visit(value);
         self.avail.forget_written(&self.keys, &own_writes);
@@ -418,7 +418,7 @@ impl Reuser<'_> {
         let WirTypeDef::Struct(def) = &self.types[type_id.index() as usize] else {
             unreachable!("struct.set names a struct type");
         };
-        let ty = &def.field(field_name).ty;
+        let ty = &def.field(*field).ty;
         if ty.packed_bits().is_some()
             || key.moved_by(&Footprint::writes_all(
                 std::slice::from_ref(value),
