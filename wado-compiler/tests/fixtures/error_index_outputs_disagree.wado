@@ -30,7 +30,33 @@ impl IndexRefMut<i32> for Store {
     }
 }
 
+// A reference to the element is another type than the element.
+struct Lent {
+    shown: Shown,
+}
+
+impl IndexValue<i32> for Lent {
+    type Output = Shown;
+
+    fn index_value(&self, _index: i32) -> Shown {
+        return self.shown;
+    }
+}
+
+impl IndexRef<i32> for Lent {
+    type Output = &Shown;
+
+    fn index_ref(&self, _index: i32) -> &&Shown {
+        return &&self.shown;
+    }
+}
+
 export fn run() {}
 
 __DATA__
-{"compile_error": ":25:1: analysis error: `IndexRefMut<i32>` for 'Store' names `Output = Kept`, but `IndexValue<i32>` names `Output = Shown`: the indexing traits a type implements at one key share one `Output`"}
+{
+    "compile_error": ":25:1: analysis error: `IndexRefMut<i32>` for 'Store' names `Output = Kept`, but `IndexValue<i32>` names `Output = Shown`: the indexing traits a type implements at one key share one `Output`",
+    "compile_errors_contains": [
+        "`IndexRef<i32>` for 'Lent' names `Output = &Shown`, but `IndexValue<i32>` names `Output = Shown`"
+    ]
+}

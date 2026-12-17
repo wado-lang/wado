@@ -3794,7 +3794,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             else {
                 continue;
             };
-            if self.tysys.through_ref(found.output_type) == self.tysys.through_ref(output) {
+            if found.output_type == output {
                 continue;
             }
             let tt = self.tysys.type_table.borrow();
