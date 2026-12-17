@@ -35,7 +35,7 @@ use super::call::{
 use super::infer::{infer_var_answers, unify};
 use super::infer_hole::{BoundRows, DeclaredBound, Obligation};
 use super::instantiate::Instantiated;
-use super::operators::receiver_subscripts_of;
+use super::operators::{Write, receiver_subscripts_of};
 use super::reify::collect_compound_hoists;
 use super::sig::{InstantiatedImplSig, MethodSig, Param, ReceivedSig};
 use super::synth::{ArgClass, ArgSource, KeyedAccess, OpaqueReason};
@@ -2169,7 +2169,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let mut marked = ctx.marking_mut_places(&written);
         let mut settling = marked.settling(settled);
         self.resolve_expr(place, &mut settling, None);
-        self.refuse_lost_receiver_writes(place);
+        self.refuse_lost_writes(Write::Receiver(place));
     }
 
     /// Refuse a receiver read through a subscript that only `IndexRefMut`
@@ -2211,7 +2211,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if let Some(place) = receiver_ast {
             self.record_mut_ref(place, ctx);
         }
-        let immutable = self.reference_mutability(receiver) == Some(false)
+        let immutable = self.tysys.reference_mutability(receiver) == Some(false)
             || receiver_ast.is_some_and(|e| self.place_roots_at_immutable_ref(e));
         if immutable {
             let _ = self.emit(TypeError::CannotMutate {
@@ -2234,41 +2234,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// Whether the pointee of `ty` can be written through it: every reference
-    /// layer `&mut`, read through newtypes at each. One `&` anywhere, as in
-    /// `&mut &T` or `&&mut T`, makes it immutable. A cell is a layer too, and
-    /// starts the answer again: what it holds is written whatever reached the
-    /// cell, so `&Shared<T>` is mutable and `Shared<&T>` is not. `None` for a
-    /// type that is neither a reference nor a cell.
-    pub(super) fn reference_mutability(&self, ty: TypeId) -> Option<bool> {
-        let table = self.tysys.type_table.borrow();
-        let mut mutable = None;
-        let mut layer = table.representation_head(ty);
-        loop {
-            let inner = match table.get(layer) {
-                ResolvedType::Ref(inner) => {
-                    mutable = Some(false);
-                    *inner
-                }
-                ResolvedType::MutRef(inner) => {
-                    mutable = Some(mutable.unwrap_or(true));
-                    *inner
-                }
-                ResolvedType::Shared(inner) => {
-                    mutable = Some(true);
-                    *inner
-                }
-                _ => return mutable,
-            };
-            layer = table.representation_head(inner);
-        }
-    }
-
     /// The name whose storage the place `expr` writes: `x`, `x.f`, `x[i]`,
     /// `*x`, and any nesting of those. `None` past a reference step.
     fn place_root<'e>(&self, expr: &'e ast::Expr) -> Option<&'e str> {
         if let Some(ty) = self.sem.types.expression_types.get(&expr.id()).copied()
-            && self.reference_mutability(ty).is_some()
+            && self.tysys.reference_mutability(ty).is_some()
         {
             return None;
         }
@@ -2333,7 +2303,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 ResolvedType::Ref(_)
             )
         } else {
-            self.reference_mutability(inner_type) == Some(false)
+            self.tysys.reference_mutability(inner_type) == Some(false)
         };
         // What a cell holds is written whatever reached the cell, so the walk
         // ends at one.
@@ -3766,10 +3736,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             if at == position {
                 continue;
             }
-            // A pair on one target is reported once, at the impl of the trait
-            // listed later; an inherited impl is reported at the newtype's.
+            // A pair that finds each other is reported once, at the impl of
+            // the trait listed later. One the other does not find back, as a
+            // generic impl does not find an instance's, is reported here, and
+            // so is an impl a newtype inherits.
             let found = match self.find_indexing_trait_impl(target, other, method_name, Some(key)) {
-                Some(own) if at < position => Some(own),
+                Some(own)
+                    if at < position
+                        || !self.finds_index_impl(
+                            own.impl_def,
+                            item,
+                            output_traits[position].1,
+                            key,
+                            def,
+                        ) =>
+                {
+                    Some(own)
+                }
                 Some(_) => None,
                 None if inherited_from != target => {
                     self.find_indexing_trait_impl(inherited_from, other, method_name, Some(key))
@@ -3805,6 +3788,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             drop(tt);
             let _ = self.emit(error);
         }
+    }
+
+    /// Whether the lookup of `item` at `key` on the target of the impl `from`
+    /// finds the impl `def`.
+    fn finds_index_impl(
+        &mut self,
+        from: DefId,
+        item: CompilerItem,
+        method_name: &str,
+        key: TypeId,
+        def: DefId,
+    ) -> bool {
+        let target = self.tysys.type_table.borrow().impl_target_whole(from);
+        self.find_indexing_trait_impl(target, item, method_name, Some(key))
+            .is_some_and(|back| back.impl_def == def)
     }
 
     /// Find an `IndexRef` impl for a type. `expected_index_type` disambiguates

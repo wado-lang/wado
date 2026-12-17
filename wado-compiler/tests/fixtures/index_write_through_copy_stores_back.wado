@@ -2,10 +2,11 @@
 // element, which the container's `IndexAssign` stores back: a field write, a
 // compound one, a destructuring one and a `&mut self` call alike, landing on
 // the element or on a part of it, a copy within a copy stored back from the
-// inside out, on a concrete container and
-// through bounds, whether `IndexValue` or `IndexRef` reads the copy. A `&mut`
-// that replaces a reference element is stored back too. A write behind a cell
-// the element holds lands in the cell, so it needs no store back.
+// inside out, whether the inner container lends in place or copies too, on a
+// concrete container and through bounds, whether `IndexValue` or `IndexRef`
+// reads the copy. A `&mut` that replaces a reference element is stored back
+// too. A write behind a cell, the element or one it holds, lands in the cell,
+// so it stores nothing back.
 
 struct Tally {
     n: i32,
@@ -159,6 +160,19 @@ fn replace(slot: &mut Shared<Tally>) {
     *slot = Shared::new(Tally { n: 5 });
 }
 
+fn swap_in(tallies: &mut Tallies) -> i32 {
+    tallies.tally = Shared::new(Tally { n: 100 });
+    return 6;
+}
+
+test "a write behind a cell element stores no stale cell back" {
+    let first = Shared::new(Tally { n: 0 });
+    let mut tallies = Tallies { tally: first };
+    tallies[0].n = swap_in(&mut tallies);
+    assert first.n == 6;
+    assert tallies.tally.n == 100;
+}
+
 test "a cell element rebound through &mut is stored back" {
     let first = Shared::new(Tally { n: 0 });
     let mut tallies = Tallies { tally: first };
@@ -277,6 +291,40 @@ test "a copy within a copy is stored back from the inside out" {
     assert r.n == 6;
     bump_tally(&mut r[0].racks[0]);
     assert r.n == 7;
+}
+
+struct Ward {
+    beds: List<Tally>,
+}
+
+struct Wards {
+    n: i32,
+}
+
+impl IndexValue<i32> for Wards {
+    type Output = Ward;
+
+    fn index_value(&self, _index: i32) -> Ward {
+        return Ward { beds: [Tally { n: self.n }] };
+    }
+}
+
+impl IndexAssign<i32> for Wards {
+    type Output = Ward;
+
+    fn index_assign(&mut self, _index: i32, value: Ward) {
+        self.n = value.beds[0].n;
+    }
+}
+
+test "a copy holds an element its own container lends in place" {
+    let mut w = Wards { n: 1 };
+    w[0].beds[0].bump();
+    assert w.n == 2;
+    w[0].beds[0].n = 7;
+    assert w.n == 7;
+    bump_tally(&mut w[0].beds[0]);
+    assert w.n == 8;
 }
 
 test "a destructuring target is stored back" {

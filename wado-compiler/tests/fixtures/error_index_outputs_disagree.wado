@@ -75,6 +75,29 @@ impl IndexValue<i32> for Booth {
     }
 }
 
+// An impl at one instance overlaps a generic one: both serve `Crate<i32>`.
+struct Crate<T> {
+    shown: Shown,
+    kept: Kept,
+    t: T,
+}
+
+impl IndexValue<i32> for Crate<i32> {
+    type Output = Shown;
+
+    fn index_value(&self, _index: i32) -> Shown {
+        return self.shown;
+    }
+}
+
+impl<T> IndexRefMut<i32> for Crate<T> {
+    type Output = Kept;
+
+    fn index_ref_mut(&mut self, _index: i32) -> &mut Kept {
+        return &mut self.kept;
+    }
+}
+
 export fn run() {}
 
 __DATA__
@@ -82,6 +105,7 @@ __DATA__
     "compile_error": ":25:1: analysis error: `IndexRefMut<i32>` for 'Store' names `Output = Kept`, but `IndexValue<i32>` names `Output = Shown`: the indexing traits a type implements at one key share one `Output`",
     "compile_errors_contains": [
         "`IndexRef<i32>` for 'Lent' names `Output = &Shown`, but `IndexValue<i32>` names `Output = Shown`",
-        "`IndexValue<i32>` for 'Booth' names `Output = Shown`, but `IndexRefMut<i32>` names `Output = Kept`"
+        "`IndexValue<i32>` for 'Booth' names `Output = Shown`, but `IndexRefMut<i32>` names `Output = Kept`",
+        "`IndexValue<i32>` for 'Crate<i32>' names `Output = Shown`, but `IndexRefMut<i32>` names `Output = Kept`"
     ]
 }

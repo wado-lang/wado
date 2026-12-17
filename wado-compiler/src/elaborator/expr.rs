@@ -2061,7 +2061,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Whether a part of `base` of `base_type` is read behind a `&`. Past a
     /// cell, the path that reached `base` no longer counts.
     fn reads_through_shared(&self, base: &ast::Expr, base_type: TypeId) -> bool {
-        self.reference_mutability(base_type) == Some(false)
+        self.tysys.reference_mutability(base_type) == Some(false)
             || (!self.crosses_cell(base_type, false) && self.place_roots_at_immutable_ref(base))
     }
 

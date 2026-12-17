@@ -1084,7 +1084,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
 
         if unary.op == UnaryOp::MutRef {
-            self.refuse_lost_writes_into(&unary.expr);
+            self.refuse_lost_writes(Write::Lend(&unary.expr));
             self.refuse_unscoped_elements(&unary.expr, ctx);
             self.record_mut_ref(&unary.expr, ctx);
             if self.place_roots_at_immutable_ref(&unary.expr) {
@@ -1559,7 +1559,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) -> TypeId {
         let projected = projected_subscripts_of_place(target);
         let resolved = self.resolve_expr(expr, &mut ctx.marking_mut_places(&projected), None);
-        self.refuse_lost_writes(place_bases(target));
+        self.refuse_lost_writes(Write::Assign(target));
         resolved
     }
 
@@ -1568,7 +1568,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .types
             .expression_types
             .get(&expr.id())
-            .is_some_and(|ty| self.reference_mutability(*ty).is_some())
+            .is_some_and(|ty| self.tysys.reference_mutability(*ty).is_some())
     }
 
     /// Whether a write into `target` lands in a temporary: its walk to storage
@@ -1590,35 +1590,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             })
     }
 
-    /// Refuse a lost write into the slot `place` names, as `&mut place` makes,
-    /// whatever the slot holds, and through the places it projects from.
-    pub(super) fn refuse_lost_writes_into(&self, place: &ast::Expr) {
-        self.refuse_lost_write(place);
-        self.refuse_lost_writes(place_bases(place));
-    }
-
-    /// Refuse a lost write through the receiver `place` of a method that
-    /// writes it. A receiver that is a reference or a cell is written behind,
-    /// in the value it names.
-    pub(super) fn refuse_lost_receiver_writes(&self, place: &ast::Expr) {
-        self.refuse_lost_writes(std::iter::once(place).chain(place_bases(place)));
-    }
-
-    /// Refuse a lost write among `written`, the places a write passes through,
-    /// outermost first. The walk ends at the first reference or cell: a write
-    /// behind one lands in what it names, whatever handed it out.
-    fn refuse_lost_writes<'e>(&self, written: impl Iterator<Item = &'e ast::Expr>) {
-        for place in written.take_while(|place| !self.is_reference_expr(place)) {
-            self.refuse_lost_write(place);
-        }
-    }
-
-    /// Refuse a write landing in `place` where it is a subscript whose write
+    /// Refuse each subscript `write` lands in whose write
     /// [`Self::settle_store_back`] found lost.
-    fn refuse_lost_write(&self, place: &ast::Expr) {
-        if let ast::Expr::Index(index) = place
-            && self.lost_writes.contains(&index.id)
-        {
+    pub(super) fn refuse_lost_writes(&self, write: Write<'_>) {
+        let type_of = |id| self.sem.types.expression_types.get(&id).copied();
+        for index in landing_subscripts(write, &self.tysys, type_of) {
+            if !self.lost_writes.contains(&index.id) {
+                continue;
+            }
             let container = self.sem.types.expression_types[&index.expr.id()];
             let _ = self.emit(TypeError::CannotMutate {
                 message: format!(
@@ -1635,9 +1614,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// `IndexRefMut` hands it out, and otherwise what `IndexRef` or
     /// `IndexValue` handed out, which `store_back` records the `IndexAssign`
     /// dispatch storing back, answering whether one serves. Where none does,
-    /// a write that lands in the element is lost, and
-    /// [`Self::refuse_lost_writes`], which judges where each write lands,
-    /// refuses it.
+    /// a write that lands in the element is lost. [`landing_subscripts`]
+    /// judges where each write lands: [`Self::refuse_lost_writes`] refuses a
+    /// lost one there, and reify stores back only there.
     pub(super) fn settle_store_back(
         &mut self,
         id: AstId,
@@ -2937,21 +2916,67 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 /// read. A target that is the subscript itself is excluded: `IndexAssign`
 /// writes into that one.
 pub(super) fn projected_subscripts_of_place(target: &ast::Expr) -> Vec<AstId> {
-    projected_subscripts_of(target)
+    reachable_subscripts(Write::Assign(target))
+        .into_iter()
         .map(|index| index.id)
         .collect()
-}
-
-/// [`projected_subscripts_of_place`], as the subscripts themselves.
-pub(super) fn projected_subscripts_of(target: &ast::Expr) -> impl Iterator<Item = &ast::IndexExpr> {
-    place_bases(target).filter_map(as_subscript)
 }
 
 /// The subscripts a method call's receiver `place` passes through, `place`
 /// itself among them: a method that writes its receiver writes through each.
 pub(super) fn receiver_subscripts_of(place: &ast::Expr) -> Vec<&ast::IndexExpr> {
-    std::iter::once(place)
+    reachable_subscripts(Write::Receiver(place))
+}
+
+/// Every subscript `write` may land in, before the places' types say where a
+/// reference or a cell stops it.
+pub(super) fn reachable_subscripts(write: Write<'_>) -> Vec<&ast::IndexExpr> {
+    written_subscripts(write, |_| false)
+}
+
+/// A write into a place, by how it reaches the place.
+#[derive(Clone, Copy)]
+pub(super) enum Write<'e> {
+    /// `place = v` and `place op= v`, which write through what `place`
+    /// projects from.
+    Assign(&'e ast::Expr),
+    /// `&mut place`, which writes the slot `place` names, whatever it holds.
+    Lend(&'e ast::Expr),
+    /// A method that writes its receiver `place`. A receiver that is a
+    /// reference or a cell is written behind, in what it names.
+    Receiver(&'e ast::Expr),
+}
+
+/// The subscripts `write` lands in, outermost first, by the type `type_of`
+/// gives each place. The walk ends at the first reference or cell: a write
+/// behind one lands in what it names, whatever handed it out.
+pub(super) fn landing_subscripts<'e>(
+    write: Write<'e>,
+    tysys: &TypeSystem,
+    type_of: impl Fn(AstId) -> Option<TypeId>,
+) -> Vec<&'e ast::IndexExpr> {
+    written_subscripts(write, |place| {
+        type_of(place.id()).is_some_and(|ty| tysys.reference_mutability(ty).is_some())
+    })
+}
+
+/// The subscripts `write` passes through, outermost first, up to the first
+/// place `is_reference` holds of.
+fn written_subscripts(
+    write: Write<'_>,
+    is_reference: impl Fn(&ast::Expr) -> bool,
+) -> Vec<&ast::IndexExpr> {
+    let (place, slot, walks_place) = match write {
+        Write::Assign(place) => (place, None, false),
+        Write::Lend(place) => (place, Some(place), false),
+        Write::Receiver(place) => (place, None, true),
+    };
+    let walked = std::iter::once(place)
         .chain(place_bases(place))
+        .skip(usize::from(!walks_place))
+        .take_while(|place| !is_reference(place));
+    slot.into_iter()
+        .chain(walked)
         .filter_map(as_subscript)
         .collect()
 }

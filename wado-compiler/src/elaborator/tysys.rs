@@ -116,6 +116,36 @@ impl TypeSystem {
         }
     }
 
+    /// Whether the pointee of `ty` can be written through it: every reference
+    /// layer `&mut`, read through newtypes at each. One `&` anywhere, as in
+    /// `&mut &T` or `&&mut T`, makes it immutable. A cell is a layer too, and
+    /// starts the answer again: what it holds is written whatever reached the
+    /// cell, so `&Shared<T>` is mutable and `Shared<&T>` is not. `None` for a
+    /// type that is neither a reference nor a cell.
+    pub(crate) fn reference_mutability(&self, ty: TypeId) -> Option<bool> {
+        let table = self.type_table.borrow();
+        let mut mutable = None;
+        let mut layer = table.representation_head(ty);
+        loop {
+            let inner = match table.get(layer) {
+                ResolvedType::Ref(inner) => {
+                    mutable = Some(false);
+                    *inner
+                }
+                ResolvedType::MutRef(inner) => {
+                    mutable = Some(mutable.unwrap_or(true));
+                    *inner
+                }
+                ResolvedType::Shared(inner) => {
+                    mutable = Some(true);
+                    *inner
+                }
+                _ => return mutable,
+            };
+            layer = table.representation_head(inner);
+        }
+    }
+
     /// The `TypeId` of each field of the struct `type_id` names, in declaration
     /// order, or `None` if it names no registered struct. Keyed by the type
     /// itself rather than a spelling of it, which is what every caller holds:

@@ -12,7 +12,7 @@ use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::defs::DefId;
 use crate::elaborator::assert::AssertCaptureContext;
 use crate::elaborator::call::DefaultTypeBinding;
-use crate::elaborator::operators::receiver_subscripts_of;
+use crate::elaborator::operators::{Write, reachable_subscripts};
 use crate::elaborator::reify::ReifyAssertCaptureContext;
 use crate::elaborator::sem::decls::ModuleDecls;
 use crate::elaborator::trait_env::TraitEnv;
@@ -3757,10 +3757,20 @@ pub(super) fn scoped_subscripts<'e>(
     receiver: Option<&'e ast::Expr>,
     args: &'e [ast::Expr],
 ) -> impl Iterator<Item = &'e ast::IndexExpr> {
+    scoped_writes(receiver, args).flat_map(reachable_subscripts)
+}
+
+/// The writes a call with `receiver` and `args` makes through places: its
+/// receiver's, and each argument `&mut place`'s, cast to another reference or
+/// not.
+pub(super) fn scoped_writes<'e>(
+    receiver: Option<&'e ast::Expr>,
+    args: &'e [ast::Expr],
+) -> impl Iterator<Item = Write<'e>> {
     receiver
+        .map(Write::Receiver)
         .into_iter()
-        .chain(args.iter().filter_map(lent_place))
-        .flat_map(receiver_subscripts_of)
+        .chain(args.iter().filter_map(lent_place).map(Write::Lend))
 }
 
 /// The place an argument `&mut place` lends, cast to another type or not.

@@ -44,7 +44,7 @@ use super::coercion::{
 };
 use super::expr::UnionSource;
 use super::item::{bodiless_with_defaults, trait_methods_with_defaults};
-use super::operators::{expected_type_use, projected_subscripts_of};
+use super::operators::{Write, expected_type_use, landing_subscripts};
 use super::sem::{BodyKey, ModuleSemantics, TypeAnnotations};
 use super::transposition::Transposition;
 use super::typecheck::{admits_condition, widens};
@@ -73,7 +73,7 @@ use crate::elaborator::stmt::{
     RefBinding, collect_pattern_bindings_with_index, remap_pattern_local,
 };
 use crate::elaborator::trait_query::trait_sig_of_with;
-use crate::elaborator::types::{VarRef, newtype_member_owner, scoped_subscripts};
+use crate::elaborator::types::{VarRef, newtype_member_owner, scoped_writes};
 use crate::elaborator::unchecked::Contracts;
 use crate::elaborator::util::{
     BoundValue, bound_value, constant_pattern_site, float_limit_pattern, literal_pattern,
@@ -111,7 +111,9 @@ use crate::tir::{
     TirHandlerBinding, TirLiteralPattern, TirMatchArm, TirStructField, TirStructPatternField,
     deref_to_layers, hold_hole, to_layers_of, wrapped_reference,
 };
-use crate::tir_place::{Step, base_through, reborrowed, root_local, root_mut, strip_casts};
+use crate::tir_place::{
+    Step, base_through, local_index, reborrowed, root_mut, source_root, strip_casts,
+};
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, remap_pattern_locals};
 use crate::token::{Quote, Span};
 use crate::unparse::{unparse_expr_source, unparse_pattern_source};
@@ -6618,7 +6620,8 @@ impl<'a> Reify<'a> {
         ctx: &mut FunctionContext,
         reify: impl FnOnce(&mut Self, &mut FunctionContext) -> TirExpr,
     ) -> (TirExpr, Vec<ScopedElement>) {
-        self.holding(scoped_subscripts(receiver, args), ctx, reify)
+        let subscripts = self.landing(scoped_writes(receiver, args));
+        self.holding(subscripts, ctx, reify)
     }
 
     /// `reify`, with each element the assignment target `target` projects
@@ -6629,7 +6632,20 @@ impl<'a> Reify<'a> {
         ctx: &mut FunctionContext,
         reify: impl FnOnce(&mut Self, &mut FunctionContext) -> T,
     ) -> (T, Vec<ScopedElement>) {
-        self.holding(projected_subscripts_of(target), ctx, reify)
+        let subscripts = self.landing([Write::Assign(target)]);
+        self.holding(subscripts, ctx, reify)
+    }
+
+    /// The subscripts `writes` land in: a write behind a reference or a cell
+    /// an element holds lands in what it names, so no copy of the element is
+    /// held for it.
+    fn landing<'e>(&self, writes: impl IntoIterator<Item = Write<'e>>) -> Vec<&'e ast::IndexExpr> {
+        writes
+            .into_iter()
+            .flat_map(|write| {
+                landing_subscripts(write, &self.tysys, |id| self.ann_expression_types(id))
+            })
+            .collect()
     }
 
     /// `reify`, with each element of `subscripts` a write reaches through a
@@ -6679,7 +6695,9 @@ impl<'a> Reify<'a> {
         ctx: &mut FunctionContext,
     ) -> TirExpr {
         let span = index.span;
-        let within = scoped_temp(&container)
+        let within = self
+            .tysys
+            .scoped_temp(&container)
             .filter(|&temp| self.scoped_elements.iter().any(|e| e.temp == temp));
         let mut prefix = Vec::new();
         let container = self.bind_lent_ahead(ctx, container, &mut prefix);
@@ -6802,10 +6820,14 @@ impl<'a> Reify<'a> {
         }
         let last = args
             .iter()
-            .rposition(|arg| scoped_temp(arg).is_some_and(|t| elements.iter().any(|e| e.temp == t)))
+            .rposition(|arg| {
+                self.tysys
+                    .scoped_temp(arg)
+                    .is_some_and(|t| elements.iter().any(|e| e.temp == t))
+            })
             .expect("a scoped element is an argument of the call that read it");
         for (position, arg) in args.into_iter().enumerate().take(last + 1) {
-            if let Some(temp) = scoped_temp(arg)
+            if let Some(temp) = self.tysys.scoped_temp(arg)
                 && take_held_prefix(&mut elements, temp, &mut prefix)
             {
                 continue;
@@ -7744,7 +7766,7 @@ impl<'a> Reify<'a> {
     /// `stmts` where `value` takes that element, so they are read in call
     /// order rather than after the defaults.
     fn read_held_element_ahead(&mut self, value: &TirExpr, stmts: &mut Vec<TirStmt>) {
-        if let Some(temp) = scoped_temp(value) {
+        if let Some(temp) = self.tysys.scoped_temp(value) {
             take_held_prefix(&mut self.scoped_elements, temp, stmts);
         }
     }
@@ -10119,7 +10141,7 @@ impl<'a> Reify<'a> {
                     // the binding's name and stay out of the positional pairing.
                     let held_bounds: IndexSet<u32> = self.held_bindings[first_held..later_held]
                         .iter()
-                        .filter_map(|held| scoped_temp(&held.bound))
+                        .filter_map(|held| self.tysys.scoped_temp(&held.bound))
                         .collect();
                     let unheld = |bindings: Vec<(String, u32, TypeId)>| {
                         bindings
@@ -10141,9 +10163,10 @@ impl<'a> Reify<'a> {
                                 .iter()
                                 .find(|first| first.name == held.name)
                                 .expect("every alternative binds the same names");
-                            let (Some(from), Some(to)) =
-                                (scoped_temp(&held.bound), scoped_temp(&first.bound))
-                            else {
+                            let (Some(from), Some(to)) = (
+                                self.tysys.scoped_temp(&held.bound),
+                                self.tysys.scoped_temp(&first.bound),
+                            ) else {
                                 unreachable!("a held binding's temp is a local")
                             };
                             remap_pattern_local(&mut remapped, from, to);
@@ -10568,8 +10591,10 @@ impl<'a> Reify<'a> {
         place: &TirExpr,
         ctx: &mut FunctionContext,
     ) -> Vec<TirMatchArm> {
-        let held_locals: IndexSet<u32> =
-            held.iter().filter_map(|h| scoped_temp(&h.bound)).collect();
+        let held_locals: IndexSet<u32> = held
+            .iter()
+            .filter_map(|h| self.tysys.scoped_temp(&h.bound))
+            .collect();
         let mut seen = 0;
         let alternatives = alternatives_holding(&arm.pattern, &held_locals, &mut seen);
         assert_eq!(seen, held.len(), "each held binding is one pattern binding");
@@ -11004,6 +11029,16 @@ impl TypeSystem {
         is_source_place(expr, self.type_table.borrow().compiler_items())
     }
 
+    /// The local an argument or a container is rooted at, past the casts
+    /// `scoped_subscripts` looks past and the subscripts a held copy lends in
+    /// place: a held element's temp, where it reaches one.
+    fn scoped_temp(&self, arg: &TirExpr) -> Option<u32> {
+        local_index(source_root(
+            strip_casts(arg),
+            self.type_table.borrow().compiler_items(),
+        ))
+    }
+
     /// The format of `ty` when it is a half, whose value is carried as bits.
     fn half_format(&self, ty: TypeId) -> Option<FloatFormat> {
         self.type_table
@@ -11404,12 +11439,6 @@ fn is_literal(expr: &TirExpr) -> bool {
 
 fn unit_placeholder(span: Span) -> TirExpr {
     TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span)
-}
-
-/// The local an argument or a container is rooted at, past the casts
-/// `scoped_subscripts` looks past: a held element's temp, where it reaches one.
-fn scoped_temp(arg: &TirExpr) -> Option<u32> {
-    root_local(strip_casts(arg))
 }
 
 /// The call `expr` ends in, under the blocks that bind its defaults ahead.
