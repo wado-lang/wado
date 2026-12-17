@@ -865,6 +865,10 @@ test {
 }
 ```
 
+A type parameter has no fields. A field read on one is an error where it is
+written, and so is one on `Self` in a trait or on an associated type, whatever
+type a use supplies.
+
 ### A Reference as a Type Argument
 
 A reference satisfies a bound in one of two ways. A trait implemented for the

@@ -2238,7 +2238,10 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             .filter(|def| !self.sem.decls.fn_local_defs.contains(def))
             .copied()
             .collect();
-        self.sem.decls.local.publish(&walked_decls.local, &unclaimed);
+        self.sem
+            .decls
+            .local
+            .publish(&walked_decls.local, &unclaimed);
         self.sem.decls.fn_local_defs.extend(unclaimed);
     }
 

@@ -8857,14 +8857,16 @@ impl<'a> Reify<'a> {
             ResolvedType::Struct { def, type_args } => (def, type_args),
             ResolvedType::Tuple(elems) => {
                 let elem = (field_name.parse::<usize>().ok())
-                    .and_then(|index| self.tysys.tuple_literal_index_type(&elems, index).ok())
+                    .and_then(|index| {
+                        Some((
+                            index,
+                            self.tysys.tuple_literal_index_type(&elems, index).ok()?,
+                        ))
+                    })
                     .unwrap_or_else(|| {
                         unreachable!("annotate refuses tuple element `{field_name}`")
                     });
-                let index = field_name
-                    .parse::<u32>()
-                    .expect("a tuple element is a number");
-                return (index, field_name.to_string(), elem);
+                return (elem.0 as u32, field_name.to_string(), elem.1);
             }
             // Peel references and newtypes and recurse, mirroring the
             // elaborator's `lookup_field_type`: `&Point`, `&mut Point`, a
