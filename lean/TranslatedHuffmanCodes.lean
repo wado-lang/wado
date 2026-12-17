@@ -110,11 +110,11 @@ theorem lft_kraft (c : Nat → Nat) : ∀ k, lft c k + kraftTo c k k = (2 ^ k : 
     rw [lft, hk, Nat.pow_succ]
     omega
 
-/-- Lengths whose Kraft sum is exactly 1 leave no bit string free: `Huffman.check`
-accepts them as a complete code. -/
-theorem kraft_left (L : Nat → Nat) (S m : Nat) (hLm : ∀ x, x < S → L x ≤ m) (hm : m ≤ 15)
-    (hK : sumTo (fun x => if 1 ≤ L x then 2 ^ (m - L x) else 0) S = 2 ^ m) :
-    (Huffman.ofLengths (lensArr L S)).left = 0 := by
+/-- `Huffman.left` of lengths up to `m`: the `2^15` bit strings of length 15
+less those the Kraft sum over `2^m` covers. -/
+theorem kraft_left_eq (L : Nat → Nat) (S m : Nat) (hLm : ∀ x, x < S → L x ≤ m) (hm : m ≤ 15) :
+    (Huffman.ofLengths (lensArr L S)).left +
+      ((2 ^ (15 - m) * sumTo (fun x => if 1 ≤ L x then 2 ^ (m - L x) else 0) S : Nat) : Int) = (2 ^ 15 : Nat) := by
   rw [Huffman.left, left_foldl _ (countOf L S) (fun l hl _ => by
     rw [count_ofLengths _ l (by omega), blCount_lensArr L S l hl]) maxBits (Nat.le_refl _)]
   have h15 := kraft_counts L 15 S (fun x hx => by have := hLm x hx; omega)
@@ -127,10 +127,25 @@ theorem kraft_left (L : Nat → Nat) (S m : Nat) (hLm : ∀ x, x < S → L x ≤
     split
     · rw [← Nat.pow_add]; congr 1; omega
     · rfl
-  rw [hK, ← Nat.pow_add, show 15 - m + m = 15 by omega, h15] at hsc
-  have := lft_kraft (countOf L S) 15
-  rw [hsc] at this
-  rw [show maxBits = 15 from rfl]
+  rw [← hsc, h15, show maxBits = 15 from rfl]
+  exact lft_kraft (countOf L S) 15
+
+/-- Lengths whose Kraft sum is exactly 1 leave no bit string free: `Huffman.check`
+accepts them as a complete code. -/
+theorem kraft_left (L : Nat → Nat) (S m : Nat) (hLm : ∀ x, x < S → L x ≤ m) (hm : m ≤ 15)
+    (hK : sumTo (fun x => if 1 ≤ L x then 2 ^ (m - L x) else 0) S = 2 ^ m) :
+    (Huffman.ofLengths (lensArr L S)).left = 0 := by
+  have := kraft_left_eq L S m hLm hm
+  rw [hK, ← Nat.pow_add, show 15 - m + m = 15 by omega] at this
+  omega
+
+/-- Lengths whose Kraft sum is at most 1 leave `Huffman.left` nonnegative. -/
+theorem kraft_le_left (L : Nat → Nat) (S m : Nat) (hLm : ∀ x, x < S → L x ≤ m) (hm : m ≤ 15)
+    (hK : sumTo (fun x => if 1 ≤ L x then 2 ^ (m - L x) else 0) S ≤ 2 ^ m) :
+    0 ≤ (Huffman.ofLengths (lensArr L S)).left := by
+  have := kraft_left_eq L S m hLm hm
+  have hle := Nat.mul_le_mul_left (2 ^ (15 - m)) hK
+  rw [← Nat.pow_add, show 15 - m + m = 15 by omega] at hle
   omega
 
 abbrev Table := «core:prelude/list.wado/List<u32>»
@@ -379,5 +394,11 @@ theorem gen_huffman_codes_ok (ll : Lens) (L : Nat → Nat) (S m : Nat) (hl : Len
 #guard_msgs in #print axioms gen_huffman_codes_ok
 /-- info: 'TranslatedHuffmanCodes.kraft_left' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms kraft_left
+
+/-- info: 'TranslatedHuffmanCodes.kraft_left_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms kraft_left_eq
+
+/-- info: 'TranslatedHuffmanCodes.kraft_le_left' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms kraft_le_left
 
 end TranslatedHuffmanCodes
