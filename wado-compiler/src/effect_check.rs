@@ -860,11 +860,7 @@ fn spelled_target_args(types: &TypeTable, def: DefId) -> Vec<FqTypeName> {
 }
 
 /// The name of each closure-bounded parameter `ty` holds, with its bound's.
-fn collect_fn_bounds(
-    types: &TypeTable,
-    ty: TypeId,
-    bounds: &mut IndexMap<FqTypeName, FqTypeName>,
-) {
+fn collect_fn_bounds(types: &TypeTable, ty: TypeId, bounds: &mut IndexMap<FqTypeName, FqTypeName>) {
     if let Some(bound) = types
         .type_param_id(ty)
         .and_then(|id| types.declared_fn_bound(id))

@@ -196,7 +196,9 @@ pub fn fn_head_fits(
     (!actual_mut || expected_mut)
         && (is_open_row(expected_row)
             || actual_row.iter().any(EffectRef::is_var)
-            || actual_row.iter().all(|effect| expected_row.contains(effect)))
+            || actual_row
+                .iter()
+                .all(|effect| expected_row.contains(effect)))
 }
 
 /// A type parameter or pack: the declaration binding it, and its slot there.

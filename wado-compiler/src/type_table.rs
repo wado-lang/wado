@@ -35,8 +35,9 @@ use crate::tir::{
     AnonShape, AssocParamId, AssocTypeSig, EffectParam, EffectRef, EffectRows, InferVarId,
     REFLECT_NEWTYPE_BASE, ResolvedType, RowClosing, RowFlow, RowVar, ShapeSubstitution,
     SlotProjections, StructDef, TemplateHole, TemplateShape, TirExpr, TirExprKind, TirUnaryOp,
-    TraitFrame, TraitRef, TupleSlot, TypeArgMap, TypeId, TypeParamId, canonicalize_row, fn_head_fits,
-    positional_substitution, projection_arguments, range_item, slots_from_impl_args, solve_row,
+    TraitFrame, TraitRef, TupleSlot, TypeArgMap, TypeId, TypeParamId, canonicalize_row,
+    fn_head_fits, positional_substitution, projection_arguments, range_item, slots_from_impl_args,
+    solve_row,
 };
 
 /// The effect variables a question read, noted behind a shared reference: a
@@ -7708,20 +7709,26 @@ impl TypeTable {
     /// return types, paired.
     #[must_use]
     pub fn fn_parts_paired(&self, answer: TypeId, bound: TypeId) -> Option<Vec<(TypeId, TypeId)>> {
-        let parts = self.function_parts(answer)?;
-        let bound_parts = self.function_parts(bound)?;
+        let (_, _, parts) = self.function_shape(answer)?;
+        let (_, _, bound_parts) = self.function_shape(bound)?;
         (parts.len() == bound_parts.len()).then(|| parts.into_iter().zip(bound_parts).collect())
     }
 
-    /// A function type's parameter types and then its return type, as
-    /// [`Self::callable_head`] reads it. `None` for any other type.
-    fn function_parts(&self, ty: TypeId) -> Option<Vec<TypeId>> {
+    /// A function type as [`Self::callable_head`] reads it: whether it is a
+    /// `fn mut`, its row, and its parameter types and then its return type.
+    /// `None` for any other type.
+    fn function_shape(&self, ty: TypeId) -> Option<(bool, Vec<EffectRef>, Vec<TypeId>)> {
         match self.get(self.callable_head(ty)) {
             ResolvedType::Function {
+                is_mut,
                 params,
                 return_type,
-                ..
-            } => Some(params.iter().copied().chain([*return_type]).collect()),
+                effects,
+            } => Some((
+                *is_mut,
+                self.read_effect_row(effects),
+                params.iter().copied().chain([*return_type]).collect(),
+            )),
             _ => None,
         }
     }
@@ -8134,21 +8141,8 @@ impl TypeTable {
         if matches!(self.get(other), ResolvedType::Unknown | ResolvedType::Error) {
             return true;
         }
-        let shape = |id: TypeId| match self.get(id) {
-            ResolvedType::Function {
-                is_mut,
-                params,
-                return_type,
-                effects,
-            } => Some((
-                *is_mut,
-                self.read_effect_row(effects),
-                params.iter().copied().chain([*return_type]).collect::<Vec<_>>(),
-            )),
-            _ => None,
-        };
         let (Some((bound_mut, bound_row, bound_parts)), Some((other_mut, other_row, other_parts))) =
-            (shape(bound), shape(other))
+            (self.function_shape(bound), self.function_shape(other))
         else {
             return false;
         };

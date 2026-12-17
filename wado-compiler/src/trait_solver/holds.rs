@@ -3480,8 +3480,14 @@ mod tests {
             id: 0,
             literal: false,
         });
-        let binding = impl_binding(&p, &Env::default(), p.impl_def(ImplId(0)), &list_of(open), &[])
-            .expect("the target meets `List<?v>`");
+        let binding = impl_binding(
+            &p,
+            &Env::default(),
+            p.impl_def(ImplId(0)),
+            &list_of(open),
+            &[],
+        )
+        .expect("the target meets `List<?v>`");
         assert!(binding.undecided);
         let binding = impl_binding(
             &p,
