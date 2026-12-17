@@ -3614,13 +3614,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     fn trait_args_at_slots(&mut self, decl: DefId, slots: &TypeArgMap) -> Vec<TypeId> {
         let mut args = Vec::new();
         for (slot, param) in self.trait_positions(decl) {
-            let arg = match slot {
-                Some(index) => slots.get(&TypeParamId { owner: decl, index }).copied(),
-                None => {
-                    let signature = param.expect("an `fn`-bound parameter is its signature");
-                    let mut table = self.tysys.type_table.borrow_mut();
-                    Some(table.substitute_type_params(signature, slots))
-                }
+            let arg = if let Some(index) = slot {
+                slots.get(&TypeParamId { owner: decl, index }).copied()
+            } else {
+                let signature = param.expect("an `fn`-bound parameter is its signature");
+                let mut table = self.tysys.type_table.borrow_mut();
+                Some(table.substitute_type_params(signature, slots))
             };
             let Some(arg) = arg else { break };
             args.push(arg);
