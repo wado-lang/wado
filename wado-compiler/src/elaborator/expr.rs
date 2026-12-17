@@ -2177,14 +2177,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             ResolvedType::Unknown | ResolvedType::Error | ResolvedType::Never => {
                 return (0, TypeTable::UNKNOWN);
             }
-            // Read on each instance the body is monomorphized at.
+            // A parameter's bounds declare no fields, whatever type a use
+            // supplies for it.
             ResolvedType::TypeParam { .. }
             | ResolvedType::AssocParam { .. }
             | ResolvedType::TypePack { .. }
             | ResolvedType::PackVar { .. }
             | ResolvedType::PackElement { .. }
-            | ResolvedType::AssocTypeProjection { .. } => return (0, TypeTable::UNKNOWN),
-            ResolvedType::Primitive(_)
+            | ResolvedType::AssocTypeProjection { .. }
+            | ResolvedType::Primitive(_)
             | ResolvedType::Unit
             | ResolvedType::Function { .. }
             | ResolvedType::Enum { .. }

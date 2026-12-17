@@ -3142,7 +3142,7 @@ impl<'a> Reify<'a> {
                     inner,
                     field_index,
                     field_name,
-                    field_type.unwrap_or(recorded_type),
+                    field_type,
                     span,
                     &self.tysys.type_table.borrow(),
                 )
@@ -8842,27 +8842,27 @@ impl<'a> Reify<'a> {
     /// the receiver's struct decl. The field type is generic-substituted with
     /// the receiver's `type_args` and is the authoritative source for the
     /// access's `TirExpr::type_id` — unlike `expression_types[field.id]`, which
-    /// collides across template sub-parsers. `None` means an unknown receiver.
+    /// collides across template sub-parsers. Annotate has refused every read
+    /// of a field the receiver's type does not declare.
     fn lookup_struct_field_index(
         &self,
         receiver_type: TypeId,
         field_name: &str,
-    ) -> (u32, String, Option<TypeId>) {
+    ) -> (u32, String, TypeId) {
         let resolved = self.tysys.type_table.borrow().get(receiver_type).clone();
         // The receiver's own head answers: same-named structs in different
         // modules reach their own fields, and an anonymous shape — which no
         // spelling names — reaches its own.
-        let (head, type_args): (Option<StructDef>, Vec<TypeId>) = match resolved {
-            ResolvedType::Struct { def, type_args } => (Some(def), type_args),
-            // Tuple projection (`t.0`): a tuple has no struct decl, so the
-            // `(0, …)` fallback would collapse every `t.N` onto field 0.
+        let (head, type_args) = match resolved {
+            ResolvedType::Struct { def, type_args } => (def, type_args),
             ResolvedType::Tuple(elems) => {
-                if let Ok(index) = field_name.parse::<usize>()
-                    && let Ok(elem) = self.tysys.tuple_literal_index_type(&elems, index)
-                {
-                    return (index as u32, field_name.to_string(), Some(elem));
-                }
-                return (0, field_name.to_string(), None);
+                let elem = (field_name.parse::<usize>().ok())
+                    .and_then(|index| self.tysys.tuple_literal_index_type(&elems, index).ok())
+                    .unwrap_or_else(|| {
+                        unreachable!("annotate refuses tuple element `{field_name}`")
+                    });
+                let index = field_name.parse::<u32>().expect("a tuple element is a number");
+                return (index, field_name.to_string(), elem);
             }
             // Peel references and newtypes and recurse, mirroring the
             // elaborator's `lookup_field_type`: `&Point`, `&mut Point`, a
@@ -8876,25 +8876,18 @@ impl<'a> Reify<'a> {
             ResolvedType::Newtype { base_type, .. } => {
                 return self.lookup_struct_field_index(base_type, field_name);
             }
-            _ => return (0, field_name.to_string(), None),
+            other => unreachable!("annotate refuses field `{field_name}` of {other:?}"),
         };
 
-        let found = head.and_then(|head| {
-            self.type_lookup()
-                .struct_fields_of_head(head)
-                .and_then(|info| {
-                    info.fields
-                        .iter()
-                        .enumerate()
-                        .find(|(_, (n, _, _))| n == field_name)
-                        .map(|(idx, (n, ty, _))| {
-                            (idx as u32, n.clone(), *ty, info.type_param_type_ids.clone())
-                        })
+        let found = self.type_lookup().struct_fields_of_head(head).and_then(|info| {
+            (info.fields.iter().enumerate())
+                .find(|(_, (n, _, _))| n == field_name)
+                .map(|(idx, (n, ty, _))| {
+                    (idx as u32, n.clone(), *ty, info.type_param_type_ids.clone())
                 })
         });
-        let Some((idx, canonical, raw_field_type, params)) = found else {
-            return (0, field_name.to_string(), None);
-        };
+        let (idx, canonical, raw_field_type, params) = found
+            .unwrap_or_else(|| unreachable!("annotate refuses an undeclared field `{field_name}`"));
 
         let field_type = if type_args.is_empty() {
             raw_field_type
@@ -8909,7 +8902,7 @@ impl<'a> Reify<'a> {
                 .borrow_mut()
                 .substitute_type_params(raw_field_type, &substitution)
         };
-        (idx, canonical, Some(field_type))
+        (idx, canonical, field_type)
     }
 
     /// Run `body` to copy `module`'s text (a default, an associated constant's
