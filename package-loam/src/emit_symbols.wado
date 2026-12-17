@@ -429,7 +429,10 @@ impl Symbols {
             return Result::Ok(value_of(self.spell(p)?));
         }
         self.computable(p)?;
-        assert !self.rows matches { Some(r) && p.symbols().into_iter().any(|s| r.counting.contains(&s) && self.params.lengths.contains_key(s)) }, "each row's own value does not count the rows";
+        assert !self.rows matches { Some(r) && p
+            .symbols()
+            .into_iter()
+            .any(|s| r.counting.contains(&s) && self.params.lengths.contains_key(s)) }, "each row's own value does not count the rows";
         return Result::Ok(p.lowered(self));
     }
 
