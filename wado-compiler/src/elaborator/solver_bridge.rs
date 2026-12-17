@@ -3236,14 +3236,26 @@ impl SolverBridge {
     ) -> Matched {
         let positions: Vec<TypeId> = match ask {
             ImplAsk::Positions(positions) => positions.to_vec(),
+            // A newtype asked at the link its inherited impl answers at is that
+            // link in the trait's arguments too, where the impl spells it
+            // `Self`, as selection reads it.
             ImplAsk::Whole {
-                receiver,
+                receiver: Some(receiver),
                 trait_args,
-            } => receiver
-                .map(|receiver| table.link_at_impl_target(block, receiver))
-                .into_iter()
-                .chain(trait_args.iter().copied())
-                .collect(),
+            } => {
+                let link = table.link_at_impl_target(block, receiver);
+                std::iter::once(link)
+                    .chain(
+                        trait_args
+                            .iter()
+                            .map(|&arg| if arg == receiver { link } else { arg }),
+                    )
+                    .collect()
+            }
+            ImplAsk::Whole {
+                receiver: None,
+                trait_args,
+            } => trait_args.to_vec(),
         };
         // No position asks anything of the target.
         if positions.is_empty() {
