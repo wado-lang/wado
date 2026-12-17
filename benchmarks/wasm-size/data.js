@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797517124959,
+  "lastUpdate": 1797518215594,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -95449,6 +95449,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/a781cb2168753c99174ca57c2c6c1a80c9e90c2c"
         },
         "date": 1797517123742,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7701,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25834,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 347167,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "26d7c164f17b79b75d11f23c53fcc22fb6771802",
+          "message": "Merge pull request #3112 from wado-lang/claude/lean-named-loops\n\nfeat(lean): a proof states one loop pass against the translation",
+          "timestamp": "2026-12-17T22:44:34+09:00",
+          "tree_id": "2adadef41fd9fbc6a41038ed554a93c19ae77ec2",
+          "url": "https://github.com/wado-lang/wado/commit/26d7c164f17b79b75d11f23c53fcc22fb6771802"
+        },
+        "date": 1797518214598,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
