@@ -2226,13 +2226,20 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// Run `walk` over trait bodies, every declaration of which is against the
     /// abstract `Self`, so none outlives it. An anonymous struct shape is the
     /// exception: it is interned in the shared type table, so the next sighting
-    /// finds the type and mints nothing.
+    /// finds the type and mints nothing. So is a local item no impl's copy of
+    /// the body declares: reify emits the body in the trait's frame too.
     fn restoring_decls(&mut self, walk: impl FnOnce(&mut Self)) {
         let decls = self.sem.decls.clone();
         walk(self);
         let walked_decls = std::mem::replace(&mut self.sem.decls, decls);
         self.sem.decls.anon_struct_fields = walked_decls.anon_struct_fields;
         self.sem.decls.pending_anonymous_structs = walked_decls.pending_anonymous_structs;
+        let unclaimed: Vec<DefId> = (walked_decls.fn_local_defs.iter())
+            .filter(|def| !self.sem.decls.fn_local_defs.contains(def))
+            .copied()
+            .collect();
+        self.sem.decls.local.publish(&walked_decls.local, &unclaimed);
+        self.sem.decls.fn_local_defs.extend(unclaimed);
     }
 
     /// Walk `func`, a body `trait_decl` declares, in the frame
