@@ -1466,6 +1466,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 Resolution::Binder(binder) | Resolution::Projection(binder) => Some(binder),
                 Resolution::Def(_) | Resolution::Unresolved => None,
             })
+            // An item the text declares binds its own parameters and `Self`.
+            .filter(|binder| !ids.contains(binder))
             .filter_map(|binder| {
                 if let Some(declared) = trait_ctx.binder_declared_by(binder) {
                     return Some(declared.type_id);
