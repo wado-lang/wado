@@ -3726,11 +3726,9 @@ pub(super) struct FunctionContext {
     /// name a `&mut` place rather than a value read, so they take `IndexRefMut`
     /// like `&mut h[0]` does. Empty outside an assignment target.
     pub(super) mut_place_subscripts: IndexSet<AstId>,
-    /// Subscripts a method call's receiver place passes through, read before
-    /// the method says whether it writes them. One on a container with no
-    /// route to read its element takes `IndexRefMut`, the route a written
-    /// receiver takes, and the call refuses it unless its method writes.
-    /// Empty outside a method call's receiver.
+    /// Subscripts a method call's receiver place passes through, dispatched
+    /// as [`IndexAccess::Receiver`](super::expr::IndexAccess::Receiver). Empty
+    /// outside a method call's receiver.
     pub(super) receiver_subscripts: IndexSet<AstId>,
     /// The subscripts the call being resolved may take as a scoped `&mut`
     /// ([`scoped_subscripts`]). Empty outside a call's arguments.
