@@ -3183,8 +3183,12 @@ impl SolverBridge {
         };
         let ty = self.lowering.type_id(table, instance, &place).ok()?;
         let mut fn_bounds = Vec::new();
-        // Read apart from the loop: lowering a bound places its own binders.
-        while let Some(binder) = placed.borrow().get_index(fn_bounds.len()).map(|(&b, _)| b) {
+        loop {
+            // Read apart from the loop: lowering a bound places its own binders.
+            let next = placed.borrow().get_index(fn_bounds.len()).map(|(&b, _)| b);
+            let Some(binder) = next else {
+                break;
+            };
             let bound = match binder {
                 Binder::Param(param) => table.fn_bound(param),
                 Binder::Family(_) => None,
@@ -3500,7 +3504,8 @@ impl SolverBridge {
     /// names whatever its variables turn out to be. A match that needs one of
     /// them to take a type (`W<?n>` meeting `impl<T> Tr for W<List<T>>`)
     /// reaches only some of the instances, which answer what it binds only
-    /// once the variable is known.
+    /// once the variable is known. So does one it left undecided (`W<?n>`
+    /// meeting `impl<F: fn()> Tr for W<F>`).
     pub(crate) fn impl_reaches_every_instance_at(
         &self,
         table: &TypeTable,
@@ -3511,12 +3516,15 @@ impl SolverBridge {
         match self.matched_at(table, frame, block, ask) {
             Matched::Reaches {
                 binding, minted, ..
-            } => binding.answered.iter().all(|(var, _)| {
-                let Var::Infer { id, .. } = var else {
-                    unreachable!("an impl binding answers inference variables")
-                };
-                *id > UNKNOWN_POSITION_VAR - minted
-            }),
+            } => {
+                !binding.undecided
+                    && binding.answered.iter().all(|(var, _)| {
+                        let Var::Infer { id, .. } = var else {
+                            unreachable!("an impl binding answers inference variables")
+                        };
+                        *id > UNKNOWN_POSITION_VAR - minted
+                    })
+            }
             Matched::Misses => false,
         }
     }

@@ -1,0 +1,17 @@
+// Two inherent impls kept apart by their closure bounds alone define the same
+// method name without overlapping.
+
+struct H<F> { f: F }
+
+impl<F: fn()> H<F> { fn arity(&self) -> i32 { return 0; } }
+
+impl<F: fn(i32)> H<F> { fn arity(&self) -> i32 { return 1; } }
+
+fn zero() { }
+
+fn one(x: i32) { }
+
+test {
+    assert H { f: zero }.arity() == 0;
+    assert H { f: one }.arity() == 1;
+}

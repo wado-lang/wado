@@ -940,12 +940,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // itself before it could lend a `&`. A place, or a borrow of one,
         // holds no literal the slot's other arguments would answer.
         let open = self.tysys.type_table.borrow().is_infer_var(expected);
-        // The open slot of `<F: fn(...)>` is checked against its bound, and the
-        // argument's own function type answers it.
-        let fn_bound = self.open_fn_bound(expected);
-        let checked_against = match (&lending, fn_bound) {
-            (_, Some(bound)) => bound,
-            (Some(_), None) if open => self.mint_infer_var(),
+        let checked_against = match &lending {
+            Some(_) if open => self.mint_infer_var(),
             _ => self.context_expected(arg, expected, hints),
         };
         let resolved = self.resolve_expr(arg, ctx, Some(checked_against));

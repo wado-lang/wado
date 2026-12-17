@@ -35,7 +35,7 @@ use crate::tir::{
     AnonShape, AssocParamId, AssocTypeSig, EffectParam, EffectRef, EffectRows, InferVarId,
     REFLECT_NEWTYPE_BASE, ResolvedType, RowClosing, RowFlow, RowVar, ShapeSubstitution,
     SlotProjections, StructDef, TemplateHole, TemplateShape, TirExpr, TirExprKind, TirUnaryOp,
-    TraitFrame, TraitRef, TupleSlot, TypeArgMap, TypeId, TypeParamId, canonicalize_row,
+    TraitFrame, TraitRef, TupleSlot, TypeArgMap, TypeId, TypeParamId, canonicalize_row, fn_head_fits,
     positional_substitution, projection_arguments, range_item, slots_from_impl_args, solve_row,
 };
 
@@ -8086,8 +8086,16 @@ impl TypeTable {
         let var = |(side, id): Term| self.type_param_id(id).map(|param| (side, param));
         match (var(a), var(b)) {
             (Some(x), Some(y)) if x == y => return true,
-            (Some(x), _) => return !self.occurs(x, b, subst) && subst.insert(x, b).is_none(),
-            (_, Some(y)) => return !self.occurs(y, a, subst) && subst.insert(y, a).is_none(),
+            (Some(x), _) => {
+                return !self.occurs(x, b, subst)
+                    && subst.insert(x, b).is_none()
+                    && self.bound_meets(x, b, subst);
+            }
+            (_, Some(y)) => {
+                return !self.occurs(y, a, subst)
+                    && subst.insert(y, a).is_none()
+                    && self.bound_meets(y, a, subst);
+            }
             (None, None) => {}
         }
         let unknown =
@@ -8099,6 +8107,57 @@ impl TypeTable {
             self.unify_apart((a.0, x), (b.0, y), subst)
         })
         .unwrap_or(a.1 == b.1)
+    }
+
+    /// Whether some function type fits under `var`'s closure bound and is
+    /// `term`. Against another closure bound, one with the two bounds'
+    /// parameter and return types does: a `fn` performing nothing fits under
+    /// every bound of those parts. A function type itself fits as a closure
+    /// bound admits it. A parameter with no closure bound stands for any type.
+    fn bound_meets(
+        &self,
+        (side, var): (Side, TypeParamId),
+        term: Term,
+        subst: &mut IndexMap<(Side, TypeParamId), Term>,
+    ) -> bool {
+        let Some(bound) = self.declared_fn_bound(var) else {
+            return true;
+        };
+        let (term_side, term_id) = self.walk_term(term, subst);
+        let (other, is_bound) = match self.type_param_id(term_id) {
+            Some(param) => match self.declared_fn_bound(param) {
+                Some(other) => (other, true),
+                None => return true,
+            },
+            None => (term_id, false),
+        };
+        if matches!(self.get(other), ResolvedType::Unknown | ResolvedType::Error) {
+            return true;
+        }
+        let shape = |id: TypeId| match self.get(id) {
+            ResolvedType::Function {
+                is_mut,
+                params,
+                return_type,
+                effects,
+            } => Some((
+                *is_mut,
+                self.read_effect_row(effects),
+                params.iter().copied().chain([*return_type]).collect::<Vec<_>>(),
+            )),
+            _ => None,
+        };
+        let (Some((bound_mut, bound_row, bound_parts)), Some((other_mut, other_row, other_parts))) =
+            (shape(bound), shape(other))
+        else {
+            return false;
+        };
+        let fits = is_bound || fn_head_fits((other_mut, &other_row), (bound_mut, &bound_row));
+        fits && bound_parts.len() == other_parts.len()
+            && bound_parts
+                .into_iter()
+                .zip(other_parts)
+                .all(|(x, y)| self.unify_apart((side, x), (term_side, y), subst))
     }
 
     /// `term` past every parameter the substitution has bound.

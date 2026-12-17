@@ -1358,6 +1358,9 @@ pub struct ImplBinding {
     /// What each of the elaborator's variables in the type asked must be for
     /// the impl to match it.
     pub answered: Vec<(Var, SolverType)>,
+    /// Whether the match left a part to be decided once a variable or a
+    /// projection it met is known.
+    pub undecided: bool,
 }
 
 /// What impl `def` binds where its target and trait arguments meet `ty` and
@@ -1401,7 +1404,11 @@ pub fn impl_binding(
         .filter(|(var, _)| matches!(var, Var::Infer { .. }))
         .map(|(var, _)| (*var, unifier.resolve(&SolverType::Var(*var))))
         .collect();
-    Some(ImplBinding { params, answered })
+    Some(ImplBinding {
+        params,
+        answered,
+        undecided: unifier.undecided,
+    })
 }
 
 /// One impl applying to one type. `holds` reads the bound it answers; selection
@@ -2238,7 +2245,7 @@ fn fits_fn_bounds(
 
 #[cfg(test)]
 mod tests {
-    use super::super::program::{ArgDefault, Fact, ParamDef, Pin, TraitDef, TypeDef};
+    use super::super::program::{ArgDefault, Fact, FnBound, ParamDef, Pin, TraitDef, TypeDef};
     use super::super::testing::{Builder, concrete, decl, generic, holds, holds_with_args, ref_to};
     use super::holds as verdict_of;
     use super::*;
@@ -3450,6 +3457,41 @@ mod tests {
         let binding = impl_binding(&p, &Env::default(), p.impl_def(ImplId(0)), &decl(CM), &[])
             .expect("the blanket reaches `Cm`");
         assert_eq!(binding.params, vec![Some(decl(CM)), Some(decl(AREA))]);
+    }
+
+    /// `impl<F: fn()> Beta for List<F>` asked at `List<?v>`: whether `?v` fits
+    /// the bound waits on `?v`, so the binding says the match is undecided.
+    #[test]
+    fn a_closure_bound_met_by_a_variable_leaves_the_binding_undecided() {
+        const FN_HEAD: TypeDeclId = TypeDeclId(12);
+        let p = Builder::default()
+            .impl_(ImplDef {
+                params: vec![ParamDef {
+                    fn_bound: Some(FnBound {
+                        shape: decl(FN_HEAD),
+                        admits: vec![FN_HEAD],
+                    }),
+                    ..ParamDef::default()
+                }],
+                ..concrete(BETA, list_of(SolverType::Param(0)))
+            })
+            .build();
+        let open = SolverType::Var(Var::Infer {
+            id: 0,
+            literal: false,
+        });
+        let binding = impl_binding(&p, &Env::default(), p.impl_def(ImplId(0)), &list_of(open), &[])
+            .expect("the target meets `List<?v>`");
+        assert!(binding.undecided);
+        let binding = impl_binding(
+            &p,
+            &Env::default(),
+            p.impl_def(ImplId(0)),
+            &list_of(decl(FN_HEAD)),
+            &[],
+        )
+        .expect("a function type fits the bound");
+        assert!(!binding.undecided);
     }
 
     /// `impl<T, U: Alpha> Beta for List<T>`: nothing supplies `U`, so its bound

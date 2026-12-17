@@ -199,7 +199,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         expected_type: Option<TypeId>,
     ) -> TypeId {
         self.reject_closure_defaults(closure);
-        let expected_fn = self.tysys.extract_expected_fn(expected_type);
+        // The open slot of `<F: fn(...)>`, wherever the closure meets it, lends
+        // the closure its bound's signature.
+        let signature_from =
+            expected_type.map(|expected| self.open_fn_bound(expected).unwrap_or(expected));
+        let expected_fn = self.tysys.extract_expected_fn(signature_from);
 
         // Reify replays the `MutCapture`s in this order.
         let writes = Self::collect_capture_writes(closure);

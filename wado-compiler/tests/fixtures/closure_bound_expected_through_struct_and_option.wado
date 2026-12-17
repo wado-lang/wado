@@ -1,0 +1,12 @@
+// A closure meeting a closure-bound slot takes its parameter types from the
+// bound wherever it meets the slot: a struct field, or inside an `Option`.
+
+struct W<F: fn(i32) -> i32> { f: F }
+
+fn opt<F: fn(i32) -> i32>(f: Option<F>) -> i32 { return f.unwrap()(1); }
+
+test {
+    let w = W { f: |x| x + 1 };
+    assert (w.f)(1) == 2;
+    assert opt(Some(|x| x + 1)) == 2;
+}
