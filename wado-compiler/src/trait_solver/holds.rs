@@ -3,7 +3,7 @@
 
 use super::program::{
     AssocId, DerivationRequest, Env, ImplDef, ImplId, ImplOrigin, ParamBound, Pin, Program,
-    RefRule, SolverType, Source, TraitDeclId, TypeDeclId, Var,
+    RefRule, Said, SolverType, Source, TraitDeclId, TypeDeclId, Var,
 };
 use crate::hashmap::IndexSet;
 use std::mem;
@@ -801,16 +801,17 @@ impl Query<'_> {
     }
 
     /// Bind each parameter only a pin names, `U` in `impl<T: Tr<Out = U>, U>`,
-    /// from the pinned member at what the pinned parameter binds, until no pin
-    /// binds more. A pin whose member does not match binds nothing: the impl's
-    /// bounds judge it, not its binding.
-    fn bind_from_pins(
+    /// from the pinned member at what the pinned parameter binds, and fit each
+    /// closure-bound parameter a pin binds, until neither binds more; whether
+    /// every fit holds. A pin whose member does not match binds nothing: the
+    /// impl's bounds judge it, not its binding.
+    fn settle_bindings(
         &mut self,
         def: &ImplDef,
         bindings: &mut Vec<Option<Binding>>,
         deferred: &mut Vec<(SolverType, SolverType)>,
         unifier: &mut Unifier,
-    ) {
+    ) -> bool {
         let bound = |bindings: &[Option<Binding>]| bindings.iter().flatten().count();
         loop {
             let before = bound(bindings);
@@ -834,8 +835,11 @@ impl Query<'_> {
                     }
                 }
             }
+            if !self.fits_fn_bounds(def, bindings, deferred, unifier) {
+                return false;
+            }
             if bound(bindings) == before {
-                return;
+                return true;
             }
         }
     }
@@ -1336,7 +1340,9 @@ pub fn impl_binding(
         through,
         ..
     } = query.match_impl(def, ty, asked, UnwrittenArgs::Defaulted)?;
-    query.bind_from_pins(def, &mut bindings, &mut deferred, &mut unifier);
+    if !query.settle_bindings(def, &mut bindings, &mut deferred, &mut unifier) {
+        return None;
+    }
     if !through || query.projections_refuted(&deferred, &bindings, &mut unifier) {
         return None;
     }
@@ -1589,20 +1595,13 @@ fn answers_args_by(
     // Each side fills its own defaults, so one reading an earlier argument
     // (`B = A`) reads that side's.
     let said = |args: &[SolverType]| -> Vec<Vec<SolverType>> {
-        let given = program.per_param(def.trait_, args);
-        let filled = match def.trait_ {
-            Some(trait_) => program.filled(trait_, given.clone(), &def.target),
-            None => given.clone(),
-        };
-        given
-            .iter()
-            .chain(std::iter::repeat(&None))
-            .zip(filled)
-            .map(|(given, filled)| match (given, filled) {
-                (Some(given), _) => vec![given.clone()],
-                (None, Some(default)) if default == def.target => selves.clone(),
-                (None, Some(default)) => vec![default],
-                (None, None) => Vec::new(),
+        program
+            .said_args(def, args)
+            .into_iter()
+            .map(|said| match said {
+                Said::Written(ty) | Said::Default(ty) => vec![ty],
+                Said::SelfDefault => selves.clone(),
+                Said::Unsaid => Vec::new(),
             })
             .collect()
     };
@@ -2124,7 +2123,8 @@ enum AskingFnBounds<'a> {
 /// its bound: a function type of a head the bound admits, whose signature
 /// matches the bound's, binding what the bound alone names (`U` in
 /// `F: fn mut(I::Item) -> U`). A newtype is read as its base, and the asking
-/// frame's own closure-bound parameter as its bound.
+/// frame's own closure-bound parameter as its bound. A parameter one fit
+/// binds is fitted in turn, whatever order the impl declares them in.
 fn fits_fn_bounds(
     program: &Program,
     asking: AskingFnBounds<'_>,
@@ -2133,10 +2133,15 @@ fn fits_fn_bounds(
     deferred: &mut Vec<(SolverType, SolverType)>,
     unifier: &mut Unifier,
 ) -> bool {
-    for (index, param) in def.params.iter().enumerate() {
-        let Some(fn_bound) = &param.fn_bound else {
-            continue;
+    let mut fitted = vec![false; def.params.len()];
+    loop {
+        let Some((index, fn_bound)) = def.params.iter().enumerate().find_map(|(index, param)| {
+            let fn_bound = param.fn_bound.as_ref()?;
+            (!fitted[index] && bindings[index].is_some()).then_some((index, fn_bound))
+        }) else {
+            return true;
         };
+        fitted[index] = true;
         let Some(Binding::One(bound_to)) = bindings[index].clone() else {
             continue;
         };
@@ -2174,7 +2179,6 @@ fn fits_fn_bounds(
             | None => return false,
         }
     }
-    true
 }
 
 #[cfg(test)]

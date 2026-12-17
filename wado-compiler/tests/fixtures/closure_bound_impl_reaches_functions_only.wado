@@ -25,7 +25,20 @@ test "the impl answers a function instance" {
     assert H { f: g } == H { f: k };
 }
 
+trait Arity with () { fn arity(&self) -> i32; }
+
+// Two impls apart only in their closure bounds are two impls.
+impl<F: fn()> Arity for H<F> { fn arity(&self) -> i32 { return 0; } }
+impl<F: fn(i32)> Arity for H<F> { fn arity(&self) -> i32 { return 1; } }
+
 test "a blanket over a closure-bound parameter" {
     let g: fn(i32) -> i32 = |x| x + 1;
     assert g.twice() == 4;
+}
+
+test "impls apart in their closure bounds" {
+    let none: fn() = || {};
+    let one: fn(i32) = |x| {};
+    assert H { f: none }.arity() == 0;
+    assert H { f: one }.arity() == 1;
 }

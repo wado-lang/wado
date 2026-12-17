@@ -21,7 +21,7 @@ use crate::tir::{
 use crate::trait_solver::{
     ArgDefault, AssocEquality, AssocId, Candidate, Candidates, Declaration, Env, Fact, FnBound,
     ImplBinding, ImplDef, ImplId, ImplOrigin, MethodId, ModuleId, ModuleScope, ParamBound,
-    ParamDef, Pin, Program, RefRule, Selection, SolverType, Source, TraitDeclId, TypeDeclId,
+    ParamDef, Pin, Program, RefRule, Said, Selection, SolverType, Source, TraitDeclId, TypeDeclId,
     TypeDef, Var, Verdict, answering_link, bound_candidates, bound_candidates_at_any_args,
     candidates, cmp_giving_eq, comparison_row, derive, derive_alongside, holds_with_args,
     impl_binding, instance_candidates, mark_rejected, owed, pair_comparisons, rank, rank_open,
@@ -3234,37 +3234,16 @@ impl SolverBridge {
         block: DefId,
         ask: ImplAsk<'_>,
     ) -> Matched {
-        let positions: Vec<TypeId> = match ask {
-            ImplAsk::Positions(positions) => positions.to_vec(),
-            // A newtype asked at the link its inherited impl answers at is that
-            // link in the trait's arguments too, where the impl spells it
-            // `Self`, as selection reads it.
-            ImplAsk::Whole {
-                receiver: Some(receiver),
-                trait_args,
-            } => {
-                let link = table.link_at_impl_target(block, receiver);
-                std::iter::once(link)
-                    .chain(
-                        trait_args
-                            .iter()
-                            .map(|&arg| if arg == receiver { link } else { arg }),
-                    )
-                    .collect()
-            }
-            ImplAsk::Whole {
-                receiver: None,
-                trait_args,
-            } => trait_args.to_vec(),
+        let reached = || Matched::Reaches {
+            binding: ImplBinding::default(),
+            noted: IndexMap::default(),
+            unknowns: Vec::new(),
+            minted: 0,
         };
         // No position asks anything of the target.
-        if positions.is_empty() {
-            return Matched::Reaches {
-                binding: ImplBinding::default(),
-                noted: IndexMap::default(),
-                unknowns: Vec::new(),
-                minted: 0,
-            };
+        if matches!(ask, ImplAsk::Positions([]) | ImplAsk::Whole { receiver: None, trait_args: [] })
+        {
+            return reached();
         }
         // A header the lowering dropped is in no program, so selection never
         // reaches it either.
@@ -3274,6 +3253,30 @@ impl SolverBridge {
                 Some(def) => def,
                 None => return Matched::Misses,
             },
+        };
+        let positions: Vec<TypeId> = match ask {
+            ImplAsk::Positions(positions) => positions.to_vec(),
+            // A newtype asked at the link its inherited impl answers at is that
+            // link in the trait's arguments too where the impl spells it
+            // `Self`, as selection reads it. An argument the impl writes stays
+            // as the ask names it.
+            ImplAsk::Whole {
+                receiver: Some(receiver),
+                trait_args,
+            } => {
+                let link = table.link_at_impl_target(block, receiver);
+                let said = self.program.said_args(def, &def.trait_args);
+                let at_self = |at: usize| said.get(at) == Some(&Said::SelfDefault);
+                std::iter::once(link)
+                    .chain(trait_args.iter().enumerate().map(|(at, &arg)| {
+                        if arg == receiver && at_self(at) { link } else { arg }
+                    }))
+                    .collect()
+            }
+            ImplAsk::Whole {
+                receiver: None,
+                trait_args,
+            } => trait_args.to_vec(),
         };
         let noted = RefCell::new(IndexMap::default());
         let mut unknowns = Vec::new();

@@ -23,7 +23,7 @@ pub use holds::{
 pub use program::{
     ArgDefault, AssocEquality, AssocId, Declaration, DerivationRequest, Env, Fact, FnBound,
     ImplDef, ImplId, ImplOrigin, MethodId, ModuleId, ModuleScope, ParamBound, ParamDef, Pin,
-    Program, RefRule, SolverType, Source, TraitDeclId, TraitDef, TypeDeclId, TypeDef, Var,
+    Program, RefRule, Said, SolverType, Source, TraitDeclId, TraitDef, TypeDeclId, TypeDef, Var,
     args_per_param,
 };
 pub use rank::{Candidate, Generality, Selection, rank, rank_open};

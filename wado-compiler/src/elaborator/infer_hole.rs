@@ -24,6 +24,7 @@ use super::solver_bridge::{BoundImpls, Commitment};
 use super::synth::ArgClass;
 use super::trait_query::{SelfBinding, spelled_at};
 use super::type_resolution::ParamSpace;
+use super::typecheck::{TypeCheckResult, check_invariant};
 use super::types::TypeError;
 use super::tysys::TypeSystem;
 use crate::ast::{AssocTypeBound, AstId, AstIdSpace, GenericParam};
@@ -662,7 +663,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Fit the settled `answer` under the closure type `bound`, equating what
-    /// the two leave open; whether it fits.
+    /// the two leave open; whether it fits. Only the head widens: a part is a
+    /// function type's parameter or result, where no subtype is admitted.
     fn fits_fn_bound(&mut self, answer: TypeId, bound: TypeId) -> bool {
         let fit = self.tysys.type_table.borrow().fn_shape_fit(answer, bound);
         let Some(pairs) = fit else {
@@ -674,7 +676,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let expected = self.apply_infer_holes(expected);
             !self.is_settled(actual)
                 || !self.is_settled(expected)
-                || self.tysys.typecheck(actual, expected).is_ok()
+                || check_invariant(actual, expected, &self.tysys.type_table.borrow())
+                    != TypeCheckResult::Incompatible
         })
     }
 

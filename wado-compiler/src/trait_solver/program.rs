@@ -384,6 +384,18 @@ impl ParamBound {
     }
 }
 
+/// What a trait reference says at one of its trait's parameters:
+/// [`Program::said_args`].
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Said {
+    Written(SolverType),
+    /// Left to a default that is the impl's own target: its `Self`.
+    SelfDefault,
+    Default(SolverType),
+    /// Left unwritten, and the trait declares no default.
+    Unsaid,
+}
+
 /// One of an impl's type parameters.
 #[derive(Clone, PartialEq, Eq, Hash, Debug, Default)]
 pub struct ParamDef {
@@ -1029,6 +1041,30 @@ impl Program {
             }
         }
         given
+    }
+
+    /// What `args`, written for `def`'s trait, say at each of its parameters:
+    /// the argument written there, or else the trait's default at `def`'s
+    /// target. A default that is the target is `Self`, which an impl a newtype
+    /// inherits spells for the newtype too.
+    #[must_use]
+    pub fn said_args(&self, def: &ImplDef, args: &[SolverType]) -> Vec<Said> {
+        let given = self.per_param(def.trait_, args);
+        let filled = match def.trait_ {
+            Some(trait_) => self.filled(trait_, given.clone(), &def.target),
+            None => given.clone(),
+        };
+        given
+            .into_iter()
+            .chain(std::iter::repeat(None))
+            .zip(filled)
+            .map(|(given, filled)| match (given, filled) {
+                (Some(given), _) => Said::Written(given),
+                (None, Some(default)) if default == def.target => Said::SelfDefault,
+                (None, Some(default)) => Said::Default(default),
+                (None, None) => Said::Unsaid,
+            })
+            .collect()
     }
 
     /// What `args`, written for `trait_`, say for each of its parameters, as
