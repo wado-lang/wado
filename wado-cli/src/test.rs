@@ -359,12 +359,28 @@ fn format_usage() -> String {
     writeln!(buf).unwrap();
     writeln!(
         buf,
-        "Discovers **/*.wado under the project root (skipping what git ignores, submodules,"
+        "Discovers **/*.wado and **/*.md under the project root (skipping what git ignores,"
     )
     .unwrap();
     writeln!(
         buf,
-        "dot-prefixed entries, nested wado.toml, and [test].exclude in wado.toml)."
+        "submodules, dot-prefixed entries, nested wado.toml, and [test].exclude in wado.toml)."
+    )
+    .unwrap();
+    writeln!(buf).unwrap();
+    writeln!(
+        buf,
+        "A `wado` block in a package's Markdown that names a file in a preceding"
+    )
+    .unwrap();
+    writeln!(
+        buf,
+        "<!-- {{\"source\": \"./path.wado\"}} --> must appear verbatim in that file, and the run"
+    )
+    .unwrap();
+    writeln!(
+        buf,
+        "must compile the file. Every `wado` block of a package's README.md names one."
     )
     .unwrap();
     writeln!(buf).unwrap();
