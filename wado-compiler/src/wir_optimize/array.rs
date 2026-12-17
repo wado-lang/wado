@@ -284,21 +284,16 @@ pub(super) fn split_large_array_literals(module: &mut WirPackage) {
         },
     };
     for func in &mut module.functions {
-        if let Some(body) = &mut func.body {
-            if !body.iter().any(holds_split) {
-                continue;
-            }
-            split.local_uses = vec![0; func.locals.len()];
-            for instr in body.iter() {
-                count_local_uses(instr, &mut split.local_uses);
-            }
-            split.meta = Some(func.meta.clone());
-            split.locals = std::mem::take(&mut func.locals);
-            for instr in body.iter_mut() {
-                split.visit_instr(instr);
-            }
-            func.locals = std::mem::take(&mut split.locals);
+        if !func.body.iter().flatten().any(holds_split) {
+            continue;
         }
+        split.local_uses = func.local_use_counts();
+        split.meta = Some(func.meta.clone());
+        split.locals = std::mem::take(&mut func.locals);
+        for instr in func.body.iter_mut().flatten() {
+            split.visit_instr(instr);
+        }
+        func.locals = std::mem::take(&mut split.locals);
     }
     module.types.extend(
         split
@@ -314,7 +309,7 @@ struct SplitLargeArrays {
     counter: u32,
     /// How often each local of the function being visited is named, by
     /// [`WirLocalId::index`], before this pass minted any.
-    local_uses: Vec<usize>,
+    local_uses: Vec<u32>,
     /// The locals of the function being visited.
     locals: WirLocals,
     meta: Option<WirMeta>,
@@ -437,13 +432,17 @@ impl SplitLargeArrays {
         if elem.leaves(0) {
             return false;
         }
+        let mut named = Vec::new();
+        elem.for_each_local_in_tree(&mut |local| named.push(local));
+        named.sort_unstable();
         // A local this pass minted is named only where it minted it.
-        let mut uses = vec![0; self.locals.len()];
-        count_local_uses(elem, &mut uses);
-        uses.iter().enumerate().all(|(local, &n)| {
-            n == 0
-                || (local >= self.locals.param_count()
-                    && self.local_uses.get(local).is_none_or(|&all| all == n))
+        named.chunk_by(|a, b| a == b).all(|run| {
+            let local = run[0];
+            !self.locals.is_param(local)
+                && self
+                    .local_uses
+                    .get(local.index())
+                    .is_none_or(|&all| all as usize == run.len())
         })
     }
 
@@ -497,12 +496,12 @@ impl SplitLargeArrays {
             result_ty: array_ty.clone(),
         };
         // Each local an element names moves with it into the helper.
-        let mut moved: Vec<Option<WirLocalId>> = vec![None; self.locals.len()];
+        let mut moved: IndexMap<WirLocalId, WirLocalId> = IndexMap::default();
         let body: Vec<WirInstr> = run
             .drain(..)
             .map(|(i, mut elem)| {
                 elem.for_each_local_in_tree_mut(&mut |local| {
-                    *local = *moved[local.index()].get_or_insert_with(|| {
+                    *local = *moved.entry(*local).or_insert_with(|| {
                         locals.add(self.locals.name(*local), self.locals.ty(*local).clone())
                     });
                 });
@@ -546,15 +545,6 @@ fn node_count(instr: &WirInstr) -> usize {
     let mut count = 1;
     instr.for_each_child(&mut |child| count += node_count(child));
     count
-}
-
-/// Count each local `instr` names, by a read or a write, by
-/// [`WirLocalId::index`].
-fn count_local_uses(instr: &WirInstr, uses: &mut [usize]) {
-    for local in instr.local_read().into_iter().chain(instr.local_writes()) {
-        uses[local.index()] += 1;
-    }
-    instr.for_each_child(&mut |child| count_local_uses(child, uses));
 }
 
 /// Drop an `ArrayFill` that re-writes `array.new_default`'s zeros: the inlined

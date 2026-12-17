@@ -4,13 +4,12 @@
 //! and the most used local first within it. A local nothing reads or writes is
 //! not declared.
 
-use crate::wir::{WirFunction, WirInstr, WirLocalId, WirScalarKind, WirType};
-use crate::wir_visitor::WirRefVisitor;
+use crate::wir::{WirFunction, WirLocalId, WirScalarKind, WirType};
 
 /// Renumber `func`'s locals into emission order, leaving the unreferenced
 /// ones out. The parameters keep their places.
 pub(super) fn lay_out_locals(func: &mut WirFunction) {
-    let uses = use_counts(func);
+    let uses = func.local_use_counts();
 
     let mut groups: Vec<Group> = Vec::new();
     for (local, decl) in func.locals.declared() {
@@ -48,7 +47,7 @@ pub(super) fn lay_out_locals(func: &mut WirFunction) {
 /// Drop `func`'s locals nothing reads or writes, keeping the rest in order, so
 /// a type only a dead local names is dead too.
 pub(super) fn drop_unreferenced_locals(func: &mut WirFunction) {
-    let uses = use_counts(func);
+    let uses = func.local_use_counts();
     let order: Vec<WirLocalId> = func
         .locals
         .declared()
@@ -57,13 +56,6 @@ pub(super) fn drop_unreferenced_locals(func: &mut WirFunction) {
         .collect();
     func.locals
         .reorder(&order, func.body.as_deref_mut().unwrap_or(&mut []));
-}
-
-/// How many times each of `func`'s locals is read or written, by its index.
-fn use_counts(func: &WirFunction) -> Vec<u32> {
-    let mut uses = UseCount(vec![0; func.locals.len()]);
-    uses.walk_body(func.body.as_deref().unwrap_or(&[]));
-    uses.0
 }
 
 struct Group {
@@ -86,17 +78,5 @@ impl WasmClass {
             Some(kind) => Self::Scalar(kind),
             None => Self::Reference(ty.clone()),
         }
-    }
-}
-
-/// How many times each local is read or written, by its index.
-struct UseCount(Vec<u32>);
-
-impl WirRefVisitor for UseCount {
-    fn visit_instr(&mut self, instr: &WirInstr) {
-        for local in instr.local_read().into_iter().chain(instr.local_writes()) {
-            self.0[local.index()] += 1;
-        }
-        self.walk_instr(instr);
     }
 }

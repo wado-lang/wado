@@ -1176,6 +1176,15 @@ impl WirFunction {
         self.locals.params().iter().map(|local| local.name.as_str())
     }
 
+    /// How many times the body reads or writes each local, by its index.
+    pub fn local_use_counts(&self) -> Vec<u32> {
+        let mut uses = vec![0; self.locals.len()];
+        for instr in self.body.iter().flatten() {
+            instr.for_each_local_in_tree(&mut |local| uses[local.index()] += 1);
+        }
+        uses
+    }
+
     /// Visit every value type the function carries: its locals' and its body's.
     /// A pass substituting a type rewrites all of them, or leaves a read
     /// disagreeing with the local it reads.
@@ -2382,6 +2391,14 @@ impl WirInstr {
             Self::MultiValueLocalBind { locals, .. } => locals.iter_mut().flatten().for_each(f),
             _ => {}
         }
+    }
+
+    /// Visit each local this tree reads or writes, at any depth, once per access.
+    pub fn for_each_local_in_tree(&self, f: &mut impl FnMut(WirLocalId)) {
+        for local in self.local_read().into_iter().chain(self.local_writes()) {
+            f(local);
+        }
+        self.for_each_child(&mut |child| child.for_each_local_in_tree(f));
     }
 
     /// Visit each local this tree reads or writes, at any depth.

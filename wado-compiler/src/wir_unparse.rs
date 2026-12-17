@@ -51,6 +51,8 @@ struct WirUnparser<'a> {
     infix_at: Option<usize>,
     /// The names of the function being written's locals.
     local_names: Vec<String>,
+    /// How many times the function being written reads or writes each local.
+    local_uses: Vec<u32>,
 }
 
 impl ListWriter for WirUnparser<'_> {
@@ -71,6 +73,7 @@ impl<'a> WirUnparser<'a> {
             depth: 0,
             infix_at: None,
             local_names: Vec::new(),
+            local_uses: Vec::new(),
         }
     }
 
@@ -476,6 +479,7 @@ impl<'a> WirUnparser<'a> {
             .iter()
             .map(|(_, local)| local.name.clone())
             .collect();
+        self.local_uses = func.local_use_counts();
         // We need the function type to get parameter types
         // For now, just output parameter names
         for (i, name) in func.param_names().enumerate() {
@@ -615,7 +619,7 @@ impl<'a> WirUnparser<'a> {
             // Try to inline scrutinee local to eliminate the preamble entirely.
             let inlined;
             let (effective_preamble, effective_cond) =
-                if let Some(inlined_cond) = Self::try_inline_scrutinee(preamble, actual_cond) {
+                if let Some(inlined_cond) = self.try_inline_scrutinee(preamble, actual_cond) {
                     inlined = inlined_cond;
                     (&[][..], &inlined as &WirInstr)
                 } else {
@@ -1958,7 +1962,7 @@ impl<'a> WirUnparser<'a> {
                 let actual_cond = self.unwrap_bool_if(actual_cond);
                 let inlined;
                 let effective_cond =
-                    if let Some(inlined_cond) = Self::try_inline_scrutinee(preamble, actual_cond) {
+                    if let Some(inlined_cond) = self.try_inline_scrutinee(preamble, actual_cond) {
                         inlined = inlined_cond;
                         &inlined as &WirInstr
                     } else {
@@ -2114,12 +2118,17 @@ impl<'a> WirUnparser<'a> {
     /// Try to inline a scrutinee local into its single-use condition.
     ///
     /// Recognises the enum/variant pattern-match preamble `[LocalSet(X, value)]`
-    /// followed by `X == constant`. Returns a new `I32Eq(value, constant)` with
-    /// the local eliminated, or `None` if the pattern does not match.
-    fn try_inline_scrutinee(preamble: &[WirInstr], cond: &WirInstr) -> Option<WirInstr> {
+    /// followed by `X == constant`, where nothing else in the function names
+    /// `X`. Returns a new `I32Eq(value, constant)` with the local eliminated, or
+    /// `None` if the pattern does not match.
+    fn try_inline_scrutinee(&self, preamble: &[WirInstr], cond: &WirInstr) -> Option<WirInstr> {
         let [WirInstr::LocalSet { local, value }] = preamble else {
             return None;
         };
+        // The store and the read in `cond`.
+        if self.local_uses[local.index()] != 2 {
+            return None;
+        }
         if let WirInstr::I32Eq(a, b) = cond {
             if a.local_read() == Some(*local) {
                 return Some(WirInstr::I32Eq(value.clone(), b.clone()));
@@ -2271,7 +2280,7 @@ fn format_abstract_heap_type(ht: &WirAbstractHeapType) -> &'static str {
 mod tests {
     use super::*;
     use crate::hashmap::IndexMap;
-    use crate::wir::{WirMeta, WirName};
+    use crate::wir::{WirLocals, WirMeta, WirName};
 
     #[test]
     fn an_empty_struct_closes_before_its_comment() {
@@ -2367,6 +2376,36 @@ mod tests {
             Box::new(WirInstr::I32Const(3)),
         );
         assert_eq!(unparse_inline(&call_of_sum), "builtin::i32_clz(1 + 2) + 3");
+    }
+
+    /// A guarded binding stores the scrutinee and compares it in one
+    /// condition, then the arm reads the binding: the store stays in the dump.
+    #[test]
+    fn a_condition_store_the_body_reads_is_kept() {
+        let mut locals = WirLocals::default();
+        let k = locals.add("k".to_string(), WirType::I32);
+        let read_k = || WirInstr::LocalGet {
+            local: k,
+            result_ty: WirType::I32,
+        };
+        let body = vec![WirInstr::If {
+            condition: Box::new(WirInstr::Seq(vec![
+                WirInstr::LocalSet {
+                    local: k,
+                    value: Box::new(WirInstr::I32Const(7)),
+                },
+                WirInstr::I32Eq(Box::new(read_k()), Box::new(WirInstr::I32Const(5))),
+            ])),
+            result: None,
+            then_body: vec![WirInstr::Drop(Box::new(read_k()))],
+            else_body: None,
+        }];
+        let mut package = WirPackage::empty();
+        package
+            .functions
+            .push(WirFunction::for_test("app//f", locals, body));
+        let text = unparse_wir(&package);
+        assert!(text.contains("k = 7;"), "{text}");
     }
 
     fn unparse_inline(instr: &WirInstr) -> String {
