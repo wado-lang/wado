@@ -212,7 +212,9 @@ theorem gen_huffman_codes_ok (ll : Lens) (L : Nat → Nat) (S m : Nat) (hl : Len
     obtain ⟨tl, h1, h2⟩ := hs; exact ⟨tl, h2, h1⟩
   have hm1' : Int32.ofNat m + 1 = Int32.ofNat (m + 1) := by simp only [i32_lit, i32_add]
   obtain ⟨cl0, hcl0, h0⟩ := ints_filled (m + 1) (by omega) 0
-  simp only [«core:zlib/gen_huffman_codes», hm1', hcl0, pure_bind]
+  simp only [«core:zlib/gen_huffman_codes», «core:zlib/gen_huffman_codes$loop_1».eq_unfold,
+    «core:zlib/gen_huffman_codes$loop_2».eq_unfold, «core:zlib/gen_huffman_codes$loop_3».eq_unfold, hm1', hcl0,
+    pure_bind]
   -- Count the lengths.
   let I1 : Ints × Int32 → Prop := fun s => ∃ i, s.2 = Int32.ofNat i ∧ i ≤ S ∧ Counts s.1 (countOf L i) m
   let μ1 : Ints × Int32 → Nat := fun s => S - s.2.toBitVec.toNat

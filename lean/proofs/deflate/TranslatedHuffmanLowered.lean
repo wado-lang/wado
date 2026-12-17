@@ -77,7 +77,8 @@ theorem huffman_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
         fr' < 2 ^ 31) by
     obtain ⟨out, m, e, hi⟩ := hs mem rfl
     exact ⟨out, m, e, hi⟩
-  simp only [«core:zlib/huffman_lowered$unchecked», «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len»,
+  simp only [«core:zlib/huffman_lowered$unchecked», «core:zlib/huffman_lowered$unchecked$loop_1».eq_unfold,
+    «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len»,
     hu, pure_bind, i32_lit, u32_lit]
   obtain ⟨lt, hylt, hlt⟩ := fixed_ltree_ok F (by omega) (fun _ => True)
   refine Reaches.bind_yields hylt (fun _ _ => trivial) ?_

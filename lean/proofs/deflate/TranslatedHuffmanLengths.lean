@@ -119,7 +119,7 @@ theorem build_huffman_tree_ok (fl : Ints) (f : Nat → Nat) (S M m : Nat)
     exact ⟨ll, L, hy, h1, h2, h3, h4⟩
   have hr0 : «core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32,i32]>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2503>>::from» #[] =
       pure ⟨#[], 0⟩ := rfl
-  simp only [«core:zlib/build_huffman_tree», hr0, pure_bind]
+  simp only [«core:zlib/build_huffman_tree», «core:zlib/build_huffman_tree$loop_1».eq_unfold, hr0, pure_bind]
   let I : Rows × Int32 → Prop := fun s => ∃ i, s.2 = Int32.ofNat i ∧ i ≤ S ∧
     RowsHold s.1 ((usedTo f i).map (leafRow f)) ∧ s.1.repr.size < 2 ^ 30
   let μ : Rows × Int32 → Nat := fun s => S - s.2.toBitVec.toNat

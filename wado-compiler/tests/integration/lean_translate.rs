@@ -195,7 +195,7 @@ pub fn twice() -> i32 {
 }
 
 #[test]
-fn a_loop_carries_what_it_writes_and_returns_through_its_exit() {
+fn a_loop_body_is_a_definition_taking_what_it_reads_and_carrying_what_it_writes() {
     let source = r#"
 pub fn find(xs: List<i32>, x: i32) -> i32 {
     let mut i = 0;
@@ -208,7 +208,13 @@ pub fn find(xs: List<i32>, x: i32) -> i32 {
 "#;
     let lean = translate(source, &["find"]).unwrap();
     assert!(
-        lean.contains("Wado.loop (i, «$returned») fun (i, «$returned») => do"),
+        lean.contains(
+            "(x : Int32) : Int32 × Int32 → Wado.M (Wado.Step (Int32 × Int32)) := fun (i, «$returned») => do"
+        ),
+        "{lean}"
+    );
+    assert!(
+        lean.contains("Wado.loop (i, «$returned») («find$loop_1» xs x)"),
         "{lean}"
     );
     assert!(lean.contains("return .done 1 (i, «$returned»)"), "{lean}");
@@ -996,7 +1002,7 @@ pub fn f(n: i32, x: i32) -> i32 {
     let lean = translate(source, &["f"]).unwrap();
     let set = "Wado.global_set (α := Int32) \"entry.wado/count\"";
     assert!(
-        lean.contains(&format!(".Some (_) =>\n      {set} ((← (Wado.global_get")),
+        lean.contains(&format!(".Some (_) =>\n    {set} ((← (Wado.global_get")),
         "{lean}"
     );
     assert!(

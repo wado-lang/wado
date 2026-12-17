@@ -196,7 +196,7 @@ theorem write_tokens_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (tl : Transl
       Yields F («core:zlib/write_tokens» w tl (Int32.ofNat ts.length) lt dt ⟨lenTab, 256⟩ ⟨distTab, 512⟩) r H by
     obtain ⟨⟨_, w'⟩, hr, hy⟩ := hs
     exact ⟨w', hy, hr⟩
-  simp only [«core:zlib/write_tokens»]
+  simp only [«core:zlib/write_tokens», «core:zlib/write_tokens$loop_1».eq_unfold]
   refine loop_bind_measure (w, 0) _ _ I μ Q F ?_ ⟨0, rfl, Nat.zero_le _, by simpa using hw⟩
     (by show ts.length - (Int32.ofNat 0).toBitVec.toNat < F; rw [toNat_ofNat 0 (by omega)]; omega) _ ?_
   · rintro ⟨w1, i'⟩ ⟨i, hi', hi, hw1⟩

@@ -3030,7 +3030,7 @@ fn branch_lines(
             continue;
         };
         if axis_list(&from) != axis_list(&to) {
-            inner.values[*tensor] = relabeled(&around.elements[*tensor], &from, &to, &exprs.reference(tensor));
+            inner.values[*tensor] = lifted_to(&around.elements[*tensor], &from, &to, &exprs.reference(tensor));
             inner.borrowed.remove(*tensor);
         }
     }
@@ -3044,7 +3044,7 @@ fn branch_lines(
         let result = if axis_list(&from) == axis_list(&to) {
             inner.value(&vi.name);
         } else {
-            relabeled(element, &from, &to, &inner.reference(&vi.name));
+            lifted_to(element, &from, &to, &inner.reference(&vi.name));
         };
         // A recording graph learns from `yielded` which of its tensors a
         // branch returns.
@@ -3056,8 +3056,9 @@ fn branch_lines(
     return Result::Ok(lines);
 }
 
-/// The tensor `operand` refers to, of axes `from`, as one of axes `to`.
-fn relabeled(element: &ElementKind, from: &Shape, to: &Shape, operand: &String) -> String {
+/// The tensor `operand` refers to, of axes `from`, as one of axes `to`: the
+/// axes `to` has beyond `from` lead, at extent 1.
+fn lifted_to(element: &ElementKind, from: &Shape, to: &Shape, operand: &String) -> String {
     let axes = `${*element}, [${axis_list(from)}], [${axis_list(to)}]`;
     return `lifted::<${BACKEND_PARAM}, ${axes}>(backend, ${*operand}, ${to.rank()})`;
 }

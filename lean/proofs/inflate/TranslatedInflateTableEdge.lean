@@ -153,9 +153,9 @@ theorem one_loop_runs (p : Params) (cnt : Nat → Nat) (hl0 : p.l 0 = 1) (hM : p
     (hE : 2 ≤ E) (hE15 : E < 2 ^ 15) (hEN : ts + 2 ≤ N)
     (hN : N < 2 ^ 31) (hF : 2 ^ 16 < F) (hFr : Framed P ts N Fr)
     (hla : la.size = nl) (hnl : nl < 2 ^ 31) :
-    Runs F (Wado.loop (enc t (start p cnt)) (passBody (Int32.ofNat ts) { repr := wa, used := Int32.ofNat nw }
-        (Int32.ofNat mv) { repr := ea, used := Int32.ofNat ea.size } { repr := ba, used := Int32.ofNat ba.size }
-        { repr := la, used := Int32.ofNat nl } (Int32.ofNat off) (Int32.ofNat p.M) (Int32.ofNat p.R)
+    Runs F (Wado.loop (enc t (start p cnt)) (passBody { repr := la, used := Int32.ofNat nl }
+        (Int32.ofNat off) (Int32.ofNat ts) { repr := wa, used := Int32.ofNat nw } (Int32.ofNat p.R) (Int32.ofNat p.M)
+        { repr := ba, used := Int32.ofNat ba.size } { repr := ea, used := Int32.ofNat ea.size } (Int32.ofNat mv)
         (UInt32.ofNat (2 ^ p.R - 1)) (Int32.ofNat E)))
       (0, enc t (run p cnt 1)) (Tbl P N (fun _ => none) Fr) (Tbl P N (run p cnt 1).tab Fr) := by
   have hdone' : (start p cnt).done' p = true := by simp [St.done', St.cnt', start, hl0, hM, hc1]
@@ -176,7 +176,7 @@ theorem one_loop_runs (p : Params) (cnt : Nat → Nat) (hl0 : p.l 0 = 1) (hM : p
       simp only [hno, ↓reduceIte]; simp only [start, hR]; omega
     · simp only [start, hR, hts]; omega
   · have hdn : (run p cnt 1).done = true := hdone'
-    unfold passBody enc
+    unfold passBody «core:zlib/inflate_table$loop_7» enc
     simp only [hdn, Bool.not_true, Bool.not_false, ↓reduceIte]
     exact Runs.pure _ _ _
 

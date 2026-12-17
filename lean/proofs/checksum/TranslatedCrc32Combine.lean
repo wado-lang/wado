@@ -134,7 +134,7 @@ theorem times_yields (f : UInt32 → UInt32) (lin : Linear f) (v : UInt32) (F : 
   generalize hN : v.toNat = N at hv
   have hk := bitLen_le N hv
   have hlt := lt_bitLen N
-  simp only [«core:zlib/gf2_matrix_times»]
+  simp only [«core:zlib/gf2_matrix_times», «core:zlib/gf2_matrix_times$loop_1».eq_unfold]
   refine Yields.bind (loop_yields _ _
     (fun i => (f (UInt32.ofNat (N % 2 ^ i)), UInt32.ofNat (N / 2 ^ i), Int32.ofNat i)) (bitLen N) F
     (by simp [← hN]; rw [Nat.mod_one]; exact lin.zero.symm) (by omega) ?_ ?_) ?_
@@ -172,7 +172,7 @@ theorem square_yields (a : Array UInt32) (ha : a.size = 32) (f : UInt32 → UInt
     (lin : Linear f) (F : Nat) (hF : 32 < F) (H : Mem → Prop) :
     Yields F («core:zlib/gf2_matrix_square» { repr := a, used := Int32.ofNat 32 } (Mat f))
       ((), Mat fun v => f (f v)) H := by
-  simp only [«core:zlib/gf2_matrix_square»]
+  simp only [«core:zlib/gf2_matrix_square», «core:zlib/gf2_matrix_square$loop_1».eq_unfold]
   let part (j : Nat) : Table :=
     { repr := mix a (fun k => f (f (UInt32.ofNat (2 ^ k)))) j, used := Int32.ofNat 32 }
   refine Yields.bind (loop_yields _ _ (fun j => (part j, Int32.ofNat j)) 32 F
@@ -231,7 +231,8 @@ macro "steps" : tactic => `(tactic| repeat (first
 theorem combine_yields (c1 c2 : UInt32) (L F : Nat) (hL : 0 < L) (hL' : L < 2 ^ 31) (hF : 32 < F)
     (H : Mem → Prop) :
     Yields F («core:zlib/crc32_combine$unchecked» c1 c2 (Int32.ofNat L)) (bits (8 * L) c1 ^^^ c2) H := by
-  simp (disch := omega) only [«core:zlib/crc32_combine$unchecked», i32_lit, i32_beq,
+  simp (disch := omega) only [«core:zlib/crc32_combine$unchecked», «core:zlib/crc32_combine$unchecked$loop_1».eq_unfold,
+    «core:zlib/crc32_combine$unchecked$loop_2».eq_unfold, i32_lit, i32_beq,
     show (L = 0) = False by simp; omega, decide_false, Bool.false_eq_true, ↓reduceIte]
   refine Yields.bind (filled_yields 32 F (by decide) H) ?_
   refine Yields.bind (filled_yields 32 F (by decide) H) ?_

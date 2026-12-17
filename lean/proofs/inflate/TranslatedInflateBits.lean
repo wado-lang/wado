@@ -146,7 +146,8 @@ theorem need_bits_yields (st : State) (data : ByteArray) (input : Input) (P pos 
        else (.Err .InvalidDeflateData, seek st data pos (data.size * 8 - pos)))
       (Holds P data 0 data.size) := by
   obtain ⟨hs, ha, hw, hb⟩ := hf
-  simp only [«core:zlib/core:zlib/InflateState::need_bits$unchecked»]
+  simp only [«core:zlib/core:zlib/InflateState::need_bits$unchecked»,
+    «core:zlib/core:zlib/InflateState::need_bits$unchecked$loop_1».eq_unfold]
   let k := if pos + n ≤ data.size * 8 then (n - b + 7) / 8 else data.size - (pos + b) / 8
   have hk : ∀ i, i < k → b + 8 * i < n ∧ (pos + b) / 8 + i < data.size := by
     intro i hi; simp only [k] at hi; split at hi <;> omega
