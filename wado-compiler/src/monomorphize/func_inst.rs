@@ -3116,9 +3116,10 @@ impl Monomorphizer {
     /// Every slot of `template`'s block at `receiver`, where its trait reference
     /// binds one the receiver does not show (`G` in `impl<G: Back> Shown<G> for
     /// i32`): read off `asked`, the arguments the bound dispatched through names
-    /// at this instance. `None` where the receiver shows every slot. A block
-    /// written on a reference is matched at that reference to `receiver`'s
-    /// referent, however many references the dispatch went through.
+    /// at this instance. `None` where `receiver`, as the caller reads its impl
+    /// arguments off it, shows every slot. A block written on a reference is
+    /// matched at that reference to `receiver`'s referent, however many
+    /// references the dispatch went through.
     fn trait_bound_slots(
         &self,
         template: &TemplateId,
@@ -3128,8 +3129,8 @@ impl Monomorphizer {
     ) -> Option<Vec<TypeId>> {
         let block = template.block()?;
         let template = self.functions.templates.get(template)?.borrow();
+        let receiver_args = type_table.generic_type_args(receiver).unwrap_or_default();
         let referent = type_table.peel_refs(receiver);
-        let receiver_args = type_table.generic_type_args(referent).unwrap_or_default();
         let mut slots = open_slots(&template, &receiver_args, type_table)?;
         let asked_receiver = match type_table.get(type_table.impl_target_whole(block)) {
             ResolvedType::Ref(_) => type_table.intern(ResolvedType::Ref(referent)),
@@ -3265,7 +3266,7 @@ impl Monomorphizer {
         let trait_slots = template.as_ref().and_then(|template| {
             self.trait_bound_slots(
                 template,
-                receiver_type_id,
+                type_table.peel_refs(receiver_type_id),
                 &new_info.trait_type_args,
                 type_table,
             )

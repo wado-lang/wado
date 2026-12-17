@@ -663,8 +663,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Fit the settled `answer` under the closure type `bound`, equating what
-    /// the two leave open: whether it fits, or `Deferred` while a part is
-    /// still open. Only the head widens: a part is a function type's parameter
+    /// the two leave open: whether it fits, or `Deferred` while a part names
+    /// an open variable. Only the head widens: a part is a function type's parameter
     /// or result, where no subtype is admitted.
     fn fits_fn_bound(&mut self, answer: TypeId, bound: TypeId) -> TypeCheckResult {
         let fit = self.tysys.type_table.borrow().fn_shape_fit(answer, bound);
@@ -680,10 +680,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 verdict = TypeCheckResult::Deferred;
                 continue;
             }
-            match check_invariant(actual, expected, &self.tysys.type_table.borrow()) {
-                TypeCheckResult::Incompatible => return TypeCheckResult::Incompatible,
-                TypeCheckResult::Deferred => verdict = TypeCheckResult::Deferred,
-                TypeCheckResult::Compatible => {}
+            // Settled parts that still defer name `error` or `unknown`, whose
+            // report already stands: only an open variable waits.
+            if check_invariant(actual, expected, &self.tysys.type_table.borrow())
+                == TypeCheckResult::Incompatible
+            {
+                return TypeCheckResult::Incompatible;
             }
         }
         verdict
