@@ -911,13 +911,15 @@ impl Interpreter<'_> {
     }
 
     /// Whether `op` is a handle on a heap object every copy of the handle
-    /// shares: an array, or a struct, whose fields a call through either copy
-    /// writes in place. `licm` hoists `self.buffer` as it hoists `self.repr`.
+    /// shares: an array, or a struct or tuple, whose fields a write through
+    /// either copy changes in place. `licm` hoists `self.buffer` as it hoists
+    /// `self.repr`.
     fn names_shared_object(&self, body: &Body, op: Operand) -> bool {
+        let resolved = self.type_table.get(body.operand_type(op));
         matches!(
-            self.type_table.get(body.operand_type(op)),
+            resolved,
             ResolvedType::BuiltinArray(_) | ResolvedType::Struct { .. }
-        )
+        ) || matches!(resolved, ResolvedType::Tuple(elements) if !elements.is_empty())
     }
 
     /// Perform a builtin at statement position, updating the frame's value for
