@@ -276,6 +276,13 @@ fn scattered(dims: &[i64]) -> T {
     floats(dims, &values)
 }
 
+/// `nodes`, whose last writes the bool `M`, then `M` cast to the float `Y`,
+/// since the boundary holds no bool.
+fn floated(mut nodes: Vec<Node>) -> Vec<Node> {
+    nodes.push(node("Cast", &["M"], &["Y"], &[to(FLOAT)]));
+    nodes
+}
+
 /// A bool or an int32 is cast back to what the boundary holds.
 fn cast(to_type: i32, back: Option<i32>, values: Option<&[f64]>) -> Spec {
     let a = T {
@@ -2149,29 +2156,15 @@ fn cases() -> Vec<(String, Spec)> {
         "RMSNormalizationFront",
         normalization("RMSNormalization", Some(2), false, &[]),
     );
-    // Loam holds no bool at the boundary, so the comparison is cast to a float.
-    add(
-        "LessBroadcast",
-        Spec::new(
-            &[("A", float(&[2, 3])), ("B", float(&[3]))],
-            vec![
-                node("Less", &["A", "B"], &["M"], &[]),
-                node("Cast", &["M"], &["Y"], &[to(FLOAT)]),
-            ],
-        ),
-    );
-    // A comparison of A and B, cast to the float the boundary holds. `halves`
-    // gives A and B the same leading elements, so each direction meets equals.
+    // A comparison of A and B. `halves` gives A and B the same leading
+    // elements, so each direction meets equals.
     let compared = |op: &str, a: T, b: T| {
         Spec::new(
             &[("A", a), ("B", b)],
-            vec![
-                node(op, &["A", "B"], &["M"], &[]),
-                node("Cast", &["M"], &["Y"], &[to(FLOAT)]),
-            ],
+            floated(vec![node(op, &["A", "B"], &["M"], &[])]),
         )
     };
-    for op in ["Equal", "Greater", "GreaterOrEqual", "LessOrEqual"] {
+    for op in ["Equal", "Greater", "GreaterOrEqual", "Less", "LessOrEqual"] {
         add(
             &format!("{op}Broadcast"),
             compared(op, float(&[2, 3]), float(&[3])),
@@ -2200,98 +2193,81 @@ fn cases() -> Vec<(String, Spec)> {
             ),
         );
     }
-    // Before opset 7, B aligns at A's `axis` where `broadcast` says to.
-    let mut legacy = Spec::new(
-        &[("A", float(&[2, 3, 4])), ("B", float(&[3]))],
+    // The bools `P`, where A is above 0, and `Q`, where B is below, each
+    // compared with zeros of its own shape.
+    let signs = || {
         vec![
-            node(
-                "Greater",
-                &["A", "B"],
-                &["M"],
-                &[("broadcast", i(1)), ("axis", i(1))],
-            ),
-            node("Cast", &["M"], &["Y"], &[to(FLOAT)]),
-        ],
-    )
-    .opset(6);
-    legacy.oracle = Some(Oracle {
-        inits: Some(named(&[("S", int64(&[1], &[1.0]))])),
-        nodes: Some(vec![
-            node("Unsqueeze", &["B", "S"], &["U"], &[]),
-            node("Greater", &["A", "U"], &["M"], &[]),
-            node("Cast", &["M"], &["Y"], &[to(FLOAT)]),
-        ]),
-        opset: Some(13),
-        ..Oracle::default()
-    });
-    add("GreaterAtAxis", legacy);
-    // A logical operator over the bools two comparisons make, A's broadcast
-    // against B's, since the boundary holds no bool.
-    let zero = || floats(&[1], &[0.0]);
+            node("Greater", &["A", "ZA"], &["P"], &[]),
+            node("Less", &["B", "ZB"], &["Q"], &[]),
+        ]
+    };
+    let zeros = |a: &[i64]| {
+        vec![
+            ("ZA".to_string(), floats(a, &vec![0.0; count(a)])),
+            ("ZB".to_string(), floats(&[3], &[0.0; 3])),
+        ]
+    };
+    // Before opset 7, `op` aligns its second operand at A's axis 1 where
+    // `broadcast` says to; the oracle unsqueezes it there instead.
+    let at_axis = |op: &str, pre: Vec<Node>, operands: [&str; 2], inits: Named| {
+        let [a, b] = operands;
+        let mut nodes = pre.clone();
+        nodes.push(node(
+            op,
+            &[a, b],
+            &["M"],
+            &[("broadcast", i(1)), ("axis", i(1))],
+        ));
+        let mut oracle_nodes = pre;
+        oracle_nodes.push(node("Unsqueeze", &[b, "S"], &["U"], &[]));
+        oracle_nodes.push(node(op, &[a, "U"], &["M"], &[]));
+        let mut oracle_inits = inits.clone();
+        oracle_inits.push(("S".to_string(), int64(&[1], &[1.0])));
+        let mut spec = Spec::new(
+            &[("A", float(&[2, 3, 4])), ("B", float(&[3]))],
+            floated(nodes),
+        )
+        .opset(6);
+        spec.inits = inits;
+        spec.oracle = Some(Oracle {
+            inits: Some(oracle_inits),
+            nodes: Some(floated(oracle_nodes)),
+            opset: Some(13),
+            ..Oracle::default()
+        });
+        spec
+    };
+    add(
+        "GreaterAtAxis",
+        at_axis("Greater", Vec::new(), ["A", "B"], Vec::new()),
+    );
+    add(
+        "OrAtAxis",
+        at_axis("Or", signs(), ["P", "Q"], zeros(&[2, 3, 4])),
+    );
+    // A logical operator over `P` broadcast against `Q`.
     for op in ["And", "Or", "Xor"] {
-        add(
-            &format!("{op}Broadcast"),
-            Spec::new(
-                &[("A", float(&[2, 3])), ("B", float(&[3]))],
-                vec![
-                    node("Greater", &["A", "Z"], &["P"], &[]),
-                    node("Less", &["B", "Z"], &["Q"], &[]),
-                    node(op, &["P", "Q"], &["M"], &[]),
-                    node("Cast", &["M"], &["Y"], &[to(FLOAT)]),
-                ],
-            )
-            .inits(&[("Z", zero())]),
-        );
+        let mut nodes = signs();
+        nodes.push(node(op, &["P", "Q"], &["M"], &[]));
+        let mut spec = Spec::new(&[("A", float(&[2, 3])), ("B", float(&[3]))], floated(nodes));
+        spec.inits = zeros(&[2, 3]);
+        add(&format!("{op}Broadcast"), spec);
     }
-    // Before opset 7, B aligns at A's `axis` where `broadcast` says to.
-    let mut legacy = Spec::new(
-        &[("A", float(&[2, 3, 4])), ("B", float(&[3]))],
-        vec![
-            node("Greater", &["A", "Z"], &["P"], &[("broadcast", i(1))]),
-            node("Less", &["B", "Z"], &["Q"], &[("broadcast", i(1))]),
-            node(
-                "Or",
-                &["P", "Q"],
-                &["M"],
-                &[("broadcast", i(1)), ("axis", i(1))],
-            ),
-            node("Cast", &["M"], &["Y"], &[to(FLOAT)]),
-        ],
-    )
-    .inits(&[("Z", zero())])
-    .opset(6);
-    legacy.oracle = Some(Oracle {
-        inits: Some(named(&[("Z", zero()), ("S", int64(&[1], &[1.0]))])),
-        nodes: Some(vec![
-            node("Greater", &["A", "Z"], &["P"], &[]),
-            node("Less", &["B", "Z"], &["Q"], &[]),
-            node("Unsqueeze", &["Q", "S"], &["U"], &[]),
-            node("Or", &["P", "U"], &["M"], &[]),
-            node("Cast", &["M"], &["Y"], &[to(FLOAT)]),
-        ]),
-        opset: Some(13),
-        ..Oracle::default()
-    });
-    add("OrAtAxis", legacy);
     add(
         "Not",
         Spec::new(
             &[("A", float(&[2, 3]))],
-            vec![
-                node("Greater", &["A", "Z"], &["P"], &[]),
+            floated(vec![
+                node("Greater", &["A", "ZA"], &["P"], &[]),
                 node("Not", &["P"], &["M"], &[]),
-                node("Cast", &["M"], &["Y"], &[to(FLOAT)]),
-            ],
+            ]),
         )
-        .inits(&[("Z", zero())]),
+        .inits(&[("ZA", floats(&[2, 3], &[0.0; 6]))]),
     );
     let tested = |op: &str, attrs: &[(&str, Attr)]| {
         Spec::new(
             &[("A", floats(&[6], &odd))],
-            vec![
-                node(op, &["A"], &["M"], attrs),
-                node("Cast", &["M"], &["Y"], &[to(FLOAT)]),
-            ],
+            floated(vec![node(op, &["A"], &["M"], attrs)]),
         )
     };
     add("IsNaN", tested("IsNaN", &[]));
