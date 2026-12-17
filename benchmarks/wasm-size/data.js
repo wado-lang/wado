@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797484654988,
+  "lastUpdate": 1797487770560,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -95053,6 +95053,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/7bcd80e837df6abb66d92030c1997860da55c9d8"
         },
         "date": 1797484653756,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7701,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25860,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 347167,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "be684288fe91786cffc6edfa5f08b7b144f1ae6a",
+          "message": "Merge pull request #3101 from wado-lang/claude/lean-holds-bytes\n\nrefactor(lean): one statement of what a translated byte list holds",
+          "timestamp": "2026-12-17T14:45:59+09:00",
+          "tree_id": "b0e50c94b2b55dae432189ae3a162e65b8266a1d",
+          "url": "https://github.com/wado-lang/wado/commit/be684288fe91786cffc6edfa5f08b7b144f1ae6a"
+        },
+        "date": 1797487770146,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
