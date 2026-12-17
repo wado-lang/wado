@@ -1,0 +1,19 @@
+use { NameClash, NameRegistry } from "wado-lang:wadopoet";
+
+test {
+    let mut names = NameRegistry::new();
+    names.bind("grog");
+    assert names.claim("List", "pkg.List") == Ok("List_");
+    assert names.claim("List", "other.List") == Err(NameClash {
+        name: "List_",
+        holder: "pkg.List",
+        claimant: "other.List",
+    });
+    assert names.fresh("grog", "runtime alias") == "grog_";
+    let wants: List<[String, String]> = [
+        ["Point", "a"],
+        ["Point_", "b"],
+    ];
+    names.bind("Point");
+    assert names.claim_all(&wants) == Ok(["Point__", "Point_"] as List<String>);
+}

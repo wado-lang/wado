@@ -11,9 +11,9 @@ use crate::nir_package::NirPackage;
 use crate::tir::{ResolvedType, TypeId};
 use crate::type_table::TypeTable;
 use crate::wir::{
-    WirAbstractHeapType, WirArrayType, WirEnumCase, WirEnumType, WirField, WirGenericOrigin,
-    WirInstr, WirMeta, WirName, WirStructType, WirType, WirTypeDef, WirTypeId, WirVariantCase,
-    WirVariantRepr, WirVariantType,
+    WirAbstractHeapType, WirArrayType, WirEnumCase, WirEnumType, WirField, WirFieldIdx,
+    WirGenericOrigin, WirInstr, WirMeta, WirName, WirStructType, WirType, WirTypeDef, WirTypeId,
+    WirVariantCase, WirVariantRepr, WirVariantType,
 };
 
 use crate::hashmap::{IndexMap, IndexSet};
@@ -22,8 +22,9 @@ use super::context::WirContext;
 use crate::name::{
     BACKED_HANDLE_CLASS_FIELD, BACKED_HANDLE_STRUCT, BACKED_HANDLE_VALUE_FIELD, CELL_FIELD,
     RESOURCE_BACKING_FIELD, RESOURCE_HANDLE_FIELD, RESOURCE_OBJECT_STRUCT,
-    mangle_builtin_array_type, mangle_generic_name, wir_enum_type_key, wir_tuple_type_key,
-    wir_type_key, wir_variant_case_key,
+    VARIANT_DISCRIMINANT_FIELD, mangle_builtin_array_type, mangle_generic_name,
+    variant_payload_field, wir_enum_type_key, wir_tuple_type_key, wir_type_key,
+    wir_variant_case_key,
 };
 
 /// What a concrete Wado type's WIR type is built from.
@@ -377,12 +378,12 @@ fn struct_type(
 fn register_case_structs(ctx: &mut WirContext<'_>, variant: &WirTypeId, cases: &[WirVariantCase]) {
     for case in cases.iter().filter(|c| !c.payload.is_empty()) {
         let mut fields = vec![WirField {
-            name: "discriminant".to_string(),
+            name: VARIANT_DISCRIMINANT_FIELD.to_string(),
             ty: WirType::I32,
             mutable: false,
         }];
         fields.extend(case.payload.iter().enumerate().map(|(j, ty)| WirField {
-            name: format!("payload_{j}"),
+            name: variant_payload_field(j),
             ty: ty.clone(),
             mutable: false,
         }));
@@ -408,7 +409,7 @@ fn cell_field_type(ctx: &WirContext<'_>, type_table: &TypeTable, payload: TypeId
 /// A field of `$Resource`, the struct an affine resource is. Each is mutable,
 /// since a store through a reference to the resource writes into the object.
 #[derive(Clone, Copy)]
-pub(super) enum ResourceField {
+pub(crate) enum ResourceField {
     /// The host's handle, 0 where there is none.
     Handle,
     /// The guest value backing the resource, null for the host's object.
@@ -416,7 +417,12 @@ pub(super) enum ResourceField {
 }
 
 impl ResourceField {
+    /// The fields in the order the struct lays them out.
     pub(super) const ALL: [Self; 2] = [Self::Handle, Self::Backing];
+
+    pub(crate) fn index(self) -> WirFieldIdx {
+        WirFieldIdx::new(self as u32)
+    }
 
     pub(super) fn name(self) -> &'static str {
         match self {

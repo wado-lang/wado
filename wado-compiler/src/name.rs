@@ -614,29 +614,15 @@ pub fn template_shape_name(digest: &[u8; 32]) -> String {
     format!("$tmpl${}", short_digest(digest))
 }
 
-/// Field name of the discriminant slot on a variant's base struct (the tag
-/// every case subtype inherits). Single source of truth for the WIR variant
-/// GC representation: the builder (`wir_build/types.rs`, `pattern_match.rs`,
-/// `translate.rs`), the multi-value SROA (`sroa_variant_return.rs`), the codegen
-/// field map (`codegen/emit.rs`), and the `nullable_ref` lowering all key on
-/// this exact name, so a literal drift would produce invalid Wasm. Builder-side
-/// call sites should adopt this constant (and [`variant_payload_field`] /
-/// [`is_variant_payload_field`]) so the convention cannot silently diverge.
+/// The name a variant's discriminant field is printed under. A field is read
+/// and written by its index (`WirFieldIdx::VARIANT_DISCRIMINANT`), never by
+/// this name.
 pub const VARIANT_DISCRIMINANT_FIELD: &str = "discriminant";
 
-/// Field name of the `index`-th payload slot on a variant case subtype
-/// (`payload_0`, `payload_1`, ...). Paired with [`VARIANT_DISCRIMINANT_FIELD`]
-/// as the canonical variant-field naming; see that constant's note.
+/// The name the `index`-th payload field of a variant case is printed under.
+/// It is reached by `WirFieldIdx::variant_payload`, never by this name.
 pub fn variant_payload_field(index: usize) -> String {
     format!("payload_{index}")
-}
-
-/// Whether `field_name` is a variant case payload slot (see
-/// [`variant_payload_field`]). Matches the `payload_` prefix; the multi-value
-/// SROA's `case{N}_payload_{M}` slots carry a `case` prefix and so are
-/// deliberately not matched.
-pub fn is_variant_payload_field(field_name: &str) -> bool {
-    field_name.starts_with("payload_")
 }
 
 /// Whether the CM interface or function `fq` is WASI's, which the host answers,

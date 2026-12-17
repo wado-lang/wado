@@ -6,7 +6,7 @@
 use crate::graph::DisjointSets;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::parallel::Executor;
-use crate::wir::{PerDefinedFunc, WirInstr, WirPackage, WirTypeDef, WirTypeId};
+use crate::wir::{PerDefinedFunc, WirFieldIdx, WirInstr, WirPackage, WirTypeDef, WirTypeId};
 
 use super::util::may_exit_enclosing_block;
 
@@ -320,10 +320,9 @@ fn collect_aliased_in_instr(
 }
 
 /// Known constant field values for locals.
-/// Maps `(local_name, field_name)` → constant `WirInstr`.
 struct FieldKnowledge<'a> {
-    /// Known constant field values: `(local_name, field_name)` → constant value
-    fields: IndexMap<(String, String), WirInstr>,
+    /// Known constant field values: `(local_name, field)` → constant value
+    fields: IndexMap<(String, WirFieldIdx), WirInstr>,
     /// Single-assignment locals bound to a constant: `local_name` → const instr.
     /// A `LocalGet` of one is replaced by the constant, so a materialised
     /// `let _av = obj.f` whose field folds to a constant (`niri_*_preserves_fields`)
@@ -377,13 +376,13 @@ impl<'a> FieldKnowledge<'a> {
         if self.aliased.contains(local_name) {
             return;
         }
-        let Some(WirTypeDef::Struct(st)) = self.types.get(type_id.index() as usize) else {
+        if !matches!(
+            self.types.get(type_id.index() as usize),
+            Some(WirTypeDef::Struct(_))
+        ) {
             return;
-        };
-        for (i, field_def) in st.fields.iter().enumerate() {
-            let Some(field_instr) = fields.get(i) else {
-                continue;
-            };
+        }
+        for (i, field_instr) in fields.iter().enumerate() {
             if !is_forwardable(field_instr) {
                 continue;
             }
@@ -397,17 +396,15 @@ impl<'a> FieldKnowledge<'a> {
             {
                 continue;
             }
-            self.fields.insert(
-                (local_name.to_string(), field_def.name.clone()),
-                field_instr.clone(),
-            );
+            let field = WirFieldIdx::new(u32::try_from(i).expect("a struct's fields fit a u32"));
+            self.fields
+                .insert((local_name.to_string(), field), field_instr.clone());
         }
     }
 
-    /// Look up a known constant for `local_name.field_name`.
-    fn get(&self, local_name: &str, field_name: &str) -> Option<&WirInstr> {
-        self.fields
-            .get(&(local_name.to_string(), field_name.to_string()))
+    /// Look up a known constant for field `field` of `local_name`.
+    fn get(&self, local_name: &str, field: WirFieldIdx) -> Option<&WirInstr> {
+        self.fields.get(&(local_name.to_string(), field))
     }
 
     /// Invalidate all known fields for a local (on reassignment).
@@ -429,9 +426,8 @@ impl<'a> FieldKnowledge<'a> {
     }
 
     /// Invalidate a specific field for a local (on `StructSet`).
-    fn invalidate_field(&mut self, local_name: &str, field_name: &str) {
-        self.fields
-            .swap_remove(&(local_name.to_string(), field_name.to_string()));
+    fn invalidate_field(&mut self, local_name: &str, field: WirFieldIdx) {
+        self.fields.swap_remove(&(local_name.to_string(), field));
     }
 
     /// Locals sharing `name`'s object through plain copies (excluding `name`).
@@ -458,10 +454,10 @@ impl<'a> FieldKnowledge<'a> {
 
     /// Invalidate a field mutated through `name` (`StructSet`), across the
     /// whole copy group.
-    fn invalidate_mutated_field(&mut self, name: &str, field_name: &str) {
-        self.invalidate_field(name, field_name);
+    fn invalidate_mutated_field(&mut self, name: &str, field: WirFieldIdx) {
+        self.invalidate_field(name, field);
         for member in self.copy_group_members(name) {
-            self.invalidate_field(&member, field_name);
+            self.invalidate_field(&member, field);
         }
     }
 }
@@ -679,13 +675,11 @@ fn invalidate_effects_in_instr(
     }
 
     match instr {
-        WirInstr::StructSet {
-            expr, field_name, ..
-        } => {
+        WirInstr::StructSet { expr, field, .. } => {
             let mut bases = IndexSet::default();
             yielded_locals(expr, &mut bases);
             for name in &bases {
-                known.invalidate_mutated_field(name, field_name);
+                known.invalidate_mutated_field(name, *field);
             }
         }
         // Taking a reference to a local is a mutation channel for it.
@@ -789,11 +783,9 @@ fn forward_fields_in_instr(instr: &mut WirInstr, known: &mut FieldKnowledge<'_>)
 
 /// Try to replace `StructGet(LocalGet(x), field)` with a known constant.
 fn try_forward_struct_gets(instr: &mut WirInstr, known: &FieldKnowledge<'_>) -> bool {
-    if let WirInstr::StructGet {
-        field_name, expr, ..
-    } = instr
+    if let WirInstr::StructGet { field, expr, .. } = instr
         && let WirInstr::LocalGet { name, .. } = expr.as_ref()
-        && let Some(const_val) = known.get(name, field_name)
+        && let Some(const_val) = known.get(name, *field)
     {
         *instr = const_val.clone();
         return true;
@@ -962,11 +954,11 @@ fn copy_field_knowledge(known: &mut FieldKnowledge<'_>, from: &str, to: &str) {
     if known.aliased.contains(to) {
         return;
     }
-    let entries: Vec<(String, WirInstr)> = known
+    let entries: Vec<(WirFieldIdx, WirInstr)> = known
         .fields
         .iter()
         .filter(|((name, _), _)| name == from)
-        .map(|((_, field), val)| (field.clone(), val.clone()))
+        .map(|((_, field), val)| (*field, val.clone()))
         .collect();
     for (field, val) in entries {
         known.fields.insert((to.to_string(), field), val);
@@ -1053,7 +1045,7 @@ mod tests {
     fn struct_get(local: &str) -> WirInstr {
         WirInstr::StructGet {
             type_id: test_type_id(),
-            field_name: "f".to_string(),
+            field: WirFieldIdx::new(0),
             expr: Box::new(struct_local_get(local)),
             result_ty: WirType::I32,
         }
@@ -1070,7 +1062,7 @@ mod tests {
     fn outer_child_get(local: &str) -> WirInstr {
         WirInstr::StructGet {
             type_id: outer_type_id(),
-            field_name: "child".to_string(),
+            field: WirFieldIdx::new(0),
             expr: Box::new(outer_local_get(local)),
             result_ty: WirType::non_null_ref(test_type_id()),
         }
@@ -1435,7 +1427,7 @@ mod tests {
             // b.f = 9 → mutates the shared object; invalidates a's fact too
             WirInstr::StructSet {
                 type_id: test_type_id(),
-                field_name: "f".to_string(),
+                field: WirFieldIdx::new(0),
                 expr: Box::new(struct_local_get("b")),
                 value: Box::new(WirInstr::I32Const(9)),
             },

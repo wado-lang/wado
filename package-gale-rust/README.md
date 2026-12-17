@@ -6,11 +6,15 @@ grammar, built by [Gale](../package-gale/README.md), with the base classes its
 predicates call ported to Wado. Every `.rs` file in this repository parses
 clean with it.
 
-```wado
-use { parse_rust, token_kind_name } from "wado-lang:gale-rust";
+<!-- {"source": "./tests/readme_test.wado"} -->
 
-let result = parse_rust("fn main() {}");
-assert result.diagnostics.is_empty();
+```wado
+use { parse_rust } from "wado-lang:gale-rust";
+
+test {
+    let result = parse_rust("fn main() {}");
+    assert result.diagnostics.is_empty();
+}
 ```
 
 `parse_rust` returns the generated parser's result: a flat concrete syntax

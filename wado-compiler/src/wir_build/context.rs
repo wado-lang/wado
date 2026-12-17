@@ -18,9 +18,9 @@ use crate::tir::{ResolvedType, TypeId};
 use crate::type_table::{TypeMemo, TypeTable};
 use crate::wir::{
     CmImportViolation, TraitBoundViolation, WasmModuleFunc, WasmModuleInfo, WirAbstractHeapType,
-    WirComponent, WirData, WirExport, WirField, WirFuncId, WirFuncType, WirFunction, WirGlobal,
-    WirImport, WirImportDesc, WirInstr, WirMemory, WirMeta, WirName, WirNames, WirPackage,
-    WirStructType, WirType, WirTypeDef, WirTypeId,
+    WirComponent, WirData, WirExport, WirField, WirFieldIdx, WirFuncId, WirFuncType, WirFunction,
+    WirGlobal, WirImport, WirImportDesc, WirInstr, WirMemory, WirMeta, WirName, WirNames,
+    WirPackage, WirStructType, WirType, WirTypeDef, WirTypeId,
 };
 use crate::world_registry::WorldSurface;
 
@@ -32,6 +32,12 @@ pub const DEFINED_FUNC_BASE: u32 = 0x8000_0000;
 
 /// The `$canonical_inspectable_base` vtable slot a `fn(..)^Inspect` stub reads.
 pub const CANONICAL_INSPECT_SLOT: &str = "inspect";
+
+/// A canonical closure struct's environment, first in every layout.
+pub const CLOSURE_ENV_FIELD: &str = "env";
+
+/// A canonical closure struct's function reference, last in every layout.
+pub const CLOSURE_FUNC_FIELD: &str = "func";
 
 /// A parameter a call site hands over field by field: `ParamAbi::MultiValue`.
 #[derive(Clone, Debug)]
@@ -363,6 +369,18 @@ impl<'a> WirContext<'a> {
         if let Some(existing) = self.type_map.get(&fq) {
             return existing.clone();
         }
+        if let WirTypeDef::Struct(WirStructType {
+            fields,
+            supertype: Some(supertype),
+            ..
+        }) = &typedef
+        {
+            let inherited = self.struct_def(supertype).fields.len();
+            assert!(
+                fields[..inherited].iter().all(|f| !f.mutable),
+                "[WIR] `{fq}` inherits a mutable field, which `WirFieldPlace` cannot tell apart"
+            );
+        }
         let index = u32::try_from(self.types.len()).expect("too many types");
         let type_id = WirTypeId::new(index, Arc::from(fq.as_str()));
         self.type_map.insert(fq, type_id.clone());
@@ -398,6 +416,29 @@ impl<'a> WirContext<'a> {
 
     pub fn define_type(&mut self, id: &WirTypeId, def: WirTypeDef) {
         self.types[id.index() as usize] = def;
+    }
+
+    /// The struct `id` names, which a field access requires it to be.
+    pub fn struct_def(&self, id: &WirTypeId) -> &WirStructType {
+        match &self.types[id.index() as usize] {
+            WirTypeDef::Struct(st) => st,
+            other => panic!(
+                "[WIR] a field of `{}` accessed, which is {other:?}",
+                id.fq()
+            ),
+        }
+    }
+
+    /// `struct.get` of field `field` of the struct `type_id` off `expr`, typed
+    /// as the field is.
+    pub fn struct_get(&self, type_id: WirTypeId, field: WirFieldIdx, expr: WirInstr) -> WirInstr {
+        let result_ty = self.struct_def(&type_id).field(field).ty.clone();
+        WirInstr::StructGet {
+            type_id,
+            field,
+            expr: Box::new(expr),
+            result_ty,
+        }
     }
 
     /// The WIR array type of `Array<element>`.
@@ -542,7 +583,7 @@ impl<'a> WirContext<'a> {
         // `func` field comes last. Non-inspectable layout is the slim
         // `{ env, func }` (no shared supertype).
         let mut fields = vec![WirField {
-            name: "env".to_string(),
+            name: CLOSURE_ENV_FIELD.to_string(),
             ty: abstract_struct_nullable,
             mutable: false,
         }];
@@ -561,7 +602,7 @@ impl<'a> WirContext<'a> {
             None
         };
         fields.push(WirField {
-            name: "func".to_string(),
+            name: CLOSURE_FUNC_FIELD.to_string(),
             ty: WirType::Ref {
                 type_id: fn_type_id.clone(),
                 nullable: false,
@@ -607,7 +648,7 @@ impl<'a> WirContext<'a> {
         };
         let fields = vec![
             WirField {
-                name: "env".to_string(),
+                name: CLOSURE_ENV_FIELD.to_string(),
                 ty: abstract_struct_nullable,
                 mutable: false,
             },

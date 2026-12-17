@@ -27,14 +27,14 @@ impl WirMutVisitor for Eliminator {
         for i in 0..body.len() {
             let WirInstr::StructSet {
                 type_id,
-                field_name,
+                field,
                 expr,
                 ..
             } = &body[i]
             else {
                 continue;
             };
-            let Some(key) = Key::of_store(expr, type_id, field_name) else {
+            let Some(key) = Key::of_store(expr, type_id, *field) else {
                 continue;
             };
             if !overwritten(&body[i + 1..], &key) {
@@ -58,11 +58,11 @@ fn overwritten(rest: &[WirInstr], key: &Key) -> bool {
     for instr in rest {
         if let WirInstr::StructSet {
             type_id,
-            field_name,
+            field,
             expr,
             value,
         } = instr
-            && Key::of_store(expr, type_id, field_name).as_ref() == Some(key)
+            && Key::of_store(expr, type_id, *field).as_ref() == Some(key)
         {
             return !observes(expr, key) && !observes(value, key);
         }
