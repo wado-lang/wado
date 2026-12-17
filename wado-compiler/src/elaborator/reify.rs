@@ -6859,7 +6859,7 @@ impl<'a> Reify<'a> {
             let value = callee.take();
             *callee = Self::hoist_once(ctx, value, "scoped_callee", &mut prefix);
         }
-        // An element defaults read ahead of the call is in order already, and
+        // An element a default read ahead of the call is in order already, and
         // its argument may have been bound away from the place it holds.
         let unread = |temp: u32| {
             elements

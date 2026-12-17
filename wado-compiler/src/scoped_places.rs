@@ -1,6 +1,8 @@
 //! The writes a scoped `&mut` stores back over. A `&mut` of a type replaced on
 //! assignment lasts for a scope: a call, a pattern's arm, or a turn of
-//! `for let v of &mut xs`. Its end stores the value back to the place, over
+//! `for let v of &mut xs`. A write to an element that holds a copy of it,
+//! which `IndexAssign` stores back whole, lasts for its call, assignment or
+//! arm the same way. Its end stores the value back to the place, over
 //! whatever the place then holds. A write the syntax places in the scope is an
 //! error; one it cannot place warns under `lost_write`, and a read of the place
 //! after a write through the binding warns under `stale_reference`. See
@@ -152,6 +154,10 @@ enum ScopeKind {
     Turn,
     /// A call `&mut place` is lent to, which stores it back when it returns.
     Call,
+    /// An assignment's target, or a match's `&mut` scrutinee, holding a copy
+    /// of the element `place`, which it stores back when the assignment or
+    /// the arm ends.
+    Held,
 }
 
 struct Scope {
@@ -314,7 +320,9 @@ impl Checker<'_> {
         if let Expr::Unary(unary) = scrutinee
             && unary.op == UnaryOp::MutRef
         {
-            return self.place(&unary.expr);
+            return self
+                .held_element(Write::Lend(&unary.expr))
+                .or_else(|| self.place(&unary.expr));
         }
         let ty = self.sem.expression_type(scrutinee.id())?;
         self.sem
@@ -356,6 +364,15 @@ impl Checker<'_> {
     /// Open the arm `pattern` holds over `scrutinee`'s place, if it holds one.
     /// Answers whether it opened one.
     fn open_arm(&mut self, scrutinee: &Expr, pattern: &Pattern) -> bool {
+        // A scrutinee holding a copy of an element stores it back after the
+        // arm, whatever the pattern binds.
+        if let Expr::Unary(unary) = scrutinee
+            && unary.op == UnaryOp::MutRef
+            && let Some(element) = self.held_element(Write::Lend(&unary.expr))
+        {
+            self.open(element, ScopeKind::Held);
+            return true;
+        }
         let Some(place) = self.lent_place(scrutinee) else {
             return false;
         };
@@ -397,13 +414,19 @@ impl Checker<'_> {
                     "`{w}` is assigned while `&mut {p}` is lent to the call around it, which \
                      stores it back over the assignment when it returns; assign before the call"
                 ))),
-                (ScopeKind::Arm { .. } | ScopeKind::Call, Overlap::Maybe) if w == p => {
+                (ScopeKind::Held, Overlap::Certain) => Some(Found::Error(format!(
+                    "`{w}` is assigned while a copy of `{p}` is held around it, which is \
+                     stored back over the assignment; assign before the hold"
+                ))),
+                (ScopeKind::Arm { .. } | ScopeKind::Call | ScopeKind::Held, Overlap::Maybe)
+                    if w == p =>
+                {
                     Some(Found::Lost(format!(
                         "`{w}` may still name the place a scope took when its index differed, \
                          which the scope stores back over at its end"
                     )))
                 }
-                (ScopeKind::Arm { .. } | ScopeKind::Call, Overlap::Maybe) => {
+                (ScopeKind::Arm { .. } | ScopeKind::Call | ScopeKind::Held, Overlap::Maybe) => {
                     Some(Found::Lost(format!(
                         "`{w}` may be the place a scope took as `{p}`, which it stores back over \
                          at its end"
@@ -526,44 +549,87 @@ impl Checker<'_> {
         }
     }
 
-    /// The places `args` lend by `&mut` that the call's end stores back to:
-    /// the outermost element a lent place holds a copy of, which `IndexAssign`
-    /// stores back whole, or else a place of a type replaced on assignment.
-    fn scoped_operands(&self, args: &[Expr]) -> Vec<(Place, Span)> {
-        args.iter()
-            .filter_map(|arg| {
-                let Expr::Unary(unary) = arg else {
-                    return None;
-                };
-                if unary.op != UnaryOp::MutRef {
-                    return None;
-                }
-                let held = landing_subscripts(Write::Lend(&unary.expr), &self.sem.types, |id| {
-                    self.sem.expression_type(id)
-                })
-                .into_iter()
-                .rfind(|index| self.sem.stores_element_back(index.id));
-                if let Some(element) = held {
-                    let place = Place {
-                        spelled: unparse_expr_source(&unary.expr),
-                        ..self.index_place(element)?
-                    };
-                    return Some((place, arg.span()));
-                }
-                let ty = self.sem.expression_type(unary.expr.id())?;
-                self.stores_back(ty)
-                    .then(|| Some((self.place(&unary.expr)?, arg.span())))?
-            })
-            .collect()
+    /// The outermost element `write` holds a copy of, which `IndexAssign`
+    /// stores back whole when the hold ends, spelled as `write` names it.
+    fn held_element(&self, write: Write<'_>) -> Option<Place> {
+        let element = landing_subscripts(write, &self.sem.types, |id| self.sem.expression_type(id))
+            .into_iter()
+            .rfind(|index| self.sem.stores_element_back(index.id))?;
+        Some(Place {
+            spelled: unparse_expr_source(write.place()),
+            ..self.index_place(element)?
+        })
     }
 
-    /// A call lending `args`: what they write while the call holds a scoped
-    /// `&mut` is lost when it returns, each `&mut` operand may write what it
-    /// lends, and two of one place store back to it twice.
-    fn call(&mut self, args: &[Expr], span: Span, walk: impl FnOnce(&mut Self)) {
-        let scoped = self.scoped_operands(args);
+    /// The places a call stores back to when it returns: the element a
+    /// `&mut self` `receiver` or a `&mut` argument holds a copy of, or a place
+    /// of a type replaced on assignment an argument lends. Each is paired with
+    /// whether it is a held element.
+    fn scoped_operands(&self, receiver: Option<&Expr>, args: &[Expr]) -> Vec<(Place, Span, bool)> {
+        let held_receiver = receiver.and_then(|receiver| {
+            Some((
+                self.held_element(Write::Receiver(receiver))?,
+                receiver.span(),
+                true,
+            ))
+        });
+        let lent = args.iter().filter_map(|arg| {
+            let Expr::Unary(unary) = arg else {
+                return None;
+            };
+            if unary.op != UnaryOp::MutRef {
+                return None;
+            }
+            if let Some(element) = self.held_element(Write::Lend(&unary.expr)) {
+                return Some((element, arg.span(), true));
+            }
+            let ty = self.sem.expression_type(unary.expr.id())?;
+            self.stores_back(ty)
+                .then(|| Some((self.place(&unary.expr)?, arg.span(), false)))?
+        });
+        held_receiver.into_iter().chain(lent).collect()
+    }
+
+    /// Refuse each held element of `held` that a scope around it holds too:
+    /// both store the element back whole, so the outer store writes over the
+    /// inner one. Answers where the refused ones are.
+    fn refuse_nested_holds(&mut self, held: &[(Place, Span, bool)]) -> Vec<Span> {
+        let mut refused = Vec::new();
+        for (place, at, _) in held.iter().filter(|(_, _, held)| *held) {
+            let Some(outer) = self
+                .scopes
+                .iter()
+                .rev()
+                .find(|scope| scope.place.overlap(place) == Overlap::Certain)
+            else {
+                continue;
+            };
+            let message = format!(
+                "`{}` stores its element back inside the scope of `{}`, which holds a copy of \
+                 the same element and stores it back over this write; write one of them first",
+                place.spelled, outer.place.spelled
+            );
+            self.error(message, *at);
+            refused.push(*at);
+        }
+        refused
+    }
+
+    /// A call lending `receiver` and `args`: what they write while the call
+    /// holds a scoped `&mut` is lost when it returns, each `&mut` operand may
+    /// write what it lends, and two of one place store back to it twice.
+    /// Answers where the operands [`Self::refuse_nested_holds`] refused are.
+    fn call(
+        &mut self,
+        receiver: Option<&Expr>,
+        args: &[Expr],
+        span: Span,
+        walk: impl FnOnce(&mut Self),
+    ) -> Vec<Span> {
+        let scoped = self.scoped_operands(receiver, args);
+        let refused = self.refuse_nested_holds(&scoped);
         let open = self.scopes.len();
-        for (place, _) in &scoped {
+        for (place, _, _) in &scoped {
             self.open(place.clone(), ScopeKind::Call);
         }
         walk(self);
@@ -572,7 +638,9 @@ impl Checker<'_> {
             if let Expr::Unary(unary) = arg
                 && unary.op == UnaryOp::MutRef
             {
-                self.lent(&unary.expr, span);
+                if !refused.contains(&arg.span()) {
+                    self.lent(&unary.expr, span);
+                }
             } else if let Some(handed) = self.place(arg)
                 && self
                     .sem
@@ -582,10 +650,28 @@ impl Checker<'_> {
                 self.written_in_guard(&handed, span);
             }
         }
-        for (i, (place, at)) in scoped.iter().enumerate() {
+        self.refuse_shared_stores(
+            &scoped,
+            "&mut ",
+            "lent to one call",
+            "when the call returns",
+        );
+        refused
+    }
+
+    /// Refuse two of `scoped`, each spelled after `taken`, that store back to
+    /// one place `what` takes: the later store writes over the earlier `when`.
+    fn refuse_shared_stores(
+        &mut self,
+        scoped: &[(Place, Span, bool)],
+        taken: &str,
+        what: &str,
+        when: &str,
+    ) {
+        for (i, (place, at, _)) in scoped.iter().enumerate() {
             let overlaps = scoped[..i]
                 .iter()
-                .map(|(other, _)| (other, other.overlap(place)));
+                .map(|(other, _, _)| (other, other.overlap(place)));
             let Some((other, overlap)) = overlaps
                 .filter(|(_, overlap)| *overlap != Overlap::None)
                 .max_by_key(|(_, overlap)| *overlap == Overlap::Certain)
@@ -596,16 +682,16 @@ impl Checker<'_> {
             if overlap == Overlap::Certain {
                 self.error(
                     format!(
-                        "`&mut {o}` and `&mut {p}` are lent to one call, and each stores back to \
-                         the same place with no order between them; lend one, or pass a value"
+                        "`{taken}{o}` and `{taken}{p}` are {what}, and each stores back to the \
+                         same place with no order between them; lend one, or pass a value"
                     ),
                     *at,
                 );
             } else {
                 self.lost_write(
                     format!(
-                        "`&mut {o}` and `&mut {p}` may be one place, which each stores back to \
-                         when the call returns, so one write is lost"
+                        "`{taken}{o}` and `{taken}{p}` may be one place, which each stores back \
+                         to {when}, so one write is lost"
                     ),
                     *at,
                 );
@@ -613,15 +699,38 @@ impl Checker<'_> {
         }
     }
 
-    /// `assignment` writing `value`: the value runs, then its targets'
-    /// subscripts, then each target is written.
+    /// `assignment` writing `value`: each target's held element is read
+    /// first, then the value runs, then the targets' subscripts, then each
+    /// target is written and its held element stored back.
     fn assignment(&mut self, assignment: &Expr, value: &Expr) {
+        let held: Vec<(Place, Span, bool)> = assignment
+            .assigned_places()
+            .iter()
+            .filter_map(|target| {
+                Some((
+                    self.held_element(Write::Assign(target))?,
+                    target.span(),
+                    true,
+                ))
+            })
+            .collect();
+        let refused = self.refuse_nested_holds(&held);
+        self.refuse_shared_stores(&held, "", "assigned together", "when the assignment ends");
+        let open = self.scopes.len();
+        for (place, _, _) in &held {
+            self.open(place.clone(), ScopeKind::Held);
+        }
         self.visit_expr(value);
         for place in assignment.assigned_places() {
             self.visit_subscripts(place);
         }
+        self.scopes.truncate(open);
         for place in assignment.assigned_places() {
-            self.assigned(place, assignment.span());
+            if refused.contains(&place.span()) {
+                self.shift_scopes(place);
+            } else {
+                self.assigned(place, assignment.span());
+            }
         }
     }
 
@@ -704,6 +813,32 @@ impl Checker<'_> {
     fn if_expr(&mut self, e: &IfExpr) {
         self.conditional(&e.condition, &e.then_block, e.else_block.as_ref());
     }
+
+    /// One arm over `scrutinee`, already walked: a `match` arm, or the one
+    /// arm of `matches`, which has no body.
+    fn arm(
+        &mut self,
+        scrutinee: &Expr,
+        pattern: &Pattern,
+        guard: Option<&Expr>,
+        body: Option<&Expr>,
+    ) {
+        self.visit_pattern(pattern);
+        let opened = self.open_arm(scrutinee, pattern);
+        if let Some(guard) = guard {
+            if opened && let ScopeKind::Arm { holders } = &self.scopes[self.scopes.len() - 1].kind {
+                self.guarded = holders.clone();
+            }
+            self.visit_expr(guard);
+            self.guarded.clear();
+        }
+        if let Some(body) = body {
+            self.visit_expr(body);
+        }
+        if opened {
+            self.scopes.pop();
+        }
+    }
 }
 
 enum Found {
@@ -767,29 +902,17 @@ impl AstVisitor<'_> for Checker<'_> {
     fn visit_match_expr(&mut self, m: &MatchExpr) {
         self.visit_expr(&m.expr);
         for arm in &m.arms {
-            self.visit_pattern(&arm.pattern);
-            let opened = self.open_arm(&m.expr, &arm.pattern);
-            if let Some(guard) = &arm.guard {
-                if opened {
-                    let ScopeKind::Arm { holders } = &self.scopes[self.scopes.len() - 1].kind
-                    else {
-                        unreachable!("`open_arm` opened an arm scope")
-                    };
-                    self.guarded = holders.clone();
-                }
-                self.visit_expr(guard);
-                self.guarded.clear();
-            }
-            self.visit_expr(&arm.body);
-            if opened {
-                self.scopes.pop();
-            }
+            self.arm(&m.expr, &arm.pattern, arm.guard.as_ref(), Some(&arm.body));
         }
     }
 
     fn visit_expr(&mut self, expr: &Expr) {
         match expr {
             Expr::If(e) => self.if_expr(e),
+            Expr::Matches(m) => {
+                self.visit_expr(&m.expr);
+                self.arm(&m.expr, &m.pattern, m.guard.as_ref(), None);
+            }
             Expr::Closure(_) => {
                 self.closures += 1;
                 walk_expr(self, expr);
@@ -797,15 +920,21 @@ impl AstVisitor<'_> for Checker<'_> {
             }
             Expr::Assign(assign) => self.assignment(expr, &assign.value),
             Expr::CompoundAssign(assign) => self.assignment(expr, &assign.value),
-            Expr::Call(call) => self.call(&call.args, call.span, |this| walk_expr(this, expr)),
+            Expr::Call(call) => {
+                self.call(None, &call.args, call.span, |this| walk_expr(this, expr));
+            }
             Expr::MethodCall(call) => {
-                self.call(&call.args, call.span, |this| walk_expr(this, expr));
-                if self.sem.method_call_takes_mut_receiver(call.id) {
+                let writes = self.sem.method_call_takes_mut_receiver(call.id);
+                let receiver = writes.then_some(&call.receiver);
+                let refused = self.call(receiver, &call.args, call.span, |this| {
+                    walk_expr(this, expr);
+                });
+                if writes && !refused.contains(&call.receiver.span()) {
                     self.lent(&call.receiver, call.span);
                 }
             }
             Expr::StaticMethodCall(call) => {
-                self.call(&call.args, call.span, |this| walk_expr(this, expr));
+                self.call(None, &call.args, call.span, |this| walk_expr(this, expr));
             }
             // A place is read whole: its base is no read of its own.
             Expr::Ident(_) | Expr::FieldAccess(_) | Expr::Index(_)

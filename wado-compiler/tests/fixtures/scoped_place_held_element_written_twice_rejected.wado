@@ -1,0 +1,113 @@
+// A write holding a copy of an element stores the whole element back once it
+// ends. A second write to the same element inside it, or beside it with no
+// order between them, would be lost to that store.
+
+struct Tally {
+    n: i32,
+}
+
+impl Tally {
+    fn take_from(&mut self, other: &mut Tally) {
+        self.n += 1;
+        other.n += 1;
+    }
+}
+
+struct Pair {
+    left: Tally,
+    right: Tally,
+}
+
+struct Pairs {
+    l: i32,
+    r: i32,
+}
+
+impl IndexValue<i32> for Pairs {
+    type Output = Pair;
+
+    fn index_value(&self, _index: i32) -> Pair {
+        return Pair { left: Tally { n: self.l }, right: Tally { n: self.r } };
+    }
+}
+
+impl IndexAssign<i32> for Pairs {
+    type Output = Pair;
+
+    fn index_assign(&mut self, _index: i32, value: Pair) {
+        self.l = value.left.n;
+        self.r = value.right.n;
+    }
+}
+
+fn bump(t: &mut Tally) -> i32 {
+    t.n += 1;
+    return 1;
+}
+
+// The receiver and an argument each hold the element.
+fn receiver_and_argument(pairs: &mut Pairs) {
+    pairs[0].left.take_from(&mut pairs[0].right);
+}
+
+// The target holds the element while the value lends it.
+fn compound_target(pairs: &mut Pairs) {
+    pairs[0].left.n += bump(&mut pairs[0].right);
+}
+
+fn plain_target(pairs: &mut Pairs) {
+    pairs[0].left.n = bump(&mut pairs[0].right);
+}
+
+// Two targets of one assignment each hold the element.
+fn destructured_targets(pairs: &mut Pairs) {
+    [pairs[0].left.n, pairs[0].right.n] = [1, 2];
+}
+
+// The scrutinee holds the element through the arm.
+fn match_scrutinee(pairs: &mut Pairs) {
+    match &mut pairs[0].left {
+        t => {
+            bump(&mut pairs[0].right);
+            t.n = 1;
+        },
+    }
+}
+
+// The scrutinee of `matches` holds the element through its guard.
+fn matches_guard(pairs: &mut Pairs) -> bool {
+    return &mut pairs[0].left matches { t && bump(&mut pairs[0].right) == 1 };
+}
+
+// The container is replaced while the arm holds its element.
+fn replaced_under_hold() {
+    let mut pairs = Pairs { l: 0, r: 0 };
+    match &mut pairs[0].left {
+        t => {
+            pairs = Pairs { l: 5, r: 5 };
+            t.n = 1;
+        },
+    }
+}
+
+// One write after the other stores each back in turn.
+fn in_turn(pairs: &mut Pairs) {
+    bump(&mut pairs[0].right);
+    pairs[0].left.n = 1;
+}
+
+export fn run() {}
+
+__DATA__
+{
+    "compile_error": ":50:29: analysis error: `&mut pairs[0].left` and `&mut pairs[0].right` are lent to one call, and each stores back to the same place with no order between them; lend one, or pass a value",
+    "compile_errors_contains": [
+        ":55:29: analysis error: `pairs[0].right` stores its element back inside the scope of `pairs[0].left.n`, which holds a copy of the same element and stores it back over this write; write one of them first",
+        ":59:28: analysis error: `pairs[0].right` stores its element back inside the scope of `pairs[0].left.n`",
+        ":64:23: analysis error: `pairs[0].left.n` and `pairs[0].right.n` are assigned together, and each stores back to the same place with no order between them",
+        ":71:18: analysis error: `pairs[0].right` stores its element back inside the scope of `pairs[0].left`",
+        ":79:51: analysis error: `pairs[0].right` stores its element back inside the scope of `pairs[0].left`",
+        ":87:13: analysis error: `pairs` is assigned while a copy of `pairs[0].left` is held around it, which is stored back over the assignment; assign before the hold"
+    ],
+    "compile_errors_not_contains": [":95:", ":96:"]
+}

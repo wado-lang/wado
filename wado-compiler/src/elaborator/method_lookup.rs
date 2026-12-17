@@ -3740,22 +3740,30 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // Each impl of an overlapping pair meets the other, so the pair is
             // reported once, at the impl of the trait listed later. An impl a
             // newtype inherits knows no newtype, so it is reported here.
-            let clash = |on: TypeId, theirs: &[[TypeId; 3]]| {
-                let tt = self.tysys.type_table.borrow();
+            let clash = |on: TypeId, mine: Option<DefId>, theirs: &[(DefId, [TypeId; 3])]| {
                 let overlapping: Vec<_> = theirs
                     .iter()
-                    .filter_map(|&t| Some((t, tt.overlapping_outputs_agree([on, key, output], t)?)))
+                    .filter(|&&(block, [their_target, _, _])| {
+                        !self.bounds_rule_out(block, on)
+                            && mine.is_none_or(|mine| !self.bounds_rule_out(mine, their_target))
+                    })
+                    .filter_map(|&(_, t)| {
+                        let tt = self.tysys.type_table.borrow();
+                        Some((t, tt.overlapping_outputs_agree([on, key, output], t)?))
+                    })
                     .collect();
                 (
                     !overlapping.is_empty(),
                     overlapping.into_iter().find(|&(_, agree)| !agree),
                 )
             };
-            let (own_overlap, own_clash) = clash(target, &self.index_impl_heads(target, other));
+            let (own_overlap, own_clash) =
+                clash(target, Some(def), &self.index_impl_heads(target, other));
             let found = match own_clash {
                 _ if !own_overlap && inherited_from != target => {
                     clash(
                         inherited_from,
+                        None,
                         &self.index_impl_heads(inherited_from, other),
                     )
                     .1
@@ -3791,9 +3799,29 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// The `[target, key, Output]` of each impl of the indexing trait `item`
-    /// declared on `target`'s declaration, whatever instance it covers.
-    fn index_impl_heads(&self, target: TypeId, item: CompilerItem) -> Vec<[TypeId; 3]> {
+    /// Whether the bounds of the impl `block` keep it off `target`, a target
+    /// with no type parameter left. An open target may meet them somewhere.
+    fn bounds_rule_out(&self, block: DefId, target: TypeId) -> bool {
+        let args = {
+            let tt = self.tysys.type_table.borrow();
+            if tt.contains_type_param(target) {
+                return false;
+            }
+            tt.nominal_type_args(target).unwrap_or_default()
+        };
+        !self.tysys.check_impl_block_bounds(
+            &self.annotate_ctx,
+            block,
+            Some(target),
+            Some(&args),
+            Unsettled::MayHold,
+        )
+    }
+
+    /// The block and `[target, key, Output]` of each impl of the indexing
+    /// trait `item` declared on `target`'s declaration, whatever instance it
+    /// covers.
+    fn index_impl_heads(&self, target: TypeId, item: CompilerItem) -> Vec<(DefId, [TypeId; 3])> {
         let Some(trait_) = self.tysys.compiler_trait_def(item) else {
             return Vec::new();
         };
@@ -3805,11 +3833,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .filter_map(|block| {
                 let sig = self.tysys.signatures.impl_sig(block);
                 match sig.trait_type_args[..] {
-                    [key] if sig.trait_decl == Some(trait_) => Some([
-                        tt.impl_target_whole(block),
-                        key,
-                        *sig.associated_types.get("Output")?,
-                    ]),
+                    [key] if sig.trait_decl == Some(trait_) => Some((
+                        block,
+                        [
+                            tt.impl_target_whole(block),
+                            key,
+                            *sig.associated_types.get("Output")?,
+                        ],
+                    )),
                     _ => None,
                 }
             })

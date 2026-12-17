@@ -118,6 +118,33 @@ impl<T> IndexAssign<i32> for Bin<T> {
     fn index_assign(&mut self, _index: i32, _value: String) {}
 }
 
+// Impls whose bounds no one target meets serve no subscript together, so
+// their outputs may differ: `Bag<String>` is not `Small`.
+trait Small {}
+
+impl Small for i32 {}
+
+struct Bag<T> {
+    t: T,
+    n: i32,
+}
+
+impl<T: Small> IndexValue<i32> for Bag<T> {
+    type Output = T;
+
+    fn index_value(&self, _index: i32) -> T {
+        return self.t;
+    }
+}
+
+impl IndexAssign<i32> for Bag<String> {
+    type Output = i32;
+
+    fn index_assign(&mut self, _index: i32, value: i32) {
+        self.n = value;
+    }
+}
+
 export fn run() {}
 
 __DATA__
@@ -128,5 +155,6 @@ __DATA__
         "`IndexValue<i32>` for 'Booth' names `Output = Shown`, but `IndexRefMut<i32>` names `Output = Kept`",
         "`IndexRefMut<i32>` for 'Crate<T>' names `Output = Kept`, but `IndexValue<i32>` names `Output = Shown`",
         "`IndexAssign<i32>` for 'Bin<T>' names `Output = String`, but `IndexValue<i32>` names `Output = i32`"
-    ]
+    ],
+    "compile_errors_not_contains": ["'Bag"]
 }

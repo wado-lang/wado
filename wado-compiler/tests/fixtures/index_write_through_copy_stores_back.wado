@@ -257,6 +257,15 @@ test "a projected write is stored back" {
     assert p.n == 10;
 }
 
+test "a guarded arm over a held scrutinee stores it back" {
+    let mut c = Counter { n: 1 };
+    match &mut c[0] {
+        t && t.n == 1 => t.n = 4,
+        t => t.n = 0,
+    }
+    assert c.n == 4;
+}
+
 struct Room {
     racks: Counter,
 }
