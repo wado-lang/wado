@@ -2169,7 +2169,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let mut marked = ctx.marking_mut_places(&written);
         let mut settling = marked.settling(settled);
         self.resolve_expr(place, &mut settling, None);
-        self.refuse_lost_writes_into(place);
+        self.refuse_lost_receiver_writes(place);
     }
 
     /// Refuse a receiver read through a subscript that only `IndexRefMut`

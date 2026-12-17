@@ -2635,7 +2635,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 needs_deref: route != CompilerItem::IndexValue,
             },
         );
-        self.settle_store_back(id, access, route, info.output_type, |this| {
+        self.settle_store_back(id, access, route, |this| {
             let Some(assign) = find(this, CompilerItem::IndexAssign) else {
                 return false;
             };

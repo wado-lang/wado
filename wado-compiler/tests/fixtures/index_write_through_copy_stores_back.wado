@@ -132,3 +132,38 @@ test "a write behind a cell the element holds" {
     holders[0].tally.bump();
     assert tally.n == 10;
 }
+
+struct Tallies {
+    tally: Shared<Tally>,
+}
+
+impl IndexValue<i32> for Tallies {
+    type Output = Shared<Tally>;
+
+    fn index_value(&self, _index: i32) -> Shared<Tally> {
+        return self.tally;
+    }
+}
+
+impl IndexAssign<i32> for Tallies {
+    type Output = Shared<Tally>;
+
+    fn index_assign(&mut self, _index: i32, value: Shared<Tally>) {
+        self.tally = value;
+    }
+}
+
+fn replace(slot: &mut Shared<Tally>) {
+    *slot = Shared::new(Tally { n: 5 });
+}
+
+test "a cell element rebound through &mut is stored back" {
+    let first = Shared::new(Tally { n: 0 });
+    let mut tallies = Tallies { tally: first };
+    tallies[0].n = 3;
+    tallies[0].bump();
+    assert first.n == 4;
+    replace(&mut tallies[0]);
+    assert tallies.tally.n == 5;
+    assert first.n == 4;
+}

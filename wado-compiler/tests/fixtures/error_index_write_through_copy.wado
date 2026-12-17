@@ -40,7 +40,29 @@ fn other_key<D: IndexValue<i32, Output = Tally> + IndexAssign<i64, Output = Tall
     shelf[key].n = 1;
 }
 
+// `&mut` writes the element's slot itself, so a cell element is no exception:
+// rebinding the slot would land in the copy. A write behind the cell lands.
+struct Cells {
+    tally: Shared<Tally>,
+}
+
+impl IndexValue<i32> for Cells {
+    type Output = Shared<Tally>;
+
+    fn index_value(&self, _index: i32) -> Shared<Tally> {
+        return self.tally;
+    }
+}
+
+fn replace(slot: &mut Shared<Tally>) {
+    *slot = Shared::new(Tally { n: 5 });
+}
+
 export fn run() {
+    let mut cells = Cells { tally: Shared::new(Tally { n: 0 }) };
+    cells[0].n = 1;
+    cells[0].bump();
+    replace(&mut cells[0]);
     let mut shelf = Shelf { tally: Tally { n: 0 } };
     shelf[0].bump();
     let mut rack: Rack = { tally: Tally { n: 0 } };
@@ -56,6 +78,7 @@ __DATA__
         "cannot write through an element of 'C'",
         "cannot write through an element of 'Shelf'",
         "cannot write through an element of 'Rack'",
-        "cannot write through an element of 'D'"
+        "cannot write through an element of 'D'",
+        "cannot write through an element of 'Cells'"
     ]
 }

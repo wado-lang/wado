@@ -1587,56 +1587,68 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             })
     }
 
-    /// [`Self::refuse_lost_writes`] for a write into `place` itself, as `&mut`
-    /// and a `&mut self` receiver make.
+    /// Refuse a lost write into the slot `place` names, as `&mut place` makes,
+    /// whatever the slot holds, and through the places it projects from.
     pub(super) fn refuse_lost_writes_into(&self, place: &ast::Expr) {
+        self.refuse_lost_write(place);
+        self.refuse_lost_writes(place_bases(place));
+    }
+
+    /// Refuse a lost write through the receiver `place` of a method that
+    /// writes it. A receiver that is a reference or a cell is written behind,
+    /// in the value it names.
+    pub(super) fn refuse_lost_receiver_writes(&self, place: &ast::Expr) {
         self.refuse_lost_writes(std::iter::once(place).chain(place_bases(place)));
     }
 
-    /// Refuse each subscript among `written`, the place a write lands in and
-    /// the places it projects from, whose write would be lost. The walk ends at
-    /// the first reference or cell: a write behind one lands in what it names,
-    /// whatever handed it out.
+    /// Refuse a lost write among `written`, the places a write passes through,
+    /// outermost first. The walk ends at the first reference or cell: a write
+    /// behind one lands in what it names, whatever handed it out.
     fn refuse_lost_writes<'e>(&self, written: impl Iterator<Item = &'e ast::Expr>) {
         for place in written.take_while(|place| !self.is_reference_expr(place)) {
-            if let ast::Expr::Index(index) = place
-                && self.lost_writes.contains(&index.id)
-            {
-                let container = self.sem.types.expression_types[&index.expr.id()];
-                let _ = self.emit(TypeError::CannotMutate {
-                    message: format!(
-                        "cannot write through an element of '{}': it has no IndexRefMut, and no IndexAssign to store the copy back",
-                        self.tysys.type_id_to_string(self.tysys.through_ref(container))
-                    ),
-                    span: index.span,
-                });
-            }
+            self.refuse_lost_write(place);
         }
     }
 
-    /// Settle where a write through the subscript `id`, which `access`
-    /// dispatched to `route`, lands: in the container where `IndexRefMut`
-    /// hands out the element, in the one object every copy of a cell `element`
-    /// names, and otherwise in what `IndexRef` or `IndexValue` handed out,
-    /// which `store_back` records the `IndexAssign` dispatch storing back,
-    /// answering whether one serves. Where none does the write is lost, and
-    /// [`Self::refuse_lost_writes`] refuses it.
+    /// Refuse a write landing in `place` where it is a subscript whose write
+    /// [`Self::settle_store_back`] found lost.
+    fn refuse_lost_write(&self, place: &ast::Expr) {
+        if let ast::Expr::Index(index) = place
+            && self.lost_writes.contains(&index.id)
+        {
+            let container = self.sem.types.expression_types[&index.expr.id()];
+            let _ = self.emit(TypeError::CannotMutate {
+                message: format!(
+                    "cannot write through an element of '{}': it has no IndexRefMut, and no IndexAssign to store the copy back",
+                    self.tysys.type_id_to_string(self.tysys.through_ref(container))
+                ),
+                span: index.span,
+            });
+        }
+    }
+
+    /// Settle what a write through the subscript `id`, which `access`
+    /// dispatched to `route`, writes: the container's own element where
+    /// `IndexRefMut` hands it out, and otherwise what `IndexRef` or
+    /// `IndexValue` handed out, which `store_back` records the `IndexAssign`
+    /// dispatch storing back, answering whether one serves. Where none does,
+    /// a write that lands in the element is lost, and
+    /// [`Self::refuse_lost_writes`], which judges where each write lands,
+    /// refuses it.
     pub(super) fn settle_store_back(
         &mut self,
         id: AstId,
         access: IndexAccess,
         route: CompilerItem,
-        element: TypeId,
         store_back: impl FnOnce(&mut Self) -> bool,
     ) {
         let lost = access == IndexAccess::Mutable
             && route != CompilerItem::IndexRefMut
-            && !self.tysys.type_table.borrow().is_cell(element)
             && !store_back(self);
         if lost {
             self.lost_writes.insert(id);
         } else {
-            self.lost_writes.shift_remove(&id);
+            self.lost_writes.swap_remove(&id);
         }
     }
 
@@ -2429,7 +2441,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // The copy is stored back at the key it was read at, so only an
             // `IndexAssign` bound at that key serves.
             let key_type = resolved.param_types.first().copied();
-            self.settle_store_back(index.id, access, item, element, |this| {
+            self.settle_store_back(index.id, access, item, |this| {
                 let Some(assign) = this
                     .bound_index_method(&operand, index, container, CompilerItem::IndexAssign, ctx)
                     .filter(|assign| assign.param_types.first().copied() == key_type)
