@@ -1,0 +1,14 @@
+//! The README's example: the MLP's types, named as a program imports them.
+
+use { Cpu, Tensor } from "wado-lang:loam";
+use { Model, N as Batch, X1 as In, Y1 as Out, Weights, compute } from "./mlp.onnxtext"
+    with {
+        type: "onnxtext",
+        generator: { module: "wado-lang:loam" },
+    };
+
+fn infer(weights: Weights, x: &Tensor<f32, [Batch, In]>) -> Tensor<f32, [Batch, Out]> {
+    let mut cpu = Cpu {};
+    let mut model = Model::new(weights.params(&mut cpu));
+    return compute(&mut cpu, x, &mut model);
+}

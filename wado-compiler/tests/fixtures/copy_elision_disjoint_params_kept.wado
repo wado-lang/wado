@@ -1,0 +1,62 @@
+// A copy of what one parameter holds keeps its own objects wherever a write
+// through another parameter may reach its source: a parameter of the same
+// type, one whose type holds the other's, one holding a reference, and a
+// global.
+struct Preds { met: List<i32>, origin: i32 = -1 }
+struct Outer { inner: Preds, n: i32 }
+affine struct Writer { target: &mut List<i32> }
+
+global mut SINK: Preds = Preds { met: [] };
+
+#[inline("never")]
+fn same_type(a: &mut Preds, b: &Preds) -> i32 {
+    let snap = Preds { ..*b, origin: 0 };
+    a.met.push(9);
+    return snap.met.len();
+}
+
+#[inline("never")]
+fn nested(o: &mut Outer, p: &Preds) -> i32 {
+    let snap = Preds { ..*p, origin: 0 };
+    o.inner.met.push(9);
+    return snap.met.len();
+}
+
+#[inline("never")]
+fn through_reference(w: &mut Writer, p: &Preds) -> i32 {
+    let snap = Preds { ..*p, origin: 0 };
+    w.target.push(9);
+    return snap.met.len();
+}
+
+#[inline("never")]
+fn through_global(p: &Preds) -> i32 {
+    let snap = Preds { ..*p, origin: 0 };
+    SINK.met.push(9);
+    return snap.met.len();
+}
+
+test "a parameter of the same type" {
+    let mut p = Preds { met: [1, 2] };
+    assert same_type(&mut p, &p) == 2;
+    assert p.met.len() == 3;
+}
+
+test "a parameter whose type holds the other's" {
+    let mut o = Outer { inner: Preds { met: [1, 2] }, n: 0 };
+    assert nested(&mut o, &o.inner) == 2;
+    assert o.inner.met.len() == 3;
+}
+
+test "a parameter holding a reference" {
+    let mut p = Preds { met: [1, 2] };
+    let mut w = Writer { target: &mut p.met };
+    assert through_reference(&mut w, &p) == 2;
+    assert p.met.len() == 3;
+}
+
+test "a global" {
+    SINK = Preds { met: [1, 2] };
+    assert through_global(&SINK) == 2;
+    assert SINK.met.len() == 3;
+}

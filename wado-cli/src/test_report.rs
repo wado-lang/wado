@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 
 use wado_compiler::hashmap::IndexMap;
 
+use crate::markdown_examples;
 use crate::rss::live_suffix;
 use crate::test::{
     self, CompileFailure, LoadFailure, PackageRun, PackageTotals, TestOutcome, TestResult,
@@ -150,6 +151,22 @@ pub(crate) trait TestReporter: Send + Sync {
     fn on_run_done(&self, grand: &PackageTotals, multi_pkg: bool, wall: Duration);
     /// The last output of the run, after every summary.
     fn on_recap(&self) {}
+    /// The Markdown files the run read, after the tests' recap. The default
+    /// recaps the examples that break a rule.
+    fn on_markdown(&self, audits: &[markdown_examples::Audit]) {
+        let entries: Vec<(&str, Option<&str>)> = audits
+            .iter()
+            .flat_map(|a| &a.findings)
+            .map(|f| (f.at.as_str(), Some(f.why.as_str())))
+            .collect();
+        for line in test::failure_recap_lines("markdown example failures:", &entries) {
+            println!("{line}");
+        }
+    }
+    /// The run's results describe no single tree, because of `why`. Only TAP
+    /// has a form for this; the others leave it to the error the caller
+    /// prints on stderr.
+    fn on_bail_out(&self, _why: &str) {}
     /// The `--coverage` summary, or the profiles `--pgo` wrote, after the run
     /// is done.
     fn on_measured(&self, summary: &str) {
@@ -689,7 +706,7 @@ impl TapDoc {
 
 /// TAP14 output: `TAP version 14` and a leading `1..{file count}` plan
 /// (the file count is known upfront from discovery, before anything
-/// compiles), one top-level Test Point per file, and — for files with
+/// compiles), one top-level Test Point per file, Markdown included, and — for files with
 /// `test` blocks — a `# Subtest:` block nesting each test's own Test
 /// Point. `#[TODO]` maps onto TAP's own `TODO` directive (the feature it
 /// was modeled on); a TODO test that unexpectedly passes is reported
@@ -847,6 +864,29 @@ impl TestReporter for TapReporter {
                 self.comment(&line);
             }
         }
+    }
+
+    fn on_markdown(&self, audits: &[markdown_examples::Audit]) {
+        let mut doc = self.doc();
+        for audit in audits {
+            if audit.findings.is_empty() {
+                doc.register_standalone(format!("ok - {}", audit.path));
+                continue;
+            }
+            let message = audit
+                .findings
+                .iter()
+                .map(|f| format!("{}: {}", f.at, f.why))
+                .collect::<Vec<_>>()
+                .join("\n");
+            let mut block = vec![format!("not ok - {}", audit.path)];
+            block.extend(yaml_block("", &[("message", &message)]));
+            doc.register_standalone(block.join("\n"));
+        }
+    }
+
+    fn on_bail_out(&self, why: &str) {
+        println!("Bail out! {why}");
     }
 
     fn on_measured(&self, summary: &str) {

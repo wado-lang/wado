@@ -8,15 +8,20 @@ covers, and the work ahead.
 
 ## Library
 
+<!-- {"source": "./tests/readme_test.wado"} -->
+
 ````wado
 use { render, format, fenced_code_blocks } from "wado-lang:marl";
 
-let page = render("# Title\n\nSome *text*.\n");
-page.html;       // "<h1 id=\"title\">Title</h1>\n<p>Some <em>text</em>.</p>"
-page.headings;   // the outline: level, GFM slug, and text of each heading
+test {
+    let page = render("# Title\n\nSome *text*.\n");
+    assert page.html == "<h1 id=\"title\">Title</h1>\n<p>Some <em>text</em>.</p>";
+    assert page.headings.len() == 1;  // the outline: level, GFM slug, and text of each heading
 
-let tidy = format("*  item\n");                       // "- item\n"
-let blocks = fenced_code_blocks("```sh\nls\n```\n");  // each fence's language and body
+    assert format("*  item\n") == "- item\n";
+    let blocks = fenced_code_blocks("```sh\nls\n```\n");  // each fence's language and body
+    assert blocks.len() == 1;
+}
 ````
 
 - `render` escapes raw HTML as text and drops a link whose scheme is not

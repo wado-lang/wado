@@ -1,0 +1,24 @@
+use { CodeWriter, FnSpec, StructSpec, Vis } from "wado-lang:wadopoet";
+use { eval } from "core:eval";
+
+test {
+    let mut w = CodeWriter::new();
+    let mut s = StructSpec::new("Point", Vis::Pub);
+    s.set_doc("A point in the plane.");
+    s.add_field({ name: "x", type: "i32", vis: Vis::Pub }).add_field({ name: "y", type: "i32", vis: Vis::Pub });
+    s.add_field({ name: "label", type: "String", default: Option::Some("\"\"") });
+    s.emit(&mut w);
+    w.blank();
+
+    FnSpec::new("sum").add_param({ name: "p", type: "&Point" }).set_return_type("i32").emit(&mut w, |w| {
+        w.line("return p.x + p.y;");
+    });
+
+    // Run what it wrote: a caller builds a `Point`, `label` left to its default.
+    let caller = "use { print, Stdout } from \"core:cli\";
+export fn run() with Stdout { print(`${sum(&Point { x: 1, y: 2 })}`); }
+";
+    let out = eval(`${caller}${w.to_string()}`).unwrap();
+    assert out.status matches { Exited(0) };
+    assert out.stdout == "3";
+}
