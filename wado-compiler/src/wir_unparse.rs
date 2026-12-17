@@ -644,22 +644,13 @@ impl<'a> WirUnparser<'a> {
         } = instr
         {
             self.write_indent();
-            self.push_label(LabelBlockKind::If, None);
-            self.write("if ");
-            self.unparse_instr_inline(condition);
-            if let Some(ty) = result {
-                let ty_str = self.fmt_type(ty);
-                self.write(&format!(" -> {ty_str}"));
-            }
-            self.write(" {");
-            self.newline();
-            self.indent += 1;
-            for sub in then_body {
-                self.unparse_instr(sub);
-            }
-            self.indent -= 1;
-            self.unparse_else_chain(else_body.as_deref());
-            self.pop_label();
+            self.unparse_if_arm(
+                "if ",
+                condition,
+                result.as_ref(),
+                then_body,
+                else_body.as_deref(),
+            );
             self.newline();
             return;
         }
@@ -1454,10 +1445,7 @@ impl<'a> WirUnparser<'a> {
                     self.write(&format!("{lbl}: "));
                 }
                 self.write("block");
-                if let Some(ty) = result {
-                    let ty_str = self.fmt_type(ty);
-                    self.write(&format!(" -> {ty_str}"));
-                }
+                self.write_result_type(result.as_ref());
                 self.write(" {");
                 self.newline();
                 self.indent += 1;
@@ -1499,25 +1487,13 @@ impl<'a> WirUnparser<'a> {
                 if wrap {
                     self.write("(");
                 }
-                // Push If onto the label stack so `br N` inside can correctly
-                // count depths, but don't show a label since `if` is not a
-                // labeled construct in pseudo-Wado.
-                self.push_label(LabelBlockKind::If, None);
-                self.write("if ");
-                self.unparse_instr_inline(condition);
-                if let Some(ty) = result {
-                    let ty_str = self.fmt_type(ty);
-                    self.write(&format!(" -> {ty_str}"));
-                }
-                self.write(" {");
-                self.newline();
-                self.indent += 1;
-                for instr in then_body {
-                    self.unparse_instr(instr);
-                }
-                self.indent -= 1;
-                self.unparse_else_chain(else_body.as_deref());
-                self.pop_label();
+                self.unparse_if_arm(
+                    "if ",
+                    condition,
+                    result.as_ref(),
+                    then_body,
+                    else_body.as_deref(),
+                );
                 if wrap {
                     self.write(")");
                 }
@@ -1954,24 +1930,14 @@ impl<'a> WirUnparser<'a> {
             ] = else_body
                 && let ([], effective_cond) = self.effective_condition(condition)
             {
-                // Each else-if branch is a new If in Wasm depth terms.
-                self.push_label(LabelBlockKind::If, None);
                 self.write_indent();
-                self.write("} else if ");
-                self.unparse_instr_inline(&effective_cond);
-                if let Some(ty) = result {
-                    let ty_str = self.fmt_type(ty);
-                    self.write(&format!(" -> {ty_str}"));
-                }
-                self.write(" {");
-                self.newline();
-                self.indent += 1;
-                for instr in then_body {
-                    self.unparse_instr(instr);
-                }
-                self.indent -= 1;
-                self.unparse_else_chain(inner_else.as_deref());
-                self.pop_label();
+                self.unparse_if_arm(
+                    "} else if ",
+                    &effective_cond,
+                    result.as_ref(),
+                    then_body,
+                    inner_else.as_deref(),
+                );
                 return;
             }
             // Regular else
@@ -1987,6 +1953,40 @@ impl<'a> WirUnparser<'a> {
         // Close the if/else block
         self.write_indent();
         self.write("}");
+    }
+
+    /// Print `{head}{condition} {`, the arm, and the else chain behind it, from
+    /// where the output stands. Each `if`, a flattened `else if` included, is a
+    /// block depth in Wasm, so it takes a label no `br` shows.
+    fn unparse_if_arm(
+        &mut self,
+        head: &str,
+        condition: &WirInstr,
+        result: Option<&WirType>,
+        then_body: &[WirInstr],
+        else_body: Option<&[WirInstr]>,
+    ) {
+        self.push_label(LabelBlockKind::If, None);
+        self.write(head);
+        self.unparse_instr_inline(condition);
+        self.write_result_type(result);
+        self.write(" {");
+        self.newline();
+        self.indent += 1;
+        for instr in then_body {
+            self.unparse_instr(instr);
+        }
+        self.indent -= 1;
+        self.unparse_else_chain(else_body);
+        self.pop_label();
+    }
+
+    /// Print ` -> T` for a block that yields `T`.
+    fn write_result_type(&mut self, result: Option<&WirType>) {
+        if let Some(ty) = result {
+            let ty_str = self.fmt_type(ty);
+            self.write(&format!(" -> {ty_str}"));
+        }
     }
 
     fn unparse_type_comment(&mut self, type_idx: usize) {
