@@ -50,6 +50,12 @@ the positions where the declaration names it:
 | The referent of a `&mut T` or a `Shared<T>`                   | invariant     |
 | An argument of a projection (`T::Item`)                       | invariant     |
 
+A position inside another declaration's argument composes with that
+declaration's variance there: under a covariant argument it keeps its own,
+under a contravariant one it flips, and under an invariant one it is
+invariant. So `T` in a field `Consumer<T>`, where `Consumer` holds a `fn(T)`,
+is contravariant.
+
 A parameter named in several positions takes their combination: two that agree
 keep their variance, and two that differ make it invariant. A recursive
 declaration is solved as a fixpoint. A parameter no position names is
@@ -69,9 +75,13 @@ There is no variance annotation.
 
 A type and its subtype lower to the same Wasm type. The erasure drops what only
 the checker reads: whether a function type is `fn mut`, as it already drops the
-effect row. A resource and the resource it extends are one handle type. Where a
-type argument is covariant, `W<Sub>` is then a `W<Super>` with no conversion,
+effect row, and which resource a handle is, beyond its being one. Where a type
+argument is covariant, `W<Sub>` is then a `W<Super>` with no conversion,
 whatever `W` holds.
+
+`!` is no subtype of this kind inside another type: `fn() -> !` returns no Wasm
+value and `fn() -> i32` one, so the two cannot share a type. A `!` reaches a
+type only where a value converts, as it does today.
 
 ### One answer
 
@@ -89,8 +99,9 @@ shows in the documentation diff.
 
 ## Roadmap
 
-- [ ] Erase `is_mut` from function types, and assert that a type the check
-  relates to another erases to the same id.
+- [ ] Erase `is_mut` from function types, and which resource a handle type
+  names inside a type argument, and assert that a type the check relates to
+  another erases to the same id.
 - [ ] Infer each declaration's variances, and make the subtype check read them
   in place of the blanket invariance.
 - [ ] Move the variance rule into the specification, replacing the invariance
@@ -103,3 +114,6 @@ shows in the documentation diff.
 - `Option<!>` reaches `Option<T>` by rebuilding the value
   (`synthesis::widen`): the two lower to different Wasm types. It is a
   conversion, not a subtype relation of this WEP's kind, and stays one.
+- A recursive declaration can satisfy the combination rule with more than one
+  answer: `struct S<T> { a: T, b: Option<S<T>> }` is consistent as covariant
+  and as invariant in `T`. Which solution the fixpoint takes is not decided.
