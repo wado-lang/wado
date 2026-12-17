@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797497222950,
+  "lastUpdate": 1797499175494,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -95229,6 +95229,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/41c77b62970997e4d63ccaa2efa910f48ad3b4bb"
         },
         "date": 1797497222315,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7701,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25834,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 347167,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "61f36bff631d0cd6bd81c19b2457684900996e04",
+          "message": "Merge pull request #3102 from wado-lang/gfx/focused-allen-t5aml3\n\ndocs: say README examples are guaranteed to compile, in the package layout and wado test --help",
+          "timestamp": "2026-12-17T17:49:37+09:00",
+          "tree_id": "31dc784bf054d0af8fe0f9c08db35c488ec3fff9",
+          "url": "https://github.com/wado-lang/wado/commit/61f36bff631d0cd6bd81c19b2457684900996e04"
+        },
+        "date": 1797499174698,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
