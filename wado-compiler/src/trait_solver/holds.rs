@@ -2235,12 +2235,21 @@ fn fits_fn_bounds(
                 };
                 // The row widens as the head does: a call through the bound
                 // may perform every effect the bound's row names, so a
-                // function performing some of them fits.
-                if let (Some(SolverType::Tuple(row)), Some(SolverType::Tuple(bound_row))) =
+                // function performing some of them fits. A row an effect
+                // parameter opens covers any, the parameter taking the rest.
+                if let (Some(row @ SolverType::Tuple(_)), Some(bound_row)) =
                     (signature.last_mut(), bound_signature.last())
-                    && row.iter().all(|effect| bound_row.contains(effect))
                 {
-                    row.clone_from(bound_row);
+                    let covered = match (&*row, bound_row) {
+                        (SolverType::Tuple(effects), SolverType::Tuple(bound_effects)) => {
+                            effects.iter().all(|effect| bound_effects.contains(effect))
+                        }
+                        (_, SolverType::OpenRow(_)) => true,
+                        _ => false,
+                    };
+                    if covered {
+                        row.clone_from(bound_row);
+                    }
                 }
                 let fitted = SolverType::Decl(*bound_head, signature);
                 if !match_target(&fn_bound.shape, &fitted, bindings, deferred, unifier) {

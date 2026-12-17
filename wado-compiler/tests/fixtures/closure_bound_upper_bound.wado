@@ -77,11 +77,22 @@ impl<F: fn() with Stdout> Run for Holder<F> {
     fn run(&self) with Stdout { (self.f)(); }
 }
 
+struct Open<F> { f: F }
+
+trait RunOpen with _ { fn run(&self); }
+
+impl<effect E, F: fn() with (E, Stdout)> RunOpen for Open<F> {
+    fn run(&self) with (E, Stdout) { (self.f)(); }
+}
+
 test "a function performing less fills a bound's row" {
     let g: fn() = quiet;
     each(g);
     let h = Holder { f: g };
     h.run();
+    // A row an effect parameter opens covers any row the function performs.
+    let o = Open { f: g };
+    o.run();
 }
 
 test "an adapter over a fn closure" {

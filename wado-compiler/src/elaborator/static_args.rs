@@ -564,7 +564,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let Some(id) = declaring_impl else {
             return (declaring_args, SettledFrame::default());
         };
-        let slots = self.tysys.impl_slots(&self.annotate_ctx, id, &declaring_args);
+        let slots = self
+            .tysys
+            .impl_slots(&self.annotate_ctx, id, &declaring_args);
         let frame = SettledFrame::of_block(&mut self.tysys.type_table.borrow_mut(), id, &slots);
         (declaring_args, frame)
     }
