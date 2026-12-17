@@ -36,7 +36,7 @@ use crate::elaborator::sem::types::{
 };
 use crate::elaborator::synth::ArgClass;
 use crate::elaborator::trait_env::{ImplHeader, ImplTargetKey};
-use crate::elaborator::types::{IndexingTraitInfo, RequiredTrait};
+use crate::elaborator::types::{IndexingTraitInfo, KeyCandidate, RequiredTrait};
 use crate::elaborator::tysys::{operator_compiler_item, operator_trait_method};
 use crate::name::FqTraitName;
 use crate::source_place::{self, Step as PlaceStep};
@@ -1061,7 +1061,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // subscript resolves through `IndexRefMut` and carries the mutability in
         // the accessor's signature rather than upgrading a `&` reference.
         let expr_type = match (&unary.op, &unary.expr) {
-            (UnaryOp::MutRef, ast::Expr::Index(index)) => self.resolve_mut_ref_element(index, ctx),
+            (UnaryOp::MutRef, ast::Expr::Index(index)) => {
+                self.resolve_index_access(index, ctx, IndexAccess::Mutable)
+            }
             (UnaryOp::Ref, ast::Expr::Index(index)) => {
                 self.resolve_index_access(index, ctx, IndexAccess::Shared)
             }
@@ -1083,6 +1085,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         if unary.op == UnaryOp::MutRef {
             self.refuse_lost_writes_into(&unary.expr);
+            self.refuse_unscoped_elements(&unary.expr, ctx);
             self.record_mut_ref(&unary.expr, ctx);
             if self.place_roots_at_immutable_ref(&unary.expr) {
                 let _ = self.emit(TypeError::CannotMutate {
@@ -2421,6 +2424,24 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
     ) -> Option<TypeId> {
         let operand = self.bounded_operand(container)?;
+        let key_class = self.synthesize_arg_class(&index.index, ctx);
+        if matches!(key_class, ArgClass::IntLit | ArgClass::FloatLit) {
+            let candidates = access
+                .keyed()
+                .serving()
+                .iter()
+                .filter_map(|&(item, method)| {
+                    let resolved =
+                        self.bound_index_method(&operand, index, container, item, ctx)?;
+                    Some(KeyCandidate {
+                        key: resolved.param_types.first().copied(),
+                        trait_name: resolved.trait_name,
+                        method,
+                    })
+                })
+                .collect();
+            self.refuse_ambiguous_literal_key(candidates, &key_class, index.index.span());
+        }
         for &item in access.routes() {
             let Some((resolved, key)) =
                 self.index_method_through_bounds(&operand, index, container, item, ctx)
@@ -2916,7 +2937,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 /// read. A target that is the subscript itself is excluded: `IndexAssign`
 /// writes into that one.
 pub(super) fn projected_subscripts_of_place(target: &ast::Expr) -> Vec<AstId> {
-    place_bases(target).filter_map(subscript_id).collect()
+    projected_subscripts_of(target)
+        .map(|index| index.id)
+        .collect()
+}
+
+/// [`projected_subscripts_of_place`], as the subscripts themselves.
+pub(super) fn projected_subscripts_of(target: &ast::Expr) -> impl Iterator<Item = &ast::IndexExpr> {
+    place_bases(target).filter_map(as_subscript)
 }
 
 /// The subscripts a method call's receiver `place` passes through, `place`
@@ -2924,11 +2952,15 @@ pub(super) fn projected_subscripts_of_place(target: &ast::Expr) -> Vec<AstId> {
 pub(super) fn receiver_subscripts_of(place: &ast::Expr) -> Vec<&ast::IndexExpr> {
     std::iter::once(place)
         .chain(place_bases(place))
-        .filter_map(|expr| match expr {
-            ast::Expr::Index(index) => Some(&**index),
-            _ => None,
-        })
+        .filter_map(as_subscript)
         .collect()
+}
+
+fn as_subscript(expr: &ast::Expr) -> Option<&ast::IndexExpr> {
+    match expr {
+        ast::Expr::Index(index) => Some(index),
+        _ => None,
+    }
 }
 
 /// The expressions a place projects from, innermost last: `o[0][0]`, `o[0]`
@@ -2941,11 +2973,4 @@ fn place_bases(target: &ast::Expr) -> impl Iterator<Item = &ast::Expr> {
 /// Whether `place` projects a part out of its base.
 fn projects(place: &ast::Expr) -> bool {
     source_place::step(place).is_some_and(|(step, _)| step != PlaceStep::Deref)
-}
-
-fn subscript_id(expr: &ast::Expr) -> Option<AstId> {
-    match expr {
-        ast::Expr::Index(index) => Some(index.id),
-        _ => None,
-    }
 }

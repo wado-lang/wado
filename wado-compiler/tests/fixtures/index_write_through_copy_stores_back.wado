@@ -1,6 +1,8 @@
 // A write through a subscript that has no `IndexRefMut` reaches a copy of the
 // element, which the container's `IndexAssign` stores back: a field write, a
-// compound one and a `&mut self` call alike, on a concrete container and
+// compound one, a destructuring one and a `&mut self` call alike, landing on
+// the element or on a part of it, a copy within a copy stored back from the
+// inside out, on a concrete container and
 // through bounds, whether `IndexValue` or `IndexRef` reads the copy. A `&mut`
 // that replaces a reference element is stored back too. A write behind a cell
 // the element holds lands in the cell, so it needs no store back.
@@ -166,4 +168,121 @@ test "a cell element rebound through &mut is stored back" {
     replace(&mut tallies[0]);
     assert tallies.tally.n == 5;
     assert first.n == 4;
+}
+
+// An element `index_value` builds afresh: only the store back reaches the
+// container, wherever in the element the write lands.
+struct Counter {
+    n: i32,
+}
+
+impl IndexValue<i32> for Counter {
+    type Output = Tally;
+
+    fn index_value(&self, _index: i32) -> Tally {
+        return Tally { n: self.n };
+    }
+}
+
+impl IndexAssign<i32> for Counter {
+    type Output = Tally;
+
+    fn index_assign(&mut self, _index: i32, value: Tally) {
+        self.n = value.n;
+    }
+}
+
+struct Pair {
+    left: Tally,
+    right: Tally,
+}
+
+struct Pairs {
+    n: i32,
+}
+
+impl IndexValue<i32> for Pairs {
+    type Output = Pair;
+
+    fn index_value(&self, _index: i32) -> Pair {
+        return Pair { left: Tally { n: self.n }, right: Tally { n: 0 } };
+    }
+}
+
+impl IndexAssign<i32> for Pairs {
+    type Output = Pair;
+
+    fn index_assign(&mut self, _index: i32, value: Pair) {
+        self.n = value.left.n + value.right.n;
+    }
+}
+
+fn bump_tally(t: &mut Tally) {
+    t.n += 1;
+}
+
+test "a projected write is stored back" {
+    let mut c = Counter { n: 1 };
+    c[0].n = 7;
+    assert c.n == 7;
+    c[0].n += 2;
+    assert c.n == 9;
+    c[0].bump();
+    assert c.n == 10;
+    bump_tally(&mut c[0]);
+    assert c.n == 11;
+
+    let mut p = Pairs { n: 1 };
+    p[0].left.n = 5;
+    assert p.n == 5;
+    p[0].right.n += 3;
+    assert p.n == 8;
+    p[0].left.bump();
+    assert p.n == 9;
+    bump_tally(&mut p[0].right);
+    assert p.n == 10;
+}
+
+struct Room {
+    racks: Counter,
+}
+
+struct Rooms {
+    n: i32,
+}
+
+impl IndexValue<i32> for Rooms {
+    type Output = Room;
+
+    fn index_value(&self, _index: i32) -> Room {
+        return Room { racks: Counter { n: self.n } };
+    }
+}
+
+impl IndexAssign<i32> for Rooms {
+    type Output = Room;
+
+    fn index_assign(&mut self, _index: i32, value: Room) {
+        self.n = value.racks.n;
+    }
+}
+
+test "a copy within a copy is stored back from the inside out" {
+    let mut r = Rooms { n: 1 };
+    r[0].racks[0].n = 4;
+    assert r.n == 4;
+    r[0].racks[0].n += 1;
+    assert r.n == 5;
+    r[0].racks[0].bump();
+    assert r.n == 6;
+    bump_tally(&mut r[0].racks[0]);
+    assert r.n == 7;
+}
+
+test "a destructuring target is stored back" {
+    let mut c = Counter { n: 1 };
+    let mut x = 0;
+    [c[0].n, x] = [3, 4];
+    assert c.n == 3;
+    assert x == 4;
 }

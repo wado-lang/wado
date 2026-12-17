@@ -44,7 +44,7 @@ use super::coercion::{
 };
 use super::expr::UnionSource;
 use super::item::{bodiless_with_defaults, trait_methods_with_defaults};
-use super::operators::expected_type_use;
+use super::operators::{expected_type_use, projected_subscripts_of};
 use super::sem::{BodyKey, ModuleSemantics, TypeAnnotations};
 use super::transposition::Transposition;
 use super::typecheck::{admits_condition, widens};
@@ -111,7 +111,7 @@ use crate::tir::{
     TirHandlerBinding, TirLiteralPattern, TirMatchArm, TirStructField, TirStructPatternField,
     deref_to_layers, hold_hole, to_layers_of, wrapped_reference,
 };
-use crate::tir_place::{Step, base_through, local_index, reborrowed, root_mut, strip_casts};
+use crate::tir_place::{Step, base_through, reborrowed, root_local, root_mut, strip_casts};
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, remap_pattern_locals};
 use crate::token::{Quote, Span};
 use crate::unparse::{unparse_expr_source, unparse_pattern_source};
@@ -294,14 +294,55 @@ impl WritePlace {
     }
 }
 
-/// An element a call takes `&mut` of, read into `temp` ahead of the call and
-/// stored back after it (WEP: Writable References).
+/// An element a write reaches through a copy, read into `temp` ahead of the
+/// write and stored back after it (WEP: Writable References).
 pub(crate) struct ScopedElement {
     temp: u32,
+    /// The element whose temp holds this one's container, as `$held.items` in
+    /// `k[0].items[1]`.
+    within: Option<u32>,
     /// Binds the container's subscripts, the key and `temp`.
     prefix: Vec<TirStmt>,
     /// `container[key] = temp`.
     store: TirStmt,
+}
+
+/// Move onto `stmts` the prefix of the element held in `temp`, after those of
+/// the elements it is held within. Whether `temp` holds one of `elements`.
+fn take_held_prefix(elements: &mut [ScopedElement], temp: u32, stmts: &mut Vec<TirStmt>) -> bool {
+    let Some(at) = elements.iter().position(|e| e.temp == temp) else {
+        return false;
+    };
+    if let Some(outer) = elements[at].within {
+        take_held_prefix(elements, outer, stmts);
+    }
+    stmts.append(&mut elements[at].prefix);
+    true
+}
+
+/// The stores of `elements`, each after those of the elements held within it,
+/// which write into its temp.
+fn stores_inner_first(elements: Vec<ScopedElement>) -> Vec<TirStmt> {
+    fn visit(elements: &[ScopedElement], at: usize, order: &mut Vec<usize>) {
+        let temp = elements[at].temp;
+        for (inner, element) in elements.iter().enumerate().skip(at + 1) {
+            if element.within == Some(temp) {
+                visit(elements, inner, order);
+            }
+        }
+        order.push(at);
+    }
+    let mut order = Vec::with_capacity(elements.len());
+    for (at, element) in elements.iter().enumerate() {
+        if element.within.is_none() {
+            visit(&elements, at, &mut order);
+        }
+    }
+    let mut stores: Vec<Option<TirStmt>> = elements.into_iter().map(|e| Some(e.store)).collect();
+    order
+        .into_iter()
+        .map(|at| stores[at].take().expect("each element is stored once"))
+        .collect()
 }
 
 /// One step from a value into the part of it a sub-pattern matches.
@@ -5699,16 +5740,25 @@ impl<'a> Reify<'a> {
         }
     }
 
-    /// Wrap the compound-assign write in a `Block` that runs `prelude`
-    /// (the once-bound sub-piece `let`s) first. With no bindings the flat
-    /// write is returned unchanged, so pure targets (`x += 1`, `g += 1`)
-    /// keep their previous WIR shape.
-    fn wrap_prelude(&self, prelude: Vec<TirStmt>, write: TirExpr, span: Span) -> TirExpr {
-        if prelude.is_empty() {
+    /// `write` in a `Block` that runs `prelude` (the once-bound sub-piece
+    /// `let`s) and reads the `elements` it writes through first, and stores
+    /// those back after it. With neither the flat write is returned unchanged,
+    /// so pure targets (`x += 1`, `g += 1`) keep their previous WIR shape.
+    fn wrap_write(
+        mut prelude: Vec<TirStmt>,
+        mut elements: Vec<ScopedElement>,
+        write: TirExpr,
+        span: Span,
+    ) -> TirExpr {
+        if prelude.is_empty() && elements.is_empty() {
             return write;
+        }
+        for element in &mut elements {
+            prelude.append(&mut element.prefix);
         }
         let mut stmts = prelude;
         stmts.push(TirStmt::new(TirStmtKind::Expr(write), span));
+        stmts.extend(stores_inner_first(elements));
         TirExpr::new(
             TirExprKind::Block(TirBlock::new(stmts, span)),
             TypeTable::UNIT,
@@ -5780,9 +5830,10 @@ impl<'a> Reify<'a> {
         span: Span,
         ctx: &mut FunctionContext,
     ) -> TirExpr {
-        let place = self.reify_write_place(target, ctx);
+        let (place, elements) =
+            self.holding_target(target, ctx, |this, ctx| this.reify_write_place(target, ctx));
         let value = self.reify_expr(value, ctx, place.value_type());
-        place.write(value, span)
+        Self::wrap_write(Vec::new(), elements, place.write(value, span), span)
     }
 
     /// The place `target` names. An `IndexAssign` target replays the
@@ -5818,9 +5869,11 @@ impl<'a> Reify<'a> {
             let transposition = Transposition::of(assign).expect("annotate read a transposition");
             return self.reify_index_swap(&transposition, dispatch, span, ctx);
         }
-        let places: Vec<WritePlace> = targets
+        let places: Vec<(WritePlace, Vec<ScopedElement>)> = targets
             .iter()
-            .map(|target| self.reify_write_place(target, ctx))
+            .map(|target| {
+                self.holding_target(target, ctx, |this, ctx| this.reify_write_place(target, ctx))
+            })
             .collect();
         let value = self.reify_expr(&assign.value, ctx, None);
         let element_types = self
@@ -5857,16 +5910,14 @@ impl<'a> Reify<'a> {
             },
             span,
         )];
-        for (place, (name, index, type_id)) in places.into_iter().zip(bindings) {
+        for ((place, elements), (name, index, type_id)) in places.into_iter().zip(bindings) {
             let element = handed_on(TirExpr::new(
                 TirExprKind::Local { index, name },
                 type_id,
                 span,
             ));
-            stmts.push(TirStmt::new(
-                TirStmtKind::Expr(place.write(element, span)),
-                span,
-            ));
+            let write = Self::wrap_write(Vec::new(), elements, place.write(element, span), span);
+            stmts.push(TirStmt::new(TirStmtKind::Expr(write), span));
         }
         TirExpr::new(
             TirExprKind::Block(TirBlock::new(stmts, span)),
@@ -6051,7 +6102,9 @@ impl<'a> Reify<'a> {
         if let ast::Expr::Index(index_expr) = &compound.target
             && let Some(dispatch) = self.ann_index_assign_dispatch(index_expr.id)
         {
-            let recv = self.reify_expr(&index_expr.expr, ctx, None);
+            let (recv, elements) = self.holding_target(&compound.target, ctx, |this, ctx| {
+                this.reify_expr(&index_expr.expr, ctx, None)
+            });
             let index = self.reify_expr(&index_expr.index, ctx, None);
 
             let read = self.build_index_trait_read(&recv, &index, index_expr, span, ctx);
@@ -6064,17 +6117,19 @@ impl<'a> Reify<'a> {
                 index: Box::new(index),
                 dispatch: Box::new(dispatch),
             };
-            return self.wrap_prelude(prelude, place.write(combined, span), span);
+            return Self::wrap_write(prelude, elements, place.write(combined, span), span);
         }
 
         // General l-values (local, global, field-access, tuple index, deref):
         // the reified place's impure operands are already overridden to bound
         // locals, so read (a clone) and write share a pure skeleton.
-        let place = self.reify_expr(&compound.target, ctx, None);
+        let (place, elements) = self.holding_target(&compound.target, ctx, |this, ctx| {
+            this.reify_expr(&compound.target, ctx, None)
+        });
         let rhs = self.reify_expr(&compound.value, ctx, Some(place.type_id));
         let combined = self.build_compound_combined(place.clone(), rhs, op, compound);
         let write = WritePlace::Place(place).write(combined, span);
-        self.wrap_prelude(prelude, write, span)
+        Self::wrap_write(prelude, elements, write, span)
     }
 
     /// Reify the `?` postfix operator into the `Match` its operand type calls
@@ -6563,7 +6618,30 @@ impl<'a> Reify<'a> {
         ctx: &mut FunctionContext,
         reify: impl FnOnce(&mut Self, &mut FunctionContext) -> TirExpr,
     ) -> (TirExpr, Vec<ScopedElement>) {
-        let scoped: IndexSet<AstId> = scoped_subscripts(receiver, args)
+        self.holding(scoped_subscripts(receiver, args), ctx, reify)
+    }
+
+    /// `reify`, with each element the assignment target `target` projects
+    /// through held in a temp, for the caller to store back.
+    fn holding_target<T>(
+        &mut self,
+        target: &ast::Expr,
+        ctx: &mut FunctionContext,
+        reify: impl FnOnce(&mut Self, &mut FunctionContext) -> T,
+    ) -> (T, Vec<ScopedElement>) {
+        self.holding(projected_subscripts_of(target), ctx, reify)
+    }
+
+    /// `reify`, with each element of `subscripts` a write reaches through a
+    /// copy held in a temp, for the caller to store back.
+    fn holding<'e, T>(
+        &mut self,
+        subscripts: impl IntoIterator<Item = &'e ast::IndexExpr>,
+        ctx: &mut FunctionContext,
+        reify: impl FnOnce(&mut Self, &mut FunctionContext) -> T,
+    ) -> (T, Vec<ScopedElement>) {
+        let scoped: IndexSet<AstId> = subscripts
+            .into_iter()
             .filter(|index| self.ann_index_assign_dispatch(index.id).is_some())
             .map(|index| index.id)
             .collect();
@@ -6601,6 +6679,8 @@ impl<'a> Reify<'a> {
         ctx: &mut FunctionContext,
     ) -> TirExpr {
         let span = index.span;
+        let within = scoped_temp(&container)
+            .filter(|&temp| self.scoped_elements.iter().any(|e| e.temp == temp));
         let mut prefix = Vec::new();
         let container = self.bind_lent_ahead(ctx, container, &mut prefix);
         let key = self.reify_expr(&index.index, ctx, None);
@@ -6617,6 +6697,7 @@ impl<'a> Reify<'a> {
         );
         self.scoped_elements.push(ScopedElement {
             temp,
+            within,
             prefix,
             store,
         });
@@ -6725,9 +6806,8 @@ impl<'a> Reify<'a> {
             .expect("a scoped element is an argument of the call that read it");
         for (position, arg) in args.into_iter().enumerate().take(last + 1) {
             if let Some(temp) = scoped_temp(arg)
-                && let Some(at) = elements.iter().position(|e| e.temp == temp)
+                && take_held_prefix(&mut elements, temp, &mut prefix)
             {
-                prefix.append(&mut elements[at].prefix);
                 continue;
             }
             let value = arg.take();
@@ -6753,7 +6833,7 @@ impl<'a> Reify<'a> {
             stmts.push(TirStmt::new(TirStmtKind::Expr(returned), span));
         } else {
             let result = bind_fresh(ctx, "scoped_result", returned, &mut stmts);
-            stmts.extend(elements.into_iter().map(|e| e.store));
+            stmts.extend(stores_inner_first(elements));
             stmts.push(TirStmt::new(TirStmtKind::Expr(handed_on(result)), span));
         }
         *call = TirExpr::new(
@@ -7664,10 +7744,8 @@ impl<'a> Reify<'a> {
     /// `stmts` where `value` takes that element, so they are read in call
     /// order rather than after the defaults.
     fn read_held_element_ahead(&mut self, value: &TirExpr, stmts: &mut Vec<TirStmt>) {
-        if let Some(temp) = scoped_temp(value)
-            && let Some(element) = self.scoped_elements.iter_mut().find(|e| e.temp == temp)
-        {
-            stmts.append(&mut element.prefix);
+        if let Some(temp) = scoped_temp(value) {
+            take_held_prefix(&mut self.scoped_elements, temp, stmts);
         }
     }
 
@@ -10418,10 +10496,8 @@ impl<'a> Reify<'a> {
         span: Span,
         ctx: &mut FunctionContext,
     ) -> TirExpr {
-        let (mut prefix, stores): (Vec<TirStmt>, Vec<TirStmt>) = (
-            elements.iter().flat_map(|e| e.prefix.clone()).collect(),
-            elements.into_iter().map(|e| e.store).collect(),
-        );
+        let mut prefix: Vec<TirStmt> = elements.iter().flat_map(|e| e.prefix.clone()).collect();
+        let stores = stores_inner_first(elements);
         let (scrutinee, place) = if arms.iter().all(|(_, held)| held.is_empty()) {
             (scrutinee, None)
         } else {
@@ -11330,10 +11406,10 @@ fn unit_placeholder(span: Span) -> TirExpr {
     TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span)
 }
 
-/// The local an argument names, through the references a receiver takes, the
-/// ones it auto-derefs, and the casts `scoped_subscripts` looks past.
+/// The local an argument or a container is rooted at, past the casts
+/// `scoped_subscripts` looks past: a held element's temp, where it reaches one.
 fn scoped_temp(arg: &TirExpr) -> Option<u32> {
-    local_index(base_through(strip_casts(arg), Step::is_reference))
+    root_local(strip_casts(arg))
 }
 
 /// The call `expr` ends in, under the blocks that bind its defaults ahead.

@@ -23,6 +23,7 @@ use super::call::{CaseSite, DefaultWalk, WalkedDefault, slot_type_bindings};
 use super::coercion::{is_numeric_literal_expr, is_numeric_literal_target, range_endpoint_order};
 use super::exhaustiveness::{self, Case, DomainKind, IntDomain, Pat, Witness};
 use super::instantiate::{InstanceKind, Instantiated, Instantiation};
+use super::operators::receiver_subscripts_of;
 use super::pending_selection::{PendingOp, PendingOperator, Undecided};
 use super::synth::{ArgClass, KeyedAccess};
 use super::typecheck::{
@@ -166,7 +167,7 @@ pub(super) enum IndexAccess {
 
 impl IndexAccess {
     /// Which impls may serve it, and so which keys a literal may take.
-    fn keyed(self) -> KeyedAccess {
+    pub(super) fn keyed(self) -> KeyedAccess {
         match self {
             Self::Value | Self::Shared => KeyedAccess::Read,
             Self::Mutable => KeyedAccess::Write,
@@ -2532,17 +2533,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         TypeTable::ERROR
     }
 
-    /// The element `&mut index` reaches, through `IndexRefMut`.
-    pub(super) fn resolve_mut_ref_element(
-        &mut self,
-        index: &ast::IndexExpr,
-        ctx: &mut FunctionContext,
-    ) -> TypeId {
-        let type_id = self.resolve_index_access(index, ctx, IndexAccess::Mutable);
-        if !ctx.scoped_subscripts.contains(&index.id) {
-            self.refuse_unscoped_element(index);
+    /// Refuse a `&mut place` through each subscript it passes through and the
+    /// call being resolved does not hold for it ([`Self::refuse_unscoped_element`]).
+    pub(super) fn refuse_unscoped_elements(&self, place: &ast::Expr, ctx: &FunctionContext) {
+        for index in receiver_subscripts_of(place) {
+            if !ctx.scoped_subscripts.contains(&index.id) {
+                self.refuse_unscoped_element(index);
+            }
         }
-        type_id
     }
 
     /// Whether the subscript `index` dispatches to the indexing method named

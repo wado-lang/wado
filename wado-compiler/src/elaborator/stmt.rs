@@ -27,7 +27,7 @@ use super::{Elaborator, ForwardDefaults};
 use crate::ast::{BinaryOp, RangeKind, StructPatternField};
 use crate::compiler_item::CompilerItem;
 use crate::defs::DefId;
-use crate::elaborator::expr::MemberOwner;
+use crate::elaborator::expr::{IndexAccess, MemberOwner};
 use crate::elaborator::float_literal::FloatFormat;
 use crate::elaborator::sem::types::{
     BodyFacts, DesugarKind, ForOfIndexWalk, ForOfIteratorInfo, ForOfStart, InPlaceWalk,
@@ -3269,7 +3269,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             InPlaceWalk::EachTurn
         } else if self.borrows_in_place(iterable_type) {
             if let ast::Expr::Index(index) = iterable {
-                self.resolve_mut_ref_element(index, ctx);
+                self.resolve_index_access(index, ctx, IndexAccess::Mutable);
+                self.refuse_unscoped_elements(iterable, ctx);
             }
             InPlaceWalk::Held
         } else {

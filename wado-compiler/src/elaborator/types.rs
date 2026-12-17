@@ -12,6 +12,7 @@ use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::defs::DefId;
 use crate::elaborator::assert::AssertCaptureContext;
 use crate::elaborator::call::DefaultTypeBinding;
+use crate::elaborator::operators::receiver_subscripts_of;
 use crate::elaborator::reify::ReifyAssertCaptureContext;
 use crate::elaborator::sem::decls::ModuleDecls;
 use crate::elaborator::trait_env::TraitEnv;
@@ -3749,29 +3750,23 @@ pub(super) struct FunctionContext {
 }
 
 /// The subscripts a call with `receiver` and `args` may take as a scoped `&mut`
-/// (WEP: Writable References): a receiver `xs[i]`, and an argument `&mut xs[i]`,
-/// cast to another reference or not. Whether one is depends on its element,
-/// which the subscript's resolution decides.
+/// (WEP: Writable References): those a receiver place passes through, and those
+/// an argument `&mut place` does, cast to another reference or not. Whether one
+/// is depends on its element, which the subscript's resolution decides.
 pub(super) fn scoped_subscripts<'e>(
     receiver: Option<&'e ast::Expr>,
     args: &'e [ast::Expr],
 ) -> impl Iterator<Item = &'e ast::IndexExpr> {
-    let receiver = match receiver {
-        Some(ast::Expr::Index(index)) => Some(&**index),
-        _ => None,
-    };
     receiver
         .into_iter()
-        .chain(args.iter().filter_map(lent_subscript))
+        .chain(args.iter().filter_map(lent_place))
+        .flat_map(receiver_subscripts_of)
 }
 
-/// The subscript an argument `&mut xs[i]` lends, cast to another type or not.
-pub(super) fn lent_subscript(arg: &ast::Expr) -> Option<&ast::IndexExpr> {
+/// The place an argument `&mut place` lends, cast to another type or not.
+fn lent_place(arg: &ast::Expr) -> Option<&ast::Expr> {
     match arg.past_casts() {
-        ast::Expr::Unary(unary) if unary.op == ast::UnaryOp::MutRef => match &unary.expr {
-            ast::Expr::Index(index) => Some(index),
-            _ => None,
-        },
+        ast::Expr::Unary(unary) if unary.op == ast::UnaryOp::MutRef => Some(&unary.expr),
         _ => None,
     }
 }

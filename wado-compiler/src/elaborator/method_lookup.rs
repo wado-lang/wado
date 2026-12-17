@@ -3741,8 +3741,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Refuse an indexing impl whose `Output` differs from the one another
-    /// indexing trait names on its target at its key: a subscript takes
-    /// whichever trait its access needs, so they must agree on the element.
+    /// indexing trait names on its target at its key, the target's own impl or
+    /// the one a newtype target inherits: a subscript takes whichever trait its
+    /// access needs, so they must agree on the element.
     pub(super) fn enforce_index_outputs_agree(&mut self, impl_block: &ast::ImplBlock) {
         const OUTPUT_TRAITS: [(CompilerItem, &str); 4] = [
             (CompilerItem::IndexValue, "index_value"),
@@ -3765,10 +3766,22 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return;
         };
         let target = self.tysys.type_table.borrow().impl_target_whole(def);
-        // A pair is reported once, at the impl of the trait listed later.
-        for &(other, method_name) in &OUTPUT_TRAITS[..position] {
-            let Some(found) = self.find_indexing_trait_impl(target, other, method_name, Some(key))
-            else {
+        let inherited_from = self.tysys.newtype_base_lookup(target);
+        for (at, &(other, method_name)) in OUTPUT_TRAITS.iter().enumerate() {
+            if at == position {
+                continue;
+            }
+            // A pair on one target is reported once, at the impl of the trait
+            // listed later; an inherited impl is reported at the newtype's.
+            let found = match self.find_indexing_trait_impl(target, other, method_name, Some(key)) {
+                Some(own) if at < position => Some(own),
+                Some(_) => None,
+                None if inherited_from != target => {
+                    self.find_indexing_trait_impl(inherited_from, other, method_name, Some(key))
+                }
+                None => None,
+            };
+            let Some(found) = found else {
                 continue;
             };
             if found.output_type == output {
@@ -3986,32 +3999,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         )
     }
 
-    /// Every impl `access` on the container may dispatch to: `IndexValue` and
-    /// `IndexRef` for a read, `IndexAssign` and `IndexRefMut` for a write, and
-    /// all four for a receiver.
+    /// Every impl `access` on the container may dispatch to
+    /// ([`KeyedAccess::serving`]).
     pub(super) fn index_key_candidates(
         &mut self,
         base_type_id: TypeId,
         access: KeyedAccess,
     ) -> Vec<KeyCandidate> {
-        let serving: &[(CompilerItem, &str)] = match access {
-            KeyedAccess::Read => &[
-                (CompilerItem::IndexValue, "index_value"),
-                (CompilerItem::IndexRef, "index_ref"),
-            ],
-            KeyedAccess::Write => &[
-                (CompilerItem::IndexAssign, "index_assign"),
-                (CompilerItem::IndexRefMut, "index_ref_mut"),
-            ],
-            KeyedAccess::Either => &[
-                (CompilerItem::IndexValue, "index_value"),
-                (CompilerItem::IndexRef, "index_ref"),
-                (CompilerItem::IndexAssign, "index_assign"),
-                (CompilerItem::IndexRefMut, "index_ref_mut"),
-            ],
-        };
         let mut found = Vec::new();
-        for &(item, method) in serving {
+        for &(item, method) in access.serving() {
             let written = self.indexing_trait_impls(base_type_id, item, method, None);
             found.extend(written.into_iter().filter_map(|info| {
                 Some(KeyCandidate {
