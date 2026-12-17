@@ -684,9 +684,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let self_slot = TypeParamId::trait_self(trait_decl);
         let mut slots = TypeArgMap::default();
         slots.insert(self_slot, target);
+        let mut header_space = ParamSpace::new();
         for supplied in trait_params_from_impl(&header.type_params, &trait_args) {
             let &arg = supplied.arg.expect("defaults fill every argument");
             slots.insert(slot(supplied.slot), arg);
+            header_space.push((
+                ParamRef::declared(supplied.param, &self.tysys.resolutions),
+                arg,
+            ));
         }
         let answers: Vec<ProjectionAnswer> = impl_sig
             .associated_types
@@ -781,7 +786,59 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 )))
                 .chain(closure_bounds);
             self.report_signature_mismatches(&header.name, method, positions);
+            self.enforce_impl_method_bounds(method, &declared.sig, written, &header_space);
         }
+    }
+
+    /// Require each of `method`'s own type parameters to need no more than
+    /// the trait method `declared` does of it: a caller through the trait
+    /// passes what the trait's bounds admit. The impl's bounds are asked of
+    /// the parameter bounded by the trait's alone, read at this impl, so a
+    /// supertrait of a trait bound is met as any bound is.
+    fn enforce_impl_method_bounds(
+        &mut self,
+        method: &ast::Function,
+        declared: &sig::MethodSig,
+        written: &sig::MethodSig,
+        header_space: &ParamSpace,
+    ) {
+        let impl_params = sig::own_params_of(&method.type_params);
+        let ids = written.own_type_param_ids();
+        let mut space = header_space.clone();
+        space.extend(ParamRef::space(
+            &declared.own_params,
+            &ids,
+            &self.tysys.resolutions,
+        ));
+        let self_binding = self.self_binding();
+        let mut scope = self.enter_inherited_type_param_scope();
+        for ((trait_param, impl_param), &id) in
+            declared.own_params.iter().zip(&impl_params).zip(&ids)
+        {
+            let index = scope
+                .tysys
+                .type_table
+                .borrow()
+                .type_param_id(id)
+                .expect("a method's own parameter is a declared slot")
+                .index;
+            // The `affine` mark is compared on its own, where the impl's is
+            // checked against the trait's.
+            let binder = BinderInScope::declared(index, id, impl_param);
+            let bounds = ScopedBound::pin_declared(trait_param, self_binding)
+                .into_iter()
+                .map(|bound| bound.in_space(space.clone()))
+                .collect();
+            scope.bind_param(&impl_param.name, binder, bounds);
+        }
+        scope.enforce_type_arg_bounds(
+            &impl_params,
+            &ids,
+            &[],
+            self_binding,
+            &EffectRows::default(),
+            method.name_span,
+        );
     }
 
     /// Require each handler method to take and return what its operation

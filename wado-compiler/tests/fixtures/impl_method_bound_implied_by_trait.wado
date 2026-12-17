@@ -1,0 +1,25 @@
+// An impl method may require less of its own type parameters than the trait
+// method does: `T: Eq` follows from the trait's `T: Ord`, a supertrait, and
+// no bound at all follows from anything.
+
+trait Call with () {
+    fn call<T: Ord>(&self, a: T, b: T) -> bool;
+    fn plain<T: Ord>(&self, a: T, b: T) -> bool;
+}
+
+struct S {}
+
+impl Call for S {
+    fn call<T: Eq>(&self, a: T, b: T) -> bool { return a == b; }
+    fn plain<U>(&self, a: U, b: U) -> bool { return true; }
+}
+
+fn through<C: Call>(c: &C) -> bool {
+    return c.call("a", "a") && c.plain(1, 2);
+}
+
+test {
+    assert S {}.call(1, 1);
+    assert !S {}.call(1, 2);
+    assert through(&S {});
+}
