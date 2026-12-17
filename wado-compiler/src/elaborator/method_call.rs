@@ -497,7 +497,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             args: args_ast,
             expected_type,
             span,
-            required_trait: given_trait,
+            required_trait,
         } = input;
         // NOTE: args are resolved later (after method lookup) to enable literal coercion
         // using the method's parameter types as expected types.
@@ -532,7 +532,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         // A default body's author reached this call through a bound, which
         // names its trait as a qualified call names one.
-        let selection = match (&given_trait, call_id) {
+        let selection = match (&required_trait, call_id) {
             (None, Some(call)) => self.abstract_selection(call),
             _ => None,
         };
@@ -553,7 +553,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // it is trait-impl lookup too, and skipping it would send
         // `IntoIterator::into_iter(&list)` to the base type's impl where
         // `(&list).into_iter()` selects `impl IntoIterator for &List<T>`.
-        let required_trait = given_trait.as_ref().or(declared_trait.as_ref());
+        let required_trait = required_trait.as_ref().or(declared_trait.as_ref());
 
         // The handle argument-directed selection classifies through (WEP
         // 2026-07-31). Constructing it costs nothing: a class is synthesized
