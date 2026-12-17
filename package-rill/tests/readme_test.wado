@@ -1,0 +1,23 @@
+use { build, element, flush, scope, signal } from "wado-lang:rill";
+use { Element, Event, SurfaceDom } from "wado-lang:web";
+
+test {
+    let mut dom = SurfaceDom::new();
+    with &mut dom do {
+        let count = signal(0);
+        let mut button: Option<Element> = null;
+        let mut dispose = scope(|| {
+            let view = element("button")
+                .children([|| `clicked ${count.get()} times`])
+                .on("click", |_event: Event| count.set(count.get() + 1));
+            button = Option::Some(build(view));
+        });
+        assert button.unwrap().text_content() == Option::Some("clicked 0 times");
+
+        count.set(2);
+        flush();
+        assert button.unwrap().text_content() == Option::Some("clicked 2 times");
+
+        dispose();
+    };
+}

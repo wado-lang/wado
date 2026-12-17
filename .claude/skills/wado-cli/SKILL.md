@@ -213,6 +213,12 @@ changed: the summary names it on a `cached:` line. A file whose tests perform an
 effect beyond writing to stdout or stderr and drawing insecure randomness (a
 clock, secure randomness, a file) always runs.
 
+A run also reads the package's `*.md` files. Every `wado` block of a package's
+`README.md` quotes a file the run compiles, named in a
+`<!-- {"source": "./path.wado"} -->` comment before it; a sketch is a `text`
+block. [Markdown Examples](../../../docs/spec-testing.md#markdown-examples)
+states the rule.
+
 `--coverage` prints a per-file summary after the run. `coverage.json` names,
 for each region, the tests that ran it. `wado dump --coverage-plan file.wado`
 shows the regions a file is measured by.

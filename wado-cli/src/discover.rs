@@ -137,6 +137,8 @@ impl std::error::Error for WalkError {}
 struct DiscoveryResult {
     /// `*.wado` files belonging to this package, sorted.
     files: Vec<PathBuf>,
+    /// `*.md` files belonging to this package, sorted.
+    markdown: Vec<PathBuf>,
     /// Sub-directories skipped because they contain their own `wado.toml`.
     /// [`discover_tree`] recurses into them as separate package contexts.
     subpackages: Vec<PathBuf>,
@@ -183,14 +185,19 @@ fn discover_wado_files(
         &mut result,
     )?;
 
-    for path in result.files.iter_mut().chain(&mut result.subpackages) {
-        *path = root.join(
-            path.strip_prefix(&walk_root)
-                .expect("walk stays under its root"),
-        );
+    for list in [
+        &mut result.files,
+        &mut result.markdown,
+        &mut result.subpackages,
+    ] {
+        for path in list.iter_mut() {
+            *path = root.join(
+                path.strip_prefix(&walk_root)
+                    .expect("walk stays under its root"),
+            );
+        }
+        list.sort();
     }
-    result.files.sort();
-    result.subpackages.sort();
     Ok(result)
 }
 
@@ -295,6 +302,8 @@ fn walk_dir(
             walk_dir(walk, &path, below.as_ref(), listings, visited, out)?;
         } else if path.extension().is_some_and(|ext| ext == "wado") {
             out.files.push(path);
+        } else if path.extension().is_some_and(|ext| ext == "md") {
+            out.markdown.push(path);
         }
     }
     Ok(())
@@ -321,11 +330,13 @@ fn entry_metadata(path: &Path) -> Result<Option<fs::Metadata>, WalkError> {
 // Directory expansion
 // ---------------------------------------------------------------------------
 
-/// One package reached by a directory walk, and the `*.wado` files it owns.
+/// One package reached by a directory walk, and the `*.wado` and `*.md` files
+/// it owns.
 #[derive(Debug)]
 pub struct PackageFiles {
     pub root: PathBuf,
     pub files: Vec<PathBuf>,
+    pub markdown: Vec<PathBuf>,
 }
 
 /// Asked once per package root reached, because the globs are written
@@ -378,6 +389,7 @@ pub fn discover_tree(root: &Path, filters: Filters<'_>) -> Result<Vec<PackageFil
         packages.push(PackageFiles {
             root: pkg_root,
             files: result.files,
+            markdown: result.markdown,
         });
     }
     Ok(packages)
@@ -400,17 +412,40 @@ fn walk_package(
 /// The `*.wado` files one directory argument expands to. Matching nothing is
 /// an error: silence cannot distinguish an over-eager filter from an empty tree.
 pub fn files_in_dir(dir: &Path, filters: Filters<'_>) -> Result<Vec<PathBuf>, CliExit> {
-    let files: Vec<PathBuf> = discover_dir(dir, filters)?
-        .into_iter()
-        .flat_map(|pkg| pkg.files)
-        .collect();
+    let (files, _) = walk_sources(dir, filters)?;
     if files.is_empty() {
-        return Err(CliExit::error(format!(
-            "no .wado files found in directory '{}'",
-            dir.display()
-        )));
+        return Err(found_nothing(dir, ".wado files"));
     }
     Ok(files)
+}
+
+/// The `*.wado` and the `*.md` files one directory argument expands to, for
+/// `wado test`, which reads both. Matching neither is an error, as in
+/// [`files_in_dir`].
+pub fn sources_in_dir(
+    dir: &Path,
+    filters: Filters<'_>,
+) -> Result<(Vec<PathBuf>, Vec<PathBuf>), CliExit> {
+    let (files, markdown) = walk_sources(dir, filters)?;
+    if files.is_empty() && markdown.is_empty() {
+        return Err(found_nothing(dir, ".wado or .md files"));
+    }
+    Ok((files, markdown))
+}
+
+fn walk_sources(dir: &Path, filters: Filters<'_>) -> Result<(Vec<PathBuf>, Vec<PathBuf>), CliExit> {
+    let (files, markdown): (Vec<_>, Vec<_>) = discover_dir(dir, filters)?
+        .into_iter()
+        .map(|pkg| (pkg.files, pkg.markdown))
+        .unzip();
+    Ok((
+        files.into_iter().flatten().collect(),
+        markdown.into_iter().flatten().collect(),
+    ))
+}
+
+fn found_nothing(dir: &Path, what: &str) -> CliExit {
+    CliExit::error(format!("no {what} found in directory '{}'", dir.display()))
 }
 
 /// Expand one directory argument. A `dir` inside a package is walked from that
@@ -458,12 +493,15 @@ fn retain_under(packages: Vec<PackageFiles>, dir: &Path) -> Vec<PackageFiles> {
     packages
         .into_iter()
         .filter_map(|mut pkg| {
-            pkg.files = pkg
-                .files
-                .iter()
-                .filter_map(|p| Some(dir.join(absolute(p).strip_prefix(&dir_abs).ok()?)))
-                .collect();
-            (!pkg.files.is_empty()).then_some(pkg)
+            let under = |files: &[PathBuf]| -> Vec<PathBuf> {
+                files
+                    .iter()
+                    .filter_map(|p| Some(dir.join(absolute(p).strip_prefix(&dir_abs).ok()?)))
+                    .collect()
+            };
+            pkg.files = under(&pkg.files);
+            pkg.markdown = under(&pkg.markdown);
+            (!pkg.files.is_empty() || !pkg.markdown.is_empty()).then_some(pkg)
         })
         .collect()
 }
@@ -1265,6 +1303,22 @@ mod tests {
         assert!(err.message.contains("no .wado files found"), "{err:?}");
     }
 
+    // `wado test` reads Markdown as it reads source, so a directory of guides
+    // alone is a directory with files in it.
+    #[test]
+    fn a_directory_of_markdown_alone_has_sources() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        write_manifest(root, "");
+        touch(&root.join("docs/guide.md"));
+
+        let (files, markdown) = sources_in_dir(&root.join("docs"), &section_filters).unwrap();
+        assert_eq!(files, [] as [PathBuf; 0]);
+        assert_eq!(markdown, [root.join("docs/guide.md")]);
+        let err = files_in_dir(&root.join("docs"), &section_filters).unwrap_err();
+        assert!(err.message.contains("no .wado files found"), "{err:?}");
+    }
+
     // A manifest found only in an ancestor governs a different root, so its
     // globs must not be applied to this one. Reaching up would exclude
     // `sub/skip.wado` here, because the pattern is relative to `root`.
@@ -1290,13 +1344,18 @@ mod tests {
     }
 
     fn retained(files: &[&str], dir: &str) -> Vec<String> {
+        let (markdown, files) = files
+            .iter()
+            .map(PathBuf::from)
+            .partition(|p| p.extension().is_some_and(|e| e == "md"));
         let pkg = PackageFiles {
             root: PathBuf::from("pkg"),
-            files: files.iter().map(PathBuf::from).collect(),
+            files,
+            markdown,
         };
         retain_under(vec![pkg], Path::new(dir))
             .into_iter()
-            .flat_map(|pkg| pkg.files)
+            .flat_map(|pkg| pkg.files.into_iter().chain(pkg.markdown))
             .map(|p| display_path(&p))
             .collect()
     }
@@ -1307,6 +1366,25 @@ mod tests {
         assert_eq!(retained(&files, "pkg/lib/core"), ["pkg/lib/core/a.wado"]);
         // Shell completion writes `wado test some/dir/`.
         assert_eq!(retained(&files, "pkg/lib/core/"), ["pkg/lib/core/a.wado"]);
+        let docs = ["pkg/lib/core/a.md", "pkg/lib/core2/a.md"];
+        assert_eq!(retained(&docs, "pkg/lib/core"), ["pkg/lib/core/a.md"]);
+    }
+
+    // The walk and the filters that select a `*.wado` file select a `*.md` one
+    // at the same path alike.
+    #[test]
+    fn markdown_is_found_where_source_is() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        fixture::write_manifest(root, "[test]\nexclude = [\"gen/**\"]\n");
+        for name in ["README.md", "a.wado", "gen/b.md", "gen/b.wado", "notes.txt"] {
+            fixture::touch(&root.join(name));
+        }
+        let filters =
+            |pkg: &Path| filters_at(pkg, |m| (&m.test.exclude, &m.test.include), &[""; 0]);
+        let (files, markdown) = sources_in_dir(root, &filters).unwrap();
+        assert_eq!(files, [root.join("a.wado")]);
+        assert_eq!(markdown, [root.join("README.md")]);
     }
 
     #[test]

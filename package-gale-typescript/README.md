@@ -5,11 +5,15 @@ A TypeScript parser for Wado programs: the
 TypeScript grammar, built by [Gale](../package-gale/README.md), with the base
 classes its predicates and actions call ported to Wado.
 
+<!-- {"source": "./tests/readme_test.wado"} -->
+
 ```wado
 use { Dialect, parse_typescript } from "wado-lang:gale-typescript";
 
-let result = parse_typescript("const x: number = 1;", Dialect::Ts);
-assert result.diagnostics.is_empty();
+test {
+    let result = parse_typescript("const x: number = 1;", Dialect::Ts);
+    assert result.diagnostics.is_empty();
+}
 ```
 
 ## Dialects
