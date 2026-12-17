@@ -624,9 +624,7 @@ impl TypeSystem {
             Type::Tuple(elems) => nested_pin(elems),
             // A function type is spelled by its whole shape, so a head in the
             // parameter list names as much as the return type does.
-            Type::Function(ft) => {
-                nested_pin(&ft.params) && self.arg_pins(&ft.return_type)
-            }
+            Type::Function(ft) => nested_pin(&ft.params) && self.arg_pins(&ft.return_type),
             Type::Generic(g) => self.head_is_declared(arg) && nested_pin(&g.args),
             Type::NamespacedGeneric(ns) => self.head_is_declared(arg) && nested_pin(&ns.args),
             Type::Named(_) => self.head_is_declared(arg),

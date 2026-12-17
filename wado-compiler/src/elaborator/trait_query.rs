@@ -32,7 +32,6 @@ use super::trait_env::{
     receiver_as_written,
 };
 use super::type_resolution::ParamSpace;
-use super::typecheck::TypeCheckResult;
 use super::types::{
     MethodInfo, MethodOwner, OperatorImpl, OverloadedCallForm, ParamList, ResolvedTraitMethod,
     SigPosition, TraitMethodMatch, TypeError, TypeLookup,
@@ -3166,25 +3165,25 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// `type_args`. An argument inference still owes fits as it settles
     /// (`Obligation::FnBound`), and one naming a reported error was reported
     /// where it failed.
-    fn enforce_fn_bounds(&mut self, params: &[ast::GenericParam], type_args: &[TypeId], span: Span) {
+    fn enforce_fn_bounds(
+        &mut self,
+        params: &[ast::GenericParam],
+        type_args: &[TypeId],
+        span: Span,
+    ) {
         let site = ParamRef::space(params, type_args, &self.tysys.resolutions);
         for (param, &type_arg) in params.iter().zip(type_args) {
             let Some(sig) = param.fn_bound() else {
                 continue;
             };
-            if !self.is_settled(type_arg) || self.tysys.type_table.borrow().mentions_error(type_arg) {
+            if !self.is_settled(type_arg) || self.tysys.type_table.borrow().mentions_error(type_arg)
+            {
                 continue;
             }
             let bound = self.with_type_params_bound(&site, |e| {
                 e.resolve_type(&ast::Type::Function(Box::new(sig.clone())))
             });
-            if self.fits_fn_bound(type_arg, bound) == TypeCheckResult::Incompatible {
-                let _ = self.emit(TypeError::TypeMismatch {
-                    expected: self.tysys.type_id_to_string(bound),
-                    found: self.tysys.type_id_to_string(type_arg),
-                    span,
-                });
-            }
+            self.check_fn_bound(type_arg, bound, span);
         }
     }
 

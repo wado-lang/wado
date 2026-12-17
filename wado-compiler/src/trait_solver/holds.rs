@@ -2159,7 +2159,14 @@ fn reaches_target(
     let mut unifier = Unifier::standalone();
     let mut bindings = vec![None; def.params.len()];
     let matched = match_target(&def.target, ty, &mut bindings, &mut deferred, &mut unifier)
-        && fits_fn_bounds(program, asking, def, &mut bindings, &mut deferred, &mut unifier);
+        && fits_fn_bounds(
+            program,
+            asking,
+            def,
+            &mut bindings,
+            &mut deferred,
+            &mut unifier,
+        );
     unifier.verdict(matched && deferred.is_empty())
 }
 
@@ -3093,10 +3100,7 @@ mod tests {
             Some((ORD, ord_for_all))
         );
         assert_eq!(comparison_row(&p, &[], &list_of(decl(I32))), None);
-        assert_eq!(
-            comparison_row(&p, &[], &ref_to(list_of(decl(POINT)))),
-            None
-        );
+        assert_eq!(comparison_row(&p, &[], &ref_to(list_of(decl(POINT)))), None);
 
         let mut p = Builder::default().build();
         p.comparisons = Some((EQ, ORD));

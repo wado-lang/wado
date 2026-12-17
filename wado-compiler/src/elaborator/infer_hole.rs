@@ -666,7 +666,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// the two leave open: whether it fits, or `Deferred` while a part is
     /// still open. Only the head widens: a part is a function type's parameter
     /// or result, where no subtype is admitted.
-    pub(super) fn fits_fn_bound(&mut self, answer: TypeId, bound: TypeId) -> TypeCheckResult {
+    fn fits_fn_bound(&mut self, answer: TypeId, bound: TypeId) -> TypeCheckResult {
         let fit = self.tysys.type_table.borrow().fn_shape_fit(answer, bound);
         let Some(pairs) = fit else {
             return TypeCheckResult::Incompatible;
@@ -687,6 +687,25 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
         }
         verdict
+    }
+
+    /// [`Self::fits_fn_bound`], reporting at `span` an `answer` that does not
+    /// fit.
+    pub(super) fn check_fn_bound(
+        &mut self,
+        answer: TypeId,
+        bound: TypeId,
+        span: Span,
+    ) -> TypeCheckResult {
+        let fit = self.fits_fn_bound(answer, bound);
+        if fit == TypeCheckResult::Incompatible {
+            let _ = self.emit(TypeError::TypeMismatch {
+                expected: self.tysys.type_id_to_string(bound),
+                found: self.tysys.type_id_to_string(answer),
+                span,
+            });
+        }
+        fit
     }
 
     /// Whether `ty` is a `_` the source wrote for a whole slot, still open.
@@ -1582,17 +1601,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     return None;
                 }
                 let bound = self.apply_infer_holes(bound);
-                match self.fits_fn_bound(answer, bound) {
-                    TypeCheckResult::Compatible => None,
+                match self.check_fn_bound(answer, bound, span) {
                     TypeCheckResult::Deferred => Some(Obligation::FnBound { var, bound, span }),
-                    TypeCheckResult::Incompatible => {
-                        let _ = self.emit(TypeError::TypeMismatch {
-                            expected: self.tysys.type_id_to_string(bound),
-                            found: self.tysys.type_id_to_string(answer),
-                            span,
-                        });
-                        None
-                    }
+                    TypeCheckResult::Compatible | TypeCheckResult::Incompatible => None,
                 }
             }
             Obligation::Copyable {

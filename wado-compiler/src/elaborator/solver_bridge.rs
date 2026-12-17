@@ -3189,7 +3189,8 @@ impl SolverBridge {
                 Binder::Param(param) => table.fn_bound(param),
                 Binder::Family(_) => None,
             };
-            fn_bounds.push(bound.and_then(|bound| self.lowering.type_id(table, bound, &place).ok()));
+            fn_bounds
+                .push(bound.and_then(|bound| self.lowering.type_id(table, bound, &place).ok()));
         }
         Some((ty, fn_bounds))
     }
@@ -3373,7 +3374,10 @@ impl SolverBridge {
             fresh += 1;
             match position {
                 Some(position) => {
-                    noted.borrow_mut().parts.insert(SolverType::Var(var), position);
+                    noted
+                        .borrow_mut()
+                        .parts
+                        .insert(SolverType::Var(var), position);
                 }
                 None => unknowns.borrow_mut().push(var),
             }
