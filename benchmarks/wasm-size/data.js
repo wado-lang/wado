@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797481865445,
+  "lastUpdate": 1797484654988,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -95009,6 +95009,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/58c59181a217341c61aada028a2df8ce6a256edc"
         },
         "date": 1797481865169,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7701,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25860,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 347167,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7bcd80e837df6abb66d92030c1997860da55c9d8",
+          "message": "Merge pull request #3100 from wado-lang/refactor/loam-grown-struct\n\nrefactor(loam): a grown length names its fields",
+          "timestamp": "2026-12-17T13:55:10+09:00",
+          "tree_id": "e9a5f705410e1b8669eaa94ac044035355335802",
+          "url": "https://github.com/wado-lang/wado/commit/7bcd80e837df6abb66d92030c1997860da55c9d8"
+        },
+        "date": 1797484653756,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
