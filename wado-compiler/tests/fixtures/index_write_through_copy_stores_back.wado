@@ -1,0 +1,56 @@
+// A write through a subscript that has no `IndexRefMut` reaches a copy of the
+// element, which the container's `IndexAssign` stores back: a field write, a
+// compound one and a `&mut self` call alike, on a concrete container and
+// through bounds.
+
+struct Tally {
+    n: i32,
+}
+
+impl Tally {
+    fn bump(&mut self) {
+        self.n += 1;
+    }
+}
+
+struct Shelf {
+    tally: Tally,
+}
+
+impl IndexValue<i32> for Shelf {
+    type Output = Tally;
+
+    fn index_value(&self, _index: i32) -> Tally {
+        return self.tally;
+    }
+}
+
+impl IndexAssign<i32> for Shelf {
+    type Output = Tally;
+
+    fn index_assign(&mut self, _index: i32, value: Tally) {
+        self.tally = value;
+    }
+}
+
+fn through_bounds<B: IndexValue<i32, Output = Tally> + IndexAssign<i32, Output = Tally>>(
+    shelf: &mut B,
+) {
+    shelf[0].n = 10;
+    shelf[0].n += 5;
+    shelf[0].bump();
+}
+
+test "on a concrete container" {
+    let mut shelf = Shelf { tally: Tally { n: 0 } };
+    shelf[0].n = 7;
+    shelf[0].n += 2;
+    shelf[0].bump();
+    assert shelf.tally.n == 10;
+}
+
+test "through bounds" {
+    let mut shelf = Shelf { tally: Tally { n: 0 } };
+    through_bounds(&mut shelf);
+    assert shelf.tally.n == 16;
+}

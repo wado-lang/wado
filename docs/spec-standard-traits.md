@@ -1120,21 +1120,30 @@ pub affine trait IndexSwap<IndexType> with () {
 
 ### Dispatch
 
-A use site reads the trait that matches what it does with the element:
+A use site takes the first trait, in this order, that the container implements
+at the key. A container implementing none of them is a compile error.
 
-- A bare read `c[i]` copies the element out through `IndexValue`.
-- An assignment `c[i] = v` writes through `IndexAssign`.
-- `&c[i]` and a `&self` receiver take `IndexRef` when the container has it, and a copy otherwise.
-- A `&mut self` receiver, a field write `c[i].f = v`, and a compound one `c[i].f += v` take `IndexRefMut`. On a container without it they are compile errors.
-- A [destructuring assignment](./spec-expressions.md#destructuring-assignment) `[c[i], c[j]] = [c[j], c[i]]` exchanges through `IndexSwap`, as [Element Exchange](#element-exchange) says.
+| The use site                                                                                               | Takes                                                      |
+| ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| A bare read `c[i]`                                                                                         | `IndexValue`, then `IndexRef` and a dereference            |
+| `&c[i]`, a `&self` receiver                                                                                | `IndexRef`, then a copy                                    |
+| An assignment `c[i] = v`                                                                                   | `IndexAssign`                                              |
+| A write through the element: `&mut c[i]`, a `&mut self` receiver, `c[i].f = v`, `c[i].f += v`              | `IndexRefMut`, then a copy that `IndexAssign` stores back  |
+| A [destructuring assignment](./spec-expressions.md#destructuring-assignment) `[c[i], c[j]] = [c[j], c[i]]` | `IndexSwap`, as [Element Exchange](#element-exchange) says |
 
 A write assigns into the element rather than over it, so every subscript the
-target passes through is a `&mut` place: `o[i][j] = v` and `o[i][j].f = v` take
-`IndexRefMut` on `o[i]`. Neither other trait serves there. `IndexRef` hands out
-a shared reference, which a write cannot go through, and `IndexValue` hands out
-a copy, on which the write would be lost. A subscript behind a reference is no
-such place: on a `List<&mut P>`, `l[i].f = v` writes into the `P` the element
-refers to, so `l[i]` reads the element.
+target passes through is written through: `o[i][j] = v` and `o[i][j].f = v`
+write through `o[i]`. A copy reached by `IndexRef` or `IndexValue` is written,
+and then `IndexAssign` stores it back once the write is done. Without
+`IndexAssign` the write would be lost with the copy, so it is a compile error.
+An element whose every copy names the same object needs no store back: a
+`Shared` cell, or a reference. On a `List<&mut P>`, `l[i].f = v` writes into
+the `P` the element refers to.
+
+A method call through `c[i]` may read the element or write through it, so a
+literal key there is typed from the keys of all four traits. Where more than
+one key type can take the literal, the call is ambiguous and a compile error,
+as an overloaded call is.
 
 The five traits are independent: a container implements only the ones it
 supports. What it implements at one key names one element type: the `Output` of
@@ -1147,7 +1156,8 @@ a user trait spelled `IndexValue` does not answer `c[i]`. On a container whose
 type is a type parameter, a subscript reaches these traits through the
 parameter's bounds, as an operator reaches its trait: under
 `B: IndexValue<i32, Output = u8>`, `b[0]` reads a `u8`, and the bound's index
-type types the key.
+type types the key. The table above takes the traits the bounds declare, as it
+takes the ones a concrete container implements.
 
 The traits state no [contract](./spec-assertions.md#contract-checks): what an
 index must satisfy differs by container, so each impl states its own. A

@@ -1,0 +1,54 @@
+// A write through a subscript needs `IndexRefMut`, or `IndexAssign` to store
+// a copy back. A container offering only the copy `IndexValue` hands out has
+// neither: the write would land in the copy and be lost.
+
+struct Tally {
+    n: i32,
+}
+
+impl Tally {
+    fn bump(&mut self) {
+        self.n += 1;
+    }
+}
+
+struct Shelf {
+    tally: Tally,
+}
+
+impl IndexValue<i32> for Shelf {
+    type Output = Tally;
+
+    fn index_value(&self, _index: i32) -> Tally {
+        return self.tally;
+    }
+}
+
+type Rack = Shelf;
+
+fn through_bound<B: IndexValue<i32, Output = Tally>>(mut shelf: B) {
+    shelf[0].n = 1;
+}
+
+fn call_through_bound<C: IndexValue<i32, Output = Tally>>(mut shelf: C) {
+    shelf[0].bump();
+}
+
+export fn run() {
+    let mut shelf = Shelf { tally: Tally { n: 0 } };
+    shelf[0].bump();
+    let mut rack: Rack = { tally: Tally { n: 0 } };
+    rack[0].n = 7;
+    through_bound(shelf);
+    call_through_bound(rack);
+}
+
+__DATA__
+{
+    "compile_error": ":30:5: analysis error: cannot write through an element of 'B': it has no IndexRefMut, and no IndexAssign to store the copy back",
+    "compile_errors_contains": [
+        "cannot write through an element of 'C'",
+        "cannot write through an element of 'Shelf'",
+        "cannot write through an element of 'Rack'"
+    ]
+}

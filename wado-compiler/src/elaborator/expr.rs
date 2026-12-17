@@ -2551,28 +2551,33 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         TypeTable::ERROR
     }
 
-    /// A `&mut` subscript resolved through `IndexRef` reaches a copy of the
-    /// element, and only the container's `IndexAssign` stores it back. A
-    /// container with none is a read-only view (a `Slice`), yet a copy still
-    /// shares what the element holds, so a write through it would land in
-    /// storage the view may have been lent through a `&`. An in-place element
-    /// is refused by `place_roots_at_immutable_ref` instead.
-    pub(super) fn refuse_mut_element_of_read_only_view(
+    /// Refuse a write through a subscript that `IndexRefMut` does not serve:
+    /// it reaches a copy of the element, which only the container's
+    /// `IndexAssign` stores back. A `Shared` cell or a reference is the
+    /// exception, since every copy of one names the same object.
+    pub(super) fn refuse_write_through_copy(
         &self,
         container: TypeId,
         stores_back: bool,
         element: TypeId,
         span: Span,
     ) {
-        if !self.mutates_in_place(element) && !stores_back {
+        if !stores_back && !self.element_aliases(element) {
             let _ = self.emit(TypeError::CannotMutate {
                 message: format!(
-                    "cannot take &mut of an element of read-only '{}': it has no IndexAssign to store the element back",
+                    "cannot write through an element of '{}': it has no IndexRefMut, and no IndexAssign to store the copy back",
                     self.tysys.type_id_to_string(container)
                 ),
                 span,
             });
         }
+    }
+
+    /// Whether every copy of an `element` names the same object, so a write
+    /// through a copy reaches the container's element with no store back.
+    pub(super) fn element_aliases(&self, element: TypeId) -> bool {
+        self.tysys.type_table.borrow().is_cell(element)
+            || self.reference_mutability(element).is_some()
     }
 
     /// The element `&mut index` reaches, through `IndexRefMut`.
@@ -2678,14 +2683,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             })
             .flatten();
             if let Some((assign, _)) = &store_back
-                && !self.tysys.type_table.borrow().is_cell(assign.output_type)
+                && !self.element_aliases(assign.output_type)
             {
                 self.record_index_assign(id, span, assign);
             }
             if let Some(((trait_info, _), index_method)) = index_trait_info {
                 debug_assert_key_matches(trait_info.index_type, index_type);
                 if access == IndexAccess::Mutable && index_method == "index_ref" {
-                    self.refuse_mut_element_of_read_only_view(
+                    self.refuse_write_through_copy(
                         base_type_id,
                         store_back.is_some(),
                         trait_info.output_type,
@@ -2734,7 +2739,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             if let Some((trait_info, _)) = index_value_info {
                 debug_assert_key_matches(trait_info.index_type, index_type);
                 if access == IndexAccess::Mutable {
-                    self.refuse_mut_element_of_read_only_view(
+                    self.refuse_write_through_copy(
                         base_type_id,
                         store_back.is_some(),
                         trait_info.output_type,

@@ -3,8 +3,9 @@
 // is held by value or by reference: a read through `IndexValue`, or through
 // `IndexRef` where only that bound is written, and a write through
 // `IndexAssign`. A `&mut` subscript goes through `IndexRefMut`, and a shared
-// one with only `IndexValue` written refers to a copy. The bound's key
-// type types the key, so a literal key takes `i64` where the bound names it.
+// one with only `IndexValue` written refers to a copy, as a write does where
+// the element is a `Shared` cell. The bound's key type types the key, so a
+// literal key takes `i64` where the bound names it.
 struct Squares {}
 
 impl IndexValue<i64> for Squares {
@@ -47,6 +48,33 @@ fn peek<B: IndexRef<i32, Output = String>>(names: &B) -> String {
 fn grow<B: IndexRefMut<i32, Output = String>>(names: &mut B) {
     let name = &mut names[0];
     name.push_str("bc");
+}
+
+struct Tally {
+    n: i32,
+}
+
+impl Tally {
+    fn bump(&mut self) {
+        self.n += 1;
+    }
+}
+
+struct Gauge {
+    tally: Tally,
+}
+
+// A write through the copy `IndexValue` gives reaches the cell it names.
+fn bump_first<B: IndexValue<i32, Output = Shared<Gauge>>>(gauges: B) {
+    gauges[0].tally.bump();
+    gauges[0].tally.n += 5;
+}
+
+test "a write through a cell element needs no IndexRefMut bound" {
+    let g = Shared::new(Gauge { tally: Tally { n: 0 } });
+    let gauges: List<Shared<Gauge>> = [g];
+    bump_first(gauges);
+    assert g.tally.n == 6;
 }
 
 test {
