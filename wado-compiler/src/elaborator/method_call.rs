@@ -20,7 +20,7 @@ use crate::tir::{
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
-use super::call::{CallSolve, bind_nearer};
+use super::call::{CallSolve, DefaultCallee, DefaultsAt, OwnSlots, SettledFrame, omits_a_default};
 use super::callee::StaticMethodRef;
 use super::coercion::ExpectedReturn;
 use super::instantiate::{InstanceKind, Instantiation};
@@ -1048,10 +1048,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .cloned()
             .zip(param_defaults.iter().cloned())
             .collect();
-        // Runs only where a value default names one of the method's own slots.
-        // `Iterator::collect` would otherwise resolve `= List<Self::Item>` here,
-        // before the receiver's associated types are registered.
-        let mut default_type_bindings = impl_type_bindings;
         // The selected impl's own target: a `&A` impl's `Self` is the
         // reference it matched over the base type, which a receiver read
         // through more references than that does not spell.
@@ -1067,7 +1063,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             type_id: self_type,
             declaring_trait: trait_name.as_ref().and_then(FqTraitName::canonical),
         };
-        if !method_type_param_ids.is_empty() && defaults.iter().any(|(_, d)| d.is_some()) {
+        // Solved only where the call leaves a default out. `Iterator::collect`
+        // would otherwise resolve `= List<Self::Item>` here, before the
+        // receiver's associated types are registered.
+        let mut known = Vec::new();
+        if !method_type_param_ids.is_empty() && omits_a_default(args.len(), &defaults) {
             let inst = inst
                 .as_ref()
                 .expect("a method with slots instantiates them");
@@ -1075,7 +1075,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // receiver's arguments meet.
             let param_types = self.instantiate_types(&solve_params, inst);
             let solve_args = InheritedFrame::solved_at(inherited, &self.tysys, &args);
-            let mut known = self.solve_call_in_context(CallSolve {
+            known = self.solve_call_in_context(CallSolve {
                 slots: &inst.vars,
                 param_types: &param_types,
                 args: &solve_args,
@@ -1093,35 +1093,41 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 &mut known,
                 &reached,
             );
-            let own = self.value_default_slot_bindings(
-                &method_own_params,
-                &method_type_param_ids,
-                self_binding,
-                known,
-                defaults_module.clone(),
-            );
-            bind_nearer(&mut default_type_bindings, own);
         }
         let default_expected = match &inst {
             Some(inst) => self.instantiate_types(&expected_param_types, inst),
             None => expected_param_types.clone(),
         };
-        self.fill_trailing_defaults(
-            &mut args,
-            &default_expected,
-            &defaults,
-            Some(callee_module.clone()),
-            Some(self_binding),
-            &default_type_bindings,
-            defaults_site.or(call_id),
-            ctx,
-            |_, _, _, _| {},
-        );
+        // A call no source spells and no caller files, such as a for-of's
+        // `into_iter()`, has no site to fill a default at, so its every
+        // parameter is required.
+        let site = defaults_site.or(call_id);
+        if let Some(id) = site {
+            self.fill_trailing_defaults(
+                &mut args,
+                &default_expected,
+                &defaults,
+                callee_module.clone(),
+                DefaultCallee::Method {
+                    receiver: self_binding,
+                    frame: SettledFrame {
+                        impl_bindings: impl_type_bindings,
+                        trait_args: trait_args.clone(),
+                    },
+                    own: OwnSlots {
+                        params: &method_own_params,
+                        ids: &method_type_param_ids,
+                        known,
+                    },
+                },
+                DefaultsAt { id, span },
+            );
+        }
 
         // Arity, once the declared defaults have filled what they can. A
-        // defaulted parameter is optional and the rest are required; the
-        // receiver is neither, so `args` and `expected_param_types` count the
-        // same list.
+        // defaulted parameter a spelled call leaves out is optional and the
+        // rest are required; the receiver is neither, so `args` and
+        // `expected_param_types` count the same list.
         //
         // Here rather than beside the per-argument check below, which waits for
         // inference: a call of the wrong length has no operand list to infer
@@ -1129,11 +1135,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // guards it because the recovery `MethodInfo` above declares no
         // parameters, and "expected 0 arguments" is not "no method of that
         // name".
-        let optional = param_defaults.iter().filter(|d| d.is_some()).count();
+        let optional = match site {
+            Some(_) => param_defaults.iter().filter(|d| d.is_some()).count(),
+            None => 0,
+        };
         let required = expected_param_types.len().saturating_sub(optional);
         if method_found && (args.len() < required || args.len() > expected_param_types.len()) {
-            // A qualified call writes the receiver among its arguments.
-            let receiver_written = usize::from(defaults_site.is_some());
+            // A qualified call writes the receiver among its arguments; a
+            // for-of writes none.
+            let receiver_written = usize::from(defaults_site.is_some() && receiver_ast.is_some());
             let _ = self.emit(TypeError::ArgumentCountMismatch {
                 expected: expected_param_types.len() + receiver_written,
                 found: args.len() + receiver_written,
@@ -1186,7 +1196,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 decl_return_type: return_type,
                 expected_return_type: expected_at_base,
                 self_binding,
-                declaring_module: Some(callee_module.clone()),
+                declaring_module: Some(callee_module),
                 impl_args: &impl_args,
                 inst: inst.as_ref(),
                 span,
@@ -1298,9 +1308,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.record_reference_to_decl(method_id, def, span);
         }
         // Record the dispatch decision so reify can emit the same TIR without
-        // re-running trait lookup or mangling. Only a qualified caller, which
-        // files the call under its own site, reads the signature facts back,
-        // so an ordinary call skips the clones.
+        // re-running trait lookup or mangling. Only a caller that files the
+        // call under its own site, a qualified call or a for-of, reads the
+        // signature facts back, so an ordinary call skips the clones.
         let signature = (method_found && defaults_site.is_some()).then(|| MethodSignatureFacts {
             param_is_mut: param_is_mut.clone(),
             param_names: param_names.clone(),
@@ -1344,7 +1354,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 param_is_mut,
                 defaults,
                 substituted_param_types.clone(),
-                callee_module,
                 return_type,
                 method_type_args,
                 self_copied_out,

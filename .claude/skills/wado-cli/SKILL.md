@@ -142,7 +142,8 @@ generators and resolves dependencies exactly as `compile` / `run` do, writing
 what the generators produce and fetching what the cache lacks.
 
 With no file it checks every world `wado.toml` declares, exactly the targets
-`wado build` builds. Naming a directory checks that directory's project the same
+`wado build` builds, and then the package's other members, its tests among
+them, as one compile. Naming a directory checks that directory's project the same
 way, so a workspace member needs no `cd`. It runs at `O0` since it throws the
 component away, so it reports everything a build would and skips the
 optimization loop, which is most of a large build's time.

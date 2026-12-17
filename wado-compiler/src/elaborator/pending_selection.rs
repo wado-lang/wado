@@ -436,7 +436,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             pending.call,
             pending.span,
             pending.expected,
-            None,
         );
         if answered != TypeTable::ERROR {
             self.hold_to_selected(answered, pending.return_type, pending.span);

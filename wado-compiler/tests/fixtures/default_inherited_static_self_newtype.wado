@@ -1,0 +1,19 @@
+// A newtype inheriting a static is `Self` at the call, so the default the
+// static declares, a value of the base, stands for the newtype.
+
+struct Foo {
+    n: i32,
+}
+
+type Scores = Foo;
+
+impl Foo {
+    fn make(x: Self = Foo { n: 1 }) -> Self {
+        return x;
+    }
+}
+
+test {
+    let s: Scores = Scores::make();
+    assert s.n == 1;
+}

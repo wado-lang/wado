@@ -128,6 +128,30 @@ test this rule is meant to pass.
 Where the target's type arguments are still open — a callee's slot the call site
 instantiated — the elements decide them, as they do today.
 
+### A literal at a type parameter
+
+A target that is a type parameter `T` has no impl to select. It converts
+through a `From<S>` bound on `T` instead, so one generic body types the literal
+once, whatever `T` a site settles:
+
+```wado
+fn zero<T: From<u8>>() -> T {
+    let x: T = 0;          // T::from(0 as u8)
+    return x;
+}
+```
+
+- The literal is typed as `S` by the rules above, range-checked against `S`,
+  and the result is `T::from(literal)`.
+- The bounds considered are those whose `S` the literal can be typed as. Exactly
+  one must remain. More than one is an error asking for `T::from(…)` written
+  out, as several matching impls are.
+- `null` needs `T: From<Option<!>>`, which every `Option<U>` meets through
+  `impl<U> From<Option<!>> for Option<U>`.
+
+A type parameter is a target like any other: this is the one implicit
+conversion rule reaching a position it did not, not a second rule.
+
 Newtypes peel: a `newtype N = List<i32>` target coerces through `List`'s impl and
 casts the result to `N`. On a chain the first link carrying an impl takes the
 literal, so `type Vec3 = f32x4` coerces through `f32x4`'s impl, not `v128`'s.
@@ -272,13 +296,9 @@ mechanism needs.
 - Computed keys. `{ [Color::Red]: 1 }` needs the key expression to convert to
   `K`, which `Array<[K, V]>` already carries positionally; only the syntax and
   its elaboration are missing.
-- Passing a literal where the target type is a generic _parameter_
-  (`fn f<E, C: From<Array<E>>>(xs: C)`). A bound carries associated-type
-  bindings (`I: Iterator<Item = T>`) and no positional trait arguments — the
-  AST has no field for one — so the bound itself is unwritable, in this or any
-  other trait. A generic _instantiation_ is a different case and works: an open
-  `Array<E>`, `List<T>` or `TreeMap<String, V>` slot is decided by the
-  elements.
+- `Option<!>` meets both the reflexive `From<Option<!>>` and
+  `impl<U> From<Option<!>> for Option<U>` at `U = !`. Which one a `null` at that
+  type takes is undecided.
 - Deep-copy elision on the array handed to `From` is left to `lower` and
   `value_copy_demote`. No benchmark's `-O2` WIR carries a `$value_copy$Array`
   at a literal site; if one appears, the copy analysis is extended rather than

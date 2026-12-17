@@ -1,0 +1,28 @@
+// A trait declares no fields, so a default its methods declare cannot read
+// one off `Self`.
+struct Pt {
+    x: i32,
+    y: i32,
+}
+
+trait Peek with () {
+    fn make() -> Self;
+    fn peek(&self, n: i32 = Self::make().y) -> i32;
+}
+
+impl Peek for Pt {
+    fn make() -> Pt {
+        return Pt { x: 6, y: 1 };
+    }
+
+    fn peek(&self, n: i32) -> i32 {
+        return n;
+    }
+}
+
+test {
+    assert Pt { x: 6, y: 1 }.peek() == 1;
+}
+
+__DATA__
+{"compile_error": ":10:29: analysis error: type 'Self' has no field 'y'", "compile_error_codes": ["STRUCT_FIELD_MISMATCH"]}

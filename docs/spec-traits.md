@@ -865,6 +865,10 @@ test {
 }
 ```
 
+A type parameter has no fields. A field read on one is an error where it is
+written, and so is one on `Self` in a trait or on an associated type, whatever
+type a use supplies.
+
 ### A Reference as a Type Argument
 
 A reference satisfies a bound in one of two ways. A trait implemented for the
@@ -916,6 +920,7 @@ A bound that writes no argument names the declared default. `T: Add` is
 which `impl Add for Cm` answers and `impl Add<Inch> for Cm` does not. A
 parameter with no default is left open by a bound that writes nothing there:
 `T: Pick` holds for every `impl Pick<K>`, and the body cannot say which `K`.
+So a call through it cannot leave out a default that reads `K`.
 `T: Pick<String>` names it, and holds only for `impl Pick<String>`.
 
 A bound that writes an argument asks for that argument. `T: Eq<String>` reaches

@@ -695,24 +695,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             BindingSite::Let,
             ctx,
         );
-        let Some(binding) = let_stmt.pattern.as_name() else {
-            return;
-        };
-        let mut closure_candidate = ast_value;
-        while let ast::Expr::Unary(u) = closure_candidate {
-            closure_candidate = &u.expr;
-        }
-        if let ast::Expr::Closure(closure) = closure_candidate {
-            let defaults: Vec<(String, Option<ast::Expr>)> = closure
-                .params
-                .iter()
-                .map(|p| (p.name.clone(), p.default.clone()))
-                .collect();
-            if defaults.iter().any(|(_, d)| d.is_some()) {
-                ctx.closure_defaults
-                    .insert(binding.name.to_string(), defaults);
-            }
-        }
     }
 
     /// Resolve a `let PAT = EXPR else { ... }` statement. The else block is
@@ -3068,7 +3050,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 self.tysys.required_compiler_trait(CompilerItem::ForOf),
             )
         } else {
-            ("into_iter", None)
+            (
+                "into_iter",
+                self.tysys
+                    .required_compiler_trait(CompilerItem::IntoIterator),
+            )
         };
 
         // `<receiver>.start()` / `.into_iter()` — the synthetic call passes
@@ -3136,17 +3122,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // would otherwise reject it).
         let ctx = &mut ctx.enter_label(label);
 
-        // `$iter_N.next()` — dispatch on the `$iter_N` local, no AST. A kept
-        // cell's turn is `Iterator::next` of what it holds, which no method
-        // an impl gives the cell answers for.
-        let (next_receiver, next_trait) = if walks_cell {
+        // `$iter_N.next()` — dispatch on the `$iter_N` local, no AST. A
+        // `ForOf` state turns by its own `next`; anything else is an
+        // iterator, whose turn is `Iterator::next`. A kept cell's is that of
+        // what it holds, which no method an impl gives the cell answers for.
+        let next_receiver = if walks_cell {
             let cell_ref = self.tysys.type_table.borrow_mut().cell_mut_ref(iter_type);
-            (
-                cell_ref.expect("a kept cell"),
-                self.tysys.required_compiler_trait(CompilerItem::Iterator),
-            )
+            cell_ref.expect("a kept cell")
         } else {
-            (iter_type, None)
+            iter_type
+        };
+        let next_trait = if walks_value {
+            None
+        } else {
+            self.tysys.required_compiler_trait(CompilerItem::Iterator)
         };
         let next_outcome = self.resolve_method_call_with(
             MethodCallInput {
@@ -3155,7 +3144,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 method_name: "next",
                 method_id: None,
                 call_id: None,
-                defaults_site: None,
+                // A `ForOf` state's own `next` may declare a default, which
+                // the loop fills under its own node.
+                defaults_site: Some(for_of.id),
                 type_args: vec![],
                 args: &[],
                 expected_type: None,
@@ -3164,6 +3155,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             },
             ctx,
         );
+        let next_params = next_outcome.signature.map(|facts| {
+            (facts.param_names.into_iter())
+                .zip(facts.param_defaults)
+                .collect::<Vec<_>>()
+        });
         let next_dispatch = next_outcome.dispatch;
         let option_type = next_outcome.type_id;
 
@@ -3204,6 +3200,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // record when every dispatch the loop makes succeeded (the
         // trait-check error path above bailed without resolving them).
         if let Some(next) = next_dispatch
+            && let Some(next_params) = next_params
             && (walks_operand || start.is_some())
         {
             self.record_for_of_iterator(
@@ -3219,6 +3216,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     next_def: next.method_def,
                     next: next.func,
                     next_self_kind: next.self_kind,
+                    next_params,
                     item_type,
                     iter_type,
                 },

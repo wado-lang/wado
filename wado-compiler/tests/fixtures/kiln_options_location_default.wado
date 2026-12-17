@@ -1,0 +1,14 @@
+// An options default may be a location literal: it reports the line in the
+// generator that declares the struct, not one in this file.
+
+use { greeting } from "./sub/kiln/value.schema"
+    with {
+        generator: {
+            module: "./sub/kiln/options/location_default_generator.wado",
+            options: {},
+        },
+    };
+
+test {
+    assert greeting() == "7";
+}

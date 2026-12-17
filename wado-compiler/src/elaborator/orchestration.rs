@@ -32,6 +32,7 @@ use crate::type_table::TypeTable;
 use crate::world_registry::WorldRegistry;
 
 use super::declaration_attrs::internal_tag_faults;
+use super::default_check::mismatched_defaults;
 use super::method_lookup::ImplParamSlots;
 use super::sem::decls::ModuleDecls;
 use super::type_resolution::{DeclParams, slot_type_ids};
@@ -59,7 +60,7 @@ use crate::elaborator::trait_env::{
     ImplHeader, ImplTargetKey, TraitEnv, inherent_impl_overlaps, is_user_local,
     namespace_imports_of, written_arg_nodes,
 };
-use crate::elaborator::unchecked::{Misplaced, misplaced_unchecked};
+use crate::elaborator::unchecked::{BodyFault, misplaced_unchecked};
 use crate::elaborator::{
     build_func_index, collect_unavailable, liveness, scope, sig, transposition,
 };
@@ -1910,10 +1911,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 .imported_globals = imported;
         }
 
-        let walks_bodies_of = |module_source: &ModuleSource| {
-            !is_snapshot_hit(snapshot, module_source)
-                && liveness_scope.walks_bodies_of(module_source)
-        };
+        let walks_bodies_of =
+            |module_source: &ModuleSource| !is_snapshot_hit(snapshot, module_source);
         state.transpositions = Rc::new(transposition::transpositions(modules, walks_bodies_of));
         let effect_decls = OwnedEffectData::build(
             modules,
@@ -1973,14 +1972,20 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             for diagnostic in internal_tag_faults(module, &state.tysys, modules) {
                 let _ = logger.error_in(module_source, diagnostic);
             }
-            let misplaced = misplaced_unchecked(
+            let mut faults = misplaced_unchecked(
                 module,
                 &state.module_semantics[module_source],
                 &state.tysys.resolutions,
                 modules,
             );
+            faults.extend(mismatched_defaults(
+                module,
+                &state.module_semantics[module_source],
+                &state.module_semantics,
+                &mut state.tysys.type_table.borrow_mut(),
+            ));
             let sem = Self::owned_semantics(state, module_source);
-            for Misplaced { body, diagnostic } in misplaced {
+            for BodyFault { body, diagnostic } in faults {
                 let _ = logger.error_in(module_source, diagnostic);
                 match body {
                     Some(body) => {

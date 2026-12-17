@@ -1,6 +1,6 @@
 //! Method lookup, operator resolution, and indexing trait dispatch.
 
-use super::scope::{BinderInScope, ParamRef, ScopeParams, ScopedBound, trait_params_from_impl};
+use super::scope::{BinderInScope, ParamRef, ScopeParams, trait_params_from_impl};
 use super::trait_env::ImplTargetKey;
 use super::trait_query::{DerivedAt, SelfBinding, UnmetImplBound, UnmetKind, Unsettled};
 use super::type_resolution::ParamSpace;
@@ -30,7 +30,15 @@ use crate::type_table::{Meet, TargetBinding, TypeTable};
 
 use super::Elaborator;
 use super::call::{
+<<<<<<< HEAD
     CallSolve, DefaultTypeBinding, SettledAs, bind_nearer, slot_names, slot_type_bindings,
+||||||| 41c77b62
+    CallSolve, DefaultTypeBinding, SettledAs, bind_nearer, omits_a_default, slot_names,
+    slot_type_bindings,
+=======
+    CallSolve, DefaultCallee, DefaultTypeBinding, DefaultsAt, OwnSlots, SettledAs, SettledFrame,
+    impl_slot_bindings, slot_names, slot_type_bindings,
+>>>>>>> origin/main
 };
 use super::infer::{infer_var_answers, unify};
 use super::infer_hole::{BoundRows, DeclaredBound, Obligation};
@@ -674,28 +682,20 @@ impl TypeSystem {
 
     /// The trait declaration's own type parameters, under the names it wrote
     /// them, standing at the arguments this impl supplied.
-    fn trait_declared_bindings(
+    pub(super) fn trait_declared_bindings(
         &self,
         trait_decl: DefId,
         trait_args: &[TypeId],
-        receiver: Option<TypeId>,
     ) -> Vec<DefaultTypeBinding> {
         let Some(header) = self.trait_env.decl_header_of(&trait_decl) else {
             return Vec::new();
         };
-        // The trait declared the bounds, so their `Self` is the trait's — which
-        // at this impl is the receiver, under the trait that wrote them.
-        let implementing = receiver.map(|type_id| SelfBinding {
-            type_id,
-            declaring_trait: Some(trait_decl),
-        });
-        trait_params_from_impl(&header.type_params, trait_args, implementing)
+        trait_params_from_impl(&header.type_params, trait_args)
             .into_iter()
             .filter_map(|supplied| {
                 Some(DefaultTypeBinding {
                     param: ParamRef::of(trait_decl, &supplied.param.name),
                     settled: SettledAs::Type(*supplied.arg?),
-                    bounds: supplied.bounds,
                 })
             })
             .collect()
@@ -1846,31 +1846,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         })
     }
 
-    /// What a static's omitted value defaults read its own slots as:
-    /// [`Self::value_default_slot_bindings`] where it declares one, else the
-    /// slots at `known`.
-    pub(super) fn own_slot_default_bindings(
-        &mut self,
-        defaults: &[(String, Option<ast::Expr>)],
-        own_params: &[ast::GenericParam],
-        own_ids: &[TypeId],
-        declaring: SelfBinding,
-        known: Vec<TypeId>,
-        declaring_module: Option<ModuleSource>,
-    ) -> Vec<DefaultTypeBinding> {
-        if defaults.iter().any(|(_, d)| d.is_some()) {
-            self.value_default_slot_bindings(
-                own_params,
-                own_ids,
-                declaring,
-                known,
-                declaring_module,
-            )
-        } else {
-            slot_type_bindings(&self.tysys.type_table, own_ids, &known)
-        }
-    }
-
     /// What a value default naming one of the method's own type parameters
     /// resolves that name against: the type argument the call settled on.
     ///
@@ -1900,7 +1875,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             &mut known,
         );
         let mut bindings = slot_type_bindings(&self.tysys.type_table, own_ids, &known);
-        let receiver_self = Some(declaring);
         for binding in &mut bindings {
             let Some(param) = own_params.iter().find(|p| p.name == binding.param.name) else {
                 continue;
@@ -1908,13 +1882,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // The defaults are written in the declaration `own_params` belongs
             // to: a trait's, for an impl restating the list without them.
             binding.param = ParamRef::declared(param, &self.tysys.resolutions);
-            // A pack stays abstract through the walk — the call settles what
-            // it holds, never what it is — so `U::default()` dispatches on its
-            // bound rather than on a receiver. The declaration wrote that
-            // bound, and nothing at the call site carries it.
-            if binding.settled.is_pack() {
-                binding.bounds = ScopedBound::pin_declared(param, receiver_self);
-            }
         }
         bindings
     }
@@ -2964,14 +2931,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // parameter default naming one (`v: T = T::default()`) spells. Taken
         // before the method's own parameters join the frame: those are still
         // abstract here, and the call site binds them.
-        let mut impl_type_bindings: Vec<DefaultTypeBinding> = scope
+        let impl_type_bindings: Vec<DefaultTypeBinding> = scope
             .annotate_ctx
             .trait_ctx
             .type_params
             .iter()
             .map(|(name, binder)| DefaultTypeBinding {
                 param: ParamRef::of(impl_ref.0, name),
-                bounds: scope.annotate_ctx.trait_ctx.binder_bounds(binder.key()),
                 // The frame holds a pack as the pack it was declared as, so
                 // there is nothing left to mint: it carries over as it stands.
                 settled: SettledAs::Type(binder.type_id),
@@ -3046,12 +3012,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 _ => referent,
             }
         });
-        // A trait-declared default spells the trait's own parameters: under
-        // `impl One<T> for X`, `fn m(a: A = A::f())` reaches here as `A`.
-        let declared = scope
-            .tysys
-            .trait_declared_bindings(trait_decl, &trait_args, self_type_id);
-        bind_nearer(&mut impl_type_bindings, declared);
         let trait_name_of_impl = scope
             .tysys
             .trait_env
@@ -4534,6 +4494,825 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             },
         )
     }
+<<<<<<< HEAD
+||||||| 41c77b62
+
+    /// The container's type in `xs[i]`, for the receiver paths that ask what
+    /// `[]` dispatches on. The types are the ones `resolve_index` looks an
+    /// impl up for, so both ask about the route it takes; `None` for the rest,
+    /// which have no subscript impl to find.
+    fn index_container_type(
+        &mut self,
+        index_expr: &ast::IndexExpr,
+        ctx: &mut FunctionContext,
+    ) -> Option<TypeId> {
+        let container_type = self.resolve_expr(&index_expr.expr, ctx, None);
+        let base_type_id = self.tysys.through_ref(container_type);
+        let is_array = matches!(
+            self.tysys.type_table.borrow().get(base_type_id),
+            ResolvedType::BuiltinArray(_)
+        );
+        (self.tysys.has_struct_head(base_type_id) && !is_array).then_some(base_type_id)
+    }
+
+    /// The key `index_expr` writes into `container` through, its literal typed
+    /// as the impl serving the write takes it.
+    fn index_key_at(
+        &mut self,
+        index_expr: &ast::IndexExpr,
+        container: TypeId,
+        ctx: &mut FunctionContext,
+    ) -> Option<TypeId> {
+        let class = self.synthesize_arg_class(&index_expr.index, ctx);
+        let key = self.index_key_type_at(
+            container,
+            &class,
+            KeyedAccess::Write,
+            index_expr.index.span(),
+        )?;
+        Some(self.resolve_expr(&index_expr.index, ctx, Some(key)))
+    }
+
+    /// Whether `xs[i]` hands its element over as a copy because `IndexRefMut`
+    /// declines it: an element replaced on assignment (WEP 2026-01-20's
+    /// `RefMut` marker). A `&mut self` receiver has to be the scoped `&mut`
+    /// the store back follows; a plain copy takes the mutation and is thrown
+    /// away.
+    ///
+    /// Asked only where [`Self::try_resolve_index_mut_method_call`] declines,
+    /// which owns every element a `&mut` does write through.
+    pub(super) fn index_element_denies_ref_mut(
+        &mut self,
+        index_expr: &ast::IndexExpr,
+        ctx: &mut FunctionContext,
+    ) -> bool {
+        let Some(base_type_id) = self.index_container_type(index_expr, ctx) else {
+            return false;
+        };
+        let Some(index_type) = self.index_key_at(index_expr, base_type_id, ctx) else {
+            return false;
+        };
+        // The lookup `resolve_index` makes for a `&mut` subscript, newtype base
+        // included, so the answer is the route it will take.
+        let lookup_type_id = self.tysys.newtype_base_lookup(base_type_id);
+        self.index_lookup_or_newtype_base(base_type_id, lookup_type_id, |s, t| {
+            s.find_index_mut_trait_impl_as_ref(t, Some(index_type))
+        })
+        .is_none()
+    }
+
+    /// The result type of a `&mut self` method call on `xs[i]`, resolved
+    /// through `IndexMut`. `None` leaves the caller to resolve through `Index`.
+    pub(super) fn try_resolve_index_mut_method_call(
+        &mut self,
+        index_expr: &ast::IndexExpr,
+        method_call: &ast::MethodCallExpr,
+        ctx: &mut FunctionContext,
+        expected_type: Option<TypeId>,
+    ) -> Option<TypeId> {
+        let base_type_id = self.index_container_type(index_expr, ctx)?;
+        let index_type = self.index_key_at(index_expr, base_type_id, ctx)?;
+        let index_mut_info =
+            self.find_index_mut_trait_impl_as_ref(base_type_id, Some(index_type))?;
+
+        // First, look up method info on the OUTPUT type (what IndexMut returns)
+        let output_type = index_mut_info.output_type;
+        let output_base_type_id = self.tysys.through_ref(output_type);
+
+        let nominal_args = match self
+            .tysys
+            .type_table
+            .borrow()
+            .get(output_base_type_id)
+            .clone()
+        {
+            ResolvedType::Struct { type_args, .. }
+            | ResolvedType::Resource { type_args, .. }
+            | ResolvedType::Tuple(type_args) => Some(type_args),
+            ResolvedType::Variant { type_args, .. } if !type_args.is_empty() => Some(type_args),
+            _ => None,
+        };
+        let (output_module_source, output_type_args) = match nominal_args {
+            Some(type_args) => {
+                let (_, module) = self
+                    .tysys
+                    .type_table
+                    .borrow()
+                    .nominal_head(output_base_type_id)
+                    .expect("a nominal type names a declaration");
+                (module, (!type_args.is_empty()).then_some(type_args))
+            }
+            None => (self.current_module_source.clone(), None),
+        };
+
+        // Look up method info to check if it needs &mut self
+        let mut method_info = self.lookup_method_info(output_type, &method_call.method);
+        let mut method_trait_name: Option<FqTraitName> = None;
+        let mut method_trait_impl_source: Option<ModuleSource> = None;
+        let mut blanket_binder: Option<FqTypeName> = None;
+
+        // This lookup commits the call's resolution (the desugared call is
+        // built from it), so argument-directed selection applies here exactly
+        // as on the plain method-call path.
+        let mut probe = ArgProbe::new(&method_call.args, ctx, expected_type);
+        if method_info.is_none() {
+            let lookup = self.find_trait_method_for_type(
+                &self.impl_target_of(output_base_type_id),
+                &method_call.method,
+                output_type_args.as_deref(),
+                Some(output_type),
+                method_call.span,
+                None,
+                Some(ArgSource::Exprs(&mut probe)),
+            );
+            match self.decide_now(lookup, output_type, &method_call.method, method_call.span) {
+                TraitLookup::Found(trait_match) => {
+                    method_trait_name = Some(trait_match.trait_name);
+                    method_info = Some(trait_match.method_info);
+                    method_trait_impl_source = Some(trait_match.impl_module_source);
+                    blanket_binder = trait_match.blanket_binder;
+                }
+                TraitLookup::Missing => {}
+                TraitLookup::Reported => return Some(TypeTable::ERROR),
+                TraitLookup::Undecided(_) | TraitLookup::AwaitsClosureRow { .. } => {
+                    unreachable!("decided now")
+                }
+            }
+        }
+
+        let MethodInfo {
+            method_def,
+            impl_block,
+            mut return_type,
+            self_kind,
+            mut param_types,
+            param_is_mut: method_param_is_mut,
+            owner,
+            cm_name: _,
+            method_own_params,
+            is_ref_impl: _,
+            method_type_param_ids,
+            impl_module,
+            from_concrete_impl,
+            param_defaults: method_param_defaults,
+            param_names: method_param_names,
+            consumes_self: _,
+            inherent,
+            defaults_module,
+            impl_type_bindings,
+            inferred_impl_slots,
+            impl_slot_args,
+            trait_args,
+        } = method_info?;
+
+        // Only use IndexMut if the method requires &mut self
+        if self_kind != ast::SelfKind::MutRef {
+            return None; // Method doesn't need &mut, fall back to Index
+        }
+        self.record_mut_ref(&method_call.receiver, ctx);
+
+        // Past the bail, this path owns the call, so it owns the use->def edge
+        // for the method name too — `resolve_method_call_with` never sees it.
+        if let Some(def) = method_def
+            && self.record_reference_to_decl(method_call.method_id, def, method_call.span)
+        {
+            return Some(TypeTable::ERROR);
+        }
+
+        // This path answers the call itself, so the ladder is enforced here
+        // rather than in `resolve_method_call_with`.
+        self.check_inherent_member_visibility(
+            method_def.filter(|_| inherent),
+            MemberOwner::Type(output_type),
+            &method_call.method,
+            ImplMemberKind::Method,
+            Some(method_call.id),
+            method_call.span,
+        );
+
+        let function_ref =
+            self.indexing_function_ref(&index_mut_info, "index_ref_mut", index_expr.span);
+
+        // IndexMut returns &mut Output
+        let mut_ref_output_type = self
+            .tysys
+            .type_table
+            .borrow_mut()
+            .make_mut_ref(index_mut_info.output_type);
+
+        // Inner-dispatch recording: keyed by the
+        // `IndexExpr`'s `AstId`, capture the IndexMut::index_mut
+        // dispatch decision so reify can reproduce the same
+        // `*expr.index_mut(idx)` shape. The outer method's
+        // `method_dispatch` entry (recorded below at
+        // `record_method_dispatch`) tells reify the outer call;
+        // this entry tells it the inner call.
+        self.record_operator_dispatch(
+            index_expr.id,
+            OperatorDispatch {
+                function_ref,
+                method_def: Some(index_mut_info.method_def),
+                self_kind: index_mut_info.self_kind,
+                arg_ref_wraps: vec![false],
+                return_type: mut_ref_output_type,
+                // IndexMut dispatch is consumed by the IndexMut-method-call
+                // path, which applies its own deref; the index-expr reify
+                // arm is not used for it.
+                needs_deref: false,
+            },
+        );
+
+        // `reify_index_mut_method_call` rebuilds the inner `*expr.index_mut(idx)`
+        // from the `operator_dispatch` recorded above; the index was resolved
+        // there for its side effects.
+
+        let mut type_args: Vec<TypeId> = self.resolve_turbofish_args(&method_call.type_args);
+        if self.group_variadic_type_args_of(
+            &method_call.method,
+            &method_own_params,
+            &mut type_args,
+            method_call.span,
+        ) {
+            return Some(TypeTable::ERROR);
+        }
+
+        let impl_args = settled_impl_args(&impl_type_bindings);
+        let self_binding = self.tysys.base_self_binding(
+            output_type,
+            method_trait_name.as_ref().and_then(FqTraitName::canonical),
+        );
+        // This path answers the call, so it runs the method's own inference too:
+        // a subscript receiver does not decide whether an argument gets a type.
+        let (args, inst) = self.resolve_args_through_slots(
+            ctx,
+            &method_call.args,
+            &param_types,
+            &method_type_param_ids,
+            &method_own_params,
+            &Instantiation {
+                kind: InstanceKind::Method,
+                name: &method_call.method,
+                span: method_call.span,
+                type_args: &type_args,
+                self_binding: Some(self_binding),
+                impl_args: &impl_args,
+            },
+            expected_type.map(|expected| ExpectedReturn {
+                declared: return_type,
+                expected,
+            }),
+        );
+
+        let subst;
+        (type_args, subst) = self.bind_method_type_args(
+            type_args,
+            MethodInferenceInput {
+                slots: &method_type_param_ids,
+                own_params: &method_own_params,
+                param_types: &param_types,
+                args: &args,
+                raw_args: &method_call.args,
+                decl_return_type: return_type,
+                expected_return_type: expected_type,
+                self_binding,
+                declaring_module: impl_module.clone(),
+                impl_args: &impl_args,
+                inst: inst.as_ref(),
+                span: method_call.span,
+            },
+        );
+        if !subst.is_empty() {
+            return_type = self.substitute_map_in_frame(&subst, return_type);
+        }
+        if let Some(block) = impl_block {
+            let given = self.receiver_slots(block, &impl_slot_args, output_base_type_id);
+            self.settle_trait_arg_slots(
+                block,
+                &given,
+                &inferred_impl_slots,
+                &mut param_types,
+                &args,
+                &mut return_type,
+                method_call.span,
+            );
+        }
+
+        let defaults: Vec<(String, Option<ast::Expr>)> = method_param_names
+            .into_iter()
+            .zip(method_param_defaults)
+            .collect();
+        let defaults_module = defaults_module
+            .or_else(|| impl_module.clone())
+            .unwrap_or_else(|| self.current_module_source.clone());
+        if omits_a_default(args.len(), &defaults) {
+            let mut type_bindings = impl_type_bindings;
+            let own = self.value_default_slot_bindings(
+                &method_own_params,
+                &method_type_param_ids,
+                self_binding,
+                type_args.clone(),
+                Some(defaults_module.clone()),
+            );
+            bind_nearer(&mut type_bindings, own);
+            self.record_default_walk(
+                method_call.id,
+                method_call.span,
+                &args,
+                &param_types,
+                &defaults,
+                defaults_module.clone(),
+                Some(self_binding),
+                &type_bindings,
+                ctx,
+            );
+        }
+
+        let output_fq = self
+            .tysys
+            .fq_receiver_of_impl(output_base_type_id, from_concrete_impl);
+        // The receiver's arguments key the instance by themselves unless the
+        // block's slots or a blanket's trait arguments must.
+        let blanket_template = blanket_binder
+            .filter(|_| {
+                impl_block.is_some_and(|block| {
+                    self.tysys.type_table.borrow().impl_trait_sets_params(block)
+                })
+            })
+            .map(|binder| {
+                MethodName::format_local(&binder, method_trait_name.as_ref(), &method_call.method)
+            });
+        let method_info =
+            LocalMethodName::new(output_fq, method_trait_name, method_call.method.clone());
+
+        // `module_source` is the body's home module: trait-impl block for
+        // trait methods, otherwise the output type's defining module
+        // (inherent methods live alongside the type).
+        let method_call_module_source =
+            method_trait_impl_source.unwrap_or_else(|| output_module_source.clone());
+
+        let monomorph_info = if impl_slot_args.is_empty() {
+            blanket_template.map(|generic_name| {
+                let trait_args = self.apply_infer_holes_each(&trait_args);
+                self.blanket_monomorph_info(
+                    generic_name,
+                    impl_block,
+                    output_base_type_id,
+                    &trait_args,
+                    type_args.clone(),
+                )
+            })
+        } else {
+            Some(MonomorphInfo {
+                generic_name: method_info.to_mangled_name(),
+                impl_type_args: self.apply_infer_holes_each(&impl_slot_args),
+                method_type_args: type_args.clone(),
+                is_blanket: false,
+            })
+        };
+        let func = FunctionRef {
+            module_source: method_call_module_source,
+            name: method_info.to_mangled_name(),
+            template: method_def
+                .zip(impl_block)
+                .map(|(def, block)| TemplateId::in_block(def, block)),
+            monomorph_info,
+            method_info: Some(method_info),
+        };
+
+        // The IndexMut rewrite is the only path building user-visible method-call
+        // TIR without going through `resolve_method_call_with`, so record
+        // dispatch here and let `m["k"].push(1)` leave the same annotation as an
+        // ordinary call. The `AstId` is also tagged
+        // `DesugarKind::IndexMutMethodCall`, so reify takes the expansion path.
+        self.record_method_dispatch(
+            Some(method_call.id),
+            method_def,
+            &func,
+            self_kind,
+            matches!(owner, MethodOwner::Referent(_)),
+            method_param_is_mut,
+            defaults,
+            param_types.clone(),
+            defaults_module,
+            return_type,
+            type_args,
+            None,
+        );
+        self.record_desugar(method_call.id, DesugarKind::IndexMutMethodCall);
+
+        // The `$index_mut_val` local reify synthesizes comes from the
+        // recorded `IndexMutMethodCall` desugar, not from this walk.
+        Some(return_type)
+    }
+=======
+
+    /// The container's type in `xs[i]`, for the receiver paths that ask what
+    /// `[]` dispatches on. The types are the ones `resolve_index` looks an
+    /// impl up for, so both ask about the route it takes; `None` for the rest,
+    /// which have no subscript impl to find.
+    fn index_container_type(
+        &mut self,
+        index_expr: &ast::IndexExpr,
+        ctx: &mut FunctionContext,
+    ) -> Option<TypeId> {
+        let container_type = self.resolve_expr(&index_expr.expr, ctx, None);
+        let base_type_id = self.tysys.through_ref(container_type);
+        let is_array = matches!(
+            self.tysys.type_table.borrow().get(base_type_id),
+            ResolvedType::BuiltinArray(_)
+        );
+        (self.tysys.has_struct_head(base_type_id) && !is_array).then_some(base_type_id)
+    }
+
+    /// The key `index_expr` writes into `container` through, its literal typed
+    /// as the impl serving the write takes it.
+    fn index_key_at(
+        &mut self,
+        index_expr: &ast::IndexExpr,
+        container: TypeId,
+        ctx: &mut FunctionContext,
+    ) -> Option<TypeId> {
+        let class = self.synthesize_arg_class(&index_expr.index, ctx);
+        let key = self.index_key_type_at(
+            container,
+            &class,
+            KeyedAccess::Write,
+            index_expr.index.span(),
+        )?;
+        Some(self.resolve_expr(&index_expr.index, ctx, Some(key)))
+    }
+
+    /// Whether `xs[i]` hands its element over as a copy because `IndexRefMut`
+    /// declines it: an element replaced on assignment (WEP 2026-01-20's
+    /// `RefMut` marker). A `&mut self` receiver has to be the scoped `&mut`
+    /// the store back follows; a plain copy takes the mutation and is thrown
+    /// away.
+    ///
+    /// Asked only where [`Self::try_resolve_index_mut_method_call`] declines,
+    /// which owns every element a `&mut` does write through.
+    pub(super) fn index_element_denies_ref_mut(
+        &mut self,
+        index_expr: &ast::IndexExpr,
+        ctx: &mut FunctionContext,
+    ) -> bool {
+        let Some(base_type_id) = self.index_container_type(index_expr, ctx) else {
+            return false;
+        };
+        let Some(index_type) = self.index_key_at(index_expr, base_type_id, ctx) else {
+            return false;
+        };
+        // The lookup `resolve_index` makes for a `&mut` subscript, newtype base
+        // included, so the answer is the route it will take.
+        let lookup_type_id = self.tysys.newtype_base_lookup(base_type_id);
+        self.index_lookup_or_newtype_base(base_type_id, lookup_type_id, |s, t| {
+            s.find_index_mut_trait_impl_as_ref(t, Some(index_type))
+        })
+        .is_none()
+    }
+
+    /// The result type of a `&mut self` method call on `xs[i]`, resolved
+    /// through `IndexMut`. `None` leaves the caller to resolve through `Index`.
+    pub(super) fn try_resolve_index_mut_method_call(
+        &mut self,
+        index_expr: &ast::IndexExpr,
+        method_call: &ast::MethodCallExpr,
+        ctx: &mut FunctionContext,
+        expected_type: Option<TypeId>,
+    ) -> Option<TypeId> {
+        let base_type_id = self.index_container_type(index_expr, ctx)?;
+        let index_type = self.index_key_at(index_expr, base_type_id, ctx)?;
+        let index_mut_info =
+            self.find_index_mut_trait_impl_as_ref(base_type_id, Some(index_type))?;
+
+        // First, look up method info on the OUTPUT type (what IndexMut returns)
+        let output_type = index_mut_info.output_type;
+        let output_base_type_id = self.tysys.through_ref(output_type);
+
+        let nominal_args = match self
+            .tysys
+            .type_table
+            .borrow()
+            .get(output_base_type_id)
+            .clone()
+        {
+            ResolvedType::Struct { type_args, .. }
+            | ResolvedType::Resource { type_args, .. }
+            | ResolvedType::Tuple(type_args) => Some(type_args),
+            ResolvedType::Variant { type_args, .. } if !type_args.is_empty() => Some(type_args),
+            _ => None,
+        };
+        let (output_module_source, output_type_args) = match nominal_args {
+            Some(type_args) => {
+                let (_, module) = self
+                    .tysys
+                    .type_table
+                    .borrow()
+                    .nominal_head(output_base_type_id)
+                    .expect("a nominal type names a declaration");
+                (module, (!type_args.is_empty()).then_some(type_args))
+            }
+            None => (self.current_module_source.clone(), None),
+        };
+
+        // Look up method info to check if it needs &mut self
+        let mut method_info = self.lookup_method_info(output_type, &method_call.method);
+        let mut method_trait_name: Option<FqTraitName> = None;
+        let mut method_trait_impl_source: Option<ModuleSource> = None;
+        let mut blanket_binder: Option<FqTypeName> = None;
+
+        // This lookup commits the call's resolution (the desugared call is
+        // built from it), so argument-directed selection applies here exactly
+        // as on the plain method-call path.
+        let mut probe = ArgProbe::new(&method_call.args, ctx, expected_type);
+        if method_info.is_none() {
+            let lookup = self.find_trait_method_for_type(
+                &self.impl_target_of(output_base_type_id),
+                &method_call.method,
+                output_type_args.as_deref(),
+                Some(output_type),
+                method_call.span,
+                None,
+                Some(ArgSource::Exprs(&mut probe)),
+            );
+            match self.decide_now(lookup, output_type, &method_call.method, method_call.span) {
+                TraitLookup::Found(trait_match) => {
+                    method_trait_name = Some(trait_match.trait_name);
+                    method_info = Some(trait_match.method_info);
+                    method_trait_impl_source = Some(trait_match.impl_module_source);
+                    blanket_binder = trait_match.blanket_binder;
+                }
+                TraitLookup::Missing => {}
+                TraitLookup::Reported => return Some(TypeTable::ERROR),
+                TraitLookup::Undecided(_) | TraitLookup::AwaitsClosureRow { .. } => {
+                    unreachable!("decided now")
+                }
+            }
+        }
+
+        let MethodInfo {
+            method_def,
+            impl_block,
+            mut return_type,
+            self_kind,
+            mut param_types,
+            param_is_mut: method_param_is_mut,
+            owner,
+            cm_name: _,
+            method_own_params,
+            is_ref_impl: _,
+            method_type_param_ids,
+            impl_module,
+            from_concrete_impl,
+            param_defaults: method_param_defaults,
+            param_names: method_param_names,
+            consumes_self: _,
+            inherent,
+            defaults_module,
+            impl_type_bindings,
+            inferred_impl_slots,
+            impl_slot_args,
+            trait_args,
+        } = method_info?;
+
+        // Only use IndexMut if the method requires &mut self
+        if self_kind != ast::SelfKind::MutRef {
+            return None; // Method doesn't need &mut, fall back to Index
+        }
+        self.record_mut_ref(&method_call.receiver, ctx);
+
+        // Past the bail, this path owns the call, so it owns the use->def edge
+        // for the method name too — `resolve_method_call_with` never sees it.
+        if let Some(def) = method_def
+            && self.record_reference_to_decl(method_call.method_id, def, method_call.span)
+        {
+            return Some(TypeTable::ERROR);
+        }
+
+        // This path answers the call itself, so the ladder is enforced here
+        // rather than in `resolve_method_call_with`.
+        self.check_inherent_member_visibility(
+            method_def.filter(|_| inherent),
+            MemberOwner::Type(output_type),
+            &method_call.method,
+            ImplMemberKind::Method,
+            Some(method_call.id),
+            method_call.span,
+        );
+
+        let function_ref =
+            self.indexing_function_ref(&index_mut_info, "index_ref_mut", index_expr.span);
+
+        // IndexMut returns &mut Output
+        let mut_ref_output_type = self
+            .tysys
+            .type_table
+            .borrow_mut()
+            .make_mut_ref(index_mut_info.output_type);
+
+        // Inner-dispatch recording: keyed by the
+        // `IndexExpr`'s `AstId`, capture the IndexMut::index_mut
+        // dispatch decision so reify can reproduce the same
+        // `*expr.index_mut(idx)` shape. The outer method's
+        // `method_dispatch` entry (recorded below at
+        // `record_method_dispatch`) tells reify the outer call;
+        // this entry tells it the inner call.
+        self.record_operator_dispatch(
+            index_expr.id,
+            OperatorDispatch {
+                function_ref,
+                method_def: Some(index_mut_info.method_def),
+                self_kind: index_mut_info.self_kind,
+                arg_ref_wraps: vec![false],
+                return_type: mut_ref_output_type,
+                // IndexMut dispatch is consumed by the IndexMut-method-call
+                // path, which applies its own deref; the index-expr reify
+                // arm is not used for it.
+                needs_deref: false,
+            },
+        );
+
+        // `reify_index_mut_method_call` rebuilds the inner `*expr.index_mut(idx)`
+        // from the `operator_dispatch` recorded above; the index was resolved
+        // there for its side effects.
+
+        let mut type_args: Vec<TypeId> = self.resolve_turbofish_args(&method_call.type_args);
+        if self.group_variadic_type_args_of(
+            &method_call.method,
+            &method_own_params,
+            &mut type_args,
+            method_call.span,
+        ) {
+            return Some(TypeTable::ERROR);
+        }
+
+        let impl_args = settled_impl_args(&impl_type_bindings);
+        let self_binding = self.tysys.base_self_binding(
+            output_type,
+            method_trait_name.as_ref().and_then(FqTraitName::canonical),
+        );
+        // This path answers the call, so it runs the method's own inference too:
+        // a subscript receiver does not decide whether an argument gets a type.
+        let (args, inst) = self.resolve_args_through_slots(
+            ctx,
+            &method_call.args,
+            &param_types,
+            &method_type_param_ids,
+            &method_own_params,
+            &Instantiation {
+                kind: InstanceKind::Method,
+                name: &method_call.method,
+                span: method_call.span,
+                type_args: &type_args,
+                self_binding: Some(self_binding),
+                impl_args: &impl_args,
+            },
+            expected_type.map(|expected| ExpectedReturn {
+                declared: return_type,
+                expected,
+            }),
+        );
+
+        let subst;
+        (type_args, subst) = self.bind_method_type_args(
+            type_args,
+            MethodInferenceInput {
+                slots: &method_type_param_ids,
+                own_params: &method_own_params,
+                param_types: &param_types,
+                args: &args,
+                raw_args: &method_call.args,
+                decl_return_type: return_type,
+                expected_return_type: expected_type,
+                self_binding,
+                declaring_module: impl_module.clone(),
+                impl_args: &impl_args,
+                inst: inst.as_ref(),
+                span: method_call.span,
+            },
+        );
+        if !subst.is_empty() {
+            return_type = self.substitute_map_in_frame(&subst, return_type);
+        }
+        if let Some(block) = impl_block {
+            let given = self.receiver_slots(block, &impl_slot_args, output_base_type_id);
+            self.settle_trait_arg_slots(
+                block,
+                &given,
+                &inferred_impl_slots,
+                &mut param_types,
+                &args,
+                &mut return_type,
+                method_call.span,
+            );
+        }
+
+        let defaults: Vec<(String, Option<ast::Expr>)> = method_param_names
+            .into_iter()
+            .zip(method_param_defaults)
+            .collect();
+        let defaults_module = defaults_module
+            .or_else(|| impl_module.clone())
+            .unwrap_or_else(|| self.current_module_source.clone());
+        self.record_default_walk(
+            DefaultsAt {
+                id: method_call.id,
+                span: method_call.span,
+            },
+            &args,
+            &param_types,
+            &defaults,
+            defaults_module,
+            DefaultCallee::Method {
+                receiver: self_binding,
+                frame: SettledFrame {
+                    impl_bindings: impl_type_bindings,
+                    trait_args: trait_args.clone(),
+                },
+                own: OwnSlots {
+                    params: &method_own_params,
+                    ids: &method_type_param_ids,
+                    known: type_args.clone(),
+                },
+            },
+        );
+
+        let output_fq = self
+            .tysys
+            .fq_receiver_of_impl(output_base_type_id, from_concrete_impl);
+        // The receiver's arguments key the instance by themselves unless the
+        // block's slots or a blanket's trait arguments must.
+        let blanket_template = blanket_binder
+            .filter(|_| {
+                impl_block.is_some_and(|block| {
+                    self.tysys.type_table.borrow().impl_trait_sets_params(block)
+                })
+            })
+            .map(|binder| {
+                MethodName::format_local(&binder, method_trait_name.as_ref(), &method_call.method)
+            });
+        let method_info =
+            LocalMethodName::new(output_fq, method_trait_name, method_call.method.clone());
+
+        // `module_source` is the body's home module: trait-impl block for
+        // trait methods, otherwise the output type's defining module
+        // (inherent methods live alongside the type).
+        let method_call_module_source =
+            method_trait_impl_source.unwrap_or_else(|| output_module_source.clone());
+
+        let monomorph_info = if impl_slot_args.is_empty() {
+            blanket_template.map(|generic_name| {
+                let trait_args = self.apply_infer_holes_each(&trait_args);
+                self.blanket_monomorph_info(
+                    generic_name,
+                    impl_block,
+                    output_base_type_id,
+                    &trait_args,
+                    type_args.clone(),
+                )
+            })
+        } else {
+            Some(MonomorphInfo {
+                generic_name: method_info.to_mangled_name(),
+                impl_type_args: self.apply_infer_holes_each(&impl_slot_args),
+                method_type_args: type_args.clone(),
+                is_blanket: false,
+            })
+        };
+        let func = FunctionRef {
+            module_source: method_call_module_source,
+            name: method_info.to_mangled_name(),
+            template: method_def
+                .zip(impl_block)
+                .map(|(def, block)| TemplateId::in_block(def, block)),
+            monomorph_info,
+            method_info: Some(method_info),
+        };
+
+        // The IndexMut rewrite is the only path building user-visible method-call
+        // TIR without going through `resolve_method_call_with`, so record
+        // dispatch here and let `m["k"].push(1)` leave the same annotation as an
+        // ordinary call. The `AstId` is also tagged
+        // `DesugarKind::IndexMutMethodCall`, so reify takes the expansion path.
+        self.record_method_dispatch(
+            Some(method_call.id),
+            method_def,
+            &func,
+            self_kind,
+            matches!(owner, MethodOwner::Referent(_)),
+            method_param_is_mut,
+            defaults,
+            param_types.clone(),
+            return_type,
+            type_args,
+            None,
+        );
+        self.record_desugar(method_call.id, DesugarKind::IndexMutMethodCall);
+
+        // The `$index_mut_val` local reify synthesizes comes from the
+        // recorded `IndexMutMethodCall` desugar, not from this walk.
+        Some(return_type)
+    }
+>>>>>>> origin/main
 }
 
 impl TypeSystem {
@@ -4586,13 +5365,8 @@ impl TypeSystem {
             &SlotProjections::default(),
             &effect_binding,
         );
-        let table = &self.type_table;
         Some(MethodInfo {
-            impl_type_bindings: slot_type_bindings(
-                table,
-                table.borrow().impl_target_args(impl_ref.0),
-                receiver_type_args,
-            ),
+            impl_type_bindings: impl_slot_bindings(&self.type_table.borrow(), impl_ref.0, &slots),
             impl_block: Some(impl_ref.0),
             impl_module: Some(self.impl_block_module_source(impl_ref)),
             from_concrete_impl: self

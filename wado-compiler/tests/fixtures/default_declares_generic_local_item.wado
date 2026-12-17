@@ -1,0 +1,24 @@
+// A default may declare a generic item of its own. The item's parameters are
+// the default's, not the declaration's, so the holder does not take them.
+
+fn plain(x: i32 = blk: {
+    struct Bx<T> { v: T }
+    let b = Bx::<i32> { v: 1 };
+    b.v
+}) -> i32 {
+    return x;
+}
+
+fn generic<U>(u: U, x: i32 = (|| {
+    struct By<T> { v: T }
+    let b = By::<i32> { v: 2 };
+    return b.v;
+})()) -> U {
+    assert x == 2;
+    return u;
+}
+
+test {
+    assert plain() == 1;
+    assert generic("u") == "u";
+}

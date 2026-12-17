@@ -133,6 +133,18 @@ test "a method on a generic impl numbers its own slots after the impl's" {
     assert b.scaled(9) == 11;
 }
 
+fn absent<T = Option<!>>(x: T = null) -> T {
+    return x;
+}
+
+// The default is an `Option<!>`, which a site settling `T` to `Option<i32>`
+// takes as any value of that type is taken: rebuilt as an `Option<i32>`.
+test "a value default typed by its type parameter's default widens at the site" {
+    assert absent::<Option<i32>>() == null;
+    assert absent::<Option<String>>() == null;
+    assert absent::<Option<i32>>(Some(3)) == Some(3);
+}
+
 // `Default` here is the trait's own type parameter, not the prelude trait.
 trait Container<T, Default = i32> with () {
     fn value(&self) -> T;
