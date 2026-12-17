@@ -5317,20 +5317,19 @@ impl TypeTable {
             return;
         }
         // A parameter bounded `<F: fn(...)>` carries its rows in the bound,
-        // which the argument's own function type fits under.
-        let mut through_bound = |ty: TypeId| {
+        // which the argument's own function type fits under. Each side is
+        // read through its own bound before either is marked crossed.
+        let through_bound = |ty: TypeId| {
             let head = self.representation_head(ty);
-            let Some(id) = self.type_param_id(head).filter(|id| !crossing.contains(id)) else {
-                return head;
-            };
-            let Some(bound) = self.declared_fn_bound(id) else {
-                return head;
-            };
-            crossing.push(id);
-            bound
+            self.type_param_id(head)
+                .filter(|id| !crossing.contains(id))
+                .and_then(|id| Some((self.declared_fn_bound(id)?, id)))
+                .map_or((head, None), |(bound, id)| (bound, Some(id)))
         };
-        let declared = through_bound(declared);
-        let actual = through_bound(actual);
+        let (declared, declared_crossed) = through_bound(declared);
+        let (actual, actual_crossed) = through_bound(actual);
+        crossing.extend(declared_crossed);
+        crossing.extend(actual_crossed);
         match (self.get(declared), self.get(actual)) {
             (
                 ResolvedType::Function {
@@ -8716,6 +8715,41 @@ mod tests {
         table.retain(&keep);
 
         assert_eq!(table.name(anon), "{ a: &i64 }");
+    }
+
+    /// A closure-bound parameter's rows are its bound's, a bound naming its
+    /// own parameter (`G: fn(G) with E`) included, where the walk ends.
+    #[test]
+    fn a_closure_bound_carries_its_row_to_the_parameter_it_bounds() {
+        let mut table = TypeTable::new();
+        let effect = |name: &str| EffectParam {
+            binder: AstId::new(AstIdSpace::next(), 0),
+            name: name.to_string(),
+        };
+        let (e, d) = (effect("E"), effect("D"));
+        let f = table.make_type_param(DefId::for_test(0), "F".to_string(), 0);
+        let g = table.make_type_param(DefId::for_test(0), "G".to_string(), 1);
+        let f_bound = table.make_function_with_mut(
+            false,
+            vec![],
+            TypeTable::UNIT,
+            vec![EffectRef::Param(e.clone())],
+        );
+        let g_bound = table.make_function_with_mut(
+            false,
+            vec![g],
+            TypeTable::UNIT,
+            vec![EffectRef::Param(d.clone())],
+        );
+        for (param, bound) in [(f, f_bound), (g, g_bound)] {
+            let id = table.type_param_id(param).expect("a parameter");
+            table.bound_by_fn(id, bound);
+        }
+        for (param, row) in [(f, e), (g, d)] {
+            let mut found = IndexSet::default();
+            table.effect_params_in(param, &mut found);
+            assert!(found.contains(&row), "{found:?}");
+        }
     }
 
     #[test]
