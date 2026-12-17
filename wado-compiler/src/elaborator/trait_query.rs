@@ -2725,10 +2725,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             &SlotProjections::from_iter([(TypeParamId::trait_self(decl), answers)]),
             &EffectRows::default(),
         );
-        // Slot 0 is the trait's `Self`; its arguments follow it.
-        let trait_args: Vec<TypeId> = (1..)
-            .map_while(|index| slots.get(&TypeParamId { owner: decl, index }).copied())
-            .collect();
+        let trait_args = self.trait_args_at_slots(decl, &slots);
         if selects_one_trait && self.annotate_ctx.abstract_selections.is_some() {
             let on_own_self = self.is_own_self(self_type_id, decl, &bound);
             let trait_args = (!on_own_self).then(|| trait_args.clone());
@@ -3615,6 +3612,33 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             );
         }
         slots
+    }
+
+    /// The arguments `slots` give `decl`, by argument position as a trait
+    /// reference writes them: a parameter taking a slot reads its slot, an
+    /// `fn`-bound one is its signature read in them. They stop at the first
+    /// parameter `slots` leaves open.
+    fn trait_args_at_slots(&mut self, decl: DefId, slots: &TypeArgMap) -> Vec<TypeId> {
+        let Some(trait_params) = self.tysys.trait_decl_type_params_of(&decl) else {
+            return Vec::new();
+        };
+        let frame = (self.trait_frame(decl)).expect("a declared trait has a frame");
+        let declared = trait_params_from_impl::<ast::Type>(&trait_params, &[]);
+        assert_eq!(declared.len(), frame.params.len());
+        let mut args = Vec::new();
+        for (supplied, param) in declared.iter().zip(&frame.params) {
+            let arg = if supplied.takes_a_slot {
+                let index = supplied.slot;
+                slots.get(&TypeParamId { owner: decl, index }).copied()
+            } else {
+                let signature = param.expect("an `fn`-bound parameter is its signature");
+                let mut table = self.tysys.type_table.borrow_mut();
+                Some(table.substitute_type_params(signature, slots))
+            };
+            let Some(arg) = arg else { break };
+            args.push(arg);
+        }
+        args
     }
 
     /// Check a bound's associated-type constraints (`T: Collect<Item = i32>`)

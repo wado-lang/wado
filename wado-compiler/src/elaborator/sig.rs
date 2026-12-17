@@ -443,7 +443,11 @@ impl MethodSig {
                 if arg == TypeTable::UNKNOWN {
                     continue;
                 }
-                substitution.insert(table.declared_param(*slot), arg);
+                // A trait's `fn`-bound parameter stands at its argument
+                // position as its own signature, which fills no slot.
+                if let Some(param) = table.type_param_id(*slot) {
+                    substitution.insert(param, arg);
+                }
             }
         }
         substitution

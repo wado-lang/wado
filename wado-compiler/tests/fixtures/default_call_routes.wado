@@ -190,6 +190,22 @@ test "a generic struct's field defaults" {
     assert q.x matches { null };
 }
 
+trait Fb<F: fn(i32) -> i32, A> with () {
+    fn fb(&self, a: A, n: i32 = 1) -> i32;
+    fn fb_go(&self, a: A) -> i32 { return self.fb(a); }
+}
+impl Fb<fn(i32) -> i32, i64> for S {
+    fn fb(&self, a: i64, n: i32) -> i32 { return n; }
+}
+fn fb_via<T: Fb<fn(i32) -> i32, i64>>(t: &T) -> i32 { return t.fb(3); }
+
+test "a trait whose fn-bound parameter precedes the one a default's frame reads" {
+    let s = S { v: 0 };
+    assert s.fb(3) == 1;
+    assert s.fb_go(3) == 1;
+    assert fb_via(&s) == 1;
+}
+
 interface Op {
     fn go(n: i32 = 1) -> i32;
 }
