@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797499175494,
+  "lastUpdate": 1797502008179,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -95273,6 +95273,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/61f36bff631d0cd6bd81c19b2457684900996e04"
         },
         "date": 1797499174698,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7701,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25834,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 347167,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "75124f080a9b00c7c14b411b8e0e769350641a92",
+          "message": "Merge pull request #3108 from wado-lang/refactor/loam-symbols\n\nrefactor(loam): Symbols keeps its concerns apart",
+          "timestamp": "2026-12-17T18:39:40+09:00",
+          "tree_id": "236204f505ae33ad2725538a51d0840941096b4f",
+          "url": "https://github.com/wado-lang/wado/commit/75124f080a9b00c7c14b411b8e0e769350641a92"
+        },
+        "date": 1797502007494,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
