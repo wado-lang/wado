@@ -2795,10 +2795,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             "a reference key is asked with the reference it keys"
         );
         let shaped = target.decl().is_none().then_some(receiver_type).flatten();
-        let table = self.tysys.type_table.borrow();
         keys.retain(|key| {
             !self.impl_at_other_instantiation(*key, receiver_args)
                 && shaped.is_none_or(|receiver| {
+                    let table = self.tysys.type_table.borrow();
                     table.binds_type_params(&[table.impl_target_whole(*key)], &[receiver])
                 })
         });

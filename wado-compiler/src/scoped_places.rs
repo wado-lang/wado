@@ -187,7 +187,7 @@ struct Checker<'a> {
     /// The closures enclosing the walk, whose body may run inside a scope or
     /// after it ends.
     closures: usize,
-    /// The bindings an arm holds while its guard is walked.
+    /// The bindings held by each arm whose guard encloses the walk.
     guarded: Vec<AstId>,
     lost_write: bool,
     stale_reference: bool,
@@ -735,11 +735,11 @@ impl Checker<'_> {
     /// The write to `target`, whose held element `value_walk` runs inside.
     fn write_target(&mut self, target: &Expr, span: Span, value_walk: impl FnOnce(&mut Self)) {
         let open = self.scopes.len();
-        let refused = self
-            .held_element(Write::Assign(target))
-            .is_some_and(|(element, held_after)| {
-                self.hold(element, ScopeKind::Held, Some(held_after), target.span())
-            });
+        let refused =
+            self.held_element(Write::Assign(target))
+                .is_some_and(|(element, held_after)| {
+                    self.hold(element, ScopeKind::Held, Some(held_after), target.span())
+                });
         value_walk(self);
         self.visit_subscripts(target);
         self.scopes.truncate(open);
@@ -843,15 +843,18 @@ impl Checker<'_> {
         let open = self.scopes.len();
         self.open_arm(scrutinee, pattern);
         if let Some(guard) = guard {
+            // A guard may nest in an enclosing arm's guard, whose bindings
+            // stay guarded inside it.
+            let enclosing = self.guarded.len();
             if let Some(Scope {
                 kind: ScopeKind::Arm { holders },
                 ..
             }) = self.scopes[open..].last()
             {
-                self.guarded = holders.clone();
+                self.guarded.extend(holders);
             }
             self.visit_expr(guard);
-            self.guarded.clear();
+            self.guarded.truncate(enclosing);
         }
         if let Some(body) = body {
             self.visit_expr(body);

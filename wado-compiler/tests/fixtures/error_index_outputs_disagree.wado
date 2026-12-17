@@ -200,6 +200,32 @@ impl<U: Source> IndexAssign<i32> for Spring<U> {
     fn index_assign(&mut self, _index: i32, _value: U::Item) {}
 }
 
+// A projected `Output` is answered where the heads meet: at `Well<Rain>`,
+// `T::Item` is `Rain::Item`, which is `i32`.
+struct Rain {}
+
+impl Source for Rain {
+    type Item = i32;
+}
+
+struct Well<T> {
+    t: T,
+}
+
+impl<T: Source> IndexValue<i32> for Well<T> {
+    type Output = T::Item;
+
+    fn index_value(&self, _index: i32) -> T::Item {
+        panic("unread");
+    }
+}
+
+impl IndexAssign<i32> for Well<Rain> {
+    type Output = i32;
+
+    fn index_assign(&mut self, _index: i32, _value: i32) {}
+}
+
 // A newtype's own impl on one instance leaves the inherited one answering the
 // rest: `Ward<String>` writes through `Cell<T>`'s `IndexAssign`.
 struct Cell<T> {
@@ -398,6 +424,33 @@ impl<U: Source> IndexAssign<i32> for Twin<U::Item, U> {
     fn index_assign(&mut self, _index: i32, _value: U) {}
 }
 
+// A projection in a target meets the type it answers there: `Duo<T, T::Item>`
+// is `Duo<Rain, i32>` and never `Duo<Rain, String>`.
+struct Duo<A, B> {
+    a: A,
+    b: B,
+}
+
+impl<T: Source> IndexValue<i32> for Duo<T, T::Item> {
+    type Output = T;
+
+    fn index_value(&self, _index: i32) -> T {
+        panic("unread");
+    }
+}
+
+impl IndexAssign<i32> for Duo<Rain, i32> {
+    type Output = String;
+
+    fn index_assign(&mut self, _index: i32, _value: String) {}
+}
+
+impl IndexAssign<i32> for Duo<Rain, String> {
+    type Output = bool;
+
+    fn index_assign(&mut self, _index: i32, _value: bool) {}
+}
+
 export fn run() {}
 
 __DATA__
@@ -410,7 +463,8 @@ __DATA__
         "`IndexAssign<i32>` for 'Bin<T>' names `Output = String`, but `IndexValue<K>` names `Output = i32`",
         "`IndexValue<K>` for 'Stall' names `Output = i32`, but `IndexAssign<String>` names `Output = String`",
         "`IndexValue<i32>` for 'Ward<T>' names `Output = i32`, but `IndexAssign<i32>` names `Output = String`",
-        "`IndexValue<String>` for 'Hut' names `Output = i32`, but `IndexAssign<String>` names `Output = String`"
+        "`IndexValue<String>` for 'Hut' names `Output = i32`, but `IndexAssign<String>` names `Output = String`",
+        "`IndexAssign<i32>` for 'Duo<Rain, i32>' names `Output = String`, but `IndexValue<i32>` names `Output = T`"
     ],
-    "compile_errors_not_contains": ["'Bag", "'Spring", "'Pot", "'Jar", "'Ledge", "'Shelf", "'Sack", "'Crib", "'Tote", "'Basket", "'Twin"]
+    "compile_errors_not_contains": ["'Bag", "'Spring", "'Pot", "'Jar", "'Ledge", "'Shelf", "'Sack", "'Crib", "'Tote", "'Basket", "'Twin", "'Well", "'Duo<Rain, String>"]
 }

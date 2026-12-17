@@ -418,8 +418,9 @@ impl TypeSystem {
         let Some(receiver_args) = receiver_args else {
             return true;
         };
-        let table = self.type_table.borrow();
-        table.impl_target_reaches(table.impl_target_args(def), receiver_args)
+        self.type_table
+            .borrow_mut()
+            .impl_binds_receiver(def, receiver_args)
     }
 
     /// Whether every head inside the impl target argument `arg` names a
@@ -3741,12 +3742,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // that impl names it, and their target take one instance, at one
             // key: there both bounds must hold for the outputs to clash.
             let meet = |on: TypeId, [their_target, their_key, _]: [TypeId; 3]| {
-                let tt = self.tysys.type_table.borrow();
+                let mut tt = self.tysys.type_table.borrow_mut();
                 tt.meet([on, key], [their_target, their_key])
             };
-            let at_meet = |meet: &Meet, ty: TypeId| {
-                self.tysys.type_table.borrow_mut().at_meet(meet, ty)
-            };
+            let at_meet =
+                |meet: &Meet, ty: TypeId| self.tysys.type_table.borrow_mut().at_meet(meet, ty);
             // Each impl of an overlapping pair meets the other, so the pair is
             // reported once, at the impl of the trait listed later. An impl a
             // newtype inherits knows no newtype, so it is reported here.
@@ -3757,7 +3757,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         let Some(meet) = meet(on, head) else {
                             return false;
                         };
-                        !self.tysys.type_table.borrow().one_at(&meet, output, their_output)
+                        !self
+                            .tysys
+                            .type_table
+                            .borrow_mut()
+                            .one_at(&meet, output, their_output)
                             && self.bounds_hold_at(def, &meet, Unsettled::MayHold)
                             && self.bounds_hold_at(block, &meet, Unsettled::MayHold)
                     })
@@ -3777,7 +3781,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         };
                         let specific = [target, key].map(|ty| at_meet(&meet, ty));
                         !own.iter().any(|&(block, [own_target, own_key, _])| {
-                            let tt = self.tysys.type_table.borrow();
+                            let mut tt = self.tysys.type_table.borrow_mut();
                             let general = [own_target, own_key];
                             let Some(meet) = tt.meet(general, specific) else {
                                 return false;

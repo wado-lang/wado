@@ -7823,14 +7823,36 @@ impl TypeTable {
     }
 
     /// What a target writing `written` binds at a receiver with `receiver_args`,
-    /// or `None` where it misses it. Unknown arguments pin none.
+    /// or `None` where it misses it. Unknown arguments pin none. A projection
+    /// the target writes meets anything until its base is bound; bound, it
+    /// answers the one type the receiver must hold there.
     pub fn impl_target_binding(
         &mut self,
         written: &[TypeId],
         receiver_args: &[TypeId],
     ) -> Option<TypeArgMap> {
         let binding = self.open_impl_target_binding(written, receiver_args, &|_| false)?;
-        Some(self.settle_runs(binding).slots)
+        let slots = self.settle_runs(binding).slots;
+        if written
+            .iter()
+            .any(|&arg| self.contains_assoc_type_projection(arg))
+        {
+            let answered: Vec<TypeId> = written
+                .iter()
+                .map(|&arg| self.substitute_type_params(arg, &slots))
+                .collect();
+            if !self.impl_target_reaches(&answered, receiver_args) {
+                return None;
+            }
+        }
+        Some(slots)
+    }
+
+    /// Whether impl block `def` reaches a receiver with `receiver_args`, as
+    /// [`Self::impl_target_binding`] binds it.
+    pub fn impl_binds_receiver(&mut self, def: DefId, receiver_args: &[TypeId]) -> bool {
+        let written = self.impl_target_args(def).to_vec();
+        self.impl_target_binding(&written, receiver_args).is_some()
     }
 
     /// Whether a target writing `written` reaches a receiver with
@@ -7942,9 +7964,10 @@ impl TypeTable {
             return true;
         }
         // A projection, written inside an `<F: fn(...)>` signature or as a
-        // block's target, is its base's binding's, which the solver checks
-        // once the base is bound. One still standing off a parameter names no
-        // type yet, so the same projection binds what its parts agree on; a
+        // block's target, is its base's binding's, which the solver and
+        // `impl_target_binding` check once the base is bound. One still
+        // standing off a parameter names no type yet, so the same projection
+        // binds what its parts agree on; a
         // part that disagrees leaves the answer to the solver, as two
         // projections can still name one type.
         if matches!(self.get(written), ResolvedType::AssocTypeProjection { .. }) {
@@ -8259,38 +8282,82 @@ impl TypeTable {
 
     /// Whether some type instantiates both targets `a` and `b`, their type
     /// parameters kept apart even where they share an id.
-    pub fn targets_overlap(&self, a: TypeId, b: TypeId) -> bool {
-        let mut subst = IndexMap::default();
-        self.unify_apart((Side::Left, a), (Side::Right, b), &mut subst)
+    pub fn targets_overlap(&mut self, a: TypeId, b: TypeId) -> bool {
+        self.meet_heads([a], [b], Unanswered::MayMeet).is_some()
     }
 
     /// Whether every instance of the types `specific` is one of `general`, the
     /// two sides' type parameters kept apart: matching binds only `general`'s,
     /// each parameter once across the list.
-    pub fn covers<const N: usize>(&self, general: [TypeId; N], specific: [TypeId; N]) -> bool {
-        let mut subst = IndexMap::default();
-        general.into_iter().zip(specific).all(|(general, specific)| {
-            self.unify_apart((Side::Left, general), (Side::Right, specific), &mut subst)
-        }) && subst.keys().all(|&(side, _)| side == Side::Left)
+    pub fn covers<const N: usize>(&mut self, general: [TypeId; N], specific: [TypeId; N]) -> bool {
+        self.meet_heads(general, specific, Unanswered::Apart)
+            .is_some_and(|meet| {
+                !meet
+                    .0
+                    .keys()
+                    .any(|&(_, param)| specific.iter().any(|&ty| self.mentions(ty, param)))
+            })
+    }
+
+    /// Whether the type parameter `param` appears in `ty`.
+    fn mentions(&self, ty: TypeId, param: TypeParamId) -> bool {
+        self.type_param_id(ty) == Some(param)
+            || self.any_constituent(ty, &mut |inner| self.mentions(inner, param))
     }
 
     /// Where the types `a` and `b` of two declarations' heads meet: the most
     /// general instance of both, their type parameters kept apart. `None`
     /// where no type instantiates both.
-    pub fn meet<const N: usize>(&self, a: [TypeId; N], b: [TypeId; N]) -> Option<Meet> {
-        let mut subst = IndexMap::default();
-        a.into_iter()
-            .zip(b)
-            .all(|(a, b)| self.unify_apart((Side::Left, a), (Side::Right, b), &mut subst))
-            .then_some(Meet(subst))
+    pub fn meet<const N: usize>(&mut self, a: [TypeId; N], b: [TypeId; N]) -> Option<Meet> {
+        self.meet_heads(a, b, Unanswered::MayMeet)
+    }
+
+    /// The meet of two heads, a projection in either compared as the type it
+    /// answers where the rest meets. One whose base the meet leaves a
+    /// parameter answers nothing yet, and `unanswered` says what it meets.
+    fn meet_heads<const N: usize>(
+        &mut self,
+        a: [TypeId; N],
+        b: [TypeId; N],
+        unanswered: Unanswered,
+    ) -> Option<Meet> {
+        let mut meet = Meet(IndexMap::default());
+        let mut deferred = Vec::new();
+        for (a, b) in a.into_iter().zip(b) {
+            if !self.unify_apart(
+                (Side::Left, a),
+                (Side::Right, b),
+                &mut meet.0,
+                Some(&mut deferred),
+            ) {
+                return None;
+            }
+        }
+        // Read where the heads meet, a type tells its parameters apart by
+        // their declarations, as `at_meet` does, so both sides are one.
+        while let Some(((_, x), (_, y))) = deferred.pop() {
+            let [x, y] = [x, y].map(|ty| self.at_meet(&meet, ty));
+            let projection =
+                |ty: TypeId| matches!(self.get(ty), ResolvedType::AssocTypeProjection { .. });
+            let deferring = match unanswered {
+                _ if !projection(x) && !projection(y) => Some(&mut deferred),
+                Unanswered::MayMeet => continue,
+                Unanswered::Apart => None,
+            };
+            if !self.unify_apart((Side::Left, x), (Side::Left, y), &mut meet.0, deferring) {
+                return None;
+            }
+        }
+        Some(meet)
     }
 
     /// Whether `a`, of the first head's declaration, and `b`, of the second's,
-    /// are one type wherever the heads meet: one without narrowing `meet`.
-    pub fn one_at(&self, meet: &Meet, a: TypeId, b: TypeId) -> bool {
-        let mut subst = meet.0.clone();
-        let bound = subst.len();
-        self.unify_apart((Side::Left, a), (Side::Right, b), &mut subst) && subst.len() == bound
+    /// are one type wherever the heads meet: read there, a projection the
+    /// meet settles answered, they are one without binding a parameter.
+    pub fn one_at(&mut self, meet: &Meet, a: TypeId, b: TypeId) -> bool {
+        let [a, b] = [a, b].map(|ty| self.at_meet(meet, ty));
+        let mut subst = IndexMap::default();
+        self.unify_apart((Side::Left, a), (Side::Left, b), &mut subst, None) && subst.is_empty()
     }
 
     /// What the parameters of the declaration `owner` are where the heads
@@ -8327,11 +8394,15 @@ impl TypeTable {
         }
     }
 
+    /// Unify `a` and `b` into `subst`. A projection is compared by its
+    /// spelling, unless `deferred` takes the pair to compare once the rest
+    /// has met.
     fn unify_apart(
         &self,
         a: Term,
         b: Term,
         subst: &mut IndexMap<(Side, TypeParamId), Term>,
+        mut deferred: Option<&mut Vec<(Term, Term)>>,
     ) -> bool {
         let (a, b) = (self.walk_term(a, subst), self.walk_term(b, subst));
         let var = |(side, id): Term| self.type_param_id(id).map(|param| (side, param));
@@ -8346,8 +8417,17 @@ impl TypeTable {
         if unknown(a.1) || unknown(b.1) {
             return true;
         }
+        let projection =
+            |id: TypeId| matches!(self.get(id), ResolvedType::AssocTypeProjection { .. });
+        if a.1 != b.1
+            && (projection(a.1) || projection(b.1))
+            && let Some(deferred) = deferred.as_deref_mut()
+        {
+            deferred.push((a, b));
+            return true;
+        }
         self.zip_shapes(a.1, b.1, RowBinders::Both, |x, y| {
-            self.unify_apart((a.0, x), (b.0, y), subst)
+            self.unify_apart((a.0, x), (b.0, y), subst, deferred.as_deref_mut())
         })
         .unwrap_or(a.1 == b.1)
     }
@@ -8387,6 +8467,16 @@ enum Side {
 }
 
 type Term = (Side, TypeId);
+
+/// What a projection meets in [`TypeTable::meet_heads`] where the meet leaves
+/// its base a parameter, so it answers nothing yet.
+#[derive(Clone, Copy)]
+enum Unanswered {
+    /// Any type: some instance of the base may answer it.
+    MayMeet,
+    /// Only itself: no instance is known to answer it.
+    Apart,
+}
 
 /// The most general instance of two declarations' heads, as
 /// [`TypeTable::meet`] finds it.
