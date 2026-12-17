@@ -119,20 +119,22 @@ fn "effect_handler_self_delegation.wado/$cm_binding__wasi:cli/stdout@0.3.0#write
 }
 
 fn "effect_handler_self_delegation.wado/$cm_export__run"() {
-    let base: ref "effect_handler_self_delegation.wado//BaseCounter";
-    let offset_1: ref "effect_handler_self_delegation.wado//OffsetCounter";
-    let $save_effect_handler_self_delegation.wado/Counter_5: ref null "effect_handler_self_delegation.wado//$Dispatch_effect_handler_self_delegation.wado/Counter";
-    let $save_effect_handler_self_delegation.wado/Counter_8: ref null "effect_handler_self_delegation.wado//$Dispatch_effect_handler_self_delegation.wado/Counter";
-    let $local_0_10: ref null "effect_handler_self_delegation.wado//$Dispatch_effect_handler_self_delegation.wado/Counter";
-    let $local_1_11: ref "effect_handler_self_delegation.wado//$Dispatch_effect_handler_self_delegation.wado/Counter";
     let $local_2_12: i32;
+    let $sroa_out_used_574: i32;
     let $local_2_15: i32;
-    let new_repr_164: ref Array<u8>;
     let is_negative_441: bool;
-    let x_445: i64;
     let start_621: i32;
     let $sroa_out_repr_573: ref Array<u8>;
-    let $sroa_out_used_574: i32;
+    let new_repr_164: ref Array<u8>;
+    let x_445: i64;
+    let $mv_arg_1: ref "core:prelude/string.wado//String";
+    let $local_0_10: ref null "effect_handler_self_delegation.wado//$Dispatch_effect_handler_self_delegation.wado/Counter";
+    let $save_effect_handler_self_delegation.wado/Counter_5: ref null "effect_handler_self_delegation.wado//$Dispatch_effect_handler_self_delegation.wado/Counter";
+    let $save_effect_handler_self_delegation.wado/Counter_8: ref null "effect_handler_self_delegation.wado//$Dispatch_effect_handler_self_delegation.wado/Counter";
+    let $local_1_11: ref "effect_handler_self_delegation.wado//$Dispatch_effect_handler_self_delegation.wado/Counter";
+    let $indirect_call_2: ref null "canonical//CanonicalClosure_0";
+    let base: ref "effect_handler_self_delegation.wado//BaseCounter";
+    let offset_1: ref "effect_handler_self_delegation.wado//OffsetCounter";
     base = struct.new "effect_handler_self_delegation.wado//BaseCounter" { value: 0 };
     offset_1 = struct.new "effect_handler_self_delegation.wado//OffsetCounter" { offset: 1000 };
     global:effect_handler_self_delegation.wado::$effect_effect_handler_self_delegation.wado/Counter = struct.new "effect_handler_self_delegation.wado//$Dispatch_effect_handler_self_delegation.wado/Counter" { outer: local.tee $save_effect_handler_self_delegation.wado/Counter_8(global:effect_handler_self_delegation.wado::$effect_effect_handler_self_delegation.wado/Counter), op_next: struct.new "canonical//CanonicalClosure_0" { env: struct.new "effect_handler_self_delegation.wado//$Closure_0" { $capture_0: base }, func: ref.func "closure/effect_handler_self_delegation.wado/$closure_wrapper_0" } };
@@ -141,13 +143,11 @@ fn "effect_handler_self_delegation.wado/$cm_export__run"() {
         if @likely(ref.is_null(local.tee $local_0_10(global:effect_handler_self_delegation.wado::$effect_effect_handler_self_delegation.wado/Counter)) == 0) {
             global:effect_handler_self_delegation.wado::$effect_effect_handler_self_delegation.wado/Counter = local.tee $local_1_11(ref.as_non_null($local_0_10)).outer;
             $local_2_12 = block -> i32 {
-                let $indirect_call_2: ref null "canonical//CanonicalClosure_0";
                 call_ref "functype/$canonical_closure_fn_0"($indirect_call_2.func, local.tee $indirect_call_2($local_1_11.op_next).env);
             };
             global:effect_handler_self_delegation.wado::$effect_effect_handler_self_delegation.wado/Counter = $local_0_10;
             break $inline__effect_dispatch__effect_handler_self_delegation_wado_Counter__next_3: $local_2_12;
         } else {
-            let $mv_arg_1: ref "core:prelude/string.wado//String";
             "core:rt/panic"(local.tee $mv_arg_1(global:effect_handler_self_delegation.wado::$const_obj_2).repr, $mv_arg_1.used);
             unreachable;
         }
@@ -294,9 +294,9 @@ fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
 }
 
 fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_count) {
-    let q: u64;
-    let pair: i32;
     let tens: i32;
+    let pair: i32;
+    let q: u64;
     digit_count = offset + digit_count;
     b21: block {
         l22: loop {
@@ -379,9 +379,9 @@ fn "core:prelude/numeric.wado/count_digits_u64"(val) {
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let i: i32;
     let at_5: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b43: block {
@@ -442,9 +442,9 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
-    let $cm_pair_7: i64;
     let $sroa_$pattern_temp_0_0_9: i32;
     let $sroa_$pattern_temp_0_1_10: i32;
+    let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
@@ -470,10 +470,10 @@ fn "core:rt/unreachable"() {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_18: i32;
     let count_19: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     if $mv$data$end == 0 {
         return 0;
@@ -534,29 +534,29 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
 }
 
 fn "effect_handler_self_delegation.wado/effect_handler_self_delegation.wado/$Closure_0::$call"(self) {
-    let $load_2: i32;
     let self_1: ref "effect_handler_self_delegation.wado//BaseCounter";
+    let $load_2: i32;
     local.tee self_1(self.$capture_0).value = local.tee $load_2(self_1.value + 1);
     return $load_2;
 }
 
 fn "effect_handler_self_delegation.wado/effect_handler_self_delegation.wado/$Closure_1::$call"(self) {
-    let self_1: ref "effect_handler_self_delegation.wado//OffsetCounter";
     let $local_0: ref null "effect_handler_self_delegation.wado//$Dispatch_effect_handler_self_delegation.wado/Counter";
+    let self_1: ref "effect_handler_self_delegation.wado//OffsetCounter";
     let $local_1: ref "effect_handler_self_delegation.wado//$Dispatch_effect_handler_self_delegation.wado/Counter";
     let $local_2: i32;
+    let $mv_arg_1: ref "core:prelude/string.wado//String";
+    let $indirect_call_2: ref null "canonical//CanonicalClosure_0";
     self_1 = self.$capture_0;
     return $inline__effect_dispatch__effect_handler_self_delegation_wado_Counter__next_1: block -> i32 {
         if @likely(ref.is_null(local.tee $local_0(global:effect_handler_self_delegation.wado::$effect_effect_handler_self_delegation.wado/Counter)) == 0) {
             global:effect_handler_self_delegation.wado::$effect_effect_handler_self_delegation.wado/Counter = local.tee $local_1(ref.as_non_null($local_0)).outer;
             $local_2 = block -> i32 {
-                let $indirect_call_2: ref null "canonical//CanonicalClosure_0";
                 call_ref "functype/$canonical_closure_fn_0"($indirect_call_2.func, local.tee $indirect_call_2($local_1.op_next).env);
             };
             global:effect_handler_self_delegation.wado::$effect_effect_handler_self_delegation.wado/Counter = $local_0;
             break $inline__effect_dispatch__effect_handler_self_delegation_wado_Counter__next_1: $local_2;
         } else {
-            let $mv_arg_1: ref "core:prelude/string.wado//String";
             "core:rt/panic"(local.tee $mv_arg_1(global:effect_handler_self_delegation.wado::$const_obj_2).repr, $mv_arg_1.used);
             unreachable;
         }

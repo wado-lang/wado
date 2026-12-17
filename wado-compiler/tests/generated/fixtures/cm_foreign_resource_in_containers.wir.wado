@@ -86,8 +86,8 @@ fn "cm_foreign_resource_in_containers.wado/$cm_binding__wasi:demo/types@0.1.0#ge
 }
 
 fn "cm_foreign_resource_in_containers.wado/$cm_binding__wasi:demo/user@0.1.0#peek"(d) with User {
-    let $d_disc: i32;
     let $d_inner_0: i32;
+    let $d_disc: i32;
     let $local_4: ref null "core:prelude//$Resource";
     $d_disc = ref.test "core:prelude/option.wado//Option<&cm_foreign_resource_in_containers.wado/Device>::Some"(d);
     $d_inner_0 = 0;
@@ -102,8 +102,8 @@ fn "cm_foreign_resource_in_containers.wado/$cm_binding__wasi:demo/user@0.1.0#pee
 }
 
 fn "cm_foreign_resource_in_containers.wado/$cm_binding__wasi:demo/user@0.1.0#take"(d) with User {
-    let $d_disc: i32;
     let $d_inner_0: i32;
+    let $d_disc: i32;
     let $local_4: ref null "core:prelude//$Resource";
     $d_disc = ref.test "core:prelude/option.wado//Option<cm_foreign_resource_in_containers.wado/Device>::Some"(d);
     $d_inner_0 = 0;
@@ -118,8 +118,8 @@ fn "cm_foreign_resource_in_containers.wado/$cm_binding__wasi:demo/user@0.1.0#tak
 }
 
 fn "cm_foreign_resource_in_containers.wado/$cm_binding__wasi:demo/user@0.1.0#settle"(d) with User {
-    let $d_disc: i32;
     let $d_p_0: i32;
+    let $d_disc: i32;
     let $local_4: ref null "core:prelude//$Resource";
     $d_disc = d.discriminant;
     if ref.test "core:prelude/option.wado//Result<cm_foreign_resource_in_containers.wado/Device,u32>::Ok"(d) {
@@ -134,7 +134,8 @@ fn "cm_foreign_resource_in_containers.wado/$cm_binding__wasi:demo/user@0.1.0#set
 }
 
 fn "cm_foreign_resource_in_containers.wado/$cm_binding__wasi:demo/user@0.1.0#fill"(s) with User {
-    return "wasi/$wasi:demo/user@0.1.0#fill"(let $host_resource_1: ref null "core:prelude//$Resource"; if @unlikely(ref.is_null(local.tee $host_resource_1(s.device).backing) == 0) {
+    let $host_resource_1: ref null "core:prelude//$Resource";
+    return "wasi/$wasi:demo/user@0.1.0#fill"(if @unlikely(ref.is_null(local.tee $host_resource_1(s.device).backing) == 0) {
         unreachable;
     }; $host_resource_1.value);
 }

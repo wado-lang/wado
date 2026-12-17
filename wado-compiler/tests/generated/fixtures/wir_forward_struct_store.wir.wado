@@ -136,8 +136,8 @@ fn "wir_forward_struct_store.wado/bump"(c) {
 }
 
 fn "wir_forward_struct_store.wado/fill"(xs) {
-    let $load_3: ref Array<i32>;
     let required: i32;
+    let $load_3: ref Array<i32>;
     if @unlikely(local.tee required(xs.used + 3) > builtin::array_len(xs.repr)) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow_to"(xs, required);
@@ -186,16 +186,17 @@ fn "wir_forward_struct_store.wado/through_own_name"(o, x) {
 }
 
 fn "wir_forward_struct_store.wado/run"() with Stdout {
-    let c: ref "wir_forward_struct_store.wado//Counter";
-    let xs: ref "core:prelude/list.wado//List<i32>";
-    let out_8: ref "core:prelude/string.wado//String";
-    let $temp_inline_core_prelude_reflect_wado_TemplateHole_wir_forward_struct_store_wado__tmpl_7ab51489603b688b_core_prelude_list_wado_List_i32____fmt_27_0: ref null "core:prelude/format.wado//Formatter";
-    let $cm_pair_7_106: i64;
+    let $mv_field_1: i32;
+    let $mv_field_2: i32;
     let $sroa_$pattern_temp_0_1_14_113: i32;
     let new_repr_118: ref Array<u8>;
-    c = struct.new "wir_forward_struct_store.wado//Counter" { used: 0 };
     let $mv$message_99$repr: ref Array<u8>;
-    multivalue_bind [$mv$message_99$repr, $mv_field_1] = (let $mv_field_1: i32; $mv_field_1 = "wir_forward_struct_store.wado/bump"(c); let $mv_field_2: i32; $mv_field_2 = c.used; "core:prelude/string.wado/core:prelude/string.wado/String::format<wir_forward_struct_store.wado/$tmpl$8db8629cb9c7db93,[i32,i32]>$specialized0$specialized0"($mv_field_1, $mv_field_2));
+    let $cm_pair_7_106: i64;
+    let c: ref "wir_forward_struct_store.wado//Counter";
+    let out_8: ref "core:prelude/string.wado//String";
+    let xs: ref "core:prelude/list.wado//List<i32>";
+    let $temp_inline_core_prelude_reflect_wado_TemplateHole_wir_forward_struct_store_wado__tmpl_7ab51489603b688b_core_prelude_list_wado_List_i32____fmt_27_0: ref null "core:prelude/format.wado//Formatter";
+    multivalue_bind [$mv$message_99$repr, $mv_field_1] = ($mv_field_1 = "wir_forward_struct_store.wado/bump"(local.tee c(struct.new "wir_forward_struct_store.wado//Counter" { used: 0 })); $mv_field_2 = c.used; "core:prelude/string.wado/core:prelude/string.wado/String::format<wir_forward_struct_store.wado/$tmpl$8db8629cb9c7db93,[i32,i32]>$specialized0$specialized0"($mv_field_1, $mv_field_2));
     $mv_field_2 = builtin::i32_wrap_i64(local.tee $cm_pair_7_106("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14_113 = builtin::i32_wrap_i64($cm_pair_7_106 >> 32_i64);
     $mv_field_2 = "wir_forward_struct_store.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($mv_field_2);
@@ -350,9 +351,9 @@ fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
 }
 
 fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_count) {
-    let q: u64;
-    let pair: i32;
     let tens: i32;
+    let pair: i32;
+    let q: u64;
     digit_count = offset + digit_count;
     b27: block {
         l28: loop {
@@ -435,9 +436,9 @@ fn "core:prelude/numeric.wado/count_digits_u64"(val) {
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let i: i32;
     let at_5: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b49: block {
@@ -486,10 +487,10 @@ fn "core:rt/unreachable"() {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_19: i32;
     let count_20: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     if $mv$data$end == 0 {
         return 0;
@@ -535,20 +536,20 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
 }
 
 fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<i32>$dae[start,marker]$specialized0"(repr, end, f, limit) {
-    let $load_7: ref Array<u8>;
-    let i: i32;
-    let self_7: ref "core:prelude/string.wado//String";
-    let new_used_17: i32;
-    let start_18: i32;
     let new_used_46: i32;
-    let start_47: i32;
-    let x: i64;
-    let $licm_arith_127: bool;
-    let $licm_repr_128: ref Array<u8>;
-    let q: u64;
-    let tens: i32;
-    let start_165: i32;
     let $hfs_used_487: i32;
+    let start_47: i32;
+    let new_used_17: i32;
+    let start_165: i32;
+    let i: i32;
+    let start_18: i32;
+    let tens: i32;
+    let $licm_arith_127: bool;
+    let self_7: ref "core:prelude/string.wado//String";
+    let x: i64;
+    let q: u64;
+    let $licm_repr_128: ref Array<u8>;
+    let $load_7: ref Array<u8>;
     self_7 = f.buf;
     $inline_core_prelude_string_wado_String__push_1: block {
         if @unlikely(local.tee new_used_17(self_7.used + 1) > builtin::array_len(self_7.repr)) {
@@ -742,9 +743,9 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
 }
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow_to"(self, min_capacity) {
+    let new_repr: ref Array<i32>;
     let $load_0: ref Array<i32>;
     let capacity: i32;
-    let new_repr: ref Array<i32>;
     capacity = builtin::array_len(local.tee $load_0(self.repr));
     if min_capacity <= capacity {
         return;
@@ -754,11 +755,11 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow_to"(self, min_
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<wir_forward_struct_store.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t) {
-    let is_negative_65: bool;
-    let x: i64;
-    let start_182: i32;
-    let $sroa_out_repr_471: ref Array<u8>;
     let $sroa_out_used_472: i32;
+    let is_negative_65: bool;
+    let start_182: i32;
+    let x: i64;
+    let $sroa_out_repr_471: ref Array<u8>;
     let $sroa_write_back_481: ref "core:prelude/string.wado//String";
     $sroa_out_repr_471 = builtin::array_new<u8>(16);
     $sroa_out_used_472 = 0;
@@ -787,11 +788,11 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<wir_forward
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<wir_forward_struct_store.wado/$tmpl$8db8629cb9c7db93,[i32,i32]>$specialized0$specialized0"($mv$t$h0, $mv$t$h1) {
+    let $sroa_out_used_930: i32;
     let is_negative_52: bool;
-    let x_56: i64;
     let start_276: i32;
     let $sroa_out_repr_929: ref Array<u8>;
-    let $sroa_out_used_930: i32;
+    let x_56: i64;
     let $sroa_write_back_933: ref "core:prelude/string.wado//String";
     $sroa_out_repr_929 = builtin::array_new<u8>(33);
     $sroa_out_used_930 = 0;

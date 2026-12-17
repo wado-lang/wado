@@ -135,19 +135,19 @@ fn "wasi_cli.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"(data) wit
 }
 
 fn "wasi_cli.wado/$cm_binding__wasi:cli/environment@0.3.0#get-environment"() with Environment {
-    let $outptr: i32;
-    let $base: i32;
-    let $count: i32;
-    let $i: i32;
     let $elem_addr: i32;
+    let $sroa_$result_used_39: i32;
     let $str_ptr_6: i32;
+    let $i: i32;
     let $str_len_7: i32;
+    let $outptr: i32;
+    let $count: i32;
+    let $base: i32;
+    let $sroa_$result_repr_38: ref "Array<[core:prelude/string.wado/String,core:prelude/string.wado/String]>";
     let $lifted_string_8: ref "core:prelude/string.wado//String";
     let $lifted_string_11: ref "core:prelude/string.wado//String";
     let arr_18: ref Array<u8>;
     let value_30: ref "tuple//[core:prelude/string.wado/String, core:prelude/string.wado/String]";
-    let $sroa_$result_repr_38: ref "Array<[core:prelude/string.wado/String,core:prelude/string.wado/String]>";
-    let $sroa_$result_used_39: i32;
     let $sroa_write_back_40: ref "core:prelude/list.wado//List<[core:prelude/string.wado/String,core:prelude/string.wado/String]>";
     "wasi/$wasi:cli/environment@0.3.0#get-environment"(local.tee $outptr("mem/realloc"(0, 0, 4, 8)));
     $base = builtin::load_i32($outptr);
@@ -189,16 +189,16 @@ fn "wasi_cli.wado/$cm_binding__wasi:cli/environment@0.3.0#get-environment"() wit
 }
 
 fn "wasi_cli.wado/$cm_binding__wasi:cli/environment@0.3.0#get-arguments"() with Environment {
-    let $outptr: i32;
-    let $base: i32;
-    let $count: i32;
-    let $i: i32;
     let $elem_addr: i32;
+    let $sroa_$result_used_27: i32;
+    let $i: i32;
+    let $outptr: i32;
+    let $count: i32;
+    let $base: i32;
     let $str_ptr: i32;
+    let $sroa_$result_repr_26: ref "Array<core:prelude/string.wado/String>";
     let $lifted_string: ref "core:prelude/string.wado//String";
     let arr_15: ref Array<u8>;
-    let $sroa_$result_repr_26: ref "Array<core:prelude/string.wado/String>";
-    let $sroa_$result_used_27: i32;
     let $sroa_write_back_28: ref "core:prelude/list.wado//List<core:prelude/string.wado/String>";
     "wasi/$wasi:cli/environment@0.3.0#get-arguments"(local.tee $outptr("mem/realloc"(0, 0, 4, 8)));
     $base = builtin::load_i32($outptr);
@@ -233,12 +233,12 @@ fn "wasi_cli.wado/$cm_binding__wasi:cli/environment@0.3.0#get-arguments"() with 
 }
 
 fn "wasi_cli.wado/$cm_export__run"() {
-    let $cm_pair_7_11: i64;
     let $sroa_$pattern_temp_0_0_13_17: i32;
     let $sroa_$pattern_temp_0_1_14_18: i32;
-    let new_repr_23: ref Array<u8>;
     let $sroa_$pattern_temp_0_1_14_76: i32;
+    let new_repr_23: ref Array<u8>;
     let new_repr_81: ref Array<u8>;
+    let $cm_pair_7_11: i64;
     $sroa_$pattern_temp_0_0_13_17 = builtin::i32_wrap_i64(local.tee $cm_pair_7_11("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14_18 = builtin::i32_wrap_i64($cm_pair_7_11 >> 32_i64);
     $sroa_$pattern_temp_0_0_13_17 = "wasi_cli.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_17);
@@ -340,8 +340,8 @@ fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
 
 fn "core:rt/memory_into_gc_array$dae[at]"(arr, ptr, len) {
     let i: i32;
-    let w: i64;
     let $licm_arith_7: i32;
+    let w: i64;
     i = 0;
     $licm_arith_7 = len - 8;
     b30: block {
@@ -373,9 +373,9 @@ fn "core:rt/memory_into_gc_array$dae[at]"(arr, ptr, len) {
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let i: i32;
     let at_5: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b34: block {
@@ -424,10 +424,10 @@ fn "core:rt/unreachable"() {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_18: i32;
     let count_19: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     if $mv$data$end == 0 {
         return 0;
@@ -478,10 +478,10 @@ fn "core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(capacity) {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized1$sroa[data.repr]$dae[return]"(handle, data) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_18: i32;
     let count_19: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     ptr_13 = builtin::i32_wrap_i64(ptr_13 = "mem/realloc"(0, 0, 1, 21); "core:rt/gc_array_to_memory$specialized1$dae[src_start,len]"(data, ptr_13); builtin::i64_extend_i32_u(ptr_13) | 90194313216_i64);
     taken = 0;
@@ -524,10 +524,10 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized1$sroa[data.repr]$dae[return]"
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(handle, data) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_18: i32;
     let count_19: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     ptr_13 = builtin::i32_wrap_i64(ptr_13 = "mem/realloc"(0, 0, 1, 19); "core:rt/gc_array_to_memory$specialized0$dae[src_start,len]"(data, ptr_13); builtin::i64_extend_i32_u(ptr_13) | 81604378624_i64);
     taken = 0;
@@ -671,27 +671,27 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
 }
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<[core:prelude/string.wado/String,core:prelude/string.wado/String]>::grow"(self) {
-    let $load_0: ref "Array<[core:prelude/string.wado/String,core:prelude/string.wado/String]>";
     let new_repr: ref "Array<[core:prelude/string.wado/String,core:prelude/string.wado/String]>";
+    let $load_0: ref "Array<[core:prelude/string.wado/String,core:prelude/string.wado/String]>";
     builtin::array_copy<ref "tuple//[core:prelude/string.wado/String, core:prelude/string.wado/String]">(local.tee new_repr(builtin::array_new<ref "tuple//[core:prelude/string.wado/String, core:prelude/string.wado/String]">("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(local.tee $load_0(self.repr))))), 0, $load_0, 0, self.used);
     self.repr = new_repr;
 }
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>::grow"(self) {
-    let $load_0: ref "Array<core:prelude/string.wado/String>";
     let new_repr: ref "Array<core:prelude/string.wado/String>";
+    let $load_0: ref "Array<core:prelude/string.wado/String>";
     builtin::array_copy<ref "core:prelude/string.wado//String">(local.tee new_repr(builtin::array_new<ref "core:prelude/string.wado//String">("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(local.tee $load_0(self.repr))))), 0, $load_0, 0, self.used);
     self.repr = new_repr;
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<wasi_cli.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized1$sroa[t.h0]"(t) {
-    let is_negative_65: bool;
     let x: i64;
-    let start_183: i32;
     let q: u64;
+    let is_negative_65: bool;
+    let $sroa_out_used_480: i32;
+    let start_183: i32;
     let tens: i32;
     let $sroa_out_repr_479: ref Array<u8>;
-    let $sroa_out_used_480: i32;
     let $sroa_write_back_489: ref "core:prelude/string.wado//String";
     $sroa_out_repr_479 = builtin::array_new<u8>(59);
     $sroa_out_used_480 = 43;
@@ -794,13 +794,13 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<wasi_cli.wa
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<wasi_cli.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t) {
-    let is_negative_65: bool;
     let x: i64;
-    let start_183: i32;
     let q: u64;
+    let is_negative_65: bool;
+    let $sroa_out_used_480: i32;
+    let start_183: i32;
     let tens: i32;
     let $sroa_out_repr_479: ref Array<u8>;
-    let $sroa_out_used_480: i32;
     let $sroa_write_back_489: ref "core:prelude/string.wado//String";
     $sroa_out_repr_479 = builtin::array_new<u8>(57);
     $sroa_out_used_480 = 41;

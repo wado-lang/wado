@@ -7,8 +7,8 @@
 use crate::hashmap::IndexMap;
 use crate::name::minted_name;
 use crate::wir::{
-    WirData, WirFuncId, WirFuncType, WirFunction, WirInstr, WirLocals, WirMeta, WirName,
-    WirPackage, WirType, WirTypeDef, WirTypeId,
+    WirData, WirFuncId, WirFuncType, WirFunction, WirInstr, WirLocalId, WirLocals, WirMeta,
+    WirName, WirPackage, WirType, WirTypeDef, WirTypeId,
 };
 use crate::wir_optimize::util::is_same_free_read;
 use crate::wir_visitor::WirMutVisitor;
@@ -273,7 +273,8 @@ pub(crate) const ARRAY_INIT_CHUNK_NODES: usize = 2048;
 pub(super) fn split_large_array_literals(module: &mut WirPackage) {
     let mut split = SplitLargeArrays {
         counter: 0,
-        local_uses: IndexMap::default(),
+        local_uses: Vec::new(),
+        locals: WirLocals::default(),
         meta: None,
         chunks: Chunks {
             first_function: module.defined_func_index(module.functions.len()),
@@ -287,14 +288,16 @@ pub(super) fn split_large_array_literals(module: &mut WirPackage) {
             if !body.iter().any(holds_split) {
                 continue;
             }
-            split.local_uses = IndexMap::default();
+            split.local_uses = vec![0; func.locals.len()];
             for instr in body.iter() {
                 count_local_uses(instr, &mut split.local_uses);
             }
             split.meta = Some(func.meta.clone());
+            split.locals = std::mem::take(&mut func.locals);
             for instr in body.iter_mut() {
                 split.visit_instr(instr);
             }
+            func.locals = std::mem::take(&mut split.locals);
         }
     }
     module.types.extend(
@@ -309,9 +312,11 @@ pub(super) fn split_large_array_literals(module: &mut WirPackage) {
 
 struct SplitLargeArrays {
     counter: u32,
-    /// How often each local of the function being visited is named,
-    /// declarations included, before this pass minted any.
-    local_uses: IndexMap<String, usize>,
+    /// How often each local of the function being visited is named, by
+    /// [`WirLocalId::index`], before this pass minted any.
+    local_uses: Vec<usize>,
+    /// The locals of the function being visited.
+    locals: WirLocals,
     meta: Option<WirMeta>,
     chunks: Chunks,
 }
@@ -365,7 +370,7 @@ fn holds_split(instr: &WirInstr) -> bool {
 
 impl SplitLargeArrays {
     /// Rewrite a single `ArrayNewFixed` into
-    /// `Seq([DeclareLocal, LocalSet(ArrayNewDefault), ArraySet* | Call*, LocalGet])`.
+    /// `Seq([LocalSet(ArrayNewDefault), ArraySet* | Call*, LocalGet])`.
     ///
     /// The resulting `Seq` is a value-producing sequence: the last instruction
     /// (`LocalGet`) leaves the array reference on the stack, making this a
@@ -378,26 +383,25 @@ impl SplitLargeArrays {
         };
 
         self.counter += 1;
-        let arr_local = minted_name("wir_arr_init", self.counter);
         let len = i32::try_from(elements.len()).expect("array length fits i32");
         let raw_ref_type = WirType::Ref {
             type_id: type_id.clone(),
             nullable: true,
         };
-        let mut seq = Vec::with_capacity(elements.len() + 3);
-        seq.push(WirInstr::DeclareLocal {
-            name: arr_local.clone(),
-            ty: raw_ref_type.clone(),
-        });
+        let arr_local = self.locals.add(
+            minted_name("wir_arr_init", self.counter),
+            raw_ref_type.clone(),
+        );
+        let mut seq = Vec::with_capacity(elements.len() + 2);
         seq.push(WirInstr::LocalSet {
-            name: arr_local.clone(),
+            local: arr_local,
             value: Box::new(WirInstr::ArrayNewDefault {
                 type_id: type_id.clone(),
                 len: Box::new(WirInstr::I32Const(len)),
             }),
         });
         let array = WirInstr::LocalGet {
-            name: arr_local,
+            local: arr_local,
             result_ty: raw_ref_type,
         };
         let mut run: Vec<(usize, WirInstr)> = Vec::new();
@@ -427,17 +431,19 @@ impl SplitLargeArrays {
     }
 
     /// Whether `elem` can be built in another function: it leaves only by
-    /// falling through, and every local it names is declared in it and named
+    /// falling through, and every local it names is no parameter and named
     /// nowhere else in the function.
     fn is_closed(&self, elem: &WirInstr) -> bool {
         if elem.leaves(0) {
             return false;
         }
-        let mut uses = IndexMap::default();
+        // A local this pass minted is named only where it minted it.
+        let mut uses = vec![0; self.locals.len()];
         count_local_uses(elem, &mut uses);
-        let declared = WirLocals::scan(std::slice::from_ref(elem));
-        uses.iter().all(|(name, n)| {
-            declared.get(name).is_some() && self.local_uses.get(name).is_none_or(|all| all == n)
+        uses.iter().enumerate().all(|(local, &n)| {
+            n == 0
+                || (local >= self.locals.param_count()
+                    && self.local_uses.get(local).is_none_or(|&all| all == n))
         })
     }
 
@@ -485,13 +491,23 @@ impl SplitLargeArrays {
             .clone();
         self.counter += 1;
         let param = minted_name("array_init", self.counter);
+        let mut locals = WirLocals::with_params([(param, array_ty.clone())]);
         let param_get = WirInstr::LocalGet {
-            name: param.clone(),
+            local: WirLocals::param_id(0),
             result_ty: array_ty.clone(),
         };
+        // Each local an element names moves with it into the helper.
+        let mut moved: Vec<Option<WirLocalId>> = vec![None; self.locals.len()];
         let body: Vec<WirInstr> = run
             .drain(..)
-            .map(|(i, elem)| array_set(type_id, param_get.clone(), i, elem))
+            .map(|(i, mut elem)| {
+                elem.for_each_local_in_tree_mut(&mut |local| {
+                    *local = *moved[local.index()].get_or_insert_with(|| {
+                        locals.add(self.locals.name(*local), self.locals.ty(*local).clone())
+                    });
+                });
+                array_set(type_id, param_get.clone(), i, elem)
+            })
             .collect();
         let serial = u32::try_from(chunks.functions.len()).expect("function count fits u32");
         let index = chunks.first_function + serial;
@@ -503,8 +519,7 @@ impl SplitLargeArrays {
         chunks.functions.push(WirFunction {
             name: WirName { fq: name },
             type_id: func_type,
-            param_names: vec![param],
-            locals: WirLocals::scan(&body),
+            locals,
             body: Some(body),
             meta: self.meta.clone().expect("a function is being visited"),
             generic_origin: None,
@@ -533,18 +548,11 @@ fn node_count(instr: &WirInstr) -> usize {
     count
 }
 
-/// Count each local `instr` names, by a declaration, a read or a write.
-fn count_local_uses(instr: &WirInstr, uses: &mut IndexMap<String, usize>) {
-    let declared = match instr {
-        WirInstr::DeclareLocal { name, .. } => Some(name.as_str()),
-        _ => None,
-    };
-    for name in declared
-        .into_iter()
-        .chain(instr.local_read())
-        .chain(instr.local_writes())
-    {
-        *uses.entry(name.to_owned()).or_default() += 1;
+/// Count each local `instr` names, by a read or a write, by
+/// [`WirLocalId::index`].
+fn count_local_uses(instr: &WirInstr, uses: &mut [usize]) {
+    for local in instr.local_read().into_iter().chain(instr.local_writes()) {
+        uses[local.index()] += 1;
     }
     instr.for_each_child(&mut |child| count_local_uses(child, uses));
 }
@@ -570,26 +578,26 @@ impl WirMutVisitor for ZeroFillElider {
     fn visit_body(&mut self, body: &mut Vec<WirInstr>) {
         self.walk_body(body);
         for p in 0..body.len().saturating_sub(1) {
-            let WirInstr::LocalSet { name, value } = &body[p] else {
+            let WirInstr::LocalSet { local, value } = &body[p] else {
                 continue;
             };
             let WirInstr::ArrayNewDefault { len: new_len, .. } = value.as_ref() else {
                 continue;
             };
-            if fill_is_redundant(&body[p + 1], name, new_len) {
+            if fill_is_redundant(&body[p + 1], *local, new_len) {
                 body[p + 1] = WirInstr::Nop;
             }
         }
     }
 }
 
-/// `array.fill(<name>, 0, <zero scalar>, <new_len>)` — a fill whose target is
+/// `array.fill(<local>, 0, <zero scalar>, <new_len>)` — a fill whose target is
 /// the just-created array, whose range is exactly the construction length, and
 /// whose value the allocation already holds.
 ///
 /// The two statements are adjacent and the first only writes the array local,
 /// so a length read in both yields the same value.
-fn fill_is_redundant(instr: &WirInstr, name: &str, new_len: &WirInstr) -> bool {
+fn fill_is_redundant(instr: &WirInstr, local: WirLocalId, new_len: &WirInstr) -> bool {
     let WirInstr::ArrayFill {
         array,
         offset,
@@ -600,7 +608,7 @@ fn fill_is_redundant(instr: &WirInstr, name: &str, new_len: &WirInstr) -> bool {
     else {
         return false;
     };
-    matches!(peel_ref_as_non_null(array), WirInstr::LocalGet { name: n, .. } if n == name)
+    peel_ref_as_non_null(array).local_read() == Some(local)
         && matches!(offset.as_ref(), WirInstr::I32Const(0))
         && is_zero_scalar_const(value)
         && is_same_free_read(new_len, len)

@@ -89,13 +89,14 @@ global global:core:prelude/string.wado::$const_obj_2: ref Array<u8> = array.new_
 
 fn "let_else_loop.wado/run"() with Stdout {
     let sum: i32;
-    let n: i32;
-    let item: ref "core:prelude/option.wado//Option<i32>";
-    let $cm_pair_7_33: i64;
-    let new_repr_45: ref Array<u8>;
-    let $sroa_$pattern_temp_0_1_14_70: i32;
     let $sroa_$iter_0_index_87: i32;
+    let n: i32;
+    let $sroa_$pattern_temp_0_1_14_70: i32;
     let $cse_89: i32;
+    let new_repr_45: ref Array<u8>;
+    let $mv$message_26$repr: ref Array<u8>;
+    let $cm_pair_7_33: i64;
+    let item: ref "core:prelude/option.wado//Option<i32>";
     sum = 0;
     $sroa_$iter_0_index_87 = 0;
     b0: block {
@@ -112,7 +113,6 @@ fn "let_else_loop.wado/run"() with Stdout {
             continue l1;
         };
     };
-    let $mv$message_26$repr: ref Array<u8>;
     multivalue_bind [$mv$message_26$repr, sum] = "core:prelude/string.wado/core:prelude/string.wado/String::format<let_else_loop.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(sum);
     $sroa_$iter_0_index_87 = builtin::i32_wrap_i64(local.tee $cm_pair_7_33("wasi/stream-new"()));
     n = builtin::i32_wrap_i64($cm_pair_7_33 >> 32_i64);
@@ -148,10 +148,9 @@ fn "let_else_loop.wado/run"() with Stdout {
             n = "let_else_loop.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(n);
             builtin::array_copy<u8>(local.tee new_repr_45(builtin::array_new<u8>(local.tee $cse_89($sroa_$iter_0_index_87 + 1))), 0, $mv$message_26$repr, 0, $sroa_$iter_0_index_87);
             builtin::array_set_u8(new_repr_45, $sroa_$iter_0_index_87, 10);
-            if @unlikely(ref.is_null(ref.null eq) == 0) {
+            "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
                 unreachable;
-            }
-            "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"($sroa_$pattern_temp_0_1_14_70, new_repr_45, $cse_89);
+            }; $sroa_$pattern_temp_0_1_14_70, new_repr_45, $cse_89);
             if ref.is_null(ref.null eq) == 0 {
             } else {
                 "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_70);
@@ -186,9 +185,9 @@ fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let i: i32;
     let at_5: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b14: block {
@@ -237,10 +236,10 @@ fn "core:rt/unreachable"() {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_18: i32;
     let count_19: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     if $mv$data$end == 0 {
         return 0;
@@ -286,10 +285,10 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(handle, $mv$data$repr, $mv$data$end) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_18: i32;
     let count_19: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     if $mv$data$end == 0 {
         return;
@@ -336,9 +335,9 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(handle, $mv$dat
 
 fn "core:rt/gc_array_to_memory$specialized0$dae[src_start]"(arr, ptr, len) {
     let i: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b37: block {
@@ -395,13 +394,13 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<let_else_loop.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized1$sroa[t.h0]"(t) {
-    let is_negative_65: bool;
     let x: i64;
-    let start_139: i32;
     let q: u64;
+    let is_negative_65: bool;
+    let $sroa_out_used_304: i32;
+    let start_139: i32;
     let tens: i32;
     let $sroa_out_repr_303: ref Array<u8>;
-    let $sroa_out_used_304: i32;
     let $sroa_write_back_313: ref "core:prelude/string.wado//String";
     $sroa_out_repr_303 = builtin::array_new<u8>(18);
     $sroa_out_used_304 = 2;
@@ -504,13 +503,13 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<let_else_lo
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<let_else_loop.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t) {
-    let is_negative_65: bool;
     let x: i64;
-    let start_139: i32;
     let q: u64;
+    let is_negative_65: bool;
+    let $sroa_out_used_304: i32;
+    let start_139: i32;
     let tens: i32;
     let $sroa_out_repr_303: ref Array<u8>;
-    let $sroa_out_used_304: i32;
     let $sroa_write_back_313: ref "core:prelude/string.wado//String";
     $sroa_out_repr_303 = builtin::array_new<u8>(16);
     $sroa_out_used_304 = 0;

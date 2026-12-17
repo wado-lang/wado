@@ -5,8 +5,9 @@
 //! is [`WirInstr::is_const_expressible`] — leaving a string lazy.
 
 use super::dedupe_const_globals::const_key;
+use super::util::count_local_gets;
 use crate::hashmap::{IndexMap, IndexSet};
-use crate::wir::{WirInstr, WirPackage};
+use crate::wir::{WirInstr, WirLocalId, WirPackage};
 
 /// Per-candidate promotion state accumulated while scanning all assignments.
 enum Consensus {
@@ -69,23 +70,15 @@ pub(super) fn promote_const_global_inits(module: &mut WirPackage) {
         if let Some(body) = &mut func.body {
             // Reads of every local across the whole function, so dropping a
             // promoted set's `Seq` value never discards a binding read elsewhere.
-            let mut read_counts: IndexMap<String, u32> = IndexMap::default();
+            let mut read_counts: IndexMap<WirLocalId, u32> = IndexMap::default();
             for instr in body.iter() {
-                count_local_reads(instr, &mut read_counts);
+                count_local_gets(instr, &mut read_counts);
             }
             for instr in body.iter_mut() {
                 nop_promoted_assignments(instr, &promoted, &read_counts);
             }
         }
     }
-}
-
-/// Count `LocalGet` reads per local name in a subtree.
-fn count_local_reads(instr: &WirInstr, counts: &mut IndexMap<String, u32>) {
-    if let WirInstr::LocalGet { name, .. } = instr {
-        *counts.entry(name.clone()).or_default() += 1;
-    }
-    instr.for_each_child(&mut |child| count_local_reads(child, counts));
 }
 
 /// Fold a `GlobalSet` to a candidate into its consensus; recurse into
@@ -128,7 +121,7 @@ fn collect_assignments(
 fn nop_promoted_assignments(
     instr: &mut WirInstr,
     promoted: &IndexSet<String>,
-    read_counts: &IndexMap<String, u32>,
+    read_counts: &IndexMap<WirLocalId, u32>,
 ) {
     if let WirInstr::GlobalSet { name, value } = instr
         && promoted.contains(name.fq.as_str())
@@ -148,19 +141,19 @@ fn nop_promoted_assignments(
 /// whole `Seq` would also drop its `LocalSet` bindings — unsound if a bound
 /// local is read outside the store — so the `Seq` collapses to `Nop` only when
 /// every bound local is dead elsewhere, otherwise to its binding prefix.
-fn drop_promoted_set(value: &WirInstr, read_counts: &IndexMap<String, u32>) -> WirInstr {
+fn drop_promoted_set(value: &WirInstr, read_counts: &IndexMap<WirLocalId, u32>) -> WirInstr {
     match value {
         WirInstr::RefAsNonNull(inner) => drop_promoted_set(inner, read_counts),
         WirInstr::Seq(items) => {
             let Some((_, binds)) = items.split_last() else {
                 return WirInstr::Nop;
             };
-            let mut internal: IndexMap<String, u32> = IndexMap::default();
-            count_local_reads(value, &mut internal);
+            let mut internal: IndexMap<WirLocalId, u32> = IndexMap::default();
+            count_local_gets(value, &mut internal);
             let all_dead = binds.iter().all(|stmt| match stmt {
-                WirInstr::LocalSet { name, .. } => {
-                    read_counts.get(name).copied().unwrap_or(0)
-                        <= internal.get(name).copied().unwrap_or(0)
+                WirInstr::LocalSet { local, .. } => {
+                    read_counts.get(local).copied().unwrap_or(0)
+                        <= internal.get(local).copied().unwrap_or(0)
                 }
                 _ => true,
             });
@@ -187,19 +180,19 @@ fn resolve_const(value: &WirInstr) -> Option<WirInstr> {
     resolve_with(value, &IndexMap::default())
 }
 
-fn resolve_with(value: &WirInstr, local_defs: &IndexMap<String, WirInstr>) -> Option<WirInstr> {
+fn resolve_with(value: &WirInstr, local_defs: &IndexMap<WirLocalId, WirInstr>) -> Option<WirInstr> {
     match value {
         WirInstr::RefAsNonNull(inner) => resolve_with(inner, local_defs),
-        WirInstr::LocalGet { name, .. } => local_defs.get(name.as_str()).cloned(),
+        WirInstr::LocalGet { local, .. } => local_defs.get(local).cloned(),
         WirInstr::Seq(items) => {
             let (tail, init) = items.split_last()?;
             let mut defs = local_defs.clone();
             for stmt in init {
-                let WirInstr::LocalSet { name, value } = stmt else {
+                let WirInstr::LocalSet { local, value } = stmt else {
                     return None; // a non-binding statement has side effects
                 };
                 let resolved = resolve_with(value, &defs)?;
-                defs.insert(name.clone(), resolved);
+                defs.insert(*local, resolved);
             }
             resolve_with(tail, &defs)
         }

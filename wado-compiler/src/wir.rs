@@ -1,10 +1,11 @@
 //! WIR — the tree-structured IR between TIR and the Wasm binary, mapping almost
-//! 1:1 to Wasm instructions while staying readable: locals and types are named
-//! rather than indexed, value types keep their Wado distinctions instead of
-//! collapsing to `i32`, control flow is a tree rather than a flat sequence, value
-//! copies are explicit, and TIR metadata survives for unparse. A struct field is
-//! the exception to naming: an access carries its index, resolved from the name
-//! once where the access is built, and unparse prints the name back.
+//! 1:1 to Wasm instructions while staying readable: types are named rather than
+//! indexed, value types keep their Wado distinctions instead of collapsing to
+//! `i32`, control flow is a tree rather than a flat sequence, value copies are
+//! explicit, and TIR metadata survives for unparse. A struct field and a local
+//! are the exceptions to naming: an access carries its index, resolved once
+//! where the access is built, and unparse prints the name back. A function's
+//! [`WirLocals`] is the one declaration of its locals.
 //!
 //! An instruction's operands are its children, not stack values, so a body
 //! reads as an expression and flattens to the stack machine by a post-order
@@ -225,8 +226,8 @@ pub struct WasmModuleInfo {
 pub struct WasmModuleFunc {
     /// Its export name (e.g., "realloc") where it is exported, else its WIR name.
     pub name: String,
-    /// Parameter names.
-    pub param_names: Vec<String>,
+    /// The function's locals, parameters first.
+    pub locals: WirLocals,
     /// Parameter types from the original function type.
     pub params: Vec<WirType>,
     /// Result types from the original function type.
@@ -276,7 +277,6 @@ impl WasmModuleInfo {
             for instr in &mut body {
                 remap_func_ids_in_instr(instr, &func_index_remap);
             }
-            let locals = WirLocals::scan(&body);
             wir.functions.push(WirFunction {
                 // The emitter's name section reads this off the live function
                 // list, so it stays correct after DCE compacts the list.
@@ -284,14 +284,13 @@ impl WasmModuleInfo {
                     fq: func.name.clone(),
                 },
                 type_id,
-                param_names: func.param_names.clone(),
                 body: Some(body),
                 meta: WirMeta {
                     module_source: None,
                     span: None,
                     attributes: Vec::new(),
                 },
-                locals,
+                locals: func.locals.clone(),
                 generic_origin: None,
                 effects: Vec::new(),
                 retains: Vec::new(),
@@ -1129,8 +1128,6 @@ pub struct WirFunction {
     pub name: WirName,
     /// Function type ID (references a `WirTypeDef::Func` in `WirPackage.types`).
     pub type_id: WirTypeId,
-    /// Parameter names (types come from the referenced `WirFuncType`).
-    pub param_names: Vec<String>,
     /// Body (None for imported functions).
     pub body: Option<Vec<WirInstr>>,
     /// Metadata (module source, span, attributes).
@@ -1139,130 +1136,240 @@ pub struct WirFunction {
     pub generic_origin: Option<WirGenericOrigin>,
     /// Effect requirements (for unparse display).
     pub effects: Vec<EffectRef>,
-    /// Parameter names the function keeps past its return.
+    /// The parameters the function keeps past its return.
     /// Used by WIR optimizations for retention-aware alias analysis.
-    pub retains: Vec<String>,
+    pub retains: Vec<WirLocalId>,
     /// The compiler-recognized stdlib role this function fills, if any.
     /// Set from `#[compiler_item("...")]` on the source declaration; see
     /// [`crate::compiler_item::CompilerItem`].
     pub compiler_item: Option<CompilerItem>,
     /// Custom wasm export name from `#[export_name("...")]` attribute.
     pub export_name: Option<String>,
-    /// Declared locals the emitter allocates from, finalized once per producer
-    /// (`optimize_wir` for the main package, `to_wir_package` for a bundled one).
+    /// The parameters, then every local the body reads or writes. Its parameter
+    /// types agree with the function type's. `optimize_wir` lays it out in
+    /// emission order.
     pub locals: WirLocals,
 }
 
 impl WirFunction {
-    /// Declared locals of the current body, scanned live — the optimizer's single
-    /// access point, always reflecting the body a pass is rewriting.
-    pub fn declared_locals(&self) -> WirLocals {
-        WirLocals::scan(self.body.as_deref().unwrap_or(&[]))
+    /// A function of type 0 named `name`, for a unit test.
+    #[cfg(test)]
+    pub(crate) fn for_test(name: &str, locals: WirLocals, body: Vec<WirInstr>) -> Self {
+        Self {
+            name: WirName {
+                fq: name.to_string(),
+            },
+            type_id: WirTypeId::new(0, "t".into()),
+            body: Some(body),
+            meta: WirMeta::default(),
+            generic_origin: None,
+            effects: Vec::new(),
+            retains: Vec::new(),
+            compiler_item: None,
+            export_name: None,
+            locals,
+        }
     }
 
-    /// Every name the body can read with its type: the parameters, typed by
-    /// the function type in `types`, then the declared locals.
-    pub fn typed_locals(&self, types: &[WirTypeDef]) -> WirLocals {
-        let params = &types[self.type_id.index() as usize].expect_func().params;
-        assert_eq!(params.len(), self.param_names.len());
-        let mut locals: WirLocals = self
-            .param_names
-            .iter()
-            .cloned()
-            .zip(params.iter().cloned())
-            .collect();
-        for (name, ty) in self.declared_locals().iter() {
-            locals
-                .types
-                .entry(name.to_string())
-                .or_insert_with(|| ty.clone());
+    /// The parameters' names, in signature order.
+    pub fn param_names(&self) -> impl Iterator<Item = &str> {
+        self.locals.params().iter().map(|local| local.name.as_str())
+    }
+
+    /// Visit every value type the function carries: its locals' and its body's.
+    /// A pass substituting a type rewrites all of them, or leaves a read
+    /// disagreeing with the local it reads.
+    pub fn for_each_value_type_mut(&mut self, f: &mut impl FnMut(&mut WirType)) {
+        for local in self.locals.iter_mut() {
+            f(&mut local.ty);
         }
-        locals
+        fn walk(instr: &mut WirInstr, f: &mut impl FnMut(&mut WirType)) {
+            instr.for_each_value_type_mut(f);
+            instr.for_each_child_mut(&mut |child| walk(child, f));
+        }
+        for instr in self.body.iter_mut().flatten() {
+            walk(instr, f);
+        }
     }
 }
 
-/// A function's declared locals, keyed by name: in declaration order when
-/// scanned, in emission order once `finalize_locals` lays them out.
+/// A function's local, by its index in the function's [`WirLocals`]. Once
+/// `finalize_locals` has laid the table out, it is the Wasm local index.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct WirLocalId(u32);
+
+impl WirLocalId {
+    pub fn index(self) -> usize {
+        self.0 as usize
+    }
+
+    fn of(index: usize) -> Self {
+        Self(u32::try_from(index).unwrap())
+    }
+
+    /// The local at `index`, for a unit test whose body needs no table.
+    #[cfg(test)]
+    pub(crate) fn for_test(index: usize) -> Self {
+        Self::of(index)
+    }
+}
+
+/// One local of a function: the name it is displayed by, and its type.
+#[derive(Debug, Clone)]
+pub struct WirLocal {
+    /// What a dump shows; nothing resolves a local by it.
+    pub name: String,
+    pub ty: WirType,
+}
+
+/// A function's locals: its parameters first, in signature order, then the
+/// locals its body declares. Every [`WirLocalId`] in the body indexes it.
 ///
 /// A local's declared type is the optimizer's authority on whether a `local.get`
 /// yields a non-null reference: the read site's own `result_ty` can read nullable
 /// for a non-null local after inlining.
 #[derive(Debug, Default, Clone)]
 pub struct WirLocals {
-    types: IndexMap<String, WirType>,
+    locals: Vec<WirLocal>,
+    param_count: usize,
 }
 
 impl WirLocals {
-    /// Build the table from every `DeclareLocal` reachable in `body`, keeping the
-    /// first declaration of each name in declaration (pre-order) order.
-    pub fn scan(body: &[WirInstr]) -> Self {
-        let mut types = IndexMap::default();
-        for instr in body {
-            Self::scan_instr(instr, &mut types);
-        }
-        Self { types }
-    }
-
-    fn scan_instr(instr: &WirInstr, types: &mut IndexMap<String, WirType>) {
-        if let WirInstr::DeclareLocal { name, ty } = instr {
-            types.entry(name.clone()).or_insert_with(|| ty.clone());
-        }
-        instr.for_each_child(&mut |child| Self::scan_instr(child, types));
-    }
-
-    /// The type `name` is declared at, if it is a declared local.
-    pub fn get(&self, name: &str) -> Option<&WirType> {
-        self.types.get(name)
-    }
-
-    /// Whether `name` is declared with a non-null reference type.
-    pub fn is_nonnull_ref(&self, name: &str) -> bool {
-        self.types.get(name).is_some_and(WirType::is_nonnull_ref)
-    }
-
-    /// Whether `name` is declared with a nullable reference type.
-    pub fn is_nullable_ref(&self, name: &str) -> bool {
-        self.types.get(name).is_some_and(WirType::is_nullable_ref)
-    }
-
-    /// Declared locals, `(name, type)`, in table order.
-    pub fn iter(&self) -> impl Iterator<Item = (&str, &WirType)> {
-        self.types.iter().map(|(name, ty)| (name.as_str(), ty))
-    }
-}
-
-impl FromIterator<(String, WirType)> for WirLocals {
-    fn from_iter<I: IntoIterator<Item = (String, WirType)>>(iter: I) -> Self {
+    /// A table holding the parameters `params`, `(name, type)`, alone.
+    pub fn with_params(params: impl IntoIterator<Item = (String, WirType)>) -> Self {
+        let locals: Vec<WirLocal> = params
+            .into_iter()
+            .map(|(name, ty)| WirLocal { name, ty })
+            .collect();
         Self {
-            types: iter.into_iter().collect(),
+            param_count: locals.len(),
+            locals,
         }
+    }
+
+    /// Declare a fresh local.
+    pub fn add(&mut self, name: impl Into<String>, ty: WirType) -> WirLocalId {
+        self.locals.push(WirLocal {
+            name: name.into(),
+            ty,
+        });
+        WirLocalId::of(self.locals.len() - 1)
+    }
+
+    pub fn param_count(&self) -> usize {
+        self.param_count
+    }
+
+    pub fn params(&self) -> &[WirLocal] {
+        &self.locals[..self.param_count]
+    }
+
+    pub fn is_param(&self, id: WirLocalId) -> bool {
+        id.index() < self.param_count
+    }
+
+    /// The `i`th parameter, in any function that has one.
+    pub fn param_id(i: usize) -> WirLocalId {
+        WirLocalId::of(i)
+    }
+
+    /// The local at `index`, as a set keyed by [`WirLocalId::index`] holds it.
+    pub fn id(&self, index: usize) -> WirLocalId {
+        assert!(index < self.locals.len(), "[WIR] no local {index}");
+        WirLocalId::of(index)
+    }
+
+    pub fn len(&self) -> usize {
+        self.locals.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.locals.is_empty()
+    }
+
+    pub fn name(&self, id: WirLocalId) -> &str {
+        &self.locals[id.index()].name
+    }
+
+    pub fn ty(&self, id: WirLocalId) -> &WirType {
+        &self.locals[id.index()].ty
+    }
+
+    pub fn ty_mut(&mut self, id: WirLocalId) -> &mut WirType {
+        &mut self.locals[id.index()].ty
+    }
+
+    /// Whether `id` is declared with a non-null reference type.
+    pub fn is_nonnull_ref(&self, id: WirLocalId) -> bool {
+        self.ty(id).is_nonnull_ref()
+    }
+
+    /// Whether `id` is declared with a nullable reference type.
+    pub fn is_nullable_ref(&self, id: WirLocalId) -> bool {
+        self.ty(id).is_nullable_ref()
+    }
+
+    /// Every local, parameters first.
+    pub fn iter(&self) -> impl Iterator<Item = (WirLocalId, &WirLocal)> {
+        self.locals
+            .iter()
+            .enumerate()
+            .map(|(i, local)| (WirLocalId::of(i), local))
+    }
+
+    /// Every local, parameters first, for a pass that retypes them.
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut WirLocal> {
+        self.locals.iter_mut()
+    }
+
+    /// The locals the body declares, parameters left out.
+    pub fn declared(&self) -> impl Iterator<Item = (WirLocalId, &WirLocal)> {
+        self.iter().skip(self.param_count)
+    }
+
+    /// Keep the parameters and the declared locals `order` lists, in that
+    /// order, and renumber `body` to match. A local `order` leaves out must not
+    /// be referenced.
+    pub fn reorder(&mut self, order: &[WirLocalId], body: &mut [WirInstr]) {
+        let mut remap: Vec<Option<WirLocalId>> = vec![None; self.locals.len()];
+        let mut locals: Vec<WirLocal> = self.locals[..self.param_count].to_vec();
+        for (i, slot) in remap.iter_mut().enumerate().take(self.param_count) {
+            *slot = Some(WirLocalId::of(i));
+        }
+        for &id in order {
+            assert!(!self.is_param(id), "[WIR] a parameter keeps its place");
+            assert!(
+                remap[id.index()].is_none(),
+                "[WIR] local {id:?} laid out twice"
+            );
+            remap[id.index()] = Some(WirLocalId::of(locals.len()));
+            locals.push(self.locals[id.index()].clone());
+        }
+        for instr in body {
+            instr.for_each_local_in_tree_mut(&mut |id| {
+                *id = remap[id.index()]
+                    .unwrap_or_else(|| panic!("[WIR] dropped local {id:?} is still referenced"));
+            });
+        }
+        self.locals = locals;
     }
 }
 
 /// WIR instructions are tree-structured where operands are child nodes,
-/// not stack values. This makes the structure inspectable and allows inline
-/// local declaration.
+/// not stack values. This makes the structure inspectable.
 #[derive(Debug, Clone)]
 pub enum WirInstr {
     // === Locals ===
-    /// Declare a new local variable inline (not in Wasm; lowered to pre-allocated local).
-    DeclareLocal {
-        name: String,
-        ty: WirType,
-    },
-    /// `local.get` by name.
     LocalGet {
-        name: String,
+        local: WirLocalId,
         result_ty: WirType,
     },
-    /// `local.set` by name.
     LocalSet {
-        name: String,
+        local: WirLocalId,
         value: Box<WirInstr>,
     },
-    /// `local.tee` by name.
     LocalTee {
-        name: String,
+        local: WirLocalId,
         value: Box<WirInstr>,
     },
 
@@ -1959,7 +2066,7 @@ pub enum WirInstr {
     /// `None` entries represent wildcards (dropped values).
     MultiValueLocalBind {
         instr: Box<WirInstr>,
-        locals: Vec<Option<String>>,
+        locals: Vec<Option<WirLocalId>>,
     },
 
     /// Sequence of instructions (for statement blocks).
@@ -2175,7 +2282,6 @@ impl WirInstr {
             | Self::Br { .. }
             | Self::BrIf { .. }
             | Self::BrTable { .. }
-            | Self::DeclareLocal { .. }
             | Self::Nop
             | Self::Rare(_) => false,
             _ => true,
@@ -2249,36 +2355,39 @@ impl WirInstr {
     }
 
     /// The local this node itself reads, its children aside.
-    pub fn local_read(&self) -> Option<&str> {
+    pub fn local_read(&self) -> Option<WirLocalId> {
         match self {
-            Self::LocalGet { name, .. } => Some(name),
+            Self::LocalGet { local, .. } => Some(*local),
             _ => None,
         }
     }
 
     /// The locals this node itself writes, its children aside. Each write lands
     /// once the children are evaluated, a multi-value bind's all at once.
-    pub fn local_writes(&self) -> impl Iterator<Item = &str> {
-        let (single, bound): (Option<&String>, &[Option<String>]) = match self {
-            Self::LocalSet { name, .. } | Self::LocalTee { name, .. } => (Some(name), &[]),
+    pub fn local_writes(&self) -> impl Iterator<Item = WirLocalId> + '_ {
+        let (single, bound): (Option<WirLocalId>, &[Option<WirLocalId>]) = match self {
+            Self::LocalSet { local, .. } | Self::LocalTee { local, .. } => (Some(*local), &[]),
             Self::MultiValueLocalBind { locals, .. } => (None, locals),
             _ => (None, &[]),
         };
-        single
-            .into_iter()
-            .chain(bound.iter().flatten())
-            .map(String::as_str)
+        single.into_iter().chain(bound.iter().flatten().copied())
     }
 
-    /// Visit each local name this node itself reads or writes.
-    pub fn for_each_local_name_mut(&mut self, mut f: impl FnMut(&mut String)) {
+    /// Visit each local this node itself reads or writes.
+    pub fn for_each_local_mut(&mut self, mut f: impl FnMut(&mut WirLocalId)) {
         match self {
-            Self::LocalGet { name, .. }
-            | Self::LocalSet { name, .. }
-            | Self::LocalTee { name, .. } => f(name),
+            Self::LocalGet { local, .. }
+            | Self::LocalSet { local, .. }
+            | Self::LocalTee { local, .. } => f(local),
             Self::MultiValueLocalBind { locals, .. } => locals.iter_mut().flatten().for_each(f),
             _ => {}
         }
+    }
+
+    /// Visit each local this tree reads or writes, at any depth.
+    pub fn for_each_local_in_tree_mut(&mut self, f: &mut impl FnMut(&mut WirLocalId)) {
+        self.for_each_local_mut(&mut *f);
+        self.for_each_child_mut(&mut |child| child.for_each_local_in_tree_mut(f));
     }
 
     /// Whether this node itself, not a child, accesses `memory`.
@@ -2329,7 +2438,6 @@ macro_rules! visit_children {
             | Self::Unreachable
             | Self::MemorySize { .. }
             | Self::Br { .. }
-            | Self::DeclareLocal { .. }
             | Self::RefFunc { .. }
             | Self::Return { value: None } => {}
             Self::Return { value } => {
@@ -2901,12 +3009,12 @@ impl WirInstr {
     }
 
     /// Visit every value type this node itself carries (non-recursive): what a
-    /// local is declared at, what a read yields, what a block or a select
-    /// results in. A pass substituting a type rewrites all of them or leaves
-    /// the node disagreeing with its operands.
+    /// read yields, what a block or a select results in. A pass substituting a
+    /// type rewrites all of them, and the locals' with
+    /// [`WirFunction::for_each_value_type_mut`], or leaves the node disagreeing
+    /// with its operands.
     pub fn for_each_value_type_mut(&mut self, f: &mut impl FnMut(&mut WirType)) {
         match self {
-            Self::DeclareLocal { ty, .. } => f(ty),
             Self::LocalGet { result_ty, .. }
             | Self::GlobalGet { result_ty, .. }
             | Self::StructGet { result_ty, .. }

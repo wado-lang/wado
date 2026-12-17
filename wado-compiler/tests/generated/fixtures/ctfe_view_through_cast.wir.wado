@@ -118,13 +118,14 @@ fn "ctfe_view_through_cast.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-str
 }
 
 fn "ctfe_view_through_cast.wado/$cm_export__run"() {
-    let items: ref "core:prelude/list.wado//List<i32>";
-    let self_8: i32;
-    let self_9: ref "core:prelude/list.wado//List<i32>";
-    let used: i32;
     let $sroa_r_value_17: i32;
-    let $cm_pair_7: i64;
+    let self_8: i32;
+    let used: i32;
+    let self_9: ref "core:prelude/list.wado//List<i32>";
+    let items: ref "core:prelude/list.wado//List<i32>";
     let new_repr: ref Array<u8>;
+    let $mv$message_18$repr: ref Array<u8>;
+    let $cm_pair_7: i64;
     $inline__initialize_modules_0: block {
         break_if $inline__initialize_modules_0 @likely(global:ctfe_view_through_cast.wado::$modules_initialized);
         cold_path;
@@ -144,7 +145,6 @@ fn "ctfe_view_through_cast.wado/$cm_export__run"() {
     }
     builtin::array_set<i32>(self_9.repr, used, 4);
     self_9.used = used + 1;
-    let $mv$message_18$repr: ref Array<u8>;
     multivalue_bind [$mv$message_18$repr, $sroa_r_value_17] = "core:prelude/string.wado/core:prelude/string.wado/String::format<ctfe_view_through_cast.wado/$tmpl$a85860b7a9443735,[i32,i32,i32,i32,i32]>"(struct.new "ctfe_view_through_cast.wado//$tmpl$a85860b7a9443735" { h0: $sroa_r_value_17, h1: $sroa_r_value_17, h2: self_8, h3: items.used, h4: global:ctfe_view_through_cast.wado::G.n, s0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, s3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, r3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, s4: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, r4: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, s5: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r5: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } });
     self_8 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     used = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
@@ -185,9 +185,9 @@ fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
 }
 
 fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_count) {
-    let q: u64;
-    let pair: i32;
     let tens: i32;
+    let pair: i32;
+    let q: u64;
     digit_count = offset + digit_count;
     b6: block {
         l7: loop {
@@ -270,9 +270,9 @@ fn "core:prelude/numeric.wado/count_digits_u64"(val) {
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let i: i32;
     let at_5: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b28: block {
@@ -321,10 +321,10 @@ fn "core:rt/unreachable"() {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_18: i32;
     let count_19: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     if $mv$data$end == 0 {
         return 0;
@@ -390,14 +390,14 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<ctfe_view_through_cast.wado/$tmpl$a85860b7a9443735,[i32,i32,i32,i32,i32]>"(t) {
-    let $load_2: ref "core:prelude/string.wado//String";
-    let $load_3: i32;
+    let $sroa_out_used_1515: i32;
     let is_negative_97: bool;
-    let x_101: i64;
-    let $sroa_view_repr_606: ref Array<u8>;
+    let $load_3: i32;
     let start_794: i32;
     let $sroa_out_repr_1514: ref Array<u8>;
-    let $sroa_out_used_1515: i32;
+    let $sroa_view_repr_606: ref Array<u8>;
+    let $load_2: ref "core:prelude/string.wado//String";
+    let x_101: i64;
     $sroa_out_repr_1514 = builtin::array_new<u8>(((((t.s5.used + (local.tee $load_3(local.tee $load_2(t.s0).used) + 16)) + (t.s1.used + 16)) + (t.s2.used + 16)) + (t.s3.used + 16)) + (t.s4.used + 16));
     $sroa_out_used_1515 = 0;
     $sroa_view_repr_606 = $load_2.repr;
@@ -585,8 +585,8 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<ctfe_view_t
 }
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(self) {
-    let $load_0: ref Array<i32>;
     let new_repr: ref Array<i32>;
+    let $load_0: ref Array<i32>;
     builtin::array_copy<i32>(local.tee new_repr(builtin::array_new<i32>("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(local.tee $load_0(self.repr))))), 0, $load_0, 0, self.used);
     self.repr = new_repr;
 }

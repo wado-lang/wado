@@ -136,14 +136,14 @@ global global:core:prelude/string.wado::$const_obj_17: ref Array<u8> = array.new
 global global:core:prelude/string.wado::$const_obj_18: ref Array<u8> = array.new_fixed<u8>(97, 114, 114, 91);
 
 fn "short_circuit.wado/run"() with Stdout {
-    let $cm_pair_7_153: i64;
     let $sroa_$pattern_temp_0_0_13_159: i32;
     let $sroa_$pattern_temp_0_1_14_160: i32;
-    let new_repr_165: ref Array<u8>;
     let $sroa_$pattern_temp_0_0_13_422: i32;
     let $sroa_$pattern_temp_0_1_14_423: i32;
-    let new_repr_428: ref Array<u8>;
     let $cse_616: i32;
+    let new_repr_165: ref Array<u8>;
+    let new_repr_428: ref Array<u8>;
+    let $cm_pair_7_153: i64;
     let $sroa_write_back_986: ref "core:prelude/string.wado//String";
     $sroa_$pattern_temp_0_0_13_159 = builtin::i32_wrap_i64(local.tee $cm_pair_7_153("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14_160 = builtin::i32_wrap_i64($cm_pair_7_153 >> 32_i64);
@@ -307,10 +307,9 @@ fn "short_circuit.wado/run"() with Stdout {
             $sroa_$pattern_temp_0_0_13_422 = "short_circuit.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_422);
             builtin::array_copy<u8>(local.tee new_repr_428(builtin::array_new<u8>(local.tee $cse_616($sroa_$pattern_temp_0_1_14_160 + 1))), 0, new_repr_165, 0, $sroa_$pattern_temp_0_1_14_160);
             builtin::array_set_u8(new_repr_428, $sroa_$pattern_temp_0_1_14_160, 10);
-            if @unlikely(ref.is_null(ref.null eq) == 0) {
+            "core:rt/cm_stream_write_raw_all_u8$specialized9$dae[return]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
                 unreachable;
-            }
-            "core:rt/cm_stream_write_raw_all_u8$specialized9$dae[return]"($sroa_$pattern_temp_0_1_14_423, new_repr_428, $cse_616);
+            }; $sroa_$pattern_temp_0_1_14_423, new_repr_428, $cse_616);
             if ref.is_null(ref.null eq) == 0 {
             } else {
                 "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_423);
@@ -450,9 +449,9 @@ fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
 }
 
 fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_count) {
-    let q: u64;
-    let pair: i32;
     let tens: i32;
+    let pair: i32;
+    let q: u64;
     digit_count = offset + digit_count;
     b55: block {
         l56: loop {
@@ -535,9 +534,9 @@ fn "core:prelude/numeric.wado/count_digits_u64"(val) {
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let i: i32;
     let at_5: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b77: block {
@@ -586,10 +585,10 @@ fn "core:rt/unreachable"() {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_18: i32;
     let count_19: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     if $mv$data$end == 0 {
         return 0;
@@ -635,10 +634,10 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized7$sroa[data.repr]$dae[return]"(handle, data) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_18: i32;
     let count_19: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     ptr_13 = builtin::i32_wrap_i64(ptr_13 = "mem/realloc"(0, 0, 1, 36); "core:rt/gc_array_to_memory$specialized7$dae[src_start,len]"(data, ptr_13); builtin::i64_extend_i32_u(ptr_13) | 154618822656_i64);
     taken = 0;
@@ -681,10 +680,10 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized7$sroa[data.repr]$dae[return]"
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized6$sroa[data.repr]$dae[return]"(handle, data) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_18: i32;
     let count_19: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     ptr_13 = builtin::i32_wrap_i64(ptr_13 = "mem/realloc"(0, 0, 1, 30); "core:rt/gc_array_to_memory$specialized6$dae[src_start,len]"(data, ptr_13); builtin::i64_extend_i32_u(ptr_13) | 128849018880_i64);
     taken = 0;
@@ -727,10 +726,10 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized6$sroa[data.repr]$dae[return]"
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized5$sroa[data.repr]$dae[return]"(handle, data) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_18: i32;
     let count_19: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     ptr_13 = builtin::i32_wrap_i64(ptr_13 = "mem/realloc"(0, 0, 1, 24); "core:rt/gc_array_to_memory$specialized5$dae[src_start,len]"(data, ptr_13); builtin::i64_extend_i32_u(ptr_13) | 103079215104_i64);
     taken = 0;
@@ -773,10 +772,10 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized5$sroa[data.repr]$dae[return]"
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(handle, data) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_18: i32;
     let count_19: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     ptr_13 = builtin::i32_wrap_i64(ptr_13 = "mem/realloc"(0, 0, 1, 19); "core:rt/gc_array_to_memory$specialized0$dae[src_start,len]"(data, ptr_13); builtin::i64_extend_i32_u(ptr_13) | 81604378624_i64);
     taken = 0;
@@ -819,10 +818,10 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized4$sroa[data.repr]$dae[return]"(handle, data) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_18: i32;
     let count_19: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     ptr_13 = builtin::i32_wrap_i64(ptr_13 = "mem/realloc"(0, 0, 1, 28); "core:rt/gc_array_to_memory$specialized4$dae[src_start,len]"(data, ptr_13); builtin::i64_extend_i32_u(ptr_13) | 120259084288_i64);
     taken = 0;
@@ -865,10 +864,10 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized4$sroa[data.repr]$dae[return]"
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized3$sroa[data.repr]$dae[return]"(handle, data) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_18: i32;
     let count_19: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     ptr_13 = builtin::i32_wrap_i64(ptr_13 = "mem/realloc"(0, 0, 1, 20); "core:rt/gc_array_to_memory$specialized3$dae[src_start,len]"(data, ptr_13); builtin::i64_extend_i32_u(ptr_13) | 85899345920_i64);
     taken = 0;
@@ -911,10 +910,10 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized3$sroa[data.repr]$dae[return]"
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized2$sroa[data.repr]$dae[return]"(handle, data) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_18: i32;
     let count_19: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     ptr_13 = builtin::i32_wrap_i64(ptr_13 = "mem/realloc"(0, 0, 1, 23); "core:rt/gc_array_to_memory$specialized2$dae[src_start,len]"(data, ptr_13); builtin::i64_extend_i32_u(ptr_13) | 98784247808_i64);
     taken = 0;
@@ -957,10 +956,10 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized2$sroa[data.repr]$dae[return]"
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized1$sroa[data.repr]$dae[return]"(handle, data) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_18: i32;
     let count_19: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     ptr_13 = builtin::i32_wrap_i64(ptr_13 = "mem/realloc"(0, 0, 1, 27); "core:rt/gc_array_to_memory$specialized1$dae[src_start,len]"(data, ptr_13); builtin::i64_extend_i32_u(ptr_13) | 115964116992_i64);
     taken = 0;
@@ -1003,10 +1002,10 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized1$sroa[data.repr]$dae[return]"
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized9$dae[return]"(handle, $mv$data$repr, $mv$data$end) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_18: i32;
     let count_19: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     if $mv$data$end == 0 {
         return;
@@ -1396,10 +1395,10 @@ fn "core:rt/gc_array_to_memory$specialized7$dae[src_start,len]"(arr, ptr) {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized10$sroa[data.repr]"(handle, data) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_18: i32;
     let count_19: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     ptr_13 = builtin::i32_wrap_i64(ptr_13 = "mem/realloc"(0, 0, 1, 41); "core:rt/gc_array_to_memory$specialized10$dae[src_start,len]"(data, ptr_13); builtin::i64_extend_i32_u(ptr_13) | 176093659136_i64);
     taken = 0;
@@ -1442,10 +1441,10 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized10$sroa[data.repr]"(handle, da
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized8$sroa[data.repr]"(handle, data) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_18: i32;
     let count_19: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     ptr_13 = builtin::i32_wrap_i64(ptr_13 = "mem/realloc"(0, 0, 1, 38); "core:rt/gc_array_to_memory$specialized8$dae[src_start,len]"(data, ptr_13); builtin::i64_extend_i32_u(ptr_13) | 163208757248_i64);
     taken = 0;
@@ -1532,9 +1531,9 @@ fn "core:rt/gc_array_to_memory$specialized8$dae[src_start,len]"(arr, ptr) {
 
 fn "core:rt/gc_array_to_memory$specialized9$dae[src_start]"(arr, ptr, len) {
     let i: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b233: block {
@@ -1634,11 +1633,11 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<short_circuit.wado/$tmpl$8db8629cb9c7db93,[i32,i32]>$specialized0$specialized0"($mv$t$h0, $mv$t$h1) {
+    let $sroa_out_used_924: i32;
     let is_negative_52: bool;
-    let x_56: i64;
     let start_307: i32;
     let $sroa_out_repr_923: ref Array<u8>;
-    let $sroa_out_used_924: i32;
+    let x_56: i64;
     let $sroa_write_back_927: ref "core:prelude/string.wado//String";
     $sroa_out_repr_923 = builtin::array_new<u8>(40);
     $sroa_out_used_924 = 4;

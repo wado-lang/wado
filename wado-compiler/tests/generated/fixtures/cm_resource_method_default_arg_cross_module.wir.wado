@@ -200,9 +200,9 @@ fn "core:prelude/async.wado/cm_await_copy"(handle) {
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let i: i32;
     let at_5: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b8: block {
@@ -263,9 +263,9 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
-    let $cm_pair_7: i64;
     let $sroa_$pattern_temp_0_0_9: i32;
     let $sroa_$pattern_temp_0_1_10: i32;
+    let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
@@ -315,9 +315,9 @@ fn "core:rt/cm_stream_write_once"(handle, ptr, count) {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let ptr: i32;
     let taken: i32;
     let written: i32;
+    let ptr: i32;
     let delivered_6: i32;
     if $mv$data$end == 0 {
         return 0;
@@ -402,27 +402,27 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<cm_resource_method_default_arg_cross_module.wado/$tmpl$0ebd0a024ac64410,[sub/cm_resource_method_default_arg_cross_module_a.wado/Target]>"(t) {
-    let other_13: ref "core:prelude/string.wado//StrSlice";
-    let $mv_repr_1: ref Array<u8>;
     let $mv_start_2: i32;
     let $mv_end_3: i32;
-    multivalue_bind [$mv_repr_1, $mv_start_2, $mv_end_3] = "cm_resource_method_default_arg_cross_module.wado/cm_resource_method_default_arg_cross_module.wado/$tmpl$0ebd0a024ac64410^core:prelude/reflect.wado/ReflectTemplate::tail"(t);
-    $mv_arg_4 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(($mv_end_3 - $mv_start_2) + (block -> ref "core:prelude/string.wado//StrSlice" {
-        let $mv_arg_4: ref "core:prelude/string.wado//String";
-        multivalue_bind [$mv_repr_1, $mv_start_2, $mv_end_3] = "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_4(t.s0).repr, $mv_arg_4.used);
-        struct.new "core:prelude/string.wado//StrSlice" { repr: $mv_repr_1, start: $mv_start_2, end: $mv_end_3 };
-    }.end + 16)), used: 0 };
-    other_13 = block -> ref "core:prelude/string.wado//StrSlice" {
-        let $mv_arg_8: ref "core:prelude/string.wado//String";
-        multivalue_bind [$mv_repr_1, $mv_start_2, $mv_end_3] = "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_8(t.s0).repr, $mv_arg_8.used);
-        struct.new "core:prelude/string.wado//StrSlice" { repr: $mv_repr_1, start: $mv_start_2, end: $mv_end_3 };
-    };
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"($mv_arg_4, other_13.repr, other_13.start, other_13.end);
     let $mv$$temp_inline_core_prelude_reflect_wado_TemplateHole_cm_resource_method_default_arg_cross_module_wado__tmpl_0ebd0a024ac64410_sub_cm_resource_method_default_arg_cross_module_a_wado_Target___fmt_7_0$sign_plus: bool;
     let $mv$$temp_inline_core_prelude_reflect_wado_TemplateHole_cm_resource_method_default_arg_cross_module_wado__tmpl_0ebd0a024ac64410_sub_cm_resource_method_default_arg_cross_module_a_wado_Target___fmt_7_0$alternate: bool;
     let $mv$$temp_inline_core_prelude_reflect_wado_TemplateHole_cm_resource_method_default_arg_cross_module_wado__tmpl_0ebd0a024ac64410_sub_cm_resource_method_default_arg_cross_module_a_wado_Target___fmt_7_0$zero_pad: bool;
     let $mv$$temp_inline_core_prelude_reflect_wado_TemplateHole_cm_resource_method_default_arg_cross_module_wado__tmpl_0ebd0a024ac64410_sub_cm_resource_method_default_arg_cross_module_a_wado_Target___fmt_7_0$width: i32;
     let $mv$$temp_inline_core_prelude_reflect_wado_TemplateHole_cm_resource_method_default_arg_cross_module_wado__tmpl_0ebd0a024ac64410_sub_cm_resource_method_default_arg_cross_module_a_wado_Target___fmt_7_0$precision: i32;
+    let $mv_arg_4: ref "core:prelude/string.wado//String";
+    let $mv_arg_8: ref "core:prelude/string.wado//String";
+    let $mv_repr_1: ref Array<u8>;
+    let other_13: ref "core:prelude/string.wado//StrSlice";
+    multivalue_bind [$mv_repr_1, $mv_start_2, $mv_end_3] = "cm_resource_method_default_arg_cross_module.wado/cm_resource_method_default_arg_cross_module.wado/$tmpl$0ebd0a024ac64410^core:prelude/reflect.wado/ReflectTemplate::tail"(t);
+    $mv_arg_4 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(($mv_end_3 - $mv_start_2) + (block -> ref "core:prelude/string.wado//StrSlice" {
+        multivalue_bind [$mv_repr_1, $mv_start_2, $mv_end_3] = "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_4(t.s0).repr, $mv_arg_4.used);
+        struct.new "core:prelude/string.wado//StrSlice" { repr: $mv_repr_1, start: $mv_start_2, end: $mv_end_3 };
+    }.end + 16)), used: 0 };
+    other_13 = block -> ref "core:prelude/string.wado//StrSlice" {
+        multivalue_bind [$mv_repr_1, $mv_start_2, $mv_end_3] = "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_8(t.s0).repr, $mv_arg_8.used);
+        struct.new "core:prelude/string.wado//StrSlice" { repr: $mv_repr_1, start: $mv_start_2, end: $mv_end_3 };
+    };
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"($mv_arg_4, other_13.repr, other_13.start, other_13.end);
     multivalue_bind [$mv_start_2, $mv_end_3, $mv$$temp_inline_core_prelude_reflect_wado_TemplateHole_cm_resource_method_default_arg_cross_module_wado__tmpl_0ebd0a024ac64410_sub_cm_resource_method_default_arg_cross_module_a_wado_Target___fmt_7_0$sign_plus, $mv$$temp_inline_core_prelude_reflect_wado_TemplateHole_cm_resource_method_default_arg_cross_module_wado__tmpl_0ebd0a024ac64410_sub_cm_resource_method_default_arg_cross_module_a_wado_Target___fmt_7_0$alternate, $mv$$temp_inline_core_prelude_reflect_wado_TemplateHole_cm_resource_method_default_arg_cross_module_wado__tmpl_0ebd0a024ac64410_sub_cm_resource_method_default_arg_cross_module_a_wado_Target___fmt_7_0$zero_pad, $mv$$temp_inline_core_prelude_reflect_wado_TemplateHole_cm_resource_method_default_arg_cross_module_wado__tmpl_0ebd0a024ac64410_sub_cm_resource_method_default_arg_cross_module_a_wado_Target___fmt_7_0$width, $mv$$temp_inline_core_prelude_reflect_wado_TemplateHole_cm_resource_method_default_arg_cross_module_wado__tmpl_0ebd0a024ac64410_sub_cm_resource_method_default_arg_cross_module_a_wado_Target___fmt_7_0$precision, $mv_arg_8] = "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"($mv_arg_4);
     "cm_resource_method_default_arg_cross_module.wado/$hole_fmt$cm_resource_method_default_arg_cross_module.wado/$tmpl$0ebd0a024ac64410$sroa[t.h0,f.buf]"(t.h0, 0, $mv_arg_8);
     multivalue_bind [$mv_repr_1, $mv_start_2, $mv_end_3] = "cm_resource_method_default_arg_cross_module.wado/cm_resource_method_default_arg_cross_module.wado/$tmpl$0ebd0a024ac64410^core:prelude/reflect.wado/ReflectTemplate::tail"(t);

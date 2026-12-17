@@ -75,18 +75,17 @@ fn "value_copy_callee_writes_handle_field.wado/$cm_binding__wasi:cli/stdout@0.3.
 }
 
 fn "value_copy_callee_writes_handle_field.wado/$cm_export__run"() {
-    let bytes: ref Array<u8>;
-    let before: i64;
+    let $array_clone_len_3: i32;
     let new_used_125: i32;
     let start_126: i32;
     let start_694: i32;
+    let bytes: ref Array<u8>;
+    let $array_clone_dst_2: ref Array<u8>;
+    let before: i64;
     let $sroa_t_h1_964: i64;
     let $sroa_write_back_986: ref "core:prelude/string.wado//String";
     builtin::array_set_u8(local.tee bytes(builtin::array_new<u8>(4)), 0, 1);
-    let $array_clone_len_3: i32;
-    $array_clone_len_3 = builtin::array_len(bytes);
-    let $array_clone_dst_2: ref Array<u8>;
-    builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>($array_clone_len_3)), 0, bytes, 0, $array_clone_len_3);
+    builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>(local.tee $array_clone_len_3(builtin::array_len(bytes)))), 0, bytes, 0, $array_clone_len_3);
     $array_clone_dst_2 = $array_clone_dst_2;
     builtin::array_set_u8(bytes, 0, 99);
     before = builtin::i64_extend_i32_u(builtin::array_get_value_u8($array_clone_dst_2, 0));
@@ -151,9 +150,9 @@ fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
 }
 
 fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_count) {
-    let q: u64;
-    let pair: i32;
     let tens: i32;
+    let pair: i32;
+    let q: u64;
     digit_count = offset + digit_count;
     b8: block {
         l9: loop {
@@ -236,9 +235,9 @@ fn "core:prelude/numeric.wado/count_digits_u64"(val) {
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let i: i32;
     let at_5: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b30: block {
@@ -287,10 +286,10 @@ fn "core:rt/unreachable"() {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_19: i32;
     let count_20: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     if $mv$data$end == 0 {
         return 0;

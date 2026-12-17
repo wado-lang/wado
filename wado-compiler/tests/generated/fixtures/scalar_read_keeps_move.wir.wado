@@ -172,8 +172,8 @@ fn "scalar_read_keeps_move.wado/make"(k) {
 }
 
 fn "scalar_read_keeps_move.wado/$cm_export__run"() {
-    let $mv_repr_1: ref "Array<scalar_read_keeps_move.wado/Item>";
     let $mv_used_2: i32;
+    let $mv_repr_1: ref "Array<scalar_read_keeps_move.wado/Item>";
     multivalue_bind [$mv_repr_1, $mv_used_2] = "scalar_read_keeps_move.wado/keep$lend"(black_box(0));
     if @unlikely($mv_used_2 != 1) {
         cold_path;
@@ -202,21 +202,21 @@ fn "scalar_read_keeps_move.wado/$hole_fmt$scalar_read_keeps_move.wado/$tmpl$ebaa
 }
 
 fn "scalar_read_keeps_move.wado/keep$lend"(n) {
-    let $load_2: i32;
-    let item: ref "scalar_read_keeps_move.wado//Item";
     let i: i32;
-    let $sroa_out_repr_39: ref "Array<scalar_read_keeps_move.wado/Item>";
-    let $sroa_out_used_40: i32;
-    let $sroa_seen_repr_41: ref Array<i32>;
     let $sroa_seen_used_42: i32;
+    let $sroa_out_used_40: i32;
+    let $load_2: i32;
+    let $sroa_$iter_0_index_50: i32;
+    let $sroa_out_repr_39: ref "Array<scalar_read_keeps_move.wado/Item>";
+    let $mv_repr_1: ref "Array<scalar_read_keeps_move.wado/Item>";
+    let $sroa_seen_repr_41: ref Array<i32>;
+    let item: ref "scalar_read_keeps_move.wado//Item";
     let $sroa_write_back_43: ref "core:prelude/list.wado//List<i32>";
     let $sroa_write_back_44: ref "core:prelude/list.wado//List<scalar_read_keeps_move.wado/Item>";
-    let $sroa_$iter_0_index_50: i32;
     $sroa_out_repr_39 = array.new_fixed<ref "scalar_read_keeps_move.wado//Item">();
     $sroa_out_used_40 = 0;
     $sroa_seen_repr_41 = array.new_fixed<i32>();
     $sroa_seen_used_42 = 0;
-    let $mv_repr_1: ref "Array<scalar_read_keeps_move.wado/Item>";
     multivalue_bind [$mv_repr_1, n] = "scalar_read_keeps_move.wado/make"(n);
     $mv_repr_1 = struct.new "core:prelude/list.wado//List<scalar_read_keeps_move.wado/Item>" { repr: $mv_repr_1, used: n }.repr;
     $sroa_$iter_0_index_50 = 0;
@@ -320,9 +320,9 @@ fn "core:prelude/async.wado/cm_await_copy"(handle) {
 }
 
 fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_count) {
-    let q: u64;
-    let pair: i32;
     let tens: i32;
+    let pair: i32;
+    let q: u64;
     digit_count = offset + digit_count;
     b20: block {
         l21: loop {
@@ -428,9 +428,9 @@ fn "core:prelude/string.wado/encode_char"(repr, pos, code) {
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let i: i32;
     let at_5: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b45: block {
@@ -491,9 +491,9 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
-    let $cm_pair_7: i64;
     let $sroa_$pattern_temp_0_0_9: i32;
     let $sroa_$pattern_temp_0_1_10: i32;
+    let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
@@ -537,9 +537,9 @@ fn "core:rt/cm_stream_write_once"(handle, ptr, count) {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let ptr: i32;
     let taken: i32;
     let written: i32;
+    let ptr: i32;
     let delivered_6: i32;
     if $mv$data$end == 0 {
         return 0;
@@ -636,21 +636,21 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(s
 }
 
 fn "scalar_read_keeps_move.wado/scalar_read_keeps_move.wado/$tmpl$ebaa20f4a908b504^core:prelude/reflect.wado/ReflectTemplate::tail"(t) {
+    let $mv_arg_1: ref "core:prelude/string.wado//String";
     return block -> ref "core:prelude/string.wado//StrSlice" {
-        let $mv_arg_1: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s1).repr, $mv_arg_1.used);
     };
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<scalar_read_keeps_move.wado/$tmpl$ebaa20f4a908b504,[i32]>"(t) {
     let self_9: ref "core:prelude/string.wado//StrSlice";
+    let $mv_arg_1: ref "core:prelude/string.wado//String";
+    let $mv_arg_2: ref "core:prelude/string.wado//String";
     let $temp_inline_core_prelude_reflect_wado_TemplateHole_scalar_read_keeps_move_wado__tmpl_ebaa20f4a908b504_i32___fmt_7_0: ref null "core:prelude/format.wado//Formatter";
     $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((local.tee self_9("scalar_read_keeps_move.wado/scalar_read_keeps_move.wado/$tmpl$ebaa20f4a908b504^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_9.start) + (block -> ref "core:prelude/string.wado//StrSlice" {
-        let $mv_arg_1: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s0).repr, $mv_arg_1.used);
     }.end + 16)), used: 0 };
     self_9 = block -> ref "core:prelude/string.wado//StrSlice" {
-        let $mv_arg_2: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_2(t.s0).repr, $mv_arg_2.used);
     };
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"($mv_arg_1, self_9.repr, self_9.start, self_9.end);
@@ -662,25 +662,25 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<scalar_read
 }
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(self) {
-    let $load_0: ref Array<i32>;
     let new_repr: ref Array<i32>;
+    let $load_0: ref Array<i32>;
     builtin::array_copy<i32>(local.tee new_repr(builtin::array_new<i32>("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(local.tee $load_0(self.repr))))), 0, $load_0, 0, self.used);
     self.repr = new_repr;
 }
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<scalar_read_keeps_move.wado/Item>::grow"(self) {
-    let $load_0: ref "Array<scalar_read_keeps_move.wado/Item>";
     let new_repr: ref "Array<scalar_read_keeps_move.wado/Item>";
+    let $load_0: ref "Array<scalar_read_keeps_move.wado/Item>";
     builtin::array_copy<ref "scalar_read_keeps_move.wado//Item">(local.tee new_repr(builtin::array_new<ref "scalar_read_keeps_move.wado//Item">("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(local.tee $load_0(self.repr))))), 0, $load_0, 0, self.used);
     self.repr = new_repr;
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(self, is_negative, alt_prefix, digit_count) {
+    let sign_len: i32;
     let $load_5: i32;
+    let prefix_len: i32;
     let $load_25: char;
     let prefix: ref "core:prelude/string.wado//StrSlice";
-    let sign_len: i32;
-    let prefix_len: i32;
     prefix = "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(alt_prefix.repr, alt_prefix.used);
     sign_len = select i32((if is_negative -> i32 {
         1;
@@ -748,8 +748,8 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
 }
 
 fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
-    let is_negative: bool;
     let x: i64;
+    let is_negative: bool;
     is_negative = self < 0;
     self = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(x = builtin::i64_extend_i32_s(self); select i64(x < 0_i64, 0_i64 - x, x)));
     is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, is_negative, global:core:prelude/numeric.wado::$const_obj_0, self);

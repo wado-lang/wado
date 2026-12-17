@@ -32,7 +32,7 @@
 //! [`Search`]). A substring search ran +40% on it, level with the same loop
 //! unrolled by hand.
 
-use crate::wir::{WirInstr, WirLocals, WirPackage, WirType, WirTypeDef};
+use crate::wir::{WirFunction, WirInstr, WirLocalId, WirLocals, WirPackage, WirType, WirTypeDef};
 use crate::wir_visitor::WirMutVisitor;
 
 use super::nullability::Nullability;
@@ -48,14 +48,19 @@ const FACTORS: [usize; 2] = [4, 2];
 pub(super) fn unroll_array_loops(module: &mut WirPackage) {
     let types = &module.types;
     for func in &mut module.functions {
-        let locals = func.typed_locals(types);
-        if let Some(body) = &mut func.body {
-            Unroller {
-                null: Nullability::new(&locals),
-                types,
-            }
-            .visit_body(body);
+        let WirFunction {
+            body: Some(body),
+            locals,
+            ..
+        } = func
+        else {
+            continue;
+        };
+        Unroller {
+            null: Nullability::new(locals),
+            types,
         }
+        .visit_body(body);
     }
 }
 
@@ -117,15 +122,15 @@ fn unrolled(
         return None;
     }
     let (at, var, step) = (0..work.len()).rev().find_map(|at| {
-        let WirInstr::LocalSet { name, value } = &work[at] else {
+        let &WirInstr::LocalSet { local, ref value } = &work[at] else {
             return None;
         };
         let read = [Footprint::reads(exit), Footprint::reads(value)];
         let rest_keeps_them = [&work[..at], &work[at + 1..]].into_iter().all(|rest| {
             let written = Footprint::writes_all(rest, None);
-            !written.has_local(name) && !read.iter().any(|r| written.overlaps(r))
+            !written.has_local(local) && !read.iter().any(|r| written.overlaps(r))
         });
-        (is_local_arith(value, null) && rest_keeps_them).then_some((at, name, value))
+        (is_local_arith(value, null) && rest_keeps_them).then_some((at, local, value))
     })?;
     let rest = work[..at].iter().chain(&work[at + 1..]);
     if let Some(search) = search {
@@ -138,7 +143,7 @@ fn unrolled(
             return Some(copy_of(leaves, work, factor));
         }
         let steps = WirInstr::LocalSet {
-            name: var.clone(),
+            local: var,
             value: Box::new(stepped(step, var, factor)?),
         };
         return Some(copy_of(leaves, &[steps], 1));
@@ -154,8 +159,8 @@ fn unrolled(
         substitute(&mut next, var, &ahead);
         ahead = next;
     }
-    if let Some(WirInstr::LocalSet { name, value }) = before
-        && name == var
+    if let Some(WirInstr::LocalSet { local, value }) = before
+        && *local == var
         && let WirInstr::I32Const(entry) = value.as_ref()
         && eval_i32(&leave, var, *entry).is_some_and(|leaves| leaves != 0)
     {
@@ -194,7 +199,7 @@ fn copy_of(leaves: Vec<WirInstr>, work: &[WirInstr], factor: usize) -> WirInstr 
 /// `data` is computed through, each set ahead of it.
 struct Search<'a> {
     guard: &'a WirInstr,
-    temps: Vec<(String, WirInstr)>,
+    temps: Vec<(WirLocalId, WirInstr)>,
     data: Vec<WirInstr>,
 }
 
@@ -203,7 +208,7 @@ struct Search<'a> {
 /// operand sets is set ahead of the node too.
 fn lift_temps(
     value: &mut WirInstr,
-    temps: &mut Vec<(String, WirInstr)>,
+    temps: &mut Vec<(WirLocalId, WirInstr)>,
     locals: &WirLocals,
 ) -> Option<()> {
     use WirInstr as I;
@@ -213,35 +218,32 @@ fn lift_temps(
             let mut last = body.pop()?;
             for set in body {
                 let I::LocalSet {
-                    name,
+                    local,
                     value: mut set_to,
                 } = set
                 else {
                     return None;
                 };
                 lift_temps(&mut set_to, temps, locals)?;
-                temps.push((name, *set_to));
+                temps.push((local, *set_to));
             }
             lift_temps(&mut last, temps, locals)?;
             *value = last;
         }
         I::LocalTee {
-            name,
+            local,
             value: set_to,
         } => {
             lift_temps(set_to, temps, locals)?;
+            let local = *local;
             let read = I::LocalGet {
-                name: name.clone(),
-                result_ty: locals.get(name)?.clone(),
+                local,
+                result_ty: locals.ty(local).clone(),
             };
-            let I::LocalTee {
-                name,
-                value: set_to,
-            } = std::mem::replace(value, read)
-            else {
+            let I::LocalTee { value: set_to, .. } = std::mem::replace(value, read) else {
                 unreachable!("matched a tee");
             };
-            temps.push((name, *set_to));
+            temps.push((local, *set_to));
         }
         I::If { .. } | I::Block { .. } | I::Loop { .. } => {}
         _ => {
@@ -327,7 +329,7 @@ impl<'a> Search<'a> {
     /// there.
     fn leaves(
         &self,
-        var: &str,
+        var: WirLocalId,
         step: &WirInstr,
         factor: usize,
         null: &Nullability,
@@ -341,11 +343,11 @@ impl<'a> Search<'a> {
             let read = Footprint::reads(value);
             self.temps[at..]
                 .iter()
-                .all(|(later, _)| !read.has_local(later))
+                .all(|(later, _)| !read.has_local(*later))
                 && self.temps[at + 1..].iter().all(|(later, _)| later != temp)
         });
         if !set_before_read
-            || self.temps.iter().any(|(temp, _)| temp == var)
+            || self.temps.iter().any(|(temp, _)| *temp == var)
             || self.lends_temp_to(self.guard)
             || self.lends_temp_to(step)
         {
@@ -382,7 +384,7 @@ impl<'a> Search<'a> {
                 .temps
                 .iter()
                 .map(|(temp, value)| I::LocalSet {
-                    name: temp.clone(),
+                    local: *temp,
                     value: Box::new(value.clone()),
                 })
                 .chain(std::iter::once(data_fails.clone()))
@@ -416,20 +418,20 @@ fn not(test: &WirInstr) -> WirInstr {
     not
 }
 
-fn reads_any(instr: &WirInstr, temps: &[(String, WirInstr)]) -> bool {
+fn reads_any(instr: &WirInstr, temps: &[(WirLocalId, WirInstr)]) -> bool {
     let read = Footprint::reads(instr);
-    temps.iter().any(|(temp, _)| read.has_local(temp))
+    temps.iter().any(|(temp, _)| read.has_local(*temp))
 }
 
 /// The array reads of a search's `data`, and the test that one of them, over
 /// the copy's iterations, lies outside its array.
 struct Reads<'a> {
-    var: &'a str,
+    var: WirLocalId,
     /// How far the copy's last iteration starts past its first.
     reach: i64,
     null: &'a Nullability<'a>,
     types: &'a [WirTypeDef],
-    temps: &'a [(String, WirInstr)],
+    temps: &'a [(WirLocalId, WirInstr)],
     /// Whether the loop makes the reads being taken whenever its guard holds,
     /// rather than only where an earlier test does too.
     own: bool,
@@ -527,10 +529,10 @@ impl Reads<'_> {
             )
         };
         reads_byte(index)
-            || index.local_read().is_some_and(|name| {
+            || index.local_read().is_some_and(|local| {
                 self.temps
                     .iter()
-                    .any(|(temp, value)| temp == name && reads_byte(value))
+                    .any(|(temp, value)| *temp == local && reads_byte(value))
             })
     }
 }
@@ -539,7 +541,7 @@ impl Reads<'_> {
 /// that reads `var` any other way counts twice, which no caller accepts.
 fn index_terms<'a>(
     index: &'a WirInstr,
-    var: &str,
+    var: WirLocalId,
     terms: &mut Vec<&'a WirInstr>,
     reads_var: &mut usize,
 ) {
@@ -564,14 +566,15 @@ const MAX_STRIDE: i32 = 1 << 16;
 
 /// The positive constant `c`, at most `MAX_STRIDE`, of a loop stepping
 /// `var += c`.
-fn stride(step: &WirInstr, var: &str) -> Option<i32> {
+fn stride(step: &WirInstr, var: WirLocalId) -> Option<i32> {
     use WirInstr as I;
     let I::I32Add(l, r) = step else {
         return None;
     };
     match (l.as_ref(), r.as_ref()) {
-        (I::LocalGet { name, .. }, I::I32Const(c)) | (I::I32Const(c), I::LocalGet { name, .. })
-            if name == var && (1..=MAX_STRIDE).contains(c) =>
+        (I::LocalGet { local, .. }, I::I32Const(c))
+        | (I::I32Const(c), I::LocalGet { local, .. })
+            if *local == var && (1..=MAX_STRIDE).contains(c) =>
         {
             Some(*c)
         }
@@ -580,7 +583,7 @@ fn stride(step: &WirInstr, var: &str) -> Option<i32> {
 }
 
 /// What `var` holds `times` steps on, as one sum.
-fn stepped(step: &WirInstr, var: &str, times: usize) -> Option<WirInstr> {
+fn stepped(step: &WirInstr, var: WirLocalId, times: usize) -> Option<WirInstr> {
     let times = i32::try_from(times).expect("an unroll factor fits i32");
     let ahead = stride(step, var)?
         .checked_mul(times)
@@ -596,7 +599,7 @@ fn stepped(step: &WirInstr, var: &str, times: usize) -> Option<WirInstr> {
 
 /// How far the copy's last iteration starts past its first, for a loop
 /// stepping `var += c` with a positive constant `c`.
-fn reach(step: &WirInstr, var: &str, factor: usize) -> Option<i64> {
+fn reach(step: &WirInstr, var: WirLocalId, factor: usize) -> Option<i64> {
     let ahead = i64::try_from(factor - 1).expect("an unroll factor fits i64");
     Some(ahead * i64::from(stride(step, var)?))
 }
@@ -608,7 +611,12 @@ fn reach(step: &WirInstr, var: &str, factor: usize) -> Option<i64> {
 /// wrap, so where it stays in range every nearer `v` does too, and each test the
 /// copy skips would have kept the loop going. Where it leaves early, the
 /// original loop runs those iterations.
-fn furthest_exit(exit: &WirInstr, var: &str, step: &WirInstr, factor: usize) -> Option<WirInstr> {
+fn furthest_exit(
+    exit: &WirInstr,
+    var: WirLocalId,
+    step: &WirInstr,
+    factor: usize,
+) -> Option<WirInstr> {
     use WirInstr as I;
     let reach = reach(step, var, factor)?;
     let (v, x, signed, strict) = match exit {
@@ -640,8 +648,8 @@ fn furthest_exit(exit: &WirInstr, var: &str, step: &WirInstr, factor: usize) -> 
 }
 
 /// How many iterations the copy of `work` runs, when it is a loop body the copy
-/// pays for: small, reading a GC array, holding no loop of its own, declaring
-/// no local, calling nothing, and never branching to the loop (depth 0) or its
+/// pays for: small, reading a GC array, holding no loop of its own, calling
+/// nothing, and never branching to the loop (depth 0) or its
 /// block (depth 1). A call costs more than the checks the copy shares, so the
 /// copy would only add code: unrolling `json_canada`'s serializer loops left
 /// `ser` flat and moved the deserializer enough to cost `de` 8%.
@@ -657,10 +665,7 @@ fn unroll_factor<'a>(work: impl IntoIterator<Item = &'a WirInstr>) -> Option<usi
                 WirInstr::ArrayGet { .. } | WirInstr::ArrayGetS { .. } | WirInstr::ArrayGetU { .. }
             );
             refused |= match node {
-                WirInstr::Loop { .. }
-                | WirInstr::DeclareLocal { .. }
-                | WirInstr::Call { .. }
-                | WirInstr::CallRef { .. } => true,
+                WirInstr::Loop { .. } | WirInstr::Call { .. } | WirInstr::CallRef { .. } => true,
                 WirInstr::Br { depth } | WirInstr::BrIf { depth, .. } => {
                     (nesting..nesting + 2).contains(depth)
                 }
@@ -718,7 +723,7 @@ fn is_local_arith(instr: &WirInstr, null: &Nullability) -> bool {
 
 /// What the i32 `instr` computes with `var` holding `value`, where it is
 /// integer arithmetic this knows.
-fn eval_i32(instr: &WirInstr, var: &str, value: i32) -> Option<i32> {
+fn eval_i32(instr: &WirInstr, var: WirLocalId, value: i32) -> Option<i32> {
     use WirInstr as I;
     let eval = |operand: &WirInstr| eval_i32(operand, var, value);
     let both = |a: &WirInstr, b: &WirInstr| Some((eval(a)?, eval(b)?));
@@ -727,7 +732,7 @@ fn eval_i32(instr: &WirInstr, var: &str, value: i32) -> Option<i32> {
     }
     Some(match instr {
         I::I32Const(c) => *c,
-        I::LocalGet { name, .. } if name == var => value,
+        I::LocalGet { local, .. } if *local == var => value,
         I::I32Add(a, b) => both(a, b).map(|(a, b)| a.wrapping_add(b))?,
         I::I32Sub(a, b) => both(a, b).map(|(a, b)| a.wrapping_sub(b))?,
         I::I32Mul(a, b) => both(a, b).map(|(a, b)| a.wrapping_mul(b))?,
@@ -739,7 +744,7 @@ fn eval_i32(instr: &WirInstr, var: &str, value: i32) -> Option<i32> {
 }
 
 /// Replace each read of `var` under `instr` with `value`.
-fn substitute(instr: &mut WirInstr, var: &str, value: &WirInstr) {
+fn substitute(instr: &mut WirInstr, var: WirLocalId, value: &WirInstr) {
     if instr.local_read() == Some(var) {
         *instr = value.clone();
         return;

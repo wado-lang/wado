@@ -10,7 +10,7 @@ use crate::unparse::ListWriter;
 use crate::wir::{
     WirAbstractHeapType, WirArrayType, WirData, WirEnumType, WirExport, WirExportDesc, WirField,
     WirFieldIdx, WirFlagsType, WirFuncType, WirFunction, WirGlobal, WirImport, WirImportDesc,
-    WirInstr, WirMemoryRef, WirPackage, WirStructType, WirType, WirTypeDef, WirTypeId,
+    WirInstr, WirLocalId, WirMemoryRef, WirPackage, WirStructType, WirType, WirTypeDef, WirTypeId,
     WirVariantType,
 };
 
@@ -49,6 +49,8 @@ struct WirUnparser<'a> {
     depth: usize,
     /// The depth of the last rendering that wrote an infix expression.
     infix_at: Option<usize>,
+    /// The names of the function being written's locals.
+    local_names: Vec<String>,
 }
 
 impl ListWriter for WirUnparser<'_> {
@@ -68,7 +70,16 @@ impl<'a> WirUnparser<'a> {
             label_next_id: 0,
             depth: 0,
             infix_at: None,
+            local_names: Vec::new(),
         }
+    }
+
+    fn local_name(&self, local: WirLocalId) -> &str {
+        &self.local_names[local.index()]
+    }
+
+    fn write_local(&mut self, local: WirLocalId) {
+        self.output.push_str(&self.local_names[local.index()]);
     }
 
     /// Try to inline a `array.new_data` as a readable literal.
@@ -460,9 +471,14 @@ impl<'a> WirUnparser<'a> {
         self.write_name(&func.name.fq);
         self.write("(");
 
+        self.local_names = func
+            .locals
+            .iter()
+            .map(|(_, local)| local.name.clone())
+            .collect();
         // We need the function type to get parameter types
         // For now, just output parameter names
-        for (i, name) in func.param_names.iter().enumerate() {
+        for (i, name) in func.param_names().enumerate() {
             if i > 0 {
                 self.write(", ");
             }
@@ -481,6 +497,12 @@ impl<'a> WirUnparser<'a> {
 
         if let Some(ref body) = func.body {
             self.indent += 1;
+            for (_, local) in func.locals.declared() {
+                self.write_indent();
+                let ty_str = self.fmt_type(&local.ty);
+                self.write(&format!("let {}: {ty_str};", local.name));
+                self.newline();
+            }
             for instr in body {
                 self.unparse_instr(instr);
             }
@@ -530,7 +552,7 @@ impl<'a> WirUnparser<'a> {
         }
         // Special case: LocalSet/GlobalSet with a Seq value — expand side effects as
         // separate statements, then assign only the final value.
-        if let WirInstr::LocalSet { name, value } = instr
+        if let WirInstr::LocalSet { local, value } = instr
             && let WirInstr::Seq(instrs) = value.as_ref()
             && let Some((last_val, init)) = instrs.split_last()
         {
@@ -538,7 +560,7 @@ impl<'a> WirUnparser<'a> {
                 self.unparse_instr(s);
             }
             self.write_indent();
-            self.write(name);
+            self.write_local(*local);
             self.write(" = ");
             self.unparse_instr_inline(last_val);
             self.write(";");
@@ -659,20 +681,16 @@ impl<'a> WirUnparser<'a> {
     fn render_inline(&mut self, instr: &WirInstr) {
         match instr {
             // Locals
-            WirInstr::DeclareLocal { name, ty } => {
-                let ty_str = self.fmt_type(ty);
-                self.write(&format!("let {name}: {ty_str}"));
-            }
-            WirInstr::LocalGet { name, .. } => {
-                self.write(name);
-            }
-            WirInstr::LocalSet { name, value } => {
-                self.write(name);
+            WirInstr::LocalGet { local, .. } => self.write_local(*local),
+            WirInstr::LocalSet { local, value } => {
+                self.write_local(*local);
                 self.write(" = ");
                 self.unparse_instr_inline(value);
             }
-            WirInstr::LocalTee { name, value } => {
-                self.write(&format!("local.tee {name}("));
+            WirInstr::LocalTee { local, value } => {
+                self.write("local.tee ");
+                self.write_local(*local);
+                self.write("(");
                 self.unparse_instr_inline(value);
                 self.write(")");
             }
@@ -1783,7 +1801,10 @@ impl<'a> WirUnparser<'a> {
             }
 
             WirInstr::MultiValueLocalBind { instr, locals } => {
-                let names: Vec<_> = locals.iter().map(|l| l.as_deref().unwrap_or("_")).collect();
+                let names: Vec<_> = locals
+                    .iter()
+                    .map(|l| l.map_or("_", |l| self.local_name(l)))
+                    .collect();
                 self.write(&format!("multivalue_bind [{}] = ", names.join(", ")));
                 // Wrap multi-statement producers in parens so the trailing
                 // `; <next>` of an inner Seq doesn't read as the next
@@ -2092,39 +2113,18 @@ impl<'a> WirUnparser<'a> {
 
     /// Try to inline a scrutinee local into its single-use condition.
     ///
-    /// Recognises the enum/variant pattern-match preamble:
-    /// `[DeclareLocal(X, T), LocalSet(X, value)]` followed by `X == constant`.
-    /// Returns a new `I32Eq(value, constant)` with the local eliminated, or
-    /// `None` if the pattern does not match.
+    /// Recognises the enum/variant pattern-match preamble `[LocalSet(X, value)]`
+    /// followed by `X == constant`. Returns a new `I32Eq(value, constant)` with
+    /// the local eliminated, or `None` if the pattern does not match.
     fn try_inline_scrutinee(preamble: &[WirInstr], cond: &WirInstr) -> Option<WirInstr> {
-        if preamble.len() != 2 {
-            return None;
-        }
-        let WirInstr::DeclareLocal {
-            name: decl_name, ..
-        } = &preamble[0]
-        else {
+        let [WirInstr::LocalSet { local, value }] = preamble else {
             return None;
         };
-        let WirInstr::LocalSet {
-            name: set_name,
-            value,
-        } = &preamble[1]
-        else {
-            return None;
-        };
-        if decl_name != set_name {
-            return None;
-        }
         if let WirInstr::I32Eq(a, b) = cond {
-            if let WirInstr::LocalGet { name, .. } = a.as_ref()
-                && name == decl_name
-            {
+            if a.local_read() == Some(*local) {
                 return Some(WirInstr::I32Eq(value.clone(), b.clone()));
             }
-            if let WirInstr::LocalGet { name, .. } = b.as_ref()
-                && name == decl_name
-            {
+            if b.local_read() == Some(*local) {
                 return Some(WirInstr::I32Eq(a.clone(), value.clone()));
             }
         }
