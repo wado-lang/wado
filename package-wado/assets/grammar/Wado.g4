@@ -392,7 +392,7 @@ implPubMember
 // The attributes sit here rather than in `genericParam`, whose subtree the
 // highlighter paints as types outright. An attribute holds plain names.
 genericParams
-    : '<' attribute* genericParam (',' attribute* genericParam)* '>'
+    : '<' attribute* genericParam (',' attribute* genericParam)* ','? '>'
     ;
 
 // `affine` admits an affine type argument, so an effect parameter takes none.

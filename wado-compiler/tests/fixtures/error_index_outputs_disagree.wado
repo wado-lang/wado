@@ -314,6 +314,90 @@ impl<U> IndexAssign<String> for Sack<U> {
     fn index_assign(&mut self, _index: String, _value: String) {}
 }
 
+// Likewise where the bound is on a parameter only the key names.
+struct Crib {}
+
+impl<K: Petite> IndexValue<K> for Crib {
+    type Output = i32;
+
+    fn index_value(&self, _index: K) -> i32 {
+        return 0;
+    }
+}
+
+impl IndexAssign<String> for Crib {
+    type Output = String;
+
+    fn index_assign(&mut self, _index: String, _value: String) {}
+}
+
+// Likewise on a newtype's own parameter.
+struct Basket<T> {
+    held: T,
+}
+
+type Tote<T> = Basket<T>;
+
+impl<T: Petite> IndexValue<i32> for Tote<T> {
+    type Output = T;
+
+    fn index_value(&self, _index: i32) -> T {
+        panic("unread");
+    }
+}
+
+impl IndexAssign<i32> for Tote<String> {
+    type Output = i32;
+
+    fn index_assign(&mut self, _index: i32, _value: i32) {}
+}
+
+// An own impl whose bound fails at the inherited impl's key leaves the
+// inherited one answering there.
+struct Hall {}
+
+type Hut = Hall;
+
+impl IndexAssign<String> for Hall {
+    type Output = String;
+
+    fn index_assign(&mut self, _index: String, _value: String) {}
+}
+
+impl IndexValue<String> for Hut {
+    type Output = i32;
+
+    fn index_value(&self, _index: String) -> i32 {
+        return 0;
+    }
+}
+
+impl<K: Petite> IndexAssign<K> for Hut {
+    type Output = i32;
+
+    fn index_assign(&mut self, _index: K, _value: i32) {}
+}
+
+// Targets that meet only in a type containing itself never meet.
+struct Twin<A, B> {
+    a: A,
+    b: B,
+}
+
+impl<T: Source> IndexValue<i32> for Twin<T, T::Item> {
+    type Output = T;
+
+    fn index_value(&self, _index: i32) -> T {
+        panic("unread");
+    }
+}
+
+impl<U: Source> IndexAssign<i32> for Twin<U::Item, U> {
+    type Output = U;
+
+    fn index_assign(&mut self, _index: i32, _value: U) {}
+}
+
 export fn run() {}
 
 __DATA__
@@ -325,7 +409,8 @@ __DATA__
         "`IndexRefMut<i32>` for 'Crate<T>' names `Output = Kept`, but `IndexValue<i32>` names `Output = Shown`",
         "`IndexAssign<i32>` for 'Bin<T>' names `Output = String`, but `IndexValue<K>` names `Output = i32`",
         "`IndexValue<K>` for 'Stall' names `Output = i32`, but `IndexAssign<String>` names `Output = String`",
-        "`IndexValue<i32>` for 'Ward<T>' names `Output = i32`, but `IndexAssign<i32>` names `Output = String`"
+        "`IndexValue<i32>` for 'Ward<T>' names `Output = i32`, but `IndexAssign<i32>` names `Output = String`",
+        "`IndexValue<String>` for 'Hut' names `Output = i32`, but `IndexAssign<String>` names `Output = String`"
     ],
-    "compile_errors_not_contains": ["'Bag", "'Spring", "'Pot", "'Jar", "'Ledge", "'Shelf", "'Sack"]
+    "compile_errors_not_contains": ["'Bag", "'Spring", "'Pot", "'Jar", "'Ledge", "'Shelf", "'Sack", "'Crib", "'Tote", "'Basket", "'Twin"]
 }

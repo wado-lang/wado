@@ -3753,13 +3753,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let clash = |on: TypeId, theirs: &[(DefId, [TypeId; 3])]| {
                 theirs
                     .iter()
-                    .find(|&&(block, head @ [their_target, _, their_output])| {
+                    .find(|&&(block, head @ [_, _, their_output])| {
                         let Some(meet) = meet(on, head) else {
                             return false;
                         };
                         !self.tysys.type_table.borrow().one_at(&meet, output, their_output)
-                            && !self.bounds_rule_out(def, at_meet(&meet, target))
-                            && !self.bounds_rule_out(block, at_meet(&meet, their_target))
+                            && self.bounds_hold_at(def, &meet, Unsettled::MayHold)
+                            && self.bounds_hold_at(block, &meet, Unsettled::MayHold)
                     })
                     .map(|&(_, head)| head)
             };
@@ -3775,13 +3775,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         let Some(meet) = meet(inherited_from, head) else {
                             return false;
                         };
-                        let [target, key] = [target, key].map(|ty| at_meet(&meet, ty));
+                        let specific = [target, key].map(|ty| at_meet(&meet, ty));
                         !own.iter().any(|&(block, [own_target, own_key, _])| {
-                            self.tysys
-                                .type_table
-                                .borrow()
-                                .covers([own_target, own_key], [target, key])
-                                && self.impl_bounds_hold(block, target, Unsettled::Fails)
+                            let tt = self.tysys.type_table.borrow();
+                            let general = [own_target, own_key];
+                            let Some(meet) = tt.meet(general, specific) else {
+                                return false;
+                            };
+                            let covers = tt.covers(general, specific);
+                            drop(tt);
+                            covers && self.bounds_hold_at(block, &meet, Unsettled::Fails)
                         })
                     })
                     .collect()
@@ -3818,29 +3821,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// Whether the bounds of the impl `block` keep it off `target`, a target
-    /// with no type parameter left. An open target may meet them somewhere.
-    fn bounds_rule_out(&self, block: DefId, target: TypeId) -> bool {
-        !self.tysys.type_table.borrow().contains_type_param(target)
-            && !self.impl_bounds_hold(block, target, Unsettled::MayHold)
-    }
-
-    /// Whether the bounds of the impl `block` hold on `target`, a bound on a
-    /// type parameter of `target` answered as `unsettled` says.
-    fn impl_bounds_hold(&self, block: DefId, target: TypeId, unsettled: Unsettled) -> bool {
-        let args = self
+    /// Whether the bounds of the impl `block` hold where its head meets
+    /// another's, every parameter as the meet settles it. A parameter settled
+    /// to a type that still names one is answered as `unsettled` says: under
+    /// `MayHold` it may meet its bound at some instance.
+    fn bounds_hold_at(&self, block: DefId, meet: &Meet, unsettled: Unsettled) -> bool {
+        let mut slots = self
             .tysys
             .type_table
-            .borrow()
-            .nominal_type_args(target)
-            .unwrap_or_default();
-        self.tysys.check_impl_block_bounds(
-            &self.annotate_ctx,
-            block,
-            Some(target),
-            Some(&args),
-            unsettled,
-        )
+            .borrow_mut()
+            .slots_at_meet(meet, block);
+        if matches!(unsettled, Unsettled::MayHold) {
+            let tt = self.tysys.type_table.borrow();
+            slots.retain(|_, &mut ty| !tt.contains_type_param(ty));
+        }
+        self.tysys
+            .unmet_slot_bound(&self.annotate_ctx, block, &slots, unsettled)
+            .is_none()
     }
 
     /// The block and `[target, key, Output]` of each impl of the indexing

@@ -257,6 +257,21 @@ test "a projected write is stored back" {
     assert p.n == 10;
 }
 
+fn bumped(t: &mut Tally) -> i32 {
+    t.n += 1;
+    return t.n;
+}
+
+fn add_to(by: i32, t: &mut Tally) {
+    t.n += by;
+}
+
+test "an argument writing an element runs before a later one holds it" {
+    let mut c = Counter { n: 1 };
+    add_to(bumped(&mut c[0]), &mut c[0]);
+    assert c.n == 4;
+}
+
 test "a guarded arm over a held scrutinee stores it back" {
     let mut c = Counter { n: 1 };
     match &mut c[0] {

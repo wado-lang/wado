@@ -8293,6 +8293,21 @@ impl TypeTable {
         self.unify_apart((Side::Left, a), (Side::Right, b), &mut subst) && subst.len() == bound
     }
 
+    /// What the parameters of the declaration `owner` are where the heads
+    /// meet, each one the meet binds.
+    pub fn slots_at_meet(&mut self, meet: &Meet, owner: DefId) -> TypeArgMap {
+        let bound: Vec<(TypeParamId, TypeId)> = meet
+            .0
+            .iter()
+            .filter(|&(&(_, param), _)| param.owner == owner)
+            .map(|(&(_, param), &(_, value))| (param, value))
+            .collect();
+        bound
+            .into_iter()
+            .map(|(param, value)| (param, self.at_meet(meet, value)))
+            .collect()
+    }
+
     /// `ty`, of either head's declaration, where the heads meet. A parameter
     /// is told apart by its declaration, so two declarations' do not clash.
     pub fn at_meet(&mut self, meet: &Meet, mut ty: TypeId) -> TypeId {
@@ -8359,19 +8374,7 @@ impl TypeTable {
         if let Some(slot) = self.type_param_id(id) {
             return (side, slot) == var;
         }
-        let inside = |ids: &[TypeId]| ids.iter().any(|&i| self.occurs(var, (side, i), subst));
-        match self.get(id) {
-            ResolvedType::Ref(inner)
-            | ResolvedType::MutRef(inner)
-            | ResolvedType::Shared(inner)
-            | ResolvedType::BuiltinArray(inner) => inside(&[*inner]),
-            ResolvedType::Function {
-                params,
-                return_type,
-                ..
-            } => inside(params) || inside(&[*return_type]),
-            _ => self.generic_type_args(id).is_some_and(|args| inside(&args)),
-        }
+        self.any_constituent(id, &mut |inner| self.occurs(var, (side, inner), subst))
     }
 }
 

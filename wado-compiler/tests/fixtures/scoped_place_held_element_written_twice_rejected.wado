@@ -74,6 +74,18 @@ fn match_scrutinee(scrutinee: &mut Pairs) {
     }
 }
 
+// A scrutinee inside an arm holding the same element.
+fn nested_scrutinee(nested: &mut Pairs) {
+    match &mut nested[0].left {
+        l => {
+            if let r = &mut nested[0].right {
+                r.n = 2;
+            }
+            l.n = 1;
+        },
+    }
+}
+
 // The scrutinee of `matches` holds the element through its guard.
 fn matches_guard(guarded: &mut Pairs) -> bool {
     return &mut guarded[0].left matches { t && bump(&mut guarded[0].right) == 1 };
@@ -112,6 +124,7 @@ __DATA__
         "`plain[0].right` stores its element back inside the scope of `plain[0].left.n`",
         "`scrutinee[0].right` stores its element back inside the scope of `scrutinee[0].left`",
         "`guarded[0].right` stores its element back inside the scope of `guarded[0].left`",
+        "`nested[0].right` stores its element back inside the scope of `nested[0].left`",
         "`replaced` is assigned while a copy of `replaced[0].left` is held around it, which is stored back over the assignment; assign before the hold"
     ],
     "compile_errors_not_contains": ["`ordered", "`split"]
