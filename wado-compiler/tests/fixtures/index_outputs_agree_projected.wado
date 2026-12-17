@@ -17,11 +17,11 @@ struct Well<T> {
     n: i32,
 }
 
-impl<T: Source<Item = i32>> IndexValue<i32> for Well<T> {
+impl<T: Source> IndexValue<i32> for Well<T> {
     type Output = T::Item;
 
-    fn index_value(&self, index: i32) -> T::Item {
-        return self.n + index;
+    fn index_value(&self, _index: i32) -> T::Item {
+        panic("unread");
     }
 }
 
@@ -33,11 +33,8 @@ impl IndexAssign<i32> for Well<Rain> {
     }
 }
 
-test "a projected output reads and writes one element type" {
+test "a projected output answering the other impl's type admits a write" {
     let mut w: Well<Rain> = Well { t: Rain {}, n: 1 };
-    assert w[2] == 3;
     w[2] = 10;
-    assert w[0] == 8;
-    w[1] += 5;
-    assert w[0] == 13;
+    assert w.n == 8;
 }
