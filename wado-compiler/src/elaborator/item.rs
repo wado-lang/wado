@@ -14,6 +14,7 @@ use crate::component_model::wado_primitive_name_to_cm;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::logger::Logger;
 use crate::module_source::ModuleSource;
+use crate::resolve::Resolution;
 use crate::name::{FqTypeName, MethodName, default_holder_name, display_generic_name, global_name};
 use crate::tir::{
     AssocTypeSig, TirEffectOp, TirParam, TraitFrame, TraitRef, TypeId, impl_slot_end,
@@ -1325,7 +1326,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         &self,
         default_ast: &ast::Expr,
         earlier: &[(AstId, TypeId)],
-    ) -> Vec<String> {
+    ) -> Vec<(String, TypeId)> {
         let affine_params = self.annotate_ctx.trait_ctx.affine_params();
         let mut idents = SpelledIdents::default();
         idents.visit_expr(default_ast);
@@ -1351,22 +1352,26 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             named.insert(param, name);
         }
         (earlier.iter())
-            .filter_map(|(id, _)| named.get(id).cloned())
+            .filter_map(|&(id, ty)| Some((named.get(&id)?.clone(), ty)))
             .collect()
     }
 
-    /// Record the holder `default_ast` is reified into, generic over every
-    /// binder of the frame it was checked in.
+    /// Record the holder `default_ast` is reified into, generic over the
+    /// binders of the frame it reads.
     fn record_default_holder(
         &mut self,
         default_ast: &ast::Expr,
         of: DefaultOf,
-        named: Vec<String>,
+        named: Vec<(String, TypeId)>,
         located: bool,
         returns: TypeId,
     ) {
         let owner = self.tysys.resolutions.defs().name(of.decl);
         let name = default_holder_name(owner, &default_ast.span());
+        let read: Vec<TypeId> = std::iter::once(returns)
+            .chain(named.iter().map(|&(_, ty)| ty))
+            .collect();
+        let reached = self.default_reach(default_ast, &read);
         let type_params = {
             let table = self.tysys.type_table.borrow();
             // A binder standing for a concrete type, or for a function type, is
@@ -1374,6 +1379,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             (self.annotate_ctx.trait_ctx.binders().into_iter())
                 .filter_map(|binder| {
                     let id = table.type_param_id(binder.type_id)?;
+                    if !reached.contains(&id) {
+                        return None;
+                    }
                     Some(TirTypeParam {
                         name: table.param_name(id).to_string(),
                         is_pack: table.is_type_pack(binder.type_id),
@@ -1395,11 +1403,79 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 index: u32::try_from(of.index)
                     .expect("a declaration lists fewer than 2^32 parameters"),
                 type_params,
-                named,
+                named: named.into_iter().map(|(name, _)| name).collect(),
                 located,
                 returns,
             },
         );
+    }
+
+    /// The parameters of the frame `default_ast` reads: those `read` mentions,
+    /// those it spells, and, from each one reached, those its bounds spell. A
+    /// trait's `Self` is an implementor at the trait's own parameters, so
+    /// reaching it reaches them all. Its holder is generic over these alone.
+    fn default_reach(&self, default_ast: &ast::Expr, read: &[TypeId]) -> IndexSet<TypeParamId> {
+        let trait_ctx = &self.annotate_ctx.trait_ctx;
+        let binders = trait_ctx.binders();
+        let self_binding = self.self_binding();
+        let table = self.tysys.type_table.borrow();
+        let mut ids = ast::IdCollector::default();
+        ids.visit_expr(default_ast);
+        let mut pending: Vec<TypeId> = read.to_vec();
+        pending.extend(self.spelled_binders(&ids.ids));
+        let mut reached = IndexSet::default();
+        while let Some(ty) = pending.pop() {
+            for param in table.type_params_in(ty) {
+                if !reached.insert(param) {
+                    continue;
+                }
+                let Some(binder) = (binders.iter())
+                    .find(|binder| table.type_param_id(binder.type_id) == Some(param))
+                else {
+                    continue;
+                };
+                let mut bound_ids = ast::IdCollector::default();
+                for bound in &binder.bounds {
+                    bound_ids.visit_trait_bounds(std::slice::from_ref(&bound.bound));
+                }
+                pending.extend(self.spelled_binders(&bound_ids.ids));
+                if let Some(SelfBinding {
+                    type_id,
+                    declaring_trait: Some(owner),
+                }) = self_binding
+                    && type_id == binder.type_id
+                {
+                    pending.extend((binders.iter()).map(|b| b.type_id).filter(|&b| {
+                        table.type_param_id(b).is_some_and(|p| p.owner == owner)
+                    }));
+                }
+            }
+        }
+        reached
+    }
+
+    /// The type each binder of the frame a site among `ids` spells stands for:
+    /// a parameter's own, `Self`'s what it is bound to.
+    fn spelled_binders(&self, ids: &[AstId]) -> Vec<TypeId> {
+        let resolutions = &self.tysys.resolutions;
+        let trait_ctx = &self.annotate_ctx.trait_ctx;
+        (ids.iter())
+            .filter_map(|&site| match resolutions.walked(site)? {
+                Resolution::Binder(binder) | Resolution::Projection(binder) => Some(binder),
+                Resolution::Def(_) | Resolution::Unresolved => None,
+            })
+            .filter_map(|binder| match trait_ctx.binder_declared_by(binder) {
+                Some(declared) => Some(declared.type_id),
+                None => {
+                    assert!(
+                        resolutions.defs().of_ast_id(binder).is_some(),
+                        "a binder no parameter of the frame declares is `Self`, resolved to \
+                         the item introducing it"
+                    );
+                    self.self_binding().map(|binding| binding.type_id)
+                }
+            })
+            .collect()
     }
 
     /// Bind a parameter of `decl` in its function's body frame, `earlier`

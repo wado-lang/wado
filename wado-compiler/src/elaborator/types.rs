@@ -1491,6 +1491,13 @@ pub enum TypeError {
         span: Span,
     },
 
+    /// A call leaves out a default that reads a type parameter the call leaves
+    /// open: a bound writing no argument for it names no type.
+    DefaultReadsOpenParam {
+        param: String,
+        span: Span,
+    },
+
     /// Closures cannot declare default parameter values. Closures erase
     /// defaults when assigned to a `fn(...)` type, so allowing them would
     /// be misleading — the default only ever applies to direct calls.
@@ -3102,6 +3109,13 @@ impl TypeError {
                 Code::AffineDeclaration,
                 format!(
                     "a default cannot name the affine parameter '{param}': the call takes it; take it as a reference, or pass the argument"
+                ),
+                *span,
+            ),
+            TypeError::DefaultReadsOpenParam { param, span } => (
+                Code::NeedsTypeAnnotation,
+                format!(
+                    "the default this call leaves out reads the type parameter `{param}`, which the call leaves open; pass the argument"
                 ),
                 *span,
             ),

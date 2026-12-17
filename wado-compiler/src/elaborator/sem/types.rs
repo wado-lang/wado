@@ -727,25 +727,36 @@ impl DefaultSite {
     pub(crate) fn holder_type_args(&self, holder: &DefaultHolderSig) -> Vec<TypeId> {
         (holder.type_params.iter())
             .map(|param| {
-                if let Some(&(.., settled)) = (self.settled.iter())
-                    .find(|(owner, name, _)| *owner == param.id.owner && *name == param.name)
-                {
-                    return settled;
-                }
-                assert_eq!(
-                    param.name, "Self",
-                    "a site settles every parameter of the frame a default it leaves out \
-                     was written in; at {:?}",
-                    self.span
-                );
-                self.self_type.unwrap_or_else(|| {
+                self.settled_arg(param).unwrap_or_else(|| {
                     panic!(
-                        "a site settles `Self` where a default it leaves out reads one; at {:?}",
-                        self.span
+                        "a site settles every parameter a default it leaves out reads, \
+                         `mismatched_defaults` reporting one it leaves open; `{}` at {:?}",
+                        param.name, self.span
                     )
                 })
             })
             .collect()
+    }
+
+    /// The first parameter `holder` reads that this site leaves open: a bound
+    /// writing no argument for it names no type.
+    pub(crate) fn open_param<'h>(&self, holder: &'h DefaultHolderSig) -> Option<&'h str> {
+        (holder.type_params.iter())
+            .find(|param| self.settled_arg(param).is_none())
+            .map(|param| param.name.as_str())
+    }
+
+    /// What this site settled `param` to.
+    fn settled_arg(&self, param: &TirTypeParam) -> Option<TypeId> {
+        if let Some(&(.., settled)) = (self.settled.iter())
+            .find(|(owner, name, _)| *owner == param.id.owner && *name == param.name)
+        {
+            return Some(settled);
+        }
+        if param.name == "Self" {
+            return self.self_type;
+        }
+        None
     }
 
     /// What a call of `holder` here returns: its declared type under the

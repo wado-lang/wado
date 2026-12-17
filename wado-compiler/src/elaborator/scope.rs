@@ -526,6 +526,11 @@ impl TraitContext {
             .chain(self.shadowed.iter().map(|(_, binder)| binder))
     }
 
+    /// The binder the parameter written at `decl` declares, shadowed or not.
+    pub(super) fn binder_declared_by(&self, decl: ast::AstId) -> Option<&BinderInScope> {
+        self.every_binder().find(|binder| binder.decl == Some(decl))
+    }
+
     /// The binder whose type is `type_id`, shadowed or not.
     pub(super) fn binder(&self, type_id: TypeId) -> Option<&BinderInScope> {
         self.every_binder().find(|binder| binder.type_id == type_id)
