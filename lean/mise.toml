@@ -16,7 +16,7 @@ set -euo pipefail
 mkdir -p ../scratchpad
 lake env lean ReservedWords.lean > ../scratchpad/lean_reserved_words.txt
 mv ../scratchpad/lean_reserved_words.txt ../wado-compiler/src/lean_reserved_words.txt
-# `lake build Translated` builds every file here, so one no longer written must go.
+# `lake build` builds every file under `Translated/`, so one no longer written must go.
 rm -rf Translated
 mkdir Translated
 (cd .. && wado lean lean/harness/loops.wado find factor odd_sum even -o lean/Translated/Loops.lean)
@@ -27,7 +27,7 @@ mkdir Translated
 (cd .. && wado lean --tests lean/harness/match_writes.wado -o lean/Translated/MatchWrites.lean)
 (cd .. && wado lean --tests lean/harness/wide_int_patterns.wado -o lean/Translated/WideIntPatterns.lean)
 (cd .. && wado lean --tests lean/harness/loop_nest.wado -o lean/Translated/LoopNest.lean)
-lake build Translated
+lake build
 """
 
 [tasks.zlib-check]

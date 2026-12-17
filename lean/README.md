@@ -14,209 +14,41 @@ the RFCs are the standard instead:
 - Encoding must give a stream that decodes, by RFC 1951, to the input.
 - Adler-32 and CRC-32 must equal their definitions.
 
-### Files
+### Layout
 
-- `Zlib/Inflate.lean` decodes DEFLATE (RFC 1951). It is written from the RFC
-  text in `wado-compiler/ref/`, each definition citing the sentence it
-  follows, and it is meant to be read as the format's meaning. Its tables are
-  the RFC's tables row for row. Each loop that consumes input takes as much
-  fuel as there are bits left, so a proof can unfold it.
-- `Zlib/Container.lean` reads the zlib (RFC 1950) and gzip (RFC 1952) wrappers,
-  as `core:zlib`'s `decode` and `decompress` do, and a gzip member's header
-  fields (`gzipHeader`).
-- `Zlib/Utf8.lean` says which bytes are UTF-8 (RFC 3629), as `core:zlib` reads
-  a gzip header's FNAME and FCOMMENT.
-- `Zlib/GzipWrite.lean` writes a gzip header (`headerBytes`), and proves that
-  `gzipHeader` reads back every field of one that is well-formed
-  (`gzipHeader_headerBytes`).
-- `Zlib/Canonical.lean` assigns Huffman codes by RFC 1951 section 3.2.2,
-  apart from the decoder, and proves the decoder reads exactly those codes.
-- `Zlib/Encode.lean` packs bits into bytes as the decoder reads them, and
-  proves that a symbol's code, written there, reads back as the symbol.
-- `Zlib/BlockWrite.lean` writes tokens and blocks (`tokenBits`, `stream`),
-  and proves that the decoder inflates them to what the tokens expand to.
-- `Zlib/ContainerWrite.lean` writes zlib streams and gzip members around
-  blocks (`zlibBytes`, `gzipBytes`), and proves that `decode` and `decompress`
-  read them back.
-- `Zlib/Fuel.lean` proves the fuel never ends a loop of the decoder or of
-  the containers.
-- `Zlib/Checksum.lean` defines Adler-32 and CRC-32.
-- `Zlib/Lz77.lean` models literals and back-references.
-- `Main.lean` is `zlib-oracle`, which judges a corpus against the decoder.
-- `harness/zlib_corpus.wado` writes that corpus with `core:zlib`.
-- `Wado/Prelude.lean` is what `wado lean` output imports: the monad a
-  translated function runs in, and the meaning of each operation Lean's own
-  does not give, each citing the sentence of the specification it follows. A
-  loop is `Wado.loop`, a structural recursion on the fuel over the locals its
-  body writes, so a proof about a loop is an induction. Linear memory is
-  Wasm's, pages of zeros that `memory.grow` adds to, and `realloc` runs the
-  translated `core:allocator`, so blocks lie where the Wasm build puts them,
-  for a build and a run [AGENTS.md](./AGENTS.md#rules) describes.
-- `Wado.lean` imports `Wado/Prelude.lean` and `Wado/Lemmas.lean` together.
-- `Wado/Lemmas.lean` holds what proofs about a translation share: running it
-  step by step and through a loop, folds over a range of bytes, integers that
-  do not wrap, loads from linear memory that holds known bytes, and SIMD lanes
-  that do not wrap.
-- `TranslatedListView.lean` reads a byte of a translated `ListView<u8>`.
-- `TranslatedAdler32.lean` and `TranslatedCrc32.lean` prove the translated
-  `adler32` and `crc32`, as `wado lean` translates them into
-  `Translated/Deflate.lean`, equal to `Zlib/Checksum.lean`'s. Every proof
-  about `core:zlib` reads that one translation, so a proof of a checksum covers
-  the one the decompressor calls.
-  `TranslatedAdler32Combine.lean` and `TranslatedCrc32Combine.lean` prove the
-  translated `adler32_combine` and `crc32_combine` give the checksum of a
-  concatenation.
-- `TranslatedLoops.lean` checks the translation of `harness/loops.wado`, whose
-  functions leave loops by `return`, by a `break` past two loops and by
-  `continue`, and a `match` through a nested pattern, against what its tests
-  assert.
-- `TranslatedTraps.lean` checks the translation of `harness/traps.wado`,
-  whose functions trap ahead of a unit payload, a panic or a guard's arm, on
-  an array slot or a byte of linear memory never written, on a byte read
-  after its block was freed or grown into another, and on a double free or a
-  free whose allocator record was overwritten, and drop a value moved into a
-  call once, against what its tests assert.
-- `TranslatedGlobals.lean` checks the translation of `harness/globals.wado`,
-  whose functions trap in an initializer of a global they only write, or read
-  on a branch not taken, which `init` runs first as Wasm does.
-- `TranslatedCells.lean` checks the translation of `harness/cells.wado`,
-  whose functions write a `Shared` cell through one copy and read it through
-  another, and lower a list into a `ListView`, against what its tests assert.
-- `Translated/MatchWrites.lean` is `harness/match_writes.wado` as
-  `wado lean --tests` translates it: its tests write through a binding of a
-  `&mut` scrutinee, and each one's `#guard` runs it.
-- `Translated/WideIntPatterns.lean` is `harness/wide_int_patterns.wado`,
-  translated the same way: its tests match `i128` and `u128` values against
-  literal patterns that need both 64-bit halves.
-- `Translated/LoopNest.lean` is `harness/loop_nest.wado`, translated the same
-  way: its test runs thirty nested loops, deeper than Lean elaborates within
-  its default recursion depth.
-- `TranslatedDeflate.lean` runs `core:zlib`'s whole compressor and
-  decompressor, as `wado lean` translates `harness/zlib_entry.wado` into
-  `Translated/Deflate.lean`. What `deflate` writes at each level, `inflate`
-  reads back. For one sample at level 9, the bytes match what the Wasm build
-  writes, and the compressor never reads a byte of linear memory that it did
-  not write.
-- `TranslatedInflateBits.lean` proves that the translated decompressor's bit
-  buffer reads the bits the spec decoder reads.
-- `TranslatedInflateTable.lean` models `inflate_table`'s main loop as `step`
-  and proves the table it builds holds each code's entry where the code's bits
-  index it.
-  `TranslatedInflateTableRun.lean` proves one pass of a copy of the translated
-  loop body runs `step`, and `TranslatedInflateTableLoop.lean` the whole loop.
-  `TranslatedInflateTablePre.lean` and `TranslatedInflateTableSort.lean` run
-  the code before the loop, and `TranslatedInflateTableMain.lean` the whole
-  translated `inflate_table`. `TranslatedInflateTableHuffman.lean` ties the
-  table to `Huffman.ofLengths`, and `TranslatedInflateTableEdge.lean` covers
-  the lengths that form no complete code.
-- `TranslatedInflateDecode.lean` proves the translated `InflateState::decode`
-  reads a symbol from that table as `Huffman.decode` does, and
-  `TranslatedInflateDist.lean` from the table of an empty or one-code distance
-  code. `TranslatedInflateOutput.lean` proves the translated `Output` appends a
-  literal as `emit` does and a match as `copyBack` does.
-  `TranslatedInflateStored.lean` proves the translated `inflate_stored` is the
-  spec's `stored`, from a bit buffer of under 40 bits.
-- `TranslatedInflateSymbol.lean` splits the spec's `codes` into one `symbol`
-  at a time. `TranslatedInflateCodes.lean` proves a pass of the translated
-  `inflate_codes` past `inflate_fast` reads one, and
-  `TranslatedInflateFast.lean` proves `inflate_fast` reads them while eight
-  bytes of input remain. `TranslatedInflateCodesRun.lean` runs the whole
-  `inflate_codes`.
-- `TranslatedInflateDynamic.lean` ties the translated `read_dynamic_tables` to
-  the spec's `dynamicTables`. `TranslatedInflateDynamicLens.lean` proves its
-  loop reads the code lengths as `readLengths` does, and
-  `TranslatedInflateDynamicRun.lean` runs the whole function.
-- `TranslatedInflateFixed.lean` proves `load_fixed_tables` builds complete
-  codes of section 3.2.6's lengths.
-- `TranslatedInflateBlocks.lean` runs `inflate_raw_ex`'s loop over the blocks
-  and the whole function.
-- `TranslatedAllocator.lean` states, as `Heap`, what the translated
-  `core:allocator`'s records hold: the blocks from the heap's start to the
-  frontier, each bin's free list, and the blocks `realloc` handed out.
-  `TranslatedAllocatorHeap.lean` proves the record operations keep that state,
-  word by word. `TranslatedAllocatorRun.lean` runs a bin's unlink, the carve of
-  a free block and the hand-out of one. `TranslatedAllocatorAlloc.lean` runs
-  `fl_allocate`, `TranslatedAllocatorFree.lean` runs `fl_free`, and
-  `TranslatedAllocatorRealloc.lean` runs `realloc` over them, and
-  `TranslatedInflateReserve.lean` runs `Output::reserve` where it grows the
-  output's block, and `TranslatedInflateGrow.lean` states the output's block
-  in the heap as the decoder's passes leave it. `TranslatedInflateNew.lean`
-  runs `InflateState::new`, which hands out the table block.
-- `TranslatedInflateCopy.lean` proves the runtime's copies between a GC array
-  and linear memory copy every byte. `TranslatedInflateZlib.lean` runs
-  `zlib_at`, the zlib header and trailer around `inflate_raw_ex`, and the whole
-  `decompress` and `decode` from a fresh instance for any format whose member
-  decoder is proved.
-- `Wado/Step.lean` is `wado_step` and `wado_cases`, tactics that run a
-  translation by rewriting each operation to its result and each decided `if`
-  to its branch, splitting the goal where a branch stays undecided.
-  `Wado/StepAttr.lean` declares the simp set they rewrite with.
-  `TranslatedStep.lean` holds their lemmas over the prelude's arrays and
-  slices.
-- `TranslatedUtf8.lean` proves `String::push` and `String::from_utf8_lossy`
-  return without trapping, on strings and slices within a bound on their
-  length, and that `from_utf8_lossy` returns UTF-8 bytes as they are.
-- `TranslatedGzip.lean` runs `gzip_parse_header`, then `gzip_member_at`, the
-  gzip header and trailer around `inflate_raw_ex`, `decompress` of every gzip
-  member, and `decode` of the first.
-- `TranslatedInflateRaw.lean` runs `decompress` and `decode` of a raw DEFLATE
-  stream.
-- `TranslatedGzipWrite.lean` runs `gzip_header_bytes`, the gzip header
-  `gzip_compress` writes.
-- `TranslatedBitWriter.lean` runs `bi_reverse` and `BitWriter`'s `new`,
-  `write_bits`, `write_code` and `flush`, the compressor's bit output.
-- `TranslatedMatcher.lean` runs `Matcher`'s `match_len` and `longest_match`,
-  the compressor's search for back-references.
-- `TranslatedTokens.lean` runs the four strategies' token loops,
-  `literal_tokens`, `rle_tokens`, `fast_tokens` and `lazy_tokens`, and
-  `Matcher`'s `insert` and `insert_run`.
-- `TranslatedLz77.lean` runs `Matcher::of` and `lz77_tokens`, which picks the
-  strategy's token loop for `deflate_lowered`.
-- `TranslatedHuffman.lean` runs the pieces of `build_huffman_tree`, which
-  gives the symbols their code lengths, starting with `sort_ranked`.
-- `TranslatedHuffmanTree.lean` runs `huffman_parents` and `tree_depth`, and
-  proves that the leaves of a full binary tree fill the Kraft sum.
-- `TranslatedHuffmanLimit.lean` runs `limit_counts`, which moves codes between
-  lengths of an oversubscribed code until its Kraft sum is exactly 1.
-- `TranslatedHuffmanBuild.lean` runs `clamped_depths`, which clamps the tree's
-  depths to `max_bits` and counts them, and `assign_lengths`, which hands the
-  counts' lengths to the symbols.
-- `TranslatedHuffmanLengths.lean` runs `build_huffman_tree`, which collects the
-  used symbols and runs those pieces over them.
-- `TranslatedHuffmanCodes.lean` runs `gen_huffman_codes`, which assigns the
-  codes of those lengths.
-- `TranslatedCodeTables.lean` runs the tables of length and distance rows that
-  `write_tokens` reads.
-- `TranslatedWriteTokens.lean` runs `write_tokens`, which writes a block's
-  tokens and its end-of-block code.
-- `TranslatedFixedBlock.lean` runs `write_fixed_block` and the fixed trees it
-  writes with.
-- `TranslatedStored.lean` runs `deflate_stored`, which writes the input as
-  stored blocks.
-- `TranslatedRle.lean` models the code length instructions
-  `plan_dynamic_block` writes, and shows they describe exactly the lengths
-  they were given.
-- `TranslatedDynamicPlan.lean` runs `plan_dynamic_block`, which builds a
-  dynamic block's codes and the header that sends them.
-- `TranslatedDynamicBlock.lean` runs `write_dynamic_block`, which writes a
-  dynamic block from such a plan.
-- `TranslatedBlockFreqs.lean` runs `count_block_freqs`, which counts the
-  symbols a block's tokens send.
-- `TranslatedDeflateBlock.lean` runs `deflate_lowered` past its LZ77 pass,
-  which writes the input as stored blocks, a fixed block or a dynamic block.
-- `TranslatedHuffmanLowered.lean` runs `huffman_lowered`, which `Z_FIXED`
-  takes: greedy matches written straight into one fixed block.
-- `TranslatedDeflateLowered.lean` runs the whole of `deflate_lowered`: its
-  contract, level 0, `Z_FIXED`, the empty input and the LZ77 path.
-- `TranslatedZlibWrap.lean` proves `push_be<u32>` and `zlib_wrap`, which puts
-  the zlib header and a checksum around the blocks.
-- `TranslatedZlibCompress.lean` runs `zlib_compress` and `gzip_compress`:
-  lowering, the checksum, `deflate_lowered` and the container around the
-  blocks.
-- `TranslatedCompress.lean` runs `compress` from a fresh instance, in each
-  format.
-- `TranslatedRoundTrip.lean` runs `compress` and then `decode` from a fresh
-  instance, in each format.
+- `Zlib/` is the RFCs in Lean, with no Wado in it. The decoder
+  (`Inflate.lean`, `Container.lean`), the checksums and UTF-8 are written from
+  the RFC text in `wado-compiler/ref/`, each definition citing the sentence it
+  follows, and are meant to be read as the formats' meaning. The rest writes
+  codes, blocks and containers, and proves the decoder reads back what they
+  write.
+- `Wado/` is what `wado lean` output imports. `Prelude.lean` gives each Wado
+  operation Lean lacks its meaning, citing the specification. Linear memory is
+  Wasm's, and `realloc` runs the translated `core:allocator`, so blocks lie
+  where the Wasm build puts them, for a build and a run
+  [AGENTS.md](./AGENTS.md#rules) describes. The other files hold what proofs
+  about any translation share, the `wado_step` tactics among them.
+- `harness/` holds the Wado sources `wado lean` translates. `zlib_entry.wado`
+  reaches all of `core:zlib`; the others try the translation itself.
+  `zlib_corpus.wado` writes the corpus `Main.lean`, the `zlib-oracle`, judges.
+- `Translated/` is what `wado lean` writes from `harness/`, kept out of git.
+  Every proof about `core:zlib` reads the one translation
+  `Translated/Deflate.lean`, so a proof of a function covers the one its
+  callers call.
+- `checks/` runs the translations of `harness/` and compares them with what
+  the Wado tests assert.
+- `proofs/` proves the translated `core:zlib` does what `Zlib/` says.
+  `TranslatedRoundTrip.lean` puts the directories below together.
+  - `runtime/`: what `core:zlib` runs on: `core:allocator`, `String`,
+    `ListView`, the copies between GC arrays and linear memory, and the
+    `wado_step` lemmas over the prelude's arrays.
+  - `checksum/`: `adler32`, `crc32` and their `combine`.
+  - `inflate/`: `decompress` and `decode`, in each format.
+  - `deflate/`: `compress`, in each format.
+
+A file under `checks/` or `proofs/` is the module of its own name, which
+`lakefile.toml` lists in its directory's library.
+`ReservedWords.lean` prints the words Lean reads as tokens.
 
 ### Running
 
@@ -244,21 +76,12 @@ Each disagreement is printed, and its stream is kept beside the corpus.
 mise run lean-translate
 ```
 
-This first runs `ReservedWords.lean`, which writes the words Lean reads as
-tokens, which `wado lean` quotes in a name, to
-`wado-compiler/src/lean_reserved_words.txt`. It then empties
-`Translated/`, which `.gitignore` keeps out of the repository, and translates
-into it the functions of `harness/loops.wado`, `harness/traps.wado`,
-`harness/globals.wado` and `harness/cells.wado`, and `inflate`, `decode_list`,
-`deflate`, `combine_adler32` and `combine_crc32` of `harness/zlib_entry.wado`,
-and the tests of `harness/match_writes.wado`,
-`harness/wide_int_patterns.wado` and `harness/loop_nest.wado`. Every `core:zlib` proof reads the translation
-of `harness/zlib_entry.wado`, `Translated/Deflate.lean`. Last,
-it builds every file `lakefile.toml` lists in the `Translated` library:
-`TranslatedLoops.lean`, `TranslatedTraps.lean`, `TranslatedGlobals.lean`,
-`TranslatedCells.lean` and `TranslatedDeflate.lean`, whose checks run the
-translations on the same inputs as the Wado tests, and the proofs, which fail
-to build if the translation stops matching them.
+This writes `ReservedWords.lean`'s words to
+`wado-compiler/src/lean_reserved_words.txt`, where `wado lean` reads which
+names to quote. It then writes `Translated/` afresh from `harness/`, and runs
+`lake build`, which builds every library `lakefile.toml` lists: the checks
+compare the translations with the Wado tests, and a proof fails to build once
+the translation stops matching it.
 
 ### What is proved
 
