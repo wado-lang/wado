@@ -405,18 +405,6 @@ pub(super) struct TraitParamFromImpl<'p, 'a, A> {
     /// The slot the parameter occupies in the trait's own numbering, counted
     /// from 1 since slot 0 is the trait's `Self`.
     pub(super) slot: u32,
-<<<<<<< HEAD
-    pub(super) bounds: Vec<ScopedBound>,
-||||||| 58c59181
-    /// Whether the parameter occupies `slot` at all. An `fn`-bound one is
-    /// realised in its own type, so it takes an argument position and no slot.
-    pub(super) takes_a_slot: bool,
-    pub(super) bounds: Vec<ScopedBound>,
-=======
-    /// Whether the parameter occupies `slot` at all. An `fn`-bound one is
-    /// realised in its own type, so it takes an argument position and no slot.
-    pub(super) takes_a_slot: bool,
->>>>>>> origin/main
 }
 
 /// Each parameter of a trait declaration with the argument a site wrote for
@@ -430,36 +418,10 @@ pub(super) fn trait_params_from_impl<'p, 'a, A>(
         .filter(|param| param.is_real_type_param())
         .zip(1..)
         .enumerate()
-<<<<<<< HEAD
         .map(|(at, (param, slot))| TraitParamFromImpl {
             param,
             arg: args.get(at),
             slot,
-            bounds: ScopedBound::pin_declared(param, implementing),
-||||||| 58c59181
-        .map(|(at, param)| {
-            let takes_a_slot = param.is_real_type_param();
-            let this = TraitParamFromImpl {
-                param,
-                arg: args.get(at),
-                slot,
-                takes_a_slot,
-                bounds: ScopedBound::pin_declared(param, implementing),
-            };
-            slot += u32::from(takes_a_slot);
-            this
-=======
-        .map(|(at, param)| {
-            let takes_a_slot = param.is_real_type_param();
-            let this = TraitParamFromImpl {
-                param,
-                arg: args.get(at),
-                slot,
-                takes_a_slot,
-            };
-            slot += u32::from(takes_a_slot);
-            this
->>>>>>> origin/main
         })
         .collect()
 }

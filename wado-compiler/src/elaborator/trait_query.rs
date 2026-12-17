@@ -684,23 +684,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let self_slot = TypeParamId::trait_self(trait_decl);
         let mut slots = TypeArgMap::default();
         slots.insert(self_slot, target);
-<<<<<<< HEAD
-        for supplied in trait_params_from_impl(&header.type_params, &trait_args, None) {
+        for supplied in trait_params_from_impl(&header.type_params, &trait_args) {
             let &arg = supplied.arg.expect("defaults fill every argument");
             slots.insert(slot(supplied.slot), arg);
-||||||| 58c59181
-        for supplied in trait_params_from_impl(&header.type_params, &trait_args, None) {
-            if supplied.takes_a_slot {
-                let &arg = supplied.arg.expect("defaults fill every argument");
-                slots.insert(slot(supplied.slot), arg);
-            }
-=======
-        for supplied in trait_params_from_impl(&header.type_params, &trait_args) {
-            if supplied.takes_a_slot {
-                let &arg = supplied.arg.expect("defaults fill every argument");
-                slots.insert(slot(supplied.slot), arg);
-            }
->>>>>>> origin/main
         }
         let answers: Vec<ProjectionAnswer> = impl_sig
             .associated_types
@@ -3644,8 +3630,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return slots;
         };
         if self.is_own_self(self_type_id, decl, bound) {
-            for (slot, param) in self.trait_positions(decl) {
-                if let (Some(index), Some(ty)) = (slot, param) {
+            for (index, param) in self.trait_positions(decl) {
+                if let Some(ty) = param {
                     slots.insert(TypeParamId { owner: decl, index }, ty);
                 }
             }
@@ -3682,29 +3668,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// The arguments `slots` give `decl`, by argument position as a trait
-    /// reference writes them: a parameter taking a slot reads its slot, an
-    /// `fn`-bound one is its signature read in them. They stop at the first
-    /// parameter `slots` leaves open.
+    /// reference writes them, each read off the slot its parameter takes.
+    /// They stop at the first parameter `slots` leaves open.
     fn trait_args_at_slots(&mut self, decl: DefId, slots: &TypeArgMap) -> Vec<TypeId> {
-        let mut args = Vec::new();
-        for (slot, param) in self.trait_positions(decl) {
-            let arg = if let Some(index) = slot {
-                slots.get(&TypeParamId { owner: decl, index }).copied()
-            } else {
-                let signature = param.expect("an `fn`-bound parameter is its signature");
-                let mut table = self.tysys.type_table.borrow_mut();
-                Some(table.substitute_type_params(signature, slots))
-            };
-            let Some(arg) = arg else { break };
-            args.push(arg);
-        }
-        args
+        self.trait_positions(decl)
+            .into_iter()
+            .map_while(|(index, _)| slots.get(&TypeParamId { owner: decl, index }).copied())
+            .collect()
     }
 
     /// Each of `decl`'s parameters by argument position: the slot it takes,
-    /// `None` for an `fn`-bound one, and what the trait's own frame binds it
-    /// to.
-    fn trait_positions(&mut self, decl: DefId) -> Vec<(Option<u32>, Option<TypeId>)> {
+    /// and what the trait's own frame binds it to.
+    fn trait_positions(&mut self, decl: DefId) -> Vec<(u32, Option<TypeId>)> {
         let Some(trait_params) = self.tysys.trait_decl_type_params_of(&decl) else {
             return Vec::new();
         };
@@ -3712,7 +3687,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let declared = trait_params_from_impl::<ast::Type>(&trait_params, &[]);
         assert_eq!(declared.len(), frame.params.len());
         (declared.iter().zip(&frame.params))
-            .map(|(supplied, &param)| (supplied.takes_a_slot.then_some(supplied.slot), param))
+            .map(|(supplied, &param)| (supplied.slot, param))
             .collect()
     }
 

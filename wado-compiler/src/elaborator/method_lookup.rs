@@ -1,14 +1,6 @@
 //! Method lookup, operator resolution, and indexing trait dispatch.
 
-<<<<<<< HEAD
-use super::scope::{
-    BinderInScope, ParamRef, Scope, ScopeParams, ScopedBound, trait_params_from_impl,
-};
-||||||| 58c59181
-use super::scope::{BinderInScope, ParamRef, ScopeParams, ScopedBound, trait_params_from_impl};
-=======
-use super::scope::{BinderInScope, ParamRef, ScopeParams, trait_params_from_impl};
->>>>>>> origin/main
+use super::scope::{BinderInScope, ParamRef, Scope, ScopeParams, trait_params_from_impl};
 use super::trait_env::ImplTargetKey;
 use super::trait_query::{DerivedAt, SelfBinding, UnmetImplBound, UnmetKind, Unsettled};
 use super::type_resolution::ParamSpace;
