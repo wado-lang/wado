@@ -327,6 +327,71 @@ test "a copy holds an element its own container lends in place" {
     assert w.n == 8;
 }
 
+global mut MARKS: i32 = 0;
+
+fn mark(at: i32) -> i32 {
+    MARKS = MARKS * 10 + at;
+    return 0;
+}
+
+fn bump_both(a: &mut Tally, b: &mut Tally) {
+    a.n += 1;
+    b.n += 1;
+}
+
+test "held arguments read their keys in source order" {
+    let mut w = Wards { n: 1 };
+    let mut c = Counter { n: 1 };
+    bump_both(&mut w[0].beds[mark(1)], &mut c[mark(2)]);
+    assert MARKS == 12;
+    assert w.n == 2;
+    assert c.n == 2;
+}
+
+test "a copy is stored back into the container it was read from" {
+    let mut a = Counter { n: 1 };
+    let mut b = Counter { n: 5 };
+    let mut p = &mut a;
+    p[0].n = rebound: {
+        p = &mut b;
+        7
+    };
+    assert a.n == 7;
+    assert b.n == 5;
+}
+
+struct Pen {
+    tally: Tally,
+}
+
+struct Pens {
+    pen: Shared<Pen>,
+}
+
+impl IndexValue<i32> for Pens {
+    type Output = Shared<Pen>;
+
+    fn index_value(&self, _index: i32) -> Shared<Pen> {
+        return self.pen;
+    }
+}
+
+impl IndexAssign<i32> for Pens {
+    type Output = Shared<Pen>;
+
+    fn index_assign(&mut self, _index: i32, value: Shared<Pen>) {
+        self.pen = value;
+    }
+}
+
+test "a `&mut` behind a cell element outlives a call" {
+    let pen = Shared::new(Pen { tally: Tally { n: 0 } });
+    let mut pens = Pens { pen };
+    let tally = &mut pens[0].tally;
+    tally.bump();
+    assert pen.tally.n == 1;
+}
+
 test "a destructuring target is stored back" {
     let mut c = Counter { n: 1 };
     let mut x = 0;

@@ -1590,11 +1590,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             })
     }
 
+    /// [`landing_subscripts`], by the types the walk recorded.
+    pub(super) fn landing_subscripts_of<'e>(&self, write: Write<'e>) -> Vec<&'e ast::IndexExpr> {
+        landing_subscripts(write, &self.tysys, |id| {
+            self.sem.types.expression_types.get(&id).copied()
+        })
+    }
+
     /// Refuse each subscript `write` lands in whose write
     /// [`Self::settle_store_back`] found lost.
     pub(super) fn refuse_lost_writes(&self, write: Write<'_>) {
-        let type_of = |id| self.sem.types.expression_types.get(&id).copied();
-        for index in landing_subscripts(write, &self.tysys, type_of) {
+        for index in self.landing_subscripts_of(write) {
             if !self.lost_writes.contains(&index.id) {
                 continue;
             }

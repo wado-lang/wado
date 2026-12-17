@@ -23,14 +23,14 @@ use super::call::{CaseSite, DefaultWalk, WalkedDefault, slot_type_bindings};
 use super::coercion::{is_numeric_literal_expr, is_numeric_literal_target, range_endpoint_order};
 use super::exhaustiveness::{self, Case, DomainKind, IntDomain, Pat, Witness};
 use super::instantiate::{InstanceKind, Instantiated, Instantiation};
-use super::operators::receiver_subscripts_of;
+use super::operators::Write;
 use super::pending_selection::{PendingOp, PendingOperator, Undecided};
 use super::synth::{ArgClass, KeyedAccess};
 use super::typecheck::{
     MeetRules, Meetings, SlotFrame, TypeCheckResult, admits_condition, check_assignable, meetings,
 };
 use super::types::TypeLookup;
-use super::types::{CallableKind, FunctionContext, TypeError, VarRef, scoped_subscripts};
+use super::types::{CallableKind, FunctionContext, TypeError, VarRef, scoped_writes};
 use super::tysys::TypeSystem;
 use super::util;
 use crate::ast::{RangeExpr, Visibility};
@@ -829,8 +829,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     || matches!(&call.callee, Expr::Ident(ident)
                         if self.sem.types.case_owners.contains_key(&ident.id));
                 if constructs_case {
-                    for index in scoped_subscripts(None, &call.args) {
-                        self.refuse_unscoped_element(index);
+                    for write in scoped_writes(None, &call.args) {
+                        for index in self.landing_subscripts_of(write) {
+                            self.refuse_unscoped_element(index);
+                        }
                     }
                 }
                 type_id
@@ -2533,10 +2535,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         TypeTable::ERROR
     }
 
-    /// Refuse a `&mut place` through each subscript it passes through and the
-    /// call being resolved does not hold for it ([`Self::refuse_unscoped_element`]).
+    /// Refuse a `&mut place` through each subscript it lands in and the call
+    /// being resolved does not hold for it ([`Self::refuse_unscoped_element`]).
     pub(super) fn refuse_unscoped_elements(&self, place: &ast::Expr, ctx: &FunctionContext) {
-        for index in receiver_subscripts_of(place) {
+        for index in self.landing_subscripts_of(Write::Lend(place)) {
             if !ctx.scoped_subscripts.contains(&index.id) {
                 self.refuse_unscoped_element(index);
             }

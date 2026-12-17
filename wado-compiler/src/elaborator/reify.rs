@@ -6699,7 +6699,10 @@ impl<'a> Reify<'a> {
             .tysys
             .scoped_temp(&container)
             .filter(|&temp| self.scoped_elements.iter().any(|e| e.temp == temp));
+        // The element is read from the container and stored back into it, so
+        // both name the object the container named when the subscript ran.
         let mut prefix = Vec::new();
+        let container = self.bind_place_base(ctx, container, "scoped_container", &mut prefix);
         let container = self.bind_lent_ahead(ctx, container, &mut prefix);
         let key = self.reify_expr(&index.index, ctx, None);
         let key = Self::hoist_once(ctx, key, "scoped_key", &mut prefix);
@@ -6830,6 +6833,10 @@ impl<'a> Reify<'a> {
             if let Some(temp) = self.tysys.scoped_temp(arg)
                 && take_held_prefix(&mut elements, temp, &mut prefix)
             {
+                // What the argument projects past the held copy is read here
+                // too, ahead of the arguments after it.
+                let value = arg.take();
+                *arg = self.bind_subscripts_ahead(ctx, value, "scoped_arg_index", &mut prefix);
                 continue;
             }
             let value = arg.take();
