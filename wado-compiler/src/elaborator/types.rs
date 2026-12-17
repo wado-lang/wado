@@ -477,6 +477,8 @@ pub enum SigPosition {
     /// A value parameter, by the name the method gives it.
     Param(String),
     Return,
+    /// The closure bound on a type parameter, by the name the method gives it.
+    ClosureBound(String),
 }
 
 /// The form of a call left ambiguous among a trait's argument lists, which
@@ -2839,6 +2841,9 @@ impl TypeError {
                     ),
                     SigPosition::Return => format!(
                         "method `{method_name}` returns `{found}`, but `{trait_name}` declares `{expected}`"
+                    ),
+                    SigPosition::ClosureBound(name) => format!(
+                        "method `{method_name}` bounds `{name}` by `{found}`, but `{trait_name}` declares `{expected}`"
                     ),
                 },
                 *span,

@@ -742,6 +742,28 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 &projections,
                 &renamed,
             );
+            // A closure bound is part of the signature: a caller through the
+            // trait passes what the trait's bound admits.
+            let closure_bounds: Vec<(SigPosition, TypeId, TypeId)> = declared
+                .sig
+                .own_type_params()
+                .iter()
+                .zip(written.own_type_params())
+                .filter_map(|((_, from), (name, to))| {
+                    let mut table = self.tysys.type_table.borrow_mut();
+                    let declared = table.declared_fn_bound(table.type_param_id(*from)?);
+                    let found = table.declared_fn_bound(table.type_param_id(*to)?);
+                    let expected =
+                        declared.map(|bound| table.substitute_type_params(bound, &method_slots));
+                    (expected != found).then(|| {
+                        (
+                            SigPosition::ClosureBound(name.clone()),
+                            expected.unwrap_or(*from),
+                            found.unwrap_or(*to),
+                        )
+                    })
+                })
+                .collect();
             let value_params = method
                 .params
                 .iter()
@@ -754,7 +776,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     SigPosition::Return,
                     expected.return_type,
                     written.decl.return_type.unwrap_or(TypeTable::UNIT),
-                )));
+                )))
+                .chain(closure_bounds);
             self.report_signature_mismatches(&header.name, method, positions);
         }
     }

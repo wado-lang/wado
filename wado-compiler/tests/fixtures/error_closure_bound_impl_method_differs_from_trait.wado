@@ -1,0 +1,18 @@
+// An impl method's closure bound is the trait method's: a caller through the
+// trait passes what the trait's bound admits, so a body calling it as another
+// function type is refused.
+
+trait Call {
+    fn call<F: fn()>(&self, f: F);
+}
+
+struct S {}
+
+impl Call for S {
+    fn call<F: fn(i32)>(&self, f: F) { f(1); }
+}
+
+export fn run() { }
+
+__DATA__
+{"compile_error": ":12:8: analysis error: method `call` bounds `F` by `fn(i32) -> ()`, but `Call` declares `fn() -> ()`"}
