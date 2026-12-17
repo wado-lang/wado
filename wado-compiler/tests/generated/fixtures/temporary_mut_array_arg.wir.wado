@@ -85,27 +85,27 @@ import fn wasi/task-return from "wasi/task-return";
 global global:core:prelude/string.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(95);
 
 fn "temporary_mut_array_arg.wado/helper"(name, counts) {
+    let $load_0: i32;
+    let $load_1: ref "Array<[core:prelude/string.wado/String,i32]>";
     let i_2: i32;
     let $deref_ref_15: ref "tuple//[core:prelude/string.wado/String, i32]";
     let self_20: ref "core:prelude/string.wado//String";
     let a_end: i32;
     let i_36: i32;
     let $licm_repr_63: ref Array<u8>;
-    let $licm_used_65: i32;
-    let $licm_repr_66: ref "Array<[core:prelude/string.wado/String,i32]>";
     let $licm_used_67: i32;
     let $licm_repr_68: ref Array<u8>;
     let $cse_73: bool;
     i_2 = 0;
-    $licm_used_65 = counts.used;
-    $licm_repr_66 = counts.repr;
+    $load_0 = counts.used;
+    $load_1 = counts.repr;
     $licm_used_67 = name.used;
     $licm_repr_68 = name.repr;
     b0: block {
         l1: loop {
-            break_if b0 local.tee $cse_73(i_2 < $licm_used_65) == 0;
+            break_if b0 local.tee $cse_73(i_2 < $load_0) == 0;
             if $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_1: block -> bool {
-                if local.tee a_end(local.tee self_20(builtin::array_get_value<ref "tuple//[core:prelude/string.wado/String, i32]">($licm_repr_66, i_2).0).used) != $licm_used_67 {
+                if local.tee a_end(local.tee self_20(builtin::array_get_value<ref "tuple//[core:prelude/string.wado/String, i32]">($load_1, i_2).0).used) != $licm_used_67 {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_1: 0;
                 }
                 i_36 = 0;
@@ -144,20 +144,20 @@ fn "temporary_mut_array_arg.wado/helper"(name, counts) {
                 };
                 break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_1: 1;
             } {
-                $licm_used_65 = builtin::array_get_value<ref "tuple//[core:prelude/string.wado/String, i32]">($licm_repr_66, i_2).1;
+                $load_0 = builtin::array_get_value<ref "tuple//[core:prelude/string.wado/String, i32]">($load_1, i_2).1;
                 $licm_repr_68 = name.repr;
                 builtin::array_copy<u8>(local.tee $licm_repr_63(builtin::array_new<u8>(local.tee $licm_used_67(name.used))), 0, $licm_repr_68, 0, $licm_used_67);
-                a_end = $licm_used_65 + 1;
+                a_end = $load_0 + 1;
                 if (0 <= i_2) & $cse_73 {
-                    local.tee self_20(local.tee $deref_ref_15(builtin::array_get_value<ref "tuple//[core:prelude/string.wado/String, i32]">($licm_repr_66, i_2)).0).repr = $licm_repr_63;
+                    local.tee self_20(local.tee $deref_ref_15(builtin::array_get_value<ref "tuple//[core:prelude/string.wado/String, i32]">($load_1, i_2)).0).repr = $licm_repr_63;
                     self_20.used = $licm_used_67;
                     $deref_ref_15.1 = a_end;
                 } else {
                     $deref_ref_15 = struct.new "tuple//[core:prelude/string.wado/String, i32]" { 0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_copy<u8>(local.tee $licm_repr_68(builtin::array_new<u8>($licm_used_67)), 0, $licm_repr_63, 0, $licm_used_67); $licm_repr_68, used: $licm_used_67 }, 1: a_end };
-                    builtin::array_set<ref "tuple//[core:prelude/string.wado/String, i32]">($licm_repr_66, i_2, $deref_ref_15);
+                    builtin::array_set<ref "tuple//[core:prelude/string.wado/String, i32]">($load_1, i_2, $deref_ref_15);
                 }
                 return block -> ref "core:prelude/string.wado//String" {
-                    i_2 = $licm_used_65 + 1;
+                    i_2 = $load_0 + 1;
                     multivalue_bind [$licm_repr_68, i_2] = "core:prelude/string.wado/core:prelude/string.wado/String::format<temporary_mut_array_arg.wado/$tmpl$c0721a21c4b87a16,[core:prelude/string.wado/String,i32]>$specialized0$specialized0"(name, i_2);
                     struct.new "core:prelude/string.wado//String" { repr: $licm_repr_68, used: i_2 };
                 };
@@ -167,12 +167,12 @@ fn "temporary_mut_array_arg.wado/helper"(name, counts) {
         };
     };
     $deref_ref_15 = struct.new "tuple//[core:prelude/string.wado/String, i32]" { 0: i_2 = name.used; struct.new "core:prelude/string.wado//String" { repr: $licm_repr_68 = name.repr; builtin::array_copy<u8>(local.tee $licm_repr_63(builtin::array_new<u8>(i_2)), 0, $licm_repr_68, 0, i_2); $licm_repr_63, used: i_2 }, 1: 1 };
-    if @unlikely(local.tee i_2(counts.used) >= builtin::array_len(counts.repr)) {
+    if @unlikely($load_0 >= builtin::array_len($load_1)) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<[core:prelude/string.wado/String,i32]>::grow"(counts);
     }
-    builtin::array_set<ref "tuple//[core:prelude/string.wado/String, i32]">(counts.repr, i_2, $deref_ref_15);
-    counts.used = i_2 + 1;
+    builtin::array_set<ref "tuple//[core:prelude/string.wado/String, i32]">(counts.repr, $load_0, $deref_ref_15);
+    counts.used = $load_0 + 1;
     return name;
 }
 
