@@ -3754,8 +3754,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .map(|&(_, t)| t)
             };
             let own = self.index_impl_heads(target, other);
-            // A newtype's own impl answering every instance of `target` the
-            // inherited one reaches, at its key, shadows it there.
+            // A newtype's own impl answering every instance and key both this
+            // impl and the inherited one reach shadows the inherited one.
             let inherited: Vec<_> = if inherited_from == target {
                 Vec::new()
             } else {
@@ -3765,8 +3765,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         !own.iter().any(|&(block, [own_target, own_key, _])| {
                             self.tysys.type_table.borrow().covers(
                                 [own_target, own_key],
-                                [target, their_key],
-                                [inherited_from, their_target],
+                                [target, key],
+                                [[inherited_from, their_target], [key, their_key]],
                             ) && self.impl_bounds_hold(block, target, Unsettled::Fails)
                         })
                     })

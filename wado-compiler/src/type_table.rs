@@ -8264,19 +8264,22 @@ impl TypeTable {
         self.unify_apart((Side::Left, a), (Side::Right, b), &mut subst)
     }
 
-    /// Whether every instance of the types `specific` on which the two types
-    /// `within` are one is an instance of `general`, the parameters of
+    /// Whether every instance of the types `specific` on which each pair of
+    /// types `within` is one is an instance of `general`, the parameters of
     /// `general` kept apart from the rest: matching binds only `general`'s,
-    /// each parameter once across the list. Where `within` never meet, no
+    /// each parameter once across the list. Where the pairs never meet, no
     /// instance is left to cover.
-    pub fn covers<const N: usize>(
+    pub fn covers<const N: usize, const M: usize>(
         &self,
         general: [TypeId; N],
         specific: [TypeId; N],
-        within: [TypeId; 2],
+        within: [[TypeId; 2]; M],
     ) -> bool {
         let mut subst = IndexMap::default();
-        if !self.unify_apart((Side::Right, within[0]), (Side::Right, within[1]), &mut subst) {
+        if !within
+            .into_iter()
+            .all(|[a, b]| self.unify_apart((Side::Right, a), (Side::Right, b), &mut subst))
+        {
             return true;
         }
         let narrowed = subst.len();

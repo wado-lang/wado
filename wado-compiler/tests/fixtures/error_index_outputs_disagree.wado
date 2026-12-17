@@ -264,6 +264,32 @@ impl IndexAssign<i32> for Pot<i32> {
     fn index_assign(&mut self, _index: i32, _value: i32) {}
 }
 
+// Likewise at a key: an inherited impl open in its key meets the own impls at
+// `i32` alone, where the own `IndexAssign` shadows it.
+struct Shelf {}
+
+type Ledge = Shelf;
+
+impl<K> IndexAssign<K> for Shelf {
+    type Output = String;
+
+    fn index_assign(&mut self, _index: K, _value: String) {}
+}
+
+impl IndexValue<i32> for Ledge {
+    type Output = i32;
+
+    fn index_value(&self, index: i32) -> i32 {
+        return index;
+    }
+}
+
+impl IndexAssign<i32> for Ledge {
+    type Output = i32;
+
+    fn index_assign(&mut self, _index: i32, _value: i32) {}
+}
+
 export fn run() {}
 
 __DATA__
@@ -277,5 +303,5 @@ __DATA__
         "`IndexValue<K>` for 'Stall' names `Output = i32`, but `IndexAssign<String>` names `Output = String`",
         "`IndexValue<i32>` for 'Ward<T>' names `Output = i32`, but `IndexAssign<i32>` names `Output = String`"
     ],
-    "compile_errors_not_contains": ["'Bag", "'Spring", "'Pot", "'Jar"]
+    "compile_errors_not_contains": ["'Bag", "'Spring", "'Pot", "'Jar", "'Ledge", "'Shelf"]
 }
