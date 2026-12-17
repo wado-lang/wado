@@ -1,0 +1,43 @@
+// A projected `Output` agrees with another impl's where it answers the same
+// type: at `Well<Rain>`, `IndexValue`'s `T::Item` is `Rain::Item`, `i32`, as
+// `IndexAssign`'s `Output` is.
+
+trait Source {
+    type Item;
+}
+
+struct Rain {}
+
+impl Source for Rain {
+    type Item = i32;
+}
+
+struct Well<T> {
+    t: T,
+    n: i32,
+}
+
+impl<T: Source<Item = i32>> IndexValue<i32> for Well<T> {
+    type Output = T::Item;
+
+    fn index_value(&self, index: i32) -> T::Item {
+        return self.n + index;
+    }
+}
+
+impl IndexAssign<i32> for Well<Rain> {
+    type Output = i32;
+
+    fn index_assign(&mut self, index: i32, value: i32) {
+        self.n = value - index;
+    }
+}
+
+test "a projected output reads and writes one element type" {
+    let mut w: Well<Rain> = Well { t: Rain {}, n: 1 };
+    assert w[2] == 3;
+    w[2] = 10;
+    assert w[0] == 8;
+    w[1] += 5;
+    assert w[0] == 13;
+}
