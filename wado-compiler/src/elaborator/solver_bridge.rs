@@ -2340,7 +2340,7 @@ impl SolverBridge {
             // by, which an impl writing it need not restate.
             let declared = ctx
                 .trait_ctx
-                .assoc_param_bounds
+                .resolved_bounds
                 .get(&binder.type_id)
                 .into_iter()
                 .flatten()

@@ -810,11 +810,29 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             &ids,
             &self.tysys.resolutions,
         ));
+        // The trait's bounds name the trait's parameters, which the impl's
+        // frame does not bind, so they are resolved here rather than read
+        // where they are written.
+        let trait_bounds: Vec<Vec<FqTraitName>> = declared
+            .own_params
+            .iter()
+            .map(|trait_param| {
+                trait_param
+                    .real_bounds()
+                    .iter()
+                    .filter_map(|bound| {
+                        let named = self.tysys.bound_written(bound)?;
+                        let pick = vec![true; bound.type_args.len()];
+                        Some(self.with_type_params_bound(&space, |e| {
+                            e.trait_named_with_resolved_args(named, bound, &pick)
+                        }))
+                    })
+                    .collect()
+            })
+            .collect();
         let self_binding = self.self_binding();
         let mut scope = self.enter_inherited_type_param_scope();
-        for ((trait_param, impl_param), &id) in
-            declared.own_params.iter().zip(&impl_params).zip(&ids)
-        {
+        for ((bounds, impl_param), &id) in trait_bounds.into_iter().zip(&impl_params).zip(&ids) {
             let index = scope
                 .tysys
                 .type_table
@@ -825,11 +843,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // The `affine` mark is compared on its own, where the impl's is
             // checked against the trait's.
             let binder = BinderInScope::declared(index, id, impl_param);
-            let bounds = ScopedBound::pin_declared(trait_param, self_binding)
-                .into_iter()
-                .map(|bound| bound.in_space(space.clone()))
-                .collect();
-            scope.bind_param(&impl_param.name, binder, bounds);
+            scope.bind_param(&impl_param.name, binder, Vec::new());
+            scope.give_resolved_bounds(id, bounds);
         }
         scope.enforce_type_arg_bounds(
             &impl_params,

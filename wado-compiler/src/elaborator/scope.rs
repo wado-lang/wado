@@ -461,7 +461,7 @@ pub(super) struct TraitContext {
     pub(super) assoc_type_bindings: AssocBindings,
     /// The bounds each generic associated type's parameter in scope carries,
     /// by its identity, instantiated where the frame stands.
-    pub(super) assoc_param_bounds: IndexMap<TypeId, Vec<FqTraitName>>,
+    pub(super) resolved_bounds: IndexMap<TypeId, Vec<FqTraitName>>,
     /// Current `Self` type in scope (the type being implemented in an impl block).
     pub(super) self_type: Option<TypeId>,
     /// The trait `Self` is being elaborated against — the trait an `impl` block
@@ -1357,10 +1357,16 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             let table = RefCell::borrow(&self.tysys.type_table);
             refs.iter().map(|r| table.trait_ref_name(r)).collect()
         };
+        self.give_resolved_bounds(param, named);
+    }
+
+    /// Have `param` carry `bounds` in this frame, already resolved where they
+    /// were written.
+    pub(super) fn give_resolved_bounds(&mut self, param: TypeId, bounds: Vec<FqTraitName>) {
         self.annotate_ctx
             .trait_ctx
-            .assoc_param_bounds
-            .insert(param, named);
+            .resolved_bounds
+            .insert(param, bounds);
     }
 
     /// The bounds `owning_trait`'s associated type `assoc` declares on each of
