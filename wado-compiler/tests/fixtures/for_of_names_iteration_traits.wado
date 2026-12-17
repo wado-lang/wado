@@ -1,0 +1,53 @@
+// A for-of walks a value through `IntoIterator` and `Iterator`, never through
+// an inherent method that happens to share a name with theirs.
+
+struct Bag {
+    n: i32,
+}
+
+struct BagIter {
+    i: i32,
+    n: i32,
+}
+
+impl Iterator for BagIter {
+    type Item = i32;
+
+    fn next(&mut self) -> Option<i32> {
+        if self.i < self.n {
+            self.i += 1;
+            return Some(self.i);
+        }
+        return null;
+    }
+}
+
+impl BagIter {
+    fn next(&mut self, step: i32 = 100) -> Option<i32> {
+        return Some(step);
+    }
+}
+
+impl IntoIterator for Bag {
+    type Item = i32;
+    type Iter = BagIter;
+
+    fn into_iter(&self) -> BagIter {
+        return BagIter { i: 0, n: self.n };
+    }
+}
+
+impl Bag {
+    fn into_iter(&self, from: i32 = 50) -> BagIter {
+        return BagIter { i: from, n: self.n };
+    }
+}
+
+test {
+    let b = Bag { n: 3 };
+    let mut sum = 0;
+    for let x of b {
+        sum += x;
+    }
+    assert sum == 6;
+}

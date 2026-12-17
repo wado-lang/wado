@@ -4,9 +4,9 @@
 use super::Elaborator;
 use super::call::ArgSite;
 use super::call::CallSolve;
-use super::call::DefaultTypeBinding;
 use super::call::GivenSlots;
 use super::call::InheritedStatic;
+use super::call::SettledFrame;
 use super::call::SigChoice;
 use super::call::StaticCallee;
 use super::call::StaticTypeArgs;
@@ -38,7 +38,6 @@ use crate::ast::Expr;
 use crate::compiler_host::CompilerHost;
 use crate::defs::DefId;
 use crate::elaborator::SelfBinding;
-use crate::elaborator::call::slot_type_bindings;
 use crate::tir::EffectRows;
 use crate::tir::TypeArgMap;
 use crate::tir::TypeId;
@@ -550,23 +549,25 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// The type parameters of the block `declaring_impl` as the static's
-    /// receiver `target` settles them: the arguments, then the bindings.
+    /// receiver `target` settles them, or `receiver_args` where the call
+    /// settled the receiver's own: the arguments, then what the block settles.
     pub(super) fn static_impl_bindings(
         &self,
         target: TypeId,
+        receiver_args: &[TypeId],
         declaring_impl: Option<DefId>,
-    ) -> (Vec<TypeId>, Vec<DefaultTypeBinding>) {
+    ) -> (Vec<TypeId>, SettledFrame) {
         let declaring_args = self
             .tysys
-            .receiver_args_at_impl(Some(target), &[], declaring_impl)
+            .receiver_args_at_impl(Some(target), receiver_args, declaring_impl)
             .unwrap_or_default();
-        let impl_bindings = declaring_impl
-            .map(|id| {
-                let table = &self.tysys.type_table;
-                slot_type_bindings(table, table.borrow().impl_target_args(id), &declaring_args)
-            })
-            .unwrap_or_default();
-        (declaring_args, impl_bindings)
+        let Some(id) = declaring_impl else {
+            return (declaring_args, SettledFrame::default());
+        };
+        let mut table = self.tysys.type_table.borrow_mut();
+        let slots = table.impl_slots(id, &declaring_args);
+        let frame = SettledFrame::of_block(&mut table, id, &slots);
+        (declaring_args, frame)
     }
 
     /// Report an argument list a static method's signature cannot accept,

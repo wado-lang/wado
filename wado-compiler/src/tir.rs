@@ -1006,11 +1006,10 @@ impl MarkCell {
     const TAKEN: u16 = 64;
     const ELEMENT: u16 = 128;
     const FOLDED_LITERAL: u16 = 256;
-    const SPLICED_DEFAULT: u16 = 512;
-    const CAPTURE_BOX: u16 = 1024;
-    const FORWARDED: u16 = 2048;
-    const REPORTED: u16 = 4096;
-    const ELEMENT_STORE: u16 = 8192;
+    const CAPTURE_BOX: u16 = 512;
+    const FORWARDED: u16 = 1024;
+    const REPORTED: u16 = 2048;
+    const ELEMENT_STORE: u16 = 4096;
 
     fn unpack(bits: u16) -> ExprMarks {
         ExprMarks {
@@ -1023,7 +1022,6 @@ impl MarkCell {
             taken: bits & Self::TAKEN != 0,
             element: bits & Self::ELEMENT != 0,
             folded_literal: bits & Self::FOLDED_LITERAL != 0,
-            spliced_default: bits & Self::SPLICED_DEFAULT != 0,
             capture_box: bits & Self::CAPTURE_BOX != 0,
             forwarded: bits & Self::FORWARDED != 0,
             reported: bits & Self::REPORTED != 0,
@@ -1042,7 +1040,6 @@ impl MarkCell {
             (marks.taken, Self::TAKEN),
             (marks.element, Self::ELEMENT),
             (marks.folded_literal, Self::FOLDED_LITERAL),
-            (marks.spliced_default, Self::SPLICED_DEFAULT),
             (marks.capture_box, Self::CAPTURE_BOX),
             (marks.forwarded, Self::FORWARDED),
             (marks.reported, Self::REPORTED),
@@ -1122,9 +1119,6 @@ pub struct ExprMarks {
     /// A labeled block reify folds a literal with a spread into, member by
     /// member: its `let` and its calls' arguments hold the literal's members.
     pub folded_literal: bool,
-    /// A parameter default reify spliced into a call. The checks judge the
-    /// default once, in its declaration's holder, and skip this copy.
-    pub spliced_default: bool,
     /// The `&mut` of a binding a closure captures mutably, which the closure
     /// holds and reads the binding through: the binding itself to the move
     /// check, as is the dereference of it a read in the closure spells.
@@ -1559,10 +1553,6 @@ pub enum TirExprKind {
         call_expr: Box<TirExpr>,
         /// The `TypePack` type ID (index into type table, pre-substitution)
         pack_type_id: TypeId,
-        /// The tuple the pack stands for, on a node whose own site settled it:
-        /// a parameter default spliced into a caller nothing instantiates.
-        /// `None` where the enclosing function's instantiation settles it.
-        settled_pack: Option<TypeId>,
     },
 
     /// Deferred `[for let v of tuple { expr }]` over a pack-typed tuple.
@@ -2638,6 +2628,8 @@ pub enum TemplateId {
     /// An interface's operation. A call of one instantiates no body: dispatch
     /// routes it to a handler.
     Operation { def: DefId },
+    /// The holder of the default `of` declares at `index`.
+    Default { of: DefId, index: u32 },
 }
 
 impl TemplateId {
@@ -2654,16 +2646,17 @@ impl TemplateId {
     pub fn block(&self) -> Option<DefId> {
         match self {
             Self::Declared { block, .. } | Self::Unchecked { block, .. } => *block,
-            Self::Synthesized { .. } | Self::Operation { .. } => None,
+            Self::Synthesized { .. } | Self::Operation { .. } | Self::Default { .. } => None,
         }
     }
 
     /// The written declaration whose body answers, its `unchecked` twin's
-    /// included; `None` for a synthesized body and for an operation.
+    /// included; `None` for a synthesized body, an operation and a default's
+    /// holder.
     pub fn def(&self) -> Option<DefId> {
         match self {
             Self::Declared { def, .. } | Self::Unchecked { def, .. } => Some(*def),
-            Self::Synthesized { .. } | Self::Operation { .. } => None,
+            Self::Synthesized { .. } | Self::Operation { .. } | Self::Default { .. } => None,
         }
     }
 
@@ -2671,7 +2664,10 @@ impl TemplateId {
     pub fn operation(&self) -> Option<DefId> {
         match self {
             Self::Operation { def } => Some(*def),
-            Self::Declared { .. } | Self::Unchecked { .. } | Self::Synthesized { .. } => None,
+            Self::Declared { .. }
+            | Self::Unchecked { .. }
+            | Self::Synthesized { .. }
+            | Self::Default { .. } => None,
         }
     }
 
@@ -2682,6 +2678,7 @@ impl TemplateId {
                 defs.module(block.unwrap_or(*def)).clone()
             }
             Self::Synthesized { module, .. } => module.clone(),
+            Self::Default { of, .. } => defs.module(*of).clone(),
             Self::Operation { .. } => panic!("an operation emits no body: {self:?}"),
         }
     }
@@ -2693,7 +2690,10 @@ impl TemplateId {
                 def: *def,
                 block: *block,
             },
-            Self::Unchecked { .. } | Self::Synthesized { .. } | Self::Operation { .. } => {
+            Self::Unchecked { .. }
+            | Self::Synthesized { .. }
+            | Self::Operation { .. }
+            | Self::Default { .. } => {
                 panic!("only a declaration has an unchecked twin: {self:?}")
             }
         }
@@ -2706,7 +2706,10 @@ impl TemplateId {
                 def: *def,
                 block: *block,
             }),
-            Self::Declared { .. } | Self::Synthesized { .. } | Self::Operation { .. } => None,
+            Self::Declared { .. }
+            | Self::Synthesized { .. }
+            | Self::Operation { .. }
+            | Self::Default { .. } => None,
         }
     }
 
@@ -3072,13 +3075,11 @@ pub enum FunctionKind {
     UncheckedTwin { of: DefId },
     /// `F$contract_report{k}`: reports a failed `contract` clause, then traps.
     ContractReport,
-    /// The defaults `of` declares, each reified once as a statement, as the
-    /// declaration's walk resolved it: a function's parameter defaults in a
-    /// body taking its parameters, each bound after its own default; a
-    /// struct's field defaults in a body taking none. Its generic frame is
-    /// `of`'s, so it declares none. Checks read it; nothing calls it, and the
-    /// prune after them drops it.
-    DefaultsHolder { of: DefId },
+    /// The holder of the default `of` declares for its parameter or field
+    /// `index`: the default, reified once as the declaration's walk typed it,
+    /// generic over the declaration's type parameters. A site omitting the
+    /// argument calls it.
+    DefaultHolder { of: DefId, index: u32 },
     /// The default body of the trait method `of` declares, reified in the
     /// trait's frame with `Self` abstract, from the walk that judges it for
     /// every impl. Checks read it; nothing calls it, and the prune after them
@@ -3821,11 +3822,21 @@ impl TirFunction {
         if self.monomorph_info.is_some() {
             return None;
         }
-        if let FunctionKind::UncheckedTwin { of } = self.kind {
-            return Some(TemplateId::Unchecked {
-                def: of,
-                block: self.impl_origin,
-            });
+        match self.kind {
+            FunctionKind::UncheckedTwin { of } => {
+                return Some(TemplateId::Unchecked {
+                    def: of,
+                    block: self.impl_origin,
+                });
+            }
+            FunctionKind::DefaultHolder { of, index } => {
+                return Some(TemplateId::Default { of, index });
+            }
+            FunctionKind::Regular
+            | FunctionKind::ValueCopy { .. }
+            | FunctionKind::ContractReport
+            | FunctionKind::TraitDefault { .. }
+            | FunctionKind::FnCanonicalDispatch { .. } => {}
         }
         Some(match self.def_id {
             Some(def) => TemplateId::Declared {
@@ -4012,9 +4023,6 @@ pub struct TirStruct {
     /// If this struct was created by monomorphization, contains the origin info
     pub monomorph_info: Option<MonomorphInfo>,
     pub fields: Vec<TirField>,
-    /// The frame the fields' defaults were reified in, one for them all. A
-    /// body embedding a default takes it whole.
-    pub default_frame: LocalFrame,
     pub span: Span,
     /// `#[wire(name_policy = "...")]` — naming strategy for all fields.
     pub wire_name_policy: Option<NamePolicy>,
@@ -4051,7 +4059,6 @@ impl TirStruct {
                     TirField::plain(name.clone(), Visibility::Public, *ty, i as u32, span)
                 })
                 .collect(),
-            default_frame: LocalFrame::default(),
             span,
             wire_name_policy: None,
             doc: None,
@@ -4088,8 +4095,8 @@ pub struct TirField {
     /// (never matched by name) and `positional_at` enumerates it. Name-only and
     /// sequence-only formats ignore it; `core:args` binds it to a bare token.
     pub serde_positional: bool,
-    /// Resolved default expression for `struct S { x: T = expr }`.
-    /// Inserted by the elaborator when the field is omitted in a struct literal.
+    /// The default of `struct S { x: T = expr }`, as a call of its holder in
+    /// the struct's frame: what a derived impl evaluates for it.
     pub default_expr: Option<Box<TirExpr>>,
     pub doc: Option<String>,
 }

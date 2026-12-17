@@ -97,7 +97,7 @@ pub trait TirMutVisitor {
             } => self.visit_type_id(return_type),
             FunctionKind::Regular
             | FunctionKind::UncheckedTwin { of: _ }
-            | FunctionKind::DefaultsHolder { of: _ }
+            | FunctionKind::DefaultHolder { of: _, index: _ }
             | FunctionKind::TraitDefault { of: _ }
             | FunctionKind::ContractReport => {}
         }
@@ -128,7 +128,6 @@ pub trait TirMutVisitor {
             type_params,
             monomorph_info,
             fields,
-            default_frame,
             span: _,
             wire_name_policy: _,
             doc: _,
@@ -138,7 +137,6 @@ pub trait TirMutVisitor {
         if let Some(info) = monomorph_info {
             self.walk_monomorph_info(info);
         }
-        self.walk_locals(&mut default_frame.locals);
         for field in fields {
             self.visit_type_id(&mut field.type_id);
             if let Some(default) = &mut field.default_expr {
@@ -391,12 +389,8 @@ pub trait TirMutVisitor {
             TirExprKind::TypePackExpansion {
                 call_expr,
                 pack_type_id,
-                settled_pack,
             } => {
                 self.visit_type_id(pack_type_id);
-                if let Some(settled_pack) = settled_pack {
-                    self.visit_type_id(settled_pack);
-                }
                 self.visit_expr(call_expr);
             }
             TirExprKind::VariantPayload {
@@ -1251,19 +1245,28 @@ impl TirRefVisitor for BreakValues<'_> {
     }
 }
 
+struct Reads(IndexSet<u32>);
+
+impl TirRefVisitor for Reads {
+    fn visit_expr(&mut self, expr: &TirExpr) {
+        if let TirExprKind::Local { index, .. } = &expr.kind {
+            self.0.insert(*index);
+        }
+        self.walk_expr(expr);
+    }
+}
+
 /// The locals `expr` reads.
 pub fn mentioned_locals(expr: &TirExpr) -> IndexSet<u32> {
-    struct Reads(IndexSet<u32>);
-    impl TirRefVisitor for Reads {
-        fn visit_expr(&mut self, expr: &TirExpr) {
-            if let TirExprKind::Local { index, .. } = &expr.kind {
-                self.0.insert(*index);
-            }
-            self.walk_expr(expr);
-        }
-    }
     let mut reads = Reads(IndexSet::default());
     reads.visit_expr(expr);
+    reads.0
+}
+
+/// The locals `block` reads.
+pub fn mentioned_locals_in_block(block: &TirBlock) -> IndexSet<u32> {
+    let mut reads = Reads(IndexSet::default());
+    reads.visit_block(block);
     reads.0
 }
 

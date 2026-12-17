@@ -43,6 +43,25 @@ fn free_fn() -> String {
     return #function;
 }
 
+// A field default is not redirected: it names the struct declaring it.
+struct Stamp {
+    at: String = #function,
+}
+
+fn build() -> Stamp {
+    return Stamp {};
+}
+
+// A global's initializer names the global.
+global INITIALIZED: String = #function;
+global IN_CLOSURE: String = (|| #function)();
+
+test "#function names the item where no function encloses it" {
+    assert build().at == "Stamp";
+    assert INITIALIZED == "INITIALIZED";
+    assert IN_CLOSURE == "IN_CLOSURE::{closure}";
+}
+
 test "#function names every function/method kind" {
     let f = Foo {};
     assert free_fn() == "free_fn";

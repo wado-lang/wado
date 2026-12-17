@@ -1,0 +1,33 @@
+// A default of a `&` type cannot borrow an affine temporary: the default's
+// value is made in a body of its own, where the temporary drops before the
+// call reads the reference.
+
+affine struct Tok {
+    n: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {}
+}
+
+fn make(n: i32) -> Tok {
+    return Tok { n };
+}
+
+fn inline(t: &Tok = &make(1)) -> i32 {
+    return t.n;
+}
+
+fn ahead(a: i32, t: &Tok = &make(2), n: i32 = a) -> i32 {
+    return t.n + n;
+}
+
+export fn run() {
+    let _ = inline() + ahead(7);
+}
+
+__DATA__
+{
+  "compile_error": ":17:22: analysis error: cannot return a reference into the temporary at 17:22, which drops as the body returns",
+  "compile_errors_contains": ["cannot return a reference into the temporary at 21:29"]
+}

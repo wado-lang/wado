@@ -1,0 +1,16 @@
+// A trait method's default is filled in at calls into every impl, so one that
+// names an affine parameter is refused where the trait declares it, body or
+// not.
+
+affine struct Tok {
+    s: Stream<u8>,
+}
+
+trait Pair {
+    fn pair(&self, a: Tok, b: Tok = a);
+}
+
+export fn run() {}
+
+__DATA__
+{"compile_error": ":10:37: analysis error: a default cannot name the affine parameter 'a'"}

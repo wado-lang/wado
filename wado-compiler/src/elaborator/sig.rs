@@ -303,8 +303,8 @@ pub(crate) struct MethodSig {
 pub(crate) struct Param {
     pub(crate) name: String,
     pub(crate) is_mut: bool,
-    /// Irreducibly AST — re-resolved per call site under the callee's scope
-    /// (WEP 2026-04-11). An impl of a trait declares none of its own:
+    /// Irreducibly AST — walked once into its holder, under the declaration's
+    /// scope (WEP 2026-04-11). An impl of a trait declares none of its own:
     /// [`Signatures::inherit_trait_param_defaults`] fills in the trait's, in
     /// [`MethodSig::defaults_module`]'s scope.
     pub(crate) default: Option<Expr>,
@@ -444,7 +444,11 @@ impl MethodSig {
                 if arg == TypeTable::UNKNOWN {
                     continue;
                 }
-                substitution.insert(table.declared_param(*slot), arg);
+                // A trait's `fn`-bound parameter stands at its argument
+                // position as its own signature, which fills no slot.
+                if let Some(param) = table.type_param_id(*slot) {
+                    substitution.insert(param, arg);
+                }
             }
         }
         substitution

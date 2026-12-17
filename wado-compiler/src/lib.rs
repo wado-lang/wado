@@ -552,10 +552,13 @@ pub struct CompilerOptions {
     /// `--lint` and `--lint-generated` set it.
     pub lints: Lints,
     /// Emit unused diagnostics (`DeadFunction` / `DeadGlobal`, …) where
-    /// `lints` reports. Off where another pass decides them, as `wado check`
-    /// does over a whole package. Gates only the diagnostic emission, never
-    /// the liveness analysis itself.
+    /// `lints` reports. Off where another compile decides them, as
+    /// [`compile_package`] does for `wado check`. Gates only the diagnostic
+    /// emission, never the liveness analysis itself.
     pub unused_diagnostics: bool,
+    /// The package whose members the entry imports, set by
+    /// [`compile_package`].
+    pub package: Option<PackageSources>,
     /// Library world FQ (`namespace:name/name@version`) for `wado compile
     /// --lib`. When `Some`, the compiler synthesizes a library world from the
     /// entry module's `export fn`s, exported in the interface this FQ names,
@@ -618,6 +621,7 @@ impl Default for CompilerOptions {
             codegen_flags: Vec::new(),
             lints: Lints::default(),
             unused_diagnostics: true,
+            package: None,
             lib_world: None,
             analysis_only: false,
             wado_host: None,
@@ -657,11 +661,11 @@ pub async fn compile_with_host<H: CompilerHost>(
 /// `TestOnlyFunction` / `TestOnlyGlobal` (reached only by `test` blocks), then
 /// `UnusedImport` and `UnusedVariable` / `UnusedParameter`, in the modules
 /// `lints` names. Pure over `Semantics`;
-/// `is_test_world` suppresses the `TestOnly*` warnings.
+/// `in_test_run` suppresses the `TestOnly*` warnings.
 fn unused_diagnostics(
     sem: &semantics::Semantics,
     lints: Lints,
-    is_test_world: bool,
+    in_test_run: bool,
 ) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     let mut collect = |ids: &[AstId], fn_code: Code, global_code: Code, reason: &str| {
@@ -711,7 +715,7 @@ fn unused_diagnostics(
     // `wado test` run — where the `test` blocks that reach it are the whole
     // point — would be noise. Report it only in non-test builds (`wado
     // compile` / `wado check`).
-    if !is_test_world {
+    if !in_test_run {
         collect(
             &sem.liveness.test_only_items,
             Code::TestOnlyFunction,
@@ -731,8 +735,9 @@ pub fn use_declaration(binding: &str, specifier: &str) -> String {
     format!("use {binding} from {};\n", quoted(specifier))
 }
 
-/// One package's source files, for [`package_unused_diagnostics`]. Each member
-/// is a path relative to `root`, `/`-separated.
+/// One package's source files, for [`compile_package`]. Each member is a path
+/// relative to `root`, `/`-separated.
+#[derive(Debug, Clone)]
 pub struct PackageSources {
     pub root: String,
     pub members: Vec<String>,
@@ -751,6 +756,24 @@ impl PackageSources {
             .iter()
             .map(|member| use_declaration("_", &format!("./{member}")))
             .collect()
+    }
+
+    /// What `load`, this package's, makes its members: the entries, and what
+    /// they reach by `use`.
+    fn scope(&self, load: &loader::LoadResult) -> PackageScope {
+        let imports =
+            |source: &ModuleSource| load.imports.get(source).map_or(&[][..], Vec::as_slice);
+        let members = imports(&load.entry_module_source);
+        assert_eq!(members.len(), self.members.len(), "one module per member");
+        let entries: IndexSet<ModuleSource> = (members.iter().zip(&self.members))
+            .filter(|(_, path)| self.entries.contains(path))
+            .map(|(source, _)| source.clone())
+            .collect();
+        let production = reach(entries.iter(), |source| imports(source).iter().collect());
+        PackageScope {
+            entries,
+            production,
+        }
     }
 
     /// The identity the package's load gives `member`.
@@ -782,111 +805,23 @@ impl PackageSources {
     }
 }
 
-/// The unused diagnostics of a whole package, decided over all its members at
-/// once, in the modules `lints` names. `None` when the package does not
-/// elaborate; its errors reach `host`.
-pub async fn package_unused_diagnostics<H: CompilerHost>(
+/// Compile every member of `package` as one program, under `options`. Its
+/// entries' `pub` items are roots, what they reach is production code, and the
+/// rest of the members are its tests. Each entry's own compile judges the
+/// production code, so there this compile reports only the unused lints, which
+/// no single entry can decide.
+pub async fn compile_package<H: CompilerHost>(
     host: &H,
-    package: &PackageSources,
-    invocations: kiln::InvocationIndex,
-    lints: Lints,
-    log_level: LogLevel,
-) -> Option<Vec<Diagnostic>> {
-    package_unused_diagnostics_erased(
-        &ErasedHost::new(host),
-        package,
-        invocations,
-        lints,
-        log_level,
-    )
-    .await
-}
-
-fn package_unused_diagnostics_erased<'a>(
-    host: &'a ErasedHost<'a>,
-    package: &'a PackageSources,
-    invocations: kiln::InvocationIndex,
-    lints: Lints,
-    log_level: LogLevel,
-) -> LocalBoxFuture<'a, Option<Vec<Diagnostic>>> {
-    Box::pin(package_unused_diagnostics_body(
-        host,
-        package,
-        invocations,
-        lints,
-        log_level,
-    ))
-}
-
-async fn package_unused_diagnostics_body(
-    host: &ErasedHost<'_>,
-    package: &PackageSources,
-    invocations: kiln::InvocationIndex,
-    lints: Lints,
-    log_level: LogLevel,
-) -> Option<Vec<Diagnostic>> {
-    assert_ne!(
-        lints,
-        Lints::Off,
-        "a package's unused items are decided only with its lints on"
-    );
-    let logger = Logger::new(host, log_level);
-    let mut loader = loader::ModuleLoader::new(host, log_level).with_invocations(invocations);
-    if lints == Lints::Own {
-        loader = loader.with_generated_bodies_skipped();
-    }
-    let load = loader
-        .load_all(&package.entry_source(), Some(&package.entry_name()))
-        .await
-        .map_err(|e| {
-            let _ = logger.error(e);
-        })
-        .ok()?;
-
-    let imports = |source: &ModuleSource| load.imports.get(source).map_or(&[][..], Vec::as_slice);
-    let mut importers: IndexMap<&ModuleSource, Vec<&ModuleSource>> = IndexMap::default();
-    for (source, imported) in &load.imports {
-        for target in imported {
-            importers.entry(target).or_default().push(source);
-        }
-    }
-    let members = imports(&load.entry_module_source);
-    assert_eq!(
-        members.len(),
-        package.members.len(),
-        "one module per member"
-    );
-    let entries: IndexSet<ModuleSource> = members
-        .iter()
-        .zip(&package.members)
-        .filter(|(_, path)| package.entries.contains(path))
-        .map(|(source, _)| source.clone())
-        .collect();
-    let production = reach(entries.iter(), |source| imports(source).iter().collect());
-    let reported = lints.modules(&load.modules).map(|(source, _)| source);
-    let walked = reach(reported, |source| {
-        importers.get(source).cloned().unwrap_or_default()
-    });
-    assert!(
-        walked.is_disjoint(&load.skipped_bodies),
-        "a module whose bodies are walked keeps them"
-    );
-    let scope = LivenessScope::Package(Box::new(PackageScope {
-        entries,
-        production,
-        walked,
-    }));
-    let sem = semantics::semantics_with_logger(
-        load,
-        &logger,
-        None,
-        None,
-        &scope,
-        None,
-        &IndexSet::default(),
-    );
-    sem.is_complete()
-        .then(|| unused_diagnostics(&sem, lints, false))
+    package: PackageSources,
+    options: CompilerOptions,
+) -> Result<CompileResult, CompileFailure> {
+    let source = package.entry_source();
+    let name = package.entry_name();
+    let options = CompilerOptions {
+        package: Some(package),
+        ..options
+    };
+    compile_with_options(&source, host, Some(&name), options).await
 }
 
 /// `from`, and every module `next` leads to from there.
@@ -946,7 +881,7 @@ pub fn lint_diagnostics(
     sem: &semantics::Semantics,
     lints: Lints,
     unused: bool,
-    is_test_world: bool,
+    in_test_run: bool,
 ) -> Vec<Diagnostic> {
     if lints == Lints::Off {
         return Vec::new();
@@ -963,7 +898,7 @@ pub fn lint_diagnostics(
     // An unused verdict reads the absence of a use, which a partial snapshot
     // cannot tell from one its error left unrecorded.
     if unused && sem.is_complete() {
-        out.extend(unused_diagnostics(sem, lints, is_test_world));
+        out.extend(unused_diagnostics(sem, lints, in_test_run));
     }
     out
 }
@@ -2028,6 +1963,14 @@ fn build_after_load<H: CompilerHost>(
         is_test_world,
         logger,
     )?;
+    let liveness_scope = match &options.package {
+        Some(package) => {
+            let scope = package.scope(&load_result);
+            logger.defer_to_other_compiles(scope.production.iter().map(ModuleSource::source_path));
+            LivenessScope::Package(Box::new(scope))
+        }
+        None => LivenessScope::Compilation,
+    };
     let mut sem = semantics::semantics_with_logger(
         load_result,
         logger,
@@ -2037,7 +1980,7 @@ fn build_after_load<H: CompilerHost>(
             .as_deref()
             .filter(|_| codegen_flags.pgo.applies())
             .map(|profile| profile.applied(options.opt.profile_thresholds())),
-        &LivenessScope::Compilation,
+        &liveness_scope,
         dependencies,
         &provided_import_fqs,
     );
@@ -2085,12 +2028,10 @@ fn build_after_load<H: CompilerHost>(
     } else {
         unportable_import::unportable_import_sites(&sem, options.lints, wado_host)
     };
-    for diag in lint_diagnostics(
-        &sem,
-        options.lints,
-        options.unused_diagnostics,
-        is_test_world,
-    ) {
+    // A package check compiles for the test world too, but its tests are not
+    // what decides production code there: its entries are.
+    let in_test_run = is_test_world && options.package.is_none();
+    for diag in lint_diagnostics(&sem, options.lints, options.unused_diagnostics, in_test_run) {
         // A lint carries the severity it words itself at, so one that only
         // remarks is not raised to a warning on the way out.
         match (diag.severity, diag.span) {

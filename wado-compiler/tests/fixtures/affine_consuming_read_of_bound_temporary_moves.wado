@@ -32,8 +32,8 @@ fn make_pair() -> Pair {
     return Pair { a: Tok { n: 5 }, b: Tok { n: 6 } };
 }
 
-fn scale(t: Tok, n: i32 = t.n) -> i32 {
-    return n * 2;
+fn scale(t: Tok, m: i32, n: i32 = m) -> i32 {
+    return t.n * n / m * 2;
 }
 
 fn make(n: i32) -> Tok {
@@ -54,7 +54,7 @@ export fn run() {
     log_stdout(`cast temporary ${(make(3) as Alias).consume(1)}`);
     let u = make(4);
     log_stdout(`cast moved ${(u as Alias).consume(1)}`);
-    log_stdout(`field ${scale(make_pair().a)}`);
+    log_stdout(`field ${scale(make_pair().a, 3)}`);
     let mut xs: List<i32> = [0, 7];
     let t = first_positive(&mut xs);
     log_stdout(`returned ${t.n}`);

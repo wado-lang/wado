@@ -1,0 +1,58 @@
+// A default that walks a variadic pack, taken at a concrete site and at a
+// generic one, as a field default and as a parameter default. The default is
+// one body, instantiated at what each site settled the pack to.
+
+fn make<..T: Default>() -> [..T] {
+    return [..T::default()];
+}
+
+struct Holder<..T: Default> {
+    name: String,
+    n: i32 = b: {
+        let mut c = 100;
+        let t: [..T] = make();
+        for let v of t { c += `${v:?}`.len(); }
+        c
+    },
+}
+
+fn count<..T: Default>(_t: [..T], n: i32 = b: {
+    let mut c = 100;
+    let u: [..T] = make();
+    for let v of u { c += `${v:?}`.len(); }
+    c
+}) -> i32 {
+    return n;
+}
+
+fn widths<..T: Default>(_t: [..T], n: i32 = b: {
+    let u: [..T] = make();
+    let w = [for let v of u { `${v:?}`.len() }];
+    let mut sum = 0;
+    for let x of w { sum += x; }
+    sum
+}) -> i32 {
+    return n;
+}
+
+fn build<..U: Default>(_u: [..U]) -> i32 {
+    let h: Holder<[..U]> = Holder { name: "y" };
+    return h.n + count::<[..U]>(make());
+}
+
+test "a field default walks the pack a concrete literal settled" {
+    let d: Holder<[i32, String]> = Holder { name: "y" };
+    assert d.n == 103;
+}
+
+test "a parameter default walks the pack a concrete call settled" {
+    assert count([1, "a"]) == 103;
+}
+
+test "a default comprehension walks the pack" {
+    assert widths([1, "a"]) == 3;
+}
+
+test "a generic site settles the pack to its own" {
+    assert build([1, "a"]) == 206;
+}

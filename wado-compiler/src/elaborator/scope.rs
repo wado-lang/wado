@@ -405,26 +405,61 @@ pub(super) struct TraitParamFromImpl<'p, 'a, A> {
     /// The slot the parameter occupies in the trait's own numbering, counted
     /// from 1 since slot 0 is the trait's `Self`.
     pub(super) slot: u32,
+<<<<<<< HEAD
     pub(super) bounds: Vec<ScopedBound>,
+||||||| 58c59181
+    /// Whether the parameter occupies `slot` at all. An `fn`-bound one is
+    /// realised in its own type, so it takes an argument position and no slot.
+    pub(super) takes_a_slot: bool,
+    pub(super) bounds: Vec<ScopedBound>,
+=======
+    /// Whether the parameter occupies `slot` at all. An `fn`-bound one is
+    /// realised in its own type, so it takes an argument position and no slot.
+    pub(super) takes_a_slot: bool,
+>>>>>>> origin/main
 }
 
 /// Each parameter of a trait declaration with the argument a site wrote for
-/// it, both its numberings, and its bounds pinned to `implementing`.
+/// it, and both its numberings.
 pub(super) fn trait_params_from_impl<'p, 'a, A>(
     params: &'p [ast::GenericParam],
     args: &'a [A],
-    implementing: Option<SelfBinding>,
 ) -> Vec<TraitParamFromImpl<'p, 'a, A>> {
     params
         .iter()
         .filter(|param| param.is_real_type_param())
         .zip(1..)
         .enumerate()
+<<<<<<< HEAD
         .map(|(at, (param, slot))| TraitParamFromImpl {
             param,
             arg: args.get(at),
             slot,
             bounds: ScopedBound::pin_declared(param, implementing),
+||||||| 58c59181
+        .map(|(at, param)| {
+            let takes_a_slot = param.is_real_type_param();
+            let this = TraitParamFromImpl {
+                param,
+                arg: args.get(at),
+                slot,
+                takes_a_slot,
+                bounds: ScopedBound::pin_declared(param, implementing),
+            };
+            slot += u32::from(takes_a_slot);
+            this
+=======
+        .map(|(at, param)| {
+            let takes_a_slot = param.is_real_type_param();
+            let this = TraitParamFromImpl {
+                param,
+                arg: args.get(at),
+                slot,
+                takes_a_slot,
+            };
+            slot += u32::from(takes_a_slot);
+            this
+>>>>>>> origin/main
         })
         .collect()
 }
@@ -480,10 +515,6 @@ pub(super) struct TraitContext {
     /// of its calls selected through a declared bound, by the call's node.
     /// See [`Elaborator::abstract_selections`].
     pub(super) abstract_selections: Option<Rc<AbstractSelections>>,
-    /// Set while a trait method's default is walked at its receiver: the
-    /// trait the default was written in, whose `Self::m()` names that trait's
-    /// `m` whatever else the receiver declares under the name.
-    pub(super) self_reads_trait: Option<DefId>,
 }
 
 impl TraitContext {
@@ -522,6 +553,11 @@ impl TraitContext {
         self.type_params
             .values()
             .chain(self.shadowed.iter().map(|(_, binder)| binder))
+    }
+
+    /// The binder the parameter written at `decl` declares, shadowed or not.
+    pub(super) fn binder_declared_by(&self, decl: ast::AstId) -> Option<&BinderInScope> {
+        self.every_binder().find(|binder| binder.decl == Some(decl))
     }
 
     /// The binder whose type is `type_id`, shadowed or not.
@@ -738,7 +774,6 @@ pub(super) struct SelfFrame {
     self_trait: Option<DefId>,
     self_trait_args: Vec<TypeId>,
     abstract_selections: Option<Rc<AbstractSelections>>,
-    self_reads_trait: Option<DefId>,
 }
 
 /// One open `type_implements_trait` question.
@@ -812,7 +847,6 @@ impl Scope {
             self_trait: self.trait_ctx.self_trait.take(),
             self_trait_args: std::mem::take(&mut self.trait_ctx.self_trait_args),
             abstract_selections: self.trait_ctx.abstract_selections.take(),
-            self_reads_trait: self.trait_ctx.self_reads_trait.take(),
         }
     }
 
@@ -822,7 +856,6 @@ impl Scope {
         self.trait_ctx.self_trait = frame.self_trait;
         self.trait_ctx.self_trait_args = frame.self_trait_args;
         self.trait_ctx.abstract_selections = frame.abstract_selections;
-        self.trait_ctx.self_reads_trait = frame.self_reads_trait;
     }
 }
 
@@ -1029,12 +1062,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         self.annotate_ctx.trait_ctx.self_trait_args = Vec::new();
         self.annotate_ctx.trait_ctx.self_type = Some(binding.type_id);
         self.annotate_ctx.trait_ctx.abstract_selections = None;
-        self.annotate_ctx.trait_ctx.self_reads_trait = None;
-    }
-
-    /// Leave no `Self` standing: the frame of a declaration that binds none.
-    pub(super) fn clear_self_binding(&mut self) {
-        drop(self.annotate_ctx.take_self_frame());
     }
 
     /// [`Self::set_self_binding`] for the duration of `body`, restoring the
@@ -1558,9 +1585,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// header owes them ([`Self::check_trait_ref_arg_bounds`]), and an impl
     /// parameter has only the bounds the impl writes.
     ///
-    /// `implementing` is what the trait declared these bounds' `Self` to mean.
-    /// The caller passes it rather than leaving this to read ambient state it
-    /// may not have set yet.
+    /// `implementing` names the trait. The caller passes it rather than
+    /// leaving this to read ambient state it may not have set yet.
     pub(super) fn bind_trait_type_params_from_impl(
         &mut self,
         trait_type: &ast::Type,
@@ -1576,8 +1602,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             ast::Type::Generic(g) => &g.args,
             _ => &[],
         };
-        let supplied =
-            trait_params_from_impl(&trait_decl_type_params, trait_args, Some(implementing));
+        let supplied = trait_params_from_impl(&trait_decl_type_params, trait_args);
         for TraitParamFromImpl { param, arg, .. } in supplied {
             let Some(arg) = arg else {
                 continue;

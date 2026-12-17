@@ -16,9 +16,10 @@ use crate::type_table::TypeTable;
 
 use super::Elaborator;
 use super::held_mut_ref::Holder;
+use super::item::reaches_location;
 use super::types::{FunctionContext, OuterReach, TypeError, VarRef};
 use super::tysys::TypeSystem;
-use crate::elaborator::sem::types::{CaptureEntry, ClosureCaptureInfo, MutCapture};
+use crate::elaborator::sem::types::{CaptureEntry, ClosureCaptureInfo, MutCapture, site_params};
 use crate::hashmap::IndexMap;
 
 /// The captures reify emits: the seeded environment, each source resolved
@@ -243,6 +244,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let mut closure_ctx =
             FunctionContext::new_closure(TypeTable::UNKNOWN, ctx, &self.tysys.type_table);
         closure_ctx.deref_overrides = deref_overrides;
+        // In a default that reads the site's location, its holder's site
+        // parameters reach the closure only by capture.
+        if reaches_location(&closure.body) {
+            for (name, _) in site_params(&mut self.tysys.type_table.borrow_mut()) {
+                let _ = closure_ctx.lookup_or_capture(name);
+            }
+        }
 
         let params: Vec<(String, TypeId)> = closure
             .params

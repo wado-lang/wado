@@ -1,9 +1,11 @@
-//! Unused diagnostics decided over a whole package
-//! (`wado_compiler::package_unused_diagnostics`): the modules its entries reach
-//! are production code, every other member is test code.
+//! A package compiled as one program (`wado_compiler::compile_package`): the
+//! modules its entries reach are production code, every other member is test
+//! code. It reports the unused lints of every member, and anything else only
+//! where no entry's own compile judges it.
 
 use crate::common::{in_memory_host, runtime};
-use wado_compiler::{Code, Lints, PackageSources, kiln::InvocationIndex};
+use wado_compiler::{Code, Diagnostic, Severity};
+use wado_compiler::{CompilerOptions, Lints, OptLevel, PackageSources};
 
 /// The unused diagnostics of a package made of `files`, the first of which is
 /// its one entry, as `(code, message)` pairs.
@@ -13,6 +15,15 @@ fn package_unused(files: &[(&str, &str)]) -> Vec<(Code, String)> {
 
 /// [`package_unused`], reported in the modules `lints` names.
 fn package_unused_in(files: &[(&str, &str)], lints: Lints) -> Vec<(Code, String)> {
+    compile_package(files, lints)
+        .into_iter()
+        .filter(|d| d.code.is_unused_lint())
+        .map(|d| (d.code, d.message))
+        .collect()
+}
+
+/// Everything the package compile of `files` reports.
+fn compile_package(files: &[(&str, &str)], lints: Lints) -> Vec<Diagnostic> {
     let rooted: Vec<(String, &str)> = files
         .iter()
         .map(|(path, source)| (format!("./{path}"), *source))
@@ -24,19 +35,16 @@ fn package_unused_in(files: &[(&str, &str)], lints: Lints) -> Vec<(Code, String)
         members: files.iter().map(|(path, _)| (*path).to_string()).collect(),
         entries: vec![files[0].0.to_string()],
     };
-    let diagnostics = runtime()
-        .block_on(wado_compiler::package_unused_diagnostics(
-            &host,
-            &package,
-            InvocationIndex::default(),
-            lints,
-            wado_compiler::LogLevel::default(),
-        ))
-        .unwrap_or_else(|| panic!("the package must elaborate: {:?}", host.diagnostics()));
-    diagnostics
-        .into_iter()
-        .map(|d| (d.code, d.message))
-        .collect()
+    let options = CompilerOptions {
+        target_world: Some("test".to_string()),
+        opt_level: OptLevel::O0,
+        analysis_only: true,
+        lints,
+        ..Default::default()
+    };
+    // A failed compile reports why through `host`, which the caller reads.
+    let _ = runtime().block_on(wado_compiler::compile_package(&host, package, options));
+    host.diagnostics()
 }
 
 const LIB: &str = r#"
@@ -225,6 +233,65 @@ fn unused_rule() -> i32 { return 2; }"#,
     };
     assert!(!dead(&package_unused(&files)));
     assert!(dead(&package_unused_in(&files, Lints::Generated)));
+}
+
+#[test]
+fn a_member_leaves_out_defaults_of_generated_and_stdlib_functions() {
+    let diags = package_unused(&[
+        (
+            "lib.wado",
+            r#"use { parse } from "./parser.wado";
+use { to_string } from "core:json";
+pub fn api() -> String { return `${parse()}${to_string(&1).unwrap()}`; }"#,
+        ),
+        (
+            "parser.wado",
+            r#"#![generated(by = "test")]
+pub fn parse(n: i32 = 1) -> i32 { return n; }"#,
+        ),
+    ]);
+    assert!(diags.is_empty(), "{diags:?}");
+}
+
+const SHADOWING: &str = r#"pub fn api() -> i32 { let api = 1; return api; }"#;
+
+#[test]
+fn a_production_module_reports_only_its_unused_lints() {
+    let diags = compile_package(&[("lib.wado", SHADOWING)], Lints::default());
+    assert!(diags.is_empty(), "{diags:?}");
+}
+
+#[test]
+fn a_test_member_reports_its_warnings() {
+    let diags = compile_package(
+        &[
+            ("lib.wado", "pub fn api() -> i32 { return 1; }"),
+            ("api_test.wado", SHADOWING),
+        ],
+        Lints::default(),
+    );
+    assert!(
+        diags.iter().any(|d| d.code == Code::ShadowedName),
+        "{diags:?}"
+    );
+}
+
+#[test]
+fn a_test_member_reports_its_errors() {
+    let diags = compile_package(
+        &[
+            ("lib.wado", "pub fn api() -> i32 { return 1; }"),
+            ("bad_test.wado", r#"test { let n: i32 = "one"; }"#),
+        ],
+        Lints::default(),
+    );
+    assert!(
+        diags.iter().any(|d| d.severity == Severity::Error
+            && d.span
+                .as_ref()
+                .is_some_and(|s| s.file.ends_with("bad_test.wado"))),
+        "{diags:?}"
+    );
 }
 
 #[test]

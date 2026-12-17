@@ -1,10 +1,30 @@
 name: wado-vscode
 
+# The workflow runs only for a change to wado-lsp, the extension, their build,
+# or their tests.
+# wado-lsp is the extension's contract, so a compiler change behind it is not
+# tested here. The filter saves macOS runners, which are scarce, and slots
+# under the runner concurrency cap. No check here is required, so a skipped run
+# blocks no pull request.
 on:
   push:
     branches: [main]
+    paths: &paths
+      - wado-lsp/**
+      - wado-vscode/**
+      # The build of the shipped wasm32-wasip1 release of wado-lsp, which no
+      # other job builds.
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - .cargo/**
+      - mise.toml
+      - .github/actions/setup/**
+      - .github/actions/wado-vscode-test/**
+      - .github/workflows/wado-vscode.yml
   pull_request:
     branches: [main]
+    paths: *paths
 
 # A superseded pull-request run holds runners the next push needs. A run on main
 # is that commit's record, so it finishes.

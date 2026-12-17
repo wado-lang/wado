@@ -32,5 +32,30 @@ test "a call in the body of an impl whose trait carries an fn bound" {
     assert p.apply(|v: i32| v + 1) == 3;
 }
 
+// The `fn`-bound parameter takes an argument position ahead of `A` but no
+// slot, so `A` is read at the position the impl writes it.
+trait Take<F: fn(i32) -> i32, A> with () {
+    fn take(&self, a: A, n: i32) -> A;
+    fn go(&self, a: A) -> A {
+        return self.take(a, 1);
+    }
+}
+
+impl Take<fn(i32) -> i32, i64> for P {
+    fn take(&self, a: i64, n: i32) -> i64 {
+        return a + n as i64;
+    }
+}
+
+fn go_through<T: Take<fn(i32) -> i32, i64>>(t: &T) -> i64 {
+    return t.go(3);
+}
+
+test "a default body of a trait whose fn-bound parameter precedes another" {
+    let p = P { x: 2 };
+    assert p.go(3) == 4;
+    assert go_through(&p) == 4;
+}
+
 __DATA__
 {"test": {}}
