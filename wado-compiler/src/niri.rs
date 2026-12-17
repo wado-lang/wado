@@ -627,13 +627,14 @@ struct FrameState {
     /// See [`Trackability::reassigned`]. Read when a `let mut` binds a reference,
     /// to tell a binding that can be displaced from one that cannot.
     reassigned: LocalSet,
-    /// Pairs of places a store left holding one array handle: the frame holds
+    /// Pairs of places a store left holding one handle on an array or a
+    /// struct (`Interpreter::names_shared_object`): the frame holds
     /// each by value, so a write landing on one leaves the other stale. The
     /// write unbinds the other's local. Rebinding a local ends its pairs, see
     /// [`FrameState::retire_twins`].
     handle_twins: Vec<[(u32, Vec<u32>); 2]>,
     /// The locals bound from outside the frame: a call's parameters, a region's
-    /// free reads. An array handle one holds is the caller's too, which no
+    /// free reads. A shared handle one holds is the caller's too, which no
     /// write-back carries, so a write reaching it through a twin is refused.
     seeded: IndexSet<u32>,
 }
