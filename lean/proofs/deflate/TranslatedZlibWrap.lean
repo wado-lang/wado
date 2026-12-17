@@ -14,12 +14,8 @@ namespace TranslatedZlibWrap
 into the room `reserve` made. -/
 theorem be_loop (F w : Nat) (hw : w ≤ 4) (hF : w < F) (x : UInt64) (l : Bytes) (d : ByteArray) (h : Filled l d)
     (hr : d.size + w ≤ l.repr.size) :
-    Yields F (Wado.loop (l, Int32.ofNat 0) fun s =>
-      if (!decide (s.snd < Int32.ofNat w)) = true then pure (Step.done 0 (s.fst, s.snd))
-      else do
-        let r ← «core:prelude/list.wado/core:prelude/list.wado/List<u8>::push_within_capacity$unchecked» s.fst
-          (Wado.cast (x >>> Wado.cast ((Int32.ofNat w - Int32.ofNat 1 - s.snd) * Int32.ofNat 8)))
-        pure (Step.next (r.snd, s.snd + Int32.ofNat 1)))
+    Yields F (Wado.loop (l, Int32.ofNat 0)
+      («core:prelude/bytes.wado/core:prelude/bytes.wado/ByteList::push_be<u32>$loop_1» x (Int32.ofNat w)))
       (0, (pushes l d.size (fun i => leByte x.toNat (w - 1 - i)) w, Int32.ofNat w)) := by
   have hc := h.cap
   refine loop_yields _ _ (fun i => (pushes l d.size (fun i => leByte x.toNat (w - 1 - i)) i, Int32.ofNat i))
@@ -27,9 +23,10 @@ theorem be_loop (F w : Nat) (hw : w ≤ 4) (hF : w < F) (x : UInt64) (l : Bytes)
   · intro i hi
     obtain ⟨⟨⟨⟨hu, hsz, -⟩, -⟩, -⟩, hrs⟩ := pushes_holds l d (fun i => leByte x.toNat (w - 1 - i)) h i (by omega)
     simp only [ByteArray.size_append, byteRun_size] at hu hsz
-    wado_step [push_within_ok _ _ _ hu (by omega), hi, le_byte x (w - 1 - i) (by omega)]
+    wado_step [«core:prelude/bytes.wado/core:prelude/bytes.wado/ByteList::push_be<u32>$loop_1»,
+      push_within_ok _ _ _ hu (by omega), hi, le_byte x (w - 1 - i) (by omega)]
     exact Yields.pure_of_eq rfl
-  · wado_step
+  · wado_step [«core:prelude/bytes.wado/core:prelude/bytes.wado/ByteList::push_be<u32>$loop_1»]
     exact Yields.pure_of_eq rfl
 
 theorem byteRun_be32 (v : UInt32) : byteRun (fun i => leByte v.toNat (4 - 1 - i)) 4 = be32 v := by
