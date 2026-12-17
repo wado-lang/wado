@@ -3744,9 +3744,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let tt = self.tysys.type_table.borrow();
                 tt.meet([on, key], [their_target, their_key])
             };
-            let at_meet = |meet: &Meet, ty: TypeId| {
-                self.tysys.type_table.borrow_mut().at_meet(meet, ty)
-            };
+            let at_meet =
+                |meet: &Meet, ty: TypeId| self.tysys.type_table.borrow_mut().at_meet(meet, ty);
             // Each impl of an overlapping pair meets the other, so the pair is
             // reported once, at the impl of the trait listed later. An impl a
             // newtype inherits knows no newtype, so it is reported here.
@@ -3757,7 +3756,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         let Some(meet) = meet(on, head) else {
                             return false;
                         };
-                        !self.tysys.type_table.borrow().one_at(&meet, output, their_output)
+                        !self
+                            .tysys
+                            .type_table
+                            .borrow()
+                            .one_at(&meet, output, their_output)
                             && self.bounds_hold_at(def, &meet, Unsettled::MayHold)
                             && self.bounds_hold_at(block, &meet, Unsettled::MayHold)
                     })

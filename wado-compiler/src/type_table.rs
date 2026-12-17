@@ -8269,9 +8269,13 @@ impl TypeTable {
     /// each parameter once across the list.
     pub fn covers<const N: usize>(&self, general: [TypeId; N], specific: [TypeId; N]) -> bool {
         let mut subst = IndexMap::default();
-        general.into_iter().zip(specific).all(|(general, specific)| {
-            self.unify_apart((Side::Left, general), (Side::Right, specific), &mut subst)
-        }) && subst.keys().all(|&(side, _)| side == Side::Left)
+        general
+            .into_iter()
+            .zip(specific)
+            .all(|(general, specific)| {
+                self.unify_apart((Side::Left, general), (Side::Right, specific), &mut subst)
+            })
+            && subst.keys().all(|&(side, _)| side == Side::Left)
     }
 
     /// Where the types `a` and `b` of two declarations' heads meet: the most

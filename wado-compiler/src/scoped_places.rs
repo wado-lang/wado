@@ -735,11 +735,11 @@ impl Checker<'_> {
     /// The write to `target`, whose held element `value_walk` runs inside.
     fn write_target(&mut self, target: &Expr, span: Span, value_walk: impl FnOnce(&mut Self)) {
         let open = self.scopes.len();
-        let refused = self
-            .held_element(Write::Assign(target))
-            .is_some_and(|(element, held_after)| {
-                self.hold(element, ScopeKind::Held, Some(held_after), target.span())
-            });
+        let refused =
+            self.held_element(Write::Assign(target))
+                .is_some_and(|(element, held_after)| {
+                    self.hold(element, ScopeKind::Held, Some(held_after), target.span())
+                });
         value_walk(self);
         self.visit_subscripts(target);
         self.scopes.truncate(open);
