@@ -196,6 +196,25 @@ pub(super) fn resolve_param_names(params: &[NirParam]) -> IndexMap<u32, String> 
     out
 }
 
+/// What declaring a WIR local for TIR local `index` of type `ty` requires. A
+/// local split into one local per field has no whole local, nor has a
+/// parameter reaching here (its ABI split it, or it is a unit), so a whole read
+/// or write of either is a lowering bug; and a unit has no Wasm local at all.
+fn assert_declares_a_local(index: u32, param_count: usize, split: bool, ty: &WirType) {
+    assert!(
+        index as usize >= param_count,
+        "[WIR] parameter {index} has no local of its own: its ABI split it or it is a unit"
+    );
+    assert!(
+        !split,
+        "[WIR] local {index} is split into its fields, so it has no whole local"
+    );
+    assert!(
+        !matches!(ty, WirType::Unit),
+        "[WIR] local {index} is a unit, which has no Wasm local"
+    );
+}
+
 /// Pre-compute the WIR-side name for every TIR local index, once, so
 /// [`FunctionTranslator::local_name`] is an O(1) lookup rather than a scan of
 /// `params` and `local_names` per reference. Parameters come from
@@ -1066,8 +1085,8 @@ pub(super) struct FunctionTranslator<'a, 'b> {
     /// `$tmp` was never assigned a struct ref.
     pub(super) multi_value_split_locals: IndexMap<u32, IndexMap<String, (WirLocalId, WirType)>>,
     /// Locals bound once and never assigned again.
-    // Only one of those may be split: a second definition would `LocalSet` a
-    // base local the split never declared.
+    // Only one of those may be split: a second definition would `LocalSet` the
+    // base local the split leaves out.
     settled_locals: IndexSet<u32>,
     /// Set while lowering a call whose N results have a taker: the split locals
     /// of a `let` bind, the wildcards of a discard, or a pass-through return.
@@ -1100,14 +1119,20 @@ impl FunctionTranslator<'_, '_> {
     }
 
     /// The WIR local of TIR local `index`, declared the first time it is asked
-    /// for.
+    /// for. A parameter's locals are mapped at entry, so only a body local is
+    /// declared here.
     pub(super) fn local_id(&mut self, index: u32) -> WirLocalId {
         if let Some(&local) = self.tir_locals.get(&index) {
             return local;
         }
-        let local = self
-            .locals
-            .add(self.local_name(index), self.local_wir_type(index));
+        let ty = self.local_wir_type(index);
+        assert_declares_a_local(
+            index,
+            self.tir_func.params.len(),
+            self.multi_value_split_locals.contains_key(&index),
+            &ty,
+        );
+        let local = self.locals.add(self.local_name(index), ty);
         self.tir_locals.insert(index, local);
         local
     }
@@ -3915,6 +3940,29 @@ mod tests {
             .map(|p| (p.local_index, p.name.clone()))
             .collect();
         assert_eq!(resolve_local_names(&raw, &params), resolved);
+    }
+
+    #[test]
+    fn a_body_local_past_the_parameters_is_declared() {
+        assert_declares_a_local(2, 2, false, &WirType::I32);
+    }
+
+    #[test]
+    #[should_panic(expected = "parameter")]
+    fn a_parameter_with_no_local_of_its_own_is_never_declared() {
+        assert_declares_a_local(1, 2, false, &WirType::I32);
+    }
+
+    #[test]
+    #[should_panic(expected = "split")]
+    fn a_split_local_is_never_declared_whole() {
+        assert_declares_a_local(2, 2, true, &WirType::I32);
+    }
+
+    #[test]
+    #[should_panic(expected = "unit")]
+    fn a_unit_local_is_never_declared() {
+        assert_declares_a_local(2, 2, false, &WirType::Unit);
     }
 
     fn param_named(name: &str, local_index: u32) -> NirParam {
