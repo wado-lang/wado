@@ -598,9 +598,9 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::slic
 
 type "functype//core:prelude/traits.wado/shared_cell.wado/Point^core:prelude/traits.wado/Inspect::inspect$specialized0$sroa[f.buf]$specialized0$dae[self]" = fn(ref "core:prelude/string.wado//String");  // TypeId(202)
 
-type "functype//core:prelude/traits.wado/shared_cell.wado/Point^core:prelude/traits.wado/Inspect::inspect$specialized0$sroa[f.buf]$specialized1$sroa[self.x]" = fn(i32, ref "core:prelude/string.wado//String");  // TypeId(203)
+type "functype//core:prelude/traits.wado/shared_cell.wado/Counter^core:prelude/traits.wado/Inspect::inspect$sroa[self.hits.value]" = fn(i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(203)
 
-type "functype//core:prelude/traits.wado/shared_cell.wado/Counter^core:prelude/traits.wado/Inspect::inspect$sroa[self.hits.value]" = fn(i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(204)
+type "functype//core:prelude/traits.wado/shared_cell.wado/Point^core:prelude/traits.wado/Inspect::inspect$specialized0$sroa[f.buf]$specialized1$sroa[self.x]" = fn(i32, ref "core:prelude/string.wado//String");  // TypeId(204)
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(205)
 
@@ -657,12 +657,12 @@ global global:core:prelude/traits.wado::$const_obj_47: ref "core:prelude/string.
 global global:core:prelude/traits.wado::$const_obj_48: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(67, 111, 117, 110, 116, 101, 114), used: 7 };
 global global:core:prelude/format.wado::$const_obj_55: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(38), used: 1 };
 global global:core:prelude/shared.wado::$const_obj_72: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(83, 104, 97, 114, 101, 100, 40), used: 7 };
-global global:core:prelude/traits.wado::$const_obj_153: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(125), used: 1 };
-global global:core:prelude/traits.wado::$const_obj_155: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 32), used: 2 };
-global global:core:prelude/traits.wado::$const_obj_156: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(123), used: 1 };
-global global:core:prelude/traits.wado::$const_obj_157: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(104, 105, 116, 115), used: 4 };
-global global:core:prelude/traits.wado::$const_obj_167: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32, 125), used: 2 };
-global global:core:prelude/traits.wado::$const_obj_169: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(123, 32), used: 2 };
+global global:core:prelude/traits.wado::$const_obj_153: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32, 125), used: 2 };
+global global:core:prelude/traits.wado::$const_obj_154: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 32), used: 2 };
+global global:core:prelude/traits.wado::$const_obj_155: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(123, 32), used: 2 };
+global global:core:prelude/traits.wado::$const_obj_156: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(104, 105, 116, 115), used: 4 };
+global global:core:prelude/traits.wado::$const_obj_166: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(125), used: 1 };
+global global:core:prelude/traits.wado::$const_obj_169: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(123), used: 1 };
 
 fn "shared_cell.wado/$test_4_an_index_and_a_for_loop_dereference_a_cell"() {
     let $v_0: i32;
@@ -976,14 +976,16 @@ cells[1]: "), used: 132 }, s1: struct.new "core:prelude/string.wado//String" { r
 
 fn "shared_cell.wado/$cm_export__$test_9_a_path_through_a_cell_is_writable_under_a__"() {
     let $load_2: ref "shared_cell.wado//Point";
-    let $v_3: i32;
+    let $v_4: i32;
     let held: ref "shared_cell.wado//Point";
+    let elements: ref "Array<&mut shared_cell.wado/Point>";
     local.tee held(struct.new "shared_cell.wado//Point" { x: 0, y: 0 }).x = 2;
-    local.tee $load_2(builtin::array_get_value<ref "shared_cell.wado//Point">(array.new_fixed<ref "shared_cell.wado//Point">(held), 0)).x = $load_2.x + 1;
+    local.tee $load_2(builtin::array_get_value<ref "shared_cell.wado//Point">(local.tee elements(array.new_fixed<ref "shared_cell.wado//Point">(held)), 0)).x = $load_2.x + 1;
     $load_2.y = 7;
-    if @unlikely(local.tee $v_3(held.x + held.y) != 10) {
+    builtin::array_set<ref "shared_cell.wado//Point">(elements, 0, $load_2);
+    if @unlikely(local.tee $v_4(held.x + held.y) != 10) {
         cold_path;
-        "shared_cell.wado/$test_9_a_path_through_a_cell_is_writable_under_a__$cold0"($v_3);
+        "shared_cell.wado/$test_9_a_path_through_a_cell_is_writable_under_a__$cold0"($v_4);
         unreachable;
     }
     "wasi/task-return"(0);
@@ -1176,9 +1178,9 @@ a: "), used: 117 }, s1: struct.new "core:prelude/string.wado//String" { repr: ar
     unreachable;
 }
 
-fn "shared_cell.wado/$test_9_a_path_through_a_cell_is_writable_under_a__$cold0"($v_3) {
+fn "shared_cell.wado/$test_9_a_path_through_a_cell_is_writable_under_a__$cold0"($v_4) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<shared_cell.wado/$tmpl$ebaa20f4a908b504,[i32]>"(struct.new "shared_cell.wado//$tmpl$ebaa20f4a908b504" { h0: $v_3, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_9_a_path_through_a_cell_is_writable_under_a__ at shared_cell.wado:145
+    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<shared_cell.wado/$tmpl$ebaa20f4a908b504,[i32]>"(struct.new "shared_cell.wado//$tmpl$ebaa20f4a908b504" { h0: $v_4, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_9_a_path_through_a_cell_is_writable_under_a__ at shared_cell.wado:145
 condition: shape.origin.sum() == 10
 shape.origin.sum(): "), used: 152 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_9_a_path_through_a_cell_is_writable_under_a__ at shared_cell.wado:145
 condition: shape.origin.sum() == 10
@@ -2114,15 +2116,15 @@ fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<s
     let $load_0: ref "core:prelude/string.wado//String";
     "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<shared_cell.wado/Counter>$sroa[f.buf]"(local.tee $load_0(f.buf));
     let $mv_arg_2: ref "core:prelude/string.wado//String";
-    $mv_arg_2 = global:core:prelude/traits.wado::$const_obj_156;
+    $mv_arg_2 = global:core:prelude/traits.wado::$const_obj_169;
     "core:prelude/format.wado/core:prelude/format.wado/Formatter::open_brace<core:prelude/string.wado/String>$specialized0"(f, $mv_arg_2.repr, $mv_arg_2.used);
     "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_newline_indent"(f.indent, $load_0);
-    "core:prelude/string.wado/core:prelude/string.wado/String::push_str<&core:prelude/string.wado/String>$specialized2"(local.tee $load_0(f.buf), global:core:prelude/traits.wado::$const_obj_157);
-    "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to$specialized0"(global:core:prelude/traits.wado::$const_obj_155, $load_0);
+    "core:prelude/string.wado/core:prelude/string.wado/String::push_str<&core:prelude/string.wado/String>$specialized2"(local.tee $load_0(f.buf), global:core:prelude/traits.wado::$const_obj_156);
+    "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to$specialized0"(global:core:prelude/traits.wado::$const_obj_154, $load_0);
     "core:prelude/shared.wado/Shared<i32>^core:prelude/traits.wado/Inspect::inspect$sroa[self.value.value]"(v, f);
     $load_0 = f.buf;
     "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to$specialized1"(global:core:prelude/traits.wado::$const_obj_45, $load_0);
-    $load_0 = global:core:prelude/traits.wado::$const_obj_153;
+    $load_0 = global:core:prelude/traits.wado::$const_obj_166;
     "core:prelude/format.wado/core:prelude/format.wado/Formatter::close_brace<core:prelude/string.wado/String>$specialized0"(f, $load_0.repr, $load_0.used);
     return;
 }
@@ -3776,6 +3778,21 @@ fn "core:prelude/traits.wado/shared_cell.wado/Point^core:prelude/traits.wado/Ins
     builtin::array_copy<u8>(f.repr, start_25, global:core:prelude/traits.wado::$const_obj_9, 0, 2);
 }
 
+fn "core:prelude/traits.wado/shared_cell.wado/Counter^core:prelude/traits.wado/Inspect::inspect$sroa[self.hits.value]"(self, f) {
+    let $load_1: ref "core:prelude/string.wado//String";
+    if f.alternate {
+        "core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<shared_cell.wado/Counter,[Shared<i32>]>$sroa[v.hits.value]"(self, f);
+        return;
+    }
+    "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<shared_cell.wado/Counter>$sroa[f.buf]"(local.tee $load_1(f.buf));
+    "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to$specialized0"(global:core:prelude/traits.wado::$const_obj_155, $load_1);
+    "core:prelude/string.wado/core:prelude/string.wado/String::push_str<&core:prelude/string.wado/String>$specialized2"($load_1, global:core:prelude/traits.wado::$const_obj_156);
+    "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to$specialized0"(global:core:prelude/traits.wado::$const_obj_154, $load_1);
+    "core:prelude/shared.wado/Shared<i32>^core:prelude/traits.wado/Inspect::inspect$sroa[self.value.value]"(self, f);
+    $load_1 = f.buf;
+    "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to$specialized0"(global:core:prelude/traits.wado::$const_obj_153, $load_1);
+}
+
 fn "core:prelude/traits.wado/shared_cell.wado/Point^core:prelude/traits.wado/Inspect::inspect$specialized0$sroa[f.buf]$specialized1$sroa[self.x]"(self, f) {
     let $load_4: ref Array<u8>;
     let new_used_25: i32;
@@ -3850,21 +3867,6 @@ fn "core:prelude/traits.wado/shared_cell.wado/Point^core:prelude/traits.wado/Ins
     new_used_25 = f.used;
     f.used = self;
     builtin::array_copy<u8>(f.repr, new_used_25, global:core:prelude/traits.wado::$const_obj_9, 0, 2);
-}
-
-fn "core:prelude/traits.wado/shared_cell.wado/Counter^core:prelude/traits.wado/Inspect::inspect$sroa[self.hits.value]"(self, f) {
-    let $load_1: ref "core:prelude/string.wado//String";
-    if f.alternate {
-        "core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<shared_cell.wado/Counter,[Shared<i32>]>$sroa[v.hits.value]"(self, f);
-        return;
-    }
-    "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<shared_cell.wado/Counter>$sroa[f.buf]"(local.tee $load_1(f.buf));
-    "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to$specialized0"(global:core:prelude/traits.wado::$const_obj_169, $load_1);
-    "core:prelude/string.wado/core:prelude/string.wado/String::push_str<&core:prelude/string.wado/String>$specialized2"($load_1, global:core:prelude/traits.wado::$const_obj_157);
-    "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to$specialized0"(global:core:prelude/traits.wado::$const_obj_155, $load_1);
-    "core:prelude/shared.wado/Shared<i32>^core:prelude/traits.wado/Inspect::inspect$sroa[self.value.value]"(self, f);
-    $load_1 = f.buf;
-    "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to$specialized0"(global:core:prelude/traits.wado::$const_obj_167, $load_1);
 }
 
 export fn "shared_cell.wado/$cm_export__$test_0_a_cell_is_written_without_mut__and_through_a__" as "$test_0_a_cell_is_written_without_mut__and_through_a__"
