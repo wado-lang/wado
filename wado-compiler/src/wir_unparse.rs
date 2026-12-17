@@ -4,12 +4,14 @@
 //! The output uses Wado syntax for type definitions (struct, variant, enum)
 //! and WAT-style mnemonics for arithmetic instructions (i32.add, f64.mul, etc.).
 
+use crate::name::VARIANT_DISCRIMINANT_FIELD;
 use crate::tir::EffectRef;
 use crate::unparse::ListWriter;
 use crate::wir::{
     WirAbstractHeapType, WirArrayType, WirData, WirEnumType, WirExport, WirExportDesc, WirField,
-    WirFlagsType, WirFuncType, WirFunction, WirGlobal, WirImport, WirImportDesc, WirInstr,
-    WirMemoryRef, WirPackage, WirStructType, WirType, WirTypeDef, WirTypeId, WirVariantType,
+    WirFieldIdx, WirFlagsType, WirFuncType, WirFunction, WirGlobal, WirImport, WirImportDesc,
+    WirInstr, WirMemoryRef, WirPackage, WirStructType, WirType, WirTypeDef, WirTypeId,
+    WirVariantType,
 };
 
 /// Unparse a `WirPackage` into pseudo-Wado source code.
@@ -195,6 +197,19 @@ impl<'a> WirUnparser<'a> {
             Some(s.fields.iter().map(|f| f.name.clone()).collect())
         } else {
             None
+        }
+    }
+
+    /// The name of field `field` of the struct `type_id`; a variant's only
+    /// field is its discriminant.
+    fn field_name(&self, type_id: &WirTypeId, field: WirFieldIdx) -> &'a str {
+        match &self.types[type_id.index() as usize] {
+            WirTypeDef::Struct(s) => &s.field(field).name,
+            WirTypeDef::Variant(_) => {
+                assert_eq!(field, WirFieldIdx::VARIANT_DISCRIMINANT);
+                VARIANT_DISCRIMINANT_FIELD
+            }
+            other => unreachable!("a field of {other:?} accessed"),
         }
     }
 
@@ -1193,21 +1208,24 @@ impl<'a> WirUnparser<'a> {
                 });
             }
             WirInstr::StructGet {
-                field_name, expr, ..
-            } => {
-                self.unparse_instr_inline(expr);
-                self.write(".");
-                self.write(field_name);
-            }
-            WirInstr::StructSet {
-                field_name,
+                type_id,
+                field,
                 expr,
-                value,
                 ..
             } => {
                 self.unparse_instr_inline(expr);
                 self.write(".");
-                self.write(field_name);
+                self.write(self.field_name(type_id, *field));
+            }
+            WirInstr::StructSet {
+                type_id,
+                field,
+                expr,
+                value,
+            } => {
+                self.unparse_instr_inline(expr);
+                self.write(".");
+                self.write(self.field_name(type_id, *field));
                 self.write(" = ");
                 self.unparse_instr_inline(value);
             }

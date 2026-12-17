@@ -54,6 +54,7 @@ mod translate;
 mod types;
 
 pub use context::DEFINED_FUNC_BASE;
+pub(crate) use types::ResourceField;
 
 /// Build a `WirPackage` from a linked `NirPackage`.
 pub fn build_wir_package(package: &NirPackage) -> WirPackage {
