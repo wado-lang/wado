@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797494269459,
+  "lastUpdate": 1797495688385,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -95141,6 +95141,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/c2e0a3584a22a5a4a02ad787ce483526f0d5310a"
         },
         "date": 1797494268662,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7701,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25860,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 347167,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ba0ce6958b5611aba93ae3649bcb3d1b8b5a91ab",
+          "message": "Merge pull request #3104 from wado-lang/claude/lean-kraft-left\n\nrefactor(lean): one closed form of Huffman.left from the Kraft sum",
+          "timestamp": "2026-12-17T16:47:31+09:00",
+          "tree_id": "ceba46d19bd450472e7d188c70d48216bc2b19e8",
+          "url": "https://github.com/wado-lang/wado/commit/ba0ce6958b5611aba93ae3649bcb3d1b8b5a91ab"
+        },
+        "date": 1797495687112,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
