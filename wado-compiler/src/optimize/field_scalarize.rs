@@ -22,7 +22,7 @@ use crate::nir_visitor::NirRefVisitor;
 use crate::optimize::alias::bound_value;
 use crate::optimize::arena_query::{is_local, stmt_diverges};
 use crate::optimize::gate::FunctionGate;
-use crate::optimize::heap_effect::{Effect, HeapEffects, HeapEffectsCache, HeapFrame};
+use crate::optimize::heap_effect::{Effect, FrameParam, HeapEffects, HeapEffectsCache, HeapFrame};
 use crate::tir::{ResolvedType, TypeId};
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -291,8 +291,7 @@ fn scalarize_function(
         return false;
     }
     let aliases = collect_function_aliases(body, type_table);
-    let params: Vec<u32> = func.params.iter().map(|p| p.local_index).collect();
-    let frame = HeapFrame::new(effects, body, &params);
+    let frame = HeapFrame::new(effects, body, &FrameParam::of(&func.params));
     let analysis = HfsAnalysis {
         aliases: &aliases,
         effects,

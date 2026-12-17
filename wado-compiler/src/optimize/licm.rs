@@ -34,7 +34,9 @@ use crate::optimize::arena_query::{
     stmt_diverges, storage_root,
 };
 use crate::optimize::condition_implication::eliminate_at_root;
-use crate::optimize::heap_effect::{Effect, HeapEffects, HeapEffectsCache, LazyHeapFrame};
+use crate::optimize::heap_effect::{
+    Effect, FrameParam, HeapEffects, HeapEffectsCache, LazyHeapFrame,
+};
 
 /// Field writes by pointee type, each with the local the write goes through
 /// where its receiver is one.
@@ -236,10 +238,10 @@ pub fn apply_licm(
         if func.body.is_none() {
             return false;
         }
-        let param_locals: Vec<u32> = func.params.iter().map(|p| p.local_index).collect();
+        let params = FrameParam::of(&func.params);
         let rule = LicmRule {
             effects: &effects,
-            params: &param_locals,
+            params: &params,
             applied: Cell::new(false),
         };
         let id = func.id;
@@ -274,7 +276,7 @@ pub fn apply_licm(
 /// function LICM walk at the body root.
 pub(super) struct LicmRule<'a> {
     effects: &'a HeapEffects<'a>,
-    params: &'a [u32],
+    params: &'a [FrameParam],
     applied: Cell<bool>,
 }
 
@@ -319,7 +321,7 @@ impl<'a> LicmCtx<'a> {
     fn new(
         type_table: &'a TypeTable,
         effects: &'a HeapEffects<'a>,
-        params: &'a [u32],
+        params: &'a [FrameParam],
         locals: &[NirLocal],
     ) -> Self {
         let hoist_locals = locals

@@ -200,6 +200,13 @@ internal struct Grown {
     internal present: Poly,
 }
 
+/// An axis a pass grows, and the length the graph owes its past to be, or none
+/// where an input outside the cache carries it.
+internal struct GrownLength {
+    internal grown: Grown,
+    internal owed: Option<Poly>,
+}
+
 /// What each tensor is called inside `build`, each a value the backend holds.
 internal struct Operands {
     internal values: HashMap<String, String> = HashMap::new(),
@@ -368,12 +375,12 @@ impl Symbols {
         self.order.push(*symbol);
     }
 
-    /// Each grown symbol bound to the length the graph owes it, where `owed`
+    /// Each grown symbol bound to the length the graph owes it, where `grown`
     /// gives one.
-    internal fn derive_owed(&mut self, owed: &List<[Grown, Option<Poly>]>) {
-        for let [g, length] of *owed {
-            if let Some(l) = length {
-                self.derive(&g.symbol, &l);
+    internal fn derive_owed(&mut self, grown: &List<GrownLength>) {
+        for let g of *grown {
+            if let Some(l) = g.owed {
+                self.derive(&g.grown.symbol, &l);
             }
         }
     }
@@ -387,7 +394,7 @@ impl Symbols {
     internal fn padded(
         &self,
         padded: &List<String>,
-        grown: &List<[Grown, Option<Poly>]>,
+        grown: &List<GrownLength>,
         conditions: &List<String>,
         names: &Names,
     ) -> Symbols {
@@ -398,8 +405,8 @@ impl Symbols {
         for let symbol of *padded {
             symbols.lengths[symbol] = `lengths.${self.idents[symbol]}`;
         }
-        for let [g, _] of *grown {
-            symbols.grown.insert(g.symbol);
+        for let g of *grown {
+            symbols.grown.insert(g.grown.symbol);
         }
         symbols.derive_owed(grown);
         return symbols;

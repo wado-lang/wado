@@ -21,29 +21,6 @@ are those of the trees, and `rle` and `rle_extra` hold its instructions.
 
 namespace TranslatedDynamicPlan
 
-/-- Lengths whose Kraft sum is at most 1 leave `Huffman.left` nonnegative. -/
-theorem kraft_le_left (L : Nat → Nat) (S m : Nat) (hLm : ∀ x, x < S → L x ≤ m) (hm : m ≤ 15)
-    (hK : sumTo (fun x => if 1 ≤ L x then 2 ^ (m - L x) else 0) S ≤ 2 ^ m) :
-    0 ≤ (Huffman.ofLengths (lensArr L S)).left := by
-  rw [Huffman.left, left_foldl _ (countOf L S) (fun l hl _ => by
-    rw [count_ofLengths _ l (by omega), blCount_lensArr L S l hl]) maxBits (Nat.le_refl _)]
-  have h15 := kraft_counts L 15 S (fun x hx => by have := hLm x hx; omega)
-  have hsc : sumTo (fun x => if 1 ≤ L x then 2 ^ (15 - L x) else 0) S =
-      2 ^ (15 - m) * sumTo (fun x => if 1 ≤ L x then 2 ^ (m - L x) else 0) S := by
-    rw [← sumTo_mul]
-    apply sumTo_congr
-    intro x hx
-    have := hLm x hx
-    split
-    · rw [← Nat.pow_add]; congr 1; omega
-    · rfl
-  have hle : 2 ^ (15 - m) * sumTo (fun x => if 1 ≤ L x then 2 ^ (m - L x) else 0) S ≤ 2 ^ (15 - m) * 2 ^ m :=
-    Nat.mul_le_mul_left _ hK
-  rw [← Nat.pow_add, show 15 - m + m = 15 by omega, ← hsc, h15] at hle
-  have := lft_kraft (countOf L S) 15
-  rw [show maxBits = 15 from rfl]
-  omega
-
 theorem sum_used_le (f g : Nat → Nat) (B : Nat) : ∀ S, (∀ x, x < S → g x ≤ B) →
     sumTo (fun x => if 0 < f x then g x else 0) S ≤ (TranslatedHuffmanLengths.usedTo f S).length * B
   | 0, _ => by simp [sumTo]
@@ -764,8 +741,9 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
           done ++ rleOps (cl.drop c) = rleOps cl ∧ done.length ≤ c)
         (fun s => T - s.2.2.toBitVec.toNat)
         (fun r => Filled r.2.1 (symBytes (rleOps cl)) ∧ IntsHas r.2.2.1 (extInts (rleOps cl))) F ?_
-        ⟨0, [], rfl, Nat.zero_le _, ⟨⟨rfl, fun _ h => absurd h (by simp [symBytes, bytesOf, ByteArray.size]),
-          by simp [symBytes, bytesOf, ByteArray.size], by simp [symBytes, bytesOf, ByteArray.size]⟩, by simp⟩,
+        ⟨0, [], rfl, Nat.zero_le _, ⟨⟨⟨rfl, by simp [symBytes, bytesOf, ByteArray.size],
+          fun _ h => absurd h (by simp [symBytes, bytesOf, ByteArray.size])⟩, by simp [symBytes, bytesOf, ByteArray.size]⟩,
+          by simp⟩,
           ⟨rfl, Nat.zero_le _, by simp, fun _ h => absurd h (by simp [extInts])⟩,
           by simp, Nat.le_refl _⟩
         (by show T - (Int32.ofNat 0).toBitVec.toNat < F; rw [toNat_ofNat 0 (by omega)]; omega) _ ?_

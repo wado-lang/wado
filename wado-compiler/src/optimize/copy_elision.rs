@@ -25,7 +25,7 @@ use crate::nir_package::{LentParts, NirPackage};
 
 use super::arena_query::holds_reference;
 use super::gate::{FunctionGate, GatedPass};
-use super::heap_effect::{HeapEffects, HeapEffectsCache, HeapFrame, params_of_bit};
+use super::heap_effect::{FrameParam, HeapEffects, HeapEffectsCache, HeapFrame, params_of_bit};
 
 /// Returns whether any copy was elided or any call lent to.
 pub fn elide_value_copies(
@@ -43,7 +43,7 @@ pub fn elide_value_copies(
                 return false;
             }
             let mut func = functions[fid.index()].borrow_mut();
-            let params: Vec<u32> = func.params.iter().map(|p| p.local_index).collect();
+            let params = FrameParam::of(&func.params);
             let Some(body) = func.body.as_mut() else {
                 return false;
             };
@@ -101,7 +101,7 @@ fn copy_unobserved(
 fn elidable_copies(
     body: &Body,
     effects: &HeapEffects,
-    params: &[u32],
+    params: &[FrameParam],
     value_copies: &[bool],
 ) -> Vec<Site> {
     let mut copies = copy_calls(body, value_copies);
@@ -120,7 +120,7 @@ fn elidable_copies(
 fn lendable_copies(
     body: &Body,
     effects: &HeapEffects,
-    params: &[u32],
+    params: &[FrameParam],
     value_copies: &[bool],
 ) -> Option<(Vec<Site>, LentParts)> {
     let mut copies = copy_calls(body, value_copies);
@@ -217,7 +217,7 @@ fn lend_returned_parts(
         }
         let lendable = gate.exec().map(&candidates, |&fi| {
             let f = functions[fi].borrow();
-            let params: Vec<u32> = f.params.iter().map(|p| p.local_index).collect();
+            let params = FrameParam::of(&f.params);
             let body = f.body.as_ref().expect("a candidate has a body");
             lendable_copies(body, &effects, &params, value_copies)
         });
@@ -232,7 +232,7 @@ fn lend_returned_parts(
             let Some(body) = f.body.as_ref() else {
                 return Vec::new();
             };
-            let params: Vec<u32> = f.params.iter().map(|p| p.local_index).collect();
+            let params = FrameParam::of(&f.params);
             lent_calls(body, &effects, &params, &lenders)
         });
         (lenders, lent)
@@ -279,7 +279,7 @@ fn lend_returned_parts(
 fn lent_calls(
     body: &Body,
     effects: &HeapEffects,
-    params: &[u32],
+    params: &[FrameParam],
     lenders: &[Option<Lender>],
 ) -> Vec<(ExprId, FuncId)> {
     let mut calls = Vec::new();

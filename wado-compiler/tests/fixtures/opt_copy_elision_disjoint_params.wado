@@ -1,0 +1,32 @@
+// A copy of what one parameter holds shares its source where another
+// parameter's writes cannot reach it: values are copied on assignment, so two
+// parameters whose types do not nest hold disjoint objects, short of a
+// reference between them.
+struct Preds { met: List<i32>, origin: i32 = -1 }
+struct Dfa { keys: List<i32> }
+
+#[inline("never")]
+fn start(d: &mut Dfa, p: &Preds) -> i32 {
+    d.keys.extend(&p.met);
+    d.keys.push(p.origin);
+    return d.keys.len();
+}
+
+#[inline("never")]
+fn walk(d: &mut Dfa, p: &Preds, c: i32) -> i32 {
+    return start(d, &Preds { ..*p, origin: c });
+}
+
+test "a copy shares what only its own parameter reaches" {
+    let mut d = Dfa { keys: [] };
+    let p = Preds { met: [1, 2] };
+    assert walk(&mut d, &p, 7) == 3;
+    assert p.met.len() == 2;
+}
+
+__DATA__
+{
+    "wir_pass": {"O2": ["nir/copy_elision"]},
+    "test": {},
+    "wir_not_expect:O2": ["$array_clone_"]
+}

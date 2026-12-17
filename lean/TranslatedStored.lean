@@ -97,7 +97,7 @@ theorem storedBytes_length (x : List UInt8) :
 termination_by x.length
 decreasing_by simp; omega
 
-abbrev Bytes := «core:prelude/list.wado/List<u8>»
+open TranslatedInflateZlib (Bytes)
 
 theorem leBytes_two (v : Nat) : leBytes v 2 = bytesOf [leByte v 0, leByte v 1] := rfl
 
