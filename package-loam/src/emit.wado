@@ -995,12 +995,13 @@ fn emit_compute(
     let returned = crossing.returned;
     let has_cache = crossing.has_cache();
     let mut compute = FnSpec::new("compute", Vis::Pub);
-    let mut room: Option<Room> = null;
-    if let Some(axes) = decoding {
-        room = Option::Some(Room { symbol: axes.total, spelled: "room as i64" });
-    }
-    let entry = prepared_entry(context, &mut compute, given, &room)?;
-    if room matches { Some(_) } {
+    let lengths = match decoding {
+        Some(axes) => EntryLengths::Room(Room { symbol: axes.total, spelled: "room as i64" }),
+        null => EntryLengths::Given,
+    };
+    let room = lengths matches { Room(_) };
+    let entry = prepared_entry(context, &mut compute, given, &lengths)?;
+    if room {
         compute.add_param({ name: "room", type: "i32" });
     }
     let Entry { lines: mut lines, symbols: mut symbols, arguments, class, chosen, cache_fits } = entry;
@@ -1053,7 +1054,7 @@ fn emit_compute(
             "_",
         );
     emit_model(w);
-    let room_note = if decoding matches { Some(_) } {
+    let room_note = if room {
         "\nThe cache holds `room` positions past these, for the steps to come.";
     } else {
         "";
@@ -1065,7 +1066,7 @@ compiled for the capacities.${room_note}`,
     );
     w.blank();
     compute.emit(w, |w| {
-        if decoding matches { Some(_) } {
+        if room {
             w.line(`refuse(unmet(room as i64, "room must not be negative"));`);
         }
         for let line of entry_lines(context, &symbols, &lines) {
@@ -1113,15 +1114,23 @@ struct Apart {
     past: String,
 }
 
-/// The entry `spec`, its inputs and the cache given, up to the program it runs.
-/// Where `apart` is given, each row's lengths are its own, moved from the
-/// host's to the row's past in `pasts`.
+/// The lengths an entry runs its program at.
+variant EntryLengths {
+    /// The lengths the inputs give.
+    Given,
+    /// Those, and room past them for the steps to come.
+    Room(Room),
+    /// Each row's own, moved from the host's to the row's past in `pasts`.
+    Apart(Apart),
+}
+
+/// The entry `spec`, its inputs and the cache given, up to the program it runs
+/// at `lengths`.
 fn prepared_entry(
     context: &EntryContext,
     spec: &mut FnSpec,
     mut symbols: Symbols,
-    room: &Option<Room>,
-    apart: Option<Apart> = null,
+    lengths: &EntryLengths,
 ) -> Result<Entry, EmitError> {
     let EntryContext { graph, checked, prepared, built } = *context;
     let Prepared { names, carriers, padded, kept, experts, crossing, grown, conditions, .. } = prepared;
@@ -1159,7 +1168,7 @@ fn prepared_entry(
     }
     // A step past what the graph owes reads past a table, and answers anyway.
     let mut at_end: Option<Symbols> = null;
-    if let Some(r) = room {
+    if let Room(r) = lengths {
         let mut end = symbols;
         let mut moving: List<String> = [r.symbol];
         moving.extend(&grown.into_iter().map(|g| g.grown.symbol).collect());
@@ -1191,7 +1200,7 @@ fn prepared_entry(
         }
         lines.push(wado`refuse(unmet(${held_extent} - ${past}, "${g.past} holds fewer positions than ${g.symbol}"));`);
     }
-    let mut capacities = at_capacities(&mut symbols, &mut lines, padded, grown, names, room)?;
+    let mut capacities = at_capacities(&mut symbols, &mut lines, padded, grown, names, lengths)?;
     // The cache was computed before the pass this call begins.
     if has_cache {
         lines.push("retain_fields(backend, cache);");
@@ -1229,7 +1238,7 @@ fn prepared_entry(
     let read = &built.read;
     if !read.is_empty() {
         // The host's one length, which every row shares, or each row's own.
-        let [axes, extents] = if apart matches { Some(_) } {
+        let [axes, extents] = if lengths matches { Apart(_) } {
             ["[Slots]", "[pasts.len()]"];
         } else if built.per_row {
             ["[Slots]", "[1]"];
@@ -1240,9 +1249,9 @@ fn prepared_entry(
         for let symbol of *read {
             let ident = symbols.ident(&symbol);
             let host = symbols.spell(&Poly::symbol(&symbol))?;
-            let data = match &apart {
-                null => `[${host}]`,
-                Some(a) => if moves_a_step(&symbol, &a.total, grown)? {
+            let data = match lengths {
+                _::Given | Room(_) => `[${host}]`,
+                Apart(a) => if moves_a_step(&symbol, &a.total, grown)? {
                     at_each_past(host, symbols.spell(&Poly::symbol(&a.past))?);
                 } else {
                     `List::<i64>::filled(pasts.len(), ${host})`;
@@ -1378,13 +1387,13 @@ fn emit_decode(
 ) -> Result<(), EmitError> {
     let checked = context.checked;
     let Prepared { names, crossing, padded, .. } = context.prepared;
-    let apart = rows_past matches { Some(_) };
+    let lengths = match &rows_past {
+        Some(past) => EntryLengths::Apart(Apart { total: axes.total, past: *past }),
+        null => EntryLengths::Room(Room { symbol: axes.total, spelled: "(steps - 1) as i64" }),
+    };
+    let apart = lengths matches { Apart(_) };
     let mut decode = FnSpec::new(if apart { DECODE_ROWS } else { DECODE }, Vis::Pub);
-    let room = if apart { null } else { Option::Some(Room { symbol: axes.total, spelled: "(steps - 1) as i64" }) };
-    let entry = prepared_entry(context, &mut decode, given, &room, rows_past.map(|past| Apart {
-        total: axes.total,
-        past,
-    }))?;
+    let entry = prepared_entry(context, &mut decode, given, &lengths)?;
     if apart {
         decode.add_param({ name: "pasts", type: "&List<i64>" });
     }
@@ -1394,10 +1403,9 @@ fn emit_decode(
     let ids = names.get(&axes.ids);
     let chooses = !entry.chosen.is_empty();
     let total = symbols.spell(&Poly::symbol(&axes.total))?;
-    let at = if let Some(rows_past) = &rows_past {
-        at_each_past(total, symbols.spell(&Poly::symbol(rows_past))?);
-    } else {
-        `[${total}]`;
+    let at = match &lengths {
+        Apart(a) => at_each_past(total, symbols.spell(&Poly::symbol(&a.past))?),
+        _::Given | Room(_) => `[${total}]`,
     };
     lines.push(`let decoding = Decoding::new(backend, sampling, ended, steps, ${at});`);
     lines.push("let sampler = sampling.sampler();");
@@ -1807,7 +1815,7 @@ fn emit_least_extents(
     let mut symbols = Symbols::at_one(carriers, names);
     symbols.derive_owed(grown);
     let mut lines: List<String> = [];
-    let mut capacities = at_capacities(&mut symbols, &mut lines, padded, grown, names, &null)?;
+    let mut capacities = at_capacities(&mut symbols, &mut lines, padded, grown, names, &EntryLengths::Given)?;
     let mut extents: List<String> = [];
     for let a of &arguments.taken {
         extents.push(if a.crossed matches { _::Length } {
@@ -1892,11 +1900,11 @@ fn at_capacities(
     padded: &List<String>,
     grown: &List<GrownLength>,
     names: &Names,
-    room: &Option<Room>,
+    lengths: &EntryLengths,
 ) -> Result<Symbols, EmitError> {
     let mut capacities = *symbols;
     let grows = |symbol: &String| grown.into_iter().find(|g| g.grown.symbol == *symbol);
-    let more = if let Some(r) = room {
+    let more = if let Room(r) = lengths {
         ` + ${r.spelled}`;
     } else {
         "";
@@ -1907,7 +1915,7 @@ fn at_capacities(
     for let symbol of ordered {
         let capacity = names.get(&capacity_key(&symbol));
         let Some({ grown: g, .. }) = grows(&symbol) else {
-            let own_more = if room matches { Some(r) && r.symbol == symbol } { more } else { "" };
+            let own_more = if lengths matches { Room(r) && r.symbol == symbol } { more } else { "" };
             lines.push(
                 `let ${capacity} = capacity_of(to_extent(${symbols.spell(&Poly::symbol(&symbol))?}${own_more})) as i64;`,
             );
