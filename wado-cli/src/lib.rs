@@ -38,6 +38,7 @@ pub mod lean;
 pub mod lsp;
 pub mod manifest;
 mod markdown;
+mod markdown_examples;
 mod marl;
 pub mod metadata_embed;
 pub mod new;

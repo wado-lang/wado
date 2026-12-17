@@ -65,7 +65,7 @@ use super::const_branch_prune::BranchPruneRule;
 use super::dce::{DescriptorCache, callee_descriptor};
 use super::elide_local::ElideRule;
 use super::field_facts::BindingsMemo;
-use super::heap_effect::{HeapEffectsCache, LazyHeapFrame};
+use super::heap_effect::{FrameParam, HeapEffectsCache, LazyHeapFrame};
 use super::writes::{EngineFacts, modifies_any_root};
 use super::{bounds, value_range};
 use crate::module_source::ModuleSource;
@@ -261,8 +261,7 @@ pub(super) fn version_loops(
                 address_taken_locals,
                 ..
             } = func.parts();
-            let frame =
-                LazyHeapFrame::new(&effects, params.iter().map(|p| p.local_index).collect());
+            let frame = LazyHeapFrame::new(&effects, FrameParam::of(params));
             let body = body.expect("checked above");
             let mut engine = facts.engine(id, body, buffers, locals, params, address_taken_locals);
 

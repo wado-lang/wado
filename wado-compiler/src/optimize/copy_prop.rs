@@ -29,7 +29,9 @@ use super::value_copy::mutation::MutationOracle;
 use crate::optimize::arena_query::{
     bare_promoted_local, buried_promoted_reads, promoted_local_reads, reachable_nodes,
 };
-use crate::optimize::heap_effect::{HeapEffects, HeapEffectsCache, LazyHeapFrame, field_path};
+use crate::optimize::heap_effect::{
+    FrameParam, HeapEffects, HeapEffectsCache, LazyHeapFrame, field_path,
+};
 use crate::optimize::value_copy::mutation::build_param_mut;
 
 #[derive(Debug, Clone)]
@@ -983,9 +985,10 @@ fn propagate_at_root(
     engine: &mut Engine,
     oracle: &MutationOracle<'_>,
     copy_value_id: Option<FuncId>,
-    param_count: usize,
+    params: &[FrameParam],
     effects: &HeapEffects<'_>,
 ) -> bool {
+    let param_count = params.len();
     let type_table = engine.type_table();
     let mut ever_changed = false;
     loop {
@@ -997,7 +1000,7 @@ fn propagate_at_root(
             copy_value_id,
             aliases,
             scans,
-            heap: LazyHeapFrame::new(effects, (0..param_count as u32).collect()),
+            heap: LazyHeapFrame::new(effects, params.to_vec()),
         };
         let analysis = analyze_function_body(engine.body, &ctx);
         if analysis.bindings.is_empty() {
@@ -1065,9 +1068,9 @@ fn propagate_at_root(
 pub(super) struct CopyPropRule<'a> {
     oracle: MutationOracle<'a>,
     copy_value_id: Option<FuncId>,
-    /// Locals `0..param_count` are the function's parameters (external
-    /// storage the `&mut`-alias map treats as rooting no function local).
-    param_count: usize,
+    /// The function's parameters, locals `0..params.len()` (external storage
+    /// the `&mut`-alias map treats as rooting no function local).
+    params: Vec<FrameParam>,
     effects: &'a HeapEffects<'a>,
     applied: Cell<bool>,
 }
@@ -1084,7 +1087,7 @@ impl Rule for CopyPropRule<'_> {
             engine,
             &self.oracle,
             self.copy_value_id,
-            self.param_count,
+            &self.params,
             self.effects,
         )
     }
@@ -1110,7 +1113,7 @@ pub fn propagate_copies(
         let rule = CopyPropRule {
             oracle: MutationOracle::new(&param_mut),
             copy_value_id,
-            param_count: func.params.len(),
+            params: FrameParam::of(&func.params),
             effects: &effects,
             applied: Cell::new(false),
         };

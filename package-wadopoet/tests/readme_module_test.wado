@@ -1,0 +1,8 @@
+use { CodeWriter, ModuleSpec } from "wado-lang:wadopoet";
+
+test {
+    let module = ModuleSpec::new("my-script", ["point.schema.json"]);
+    let mut w = CodeWriter::new();
+    module.emit(&mut w);
+    assert w.to_string().starts_with("#![generated(by = \"my-script\"");
+}

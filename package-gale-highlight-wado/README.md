@@ -9,10 +9,15 @@ holds the design of the highlight queries.
 
 ## Library
 
+<!-- {"source": "./tests/readme_test.wado"} -->
+
 ```wado
 use { highlight } from "wado-lang:gale-highlight-wado";
 
-let fragment = highlight("let x = 1;"); // <span class="..."> HTML
+test {
+    let fragment = highlight("let x = 1;");
+    assert fragment.starts_with("<span class=\"keyword\">let</span> x");
+}
 ```
 
 - `highlight(source: String) -> String` — render to an HTML fragment. Never

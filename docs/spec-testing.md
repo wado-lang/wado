@@ -172,8 +172,9 @@ The `#![TODO]` inner attribute applies TODO semantics to an entire module:
 
 A run reports a third axis beside the two above: compile (passed / failed),
 over every [discovered](#test-discovery) file. It exits non-zero when any test
-fails, any TODO test unexpectedly passes, or any file fails to compile other
-than a `#![TODO]` module, which counts as a pending TODO instead.
+fails, any TODO test unexpectedly passes, any file fails to compile other
+than a `#![TODO]` module, which counts as a pending TODO instead, or any
+[Markdown example](#markdown-examples) fails.
 
 ### Cached Results
 
@@ -298,6 +299,45 @@ tests/
 ```
 
 Rationale: [WEP: Test Discovery](./wep-2026-05-02-test-discovery.md).
+
+## Markdown Examples
+
+A run reads each `*.md` file in a package wherever it would compile a `*.wado`
+file at the same path: the walk, a path argument, `--filter` and
+`[test].exclude` select both alike. A Markdown file in no package is not read.
+
+A ` ```wado ` block names the file it quotes in an HTML comment directly before
+it, with blank lines allowed between:
+
+````markdown
+<!-- {"source": "./tests/readme_test.wado"} -->
+
+```wado
+assert 1 + 1 == 2;
+```
+````
+
+A comment whose body opens with `{` is a reference. It holds exactly the key
+`source`, a string; any other body, key or value is a failure. Every other
+comment names nothing.
+
+A block that names a file fails unless:
+
+- the path, relative to the Markdown file, stays inside the package;
+- the named file holds the block verbatim: its lines, in order and contiguous,
+  each shifted by one indentation prefix shared by all of them, a blank line
+  matching a blank line;
+- this run compiles the named file. A file skipped as a [cached
+  result](#cached-results) counts as compiled.
+
+Every `wado` block of the `README.md` at a package's root names a file. In any
+other Markdown file, a block that names nothing is not checked.
+
+Each failure is reported at the Markdown file and the line of the block's
+opening fence, and fails the run.
+
+Rationale:
+[WEP: Markdown Examples Quote Tested Files](./wep-2026-12-16-markdown-examples.md).
 
 ## Coverage
 

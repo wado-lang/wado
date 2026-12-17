@@ -7,11 +7,15 @@ patterns, sealed and extension types, and string interpolation nested to any
 depth. Where the grammar is found to disagree with the Dart SDK, it is changed
 to parse as the SDK does.
 
+<!-- {"source": "./tests/readme_test.wado"} -->
+
 ```wado
 use { parse } from "wado-lang:gale-dart";
 
-let result = parse("void main() => print('hi');");
-assert result.diagnostics.is_empty();
+test {
+    let result = parse("void main() => print('hi');");
+    assert result.diagnostics.is_empty();
+}
 ```
 
 `parse` returns the generated parser's result: a flat concrete syntax tree

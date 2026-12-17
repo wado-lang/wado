@@ -25,7 +25,7 @@ theorem be_loop (F w : Nat) (hw : w ≤ 4) (hF : w < F) (x : UInt64) (l : Bytes)
   refine loop_yields _ _ (fun i => (pushes l d.size (fun i => leByte x.toNat (w - 1 - i)) i, Int32.ofNat i))
     w F rfl hF ?_ ?_
   · intro i hi
-    obtain ⟨⟨⟨hu, -, hsz, -⟩, -⟩, hrs⟩ := pushes_holds l d (fun i => leByte x.toNat (w - 1 - i)) h i (by omega)
+    obtain ⟨⟨⟨⟨hu, hsz, -⟩, -⟩, -⟩, hrs⟩ := pushes_holds l d (fun i => leByte x.toNat (w - 1 - i)) h i (by omega)
     simp only [ByteArray.size_append, byteRun_size] at hu hsz
     wado_step [push_within_ok _ _ _ hu (by omega), hi, le_byte x (w - 1 - i) (by omega)]
     exact Yields.pure_of_eq rfl

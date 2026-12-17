@@ -116,11 +116,15 @@ theorem of_bytes_ok (input : Bytes) (data : ByteArray) (hu : input.used = Int32.
 
 /-! ## Reading the header and the trailer -/
 
-/-- `input` holds `data`. -/
-structure Rep (input : Bytes) (data : ByteArray) : Prop where
-  hu : input.used = Int32.ofNat data.size
-  hd : ∀ k, k < data.size → input.repr[k]! = data[k]!
-  hsz : data.size ≤ input.repr.size
+/-- A translated byte list or string, by its `repr` and `used`, holds the
+bytes `d`. -/
+structure HoldsBytes (repr : Array UInt8) (used : Int32) (d : ByteArray) : Prop where
+  hu : used = Int32.ofNat d.size
+  hsz : d.size ≤ repr.size
+  hd : ∀ k < d.size, repr[k]! = d[k]!
+
+/-- `input` holds `data`, fewer than `2^30` bytes. -/
+structure Rep (input : Bytes) (data : ByteArray) : Prop extends HoldsBytes input.repr input.used data where
   h30 : data.size < 2 ^ 30
 
 theorem slice_len {input : Bytes} {data : ByteArray} (hr : Rep input data) :
