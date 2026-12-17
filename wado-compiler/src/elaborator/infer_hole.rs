@@ -666,7 +666,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// parts the two leave open: whether it is assignable to the bound, or
     /// `Deferred` while a part names an open variable.
     fn fits_fn_bound(&mut self, answer: TypeId, bound: TypeId) -> TypeCheckResult {
-        let pairs = self.tysys.type_table.borrow().fn_parts_paired(answer, bound);
+        let pairs = self
+            .tysys
+            .type_table
+            .borrow()
+            .fn_parts_paired(answer, bound);
         let Some(pairs) = pairs else {
             return TypeCheckResult::Incompatible;
         };
