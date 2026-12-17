@@ -67,15 +67,17 @@ enum LiteralKey {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum KeyedAccess {
     Read,
+    /// `c[i] = v`, which writes the element whole.
     Write,
-    /// A method call's receiver, read or written as the method says.
+    /// A subscript a write passes through, or a method call's receiver, read
+    /// or written as the method says.
     Either,
 }
 
 impl KeyedAccess {
     /// The indexing traits whose impls serve the access, each with its method:
     /// `IndexValue` and `IndexRef` for a read, `IndexAssign` and `IndexRefMut`
-    /// for a write, and all four for a receiver.
+    /// for a whole-element write, and all four otherwise.
     pub(super) fn serving(self) -> &'static [(CompilerItem, &'static str)] {
         match self {
             Self::Read => &[
@@ -1202,12 +1204,22 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if !self.tysys.has_struct_head(base) {
             return LiteralKey::Unsettled;
         }
-        let lookup_type = self.tysys.newtype_base_lookup(base);
-        let Some((candidates, _)) = self.index_lookup_or_newtype_base(base, lookup_type, |s, t| {
-            Some(s.index_key_candidates(t, access)).filter(|c| !c.is_empty())
-        }) else {
-            return LiteralKey::Unsettled;
-        };
+        let mut candidates = self.index_key_candidates(base, access);
+        // A newtype dispatches each trait at each key to its own impl, else to
+        // the one it inherits.
+        let inherited_from = self.tysys.newtype_base_lookup(base);
+        if inherited_from != base {
+            let inherited: Vec<KeyCandidate> = self
+                .index_key_candidates(inherited_from, access)
+                .into_iter()
+                .filter(|c| {
+                    !candidates
+                        .iter()
+                        .any(|own| own.method == c.method && own.key == c.key)
+                })
+                .collect();
+            candidates.extend(inherited);
+        }
         self.settle_literal_key(candidates, key)
     }
 

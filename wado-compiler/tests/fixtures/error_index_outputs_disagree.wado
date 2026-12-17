@@ -98,6 +98,26 @@ impl<T> IndexRefMut<i32> for Crate<T> {
     }
 }
 
+// Two generic impls overlap where neither instantiates the other: both serve
+// `Bin<i32>` at an `i32` key.
+struct Bin<T> {
+    t: T,
+}
+
+impl<K> IndexValue<K> for Bin<i32> {
+    type Output = i32;
+
+    fn index_value(&self, _index: K) -> i32 {
+        return self.t;
+    }
+}
+
+impl<T> IndexAssign<i32> for Bin<T> {
+    type Output = String;
+
+    fn index_assign(&mut self, _index: i32, _value: String) {}
+}
+
 export fn run() {}
 
 __DATA__
@@ -106,6 +126,7 @@ __DATA__
     "compile_errors_contains": [
         "`IndexRef<i32>` for 'Lent' names `Output = &Shown`, but `IndexValue<i32>` names `Output = Shown`",
         "`IndexValue<i32>` for 'Booth' names `Output = Shown`, but `IndexRefMut<i32>` names `Output = Kept`",
-        "`IndexValue<i32>` for 'Crate<i32>' names `Output = Shown`, but `IndexRefMut<i32>` names `Output = Kept`"
+        ":93:1: analysis error: `IndexRefMut<i32>` for 'Crate<T>' names `Output = Kept`, but `IndexValue<i32>` names `Output = Shown`",
+        ":115:1: analysis error: `IndexAssign<i32>` for 'Bin<T>' names `Output = String`, but `IndexValue<i32>` names `Output = i32`"
     ]
 }

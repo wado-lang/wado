@@ -9,13 +9,13 @@
 use crate::Lints;
 use crate::ast::{
     AstId, AstVisitor, Attribute, Block, Condition, ConditionElement, Expr, Function, IfExpr,
-    Literal, LiteralExpr, MatchExpr, Pattern, Stmt, UnaryOp, attrs_allow, inner_attrs_allow, lint,
-    walk_block, walk_expr, walk_function, walk_pattern, walk_stmt,
+    IndexExpr, Literal, LiteralExpr, MatchExpr, Pattern, Stmt, UnaryOp, attrs_allow,
+    inner_attrs_allow, lint, walk_block, walk_expr, walk_function, walk_pattern, walk_stmt,
 };
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::module_source::ModuleSource;
 use crate::semantics::Semantics;
-use crate::source_place;
+use crate::source_place::{self, Write, landing_subscripts};
 use crate::tir::{ResolvedType, TypeId};
 use crate::token::Span;
 use crate::unparse::unparse_expr_source;
@@ -220,38 +220,41 @@ impl Checker<'_> {
                 place.spelled = format!("{}.{}", place.spelled, access.field);
                 Some(place)
             }
-            Expr::Index(index) => {
-                let mut place = self.place(&index.expr)?;
-                let spelled = unparse_expr_source(&index.index);
-                place.spelled = format!("{}[{spelled}]", place.spelled);
-                let constant = match &index.index {
-                    Expr::Literal(LiteralExpr {
-                        value: Literal::Number(repr),
-                        ..
-                    }) => repr.replace('_', "").parse::<u64>().ok(),
-                    _ => None,
-                };
-                let tuple = self.sem.expression_type(index.expr.id()).is_some_and(|ty| {
-                    let types = &self.sem.types;
-                    types.is_tuple(types.peel_refs(ty))
-                });
-                place.steps.push(match constant {
-                    Some(n) if tuple => Step::Field(n.to_string()),
-                    Some(n) => Step::At(n),
-                    None => {
-                        let (reads, calls) = self.reads(&index.index);
-                        Step::Index {
-                            reads,
-                            spelled,
-                            fixed: !calls,
-                        }
-                    }
-                });
-                Some(place)
-            }
+            Expr::Index(index) => self.index_place(index),
             Expr::Unary(unary) if unary.op == UnaryOp::Deref => self.place(&unary.expr),
             _ => None,
         }
+    }
+
+    /// The element `index` names, as [`Self::place`] reads one.
+    fn index_place(&self, index: &IndexExpr) -> Option<Place> {
+        let mut place = self.place(&index.expr)?;
+        let spelled = unparse_expr_source(&index.index);
+        place.spelled = format!("{}[{spelled}]", place.spelled);
+        let constant = match &index.index {
+            Expr::Literal(LiteralExpr {
+                value: Literal::Number(repr),
+                ..
+            }) => repr.replace('_', "").parse::<u64>().ok(),
+            _ => None,
+        };
+        let tuple = self.sem.expression_type(index.expr.id()).is_some_and(|ty| {
+            let types = &self.sem.types;
+            types.is_tuple(types.peel_refs(ty))
+        });
+        place.steps.push(match constant {
+            Some(n) if tuple => Step::Field(n.to_string()),
+            Some(n) => Step::At(n),
+            None => {
+                let (reads, calls) = self.reads(&index.index);
+                Step::Index {
+                    reads,
+                    spelled,
+                    fixed: !calls,
+                }
+            }
+        });
+        Some(place)
     }
 
     /// The variables `expr` reads, and whether it calls anything, which may
@@ -523,15 +526,32 @@ impl Checker<'_> {
         }
     }
 
-    /// The places of a type replaced on assignment that `args` lend by `&mut`.
+    /// The places `args` lend by `&mut` that the call's end stores back to:
+    /// the outermost element a lent place holds a copy of, which `IndexAssign`
+    /// stores back whole, or else a place of a type replaced on assignment.
     fn scoped_operands(&self, args: &[Expr]) -> Vec<(Place, Span)> {
         args.iter()
             .filter_map(|arg| {
                 let Expr::Unary(unary) = arg else {
                     return None;
                 };
+                if unary.op != UnaryOp::MutRef {
+                    return None;
+                }
+                let held = landing_subscripts(Write::Lend(&unary.expr), &self.sem.types, |id| {
+                    self.sem.expression_type(id)
+                })
+                .into_iter()
+                .rfind(|index| self.sem.stores_element_back(index.id));
+                if let Some(element) = held {
+                    let place = Place {
+                        spelled: unparse_expr_source(&unary.expr),
+                        ..self.index_place(element)?
+                    };
+                    return Some((place, arg.span()));
+                }
                 let ty = self.sem.expression_type(unary.expr.id())?;
-                (unary.op == UnaryOp::MutRef && self.stores_back(ty))
+                self.stores_back(ty)
                     .then(|| Some((self.place(&unary.expr)?, arg.span())))?
             })
             .collect()

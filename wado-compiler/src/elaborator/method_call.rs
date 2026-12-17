@@ -25,7 +25,7 @@ use super::callee::StaticMethodRef;
 use super::coercion::ExpectedReturn;
 use super::instantiate::{InstanceKind, Instantiation};
 use super::method_lookup::{MethodInferenceInput, settled_impl_args};
-use super::operators::{Write, receiver_subscripts_of};
+use super::operators::receiver_subscripts_of;
 use super::pending_selection::{DispatchSite, PendingCall};
 use super::reflect::ReflectDispatch;
 use super::scope::{BoundsOf, ParamRef, ScopedBound};
@@ -48,6 +48,7 @@ use crate::elaborator::trait_env::BlanketReceiver;
 use crate::elaborator::types::{ImplMemberKind, RequiredTrait};
 use crate::name::FqTraitName;
 use crate::resolve::Resolution;
+use crate::source_place::Write;
 use crate::synthesis::template::{blanket_impl_args, ref_blanket_instance};
 use crate::unparse::unparse_type_into;
 

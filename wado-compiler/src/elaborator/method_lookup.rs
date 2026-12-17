@@ -19,7 +19,7 @@ use crate::name::{
     ARRAY_TYPE_NAME, LocalMethodName, MethodName, SHARED_TYPE_NAME, TUPLE_TYPE_NAME,
     display_generic_name,
 };
-use crate::source_place::{self, Step};
+use crate::source_place::{self, Step, Write, reachable_subscripts};
 use crate::tir::{
     EffectRows, FunctionRef, MonomorphInfo, ProjectionAnswer, ResolvedType, SlotProjections,
     StructDef, TraitRef, TypeArgMap, TypeId, TypeParamId, impl_args_in_slot_order,
@@ -35,7 +35,7 @@ use super::call::{
 use super::infer::{infer_var_answers, unify};
 use super::infer_hole::{BoundRows, DeclaredBound, Obligation};
 use super::instantiate::Instantiated;
-use super::operators::{Write, reachable_subscripts, receiver_subscripts_of};
+use super::operators::receiver_subscripts_of;
 use super::reify::collect_compound_hoists;
 use super::sig::{InstantiatedImplSig, MethodSig, Param, ReceivedSig};
 use super::synth::{ArgClass, ArgSource, KeyedAccess, OpaqueReason};
@@ -3715,7 +3715,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// indexing trait names on its target at its key, the target's own impl or
     /// the one a newtype target inherits: a subscript takes whichever trait its
     /// access needs, so they must agree on the element.
-    pub(super) fn enforce_index_outputs_agree(&mut self, impl_block: &ast::ImplBlock) {
+    pub(super) fn enforce_index_outputs_agree(&self, impl_block: &ast::ImplBlock) {
         let output_traits = KeyedAccess::Either.serving();
         let def = self.tysys.def_at(impl_block.id);
         let sig = self.tysys.signatures.impl_sig(def).clone();
@@ -3733,39 +3733,39 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         let target = self.tysys.type_table.borrow().impl_target_whole(def);
         let inherited_from = self.tysys.newtype_base_lookup(target);
-        for (at, &(other, method_name)) in output_traits.iter().enumerate() {
+        for (at, &(other, _)) in output_traits.iter().enumerate() {
             if at == position {
                 continue;
             }
-            // A pair that finds each other is reported once, at the impl of
-            // the trait listed later. One the other does not find back, as a
-            // generic impl does not find an instance's, is reported here, and
-            // so is an impl a newtype inherits.
-            let found = match self.find_indexing_trait_impl(target, other, method_name, Some(key)) {
-                Some(own)
-                    if at < position
-                        || !self.finds_index_impl(
-                            own.impl_def,
-                            item,
-                            output_traits[position].1,
-                            key,
-                            def,
-                        ) =>
-                {
-                    Some(own)
-                }
-                Some(_) => None,
-                None if inherited_from != target => {
-                    self.find_indexing_trait_impl(inherited_from, other, method_name, Some(key))
-                }
-                None => None,
+            // Each impl of an overlapping pair meets the other, so the pair is
+            // reported once, at the impl of the trait listed later. An impl a
+            // newtype inherits knows no newtype, so it is reported here.
+            let clash = |on: TypeId, theirs: &[[TypeId; 3]]| {
+                let tt = self.tysys.type_table.borrow();
+                let overlapping: Vec<_> = theirs
+                    .iter()
+                    .filter_map(|&t| Some((t, tt.overlapping_outputs_agree([on, key, output], t)?)))
+                    .collect();
+                (
+                    !overlapping.is_empty(),
+                    overlapping.into_iter().find(|&(_, agree)| !agree),
+                )
             };
-            let Some(found) = found else {
+            let (own_overlap, own_clash) = clash(target, &self.index_impl_heads(target, other));
+            let found = match own_clash {
+                _ if !own_overlap && inherited_from != target => {
+                    clash(
+                        inherited_from,
+                        &self.index_impl_heads(inherited_from, other),
+                    )
+                    .1
+                }
+                Some(own) if at < position => Some(own),
+                _ => None,
+            };
+            let Some(([_, _, other_output], _)) = found else {
                 continue;
             };
-            if found.output_type == output {
-                continue;
-            }
             let tt = self.tysys.type_table.borrow();
             let at_key = |item: CompilerItem| {
                 let trait_ = self
@@ -3783,7 +3783,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 type_name: tt.name(target),
                 output: tt.name(output),
                 other_trait: at_key(other),
-                other_output: tt.name(found.output_type),
+                other_output: tt.name(other_output),
                 span: impl_block.span,
             };
             drop(tt);
@@ -3791,19 +3791,29 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// Whether the lookup of `item` at `key` on the target of the impl `from`
-    /// finds the impl `def`.
-    fn finds_index_impl(
-        &mut self,
-        from: DefId,
-        item: CompilerItem,
-        method_name: &str,
-        key: TypeId,
-        def: DefId,
-    ) -> bool {
-        let target = self.tysys.type_table.borrow().impl_target_whole(from);
-        self.find_indexing_trait_impl(target, item, method_name, Some(key))
-            .is_some_and(|back| back.impl_def == def)
+    /// The `[target, key, Output]` of each impl of the indexing trait `item`
+    /// declared on `target`'s declaration, whatever instance it covers.
+    fn index_impl_heads(&self, target: TypeId, item: CompilerItem) -> Vec<[TypeId; 3]> {
+        let Some(trait_) = self.tysys.compiler_trait_def(item) else {
+            return Vec::new();
+        };
+        let tt = self.tysys.type_table.borrow();
+        self.tysys
+            .trait_env
+            .all_impl_keys(&self.impl_target_of(target))
+            .into_iter()
+            .filter_map(|block| {
+                let sig = self.tysys.signatures.impl_sig(block);
+                match sig.trait_type_args[..] {
+                    [key] if sig.trait_decl == Some(trait_) => Some([
+                        tt.impl_target_whole(block),
+                        key,
+                        *sig.associated_types.get("Output")?,
+                    ]),
+                    _ => None,
+                }
+            })
+            .collect()
     }
 
     /// Find an `IndexRef` impl for a type. `expected_index_type` disambiguates

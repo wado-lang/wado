@@ -12,7 +12,6 @@ use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::defs::DefId;
 use crate::elaborator::assert::AssertCaptureContext;
 use crate::elaborator::call::DefaultTypeBinding;
-use crate::elaborator::operators::{Write, reachable_subscripts};
 use crate::elaborator::reify::ReifyAssertCaptureContext;
 use crate::elaborator::sem::decls::ModuleDecls;
 use crate::elaborator::trait_env::TraitEnv;
@@ -26,6 +25,7 @@ use crate::name::{
 };
 use crate::reach::{Reach, Reaches};
 use crate::resolve::{Resolution, Resolutions};
+use crate::source_place::{Write, reachable_subscripts};
 use crate::tir::{LocalFrame, ResolvedType, StructDef, TirLocal, TypeArgMap, TypeId};
 use crate::token::Span;
 use crate::type_table::TypeTable;

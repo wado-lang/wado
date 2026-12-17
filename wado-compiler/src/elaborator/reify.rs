@@ -44,7 +44,7 @@ use super::coercion::{
 };
 use super::expr::UnionSource;
 use super::item::{bodiless_with_defaults, trait_methods_with_defaults};
-use super::operators::{Write, expected_type_use, landing_subscripts};
+use super::operators::expected_type_use;
 use super::sem::{BodyKey, ModuleSemantics, TypeAnnotations};
 use super::transposition::Transposition;
 use super::typecheck::{admits_condition, widens};
@@ -95,7 +95,7 @@ use crate::name::{
 };
 use crate::pgo::MarkMap;
 use crate::rarity::Mark;
-use crate::source_place;
+use crate::source_place::{self, Write, landing_subscripts};
 use crate::symbol::{Symbol, SymbolKind};
 use crate::synthesis::common::{
     assign, bare_cast, binary, bool_lit, builtin_call, class_in, cold_path_stmt, deref_expr,
@@ -6673,7 +6673,9 @@ impl<'a> Reify<'a> {
         writes
             .into_iter()
             .flat_map(|write| {
-                landing_subscripts(write, &self.tysys, |id| self.ann_expression_types(id))
+                landing_subscripts(write, &self.tysys.type_table.borrow(), |id| {
+                    self.ann_expression_types(id)
+                })
             })
             .collect()
     }
@@ -6857,15 +6859,18 @@ impl<'a> Reify<'a> {
             let value = callee.take();
             *callee = Self::hoist_once(ctx, value, "scoped_callee", &mut prefix);
         }
-        let last = args
+        // An element defaults read ahead of the call is in order already, and
+        // its argument may have been bound away from the place it holds.
+        let unread = |temp: u32| {
+            elements
+                .iter()
+                .any(|e| e.temp == temp && !e.prefix.is_empty())
+        };
+        let bound_ahead = args
             .iter()
-            .rposition(|arg| {
-                self.tysys
-                    .scoped_temp(arg)
-                    .is_some_and(|t| elements.iter().any(|e| e.temp == t))
-            })
-            .expect("a scoped element is an argument of the call that read it");
-        for (position, arg) in args.into_iter().enumerate().take(last + 1) {
+            .rposition(|arg| self.tysys.scoped_temp(arg).is_some_and(unread))
+            .map_or(0, |last| last + 1);
+        for (position, arg) in args.into_iter().enumerate().take(bound_ahead) {
             if let Some(temp) = self.tysys.scoped_temp(arg)
                 && take_held_prefix(&mut elements, temp, &mut prefix)
             {

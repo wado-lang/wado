@@ -23,7 +23,6 @@ use super::call::{CaseSite, DefaultWalk, WalkedDefault, slot_type_bindings};
 use super::coercion::{is_numeric_literal_expr, is_numeric_literal_target, range_endpoint_order};
 use super::exhaustiveness::{self, Case, DomainKind, IntDomain, Pat, Witness};
 use super::instantiate::{InstanceKind, Instantiated, Instantiation};
-use super::operators::Write;
 use super::pending_selection::{PendingOp, PendingOperator, Undecided};
 use super::synth::{ArgClass, KeyedAccess};
 use super::typecheck::{
@@ -53,7 +52,7 @@ use crate::escape::{unescape_byte, unescape_char};
 use crate::lexer::defaults_to_float;
 use crate::primitive::PrimitiveType;
 use crate::reach::Reach;
-use crate::source_place;
+use crate::source_place::{self, Write};
 use crate::tir::StructDef;
 use crate::type_table::AnonStructId;
 use std::cell::OnceCell;
@@ -166,12 +165,13 @@ pub(super) enum IndexAccess {
 }
 
 impl IndexAccess {
-    /// Which impls may serve it, and so which keys a literal may take.
+    /// Which impls may serve it, and so which keys a literal may take. A
+    /// `&mut` subscript is served by a read as well, whose copy `IndexAssign`
+    /// stores back, or nothing does where the write lands behind a cell.
     pub(super) fn keyed(self) -> KeyedAccess {
         match self {
             Self::Value | Self::Shared => KeyedAccess::Read,
-            Self::Mutable => KeyedAccess::Write,
-            Self::Receiver => KeyedAccess::Either,
+            Self::Mutable | Self::Receiver => KeyedAccess::Either,
         }
     }
 

@@ -3452,6 +3452,35 @@ impl TypeTable {
         RefKind::from_resolved(self.get(type_id)).is_some()
     }
 
+    /// Whether the pointee of `ty` can be written through it: every reference
+    /// layer `&mut`, read through newtypes at each. One `&` anywhere, as in
+    /// `&mut &T` or `&&mut T`, makes it immutable. A cell is a layer too, and
+    /// starts the answer again: what it holds is written whatever reached the
+    /// cell, so `&Shared<T>` is mutable and `Shared<&T>` is not. `None` for a
+    /// type that is neither a reference nor a cell.
+    pub fn reference_mutability(&self, ty: TypeId) -> Option<bool> {
+        let mut mutable = None;
+        let mut layer = self.representation_head(ty);
+        loop {
+            let inner = match self.get(layer) {
+                ResolvedType::Ref(inner) => {
+                    mutable = Some(false);
+                    *inner
+                }
+                ResolvedType::MutRef(inner) => {
+                    mutable = Some(mutable.unwrap_or(true));
+                    *inner
+                }
+                ResolvedType::Shared(inner) => {
+                    mutable = Some(true);
+                    *inner
+                }
+                _ => return mutable,
+            };
+            layer = self.representation_head(inner);
+        }
+    }
+
     pub fn make_ref(&mut self, inner: TypeId) -> TypeId {
         self.intern(ResolvedType::Ref(inner))
     }
@@ -8195,6 +8224,27 @@ impl TypeTable {
     pub fn targets_overlap(&self, a: TypeId, b: TypeId) -> bool {
         let mut subst = IndexMap::default();
         self.unify_apart((Side::Left, a), (Side::Right, b), &mut subst)
+    }
+
+    /// Whether two impls' `[target, key, output]` name one output wherever
+    /// their targets and keys both apply, their type parameters kept apart:
+    /// `None` where no type instantiates both, else whether the outputs are one
+    /// type under the most general instance of both.
+    pub fn overlapping_outputs_agree(&self, a: [TypeId; 3], b: [TypeId; 3]) -> Option<bool> {
+        let mut subst = IndexMap::default();
+        let mut unify =
+            |at: usize| self.unify_apart((Side::Left, a[at]), (Side::Right, b[at]), &mut subst);
+        if !(unify(0) && unify(1)) {
+            return None;
+        }
+        drop(unify);
+        let bound = subst.len();
+        // Binding a parameter more would make the outputs one only on a
+        // narrower instance than the overlap.
+        Some(
+            self.unify_apart((Side::Left, a[2]), (Side::Right, b[2]), &mut subst)
+                && subst.len() == bound,
+        )
     }
 
     fn unify_apart(

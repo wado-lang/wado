@@ -423,3 +423,104 @@ test "a destructuring target is stored back" {
     assert c.n == 3;
     assert x == 4;
 }
+
+fn read_after(t: &mut Tally, read: fn() -> i32 = || t.n) -> i32 {
+    t.n += 1;
+    return read();
+}
+
+test "a default reading a held element sees the call's write" {
+    let mut pairs = Pairs { n: 3 };
+    assert read_after(&mut pairs[0].left) == 4;
+    assert pairs.n == 4;
+}
+
+// A subscript that only reads its way to a cell writes through the cell, so it
+// needs no IndexAssign, even at a key a literal does not default to.
+struct Slot {
+    cell: Shared<Tally>,
+}
+
+struct Slots {
+    slot: Slot,
+}
+
+impl IndexValue<u32> for Slots {
+    type Output = Slot;
+
+    fn index_value(&self, _index: u32) -> Slot {
+        return self.slot;
+    }
+}
+
+fn bump_through<S: IndexValue<u32, Output = Slot>>(slots: &mut S) {
+    slots[0].cell.bump();
+}
+
+test "a write past a cell reads its way there" {
+    let cell = Shared::new(Tally { n: 0 });
+    let mut slots = Slots { slot: Slot { cell } };
+    slots[0].cell.bump();
+    slots[0].cell.n += 10;
+    bump_through(&mut slots);
+    assert cell.n == 12;
+}
+
+// A newtype's literal key settles among its own impls and the ones its base
+// lends it.
+type Annex = Slots;
+
+impl IndexAssign<String> for Annex {
+    type Output = Slot;
+
+    fn index_assign(&mut self, _index: String, value: Slot) {
+        self.slot = value;
+    }
+}
+
+test "a newtype's literal key reaches an inherited impl" {
+    let cell = Shared::new(Tally { n: 7 });
+    let annex: Annex = { slot: Slot { cell } };
+    assert annex[0].cell.n == 7;
+}
+
+// Through bounds, the impl a subscript dispatches to is the one its key admits.
+struct Pigeonholes {
+    tally: Tally,
+}
+
+impl IndexRef<String> for Pigeonholes {
+    type Output = Tally;
+
+    fn index_ref(&self, _index: String) -> &Tally {
+        return &self.tally;
+    }
+}
+
+impl IndexValue<i32> for Pigeonholes {
+    type Output = Tally;
+
+    fn index_value(&self, _index: i32) -> Tally {
+        return self.tally;
+    }
+}
+
+impl IndexAssign<i32> for Pigeonholes {
+    type Output = Tally;
+
+    fn index_assign(&mut self, _index: i32, value: Tally) {
+        self.tally = value;
+    }
+}
+
+fn set_first<
+    B: IndexRef<String, Output = Tally> + IndexValue<i32, Output = Tally> + IndexAssign<i32, Output = Tally>,
+>(b: &mut B) {
+    b[0].n = 5;
+}
+
+test "a bounded subscript takes the impl its key admits" {
+    let mut holes = Pigeonholes { tally: Tally { n: 0 } };
+    set_first(&mut holes);
+    assert holes.tally.n == 5;
+}

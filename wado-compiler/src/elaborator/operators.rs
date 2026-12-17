@@ -39,7 +39,9 @@ use crate::elaborator::trait_env::{ImplHeader, ImplTargetKey};
 use crate::elaborator::types::{IndexingTraitInfo, KeyCandidate, RequiredTrait};
 use crate::elaborator::tysys::{operator_compiler_item, operator_trait_method};
 use crate::name::FqTraitName;
-use crate::source_place::{self, Step as PlaceStep};
+use crate::source_place::{
+    self, Step as PlaceStep, Write, landing_subscripts, place_bases, reachable_subscripts,
+};
 
 /// An operand whose operators come from its bounds.
 struct BoundedOperand {
@@ -1592,7 +1594,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// [`landing_subscripts`], by the types the walk recorded.
     pub(super) fn landing_subscripts_of<'e>(&self, write: Write<'e>) -> Vec<&'e ast::IndexExpr> {
-        landing_subscripts(write, &self.tysys, |id| {
+        landing_subscripts(write, &self.tysys.type_table.borrow(), |id| {
             self.sem.types.expression_types.get(&id).copied()
         })
     }
@@ -2399,8 +2401,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// A subscript on a bounded container, dispatched through its bounds to
-    /// the first of [`IndexAccess::routes`] they declare. `None` where
-    /// `container` is not one; a missing trait is reported as `ERROR`.
+    /// the first of [`IndexAccess::routes`] they declare at its key. `None`
+    /// where `container` is not one; a missing trait is reported as `ERROR`.
     pub(super) fn dispatch_index_through_bounds(
         &mut self,
         index: &ast::IndexExpr,
@@ -2427,48 +2429,64 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .collect();
             self.refuse_ambiguous_literal_key(candidates, &key_class, index.index.span());
         }
-        for &item in access.routes() {
-            let Some((resolved, key)) =
-                self.index_method_through_bounds(&operand, index, container, item, ctx)
-            else {
-                continue;
-            };
-            let output = self.dispatch_trait_op_method(
-                container,
-                vec![(key, index.index.span())],
-                &resolved,
-                Some(index.id),
-            );
-            let element = if item == CompilerItem::IndexValue {
-                output
-            } else {
-                self.tysys.through_ref(output)
-            };
-            // The copy is stored back at the key it was read at, so only an
-            // `IndexAssign` bound at that key serves.
-            let key_type = resolved.param_types.first().copied();
-            self.settle_store_back(index.id, access, item, |this| {
-                let Some(assign) = this
-                    .bound_index_method(&operand, index, container, CompilerItem::IndexAssign, ctx)
-                    .filter(|assign| assign.param_types.first().copied() == key_type)
-                else {
-                    return false;
-                };
-                this.record_bound_index_assign(index.id, container, &assign);
-                true
-            });
-            if item != CompilerItem::IndexValue {
-                self.sem
-                    .types
-                    .operator_dispatch
-                    .get_mut(&index.id)
-                    .expect("dispatch_trait_op_method records the subscript it is given")
-                    .needs_deref = true;
-            }
-            return Some(element);
+        let mut declared: Vec<(CompilerItem, ResolvedTraitMethod)> = access
+            .routes()
+            .iter()
+            .filter_map(|&item| {
+                let resolved = self.bound_index_method(&operand, index, container, item, ctx)?;
+                Some((item, resolved))
+            })
+            .collect();
+        if declared.is_empty() {
+            self.report_index_bound_missing(&operand, index, access.routes()[0], ctx);
+            return Some(TypeTable::ERROR);
         }
-        self.report_index_bound_missing(&operand, index, access.routes()[0], ctx);
-        Some(TypeTable::ERROR)
+        // The first route a bound declares at the key. Where none admits it,
+        // the key is checked against the first declared.
+        let at = declared
+            .iter()
+            .position(|(_, resolved)| {
+                resolved
+                    .param_types
+                    .first()
+                    .is_none_or(|&key| self.class_admits(key, &key_class))
+            })
+            .unwrap_or(0);
+        let (item, resolved) = declared.swap_remove(at);
+        let key_type = resolved.param_types.first().copied();
+        let key = self.resolve_expr(&index.index, ctx, key_type);
+        let output = self.dispatch_trait_op_method(
+            container,
+            vec![(key, index.index.span())],
+            &resolved,
+            Some(index.id),
+        );
+        let element = if item == CompilerItem::IndexValue {
+            output
+        } else {
+            self.tysys.through_ref(output)
+        };
+        // The copy is stored back at the key it was read at, so only an
+        // `IndexAssign` bound at that key serves.
+        self.settle_store_back(index.id, access, item, |this| {
+            let Some(assign) = this
+                .bound_index_method(&operand, index, container, CompilerItem::IndexAssign, ctx)
+                .filter(|assign| assign.param_types.first().copied() == key_type)
+            else {
+                return false;
+            };
+            this.record_bound_index_assign(index.id, container, &assign);
+            true
+        });
+        if item != CompilerItem::IndexValue {
+            self.sem
+                .types
+                .operator_dispatch
+                .get_mut(&index.id)
+                .expect("dispatch_trait_op_method records the subscript it is given")
+                .needs_deref = true;
+        }
+        Some(element)
     }
 
     /// Report that no bound of `operand` declares `item`, the key still checked.
@@ -2932,82 +2950,6 @@ pub(super) fn projected_subscripts_of_place(target: &ast::Expr) -> Vec<AstId> {
 /// itself among them: a method that writes its receiver writes through each.
 pub(super) fn receiver_subscripts_of(place: &ast::Expr) -> Vec<&ast::IndexExpr> {
     reachable_subscripts(Write::Receiver(place))
-}
-
-/// Every subscript `write` may land in, before the places' types say where a
-/// reference or a cell stops it.
-pub(super) fn reachable_subscripts(write: Write<'_>) -> Vec<&ast::IndexExpr> {
-    written_subscripts(write, |_| false)
-}
-
-/// A write into a place, by how it reaches the place.
-#[derive(Clone, Copy)]
-pub(super) enum Write<'e> {
-    /// `place = v` and `place op= v`, which write through what `place`
-    /// projects from.
-    Assign(&'e ast::Expr),
-    /// `&mut place`, which writes the slot `place` names, whatever it holds.
-    Lend(&'e ast::Expr),
-    /// A method that writes its receiver `place`. A receiver that is a
-    /// reference or a cell is written behind, in what it names.
-    Receiver(&'e ast::Expr),
-}
-
-impl<'e> Write<'e> {
-    /// The place written.
-    pub(super) fn place(self) -> &'e ast::Expr {
-        match self {
-            Write::Assign(place) | Write::Lend(place) | Write::Receiver(place) => place,
-        }
-    }
-}
-
-/// The subscripts `write` lands in, outermost first, by the type `type_of`
-/// gives each place. The walk ends at the first reference or cell: a write
-/// behind one lands in what it names, whatever handed it out.
-pub(super) fn landing_subscripts<'e>(
-    write: Write<'e>,
-    tysys: &TypeSystem,
-    type_of: impl Fn(AstId) -> Option<TypeId>,
-) -> Vec<&'e ast::IndexExpr> {
-    written_subscripts(write, |place| {
-        type_of(place.id()).is_some_and(|ty| tysys.reference_mutability(ty).is_some())
-    })
-}
-
-/// The subscripts `write` passes through, outermost first, up to the first
-/// place `is_reference` holds of.
-fn written_subscripts(
-    write: Write<'_>,
-    is_reference: impl Fn(&ast::Expr) -> bool,
-) -> Vec<&ast::IndexExpr> {
-    let (place, slot, walks_place) = match write {
-        Write::Assign(place) => (place, None, false),
-        Write::Lend(place) => (place, Some(place), false),
-        Write::Receiver(place) => (place, None, true),
-    };
-    let walked = std::iter::once(place)
-        .chain(place_bases(place))
-        .skip(usize::from(!walks_place))
-        .take_while(|place| !is_reference(place));
-    slot.into_iter()
-        .chain(walked)
-        .filter_map(as_subscript)
-        .collect()
-}
-
-fn as_subscript(expr: &ast::Expr) -> Option<&ast::IndexExpr> {
-    match expr {
-        ast::Expr::Index(index) => Some(index),
-        _ => None,
-    }
-}
-
-/// The expressions a place projects from, innermost last: `o[0][0]`, `o[0]`
-/// and `o` for `o[0][0].n`, ending at the first that projects from nothing.
-/// A dereference projects nothing: what it reaches is another place's.
-fn place_bases(target: &ast::Expr) -> impl Iterator<Item = &ast::Expr> {
-    source_place::bases_through(target, |step| step != PlaceStep::Deref)
 }
 
 /// Whether `place` projects a part out of its base.

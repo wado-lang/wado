@@ -3,7 +3,9 @@
 //! [`crate::tir_place`] is over TIR. A cast is a value, as in Rust, so it is a
 //! root.
 
-use crate::ast::{Expr, IdentExpr, UnaryOp};
+use crate::ast::{AstId, Expr, IdentExpr, IndexExpr, UnaryOp};
+use crate::tir::TypeId;
+use crate::type_table::TypeTable;
 
 /// One step a place takes toward its root.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -74,4 +76,73 @@ pub fn binding(expr: &Expr) -> Option<&IdentExpr> {
         Expr::Ident(ident) => Some(ident),
         _ => None,
     }
+}
+
+/// The expressions a place projects from, innermost last: `o[0][0]`, `o[0]`
+/// and `o` for `o[0][0].n`, ending at the first that projects from nothing.
+/// A dereference projects nothing: what it reaches is another place's.
+pub fn place_bases(target: &Expr) -> impl Iterator<Item = &Expr> {
+    bases_through(target, |step| step != Step::Deref)
+}
+
+/// A write into a place, by how it reaches the place.
+#[derive(Clone, Copy)]
+pub enum Write<'e> {
+    /// `place = v` and `place op= v`, which write through what `place`
+    /// projects from.
+    Assign(&'e Expr),
+    /// `&mut place`, which writes the slot `place` names, whatever it holds.
+    Lend(&'e Expr),
+    /// A method that writes its receiver `place`. A receiver that is a
+    /// reference or a cell is written behind, in what it names.
+    Receiver(&'e Expr),
+}
+
+impl<'e> Write<'e> {
+    /// The place written.
+    pub fn place(self) -> &'e Expr {
+        match self {
+            Write::Assign(place) | Write::Lend(place) | Write::Receiver(place) => place,
+        }
+    }
+}
+
+/// Every subscript `write` may land in, before the places' types say where a
+/// reference or a cell stops it.
+pub fn reachable_subscripts(write: Write<'_>) -> Vec<&IndexExpr> {
+    written_subscripts(write, |_| false)
+}
+
+/// The subscripts `write` lands in, outermost first, by the type `type_of`
+/// gives each place. The walk ends at the first reference or cell: a write
+/// behind one lands in what it names, whatever handed it out.
+pub fn landing_subscripts<'e>(
+    write: Write<'e>,
+    types: &TypeTable,
+    type_of: impl Fn(AstId) -> Option<TypeId>,
+) -> Vec<&'e IndexExpr> {
+    written_subscripts(write, |place| {
+        type_of(place.id()).is_some_and(|ty| types.reference_mutability(ty).is_some())
+    })
+}
+
+/// The subscripts `write` passes through, outermost first, up to the first
+/// place `is_reference` holds of.
+fn written_subscripts(write: Write<'_>, is_reference: impl Fn(&Expr) -> bool) -> Vec<&IndexExpr> {
+    let (place, slot, walks_place) = match write {
+        Write::Assign(place) => (place, None, false),
+        Write::Lend(place) => (place, Some(place), false),
+        Write::Receiver(place) => (place, None, true),
+    };
+    let walked = std::iter::once(place)
+        .chain(place_bases(place))
+        .skip(usize::from(!walks_place))
+        .take_while(|place| !is_reference(place));
+    slot.into_iter()
+        .chain(walked)
+        .filter_map(|expr| match expr {
+            Expr::Index(index) => Some(&**index),
+            _ => None,
+        })
+        .collect()
 }

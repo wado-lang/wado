@@ -18,7 +18,6 @@ use crate::unparse::{case_pattern_head, unparse_instance_pattern, unparse_patter
 use super::held_mut_ref::Holder;
 use super::method_call::MethodCallInput;
 use super::method_lookup::REPLACE_ON_ASSIGN_TYPE;
-use super::operators::Write;
 use super::pending_selection::{ElementHome, Undecided};
 use super::type_resolution::slot_type_ids;
 use super::types::{BindingSite, FunctionContext, MustBind, TypeError};
@@ -45,6 +44,7 @@ use crate::name::{
 };
 use crate::primitive::PrimitiveType;
 use crate::resolve::Resolutions;
+use crate::source_place::Write;
 use crate::symbol_notation::render;
 use crate::tir::StructDef;
 use crate::{hashmap, tir};

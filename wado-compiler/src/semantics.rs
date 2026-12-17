@@ -878,6 +878,12 @@ impl Semantics {
             .is_some()
     }
 
+    /// Whether `IndexAssign` stores back what the subscript at `id` writes.
+    pub(crate) fn stores_element_back(&self, id: AstId) -> bool {
+        self.fact_at(ModuleSemantics::INDEX_ASSIGN_DISPATCH, id)
+            .is_some()
+    }
+
     /// WEP 2026-05-26: stable public view onto the recorded
     /// desugar tag at `key`.
     ///
