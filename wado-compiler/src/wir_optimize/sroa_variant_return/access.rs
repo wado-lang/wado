@@ -390,15 +390,9 @@ fn check_uses_are_variant_access(
         WirInstr::LocalGet { local, .. } | WirInstr::LocalTee { local, .. } if *local == temp => {
             false
         }
-        other => {
-            let mut ok = true;
-            other.for_each_child(&mut |child| {
-                if ok && !check_uses_are_variant_access(child, temp, case_types, root, def_use) {
-                    ok = false;
-                }
-            });
-            ok
-        }
+        other => other.all_children(|child| {
+            check_uses_are_variant_access(child, temp, case_types, root, def_use)
+        }),
     }
 }
 
@@ -419,14 +413,6 @@ fn alias_uses_are_struct_get(instr: &WirInstr, alias: WirLocalId) -> bool {
         WirInstr::LocalGet { local, .. } | WirInstr::LocalTee { local, .. } if *local == alias => {
             false
         }
-        other => {
-            let mut ok = true;
-            other.for_each_child(&mut |child| {
-                if ok && !alias_uses_are_struct_get(child, alias) {
-                    ok = false;
-                }
-            });
-            ok
-        }
+        other => other.all_children(|child| alias_uses_are_struct_get(child, alias)),
     }
 }

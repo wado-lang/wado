@@ -165,7 +165,7 @@ impl FunctionTranslator<'_, '_> {
             let switch_id = self.match_counter;
             self.match_counter += 1;
             let name = self.unshadowed(minted_name("switch_offset", switch_id));
-            let local = self.new_local(name, WirType::I64);
+            let local = self.locals.add(name, WirType::I64);
             let offset = WirInstr::I64Sub(Box::new(scrut), Box::new(WirInstr::I64Const(min_value)));
             offset_local.push(local_set(local, offset));
             let get = || local_get(local, &WirType::I64);
@@ -361,7 +361,7 @@ impl FunctionTranslator<'_, '_> {
 
                 let temp_name = self.unshadowed(minted_name("let_pattern", self.match_counter));
                 self.match_counter += 1;
-                let temp = self.new_local(temp_name, wir_type.clone());
+                let temp = self.locals.add(temp_name, wir_type.clone());
                 instrs.push(local_set(temp, value_instr));
 
                 let element_types = self
@@ -427,7 +427,7 @@ impl FunctionTranslator<'_, '_> {
         let scrut_wir_type = self
             .ctx
             .type_id_to_wir_type(self.type_table, self.operand_type_id(scrutinee));
-        let scrut_local = self.new_local(scrut_local_name, scrut_wir_type);
+        let scrut_local = self.locals.add(scrut_local_name, scrut_wir_type);
 
         // Precompute, per source-order arm, whether it will be lowered as
         // irrefutable (body only, no surrounding `If`). Both the `if_depths`
@@ -1102,14 +1102,14 @@ impl FunctionTranslator<'_, '_> {
                             // extract the payload into a temp local and recurse into
                             // emit_pattern_bindings to handle arbitrarily nested
                             // destructuring.
-                            let payload_tid = *payload_type;
-                            let payload_wir =
-                                self.ctx.type_id_to_wir_type(self.type_table, payload_tid);
-                            let temp = self.temp("variant_payload", payload_wir);
-                            let payload =
-                                self.read_slot(payload_get, &payload_result_ty, payload_tid);
-                            instrs.push(local_set(temp, payload));
-                            self.emit_pattern_bindings(*binding, temp, payload_tid, instrs);
+                            self.bind_through_temp(
+                                "variant_payload",
+                                *binding,
+                                payload_get,
+                                &payload_result_ty,
+                                *payload_type,
+                                instrs,
+                            );
                         }
                     }
                 } else {
@@ -1163,14 +1163,14 @@ impl FunctionTranslator<'_, '_> {
                             );
                         }
                         PatKind::Wildcard => {}
-                        _ => {
-                            let elem_wir_type =
-                                self.ctx.type_id_to_wir_type(self.type_table, elem_type);
-                            let temp = self.temp("tuple_elem", elem_wir_type);
-                            let element = self.read_slot(field_get, &field_result_ty, elem_type);
-                            instrs.push(local_set(temp, element));
-                            self.emit_pattern_bindings(*sub_pattern, temp, elem_type, instrs);
-                        }
+                        _ => self.bind_through_temp(
+                            "tuple_elem",
+                            *sub_pattern,
+                            field_get,
+                            &field_result_ty,
+                            elem_type,
+                            instrs,
+                        ),
                     }
                 }
             }
@@ -1197,13 +1197,14 @@ impl FunctionTranslator<'_, '_> {
                         _ => {
                             let field_type =
                                 self.resolve_struct_field_type(scrut_type, &field.field_name);
-                            let field_wir_type =
-                                self.ctx.type_id_to_wir_type(self.type_table, field_type);
-                            let temp = self.temp("struct_field", field_wir_type);
-                            let field_value =
-                                self.read_slot(field_get, &field_result_ty, field_type);
-                            instrs.push(local_set(temp, field_value));
-                            self.emit_pattern_bindings(field.pattern, temp, field_type, instrs);
+                            self.bind_through_temp(
+                                "struct_field",
+                                field.pattern,
+                                field_get,
+                                &field_result_ty,
+                                field_type,
+                                instrs,
+                            );
                         }
                     }
                 }
@@ -1239,6 +1240,24 @@ impl FunctionTranslator<'_, '_> {
                 }
             }
         }
+    }
+
+    /// Read `get` (a slot of `slot_ty` holding a `value_type`) into a fresh
+    /// temp, then bind the compound `pattern` against it.
+    fn bind_through_temp(
+        &mut self,
+        what: &str,
+        pattern: PatId,
+        get: WirInstr,
+        slot_ty: &WirType,
+        value_type: TypeId,
+        instrs: &mut Vec<WirInstr>,
+    ) {
+        let wir_type = self.ctx.type_id_to_wir_type(self.type_table, value_type);
+        let temp = self.temp(what, wir_type);
+        let value = self.read_slot(get, slot_ty, value_type);
+        instrs.push(local_set(temp, value));
+        self.emit_pattern_bindings(pattern, temp, value_type, instrs);
     }
 
     /// Store `source` into a pattern `Binding`'s local, coerced first to the

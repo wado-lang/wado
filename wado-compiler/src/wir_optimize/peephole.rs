@@ -982,13 +982,7 @@ fn within_node_budget(instr: &WirInstr, budget: u32) -> bool {
         if *count > budget {
             return false;
         }
-        let mut ok = true;
-        instr.for_each_child(&mut |child| {
-            if ok {
-                ok = walk(child, count, budget);
-            }
-        });
-        ok
+        instr.all_children(|child| walk(child, count, budget))
     }
     walk(instr, &mut count, budget)
 }

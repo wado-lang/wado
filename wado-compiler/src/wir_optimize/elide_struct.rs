@@ -25,6 +25,16 @@ struct LocalStats {
     field_uses: IndexMap<WirFieldIdx, u32>,
 }
 
+/// [`collect_stats`] over a whole body.
+fn body_stats(body: &[WirInstr]) -> (IndexMap<WirLocalId, LocalStats>, IndexSet<WirLocalId>) {
+    let mut stats = IndexMap::default();
+    let mut candidates = IndexSet::default();
+    for instr in body {
+        collect_stats(instr, &mut stats, &mut candidates);
+    }
+    (stats, candidates)
+}
+
 /// Single traversal: populate `stats` with def/use counts per local and
 /// record every `LocalSet(local, StructNew { [inner] })` local in `candidates`.
 fn collect_stats(
@@ -78,13 +88,7 @@ fn inner_refs_any_candidate(
     if let WirInstr::LocalGet { local, .. } = instr {
         return candidates.contains(local) && *local != exclude;
     }
-    let mut found = false;
-    instr.for_each_child(&mut |child| {
-        if !found && inner_refs_any_candidate(child, candidates, exclude) {
-            found = true;
-        }
-    });
-    found
+    instr.any_child(|child| inner_refs_any_candidate(child, candidates, exclude))
 }
 
 /// Flatten `LocalSet { local, value: Seq([preamble..., final]) }` into
@@ -149,11 +153,7 @@ pub(super) fn elide_adjacent_box_locals(module: &mut WirPackage) {
             continue;
         };
         loop {
-            let mut stats: IndexMap<WirLocalId, LocalStats> = IndexMap::default();
-            let mut candidates: IndexSet<WirLocalId> = IndexSet::default();
-            for instr in body.iter() {
-                collect_stats(instr, &mut stats, &mut candidates);
-            }
+            let (stats, candidates) = body_stats(body);
             if candidates.is_empty() {
                 break;
             }
@@ -235,13 +235,7 @@ fn inner_has_effect(instr: &WirInstr) -> bool {
     if is_effect_barrier(instr) {
         return true;
     }
-    let mut found = false;
-    instr.for_each_child(&mut |c| {
-        if !found && inner_has_effect(c) {
-            found = true;
-        }
-    });
-    found
+    instr.any_child(inner_has_effect)
 }
 
 /// Index of the use when it is the leftmost effect of the immediately-following
@@ -371,11 +365,7 @@ pub(super) fn unwrap_box_locals(module: &mut WirPackage) {
         else {
             continue;
         };
-        let mut stats: IndexMap<WirLocalId, LocalStats> = IndexMap::default();
-        let mut candidates: IndexSet<WirLocalId> = IndexSet::default();
-        for instr in body.iter() {
-            collect_stats(instr, &mut stats, &mut candidates);
-        }
+        let (stats, candidates) = body_stats(body);
         let mut targets: IndexMap<WirLocalId, (WirFieldIdx, Option<WirType>)> = IndexMap::default();
         for &local in &candidates {
             if locals.is_param(local) {

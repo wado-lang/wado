@@ -3003,6 +3003,20 @@ impl WirInstr {
         visit_children!(self, f);
     }
 
+    /// Whether `f` holds for every child (non-recursive), asking no further
+    /// once one fails.
+    pub fn all_children(&self, mut f: impl FnMut(&WirInstr) -> bool) -> bool {
+        let mut ok = true;
+        self.for_each_child(&mut |child| ok = ok && f(child));
+        ok
+    }
+
+    /// Whether `f` holds for some child (non-recursive), asking no further
+    /// once one does.
+    pub fn any_child(&self, mut f: impl FnMut(&WirInstr) -> bool) -> bool {
+        !self.all_children(|child| !f(child))
+    }
+
     /// [`Self::for_each_child`], mutably.
     pub fn for_each_child_mut(&mut self, f: &mut impl FnMut(&mut WirInstr)) {
         visit_children!(self, f);

@@ -130,13 +130,7 @@ fn all_returns_decompose(
             return false;
         }
     }
-    let mut ok = true;
-    instr.for_each_child(&mut |c| {
-        if ok && !all_returns_decompose(c, arity, slot, v_idx, module) {
-            ok = false;
-        }
-    });
-    ok
+    instr.all_children(|c| all_returns_decompose(c, arity, slot, v_idx, module))
 }
 
 /// Phase 1: collect functions with an expandable `ref W` result slot whose

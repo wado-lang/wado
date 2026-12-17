@@ -1112,15 +1112,10 @@ impl FunctionTranslator<'_, '_> {
         local
     }
 
-    /// Declare a fresh local of the body's own, not a TIR local.
-    pub(super) fn new_local(&mut self, name: impl Into<String>, ty: WirType) -> WirLocalId {
-        self.locals.add(name, ty)
-    }
-
     /// Declare a synthetic local named by [`Self::fresh_local`].
     pub(super) fn temp(&mut self, what: &str, ty: WirType) -> WirLocalId {
         let name = self.fresh_local(what);
-        self.new_local(name, ty)
+        self.locals.add(name, ty)
     }
 
     /// Build a `LocalGet` with the WIR type resolved from a TIR local index.
@@ -1304,7 +1299,7 @@ impl FunctionTranslator<'_, '_> {
             .zip(names)
             .map(|((_, field_type), name)| {
                 let ty = self.ctx.type_id_to_wir_type(self.type_table, *field_type);
-                (self.new_local(name.clone(), ty.clone()), ty)
+                (self.locals.add(name.clone(), ty.clone()), ty)
             })
             .collect()
     }
@@ -3790,13 +3785,7 @@ fn return_every_exit(instrs: &mut [WirInstr], target_depth: u32, tail: Tail) -> 
                         .as_ref()
                         .is_some_and(|eb| eb.iter().any(|i| exits_to_target(i, target_depth + 1)))
             }
-            other => {
-                let mut found = false;
-                other.for_each_child(&mut |child| {
-                    found |= exits_to_target(child, target_depth);
-                });
-                found
-            }
+            other => other.any_child(|child| exits_to_target(child, target_depth)),
         }
     }
 
@@ -3943,9 +3932,8 @@ mod tests {
     #[test]
     fn resolve_local_names_are_globally_unique() {
         // Two `e` locals force the `_{idx}` suffix (`e` at index 2 -> `e_2`),
-        // which must not collide with a distinct local literally named `e_2`.
-        // Codegen keys locals by name, so a collision silently merges two
-        // differently-typed slots into one (an invalid-Wasm ICE at -O3).
+        // which must not collide with a distinct local literally named `e_2`:
+        // a dump would show the two as one local.
         let mut raw: IndexMap<u32, String> = IndexMap::default();
         raw.insert(2, "e".to_string());
         raw.insert(5, "e".to_string());

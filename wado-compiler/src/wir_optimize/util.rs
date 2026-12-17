@@ -370,13 +370,7 @@ pub(super) fn is_side_effect_free(instr: &WirInstr) -> bool {
     if is_root_observable(instr) {
         return false;
     }
-    let mut ok = true;
-    instr.for_each_child(&mut |child| {
-        if ok && !is_side_effect_free(child) {
-            ok = false;
-        }
-    });
-    ok
+    instr.all_children(is_side_effect_free)
 }
 
 /// True if the *root* of `instr` would change observable program behavior on
@@ -605,13 +599,7 @@ fn branches_at_or_beyond(instr: &WirInstr, label_depth: u32) -> bool {
         WirInstr::Seq(body) => body
             .iter()
             .any(|child| branches_at_or_beyond(child, label_depth)),
-        _ => {
-            let mut found = false;
-            instr.for_each_child(&mut |child| {
-                found = found || branches_at_or_beyond(child, label_depth);
-            });
-            found
-        }
+        _ => instr.any_child(|child| branches_at_or_beyond(child, label_depth)),
     }
 }
 

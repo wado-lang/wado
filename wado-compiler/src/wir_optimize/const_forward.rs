@@ -789,70 +789,42 @@ fn skip_trailing_unreachable(body: &[WirInstr]) -> &[WirInstr] {
     &body[..end]
 }
 
-/// Extract the local from a block's result value:
-/// `[..., LocalGet { local }, Br { depth: 0 }]`, possibly inside a `Seq`. Only
-/// safe with a single exit, since another path may hand out a different local.
-/// A trailing `Unreachable` is ignored — codegen appends one after a `Br` so the
+/// The value a block hands out at its one exit:
+/// `[..., value, Br { depth: 0 }]`, possibly inside a trailing `Seq`. Only safe
+/// with a single exit, since another path may hand out a different value. A
+/// trailing `Unreachable` is ignored — codegen appends one after a `Br` so the
 /// validator accepts the typed block with a dead fallthrough.
-fn extract_block_result_local(body: &[WirInstr]) -> Option<WirLocalId> {
+fn block_result_value(body: &[WirInstr]) -> Option<&WirInstr> {
     if count_br_depth_zero(body) != 1 {
         return None;
     }
-    let body = skip_trailing_unreachable(body);
-    // Check last instruction(s) for LocalGet + Br pattern
-    let len = body.len();
-    if len >= 2
-        && let WirInstr::Br { depth: 0 } = &body[len - 1]
-        && let WirInstr::LocalGet { local, .. } = &body[len - 2]
-    {
-        return Some(*local);
-    }
-    // Check for Seq([LocalGet, Br]) as the last instruction
-    if let Some(WirInstr::Seq(seq)) = body.last()
-        && seq.len() >= 2
-    {
-        let slen = seq.len();
-        if let WirInstr::Br { depth: 0 } = &seq[slen - 1]
-            && let WirInstr::LocalGet { local, .. } = &seq[slen - 2]
-        {
-            return Some(*local);
+    fn value_then_br(instrs: &[WirInstr]) -> Option<&WirInstr> {
+        match skip_trailing_unreachable(instrs) {
+            [.., value, WirInstr::Br { depth: 0 }] => Some(value),
+            _ => None,
         }
     }
-    None
+    value_then_br(body).or_else(|| match skip_trailing_unreachable(body).last() {
+        Some(WirInstr::Seq(seq)) => value_then_br(seq),
+        _ => None,
+    })
 }
 
-/// Extract a `StructNew` from a block's result value:
-/// `[..., StructNew { … }, Br { depth: 0 }]`, possibly inside a `Seq`, returning
-/// its cloned (`type_id`, fields). Only safe with a single exit, since multiple
-/// exits may produce different values. A trailing `Unreachable` is ignored —
-/// codegen appends one after a `Br` for the validator.
+/// The local a block hands out at its one exit ([`block_result_value`]).
+fn extract_block_result_local(body: &[WirInstr]) -> Option<WirLocalId> {
+    match block_result_value(body)? {
+        WirInstr::LocalGet { local, .. } => Some(*local),
+        _ => None,
+    }
+}
+
+/// The `StructNew` a block hands out at its one exit ([`block_result_value`]),
+/// as its cloned (`type_id`, fields).
 fn extract_block_result_struct_new(body: &[WirInstr]) -> Option<(WirTypeId, Vec<WirInstr>)> {
-    // Count Br { depth: 0 } in the block body. If there are multiple, the
-    // block result is ambiguous and we cannot safely forward fields.
-    if count_br_depth_zero(body) != 1 {
-        return None;
+    match block_result_value(body)? {
+        WirInstr::StructNew { type_id, fields } => Some((type_id.clone(), fields.clone())),
+        _ => None,
     }
-
-    let extract = |items: &[WirInstr]| -> Option<(WirTypeId, Vec<WirInstr>)> {
-        let items = skip_trailing_unreachable(items);
-        let len = items.len();
-        if len >= 2
-            && let WirInstr::Br { depth: 0 } = &items[len - 1]
-            && let WirInstr::StructNew { type_id, fields } = &items[len - 2]
-        {
-            return Some((type_id.clone(), fields.clone()));
-        }
-        None
-    };
-
-    if let Some(result) = extract(body) {
-        return Some(result);
-    }
-    let body = skip_trailing_unreachable(body);
-    if let Some(WirInstr::Seq(seq)) = body.last() {
-        return extract(seq);
-    }
-    None
 }
 
 /// Extract the local from a Seq's result value: the tail instruction is
