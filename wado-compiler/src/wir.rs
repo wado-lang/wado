@@ -1282,6 +1282,12 @@ impl WirLocals {
         WirLocalId::of(i)
     }
 
+    /// The parameter a call's argument `i` binds, if any: a call keeps a
+    /// diverging argument whose `!` parameter the callee does not have.
+    pub fn param(&self, i: usize) -> Option<WirLocalId> {
+        (i < self.param_count).then(|| WirLocalId::of(i))
+    }
+
     /// The local at `index`, as a set keyed by [`WirLocalId::index`] holds it.
     pub fn id(&self, index: usize) -> WirLocalId {
         assert!(index < self.locals.len(), "[WIR] no local {index}");

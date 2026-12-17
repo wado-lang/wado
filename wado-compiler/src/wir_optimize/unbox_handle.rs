@@ -172,7 +172,8 @@ impl Places {
 
     /// The place a direct call to `func_id` passes its argument `index` into.
     fn param(&self, module: &WirPackage, func_id: &WirFuncId, index: usize) -> Option<usize> {
-        self.param_of(module.defined_func_position(func_id.index())?, index)
+        let callee = module.defined_func_position(func_id.index())?;
+        self.local(callee, module.functions[callee].locals.param(index)?)
     }
 
     /// The place a direct call to `func_id` returns from.
