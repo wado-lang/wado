@@ -1140,7 +1140,7 @@ A `&mut` through such a copy, to the element or to a part of it, is stored back
 when its call returns, so it
 [lasts for a scope](./spec-memory.md#mut-lasts-for-a-scope) whatever its type:
 binding one to a variable is a compile error.
-A write that lands behind a `Shared` cell or a reference needs no store back,
+A write that lands behind a `Shared` cell or a reference stores nothing back,
 since every copy of one names the same object: on a `List<&mut P>`,
 `l[i].f = v` writes into the `P` the element refers to, and
 `l[i].cell.f = v` writes into the cell a field of the element holds.
