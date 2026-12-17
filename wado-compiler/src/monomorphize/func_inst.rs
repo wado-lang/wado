@@ -2785,6 +2785,8 @@ impl Monomorphizer {
     /// The impl written on the reference a type-param receiver binds
     /// (`impl Show for &Wrap<T>` under `T = &Wrap<bool>`), if there is one:
     /// the call named as it names itself, and the template it instantiates.
+    /// A reference to a newtype inherits the impl written on the same
+    /// reference to a base down its chain.
     fn ref_impl_at_instance(
         &self,
         info: &LocalMethodName,
@@ -2792,12 +2794,27 @@ impl Monomorphizer {
         type_table: &TypeTable,
     ) -> Option<(LocalMethodName, TemplateId)> {
         let bound = self.receiver_param_answer(info, substitution)?;
-        RefKind::from_resolved(type_table.get(bound))?;
-        let at_bound = info.at_owner(&type_table.fq_type_name(bound));
-        let trait_fq = at_bound.trait_name.as_ref()?;
+        let kind = RefKind::from_resolved(type_table.get(bound))?;
+        let (ResolvedType::Ref(referent) | ResolvedType::MutRef(referent)) = type_table.get(bound)
+        else {
+            return None;
+        };
         let trait_env = &self.functions.trait_env;
-        let trait_ = trait_env.trait_def_of_fq(trait_fq)?;
-        let block = trait_env.answering_impl(at_bound.receiver(), trait_, trait_fq.args())?;
+        let mut link = *referent;
+        let (at_bound, trait_fq, block) = loop {
+            let at_link = info.at_owner(&type_table.fq_type_name(link).with_reference(kind));
+            let trait_fq = at_link.trait_name.clone()?;
+            let trait_ = trait_env.trait_def_of_fq(&trait_fq)?;
+            if let Some(block) = trait_env.answering_impl(at_link.receiver(), trait_, trait_fq.args())
+            {
+                break (at_link, trait_fq, block);
+            }
+            let ResolvedType::Newtype { base_type, .. } = type_table.get(link) else {
+                return None;
+            };
+            link = *base_type;
+        };
+        let trait_ = trait_env.trait_def_of_fq(&trait_fq)?;
         let named = at_bound.with_trait_type_args(trait_env.spelled_trait_args(block, trait_));
         let template = trait_env
             .method_template(block, named.declared_method_name())?
@@ -3048,9 +3065,12 @@ impl Monomorphizer {
         let receiver_args = type_table.generic_type_args(receiver).unwrap_or_default();
         let referent = type_table.peel_refs(receiver);
         let mut slots = open_slots(&template, &receiver_args, type_table)?;
+        // A block on a reference is asked at that reference to the link of
+        // the referent's newtype chain the block names.
+        let link = type_table.link_at_impl_target(block, referent);
         let asked_receiver = match type_table.get(type_table.impl_target_whole(block)) {
-            ResolvedType::Ref(_) => type_table.intern(ResolvedType::Ref(referent)),
-            ResolvedType::MutRef(_) => type_table.intern(ResolvedType::MutRef(referent)),
+            ResolvedType::Ref(_) => type_table.intern(ResolvedType::Ref(link)),
+            ResolvedType::MutRef(_) => type_table.intern(ResolvedType::MutRef(link)),
             _ => referent,
         };
         let ask = ImplAsk::Whole {

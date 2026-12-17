@@ -438,7 +438,7 @@ impl Query<'_> {
                 if self.at_itself.as_ref() == Some(ty) {
                     return Verdict::Fails;
                 }
-                let Some(base) = newtype_base(program, ty) else {
+                let Some(base) = newtype_base_through_ref(program, ty) else {
                     return Verdict::Fails;
                 };
                 if program.hash == Some(trait_) {
@@ -1578,6 +1578,18 @@ pub(super) fn newtype_base(program: &Program, ty: &SolverType) -> Option<SolverT
         base.map_params(&|i| args.get(i as usize).cloned())
             .unwrap_or_else(|| panic!("{base:?} mentions a parameter {ty:?} has no argument for")),
     )
+}
+
+/// [`newtype_base`], and for a reference to a newtype the same reference to
+/// its base: `&N` inherits what `&Base` implements as `N` inherits `Base`'s.
+fn newtype_base_through_ref(program: &Program, ty: &SolverType) -> Option<SolverType> {
+    match ty {
+        SolverType::Ref { is_mut, inner } => Some(SolverType::Ref {
+            is_mut: *is_mut,
+            inner: Box::new(newtype_base(program, inner)?),
+        }),
+        _ => newtype_base(program, ty),
+    }
 }
 
 /// `ty` with every newtype level peeled. A newtype copies where its base does,

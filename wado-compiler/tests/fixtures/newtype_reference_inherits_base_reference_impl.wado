@@ -1,0 +1,31 @@
+// A reference to a newtype implements what the same reference to its base
+// implements: an impl written for `&Wrap<A>` answers `&W2`, at a call and
+// through a bound, and down a chain of newtypes.
+
+trait Show with () { fn show(&self) -> i32; }
+
+trait Tagged<U> with () { fn tag(&self) -> i32; }
+
+struct Wrap<A> { a: A }
+
+impl<A> Show for &Wrap<A> { fn show(&self) -> i32 { return 7; } }
+
+impl<A, U> Tagged<U> for &Wrap<A> { fn tag(&self) -> i32 { return 8; } }
+
+type W2 = Wrap<i32>;
+
+type W3 = W2;
+
+fn shown<T: Show>(t: T) -> i32 { return t.show(); }
+
+fn tagged<T: Tagged<bool>>(t: T) -> i32 { return t.tag(); }
+
+test {
+    let w2 = Wrap { a: 1 } as W2;
+    let r = &w2;
+    assert r.show() == 7;
+    assert shown(&w2) == 7;
+    assert tagged(&w2) == 8;
+    let w3 = w2 as W3;
+    assert shown(&w3) == 7;
+}
