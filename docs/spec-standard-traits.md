@@ -1136,9 +1136,10 @@ target passes through is written through: `o[i][j] = v` and `o[i][j].f = v`
 write through `o[i]`. A copy reached by `IndexRef` or `IndexValue` is written,
 and then `IndexAssign` stores it back once the write is done. Without
 `IndexAssign` the write would be lost with the copy, so it is a compile error.
-An element whose every copy names the same object needs no store back: a
-`Shared` cell, or a reference. On a `List<&mut P>`, `l[i].f = v` writes into
-the `P` the element refers to.
+A write that lands behind a `Shared` cell or a reference needs no store back,
+since every copy of one names the same object: on a `List<&mut P>`,
+`l[i].f = v` writes into the `P` the element refers to, and
+`l[i].cell.f = v` writes into the cell a field of the element holds.
 
 A method call through `c[i]` may read the element or write through it, so a
 literal key there is typed from the keys of all four traits. Where more than

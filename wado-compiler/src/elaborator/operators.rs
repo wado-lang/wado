@@ -1082,6 +1082,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
 
         if unary.op == UnaryOp::MutRef {
+            self.refuse_lost_writes_into(&unary.expr);
             self.record_mut_ref(&unary.expr, ctx);
             if self.place_roots_at_immutable_ref(&unary.expr) {
                 let _ = self.emit(TypeError::CannotMutate {
@@ -1546,7 +1547,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Resolve `expr` with every subscript `target` projects through standing as
-    /// a `&mut` place.
+    /// a `&mut` place, and refuse those whose write would be lost.
     fn resolve_place_receiver(
         &mut self,
         expr: &ast::Expr,
@@ -1554,7 +1555,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
     ) -> TypeId {
         let projected = projected_subscripts_of_place(target);
-        self.resolve_expr(expr, &mut ctx.marking_mut_places(&projected), None)
+        let resolved = self.resolve_expr(expr, &mut ctx.marking_mut_places(&projected), None);
+        self.refuse_lost_writes(place_bases(target));
+        resolved
     }
 
     fn is_reference_expr(&self, expr: &ast::Expr) -> bool {
@@ -1598,6 +1601,57 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         ResolvedType::Ref(_)
                     )
             })
+    }
+
+    /// [`Self::refuse_lost_writes`] for a write into `place` itself, as `&mut`
+    /// and a `&mut self` receiver make.
+    pub(super) fn refuse_lost_writes_into(&self, place: &ast::Expr) {
+        self.refuse_lost_writes(std::iter::once(place).chain(place_bases(place)));
+    }
+
+    /// Refuse each subscript among `written`, the place a write lands in and
+    /// the places it projects from, whose write would be lost. The walk ends at
+    /// the first reference or cell: a write behind one lands in what it names,
+    /// whatever handed it out.
+    fn refuse_lost_writes<'e>(&self, written: impl Iterator<Item = &'e ast::Expr>) {
+        for place in written.take_while(|place| !self.is_reference_expr(place)) {
+            if let ast::Expr::Index(index) = place
+                && self.write_is_lost(index.id)
+            {
+                let container = self.sem.types.expression_types[&index.expr.id()];
+                let _ = self.emit(TypeError::CannotMutate {
+                    message: format!(
+                        "cannot write through an element of '{}': it has no IndexRefMut, and no IndexAssign to store the copy back",
+                        self.tysys.type_id_to_string(self.tysys.through_ref(container))
+                    ),
+                    span: index.span,
+                });
+            }
+        }
+    }
+
+    /// Whether a write through the subscript `index_id` would land in a copy
+    /// nothing stores back: it is not served by `IndexRefMut`, and no
+    /// `IndexAssign` dispatch was recorded for it. A cell element is the
+    /// exception, since every copy of one names the same cell. So is an element
+    /// `IndexRef` hands out in place, whose write the immutable-reference rule
+    /// refuses.
+    fn write_is_lost(&self, index_id: AstId) -> bool {
+        let Some(dispatch) = self.sem.types.operator_dispatch.get(&index_id) else {
+            return false;
+        };
+        if self.subscript_dispatches_to(index_id, "index_ref_mut")
+            || self.sem.types.index_assign_dispatch.contains_key(&index_id)
+        {
+            return false;
+        }
+        let element = if dispatch.needs_deref {
+            self.tysys.through_ref(dispatch.return_type)
+        } else {
+            dispatch.return_type
+        };
+        let in_place_alias = dispatch.needs_deref && self.mutates_in_place(element);
+        !self.tysys.type_table.borrow().is_cell(element) && !in_place_alias
     }
 
     /// What an `Index` target reaching `check_write`'s general path is: a tuple
@@ -2399,24 +2453,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 self.tysys.through_ref(output)
             };
             if access == IndexAccess::Mutable && item != CompilerItem::IndexRefMut {
-                let store_back = self.bound_index_method(
-                    &operand,
-                    index,
-                    container,
-                    CompilerItem::IndexAssign,
-                    ctx,
-                );
-                if let Some(assign) = &store_back
-                    && !self.element_aliases(element)
+                // The copy is stored back at the key it was read at, so only
+                // an `IndexAssign` bound at that key serves.
+                if let Some(assign) = self
+                    .bound_index_method(&operand, index, container, CompilerItem::IndexAssign, ctx)
+                    .filter(|assign| assign.param_types.first() == resolved.param_types.first())
+                    && !self.tysys.type_table.borrow().is_cell(element)
                 {
-                    self.record_bound_index_assign(index.id, container, assign);
+                    self.record_bound_index_assign(index.id, container, &assign);
                 }
-                self.refuse_write_through_copy(
-                    container,
-                    store_back.is_some(),
-                    element,
-                    index.span,
-                );
             }
             if item != CompilerItem::IndexValue {
                 self.sem

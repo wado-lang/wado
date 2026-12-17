@@ -2169,6 +2169,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let mut marked = ctx.marking_mut_places(&written);
         let mut settling = marked.settling(settled);
         self.resolve_expr(place, &mut settling, None);
+        self.refuse_lost_writes_into(place);
     }
 
     /// Refuse a receiver read through a subscript that only `IndexRefMut`
@@ -2314,15 +2315,22 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// the source AST plus recorded `expression_types` because annotate-time
     /// receiver TIR is a placeholder without structure. A subscript `IndexRef`
     /// answers is such a step where the element is mutated in place: it
-    /// arrives as its `&Output`. A replace-on-assign element taken that way is
-    /// a detached copy, which lowering writes back, or an affine variant's
-    /// cell, which is the slot. A field or subscript step auto-derefs every
+    /// arrives as its `&Output`. One whose `IndexAssign` stores the element
+    /// back is a copy, written and then stored back. A replace-on-assign
+    /// element taken that way is a detached copy, which lowering writes back,
+    /// or an affine variant's cell, which is the slot. A field or subscript step auto-derefs every
     /// reference layer of its base, so any `&` among them refuses; an explicit
     /// `*` crosses only the outermost, and a deeper `*` judges the next.
     pub(super) fn place_roots_at_immutable_ref(&self, expr: &ast::Expr) -> bool {
         let (inner, explicit_deref) = match source_place::step(expr) {
             Some((Step::Index, _))
-                if self.subscript_shares(expr.id()) && self.mutated_in_place(expr.id()) =>
+                if self.subscript_shares(expr.id())
+                    && self.mutated_in_place(expr.id())
+                    && !self
+                        .sem
+                        .types
+                        .index_assign_dispatch
+                        .contains_key(&expr.id()) =>
             {
                 return true;
             }

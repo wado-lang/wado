@@ -2551,35 +2551,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         TypeTable::ERROR
     }
 
-    /// Refuse a write through a subscript that `IndexRefMut` does not serve:
-    /// it reaches a copy of the element, which only the container's
-    /// `IndexAssign` stores back. A `Shared` cell or a reference is the
-    /// exception, since every copy of one names the same object.
-    pub(super) fn refuse_write_through_copy(
-        &self,
-        container: TypeId,
-        stores_back: bool,
-        element: TypeId,
-        span: Span,
-    ) {
-        if !stores_back && !self.element_aliases(element) {
-            let _ = self.emit(TypeError::CannotMutate {
-                message: format!(
-                    "cannot write through an element of '{}': it has no IndexRefMut, and no IndexAssign to store the copy back",
-                    self.tysys.type_id_to_string(container)
-                ),
-                span,
-            });
-        }
-    }
-
-    /// Whether every copy of an `element` names the same object, so a write
-    /// through a copy reaches the container's element with no store back.
-    pub(super) fn element_aliases(&self, element: TypeId) -> bool {
-        self.tysys.type_table.borrow().is_cell(element)
-            || self.reference_mutability(element).is_some()
-    }
-
     /// The element `&mut index` reaches, through `IndexRefMut`.
     pub(super) fn resolve_mut_ref_element(
         &mut self,
@@ -2683,20 +2654,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             })
             .flatten();
             if let Some((assign, _)) = &store_back
-                && !self.element_aliases(assign.output_type)
+                && !self.tysys.type_table.borrow().is_cell(assign.output_type)
             {
                 self.record_index_assign(id, span, assign);
             }
             if let Some(((trait_info, _), index_method)) = index_trait_info {
                 debug_assert_key_matches(trait_info.index_type, index_type);
-                if access == IndexAccess::Mutable && index_method == "index_ref" {
-                    self.refuse_write_through_copy(
-                        base_type_id,
-                        store_back.is_some(),
-                        trait_info.output_type,
-                        span,
-                    );
-                }
 
                 // `index_ref` returns `&Output`; `index_ref_mut` returns `&mut Output`.
                 let ref_output_type = {
@@ -2738,14 +2701,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             });
             if let Some((trait_info, _)) = index_value_info {
                 debug_assert_key_matches(trait_info.index_type, index_type);
-                if access == IndexAccess::Mutable {
-                    self.refuse_write_through_copy(
-                        base_type_id,
-                        store_back.is_some(),
-                        trait_info.output_type,
-                        span,
-                    );
-                }
 
                 let func = self.indexing_function_ref(&trait_info, "index_value", span);
 

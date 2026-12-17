@@ -34,6 +34,12 @@ fn call_through_bound<C: IndexValue<i32, Output = Tally>>(mut shelf: C) {
     shelf[0].bump();
 }
 
+// An `IndexAssign` at another key cannot store back what was read at this one.
+fn other_key<D: IndexValue<i32, Output = Tally> + IndexAssign<i64, Output = Tally>>(mut shelf: D) {
+    let key: i32 = 0;
+    shelf[key].n = 1;
+}
+
 export fn run() {
     let mut shelf = Shelf { tally: Tally { n: 0 } };
     shelf[0].bump();
@@ -49,6 +55,7 @@ __DATA__
     "compile_errors_contains": [
         "cannot write through an element of 'C'",
         "cannot write through an element of 'Shelf'",
-        "cannot write through an element of 'Rack'"
+        "cannot write through an element of 'Rack'",
+        "cannot write through an element of 'D'"
     ]
 }

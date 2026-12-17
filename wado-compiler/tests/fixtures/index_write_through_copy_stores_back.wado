@@ -1,7 +1,9 @@
 // A write through a subscript that has no `IndexRefMut` reaches a copy of the
 // element, which the container's `IndexAssign` stores back: a field write, a
 // compound one and a `&mut self` call alike, on a concrete container and
-// through bounds.
+// through bounds, whether `IndexValue` or `IndexRef` reads the copy. A `&mut`
+// that replaces a reference element is stored back too. A write behind a cell
+// the element holds lands in the cell, so it needs no store back.
 
 struct Tally {
     n: i32,
@@ -53,4 +55,80 @@ test "through bounds" {
     let mut shelf = Shelf { tally: Tally { n: 0 } };
     through_bounds(&mut shelf);
     assert shelf.tally.n == 16;
+}
+
+struct Rack {
+    tally: Tally,
+}
+
+impl IndexRef<i32> for Rack {
+    type Output = Tally;
+
+    fn index_ref(&self, _index: i32) -> &Tally {
+        return &self.tally;
+    }
+}
+
+impl IndexAssign<i32> for Rack {
+    type Output = Tally;
+
+    fn index_assign(&mut self, _index: i32, value: Tally) {
+        self.tally = value;
+    }
+}
+
+fn through_ref_bounds<B: IndexRef<i32, Output = Tally> + IndexAssign<i32, Output = Tally>>(
+    rack: &mut B,
+) {
+    rack[0].n = 3;
+    rack[0].bump();
+}
+
+test "read through IndexRef" {
+    let mut rack = Rack { tally: Tally { n: 0 } };
+    rack[0].n = 5;
+    rack[0].bump();
+    assert rack.tally.n == 6;
+    through_ref_bounds(&mut rack);
+    assert rack.tally.n == 4;
+}
+
+struct Point {
+    v: i32,
+}
+
+fn rebind(r: &mut &Point, to: &Point) {
+    *r = to;
+}
+
+test "a reference element replaced through &mut" {
+    let a = Point { v: 1 };
+    let b = Point { v: 2 };
+    let mut points: List<&Point> = [&a];
+    rebind(&mut points[0], &b);
+    assert points[0].v == 2;
+}
+
+struct Holder {
+    tally: Shared<Tally>,
+}
+
+struct Holders {
+    holder: Holder,
+}
+
+impl IndexValue<i32> for Holders {
+    type Output = Holder;
+
+    fn index_value(&self, _index: i32) -> Holder {
+        return self.holder;
+    }
+}
+
+test "a write behind a cell the element holds" {
+    let tally = Shared::new(Tally { n: 0 });
+    let mut holders = Holders { holder: Holder { tally } };
+    holders[0].tally.n = 9;
+    holders[0].tally.bump();
+    assert tally.n == 10;
 }
