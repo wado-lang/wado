@@ -95,19 +95,21 @@ impl Deserialize for Decode;
 /// The generated module's source, importing the runtime from the package spec
 /// `runtime`. Every axis the graph mentions becomes a marker type, so two
 /// tensors sharing an axis share one type. `decode` offers `decode` beside
-/// `compute`. Each row of a batch holds lengths of its own where `rows_judged`
-/// finds the axis they run along, and shares one otherwise.
+/// `compute`. The cache is the pairs `cache` names, as `cache_pairs` reads it.
+/// Each row of a batch holds lengths of its own where `rows_judged` finds the
+/// axis they run along, and shares one otherwise.
 pub fn emit(
     graph: &Graph<CoreNode>,
     checked: &Checked,
     runtime: &String,
     placement: Placement = Placement::Unplaced,
     decode: Option<Decode> = null,
+    cache: Option<HashMap<String, String>> = null,
 ) -> Result<String, EmitError> {
     for let vi of &graph.initializers {
         assert vi.data matches { Some(_) } || placement.places(&vi.name), "the placement must place every weight the graph leaves to `load`";
     }
-    let prepared = Prepared::of(graph, checked)?;
+    let prepared = Prepared::of(graph, checked, &cache)?;
     let rows = match prepared.rows(graph, checked) {
         Ok(rows) => rows,
         Err(_) => null,
@@ -117,9 +119,13 @@ pub fn emit(
 
 /// Where each row of a batch holds lengths of its own in what `emit` writes,
 /// `null` where the inputs pad no length, and the refusal where the rows share
-/// their lengths.
-pub fn rows_judged(graph: &Graph<CoreNode>, checked: &Checked) -> Result<Option<Rows>, EmitError> {
-    return Prepared::of(graph, checked)?.rows(graph, checked).map_err(|r| EmitError::Shared(r));
+/// their lengths, the cache the pairs `cache` names.
+pub fn rows_judged(
+    graph: &Graph<CoreNode>,
+    checked: &Checked,
+    cache: Option<HashMap<String, String>> = null,
+) -> Result<Option<Rows>, EmitError> {
+    return Prepared::of(graph, checked, &cache)?.rows(graph, checked).map_err(|r| EmitError::Shared(r));
 }
 
 /// The lengths `build` pads to a capacity: each one no node refuses and an
@@ -156,7 +162,11 @@ struct Built {
 }
 
 impl Prepared {
-    fn of(graph: &Graph<CoreNode>, checked: &Checked) -> Result<Prepared, EmitError> {
+    fn of(
+        graph: &Graph<CoreNode>,
+        checked: &Checked,
+        cache: &Option<HashMap<String, String>>,
+    ) -> Result<Prepared, EmitError> {
         if graph.outputs.is_empty() {
             builtin::cold_path();
             return Result::Err(EmitError::NoOutput);
@@ -174,7 +184,7 @@ impl Prepared {
             axes.push(group.slots);
         }
         let literals = graph_literals(graph, checked);
-        let crossing = Crossing::of(graph, cache_pairs(graph));
+        let crossing = Crossing::of(graph, cache_pairs(graph, cache)?);
         let carriers = symbol_carriers(graph, &checked.shapes, &crossing.cached);
         let names = Names::of(named_tensors(graph, checked, &literals.spelled, &carriers), &mut minted)?;
         let kept = kept_literals(&literals, checked);
@@ -317,13 +327,29 @@ fn boundary_extents(graph: &Graph<CoreNode>, shapes: &HashMap<String, Shape>) ->
     return fixed;
 }
 
-/// Each past input and the present output it pairs with, by the names Hugging
-/// Face's exporters give them: `past<rest>` pairs with `present<rest>`, but
-/// `past_key_values.<rest>` with `present.<rest>`. A past no present pairs
-/// with stays an input, as a decoder's encoder keys or `past_sequence_length`
-/// do, and a present no past pairs with stays an output.
-fn cache_pairs(graph: &Graph<CoreNode>) -> List<[String, String]> {
+/// Each past input and the present output it pairs with: those `named` maps
+/// each past to, or else by the names Hugging Face's exporters give them,
+/// where `past<rest>` pairs with `present<rest>`, but `past_key_values.<rest>`
+/// with `present.<rest>`. A past no present pairs with stays an input, as a
+/// decoder's encoder keys or `past_sequence_length` do, and a present no past
+/// pairs with stays an output.
+fn cache_pairs(graph: &Graph<CoreNode>, named: &Option<HashMap<String, String>>) -> Result<List<[String, String]>, EmitError> {
     let outputs: List<String> = graph.outputs.into_iter().map(|vi| vi.name).collect();
+    if let Some(pairs) = named {
+        let mut paired = HashSet::<String>::new();
+        for let [past, present] of pairs.entries() {
+            if !graph.inputs.into_iter().any(|vi| vi.name == *past) {
+                return Result::Err(EmitError::Unpaired(`${*past} is no input`));
+            }
+            if !outputs.contains(present) {
+                return Result::Err(EmitError::Unpaired(`${*present} is no output`));
+            }
+            if !paired.insert(*present) {
+                return Result::Err(EmitError::Unpaired(`${*present} pairs with two pasts`));
+            }
+        }
+        return Result::Ok(pairs.entries().map(|pair| [*pair.0, *pair.1]).collect());
+    }
     let mut pairs: List<[String, String]> = [];
     for let vi of &graph.inputs {
         let past = vi.name;
@@ -336,7 +362,7 @@ fn cache_pairs(graph: &Graph<CoreNode>) -> List<[String, String]> {
             pairs.push([past, present]);
         }
     }
-    return pairs;
+    return Result::Ok(pairs);
 }
 
 /// Stops the build at a boundary tensor of an element type no kernel reaches.

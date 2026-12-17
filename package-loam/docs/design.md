@@ -186,6 +186,8 @@ The WEP stops the build at a past no present pairs with, or the reverse. Such
 a tensor is not a mistake in the export: a decoder's encoder keys are pasts
 that no step replaces, and `past_sequence_length` is a past of one number. So
 only the names that pair are the cache, and the rest stay inputs and outputs.
+The `cache` option pairs them by name in place of the convention, and stops the
+build at a name that is no input or no output.
 
 The WEP's `Cache::empty(&mut backend)` takes nothing but the backend. Most
 exports leave the batch open, so `empty` also takes the length of each axis the

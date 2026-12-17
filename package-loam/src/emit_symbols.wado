@@ -41,6 +41,8 @@ pub variant EmitError {
     HiddenCondition(String),
     /// Why a graph takes no `decode`.
     Undecodable(String),
+    /// Why a pair the `cache` option names is no past and present.
+    Unpaired(String),
     /// Why each row of a batch cannot hold lengths of its own: the node, by its
     /// first output, and its operator, where one refuses them.
     Shared(RowRefusal),
@@ -72,6 +74,7 @@ impl Display for EmitError {
                 `${node} = If: its branches owe the lengths conditions, and its condition is no input the host holds to check them by`,
             ),
             Undecodable(why) => f.write_str(`decode: ${why}`),
+            Unpaired(why) => f.write_str(`cache: ${why}`),
             Shared(refusal) => f.write_str(`rows: ${refusal}`),
         }
     }
