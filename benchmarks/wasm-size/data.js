@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797541263654,
+  "lastUpdate": 1797544433823,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -95581,6 +95581,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/28a675e210f196060db5899165686be4c391ae5d"
         },
         "date": 1797541262719,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7701,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25834,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 347167,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0d354b8fbabe29ad8c6f403ccb569c181ccead2a",
+          "message": "Merge pull request #3090 from wado-lang/claude/pack-field-default-1797371333\n\nfeat(elaborator): each default is one generic holder every site calls",
+          "timestamp": "2026-12-18T06:34:10+09:00",
+          "tree_id": "ad32ebcf8289b4e86009b7f15730e2dbcb8d4881",
+          "url": "https://github.com/wado-lang/wado/commit/0d354b8fbabe29ad8c6f403ccb569c181ccead2a"
+        },
+        "date": 1797544432905,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
