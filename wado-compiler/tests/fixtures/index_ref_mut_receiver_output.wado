@@ -62,6 +62,16 @@ test "a container with only IndexRefMut serves a written receiver" {
     assert v.kept.child.n == 100;
 }
 
+fn bump_through<C: IndexRefMut<i32, Output = Kept>>(c: &mut C) -> i32 {
+    return c[0].child.bump();
+}
+
+test "a bound declaring only IndexRefMut serves a written receiver" {
+    let mut v = Vault { kept: Kept { child: Tally { n: 0 } } };
+    assert bump_through(&mut v) == 100;
+    assert v.kept.child.n == 100;
+}
+
 struct Ledger {
     tally: Tally,
 }

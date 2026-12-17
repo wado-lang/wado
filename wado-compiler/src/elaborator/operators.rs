@@ -1587,22 +1587,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             })
     }
 
-    /// Whether the subscript `index_id` reaches its element through the `&`
-    /// `IndexRef` hands out.
-    pub(super) fn subscript_shares(&self, index_id: AstId) -> bool {
-        self.sem
-            .types
-            .operator_dispatch
-            .get(&index_id)
-            .is_some_and(|dispatch| {
-                dispatch.needs_deref
-                    && matches!(
-                        self.tysys.type_table.borrow().get(dispatch.return_type),
-                        ResolvedType::Ref(_)
-                    )
-            })
-    }
-
     /// [`Self::refuse_lost_writes`] for a write into `place` itself, as `&mut`
     /// and a `&mut self` receiver make.
     pub(super) fn refuse_lost_writes_into(&self, place: &ast::Expr) {
@@ -1616,7 +1600,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     fn refuse_lost_writes<'e>(&self, written: impl Iterator<Item = &'e ast::Expr>) {
         for place in written.take_while(|place| !self.is_reference_expr(place)) {
             if let ast::Expr::Index(index) = place
-                && self.write_is_lost(index.id)
+                && self.lost_writes.contains(&index.id)
             {
                 let container = self.sem.types.expression_types[&index.expr.id()];
                 let _ = self.emit(TypeError::CannotMutate {
@@ -1630,28 +1614,30 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// Whether a write through the subscript `index_id` would land in a copy
-    /// nothing stores back: it is not served by `IndexRefMut`, and no
-    /// `IndexAssign` dispatch was recorded for it. A cell element is the
-    /// exception, since every copy of one names the same cell. So is an element
-    /// `IndexRef` hands out in place, whose write the immutable-reference rule
-    /// refuses.
-    fn write_is_lost(&self, index_id: AstId) -> bool {
-        let Some(dispatch) = self.sem.types.operator_dispatch.get(&index_id) else {
-            return false;
-        };
-        if self.subscript_dispatches_to(index_id, "index_ref_mut")
-            || self.sem.types.index_assign_dispatch.contains_key(&index_id)
-        {
-            return false;
-        }
-        let element = if dispatch.needs_deref {
-            self.tysys.through_ref(dispatch.return_type)
+    /// Settle where a write through the subscript `id`, which `access`
+    /// dispatched to `route`, lands: in the container where `IndexRefMut`
+    /// hands out the element, in the one object every copy of a cell `element`
+    /// names, and otherwise in what `IndexRef` or `IndexValue` handed out,
+    /// which `store_back` records the `IndexAssign` dispatch storing back,
+    /// answering whether one serves. Where none does the write is lost, and
+    /// [`Self::refuse_lost_writes`] refuses it.
+    pub(super) fn settle_store_back(
+        &mut self,
+        id: AstId,
+        access: IndexAccess,
+        route: CompilerItem,
+        element: TypeId,
+        store_back: impl FnOnce(&mut Self) -> bool,
+    ) {
+        let lost = access == IndexAccess::Mutable
+            && route != CompilerItem::IndexRefMut
+            && !self.tysys.type_table.borrow().is_cell(element)
+            && !store_back(self);
+        if lost {
+            self.lost_writes.insert(id);
         } else {
-            dispatch.return_type
-        };
-        let in_place_alias = dispatch.needs_deref && self.mutates_in_place(element);
-        !self.tysys.type_table.borrow().is_cell(element) && !in_place_alias
+            self.lost_writes.shift_remove(&id);
+        }
     }
 
     /// What an `Index` target reaching `check_write`'s general path is: a tuple
@@ -2412,12 +2398,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         Some(self.dispatch_trait_op_method(receiver, rhs.into_iter().collect(), &resolved, origin))
     }
 
-    /// A subscript read on a bounded container, dispatched through its bounds
-    /// as an operator is: a value read to `IndexValue`, else to `IndexRef` and
-    /// a deref, a shared reference to `IndexRef`, else to the copy `IndexValue`
-    /// gives, and a mutable one to `IndexRefMut`, else to `IndexRef`, else to
-    /// the copy `IndexValue` gives. `None` where `container` is not one; a
-    /// missing trait is reported as `ERROR`.
+    /// A subscript on a bounded container, dispatched through its bounds to
+    /// the first of [`IndexAccess::routes`] they declare. `None` where
+    /// `container` is not one; a missing trait is reported as `ERROR`.
     pub(super) fn dispatch_index_through_bounds(
         &mut self,
         index: &ast::IndexExpr,
@@ -2426,16 +2409,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
     ) -> Option<TypeId> {
         let operand = self.bounded_operand(container)?;
-        let candidates: &[CompilerItem] = match access {
-            IndexAccess::Value => &[CompilerItem::IndexValue, CompilerItem::IndexRef],
-            IndexAccess::Shared => &[CompilerItem::IndexRef, CompilerItem::IndexValue],
-            IndexAccess::Mutable => &[
-                CompilerItem::IndexRefMut,
-                CompilerItem::IndexRef,
-                CompilerItem::IndexValue,
-            ],
-        };
-        for &item in candidates {
+        for &item in access.routes() {
             let Some((resolved, key)) =
                 self.index_method_through_bounds(&operand, index, container, item, ctx)
             else {
@@ -2452,17 +2426,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             } else {
                 self.tysys.through_ref(output)
             };
-            if access == IndexAccess::Mutable && item != CompilerItem::IndexRefMut {
-                // The copy is stored back at the key it was read at, so only
-                // an `IndexAssign` bound at that key serves.
-                if let Some(assign) = self
+            // The copy is stored back at the key it was read at, so only an
+            // `IndexAssign` bound at that key serves.
+            let key_type = resolved.param_types.first().copied();
+            self.settle_store_back(index.id, access, item, element, |this| {
+                let Some(assign) = this
                     .bound_index_method(&operand, index, container, CompilerItem::IndexAssign, ctx)
-                    .filter(|assign| assign.param_types.first() == resolved.param_types.first())
-                    && !self.tysys.type_table.borrow().is_cell(element)
-                {
-                    self.record_bound_index_assign(index.id, container, &assign);
-                }
-            }
+                    .filter(|assign| assign.param_types.first().copied() == key_type)
+                else {
+                    return false;
+                };
+                this.record_bound_index_assign(index.id, container, &assign);
+                true
+            });
             if item != CompilerItem::IndexValue {
                 self.sem
                     .types
@@ -2473,7 +2449,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
             return Some(element);
         }
-        self.report_index_bound_missing(&operand, index, candidates[0], ctx);
+        self.report_index_bound_missing(&operand, index, access.routes()[0], ctx);
         Some(TypeTable::ERROR)
     }
 

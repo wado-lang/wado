@@ -2313,27 +2313,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// has recorded type `&T`. A `&mut T` step does not end the walk, since a
     /// `&` further out grants reading alone to everything behind it. Works on
     /// the source AST plus recorded `expression_types` because annotate-time
-    /// receiver TIR is a placeholder without structure. A subscript `IndexRef`
-    /// answers is such a step where the element is mutated in place: it
-    /// arrives as its `&Output`. One whose `IndexAssign` stores the element
-    /// back is a copy, written and then stored back. A replace-on-assign
-    /// element taken that way is a detached copy, which lowering writes back,
-    /// or an affine variant's cell, which is the slot. A field or subscript step auto-derefs every
-    /// reference layer of its base, so any `&` among them refuses; an explicit
-    /// `*` crosses only the outermost, and a deeper `*` judges the next.
+    /// receiver TIR is a placeholder without structure. What a subscript hands
+    /// out is no such step: [`Self::settle_store_back`] judges the write into
+    /// it. A field or subscript step auto-derefs every reference layer of its
+    /// base, so any `&` among them refuses; an explicit `*` crosses only the
+    /// outermost, and a deeper `*` judges the next.
     pub(super) fn place_roots_at_immutable_ref(&self, expr: &ast::Expr) -> bool {
         let (inner, explicit_deref) = match source_place::step(expr) {
-            Some((Step::Index, _))
-                if self.subscript_shares(expr.id())
-                    && self.mutated_in_place(expr.id())
-                    && !self
-                        .sem
-                        .types
-                        .index_assign_dispatch
-                        .contains_key(&expr.id()) =>
-            {
-                return true;
-            }
             Some((step, inner)) => (inner, step == Step::Deref),
             None => return false,
         };
@@ -2385,23 +2371,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             };
             layer = table.representation_head(inner);
         }
-    }
-
-    /// Whether the value `id` evaluates to is mutated in place through a
-    /// reference to it.
-    fn mutated_in_place(&self, id: ast::AstId) -> bool {
-        self.sem
-            .types
-            .expression_types
-            .get(&id)
-            .is_some_and(|&ty| self.mutates_in_place(ty))
-    }
-
-    /// Whether a value of type `ty` is mutated in place through a reference
-    /// to it, rather than replaced on assignment.
-    pub(super) fn mutates_in_place(&self, ty: TypeId) -> bool {
-        let tt = self.tysys.type_table.borrow();
-        tt.is_in_place_aggregate(tt.representation_head(ty))
     }
 
     /// Point `name` at another type, keeping the bounds it carries. A name

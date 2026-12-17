@@ -28,10 +28,18 @@ impl IndexRefMut<i32> for Vault {
     }
 }
 
+fn peek_through<C: IndexRefMut<i32, Output = Kept>>(c: &mut C) -> i32 {
+    return c[0].child.peek();
+}
+
 export fn run() {
     let mut v = Vault { kept: Kept { child: Tally { n: 0 } } };
     assert v[0].child.peek() == 0;
+    assert peek_through(&mut v) == 0;
 }
 
 __DATA__
-{"compile_error": ":33:12: analysis error: type 'Vault' does not implement IndexValue or IndexRef"}
+{
+    "compile_error": ":32:12: analysis error: type '&mut C' does not implement IndexValue or IndexRef",
+    "compile_errors_contains": ["type 'Vault' does not implement IndexValue or IndexRef"]
+}

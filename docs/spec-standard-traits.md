@@ -1125,8 +1125,8 @@ at the key. A container implementing none of them is a compile error.
 
 | The use site                                                                                               | Takes                                                      |
 | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| A bare read `c[i]`                                                                                         | `IndexValue`, then `IndexRef` and a dereference            |
-| `&c[i]`, a `&self` receiver                                                                                | `IndexRef`, then a copy                                    |
+| A bare read `c[i]`, a `self` or `&self` receiver                                                           | `IndexValue`, then `IndexRef` and a dereference            |
+| `&c[i]`                                                                                                    | `IndexRef`, then a copy                                    |
 | An assignment `c[i] = v`                                                                                   | `IndexAssign`                                              |
 | A write through the element: `&mut c[i]`, a `&mut self` receiver, `c[i].f = v`, `c[i].f += v`              | `IndexRefMut`, then a copy that `IndexAssign` stores back  |
 | A [destructuring assignment](./spec-expressions.md#destructuring-assignment) `[c[i], c[j]] = [c[j], c[i]]` | `IndexSwap`, as [Element Exchange](#element-exchange) says |
