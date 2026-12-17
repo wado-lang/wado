@@ -3452,6 +3452,12 @@ impl TypeTable {
         RefKind::from_resolved(self.get(type_id)).is_some()
     }
 
+    /// Whether a value of `type_id` names an object stored elsewhere: a
+    /// reference or a cell.
+    pub fn names_elsewhere(&self, type_id: TypeId) -> bool {
+        self.is_reference(type_id) || self.is_cell(type_id)
+    }
+
     /// Whether the pointee of `ty` can be written through it: every reference
     /// layer `&mut`, read through newtypes at each. One `&` anywhere, as in
     /// `&mut &T` or `&&mut T`, makes it immutable. A cell is a layer too, and

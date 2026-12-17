@@ -7870,8 +7870,7 @@ impl<'a> Reify<'a> {
         let names_storage = matches!(
             landing.kind,
             TirExprKind::Local { .. } | TirExprKind::GlobalVarGet { .. }
-        ) && !type_table.is_reference(landing.type_id)
-            && !type_table.is_cell(landing.type_id);
+        ) && !type_table.names_elsewhere(landing.type_id);
         drop(type_table);
         if !names_storage {
             *landing = bind_fresh(ctx, what, landing.clone(), stmts);

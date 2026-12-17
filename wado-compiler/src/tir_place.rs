@@ -269,7 +269,7 @@ pub fn field_root(expr: &TirExpr) -> &TirExpr {
 /// through nearest the place, which names the object written, or else its
 /// root. A borrow of a place lands where that place does.
 pub fn landing_mut<'e>(place: &'e mut TirExpr, type_table: &TypeTable) -> &'e mut TirExpr {
-    let handle = (type_table.is_reference(place.type_id) || type_table.is_cell(place.type_id))
+    let handle = type_table.names_elsewhere(place.type_id)
         && !matches!(step(place), Some((Step::Ref | Step::MutRef, _)));
     if handle || step(place).is_none() {
         return place;

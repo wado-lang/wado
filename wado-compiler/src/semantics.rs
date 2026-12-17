@@ -763,7 +763,7 @@ impl Semantics {
             && !self
                 .expr_types(base)
                 .into_iter()
-                .any(|ty| self.types.is_reference(ty) || self.types.is_cell(ty))
+                .any(|ty| self.types.names_elsewhere(ty))
         {
             indexes |= step == Step::Index;
             at = base;
