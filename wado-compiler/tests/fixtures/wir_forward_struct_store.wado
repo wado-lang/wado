@@ -67,8 +67,9 @@ struct Outer {
     inner: Mid,
 }
 
-// Fields alias by name, so as far as the pass can tell the write to `inner`
-// may re-point `o.inner` itself: the read loads again.
+// A field is told apart by its struct as well as its name: the write to
+// `Mid`'s `inner` cannot re-point `Outer`'s `inner`, so the read takes the
+// value stored.
 #[inline(never)]
 fn through_own_name(o: &mut Outer, x: i32) -> i32 {
     o.inner.inner = x;
@@ -97,13 +98,6 @@ __DATA__
         "c.used = local.tee $load_2($load_2 + 3);",
         "return $load_2;",
         "required = required + 1;",
-        " = x;\n    return o.inner."
-    ],
-    "wir_contrast": {"O2": [
-        {
-            "struct Mid {\n    inner: i32,": "struct Mid {\n    deep: i32,",
-            "Mid { inner: 0 }": "Mid { deep: 0 }",
-            "o.inner.inner = x;\n    return o.inner.inner;": "o.inner.deep = x;\n    return o.inner.deep;"
-        }
-    ]}
+        "o.inner.inner = x;\n    return x;"
+    ]
 }
