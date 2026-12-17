@@ -200,6 +200,42 @@ impl<U: Source> IndexAssign<i32> for Spring<U> {
     fn index_assign(&mut self, _index: i32, _value: U::Item) {}
 }
 
+// A newtype's own impl on one instance leaves the inherited one answering the
+// rest: `Ward<String>` writes through `Cell<T>`'s `IndexAssign`.
+struct Cell<T> {
+    held: T,
+}
+
+type Ward<T> = Cell<T>;
+
+impl<T> IndexValue<i32> for Cell<T> {
+    type Output = String;
+
+    fn index_value(&self, _index: i32) -> String {
+        return "";
+    }
+}
+
+impl<T> IndexAssign<i32> for Cell<T> {
+    type Output = String;
+
+    fn index_assign(&mut self, _index: i32, _value: String) {}
+}
+
+impl<T> IndexValue<i32> for Ward<T> {
+    type Output = i32;
+
+    fn index_value(&self, index: i32) -> i32 {
+        return index;
+    }
+}
+
+impl IndexAssign<i32> for Ward<i32> {
+    type Output = i32;
+
+    fn index_assign(&mut self, _index: i32, _value: i32) {}
+}
+
 export fn run() {}
 
 __DATA__
@@ -210,7 +246,8 @@ __DATA__
         "`IndexValue<i32>` for 'Booth' names `Output = Shown`, but `IndexRefMut<i32>` names `Output = Kept`",
         "`IndexRefMut<i32>` for 'Crate<T>' names `Output = Kept`, but `IndexValue<i32>` names `Output = Shown`",
         "`IndexAssign<i32>` for 'Bin<T>' names `Output = String`, but `IndexValue<K>` names `Output = i32`",
-        "`IndexValue<K>` for 'Stall' names `Output = i32`, but `IndexAssign<String>` names `Output = String`"
+        "`IndexValue<K>` for 'Stall' names `Output = i32`, but `IndexAssign<String>` names `Output = String`",
+        "`IndexValue<i32>` for 'Ward<T>' names `Output = i32`, but `IndexAssign<i32>` names `Output = String`"
     ],
     "compile_errors_not_contains": ["'Bag", "'Spring"]
 }

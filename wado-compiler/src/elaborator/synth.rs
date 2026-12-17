@@ -1213,9 +1213,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .index_key_candidates(inherited_from, access)
                 .into_iter()
                 .filter(|c| {
-                    !candidates
-                        .iter()
-                        .any(|own| own.method == c.method && own.key == c.key)
+                    !candidates.iter().any(|own| {
+                        own.method == c.method && (own.key.is_none() || own.key == c.key)
+                    })
                 })
                 .collect();
             candidates.extend(inherited);

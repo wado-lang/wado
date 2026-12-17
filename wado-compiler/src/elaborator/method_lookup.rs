@@ -3754,16 +3754,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .map(|&(_, t)| t)
             };
             let own = self.index_impl_heads(target, other);
-            // A newtype's own impl at a key shadows the one it inherits there.
+            // A newtype's own impl answering every instance of `target` at a
+            // key shadows the one it inherits there.
             let inherited: Vec<_> = if inherited_from == target {
                 Vec::new()
             } else {
-                let tt = self.tysys.type_table.borrow();
                 self.index_impl_heads(inherited_from, other)
                     .into_iter()
                     .filter(|&(_, [_, their_key, _])| {
-                        !own.iter()
-                            .any(|&(_, [_, own_key, _])| tt.covers(own_key, their_key))
+                        !own.iter().any(|&(block, [own_target, own_key, _])| {
+                            self.tysys
+                                .type_table
+                                .borrow()
+                                .covers([own_target, own_key], [target, their_key])
+                                && self.impl_bounds_hold(block, target, Unsettled::Fails)
+                        })
                     })
                     .collect()
             };
@@ -3802,19 +3807,25 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Whether the bounds of the impl `block` keep it off `target`, a target
     /// with no type parameter left. An open target may meet them somewhere.
     fn bounds_rule_out(&self, block: DefId, target: TypeId) -> bool {
-        let args = {
-            let tt = self.tysys.type_table.borrow();
-            if tt.contains_type_param(target) {
-                return false;
-            }
-            tt.nominal_type_args(target).unwrap_or_default()
-        };
-        !self.tysys.check_impl_block_bounds(
+        !self.tysys.type_table.borrow().contains_type_param(target)
+            && !self.impl_bounds_hold(block, target, Unsettled::MayHold)
+    }
+
+    /// Whether the bounds of the impl `block` hold on `target`, a bound on a
+    /// type parameter of `target` answered as `unsettled` says.
+    fn impl_bounds_hold(&self, block: DefId, target: TypeId, unsettled: Unsettled) -> bool {
+        let args = self
+            .tysys
+            .type_table
+            .borrow()
+            .nominal_type_args(target)
+            .unwrap_or_default();
+        self.tysys.check_impl_block_bounds(
             &self.annotate_ctx,
             block,
             Some(target),
             Some(&args),
-            Unsettled::MayHold,
+            unsettled,
         )
     }
 
