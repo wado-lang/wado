@@ -172,7 +172,10 @@ options, which Gale's descriptor corpus does.
 
 The package check is an ordinary compile of that synthetic entry
 (`wado_compiler::compile_package`), so it judges every member as any compile
-judges what it loads. It reports every diagnostic of test code. In production
+judges what it loads. It compiles for the test world, as `wado test` compiles
+each member, so a member that is a program of another world, such as a Kiln
+generator, keeps its own exports. Its entries, not its tests, decide production
+code there, so "only used by tests" is still reported. It reports every diagnostic of test code. In production
 code it reports only the unused lints: each entry's own check judges that code,
 and a diagnostic judges the source as written, so the entry already reported
 the rest.

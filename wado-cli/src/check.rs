@@ -28,7 +28,7 @@ use crate::knobs::{
     CompileKnobOpt, CompileKnobs, GraphKnobOpt, GraphKnobs, HostKnobOpt, HostKnobs,
 };
 use crate::manifest;
-use crate::test::test_filters;
+use crate::test::{TEST_WORLD, test_filters};
 
 #[derive(Debug)]
 pub struct CheckOptions {
@@ -347,7 +347,9 @@ async fn check_package(
         invocations,
         ..Default::default()
     };
-    let world = CheckWorld::Lib(CHECK_LIB_WORLD.to_string());
+    // The test world, as `wado test` compiles each member: a member that is a
+    // program of another world (a generator, a script) keeps its own exports.
+    let world = CheckWorld::Target(TEST_WORLD.to_string());
     let failed = wado_compiler::compile_package(&host, package, analysis(world, options))
         .await
         .is_err();

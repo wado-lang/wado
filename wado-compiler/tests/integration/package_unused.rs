@@ -36,7 +36,7 @@ fn compile_package(files: &[(&str, &str)], lints: Lints) -> Vec<Diagnostic> {
         entries: vec![files[0].0.to_string()],
     };
     let options = CompilerOptions {
-        lib_world: Some("wado:check/check@0.0.0".to_string()),
+        target_world: Some("test".to_string()),
         opt_level: OptLevel::O0,
         analysis_only: true,
         lints,

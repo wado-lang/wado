@@ -662,11 +662,11 @@ pub async fn compile_with_host<H: CompilerHost>(
 /// `TestOnlyFunction` / `TestOnlyGlobal` (reached only by `test` blocks), then
 /// `UnusedImport` and `UnusedVariable` / `UnusedParameter`, in the modules
 /// `lints` names. Pure over `Semantics`;
-/// `is_test_world` suppresses the `TestOnly*` warnings.
+/// `in_test_run` suppresses the `TestOnly*` warnings.
 fn unused_diagnostics(
     sem: &semantics::Semantics,
     lints: Lints,
-    is_test_world: bool,
+    in_test_run: bool,
 ) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     let mut collect = |ids: &[AstId], fn_code: Code, global_code: Code, reason: &str| {
@@ -716,7 +716,7 @@ fn unused_diagnostics(
     // `wado test` run — where the `test` blocks that reach it are the whole
     // point — would be noise. Report it only in non-test builds (`wado
     // compile` / `wado check`).
-    if !is_test_world {
+    if !in_test_run {
         collect(
             &sem.liveness.test_only_items,
             Code::TestOnlyFunction,
@@ -882,7 +882,7 @@ pub fn lint_diagnostics(
     sem: &semantics::Semantics,
     lints: Lints,
     unused: bool,
-    is_test_world: bool,
+    in_test_run: bool,
 ) -> Vec<Diagnostic> {
     if lints == Lints::Off {
         return Vec::new();
@@ -899,7 +899,7 @@ pub fn lint_diagnostics(
     // An unused verdict reads the absence of a use, which a partial snapshot
     // cannot tell from one its error left unrecorded.
     if unused && sem.is_complete() {
-        out.extend(unused_diagnostics(sem, lints, is_test_world));
+        out.extend(unused_diagnostics(sem, lints, in_test_run));
     }
     out
 }
@@ -2029,12 +2029,10 @@ fn build_after_load<H: CompilerHost>(
     } else {
         unportable_import::unportable_import_sites(&sem, options.lints, wado_host)
     };
-    for diag in lint_diagnostics(
-        &sem,
-        options.lints,
-        options.unused_diagnostics,
-        is_test_world,
-    ) {
+    // A package check compiles for the test world too, but its tests are not
+    // what decides production code there: its entries are.
+    let in_test_run = is_test_world && options.package.is_none();
+    for diag in lint_diagnostics(&sem, options.lints, options.unused_diagnostics, in_test_run) {
         // A lint carries the severity it words itself at, so one that only
         // remarks is not raised to a warning on the way out.
         match (diag.severity, diag.span) {
