@@ -1,0 +1,36 @@
+// The indexing traits a type implements at one key name one element type:
+// an impl whose `Output` differs from another's at that key is refused.
+
+struct Shown {
+    n: i32,
+}
+
+struct Kept {
+    n: i32,
+}
+
+struct Store {
+    shown: Shown,
+    kept: Kept,
+}
+
+impl IndexValue<i32> for Store {
+    type Output = Shown;
+
+    fn index_value(&self, _index: i32) -> Shown {
+        return self.shown;
+    }
+}
+
+impl IndexRefMut<i32> for Store {
+    type Output = Kept;
+
+    fn index_ref_mut(&mut self, _index: i32) -> &mut Kept {
+        return &mut self.kept;
+    }
+}
+
+export fn run() {}
+
+__DATA__
+{"compile_error": ":25:1: analysis error: `IndexRefMut<i32>` for 'Store' names `Output = Kept`, but `IndexValue<i32>` names `Output = Shown`: the indexing traits a type implements at one key share one `Output`"}

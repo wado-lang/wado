@@ -2135,22 +2135,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         inferred
     }
 
-    /// The type of `place` resolved again as `&mut place` resolves it: each
-    /// subscript it passes through, and the one it is, becomes a `&mut`
-    /// subscript. `None` where it passes through no subscript, since such a
-    /// place reads and writes as one type. The write-back pass stores back an
-    /// element no `IndexRefMut` reaches, or refuses it.
-    pub(super) fn resolve_written(
-        &mut self,
-        place: &ast::Expr,
-        ctx: &mut FunctionContext,
-    ) -> Option<TypeId> {
+    /// Resolve `place` again as `&mut place` resolves it: each subscript it
+    /// passes through, and the one it is, becomes a `&mut` subscript. A place
+    /// that passes through no subscript reads and writes alike, so it is left
+    /// as read. The write-back pass stores back an element no `IndexRefMut`
+    /// reaches, or refuses it.
+    pub(super) fn resolve_written(&mut self, place: &ast::Expr, ctx: &mut FunctionContext) {
         let written: Vec<ast::AstId> = receiver_subscripts_of(place)
             .iter()
             .map(|index| index.id)
             .collect();
         if written.is_empty() {
-            return None;
+            return;
         }
         // The walk that read the place resolved its impure operands, which
         // may hold calls of this shape themselves: walking them again would
@@ -2172,7 +2168,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .collect();
         let mut marked = ctx.marking_mut_places(&written);
         let mut settling = marked.settling(settled);
-        Some(self.resolve_expr(place, &mut settling, None))
+        self.resolve_expr(place, &mut settling, None);
     }
 
     /// Refuse a receiver read through a subscript that only `IndexRefMut`
@@ -3767,6 +3763,65 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         None
     }
 
+    /// Refuse an indexing impl whose `Output` differs from the one another
+    /// indexing trait names on its target at its key: a subscript takes
+    /// whichever trait its access needs, so they must agree on the element.
+    pub(super) fn enforce_index_outputs_agree(&mut self, impl_block: &ast::ImplBlock) {
+        const OUTPUT_TRAITS: [(CompilerItem, &str); 4] = [
+            (CompilerItem::IndexValue, "index_value"),
+            (CompilerItem::IndexAssign, "index_assign"),
+            (CompilerItem::IndexRef, "index_ref"),
+            (CompilerItem::IndexRefMut, "index_ref_mut"),
+        ];
+        let def = self.tysys.def_at(impl_block.id);
+        let sig = self.tysys.signatures.impl_sig(def).clone();
+        let Some(position) = OUTPUT_TRAITS.iter().position(|&(item, _)| {
+            sig.trait_decl.is_some() && sig.trait_decl == self.tysys.compiler_trait_def(item)
+        }) else {
+            return;
+        };
+        let item = OUTPUT_TRAITS[position].0;
+        let [key] = sig.trait_type_args[..] else {
+            return;
+        };
+        let Some(&output) = sig.associated_types.get("Output") else {
+            return;
+        };
+        let target = self.tysys.type_table.borrow().impl_target_whole(def);
+        // A pair is reported once, at the impl of the trait listed later.
+        for &(other, method_name) in &OUTPUT_TRAITS[..position] {
+            let Some(found) = self.find_indexing_trait_impl(target, other, method_name, Some(key))
+            else {
+                continue;
+            };
+            if self.tysys.through_ref(found.output_type) == self.tysys.through_ref(output) {
+                continue;
+            }
+            let tt = self.tysys.type_table.borrow();
+            let at_key = |item: CompilerItem| {
+                let trait_ = self
+                    .tysys
+                    .compiler_trait_def(item)
+                    .expect("an indexing trait the lookup found is declared");
+                format!(
+                    "{}<{}>",
+                    self.tysys.resolutions.defs().name(trait_),
+                    tt.name(key)
+                )
+            };
+            let error = TypeError::IndexOutputsDisagree {
+                trait_name: at_key(item),
+                type_name: tt.name(target),
+                output: tt.name(output),
+                other_trait: at_key(other),
+                other_output: tt.name(found.output_type),
+                span: impl_block.span,
+            };
+            drop(tt);
+            let _ = self.emit(error);
+        }
+    }
+
     /// Find an `IndexRef` impl for a type. `expected_index_type` disambiguates
     /// overloaded impls (so a `Range` subscript does not match an `IndexRef<i32>`);
     /// `None` matches by container name alone.
@@ -3955,7 +4010,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Every impl `access` on the container may dispatch to: `IndexValue` and
-    /// `IndexRef` for a read, `IndexAssign` and `IndexRefMut` for a write.
+    /// `IndexRef` for a read, `IndexAssign` and `IndexRefMut` for a write, and
+    /// all four for a receiver.
     pub(super) fn index_key_candidates(
         &mut self,
         base_type_id: TypeId,
@@ -3967,6 +4023,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 (CompilerItem::IndexRef, "index_ref"),
             ],
             KeyedAccess::Write => &[
+                (CompilerItem::IndexAssign, "index_assign"),
+                (CompilerItem::IndexRefMut, "index_ref_mut"),
+            ],
+            KeyedAccess::Either => &[
+                (CompilerItem::IndexValue, "index_value"),
+                (CompilerItem::IndexRef, "index_ref"),
                 (CompilerItem::IndexAssign, "index_assign"),
                 (CompilerItem::IndexRefMut, "index_ref_mut"),
             ],

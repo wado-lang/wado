@@ -23,7 +23,6 @@ use super::call::{CaseSite, DefaultWalk, WalkedDefault, slot_type_bindings};
 use super::coercion::{is_numeric_literal_expr, is_numeric_literal_target, range_endpoint_order};
 use super::exhaustiveness::{self, Case, DomainKind, IntDomain, Pat, Witness};
 use super::instantiate::{InstanceKind, Instantiated, Instantiation};
-use super::operators::receiver_subscripts_of;
 use super::pending_selection::{PendingOp, PendingOperator, Undecided};
 use super::synth::{ArgClass, KeyedAccess};
 use super::typecheck::{
@@ -2440,8 +2439,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // the impl supplies) falls back to pre-selecting an impl for its
             // expected type.
             let key_class = key_class.get_or_init(|| self.synthesize_arg_class(&index.index, ctx));
+            let receiver =
+                access == IndexAccess::Value && ctx.receiver_subscripts.contains(&index.id);
+            let keyed = if receiver {
+                KeyedAccess::Either
+            } else {
+                access.keyed()
+            };
             let expected_key = self
-                .index_key_type_at(expr_type, key_class, access.keyed(), index.index.span())
+                .index_key_type_at(expr_type, key_class, keyed, index.index.span())
                 .or_else(|| {
                     self.index_lookup_or_newtype_base(base_type_id, lookup_type_id, |s, t| {
                         s.find_index_value_trait_impl(t, None)
@@ -2462,8 +2468,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // writes. Where the container has no route to read the element,
             // it takes the route a write takes, and the method call refuses it
             // unless the method writes.
-            let access = if access == IndexAccess::Value
-                && ctx.receiver_subscripts.contains(&index.id)
+            let access = if receiver
                 && self.writes_but_cannot_read(base_type_id, lookup_type_id, index_type)
             {
                 IndexAccess::Mutable
@@ -2512,35 +2517,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     s.find_index_trait_impl(t, Some(key))
                 })
                 .is_none()
-    }
-
-    /// Whether a subscript the receiver `place` passes through, resolved as
-    /// read, hands `IndexRefMut` another element type, so the place written is
-    /// of another type than the place read.
-    pub(super) fn written_differs(&mut self, place: &ast::Expr) -> bool {
-        let subscripts: Vec<[TypeId; 3]> = receiver_subscripts_of(place)
-            .iter()
-            .map(|index| {
-                [index.expr.id(), index.index.id(), index.id].map(|id| {
-                    *self
-                        .sem
-                        .types
-                        .expression_types
-                        .get(&id)
-                        .expect("the read walk resolved the subscript")
-                })
-            })
-            .collect();
-        subscripts.into_iter().any(|[container, key, read]| {
-            let base = self.tysys.through_ref(container);
-            let lookup = self.tysys.newtype_base_lookup(base);
-            self.index_lookup_or_newtype_base(base, lookup, |s, t| {
-                s.find_index_mut_trait_impl_as_ref(t, Some(key))
-            })
-            .is_some_and(|(written, _)| {
-                self.tysys.through_ref(written.output_type) != self.tysys.through_ref(read)
-            })
-        })
     }
 
     /// The trait the subscript `access` on `base` would select an impl of,

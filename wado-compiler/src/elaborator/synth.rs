@@ -68,6 +68,8 @@ enum LiteralKey {
 pub(super) enum KeyedAccess {
     Read,
     Write,
+    /// A method call's receiver, read or written as the method says.
+    Either,
 }
 
 /// Why synthesis produced no type. A closed set: the judgement matches on every

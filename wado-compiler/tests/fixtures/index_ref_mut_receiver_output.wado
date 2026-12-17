@@ -1,29 +1,14 @@
 // A `&mut self` receiver reached through a subscript takes `IndexRefMut`, so
-// the method is the one `IndexRefMut`'s `Output` has. The indexing traits are
-// independent, and `IndexValue` may hand out another type: the receiver is
-// read as the call writes it, not as a bare read would.
-
-struct Counter {
-    n: i32,
-}
+// the method writes the element in place rather than a copy `IndexValue`
+// hands out. The indexing traits a container implements at one key share one
+// `Output`, so the method is the same either way.
 
 struct Tally {
     n: i32,
 }
 
-struct Shown {
-    child: Counter,
-}
-
 struct Kept {
     child: Tally,
-}
-
-impl Counter {
-    fn bump(&mut self) -> i32 {
-        self.n += 1;
-        return self.n;
-    }
 }
 
 impl Tally {
@@ -34,15 +19,14 @@ impl Tally {
 }
 
 struct Store {
-    shown: Shown,
     kept: Kept,
 }
 
 impl IndexValue<i32> for Store {
-    type Output = Shown;
+    type Output = Kept;
 
-    fn index_value(&self, _index: i32) -> Shown {
-        return self.shown;
+    fn index_value(&self, _index: i32) -> Kept {
+        return self.kept;
     }
 }
 
@@ -54,14 +38,10 @@ impl IndexRefMut<i32> for Store {
     }
 }
 
-fn store() -> Store {
-    return Store { shown: Shown { child: Counter { n: 0 } }, kept: Kept { child: Tally { n: 0 } } };
-}
-
-test "a field of the element calls the method of IndexRefMut's Output" {
-    let mut s = store();
+test "a field of the element is written in place" {
+    let mut s = Store { kept: Kept { child: Tally { n: 0 } } };
     assert s[0].child.bump() == 100;
-    assert s.kept.child.n == 100 && s.shown.child.n == 0;
+    assert s.kept.child.n == 100;
 }
 
 struct Vault {
@@ -82,28 +62,20 @@ test "a container with only IndexRefMut serves a written receiver" {
     assert v.kept.child.n == 100;
 }
 
-struct Gauge {
+struct Ledger {
     tally: Tally,
 }
 
-impl IndexValue<i32> for Gauge {
-    type Output = i32;
-
-    fn index_value(&self, _index: i32) -> i32 {
-        return self.tally.n;
-    }
-}
-
-impl IndexRefMut<i32> for Gauge {
+impl IndexRefMut<i64> for Ledger {
     type Output = Tally;
 
-    fn index_ref_mut(&mut self, _index: i32) -> &mut Tally {
+    fn index_ref_mut(&mut self, _index: i64) -> &mut Tally {
         return &mut self.tally;
     }
 }
 
-test "a method the element read lacks is the element written's" {
-    let mut g = Gauge { tally: Tally { n: 0 } };
-    assert g[0].bump() == 100;
-    assert g[0] == 100;
+test "a literal key takes the type IndexRefMut's key has" {
+    let mut l = Ledger { tally: Tally { n: 0 } };
+    assert l[0].bump() == 100;
+    assert l.tally.n == 100;
 }

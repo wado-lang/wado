@@ -1412,12 +1412,15 @@ pub enum TypeError {
         span: Span,
     },
 
-    /// A call through a subscript whose element is written as another type
-    /// than it is read, and the method of the written element reads its
-    /// receiver: it is reached through neither route.
-    MethodReadsWrittenElement {
-        method_name: String,
-        written: String,
+    /// An indexing impl whose `Output` differs from another indexing trait's
+    /// at the same key, on the same type.
+    IndexOutputsDisagree {
+        /// The impl's trait at its key, `IndexRefMut<i32>`.
+        trait_name: String,
+        type_name: String,
+        output: String,
+        other_trait: String,
+        other_output: String,
         span: Span,
     },
 
@@ -3004,15 +3007,19 @@ impl TypeError {
                 },
                 *span,
             ),
-            TypeError::MethodReadsWrittenElement {
-                method_name,
-                written,
+            TypeError::IndexOutputsDisagree {
+                trait_name,
+                type_name,
+                output,
+                other_trait,
+                other_output,
                 span,
             } => (
-                Code::MethodNotFound,
+                Code::TypeMismatch,
                 format!(
-                    "'{method_name}' of '{written}', the element `IndexRefMut` hands out, \
-                     does not write its receiver, so no route reaches it"
+                    "`{trait_name}` for '{type_name}' names `Output = {output}`, but \
+                     `{other_trait}` names `Output = {other_output}`: the indexing traits a type \
+                     implements at one key share one `Output`"
                 ),
                 *span,
             ),

@@ -1137,7 +1137,12 @@ such place: on a `List<&mut P>`, `l[i].f = v` writes into the `P` the element
 refers to, so `l[i]` reads the element.
 
 The five traits are independent: a container implements only the ones it
-supports. A subscript names the prelude's declarations, as an operator does, so
+supports. What it implements at one key names one element type: the `Output` of
+each of `IndexValue`, `IndexAssign`, `IndexRef` and `IndexRefMut` at that key is
+the same type, and an impl whose `Output` differs from another's is a compile
+error. A use site may then take whichever trait its access needs, and a method
+call through `c[i]` finds the same method whether it reads the element or
+writes it. A subscript names the prelude's declarations, as an operator does, so
 a user trait spelled `IndexValue` does not answer `c[i]`. On a container whose
 type is a type parameter, a subscript reaches these traits through the
 parameter's bounds, as an operator reaches its trait: under

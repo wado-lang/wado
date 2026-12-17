@@ -178,18 +178,6 @@ pub(super) struct MethodCallInput<'a> {
     pub required_trait: Option<RequiredTrait>,
 }
 
-/// The place a method call's receiver type was resolved as. A subscript's
-/// element may be read as one type and written as another, since the indexing
-/// traits are independent.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum ReceiverMode {
-    /// As it is read: where every lookup starts.
-    Read,
-    /// As it is written, the receiver it was read as having offered no
-    /// method of the name, or one that writes.
-    Written,
-}
-
 /// Result of [`Elaborator::resolve_method_call_with`]: the call's result type,
 /// plus what a caller passing `call_id: None` needs to file its own record.
 pub(super) struct MethodCallOutcome {
@@ -496,15 +484,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     pub(super) fn resolve_method_call_with(
         &mut self,
         input: MethodCallInput<'_>,
-        ctx: &mut FunctionContext,
-    ) -> MethodCallOutcome {
-        self.resolve_method_call_as(input, ReceiverMode::Read, ctx)
-    }
-
-    fn resolve_method_call_as(
-        &mut self,
-        input: MethodCallInput<'_>,
-        mode: ReceiverMode,
         ctx: &mut FunctionContext,
     ) -> MethodCallOutcome {
         let MethodCallInput {
@@ -859,49 +838,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
         let synthesized = probe.take_classes();
 
-        // Whether the receiver is read or written is the method's to say, so it
-        // is settled here, before the arguments. A `&mut self` method writes
-        // it, so a subscript the receiver place passes through is the `&mut`
-        // subscript an assignment takes: a copy would take the mutation and
-        // throw it away. The indexing traits are independent, so the place
-        // written may be of another type than the place read, and then the
-        // method is the written type's: the one that writes, or the one the
-        // type read lacks.
-        let written_receiver = match (&method_info, receiver_ast) {
-            (_, None) => None,
-            _ if mode == ReceiverMode::Written => None,
-            (Some(info), Some(place))
-                if info.self_kind == ast::SelfKind::MutRef && !info.is_ref_impl =>
-            {
-                self.resolve_written(place, ctx)
-                    .filter(|&written| written != receiver)
-            }
-            (Some(_), Some(_)) => None,
-            (None, Some(place)) if !reported && self.written_differs(place) => {
-                self.resolve_written(place, ctx)
-            }
-            (None, Some(_)) => None,
-        };
-        if let Some(written) = written_receiver {
-            return self.resolve_method_call_as(
-                MethodCallInput {
-                    receiver: written,
-                    receiver_ast,
-                    method_name,
-                    method_id,
-                    call_id,
-                    defaults_site,
-                    type_args,
-                    args: args_ast,
-                    expected_type,
-                    span,
-                    required_trait: given_trait,
-                },
-                ReceiverMode::Written,
-                ctx,
-            );
-        }
-
         // Get method info (error if method not found)
         // Track whether the lookup actually found a real method. The
         // error-recovery branch below fabricates a placeholder MethodInfo
@@ -962,21 +898,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return MethodCallOutcome::no_dispatch(error);
         };
 
-        if self_kind != ast::SelfKind::MutRef || is_ref_impl {
-            let refused = match mode {
-                ReceiverMode::Written => {
-                    let _ = self.emit(TypeError::MethodReadsWrittenElement {
-                        method_name: method_name.to_string(),
-                        written: self.tysys.type_table.borrow().name(base_type_id),
-                        span,
-                    });
-                    true
-                }
-                ReceiverMode::Read => {
-                    receiver_ast.is_some_and(|place| self.refuse_unread_receiver(place, ctx))
-                }
-            };
-            if refused {
+        // Whether the receiver is read or written is the method's to say, so it
+        // is settled here, before the arguments. A `&mut self` method writes
+        // it, so a subscript the receiver place passes through is the `&mut`
+        // subscript an assignment takes: a copy would take the mutation and
+        // throw it away. The indexing traits a container implements at one key
+        // agree on the element, so the place written is of the type the
+        // method was found on.
+        if let Some(place) = receiver_ast {
+            if self_kind == ast::SelfKind::MutRef && !is_ref_impl {
+                self.resolve_written(place, ctx);
+            } else if self.refuse_unread_receiver(place, ctx) {
                 let error = self.resolve_args_without_callee(args_ast, ctx);
                 return MethodCallOutcome::no_dispatch(error);
             }
