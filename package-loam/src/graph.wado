@@ -1604,7 +1604,7 @@ fn bitwise_not(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(
 /// negative X, where the fill is a sign bit of 1, and 0 in every other case."
 /// Opset 11 leaves those amounts open, and the core shifts take none of them, so
 /// a right shift moves by 63 instead, which leaves the sign alone, and a left
-/// shift is replaced by 0.
+/// shift moves by 0 and is replaced by 0.
 fn bit_shift(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let direction = decomposed.string_attr("direction")?;
@@ -1628,7 +1628,9 @@ fn bit_shift(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(),
         "LEFT" => body.node(_::Where, [
             outside,
             body.constant(0.0),
-            body.node(_::BitShift, [x, y], direction_attr("LEFT")),
+            body.node(_::BitShift, [x, body.node(_::Where, [outside, body.constant(0.0), y], [])], direction_attr(
+                "LEFT",
+            )),
         ], []),
         "RIGHT" => body.node(
             _::BitShift,

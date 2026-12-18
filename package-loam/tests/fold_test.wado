@@ -303,6 +303,8 @@ test "bits and truths the build knows fold, and a symbol's bits stop the build" 
     assert folding(elementwise(_::BitwiseAnd, ["S", "T"]), &k).unwrap_err() == "And of N and 10 is not evaluated where a symbol stands for either";
     // A float's bits are left to the check that refuses them.
     assert folding(elementwise(_::BitwiseAnd, ["X", "X"]), &k).unwrap() matches { null };
+    // The build holds no u8, so the run converts to one.
+    assert folding(typed(ComputedOp::Convert(ElementKind::U8), _::Cast, ["M"]), &k).unwrap() matches { null };
 }
 
 test "operands whose broadcast no list holds are refused, not folded" {
