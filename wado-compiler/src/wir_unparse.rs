@@ -2281,21 +2281,16 @@ fn format_abstract_heap_type(ht: &WirAbstractHeapType) -> &'static str {
 mod tests {
     use super::*;
     use crate::hashmap::IndexMap;
-    use crate::wir::{WirFuncId, WirLocals, WirMeta, WirName};
+    use crate::wir::{WirFuncId, WirLocals, WirMeta};
 
     #[test]
     fn an_empty_struct_closes_before_its_comment() {
         let mut package = WirPackage::empty();
-        package.types.push(WirTypeDef::Struct(WirStructType {
-            name: WirName {
-                fq: "app//Unit".to_string(),
-            },
-            fields: Vec::new(),
-            meta: WirMeta::default(),
-            generic_origin: None,
-            newtype_origin: None,
-            supertype: None,
-        }));
+        package.types.push(WirTypeDef::Struct(WirStructType::new(
+            "app//Unit".to_string(),
+            Vec::new(),
+            WirMeta::default(),
+        )));
         let text = unparse_wir(&package);
         assert!(
             text.contains("struct app//Unit {}  // TypeId(0)\n"),

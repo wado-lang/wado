@@ -969,34 +969,24 @@ mod tests {
 
     fn test_types() -> Vec<WirTypeDef> {
         vec![
-            WirTypeDef::Struct(WirStructType {
-                name: WirName {
-                    fq: "test//S".to_string(),
-                },
-                fields: vec![WirField {
+            WirTypeDef::Struct(WirStructType::new(
+                "test//S".to_string(),
+                vec![WirField {
                     name: "f".to_string(),
                     ty: WirType::I32,
                     mutable: true,
                 }],
-                meta: WirMeta::default(),
-                generic_origin: None,
-                newtype_origin: None,
-                supertype: None,
-            }),
-            WirTypeDef::Struct(WirStructType {
-                name: WirName {
-                    fq: "test//Outer".to_string(),
-                },
-                fields: vec![WirField {
+                WirMeta::default(),
+            )),
+            WirTypeDef::Struct(WirStructType::new(
+                "test//Outer".to_string(),
+                vec![WirField {
                     name: "child".to_string(),
                     ty: WirType::non_null_ref(test_type_id()),
                     mutable: true,
                 }],
-                meta: WirMeta::default(),
-                generic_origin: None,
-                newtype_origin: None,
-                supertype: None,
-            }),
+                WirMeta::default(),
+            )),
         ]
     }
 
