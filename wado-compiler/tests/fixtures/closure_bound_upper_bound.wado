@@ -100,3 +100,29 @@ test "an adapter over a fn closure" {
     let doubled = xs.into_iter().map(|x| x * 2).collect();
     assert doubled == [2, 4, 6] as List<i32>;
 }
+
+trait Source with () { type Out; }
+
+trait Input with () { type Item; }
+
+trait Tag with () { fn tag(&self) -> i32; }
+
+struct Pair<T, I> { t: T, i: I }
+
+impl<T: Source<Out = F>, F: fn(I::Item), I: Input> Tag for Pair<T, I> {
+    fn tag(&self) -> i32 { return 1; }
+}
+
+fn tagged<X: Tag>(x: &X) -> i32 { return x.tag(); }
+
+struct Src {}
+
+impl Source for Src { type Out = fn(i32); }
+
+struct In {}
+
+impl Input for In { type Item = i32; }
+
+test "a closure bound a pin settles reads a projection off another parameter" {
+    assert tagged(&Pair { t: Src {}, i: In {} }) == 1;
+}

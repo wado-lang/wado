@@ -699,9 +699,10 @@ impl Query<'_> {
         }
         // A projection may name a parameter only a later pin binds, so each is
         // read in full once every answer has bound what it binds, and so is a
-        // closure bound on one.
-        if !self.projections_met(&deferred, &bindings, &mut unifier)
-            || !self.fits_fn_bounds(def, &mut bindings, &mut deferred, &mut unifier)
+        // closure bound on one. Fitting a closure bound meets projections of its
+        // own, so the projections are read after it.
+        if !self.fits_fn_bounds(def, &mut bindings, &mut deferred, &mut unifier)
+            || !self.projections_met(&deferred, &bindings, &mut unifier)
         {
             return refuted(refutation_assumes || unifier.undecided);
         }
