@@ -1,0 +1,16 @@
+// Two anonymous structs whose fields differ only in name are two types, so an
+// impl writing one parameter twice reaches no pair holding both.
+
+struct Pair<A, B> { a: A, b: B }
+
+impl<T> Pair<T, T> {
+    fn same(&self) -> bool { return true; }
+}
+
+export fn run() {
+    let p = Pair { a: { x: 1 }, b: { y: 2 } };
+    p.same();
+}
+
+__DATA__
+{"compile_error": ":12:5: analysis error: no method 'same' found"}

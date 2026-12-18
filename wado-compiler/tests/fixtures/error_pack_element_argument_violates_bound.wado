@@ -1,0 +1,28 @@
+// A pack's element passed to a bounded slot meets that bound through the
+// pack's own bounds. `..P: Source<Item = i64>` gives no `Mark`, which only a
+// `Source<Item = i32>` has.
+
+trait Source with () {
+    type Item;
+}
+
+trait Mark with () {}
+
+impl<T: Source<Item = i32>> Mark for T {}
+
+fn need<U: Mark>(u: U) -> i32 {
+    return 1;
+}
+
+fn count<..P: Source<Item = i64>>(t: [..P]) -> i32 {
+    let mut n = 0;
+    for let v of t {
+        n += need(v);
+    }
+    return n;
+}
+
+test {}
+
+__DATA__
+{"compile_error": ":20:14: analysis error: type 'P' does not implement trait 'Mark' required by bound on 'U'"}

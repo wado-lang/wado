@@ -85,5 +85,29 @@ test "an assert captures a template value" {
     assert id`n=${n}` == id`n=${m}`;
 }
 
+// Each template held by the next is one hole of it, so the nest is as large
+// as its source, however deep.
+test "a template holds the template before it as one hole" {
+    let t0 = id`${1}`;
+    let t1 = id`<${t0:?}>`;
+    let t2 = id`<${t1:?}>`;
+    let t3 = id`<${t2:?}>`;
+    let t4 = id`<${t3:?}>`;
+    let t5 = id`<${t4:?}>`;
+    let t6 = id`<${t5:?}>`;
+    let t7 = id`<${t6:?}>`;
+    let t8 = id`<${t7:?}>`;
+    let t9 = id`<${t8:?}>`;
+    let t10 = id`<${t9:?}>`;
+    let t11 = id`<${t10:?}>`;
+    let t12 = id`<${t11:?}>`;
+    let t13 = id`<${t12:?}>`;
+    let t14 = id`<${t13:?}>`;
+    let t15 = id`<${t14:?}>`;
+    let t16 = id`<${t15:?}>`;
+    assert inspected(t2) == "`<${`<${`${1}`:?}>`:?}>`";
+    assert inspected(t16).len() > 0;
+}
+
 __DATA__
 {"test": {}}

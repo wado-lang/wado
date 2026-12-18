@@ -7,6 +7,7 @@ use std::sync::Arc;
 use crate::compiler_item::CompilerItem;
 use crate::defs::DefId;
 use crate::elaborator::trait_env::{BlanketImpl, BlanketReceiver, TraitEnv};
+use crate::elaborator::{ImplAsk, ImplReach, InstanceBody, InstanceImpl, InstanceOrder};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::name::{
@@ -1126,7 +1127,10 @@ impl Monomorphizer {
             && let Some(block) = generic.impl_origin
             && !type_table.impl_trait_sets_params(block)
         {
-            substitution = type_table.impl_slots(block, &key.impl_type_args);
+            substitution =
+                type_table
+                    .solver()
+                    .impl_slots(type_table, None, block, &key.impl_type_args);
         }
         let non_pack_impl_params_count = generic
             .impl_type_params
@@ -2779,8 +2783,10 @@ impl Monomorphizer {
     }
 
     /// The impl written on the reference a type-param receiver binds
-    /// (`impl Show for &Wrap<T>` under `T = &Wrap<bool>`), if there is one:
-    /// the call named as it names itself, and the template it instantiates.
+    /// (`impl Show for &Wrap<T>` under `T = &Wrap<bool>`), where the order
+    /// selects one: the call named as it names itself, and the template it
+    /// instantiates. A reference to a newtype inherits the impl written on the
+    /// same reference to a base down its chain, after the newtype's own level.
     fn ref_impl_at_instance(
         &self,
         info: &LocalMethodName,
@@ -2788,12 +2794,29 @@ impl Monomorphizer {
         type_table: &TypeTable,
     ) -> Option<(LocalMethodName, TemplateId)> {
         let bound = self.receiver_param_answer(info, substitution)?;
-        RefKind::from_resolved(type_table.get(bound))?;
-        let at_bound = info.at_owner(&type_table.fq_type_name(bound));
-        let trait_fq = at_bound.trait_name.as_ref()?;
+        let kind = RefKind::from_resolved(type_table.get(bound))?;
+        let referent = type_table.peel_refs(bound);
         let trait_env = &self.functions.trait_env;
+        let trait_fq = info.trait_name.as_ref()?;
         let trait_ = trait_env.trait_def_of_fq(trait_fq)?;
-        let block = trait_env.answering_impl(at_bound.receiver(), trait_, trait_fq.args())?;
+        let InstanceOrder::One(InstanceImpl {
+            body: InstanceBody::Block(block),
+            ..
+        }) = type_table
+            .solver()
+            .instance_order(type_table, bound, trait_, trait_fq.args())?
+        else {
+            return None;
+        };
+        let on_ref = matches!(
+            type_table.get(type_table.impl_target_whole(block)),
+            ResolvedType::Ref(_) | ResolvedType::MutRef(_)
+        );
+        if !on_ref || trait_env.blanket_of_block(block).is_some() {
+            return None;
+        }
+        let link = type_table.link_at_impl_target(block, referent);
+        let at_bound = info.at_owner(&type_table.fq_type_name(link).with_reference(kind));
         let named = at_bound.with_trait_type_args(trait_env.spelled_trait_args(block, trait_));
         let template = trait_env
             .method_template(block, named.declared_method_name())?
@@ -2937,12 +2960,13 @@ impl Monomorphizer {
         } else if info.is_type_param_receiver && !type_names.is_empty() {
             // Use the (already-substituted) receiver type to find the concrete name.
             let inner = type_table.peel_refs(receiver_type_id);
-            // For newtypes/flags: first try the newtype's own name (e.g., "Meters"),
-            // then fall back to the base type name (e.g., "f64") if no direct impl exists.
+            // The link of the receiver's chain the order selects names the
+            // call: the receiver where its own written impl answers.
             let candidate = self.named_by_impl(info.at_owner(&type_table.fq_type_name(inner)));
-            if self.functions.has_impl(&candidate)
-                || self.reflect_blanket_claims(&info, inner, type_table)
-            {
+            let written_at_receiver = info.trait_name.as_ref().is_some_and(|trait_name| {
+                written_impl_at(&self.functions.trait_env, trait_name, inner, type_table)
+            });
+            if written_at_receiver || self.reflect_blanket_claims(&info, inner, type_table) {
                 candidate
             } else if let Some(link) = info.trait_name.as_ref().and_then(|trait_name| {
                 written_newtype_link(&self.functions.trait_env, trait_name, inner, type_table)
@@ -3028,7 +3052,10 @@ impl Monomorphizer {
     /// Every slot of `template`'s block at `receiver`, where its trait reference
     /// binds one the receiver does not show (`G` in `impl<G: Back> Shown<G> for
     /// i32`): read off `asked`, the arguments the bound dispatched through names
-    /// at this instance. `None` where the receiver shows every slot.
+    /// at this instance. `None` where `receiver`, as the caller reads its impl
+    /// arguments off it, shows every slot. A block written on a reference is
+    /// matched at that reference to `receiver`'s referent, however many
+    /// references the dispatch went through.
     fn trait_bound_slots(
         &self,
         template: &TemplateId,
@@ -3039,8 +3066,29 @@ impl Monomorphizer {
         let block = template.block()?;
         let template = self.functions.templates.get(template)?.borrow();
         let receiver_args = type_table.generic_type_args(receiver).unwrap_or_default();
+        let referent = type_table.peel_refs(receiver);
         let mut slots = open_slots(&template, &receiver_args, type_table)?;
-        type_table.bind_impl_slots_asked(block, asked, receiver, &mut slots);
+        // A block on a reference is asked at that reference to the link of
+        // the referent's newtype chain the block names.
+        let link = type_table.link_at_impl_target(block, referent);
+        let asked_receiver = match type_table.get(type_table.impl_target_whole(block)) {
+            ResolvedType::Ref(_) => type_table.intern(ResolvedType::Ref(link)),
+            ResolvedType::MutRef(_) => type_table.intern(ResolvedType::MutRef(link)),
+            _ => referent,
+        };
+        let ask = ImplAsk::Whole {
+            receiver: Some(asked_receiver),
+            trait_args: asked,
+        };
+        let solver = type_table.solver();
+        match solver.impl_binding_at(type_table, None, block, ask) {
+            ImplReach::Binds(bound) => {
+                for (slot, ty) in bound {
+                    slots.entry(slot).or_insert(ty);
+                }
+            }
+            ImplReach::Misses => unreachable!("the bound dispatched through this block"),
+        }
         impl_args_in_slot_order(
             block,
             impl_slot_end(&template.impl_type_params),

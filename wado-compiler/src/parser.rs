@@ -6240,6 +6240,13 @@ impl Parser {
                 ));
             }
 
+            if is_effect && self.check(&TokenKind::Colon) {
+                return Err(self.error_at_span(
+                    self.peek().span,
+                    "an effect parameter stands for a row of effects, so it takes no bound",
+                ));
+            }
+
             // Parse optional trait bounds: `T: Ord`, `T: Ord + Clone`, `T: Builder<Output = T>`
             let bounds = if self.check(&TokenKind::Colon) {
                 self.advance();

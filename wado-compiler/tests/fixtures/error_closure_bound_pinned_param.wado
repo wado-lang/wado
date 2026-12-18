@@ -1,0 +1,23 @@
+// A closure bound on a parameter only a pin binds holds of what the pin binds
+// it to: an `Out` of `i32` fits no `fn()`.
+
+trait Source { type Out; }
+
+struct Provider {}
+
+impl Source for Provider { type Out = i32; }
+
+struct Wrap<T> { t: T }
+
+trait Tag with () { fn tag(&self) -> i32; }
+
+impl<T: Source<Out = F>, F: fn()> Tag for Wrap<T> { fn tag(&self) -> i32 { return 1; } }
+
+fn need<X: Tag>(x: X) -> i32 { return x.tag(); }
+
+export fn run() {
+    need(Wrap { t: Provider {} });
+}
+
+__DATA__
+{"compile_error": ":19:5: analysis error: type 'Wrap<Provider>' does not implement trait 'Tag' required by bound on 'X'"}

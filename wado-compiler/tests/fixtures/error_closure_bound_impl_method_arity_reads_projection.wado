@@ -1,0 +1,22 @@
+// An impl method's closure bound differs from its trait method's where their
+// structure does, though both read a projection no instance has settled:
+// `fn(i32) -> T::Item` takes an argument `fn() -> T::Item` does not.
+
+trait Source with () {
+    type Item;
+}
+
+trait Tr with () {
+    fn m<T: Source, F: fn() -> T::Item>(&self, t: T, f: F) -> i32;
+}
+
+struct S {}
+
+impl Tr for S {
+    fn m<T: Source, F: fn(i32) -> T::Item>(&self, t: T, f: F) -> i32 { return 1; }
+}
+
+export fn run() { }
+
+__DATA__
+{"compile_error": ":16:8: analysis error: method `m` bounds `F` by `fn(i32) -> T::Item`, but `Tr` declares `fn() -> T::Item`"}

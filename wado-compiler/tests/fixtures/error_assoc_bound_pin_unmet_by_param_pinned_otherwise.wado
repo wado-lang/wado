@@ -1,0 +1,20 @@
+// A parameter whose bounds in force pin a member to another type fails a pin,
+// and the error names that type: `T: Source<Item = i64>` does not meet
+// `U: Source<Item = i32>`.
+
+trait Source with () {
+    type Item;
+}
+
+fn need<U: Source<Item = i32>>(u: U) -> i32 {
+    return 1;
+}
+
+fn call<T: Source<Item = i64>>(t: T) -> i32 {
+    return need(t);
+}
+
+export fn run() { }
+
+__DATA__
+{"compile_error": ":14:12: analysis error: type 'T' does not satisfy the associated type 'Source::Item = i32': it is 'i64'"}

@@ -4,7 +4,7 @@
 //! system itself: per-call mutable state does not, even when cache-shaped, since
 //! sharing a recursion stack across module walks would leak frames between them.
 
-use std::cell::{Ref, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -59,12 +59,13 @@ pub(crate) struct TypeSystem {
     /// and blanket impls. Built once by [`TraitEnv::build`] and shared
     /// across every per-module elaborator via `Arc`.
     pub(crate) trait_env: Arc<TraitEnv>,
-    /// The solver's view of the program, built once every declaration is
-    /// resolved and `None` until then. Selection asks it in every profile, so
+    /// Whether the solver's view of the program is built, which it is once
+    /// every declaration is resolved. Selection asks it in every profile, so
     /// that a debug and a release build cannot choose different impls
-    /// (WEP 2026-09-01). A body's own declarations reach it as annotate
-    /// resolves them, so it is shared mutable state, as the type table is.
-    pub(crate) solver: Option<Rc<RefCell<SolverBridge>>>,
+    /// (WEP 2026-09-01). The type table holds it, since a body's own
+    /// declarations reach it as annotate resolves them and every clone of
+    /// this system shares the table.
+    pub(crate) solver_built: bool,
 
     /// Registries the elaborator queries. The Component-Model
     /// `WorldRegistry` is built by the same `CmInterfaceRegistry::build_from_stdlib`
@@ -596,11 +597,14 @@ impl TypeSystem {
 
     /// The solver, which the module passes ask once every declaration is
     /// resolved.
-    pub(crate) fn solver(&self) -> Ref<'_, SolverBridge> {
-        self.solver
-            .as_ref()
+    pub(crate) fn solver(&self) -> Arc<SolverBridge> {
+        self.built_solver()
             .expect("the solver is built before the module passes")
-            .borrow()
+    }
+
+    /// The solver, once every declaration is resolved and it is built.
+    pub(crate) fn built_solver(&self) -> Option<Arc<SolverBridge>> {
+        self.solver_built.then(|| self.type_table.borrow().solver())
     }
 
     /// The first link at or below `type_id` — itself included — owning an impl
@@ -628,8 +632,7 @@ impl TypeSystem {
         admits: impl Fn(DefId) -> bool,
     ) -> Option<TypeId> {
         let tt = self.type_table.borrow();
-        let solver = self.solver();
-        links(&tt, type_id).find(|&tid| self.link_owns(&tt, &solver, tid, trait_, &admits))
+        links(&tt, type_id).find(|&tid| self.link_owns(&tt, tid, trait_, &admits))
     }
 
     /// Every link at or below `type_id` owning an impl of `trait_`, nearest
@@ -637,9 +640,8 @@ impl TypeSystem {
     /// operand asks.
     fn impl_links(&self, type_id: TypeId, trait_: DefId) -> Vec<TypeId> {
         let tt = self.type_table.borrow();
-        let solver = self.solver();
         links(&tt, type_id)
-            .filter(|&tid| self.link_owns(&tt, &solver, tid, trait_, |_| true))
+            .filter(|&tid| self.link_owns(&tt, tid, trait_, |_| true))
             .collect()
     }
 
@@ -648,13 +650,12 @@ impl TypeSystem {
     fn link_owns(
         &self,
         tt: &TypeTable,
-        solver: &SolverBridge,
         link: TypeId,
         trait_: DefId,
         admits: impl Fn(DefId) -> bool,
     ) -> bool {
         written_impl_reaches_where(&self.trait_env, trait_, link, tt, &admits)
-            || eq_from_written_cmp(&self.trait_env, solver, trait_, link, tt)
+            || eq_from_written_cmp(&self.trait_env, trait_, link, tt)
                 .is_some_and(|paired| admits(paired.block))
     }
 

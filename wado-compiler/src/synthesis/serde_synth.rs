@@ -218,7 +218,7 @@ fn distribute_bound_driven_requests(project: &mut Package) {
 /// The trait methods a written impl declares for every instance of its head;
 /// one reaching only some leaves the rest to the derivation.
 fn collect_existing_trait_methods(module: &TirModule) -> IndexSet<String> {
-    let tt = module.type_table.borrow();
+    let solver = module.type_table.borrow().solver();
     module
         .functions
         .iter()
@@ -226,7 +226,7 @@ fn collect_existing_trait_methods(module: &TirModule) -> IndexSet<String> {
             let func = f.borrow();
             if func
                 .impl_origin
-                .is_some_and(|block| !tt.impl_covers_every_instance(block))
+                .is_some_and(|block| !solver.impl_covers_every_instance(block))
             {
                 return None;
             }

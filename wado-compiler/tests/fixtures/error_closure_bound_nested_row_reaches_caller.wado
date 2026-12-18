@@ -1,0 +1,19 @@
+// A closure-bound binder nested in an impl's target brings its row to a call:
+// running a list of printing functions performs what they perform.
+
+use { println, Stdout } from "core:cli";
+
+trait Run with _ { fn run(&self); }
+
+struct Box2<T> { t: T }
+
+impl<effect E, F: fn() with E> Run for Box2<List<F>> {
+    fn run(&self) with E { for let f of self.t { f(); } }
+}
+
+fn quiet_caller(b: &Box2<List<fn() with Stdout>>) { b.run(); }
+
+export fn run() { }
+
+__DATA__
+{"compile_error": ":14:53: analysis error: missing effect 'Stdout'"}

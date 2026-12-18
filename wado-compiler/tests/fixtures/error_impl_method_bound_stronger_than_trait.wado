@@ -1,0 +1,18 @@
+// An impl method requires of its own type parameters no more than the trait
+// method does: a caller through the trait passes what the trait's bounds
+// admit, so `T: Ord` refuses an impl of `T: Eq`.
+
+trait Call with () {
+    fn call<T: Eq>(&self, a: T, b: T) -> bool;
+}
+
+struct S {}
+
+impl Call for S {
+    fn call<T: Ord>(&self, a: T, b: T) -> bool { return a < b; }
+}
+
+export fn run() { }
+
+__DATA__
+{"compile_error": ":12:8: analysis error: type 'T' does not implement trait 'Ord' required by bound on 'T'"}

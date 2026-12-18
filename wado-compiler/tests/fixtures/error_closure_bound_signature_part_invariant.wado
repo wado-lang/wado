@@ -1,0 +1,13 @@
+// Only a closure bound's head widens: a function type's parameter admits no
+// subtype, so `fn(fn())` does not fit under `fn(fn mut())`, whose body may
+// pass a `fn mut` callback where the argument takes a `fn`.
+
+fn take<F: fn(fn mut())>(f: F) { }
+
+test {
+    let g: fn(fn()) = |cb| cb();
+    take::<fn(fn())>(g);
+}
+
+__DATA__
+{"compile_error": ":9:5: analysis error: type mismatch: expected 'fn(fn mut() -> ()) -> ()', found 'fn(fn() -> ()) -> ()'"}

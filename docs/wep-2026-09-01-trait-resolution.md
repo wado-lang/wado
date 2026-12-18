@@ -641,6 +641,25 @@ names the call after the link of the receiver's chain the winner answers at. It
 holds no selection rule of its own, so an instance runs the body the order
 selected rather than one a second walk found.
 
+Whether one impl reaches a receiver, and what each of its parameters binds
+there, is the solver's answer as well (`impl_binding`). The elaborator asks it
+in the asking frame, whose bounds are the solver's environment, so a projection
+off the caller's own parameter normalizes as selection normalizes it.
+Synthesis and monomorphization ask it in no frame. The answer is total: a header
+the lowering dropped reaches nothing, as it is in no program; a receiver
+position the lowering cannot say, or one the caller left off, constrains
+nothing; and an answer the bridge does not build back as a type leaves its
+parameter unbound. The type table matches no impl target against a receiver for
+any of these questions.
+
+An associated type of a concrete type (`<List<i32> as IntoIterator>::Item`) is
+answered the same way. The type table records what each impl binds it to
+(`AssocAnswers`), and asks the solver which of those impls reach the instance
+and what their parameters are there. A signature names one before the
+declarations it would need are resolved (`Self::Item` in `impl W<K>`), so the
+table holds a solver built over the impl headers alone, which lower from their
+source, until the declaration passes end and the full one replaces it.
+
 ### One resolution for every call form
 
 Every call that reaches a trait method asks one question: does `Self: Trait<Args>` hold, through which impl, and with which value for each of that impl's parameters. The
@@ -883,6 +902,14 @@ it, those whose bounds hold there (`narrow_to_reaching`, `slot_bounds_hold`),
 each from its own candidate list. An instance is keyed by every slot in slot order where the
 trait reference sets one and for a value blanket, and by the target's positions
 otherwise.
+
+### A signature reads no associated type a declaration's facts answer
+
+The solver a signature is resolved under knows the impl headers and nothing the
+declarations state: no derived impl, and no reflection fact (`Members`,
+`FieldTypes`). An associated type of a concrete type
+that only one of those answers is unresolved in a signature, where a body
+resolves it.
 
 ### Specificity is refused, and now has a named cost
 

@@ -3,6 +3,7 @@
 fn apply<F: fn(i32) -> i32>(f: F, x: i32) -> i32 { return f(x); }
 fn invoke<F: fn mut(i32)>(mut f: F) { f(1); f(2); }
 fn dup<F: fn(i32) -> i32>(f: F) -> [F, F] { return [f, f]; }
+fn keep<F: fn mut(i32) -> i32>(f: F) -> F { return f; }
 
 test {
     assert apply(|x| x + 1, 1) == 2;
@@ -11,4 +12,6 @@ test {
     assert sum == 3;
     let [f, g] = dup(|x| x * 10);
     assert f(1) + g(2) == 30;
+    let k: fn(i32) -> i32 = keep(|x| x - 1);   // `F` is the `fn` it was given
+    assert k(1) == 0;
 }

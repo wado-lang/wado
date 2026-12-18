@@ -1,0 +1,20 @@
+// A parameter bound on a reflection kind meets the derived trait whose
+// `Reflect*` blanket that bound satisfies: `E: ReflectEnum<Members = [..M]>`
+// is `Serialize` through the stdlib's blanket, as an enum is.
+
+use { Serialize } from "core:serde";
+use { to_string } from "core:json";
+
+fn render<E: ReflectEnum<Members = [..M]>, ..M>(e: &E) -> String {
+    return wrap(e);
+}
+
+fn wrap<S: Serialize>(s: &S) -> String {
+    return to_string(s).unwrap();
+}
+
+enum Color { Red, Green }
+
+test {
+    assert render(&Color::Green) == "\"Green\"";
+}

@@ -8,7 +8,8 @@ use crate::ast::{AstId, Expr};
 use crate::compiler_host::CompilerHost;
 use crate::defs::DefId;
 use crate::tir::{
-    EffectRef, ResolvedType, RowFlow, StructDef, TupleSlot, TypeId, TypeParamId, is_open_row,
+    EffectRef, ResolvedType, RowFlow, StructDef, TupleSlot, TypeId, TypeParamId, fn_head_fits,
+    is_open_row,
 };
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -235,8 +236,7 @@ fn check_at(
     }
 
     // Rule 7: Function types -- structural comparison of params + return type.
-    // Sub-typing: `fn <: fn mut` -- a read-only closure is assignable to a
-    // `fn mut`-typed slot, but not the reverse.
+    // Sub-typing: `fn <: fn mut` where the position admits a subtype.
     if let ResolvedType::Function {
         is_mut: actual_is_mut,
         params: actual_params,
@@ -250,28 +250,23 @@ fn check_at(
             effects: expected_effects,
         } = type_table.get(expected_inner)
     {
-        if *actual_is_mut && !*expected_is_mut {
-            // `fn mut` cannot widen to `fn`.
-            return TypeCheckResult::Incompatible;
-        }
         // A call through the slot performs no more than its type says. Where a
-        // value can also be written back through the slot, a narrower row would
-        // admit a wider one, so there the rows match. An effect parameter or
-        // variable is the effect check's to resolve.
-        if !is_open_row(expected_effects) && !actual_effects.iter().any(EffectRef::is_var) {
-            let covers = |wide: &[EffectRef], narrow: &[EffectRef]| {
-                narrow.iter().all(|effect| wide.contains(effect))
-            };
-            let admitted = match position {
-                Position::Covariant => covers(expected_effects, actual_effects),
+        // value can also be written back through the slot, a narrower head or
+        // row would admit a wider one, so there the two fit each other.
+        let actual = (*actual_is_mut, actual_effects.as_slice());
+        let expected = (*expected_is_mut, expected_effects.as_slice());
+        let admitted = fn_head_fits(actual, expected)
+            && match position {
+                Position::Covariant => true,
                 Position::Invariant => {
-                    covers(expected_effects, actual_effects)
-                        && covers(actual_effects, expected_effects)
+                    actual_is_mut == expected_is_mut
+                        && (is_open_row(expected_effects)
+                            || actual_effects.iter().any(EffectRef::is_var)
+                            || expected_effects.iter().all(|e| actual_effects.contains(e)))
                 }
             };
-            if !admitted {
-                return TypeCheckResult::Incompatible;
-            }
+        if !admitted {
+            return TypeCheckResult::Incompatible;
         }
         if actual_params.len() != expected_params.len() {
             return TypeCheckResult::Incompatible;

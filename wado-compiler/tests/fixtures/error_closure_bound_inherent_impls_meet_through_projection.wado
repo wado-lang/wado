@@ -1,0 +1,24 @@
+// Two inherent impls whose closure bounds differ only by a projection meet:
+// `T::Item` may be `i32`, as it is at `T = Concrete`, so both reach
+// `Pair<fn(i32), Concrete>` and define `go` twice.
+
+trait Kind with () {
+    type Item;
+}
+
+struct Concrete {}
+
+impl Kind for Concrete {
+    type Item = i32;
+}
+
+struct Pair<F, T> { f: F, t: T }
+
+impl<F: fn(T::Item), T: Kind> Pair<F, T> { fn go(&self) -> i32 { return 1; } }
+
+impl<G: fn(i32)> Pair<G, Concrete> { fn go(&self) -> i32 { return 2; } }
+
+export fn run() { }
+
+__DATA__
+{"compile_error": ":19:38: analysis error: duplicate definition of `go` for `Pair`"}

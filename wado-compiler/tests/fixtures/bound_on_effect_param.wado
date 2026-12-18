@@ -1,0 +1,11 @@
+// A bound constrains a type; an effect parameter stands for a row, so it takes
+// none, a closure-type bound included.
+fn run_with<effect E: fn()>(f: fn() with E) with E {
+    f();
+}
+
+export fn run() {
+}
+
+__DATA__
+{"compile_error": ":3:21: parse error: an effect parameter stands for a row of effects, so it takes no bound"}
