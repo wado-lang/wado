@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797596878472,
+  "lastUpdate": 1797598105854,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -96021,6 +96021,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/d8324e878111913fddf4ccce360f4fcacd1366c4"
         },
         "date": 1797596877674,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7701,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25879,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 347119,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ab73e534154d4960ec89a42fc2e02d047c6b9bbd",
+          "message": "Merge pull request #3122 from wado-lang/feat/loam-elementwise\n\nfeat(loam): lower the remaining elementwise operators",
+          "timestamp": "2026-12-18T21:27:19+09:00",
+          "tree_id": "81fe1a1e8d92253139c21206e4900a531b094b1d",
+          "url": "https://github.com/wado-lang/wado/commit/ab73e534154d4960ec89a42fc2e02d047c6b9bbd"
+        },
+        "date": 1797598104945,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
