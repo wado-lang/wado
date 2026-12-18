@@ -229,11 +229,8 @@ pub fn dce_unreachable_types(module: &mut WirPackage) {
                 if let Some(super_id) = &s.supertype {
                     refs.push(super_id.index());
                 }
-                // A case struct is emitted inside its variant's hierarchy, and
-                // the variant emits every case: each keeps the other alive.
-                if let Some(case_of) = &s.case_of {
-                    refs.push(case_of.variant.index());
-                }
+                // A case struct does not keep its variant alive: one that
+                // outlives it is emitted as a plain struct.
             }
             WirTypeDef::Variant(v) => {
                 for case in &v.cases {
@@ -456,9 +453,12 @@ fn remap_typedef(typedef: &mut WirTypeDef, remap: &IndexMap<u32, u32>) {
             if let Some(super_id) = &mut s.supertype {
                 remap_type_id(super_id, remap);
             }
-            if let Some(case_of) = &mut s.case_of {
-                remap_type_id(&mut case_of.variant, remap);
-            }
+            // A case struct whose variant died is a plain struct from here on.
+            s.case_of = s.case_of.take().and_then(|mut case_of| {
+                let &new_idx = remap.get(&case_of.variant.index())?;
+                case_of.variant = WirTypeId::new(new_idx, Arc::from(case_of.variant.fq()));
+                Some(case_of)
+            });
         }
         WirTypeDef::Variant(v) => {
             for case in &mut v.cases {
