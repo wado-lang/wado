@@ -826,31 +826,16 @@ impl Expander<'_> {
         };
         func.clone_from(twin);
         call_type_args.clone_from(type_args);
+        stmts.extend(copied.stmts);
         if !in_last_arg {
-            let type_id = call.type_id;
-            let forwarded = call.take();
-            stmts.extend(copied.stmts);
-            stmts.push(TirStmt::new(TirStmtKind::Expr(forwarded), span));
-            *call = TirExpr::new(
-                TirExprKind::Block(TirBlock::new(stmts, span)),
-                type_id,
-                span,
-            );
+            *call = ending_in(stmts, call.take());
             return;
         }
         let last = args
             .iter_mut()
             .last()
             .expect("the clauses ride the last argument");
-        let value = last.expr.take();
-        let (type_id, value_span) = (value.type_id, value.span);
-        stmts.extend(copied.stmts);
-        stmts.push(TirStmt::new(TirStmtKind::Expr(value), value_span));
-        last.expr = TirExpr::new(
-            TirExprKind::Block(TirBlock::new(stmts, value_span)),
-            type_id,
-            value_span,
-        );
+        last.expr = ending_in(stmts, last.expr.take());
     }
 
     /// What the clauses read for the parameter `arg` passes, evaluating it
@@ -1004,13 +989,7 @@ impl Expander<'_> {
             }
             Sink::InPlace => {
                 if !snapshots.is_empty() {
-                    let mut stmts = snapshots;
-                    stmts.push(TirStmt::new(TirStmtKind::Expr(value), span));
-                    value = TirExpr::new(
-                        TirExprKind::Block(TirBlock::new(stmts, span)),
-                        type_id,
-                        span,
-                    );
+                    value = ending_in(snapshots, value);
                 }
                 read = self.declare(type_id, span);
                 TirExpr::new(
@@ -1080,6 +1059,17 @@ impl Sink<'_> {
             Sink::InPlace => Sink::InPlace,
         }
     }
+}
+
+/// `stmts` and then `value`, as a block of `value`'s type.
+fn ending_in(mut stmts: Vec<TirStmt>, value: TirExpr) -> TirExpr {
+    let (type_id, span) = (value.type_id, value.span);
+    stmts.push(TirStmt::new(TirStmtKind::Expr(value), span));
+    TirExpr::new(
+        TirExprKind::Block(TirBlock::new(stmts, span)),
+        type_id,
+        span,
+    )
 }
 
 fn borrow_of(place: TirExpr, op: TirUnaryOp, type_id: TypeId) -> TirExpr {
