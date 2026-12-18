@@ -726,10 +726,7 @@ impl<'a> WirEmitter<'a> {
         // Runs of one type share a declaration entry.
         let mut f = Function::new_with_locals_types(local_types);
 
-        let body = func
-            .body
-            .as_deref()
-            .expect("[WIR emit] translation gives every defined function a body");
+        let body = func.body.as_deref().unwrap_or_default();
         for instr in body {
             self.emit_instr(&mut f, instr);
         }
