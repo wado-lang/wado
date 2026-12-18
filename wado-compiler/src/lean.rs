@@ -34,15 +34,15 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::name::{
     FreeFunctionName, TestExpectation, disambiguated_name, global_init_function,
-    is_compiler_minted, is_default_holder, lean_loop_body, minted_name, test_expectation,
+    is_compiler_minted, lean_loop_body, minted_name, test_expectation,
 };
 use crate::optimize::sroa_variant_return::is_gc_ref;
 use crate::prelower_reach::function_key;
 use crate::primitive::PrimitiveType;
 use crate::tir::{
-    FunctionRef, GlobalInit, ResolvedType, TirBinaryOp, TirBlock, TirExpr, TirExprKind,
-    TirFunction, TirGlobal, TirLiteralPattern, TirMatchArm, TirPattern, TirStmt, TirStmtKind,
-    TirStruct, TirUnaryOp, TypeId,
+    FunctionKind, FunctionRef, GlobalInit, ResolvedType, TirBinaryOp, TirBlock, TirExpr,
+    TirExprKind, TirFunction, TirGlobal, TirLiteralPattern, TirMatchArm, TirPattern, TirStmt,
+    TirStmtKind, TirStruct, TirUnaryOp, TypeId,
 };
 use crate::tir_place::{Step, local_index, step};
 use crate::tir_visitor::{TirRefVisitor, mentioned_locals, mentioned_locals_in_block};
@@ -995,7 +995,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
         let key = function_key(func);
         // A holder's name records where its default is written, so a proof
         // unfolds every holder through these sets rather than naming one.
-        let attributes = if is_default_holder(&key.name) {
+        let attributes = if matches!(func.kind, FunctionKind::DefaultHolder { .. }) {
             "@[wado_step, wado_default] "
         } else {
             ""

@@ -90,19 +90,23 @@ fn a_default_holder_is_tagged_for_the_proofs_to_unfold() {
     let lean = translate(
         r#"
 fn padded(n: i32, zeros: i32 = 0) -> i32 { return n + zeros; }
-fn call() -> i32 { return padded(1); }
+fn same<T>(n: T, other: T = n) -> T { return other; }
+fn call() -> i32 { return padded(1) + same(2); }
 "#,
         &["call"],
     )
     .unwrap();
-    let holder = lean
-        .lines()
-        .find(|line| line.contains("def «$default$padded$"))
-        .unwrap_or_else(|| panic!("no holder in:\n{lean}"));
-    assert!(
-        holder.starts_with("@[wado_step, wado_default] def "),
-        "{lean}"
-    );
+    let holders: Vec<&str> = (lean.lines())
+        .filter(|line| line.contains("$default$"))
+        .filter(|line| line.contains("def «"))
+        .collect();
+    assert_eq!(holders.len(), 2, "{lean}");
+    for holder in holders {
+        assert!(
+            holder.starts_with("@[wado_step, wado_default] def "),
+            "{lean}"
+        );
+    }
 }
 
 #[test]

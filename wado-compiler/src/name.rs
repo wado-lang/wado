@@ -195,12 +195,6 @@ pub fn default_holder_name(owner: &str, at: &Span) -> String {
 
 const DEFAULT_HOLDER_PREFIX: &str = "$default$";
 
-/// Whether `function_name` is a [`default_holder_name`].
-#[must_use]
-pub fn is_default_holder(function_name: &str) -> bool {
-    function_name.starts_with(DEFAULT_HOLDER_PREFIX)
-}
-
 /// The names a default's holder takes the site's file, line and function
 /// under, after the parameters the default names.
 pub const DEFAULT_SITE_FILE: &str = "$site_file";
