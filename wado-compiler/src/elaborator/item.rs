@@ -1522,6 +1522,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
 
     /// Walk a function's body, with its parameters bound, and check how it ends.
     fn walk_fn_body(&mut self, func: &Function, return_type: TypeId, ctx: &mut FunctionContext) {
+        self.infer_holes.frame = Some(self.annotate_ctx.trait_ctx.clone());
         let affine_params = self.annotate_ctx.trait_ctx.affine_params();
         self.sem
             .types

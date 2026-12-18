@@ -1312,6 +1312,22 @@ impl SolverBridge {
         );
         Self::state_primitive_impls(tysys, &mut lowering, &mut program);
         mark_rejected(&mut program);
+        // Stated past coherence: they overlap the derived impls they stand
+        // for, and answer only where those cannot.
+        lower_impls(
+            &mut lowering,
+            &mut program,
+            derivation_sources
+                .keys()
+                .map(|def| (def, &tysys.trait_env.impl_headers[def])),
+            &tysys.trait_env,
+            &tysys.resolutions,
+        );
+        for def in derivation_sources.keys() {
+            if let Some(&id) = lowering.written_impls.get(def) {
+                program.undeclared_only.insert(id);
+            }
+        }
         // Stated past coherence: as a blanket with no bound it would be
         // rejected, and the source cannot write it.
         Self::state_reflexive_from(tysys, &mut lowering, &mut program);

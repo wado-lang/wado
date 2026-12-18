@@ -126,3 +126,19 @@ impl Input for In { type Item = i32; }
 test "a closure bound a pin settles reads a projection off another parameter" {
     assert tagged(&Pair { t: Src {}, i: In {} }) == 1;
 }
+
+trait Feed<U> with () { fn feed(&self) -> i32; }
+
+struct Sink<F> { f: F }
+
+impl<F: fn(U), U> Feed<U> for Sink<F> {
+    fn feed(&self) -> i32 { return 5; }
+}
+
+fn take(x: i32) { }
+
+test "a closure bound places a parameter only the trait names" {
+    let s = Sink { f: take };
+    assert s.feed() == 5;
+    assert Feed::<i32>::feed(&s) == 5;
+}

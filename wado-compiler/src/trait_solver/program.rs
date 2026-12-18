@@ -763,6 +763,10 @@ pub struct Program {
     /// `From<Meters> for i64` would make every newtype of `i64` convert from
     /// `Meters`.
     pub not_inherited: IndexSet<ImplId>,
+    /// The derived traits' `Reflect*` blankets ([`Self::sources`]), which
+    /// answer only a type no declaration heads: a parameter, or a projection.
+    /// A declaration takes the derived impl stated for it instead.
+    pub undeclared_only: IndexSet<ImplId>,
     /// The marker a type holds when no value of it is affine, which a
     /// [`ParamDef::copyable`] parameter asks of its argument.
     pub copyable: Option<TraitDeclId>,
@@ -993,7 +997,7 @@ impl Program {
             || self.impls_of(trait_).map(|(id, _)| id),
             |head| self.impls_by_target.get(&(trait_, head)),
         );
-        self.accepted(ids)
+        self.accepted(ids, ty)
     }
 
     /// The trait impls whose target could match `ty`, of any trait, in the
@@ -1007,15 +1011,21 @@ impl Program {
             },
             |head| self.trait_impls_by_head.get(&head),
         );
-        self.accepted(ids)
+        self.accepted(ids, ty)
     }
 
+    /// `ids` but those coherence rejected, and those of
+    /// [`Self::undeclared_only`] where `ty` is not a parameter or projection.
     fn accepted(
         &self,
         ids: impl Iterator<Item = ImplId>,
+        ty: &SolverType,
     ) -> impl Iterator<Item = (ImplId, &ImplDef)> {
-        ids.filter(|id| !self.rejected.contains(id))
-            .map(|id| (id, &self.impls[&id]))
+        let undeclared = matches!(ty, SolverType::Param(_) | SolverType::Projection { .. });
+        ids.filter(move |id| {
+            !self.rejected.contains(id) && (undeclared || !self.undeclared_only.contains(id))
+        })
+        .map(|id| (id, &self.impls[&id]))
     }
 
     /// `given`, one entry per `trait_` parameter, with each it leaves unsaid

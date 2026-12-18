@@ -6,6 +6,7 @@ use crate::name::{FqTypeName, LocalMethodName};
 use crate::tir::{
     CallArg, EffectRef, FunctionRef, InstantiationKey, MonomorphInfo, ResolvedType, RowVar,
     TemplateId, TirExpr, TirExprKind, TirFunction, TypeArgMap, TypeId, canonicalize_row,
+    impl_args_in_slot_order, impl_slot_end,
 };
 use crate::type_table::TypeTable;
 
@@ -209,6 +210,22 @@ impl Monomorphizer {
                 )
                 .map(|(_, args)| args),
         };
+        // A block whose trait reference sets a slot is keyed by every slot
+        // (`instantiate_function`), each as the solver binds it from the
+        // receiver: a closure bound places one (`U` in `impl<F: fn(U), U>
+        // Tr<U> for W<F>`) that no position holds.
+        if let Some(block) = template.impl_origin
+            && type_table.impl_trait_sets_params(block)
+            && let Some(positions) = &args
+        {
+            let filled = type_table
+                .solver()
+                .impl_slots(type_table, None, block, positions);
+            let end = impl_slot_end(&template.impl_type_params);
+            if let Some(every) = impl_args_in_slot_order(block, end, &filled, &[]) {
+                return Some(every);
+            }
+        }
         // A slot only the trait reference binds shows in no receiver argument,
         // so the call recorded every slot.
         match recorded {

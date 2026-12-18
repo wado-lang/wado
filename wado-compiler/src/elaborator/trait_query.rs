@@ -19,7 +19,7 @@ use crate::token::Span;
 use crate::type_table::TypeTable;
 
 use super::callee::CalleeRef;
-use super::infer_hole::{BoundRows, DeclaredBound, Obligation, ProjectionLink};
+use super::infer_hole::{DeclaredBound, Obligation, ProjectionLink};
 use super::method_lookup::ImplParamSlots;
 use super::scope::{
     BinderInScope, BoundSelf, BoundsOf, ElaboratedBound, FamilySite, ParamRef, ResolvedBound,
@@ -3364,14 +3364,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     span,
                 });
             }
-            if !rigid {
-                // Every bound goes with the answer: what `type_arg` names need
-                // not be this slot's variable (`List<?T>`, a pack's element),
-                // so no variable is known to carry them already.
-                let rows = BoundRows::All(effect_rows);
-                self.defer_bounds_to_answer(param, type_arg, self_binding, impl_args, rows, span);
-                continue;
-            }
             for bound in &param.real_bounds() {
                 // `Self` where no receiver binds one was rejected where the
                 // bound was written, as `reject_self_in_bounds` reports.
@@ -3388,10 +3380,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         );
                         TypeTable::trait_at_rows(&at_args, effect_rows)
                     });
-                // A bound reading a slot still open (`T: Source<A>`) waits for
-                // that slot's variable, and may be what settles it.
+                // A bound on an argument still open waits for its answer, and
+                // one reading a slot still open (`T: Source<A>`) for that
+                // slot's variable, which it may be what settles. What the
+                // argument names need not be this slot's variable (`List<?T>`,
+                // a pack's element), so no variable carries the bound already.
                 if let Some(trait_) = &declared
-                    && reads_open_slot(trait_, &at_call, &frame_binders)
+                    && (!rigid || reads_open_slot(trait_, &at_call, &frame_binders))
                 {
                     let owed = DeclaredBound {
                         trait_: spelled_at(trait_, &at_call),
@@ -3399,6 +3394,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         each_element: param.is_pack,
                     };
                     self.defer_declared_bounds(param, type_arg, vec![owed], span);
+                    continue;
+                }
+                if !rigid {
                     continue;
                 }
                 let written =
@@ -3418,6 +3416,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         e.enforce_assoc_type_bounds(subject, bound, self_binding, span);
                     });
                 }
+            }
+            if !rigid {
+                continue;
             }
             // A supertrait failure has the same one cause as the bound that
             // implied it, so it is asked but not reported — asking is what

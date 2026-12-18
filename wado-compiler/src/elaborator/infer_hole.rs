@@ -26,8 +26,8 @@ use super::trait_query::{SelfBinding, spelled_at};
 use super::type_resolution::ParamSpace;
 use super::typecheck::{SlotFrame, TypeCheckResult, check_assignable};
 use super::types::TypeError;
-use super::util;
 use super::tysys::TypeSystem;
+use super::util;
 use crate::ast::{AssocTypeBound, AstId, AstIdSpace, GenericParam};
 use crate::elaborator::sem::TypeAnnotations;
 use crate::elaborator::sem::types::{
@@ -83,6 +83,11 @@ pub(crate) struct InferHoleTable {
     /// with the class of those literals: a bound's one impl may choose a
     /// type the class admits first.
     pub(super) defaulting_literals: Vec<(TypeId, ArgClass)>,
+    /// The frame of the body being walked, where a variable's answer names
+    /// what it names. A bound on that answer is asked here: a method lookup
+    /// inside the body stands in a frame of its own, and the body ends past
+    /// its frame.
+    pub(super) frame: Option<TraitContext>,
 }
 
 /// A question a variable left undecided. Asked again whenever a variable
@@ -91,15 +96,12 @@ pub(crate) struct InferHoleTable {
 pub(super) enum Obligation {
     /// `var`'s answer meets a bound its slot declared. The bound is the trait
     /// its own reference site names, arguments and all, with the spelling
-    /// that site wrote; the spelling alone has nothing to enforce. It is asked
-    /// in `frame`, the one it was required in: an answer naming that frame's
-    /// parameters meets what their bounds there say.
+    /// that site wrote; the spelling alone has nothing to enforce.
     Bound {
         var: TypeId,
         param: String,
         bound: DeclaredBound,
         span: Span,
-        frame: Box<TraitContext>,
     },
     /// `var`'s answer is a function type fitting under the closure type
     /// `bound` its slot declared (`<F: fn mut(i32) -> U>`): its parameters and
@@ -524,13 +526,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         rows: BoundRows<'_>,
     ) -> Vec<DeclaredBound> {
         // A variable stays named, for the re-check to read its answer; a
-        // parameter is the frame's, and only that frame spells it.
+        // parameter is the body's, whose frame the re-check is asked in.
         let at_impl: Vec<(FqTypeName, FqTypeName)> = {
             let tt = self.tysys.type_table.borrow();
             let resolutions = &self.tysys.resolutions;
             impl_args
                 .iter()
-                .filter(|&&(_, arg)| !tt.contains_rigid_param(arg) && !tt.contains_unknown(arg))
+                .filter(|&&(_, arg)| !tt.contains_unknown(arg))
                 .map(|(param, arg)| (param.binder(resolutions), tt.fq_type_name(*arg)))
                 .collect()
         };
@@ -839,39 +841,22 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if bounds.is_empty() {
             return;
         }
-        let frame = Box::new(self.annotate_ctx.trait_ctx.clone());
         for bound in bounds {
             self.infer_holes.require(Obligation::Bound {
                 var,
                 param: param_name.clone(),
                 bound,
                 span,
-                frame: frame.clone(),
             });
         }
         self.run_obligations();
     }
 
-    /// Check `param`'s bounds against what `type_arg`, which still names
-    /// variables, becomes once they are solved: at finalize, through a fresh
-    /// variable chained to it. `type_arg`'s own variables keep the bounds of
-    /// the slots they stand for.
-    pub(super) fn defer_bounds_to_answer(
-        &mut self,
-        param: &GenericParam,
-        type_arg: TypeId,
-        self_binding: Option<SelfBinding>,
-        impl_args: &[(ParamRef, TypeId)],
-        rows: BoundRows<'_>,
-        span: Span,
-    ) {
-        let bounds = self.declared_bounds(param, self_binding, impl_args, rows);
-        self.defer_declared_bounds(param, type_arg, bounds, span);
-    }
-
-    /// [`Self::defer_bounds_to_answer`] for `bounds` already declared. A
-    /// settled `type_arg` defers them too where their own arguments name
-    /// variables still to be answered (`T: Pick<U>` with `U` awaiting `1.5`).
+    /// Check `bounds`, declared for `param`, against what `type_arg` becomes
+    /// once its variables are solved: at finalize, through a fresh variable
+    /// chained to it. A settled `type_arg` defers them too where their own
+    /// arguments name variables still to be answered (`T: Pick<U>` with `U`
+    /// awaiting `1.5`).
     pub(super) fn defer_declared_bounds(
         &mut self,
         param: &GenericParam,
@@ -1559,8 +1544,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         queue.extend(queued);
     }
 
-    /// [`Obligation::Bound`] asked in the frame now in force: `bound` back
-    /// where a variable it reads is still open.
+    /// `ask` run in [`InferHoleTable::frame`], where one is recorded.
+    fn in_body_frame<R>(&mut self, ask: impl FnOnce(&mut Self) -> R) -> R {
+        let Some(frame) = self.infer_holes.frame.take() else {
+            return ask(self);
+        };
+        let (answer, frame) =
+            util::replaced(self, |e| &mut e.annotate_ctx.trait_ctx, frame, ask);
+        self.infer_holes.frame = Some(frame);
+        answer
+    }
+
+    /// [`Obligation::Bound`] asked: `bound` back where a variable it reads is
+    /// still open.
     fn ask_bound(
         &mut self,
         var: TypeId,
@@ -1607,22 +1603,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 param,
                 bound,
                 span,
-                frame,
-            } => {
-                let (open, frame) = util::replaced(
-                    self,
-                    |e| &mut e.annotate_ctx.trait_ctx,
-                    *frame,
-                    |this| this.ask_bound(var, &param, bound, span),
-                );
-                open.map(|bound| Obligation::Bound {
+            } => self
+                .in_body_frame(|this| this.ask_bound(var, &param, bound, span))
+                .map(|bound| Obligation::Bound {
                     var,
                     param,
                     bound,
                     span,
-                    frame: Box::new(frame),
-                })
-            }
+                }),
             Obligation::FnBound { var, bound, span } => {
                 let answer = self.apply_infer_holes(var);
                 if self.infer_holes.vars.is_unanswered(answer) {
