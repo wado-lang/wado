@@ -1592,7 +1592,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // An interface or a resource declares no defaults to fill.
             return Some(written.to_vec());
         };
-        if written.len() > frame.params.len() {
+        // A pack takes whatever run its neighbours leave over.
+        if frame.pack.is_none() && written.len() > frame.params.len() {
             return None;
         }
         let filled = self

@@ -2594,7 +2594,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let trait_arity = ast::written_params(&trait_params).count();
         // The turbofish is the trait's argument list, all of it or none;
         // `Self = T` beside it binds the receiver.
-        let writes_trait_args = trait_arity != 0 && trait_arity == head.args.len();
+        let writes_trait_args = trait_arity != 0
+            && !head.args.is_empty()
+            && ast::takes_written_args(&trait_params, head.args.len());
         let takes_receiver = self.is_trait_instance_method_at(head.site, &static_call.method);
         let self_type = static_call.self_type.as_ref();
         if self_type.is_some() && !head.args.is_empty() && !writes_trait_args {

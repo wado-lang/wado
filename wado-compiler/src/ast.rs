@@ -5390,6 +5390,18 @@ pub fn written_params(params: &[GenericParam]) -> impl Iterator<Item = &GenericP
     params.iter().filter(|p| p.is_written())
 }
 
+/// Whether `count` arguments, written flat, are a whole argument list for
+/// `params`: one per parameter, a pack taking any run of them.
+#[must_use]
+pub fn takes_written_args(params: &[GenericParam], count: usize) -> bool {
+    let written: Vec<&GenericParam> = written_params(params).collect();
+    if written.iter().any(|p| p.is_pack) {
+        count + 1 >= written.len()
+    } else {
+        count == written.len()
+    }
+}
+
 /// Trait declaration: `trait Foo { type Output; fn method(&self) -> Self::Output; }`
 #[derive(Debug, Clone)]
 pub struct TraitDecl {

@@ -1,0 +1,35 @@
+// A trait's arguments are written flat, and a pack parameter takes the run its
+// neighbours leave over: `B<i32, bool>` is `B` at `Y = [i32, bool]`, whether a
+// bound, a trait-qualified call or an impl writes it.
+
+trait B<..Y> with () {
+    fn m(&self) -> i32;
+}
+
+struct P {}
+
+impl<A> B<A, bool> for P {
+    fn m(&self) -> i32 { return 1; }
+}
+
+impl B<String> for P {
+    fn m(&self) -> i32 { return 2; }
+}
+
+fn through_two<T: B<i32, bool>>(t: &T) -> i32 {
+    return t.m();
+}
+
+fn through_one<T: B<String>>(t: &T) -> i32 {
+    return t.m();
+}
+
+test "a bound reaches the impl at its whole run" {
+    assert through_two(&P {}) == 1;
+    assert through_one(&P {}) == 2;
+}
+
+test "a trait-qualified call names the run" {
+    assert B::<i32, bool>::m(&P {}) == 1;
+    assert B::<String>::m(&P {}) == 2;
+}

@@ -354,11 +354,11 @@ impl Query<'_> {
                 if self.at_itself.as_ref() == Some(ty) {
                     return Verdict::Fails;
                 }
-                let Some(base) = newtype_base_through_ref(program, ty) else {
+                let Some((newtype, base)) = newtype_base_through_ref(program, ty) else {
                     return Verdict::Fails;
                 };
                 if program.hash == Some(trait_) {
-                    match written_comparison_reaches(program, &self.env.param_fn_bounds, ty) {
+                    match written_comparison_reaches(program, &self.env.param_fn_bounds, newtype) {
                         Verdict::Holds(()) => return Verdict::Fails,
                         Verdict::Unknown => *may_fail = true,
                         Verdict::Fails => {}
@@ -1617,15 +1617,22 @@ pub(super) fn newtype_base(program: &Program, ty: &SolverType) -> Option<SolverT
     )
 }
 
-/// [`newtype_base`], and for a reference to a newtype the same reference to
-/// its base: `&N` inherits what `&Base` implements as `N` inherits `Base`'s.
-fn newtype_base_through_ref(program: &Program, ty: &SolverType) -> Option<SolverType> {
+/// The newtype `ty` is or refers to, with [`newtype_base`] in its place: `&N`
+/// inherits what `&Base` implements as `N` inherits `Base`'s, and withholds
+/// what `N` withholds.
+fn newtype_base_through_ref<'t>(
+    program: &Program,
+    ty: &'t SolverType,
+) -> Option<(&'t SolverType, SolverType)> {
     match ty {
-        SolverType::Ref { is_mut, inner } => Some(SolverType::Ref {
-            is_mut: *is_mut,
-            inner: Box::new(newtype_base(program, inner)?),
-        }),
-        _ => newtype_base(program, ty),
+        SolverType::Ref { is_mut, inner } => Some((
+            &**inner,
+            SolverType::Ref {
+                is_mut: *is_mut,
+                inner: Box::new(newtype_base(program, inner)?),
+            },
+        )),
+        _ => Some((ty, newtype_base(program, ty)?)),
     }
 }
 

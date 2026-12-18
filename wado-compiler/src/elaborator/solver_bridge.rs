@@ -828,17 +828,18 @@ impl Lowering {
             } => {
                 if let Some(template) = table.template_shape(*shape) {
                     let holes = said(template.holes.iter().map(|hole| lower(hole.ty)))?;
-                    let fields = said(template.holes.iter().map(|hole| {
-                        let held = lower(hole.ty)?;
-                        Ok(if table.hole_held_by_ref(hole.ty) {
-                            SolverType::Ref {
-                                is_mut: false,
-                                inner: Box::new(held),
+                    let fields = (template.holes.iter().zip(&holes))
+                        .map(|(hole, held)| {
+                            if table.hole_held_by_ref(hole.ty) {
+                                SolverType::Ref {
+                                    is_mut: false,
+                                    inner: Box::new(held.clone()),
+                                }
+                            } else {
+                                held.clone()
                             }
-                        } else {
-                            held
                         })
-                    }))?;
+                        .collect();
                     return decl(
                         DeclKey::TemplateShape,
                         vec![SolverType::Tuple(holes), SolverType::Tuple(fields)],
@@ -3061,7 +3062,7 @@ impl SolverBridge {
         // so one the lowering cannot say, a `_` among them, is asked as none,
         // as an unqualified call asks, and the rest still are.
         let binders = binder_types(ctx);
-        let asked: Vec<Option<SolverType>> = {
+        let written: Vec<Option<SolverType>> = {
             let table = tysys.type_table.borrow();
             let place = place_binder(&binders, &table);
             required_args
@@ -3069,6 +3070,7 @@ impl SolverBridge {
                 .map(|&arg| self.lowering.type_id(&table, arg, &place).ok())
                 .collect()
         };
+        let asked = self.asked_per_param(required, &written);
         Some(CallQuestion {
             env,
             binders,
@@ -3080,6 +3082,20 @@ impl SolverBridge {
             asked,
             through_ref,
         })
+    }
+
+    /// What `written`, a trait's arguments as a reference writes them, asks
+    /// of each of its parameters: a pack's run is one tuple. Every question
+    /// the solver is asked takes its arguments so.
+    fn asked_per_param(
+        &self,
+        trait_: Option<TraitDeclId>,
+        written: &[Option<SolverType>],
+    ) -> Vec<Option<SolverType>> {
+        match trait_ {
+            Some(trait_) => self.program.asked_per_param(trait_, written),
+            None => written.to_vec(),
+        }
     }
 
     /// The candidates `q` collects, kept to what the call can name.
@@ -3504,7 +3520,8 @@ impl SolverBridge {
                     Some(_) => lowered.next().expect("the receiver is the first position"),
                     None => SolverType::Var(unknown(None)),
                 };
-                (asked, lowered.map(Some).collect())
+                let written: Vec<Option<SolverType>> = lowered.map(Some).collect();
+                (asked, self.asked_per_param(def.trait_, &written))
             }
         };
         let noted = noted.into_inner();

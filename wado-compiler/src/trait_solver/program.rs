@@ -1077,6 +1077,28 @@ impl Program {
             .collect()
     }
 
+    /// [`Self::per_param`] for arguments a question asks, `None` where it
+    /// asks nothing: a pack run holding one is asked as nothing too.
+    #[must_use]
+    pub fn asked_per_param(
+        &self,
+        trait_: TraitDeclId,
+        asked: &[Option<SolverType>],
+    ) -> Vec<Option<SolverType>> {
+        let Some(def) = self.traits.get(&trait_) else {
+            return asked.to_vec();
+        };
+        let tuple = |run: Vec<Option<SolverType>>| {
+            run.into_iter()
+                .collect::<Option<Vec<_>>>()
+                .map(SolverType::Tuple)
+        };
+        args_per_param(asked, def.arg_defaults.len(), def.pack, tuple)
+            .into_iter()
+            .map(Option::flatten)
+            .collect()
+    }
+
     /// What `args`, written for `trait_`, say for each of its parameters, as
     /// [`args_per_param`] reads them. With no trait declaring a pack, each
     /// argument is its own parameter's.

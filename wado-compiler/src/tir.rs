@@ -934,6 +934,9 @@ pub struct TraitFrame {
     pub params: Vec<Option<TypeId>>,
     /// The default each of [`Self::params`] declares, in this frame.
     pub defaults: Vec<Option<TypeId>>,
+    /// The position among [`Self::params`] of the pack, which a reference
+    /// writes as a run of arguments rather than one.
+    pub pack: Option<usize>,
 }
 
 /// What a trait declares of one of its associated types, resolved once in the

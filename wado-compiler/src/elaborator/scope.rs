@@ -407,29 +407,68 @@ impl Deref for ScopedBound {
 pub(super) struct TraitParamFromImpl<'p, 'a, A> {
     pub(super) param: &'p ast::GenericParam,
     /// What the site wrote at this parameter's argument position, `None` where
-    /// it wrote none. What a missing argument means is the caller's: a default
-    /// to expand, or a parameter to leave alone.
+    /// it wrote none, and for a pack, which takes a run instead. What a
+    /// missing argument means is the caller's: a default to expand, or a
+    /// parameter to leave alone.
     pub(super) arg: Option<&'a A>,
+    /// For a pack, the run of arguments it takes: every argument the scalar
+    /// parameters around it leave over, none included.
+    pub(super) run: &'a [A],
     /// The slot the parameter occupies in the trait's own numbering, counted
     /// from 1 since slot 0 is the trait's `Self`.
     pub(super) slot: u32,
 }
 
+impl<'a> TraitParamFromImpl<'_, 'a, ast::Type> {
+    /// What the site wrote for the parameter, a pack's run as one tuple.
+    pub(super) fn written(&self) -> Option<std::borrow::Cow<'a, ast::Type>> {
+        match self.arg {
+            Some(arg) => Some(std::borrow::Cow::Borrowed(arg)),
+            None if self.param.is_pack => {
+                Some(std::borrow::Cow::Owned(ast::Type::Tuple(self.run.to_vec())))
+            }
+            None => None,
+        }
+    }
+}
+
+impl TraitParamFromImpl<'_, '_, TypeId> {
+    /// What the site wrote for the parameter, a pack's run as one tuple.
+    pub(super) fn written(&self, table: &RefCell<TypeTable>) -> Option<TypeId> {
+        match self.arg {
+            Some(&arg) => Some(arg),
+            None if self.param.is_pack => Some(table.borrow_mut().make_tuple(self.run.to_vec())),
+            None => None,
+        }
+    }
+}
+
 /// Each parameter of a trait declaration with the argument a site wrote for
-/// it, and both its numberings.
+/// it, and both its numberings. A trait's arguments are written flat, so a
+/// pack takes the run its scalar neighbours leave over.
 pub(super) fn trait_params_from_impl<'p, 'a, A>(
     params: &'p [ast::GenericParam],
     args: &'a [A],
 ) -> Vec<TraitParamFromImpl<'p, 'a, A>> {
-    params
+    let real: Vec<&ast::GenericParam> = params
         .iter()
         .filter(|param| param.is_real_type_param())
+        .collect();
+    let pack_len = args.len().saturating_sub(real.len().saturating_sub(1));
+    let mut at = 0;
+    real.into_iter()
         .zip(1..)
-        .enumerate()
-        .map(|(at, (param, slot))| TraitParamFromImpl {
-            param,
-            arg: args.get(at),
-            slot,
+        .map(|(param, slot)| {
+            let taken = if param.is_pack { pack_len } else { 1 };
+            let end = (at + taken).min(args.len());
+            let run = &args[at.min(end)..end];
+            at += taken;
+            TraitParamFromImpl {
+                param,
+                arg: if param.is_pack { None } else { run.first() },
+                run: if param.is_pack { run } else { &[] },
+                slot,
+            }
         })
         .collect()
 }
@@ -1585,11 +1624,12 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             _ => &[],
         };
         let supplied = trait_params_from_impl(&trait_decl_type_params, trait_args);
-        for TraitParamFromImpl { param, arg, .. } in supplied {
-            let Some(arg) = arg else {
+        for supplied in supplied {
+            let Some(written) = supplied.written() else {
                 continue;
             };
-            let resolved_arg = self.resolve_type(arg);
+            let param = supplied.param;
+            let resolved_arg = self.resolve_type(&written);
             let ctx = &mut self.annotate_ctx.trait_ctx;
             // The trait's `affine` does not reach what it binds: an impl's own
             // parameter is affine only where the impl marks it, and an unmarked

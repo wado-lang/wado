@@ -864,7 +864,7 @@ impl TypeSystem {
             .filter_map(|supplied| {
                 Some(DefaultTypeBinding {
                     param: ParamRef::of(trait_decl, &supplied.param.name),
-                    settled: SettledAs::Type(*supplied.arg?),
+                    settled: SettledAs::Type(supplied.written(&self.type_table)?),
                 })
             })
             .collect()

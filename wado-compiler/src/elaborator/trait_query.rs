@@ -686,7 +686,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         slots.insert(self_slot, target);
         let mut header_space = ParamSpace::new();
         for supplied in trait_params_from_impl(&header.type_params, &trait_args) {
-            let &arg = supplied.arg.expect("defaults fill every argument");
+            let arg = (supplied.written(&self.tysys.type_table))
+                .expect("defaults fill every argument");
             slots.insert(slot(supplied.slot), arg);
             header_space.push((
                 ParamRef::declared(supplied.param, &self.tysys.resolutions),
@@ -968,7 +969,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let comparable = |id: TypeId| {
                 !table.contains_assoc_type_projection(id) && !table.awaits_inference(id)
             };
-            if !comparable(expected) || !comparable(found) || expected == found {
+            // A closure bound one side declares and the other does not, which
+            // stands as the parameter itself, differs whatever it names.
+            let one_sided = matches!(position, SigPosition::ClosureBound(_))
+                && table.type_param_id(expected).is_some() != table.type_param_id(found).is_some();
+            if expected == found || (!one_sided && (!comparable(expected) || !comparable(found))) {
                 continue;
             }
             drop(table);
@@ -3736,8 +3741,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let written: Vec<(u32, ast::Type, BoundSelf)> =
             trait_params_from_impl(&trait_params, &bound.type_args)
                 .into_iter()
-                .filter_map(|supplied| match supplied.arg {
-                    Some(ty) => Some((supplied.slot, ty.clone(), written_self)),
+                .filter_map(|supplied| match supplied.written() {
+                    Some(ty) => Some((supplied.slot, ty.into_owned(), written_self)),
                     None => supplied.param.default.as_ref().map(|ty| {
                         (
                             supplied.slot,
@@ -3763,11 +3768,24 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// The arguments `slots` give `decl`, by argument position as a trait
     /// reference writes them, each read off the slot its parameter takes.
     /// They stop at the first parameter `slots` leaves open.
-    fn trait_args_at_slots(&mut self, decl: DefId, slots: &TypeArgMap) -> Vec<TypeId> {
-        self.trait_positions(decl)
-            .into_iter()
-            .map_while(|(index, _)| slots.get(&TypeParamId { owner: decl, index }).copied())
-            .collect()
+    fn trait_args_at_slots(&self, decl: DefId, slots: &TypeArgMap) -> Vec<TypeId> {
+        let Some(trait_params) = self.tysys.trait_decl_type_params_of(&decl) else {
+            return Vec::new();
+        };
+        let table = self.tysys.type_table.borrow();
+        let mut args = Vec::new();
+        for supplied in trait_params_from_impl::<ast::Type>(&trait_params, &[]) {
+            let index = supplied.slot;
+            let Some(&arg) = slots.get(&TypeParamId { owner: decl, index }) else {
+                break;
+            };
+            // Written flat, a pack's run spread in place.
+            match table.get(arg) {
+                ResolvedType::Tuple(run) if supplied.param.is_pack => args.extend(run),
+                _ => args.push(arg),
+            }
+        }
+        args
     }
 
     /// Each of `decl`'s parameters by argument position: the slot it takes,

@@ -4065,14 +4065,21 @@ impl TypeTable {
 
     /// The substitution reading `frame` at a reference: `Self` as `base`, each
     /// parameter as its argument in `args`, which name a prefix of them.
-    pub fn frame_slots(&self, frame: &TraitFrame, base: TypeId, args: &[TypeId]) -> TypeArgMap {
+    pub fn frame_slots(&mut self, frame: &TraitFrame, base: TypeId, args: &[TypeId]) -> TypeArgMap {
         assert!(
-            args.len() <= frame.params.len(),
+            frame.pack.is_some() || args.len() <= frame.params.len(),
             "a trait is reached at no more arguments than it has parameters"
         );
+        // Written flat: a pack's run is one tuple.
+        let per_param = crate::trait_solver::args_per_param(
+            args,
+            frame.params.len(),
+            frame.pack,
+            |run| self.make_tuple(run),
+        );
         let mut slots = IndexMap::from_iter([(self.declared_param(frame.self_param), base)]);
-        for (param, &arg) in frame.params.iter().zip(args) {
-            if let Some(param) = param {
+        for (param, arg) in frame.params.iter().zip(per_param) {
+            if let (Some(param), Some(arg)) = (param, arg) {
                 slots.insert(self.declared_param(*param), arg);
             }
         }
@@ -4106,8 +4113,11 @@ impl TypeTable {
         receiver: TypeId,
         written: &[TypeId],
     ) -> Option<Vec<TypeId>> {
+        // Written flat: a pack takes the run past the parameters before it,
+        // so only those can be left to a default, and a run is never short.
+        let defaulted = frame.pack.unwrap_or(frame.defaults.len());
         let mut filled = written.to_vec();
-        for &default in &frame.defaults[written.len().min(frame.defaults.len())..] {
+        for &default in &frame.defaults[written.len().min(defaulted)..defaulted] {
             let slots = self.frame_slots(frame, receiver, &filled);
             filled.push(self.substitute_type_params(default?, &slots));
         }

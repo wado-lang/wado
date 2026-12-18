@@ -1144,10 +1144,12 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     .iter()
                     .map(|param| param.default.as_ref().map(|ty| scope.resolve_type(ty)))
                     .collect();
+                let pack = type_params.iter().position(|param| param.is_pack);
                 let frame = Arc::new(TraitFrame {
                     self_param,
                     params,
                     defaults,
+                    pack,
                 });
                 scope
                     .tysys
