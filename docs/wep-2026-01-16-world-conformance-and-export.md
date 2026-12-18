@@ -57,15 +57,34 @@ use { Command } from "wasi:cli";
 
 ### World Selection
 
-A module does not name its world in source. The package's `wado.toml` maps each
-world to an entry module, or `--world` selects one for a single file. The
-compiler checks conformance against the selected world: the entry point it
-exports, the `export` on it, and its signature.
+A module's world is named in the manifest, in source, or on the command line.
+The package's `wado.toml` maps each world to an entry module, and `--world`
+selects one for a single file. A member the manifest does not name names its
+world in source: each target of `export(World::name)` names a world. A
+generator that a `use` clause names by a relative path targets
+`core:kiln/generator`, the world the clause runs it in. The compiler checks
+conformance against the selected world: the entry point it exports, the
+`export` on it, and its signature.
 
-This WEP first proposed a `contract World;` declaration for that purpose. It is
-not adopted. The manifest already names the world, and a second place to name it
-would need a rule for when the two disagree. A module that serves two worlds is
-the entry module of both in the manifest.
+The places that name a member's world must agree. A member the manifest or a
+generator clause gives a world names in its targets only a world it was given.
+A member that exports a function and that nothing gives a world is an error,
+since nothing says which world its exports answer to. A module that serves two
+worlds is given both.
+
+Tools and scripts are why a member names its own world. A package keeps them
+beside its entry modules, and `wado check` checks every member, each for its
+world. Listing each one in the manifest would turn the manifest into a registry
+of scripts.
+
+A bare `export fn run()` is enough in an entry module the manifest names.
+Requiring a target there as well would write the world twice. The long-term
+ideal is that every entry module names its world in source, so the manifest
+may leave the world out. Adopting it is not decided.
+
+This WEP first proposed a `contract World;` declaration. It is not adopted. A
+target of `export(…)` already names a world, so the declaration would say
+nothing a target does not.
 
 ### Explicit Export Mapping
 
@@ -165,7 +184,7 @@ export(Command::run, Daemon::run) fn run() {
 ### Positive
 
 - **Implicit conformance**: Simple scripts work without boilerplate (like Go interfaces)
-- **One place names the world**: the manifest or the command line, never the source as well
+- **One world per member**: the manifest and the source may both name it, and a disagreement is an error
 - **Conflict resolution**: Explicit mapping syntax resolves name conflicts
 - **Clear separation**:
   - `pub`: Wado module visibility
@@ -175,7 +194,18 @@ export(Command::run, Daemon::run) fn run() {
 ### Negative
 
 - **Extended `export` syntax**: `export(World::name)` adds a form to learn
-- **Conformance is not visible in source**: a reader learns a module's world from the manifest
+- **An entry module the manifest names shows no world in source**: a reader learns it from the manifest
+
+## Roadmap
+
+1. Decide each member's world as [World Selection](#world-selection) states,
+   and report a member whose world is undecided or contradicted. Done when
+   `wado check` reports both, and the repository's tools and scripts name their
+   worlds.
+2. `wado check` compiles each entry module for its own world: each module the
+   manifest names, each member that names its world, and each generator a
+   clause names by path. Done when a generator or a tool in a package checks
+   clean under its world.
 
 ## Known gaps
 

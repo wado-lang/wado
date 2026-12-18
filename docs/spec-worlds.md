@@ -67,11 +67,12 @@ test {
 
 ### Selecting a World
 
-A program does not name its world in source. The package's `wado.toml` maps
-each world it targets to an entry module, or the `--world` option of
-`wado compile` selects the world for a single file. Without either,
-`wado compile` and `wado run` target `wasi:cli/command`, and `wado serve`
-targets `wasi:http/service`.
+The package's `wado.toml` maps each world it targets to an entry module, or the
+`--world` option of `wado compile` selects the world for a single file. A
+member of a package may also name its world in source
+([A Member's World](#a-members-world)). Without any of these, `wado compile`
+and `wado run` target `wasi:cli/command`, and `wado serve` targets
+`wasi:http/service`.
 
 A program's effects declare its imports: the component imports the interface of
 every effect the program performs and does not handle itself. An effect the
@@ -102,6 +103,26 @@ lib = "src/lib.wado"
 The library world's entry module needs no [entry point](#entry-points).
 [The Library World](./spec-packages.md#the-library-world) says what it offers
 other packages, and what building it produces.
+
+### A Member's World
+
+A member of a package that exports a function is given its worlds in this
+order:
+
+1. A member the manifest names takes each world the manifest maps to it.
+2. A member that a `generator: { module: … }` clause names by a relative path
+   targets [`core:kiln/generator`](#corekilngenerator).
+3. Any other member takes each world that a target of its
+   [`export(World::name)`](#entry-points) names.
+
+A member given a world by the first two rules may name in its targets only a
+world it was given. Naming any other is an error. A member that exports a
+function and that no rule gives a world is an error too: a bare
+`export fn run()` names no world outside an entry module the manifest names.
+A tool or a script in a package therefore writes `export(Command::run)`.
+
+> Not yet implemented: no member's world is decided from its targets or from a
+> generator clause, and neither error is reported.
 
 Rationale: [WEP: Package Manifest](./wep-2026-02-14-package-manifest.md) and
 [WEP: World Conformance](./wep-2026-01-16-world-conformance-and-export.md).
