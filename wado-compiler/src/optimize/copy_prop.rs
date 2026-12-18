@@ -22,7 +22,8 @@ use crate::tir::{ResolvedType, TypeId};
 use crate::type_table::TypeTable;
 
 use super::arena_query::{
-    MutRefAliases, RootMutation, for_each_mutated_root, operand_read_locals, promoted_reads_at,
+    MutRefAliases, RootMutation, for_each_mutated_root, mutates_besides, operand_read_locals,
+    promoted_reads_at,
 };
 use super::gate::{FunctionGate, GatedPass};
 use super::value_copy::mutation::MutationOracle;
@@ -443,6 +444,17 @@ fn analyze_block(body: &Body, block: BlockId, result: &mut AnalysisResult, ctx: 
                         k,
                         &scan.mut_indices,
                         &scan.first_read,
+                        |u| {
+                            mutates_besides(
+                                body,
+                                NodeRef::Stmt(stmts[u]),
+                                *root_local,
+                                binding.target_local,
+                                ctx.type_table,
+                                ctx.oracle,
+                                &ctx.aliases,
+                            )
+                        },
                     ) && scan.first_read.get(&binding.target_local).is_none_or(|&u| {
                         !ctx.projection_replaced(body, *root_local, *projection, &stmts[k + 1..=u])
                     })
@@ -523,14 +535,18 @@ fn assigned_local(body: &Body, target: ExprId) -> Option<u32> {
 /// Stability for a `RefProjection` source rooted at `root`, bound at statement
 /// `k`, whose target is re-materialized at its single use. Sound iff no mutation
 /// of `root` falls in `(k, use]`: mutations at or before the binding predate the
-/// captured object, and mutations after the single use cannot reach it. Without
-/// a recorded read the target is dead — treat as stable and let DCE remove it.
+/// captured object, and mutations after the single use cannot reach it. A write
+/// at the use made through the target itself is made through the reference the
+/// use takes again, so only `mutates_at_use(use)`, the others, count there.
+/// Without a recorded read the target is dead — treat as stable and let DCE
+/// remove it.
 fn refproj_scope_stable(
     root: u32,
     target: u32,
     k: usize,
     mut_indices: &IndexMap<u32, Vec<usize>>,
     first_read: &IndexMap<u32, usize>,
+    mutates_at_use: impl FnOnce(usize) -> bool,
 ) -> bool {
     let Some(&use_at) = first_read.get(&target) else {
         return true;
@@ -540,9 +556,11 @@ fn refproj_scope_stable(
     if use_at <= k {
         return false;
     }
-    mut_indices
-        .get(&root)
-        .is_none_or(|v| !v.iter().any(|&m| m > k && m <= use_at))
+    let Some(muts) = mut_indices.get(&root) else {
+        return true;
+    };
+    !muts.iter().any(|&m| m > k && m < use_at)
+        && (!muts.contains(&use_at) || !mutates_at_use(use_at))
 }
 
 /// Count every `Binding` local a destructuring pattern introduces as a def.

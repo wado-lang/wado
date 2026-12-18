@@ -285,7 +285,7 @@ fn "opt_matches_sparse_set_search.wado/run"() with Stdout {
     inside = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_96(x_96 = builtin::i64_extend_i32_s(inside); select i64(x_96 < 0_i64, 0_i64 - x_96, x_96)));
     if ref_val_30 {
         $sroa_$iter_0_index_418 = 1;
-        builtin::array_set_u8($sroa_out_repr_827, 0, 45);
+        builtin::array_set<u8>($sroa_out_repr_827, 0, 45);
     } else {
     }
     if @unlikely(local.tee ref_val_30($sroa_$iter_0_index_418 + inside) > 33) {
@@ -314,7 +314,7 @@ fn "opt_matches_sparse_set_search.wado/run"() with Stdout {
         }
         ref_val_30 = $sroa_$iter_0_index_418;
         $sroa_$iter_0_index_418 = inside;
-        builtin::array_set_u8($sroa_out_repr_827, ref_val_30, 45);
+        builtin::array_set<u8>($sroa_out_repr_827, ref_val_30, 45);
     } else {
     }
     if @unlikely(local.tee inside($sroa_$iter_0_index_418 + outside) > builtin::array_len($sroa_out_repr_827)) {
@@ -332,7 +332,7 @@ fn "opt_matches_sparse_set_search.wado/run"() with Stdout {
     outside = builtin::i32_wrap_i64(x_96 >> 32_i64);
     inside = "opt_matches_sparse_set_search.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(inside);
     builtin::array_copy<u8>(local.tee new_repr_273(builtin::array_new<u8>($sroa_$iter_0_index_418 + 1)), 0, $sroa_out_repr_827, 0, $sroa_$iter_0_index_418);
-    builtin::array_set_u8(new_repr_273, $sroa_$iter_0_index_418, 10);
+    builtin::array_set<u8>(new_repr_273, $sroa_$iter_0_index_418, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
@@ -404,7 +404,7 @@ fn "opt_matches_sparse_set_search.wado/run"() with Stdout {
     $sroa_$iter_0_index_418 = builtin::i32_wrap_i64(x_96 >> 32_i64);
     outside = "opt_matches_sparse_set_search.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(outside);
     builtin::array_copy<u8>(local.tee new_repr_273(builtin::array_new<u8>(inside + 1)), 0, $sroa_out_repr_827, 0, inside);
-    builtin::array_set_u8(new_repr_273, inside, 10);
+    builtin::array_set<u8>(new_repr_273, inside, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
@@ -466,7 +466,7 @@ fn "opt_matches_sparse_set_search.wado/run"() with Stdout {
     $sroa_$iter_0_index_418 = builtin::i32_wrap_i64(x_96 >> 32_i64);
     outside = "opt_matches_sparse_set_search.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(outside);
     builtin::array_copy<u8>(local.tee new_repr_273(builtin::array_new<u8>(inside + 1)), 0, $sroa_out_repr_827, 0, inside);
-    builtin::array_set_u8(new_repr_273, inside, 10);
+    builtin::array_set<u8>(new_repr_273, inside, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
@@ -516,7 +516,7 @@ fn "opt_matches_sparse_set_search.wado/run"() with Stdout {
     $sroa_$iter_0_index_418 = builtin::i32_wrap_i64(x_96 >> 32_i64);
     outside = "opt_matches_sparse_set_search.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(outside);
     builtin::array_copy<u8>(local.tee new_repr_273(builtin::array_new<u8>(inside + 1)), 0, $sroa_out_repr_827, 0, inside);
-    builtin::array_set_u8(new_repr_273, inside, 10);
+    builtin::array_set<u8>(new_repr_273, inside, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
@@ -565,15 +565,15 @@ fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_coun
             break_if b77 (digit_count - offset) < 2;
             q = val /u 100_i64;
             tens = local.tee pair(builtin::i32_wrap_i64(val - (q * 100_i64))) / 10;
-            builtin::array_set_u8(arr, digit_count - 1, (48 + pair) - (tens * 10));
-            builtin::array_set_u8(arr, digit_count - 2, 48 + tens);
+            builtin::array_set<u8>(arr, digit_count - 1, (48 + pair) - (tens * 10));
+            builtin::array_set<u8>(arr, digit_count - 2, 48 + tens);
             digit_count = digit_count - 2;
             val = q;
             continue l78;
         };
     };
     if digit_count > offset {
-        builtin::array_set_u8(arr, offset, 48 + builtin::i32_wrap_i64(val %u 10_i64));
+        builtin::array_set<u8>(arr, offset, 48 + builtin::i32_wrap_i64(val %u 10_i64));
     }
 }
 
@@ -651,7 +651,7 @@ fn "core:prelude/numeric.wado/write_u64_base_digits"(arr, offset, val_i64, digit
     mask64 = builtin::i64_extend_i32_s(mask);
     digit_count = offset + digit_count;
     if val_i64 == 0_i64 {
-        builtin::array_set_u8(arr, offset, 48);
+        builtin::array_set<u8>(arr, offset, 48);
     } else {
         $licm_arith_13 = builtin::i64_extend_i32_s(bits_per_digit);
         b101: block {
@@ -659,7 +659,7 @@ fn "core:prelude/numeric.wado/write_u64_base_digits"(arr, offset, val_i64, digit
                 break_if b101 val_i64 == 0_i64;
                 digit_count = digit_count - 1;
                 offset = builtin::i32_wrap_i64(val_i64 & mask64);
-                builtin::array_set_u8(arr, digit_count, (if offset < 10 -> i32 {
+                builtin::array_set<u8>(arr, digit_count, (if offset < 10 -> i32 {
                     48 + offset;
                 } else {
                     select i32(upper, (65 + offset) - 10, (97 + offset) - 10);
@@ -683,7 +683,7 @@ fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
         l105: loop {
             break_if b104 i > $licm_arith_9;
             at_5 = src_start + i;
-            v = i8x16.replace_lane(15, i8x16.replace_lane(14, i8x16.replace_lane(13, i8x16.replace_lane(12, i8x16.replace_lane(11, i8x16.replace_lane(10, i8x16.replace_lane(9, i8x16.replace_lane(8, i8x16.replace_lane(7, i8x16.replace_lane(6, i8x16.replace_lane(5, i8x16.replace_lane(4, i8x16.replace_lane(3, i8x16.replace_lane(2, i8x16.replace_lane(1, i8x16.splat(builtin::array_get_value_u8(arr, at_5)), builtin::array_get_value_u8(arr, at_5 + 1)), builtin::array_get_value_u8(arr, at_5 + 2)), builtin::array_get_value_u8(arr, at_5 + 3)), builtin::array_get_value_u8(arr, at_5 + 4)), builtin::array_get_value_u8(arr, at_5 + 5)), builtin::array_get_value_u8(arr, at_5 + 6)), builtin::array_get_value_u8(arr, at_5 + 7)), builtin::array_get_value_u8(arr, at_5 + 8)), builtin::array_get_value_u8(arr, at_5 + 9)), builtin::array_get_value_u8(arr, at_5 + 10)), builtin::array_get_value_u8(arr, at_5 + 11)), builtin::array_get_value_u8(arr, at_5 + 12)), builtin::array_get_value_u8(arr, at_5 + 13)), builtin::array_get_value_u8(arr, at_5 + 14)), builtin::array_get_value_u8(arr, at_5 + 15));
+            v = i8x16.replace_lane(15, i8x16.replace_lane(14, i8x16.replace_lane(13, i8x16.replace_lane(12, i8x16.replace_lane(11, i8x16.replace_lane(10, i8x16.replace_lane(9, i8x16.replace_lane(8, i8x16.replace_lane(7, i8x16.replace_lane(6, i8x16.replace_lane(5, i8x16.replace_lane(4, i8x16.replace_lane(3, i8x16.replace_lane(2, i8x16.replace_lane(1, i8x16.splat(builtin::array_get_value<u8>(arr, at_5)), builtin::array_get_value<u8>(arr, at_5 + 1)), builtin::array_get_value<u8>(arr, at_5 + 2)), builtin::array_get_value<u8>(arr, at_5 + 3)), builtin::array_get_value<u8>(arr, at_5 + 4)), builtin::array_get_value<u8>(arr, at_5 + 5)), builtin::array_get_value<u8>(arr, at_5 + 6)), builtin::array_get_value<u8>(arr, at_5 + 7)), builtin::array_get_value<u8>(arr, at_5 + 8)), builtin::array_get_value<u8>(arr, at_5 + 9)), builtin::array_get_value<u8>(arr, at_5 + 10)), builtin::array_get_value<u8>(arr, at_5 + 11)), builtin::array_get_value<u8>(arr, at_5 + 12)), builtin::array_get_value<u8>(arr, at_5 + 13)), builtin::array_get_value<u8>(arr, at_5 + 14)), builtin::array_get_value<u8>(arr, at_5 + 15));
             builtin::store_v128(ptr + i, v);
             i = i + 16;
             continue l105;
@@ -691,20 +691,20 @@ fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     };
     if i <= (len - 8) {
         $licm_arith_9 = src_start + i;
-        w = ((((((builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, $licm_arith_9)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, $licm_arith_9 + 1)) << 8_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, $licm_arith_9 + 2)) << 16_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, $licm_arith_9 + 3)) << 24_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, $licm_arith_9 + 4)) << 32_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, $licm_arith_9 + 5)) << 40_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, $licm_arith_9 + 6)) << 48_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, $licm_arith_9 + 7)) << 56_i64);
+        w = ((((((builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 1)) << 8_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 2)) << 16_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 3)) << 24_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 4)) << 32_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 5)) << 40_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 6)) << 48_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 7)) << 56_i64);
         builtin::store_i64(ptr + i, w);
         i = i + 8;
     }
     b107: block {
         l108: loop {
             break_if b107 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
-            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
+            builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, src_start + i));
             i = i + 1;
-            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
+            builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, src_start + i));
             i = i + 1;
-            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
+            builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, src_start + i));
             i = i + 1;
-            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
+            builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, src_start + i));
             i = i + 1;
             continue l108;
         };
@@ -712,7 +712,7 @@ fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     b109: block {
         l110: loop {
             break_if b109 i >= len;
-            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
+            builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, src_start + i));
             i = i + 1;
             continue l110;
         };
@@ -865,7 +865,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign$spec
         }
         start_8 = self.used;
         self.used = is_negative;
-        builtin::array_set_u8(self.repr, start_8, 45);
+        builtin::array_set<u8>(self.repr, start_8, 45);
     } else {
     }
 }
@@ -929,7 +929,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_matches
     t = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(x = builtin::i64_extend_i32_s(t); select i64(x < 0_i64, 0_i64 - x, x)));
     if is_negative_65 {
         $sroa_out_used_294 = 1;
-        builtin::array_set_u8($sroa_out_repr_293, 0, 45);
+        builtin::array_set<u8>($sroa_out_repr_293, 0, 45);
     } else {
     }
     if @unlikely(local.tee is_negative_65($sroa_out_used_294 + t) > 16) {

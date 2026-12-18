@@ -492,18 +492,6 @@ fn transform_instr(
             index,
             result_ty,
             type_id,
-        }
-        | WirInstr::ArrayGetS {
-            array,
-            index,
-            result_ty,
-            type_id,
-        }
-        | WirInstr::ArrayGetU {
-            array,
-            index,
-            result_ty,
-            type_id,
         } => {
             transform_instr(array, types, nullable_map);
             transform_instr(index, types, nullable_map);

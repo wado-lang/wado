@@ -330,10 +330,10 @@ pub(crate) fn build_ctfe_builtin_map(project: &NirPackage) -> CtfeBuiltinMap {
             continue;
         };
         let builtin = match func.intrinsic() {
-            Some("array_get_value" | "array_get_value_u8") => CtfeBuiltin::ArrayGet,
+            Some("array_get_value") => CtfeBuiltin::ArrayGet,
             Some("array_len") => CtfeBuiltin::ArrayLen,
             Some("array_new") => CtfeBuiltin::ArrayNew,
-            Some("array_set" | "array_set_u8") => CtfeBuiltin::ArraySet,
+            Some("array_set") => CtfeBuiltin::ArraySet,
             Some("array_copy" | "array_move") => CtfeBuiltin::ArrayCopy,
             Some("array_clone_prefix") => CtfeBuiltin::ArrayClonePrefix,
             Some("array_release") => CtfeBuiltin::ArrayRelease,

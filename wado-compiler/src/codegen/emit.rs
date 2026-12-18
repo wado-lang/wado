@@ -1837,29 +1837,6 @@ impl<'a> WirEmitter<'a> {
                 });
             }
 
-            // GC: Array (packed access)
-            WirInstr::ArrayGetS {
-                type_id,
-                array,
-                index,
-                ..
-            } => {
-                self.emit_instr(f, array);
-                self.emit_instr(f, index);
-                let wasm_idx = self.resolve_type_index(type_id.index());
-                f.instruction(&Instruction::ArrayGetS(wasm_idx));
-            }
-            WirInstr::ArrayGetU {
-                type_id,
-                array,
-                index,
-                ..
-            } => {
-                self.emit_instr(f, array);
-                self.emit_instr(f, index);
-                let wasm_idx = self.resolve_type_index(type_id.index());
-                f.instruction(&Instruction::ArrayGetU(wasm_idx));
-            }
             WirInstr::ArrayCopy {
                 dest_type_id,
                 src_type_id,

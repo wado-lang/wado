@@ -445,10 +445,7 @@ impl Reads<'_> {
     /// terms that hold through the loop, or a byte.
     fn take(&mut self, data: &mut WirInstr) -> Option<()> {
         use WirInstr as I;
-        if let I::ArrayGet { array, index, .. }
-        | I::ArrayGetS { array, index, .. }
-        | I::ArrayGetU { array, index, .. } = data
-        {
+        if let I::ArrayGet { array, index, .. } = data {
             let test = self.outside_of(array, index)?;
             self.outside = Some(match self.outside.take() {
                 Some(others) => I::I32Or(Box::new(others), Box::new(test)),
@@ -521,7 +518,7 @@ impl Reads<'_> {
         let reads_byte = |instr: &WirInstr| {
             matches!(
                 instr,
-                WirInstr::ArrayGet { type_id, .. } | WirInstr::ArrayGetU { type_id, .. }
+                WirInstr::ArrayGet { type_id, .. }
                     if matches!(
                         &self.types[type_id.index() as usize],
                         WirTypeDef::Array(array) if array.element_type == WirType::U8
@@ -660,10 +657,7 @@ fn unroll_factor<'a>(work: impl IntoIterator<Item = &'a WirInstr>) -> Option<usi
     for instr in work {
         scan(instr, 0, &mut |node, nesting| {
             nodes += 1;
-            reads_array |= matches!(
-                node,
-                WirInstr::ArrayGet { .. } | WirInstr::ArrayGetS { .. } | WirInstr::ArrayGetU { .. }
-            );
+            reads_array |= matches!(node, WirInstr::ArrayGet { .. });
             refused |= match node {
                 WirInstr::Loop { .. } | WirInstr::Call { .. } | WirInstr::CallRef { .. } => true,
                 WirInstr::Br { depth } | WirInstr::BrIf { depth, .. } => {
