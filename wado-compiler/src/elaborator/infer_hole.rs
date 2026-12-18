@@ -18,7 +18,7 @@ use super::infer::unify;
 use super::pending_selection::{
     ElementHome, PendingSelection, SelectedDispatch, Undecided, Waiting,
 };
-use super::scope::{ParamRef, ScopeParams};
+use super::scope::{ParamRef, ScopeParams, TraitContext};
 use super::sem::BodyKey;
 use super::solver_bridge::{BoundImpls, Commitment};
 use super::synth::ArgClass;
@@ -26,6 +26,7 @@ use super::trait_query::{SelfBinding, spelled_at};
 use super::type_resolution::ParamSpace;
 use super::typecheck::{SlotFrame, TypeCheckResult, check_assignable};
 use super::types::TypeError;
+use super::util;
 use super::tysys::TypeSystem;
 use crate::ast::{AssocTypeBound, AstId, AstIdSpace, GenericParam};
 use crate::elaborator::sem::TypeAnnotations;
@@ -90,12 +91,15 @@ pub(crate) struct InferHoleTable {
 pub(super) enum Obligation {
     /// `var`'s answer meets a bound its slot declared. The bound is the trait
     /// its own reference site names, arguments and all, with the spelling
-    /// that site wrote; the spelling alone has nothing to enforce.
+    /// that site wrote; the spelling alone has nothing to enforce. It is asked
+    /// in `frame`, the one it was required in: an answer naming that frame's
+    /// parameters meets what their bounds there say.
     Bound {
         var: TypeId,
         param: String,
         bound: DeclaredBound,
         span: Span,
+        frame: Box<TraitContext>,
     },
     /// `var`'s answer is a function type fitting under the closure type
     /// `bound` its slot declared (`<F: fn mut(i32) -> U>`): its parameters and
@@ -291,8 +295,6 @@ pub(crate) enum BoundRows<'r> {
     Unbound,
     /// Every bound, at what the call binds the parameters to.
     All(&'r EffectRows),
-    /// Only the bounds [`Self::Unbound`] left out.
-    Left(&'r EffectRows),
 }
 
 /// Whether a row in `ty` names an effect parameter.
@@ -542,8 +544,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let bound_at = match rows {
                     BoundRows::Unbound if names => return None,
                     BoundRows::Unbound => None,
-                    BoundRows::Left(_) if !names => return None,
-                    BoundRows::All(at) | BoundRows::Left(at) => Some(at),
+                    BoundRows::All(at) => Some(at),
                 };
                 let trait_ = match bound_at {
                     Some(at) => TypeTable::trait_at_rows(&trait_, at),
@@ -838,12 +839,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if bounds.is_empty() {
             return;
         }
+        let frame = Box::new(self.annotate_ctx.trait_ctx.clone());
         for bound in bounds {
             self.infer_holes.require(Obligation::Bound {
                 var,
                 param: param_name.clone(),
                 bound,
                 span,
+                frame: frame.clone(),
             });
         }
         self.run_obligations();
@@ -1556,6 +1559,44 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         queue.extend(queued);
     }
 
+    /// [`Obligation::Bound`] asked in the frame now in force: `bound` back
+    /// where a variable it reads is still open.
+    fn ask_bound(
+        &mut self,
+        var: TypeId,
+        param: &str,
+        bound: DeclaredBound,
+        span: Span,
+    ) -> Option<DeclaredBound> {
+        let Some(bound) = self.settled_bound(var, &bound) else {
+            self.settle_bound_args_by_sole_impl(var, &bound);
+            return Some(bound);
+        };
+        let class = self
+            .infer_holes
+            .vars
+            .root_of(var)
+            .expect("a bound is required of a variable minted here");
+        if !self
+            .infer_holes
+            .decided_bounds
+            .insert((class, bound.trait_.clone()))
+        {
+            return None;
+        }
+        let solution = self.apply_infer_holes(var);
+        for subject in self.tysys.bound_subjects(bound.each_element, solution) {
+            self.enforce_single_bound_args(
+                subject,
+                &bound.written,
+                Some(&bound.trait_),
+                param,
+                span,
+            );
+        }
+        None
+    }
+
     /// `obligation` asked at what its variables settled to so far: `None`
     /// where it held or was reported, itself where a variable it reads is
     /// still open.
@@ -1566,43 +1607,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 param,
                 bound,
                 span,
+                frame,
             } => {
-                let Some(bound) = self.settled_bound(var, &bound) else {
-                    self.settle_bound_args_by_sole_impl(var, &bound);
-                    return Some(Obligation::Bound {
-                        var,
-                        param,
-                        bound,
-                        span,
-                    });
-                };
-                let class = self
-                    .infer_holes
-                    .vars
-                    .root_of(var)
-                    .expect("a bound is required of a variable minted here");
-                if !self
-                    .infer_holes
-                    .decided_bounds
-                    .insert((class, bound.trait_.clone()))
-                {
-                    return None;
-                }
-                let solution = self.apply_infer_holes(var);
-                // A still-parametric answer (a forwarded parameter) is checked
-                // where its owner is monomorphized.
-                if !self.tysys.type_table.borrow().contains_type_param(solution) {
-                    for subject in self.tysys.bound_subjects(bound.each_element, solution) {
-                        self.enforce_single_bound_args(
-                            subject,
-                            &bound.written,
-                            Some(&bound.trait_),
-                            &param,
-                            span,
-                        );
-                    }
-                }
-                None
+                let (open, frame) = util::replaced(
+                    self,
+                    |e| &mut e.annotate_ctx.trait_ctx,
+                    *frame,
+                    |this| this.ask_bound(var, &param, bound, span),
+                );
+                open.map(|bound| Obligation::Bound {
+                    var,
+                    param,
+                    bound,
+                    span,
+                    frame: Box::new(frame),
+                })
             }
             Obligation::FnBound { var, bound, span } => {
                 let answer = self.apply_infer_holes(var);

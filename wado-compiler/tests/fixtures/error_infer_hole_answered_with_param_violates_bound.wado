@@ -1,0 +1,25 @@
+// A slot's bound is asked of the type that answers its argument's hole,
+// even where that type names the enclosing function's parameter: `List<P>`
+// is no `Mark`, whatever `P` is.
+
+trait Mark with () {}
+
+fn need<U: Mark>(u: U) -> i32 {
+    return 1;
+}
+
+fn empty<T>() -> List<T> {
+    return [];
+}
+
+fn wrap<P>(t: P) -> i32 {
+    let xs = empty();
+    let n = need(xs);
+    let _typed: List<P> = xs;
+    return n;
+}
+
+test {}
+
+__DATA__
+{"compile_error": ":17:13: analysis error: type 'List<P>' does not implement trait 'Mark' required by bound on 'U'"}

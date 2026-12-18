@@ -3365,15 +3365,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 });
             }
             if !rigid {
-                // A hole carries its own slot's bounds to finalize, but for
-                // those naming an effect parameter, which wait for this call;
-                // this slot's go with an answer an enclosing call is still to
-                // give.
-                let rows = if self.awaits_pending_call(type_arg) {
-                    BoundRows::All(effect_rows)
-                } else {
-                    BoundRows::Left(effect_rows)
-                };
+                // Every bound goes with the answer: what `type_arg` names need
+                // not be this slot's variable (`List<?T>`, a pack's element),
+                // so no variable is known to carry them already.
+                let rows = BoundRows::All(effect_rows);
                 self.defer_bounds_to_answer(param, type_arg, self_binding, impl_args, rows, span);
                 continue;
             }
