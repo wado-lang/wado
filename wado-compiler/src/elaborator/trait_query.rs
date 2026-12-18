@@ -3381,10 +3381,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         TypeTable::trait_at_rows(&at_args, effect_rows)
                     });
                 // A bound on an argument still open waits for its answer, and
-                // one reading a slot still open (`T: Source<A>`) for that
-                // slot's variable, which it may be what settles. What the
-                // argument names need not be this slot's variable (`List<?T>`,
-                // a pack's element), so no variable carries the bound already.
+                // one reading a slot still open (`T: Source<A>`) waits for
+                // that slot's variable, and may settle it. The argument need
+                // not be this slot's variable (`List<?T>`, a pack's element),
+                // so no variable carries the bound already.
                 if let Some(trait_) = &declared
                     && (!rigid || reads_open_slot(trait_, &at_call, &frame_binders))
                 {
