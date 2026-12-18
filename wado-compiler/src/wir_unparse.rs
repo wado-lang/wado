@@ -1301,12 +1301,7 @@ impl<'a> WirUnparser<'a> {
                 value,
             } => {
                 let elem = self.array_elem_type_str(type_id);
-                let fname = if elem == "u8" {
-                    "builtin::array_set_u8".to_string()
-                } else {
-                    format!("builtin::array_set<{elem}>")
-                };
-                self.write(&format!("{fname}("));
+                self.write(&format!("builtin::array_set<{elem}>("));
                 self.unparse_instr_inline(array);
                 self.write(", ");
                 self.unparse_instr_inline(index);

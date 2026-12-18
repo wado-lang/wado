@@ -292,7 +292,7 @@ pub fn is_index_accessor(func: &FunctionRef, items: &CompilerItems) -> bool {
     if let Some(intrinsic) = func.intrinsic() {
         return matches!(
             intrinsic,
-            "array_get_value" | "array_get_value_u8" | "array_get_ref" | "array_get_ref_mut"
+            "array_get_value" | "array_get_ref" | "array_get_ref_mut"
         );
     }
     let Some(method) = func.method_info.as_ref() else {

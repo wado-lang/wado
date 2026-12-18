@@ -26,8 +26,8 @@ theorem i32_le_sub (a b c : Nat) (ha : a < 2 ^ 30) (hb : b < 2 ^ 30) (hc : c < 2
   omega
 
 theorem get_u8 (arr : Array UInt8) (k : Nat) (hk : k < arr.size) (hk31 : k < 2 ^ 31) :
-    Builtin.array_get_value_u8 arr (Int32.ofNat k) = pure arr[k]! := by
-  simp (disch := omega) only [Builtin.array_get_value_u8, Builtin.array_get_value, Int32.toInt_ofNat_of_lt,
+    Builtin.array_get_value (β := UInt8) arr (Int32.ofNat k) = pure arr[k]! := by
+  simp (disch := omega) only [Builtin.array_get_value, Int32.toInt_ofNat_of_lt,
     Int.toNat_natCast, getElem?_pos arr k hk, getElem!_pos arr k hk, i32_lit, i32_lt, Nat.not_lt_zero,
     ↓reduceIte]
   rfl
@@ -180,7 +180,7 @@ theorem to_memory_runs (arr : Array UInt8) (data : ByteArray) (src P F : Nat) (m
   · have byte_loop : ∀ q, q ≤ data.size → Runs F (loop (Int32.ofNat q) fun i =>
         if (!decide (i < Int32.ofNat data.size)) = true then pure (Step.done 0 i)
         else do
-          let b ← Builtin.array_get_value_u8 arr (Int32.ofNat src + i)
+          let b ← Builtin.array_get_value (β := UInt8) arr (Int32.ofNat src + i)
           Builtin.i32_store8 (Int32.ofNat P + i) b
           pure (Step.next (i + 1))) (0, Int32.ofNat data.size)
         (Copied P data q data.size mem0) (Copied P data data.size data.size mem0) := by
@@ -234,8 +234,8 @@ theorem shr_byte (x : Int64) (k : Nat) (s : Int64) (hs : s.toBitVec.smod 64 = Bi
   · simp [hi]
 
 theorem set_u8 (a : Array UInt8) (i : Nat) (v : UInt8) (hi : i < a.size) (h31 : i < 2 ^ 31) :
-    Builtin.array_set_u8 a (Int32.ofNat i) v = pure (a.set! i v) := by
-  simp (disch := omega) only [Builtin.array_set_u8, Builtin.array_set, i32_lit, i32_le, Nat.zero_le,
+    Builtin.array_set a (Int32.ofNat i) v = pure (a.set! i v) := by
+  simp (disch := omega) only [Builtin.array_set, i32_lit, i32_le, Nat.zero_le,
     Int32.toInt_ofNat_of_lt, Int.toNat_natCast, hi, and_self, ↓reduceIte]
   rfl
 
