@@ -151,22 +151,24 @@ theorem push_within_ok (l : Bytes) (n : Nat) (b : UInt8) (hu : l.used = Int32.of
 made. -/
 theorem le_loop (F w : Nat) (hw : w ≤ 4) (hF : w < F) (x : UInt64) (l : Bytes) (d : ByteArray) (h : Filled l d)
     (hr : d.size + w ≤ l.repr.size) :
-    Yields F (Wado.loop (l, Int32.ofNat 0) fun s =>
-      if (!decide (s.snd < Int32.ofNat w)) = true then pure (Step.done 0 (s.fst, s.snd))
-      else do
-        let r ← «core:prelude/list.wado/core:prelude/list.wado/List<u8>::push_within_capacity$unchecked» s.fst
-          (Wado.cast (x >>> Wado.cast (s.snd * Int32.ofNat 8)))
-        pure (Step.next (r.snd, s.snd + Int32.ofNat 1)))
+    Yields F (Wado.loop (l, Int32.ofNat 0)
+      («core:prelude/bytes.wado/core:prelude/bytes.wado/ByteList::push_le<u32>$loop_1» x (Int32.ofNat w)))
       (0, (pushes l d.size (leByte x.toNat) w, Int32.ofNat w)) := by
   have hc := h.cap
   refine loop_yields _ _ (fun i => (pushes l d.size (leByte x.toNat) i, Int32.ofNat i)) w F rfl hF ?_ ?_
   · intro i hi
     obtain ⟨⟨⟨⟨hu, hsz, -⟩, -⟩, -⟩, hrs⟩ := pushes_holds l d (leByte x.toNat) h i (by omega)
     simp only [ByteArray.size_append, leBytes_size] at hu hsz
-    wado_step [push_within_ok _ _ _ hu (by omega), hi, le_byte x i (by omega)]
+    wado_step [«core:prelude/bytes.wado/core:prelude/bytes.wado/ByteList::push_le<u32>$loop_1»,
+      push_within_ok _ _ _ hu (by omega), hi, le_byte x i (by omega)]
     exact Yields.pure_of_eq rfl
-  · wado_step
+  · wado_step [«core:prelude/bytes.wado/core:prelude/bytes.wado/ByteList::push_le<u32>$loop_1»]
     exact Yields.pure_of_eq rfl
+
+/-- `push_le<u16>`'s loop is `push_le<u32>`'s: both shift a `UInt64`. -/
+theorem le_loop_u16 :
+    «core:prelude/bytes.wado/core:prelude/bytes.wado/ByteList::push_le<u16>$loop_1» =
+      «core:prelude/bytes.wado/core:prelude/bytes.wado/ByteList::push_le<u32>$loop_1» := rfl
 
 theorem push_le16_ok (F : Nat) (hF : 2 < F) (l : Bytes) (d : ByteArray) (v : UInt16) (h : Filled l d)
     (hs : d.size + 2 < 2 ^ 28) :
@@ -182,7 +184,7 @@ theorem push_le16_ok (F : Nat) (hF : 2 < F) (l : Bytes) (d : ByteArray) (v : UIn
   wado_step [«core:prelude/bytes.wado/u16^core:prelude/bytes.wado/ToBytes::to_bits_u64»,
     «core:prelude/bytes.wado/u16^core:prelude/bytes.wado/FromLeBytes::bits», e1, hdiv]
   have := le_loop F 2 (by omega) hF (Wado.cast v) l1 d h1 hr1
-  rw [hv] at this
+  rw [hv, ← le_loop_u16] at this
   exact Yields.bind this (Yields.pure F _ _)
 
 theorem push_le32_ok (F : Nat) (hF : 4 < F) (l : Bytes) (d : ByteArray) (v : UInt32) (h : Filled l d)

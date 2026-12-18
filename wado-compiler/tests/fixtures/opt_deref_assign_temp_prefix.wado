@@ -1,9 +1,7 @@
 // A function with both a statement-position `*ra = A{..}` (expanded at lower,
 // naming NIR temps `$deref_ref_{nir_idx}`) and an expression-position
 // `let u = (*rb = B{..})` (expanded in wir_build) of a different struct type.
-// The two synthetic-local namespaces must not collide under codegen's
-// name-based `DeclareLocal` dedup; the wir_build path uses a WIR-unique
-// `$expr_deref_*` prefix so the two never share a slot.
+// The two synthetic locals must never share a slot.
 use { println, Stdout } from "core:cli";
 
 struct A { x: i32, y: i32 }

@@ -10,16 +10,16 @@
 //! loop, which iterates to its fixed point.
 
 use crate::hashmap::{IndexMap, IndexSet};
-use crate::wir::WirInstr;
+use crate::wir::{WirInstr, WirLocalId, WirLocals};
 use crate::wir_visitor::WirRefVisitor;
 
 use super::util::Bits;
 
 /// The pre-order numbers of the stores in `body` no read can see, because
 /// every path from the store overwrites the local or leaves the function first.
-pub(super) fn dead_stores(body: &[WirInstr]) -> IndexSet<u32> {
+pub(super) fn dead_stores(body: &[WirInstr], locals: &WirLocals) -> IndexSet<u32> {
     let mut dead = DeadStores::default();
-    Flow::of(body).run(&mut dead);
+    Flow::of(body, locals).run(&mut dead);
     dead.0
 }
 
@@ -55,7 +55,7 @@ pub(super) trait Observer {
     fn rollback(&mut self, mark: usize);
 }
 
-/// A write of locals, by the index [`Flow::locals`] gives each.
+/// A write of locals, each by its [`WirLocalId::index`].
 pub(super) enum Store {
     /// A `LocalSet` or `LocalTee` by the node of pre-order number `id`;
     /// `copy_of` is the local its value merely reads.
@@ -75,20 +75,36 @@ pub(super) struct Flow {
     start_of: Vec<usize>,
     /// The `else` of each `if` start that has one.
     else_of: Vec<Option<usize>>,
-    /// Every local the body accesses, in the order it first does.
-    pub(super) locals: IndexSet<String>,
+    /// How many locals the function has.
+    pub(super) width: usize,
+    /// The locals the body reads or writes, in the order first accessed.
+    pub(super) accessed: Vec<usize>,
 }
 
 impl Flow {
-    pub(super) fn of(body: &[WirInstr]) -> Self {
+    pub(super) fn of(body: &[WirInstr], locals: &WirLocals) -> Self {
         let mut flat = Flatten::default();
         flat.walk_body(body);
         let events = flat.events;
         let mut start_of = vec![0; events.len()];
         let mut else_of = vec![None; events.len()];
         let mut open: Vec<usize> = Vec::new();
+        let mut seen = Bits::new(locals.len());
+        let mut accessed = Vec::new();
+        let mut access = |local: usize| {
+            if !seen.contains(local) {
+                seen.insert(local);
+                accessed.push(local);
+            }
+        };
         for (at, event) in events.iter().enumerate() {
             match event {
+                Event::Read(local) | Event::Store(Store::One { local, .. }) => access(*local),
+                Event::Store(Store::Bind(bound)) => {
+                    for &local in bound {
+                        access(local);
+                    }
+                }
                 Event::BlockStart | Event::LoopStart | Event::IfStart => open.push(at),
                 Event::Else => {
                     else_of[*open.last().expect("an `else` is inside its `if`")] = Some(at);
@@ -96,25 +112,21 @@ impl Flow {
                 Event::BlockEnd | Event::LoopEnd | Event::IfEnd => {
                     start_of[at] = open.pop().expect("an end closes a start");
                 }
-                Event::Read(_)
-                | Event::Store(_)
-                | Event::Br(_)
-                | Event::BrIf(_)
-                | Event::BrTable(_)
-                | Event::Exit => {}
+                Event::Br(_) | Event::BrIf(_) | Event::BrTable(_) | Event::Exit => {}
             }
         }
         Self {
             events,
             start_of,
             else_of,
-            locals: flat.locals,
+            width: locals.len(),
+            accessed,
         }
     }
 
     /// Show `observer` every store, and answer what is live at the entry.
     pub(super) fn run(&self, observer: &mut impl Observer) -> Bits {
-        let width = self.locals.len();
+        let width = self.width;
         let mut backward = Backward {
             flow: self,
             width,
@@ -149,18 +161,10 @@ enum Event {
 #[derive(Default)]
 struct Flatten {
     events: Vec<Event>,
-    locals: IndexSet<String>,
     preorder: u32,
 }
 
 impl Flatten {
-    fn local(&mut self, name: &str) -> usize {
-        match self.locals.get_index_of(name) {
-            Some(i) => i,
-            None => self.locals.insert_full(name.to_string()).0,
-        }
-    }
-
     fn bracketed(&mut self, start: Event, body: &[WirInstr], end: Event) {
         self.events.push(start);
         self.walk_body(body);
@@ -210,20 +214,21 @@ impl WirRefVisitor for Flatten {
                 self.walk_instr(instr);
                 self.events.push(Event::Exit);
             }
-            WirInstr::LocalSet { name, value } | WirInstr::LocalTee { name, value } => {
+            WirInstr::LocalSet { local, value } | WirInstr::LocalTee { local, value } => {
                 self.walk_instr(instr);
-                let copy_of = value.local_read().map(|source| self.local(source));
-                let local = self.local(name);
-                self.events
-                    .push(Event::Store(Store::One { local, id, copy_of }));
+                let copy_of = value.local_read().map(WirLocalId::index);
+                self.events.push(Event::Store(Store::One {
+                    local: local.index(),
+                    id,
+                    copy_of,
+                }));
             }
             _ => {
                 self.walk_instr(instr);
-                if let Some(name) = instr.local_read() {
-                    let local = self.local(name);
-                    self.events.push(Event::Read(local));
+                if let Some(local) = instr.local_read() {
+                    self.events.push(Event::Read(local.index()));
                 }
-                let bound: Vec<usize> = instr.local_writes().map(|name| self.local(name)).collect();
+                let bound: Vec<usize> = instr.local_writes().map(WirLocalId::index).collect();
                 if !bound.is_empty() {
                     self.events.push(Event::Store(Store::Bind(bound)));
                 }

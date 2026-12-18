@@ -47,8 +47,8 @@ fn "cm_option_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-item"() 
 }
 
 fn "cm_option_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#use-item"(item) with Api {
-    let $item_disc: i32;
     let $item_inner_0: i32;
+    let $item_disc: i32;
     let $local_4: ref null "core:prelude//$Resource";
     $item_disc = ref.test "core:prelude/option.wado//Option<&cm_option_of_borrow_param.wado/Item>::Some"(item);
     $item_inner_0 = 0;
@@ -64,13 +64,13 @@ fn "cm_option_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#use-item"(it
 
 fn "cm_option_of_borrow_param.wado/$cm_export__run"() {
     let a: ref null "core:prelude//$Resource";
+    let $cm_handle_2: i32;
     a = "cm_option_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-item"();
     "cm_option_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#use-item"(struct.new "core:prelude/option.wado//Option<&cm_option_of_borrow_param.wado/Item>::Some" { discriminant: 1, payload_0: a });
     "cm_option_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#use-item"(global:core:builtin::$shared$core:prelude/option.wado//Option<&cm_option_of_borrow_param.wado/Item>$0);
     if ref.is_null(a) == 0 {
         if ref.is_null(a.backing) == 0 {
         } else {
-            let $cm_handle_2: i32;
             $cm_handle_2 = a.value;
             a.value = 0;
             a.backing = ref.null eq;

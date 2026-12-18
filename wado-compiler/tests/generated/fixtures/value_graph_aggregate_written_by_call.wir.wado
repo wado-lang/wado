@@ -100,10 +100,10 @@ fn "value_graph_aggregate_written_by_call.wado/add"(items, n) {
 }
 
 fn "value_graph_aggregate_written_by_call.wado/count"(n) {
-    let items: ref "core:prelude/list.wado//List<i32>";
-    let h: ref "value_graph_aggregate_written_by_call.wado//Holder";
     let k: i32;
     let $licm_used_9: i32;
+    let h: ref "value_graph_aggregate_written_by_call.wado//Holder";
+    let items: ref "core:prelude/list.wado//List<i32>";
     "value_graph_aggregate_written_by_call.wado/add"(local.tee items(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(), used: 0 }), n);
     h = struct.new "value_graph_aggregate_written_by_call.wado//Holder" { items: items };
     n = 0;
@@ -127,18 +127,18 @@ fn "value_graph_aggregate_written_by_call.wado/$cm_binding__wasi:cli/stdout@0.3.
 }
 
 fn "value_graph_aggregate_written_by_call.wado/$cm_export__run"() {
-    let n_6: i32;
-    let i: i32;
-    let new_repr: ref Array<u8>;
-    let $sroa_items_repr_49: ref Array<i32>;
     let $sroa_items_used_50: i32;
-    let $sroa_write_back_51: ref "core:prelude/list.wado//List<i32>";
-    let x_108: i64;
+    let $mv$$pattern_temp_0$1: i32;
+    let i: i32;
+    let n_6: i32;
     let start_357: i32;
     let $sroa_out_repr_993: ref Array<u8>;
+    let new_repr: ref Array<u8>;
+    let x_108: i64;
     let $sroa_write_back_996: ref "core:prelude/string.wado//String";
+    let $sroa_items_repr_49: ref Array<i32>;
+    let $sroa_write_back_51: ref "core:prelude/list.wado//List<i32>";
     let $mv$$pattern_temp_0$0: ref "value_graph_aggregate_written_by_call.wado//Holder";
-    let $mv$$pattern_temp_0$1: i32;
     multivalue_bind [$mv$$pattern_temp_0$0, $mv$$pattern_temp_0$1] = "value_graph_aggregate_written_by_call.wado/count"(black_box(4));
     n_6 = black_box(3);
     $sroa_items_repr_49 = array.new_fixed<i32>();
@@ -247,9 +247,9 @@ fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
 }
 
 fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_count) {
-    let q: u64;
-    let pair: i32;
     let tens: i32;
+    let pair: i32;
+    let q: u64;
     digit_count = offset + digit_count;
     b18: block {
         l19: loop {
@@ -332,9 +332,9 @@ fn "core:prelude/numeric.wado/count_digits_u64"(val) {
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let i: i32;
     let at_5: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b40: block {
@@ -383,10 +383,10 @@ fn "core:rt/unreachable"() {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_19: i32;
     let count_20: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     if $mv$data$end == 0 {
         return 0;
@@ -462,8 +462,8 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>::push"(self, value) 
 }
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(self) {
-    let $load_0: ref Array<i32>;
     let new_repr: ref Array<i32>;
+    let $load_0: ref Array<i32>;
     builtin::array_copy<i32>(local.tee new_repr(builtin::array_new<i32>("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(local.tee $load_0(self.repr))))), 0, $load_0, 0, self.used);
     self.repr = new_repr;
 }

@@ -5,62 +5,56 @@
 //! declared nullable, and each read of it that expects a non-null value gets an
 //! explicit `RefAsNonNull`.
 
-use crate::hashmap::IndexSet;
-use crate::wir::{WirInstr, WirLocals, WirPackage};
+use crate::wir::{WirFunction, WirInstr, WirLocalId, WirLocals, WirPackage};
 use crate::wir_optimize::util::for_each_nullable_ref_operand;
 use crate::wir_visitor::{WirMutVisitor, WirRefVisitor};
+
+use super::util::Bits;
 
 /// Declare nullable each non-null reference local read before Wasm's
 /// structural rule sees it written, narrowing its non-null reads explicitly.
 pub(super) fn relax_unset_nonnull_locals(module: &mut WirPackage) {
     for func in &mut module.functions {
-        if let Some(body) = func.body.as_mut() {
-            relax_unset_nonnull_locals_in(body);
-        }
+        relax_unset_nonnull_locals_in(func);
     }
 }
 
-/// [`relax_unset_nonnull_locals`] over one function body.
-pub(super) fn relax_unset_nonnull_locals_in(body: &mut Vec<WirInstr>) {
-    let declared = WirLocals::scan(body);
-    let candidates: IndexSet<String> = declared
-        .iter()
-        .filter(|(_, ty)| ty.is_nonnull_ref())
-        .map(|(name, _)| name.to_string())
-        .collect();
-    if candidates.is_empty() {
+/// [`relax_unset_nonnull_locals`] over one function.
+pub(super) fn relax_unset_nonnull_locals_in(func: &mut WirFunction) {
+    let WirFunction {
+        body: Some(body),
+        locals,
+        ..
+    } = func
+    else {
         return;
+    };
+    // A parameter holds its argument from the entry.
+    let mut candidates = Bits::new(locals.len());
+    for (local, decl) in locals.declared() {
+        if decl.ty.is_nonnull_ref() {
+            candidates.insert(local.index());
+        }
     }
     let mut scan = InitScan {
-        initialized: vec![false; candidates.len()],
-        demoted: vec![false; candidates.len()],
-        undo: Vec::new(),
         candidates: &candidates,
+        locals,
+        initialized: Bits::new(locals.len()),
+        demoted: Bits::new(locals.len()),
+        undo: Vec::new(),
     };
     scan.walk_body(body);
-    let demoted: IndexSet<String> = candidates
-        .iter()
-        .zip(&scan.demoted)
-        .filter(|(_, demoted)| **demoted)
-        .map(|(name, _)| name.clone())
-        .collect();
-    if demoted.is_empty() {
+    let demoted = scan.demoted;
+    if demoted.iter().next().is_none() {
         return;
     }
-    let locals: WirLocals = declared
-        .iter()
-        .map(|(name, ty)| {
-            let ty = if demoted.contains(name) {
-                ty.clone().as_nullable()
-            } else {
-                ty.clone()
-            };
-            (name.to_string(), ty)
-        })
-        .collect();
+    for local in demoted.iter() {
+        let ty = locals.ty_mut(locals.id(local));
+        *ty = ty.clone().as_nullable();
+    }
     Relax {
         demoted: &demoted,
-        locals: &locals,
+        locals,
     }
     .walk_body(body);
 }
@@ -68,19 +62,19 @@ pub(super) fn relax_unset_nonnull_locals_in(body: &mut Vec<WirInstr>) {
 /// Walks a body in evaluation order, tracking which candidates Wasm considers
 /// written at each point.
 struct InitScan<'a> {
-    candidates: &'a IndexSet<String>,
-    initialized: Vec<bool>,
-    demoted: Vec<bool>,
+    candidates: &'a Bits,
+    locals: &'a WirLocals,
+    initialized: Bits,
+    demoted: Bits,
     /// Candidates written, in order, so leaving a scope forgets its writes.
     undo: Vec<usize>,
 }
 
 impl InitScan<'_> {
-    fn write(&mut self, name: &str) {
-        if let Some(i) = self.candidates.get_index_of(name)
-            && !self.initialized[i]
-        {
-            self.initialized[i] = true;
+    fn write(&mut self, local: WirLocalId) {
+        let i = local.index();
+        if self.candidates.contains(i) && !self.initialized.contains(i) {
+            self.initialized.insert(i);
             self.undo.push(i);
         }
     }
@@ -89,7 +83,7 @@ impl InitScan<'_> {
         let mark = self.undo.len();
         self.walk_body(body);
         for i in self.undo.drain(mark..) {
-            self.initialized[i] = false;
+            self.initialized.remove(i);
         }
     }
 }
@@ -111,25 +105,25 @@ impl WirRefVisitor for InitScan<'_> {
                 }
             }
             _ => {
-                if let WirInstr::LocalSet { name, value } | WirInstr::LocalTee { name, value } =
+                if let WirInstr::LocalSet { local, value } | WirInstr::LocalTee { local, value } =
                     instr
                 {
                     assert!(
                         !(matches!(**value, WirInstr::RefNull { .. })
-                            && self.candidates.contains(name.as_str())),
-                        "[WIR] `ref.null` written to the non-null local `{name}`"
+                            && self.candidates.contains(local.index())),
+                        "[WIR] `ref.null` written to the non-null local `{}`",
+                        self.locals.name(*local)
                     );
                 }
                 self.walk_instr(instr);
-                if let Some(i) = instr
-                    .local_read()
-                    .and_then(|name| self.candidates.get_index_of(name))
-                    && !self.initialized[i]
+                if let Some(local) = instr.local_read()
+                    && self.candidates.contains(local.index())
+                    && !self.initialized.contains(local.index())
                 {
-                    self.demoted[i] = true;
+                    self.demoted.insert(local.index());
                 }
-                for name in instr.local_writes() {
-                    self.write(name);
+                for local in instr.local_writes() {
+                    self.write(local);
                 }
             }
         }
@@ -139,15 +133,15 @@ impl WirRefVisitor for InitScan<'_> {
 /// Rewrites a body for its demoted locals, children first so a read's wrapper
 /// meets the parent that may already narrow it or not need it.
 struct Relax<'a> {
-    demoted: &'a IndexSet<String>,
-    /// The declared locals, the demoted ones already nullable.
+    demoted: &'a Bits,
+    /// The function's locals, the demoted ones already nullable.
     locals: &'a WirLocals,
 }
 
 impl Relax<'_> {
     fn accesses_demoted(&self, instr: &WirInstr) -> bool {
-        matches!(instr, WirInstr::LocalGet { name, .. } | WirInstr::LocalTee { name, .. }
-            if self.demoted.contains(name.as_str()))
+        matches!(instr, WirInstr::LocalGet { local, .. } | WirInstr::LocalTee { local, .. }
+            if self.demoted.contains(local.index()))
     }
 }
 
@@ -164,16 +158,13 @@ impl WirMutVisitor for Relax<'_> {
             }
         });
         match instr {
-            WirInstr::DeclareLocal { name, ty } if self.demoted.contains(name.as_str()) => {
-                *ty = ty.clone().as_nullable();
-            }
-            WirInstr::LocalGet { name, result_ty }
-                if self.demoted.contains(name.as_str()) && result_ty.is_nonnull_ref() =>
+            WirInstr::LocalGet { local, result_ty }
+                if self.demoted.contains(local.index()) && result_ty.is_nonnull_ref() =>
             {
                 *result_ty = result_ty.clone().as_nullable();
                 narrow(instr);
             }
-            WirInstr::LocalTee { name, .. } if self.demoted.contains(name.as_str()) => {
+            WirInstr::LocalTee { local, .. } if self.demoted.contains(local.index()) => {
                 narrow(instr);
             }
             WirInstr::RefAsNonNull(inner) if matches!(**inner, WirInstr::RefAsNonNull(_)) => {

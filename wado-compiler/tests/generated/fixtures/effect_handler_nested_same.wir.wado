@@ -117,21 +117,23 @@ global global:effect_handler_nested_same.wado::$const_obj_3: ref Array<u8> = arr
 global global:effect_handler_nested_same.wado::$const_obj_4: ref Array<u8> = array.new_fixed<u8>(111, 117, 116, 101, 114, 49, 61);
 
 fn "effect_handler_nested_same.wado/run"() with Stdout {
-    let outer: ref "effect_handler_nested_same.wado//AddOne";
-    let inner: ref "effect_handler_nested_same.wado//AddTen";
-    let $save_effect_handler_nested_same.wado/Counter_10: ref null "effect_handler_nested_same.wado//$Dispatch_effect_handler_nested_same.wado/Counter";
-    let $local_0_12: ref null "effect_handler_nested_same.wado//$Dispatch_effect_handler_nested_same.wado/Counter";
-    let $local_1_13: ref "effect_handler_nested_same.wado//$Dispatch_effect_handler_nested_same.wado/Counter";
     let $local_2_14: i32;
-    let $local_0_15: ref null "effect_handler_nested_same.wado//$Dispatch_effect_handler_nested_same.wado/Counter";
+    let $sroa_out_used_867: i32;
     let $local_2_17: i32;
     let $local_2_20: i32;
-    let new_repr_176: ref Array<u8>;
     let is_negative_461: bool;
-    let x_465: i64;
     let start_767: i32;
     let $sroa_out_repr_866: ref Array<u8>;
-    let $sroa_out_used_867: i32;
+    let new_repr_176: ref Array<u8>;
+    let x_465: i64;
+    let $mv_arg_1: ref "core:prelude/string.wado//String";
+    let $local_0_12: ref null "effect_handler_nested_same.wado//$Dispatch_effect_handler_nested_same.wado/Counter";
+    let $local_0_15: ref null "effect_handler_nested_same.wado//$Dispatch_effect_handler_nested_same.wado/Counter";
+    let $save_effect_handler_nested_same.wado/Counter_10: ref null "effect_handler_nested_same.wado//$Dispatch_effect_handler_nested_same.wado/Counter";
+    let $local_1_13: ref "effect_handler_nested_same.wado//$Dispatch_effect_handler_nested_same.wado/Counter";
+    let $indirect_call_2: ref null "canonical//CanonicalClosure_0";
+    let outer: ref "effect_handler_nested_same.wado//AddOne";
+    let inner: ref "effect_handler_nested_same.wado//AddTen";
     outer = struct.new "effect_handler_nested_same.wado//AddOne" { base: 0 };
     inner = struct.new "effect_handler_nested_same.wado//AddTen" { base: 100 };
     global:effect_handler_nested_same.wado::$effect_effect_handler_nested_same.wado/Counter = struct.new "effect_handler_nested_same.wado//$Dispatch_effect_handler_nested_same.wado/Counter" { outer: local.tee $save_effect_handler_nested_same.wado/Counter_10(global:effect_handler_nested_same.wado::$effect_effect_handler_nested_same.wado/Counter), op_next: struct.new "canonical//CanonicalClosure_0" { env: struct.new "effect_handler_nested_same.wado//$Closure_0" { $capture_0: outer }, func: ref.func "closure/effect_handler_nested_same.wado/$closure_wrapper_0" } };
@@ -139,13 +141,11 @@ fn "effect_handler_nested_same.wado/run"() with Stdout {
         if @likely(ref.is_null(local.tee $local_0_12(global:effect_handler_nested_same.wado::$effect_effect_handler_nested_same.wado/Counter)) == 0) {
             global:effect_handler_nested_same.wado::$effect_effect_handler_nested_same.wado/Counter = local.tee $local_1_13(ref.as_non_null($local_0_12)).outer;
             $local_2_14 = block -> i32 {
-                let $indirect_call_2: ref null "canonical//CanonicalClosure_0";
                 call_ref "functype/$canonical_closure_fn_0"($indirect_call_2.func, local.tee $indirect_call_2($local_1_13.op_next).env);
             };
             global:effect_handler_nested_same.wado::$effect_effect_handler_nested_same.wado/Counter = $local_0_12;
             break $inline__effect_dispatch__effect_handler_nested_same_wado_Counter__next_1: $local_2_14;
         } else {
-            let $mv_arg_1: ref "core:prelude/string.wado//String";
             "core:rt/panic"(local.tee $mv_arg_1(global:effect_handler_nested_same.wado::$const_obj_1).repr, $mv_arg_1.used);
             unreachable;
         }
@@ -357,9 +357,9 @@ fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
 }
 
 fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_count) {
-    let q: u64;
-    let pair: i32;
     let tens: i32;
+    let pair: i32;
+    let q: u64;
     digit_count = offset + digit_count;
     b29: block {
         l30: loop {
@@ -442,9 +442,9 @@ fn "core:prelude/numeric.wado/count_digits_u64"(val) {
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let i: i32;
     let at_5: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b51: block {
@@ -505,9 +505,9 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
-    let $cm_pair_7: i64;
     let $sroa_$pattern_temp_0_0_9: i32;
     let $sroa_$pattern_temp_0_1_10: i32;
+    let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
@@ -533,10 +533,10 @@ fn "core:rt/unreachable"() {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_18: i32;
     let count_19: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     if $mv$data$end == 0 {
         return 0;
@@ -597,15 +597,15 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
 }
 
 fn "effect_handler_nested_same.wado/effect_handler_nested_same.wado/$Closure_0::$call"(self) {
-    let $load_2: i32;
     let self_1: ref "effect_handler_nested_same.wado//AddOne";
+    let $load_2: i32;
     local.tee self_1(self.$capture_0).base = local.tee $load_2(self_1.base + 1);
     return $load_2;
 }
 
 fn "effect_handler_nested_same.wado/effect_handler_nested_same.wado/$Closure_1::$call"(self) {
-    let $load_2: i32;
     let self_1: ref "effect_handler_nested_same.wado//AddTen";
+    let $load_2: i32;
     local.tee self_1(self.$capture_0).base = local.tee $load_2(self_1.base + 10);
     return $load_2;
 }

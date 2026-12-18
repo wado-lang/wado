@@ -116,30 +116,30 @@ fn "with_value_generic_at_unit.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via
 }
 
 fn "with_value_generic_at_unit.wado/$cm_export__run"() {
-    let one_13: ref "with_value_generic_at_unit.wado//One";
-    let $save_with_value_generic_at_unit.wado/Ask: ref null "with_value_generic_at_unit.wado//$Dispatch_with_value_generic_at_unit.wado/Ask";
-    let $local_0_19: ref null "with_value_generic_at_unit.wado//$Dispatch_with_value_generic_at_unit.wado/Ask";
-    let $local_1_20: ref "with_value_generic_at_unit.wado//$Dispatch_with_value_generic_at_unit.wado/Ask";
     let $local_2_21: i32;
-    let $cm_pair_7_29: i64;
     let $sroa_$pattern_temp_0_0_13_35: i32;
     let $sroa_$pattern_temp_0_1_14_36: i32;
+    let $local_0_19: ref null "with_value_generic_at_unit.wado//$Dispatch_with_value_generic_at_unit.wado/Ask";
+    let $save_with_value_generic_at_unit.wado/Ask: ref null "with_value_generic_at_unit.wado//$Dispatch_with_value_generic_at_unit.wado/Ask";
     let new_repr_41: ref Array<u8>;
+    let $mv$message_22$repr: ref Array<u8>;
+    let one_13: ref "with_value_generic_at_unit.wado//One";
+    let $local_1_20: ref "with_value_generic_at_unit.wado//$Dispatch_with_value_generic_at_unit.wado/Ask";
+    let $cm_pair_7_29: i64;
+    let $mv_arg_1: ref "core:prelude/string.wado//String";
+    let $indirect_call_2: ref null "canonical//CanonicalClosure_0";
     one_13 = global:core:builtin::$shared$with_value_generic_at_unit.wado//One$0;
     global:with_value_generic_at_unit.wado::$effect_with_value_generic_at_unit.wado/Ask = struct.new "with_value_generic_at_unit.wado//$Dispatch_with_value_generic_at_unit.wado/Ask" { outer: local.tee $save_with_value_generic_at_unit.wado/Ask(global:with_value_generic_at_unit.wado::$effect_with_value_generic_at_unit.wado/Ask), op_ask: struct.new "canonical//CanonicalClosure_0" { env: struct.new "with_value_generic_at_unit.wado//$Closure_3" { $capture_0: one_13 }, func: ref.func "closure/with_value_generic_at_unit.wado/$closure_wrapper_1" } };
     drop(block -> ref "core:prelude/option.wado//Option<()>" {
-        let $mv$message_22$repr: ref Array<u8>;
         multivalue_bind [$mv$message_22$repr, $local_2_21] = "core:prelude/string.wado/core:prelude/string.wado/String::format<with_value_generic_at_unit.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"($inline_with_value_generic_at_unit_wado_around____with_wasi_cli_stdout_wado_Stdout___Closure_0_dae_body__2__$inline__effect_dispatch__with_value_generic_at_unit_wado_Ask__ask_1: block -> i32 {
             if @likely(ref.is_null(local.tee $local_0_19(global:with_value_generic_at_unit.wado::$effect_with_value_generic_at_unit.wado/Ask)) == 0) {
                 global:with_value_generic_at_unit.wado::$effect_with_value_generic_at_unit.wado/Ask = local.tee $local_1_20(ref.as_non_null($local_0_19)).outer;
                 $local_2_21 = block -> i32 {
-                    let $indirect_call_2: ref null "canonical//CanonicalClosure_0";
                     call_ref "functype/$canonical_closure_fn_0"($indirect_call_2.func, local.tee $indirect_call_2($local_1_20.op_ask).env);
                 };
                 global:with_value_generic_at_unit.wado::$effect_with_value_generic_at_unit.wado/Ask = $local_0_19;
                 break $inline_with_value_generic_at_unit_wado_around____with_wasi_cli_stdout_wado_Stdout___Closure_0_dae_body__2__$inline__effect_dispatch__with_value_generic_at_unit_wado_Ask__ask_1: $local_2_21;
             } else {
-                let $mv_arg_1: ref "core:prelude/string.wado//String";
                 "core:rt/panic"(local.tee $mv_arg_1(global:with_value_generic_at_unit.wado::$const_obj_0).repr, $mv_arg_1.used);
                 unreachable;
             }
@@ -214,9 +214,9 @@ fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let i: i32;
     let at_5: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b14: block {
@@ -277,9 +277,9 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
-    let $cm_pair_7: i64;
     let $sroa_$pattern_temp_0_0_9: i32;
     let $sroa_$pattern_temp_0_1_10: i32;
+    let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
@@ -305,10 +305,10 @@ fn "core:rt/unreachable"() {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_18: i32;
     let count_19: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     if $mv$data$end == 0 {
         return 0;
@@ -377,13 +377,13 @@ fn "with_value_generic_at_unit.wado/with_value_generic_at_unit.wado/$Closure_3::
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<with_value_generic_at_unit.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t) {
-    let is_negative_65: bool;
     let x: i64;
-    let start_139: i32;
     let q: u64;
+    let is_negative_65: bool;
+    let $sroa_out_used_304: i32;
+    let start_139: i32;
     let tens: i32;
     let $sroa_out_repr_303: ref Array<u8>;
-    let $sroa_out_used_304: i32;
     let $sroa_write_back_313: ref "core:prelude/string.wado//String";
     $sroa_out_repr_303 = builtin::array_new<u8>(16);
     $sroa_out_used_304 = 0;

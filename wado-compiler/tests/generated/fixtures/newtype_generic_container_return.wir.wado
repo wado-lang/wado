@@ -103,18 +103,18 @@ fn "newtype_generic_container_return.wado/$cm_binding__wasi:cli/stdout@0.3.0#wri
 }
 
 fn "newtype_generic_container_return.wado/$cm_export__run"() {
-    let first: ref "newtype_generic_container_return.wado//Point";
-    let $cm_pair_7_41: i64;
     let $sroa_$pattern_temp_0_0_13_47: i32;
+    let $sroa_out_used_576: i32;
     let $sroa_$pattern_temp_0_1_14_48: i32;
-    let new_repr_53: ref Array<u8>;
-    let new_repr_182: ref Array<u8>;
-    let $sroa_arr_repr_223: ref "Array<newtype_generic_container_return.wado/Point>";
-    let $sroa_write_back_246: ref "core:prelude/list.wado//List<newtype_generic_container_return.wado/Location>";
     let is_negative_494: bool;
     let start_674: i32;
-    let $sroa_out_used_576: i32;
+    let new_repr_53: ref Array<u8>;
+    let new_repr_182: ref Array<u8>;
+    let $cm_pair_7_41: i64;
     let $sroa_write_back_579: ref "core:prelude/string.wado//String";
+    let first: ref "newtype_generic_container_return.wado//Point";
+    let $sroa_arr_repr_223: ref "Array<newtype_generic_container_return.wado/Point>";
+    let $sroa_write_back_246: ref "core:prelude/list.wado//List<newtype_generic_container_return.wado/Location>";
     $sroa_$pattern_temp_0_0_13_47 = builtin::i32_wrap_i64(local.tee $cm_pair_7_41("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14_48 = builtin::i32_wrap_i64($cm_pair_7_41 >> 32_i64);
     $sroa_$pattern_temp_0_0_13_47 = "newtype_generic_container_return.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_47);
@@ -242,9 +242,9 @@ fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
 }
 
 fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_count) {
-    let q: u64;
-    let pair: i32;
     let tens: i32;
+    let pair: i32;
+    let q: u64;
     digit_count = offset + digit_count;
     b18: block {
         l19: loop {
@@ -327,9 +327,9 @@ fn "core:prelude/numeric.wado/count_digits_u64"(val) {
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let i: i32;
     let at_5: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b40: block {
@@ -378,10 +378,10 @@ fn "core:rt/unreachable"() {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_18: i32;
     let count_19: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     if $mv$data$end == 0 {
         return 0;
@@ -432,10 +432,10 @@ fn "core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(capacity) {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(handle, data) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_18: i32;
     let count_19: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     ptr_13 = builtin::i32_wrap_i64(ptr_13 = "mem/realloc"(0, 0, 1, 16); "core:rt/gc_array_to_memory$specialized0$dae[src_start,len]"(data, ptr_13); builtin::i64_extend_i32_u(ptr_13) | 68719476736_i64);
     taken = 0;
@@ -521,10 +521,10 @@ fn "core:rt/gc_array_to_memory$specialized0$dae[src_start,len]"(arr, ptr) {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized1$sroa[data.repr]$dae[return]"(handle, data) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_18: i32;
     let count_19: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     ptr_13 = builtin::i32_wrap_i64(ptr_13 = "mem/realloc"(0, 0, 1, 13); "core:rt/gc_array_to_memory$specialized1$dae[src_start,len]"(data, ptr_13); builtin::i64_extend_i32_u(ptr_13) | 55834574848_i64);
     taken = 0;
@@ -625,8 +625,8 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
 }
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<newtype_generic_container_return.wado/Point>::grow"(self) {
-    let $load_0: ref "Array<newtype_generic_container_return.wado/Point>";
     let new_repr: ref "Array<newtype_generic_container_return.wado/Point>";
+    let $load_0: ref "Array<newtype_generic_container_return.wado/Point>";
     builtin::array_copy<ref "newtype_generic_container_return.wado//Point">(local.tee new_repr(builtin::array_new<ref "newtype_generic_container_return.wado//Point">("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(local.tee $load_0(self.repr))))), 0, $load_0, 0, self.used);
     self.repr = new_repr;
 }

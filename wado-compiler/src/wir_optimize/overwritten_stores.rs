@@ -45,7 +45,7 @@ impl WirMutVisitor for Eliminator {
                 unreachable!("matched a struct.set above");
             };
             body[i] = match *value {
-                WirInstr::LocalTee { name, value } => WirInstr::LocalSet { name, value },
+                WirInstr::LocalTee { local, value } => WirInstr::LocalSet { local, value },
                 value => WirInstr::Drop(Box::new(value)),
             };
         }

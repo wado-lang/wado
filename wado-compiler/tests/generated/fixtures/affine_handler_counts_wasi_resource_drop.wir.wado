@@ -122,26 +122,28 @@ global global:affine_handler_counts_wasi_resource_drop.wado::$const_obj_0: ref A
 global global:affine_handler_counts_wasi_resource_drop.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(100, 114, 111, 112, 115, 61);
 
 fn "affine_handler_counts_wasi_resource_drop.wado/run"() with Stdout, Fields {
+    let $cm_handle_3: i32;
     let $load_33: i32;
-    let $load_34: ref Array<u8>;
-    let counter: ref "affine_handler_counts_wasi_resource_drop.wado//CountingFields";
-    let $save_wasi:http/types.wado/Fields: ref null "affine_handler_counts_wasi_resource_drop.wado//$Dispatch_wasi:http/types.wado/Fields";
-    let $moved_7: ref null "core:prelude//$Resource";
-    let $local_0_9: ref null "affine_handler_counts_wasi_resource_drop.wado//$Dispatch_wasi:http/types.wado/Fields";
-    let $local_1_10: ref "affine_handler_counts_wasi_resource_drop.wado//$Dispatch_wasi:http/types.wado/Fields";
-    let $local_2_11: ref null "core:prelude//$Resource";
-    let out_40: ref "core:prelude/string.wado//String";
     let is_negative_102: bool;
+    let tens: i32;
+    let $local_2_11: ref null "core:prelude//$Resource";
+    let $moved_7: ref null "core:prelude//$Resource";
     let x: i64;
     let q: u64;
-    let tens: i32;
+    let $local_0_9: ref null "affine_handler_counts_wasi_resource_drop.wado//$Dispatch_wasi:http/types.wado/Fields";
+    let $save_wasi:http/types.wado/Fields: ref null "affine_handler_counts_wasi_resource_drop.wado//$Dispatch_wasi:http/types.wado/Fields";
+    let $local_1_10: ref "affine_handler_counts_wasi_resource_drop.wado//$Dispatch_wasi:http/types.wado/Fields";
+    let out_40: ref "core:prelude/string.wado//String";
+    let $load_34: ref Array<u8>;
+    let $indirect_call_4: ref null "canonical//CanonicalClosure_1";
+    let $indirect_call_1: ref null "canonical//CanonicalClosure_0";
+    let counter: ref "affine_handler_counts_wasi_resource_drop.wado//CountingFields";
     counter = struct.new "affine_handler_counts_wasi_resource_drop.wado//CountingFields" { drops: 0 };
     global:affine_handler_counts_wasi_resource_drop.wado::$effect_wasi:http/types.wado/Fields = struct.new "affine_handler_counts_wasi_resource_drop.wado//$Dispatch_wasi:http/types.wado/Fields" { outer: local.tee $save_wasi:http/types.wado/Fields(global:affine_handler_counts_wasi_resource_drop.wado::$effect_wasi:http/types.wado/Fields), op_new: struct.new "canonical//CanonicalClosure_0" { env: struct.new "affine_handler_counts_wasi_resource_drop.wado//$Closure_0" { $capture_0: counter }, func: ref.func "closure/affine_handler_counts_wasi_resource_drop.wado/$closure_wrapper_0" }, op_drop: struct.new "canonical//CanonicalClosure_1" { env: struct.new "affine_handler_counts_wasi_resource_drop.wado//$Closure_10" { $capture_0: counter }, func: ref.func "closure/affine_handler_counts_wasi_resource_drop.wado/$closure_wrapper_1" } };
     $local_2_11 = $inline__effect_dispatch__wasi_http_types_wado_Fields__new_1: block -> ref null "core:prelude//$Resource" {
         if ref.is_null(local.tee $local_0_9(global:affine_handler_counts_wasi_resource_drop.wado::$effect_wasi:http/types.wado/Fields)) == 0 {
             global:affine_handler_counts_wasi_resource_drop.wado::$effect_wasi:http/types.wado/Fields = local.tee $local_1_10(ref.as_non_null($local_0_9)).outer;
             $local_2_11 = block -> ref null "core:prelude//$Resource" {
-                let $indirect_call_1: ref null "canonical//CanonicalClosure_0";
                 call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1($local_1_10.op_new).env);
             };
             global:affine_handler_counts_wasi_resource_drop.wado::$effect_wasi:http/types.wado/Fields = $local_0_9;
@@ -156,13 +158,11 @@ fn "affine_handler_counts_wasi_resource_drop.wado/run"() with Stdout, Fields {
         $local_2_11 = ref.null none;
         if ref.is_null(local.tee $local_0_9(global:affine_handler_counts_wasi_resource_drop.wado::$effect_wasi:http/types.wado/Fields)) == 0 {
             global:affine_handler_counts_wasi_resource_drop.wado::$effect_wasi:http/types.wado/Fields = local.tee $local_1_10(ref.as_non_null($local_0_9)).outer;
-            let $indirect_call_4: ref null "canonical//CanonicalClosure_1";
             call_ref "functype/$canonical_closure_fn_1"($indirect_call_4.func, local.tee $indirect_call_4($local_1_10.op_drop).env, $moved_7);
             break $inline__effect_dispatch__wasi_http_types_wado_Fields__drop_2: global:affine_handler_counts_wasi_resource_drop.wado::$effect_wasi:http/types.wado/Fields = $local_0_9;
         } else {
             if ref.is_null($moved_7.backing) == 0 {
             } else {
-                let $cm_handle_3: i32;
                 $cm_handle_3 = $moved_7.value;
                 $moved_7.value = 0;
                 $moved_7.backing = ref.null eq;
@@ -433,9 +433,9 @@ fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let i: i32;
     let at_5: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b52: block {
@@ -484,10 +484,10 @@ fn "core:rt/unreachable"() {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_18: i32;
     let count_19: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     if $mv$data$end == 0 {
         return 0;
@@ -533,10 +533,10 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(handle, data) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_18: i32;
     let count_19: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     ptr_13 = builtin::i32_wrap_i64(ptr_13 = "mem/realloc"(0, 0, 1, 18); "core:rt/gc_array_to_memory$specialized0$dae[src_start,len]"(data, ptr_13); builtin::i64_extend_i32_u(ptr_13) | 77309411328_i64);
     taken = 0;
@@ -640,11 +640,11 @@ fn "affine_handler_counts_wasi_resource_drop.wado/affine_handler_counts_wasi_res
     let $local_0: ref null "affine_handler_counts_wasi_resource_drop.wado//$Dispatch_wasi:http/types.wado/Fields";
     let $local_1: ref "affine_handler_counts_wasi_resource_drop.wado//$Dispatch_wasi:http/types.wado/Fields";
     let $local_2: ref null "core:prelude//$Resource";
+    let $indirect_call_1: ref null "canonical//CanonicalClosure_0";
     return $inline__effect_dispatch__wasi_http_types_wado_Fields__new_1: block -> ref null "core:prelude//$Resource" {
         if ref.is_null(local.tee $local_0(global:affine_handler_counts_wasi_resource_drop.wado::$effect_wasi:http/types.wado/Fields)) == 0 {
             global:affine_handler_counts_wasi_resource_drop.wado::$effect_wasi:http/types.wado/Fields = local.tee $local_1(ref.as_non_null($local_0)).outer;
             $local_2 = block -> ref null "core:prelude//$Resource" {
-                let $indirect_call_1: ref null "canonical//CanonicalClosure_0";
                 call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1($local_1.op_new).env);
             };
             global:affine_handler_counts_wasi_resource_drop.wado::$effect_wasi:http/types.wado/Fields = $local_0;
@@ -657,23 +657,23 @@ fn "affine_handler_counts_wasi_resource_drop.wado/affine_handler_counts_wasi_res
 }
 
 fn "affine_handler_counts_wasi_resource_drop.wado/affine_handler_counts_wasi_resource_drop.wado/$Closure_10::$call"(self_0, self_1) {
-    let self_3: ref "affine_handler_counts_wasi_resource_drop.wado//CountingFields";
     let $moved_2: ref null "core:prelude//$Resource";
     let $local_1_8: ref null "affine_handler_counts_wasi_resource_drop.wado//$Dispatch_wasi:http/types.wado/Fields";
     let $local_2_9: ref "affine_handler_counts_wasi_resource_drop.wado//$Dispatch_wasi:http/types.wado/Fields";
+    let $cm_handle_2: i32;
+    let $indirect_call_3: ref null "canonical//CanonicalClosure_1";
+    let self_3: ref "affine_handler_counts_wasi_resource_drop.wado//CountingFields";
     local.tee self_3(self_0.$capture_0).drops = self_3.drops + 1;
     $inline__effect_dispatch__wasi_http_types_wado_Fields__drop_1: block {
         $moved_2 = self_1;
         self_1 = ref.null none;
         if ref.is_null(local.tee $local_1_8(global:affine_handler_counts_wasi_resource_drop.wado::$effect_wasi:http/types.wado/Fields)) == 0 {
             global:affine_handler_counts_wasi_resource_drop.wado::$effect_wasi:http/types.wado/Fields = local.tee $local_2_9(ref.as_non_null($local_1_8)).outer;
-            let $indirect_call_3: ref null "canonical//CanonicalClosure_1";
             call_ref "functype/$canonical_closure_fn_1"($indirect_call_3.func, local.tee $indirect_call_3($local_2_9.op_drop).env, $moved_2);
             break $inline__effect_dispatch__wasi_http_types_wado_Fields__drop_1: global:affine_handler_counts_wasi_resource_drop.wado::$effect_wasi:http/types.wado/Fields = $local_1_8;
         } else {
             if ref.is_null($moved_2.backing) == 0 {
             } else {
-                let $cm_handle_2: i32;
                 $cm_handle_2 = $moved_2.value;
                 $moved_2.value = 0;
                 $moved_2.backing = ref.null eq;

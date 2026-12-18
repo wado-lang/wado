@@ -9,7 +9,8 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::name::minted_name;
 use crate::parallel::Executor;
 use crate::wir::{
-    WirFieldIdx, WirFieldPlace, WirInstr, WirPackage, WirType, WirTypeDef, WirTypeId,
+    WirFieldIdx, WirFieldPlace, WirFunction, WirInstr, WirLocalId, WirLocals, WirPackage, WirType,
+    WirTypeDef, WirTypeId,
 };
 
 use super::util::{CalleeWrites, Footprint, arm_callees};
@@ -18,7 +19,7 @@ use super::util::{CalleeWrites, Footprint, arm_callees};
 /// then an element of the array it names, if one is read.
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub(super) struct Key {
-    root: String,
+    root: WirLocalId,
     fields: Vec<WirFieldPlace>,
     elem: Option<Elem>,
 }
@@ -45,7 +46,7 @@ enum Extend {
 /// An index whose value only its locals' writes change.
 #[derive(Clone, PartialEq, Eq, Hash)]
 enum Index {
-    Local(String),
+    Local(WirLocalId),
     Const(i32),
     Add(Box<Self>, Box<Self>),
     Sub(Box<Self>, Box<Self>),
@@ -56,7 +57,7 @@ impl Index {
         let pair =
             |l: &WirInstr, r: &WirInstr| Some((Box::new(Self::of(l)?), Box::new(Self::of(r)?)));
         Some(match instr {
-            WirInstr::LocalGet { name, .. } => Self::Local(name.clone()),
+            WirInstr::LocalGet { local, .. } => Self::Local(*local),
             WirInstr::I32Const(v) => Self::Const(*v),
             WirInstr::I32Add(l, r) => {
                 let (l, r) = pair(l, r)?;
@@ -70,9 +71,9 @@ impl Index {
         })
     }
 
-    fn locals<'a>(&'a self, out: &mut Vec<&'a str>) {
+    fn locals(&self, out: &mut Vec<WirLocalId>) {
         match self {
-            Self::Local(name) => out.push(name),
+            Self::Local(local) => out.push(*local),
             Self::Const(_) => {}
             Self::Add(l, r) | Self::Sub(l, r) => {
                 l.locals(out);
@@ -118,8 +119,8 @@ impl Key {
     /// `instr` as a local or a field chain off one.
     fn of_base(instr: &WirInstr) -> Option<Self> {
         match instr {
-            WirInstr::LocalGet { name, .. } => Some(Self {
-                root: name.clone(),
+            WirInstr::LocalGet { local, .. } => Some(Self {
+                root: *local,
                 fields: Vec::new(),
                 elem: None,
             }),
@@ -140,7 +141,7 @@ impl Key {
             fields.push(WirFieldPlace::new(type_id, *field));
             cur = expr;
         }
-        let WirInstr::LocalGet { name, .. } = cur else {
+        let WirInstr::LocalGet { local, .. } = cur else {
             return None;
         };
         if fields.is_empty() {
@@ -148,15 +149,15 @@ impl Key {
         }
         fields.reverse();
         Some(Self {
-            root: name.clone(),
+            root: *local,
             fields,
             elem: None,
         })
     }
 
     /// Every local the read's value depends on: the root, and the index's.
-    fn locals(&self) -> Vec<&str> {
-        let mut out = vec![self.root.as_str()];
+    fn locals(&self) -> Vec<WirLocalId> {
+        let mut out = vec![self.root];
         if let Some(elem) = &self.elem {
             elem.index.locals(&mut out);
         }
@@ -187,7 +188,7 @@ impl Key {
             return true;
         };
         let through = &self.fields[..self.fields.len() - 1];
-        writes.has_local(&self.root) || fields.any(|f| through.contains(&f))
+        writes.has_local(self.root) || fields.any(|f| through.contains(&f))
     }
 
     /// The last field, the one the chain names.
@@ -207,7 +208,7 @@ struct Avail {
     /// reading an array element, so a write reaches the chains it ends and no
     /// others. They hold exactly the keys of `chains`, as every `If` clones
     /// them.
-    by_local: IndexMap<String, IndexSet<usize>>,
+    by_local: IndexMap<WirLocalId, IndexSet<usize>>,
     by_field: IndexMap<WirFieldPlace, IndexSet<usize>>,
     elems: IndexSet<usize>,
 }
@@ -220,10 +221,7 @@ impl Avail {
     fn insert(&mut self, keys: &IndexSet<Key>, chain: usize, id: usize) {
         let key = &keys[chain];
         for local in key.locals() {
-            self.by_local
-                .entry(local.to_string())
-                .or_default()
-                .insert(chain);
+            self.by_local.entry(local).or_default().insert(chain);
         }
         for field in &key.fields {
             self.by_field.entry(*field).or_default().insert(chain);
@@ -254,7 +252,7 @@ impl Avail {
         let elems = writes.may_write_arrays().then_some(&self.elems);
         let ended: Vec<usize> = writes
             .locals()
-            .filter_map(|local| self.by_local.get(local))
+            .filter_map(|local| self.by_local.get(&local))
             .chain(fields.filter_map(|field| self.by_field.get(&field)))
             .chain(elems)
             .flatten()
@@ -271,7 +269,7 @@ impl Avail {
         }
         let key = &keys[chain];
         for local in key.locals() {
-            if let Some(chains) = self.by_local.get_mut(local) {
+            if let Some(chains) = self.by_local.get_mut(&local) {
                 chains.swap_remove(&chain);
             }
         }
@@ -285,8 +283,7 @@ impl Avail {
 }
 
 struct Temp {
-    name: String,
-    ty: WirType,
+    local: WirLocalId,
     used: bool,
 }
 
@@ -298,7 +295,7 @@ struct Reuser<'c> {
     keys: IndexSet<Key>,
     avail: Avail,
     temps: Vec<Temp>,
-    taken: IndexSet<String>,
+    locals: &'c mut WirLocals,
 }
 
 impl Reuser<'_> {
@@ -385,7 +382,7 @@ impl Reuser<'_> {
             let temp = &mut self.temps[id];
             temp.used = true;
             *instr = WirInstr::LocalGet {
-                name: temp.name.clone(),
+                local: temp.local,
                 result_ty: ty,
             };
             return;
@@ -435,30 +432,22 @@ impl Reuser<'_> {
     /// Make `chain` available as a fresh temp `value` sets.
     fn supply(&mut self, chain: usize, value: &mut WirInstr, ty: WirType) {
         let id = self.temps.len();
-        let name = minted_name("load", id);
-        assert!(
-            !self.taken.contains(&name),
-            "only this pass mints `$load_` locals, once per function"
-        );
-        self.temps.push(Temp {
-            name: name.clone(),
-            ty,
-            used: false,
-        });
+        let local = self.locals.add(minted_name("load", id), ty);
+        self.temps.push(Temp { local, used: false });
         self.avail.insert(&self.keys, chain, id);
         let set = std::mem::replace(value, WirInstr::Nop);
         *value = WirInstr::LocalTee {
-            name,
+            local,
             value: Box::new(set),
         };
     }
 }
 
 /// Strip the tee off every candidate no later read reused.
-fn unwrap_unused(instr: &mut WirInstr, unused: &IndexSet<String>) {
+fn unwrap_unused(instr: &mut WirInstr, unused: &IndexSet<WirLocalId>) {
     instr.for_each_child_mut(&mut |child| unwrap_unused(child, unused));
-    if let WirInstr::LocalTee { name, value } = instr
-        && unused.contains(name)
+    if let WirInstr::LocalTee { local, value } = instr
+        && unused.contains(local)
     {
         let get = std::mem::replace(&mut **value, WirInstr::Nop);
         *instr = get;
@@ -469,8 +458,12 @@ pub(super) fn reuse_loads(module: &mut WirPackage, exec: &Executor) {
     let callees = CalleeWrites::of_module(module);
     let types = &module.types;
     exec.for_each_mut(&mut module.functions, |func| {
-        let locals = func.declared_locals();
-        let Some(body) = &mut func.body else {
+        let WirFunction {
+            body: Some(body),
+            locals,
+            ..
+        } = func
+        else {
             return;
         };
         let mut reuser = Reuser {
@@ -479,27 +472,21 @@ pub(super) fn reuse_loads(module: &mut WirPackage, exec: &Executor) {
             keys: IndexSet::default(),
             avail: Avail::default(),
             temps: Vec::new(),
-            taken: locals
-                .iter()
-                .map(|(name, _)| name)
-                .chain(func.param_names.iter().map(String::as_str))
-                .map(str::to_string)
-                .collect(),
+            locals,
         };
         reuser.visit_body(body);
-        if reuser.temps.is_empty() {
+        let unused: IndexSet<WirLocalId> = reuser
+            .temps
+            .iter()
+            .filter(|temp| !temp.used)
+            .map(|temp| temp.local)
+            .collect();
+        if unused.is_empty() {
             return;
         }
-        let (used, unused): (Vec<Temp>, Vec<Temp>) =
-            reuser.temps.into_iter().partition(|temp| temp.used);
-        let unused: IndexSet<String> = unused.into_iter().map(|temp| temp.name).collect();
         for instr in body.iter_mut() {
             unwrap_unused(instr, &unused);
         }
-        let decls = used
-            .into_iter()
-            .map(|Temp { name, ty, .. }| WirInstr::DeclareLocal { name, ty });
-        body.splice(0..0, decls);
     });
 }
 
@@ -509,16 +496,25 @@ mod tests {
 
     use super::*;
 
+    fn array_ty() -> WirType {
+        WirType::Ref {
+            type_id: WirTypeId::new(0, Arc::from("a")),
+            nullable: false,
+        }
+    }
+
+    /// The local `xs`, holding the array.
+    fn xs() -> WirLocalId {
+        WirLocals::param_id(0)
+    }
+
     fn elem_read(nullable: bool) -> WirInstr {
         let array_ty = WirTypeId::new(0, Arc::from("a"));
         WirInstr::ArrayGet {
             type_id: array_ty.clone(),
             array: Box::new(WirInstr::LocalGet {
-                name: "xs".into(),
-                result_ty: WirType::Ref {
-                    type_id: array_ty.clone(),
-                    nullable: false,
-                },
+                local: xs(),
+                result_ty: self::array_ty(),
             }),
             index: Box::new(WirInstr::I32Const(0)),
             result_ty: WirType::Ref {
@@ -535,7 +531,7 @@ mod tests {
             keys: IndexSet::default(),
             avail: Avail::default(),
             temps: Vec::new(),
-            taken: IndexSet::default(),
+            locals: &mut WirLocals::with_params([("xs".to_string(), array_ty())]),
         }
         .visit_body(body);
     }

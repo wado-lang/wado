@@ -101,10 +101,11 @@ fn "pgo_rhs_regions.wado/even"(a, b) {
 
 fn "pgo_rhs_regions.wado/run"() with Stdout {
     let n: i32;
-    let current: i32;
-    let $cm_pair_7: i64;
-    let new_repr: ref Array<u8>;
     let $sroa_$iter_0_next_42: i32;
+    let current: i32;
+    let new_repr: ref Array<u8>;
+    let $mv$message_11$repr: ref Array<u8>;
+    let $cm_pair_7: i64;
     n = 0;
     $sroa_$iter_0_next_42 = 0;
     b3: block {
@@ -123,7 +124,6 @@ fn "pgo_rhs_regions.wado/run"() with Stdout {
             continue l4;
         };
     };
-    let $mv$message_11$repr: ref Array<u8>;
     multivalue_bind [$mv$message_11$repr, n] = "core:prelude/string.wado/core:prelude/string.wado/String::format<pgo_rhs_regions.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(n);
     $sroa_$iter_0_next_42 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     current = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
@@ -228,9 +228,9 @@ fn "core:prelude/numeric.wado/count_digits_u64"(val) {
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let i: i32;
     let at_5: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b31: block {
@@ -279,10 +279,10 @@ fn "core:rt/unreachable"() {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_19: i32;
     let count_20: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     if $mv$data$end == 0 {
         return 0;
@@ -344,12 +344,12 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<pgo_rhs_regions.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t) {
     let is_negative_65: bool;
+    let $sroa_out_used_484: i32;
+    let start_207: i32;
+    let tens: i32;
     let x: i64;
     let q: u64;
-    let tens: i32;
-    let start_207: i32;
     let $sroa_out_repr_483: ref Array<u8>;
-    let $sroa_out_used_484: i32;
     let $sroa_write_back_486: ref "core:prelude/string.wado//String";
     $sroa_out_repr_483 = builtin::array_new<u8>(16);
     $sroa_out_used_484 = 0;

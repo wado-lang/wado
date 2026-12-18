@@ -1033,7 +1033,7 @@ impl<'a> WirContext<'a> {
                         .export_name
                         .clone()
                         .unwrap_or_else(|| func.name.fq.clone()),
-                    param_names: func.param_names.clone(),
+                    locals: func.locals.clone(),
                     params: signature.params.clone(),
                     results: signature.results.clone(),
                     body,

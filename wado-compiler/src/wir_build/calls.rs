@@ -18,7 +18,7 @@ use crate::wir::{WirFieldIdx, WirInstr, WirMemoryRef, WirType, WirTypeDef, WirTy
 
 use super::context::{CLOSURE_ENV_FIELD, CLOSURE_FUNC_FIELD, WirContext};
 use super::primitive_ops::{FloatWidth, Narrowing};
-use super::translate::{FunctionTranslator, LabelEntry, declare_and_set_local};
+use super::translate::{FunctionTranslator, LabelEntry, local_get, local_set};
 use super::types::ResourceField;
 use crate::lower::plan::value_copy;
 use crate::lower::wide_int_literal::{WideIntCtor, classify_ctor};
@@ -29,7 +29,7 @@ use crate::nir_package::AmbientStream;
 use crate::primitive::PrimitiveType;
 use crate::tir::ResolvedType;
 use crate::wir::WirFuncId;
-use crate::wir_build::translate::{local_get, ref_binding_needs_boxing};
+use crate::wir_build::translate::ref_binding_needs_boxing;
 
 /// The compile-time constant of a SIMD lane operand, promoted into the
 /// function's value pool. The elaborator has already rejected anything else.
@@ -237,33 +237,16 @@ impl FunctionTranslator<'_, '_> {
     /// a `StructNew` reading the locals back as the struct fields.
     fn wrap_multivalue_i64(&mut self, instr: WirInstr, result_type_id: TypeId) -> WirInstr {
         let type_id = self.ref_type_id(result_type_id);
-        let lo = self.fresh_local("mv_lo");
-        let hi = self.fresh_local("mv_hi");
+        let lo = self.temp("mv_lo", WirType::I64);
+        let hi = self.temp("mv_hi", WirType::I64);
         WirInstr::Seq(vec![
-            WirInstr::DeclareLocal {
-                name: lo.clone(),
-                ty: WirType::I64,
-            },
-            WirInstr::DeclareLocal {
-                name: hi.clone(),
-                ty: WirType::I64,
-            },
             WirInstr::MultiValueLocalBind {
                 instr: Box::new(instr),
-                locals: vec![Some(lo.clone()), Some(hi.clone())],
+                locals: vec![Some(lo), Some(hi)],
             },
             WirInstr::StructNew {
                 type_id,
-                fields: vec![
-                    WirInstr::LocalGet {
-                        name: lo,
-                        result_ty: WirType::I64,
-                    },
-                    WirInstr::LocalGet {
-                        name: hi,
-                        result_ty: WirType::I64,
-                    },
-                ],
+                fields: vec![local_get(lo, &WirType::I64), local_get(hi, &WirType::I64)],
             },
         ])
     }
@@ -405,30 +388,30 @@ impl FunctionTranslator<'_, '_> {
         // One set per clone: the `len` operand can hold a clone of this same
         // type, and it runs between this one's `src` store and its copy.
         let is_prefix = len.is_some();
-        let src_name = self.fresh_local("array_clone_src");
-        let dst_name = self.fresh_local("array_clone_dst");
-        let len_name = self.fresh_local("array_clone_len");
         let ref_ty = WirType::Ref {
             type_id: type_id.clone(),
             nullable: false,
         };
+        let src_local = self.temp("array_clone_src", ref_ty.clone());
+        let dst_local = self.temp("array_clone_dst", ref_ty.clone());
+        let len_local = self.temp("array_clone_len", WirType::I32);
 
-        let src_get = local_get(&src_name, &ref_ty);
-        let dst_get = local_get(&dst_name, &ref_ty);
-        let len_get = local_get(&len_name, &WirType::I32);
+        let src_get = local_get(src_local, &ref_ty);
+        let dst_get = local_get(dst_local, &ref_ty);
+        let len_get = local_get(len_local, &WirType::I32);
 
-        let mut seq = Vec::new();
-        seq.extend(declare_and_set_local(src_name, ref_ty.clone(), src));
         let len = len.unwrap_or_else(|| WirInstr::ArrayLen(Box::new(src_get.clone())));
-        seq.extend(declare_and_set_local(len_name, WirType::I32, len));
-        seq.extend(declare_and_set_local(
-            dst_name,
-            ref_ty,
-            WirInstr::ArrayNewDefault {
-                type_id: type_id.clone(),
-                len: Box::new(len_get.clone()),
-            },
-        ));
+        let mut seq = vec![
+            local_set(src_local, src),
+            local_set(len_local, len),
+            local_set(
+                dst_local,
+                WirInstr::ArrayNewDefault {
+                    type_id: type_id.clone(),
+                    len: Box::new(len_get.clone()),
+                },
+            ),
+        ];
         match element_copy {
             None => seq.push(WirInstr::ArrayCopy {
                 dest_type_id: type_id.clone(),
@@ -468,16 +451,16 @@ impl FunctionTranslator<'_, '_> {
         [src, dst]: [&WirInstr; 2],
         [start, end]: [WirInstr; 2],
         element_copy: WirFuncId,
-    ) -> [WirInstr; 4] {
-        let i_name = self.fresh_local("array_clone_i");
-        let elem_name = self.fresh_local("array_clone_elem");
+    ) -> [WirInstr; 2] {
         // `array.get` reads a ref element as nullable, and a `List<T>`'s
         // backing array is sized to its capacity, so the slots past `used`
         // hold `array.new_default`'s null. Keep it rather than hand it to the
         // helper, which takes a non-null ref.
         let elem_ty = self.array_element_wir_type(&type_id).as_nullable();
-        let i = local_get(&i_name, &WirType::I32);
-        let elem = local_get(&elem_name, &elem_ty);
+        let i_local = self.temp("array_clone_i", WirType::I32);
+        let elem_local = self.temp("array_clone_elem", elem_ty.clone());
+        let i = local_get(i_local, &WirType::I32);
+        let elem = local_get(elem_local, &elem_ty);
         let copied = WirInstr::If {
             condition: Box::new(WirInstr::RefIsNull(Box::new(elem.clone()))),
             result: Some(elem_ty.clone()),
@@ -492,38 +475,29 @@ impl FunctionTranslator<'_, '_> {
                 depth: 1,
                 condition: Box::new(WirInstr::I32GeS(Box::new(i.clone()), Box::new(end))),
             },
-            WirInstr::LocalSet {
-                name: elem_name.clone(),
-                value: Box::new(WirInstr::ArrayGet {
+            local_set(
+                elem_local,
+                WirInstr::ArrayGet {
                     type_id: type_id.clone(),
                     array: Box::new(src.clone()),
                     index: Box::new(i.clone()),
-                    result_ty: elem_ty.clone(),
-                }),
-            },
+                    result_ty: elem_ty,
+                },
+            ),
             WirInstr::ArraySet {
                 type_id,
                 array: Box::new(dst.clone()),
                 index: Box::new(i.clone()),
                 value: Box::new(copied),
             },
-            WirInstr::LocalSet {
-                name: i_name.clone(),
-                value: Box::new(WirInstr::I32Add(
-                    Box::new(i),
-                    Box::new(WirInstr::I32Const(1)),
-                )),
-            },
+            local_set(
+                i_local,
+                WirInstr::I32Add(Box::new(i), Box::new(WirInstr::I32Const(1))),
+            ),
             WirInstr::Br { depth: 0 },
         ];
-        let [declare_i, init_i] = declare_and_set_local(i_name, WirType::I32, start);
         [
-            declare_i,
-            init_i,
-            WirInstr::DeclareLocal {
-                name: elem_name,
-                ty: elem_ty,
-            },
+            local_set(i_local, start),
             WirInstr::Block {
                 label: Some(label.to_string()),
                 result: None,
@@ -540,13 +514,12 @@ impl FunctionTranslator<'_, '_> {
         args: &[ArenaCallArg],
         tys: [WirType; N],
     ) -> (Vec<WirInstr>, [WirInstr; N]) {
-        let mut seq = Vec::with_capacity(2 * N);
+        let mut seq = Vec::with_capacity(N);
         let reads = std::array::from_fn(|i| {
-            let name = self.fresh_local("builtin_arg");
+            let local = self.temp("builtin_arg", tys[i].clone());
             let value = self.translate_operand(args[i].expr);
-            let read = local_get(&name, &tys[i]);
-            seq.extend(declare_and_set_local(name, tys[i].clone(), value));
-            read
+            seq.push(local_set(local, value));
+            local_get(local, &tys[i])
         });
         (seq, reads)
     }
@@ -559,7 +532,7 @@ impl FunctionTranslator<'_, '_> {
         type_id: WirTypeId,
         [arr, offset, len]: [WirInstr; 3],
         element_copy: WirFuncId,
-    ) -> [WirInstr; 4] {
+    ) -> [WirInstr; 2] {
         let end = WirInstr::I32Add(Box::new(offset.clone()), Box::new(len));
         self.deep_clone_loop(
             "$array_copy_deep",
@@ -1014,22 +987,15 @@ impl FunctionTranslator<'_, '_> {
                 let box_ty = self.wir_type(self.operand_type_id(args[0].expr));
                 let (mut seq, [a, b]) = self.spill_operands(args, [box_ty.clone(), box_ty]);
                 for field in ResourceField::ALL {
-                    let held = self.fresh_local("held");
-                    seq.extend(declare_and_set_local(
-                        held.clone(),
-                        field.ty(),
-                        self.resource_field(a.clone(), field),
-                    ));
+                    let (spill, held) =
+                        self.spill(self.resource_field(a.clone(), field), field.ty(), "held");
+                    seq.extend(spill);
                     seq.push(self.set_resource_field(
                         a.clone(),
                         field,
                         self.resource_field(b.clone(), field),
                     ));
-                    seq.push(self.set_resource_field(
-                        b.clone(),
-                        field,
-                        local_get(&held, &field.ty()),
-                    ));
+                    seq.push(self.set_resource_field(b.clone(), field, held));
                 }
                 Some(WirInstr::Seq(seq))
             }
@@ -1097,24 +1063,19 @@ impl FunctionTranslator<'_, '_> {
         };
         let value = self.field_index(&slot_box, CELL_FIELD);
         let value_ty = self.cell_value_type(&slot_box).as_nullable();
-        let name = self.fresh_local("slot_box");
-        let read = local_get(&name, &box_ty);
-        let [declare, set] = declare_and_set_local(name, box_ty, boxed);
-        WirInstr::Seq(vec![
-            declare,
-            set,
-            WirInstr::If {
-                condition: Box::new(WirInstr::RefIsNull(Box::new(read.clone()))),
-                result: Some(value_ty.clone()),
-                then_body: vec![value_ty.default_value()],
-                else_body: Some(vec![WirInstr::StructGet {
-                    type_id: slot_box,
-                    field: value,
-                    expr: Box::new(read),
-                    result_ty: value_ty,
-                }]),
-            },
-        ])
+        let (mut seq, read) = self.spill(boxed, box_ty, "slot_box");
+        seq.push(WirInstr::If {
+            condition: Box::new(WirInstr::RefIsNull(Box::new(read.clone()))),
+            result: Some(value_ty.clone()),
+            then_body: vec![value_ty.default_value()],
+            else_body: Some(vec![WirInstr::StructGet {
+                type_id: slot_box,
+                field: value,
+                expr: Box::new(read),
+                result_ty: value_ty,
+            }]),
+        });
+        WirInstr::Seq(seq)
     }
 
     /// The type of what the cell struct `cell` holds.
@@ -1152,9 +1113,8 @@ impl FunctionTranslator<'_, '_> {
         seq: &mut Vec<WirInstr>,
     ) -> [WirInstr; N] {
         operands.map(|(operand, ty)| {
-            let name = self.fresh_local("slot_store");
-            let read = local_get(&name, &ty);
-            seq.extend(declare_and_set_local(name, ty, operand));
+            let (spill, read) = self.spill(operand, ty, "slot_store");
+            seq.extend(spill);
             read
         })
     }
@@ -1778,11 +1738,11 @@ impl FunctionTranslator<'_, '_> {
 
         // Nullable, so a callee read from a nullable slot is not narrowed: the
         // `struct.get`s that read it trap on null themselves.
-        let temp_name = self.fresh_local("indirect_call");
         let callee_ref_type = WirType::Ref {
             type_id: closure_struct_type_id.clone(),
             nullable: true,
         };
+        let temp = self.temp("indirect_call", callee_ref_type.clone());
 
         // A function type absent from `fn_closure_types` lowers to
         // `structref`, and casts down to the closure of its signature.
@@ -1795,18 +1755,13 @@ impl FunctionTranslator<'_, '_> {
                 expr: Box::new(callee_wir),
             }
         };
-        let mut stmts =
-            declare_and_set_local(temp_name.clone(), callee_ref_type.clone(), callee_closure)
-                .to_vec();
+        let mut stmts = vec![local_set(temp, callee_closure)];
 
         // Build args: env, then user args
         let env_arg = self.ctx.struct_get(
             closure_struct_type_id.clone(),
             self.field_index(&closure_struct_type_id, CLOSURE_ENV_FIELD),
-            WirInstr::LocalGet {
-                name: temp_name.clone(),
-                result_ty: callee_ref_type.clone(),
-            },
+            local_get(temp, &callee_ref_type),
         );
 
         // Erase unit args from the call while preserving their evaluation
@@ -1827,10 +1782,7 @@ impl FunctionTranslator<'_, '_> {
         let func_ref = self.ctx.struct_get(
             closure_struct_type_id,
             func_field,
-            WirInstr::LocalGet {
-                name: temp_name,
-                result_ty: callee_ref_type,
-            },
+            local_get(temp, &callee_ref_type),
         );
 
         let call_ref = WirInstr::CallRef {

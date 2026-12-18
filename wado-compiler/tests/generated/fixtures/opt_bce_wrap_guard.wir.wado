@@ -102,14 +102,14 @@ fn "opt_bce_wrap_guard.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"
 }
 
 fn "opt_bce_wrap_guard.wado/$cm_export__run"() {
-    let $cm_pair_7: i64;
+    let $mv$message_4$used: i32;
     let $sroa_$pattern_temp_0_0_13: i32;
     let $sroa_$pattern_temp_0_1_14: i32;
     let new_repr: ref Array<u8>;
     let $mv$message_4$repr: ref Array<u8>;
-    let $mv$message_4$used: i32;
+    let $cm_pair_7: i64;
+    let $mv_arg_1: ref "core:prelude/list.wado//List<i32>";
     multivalue_bind [$mv$message_4$repr, $mv$message_4$used] = "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_bce_wrap_guard.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(block -> i32 {
-        let $mv_arg_1: ref "core:prelude/list.wado//List<i32>";
         "opt_bce_wrap_guard.wado/get$specialized0$specialized0$dae[i]"(local.tee $mv_arg_1(global:opt_bce_wrap_guard.wado::$const_obj_0).repr, $mv_arg_1.used);
     });
     $sroa_$pattern_temp_0_0_13 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
@@ -210,9 +210,9 @@ fn "core:prelude/numeric.wado/count_digits_u64"(val) {
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let i: i32;
     let at_5: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b25: block {
@@ -273,9 +273,9 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
-    let $cm_pair_7: i64;
     let $sroa_$pattern_temp_0_0_9: i32;
     let $sroa_$pattern_temp_0_1_10: i32;
+    let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
@@ -301,10 +301,10 @@ fn "core:rt/unreachable"() {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_18: i32;
     let count_19: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     if $mv$data$end == 0 {
         return 0;
@@ -350,11 +350,11 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
 }
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(index, $v_1, $site) {
-    let $load_21: ref Array<u8>;
     let out_8: ref "core:prelude/string.wado//String";
     let n_273: i32;
     let new_used_277: i32;
     let start_278: i32;
+    let $load_21: ref Array<u8>;
     local.tee out_8(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(145), used: 0 }).used = 40;
     builtin::array_copy<u8>(out_8.repr, 0, global:core:prelude/list.wado::$const_obj_4, 0, 40);
     $inline_core_prelude_string_wado_String__format_core_prelude_list_wado__tmpl_59e16269228f9c88__core_prelude_string_wado_String_i32_i32___specialized0_specialized0_0__$inline_core_prelude_format_wado_pad_text_core_prelude_string_wado_String__specialized0_sroa_f_buf__0: block {
@@ -417,12 +417,12 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_bce_wrap_guard.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t) {
     let is_negative_65: bool;
-    let x: i64;
-    let start_138: i32;
-    let q: u64;
-    let tens: i32;
-    let $sroa_out_repr_303: ref Array<u8>;
     let $sroa_out_used_304: i32;
+    let start_138: i32;
+    let tens: i32;
+    let x: i64;
+    let q: u64;
+    let $sroa_out_repr_303: ref Array<u8>;
     let $sroa_write_back_313: ref "core:prelude/string.wado//String";
     $sroa_out_repr_303 = builtin::array_new<u8>(16);
     $sroa_out_used_304 = 0;
@@ -467,11 +467,11 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_bce_wra
 
 fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]$specialized0$sroa[f.buf]"(self, f) {
     let is_negative_2: bool;
-    let arr: ref Array<u8>;
-    let q: u64;
+    let start_152: i32;
     let tens: i32;
     let x: i64;
-    let start_152: i32;
+    let q: u64;
+    let arr: ref Array<u8>;
     is_negative_2 = self < 0;
     self = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(x = builtin::i64_extend_i32_s(self); select i64(x < 0_i64, 0_i64 - x, x)));
     if is_negative_2 {

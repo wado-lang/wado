@@ -11,7 +11,7 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::wir::{
     WirExportDesc, WirFuncId, WirImportDesc, WirInstr, WirPackage, WirType, WirTypeDef, WirTypeId,
 };
-use crate::wir_optimize::util::for_each_type_id_slot;
+use crate::wir_optimize::util::{for_each_function_type_id_slot, for_each_type_id_slot};
 
 fn collect_func_refs_from_body(body: &[WirInstr], out: &mut IndexSet<u32>) {
     for instr in body {
@@ -190,12 +190,9 @@ pub fn dce_unreachable_types(module: &mut WirPackage) {
         if dead_funcs.contains(&(i as u32)) {
             continue;
         }
-        reachable.insert(func.type_id.index());
-        if let Some(body) = &mut func.body {
-            for instr in body {
-                collect_instr_type_refs(instr, &mut reachable);
-            }
-        }
+        for_each_function_type_id_slot(func, &mut |type_id| {
+            reachable.insert(type_id.index());
+        });
     }
 
     // Seed: imports
@@ -401,14 +398,10 @@ fn compact_types(module: &mut WirPackage) {
         remap_typedef(typedef, &type_remap);
     }
 
-    // Remap func.type_id in functions
     for func in &mut module.functions {
-        remap_type_id(&mut func.type_id, &type_remap);
-        if let Some(body) = &mut func.body {
-            for instr in body {
-                remap_type_ids_in_instr(instr, &type_remap);
-            }
-        }
+        for_each_function_type_id_slot(func, &mut |type_id| {
+            remap_type_id(type_id, &type_remap);
+        });
     }
 
     // Remap import type references

@@ -110,8 +110,8 @@ fn "effect_with_clause_renamed_import.wado/$cm_binding__wasi:cli/stdout@0.3.0#wr
 
 fn "effect_with_clause_renamed_import.wado/$cm_binding__wasi:random/random@0.3.0#get-random-bytes"(max_len) with Random {
     let $outptr: i32;
-    let $base: i32;
     let $count: i32;
+    let $base: i32;
     let $result: ref "core:prelude/list.wado//List<u8>";
     let arr: ref Array<u8>;
     $outptr = "mem/realloc"(0, 0, 4, 8);
@@ -127,28 +127,28 @@ fn "effect_with_clause_renamed_import.wado/$cm_binding__wasi:random/random@0.3.0
 }
 
 fn "effect_with_clause_renamed_import.wado/$cm_export__run"() {
-    let fixed: ref "effect_with_clause_renamed_import.wado//FixedRandom";
-    let $save_wasi:random/random.wado/Random: ref null "effect_with_clause_renamed_import.wado//$Dispatch_wasi:random/random.wado/Random";
     let self_4: i32;
+    let $sroa_out_used_358: i32;
+    let is_negative_89: bool;
+    let start_206: i32;
+    let tens: i32;
+    let x: i64;
+    let q: u64;
+    let $sroa_out_repr_357: ref Array<u8>;
+    let new_repr: ref Array<u8>;
     let $local_1: ref null "effect_with_clause_renamed_import.wado//$Dispatch_wasi:random/random.wado/Random";
+    let $save_wasi:random/random.wado/Random: ref null "effect_with_clause_renamed_import.wado//$Dispatch_wasi:random/random.wado/Random";
+    let fixed: ref "effect_with_clause_renamed_import.wado//FixedRandom";
     let $local_2: ref "effect_with_clause_renamed_import.wado//$Dispatch_wasi:random/random.wado/Random";
     let $local_3: ref "core:prelude/list.wado//List<u8>";
-    let is_negative_89: bool;
-    let x: i64;
-    let new_repr: ref Array<u8>;
-    let start_206: i32;
-    let q: u64;
-    let tens: i32;
-    let $sroa_out_repr_357: ref Array<u8>;
-    let $sroa_out_used_358: i32;
     let $sroa_write_back_360: ref "core:prelude/string.wado//String";
+    let $indirect_call_1: ref null "canonical//CanonicalClosure_0";
     fixed = struct.new "effect_with_clause_renamed_import.wado//FixedRandom" { byte: 1 };
     global:effect_with_clause_renamed_import.wado::$effect_wasi:random/random.wado/Random = struct.new "effect_with_clause_renamed_import.wado//$Dispatch_wasi:random/random.wado/Random" { outer: local.tee $save_wasi:random/random.wado/Random(global:effect_with_clause_renamed_import.wado::$effect_wasi:random/random.wado/Random), op_get_random_bytes: struct.new "canonical//CanonicalClosure_0" { env: struct.new "effect_with_clause_renamed_import.wado//$Closure_0" { $capture_0: fixed }, func: ref.func "closure/effect_with_clause_renamed_import.wado/$closure_wrapper_0" } };
     self_4 = $inline__effect_dispatch__wasi_random_random_wado_Random__get_random_bytes_5: block -> ref "core:prelude/list.wado//List<u8>" {
         if ref.is_null(local.tee $local_1(global:effect_with_clause_renamed_import.wado::$effect_wasi:random/random.wado/Random)) == 0 {
             global:effect_with_clause_renamed_import.wado::$effect_wasi:random/random.wado/Random = local.tee $local_2(ref.as_non_null($local_1)).outer;
             $local_3 = block -> ref "core:prelude/list.wado//List<u8>" {
-                let $indirect_call_1: ref null "canonical//CanonicalClosure_0";
                 call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1($local_2.op_get_random_bytes).env, 4_i64);
             };
             global:effect_with_clause_renamed_import.wado::$effect_wasi:random/random.wado/Random = $local_1;
@@ -289,8 +289,8 @@ fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
 
 fn "core:rt/memory_into_gc_array$dae[at]"(arr, ptr, len) {
     let i: i32;
-    let w: i64;
     let $licm_arith_7: i32;
+    let w: i64;
     i = 0;
     $licm_arith_7 = len - 8;
     b32: block {
@@ -322,9 +322,9 @@ fn "core:rt/memory_into_gc_array$dae[at]"(arr, ptr, len) {
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let i: i32;
     let at_5: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b36: block {
@@ -373,10 +373,10 @@ fn "core:rt/unreachable"() {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_18: i32;
     let count_19: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     if $mv$data$end == 0 {
         return 0;
@@ -442,18 +442,18 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
 }
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(self) {
-    let $load_0: ref Array<u8>;
     let new_repr: ref Array<u8>;
+    let $load_0: ref Array<u8>;
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(local.tee $load_0(self.repr))))), 0, $load_0, 0, self.used);
     self.repr = new_repr;
 }
 
 fn "effect_with_clause_renamed_import.wado/effect_with_clause_renamed_import.wado/$Closure_0::$call"(self, max_len) {
-    let self_2: u8;
-    let out: ref "core:prelude/list.wado//List<u8>";
     let i: i32;
     let used_10: i32;
+    let self_2: u8;
     let $licm_arith_15: i32;
+    let out: ref "core:prelude/list.wado//List<u8>";
     let $licm_repr_16: ref Array<u8>;
     return self_2 = self.$capture_0.byte, out = struct.new "core:prelude/list.wado//List<u8>" { repr: array.new_fixed<u8>(), used: 0 }, i = 0, $licm_arith_15 = builtin::i32_wrap_i64(max_len), $licm_repr_16 = out.repr, b52: block {
         l53: loop {
