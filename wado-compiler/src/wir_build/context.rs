@@ -77,11 +77,6 @@ pub struct WirContext<'a> {
     pub cell_type_map: IndexMap<String, WirTypeId>,
     /// What [`TypeTable::holds_affine_resource`] has answered, by type.
     affine: TypeMemo<bool>,
-    /// Variant case type info: case WIR type index → (variant WIR type index, case index).
-    pub variant_case_info: IndexMap<u32, (u32, u32)>,
-    /// Each payload case's struct, by its variant's WIR type index and case
-    /// index: the inverse of `variant_case_info`.
-    pub variant_case_types: IndexMap<(u32, u32), WirTypeId>,
 
     /// All function definitions (with optional bodies).
     pub functions: Vec<WirFunction>,
@@ -319,8 +314,6 @@ impl<'a> WirContext<'a> {
             backed_handle: None,
             cell_type_map: IndexMap::default(),
             affine: TypeMemo::default(),
-            variant_case_info: IndexMap::default(),
-            variant_case_types: IndexMap::default(),
             functions: Vec::new(),
             func_map: IndexMap::default(),
             funcid_map: IndexMap::default(),
@@ -395,14 +388,11 @@ impl<'a> WirContext<'a> {
             !self.type_map.contains_key(&fq),
             "one WIR name names one type: `{fq}`"
         );
-        let placeholder = WirTypeDef::Struct(WirStructType {
-            name: WirName { fq: fq.clone() },
-            fields: Vec::new(),
-            meta: WirMeta::default(),
-            generic_origin: None,
-            newtype_origin: None,
-            supertype: None,
-        });
+        let placeholder = WirTypeDef::Struct(WirStructType::new(
+            fq.clone(),
+            Vec::new(),
+            WirMeta::default(),
+        ));
         self.register_type(fq, placeholder)
     }
 
@@ -614,12 +604,8 @@ impl<'a> WirContext<'a> {
         let struct_type_id = self.register_type(
             struct_fq.clone(),
             WirTypeDef::Struct(WirStructType {
-                name: WirName { fq: struct_fq },
-                fields,
-                meta: WirMeta::default(),
-                generic_origin: None,
-                newtype_origin: None,
                 supertype,
+                ..WirStructType::new(struct_fq, fields, WirMeta::default())
             }),
         );
 
@@ -664,14 +650,7 @@ impl<'a> WirContext<'a> {
         let fq = "canonical//CanonicalInspectableBase".to_string();
         let id = self.register_type(
             fq.clone(),
-            WirTypeDef::Struct(WirStructType {
-                name: WirName { fq },
-                fields,
-                meta: WirMeta::default(),
-                generic_origin: None,
-                newtype_origin: None,
-                supertype: None,
-            }),
+            WirTypeDef::Struct(WirStructType::new(fq, fields, WirMeta::default())),
         );
         self.canonical_inspectable_base_type_id = Some(id.clone());
         id
@@ -1063,7 +1042,6 @@ impl<'a> WirContext<'a> {
             data: self.data,
             names: self.names,
             component: WirComponent::default(),
-            variant_case_info: self.variant_case_info,
             wasm_modules,
             // A moved function may share its type with one that stays, so type
             // DCE alone decides which types die.

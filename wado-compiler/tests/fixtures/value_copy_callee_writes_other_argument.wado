@@ -16,14 +16,14 @@ struct Pair {
 }
 
 fn bump(left: &mut Buf, right: &mut Buf) {
-    builtin::array_set::<u8>(&mut right.repr, 0, builtin::array_get_value_u8(&left.repr, 0));
+    builtin::array_set::<u8>(&mut right.repr, 0, builtin::array_get_value(&left.repr, 0));
 }
 
 impl Pair {
     fn step(&mut self) -> i64 {
         let mut scratch = Buf { repr: builtin::array_new::<u8>(4) };
         bump(&mut self.left, &mut scratch);
-        return builtin::array_get_value_u8(&scratch.repr, 0) as i64;
+        return builtin::array_get_value(&scratch.repr, 0) as i64;
     }
 }
 
@@ -33,7 +33,7 @@ export fn run() with Stdout {
     let mut p = Pair { left: Buf { repr: bytes }, right: Buf { repr: builtin::array_new::<u8>(4) } };
     let snapshot = p.left.repr;
     let moved = p.step();
-    println(`${builtin::array_get_value_u8(&snapshot, 0) as i64} ${moved}`);
+    println(`${builtin::array_get_value(&snapshot, 0) as i64} ${moved}`);
 }
 
 __DATA__

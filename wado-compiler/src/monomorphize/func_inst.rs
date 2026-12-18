@@ -1379,7 +1379,7 @@ impl Monomorphizer {
             optimizer_callee: generic.optimizer_callee.clone(),
             export_name: generic.export_name.clone(),
             allocator_tag: generic.allocator_tag.clone(),
-            kind: FunctionKind::Regular,
+            kind: instance_kind(&generic.kind),
 
             return_abi: tir::ReturnAbi::default(),
         }
@@ -4522,5 +4522,20 @@ fn trait_method_to_binary_op(item: Option<CompilerItem>, method_name: &str) -> O
         (CompilerItem::Shr, "shr") => Some(TirBinaryOp::Shr),
         (CompilerItem::Eq, "eq") => Some(TirBinaryOp::Eq),
         _ => None,
+    }
+}
+
+/// The kind an instance of a generic function of `kind` takes. A default's
+/// holder stays one, as its `of` and `index` hold for every instance; any
+/// other kind instantiates as an ordinary function.
+fn instance_kind(kind: &FunctionKind) -> FunctionKind {
+    match kind {
+        FunctionKind::DefaultHolder { .. } => kind.clone(),
+        FunctionKind::Regular
+        | FunctionKind::ValueCopy { .. }
+        | FunctionKind::UncheckedTwin { .. }
+        | FunctionKind::ContractReport
+        | FunctionKind::TraitDefault { .. }
+        | FunctionKind::FnCanonicalDispatch { .. } => FunctionKind::Regular,
     }
 }

@@ -168,8 +168,6 @@ impl Footprint {
             }
             WirInstr::GlobalGet { .. }
             | WirInstr::ArrayGet { .. }
-            | WirInstr::ArrayGetS { .. }
-            | WirInstr::ArrayGetU { .. }
             | WirInstr::ArrayLen(_)
             | WirInstr::ArrayCopy { .. }
             | WirInstr::I32Load { .. }
@@ -460,8 +458,6 @@ pub(super) fn own_traps(instr: &WirInstr) -> OwnTraps {
         | WirInstr::I31GetS(_)
         | WirInstr::I31GetU(_) => OwnTraps::new(&[0], false),
         WirInstr::ArrayGet { .. }
-        | WirInstr::ArrayGetS { .. }
-        | WirInstr::ArrayGetU { .. }
         | WirInstr::ArraySet { .. }
         | WirInstr::ArrayFill { .. }
         | WirInstr::RefCast {
@@ -684,8 +680,6 @@ pub(super) fn for_each_type_id_slot(instr: &mut WirInstr, f: &mut impl FnMut(&mu
         | WirInstr::ArrayNewData { type_id, .. }
         | WirInstr::ArrayNewFixed { type_id, .. }
         | WirInstr::ArrayGet { type_id, .. }
-        | WirInstr::ArrayGetS { type_id, .. }
-        | WirInstr::ArrayGetU { type_id, .. }
         | WirInstr::ArraySet { type_id, .. }
         | WirInstr::ArrayFill { type_id, .. }
         | WirInstr::RefCast { type_id, .. }

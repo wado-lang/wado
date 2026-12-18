@@ -48,7 +48,7 @@ fn slot_variant_layout(module: &WirPackage, slot_ty: &WirType) -> Option<(u32, V
     if !matches!(v.repr, WirVariantRepr::SubtypeHierarchy) {
         return None;
     }
-    let layout = compute_variant_layout(module, v_idx, v)?;
+    let layout = compute_variant_layout(v)?;
     Some((v_idx, layout))
 }
 
@@ -77,7 +77,9 @@ fn default_variant_vector(cand: &SlotFlattenCand) -> Vec<WirInstr> {
 /// type or one of its case structs).
 fn is_variant_family(module: &WirPackage, type_id: u32, v_idx: u32) -> bool {
     type_id == v_idx
-        || matches!(module.variant_case_info.get(&type_id), Some((p, _)) if *p == v_idx)
+        || module.types[type_id as usize]
+            .case_of()
+            .is_some_and(|c| c.variant.index() == v_idx)
 }
 
 /// Look through a `RefAsNonNull` narrowing wrapper (single-level SROA emits the

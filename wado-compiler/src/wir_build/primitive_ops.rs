@@ -897,34 +897,11 @@ impl FunctionTranslator<'_, '_> {
                 | ResolvedType::Variant { .. }
         );
 
-        let elem_result_ty = self.array_element_wir_type(&raw_type);
-        let get_instr = if matches!(
-            elem_resolved,
-            ResolvedType::Primitive(PrimitiveType::U8 | PrimitiveType::U16 | PrimitiveType::Bool)
-        ) {
-            WirInstr::ArrayGetU {
-                type_id: raw_type,
-                array: Box::new(raw_arr),
-                index: Box::new(idx),
-                result_ty: elem_result_ty,
-            }
-        } else if matches!(
-            elem_resolved,
-            ResolvedType::Primitive(PrimitiveType::I8 | PrimitiveType::I16)
-        ) {
-            WirInstr::ArrayGetS {
-                type_id: raw_type,
-                array: Box::new(raw_arr),
-                index: Box::new(idx),
-                result_ty: elem_result_ty,
-            }
-        } else {
-            WirInstr::ArrayGet {
-                type_id: raw_type,
-                array: Box::new(raw_arr),
-                index: Box::new(idx),
-                result_ty: elem_result_ty,
-            }
+        let get_instr = WirInstr::ArrayGet {
+            result_ty: self.array_element_wir_type(&raw_type),
+            type_id: raw_type,
+            array: Box::new(raw_arr),
+            index: Box::new(idx),
         };
 
         if let Some(element_box) = self.element_box(array_type_id) {

@@ -4,8 +4,7 @@
 //! on: the widening of a whole function's return and the flattening of one
 //! nested result slot.
 
-use crate::hashmap::IndexMap;
-use crate::wir::{WirInstr, WirPackage, WirType, WirVariantType};
+use crate::wir::{WirInstr, WirType, WirTypeId, WirVariantType};
 
 /// Result-vector cap for the shared (homogeneous) layout:
 /// 1 discriminant + 3 shared payload slots.
@@ -82,23 +81,10 @@ fn is_eligible_field_type(ty: &WirType) -> bool {
 /// - All payload types across all cases are eligible value types
 /// - The result vector fits [`MAX_SHARED_RESULT_FIELDS`] (shared layout) or
 ///   [`MAX_PER_CASE_RESULT_FIELDS`] (per-case layout)
-/// - Case type indices can be resolved via `variant_case_info`
-pub(super) fn compute_variant_layout(
-    module: &WirPackage,
-    variant_type_idx: u32,
-    variant_type: &WirVariantType,
-) -> Option<VariantLayout> {
+pub(super) fn compute_variant_layout(variant_type: &WirVariantType) -> Option<VariantLayout> {
     // Collect per-case info: case type index and payload count
     let mut case_type_indices: Vec<Option<u32>> = Vec::with_capacity(variant_type.cases.len());
     let mut max_payload_count: usize = 0;
-
-    // Build a mapping of case_wir_type_idx for this variant from variant_case_info
-    let mut case_idx_to_type_idx: IndexMap<u32, u32> = IndexMap::default();
-    for (&case_wir_idx, &(parent_variant_idx, case_index)) in &module.variant_case_info {
-        if parent_variant_idx == variant_type_idx {
-            case_idx_to_type_idx.insert(case_index, case_wir_idx);
-        }
-    }
 
     for case in &variant_type.cases {
         let payload_count = case.payload.len();
@@ -113,13 +99,7 @@ pub(super) fn compute_variant_layout(
             }
         }
 
-        if payload_count > 0 {
-            // Must have a case type registered
-            let &case_type_idx = case_idx_to_type_idx.get(&case.index)?;
-            case_type_indices.push(Some(case_type_idx));
-        } else {
-            case_type_indices.push(None);
-        }
+        case_type_indices.push(case.case_type.as_ref().map(WirTypeId::index));
     }
 
     // A case the shared vector cannot hold is out of scope under the per-case

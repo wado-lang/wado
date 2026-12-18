@@ -128,9 +128,6 @@ pub struct WirPackage {
     pub names: WirNames,
     /// Component Model wrapper info.
     pub component: WirComponent,
-    /// Variant case type info: case WIR type index → (variant WIR type index, case index).
-    /// Used by emitter to resolve case-specific struct types within variant rec groups.
-    pub variant_case_info: IndexMap<u32, (u32, u32)>,
     /// Separate Wasm core modules extracted from `#![wasm_module("name")]`
     /// sources, keyed by module name (e.g. "mem"). `wir_build` extracts them,
     /// `wir_optimize` optimizes each as a package of its own, and codegen emits
@@ -354,7 +351,6 @@ impl WirPackage {
             data: Vec::new(),
             names: WirNames::default(),
             component: WirComponent::default(),
-            variant_case_info: IndexMap::default(),
             wasm_modules: IndexMap::default(),
             dead_type_indices: IndexSet::default(),
             dead_func_indices: IndexSet::default(),
@@ -649,6 +645,14 @@ impl WirTypeDef {
         };
         func_type
     }
+
+    /// The variant case this type is the payload struct of, if any.
+    pub fn case_of(&self) -> Option<&WirCaseOf> {
+        match self {
+            Self::Struct(s) => s.case_of.as_ref(),
+            _ => None,
+        }
+    }
 }
 
 /// A struct type with named fields.
@@ -675,9 +679,33 @@ pub struct WirStructType {
     /// `fn(..)^Inspect` dispatch stub can `ref.cast` to one common
     /// type rather than one per parameter shape.
     pub supertype: Option<WirTypeId>,
+    /// The variant case this struct is the payload struct of, which the
+    /// emitter places in that variant's subtype hierarchy.
+    pub case_of: Option<WirCaseOf>,
+}
+
+/// A payload case of a variant, as the case's struct names it.
+#[derive(Debug, Clone)]
+pub struct WirCaseOf {
+    pub variant: WirTypeId,
+    /// The case's [`WirVariantCase::index`].
+    pub case: u32,
 }
 
 impl WirStructType {
+    /// A plain struct: no origin, supertype or variant case.
+    pub fn new(fq: String, fields: Vec<WirField>, meta: WirMeta) -> Self {
+        Self {
+            name: WirName { fq },
+            fields,
+            meta,
+            generic_origin: None,
+            newtype_origin: None,
+            supertype: None,
+            case_of: None,
+        }
+    }
+
     pub fn field(&self, field: WirFieldIdx) -> &WirField {
         &self.fields[field.0 as usize]
     }
@@ -799,6 +827,9 @@ pub struct WirVariantCase {
     pub index: u32,
     /// Payload field types (empty for unit cases like "Point" or "None").
     pub payload: Vec<WirType>,
+    /// The struct a payload case's values are; a unit case has none and
+    /// shares the variant's own struct.
+    pub case_type: Option<WirTypeId>,
 }
 
 /// An enum type (discriminated values without payloads).
@@ -1821,19 +1852,9 @@ pub enum WirInstr {
         type_id: WirTypeId,
         elements: Vec<WirInstr>,
     },
+    /// `array.get`, or `array.get_s` / `array.get_u` on a packed element type,
+    /// whose own signedness the emitter extends by.
     ArrayGet {
-        type_id: WirTypeId,
-        array: Box<WirInstr>,
-        index: Box<WirInstr>,
-        result_ty: WirType,
-    },
-    ArrayGetS {
-        type_id: WirTypeId,
-        array: Box<WirInstr>,
-        index: Box<WirInstr>,
-        result_ty: WirType,
-    },
-    ArrayGetU {
         type_id: WirTypeId,
         array: Box<WirInstr>,
         index: Box<WirInstr>,
@@ -2310,9 +2331,7 @@ impl WirInstr {
             Self::LocalGet { result_ty, .. }
             | Self::GlobalGet { result_ty, .. }
             | Self::StructGet { result_ty, .. }
-            | Self::ArrayGet { result_ty, .. }
-            | Self::ArrayGetS { result_ty, .. }
-            | Self::ArrayGetU { result_ty, .. } => result_ty.is_nonnull_ref(),
+            | Self::ArrayGet { result_ty, .. } => result_ty.is_nonnull_ref(),
             // Wasm validates a block's value against its declared result type.
             Self::Block {
                 result: Some(ty), ..
@@ -2880,9 +2899,7 @@ macro_rules! visit_children {
                 f(init);
                 f(len);
             }
-            Self::ArrayGet { array, index, .. }
-            | Self::ArrayGetS { array, index, .. }
-            | Self::ArrayGetU { array, index, .. } => {
+            Self::ArrayGet { array, index, .. } => {
                 f(array);
                 f(index);
             }
@@ -3055,9 +3072,7 @@ impl WirInstr {
             Self::LocalGet { result_ty, .. }
             | Self::GlobalGet { result_ty, .. }
             | Self::StructGet { result_ty, .. }
-            | Self::ArrayGet { result_ty, .. }
-            | Self::ArrayGetS { result_ty, .. }
-            | Self::ArrayGetU { result_ty, .. } => f(result_ty),
+            | Self::ArrayGet { result_ty, .. } => f(result_ty),
             Self::Block {
                 result: Some(ty), ..
             }

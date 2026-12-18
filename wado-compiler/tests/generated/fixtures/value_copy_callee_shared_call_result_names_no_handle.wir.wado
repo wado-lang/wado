@@ -79,8 +79,8 @@ fn "value_copy_callee_shared_call_result_names_no_handle.wado/$cm_export__run"()
     let bytes: ref Array<u8>;
     let new_repr: ref Array<u8>;
     let $sroa_write_back_545: ref "core:prelude/string.wado//String";
-    builtin::array_set_u8(local.tee bytes(builtin::array_new<u8>(4)), 0, 5);
-    $sroa_t_h0_147 = builtin::i64_extend_i32_u(builtin::array_get_value_u8(bytes, 0)) + 2_i64;
+    builtin::array_set<u8>(local.tee bytes(builtin::array_new<u8>(4)), 0, 5);
+    $sroa_t_h0_147 = builtin::i64_extend_i32_u(builtin::array_get_value<u8>(bytes, 0)) + 2_i64;
     bytes = builtin::array_new<u8>(16);
     $sroa_out_used_543 = 0;
     $inline_core_prelude_string_wado_String__format_value_copy_callee_shared_call_result_names_no_handle_wado__tmpl_ada6efcb41a2657d__i64___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_20: block {
@@ -150,7 +150,7 @@ fn "value_copy_callee_shared_call_result_names_no_handle.wado/$cm_export__run"()
     };
     if is_negative_96 {
         $sroa_out_used_543 = 1;
-        builtin::array_set_u8(bytes, 0, 45);
+        builtin::array_set<u8>(bytes, 0, 45);
     } else {
     }
     if @unlikely(local.tee is_negative_96($sroa_out_used_543 + digit_count_98) > 16) {
@@ -166,15 +166,15 @@ fn "value_copy_callee_shared_call_result_names_no_handle.wado/$cm_export__run"()
             break_if b22 (is_negative_96 - start_259) < 2;
             q_530 = $sroa_t_h0_147 /u 100_i64;
             tens = local.tee digit_count_98(builtin::i32_wrap_i64($sroa_t_h0_147 - (q_530 * 100_i64))) / 10;
-            builtin::array_set_u8(bytes, is_negative_96 - 1, (48 + digit_count_98) - (tens * 10));
-            builtin::array_set_u8(bytes, is_negative_96 - 2, 48 + tens);
+            builtin::array_set<u8>(bytes, is_negative_96 - 1, (48 + digit_count_98) - (tens * 10));
+            builtin::array_set<u8>(bytes, is_negative_96 - 2, 48 + tens);
             is_negative_96 = is_negative_96 - 2;
             $sroa_t_h0_147 = q_530;
             continue l23;
         };
     };
     if is_negative_96 > start_259 {
-        builtin::array_set_u8(bytes, start_259, 48 + builtin::i32_wrap_i64($sroa_t_h0_147 %u 10_i64));
+        builtin::array_set<u8>(bytes, start_259, 48 + builtin::i32_wrap_i64($sroa_t_h0_147 %u 10_i64));
     }
     $inline_core_prelude_string_wado_String__format_value_copy_callee_shared_call_result_names_no_handle_wado__tmpl_ada6efcb41a2657d__i64___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_39: block {
         break $inline_core_prelude_string_wado_String__format_value_copy_callee_shared_call_result_names_no_handle_wado__tmpl_ada6efcb41a2657d__i64___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_39;
@@ -183,7 +183,7 @@ fn "value_copy_callee_shared_call_result_names_no_handle.wado/$cm_export__run"()
     digit_count_98 = builtin::i32_wrap_i64($sroa_t_h0_147 >> 32_i64);
     is_negative_96 = "value_copy_callee_shared_call_result_names_no_handle.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(is_negative_96);
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($sroa_out_used_543 + 1)), 0, bytes, 0, $sroa_out_used_543);
-    builtin::array_set_u8(new_repr, $sroa_out_used_543, 10);
+    builtin::array_set<u8>(new_repr, $sroa_out_used_543, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
@@ -220,7 +220,7 @@ fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
         l30: loop {
             break_if b29 i > $licm_arith_9;
             at_5 = src_start + i;
-            v = i8x16.replace_lane(15, i8x16.replace_lane(14, i8x16.replace_lane(13, i8x16.replace_lane(12, i8x16.replace_lane(11, i8x16.replace_lane(10, i8x16.replace_lane(9, i8x16.replace_lane(8, i8x16.replace_lane(7, i8x16.replace_lane(6, i8x16.replace_lane(5, i8x16.replace_lane(4, i8x16.replace_lane(3, i8x16.replace_lane(2, i8x16.replace_lane(1, i8x16.splat(builtin::array_get_value_u8(arr, at_5)), builtin::array_get_value_u8(arr, at_5 + 1)), builtin::array_get_value_u8(arr, at_5 + 2)), builtin::array_get_value_u8(arr, at_5 + 3)), builtin::array_get_value_u8(arr, at_5 + 4)), builtin::array_get_value_u8(arr, at_5 + 5)), builtin::array_get_value_u8(arr, at_5 + 6)), builtin::array_get_value_u8(arr, at_5 + 7)), builtin::array_get_value_u8(arr, at_5 + 8)), builtin::array_get_value_u8(arr, at_5 + 9)), builtin::array_get_value_u8(arr, at_5 + 10)), builtin::array_get_value_u8(arr, at_5 + 11)), builtin::array_get_value_u8(arr, at_5 + 12)), builtin::array_get_value_u8(arr, at_5 + 13)), builtin::array_get_value_u8(arr, at_5 + 14)), builtin::array_get_value_u8(arr, at_5 + 15));
+            v = i8x16.replace_lane(15, i8x16.replace_lane(14, i8x16.replace_lane(13, i8x16.replace_lane(12, i8x16.replace_lane(11, i8x16.replace_lane(10, i8x16.replace_lane(9, i8x16.replace_lane(8, i8x16.replace_lane(7, i8x16.replace_lane(6, i8x16.replace_lane(5, i8x16.replace_lane(4, i8x16.replace_lane(3, i8x16.replace_lane(2, i8x16.replace_lane(1, i8x16.splat(builtin::array_get_value<u8>(arr, at_5)), builtin::array_get_value<u8>(arr, at_5 + 1)), builtin::array_get_value<u8>(arr, at_5 + 2)), builtin::array_get_value<u8>(arr, at_5 + 3)), builtin::array_get_value<u8>(arr, at_5 + 4)), builtin::array_get_value<u8>(arr, at_5 + 5)), builtin::array_get_value<u8>(arr, at_5 + 6)), builtin::array_get_value<u8>(arr, at_5 + 7)), builtin::array_get_value<u8>(arr, at_5 + 8)), builtin::array_get_value<u8>(arr, at_5 + 9)), builtin::array_get_value<u8>(arr, at_5 + 10)), builtin::array_get_value<u8>(arr, at_5 + 11)), builtin::array_get_value<u8>(arr, at_5 + 12)), builtin::array_get_value<u8>(arr, at_5 + 13)), builtin::array_get_value<u8>(arr, at_5 + 14)), builtin::array_get_value<u8>(arr, at_5 + 15));
             builtin::store_v128(ptr + i, v);
             i = i + 16;
             continue l30;
@@ -228,20 +228,20 @@ fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     };
     if i <= (len - 8) {
         $licm_arith_9 = src_start + i;
-        w = ((((((builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, $licm_arith_9)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, $licm_arith_9 + 1)) << 8_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, $licm_arith_9 + 2)) << 16_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, $licm_arith_9 + 3)) << 24_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, $licm_arith_9 + 4)) << 32_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, $licm_arith_9 + 5)) << 40_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, $licm_arith_9 + 6)) << 48_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, $licm_arith_9 + 7)) << 56_i64);
+        w = ((((((builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 1)) << 8_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 2)) << 16_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 3)) << 24_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 4)) << 32_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 5)) << 40_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 6)) << 48_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 7)) << 56_i64);
         builtin::store_i64(ptr + i, w);
         i = i + 8;
     }
     b32: block {
         l33: loop {
             break_if b32 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
-            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
+            builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, src_start + i));
             i = i + 1;
-            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
+            builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, src_start + i));
             i = i + 1;
-            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
+            builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, src_start + i));
             i = i + 1;
-            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
+            builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, src_start + i));
             i = i + 1;
             continue l33;
         };
@@ -249,7 +249,7 @@ fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     b34: block {
         l35: loop {
             break_if b34 i >= len;
-            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
+            builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, src_start + i));
             i = i + 1;
             continue l35;
         };

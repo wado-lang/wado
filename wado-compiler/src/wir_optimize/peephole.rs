@@ -1092,7 +1092,7 @@ fn try_fold_boolean_select(instr: &mut WirInstr, null: &Nullability) -> bool {
 ///
 /// - `I32Load8U` / `I32Load16U` zero-extend from memory and are always in the
 ///   8-bit / 16-bit unsigned range.
-/// - `ArrayGetU` on a packed `u8` / `u16` array field returns a zero-extended
+/// - `ArrayGet` on a packed `u8` / `u16` array field returns a zero-extended
 ///   byte / short.
 /// - `I32And` with a constant mask bounds the result to `mask + 1`.
 /// - A remainder by a constant `k` is below `k`, a right shift by `n` clears
@@ -1104,11 +1104,11 @@ fn unsigned_bit_width(instr: &WirInstr) -> Option<u32> {
     match instr {
         WirInstr::I32Load8U { .. } => Some(8),
         WirInstr::I32Load16U { .. } => Some(16),
-        WirInstr::ArrayGetU {
+        WirInstr::ArrayGet {
             result_ty: WirType::U8 | WirType::Bool,
             ..
         } => Some(8),
-        WirInstr::ArrayGetU {
+        WirInstr::ArrayGet {
             result_ty: WirType::U16,
             ..
         } => Some(16),
@@ -1414,10 +1414,6 @@ fn is_boolean_valued(instr: &WirInstr) -> bool {
                 result_ty: WirType::Bool,
                 ..
             }
-            | WirInstr::ArrayGetU {
-                result_ty: WirType::Bool,
-                ..
-            }
     )
 }
 
@@ -1521,9 +1517,7 @@ fn static_ref_type(instr: &WirInstr) -> Option<(WirTypeId, bool)> {
         WirInstr::LocalGet { result_ty, .. }
         | WirInstr::GlobalGet { result_ty, .. }
         | WirInstr::StructGet { result_ty, .. }
-        | WirInstr::ArrayGet { result_ty, .. }
-        | WirInstr::ArrayGetS { result_ty, .. }
-        | WirInstr::ArrayGetU { result_ty, .. } => match result_ty {
+        | WirInstr::ArrayGet { result_ty, .. } => match result_ty {
             WirType::Ref { type_id, nullable } => Some((type_id.clone(), *nullable)),
             _ => None,
         },
@@ -2133,6 +2127,19 @@ mod tests {
         }));
         try_fold_sign_extension(&mut instr);
         assert_matches!(instr, WirInstr::I32Load8S { .. });
+    }
+
+    #[test]
+    fn a_byte_array_read_drops_its_mask() {
+        let read = WirInstr::ArrayGet {
+            type_id: tid(0),
+            array: Box::new(local_get("a", WirType::I32)),
+            index: Box::new(WirInstr::I32Const(0)),
+            result_ty: WirType::U8,
+        };
+        let mut instr = WirInstr::I32And(Box::new(read), Box::new(WirInstr::I32Const(0xFF)));
+        assert!(try_drop_mask(&mut instr));
+        assert_matches!(instr, WirInstr::ArrayGet { .. });
     }
 
     #[test]
