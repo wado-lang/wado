@@ -1549,8 +1549,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let Some(frame) = self.infer_holes.frame.take() else {
             return ask(self);
         };
-        let (answer, frame) =
-            util::replaced(self, |e| &mut e.annotate_ctx.trait_ctx, frame, ask);
+        let (answer, frame) = util::replaced(self, |e| &mut e.annotate_ctx.trait_ctx, frame, ask);
         self.infer_holes.frame = Some(frame);
         answer
     }
