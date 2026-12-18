@@ -49,11 +49,9 @@ pub(super) fn lower_nullable_refs(module: &mut WirPackage) {
                 retype_case_struct(&mut local.ty, &module.types, &nullable_map);
             }
         }
-        if let Some(body) = &mut func.body {
-            transform_body(body, &module.types, &nullable_map);
-            if result_nullable.iter().any(|&n| n) {
-                strip_nonnull_in_multivalue_returns(body, &result_nullable);
-            }
+        transform_body(&mut func.body, &module.types, &nullable_map);
+        if result_nullable.iter().any(|&n| n) {
+            strip_nonnull_in_multivalue_returns(&mut func.body, &result_nullable);
         }
     }
 

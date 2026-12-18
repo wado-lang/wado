@@ -145,7 +145,7 @@ pub(super) fn slot_flatten_candidates(
     let mut out = Vec::new();
     for (i, func) in module.functions.iter().enumerate() {
         let func_id_index = module.defined_func_index(i);
-        if pinned.contains(&func_id_index) || func.body.is_none() {
+        if pinned.contains(&func_id_index) {
             continue;
         }
         let ft = module.types[func.type_id.index() as usize].expect_func();
@@ -162,8 +162,8 @@ pub(super) fn slot_flatten_candidates(
             if new_arity > MAX_PER_CASE_RESULT_FIELDS {
                 continue;
             }
-            let body = func.body.as_ref().unwrap();
-            if !body
+            if !func
+                .body
                 .iter()
                 .all(|instr| all_returns_decompose(instr, arity, slot, v_idx, module))
             {
@@ -346,10 +346,10 @@ pub(super) fn validate_slot_sites(
         .functions
         .iter()
         .map(|func| {
-            func.body
-                .as_deref()
-                .filter(|body| body.iter().any(|i| body_calls_any(i, &cand_ids)))
-                .map(LocalDefUse::of_body)
+            let body = &func.body;
+            body.iter()
+                .any(|i| body_calls_any(i, &cand_ids))
+                .then(|| LocalDefUse::of_body(body))
         })
         .collect();
     cands
@@ -362,7 +362,7 @@ pub(super) fn validate_slot_sites(
                 let Some(def_use) = &sites[i] else {
                     continue;
                 };
-                let body = func.body.as_ref().unwrap();
+                let body = &func.body;
                 // Every reference to the candidate must be a multi-value bind we
                 // can rewrite. A `Return(Call(f))` tail call (or any other raw
                 // call) would keep the old arity after we widen the signature,
@@ -476,23 +476,14 @@ pub(super) fn apply_slot_flatten(module: &mut WirPackage, confirmed: &[SlotFlatt
         module.types.push(WirTypeDef::Func(new_ft));
         let func = &mut module.functions[cand.func_idx];
         func.type_id = WirTypeId::new(new_type_idx, func.type_id.fq().into());
-        if let Some(body) = &mut func.body {
-            for instr in body.iter_mut() {
-                rewrite_slot_returns(instr, cand, old_arity);
-            }
+        for instr in &mut func.body {
+            rewrite_slot_returns(instr, cand, old_arity);
         }
     }
 
     // Step B: call sites in all bodies.
     for func in &mut module.functions {
-        let WirFunction {
-            body: Some(body),
-            locals,
-            ..
-        } = func
-        else {
-            continue;
-        };
+        let WirFunction { body, locals, .. } = func;
         rewrite_slot_call_sites(body, locals, &by_func, &module.types);
     }
 }

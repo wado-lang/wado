@@ -18,9 +18,7 @@ use super::util::{count_local_gets, is_side_effect_free, may_trap_in};
 
 pub(super) fn elide_dead_stores(module: &mut WirPackage, exec: &Executor) {
     exec.for_each_mut(&mut module.functions, |func| {
-        if let Some(body) = &mut func.body {
-            while elide_dead_stores_in_body(body, &func.locals) {}
-        }
+        while elide_dead_stores_in_body(&mut func.body, &func.locals) {}
     });
 }
 

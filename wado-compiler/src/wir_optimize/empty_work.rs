@@ -35,14 +35,7 @@ fn elide_calls_to_empty_functions(module: &mut WirPackage) -> bool {
     let nonnull_calls = nonnull_result_functions(module);
     let mut changed = false;
     for func in &mut module.functions {
-        let WirFunction {
-            body: Some(body),
-            locals,
-            ..
-        } = func
-        else {
-            continue;
-        };
+        let WirFunction { body, locals, .. } = func;
         if !body.iter().any(|instr| holds_call_into(instr, &empty)) {
             continue;
         }
@@ -64,7 +57,7 @@ fn elide_calls_to_empty_functions(module: &mut WirPackage) -> bool {
 /// Emit ends a function with results in `unreachable`, so an empty body does
 /// nothing only where the function returns nothing.
 fn does_nothing(module: &WirPackage, func: &WirFunction) -> bool {
-    func.body.as_ref().is_some_and(Vec::is_empty)
+    func.body.is_empty()
         && module.types[func.type_id.index() as usize]
             .expect_func()
             .results
@@ -134,9 +127,7 @@ fn flag_setters(module: &WirPackage) -> IndexMap<u32, String> {
         let mut changed = false;
         for (position, func) in module.functions.iter().enumerate() {
             let index = module.defined_func_index(position);
-            let Some(body) = &func.body else {
-                continue;
-            };
+            let body = &func.body;
             if setters.contains_key(&index) {
                 continue;
             }
@@ -214,13 +205,11 @@ fn remove_dead_once_guards(module: &mut WirPackage) -> bool {
         return false;
     }
     for func in &mut module.functions {
-        if let Some(body) = &mut func.body {
-            DeadGuardRemover {
-                dead: &dead,
-                setters: &setters,
-            }
-            .visit_body(body);
+        DeadGuardRemover {
+            dead: &dead,
+            setters: &setters,
         }
+        .visit_body(&mut func.body);
     }
     true
 }
@@ -298,7 +287,7 @@ mod tests {
             func("effect", vec![WirInstr::Unreachable]),
         ]);
         elide_empty_work(&mut module);
-        let body = module.functions[1].body.as_ref().unwrap();
+        let body = &module.functions[1].body;
         assert!(
             matches!(body.as_slice(), [WirInstr::Drop(d), WirInstr::Drop(c)]
                 if matches!(**d, WirInstr::I32DivS(..)) && matches!(**c, WirInstr::Call { .. })),
@@ -314,9 +303,9 @@ mod tests {
             func("top", vec![call(1, Vec::new()), WirInstr::Unreachable]),
         ]);
         elide_empty_work(&mut module);
-        assert!(module.functions[1].body.as_ref().unwrap().is_empty());
+        assert!(module.functions[1].body.is_empty());
         assert!(matches!(
-            module.functions[2].body.as_ref().unwrap().as_slice(),
+            module.functions[2].body.as_slice(),
             [WirInstr::Unreachable]
         ));
     }
@@ -334,7 +323,7 @@ mod tests {
         ]);
         elide_empty_work(&mut module);
         assert!(matches!(
-            module.functions[1].body.as_ref().unwrap().as_slice(),
+            module.functions[1].body.as_slice(),
             [WirInstr::Drop(c)] if matches!(**c, WirInstr::Call { .. })
         ));
     }
@@ -386,7 +375,7 @@ mod tests {
             vec![guard("dead"), guard("read"), read_elsewhere],
         )]);
         elide_empty_work(&mut module);
-        let body = module.functions[0].body.as_ref().unwrap();
+        let body = &module.functions[0].body;
         assert_eq!(body.len(), 2);
         assert_eq!(
             once_guard_flag(&body[0], &IndexMap::default()),
@@ -401,13 +390,13 @@ mod tests {
             func("f$cold0", vec![WirInstr::Rare(Mark::ColdPath), set("dead")]),
         ]);
         elide_empty_work(&mut module);
-        assert!(module.functions[0].body.as_ref().unwrap().is_empty());
+        assert!(module.functions[0].body.is_empty());
 
         let mut module = package(vec![
             func("f", vec![guard_with("dead", call(1, Vec::new()))]),
             func("sets_another", vec![set("other")]),
         ]);
         elide_empty_work(&mut module);
-        assert_eq!(module.functions[0].body.as_ref().unwrap().len(), 1);
+        assert_eq!(module.functions[0].body.len(), 1);
     }
 }

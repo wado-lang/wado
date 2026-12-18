@@ -40,8 +40,7 @@ pub(super) fn lay_out_locals(func: &mut WirFunction) {
             group.members.into_iter().map(|(local, _)| local)
         })
         .collect();
-    func.locals
-        .reorder(&order, func.body.as_deref_mut().unwrap_or(&mut []));
+    func.locals.reorder(&order, &mut func.body);
 }
 
 /// Drop `func`'s locals nothing reads or writes, keeping the rest in order, so
@@ -54,8 +53,7 @@ pub(super) fn drop_unreferenced_locals(func: &mut WirFunction) {
         .map(|(local, _)| local)
         .filter(|local| uses[local.index()] > 0)
         .collect();
-    func.locals
-        .reorder(&order, func.body.as_deref_mut().unwrap_or(&mut []));
+    func.locals.reorder(&order, &mut func.body);
 }
 
 struct Group {
