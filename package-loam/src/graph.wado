@@ -791,12 +791,13 @@ fn defaults_kept(node: &Node, opset: Option<i64>, attrs: List<Attr>) -> List<Att
 
 /// The operators the analyses read, which a function body is written in.
 global CORE: List<OnnxOp> = [
-    _::Abs, _::Acos, _::Acosh, _::Add, _::ArgMax, _::Asin, _::Asinh, _::Atan, _::Atanh, _::Cast, _::CastLike, _::Ceil,
-    _::Concat, _::Constant, _::ConstantOfShape, _::Conv, _::Cos, _::Cosh, _::Div, _::Equal, _::Erf, _::Exp, _::Expand,
-    _::Flatten, _::Floor, _::Gather, _::Gemm, _::Greater, _::GreaterOrEqual, _::Identity, _::If, _::Less, _::LessOrEqual,
-    _::Log, _::MatMul, _::Max, _::MaxPool, _::Min, _::Mod, _::Mul, _::Neg, _::Pow, _::Range, _::ReduceMean, _::ReduceSum,
-    _::Relu, _::Reshape, _::Round, _::Shape, _::Sigmoid, _::Sin, _::Sinh, _::Slice, _::Softmax, _::Split, _::Sqrt,
-    _::Squeeze, _::Sub, _::Tan, _::Tanh, _::Transpose, _::Unsqueeze, _::Where, _::ComMicrosoftGroupQueryAttention,
+    _::Abs, _::Acos, _::Acosh, _::Add, _::And, _::ArgMax, _::Asin, _::Asinh, _::Atan, _::Atanh, _::BitShift,
+    _::BitwiseAnd, _::BitwiseOr, _::BitwiseXor, _::Cast, _::CastLike, _::Ceil, _::Concat, _::Constant,
+    _::ConstantOfShape, _::Conv, _::Cos, _::Cosh, _::Div, _::Equal, _::Erf, _::Exp, _::Expand, _::Flatten, _::Floor,
+    _::Gather, _::Gemm, _::Greater, _::GreaterOrEqual, _::Identity, _::If, _::Less, _::LessOrEqual, _::Log, _::MatMul,
+    _::Max, _::MaxPool, _::Min, _::Mod, _::Mul, _::Neg, _::Or, _::Pow, _::Range, _::ReduceMean, _::ReduceSum, _::Relu,
+    _::Reshape, _::Round, _::Shape, _::Sigmoid, _::Sin, _::Sinh, _::Slice, _::Softmax, _::Split, _::Sqrt, _::Squeeze,
+    _::Sub, _::Tan, _::Tanh, _::Transpose, _::Unsqueeze, _::Where, _::Xor, _::ComMicrosoftGroupQueryAttention,
     _::ComMicrosoftMatMulNBits, _::ComMicrosoftGatherBlockQuantized, _::ComMicrosoftQMoE,
 ];
 
@@ -866,9 +867,8 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::GlobalAveragePool, needed: 1, stretched: [], write: global_average_pool },
     Function { op: _::MeanVarianceNormalization, needed: 1, stretched: [], write: mean_variance_normalization },
     Function { op: _::Not, needed: 1, stretched: [], write: negation },
-    Function { op: _::And, needed: 2, stretched: [], write: logical },
-    Function { op: _::Or, needed: 2, stretched: [], write: logical },
-    Function { op: _::Xor, needed: 2, stretched: [], write: logical },
+    Function { op: _::BitwiseNot, needed: 1, stretched: [], write: bitwise_not },
+    Function { op: _::BitShift, needed: 2, stretched: [], write: bit_shift },
     Function { op: _::IsNaN, needed: 1, stretched: [], write: is_nan },
     Function { op: _::IsInf, needed: 1, stretched: [], write: is_inf },
 ];
@@ -1587,26 +1587,74 @@ fn negation(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), 
     return Result::Ok(());
 }
 
-/// `And`, `Or` and `Xor`: "Returns the tensor resulted from performing the
-/// `and` [`or`, `xor`] logical operation elementwise on the input tensors `A`
-/// and `B`". Over the operands as 0 and 1 they are the product, the greater,
-/// and the difference, which is not 0 where the two differ. The node's
-/// attributes go to that arithmetic, which aligns B at A's `axis` before opset 7.
-fn logical(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.handed_on();
-    body.computes_in(ElementKind::F32);
-    let op = match node.op {
-        _::And => OnnxOp::Mul,
-        _::Or => OnnxOp::Max,
-        _::Xor => OnnxOp::Sub,
-        _ => unreachable(),
-    };
-    let ab = body.node(op, [
-        body.cast(node.inputs[0]),
-        body.cast(node.inputs[1]),
-    ], node.attrs);
-    body.output(body.cast_to(ab, ElementKind::Bool), &node);
+/// `BitwiseNot`: "Returns the bitwise not of the input tensor element-wise",
+/// as the bits of x's value in int64, which extends its sign or its zeros, xored
+/// with all ones and wrapped to its width again.
+fn bitwise_not(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    integer_bits(decomposed)?;
+    let x = body.widened(decomposed, 0);
+    body.output(body.binary(_::CastLike, &body.binary(_::BitwiseXor, &x, &body.constant(-1.0)), &node.inputs[0]), &node);
     return Result::Ok(());
+}
+
+/// `BitShift`, in int64 as `bitwise_not` computes. "If Y is negative, or is
+/// greater than or equal to the number of bits of T, then the result is
+/// whatever the sign bit extension alone produces: -1 for a right shift on a
+/// negative X, where the fill is a sign bit of 1, and 0 in every other case."
+/// Opset 11 leaves those amounts open, and the core shifts take none of them, so
+/// a right shift moves by 63 instead, which leaves the sign alone, and a left
+/// shift is replaced by 0.
+fn bit_shift(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let direction = decomposed.string_attr("direction")?;
+    let bits = integer_bits(decomposed)?;
+    let x = body.widened(decomposed, 0);
+    let y = body.cast(node.inputs[1]);
+    let outside = body.binary(_::Or, &body.binary(_::Less, &y, &body.constant(0.0)), &body.binary(
+        _::GreaterOrEqual,
+        &y,
+        &body.constant(bits as f32),
+    ));
+    let direction_attr = |value: String| [
+        Attr {
+            name: "direction",
+            values: [value],
+            is_list: false,
+            is_string: true,
+        },
+    ] as List<Attr>;
+    let z = match direction {
+        "LEFT" => body.node(_::Where, [
+            outside,
+            body.constant(0.0),
+            body.node(_::BitShift, [x, y], direction_attr("LEFT")),
+        ], []),
+        "RIGHT" => body.node(
+            _::BitShift,
+            [x, body.node(_::Where, [outside, body.constant(63.0), y], [])],
+            direction_attr("RIGHT"),
+        ),
+        other => {
+            return Result::Err(`${node.site()}: direction ${other} is neither LEFT nor RIGHT`);
+        },
+    };
+    body.output(body.binary(_::CastLike, &z, &node.inputs[0]), &node);
+    return Result::Ok(());
+}
+
+/// How many bits the integer operand 0 of a bitwise operator holds.
+fn integer_bits(decomposed: &Decomposed) -> Result<i32, String> {
+    let node = &decomposed.node;
+    let Some(element) = decomposed.elements[0] else {
+        return Result::Err(`${node.site()}: the element of ${node.inputs[0]} is not known`);
+    };
+    if element.is_float() || element == ElementKind::Bool {
+        return Result::Err(
+            `${node.site()}: operand ${node.inputs[0]} is ${element}, and ${node.op} reads an integer's bits`,
+        );
+    }
+    return Result::Ok(8 * element.width());
 }
 
 /// `IsNaN`: "Returns which elements of the input are NaN". A NaN is the one

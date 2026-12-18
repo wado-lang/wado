@@ -29,6 +29,7 @@ use {
     AttentionOptions,
     Branches,
     ComputedOp,
+    Computes,
     CoreOp,
     CoreNode,
     RunOp,
@@ -753,7 +754,7 @@ fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Result<(), In
         Attention(options) => {
             let read = materialize_read(operation, &ATTENTION_FACTS, scope)?;
             let shapes = attention(operation, options, &scope.shapes, &scope.known, &mut scope.owed, &mut scope.axes)?;
-            hold_results(operation, [shapes, shared_element(&site, &read, &scope.elements, false)?], scope)?;
+            hold_results(operation, [shapes, shared_element(&site, &read, &scope.elements, Computes::Floats)?], scope)?;
         },
     }
     return Result::Ok(());
@@ -815,7 +816,7 @@ fn typed_results(
     let origin = &operation.origin;
     let operand = |index: i32| scope.shapes[operation.operands[index]];
     let element = |index: i32| scope.elements.get(operation.operands[index]);
-    let computed_in = |integers: bool| shared_element(origin, &operation.operands, &scope.elements, integers);
+    let computed_in = |computes: Computes| shared_element(origin, &operation.operands, &scope.elements, computes);
     let broadcast = |a: &Shape, b: &Shape, scope: &mut Checked| at_node(
         origin,
         a.elementwise(b, origin.op.name(), &mut scope.owed, &mut scope.axes),
@@ -823,14 +824,14 @@ fn typed_results(
     let one: Result<[Shape, Option<ElementKind>], InferError> = match *op {
         Unary(_) => Result::Ok([
             operand(0),
-            computed_in(false)?,
+            computed_in(_::Floats)?,
         ]),
-        Binary(k) => {
-            let e = computed_in(!k matches { _::Power })?;
+        Binary(_) => {
+            let e = computed_in(op.paired_in().unwrap())?;
             Result::Ok([broadcast(&operand(0), &operand(1), scope)?, e]);
         },
         Compare(_) => {
-            computed_in(true)?;
+            computed_in(op.paired_in().unwrap())?;
             Result::Ok([
                 broadcast(&operand(0), &operand(1), scope)?,
                 Option::Some(ElementKind::Bool),
@@ -860,7 +861,7 @@ fn typed_results(
         ]),
         Reduce(r) => Result::Ok([
             r.shape(&operand(0), r.keep),
-            computed_in(r.reducer matches { _::Sum })?,
+            computed_in(if r.reducer matches { _::Sum } { Computes::Numbers } else { Computes::Floats })?,
         ]),
         ArgMax(r) => {
             if let Some(p) = element(0) && !p.is_float() {
@@ -884,7 +885,7 @@ fn typed_results(
         },
         Softmax(_) => Result::Ok([
             operand(0),
-            computed_in(false)?,
+            computed_in(_::Floats)?,
         ]),
         // Only an integer range reaches the run: `range_count` reads its
         // bounds as integers, and a float one folds.
@@ -894,7 +895,7 @@ fn typed_results(
                 Shape {
                     axes: [new_axis(&operation.results[0], 0, count, &mut scope.axes)],
                 },
-                computed_in(true)?,
+                computed_in(_::Numbers)?,
             ]);
         },
         Fill(value) => Result::Ok([
@@ -977,7 +978,7 @@ fn typed_results(
                 return Result::Err(InferError::ScalarOperand(origin.name));
             }
             let product = at_node(origin, a.matmul(&b, origin.op.name(), &mut scope.owed, &mut scope.axes))?;
-            Result::Ok([product, computed_in(false)?]);
+            Result::Ok([product, computed_in(_::Floats)?]);
         },
         Gemm(g) => {
             let a = gemm_matrix(origin, operand(0), 0, g.trans_a)?;
@@ -986,13 +987,13 @@ fn typed_results(
             if operation.operands.len() == 3 {
                 unidirectional(origin, 2, &operand(2), &product, &mut scope.owed, &mut scope.axes)?;
             }
-            Result::Ok([product, computed_in(false)?]);
+            Result::Ok([product, computed_in(_::Floats)?]);
         },
         MaxPool(window) => {
             let x = operand(0);
             Result::Ok([
                 windowed(operation, [x.axes[0], x.axes[1]], &window, &mut scope.axes)?,
-                computed_in(false)?,
+                computed_in(_::Floats)?,
             ]);
         },
         Conv(c) => {
@@ -1011,7 +1012,7 @@ fn typed_results(
             }
             Result::Ok([
                 windowed(operation, [x.axes[0], w.axes[0]], &c.window, &mut scope.axes)?,
-                computed_in(false)?,
+                computed_in(_::Floats)?,
             ]);
         },
         PackedMatMul(p) => {
@@ -1045,7 +1046,7 @@ fn shared_element(
     origin: &Origin,
     operands: &List<String>,
     elements: &HashMap<String, ElementKind>,
-    integers: bool,
+    computes: Computes,
 ) -> Result<Option<ElementKind>, InferError> {
     let op = origin.op;
     let mut first: Option<String> = null;
@@ -1054,8 +1055,8 @@ fn shared_element(
         let Some(p) = elements.get(input) else {
             continue;
         };
-        if !p.is_float() && !(p.is_signed_integer() && integers) {
-            return Result::Err(refusal(origin, `operand ${input} is ${p}, and ${op} computes in a float`));
+        if !computes.admits(p) {
+            return Result::Err(refusal(origin, `operand ${input} is ${p}, and ${op} computes in ${computes}`));
         }
         if let Some(e) = element && e != p {
             return Result::Err(refusal(
