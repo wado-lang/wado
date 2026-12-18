@@ -75,7 +75,7 @@ fn "const_global_scalar_read.wado/run"() with Stdout {
     let tens: i32;
     let x: i64;
     let q: u64;
-    let out_30: ref "core:prelude/string.wado//String";
+    let out_29: ref "core:prelude/string.wado//String";
     let arr: ref Array<u8>;
     total = 0;
     j = 0;
@@ -101,7 +101,7 @@ fn "const_global_scalar_read.wado/run"() with Stdout {
             continue l3;
         };
     };
-    out_30 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
+    out_29 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
     $inline_core_prelude_string_wado_String__internal_push_view_27: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_27;
     };
@@ -169,22 +169,22 @@ fn "const_global_scalar_read.wado/run"() with Stdout {
         break $inline_count_digits_u64_1: 20;
     };
     if j {
-        if @unlikely(local.tee j(0 + 1) > builtin::array_len(out_30.repr)) {
+        if @unlikely(local.tee j(0 + 1) > builtin::array_len(out_29.repr)) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_30, j);
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_29, j);
         }
-        start_200 = out_30.used;
-        out_30.used = j;
-        builtin::array_set_u8(out_30.repr, start_200, 45);
+        start_200 = out_29.used;
+        out_29.used = j;
+        builtin::array_set_u8(out_29.repr, start_200, 45);
     } else {
     }
-    if @unlikely(local.tee j(out_30.used + total) > builtin::array_len(out_30.repr)) {
+    if @unlikely(local.tee j(out_29.used + total) > builtin::array_len(out_29.repr)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_30, j);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_29, j);
     }
-    start_200 = out_30.used;
-    out_30.used = j;
-    arr = out_30.repr;
+    start_200 = out_29.used;
+    out_29.used = j;
+    arr = out_29.repr;
     total = start_200 + total;
     b26: block {
         l27: loop {
@@ -207,7 +207,7 @@ fn "const_global_scalar_read.wado/run"() with Stdout {
     total = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
     j = builtin::i32_wrap_i64(x >> 32_i64);
     total = "const_global_scalar_read.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(total);
-    builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(local.tee start_200(out_30.used) + 1)), 0, out_30.repr, 0, start_200);
+    builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(local.tee start_200(out_29.used) + 1)), 0, out_29.repr, 0, start_200);
     builtin::array_set_u8(arr, start_200, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {

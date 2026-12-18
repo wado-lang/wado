@@ -1000,14 +1000,15 @@ fn "core:prelude/async.wado/cm_await_copy"(handle) {
 
 fn "core:prelude/fpfmt.wado/pow10"(n) {
     let self_12: i32;
-    let $contract_arg_0: ref "core:prelude/list.wado//List<u64>";
-    self_12 = local.tee $contract_arg_0(global:core:prelude/fpfmt.wado::POW10).used;
+    let self_6: ref "core:prelude/list.wado//List<u64>";
+    self_6 = global:core:prelude/fpfmt.wado::POW10;
+    self_12 = global:core:prelude/fpfmt.wado::POW10.used;
     if @unlikely(n >=u self_12) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<u64>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(n, self_12, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/fpfmt.wado:33"), used: 26 });
         unreachable;
     }
-    return builtin::array_get_value<u64>($contract_arg_0.repr, n);
+    return builtin::array_get_value<u64>(self_6.repr, n);
 }
 
 fn "core:prelude/fpfmt.wado/u64_bit_len"(x) {
@@ -1050,35 +1051,37 @@ fn "core:prelude/fpfmt.wado/mul_pow10"(p) {
     let p1_hi: i64;
     let q: i32;
     let self_52: i32;
-    let $contract_arg_0_41: ref "core:prelude/list.wado//List<u64>";
+    let self_46: ref "core:prelude/list.wado//List<u64>";
+    let $contract_arg_1: ref "core:prelude/list.wado//List<u64>";
     q = p / 27;
     if local.tee p(p % 27) < 0 {
         q = q - 1;
         p = p + 27;
     }
     q = (q - -13) * 3;
-    self_52 = local.tee $contract_arg_0_41(global:core:prelude/fpfmt.wado::POW10_FINE).used;
+    self_46 = global:core:prelude/fpfmt.wado::POW10_FINE;
+    self_52 = global:core:prelude/fpfmt.wado::POW10_FINE.used;
     if @unlikely(p >=u self_52) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<u64>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(p, self_52, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/fpfmt.wado:185"), used: 27 });
         unreachable;
     }
-    f = builtin::array_get_value<u64>($contract_arg_0_41.repr, p);
-    multivalue_bind [p2_lo, p2_hi] = i64.mul_wide_u(p = local.tee $contract_arg_0_41(global:core:prelude/fpfmt.wado::POW10_COARSE).used; if @unlikely(q >=u p) {
+    f = builtin::array_get_value<u64>(self_46.repr, p);
+    multivalue_bind [p2_lo, p2_hi] = i64.mul_wide_u(self_46 = global:core:prelude/fpfmt.wado::POW10_COARSE; p = global:core:prelude/fpfmt.wado::POW10_COARSE.used; if @unlikely(q >=u p) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<u64>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(q, p, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/fpfmt.wado:209"), used: 27 });
         unreachable;
-    }; builtin::array_get_value<u64>($contract_arg_0_41.repr, q), f);
-    multivalue_bind [p1_lo, p1_hi] = i64.mul_wide_u($contract_arg_0_41 = global:core:prelude/fpfmt.wado::POW10_COARSE; p = q + 1; self_52 = $contract_arg_0_41.used; if @unlikely(p >= self_52) {
+    }; builtin::array_get_value<u64>(self_46.repr, q), f);
+    multivalue_bind [p1_lo, p1_hi] = i64.mul_wide_u(self_46 = global:core:prelude/fpfmt.wado::POW10_COARSE; $contract_arg_1 = global:core:prelude/fpfmt.wado::POW10_COARSE; p = q + 1; self_52 = $contract_arg_1.used; if @unlikely(p >= self_52) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<u64>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(p, self_52, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/fpfmt.wado:210"), used: 27 });
         unreachable;
-    }; builtin::array_get_value<u64>($contract_arg_0_41.repr, p), f);
-    multivalue_bind [f, p0_hi] = i64.mul_wide_u($contract_arg_0_41 = global:core:prelude/fpfmt.wado::POW10_COARSE; p = q + 2; q = $contract_arg_0_41.used; if @unlikely(p >= q) {
+    }; builtin::array_get_value<u64>(self_46.repr, p), f);
+    multivalue_bind [f, p0_hi] = i64.mul_wide_u(self_46 = global:core:prelude/fpfmt.wado::POW10_COARSE; $contract_arg_1 = global:core:prelude/fpfmt.wado::POW10_COARSE; p = q + 2; q = $contract_arg_1.used; if @unlikely(p >= q) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<u64>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(p, q, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/fpfmt.wado:211"), used: 27 });
         unreachable;
-    }; builtin::array_get_value<u64>($contract_arg_0_41.repr, p), f);
+    }; builtin::array_get_value<u64>(self_46.repr, p), f);
     p1_lo = builtin::i64_extend_i32_u(local.tee p0_hi(p1_lo + p0_hi) <u p1_lo);
     p1_lo = local.tee p1_hi(p2_lo + p1_hi) + p1_lo;
     p2_lo = p2_hi + (builtin::i64_extend_i32_u(p1_hi <u p2_lo) + builtin::i64_extend_i32_u(p1_lo <u p1_hi));
@@ -1108,13 +1111,14 @@ fn "core:prelude/fpfmt.wado/get_pow10"(p) {
     let p1_hi: i64;
     let self_13: i32;
     let self_66: i32;
-    let $contract_arg_0_2: ref "core:prelude/list.wado//List<u64>";
+    let self_7: ref "core:prelude/list.wado//List<u64>";
+    let $contract_arg_1: ref "core:prelude/list.wado//List<u64>";
     if p <u 27 {
-        return self_13 = local.tee $contract_arg_0_2(global:core:prelude/fpfmt.wado::POW10_FINE).used; if @unlikely(p >= self_13) {
+        return self_7 = global:core:prelude/fpfmt.wado::POW10_FINE; self_13 = global:core:prelude/fpfmt.wado::POW10_FINE.used; if @unlikely(p >= self_13) {
             cold_path;
             "core:prelude/list.wado/core:prelude/list.wado/List<u64>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(p, self_13, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/fpfmt.wado:185"), used: 27 });
             unreachable;
-        }; builtin::array_get_value<u64>($contract_arg_0_2.repr, p), 0_i64;
+        }; builtin::array_get_value<u64>(self_7.repr, p), 0_i64;
     }
     block {
         self_13 = p / 27;
@@ -1123,28 +1127,29 @@ fn "core:prelude/fpfmt.wado/get_pow10"(p) {
             p = p + 27;
         }
         self_13 = (self_13 - -13) * 3;
-        self_66 = local.tee $contract_arg_0_2(global:core:prelude/fpfmt.wado::POW10_FINE).used;
+        self_7 = global:core:prelude/fpfmt.wado::POW10_FINE;
+        self_66 = global:core:prelude/fpfmt.wado::POW10_FINE.used;
         if @unlikely(p >=u self_66) {
             cold_path;
             "core:prelude/list.wado/core:prelude/list.wado/List<u64>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(p, self_66, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/fpfmt.wado:185"), used: 27 });
             unreachable;
         }
-        f = builtin::array_get_value<u64>($contract_arg_0_2.repr, p);
-        multivalue_bind [p2_lo, p2_hi] = i64.mul_wide_u(p = local.tee $contract_arg_0_2(global:core:prelude/fpfmt.wado::POW10_COARSE).used; if @unlikely(self_13 >=u p) {
+        f = builtin::array_get_value<u64>(self_7.repr, p);
+        multivalue_bind [p2_lo, p2_hi] = i64.mul_wide_u(self_7 = global:core:prelude/fpfmt.wado::POW10_COARSE; p = global:core:prelude/fpfmt.wado::POW10_COARSE.used; if @unlikely(self_13 >=u p) {
             cold_path;
             "core:prelude/list.wado/core:prelude/list.wado/List<u64>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(self_13, p, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/fpfmt.wado:209"), used: 27 });
             unreachable;
-        }; builtin::array_get_value<u64>($contract_arg_0_2.repr, self_13), f);
-        multivalue_bind [p1_lo, p1_hi] = i64.mul_wide_u($contract_arg_0_2 = global:core:prelude/fpfmt.wado::POW10_COARSE; p = self_13 + 1; self_66 = $contract_arg_0_2.used; if @unlikely(p >= self_66) {
+        }; builtin::array_get_value<u64>(self_7.repr, self_13), f);
+        multivalue_bind [p1_lo, p1_hi] = i64.mul_wide_u(self_7 = global:core:prelude/fpfmt.wado::POW10_COARSE; $contract_arg_1 = global:core:prelude/fpfmt.wado::POW10_COARSE; p = self_13 + 1; self_66 = $contract_arg_1.used; if @unlikely(p >= self_66) {
             cold_path;
             "core:prelude/list.wado/core:prelude/list.wado/List<u64>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(p, self_66, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/fpfmt.wado:210"), used: 27 });
             unreachable;
-        }; builtin::array_get_value<u64>($contract_arg_0_2.repr, p), f);
-        multivalue_bind [f, p0_hi] = i64.mul_wide_u($contract_arg_0_2 = global:core:prelude/fpfmt.wado::POW10_COARSE; p = self_13 + 2; self_13 = $contract_arg_0_2.used; if @unlikely(p >= self_13) {
+        }; builtin::array_get_value<u64>(self_7.repr, p), f);
+        multivalue_bind [f, p0_hi] = i64.mul_wide_u(self_7 = global:core:prelude/fpfmt.wado::POW10_COARSE; $contract_arg_1 = global:core:prelude/fpfmt.wado::POW10_COARSE; p = self_13 + 2; self_13 = $contract_arg_1.used; if @unlikely(p >= self_13) {
             cold_path;
             "core:prelude/list.wado/core:prelude/list.wado/List<u64>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(p, self_13, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/fpfmt.wado:211"), used: 27 });
             unreachable;
-        }; builtin::array_get_value<u64>($contract_arg_0_2.repr, p), f);
+        }; builtin::array_get_value<u64>(self_7.repr, p), f);
         p1_lo = builtin::i64_extend_i32_u(local.tee p0_hi(p1_lo + p0_hi) <u p1_lo);
         p1_lo = local.tee p1_hi(p2_lo + p1_hi) + p1_lo;
         p2_lo = p2_hi + (builtin::i64_extend_i32_u(p1_hi <u p2_lo) + builtin::i64_extend_i32_u(p1_lo <u p1_hi));
@@ -1485,7 +1490,7 @@ fn "core:prelude/fpfmt.wado/parse_bits$unchecked"(d, p, $mv$format$precision, $m
     let hi_tmp: i64;
     let sticky: u64;
     let $sroa_slot_56: u64;
-    let $contract_arg_0: ref "core:prelude/list.wado//List<u64>";
+    let self_30: ref "core:prelude/list.wado//List<u64>";
     tiny = (((1 << ($mv$format$exponent_bits - 1)) - 1) + $mv$format$precision) - 2;
     b_6 = 64 - builtin::i32_wrap_i64(builtin::i64_clz(d));
     lp = (p * 108853) >> 15;
@@ -1496,13 +1501,14 @@ fn "core:prelude/fpfmt.wado/parse_bits$unchecked"(d, p, $mv$format$precision, $m
     }
     $inline_get_pow10_4: block {
         if p <u 27 {
-            self_36 = local.tee $contract_arg_0(global:core:prelude/fpfmt.wado::POW10_FINE).used;
+            self_30 = global:core:prelude/fpfmt.wado::POW10_FINE;
+            self_36 = global:core:prelude/fpfmt.wado::POW10_FINE.used;
             if @unlikely(p >= self_36) {
                 cold_path;
                 "core:prelude/list.wado/core:prelude/list.wado/List<u64>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(p, self_36, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/fpfmt.wado:185"), used: 27 });
                 unreachable;
             }
-            $sroa_slot_55 = builtin::array_get_value<u64>($contract_arg_0.repr, p);
+            $sroa_slot_55 = builtin::array_get_value<u64>(self_30.repr, p);
             $sroa_slot_56 = 0_i64;
             break $inline_get_pow10_4;
         }
@@ -1598,8 +1604,8 @@ fn "core:prelude/fpfmt.wado/compare_to_midpoint"($mv$digits$repr, $mv$digits$sta
     let $load_2: i32;
     let k_7: i32;
     let sticky: bool;
-    let $licm_repr_260: ref Array<u32>;
-    let $licm_repr_90: ref Array<u32>;
+    let $licm_repr_251: ref Array<u32>;
+    let $licm_repr_84: ref Array<u32>;
     let carry_54: u64;
     let decimal: ref "core:prelude/list.wado//List<u32>";
     let midpoint: ref "core:prelude/list.wado//List<u32>";
@@ -1608,7 +1614,7 @@ fn "core:prelude/fpfmt.wado/compare_to_midpoint"($mv$digits$repr, $mv$digits$sta
     sticky = 0;
     k_7 = 0;
     $mv$digits$end = $mv$digits$end - $mv$digits$start;
-    $licm_repr_260 = decimal.repr;
+    $licm_repr_251 = decimal.repr;
     b104: block {
         l105: loop {
             break_if b104 k_7 >= $mv$digits$end;
@@ -1624,20 +1630,20 @@ fn "core:prelude/fpfmt.wado/compare_to_midpoint"($mv$digits$repr, $mv$digits$sta
                     b108: block {
                         l109: loop {
                             break_if b108 (builtin::i64_extend_i32_s(c) + 3_i64) >= builtin::i64_extend_i32_s($load_2);
-                            carry_54 = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($licm_repr_260, c)) * 10_i64) + carry_54;
-                            builtin::array_set<u32>($licm_repr_260, c, builtin::i32_wrap_i64(carry_54));
+                            carry_54 = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($licm_repr_251, c)) * 10_i64) + carry_54;
+                            builtin::array_set<u32>($licm_repr_251, c, builtin::i32_wrap_i64(carry_54));
                             carry_54 = carry_54 >>u 32_i64;
                             c = c + 1;
-                            carry_54 = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($licm_repr_260, c)) * 10_i64) + carry_54;
-                            builtin::array_set<u32>($licm_repr_260, c, builtin::i32_wrap_i64(carry_54));
+                            carry_54 = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($licm_repr_251, c)) * 10_i64) + carry_54;
+                            builtin::array_set<u32>($licm_repr_251, c, builtin::i32_wrap_i64(carry_54));
                             carry_54 = carry_54 >>u 32_i64;
                             c = c + 1;
-                            carry_54 = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($licm_repr_260, c)) * 10_i64) + carry_54;
-                            builtin::array_set<u32>($licm_repr_260, c, builtin::i32_wrap_i64(carry_54));
+                            carry_54 = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($licm_repr_251, c)) * 10_i64) + carry_54;
+                            builtin::array_set<u32>($licm_repr_251, c, builtin::i32_wrap_i64(carry_54));
                             carry_54 = carry_54 >>u 32_i64;
                             c = c + 1;
-                            carry_54 = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($licm_repr_260, c)) * 10_i64) + carry_54;
-                            builtin::array_set<u32>($licm_repr_260, c, builtin::i32_wrap_i64(carry_54));
+                            carry_54 = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($licm_repr_251, c)) * 10_i64) + carry_54;
+                            builtin::array_set<u32>($licm_repr_251, c, builtin::i32_wrap_i64(carry_54));
                             carry_54 = carry_54 >>u 32_i64;
                             c = c + 1;
                             continue l109;
@@ -1646,8 +1652,8 @@ fn "core:prelude/fpfmt.wado/compare_to_midpoint"($mv$digits$repr, $mv$digits$sta
                     b110: block {
                         l111: loop {
                             break_if b110 c >= $load_2;
-                            carry_54 = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($licm_repr_260, c)) * 10_i64) + carry_54;
-                            builtin::array_set<u32>($licm_repr_260, c, builtin::i32_wrap_i64(carry_54));
+                            carry_54 = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($licm_repr_251, c)) * 10_i64) + carry_54;
+                            builtin::array_set<u32>($licm_repr_251, c, builtin::i32_wrap_i64(carry_54));
                             carry_54 = carry_54 >>u 32_i64;
                             c = c + 1;
                             continue l111;
@@ -1655,12 +1661,12 @@ fn "core:prelude/fpfmt.wado/compare_to_midpoint"($mv$digits$repr, $mv$digits$sta
                     };
                     if carry_54 != 0_i64 {
                         c = builtin::i32_wrap_i64(carry_54);
-                        if @unlikely($load_2 >= builtin::array_len($licm_repr_260)) {
+                        if @unlikely($load_2 >= builtin::array_len($licm_repr_251)) {
                             cold_path;
                             "core:prelude/list.wado/core:prelude/list.wado/List<u32>::grow"(decimal);
-                            $licm_repr_260 = decimal.repr;
+                            $licm_repr_251 = decimal.repr;
                         }
-                        builtin::array_set<u32>($licm_repr_260, $load_2, c);
+                        builtin::array_set<u32>($licm_repr_251, $load_2, c);
                         decimal.used = $load_2 + 1;
                     }
                     kept = kept + 1;
@@ -1681,7 +1687,7 @@ fn "core:prelude/fpfmt.wado/compare_to_midpoint"($mv$digits$repr, $mv$digits$sta
     $mv$digits$end = $mv$digits$end - 1;
     if $mv$digits$start >= 0 {
         p = $mv$digits$start;
-        $licm_repr_260 = decimal.repr;
+        $licm_repr_251 = decimal.repr;
         b115: block {
             l116: loop {
                 break_if b115 p < 13;
@@ -1691,20 +1697,20 @@ fn "core:prelude/fpfmt.wado/compare_to_midpoint"($mv$digits$repr, $mv$digits$sta
                 b117: block {
                     l118: loop {
                         break_if b117 (builtin::i64_extend_i32_s($mv$format$precision) + 3_i64) >= builtin::i64_extend_i32_s($mv$format$exponent_bits);
-                        below = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($licm_repr_260, $mv$format$precision)) * 1220703125_i64) + below;
-                        builtin::array_set<u32>($licm_repr_260, $mv$format$precision, builtin::i32_wrap_i64(below));
+                        below = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($licm_repr_251, $mv$format$precision)) * 1220703125_i64) + below;
+                        builtin::array_set<u32>($licm_repr_251, $mv$format$precision, builtin::i32_wrap_i64(below));
                         below = below >>u 32_i64;
                         $mv$format$precision = $mv$format$precision + 1;
-                        below = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($licm_repr_260, $mv$format$precision)) * 1220703125_i64) + below;
-                        builtin::array_set<u32>($licm_repr_260, $mv$format$precision, builtin::i32_wrap_i64(below));
+                        below = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($licm_repr_251, $mv$format$precision)) * 1220703125_i64) + below;
+                        builtin::array_set<u32>($licm_repr_251, $mv$format$precision, builtin::i32_wrap_i64(below));
                         below = below >>u 32_i64;
                         $mv$format$precision = $mv$format$precision + 1;
-                        below = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($licm_repr_260, $mv$format$precision)) * 1220703125_i64) + below;
-                        builtin::array_set<u32>($licm_repr_260, $mv$format$precision, builtin::i32_wrap_i64(below));
+                        below = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($licm_repr_251, $mv$format$precision)) * 1220703125_i64) + below;
+                        builtin::array_set<u32>($licm_repr_251, $mv$format$precision, builtin::i32_wrap_i64(below));
                         below = below >>u 32_i64;
                         $mv$format$precision = $mv$format$precision + 1;
-                        below = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($licm_repr_260, $mv$format$precision)) * 1220703125_i64) + below;
-                        builtin::array_set<u32>($licm_repr_260, $mv$format$precision, builtin::i32_wrap_i64(below));
+                        below = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($licm_repr_251, $mv$format$precision)) * 1220703125_i64) + below;
+                        builtin::array_set<u32>($licm_repr_251, $mv$format$precision, builtin::i32_wrap_i64(below));
                         below = below >>u 32_i64;
                         $mv$format$precision = $mv$format$precision + 1;
                         continue l118;
@@ -1713,8 +1719,8 @@ fn "core:prelude/fpfmt.wado/compare_to_midpoint"($mv$digits$repr, $mv$digits$sta
                 b119: block {
                     l120: loop {
                         break_if b119 $mv$format$precision >= $mv$format$exponent_bits;
-                        below = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($licm_repr_260, $mv$format$precision)) * 1220703125_i64) + below;
-                        builtin::array_set<u32>($licm_repr_260, $mv$format$precision, builtin::i32_wrap_i64(below));
+                        below = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($licm_repr_251, $mv$format$precision)) * 1220703125_i64) + below;
+                        builtin::array_set<u32>($licm_repr_251, $mv$format$precision, builtin::i32_wrap_i64(below));
                         below = below >>u 32_i64;
                         $mv$format$precision = $mv$format$precision + 1;
                         continue l120;
@@ -1722,12 +1728,12 @@ fn "core:prelude/fpfmt.wado/compare_to_midpoint"($mv$digits$repr, $mv$digits$sta
                 };
                 if below != 0_i64 {
                     $mv$format$precision = builtin::i32_wrap_i64(below);
-                    if @unlikely($mv$format$exponent_bits >= builtin::array_len($licm_repr_260)) {
+                    if @unlikely($mv$format$exponent_bits >= builtin::array_len($licm_repr_251)) {
                         cold_path;
                         "core:prelude/list.wado/core:prelude/list.wado/List<u32>::grow"(decimal);
-                        $licm_repr_260 = decimal.repr;
+                        $licm_repr_251 = decimal.repr;
                     }
-                    builtin::array_set<u32>($licm_repr_260, $mv$format$exponent_bits, $mv$format$precision);
+                    builtin::array_set<u32>($licm_repr_251, $mv$format$exponent_bits, $mv$format$precision);
                     decimal.used = $mv$format$exponent_bits + 1;
                 }
                 p = p - 13;
@@ -1748,7 +1754,7 @@ fn "core:prelude/fpfmt.wado/compare_to_midpoint"($mv$digits$repr, $mv$digits$sta
         p = $mv$digits$start;
     } else {
         $mv$format$precision = 0 - $mv$digits$start;
-        $licm_repr_260 = midpoint.repr;
+        $licm_repr_251 = midpoint.repr;
         b125: block {
             l126: loop {
                 break_if b125 $mv$format$precision < 13;
@@ -1758,20 +1764,20 @@ fn "core:prelude/fpfmt.wado/compare_to_midpoint"($mv$digits$repr, $mv$digits$sta
                 b127: block {
                     l128: loop {
                         break_if b127 (builtin::i64_extend_i32_s($mv$format$exponent_bits) + 3_i64) >= builtin::i64_extend_i32_s(kept);
-                        below = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($licm_repr_260, $mv$format$exponent_bits)) * 1220703125_i64) + below;
-                        builtin::array_set<u32>($licm_repr_260, $mv$format$exponent_bits, builtin::i32_wrap_i64(below));
+                        below = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($licm_repr_251, $mv$format$exponent_bits)) * 1220703125_i64) + below;
+                        builtin::array_set<u32>($licm_repr_251, $mv$format$exponent_bits, builtin::i32_wrap_i64(below));
                         below = below >>u 32_i64;
                         $mv$format$exponent_bits = $mv$format$exponent_bits + 1;
-                        below = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($licm_repr_260, $mv$format$exponent_bits)) * 1220703125_i64) + below;
-                        builtin::array_set<u32>($licm_repr_260, $mv$format$exponent_bits, builtin::i32_wrap_i64(below));
+                        below = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($licm_repr_251, $mv$format$exponent_bits)) * 1220703125_i64) + below;
+                        builtin::array_set<u32>($licm_repr_251, $mv$format$exponent_bits, builtin::i32_wrap_i64(below));
                         below = below >>u 32_i64;
                         $mv$format$exponent_bits = $mv$format$exponent_bits + 1;
-                        below = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($licm_repr_260, $mv$format$exponent_bits)) * 1220703125_i64) + below;
-                        builtin::array_set<u32>($licm_repr_260, $mv$format$exponent_bits, builtin::i32_wrap_i64(below));
+                        below = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($licm_repr_251, $mv$format$exponent_bits)) * 1220703125_i64) + below;
+                        builtin::array_set<u32>($licm_repr_251, $mv$format$exponent_bits, builtin::i32_wrap_i64(below));
                         below = below >>u 32_i64;
                         $mv$format$exponent_bits = $mv$format$exponent_bits + 1;
-                        below = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($licm_repr_260, $mv$format$exponent_bits)) * 1220703125_i64) + below;
-                        builtin::array_set<u32>($licm_repr_260, $mv$format$exponent_bits, builtin::i32_wrap_i64(below));
+                        below = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($licm_repr_251, $mv$format$exponent_bits)) * 1220703125_i64) + below;
+                        builtin::array_set<u32>($licm_repr_251, $mv$format$exponent_bits, builtin::i32_wrap_i64(below));
                         below = below >>u 32_i64;
                         $mv$format$exponent_bits = $mv$format$exponent_bits + 1;
                         continue l128;
@@ -1780,8 +1786,8 @@ fn "core:prelude/fpfmt.wado/compare_to_midpoint"($mv$digits$repr, $mv$digits$sta
                 b129: block {
                     l130: loop {
                         break_if b129 $mv$format$exponent_bits >= kept;
-                        below = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($licm_repr_260, $mv$format$exponent_bits)) * 1220703125_i64) + below;
-                        builtin::array_set<u32>($licm_repr_260, $mv$format$exponent_bits, builtin::i32_wrap_i64(below));
+                        below = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($licm_repr_251, $mv$format$exponent_bits)) * 1220703125_i64) + below;
+                        builtin::array_set<u32>($licm_repr_251, $mv$format$exponent_bits, builtin::i32_wrap_i64(below));
                         below = below >>u 32_i64;
                         $mv$format$exponent_bits = $mv$format$exponent_bits + 1;
                         continue l130;
@@ -1789,12 +1795,12 @@ fn "core:prelude/fpfmt.wado/compare_to_midpoint"($mv$digits$repr, $mv$digits$sta
                 };
                 if below != 0_i64 {
                     $mv$format$exponent_bits = builtin::i32_wrap_i64(below);
-                    if @unlikely(kept >= builtin::array_len($licm_repr_260)) {
+                    if @unlikely(kept >= builtin::array_len($licm_repr_251)) {
                         cold_path;
                         "core:prelude/list.wado/core:prelude/list.wado/List<u32>::grow"(midpoint);
-                        $licm_repr_260 = midpoint.repr;
+                        $licm_repr_251 = midpoint.repr;
                     }
-                    builtin::array_set<u32>($licm_repr_260, kept, $mv$format$exponent_bits);
+                    builtin::array_set<u32>($licm_repr_251, kept, $mv$format$exponent_bits);
                     midpoint.used = kept + 1;
                 }
                 $mv$format$precision = $mv$format$precision - 13;
@@ -1821,12 +1827,12 @@ fn "core:prelude/fpfmt.wado/compare_to_midpoint"($mv$digits$repr, $mv$digits$sta
     }
     $mv$digits$start = $inline_big_cmp_3: block -> i32 {
         $mv$digits$end = local.tee $mv$digits$start(decimal.used);
-        $licm_repr_260 = decimal.repr;
+        $licm_repr_251 = decimal.repr;
         if $mv$digits$start >= 2147483647 {
             b137: block {
                 l138: loop {
                     break_if b137 (if $mv$digits$end > 0 -> i32 {
-                        p = $mv$digits$end - 1; builtin::array_get_value<u32>($licm_repr_260, p) == 0;
+                        p = $mv$digits$end - 1; builtin::array_get_value<u32>($licm_repr_251, p) == 0;
                     } else {
                         0;
                     }) == 0;
@@ -1842,7 +1848,7 @@ fn "core:prelude/fpfmt.wado/compare_to_midpoint"($mv$digits$repr, $mv$digits$sta
                             cold_path;
                             "core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(p, $mv$digits$start, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/fpfmt.wado:1304"), used: 28 });
                             unreachable;
-                        }; builtin::array_get_value<u32>($licm_repr_260, p) == 0;
+                        }; builtin::array_get_value<u32>($licm_repr_251, p) == 0;
                     } else {
                         0;
                     }) == 0;
@@ -1852,12 +1858,12 @@ fn "core:prelude/fpfmt.wado/compare_to_midpoint"($mv$digits$repr, $mv$digits$sta
             };
         }
         p = local.tee $mv$digits$start(midpoint.used);
-        $licm_repr_260 = midpoint.repr;
+        $licm_repr_251 = midpoint.repr;
         if $mv$digits$start >= 2147483647 {
             b145: block {
                 l146: loop {
                     break_if b145 (if p > 0 -> i32 {
-                        $mv$format$precision = p - 1; builtin::array_get_value<u32>($licm_repr_260, $mv$format$precision) == 0;
+                        $mv$format$precision = p - 1; builtin::array_get_value<u32>($licm_repr_251, $mv$format$precision) == 0;
                     } else {
                         0;
                     }) == 0;
@@ -1873,7 +1879,7 @@ fn "core:prelude/fpfmt.wado/compare_to_midpoint"($mv$digits$repr, $mv$digits$sta
                             cold_path;
                             "core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($mv$format$precision, $mv$digits$start, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/fpfmt.wado:1304"), used: 28 });
                             unreachable;
-                        }; builtin::array_get_value<u32>($licm_repr_260, $mv$format$precision) == 0;
+                        }; builtin::array_get_value<u32>($licm_repr_251, $mv$format$precision) == 0;
                     } else {
                         0;
                     }) == 0;
@@ -1887,9 +1893,9 @@ fn "core:prelude/fpfmt.wado/compare_to_midpoint"($mv$digits$repr, $mv$digits$sta
         }
         $mv$digits$start = $mv$digits$end - 1;
         $mv$digits$end = decimal.used;
-        $licm_repr_260 = decimal.repr;
+        $licm_repr_251 = decimal.repr;
         p = midpoint.used;
-        $licm_repr_90 = midpoint.repr;
+        $licm_repr_84 = midpoint.repr;
         b153: block {
             l154: loop {
                 break_if b153 $mv$digits$start < 0;
@@ -1897,11 +1903,11 @@ fn "core:prelude/fpfmt.wado/compare_to_midpoint"($mv$digits$repr, $mv$digits$sta
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($mv$digits$start, $mv$digits$end, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/fpfmt.wado:1295"), used: 28 });
                     unreachable;
-                }; local.tee $mv$format$precision(builtin::array_get_value<u32>($licm_repr_260, $mv$digits$start)) != if @unlikely($mv$digits$start >= p) {
+                }; local.tee $mv$format$precision(builtin::array_get_value<u32>($licm_repr_251, $mv$digits$start)) != if @unlikely($mv$digits$start >= p) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($mv$digits$start, p, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/fpfmt.wado:1295"), used: 28 });
                     unreachable;
-                }; local.tee $mv$format$exponent_bits(builtin::array_get_value<u32>($licm_repr_90, $mv$digits$start)) {
+                }; local.tee $mv$format$exponent_bits(builtin::array_get_value<u32>($licm_repr_84, $mv$digits$start)) {
                     break $inline_big_cmp_3: select i32($mv$format$precision <u $mv$format$exponent_bits, -1, 1);
                 }
                 $mv$digits$start = $mv$digits$start - 1;
@@ -1918,7 +1924,7 @@ fn "core:prelude/fpfmt.wado/compare_to_midpoint"($mv$digits$repr, $mv$digits$sta
 
 fn "core:prelude/fpfmt.wado/big_mul_add$dae[addend]"(n, factor) {
     let carry: u64;
-    let $licm_arith_38: u64;
+    let $licm_arith_37: u64;
     let k: i32;
     let $load_0: i32;
     let $load_1: ref Array<u32>;
@@ -1926,23 +1932,23 @@ fn "core:prelude/fpfmt.wado/big_mul_add$dae[addend]"(n, factor) {
     k = 0;
     $load_0 = n.used;
     $load_1 = n.repr;
-    $licm_arith_38 = builtin::i64_extend_i32_u(factor);
+    $licm_arith_37 = builtin::i64_extend_i32_u(factor);
     b159: block {
         l160: loop {
             break_if b159 (builtin::i64_extend_i32_s(k) + 3_i64) >= builtin::i64_extend_i32_s($load_0);
-            carry = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($load_1, k)) * $licm_arith_38) + carry;
+            carry = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($load_1, k)) * $licm_arith_37) + carry;
             builtin::array_set<u32>($load_1, k, builtin::i32_wrap_i64(carry));
             carry = carry >>u 32_i64;
             k = k + 1;
-            carry = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($load_1, k)) * $licm_arith_38) + carry;
+            carry = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($load_1, k)) * $licm_arith_37) + carry;
             builtin::array_set<u32>($load_1, k, builtin::i32_wrap_i64(carry));
             carry = carry >>u 32_i64;
             k = k + 1;
-            carry = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($load_1, k)) * $licm_arith_38) + carry;
+            carry = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($load_1, k)) * $licm_arith_37) + carry;
             builtin::array_set<u32>($load_1, k, builtin::i32_wrap_i64(carry));
             carry = carry >>u 32_i64;
             k = k + 1;
-            carry = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($load_1, k)) * $licm_arith_38) + carry;
+            carry = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($load_1, k)) * $licm_arith_37) + carry;
             builtin::array_set<u32>($load_1, k, builtin::i32_wrap_i64(carry));
             carry = carry >>u 32_i64;
             k = k + 1;
@@ -1952,7 +1958,7 @@ fn "core:prelude/fpfmt.wado/big_mul_add$dae[addend]"(n, factor) {
     b161: block {
         l162: loop {
             break_if b161 k >= $load_0;
-            carry = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($load_1, k)) * $licm_arith_38) + carry;
+            carry = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($load_1, k)) * $licm_arith_37) + carry;
             builtin::array_set<u32>($load_1, k, builtin::i32_wrap_i64(carry));
             carry = carry >>u 32_i64;
             k = k + 1;
@@ -1975,9 +1981,9 @@ fn "core:prelude/fpfmt.wado/big_shl"(n, bits) {
     let $load_0: i32;
     let words: i32;
     let carry: u64;
-    let $licm_arith_38: u64;
+    let $licm_arith_37: u64;
     let $load_1: ref Array<u32>;
-    let $sroa_$iter_1_repr_79: ref Array<u32>;
+    let $sroa_$iter_1_repr_78: ref Array<u32>;
     let $sroa_write_back_36: ref "core:prelude/list.wado//List<u32>";
     words = bits / 32;
     if local.tee bits(bits % 32) != 0 {
@@ -1986,23 +1992,23 @@ fn "core:prelude/fpfmt.wado/big_shl"(n, bits) {
         k_44 = 0;
         $load_0 = n.used;
         $load_1 = n.repr;
-        $licm_arith_38 = builtin::i64_extend_i32_u(bits);
+        $licm_arith_37 = builtin::i64_extend_i32_u(bits);
         b166: block {
             l167: loop {
                 break_if b166 (builtin::i64_extend_i32_s(k_44) + 3_i64) >= builtin::i64_extend_i32_s($load_0);
-                carry = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($load_1, k_44)) * $licm_arith_38) + carry;
+                carry = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($load_1, k_44)) * $licm_arith_37) + carry;
                 builtin::array_set<u32>($load_1, k_44, builtin::i32_wrap_i64(carry));
                 carry = carry >>u 32_i64;
                 k_44 = k_44 + 1;
-                carry = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($load_1, k_44)) * $licm_arith_38) + carry;
+                carry = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($load_1, k_44)) * $licm_arith_37) + carry;
                 builtin::array_set<u32>($load_1, k_44, builtin::i32_wrap_i64(carry));
                 carry = carry >>u 32_i64;
                 k_44 = k_44 + 1;
-                carry = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($load_1, k_44)) * $licm_arith_38) + carry;
+                carry = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($load_1, k_44)) * $licm_arith_37) + carry;
                 builtin::array_set<u32>($load_1, k_44, builtin::i32_wrap_i64(carry));
                 carry = carry >>u 32_i64;
                 k_44 = k_44 + 1;
-                carry = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($load_1, k_44)) * $licm_arith_38) + carry;
+                carry = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($load_1, k_44)) * $licm_arith_37) + carry;
                 builtin::array_set<u32>($load_1, k_44, builtin::i32_wrap_i64(carry));
                 carry = carry >>u 32_i64;
                 k_44 = k_44 + 1;
@@ -2012,7 +2018,7 @@ fn "core:prelude/fpfmt.wado/big_shl"(n, bits) {
         b168: block {
             l169: loop {
                 break_if b168 k_44 >= $load_0;
-                carry = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($load_1, k_44)) * $licm_arith_38) + carry;
+                carry = (builtin::i64_extend_i32_u(builtin::array_get_value<u32>($load_1, k_44)) * $licm_arith_37) + carry;
                 builtin::array_set<u32>($load_1, k_44, builtin::i32_wrap_i64(carry));
                 carry = carry >>u 32_i64;
                 k_44 = k_44 + 1;
@@ -2048,12 +2054,12 @@ fn "core:prelude/fpfmt.wado/big_shl"(n, bits) {
             };
         };
         words = n.used;
-        $sroa_$iter_1_repr_79 = n.repr;
+        $sroa_$iter_1_repr_78 = n.repr;
         k_44 = 0;
         b176: block {
             l177: loop {
                 break_if b176 k_44 >= words;
-                $load_0 = builtin::array_get_value<u32>($sroa_$iter_1_repr_79, k_44);
+                $load_0 = builtin::array_get_value<u32>($sroa_$iter_1_repr_78, k_44);
                 k_44 = k_44 + 1;
                 if @unlikely(bits >= builtin::array_len($load_1)) {
                     cold_path;
@@ -2895,7 +2901,7 @@ fn "core:prelude/fpfmt.wado/parse_bits$unchecked$specialized0$dae[d]"(p, $mv$for
     let lp: i32;
     let tiny: i32;
     let self_35: i32;
-    let $contract_arg_0: ref "core:prelude/list.wado//List<u64>";
+    let self_29: ref "core:prelude/list.wado//List<u64>";
     tiny = (((1 << ($mv$format$exponent_bits - 1)) - 1) + $mv$format$precision) - 2;
     lp = (p * 108853) >> 15;
     b_21 = ($mv$format$precision - 60) - lp;
@@ -2905,13 +2911,14 @@ fn "core:prelude/fpfmt.wado/parse_bits$unchecked$specialized0$dae[d]"(p, $mv$for
     }
     $inline_get_pow10_4: block {
         if p <u 27 {
-            self_35 = local.tee $contract_arg_0(global:core:prelude/fpfmt.wado::POW10_FINE).used;
+            self_29 = global:core:prelude/fpfmt.wado::POW10_FINE;
+            self_35 = global:core:prelude/fpfmt.wado::POW10_FINE.used;
             if @unlikely(p >= self_35) {
                 cold_path;
                 "core:prelude/list.wado/core:prelude/list.wado/List<u64>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(p, self_35, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/fpfmt.wado:185"), used: 27 });
                 unreachable;
             }
-            $sroa_slot_55 = builtin::array_get_value<u64>($contract_arg_0.repr, p);
+            $sroa_slot_55 = builtin::array_get_value<u64>(self_29.repr, p);
             $sroa_slot_56 = 0_i64;
             break $inline_get_pow10_4;
         }

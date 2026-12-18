@@ -190,16 +190,16 @@ import fn wasi/task-return from "wasi/task-return";
 fn "array_bounds_elim_panic_block_inner_read.wado/sum"(xs) with Stdout {
     let i: i32;
     let s: i32;
-    let $licm_used_28: i32;
-    let $licm_repr_29: ref Array<i32>;
+    let $licm_used_26: i32;
+    let $licm_repr_27: ref Array<i32>;
     let $mv_repr_1: ref Array<u8>;
     s = 0;
     i = 0;
-    $licm_used_28 = xs.used;
-    $licm_repr_29 = xs.repr;
+    $licm_used_26 = xs.used;
+    $licm_repr_27 = xs.repr;
     b0: block {
         l1: loop {
-            break_if b0 i >= $licm_used_28;
+            break_if b0 i >= $licm_used_26;
             if @unlikely(i == 1) {
                 cold_path;
                 i = i + 10;
@@ -215,11 +215,11 @@ fn "array_bounds_elim_panic_block_inner_read.wado/sum"(xs) with Stdout {
                 "core:rt/panic"(array.new_data<u8>("unreachable in this test"), 24);
                 unreachable;
             }
-            s = s + if @unlikely(i >=u $licm_used_28) {
+            s = s + if @unlikely(i >=u $licm_used_26) {
                 cold_path;
-                "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(i, $licm_used_28, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("array_bounds_elim_panic_block_inner_read.wado:17"), used: 48 });
+                "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(i, $licm_used_26, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("array_bounds_elim_panic_block_inner_read.wado:17"), used: 48 });
                 unreachable;
-            }; builtin::array_get_value<i32>($licm_repr_29, i);
+            }; builtin::array_get_value<i32>($licm_repr_27, i);
             i = i + 1;
             continue l1;
         };

@@ -830,7 +830,7 @@ fn "http_service_roundtrip.wado/$cm_export__handle"($p_0) {
 
 fn "http_service_roundtrip.wado/$cm_task_entry__handle"(request) with Request, Response {
     let $temp_18: i32;
-    let $sroa_$pattern_temp_0_1_255: i32;
+    let $sroa_$pattern_temp_0_1_254: i32;
     let $mv$scalar$advance: i32;
     let $mv$scalar$code: u32;
     let $mv$scalar$valid: bool;
@@ -845,22 +845,22 @@ fn "http_service_roundtrip.wado/$cm_task_entry__handle"(request) with Request, R
     let $mv_field_20: ref "core:prelude/string.wado//String";
     let $mv_field_22: ref "core:prelude/string.wado//String";
     let out: ref Array<u8>;
-    let $mv$bytes_217$repr: ref Array<u8>;
+    let $mv$bytes_216$repr: ref Array<u8>;
     let $cm_pair_200: i64;
     let tags: ref "core:prelude/list.wado//List<core:prelude/list.wado/List<u8>>";
-    let self_214: ref null "core:prelude/string.wado//String";
-    let $local_210: ref null "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/Future<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>>]";
-    let $local_213: ref null "tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]";
+    let self_213: ref null "core:prelude/string.wado//String";
+    let $local_209: ref null "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/Future<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>>]";
+    let $local_212: ref null "tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]";
     let $sroa_write_back_20: ref "core:prelude/list.wado//List<u8>";
     method = (if "http_service_roundtrip.wado/$cm_binding__wasi:http/types@0.3.0#[method]request.get-method"(request).discriminant == 3 -> ref "core:prelude/string.wado//String" {
         struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(80, 85, 84), used: 3 };
     } else {
         struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("other"), used: 5 };
     });
-    self_214 = "http_service_roundtrip.wado/$cm_binding__wasi:http/types@0.3.0#[method]request.get-path-with-query"(request);
+    self_213 = "http_service_roundtrip.wado/$cm_binding__wasi:http/types@0.3.0#[method]request.get-path-with-query"(request);
     default = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(47), used: 1 };
-    default = (if ref.is_null(self_214) == 0 -> ref "core:prelude/string.wado//String" {
-        ref.as_non_null(self_214);
+    default = (if ref.is_null(self_213) == 0 -> ref "core:prelude/string.wado//String" {
+        ref.as_non_null(self_213);
     } else {
         default;
     });
@@ -872,16 +872,16 @@ fn "http_service_roundtrip.wado/$cm_task_entry__handle"(request) with Request, R
         }
     }
     $temp_18 = builtin::i32_wrap_i64(local.tee $cm_pair_200("wasi/future-new:transmission-wasi:http/types.wado#ErrorCode"()));
-    $sroa_$pattern_temp_0_1_255 = builtin::i32_wrap_i64($cm_pair_200 >> 32_i64);
-    request_body = local.tee $local_210("http_service_roundtrip.wado/$cm_binding__wasi:http/types@0.3.0#[static]request.consume-body"(request, $temp_18)).0;
-    _request_trailers = $local_210.1;
+    $sroa_$pattern_temp_0_1_254 = builtin::i32_wrap_i64($cm_pair_200 >> 32_i64);
+    request_body = local.tee $local_209("http_service_roundtrip.wado/$cm_binding__wasi:http/types@0.3.0#[static]request.consume-body"(request, $temp_18)).0;
+    _request_trailers = $local_209.1;
     builder = $inline_core_prelude_string_wado_String__from_utf8_lossy_core_prelude_bytes_wado_ByteList__1: block -> ref "core:prelude/string.wado//String" {
-        multivalue_bind [$mv$bytes_217$repr, request] = "core:prelude/async.wado/core:prelude/async.wado/Stream<u8>::read_to_end_in$dae[expected,per_copy]"(request_body);
+        multivalue_bind [$mv$bytes_216$repr, request] = "core:prelude/async.wado/core:prelude/async.wado/Stream<u8>::read_to_end_in$dae[expected,per_copy]"(request_body);
         if @likely(block -> i32 {
-            "core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix$specialized0"($mv$bytes_217$repr, request);
+            "core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix$specialized0"($mv$bytes_216$repr, request);
         } == request) {
             break $inline_core_prelude_string_wado_String__from_utf8_lossy_core_prelude_bytes_wado_ByteList__1: struct.new "core:prelude/string.wado//String" { repr: out = builtin::array_new<u8>(select i32(request > 0, request, 0)); if request > 0 {
-                builtin::array_copy<u8>(out, 0, $mv$bytes_217$repr, 0, request);
+                builtin::array_copy<u8>(out, 0, $mv$bytes_216$repr, 0, request);
             }; out, used: request };
         }
         cold_path;
@@ -890,7 +890,7 @@ fn "http_service_roundtrip.wado/$cm_task_entry__handle"(request) with Request, R
         b29: block {
             l30: loop {
                 break_if b29 $temp_18 >= request;
-                multivalue_bind [$mv$scalar$code, $mv$scalar$advance, $mv$scalar$valid] = "core:prelude/string.wado/decode_utf8_scalar$specialized0$sroa[bytes.repr]"($mv$bytes_217$repr, $temp_18, request);
+                multivalue_bind [$mv$scalar$code, $mv$scalar$advance, $mv$scalar$valid] = "core:prelude/string.wado/decode_utf8_scalar$specialized0$sroa[bytes.repr]"($mv$bytes_216$repr, $temp_18, request);
                 if $mv$scalar$valid {
                     "core:prelude/string.wado/core:prelude/string.wado/String::push"(builder, $mv$scalar$code);
                 } else {
@@ -911,7 +911,7 @@ fn "http_service_roundtrip.wado/$cm_task_entry__handle"(request) with Request, R
     }
     drop("http_service_roundtrip.wado/$cm_future_write_core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>"(if @unlikely(ref.is_null(ref.null eq) == 0) {
         unreachable;
-    }; $sroa_$pattern_temp_0_1_255, global:http_service_roundtrip.wado::$const_obj_2));
+    }; $sroa_$pattern_temp_0_1_254, global:http_service_roundtrip.wado::$const_obj_2));
     if @unlikely(ref.is_null("http_service_roundtrip.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.append$specialized0"(local.tee request("http_service_roundtrip.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields"()), global:http_service_roundtrip.wado::$const_obj_1, $temp_18 = tags.used; if @unlikely(0 >= $temp_18) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<wasi:http/types.wado/FieldValue>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(0, $temp_18, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("http_service_roundtrip.wado:17"), used: 30 });
@@ -925,10 +925,10 @@ condition: headers.append(\"x-tag-echo\" as FieldName, tags[0] as FieldValue) ma
     }
     request_body = struct.new "core:prelude//$Resource" { value: builtin::i32_wrap_i64(local.tee $cm_pair_200("wasi/stream-new"())), backing: ref.null eq };
     $temp_18 = builtin::i32_wrap_i64($cm_pair_200 >> 32_i64);
-    $sroa_$pattern_temp_0_1_255 = builtin::i32_wrap_i64(local.tee $cm_pair_200("wasi/future-new:val-result<option<own<wasi:http/types.wado#Fields>>,wasi:http/types.wado#ErrorCode>"()));
+    $sroa_$pattern_temp_0_1_254 = builtin::i32_wrap_i64(local.tee $cm_pair_200("wasi/future-new:val-result<option<own<wasi:http/types.wado#Fields>>,wasi:http/types.wado#ErrorCode>"()));
     $mv$scalar$code = builtin::i32_wrap_i64($cm_pair_200 >> 32_i64);
-    request_body = local.tee $local_213("http_service_roundtrip.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new"(request, struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>::Some" { discriminant: 1, payload_0: request_body }, $sroa_$pattern_temp_0_1_255)).0;
-    _sent = $local_213.1;
+    request_body = local.tee $local_212("http_service_roundtrip.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new"(request, struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>::Some" { discriminant: 1, payload_0: request_body }, $sroa_$pattern_temp_0_1_254)).0;
+    _sent = $local_212.1;
     if @unlikely(("http_service_roundtrip.wado/$cm_binding__wasi:http/types@0.3.0#[method]response.set-status-code"(request_body, 202).discriminant == 0) == 0) {
         cold_path;
         "core:rt/panic"(array.new_data<u8>("Assertion failed in handle at http_service_roundtrip.wado:21
@@ -942,23 +942,23 @@ condition: response.set_status_code(202) matches { Ok(_) }
     request = request_body.value;
     "wasi/task-return:handle"(0, request, 0, 0_i64, 0, 0, 0, 0);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        $mv$bytes_217$repr = local.tee method(block -> ref "core:prelude/string.wado//String" {
+        $mv$bytes_216$repr = local.tee method(block -> ref "core:prelude/string.wado//String" {
             $mv_field_16 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
             $mv_field_18 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 };
             $mv_field_20 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 };
             $mv_field_22 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
-            multivalue_bind [$mv$bytes_217$repr, request] = "core:prelude/string.wado/core:prelude/string.wado/String::format<http_service_roundtrip.wado/$tmpl$ace5d8bd7289ac71,[core:prelude/string.wado/String,core:prelude/string.wado/String,core:prelude/string.wado/String]>"(method, default, builder, $mv_field_16, $mv_field_18, $mv_field_20, $mv_field_22);
-            struct.new "core:prelude/string.wado//String" { repr: $mv$bytes_217$repr, used: request };
+            multivalue_bind [$mv$bytes_216$repr, request] = "core:prelude/string.wado/core:prelude/string.wado/String::format<http_service_roundtrip.wado/$tmpl$ace5d8bd7289ac71,[core:prelude/string.wado/String,core:prelude/string.wado/String,core:prelude/string.wado/String]>"(method, default, builder, $mv_field_16, $mv_field_18, $mv_field_20, $mv_field_22);
+            struct.new "core:prelude/string.wado//String" { repr: $mv$bytes_216$repr, used: request };
         }).repr;
         request = method.used;
-        $sroa_$pattern_temp_0_1_255 = 0;
+        $sroa_$pattern_temp_0_1_254 = 0;
         out = array.new_fixed<u8>();
         $mv$scalar$advance = 0;
         b40: block {
             l41: loop {
-                break_if b40 $sroa_$pattern_temp_0_1_255 >= request;
-                $mv$scalar$valid = builtin::array_get_value<u8>($mv$bytes_217$repr, $sroa_$pattern_temp_0_1_255);
-                $sroa_$pattern_temp_0_1_255 = $sroa_$pattern_temp_0_1_255 + 1;
+                break_if b40 $sroa_$pattern_temp_0_1_254 >= request;
+                $mv$scalar$valid = builtin::array_get_value<u8>($mv$bytes_216$repr, $sroa_$pattern_temp_0_1_254);
+                $sroa_$pattern_temp_0_1_254 = $sroa_$pattern_temp_0_1_254 + 1;
                 if @unlikely($mv$scalar$advance >= builtin::array_len(out)) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(local.tee $sroa_write_back_20(struct.new "core:prelude/list.wado//List<u8>" { repr: out, used: $mv$scalar$advance }));
@@ -1720,7 +1720,7 @@ fn "core:prelude/async.wado/copy_result"(packed) {
 fn "core:prelude/async.wado/settled_copy"(handle, packed) {
     let self_40: i32;
     let status: i32;
-    let $contract_arg_0_28: ref "core:prelude/list.wado//List<core:prelude/async.wado/CopySettlement>";
+    let self_34: ref "core:prelude/list.wado//List<core:prelude/async.wado/CopySettlement>";
     let $load_4: ref "Array<core:prelude/async.wado/CopySettlement>";
     if packed != -1 {
         return packed;
@@ -1729,22 +1729,23 @@ fn "core:prelude/async.wado/settled_copy"(handle, packed) {
     b207: block {
         l208: loop {
             break_if b207 packed >= global:core:prelude/async.wado::SETTLED_COPIES.used;
-            if self_40 = local.tee $contract_arg_0_28(global:core:prelude/async.wado::SETTLED_COPIES).used; if @unlikely(packed >=u self_40) {
+            if self_34 = global:core:prelude/async.wado::SETTLED_COPIES; self_40 = global:core:prelude/async.wado::SETTLED_COPIES.used; if @unlikely(packed >=u self_40) {
                 cold_path;
                 "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(packed, self_40, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/async.wado:578"), used: 27 });
                 unreachable;
-            }; builtin::array_get_value<ref "core:prelude/async.wado//CopySettlement">($contract_arg_0_28.repr, packed).handle == handle {
-                handle = local.tee $contract_arg_0_28(global:core:prelude/async.wado::SETTLED_COPIES).used;
+            }; builtin::array_get_value<ref "core:prelude/async.wado//CopySettlement">(self_34.repr, packed).handle == handle {
+                self_34 = global:core:prelude/async.wado::SETTLED_COPIES;
+                handle = global:core:prelude/async.wado::SETTLED_COPIES.used;
                 if @unlikely(packed >= handle) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>::remove$contract_report0"(packed, handle, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/async.wado:655"), used: 27 });
                     unreachable;
                 }
-                self_40 = builtin::array_get_value<ref "core:prelude/async.wado//CopySettlement">(local.tee $load_4($contract_arg_0_28.repr), packed).packed;
-                builtin::array_copy<ref "core:prelude/async.wado//CopySettlement">($load_4, packed, $load_4, packed + 1, (handle - 1) - packed);
-                $contract_arg_0_28.used = local.tee handle(handle - 1);
-                builtin::array_set<ref "core:prelude/async.wado//CopySettlement">($load_4, handle, ref.null none);
-                return self_40;
+                handle = builtin::array_get_value<ref "core:prelude/async.wado//CopySettlement">(local.tee $load_4(self_34.repr), packed).packed;
+                builtin::array_copy<ref "core:prelude/async.wado//CopySettlement">($load_4, packed, $load_4, packed + 1, (local.tee self_40(self_34.used) - 1) - packed);
+                self_34.used = local.tee packed(self_40 - 1);
+                builtin::array_set<ref "core:prelude/async.wado//CopySettlement">($load_4, packed, ref.null none);
+                return handle;
             }
             packed = packed + 1;
             continue l208;

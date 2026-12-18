@@ -177,25 +177,25 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 global global:core:prelude/numeric.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 
 fn "string_insert_panic_boundary.wado/$cm_export__run"() {
-    let $sroa_s_repr_44: ref Array<u8>;
+    let $sroa_s_repr_43: ref Array<u8>;
     let new_repr: ref Array<u8>;
     let value: i64;
-    let capacity_27: i32;
-    if @unlikely((builtin::array_get_value<u8>(local.tee $sroa_s_repr_44(array.new_data<u8>("日本語")), 1) & 192) == 128) {
+    let capacity_26: i32;
+    if @unlikely((builtin::array_get_value<u8>(local.tee $sroa_s_repr_43(array.new_data<u8>("日本語")), 1) & 192) == 128) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::insert$contract_report0"(struct.new "core:prelude/string.wado//String" { repr: $sroa_s_repr_44, used: 9 }, 1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("string_insert_panic_boundary.wado:4"), used: 35 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::insert$contract_report0"(struct.new "core:prelude/string.wado//String" { repr: $sroa_s_repr_43, used: 9 }, 1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("string_insert_panic_boundary.wado:4"), used: 35 });
         unreachable;
     }
-    if 10 > builtin::array_len($sroa_s_repr_44) {
+    if 10 > builtin::array_len($sroa_s_repr_43) {
         $inline_core_prelude_string_wado_String__insert_unchecked_2__$inline_core_prelude_string_wado_String__grow_3: block {
-            capacity_27 = builtin::array_len($sroa_s_repr_44);
-            break_if $inline_core_prelude_string_wado_String__insert_unchecked_2__$inline_core_prelude_string_wado_String__grow_3 10 <= capacity_27;
-            builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64(value < 2147483647_i64, local.tee value(select i64(value > 10_i64, local.tee value(builtin::i64_extend_i32_s(capacity_27) * 2_i64), 10_i64)), 2147483647_i64)))), 0, $sroa_s_repr_44, 0, 9);
-            $sroa_s_repr_44 = new_repr;
+            capacity_26 = builtin::array_len($sroa_s_repr_43);
+            break_if $inline_core_prelude_string_wado_String__insert_unchecked_2__$inline_core_prelude_string_wado_String__grow_3 10 <= capacity_26;
+            builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64(value < 2147483647_i64, local.tee value(select i64(value > 10_i64, local.tee value(builtin::i64_extend_i32_s(capacity_26) * 2_i64), 10_i64)), 2147483647_i64)))), 0, $sroa_s_repr_43, 0, 9);
+            $sroa_s_repr_43 = new_repr;
         };
     }
-    builtin::array_copy<u8>($sroa_s_repr_44, 2, $sroa_s_repr_44, 1, 8);
-    drop("core:prelude/string.wado/encode_char"($sroa_s_repr_44, 1, 88));
+    builtin::array_copy<u8>($sroa_s_repr_43, 2, $sroa_s_repr_43, 1, 8);
+    drop("core:prelude/string.wado/encode_char"($sroa_s_repr_43, 1, 88));
     "wasi/task-return"(0);
 }
 

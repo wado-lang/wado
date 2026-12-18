@@ -71,12 +71,12 @@ global global:array_bounds_elim_loop_guard_wir.wado::$const_obj_0: ref Array<i32
 fn "array_bounds_elim_loop_guard_wir.wado/run"() with Stdout {
     let sum: i32;
     let i: i32;
-    let start_202: i32;
+    let start_198: i32;
     let tens: i32;
     let x: i64;
     let q: u64;
-    let out_30: ref "core:prelude/string.wado//String";
-    let arr_139: ref Array<u8>;
+    let out_29: ref "core:prelude/string.wado//String";
+    let arr_138: ref Array<u8>;
     sum = 0;
     i = 0;
     b0: block {
@@ -87,7 +87,7 @@ fn "array_bounds_elim_loop_guard_wir.wado/run"() with Stdout {
             continue l1;
         };
     };
-    out_30 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
+    out_29 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
     $inline_core_prelude_string_wado_String__internal_push_view_27: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_27;
     };
@@ -155,37 +155,37 @@ fn "array_bounds_elim_loop_guard_wir.wado/run"() with Stdout {
         break $inline_count_digits_u64_1: 20;
     };
     if i {
-        if @unlikely(local.tee i(0 + 1) > builtin::array_len(out_30.repr)) {
+        if @unlikely(local.tee i(0 + 1) > builtin::array_len(out_29.repr)) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_30, i);
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_29, i);
         }
-        start_202 = out_30.used;
-        out_30.used = i;
-        builtin::array_set_u8(out_30.repr, start_202, 45);
+        start_198 = out_29.used;
+        out_29.used = i;
+        builtin::array_set_u8(out_29.repr, start_198, 45);
     } else {
     }
-    if @unlikely(local.tee i(out_30.used + sum) > builtin::array_len(out_30.repr)) {
+    if @unlikely(local.tee i(out_29.used + sum) > builtin::array_len(out_29.repr)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_30, i);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_29, i);
     }
-    start_202 = out_30.used;
-    out_30.used = i;
-    arr_139 = out_30.repr;
-    sum = start_202 + sum;
+    start_198 = out_29.used;
+    out_29.used = i;
+    arr_138 = out_29.repr;
+    sum = start_198 + sum;
     b24: block {
         l25: loop {
-            break_if b24 (sum - start_202) < 2;
+            break_if b24 (sum - start_198) < 2;
             q = x /u 100_i64;
             tens = local.tee i(builtin::i32_wrap_i64(x - (q * 100_i64))) / 10;
-            builtin::array_set_u8(arr_139, sum - 1, (48 + i) - (tens * 10));
-            builtin::array_set_u8(arr_139, sum - 2, 48 + tens);
+            builtin::array_set_u8(arr_138, sum - 1, (48 + i) - (tens * 10));
+            builtin::array_set_u8(arr_138, sum - 2, 48 + tens);
             sum = sum - 2;
             x = q;
             continue l25;
         };
     };
-    if sum > start_202 {
-        builtin::array_set_u8(arr_139, start_202, 48 + builtin::i32_wrap_i64(x %u 10_i64));
+    if sum > start_198 {
+        builtin::array_set_u8(arr_138, start_198, 48 + builtin::i32_wrap_i64(x %u 10_i64));
     }
     $inline_core_prelude_string_wado_String__internal_push_view_46: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_46;
@@ -193,14 +193,14 @@ fn "array_bounds_elim_loop_guard_wir.wado/run"() with Stdout {
     sum = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
     i = builtin::i32_wrap_i64(x >> 32_i64);
     sum = "array_bounds_elim_loop_guard_wir.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(sum);
-    builtin::array_copy<u8>(local.tee arr_139(builtin::array_new<u8>(local.tee start_202(out_30.used) + 1)), 0, out_30.repr, 0, start_202);
-    builtin::array_set_u8(arr_139, start_202, 10);
+    builtin::array_copy<u8>(local.tee arr_138(builtin::array_new<u8>(local.tee start_198(out_29.used) + 1)), 0, out_29.repr, 0, start_198);
+    builtin::array_set_u8(arr_138, start_198, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
         }
-        start_202 = start_202 + 1;
-        "core:rt/cm_stream_write_raw_all_u8"(i, arr_139, start_202);
+        start_198 = start_198 + 1;
+        "core:rt/cm_stream_write_raw_all_u8"(i, arr_138, start_198);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {

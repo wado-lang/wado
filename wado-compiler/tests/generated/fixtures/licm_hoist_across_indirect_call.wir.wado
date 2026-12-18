@@ -203,22 +203,22 @@ fn "licm_hoist_across_indirect_call.wado/scan"(a, n, f) {
     let $contract_arg_1: i32;
     let i: i32;
     let sum: i32;
-    let $licm_used_20: i32;
+    let $licm_used_21: i32;
     let $licm_items_19: ref "core:prelude/list.wado//List<i32>";
-    let $licm_repr_21: ref Array<i32>;
+    let $licm_repr_20: ref Array<i32>;
     sum = 0;
     i = 0;
-    $licm_used_20 = local.tee $licm_items_19(a.items).used;
-    $licm_repr_21 = $licm_items_19.repr;
+    $licm_repr_20 = local.tee $licm_items_19(a.items).repr;
+    $licm_used_21 = $licm_items_19.used;
     b0: block {
         l1: loop {
             break_if b0 i >= n;
-            if @unlikely(local.tee $contract_arg_1(i % 4) >=u $licm_used_20) {
+            if @unlikely(local.tee $contract_arg_1(i % 4) >=u $licm_used_21) {
                 cold_path;
-                "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($contract_arg_1, $licm_used_20, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("licm_hoist_across_indirect_call.wado:15"), used: 39 });
+                "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($contract_arg_1, $licm_used_21, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("licm_hoist_across_indirect_call.wado:15"), used: 39 });
                 unreachable;
             }
-            $contract_arg_1 = builtin::array_get_value<i32>($licm_repr_21, $contract_arg_1);
+            $contract_arg_1 = builtin::array_get_value<i32>($licm_repr_20, $contract_arg_1);
             sum = sum + $contract_arg_1;
             if $contract_arg_1 < 0 {
                 call_ref "functype/$canonical_closure_fn_0"(f.func, f.env, a);

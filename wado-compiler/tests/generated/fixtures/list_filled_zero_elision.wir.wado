@@ -384,18 +384,18 @@ fn "list_filled_zero_elision.wado/$cm_export__run"() {
     let $v_11: bool;
     let $v_34: i32;
     let $v_35: bool;
-    let repr_94: ref Array<i32>;
-    let repr_97: ref Array<i32>;
+    let repr_87: ref Array<i32>;
+    let repr_90: ref Array<i32>;
     let $v_16: f64;
-    let repr_100: ref Array<f64>;
-    repr_94 = builtin::array_new<i32>(5);
-    builtin::array_fill<i32>(local.tee repr_97(builtin::array_new<i32>(5)), 0, 7, 5);
-    repr_100 = builtin::array_new<f64>(3);
-    $v_1_4 = local.tee $v_0(builtin::array_get_value<i32>(repr_94, 0)) == 0;
+    let repr_93: ref Array<f64>;
+    repr_87 = builtin::array_new<i32>(5);
+    builtin::array_fill<i32>(local.tee repr_90(builtin::array_new<i32>(5)), 0, 7, 5);
+    repr_93 = builtin::array_new<f64>(3);
+    $v_1_4 = local.tee $v_0(builtin::array_get_value<i32>(repr_87, 0)) == 0;
     $v_2_seen = 0;
     $v_3_seen = 0;
     if @unlikely((if $v_1_4 -> i32 {
-        $v_3 = $v_2 = builtin::array_get_value<i32>(repr_94, 4); $v_2_seen = 1; $v_2 == 0;
+        $v_3 = $v_2 = builtin::array_get_value<i32>(repr_87, 4); $v_2_seen = 1; $v_2 == 0;
         $v_3_seen = 1;
         $v_3;
     } else {
@@ -405,11 +405,11 @@ fn "list_filled_zero_elision.wado/$cm_export__run"() {
         "list_filled_zero_elision.wado/run$cold4"($v_0, $v_1_4, $v_2, $v_2_seen, $v_3, $v_3_seen);
         unreachable;
     }
-    $v_2_seen = local.tee $v_1_4(local.tee $v_0(builtin::array_get_value<i32>(repr_97, 0))) == 7;
+    $v_2_seen = local.tee $v_1_4(local.tee $v_0(builtin::array_get_value<i32>(repr_90, 0))) == 7;
     $v_3_seen = 0;
     $v_2 = 0;
     if @unlikely((if $v_2_seen -> i32 {
-        $v_11 = $v_10 = builtin::array_get_value<i32>(repr_97, 4); $v_3_seen = 1; $v_10 == 7;
+        $v_11 = $v_10 = builtin::array_get_value<i32>(repr_90, 4); $v_3_seen = 1; $v_10 == 7;
         $v_2 = 1;
         $v_11;
     } else {
@@ -419,12 +419,12 @@ fn "list_filled_zero_elision.wado/$cm_export__run"() {
         "list_filled_zero_elision.wado/run$cold3"($v_1_4, $v_2_seen, $v_10, $v_3_seen, $v_11, $v_2);
         unreachable;
     }
-    if @unlikely(local.tee $v_16(builtin::array_get_value<f64>(repr_100, 2)) != 0) {
+    if @unlikely(local.tee $v_16(builtin::array_get_value<f64>(repr_93, 2)) != 0) {
         cold_path;
         "list_filled_zero_elision.wado/run$cold2"($v_16);
         unreachable;
     }
-    repr_94 = builtin::array_new<i32>(local.tee $v_0((5 + $v_0) - 7));
+    repr_87 = builtin::array_new<i32>(local.tee $v_0((5 + $v_0) - 7));
     $v_1_4 = $v_0 == 5;
     $v_2_seen = 0;
     $v_3_seen = 0;
@@ -433,7 +433,7 @@ fn "list_filled_zero_elision.wado/$cm_export__run"() {
             cold_path;
             "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(4, $v_0, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("list_filled_zero_elision.wado:16"), used: 32 });
             unreachable;
-        }; $v_34 = builtin::array_get_value<i32>(repr_94, 4); $v_2_seen = 1; $v_34 == 0;
+        }; $v_34 = builtin::array_get_value<i32>(repr_87, 4); $v_2_seen = 1; $v_34 == 0;
         $v_3_seen = 1;
         $v_35;
     } else {
@@ -597,14 +597,15 @@ fn "core:prelude/async.wado/cm_await_copy"(handle) {
 
 fn "core:prelude/fpfmt.wado/pow10"(n) {
     let self_12: i32;
-    let $contract_arg_0: ref "core:prelude/list.wado//List<u64>";
-    self_12 = local.tee $contract_arg_0(global:core:prelude/fpfmt.wado::POW10).used;
+    let self_6: ref "core:prelude/list.wado//List<u64>";
+    self_6 = global:core:prelude/fpfmt.wado::POW10;
+    self_12 = global:core:prelude/fpfmt.wado::POW10.used;
     if @unlikely(n >=u self_12) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<u64>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(n, self_12, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/fpfmt.wado:33"), used: 26 });
         unreachable;
     }
-    return builtin::array_get_value<u64>($contract_arg_0.repr, n);
+    return builtin::array_get_value<u64>(self_6.repr, n);
 }
 
 fn "core:prelude/fpfmt.wado/u64_bit_len"(x) {
@@ -640,14 +641,15 @@ fn "core:prelude/fpfmt.wado/unrounded_div"(u, d) {
 
 fn "core:prelude/fpfmt.wado/pow10_fine"(i) {
     let self_12: i32;
-    let $contract_arg_0: ref "core:prelude/list.wado//List<u64>";
-    self_12 = local.tee $contract_arg_0(global:core:prelude/fpfmt.wado::POW10_FINE).used;
+    let self_6: ref "core:prelude/list.wado//List<u64>";
+    self_6 = global:core:prelude/fpfmt.wado::POW10_FINE;
+    self_12 = global:core:prelude/fpfmt.wado::POW10_FINE.used;
     if @unlikely(i >=u self_12) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<u64>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(i, self_12, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/fpfmt.wado:185"), used: 27 });
         unreachable;
     }
-    return builtin::array_get_value<u64>($contract_arg_0.repr, i);
+    return builtin::array_get_value<u64>(self_6.repr, i);
 }
 
 fn "core:prelude/fpfmt.wado/mul_pow10"(p) {
@@ -659,7 +661,8 @@ fn "core:prelude/fpfmt.wado/mul_pow10"(p) {
     let p1_hi: i64;
     let q: i32;
     let self_53: i32;
-    let $contract_arg_0: ref "core:prelude/list.wado//List<u64>";
+    let self_40: ref "core:prelude/list.wado//List<u64>";
+    let $contract_arg_1: ref "core:prelude/list.wado//List<u64>";
     q = p / 27;
     if local.tee p(p % 27) < 0 {
         q = q - 1;
@@ -667,21 +670,21 @@ fn "core:prelude/fpfmt.wado/mul_pow10"(p) {
     }
     q = (q - -13) * 3;
     f = "core:prelude/fpfmt.wado/pow10_fine"(p);
-    multivalue_bind [p2_lo, p2_hi] = i64.mul_wide_u(p = local.tee $contract_arg_0(global:core:prelude/fpfmt.wado::POW10_COARSE).used; if @unlikely(q >=u p) {
+    multivalue_bind [p2_lo, p2_hi] = i64.mul_wide_u(self_40 = global:core:prelude/fpfmt.wado::POW10_COARSE; p = global:core:prelude/fpfmt.wado::POW10_COARSE.used; if @unlikely(q >=u p) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<u64>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(q, p, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/fpfmt.wado:209"), used: 27 });
         unreachable;
-    }; builtin::array_get_value<u64>($contract_arg_0.repr, q), f);
-    multivalue_bind [p1_lo, p1_hi] = i64.mul_wide_u($contract_arg_0 = global:core:prelude/fpfmt.wado::POW10_COARSE; p = q + 1; self_53 = $contract_arg_0.used; if @unlikely(p >= self_53) {
+    }; builtin::array_get_value<u64>(self_40.repr, q), f);
+    multivalue_bind [p1_lo, p1_hi] = i64.mul_wide_u(self_40 = global:core:prelude/fpfmt.wado::POW10_COARSE; $contract_arg_1 = global:core:prelude/fpfmt.wado::POW10_COARSE; p = q + 1; self_53 = $contract_arg_1.used; if @unlikely(p >= self_53) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<u64>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(p, self_53, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/fpfmt.wado:210"), used: 27 });
         unreachable;
-    }; builtin::array_get_value<u64>($contract_arg_0.repr, p), f);
-    multivalue_bind [f, p0_hi] = i64.mul_wide_u($contract_arg_0 = global:core:prelude/fpfmt.wado::POW10_COARSE; p = q + 2; q = $contract_arg_0.used; if @unlikely(p >= q) {
+    }; builtin::array_get_value<u64>(self_40.repr, p), f);
+    multivalue_bind [f, p0_hi] = i64.mul_wide_u(self_40 = global:core:prelude/fpfmt.wado::POW10_COARSE; $contract_arg_1 = global:core:prelude/fpfmt.wado::POW10_COARSE; p = q + 2; q = $contract_arg_1.used; if @unlikely(p >= q) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<u64>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(p, q, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/fpfmt.wado:211"), used: 27 });
         unreachable;
-    }; builtin::array_get_value<u64>($contract_arg_0.repr, p), f);
+    }; builtin::array_get_value<u64>(self_40.repr, p), f);
     p1_lo = builtin::i64_extend_i32_u(local.tee p0_hi(p1_lo + p0_hi) <u p1_lo);
     p1_lo = local.tee p1_hi(p2_lo + p1_hi) + p1_lo;
     p2_lo = p2_hi + (builtin::i64_extend_i32_u(p1_hi <u p2_lo) + builtin::i64_extend_i32_u(p1_lo <u p1_hi));

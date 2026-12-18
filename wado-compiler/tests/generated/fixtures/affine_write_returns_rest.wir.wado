@@ -716,34 +716,34 @@ fn "affine_write_returns_rest.wado/$cm_stream_write_i32"(handle, data) {
     let $list_addr: i32;
     let $list_elem: i32;
     let $list_base: i32;
-    let self_13: i32;
-    let $licm_repr_27: ref Array<i32>;
-    self_13 = data.used;
-    if @unlikely(536870911 <u self_13) {
+    let self_23: i32;
+    let $licm_repr_22: ref Array<i32>;
+    self_23 = data.used;
+    if @unlikely(536870911 <u self_23) {
         cold_path;
         "core:rt/panic"(array.new_data<u8>("a buffer's length is negative or past what linear memory can address"), 68);
         unreachable;
     }
-    $list_base = "mem/realloc"(0, 0, 4, self_13 * 4);
+    $list_base = "mem/realloc"(0, 0, 4, self_23 * 4);
     $list_i = 0;
-    $licm_repr_27 = data.repr;
+    $licm_repr_22 = data.repr;
     b43: block {
         l44: loop {
-            break_if b43 (builtin::i64_extend_i32_s($list_i) + 3_i64) >= builtin::i64_extend_i32_s(self_13);
+            break_if b43 (builtin::i64_extend_i32_s($list_i) + 3_i64) >= builtin::i64_extend_i32_s(self_23);
             $list_addr = $list_base + ($list_i * 4);
-            $list_elem = builtin::array_get_value<i32>($licm_repr_27, $list_i);
+            $list_elem = builtin::array_get_value<i32>($licm_repr_22, $list_i);
             builtin::store_i32($list_addr, $list_elem);
             $list_i = $list_i + 1;
             $list_addr = $list_base + ($list_i * 4);
-            $list_elem = builtin::array_get_value<i32>($licm_repr_27, $list_i);
+            $list_elem = builtin::array_get_value<i32>($licm_repr_22, $list_i);
             builtin::store_i32($list_addr, $list_elem);
             $list_i = $list_i + 1;
             $list_addr = $list_base + ($list_i * 4);
-            $list_elem = builtin::array_get_value<i32>($licm_repr_27, $list_i);
+            $list_elem = builtin::array_get_value<i32>($licm_repr_22, $list_i);
             builtin::store_i32($list_addr, $list_elem);
             $list_i = $list_i + 1;
             $list_addr = $list_base + ($list_i * 4);
-            $list_elem = builtin::array_get_value<i32>($licm_repr_27, $list_i);
+            $list_elem = builtin::array_get_value<i32>($licm_repr_22, $list_i);
             builtin::store_i32($list_addr, $list_elem);
             $list_i = $list_i + 1;
             continue l44;
@@ -751,15 +751,15 @@ fn "affine_write_returns_rest.wado/$cm_stream_write_i32"(handle, data) {
     };
     b45: block {
         l46: loop {
-            break_if b45 $list_i >= self_13;
+            break_if b45 $list_i >= self_23;
             $list_addr = $list_base + ($list_i * 4);
-            $list_elem = builtin::array_get_value<i32>($licm_repr_27, $list_i);
+            $list_elem = builtin::array_get_value<i32>($licm_repr_22, $list_i);
             builtin::store_i32($list_addr, $list_elem);
             $list_i = $list_i + 1;
             continue l46;
         };
     };
-    return struct.new "core:prelude/async.wado//StartedWrite<i32>" { buffer: struct.new "core:prelude/async.wado//CopyBuffer" { handle: handle, packed: "wasi/stream-write:val-s32"(handle, $list_base, select i32(self_13 < 268435455, self_13, 268435455)), ptr: $list_base, size: self_13 * 4, align: 4 }, data: data };
+    return struct.new "core:prelude/async.wado//StartedWrite<i32>" { buffer: struct.new "core:prelude/async.wado//CopyBuffer" { handle: handle, packed: "wasi/stream-write:val-s32"(handle, $list_base, select i32(self_23 < 268435455, self_23, 268435455)), ptr: $list_base, size: self_23 * 4, align: 4 }, data: data };
 }
 
 fn "affine_write_returns_rest.wado/$initialize_modules$cold0"() {
@@ -776,7 +776,7 @@ fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
 fn "core:prelude/async.wado/settled_copy"(handle, packed) {
     let self_40: i32;
     let status: i32;
-    let $contract_arg_0_28: ref "core:prelude/list.wado//List<core:prelude/async.wado/CopySettlement>";
+    let self_34: ref "core:prelude/list.wado//List<core:prelude/async.wado/CopySettlement>";
     let $load_4: ref "Array<core:prelude/async.wado/CopySettlement>";
     if packed != -1 {
         return packed;
@@ -785,22 +785,23 @@ fn "core:prelude/async.wado/settled_copy"(handle, packed) {
     b48: block {
         l49: loop {
             break_if b48 packed >= global:core:prelude/async.wado::SETTLED_COPIES.used;
-            if self_40 = local.tee $contract_arg_0_28(global:core:prelude/async.wado::SETTLED_COPIES).used; if @unlikely(packed >=u self_40) {
+            if self_34 = global:core:prelude/async.wado::SETTLED_COPIES; self_40 = global:core:prelude/async.wado::SETTLED_COPIES.used; if @unlikely(packed >=u self_40) {
                 cold_path;
                 "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(packed, self_40, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/async.wado:578"), used: 27 });
                 unreachable;
-            }; builtin::array_get_value<ref "core:prelude/async.wado//CopySettlement">($contract_arg_0_28.repr, packed).handle == handle {
-                handle = local.tee $contract_arg_0_28(global:core:prelude/async.wado::SETTLED_COPIES).used;
+            }; builtin::array_get_value<ref "core:prelude/async.wado//CopySettlement">(self_34.repr, packed).handle == handle {
+                self_34 = global:core:prelude/async.wado::SETTLED_COPIES;
+                handle = global:core:prelude/async.wado::SETTLED_COPIES.used;
                 if @unlikely(packed >= handle) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>::remove$contract_report0"(packed, handle, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/async.wado:655"), used: 27 });
                     unreachable;
                 }
-                self_40 = builtin::array_get_value<ref "core:prelude/async.wado//CopySettlement">(local.tee $load_4($contract_arg_0_28.repr), packed).packed;
-                builtin::array_copy<ref "core:prelude/async.wado//CopySettlement">($load_4, packed, $load_4, packed + 1, (handle - 1) - packed);
-                $contract_arg_0_28.used = local.tee handle(handle - 1);
-                builtin::array_set<ref "core:prelude/async.wado//CopySettlement">($load_4, handle, ref.null none);
-                return self_40;
+                handle = builtin::array_get_value<ref "core:prelude/async.wado//CopySettlement">(local.tee $load_4(self_34.repr), packed).packed;
+                builtin::array_copy<ref "core:prelude/async.wado//CopySettlement">($load_4, packed, $load_4, packed + 1, (local.tee self_40(self_34.used) - 1) - packed);
+                self_34.used = local.tee packed(self_40 - 1);
+                builtin::array_set<ref "core:prelude/async.wado//CopySettlement">($load_4, packed, ref.null none);
+                return handle;
             }
             packed = packed + 1;
             continue l49;
@@ -2465,7 +2466,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelud
 }
 
 fn "core:prelude/async.wado/core:prelude/async.wado/CopyBuffer::wait_on$sroa[return]"($mv$self$handle, $mv$self$packed) {
-    let $contract_arg_0_19: ref "core:prelude/list.wado//List<core:prelude/async.wado/CopySettlement>";
+    let self_25: ref "core:prelude/list.wado//List<core:prelude/async.wado/CopySettlement>";
     let self_31: i32;
     $mv$self$handle = (if $mv$self$packed != -1 -> i32 {
         $mv$self$packed;
@@ -2475,18 +2476,19 @@ fn "core:prelude/async.wado/core:prelude/async.wado/CopyBuffer::wait_on$sroa[ret
             b298: block {
                 l299: loop {
                     break_if b298 $mv$self$packed >= global:core:prelude/async.wado::SETTLED_COPIES.used;
-                    if self_31 = local.tee $contract_arg_0_19(global:core:prelude/async.wado::SETTLED_COPIES).used; if @unlikely($mv$self$packed >=u self_31) {
+                    if self_25 = global:core:prelude/async.wado::SETTLED_COPIES; self_31 = global:core:prelude/async.wado::SETTLED_COPIES.used; if @unlikely($mv$self$packed >=u self_31) {
                         cold_path;
                         "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($mv$self$packed, self_31, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/async.wado:578"), used: 27 });
                         unreachable;
-                    }; builtin::array_get_value<ref "core:prelude/async.wado//CopySettlement">($contract_arg_0_19.repr, $mv$self$packed).handle == $mv$self$handle {
-                        $mv$self$handle = local.tee $contract_arg_0_19(global:core:prelude/async.wado::SETTLED_COPIES).used;
+                    }; builtin::array_get_value<ref "core:prelude/async.wado//CopySettlement">(self_25.repr, $mv$self$packed).handle == $mv$self$handle {
+                        self_25 = global:core:prelude/async.wado::SETTLED_COPIES;
+                        $mv$self$handle = global:core:prelude/async.wado::SETTLED_COPIES.used;
                         if @unlikely($mv$self$packed >= $mv$self$handle) {
                             cold_path;
                             "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($mv$self$packed, $mv$self$handle, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/async.wado:630"), used: 27 });
                             unreachable;
                         }
-                        break $fused_$inline_settled_copy_at_sroa_return__0: builtin::array_get_value<ref "core:prelude/async.wado//CopySettlement">($contract_arg_0_19.repr, $mv$self$packed).packed;
+                        break $fused_$inline_settled_copy_at_sroa_return__0: builtin::array_get_value<ref "core:prelude/async.wado//CopySettlement">(self_25.repr, $mv$self$packed).packed;
                     }
                     $mv$self$packed = $mv$self$packed + 1;
                     continue l299;

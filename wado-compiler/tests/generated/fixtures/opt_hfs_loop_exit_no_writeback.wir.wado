@@ -284,11 +284,11 @@ fn "opt_hfs_loop_exit_no_writeback.wado/$hole_fmt$opt_hfs_loop_exit_no_writeback
 
 fn "opt_hfs_loop_exit_no_writeback.wado/process$specialized0"(state) {
     let $hfs_counter_16: i32;
-    let $licm_used_14: i32;
+    let $licm_used_15: i32;
     let $licm_data_13: ref "core:prelude/list.wado//List<i32>";
-    let $licm_repr_15: ref Array<i32>;
-    $licm_used_14 = local.tee $licm_data_13(state.data).used;
-    $licm_repr_15 = $licm_data_13.repr;
+    let $licm_repr_14: ref Array<i32>;
+    $licm_repr_14 = local.tee $licm_data_13(state.data).repr;
+    $licm_used_15 = $licm_data_13.used;
     $hfs_counter_16 = state.counter;
     b5: block {
         l6: loop {
@@ -296,12 +296,12 @@ fn "opt_hfs_loop_exit_no_writeback.wado/process$specialized0"(state) {
                 state.counter = $hfs_counter_16;
                 break b5;
             }
-            state.total = state.total + if @unlikely($hfs_counter_16 >=u $licm_used_14) {
+            state.total = state.total + if @unlikely($hfs_counter_16 >=u $licm_used_15) {
                 cold_path;
                 state.counter = $hfs_counter_16;
-                "opt_hfs_loop_exit_no_writeback.wado/process$cold0$sroa[state.counter]"($hfs_counter_16, $licm_used_14);
+                "opt_hfs_loop_exit_no_writeback.wado/process$cold0$sroa[state.counter]"($hfs_counter_16, $licm_used_15);
                 unreachable;
-            }; builtin::array_get_value<i32>($licm_repr_15, $hfs_counter_16);
+            }; builtin::array_get_value<i32>($licm_repr_14, $hfs_counter_16);
             $hfs_counter_16 = $hfs_counter_16 + 1;
             continue l6;
         };

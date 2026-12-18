@@ -173,39 +173,40 @@ fn "ref_elim_field_referent_stays_bound.wado/$cm_binding__wasi:cli/stdout@0.3.0#
 }
 
 fn "ref_elim_field_referent_stays_bound.wado/$cm_export__run"() {
-    let self_18: i32;
-    let $array_clone_len_3: i32;
+    let self_17: i32;
+    let $sroa_$pattern_temp_0_0_13: i32;
     let $sroa_$pattern_temp_0_1_14: i32;
-    let $array_clone_dst_2: ref Array<u8>;
-    let $array_clone_src_1: ref Array<u8>;
+    let s: ref "core:prelude/string.wado//String";
     let out_1: ref "core:prelude/string.wado//String";
-    let v_55: ref "core:prelude/string.wado//String";
+    let new_repr: ref Array<u8>;
+    let $mv$message_23$repr: ref Array<u8>;
     let rs: ref "core:prelude/list.wado//List<ref_elim_field_referent_stays_bound.wado/Rec>";
     let $cm_pair_7: i64;
     rs = black_box(struct.new "core:prelude/list.wado//List<ref_elim_field_referent_stays_bound.wado/Rec>" { repr: array.new_fixed<ref "ref_elim_field_referent_stays_bound.wado//Rec">(struct.new "ref_elim_field_referent_stays_bound.wado//Rec" { name: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97, 98, 99), used: 3 }, tag: 1 }), used: 1 });
     out_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
-    self_18 = rs.used;
-    if @unlikely(0 >= self_18) {
+    self_17 = rs.used;
+    if @unlikely(0 >= self_17) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<ref_elim_field_referent_stays_bound.wado/Rec>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(0, self_18, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("ref_elim_field_referent_stays_bound.wado:27"), used: 43 });
+        "core:prelude/list.wado/core:prelude/list.wado/List<ref_elim_field_referent_stays_bound.wado/Rec>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(0, self_17, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("ref_elim_field_referent_stays_bound.wado:27"), used: 43 });
         unreachable;
     }
-    $array_clone_src_1 = local.tee v_55(builtin::array_get_value<ref "ref_elim_field_referent_stays_bound.wado//Rec">(rs.repr, 0).name).repr;
-    builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>(local.tee $array_clone_len_3(local.tee self_18(v_55.used)))), 0, $array_clone_src_1, 0, $array_clone_len_3);
-    "ref_elim_field_referent_stays_bound.wado/emit"(out_1, struct.new "core:prelude/string.wado//String" { repr: $array_clone_dst_2, used: self_18 });
-    "ref_elim_field_referent_stays_bound.wado/emit"(out_1, struct.new "core:prelude/string.wado//String" { repr: $array_clone_dst_2, used: self_18 });
-    multivalue_bind [$array_clone_src_1, self_18] = (self_18 = self_18 + self_18; "core:prelude/string.wado/core:prelude/string.wado/String::format<ref_elim_field_referent_stays_bound.wado/$tmpl$c0721a21c4b87a16,[core:prelude/string.wado/String,i32]>$specialized0$specialized0"(out_1, self_18));
-    $array_clone_len_3 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
+    s = builtin::array_get_value<ref "ref_elim_field_referent_stays_bound.wado//Rec">(rs.repr, 0).name;
+    "ref_elim_field_referent_stays_bound.wado/emit"(out_1, s);
+    self_17 = s.used;
+    "ref_elim_field_referent_stays_bound.wado/emit"(out_1, s);
+    self_17 = self_17 + s.used;
+    multivalue_bind [$mv$message_23$repr, self_17] = "core:prelude/string.wado/core:prelude/string.wado/String::format<ref_elim_field_referent_stays_bound.wado/$tmpl$c0721a21c4b87a16,[core:prelude/string.wado/String,i32]>$specialized0$specialized0"(out_1, self_17);
+    $sroa_$pattern_temp_0_0_13 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $array_clone_len_3 = "ref_elim_field_referent_stays_bound.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($array_clone_len_3);
-    builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>(self_18 + 1)), 0, $array_clone_src_1, 0, self_18);
-    builtin::array_set_u8($array_clone_dst_2, self_18, 10);
+    $sroa_$pattern_temp_0_0_13 = "ref_elim_field_referent_stays_bound.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13);
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(self_17 + 1)), 0, $mv$message_23$repr, 0, self_17);
+    builtin::array_set_u8(new_repr, self_17, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
         }
-        self_18 = self_18 + 1;
-        "core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_14, $array_clone_dst_2, self_18);
+        self_17 = self_17 + 1;
+        "core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_14, new_repr, self_17);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {
@@ -213,7 +214,7 @@ fn "ref_elim_field_referent_stays_bound.wado/$cm_export__run"() {
     }
     if ref.is_null(ref.null eq) == 0 {
     } else {
-        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($array_clone_len_3);
+        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13);
     }
     "wasi/task-return"(0);
 }
