@@ -164,12 +164,26 @@ pub fn elementwise<affine G: Graph>(
 ) -> G::Tensor<f32, [A]> with _ {
     let mut all = g.unary(Unary::Abs, y);
     for let op of [
-        Unary::Erf, Unary::Exponential, Unary::Log, Unary::Logistic, Unary::Negate, Unary::Rsqrt, Unary::Sqrt,
-        Unary::Tanh,
+        Unary::Asinh, Unary::Atan, Unary::Cosh, Unary::Cosine, Unary::Erf, Unary::Exponential, Unary::Log,
+        Unary::Logistic, Unary::Negate, Unary::Rsqrt, Unary::Sine, Unary::Sinh, Unary::Sqrt, Unary::Tan, Unary::Tanh,
     ] as List<Unary> {
         let computed = g.unary(op, x);
         all = g.concatenate(&all, &computed, 0);
     }
+    // `y` holds -0.5 and 1.5, ties a rounding sends to the even neighbour.
+    for let op of [Unary::Ceil, Unary::Floor, Unary::RoundNearestEven] as List<Unary> {
+        let computed = g.unary(op, y);
+        all = g.concatenate(&all, &computed, 0);
+    }
+    // Each on the domain where it is not NaN: `tanh(y)` within (-1, 1), and
+    // `exp(x)` above 1.
+    let within = g.unary(Unary::Tanh, y);
+    for let op of [Unary::Acos, Unary::Asin, Unary::Atanh] as List<Unary> {
+        let computed = g.unary(op, &within);
+        all = g.concatenate(&all, &computed, 0);
+    }
+    let computed = g.unary(Unary::Acosh, &g.unary(Unary::Exponential, x));
+    all = g.concatenate(&all, &computed, 0);
     for let op of [
         Binary::Add, Binary::Divide, Binary::Maximum, Binary::Minimum, Binary::Multiply, Binary::Power, Binary::Subtract,
     ] as List<Binary> {

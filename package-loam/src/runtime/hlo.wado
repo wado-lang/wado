@@ -45,13 +45,28 @@ use {
 /// StableHLO has no error function.
 pub enum Unary {
     Abs,
+    Acos,
+    Acosh,
+    Asin,
+    Asinh,
+    Atan,
+    Atanh,
+    Ceil,
+    Cosh,
+    Cosine,
     Erf,
     Exponential,
+    Floor,
     Log,
     Logistic,
     Negate,
+    /// Rounds to the nearest integer, a tie to the even one.
+    RoundNearestEven,
     Rsqrt,
+    Sine,
+    Sinh,
     Sqrt,
+    Tan,
     Tanh,
 }
 
@@ -2197,13 +2212,27 @@ struct Spatial {
 fn unary_f32(op: Unary, v: f32) -> f32 {
     return match op {
         _::Abs => f32::abs(v),
+        _::Acos => f32::acos(v),
+        _::Acosh => f32::acosh(v),
+        _::Asin => f32::asin(v),
+        _::Asinh => f32::asinh(v),
+        _::Atan => f32::atan(v),
+        _::Atanh => f32::atanh(v),
+        _::Ceil => f32::ceil(v),
+        _::Cosh => f32::cosh(v),
+        _::Cosine => f32::cos(v),
         _::Erf => f32::erf(v),
         _::Exponential => f32::exp(v),
+        _::Floor => f32::floor(v),
         _::Log => f32::ln(v),
         _::Logistic => sigmoid_f32(v),
         _::Negate => -v,
+        _::RoundNearestEven => f32::round_ties_even(v),
         _::Rsqrt => 1.0 / f32::sqrt(v),
+        _::Sine => f32::sin(v),
+        _::Sinh => f32::sinh(v),
         _::Sqrt => f32::sqrt(v),
+        _::Tan => f32::tan(v),
         _::Tanh => f32::tanh(v),
     };
 }

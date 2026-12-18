@@ -972,6 +972,21 @@ pub enum UnaryOp {
     Sqrt,
     Neg,
     Abs,
+    Floor,
+    Ceil,
+    /// Rounds to the nearest integer, a tie to the even one.
+    Round,
+    Sin,
+    Cos,
+    Tan,
+    Asin,
+    Acos,
+    Atan,
+    Sinh,
+    Cosh,
+    Asinh,
+    Acosh,
+    Atanh,
 }
 
 /// A two-operand operator of an [`Expr`]. The cases past `Pow` are
@@ -1405,6 +1420,20 @@ fn unary_over(op: UnaryOp, v: &Slice<f32>) -> List<f32> {
         _::Sqrt => each(v, |e| f32::sqrt(e)),
         _::Neg => each(v, |e| -e),
         _::Abs => each(v, |e| f32::abs(e)),
+        _::Floor => each(v, |e| f32::floor(e)),
+        _::Ceil => each(v, |e| f32::ceil(e)),
+        _::Round => each(v, |e| f32::round_ties_even(e)),
+        _::Sin => each(v, |e| f32::sin(e)),
+        _::Cos => each(v, |e| f32::cos(e)),
+        _::Tan => each(v, |e| f32::tan(e)),
+        _::Asin => each(v, |e| f32::asin(e)),
+        _::Acos => each(v, |e| f32::acos(e)),
+        _::Atan => each(v, |e| f32::atan(e)),
+        _::Sinh => each(v, |e| f32::sinh(e)),
+        _::Cosh => each(v, |e| f32::cosh(e)),
+        _::Asinh => each(v, |e| f32::asinh(e)),
+        _::Acosh => each(v, |e| f32::acosh(e)),
+        _::Atanh => each(v, |e| f32::atanh(e)),
     };
 }
 

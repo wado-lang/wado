@@ -990,6 +990,43 @@ fn cases() -> Vec<(String, Spec)> {
     ] {
         add(op, unary(op, &[]));
     }
+    // `halves` holds -2.5, 0.5 and 1.5, ties the rounding sends to the even
+    // neighbour.
+    for op in [
+        "Floor", "Ceil", "Round", "Sin", "Cos", "Tan", "Atan", "Sinh", "Cosh", "Asinh",
+    ] {
+        add(op, unary(op, &[]));
+    }
+    let edges = |op: &str, values: &[f64]| {
+        Spec::new(
+            &[("A", floats(&[values.len() as i64], values))],
+            one(op, &["A"], &[]),
+        )
+    };
+    // A rounding keeps the sign of a zero, NaN and the infinities, and an f32
+    // past 2^23, which is already whole.
+    let rounded = [
+        f64::NAN,
+        -0.0,
+        -0.5,
+        0.5,
+        -3.5,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        8_388_609.0,
+    ];
+    for op in ["Floor", "Ceil", "Round"] {
+        add(&format!("{op}Edges"), edges(op, &rounded));
+    }
+    // Within [-1, 1], its ends included, and outside, where each is NaN.
+    let bounded = [-1.0, -0.75, -0.1, 0.0, 0.6, 1.0, 1.5];
+    for op in ["Asin", "Acos", "Atanh"] {
+        add(&format!("{op}Bounded"), edges(op, &bounded));
+    }
+    add(
+        "AcoshAboveOne",
+        edges("Acosh", &[1.0, 1.5, 3.0, 10.0, 100.0, 0.5]),
+    );
 
     add("Max", binary("Max", &[2, 3], &[3]));
     add("Min", binary("Min", &[2, 3], &[2, 1]));
