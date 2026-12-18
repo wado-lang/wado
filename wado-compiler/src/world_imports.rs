@@ -72,11 +72,11 @@ struct Authored {
 /// Every function of `flat` the author wrote, with what it brings in.
 fn brought_by_authored(flat: &FlatPackage) -> Vec<Authored> {
     let registry = &flat.cm_interface_registry;
-    // A world function of an imported component is under no interface.
+    // A world function of a dependency component is under no interface.
     let interface_of = |identifier: &str| {
         let func = (registry.get_function(identifier))
             .expect("a raw call names a function the registry holds");
-        (!func.is_world_function()).then(|| func.interface_path.clone())
+        func.interface().map(|interface| interface.path.clone())
     };
     let streams: IndexMap<&str, String> = AmbientStream::ALL
         .into_iter()

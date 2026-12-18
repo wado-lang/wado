@@ -474,7 +474,7 @@ fn generate_import_adapters(project: &mut Package) -> HostCalls {
             .map(|owner| EffectRef::Concrete(owner.clone()))
             .collect();
         assert!(
-            effects.is_empty() == func_info.is_world_function(),
+            effects.is_empty() == func_info.interface().is_none(),
             "an interface function's effect is declared"
         );
         let produced = synthesize_adapter(
