@@ -1494,12 +1494,8 @@ fn is_inf(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), St
         [true, true] => body.binary(_::Equal, &body.unary(_::Abs, &x), &body.constant(f32::INFINITY)),
         [false, true] => body.binary(_::Equal, &x, &body.constant(f32::INFINITY)),
         [true, false] => body.binary(_::Equal, &x, &body.constant(f32::NEG_INFINITY)),
-        // Detecting neither sign holds no element.
-        [false, false] => body.node(_::Where, [
-            body.binary(_::Equal, &x, &x),
-            body.truth(false),
-            body.truth(false),
-        ], []),
+        // Detecting neither sign holds no element: nothing is below -inf.
+        [false, false] => body.binary(_::Less, &x, &body.constant(f32::NEG_INFINITY)),
     };
     body.output(y, &node);
     return Result::Ok(());
