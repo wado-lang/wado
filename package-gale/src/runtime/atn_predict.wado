@@ -67,6 +67,7 @@ global ATN_ASK_COVERS: i32 = 0;
 global ATN_ASK_SAME: i32 = 1;
 global ATN_ASK_MERGE: i32 = 2;
 global ATN_ASK_KINDS: i64 = 3;
+global ATN_UNFOLD_BUDGET: i32 = 64;
 
 internal global mut ATN_DFA: AtnDfa = AtnDfa::new();
 
@@ -528,6 +529,7 @@ struct CtxArena {
     question_asked_in: List<i32>,
     question_answer: List<i32>,
     question_answered_in: List<i32>,
+    unfold_budget: i32,
     node_slot: List<i32>,
     node_below_slot: List<i32>,
     slot_real: AtnKeyMap,
@@ -596,6 +598,7 @@ impl CtxArena {
             question_asked_in: [],
             question_answer: [],
             question_answered_in: [],
+            unfold_budget: 0,
             node_slot: [],
             node_below_slot: [],
             slot_real: AtnKeyMap::new(),
@@ -888,6 +891,7 @@ impl CtxArena {
     }
 
     fn answer_afresh(&mut self, question: i32) -> i32 {
+        self.unfold_budget = ATN_UNFOLD_BUDGET;
         let kind = self.question_kind[question];
         if kind == ATN_ASK_SAME {
             return self.same_real(self.question_first[question], self.question_second[question]) as i32;
@@ -901,12 +905,20 @@ impl CtxArena {
         return self.bind(merged);
     }
 
+    fn unfolds(&mut self, node: i32) -> bool {
+        if node <= CTX_SUMMARY || self.node_slot[node] >= 0 || !self.node_open[node] {
+            return false;
+        }
+        self.unfold_budget -= 1;
+        return self.unfold_budget >= 0;
+    }
+
     fn covers_mixed(&mut self, mut outer: i32, mut outer_real: bool, mut inner: i32, mut inner_real: bool) -> bool {
-        if !outer_real && (outer <= CTX_SUMMARY || self.node_slot[outer] >= 0 || !self.node_open[outer]) {
+        if !outer_real && !self.unfolds(outer) {
             outer = self.real_of(outer);
             outer_real = true;
         }
-        if !inner_real && (inner <= CTX_SUMMARY || self.node_slot[inner] >= 0 || !self.node_open[inner]) {
+        if !inner_real && !self.unfolds(inner) {
             inner = self.real_of(inner);
             inner_real = true;
         }
@@ -944,16 +956,11 @@ impl CtxArena {
         if a == b {
             return true;
         }
-        let ka = if a > CTX_SUMMARY { self.node_slot[a] } else { -1 };
-        let kb = if b > CTX_SUMMARY { self.node_slot[b] } else { -1 };
-        if ka >= 0 {
-            return self.node_is_real(b, self.env[ka]);
+        if !self.unfolds(a) {
+            return self.node_is_real(b, self.real_of(a));
         }
-        if kb >= 0 {
-            return self.node_is_real(a, self.env[kb]);
-        }
-        if a <= CTX_SUMMARY || b <= CTX_SUMMARY || !self.node_open[a] && !self.node_open[b] {
-            return false;
+        if !self.unfolds(b) {
+            return self.node_is_real(a, self.real_of(b));
         }
         let n = self.nodes.len[a];
         if n != self.nodes.len[b] {
@@ -972,18 +979,11 @@ impl CtxArena {
     }
 
     fn node_is_real(&mut self, node: i32, real: i32) -> bool {
-        if node <= CTX_SUMMARY || real <= CTX_SUMMARY {
-            return node == real;
-        }
-        let k = self.node_slot[node];
-        if k >= 0 {
-            return self.env[k] == real;
-        }
-        if !self.node_open[node] {
+        if !self.unfolds(node) {
             return self.real_of(node) == real;
         }
         let n = self.nodes.len[node];
-        if n != self.real.nodes.len[real] {
+        if real <= CTX_SUMMARY || n != self.real.nodes.len[real] {
             return false;
         }
         let s = self.nodes.start[node];
