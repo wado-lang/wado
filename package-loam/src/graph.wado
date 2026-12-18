@@ -852,7 +852,7 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::Reciprocal, needed: 1, stretched: [], write: activation },
     Function { op: _::Swish, needed: 1, stretched: [], write: activation },
     Function { op: _::ThresholdedRelu, needed: 1, stretched: [], write: activation },
-    Function { op: _::Shrink, needed: 1, stretched: [], write: activation },
+    Function { op: _::Shrink, needed: 1, stretched: [], write: shrink },
     Function { op: _::Sign, needed: 1, stretched: [], write: activation },
     Function { op: _::ReduceSumSquare, needed: 1, stretched: [], write: composite_reduction },
     Function { op: _::ReduceL1, needed: 1, stretched: [], write: composite_reduction },
@@ -1343,7 +1343,7 @@ fn mean_variance_normalization(decomposed: &mut Decomposed, body: &mut FunctionB
 }
 
 /// Each of these computes the function `Operators.md` defines, a float in f32
-/// rounded once, and `PRelu`'s integer in i64, exactly.
+/// rounded once, and an integer, which `PRelu` and `Sign` take, in i64, exactly.
 fn activation(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let x = body.widened(decomposed, 0);
@@ -1388,11 +1388,12 @@ fn activation(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<()
         _::Softsign => body.binary(_::Div, &x, &body.binary(_::Add, &body.unary(_::Abs, &x), &body.constant(1.0))),
         _::Mish => body.binary(_::Mul, &x, &body.unary(_::Tanh, &body.softplus(&x))),
         _::Reciprocal => body.binary(_::Div, &body.constant(1.0), &x),
+        // "Swish(x) = x * sigmoid(alpha * x)".
         _::Swish => {
             let alpha = body.constant(decomposed.float_attr("alpha")?);
             body.binary(_::Mul, &x, &body.unary(_::Sigmoid, &body.binary(_::Mul, &x, &alpha)));
         },
-        // `x` where `x > alpha`, and 0 elsewhere.
+        // "y = x for x > alpha, y = 0 otherwise".
         _::ThresholdedRelu => {
             let alpha = body.constant(decomposed.float_attr("alpha")?);
             body.node(_::Where, [
@@ -1401,23 +1402,9 @@ fn activation(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<()
                 body.constant(0.0),
             ], []);
         },
-        // `x + bias` where `x < -lambd`, `x - bias` where `x > lambd`, and 0
-        // elsewhere.
-        _::Shrink => {
-            let bias = body.constant(decomposed.float_attr("bias")?);
-            let lambd = decomposed.float_attr("lambd")?;
-            let above = body.node(_::Where, [
-                body.binary(_::Greater, &x, &body.constant(lambd)),
-                body.binary(_::Sub, &x, &bias),
-                body.constant(0.0),
-            ], []);
-            body.node(_::Where, [
-                body.binary(_::Less, &x, &body.constant(-lambd)),
-                body.binary(_::Add, &x, &bias),
-                above,
-            ], []);
-        },
-        // 1 above 0, -1 below, and `x` itself at either zero and at NaN.
+        // "If input > 0, output 1. if input < 0, output -1. if input == 0,
+        // output 0." A NaN, which is none of these, comes out as itself, as
+        // onnxruntime gives it.
         _::Sign => {
             let below = body.below_zero(&x, &body.constant(-1.0));
             body.node(_::Where, [
@@ -1428,6 +1415,30 @@ fn activation(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<()
         },
         _ => unreachable(),
     };
+    body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
+    return Result::Ok(());
+}
+
+/// `Shrink`: "If x < -lambd, y = x + bias; If x > lambd, y = x - bias;
+/// Otherwise, y = 0." The specification leaves open how a fractional `bias`
+/// meets an integer `x`. onnxruntime computes in f32 whatever the type, and
+/// the cast back truncates, so an integer's arithmetic is f32's here too.
+fn shrink(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    body.computes_in(ElementKind::F32);
+    let x = body.cast(node.inputs[0]);
+    let bias = body.constant(decomposed.float_attr("bias")?);
+    let lambd = decomposed.float_attr("lambd")?;
+    let above = body.node(_::Where, [
+        body.binary(_::Greater, &x, &body.constant(lambd)),
+        body.binary(_::Sub, &x, &bias),
+        body.constant(0.0),
+    ], []);
+    let y = body.node(_::Where, [
+        body.binary(_::Less, &x, &body.constant(-lambd)),
+        body.binary(_::Add, &x, &bias),
+        above,
+    ], []);
     body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
     return Result::Ok(());
 }
@@ -1449,15 +1460,18 @@ fn clip(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), Stri
     return Result::Ok(());
 }
 
-/// `Not`, a `Where` choosing `false` or `true`.
+/// `Not`: "Returns the negation of the input tensor element-wise", a `Where`
+/// choosing `false` or `true`.
 fn negation(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     body.output(body.negated(&node.inputs[0]), &node);
     return Result::Ok(());
 }
 
-/// `And`, `Or` and `Xor` over their operands as 0 and 1: the product, the
-/// greater, and the difference, which is not 0 where they differ. The node's
+/// `And`, `Or` and `Xor`: "Returns the tensor resulted from performing the
+/// `and` [`or`, `xor`] logical operation elementwise on the input tensors `A`
+/// and `B`". Over the operands as 0 and 1 they are the product, the greater,
+/// and the difference, which is not 0 where the two differ. The node's
 /// attributes go to that arithmetic, which aligns B at A's `axis` before opset 7.
 fn logical(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.handed_on();
@@ -1476,7 +1490,8 @@ fn logical(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), S
     return Result::Ok(());
 }
 
-/// `IsNaN`: a NaN is the one value not equal to itself.
+/// `IsNaN`: "Returns which elements of the input are NaN". A NaN is the one
+/// value not equal to itself.
 fn is_nan(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let x = node.inputs[0];
@@ -1484,7 +1499,9 @@ fn is_nan(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), St
     return Result::Ok(());
 }
 
-/// `IsInf`: `x` equal to the infinity of each sign the node detects.
+/// `IsInf`: "Map infinity to true and other values to false", where
+/// `detect_negative` and `detect_positive` say "Whether map negative [positive]
+/// infinity to true".
 fn is_inf(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let x = node.inputs[0];

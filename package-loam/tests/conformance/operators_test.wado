@@ -1094,6 +1094,10 @@ test "Shrink with a bias, at its bounds" {
     assert_agrees(#include_bytes("./operators/ShrinkBiased.onnx"), #include_str("./operators/ShrinkBiased.txt"), EXACT);
 }
 
+test "Shrink of integers by a fractional bias truncates the result toward zero" {
+    assert_agrees(#include_bytes("./operators/ShrinkInt64.onnx"), #include_str("./operators/ShrinkInt64.txt"), EXACT);
+}
+
 test "Sign of a NaN, signed zeros and an infinity" {
     assert_agrees(#include_bytes("./operators/SignEdges.onnx"), #include_str("./operators/SignEdges.txt"), EXACT);
 }

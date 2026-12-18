@@ -81,7 +81,8 @@ them, so `oracle/onnx_node.py` takes them as a backend does, through ONNX's
 written are onnxruntime's. `build/onnx/node.txt` says for each case whether
 onnxruntime agrees with ONNX's expectation, and `differences.txt` how it
 differs. [The README](../README.md#where-onnxruntime-and-onnx-differ) gives the
-reason for each.
+reason for each, but for `loop16_seq_none`: its output is an optional
+sequence, which the task does not compare, so node.txt records it as refused.
 
 `mise run loam-oracle-generate <example>` writes the example's
 `generate.json`: the tokens onnxruntime picks greedily, and its time a token on

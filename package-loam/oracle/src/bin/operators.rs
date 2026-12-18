@@ -2097,6 +2097,23 @@ fn cases() -> Vec<(String, Spec)> {
         "ShrinkBiased",
         unary("Shrink", 9, &[("lambd", f(1.5)), ("bias", f(0.5))]),
     );
+    // A fractional bias against integers, which no element of `x` can hold,
+    // some of them past f32's 24 bits of mantissa.
+    add(
+        "ShrinkInt64",
+        Spec::new(
+            &[(
+                "A",
+                int64(
+                    &[2, 4],
+                    &[-16_777_219.0, -3.0, -2.0, -1.0, 1.0, 2.0, 3.0, 16_777_219.0],
+                ),
+            )],
+            one("Shrink", &["A"], &[("lambd", f(1.5)), ("bias", f(0.5))]),
+        )
+        .opset(9)
+        .out(INT64),
+    );
     add(
         "SignEdges",
         Spec::new(
