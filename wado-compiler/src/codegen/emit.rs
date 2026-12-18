@@ -726,17 +726,18 @@ impl<'a> WirEmitter<'a> {
         // Runs of one type share a declaration entry.
         let mut f = Function::new_with_locals_types(local_types);
 
-        // Emit body
-        if let Some(ref body) = func.body {
-            for instr in body {
-                self.emit_instr(&mut f, instr);
-            }
+        let body = func
+            .body
+            .as_deref()
+            .expect("[WIR emit] translation gives every defined function a body");
+        for instr in body {
+            self.emit_instr(&mut f, instr);
         }
 
-        // For functions with return values, add `unreachable` as a safety net.
-        // When all paths use explicit `return`, control never reaches here, but
-        // the Wasm validator still requires the stack to match the return type.
-        if has_results {
+        // A function returns its value by `return`, so an end the validator
+        // deems reachable, such as the one after a loop no branch leaves, holds
+        // no result: `unreachable` types it.
+        if has_results && !WirInstr::seq_always_diverges(body) {
             f.instruction(&Instruction::Unreachable);
         }
 
@@ -2281,8 +2282,9 @@ mod tests {
     use super::emit_core_module;
     use crate::codegen_flags::CodegenFlags;
     use crate::wir::{
-        WirExport, WirExportDesc, WirField, WirFuncId, WirGlobal, WirInstr, WirMeta, WirName,
-        WirPackage, WirStructType, WirType, WirTypeDef, WirTypeId,
+        WirExport, WirExportDesc, WirField, WirFuncId, WirFuncType, WirFunction, WirGlobal,
+        WirInstr, WirLocals, WirMeta, WirName, WirPackage, WirStructType, WirType, WirTypeDef,
+        WirTypeId,
     };
     use std::sync::Arc;
 
@@ -2385,5 +2387,54 @@ mod tests {
         });
 
         emit_core_module(&pkg, false, CodegenFlags::default());
+    }
+
+    /// How many `unreachable`s each defined function's code holds.
+    fn unreachables_per_function(bytes: &[u8]) -> Vec<usize> {
+        let mut counts = Vec::new();
+        for payload in wasmparser::Parser::new(0).parse_all(bytes) {
+            if let wasmparser::Payload::CodeSectionEntry(body) = payload.unwrap() {
+                let mut ops = body.get_operators_reader().unwrap();
+                let mut n = 0;
+                while !ops.eof() {
+                    if matches!(ops.read().unwrap(), wasmparser::Operator::Unreachable) {
+                        n += 1;
+                    }
+                }
+                counts.push(n);
+            }
+        }
+        counts
+    }
+
+    /// A body whose end control cannot reach needs no `unreachable` to type
+    /// its result; one that falls out of a loop does.
+    #[test]
+    fn a_trailing_unreachable_marks_only_a_reachable_end() {
+        let mut pkg = WirPackage::empty();
+        pkg.types.push(WirTypeDef::Func(WirFuncType {
+            name: WirName { fq: "t".to_string() },
+            params: Vec::new(),
+            results: vec![WirType::I32],
+        }));
+        pkg.functions.push(WirFunction::for_test(
+            "returns",
+            WirLocals::default(),
+            vec![WirInstr::Return {
+                value: Some(Box::new(WirInstr::I32Const(1))),
+            }],
+        ));
+        pkg.functions.push(WirFunction::for_test(
+            "loops",
+            WirLocals::default(),
+            vec![WirInstr::Loop {
+                label: None,
+                body: vec![WirInstr::Br { depth: 0 }],
+            }],
+        ));
+
+        let bytes = emit_core_module(&pkg, false, CodegenFlags::default());
+        validate(&bytes).expect("both bodies validate");
+        assert_eq!(unreachables_per_function(&bytes), [0, 1]);
     }
 }
