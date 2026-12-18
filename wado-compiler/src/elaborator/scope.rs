@@ -15,6 +15,7 @@ use crate::ast;
 use crate::compiler_host::CompilerHost;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
+use crate::trait_solver::param_runs;
 use crate::tir::{TraitRef, TypeId, TypeParamId};
 use crate::type_table::TypeTable;
 
@@ -454,15 +455,12 @@ pub(super) fn trait_params_from_impl<'p, 'a, A>(
         .iter()
         .filter(|param| param.is_real_type_param())
         .collect();
-    let pack_len = args.len().saturating_sub(real.len().saturating_sub(1));
-    let mut at = 0;
+    let runs = param_runs(args.len(), real.len(), real.iter().position(|p| p.is_pack));
     real.into_iter()
+        .zip(runs)
         .zip(1..)
-        .map(|(param, slot)| {
-            let taken = if param.is_pack { pack_len } else { 1 };
-            let end = (at + taken).min(args.len());
-            let run = &args[at.min(end)..end];
-            at += taken;
+        .map(|((param, run), slot)| {
+            let run = &args[run];
             TraitParamFromImpl {
                 param,
                 arg: if param.is_pack { None } else { run.first() },

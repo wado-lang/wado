@@ -964,16 +964,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) {
         for (position, expected, found) in positions {
             let table = self.tysys.type_table.borrow();
-            // A projection left open names a type only an instantiation
-            // settles, so two spellings of it are not comparable here.
-            let comparable = |id: TypeId| {
-                !table.contains_assoc_type_projection(id) && !table.awaits_inference(id)
-            };
             // A closure bound one side declares and the other does not, which
             // stands as the parameter itself, differs whatever it names.
             let one_sided = matches!(position, SigPosition::ClosureBound(_))
                 && table.type_param_id(expected).is_some() != table.type_param_id(found).is_some();
-            if expected == found || (!one_sided && (!comparable(expected) || !comparable(found))) {
+            // A projection left open names a type only an instantiation
+            // settles, so only the structure around it can differ here.
+            if expected == found || (!one_sided && table.may_be_one_type(expected, found)) {
                 continue;
             }
             drop(table);

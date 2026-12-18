@@ -1884,14 +1884,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .collect();
         let mut out = DeclaringSpace::default();
         let params = self.tysys.trait_env.trait_type_params(owning_trait);
+        let per_param = trait_args.map(|args| {
+            args_per_param(
+                args,
+                params.len(),
+                params.iter().position(|p| p.is_pack),
+                |run| self.tysys.type_table.borrow_mut().make_tuple(run),
+            )
+        });
         for (index, param) in params.iter().enumerate() {
             if family.contains(&param.name.as_str()) {
                 continue;
             }
-            match trait_args {
-                Some(args) => out
-                    .space
-                    .push((ParamRef::of(owning_trait, &param.name), args[index])),
+            match per_param.as_ref().and_then(|args| args.get(index).copied().flatten()) {
+                Some(arg) => out.space.push((ParamRef::of(owning_trait, &param.name), arg)),
                 None => out.unknown.push(param.name.clone()),
             }
         }

@@ -8140,15 +8140,36 @@ impl TypeTable {
             (_, Some(y)) => return !self.occurs(y, a, subst) && subst.insert(y, a).is_none(),
             (None, None) => {}
         }
-        let unknown =
-            |id: TypeId| matches!(self.get(id), ResolvedType::Unknown | ResolvedType::Error);
-        if unknown(a.1) || unknown(b.1) {
+        if self.stands_for_any(a.1) || self.stands_for_any(b.1) {
             return true;
         }
         self.zip_shapes(a.1, b.1, RowBinders::Both, |x, y| {
             self.unify_apart((a.0, x), (b.0, y), subst)
         })
         .unwrap_or(a.1 == b.1)
+    }
+
+    /// Whether `id` may be any type as far as this table can tell: unknown,
+    /// an error, or a projection only an instantiation answers.
+    fn stands_for_any(&self, id: TypeId) -> bool {
+        matches!(
+            self.get(id),
+            ResolvedType::Unknown | ResolvedType::Error | ResolvedType::AssocTypeProjection { .. }
+        )
+    }
+
+    /// Whether some instance of the projections and undecided types in `a`
+    /// and `b` makes them one type, each parameter standing for itself.
+    #[must_use]
+    pub fn may_be_one_type(&self, a: TypeId, b: TypeId) -> bool {
+        a == b
+            || self.stands_for_any(a)
+            || self.stands_for_any(b)
+            || self.awaits_inference(a)
+            || self.awaits_inference(b)
+            || self
+                .zip_shapes(a, b, RowBinders::Both, |x, y| self.may_be_one_type(x, y))
+                .unwrap_or(false)
     }
 
     /// Whether some function type fits under the closure bound `bound` and is

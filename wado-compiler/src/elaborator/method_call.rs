@@ -18,6 +18,7 @@ use crate::tir::{
     FunctionRef, MonomorphInfo, ResolvedType, StructDef, TemplateId, TupleSlot, TypeArgMap, TypeId,
 };
 use crate::token::Span;
+use crate::trait_solver::param_runs;
 use crate::type_table::TypeTable;
 
 use super::call::{CallSolve, DefaultCallee, DefaultsAt, OwnSlots, SettledFrame, omits_a_default};
@@ -309,20 +310,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             owning_trait,
             trait_args,
             ..
-        } = tt.get(ty)
+        } = tt.get(ty).clone()
         else {
             return Vec::new();
         };
+        // Grouping a pack's run mints its tuple in the table.
+        drop(tt);
+        let declaring = self.declaring_space(owning_trait, &assoc_name, trait_args.as_deref());
+        let tt = self.tysys.type_table.borrow();
         let decl = self
             .tysys
             .trait_env
-            .assoc_type_decl(owning_trait, assoc_name)
+            .assoc_type_decl(&owning_trait, &assoc_name)
             .expect("a projection's trait declares its associated type");
         let written_self = Some(SelfBinding {
-            type_id: *param_id,
-            declaring_trait: Some(*owning_trait),
+            type_id: param_id,
+            declaring_trait: Some(owning_trait),
         });
-        let declaring = self.declaring_space(*owning_trait, assoc_name, trait_args.as_deref());
         let mut space = declaring.space.clone();
         let resolutions = &self.tysys.resolutions;
         space.extend(
@@ -332,7 +336,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .zip(args.iter().copied()),
         );
         let sig = tt
-            .assoc_type_sig(*owning_trait, assoc_name)
+            .assoc_type_sig(owning_trait, &assoc_name)
             .expect("a projection's signature is built before a method is looked up on it");
         // `sig.bounds` was read off these, one per bound naming a trait.
         let written: Vec<&ast::TraitBound> = decl
@@ -1885,7 +1889,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return trait_args;
         }
         let written: Vec<&ast::GenericParam> = ast::written_params(trait_params).collect();
-        let names: Vec<String> = holding.iter().map(|&i| written[i].name.clone()).collect();
+        let pack = written.iter().position(|p| p.is_pack);
+        let runs = param_runs(trait_args.len(), written.len(), pack);
+        let param_at = |i: usize| {
+            let param = runs.iter().position(|run| run.contains(&i));
+            written[param.expect("a written argument fills a parameter")]
+        };
+        let names: Vec<String> = holding.iter().map(|&i| param_at(i).name.clone()).collect();
         let message = TypeError::cannot_infer_message(
             &names,
             &format!("trait `{head}`"),

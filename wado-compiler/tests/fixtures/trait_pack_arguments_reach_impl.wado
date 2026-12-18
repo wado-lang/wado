@@ -33,3 +33,38 @@ test "a trait-qualified call names the run" {
     assert B::<i32, bool>::m(&P {}) == 1;
     assert B::<String>::m(&P {}) == 2;
 }
+
+test "a `_` in the run is the element at its position" {
+    assert B::<i32, _>::m(&P {}) == 1;
+}
+
+// A bare bound writes no run, so the pack is empty where the trait's
+// declarations read it.
+
+trait Uses<X> with () {
+    fn uses(&self) -> i32;
+}
+
+trait Tr<..Q> with () {
+    type A: Uses<[..Q]>;
+    fn a(&self) -> Self::A;
+}
+
+struct U {}
+
+impl Uses<[]> for U {
+    fn uses(&self) -> i32 { return 3; }
+}
+
+impl Tr for P {
+    type A = U;
+    fn a(&self) -> U { return U {}; }
+}
+
+fn bare<T: Tr>(t: &T) -> i32 {
+    return t.a().uses();
+}
+
+test "a bare bound reads an empty run" {
+    assert bare(&P {}) == 3;
+}

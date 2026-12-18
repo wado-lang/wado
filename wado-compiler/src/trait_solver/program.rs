@@ -1,6 +1,8 @@
 //! The value trait resolution answers questions about. An id is a plain index,
 //! so a test writes the program it needs rather than compiling source.
 
+use std::ops::Range;
+
 use super::holds::is_opaque;
 use crate::hashmap::{IndexMap, IndexSet};
 
@@ -1244,14 +1246,33 @@ pub fn args_per_param<T: Clone>(
     let Some(pack) = pack else {
         return written.iter().cloned().map(Some).collect();
     };
-    let absorbed = (written.len() + 1).saturating_sub(params);
-    let run = written
-        .get(pack..pack + absorbed)
-        .unwrap_or_default()
-        .to_vec();
-    (0..pack)
-        .map(|i| written.get(i).cloned())
-        .chain(std::iter::once(Some(tuple(run))))
-        .chain((pack + 1..params).map(|i| written.get(i + absorbed - 1).cloned()))
+    let mut tuple = Some(tuple);
+    param_runs(written.len(), params, Some(pack))
+        .into_iter()
+        .enumerate()
+        .map(|(i, run)| {
+            if i == pack {
+                Some(tuple.take().expect("one pack")(written[run].to_vec()))
+            } else {
+                written.get(run.start).filter(|_| !run.is_empty()).cloned()
+            }
+        })
+        .collect()
+}
+
+/// The positions among `written` arguments each of a declaration's `params`
+/// parameters takes: one for a scalar, none where the use stops short of it,
+/// and for the pack at `pack` the run the scalars around it leave over.
+#[must_use]
+pub fn param_runs(written: usize, params: usize, pack: Option<usize>) -> Vec<Range<usize>> {
+    let absorbed = (written + 1).saturating_sub(params);
+    let mut at = 0;
+    (0..params)
+        .map(|i| {
+            let taken = if pack == Some(i) { absorbed } else { 1 };
+            let run = at.min(written)..(at + taken).min(written);
+            at += taken;
+            run
+        })
         .collect()
 }
