@@ -19,7 +19,11 @@ def permitted : NameSet := .ofList [``propext, ``Classical.choice, ``Quot.sound]
 
 abbrev CheckM := StateRefT (NameMap NameSet) IO
 
-/-- The axioms `c` depends on in `env`, transitively. -/
+/--
+The axioms `c` depends on in `env`, transitively. Lean's `collectAxioms` walks
+afresh for each declaration, which over every declaration here took minutes;
+this caches across them.
+-/
 partial def axiomsOf (env : Environment) (c : Name) : CheckM NameSet := do
   if let some found := (← get).find? c then
     return found
