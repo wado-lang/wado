@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797611838490,
+  "lastUpdate": 1797632427789,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -96217,6 +96217,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 346979,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "02de46d7f9316a8cbf56254f9fcaa32d190b7b3c",
+          "message": "Merge pull request #3092 from wado-lang/gfx/compiler-place-hoist\n\nfix(compiler): a list element's field and a variant's field are places",
+          "timestamp": "2026-12-19T07:04:17+09:00",
+          "tree_id": "3f1e17a96aa5601408c3d9a55f703afa3ea1c453",
+          "url": "https://github.com/wado-lang/wado/commit/02de46d7f9316a8cbf56254f9fcaa32d190b7b3c"
+        },
+        "date": 1797632427264,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3512,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7693,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25831,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346981,
             "unit": "bytes"
           }
         ]
