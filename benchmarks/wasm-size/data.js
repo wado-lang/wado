@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797584015953,
+  "lastUpdate": 1797585793847,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -95889,6 +95889,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/80190d9533067d84447381577732a901844ded63"
         },
         "date": 1797584015355,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7701,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25879,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 347119,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "55853abf5a4d6472dc46e0b4d436f5ca68519182",
+          "message": "Merge pull request #3118 from wado-lang/feat/loam-todo-sync\n\nfeat(loam): lower the comparison, logic and four more activation operators",
+          "timestamp": "2026-12-18T18:05:13+09:00",
+          "tree_id": "21674471dd70b315bb0034b5c4d2452af92f51b0",
+          "url": "https://github.com/wado-lang/wado/commit/55853abf5a4d6472dc46e0b4d436f5ca68519182"
+        },
+        "date": 1797585792798,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
