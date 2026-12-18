@@ -23,6 +23,7 @@ use crate::tir::{
 };
 use crate::tir_place::{Step, base_through, step};
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
+use crate::trait_solver::args_per_param;
 use crate::type_table::{AnonStructId, TypeTable};
 
 use super::call_instance::{named_at_trait_args, open_slots};
@@ -1132,41 +1133,25 @@ impl Monomorphizer {
                 type_table
                     .solver()
                     .impl_slots(type_table, None, block, &key.impl_type_args);
-        }
-        let non_pack_impl_params_count = generic
-            .impl_type_params
-            .iter()
-            .filter(|p| !p.is_pack)
-            .count();
-        for param in &generic.impl_type_params {
-            let id = param.id;
-            if substitution.contains_key(&id) {
-                continue;
-            }
-            if param.is_pack && !param.projected {
-                let before = id.index as usize;
-                let pack_type = if one_arg_per_param {
-                    key.impl_type_args
-                        .get(before)
-                        .copied()
-                        .unwrap_or_else(|| type_table.make_tuple(vec![]))
-                } else {
-                    let pack_args_count = key
-                        .impl_type_args
-                        .len()
-                        .saturating_sub(non_pack_impl_params_count);
-                    let pack_args: Vec<TypeId> = key
-                        .impl_type_args
-                        .iter()
-                        .skip(before)
-                        .take(pack_args_count)
-                        .copied()
-                        .collect();
-                    type_table.make_tuple(pack_args)
-                };
-                substitution.insert(id, pack_type);
-            } else if let Some(&arg) = key.impl_type_args.get(id.index as usize) {
-                substitution.insert(id, arg);
+        } else {
+            // A key in slot order holds one argument per parameter, a pack's
+            // run as one tuple. Any other is the impl's arguments written flat,
+            // a pack taking the run its neighbours leave over and a projected
+            // pack answered whole, at one position. Positions are indices.
+            let pack = (generic.impl_type_params.iter())
+                .find(|p| p.is_pack && !p.projected)
+                .map(|p| p.id.index as usize)
+                .filter(|_| !one_arg_per_param);
+            let per_param = args_per_param(
+                &key.impl_type_args,
+                generic.impl_type_params.len(),
+                pack,
+                |run| type_table.make_tuple(run),
+            );
+            for param in &generic.impl_type_params {
+                if let Some(&Some(arg)) = per_param.get(param.id.index as usize) {
+                    substitution.insert(param.id, arg);
+                }
             }
         }
         for param in &generic.impl_type_params {
