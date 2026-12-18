@@ -1,22 +1,21 @@
-// Aggregate the pull requests example/pr_stats_fetch.wado saved: how many were
-// opened (or merged) each month and each year, split by the Conventional
-// Commits type of the title (`feat`, `fix(scope)!: ...` and so on). It prints
-// Markdown tables.
+// Aggregate the pull requests fetch.wado saved: how many were opened (or
+// merged) each month and each year, split by the Conventional Commits type of
+// the title (`feat`, `fix(scope)!: ...` and so on). It prints Markdown tables.
 //
 // A title with no type counts under `-`. Types past the `--top` most frequent
 // share the `other` column.
 //
 // Usage:
-//   wado run example/pr_stats.wado prs.json
-//   wado run example/pr_stats.wado prs.json --merged --top 6
+//   wado run example/pr-stats/report.wado prs.json
+//   wado run example/pr-stats/report.wado prs.json --merged --top 6
 
-use { println, Stdout } from "core:cli";
+use { println, Stdout, Environment } from "core:cli";
 use { Preopens } from "core:fs";
 use fs from "core:fs";
 use { from_bytes } from "core:json";
 use { from_env } from "core:args";
 use { HashMap, TreeMap } from "core:collections";
-use { Environment } from "core:cli";
+use { PrRecord } from "./record.wado";
 
 struct Options {
     #[wire(positional)]
@@ -27,13 +26,6 @@ struct Options {
 
     merged: bool = false,
     top: u16 = 8,
-}
-
-struct PrRecord {
-    number: i32,
-    title: String,
-    created_at: String,
-    merged_at: Option<String> = null,
 }
 
 global NO_TYPE: String = "-";
