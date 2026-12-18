@@ -34,22 +34,12 @@ use super::call::{
 };
 use super::infer::{infer_var_answers, unify};
 use super::infer_hole::{BoundRows, DeclaredBound, Obligation};
-<<<<<<< HEAD
 use super::instantiate::Instantiated;
 use super::operators::collect_compound_hoists;
 use super::operators::receiver_subscripts_of;
-use super::sig::{InstantiatedImplSig, MethodSig, Param, ReceivedSig};
-use super::synth::{ArgClass, ArgSource, KeyedAccess, OpaqueReason};
-||||||| 80190d95330
-use super::instantiate::{InstanceKind, Instantiated, Instantiation};
-use super::sig::{InstantiatedImplSig, MethodSig, Param, ReceivedSig};
-use super::synth::{ArgClass, ArgProbe, ArgSource, KeyedAccess, OpaqueReason};
-=======
-use super::instantiate::{InstanceKind, Instantiated, Instantiation};
 use super::sig::{InstantiatedImplSig, InstantiatedSig, MethodSig, Param, ReceivedSig};
 use super::solver_bridge::{FrameEnv, ImplAsk, ImplReach, SolverBridge};
-use super::synth::{ArgClass, ArgProbe, ArgSource, KeyedAccess, OpaqueReason};
->>>>>>> origin/main
+use super::synth::{ArgClass, ArgSource, KeyedAccess, OpaqueReason};
 use super::trait_env::{ImplHeader, ImplMethodHeader, TraitEnv, header_as_written};
 use super::types::{
     ArithmeticTraitInfo, FromArrayInfo, FunctionContext, IndexingTraitInfo, KeyCandidate,
@@ -437,14 +427,6 @@ impl TypeSystem {
         let Some(receiver_args) = receiver_args else {
             return true;
         };
-<<<<<<< HEAD
-        self.type_table
-            .borrow_mut()
-            .impl_binds_receiver(def, receiver_args)
-||||||| 80190d95330
-        let table = self.type_table.borrow();
-        table.impl_target_reaches(table.impl_target_args(def), receiver_args)
-=======
         self.impl_reaches_at(ctx, def, ImplAsk::Positions(receiver_args))
     }
 
@@ -622,7 +604,6 @@ impl TypeSystem {
             }
         };
         self.impl_slots(ctx, def, &args)
->>>>>>> origin/main
     }
 
     /// Whether every head inside the impl target argument `arg` names a

@@ -2818,15 +2818,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         keys.retain(|key| {
             !self.impl_at_other_instantiation(*key, receiver_args)
                 && shaped.is_none_or(|receiver| {
-<<<<<<< HEAD
-                    let table = self.tysys.type_table.borrow();
-                    table.binds_type_params(&[table.impl_target_whole(*key)], &[receiver])
-||||||| 80190d95330
-                    table.binds_type_params(&[table.impl_target_whole(*key)], &[receiver])
-=======
                     self.tysys
                         .impl_reaches_whole(&self.annotate_ctx, *key, receiver)
->>>>>>> origin/main
                 })
         });
         keys
