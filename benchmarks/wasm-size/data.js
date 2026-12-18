@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797598105854,
+  "lastUpdate": 1797604537701,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -96085,6 +96085,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 347119,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "94806ed30247a536363c3c36d4f13cfb3e6802f8",
+          "message": "Merge pull request #3123 from wado-lang/gfx/exciting-noether-lunu8j\n\nrefactor(wir): give every function a body and end it in unreachable only where reachable",
+          "timestamp": "2026-12-18T23:19:48+09:00",
+          "tree_id": "8540ed6299235835b680b12bee23eed284454409",
+          "url": "https://github.com/wado-lang/wado/commit/94806ed30247a536363c3c36d4f13cfb3e6802f8"
+        },
+        "date": 1797604537214,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3512,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7693,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25831,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346979,
             "unit": "bytes"
           }
         ]
