@@ -1635,6 +1635,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             };
             if owes {
                 self.defer_declared_bounds(param, *arg, bounds, span);
+                // A closure bound is the parameter's too, read in the block's
+                // frame as the trait bounds are.
+                if let Some(sig) = param.fn_bound() {
+                    let bound = self.with_type_params_bound(&impl_args, |e| {
+                        e.resolve_type(&ast::Type::Function(Box::new(sig.clone())))
+                    });
+                    self.attach_fn_bound(*arg, bound, span);
+                }
             }
         }
     }
