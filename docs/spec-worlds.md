@@ -69,16 +69,21 @@ test {
 
 The package's `wado.toml` maps each world it targets to an entry module, or the
 `--world` option of `wado compile` selects the world for a single file. Without
-either, a program targets the first world its
-[`export(World::name)`](#entry-points) names
-([A Member's World](#a-members-world)). Without any of these, `wado compile`
-and `wado run` target `wasi:cli/command`, and `wado serve` targets
-`wasi:http/service`.
+either, `wado compile` and `wado run` target `wasi:cli/command`, and
+`wado serve` targets `wasi:http/service`.
+[`export(World::name)`](#entry-points) never selects a world: it provides an
+export of the world already selected.
 
 A program's effects declare its imports: the component imports the interface of
 every effect the program performs and does not handle itself. An effect the
 selected world does not import is no exception. It is imported all the same,
 and the host decides whether it can instantiate the component.
+
+Two worlds bound those imports. A component of `core:kiln/generator` may import
+only what that world imports, apart from interfaces outside the `wasi` and
+`core` namespaces. `core:fuel` is imported only by a component of the test
+world. A function an entry reaches that brings in an interface its world cannot
+import is an error (`WORLD_IMPORT`), reported on that function.
 
 The manifest declares worlds in two places:
 

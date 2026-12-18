@@ -7,11 +7,13 @@
 //! world, every export the world declares has exactly one function providing it,
 //! with a signature that lowers to what the world declares. A library world is
 //! synthesized from the entry's own exports, so it declares nothing to provide.
+//! And every CM interface a function the entry reaches brings in, as the
+//! effect check found, is one each world it targets can import.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use crate::ast::Type;
+use crate::ast::{AstId, ItemBodies, Type};
 use crate::compiler_host::{Code, CompilerHost, Diagnostic, DiagnosticSpan, Severity};
 use crate::compiler_item::CompilerItem;
 use crate::component_model::CmInterfaceRegistry;
@@ -128,6 +130,65 @@ fn judge_representable(
     unrepresentable
 }
 
+/// The worlds an entry targets: those it is given, then those its
+/// `export(World::name)` names.
+fn targeted<'a>(given: &'a [String], mappings: &'a ExportMappings) -> IndexSet<&'a str> {
+    let named = mappings.iter().map(|m| m.world.as_str());
+    given.iter().map(String::as_str).chain(named).collect()
+}
+
+/// Report each function of the program modules an entry of `entries` reaches
+/// that brings in a CM interface a world the entry targets cannot import,
+/// given `introduced`, what each body brings in. False once one does.
+pub(crate) fn check_world_imports<H: CompilerHost>(
+    sem: &Semantics,
+    entries: &[JudgedEntry],
+    introduced: &IndexMap<AstId, IndexSet<String>>,
+    logger: &Logger<'_, H>,
+) -> bool {
+    let worlds = sem
+        .world_registry()
+        .expect("a program that lowered has its world registry");
+    // What each function lacks is reported once, however many entries reach it.
+    let mut reported: IndexSet<(AstId, String, String)> = IndexSet::default();
+    let _judged_here = logger.judged_here();
+    for entry in entries {
+        let mappings = sem.export_mappings_in(&entry.source);
+        let worlds_targeted = targeted(&entry.given, &mappings);
+        for source in entry.reach.iter().filter(|source| source.is_program()) {
+            let file = source.source_path();
+            let functions = sem.modules[source].items.iter().flat_map(|item| match item.bodies() {
+                ItemBodies::Functions(functions) => functions,
+                ItemBodies::Test(_) | ItemBodies::Global(_) | ItemBodies::None => &[],
+            });
+            for func in functions {
+                let Some(fqs) = introduced.get(&func.id) else {
+                    continue;
+                };
+                let lacking = (worlds_targeted.iter())
+                    .flat_map(|world| fqs.iter().map(move |fq| (*world, fq.as_str())))
+                    .filter(|(world, fq)| !worlds.admits_import(world, fq));
+                for (world, fq) in lacking {
+                    if !reported.insert((func.id, world.to_string(), fq.to_string())) {
+                        continue;
+                    }
+                    let _ = logger.error(Diagnostic {
+                        severity: Severity::Error,
+                        code: Code::WorldImport,
+                        message: format!(
+                            "`fn {}` reaches `{fq}`, which a component of the `{world}` world \
+                             cannot import",
+                            func.name
+                        ),
+                        span: Some(DiagnosticSpan::from_span(&func.name_span, Some(&file))),
+                    });
+                }
+            }
+        }
+    }
+    reported.is_empty()
+}
+
 /// One entry, and what it takes to judge it.
 struct EntryJudge<'a> {
     module: &'a TirModule,
@@ -146,9 +207,7 @@ impl EntryJudge<'_> {
     fn judge(&self, given: &[String], report: &mut impl FnMut(Code, String, DiagnosticSpan)) {
         let conformance = Code::WorldConformance;
         let at = |span: &Span| DiagnosticSpan::from_span(span, Some(&self.file));
-        let named = self.mappings.iter().map(|m| m.world.as_str());
-        let targeted: IndexSet<&str> = given.iter().map(String::as_str).chain(named).collect();
-        for world in targeted {
+        for world in targeted(given, &self.mappings) {
             let Some(info) = self.worlds.get(world) else {
                 // A given world the registry lacks is a library's, synthesized
                 // from the entry's own exports.

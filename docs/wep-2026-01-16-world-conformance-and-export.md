@@ -59,8 +59,9 @@ use { Command } from "wasi:cli";
 
 A module's world is named in the manifest, in source, or on the command line.
 The package's `wado.toml` maps each world to an entry module, and `--world`
-selects one for a single file. A member the manifest does not name names its
-world in source: each target of `export(World::name)` names a world. A
+selects one for a single file; a subcommand that compiles one, such as
+`wado run`, names the world it runs. A member the manifest does not name names
+its world in source: each target of `export(World::name)` names a world. A
 generator that a `use` clause names by a relative path targets
 `core:kiln/generator`, the world the clause runs it in. The compiler checks
 conformance against the selected world: the entry point it exports, the
@@ -138,6 +139,14 @@ is the host's call: a `wasi:cli/command` program performing `wasi:http/types`
 operations compiles to a component importing `wasi:http/types`, which a host
 that lacks it refuses to instantiate.
 
+Two worlds are the exception, because Wado runs their hosts itself. A Kiln
+generator runs in the compiler, which offers `core:kiln/generator`'s imports
+and nothing more. `core:fuel` exists only under `wado test`. For each entry,
+the compiler follows what the entry reaches and reports a function that brings
+in an interface a world the entry targets cannot import. It reports the
+function where the interface comes in, which a `use` alone cannot locate: a
+`core:*` function performing a WASI effect brings it in for its caller.
+
 ## Examples
 
 ### CLI Application
@@ -198,9 +207,8 @@ export(Command::run, Daemon::run) fn run() {
 
 ## Known gaps
 
-- A member that names `core:kiln/generator` only in its own `export(…)`, with
-  no clause naming it by path, is not refused the imports a generator may not
-  take, and its `generate` is not adapted to the Request resource.
+- A member cannot name `core:kiln/generator` in its own `export(…)`: that
+  world exports an interface, and a target names a function.
 - Type export, `export(World::Type) struct`, does not parse.
 - Only a standard library world can be named in `export(…)`: a world a package
   declares is not registered, so the compiler reports it as one no compilation

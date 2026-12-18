@@ -274,9 +274,9 @@ pub enum Code {
     /// A generator's `probe` takes a parameter no host supplies, or answers
     /// something other than an extent.
     KilnProbeSignature,
-    /// A program for a world other than the test world reaches a package only
-    /// `wado test` supplies (`core:fuel`).
-    TestWorldOnlyImport,
+    /// A function an entry reaches brings in a CM interface that a world the
+    /// entry targets cannot import.
+    WorldImport,
     /// A package member that exports a function and that nothing gives a
     /// world, or whose `export(World::name)` names a world it was not given.
     MemberWorld,
@@ -442,7 +442,7 @@ impl std::fmt::Display for Code {
             Code::KilnStaleCache => "KILN_STALE_CACHE",
             Code::KilnGeneratorForbiddenImport => "KILN_GENERATOR_FORBIDDEN_IMPORT",
             Code::KilnProbeSignature => "KILN_PROBE_SIGNATURE",
-            Code::TestWorldOnlyImport => "TEST_WORLD_ONLY_IMPORT",
+            Code::WorldImport => "WORLD_IMPORT",
             Code::MemberWorld => "MEMBER_WORLD",
             Code::WorldConformance => "WORLD_CONFORMANCE",
             Code::KilnNoGeneratedModule => "KILN_NO_GENERATED_MODULE",

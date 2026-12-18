@@ -1077,9 +1077,6 @@ fn undeclared_effect_diagnostics(sem: &semantics::Semantics, lints: Lints) -> Ve
 // published component's WIT carries a package-specific identity.
 const KILN_GENERATOR_IMPL_FQ: &str = "kiln:generator/generator@0.1.0";
 
-/// The packages only `wado test` supplies.
-const TEST_WORLD_ONLY_PACKAGES: &[&str] = &["core:fuel"];
-
 #[derive(Default)]
 struct LibSurface {
     submodule_exports: Vec<world_registry::WorldExportInfo>,
@@ -1775,7 +1772,7 @@ fn check_effects_and_moves<H: CompilerHost>(
     exports: Exports,
     lints: Lints,
     logger: &Logger<'_, H>,
-) -> Result<Option<hashmap::IndexSet<String>>, Bail> {
+) -> Result<EffectFindings, Bail> {
     let _span = logger.span("effect-check");
     let library_exports: Option<Vec<_>> = (exports == Exports::Recorded)
         .then(|| lib_export_functions(&sem.entry_module_source, &sem.modules).collect());
@@ -1823,7 +1820,18 @@ fn check_effects_and_moves<H: CompilerHost>(
     if had_error {
         return Err(Bail);
     }
-    Ok(diags.exported_host_interfaces)
+    Ok(EffectFindings {
+        exported_host_interfaces: diags.exported_host_interfaces,
+        introduced_imports: diags.introduced_imports,
+    })
+}
+
+/// What the effect check finds beyond its diagnostics.
+struct EffectFindings {
+    /// The `wasi:*` interfaces a library's exports hold, for a library build.
+    exported_host_interfaces: Option<hashmap::IndexSet<String>>,
+    /// The CM interfaces each program body brings into its component.
+    introduced_imports: IndexMap<ast::AstId, hashmap::IndexSet<String>>,
 }
 
 /// Internal: run compilation phases after module loading.
@@ -2106,7 +2114,10 @@ fn build_after_load<H: CompilerHost>(
     };
 
     // === Phase 6b: Effect, Purity and Move Checks ===
-    let exported_host_interfaces = check_effects_and_moves(
+    let EffectFindings {
+        exported_host_interfaces,
+        introduced_imports,
+    } = check_effects_and_moves(
         &mut sem,
         provided_import_fqs.clone(),
         if options.lib_world.is_some() && !is_kiln_generator {
@@ -2117,7 +2128,9 @@ fn build_after_load<H: CompilerHost>(
         options.lints,
         logger,
     )?;
-    if !conforms {
+    let imports_admitted =
+        world_conformance::check_world_imports(&sem, &entries, &introduced_imports, logger);
+    if !conforms || !imports_admitted {
         return Err(Bail);
     }
 
@@ -2798,15 +2811,6 @@ fn build_after_load<H: CompilerHost>(
             .map(|v| (v.span, v.message())),
     )?;
 
-    // The Kiln guarantee on the imports actually planned, which is the first
-    // point a transitive `core:*` dependency on WASI is visible. Before
-    // codegen, so a generator that cannot instantiate never reaches bytes.
-    if kiln::import_check::check_cm_imports(nir.generator_world(), &wir_package.import_plan, logger)
-        > 0
-    {
-        return Err(Bail);
-    }
-
     for (message, span) in unportable.warnings(|package| {
         wir_package
             .import_plan
@@ -2814,27 +2818,6 @@ fn build_after_load<H: CompilerHost>(
             .any(|entry| entry.package() == package)
     }) {
         logger.warn_at(compiler_host::Code::UnportableImport, message, span);
-    }
-
-    // A component of any other world reaching a test-world-only package would
-    // build and then fail to instantiate wherever it runs.
-    if !nir.is_test_world()
-        && let Some(entry) = wir_package
-            .import_plan
-            .iter()
-            .find(|entry| TEST_WORLD_ONLY_PACKAGES.contains(&entry.package()))
-    {
-        let package = entry.package();
-        report_without_span(
-            logger,
-            compiler_host::Code::TestWorldOnlyImport,
-            format!(
-                "this program imports `{}`, but `{package}` runs only under `wado test`; \
-                 a program for the `{}` world cannot reach it",
-                entry.fq, nir.target_world,
-            ),
-        );
-        return Err(Bail);
     }
 
     // === Phase 13: Optimize WIR ===
