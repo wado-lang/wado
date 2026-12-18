@@ -393,54 +393,54 @@ fn "value_copy_on_escape.wado/$cm_export__$test_0_non_mut_by_value_param_does_no
 }
 
 fn "value_copy_on_escape.wado/$cm_export__$test_1_pushing_a_variable_copies_it"() {
-    let elements_16: ref Array<i32>;
+    let elements_15: ref Array<i32>;
     let $array_clone_dst_2: ref Array<i32>;
-    let self_56: i32;
-    let value_21: ref "core:prelude/list.wado//List<i32>";
-    let $sroa_outer_repr_59: ref "Array<core:prelude/list.wado/List<i32>>";
-    let $sroa_write_back_61: ref "core:prelude/list.wado//List<core:prelude/list.wado/List<i32>>";
-    elements_16 = array.new_fixed<i32>(7, 8);
-    $sroa_outer_repr_59 = array.new_fixed<ref "core:prelude/list.wado//List<i32>">();
-    value_21 = struct.new "core:prelude/list.wado//List<i32>" { repr: builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>(2)), 0, elements_16, 0, 2); $array_clone_dst_2, used: 2 };
-    "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/list.wado/List<i32>>::grow"(local.tee $sroa_write_back_61(struct.new "core:prelude/list.wado//List<core:prelude/list.wado/List<i32>>" { repr: $sroa_outer_repr_59, used: 0 }));
-    builtin::array_set<ref "core:prelude/list.wado//List<i32>">(local.tee $sroa_outer_repr_59($sroa_write_back_61.repr), 0, value_21);
-    builtin::array_set<i32>(elements_16, 0, 999);
-    self_56 = local.tee value_21(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">($sroa_outer_repr_59, 0)).used;
-    if @unlikely(0 >= self_56) {
+    let self_49: i32;
+    let value_20: ref "core:prelude/list.wado//List<i32>";
+    let $sroa_outer_repr_58: ref "Array<core:prelude/list.wado/List<i32>>";
+    let $sroa_write_back_60: ref "core:prelude/list.wado//List<core:prelude/list.wado/List<i32>>";
+    elements_15 = array.new_fixed<i32>(7, 8);
+    $sroa_outer_repr_58 = array.new_fixed<ref "core:prelude/list.wado//List<i32>">();
+    value_20 = struct.new "core:prelude/list.wado//List<i32>" { repr: builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>(2)), 0, elements_15, 0, 2); $array_clone_dst_2, used: 2 };
+    "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/list.wado/List<i32>>::grow"(local.tee $sroa_write_back_60(struct.new "core:prelude/list.wado//List<core:prelude/list.wado/List<i32>>" { repr: $sroa_outer_repr_58, used: 0 }));
+    builtin::array_set<ref "core:prelude/list.wado//List<i32>">(local.tee $sroa_outer_repr_58($sroa_write_back_60.repr), 0, value_20);
+    builtin::array_set<i32>(elements_15, 0, 999);
+    self_49 = local.tee value_20(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">($sroa_outer_repr_58, 0)).used;
+    if @unlikely(0 >= self_49) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(0, self_56, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("value_copy_on_escape.wado:41"), used: 28 });
+        "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(0, self_49, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("value_copy_on_escape.wado:41"), used: 28 });
         unreachable;
     }
-    if @unlikely(local.tee self_56(builtin::array_get_value<i32>(value_21.repr, 0)) != 7) {
+    if @unlikely(local.tee self_49(builtin::array_get_value<i32>(value_20.repr, 0)) != 7) {
         cold_path;
-        "value_copy_on_escape.wado/$test_1_pushing_a_variable_copies_it$cold0"(self_56);
+        "value_copy_on_escape.wado/$test_1_pushing_a_variable_copies_it$cold0"(self_49);
         unreachable;
     }
     "wasi/task-return"(0);
 }
 
 fn "value_copy_on_escape.wado/$cm_export__$test_2_single_use_parameter_is_moved_but_the_caller_still_copies"() {
-    let elements_16: ref Array<i32>;
+    let elements_15: ref Array<i32>;
     let $array_clone_dst_2: ref Array<i32>;
-    let self_58: i32;
-    let v_20: ref "core:prelude/list.wado//List<i32>";
-    let $sroa_sink_repr_61: ref "Array<core:prelude/list.wado/List<i32>>";
-    let $sroa_write_back_63: ref "core:prelude/list.wado//List<core:prelude/list.wado/List<i32>>";
-    elements_16 = array.new_fixed<i32>(1, 2);
-    $sroa_sink_repr_61 = array.new_fixed<ref "core:prelude/list.wado//List<i32>">();
-    v_20 = struct.new "core:prelude/list.wado//List<i32>" { repr: builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>(2)), 0, elements_16, 0, 2); $array_clone_dst_2, used: 2 };
-    "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/list.wado/List<i32>>::grow"(local.tee $sroa_write_back_63(struct.new "core:prelude/list.wado//List<core:prelude/list.wado/List<i32>>" { repr: $sroa_sink_repr_61, used: 0 }));
-    builtin::array_set<ref "core:prelude/list.wado//List<i32>">(local.tee $sroa_sink_repr_61($sroa_write_back_63.repr), 0, v_20);
-    builtin::array_set<i32>(elements_16, 0, 999);
-    self_58 = local.tee v_20(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">($sroa_sink_repr_61, 0)).used;
-    if @unlikely(0 >= self_58) {
+    let self_51: i32;
+    let v_19: ref "core:prelude/list.wado//List<i32>";
+    let $sroa_sink_repr_60: ref "Array<core:prelude/list.wado/List<i32>>";
+    let $sroa_write_back_62: ref "core:prelude/list.wado//List<core:prelude/list.wado/List<i32>>";
+    elements_15 = array.new_fixed<i32>(1, 2);
+    $sroa_sink_repr_60 = array.new_fixed<ref "core:prelude/list.wado//List<i32>">();
+    v_19 = struct.new "core:prelude/list.wado//List<i32>" { repr: builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>(2)), 0, elements_15, 0, 2); $array_clone_dst_2, used: 2 };
+    "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/list.wado/List<i32>>::grow"(local.tee $sroa_write_back_62(struct.new "core:prelude/list.wado//List<core:prelude/list.wado/List<i32>>" { repr: $sroa_sink_repr_60, used: 0 }));
+    builtin::array_set<ref "core:prelude/list.wado//List<i32>">(local.tee $sroa_sink_repr_60($sroa_write_back_62.repr), 0, v_19);
+    builtin::array_set<i32>(elements_15, 0, 999);
+    self_51 = local.tee v_19(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">($sroa_sink_repr_60, 0)).used;
+    if @unlikely(0 >= self_51) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(0, self_58, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("value_copy_on_escape.wado:52"), used: 28 });
+        "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(0, self_51, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("value_copy_on_escape.wado:52"), used: 28 });
         unreachable;
     }
-    if @unlikely(local.tee self_58(builtin::array_get_value<i32>(v_20.repr, 0)) != 1) {
+    if @unlikely(local.tee self_51(builtin::array_get_value<i32>(v_19.repr, 0)) != 1) {
         cold_path;
-        "value_copy_on_escape.wado/$test_2_single_use_parameter_is_moved_but_the_caller_still_copies$cold0"(self_58);
+        "value_copy_on_escape.wado/$test_2_single_use_parameter_is_moved_but_the_caller_still_copies$cold0"(self_51);
         unreachable;
     }
     "wasi/task-return"(0);
@@ -477,12 +477,12 @@ fn "value_copy_on_escape.wado/$cm_export__$test_4_struct_literal_copies_a_field_
 }
 
 fn "value_copy_on_escape.wado/$cm_export__$test_5_list_literal_copies_an_element_variable"() {
-    let elements_16: ref Array<i32>;
+    let elements_15: ref Array<i32>;
     let $array_clone_dst_2: ref Array<i32>;
     let $v_0: i32;
-    elements_16 = array.new_fixed<i32>(7, 8);
-    builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>(2)), 0, elements_16, 0, 2);
-    builtin::array_set<i32>(elements_16, 0, 999);
+    elements_15 = array.new_fixed<i32>(7, 8);
+    builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>(2)), 0, elements_15, 0, 2);
+    builtin::array_set<i32>(elements_15, 0, 999);
     if @unlikely(local.tee $v_0(builtin::array_get_value<i32>($array_clone_dst_2, 0)) != 7) {
         cold_path;
         "value_copy_on_escape.wado/$test_5_list_literal_copies_an_element_variable$cold0"($v_0);

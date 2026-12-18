@@ -78,13 +78,13 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(18)
 
-type "functype//licm_reload_after_field_writer_only.wado/miss" = fn(ref "licm_reload_after_field_writer_only.wado//Acc");  // TypeId(19)
+type "functype//licm_reload_after_field_writer_only.wado/regrow" = fn(ref "licm_reload_after_field_writer_only.wado//Acc");  // TypeId(19)
 
-type "functype//licm_reload_after_field_writer_only.wado/scan" = fn(ref "licm_reload_after_field_writer_only.wado//Acc", i32) -> i32;  // TypeId(20)
+type "functype//licm_reload_after_field_writer_only.wado/miss" = fn(ref "licm_reload_after_field_writer_only.wado//Acc");  // TypeId(20)
 
-type "functype//licm_reload_after_field_writer_only.wado/$cm_export__run" = fn();  // TypeId(21)
+type "functype//licm_reload_after_field_writer_only.wado/scan" = fn(ref "licm_reload_after_field_writer_only.wado//Acc", i32) -> i32;  // TypeId(21)
 
-type "functype//licm_reload_after_field_writer_only.wado/regrow$sroa[&mut(a.items)]" = fn(ref "core:prelude/list.wado//List<i32>");  // TypeId(22)
+type "functype//licm_reload_after_field_writer_only.wado/$cm_export__run" = fn();  // TypeId(22)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(23)
 
@@ -188,39 +188,43 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-global global:licm_reload_after_field_writer_only.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(32);
+global global:licm_reload_after_field_writer_only.wado::$const_obj_0: ref "core:prelude/list.wado//List<i32>" = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(5, 6, 7, 8), used: 4 };
+global global:licm_reload_after_field_writer_only.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(32);
+global global:licm_reload_after_field_writer_only.wado::$const_obj_2: ref "core:prelude/list.wado//List<i32>" = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, -1, 0, 2), used: 4 };
+
+fn "licm_reload_after_field_writer_only.wado/regrow"(a) {
+    a.items = global:licm_reload_after_field_writer_only.wado::$const_obj_0;
+}
 
 fn "licm_reload_after_field_writer_only.wado/miss"(a) {
     a.misses = a.misses + 1;
 }
 
 fn "licm_reload_after_field_writer_only.wado/scan"(a, n) {
-    let $contract_arg_1: i32;
+    let $contract_arg_0: i32;
     let i: i32;
     let sum: i32;
-    let $licm_used_20: i32;
-    let $licm_items_18: ref "core:prelude/list.wado//List<i32>";
-    let $licm_repr_19: ref Array<i32>;
+    let self_16: i32;
+    let $licm_items_17: ref "core:prelude/list.wado//List<i32>";
     sum = 0;
     i = 0;
-    $licm_repr_19 = local.tee $licm_items_18(a.items).repr;
-    $licm_used_20 = $licm_items_18.used;
+    $licm_items_17 = a.items;
     b0: block {
         l1: loop {
             break_if b0 i >= n;
-            $contract_arg_1 = i % 4;
-            if @unlikely(((0 <= $contract_arg_1) & ($contract_arg_1 < $licm_used_20)) == 0) {
+            $contract_arg_0 = i % 4;
+            self_16 = $licm_items_17.used;
+            if @unlikely($contract_arg_0 >=u self_16) {
                 cold_path;
-                "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($contract_arg_1, $licm_used_20, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("licm_reload_after_field_writer_only.wado:26"), used: 43 });
+                "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($contract_arg_0, self_16, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("licm_reload_after_field_writer_only.wado:26"), used: 43 });
                 unreachable;
             }
-            $contract_arg_1 = builtin::array_get_value<i32>($licm_repr_19, $contract_arg_1);
-            sum = sum + $contract_arg_1;
-            if $contract_arg_1 == 0 {
-                "licm_reload_after_field_writer_only.wado/regrow$sroa[&mut(a.items)]"($licm_items_18);
-                $licm_used_20 = $licm_items_18.used;
-                $licm_repr_19 = $licm_items_18.repr;
-            } else if $contract_arg_1 < 0 {
+            $contract_arg_0 = builtin::array_get_value<i32>($licm_items_17.repr, $contract_arg_0);
+            sum = sum + $contract_arg_0;
+            if $contract_arg_0 == 0 {
+                "licm_reload_after_field_writer_only.wado/regrow"(a);
+                $licm_items_17 = a.items;
+            } else if $contract_arg_0 < 0 {
                 "licm_reload_after_field_writer_only.wado/miss"(a);
             }
             i = i + 1;
@@ -247,7 +251,7 @@ fn "licm_reload_after_field_writer_only.wado/$cm_export__run"() {
     let x_89: i64;
     let $sroa_write_back_979: ref "core:prelude/string.wado//String";
     let a: ref "licm_reload_after_field_writer_only.wado//Acc";
-    $sroa_t_h0_956 = "licm_reload_after_field_writer_only.wado/scan"(local.tee a(struct.new "licm_reload_after_field_writer_only.wado//Acc" { items: ref.as_non_null(black_box(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, -1, 0, 2), used: 4 })), misses: 0 }), black_box(8));
+    $sroa_t_h0_956 = "licm_reload_after_field_writer_only.wado/scan"(local.tee a(struct.new "licm_reload_after_field_writer_only.wado//Acc" { items: ref.as_non_null(black_box(global:licm_reload_after_field_writer_only.wado::$const_obj_2)), misses: 0 }), black_box(8));
     $sroa_t_h1_957 = a.misses;
     $sroa_out_repr_976 = builtin::array_new<u8>(33);
     $sroa_out_used_977 = 0;
@@ -276,7 +280,7 @@ fn "licm_reload_after_field_writer_only.wado/$cm_export__run"() {
     }
     is_negative_85 = $sroa_out_used_977;
     $sroa_out_used_977 = $sroa_t_h0_956;
-    builtin::array_copy<u8>($sroa_out_repr_976, is_negative_85, global:licm_reload_after_field_writer_only.wado::$const_obj_0, 0, 1);
+    builtin::array_copy<u8>($sroa_out_repr_976, is_negative_85, global:licm_reload_after_field_writer_only.wado::$const_obj_1, 0, 1);
     $sroa_t_h0_956 = $sroa_t_h1_957 < 0;
     $sroa_t_h1_957 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_89(x_89 = builtin::i64_extend_i32_s($sroa_t_h1_957); select i64(x_89 < 0_i64, 0_i64 - x_89, x_89)));
     if $sroa_t_h0_956 {
@@ -322,13 +326,6 @@ fn "licm_reload_after_field_writer_only.wado/$cm_export__run"() {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_t_h0_956);
     }
     "wasi/task-return"(0);
-}
-
-fn "licm_reload_after_field_writer_only.wado/regrow$sroa[&mut(a.items)]"(a) {
-    let elements: ref Array<i32>;
-    elements = array.new_fixed<i32>(5, 6, 7, 8);
-    a.repr = elements;
-    a.used = 4;
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {

@@ -909,49 +909,49 @@ fn "bug_shared_binding_retained_by_view.wado/$cm_export__$test_2_a_for_loop_over
 
 fn "bug_shared_binding_retained_by_view.wado/$cm_export__$test_3_a_view_that_leaves_the_frame_outlives_a_write_to_its_source"() {
     let i: i32;
-    let self_32: i32;
+    let self_31: i32;
     let $v_0: ref "core:prelude/string.wado//String";
-    let $licm_repr_50: ref Array<u8>;
+    let $licm_repr_49: ref Array<u8>;
     let $load_2: ref "core:prelude/slice.wado//Slice<core:prelude/string.wado/String>";
     let out: ref "core:prelude/list.wado//List<core:prelude/slice.wado/Slice<core:prelude/string.wado/String>>";
     let src: ref "core:prelude/list.wado//List<core:prelude/string.wado/String>";
     src = struct.new "core:prelude/list.wado//List<core:prelude/string.wado/String>" { repr: array.new_fixed<ref "core:prelude/string.wado//String">(struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97), used: 1 }, black_box(struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(98), used: 1 })), used: 2 };
     "bug_shared_binding_retained_by_view.wado/keep_view"(local.tee out(struct.new "core:prelude/list.wado//List<core:prelude/slice.wado/Slice<core:prelude/string.wado/String>>" { repr: array.new_fixed<ref "core:prelude/slice.wado//Slice<core:prelude/string.wado/String>">(), used: 0 }), src);
-    self_32 = out.used;
-    if @unlikely(0 >= self_32) {
+    self_31 = out.used;
+    if @unlikely(0 >= self_31) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/slice.wado/Slice<core:prelude/string.wado/String>>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(0, self_32, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("bug_shared_binding_retained_by_view.wado:44"), used: 43 });
+        "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/slice.wado/Slice<core:prelude/string.wado/String>>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(0, self_31, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("bug_shared_binding_retained_by_view.wado:44"), used: 43 });
         unreachable;
     }
-    self_32 = local.tee $load_2(builtin::array_get_value<ref "core:prelude/slice.wado//Slice<core:prelude/string.wado/String>">(out.repr, 0)).end - $load_2.start;
-    if @unlikely(1 >= self_32) {
+    self_31 = local.tee $load_2(builtin::array_get_value<ref "core:prelude/slice.wado//Slice<core:prelude/string.wado/String>">(out.repr, 0)).end - $load_2.start;
+    if @unlikely(1 >= self_31) {
         cold_path;
-        "core:prelude/slice.wado/core:prelude/slice.wado/Slice<core:prelude/string.wado/String>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(1, self_32, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("bug_shared_binding_retained_by_view.wado:44"), used: 43 });
+        "core:prelude/slice.wado/core:prelude/slice.wado/Slice<core:prelude/string.wado/String>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(1, self_31, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("bug_shared_binding_retained_by_view.wado:44"), used: 43 });
         unreachable;
     }
     $v_0 = builtin::array_get_value<ref "core:prelude/string.wado//String">($load_2.repr, $load_2.start + 1);
     if @unlikely($inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_9: block -> bool {
-        if local.tee self_32($v_0.used) != 1 {
+        if local.tee self_31($v_0.used) != 1 {
             break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_9: 0;
         }
         i = 0;
-        $licm_repr_50 = $v_0.repr;
+        $licm_repr_49 = $v_0.repr;
         b64: block {
             l65: loop {
-                break_if b64 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(self_32);
-                if builtin::array_get_value<u8>($licm_repr_50, i) != builtin::array_get_value<u8>(global:bug_shared_binding_retained_by_view.wado::$const_obj_2, i) {
+                break_if b64 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(self_31);
+                if builtin::array_get_value<u8>($licm_repr_49, i) != builtin::array_get_value<u8>(global:bug_shared_binding_retained_by_view.wado::$const_obj_2, i) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_9: 0;
                 }
                 i = i + 1;
-                if builtin::array_get_value<u8>($licm_repr_50, i) != builtin::array_get_value<u8>(global:bug_shared_binding_retained_by_view.wado::$const_obj_2, i) {
+                if builtin::array_get_value<u8>($licm_repr_49, i) != builtin::array_get_value<u8>(global:bug_shared_binding_retained_by_view.wado::$const_obj_2, i) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_9: 0;
                 }
                 i = i + 1;
-                if builtin::array_get_value<u8>($licm_repr_50, i) != builtin::array_get_value<u8>(global:bug_shared_binding_retained_by_view.wado::$const_obj_2, i) {
+                if builtin::array_get_value<u8>($licm_repr_49, i) != builtin::array_get_value<u8>(global:bug_shared_binding_retained_by_view.wado::$const_obj_2, i) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_9: 0;
                 }
                 i = i + 1;
-                if builtin::array_get_value<u8>($licm_repr_50, i) != builtin::array_get_value<u8>(global:bug_shared_binding_retained_by_view.wado::$const_obj_2, i) {
+                if builtin::array_get_value<u8>($licm_repr_49, i) != builtin::array_get_value<u8>(global:bug_shared_binding_retained_by_view.wado::$const_obj_2, i) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_9: 0;
                 }
                 i = i + 1;
@@ -960,8 +960,8 @@ fn "bug_shared_binding_retained_by_view.wado/$cm_export__$test_3_a_view_that_lea
         };
         b70: block {
             l71: loop {
-                break_if b70 i >= self_32;
-                if builtin::array_get_value<u8>($licm_repr_50, i) != builtin::array_get_value<u8>(global:bug_shared_binding_retained_by_view.wado::$const_obj_2, i) {
+                break_if b70 i >= self_31;
+                if builtin::array_get_value<u8>($licm_repr_49, i) != builtin::array_get_value<u8>(global:bug_shared_binding_retained_by_view.wado::$const_obj_2, i) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_9: 0;
                 }
                 i = i + 1;

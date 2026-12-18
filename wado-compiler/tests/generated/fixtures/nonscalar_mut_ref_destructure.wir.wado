@@ -361,17 +361,17 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 global global:core:prelude/numeric.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 
 fn "nonscalar_mut_ref_destructure.wado/$cm_export__$test_0_a_let_destructure_writes_through"() {
-    let $sroa_$sroa_b_items_29_repr_30: ref Array<i32>;
+    let $sroa_$sroa_b_items_28_repr_29: ref Array<i32>;
     let $v_3: i32;
-    let $sroa_write_back_32: ref "core:prelude/list.wado//List<i32>";
-    $sroa_$sroa_b_items_29_repr_30 = array.new_fixed<i32>(1);
-    if @unlikely(1 >= builtin::array_len($sroa_$sroa_b_items_29_repr_30)) {
+    let $sroa_write_back_31: ref "core:prelude/list.wado//List<i32>";
+    $sroa_$sroa_b_items_28_repr_29 = array.new_fixed<i32>(1);
+    if @unlikely(1 >= builtin::array_len($sroa_$sroa_b_items_28_repr_29)) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_32(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_$sroa_b_items_29_repr_30, used: 1 }));
-        $sroa_$sroa_b_items_29_repr_30 = $sroa_write_back_32.repr;
+        "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_31(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_$sroa_b_items_28_repr_29, used: 1 }));
+        $sroa_$sroa_b_items_28_repr_29 = $sroa_write_back_31.repr;
     }
-    builtin::array_set<i32>($sroa_$sroa_b_items_29_repr_30, 1, 2);
-    if @unlikely(local.tee $v_3(builtin::array_get_value<i32>($sroa_$sroa_b_items_29_repr_30, 1)) != 2) {
+    builtin::array_set<i32>($sroa_$sroa_b_items_28_repr_29, 1, 2);
+    if @unlikely(local.tee $v_3(builtin::array_get_value<i32>($sroa_$sroa_b_items_28_repr_29, 1)) != 2) {
         cold_path;
         "nonscalar_mut_ref_destructure.wado/$test_0_a_let_destructure_writes_through$cold0"($v_3);
         unreachable;
@@ -380,27 +380,27 @@ fn "nonscalar_mut_ref_destructure.wado/$cm_export__$test_0_a_let_destructure_wri
 }
 
 fn "nonscalar_mut_ref_destructure.wado/$cm_export__$test_1_a_match_binding_writes_through"() {
-    let used_16: i32;
+    let used_15: i32;
     let b: ref "core:prelude/list.wado//List<i32>";
-    if @unlikely(local.tee used_16(local.tee b(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1), used: 1 }).used) >= builtin::array_len(b.repr)) {
+    if @unlikely(local.tee used_15(local.tee b(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1), used: 1 }).used) >= builtin::array_len(b.repr)) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(b);
     }
-    builtin::array_set<i32>(b.repr, used_16, 2);
-    b.used = used_16 + 1;
-    if @unlikely(local.tee used_16(b.used) != 2) {
+    builtin::array_set<i32>(b.repr, used_15, 2);
+    b.used = used_15 + 1;
+    if @unlikely(local.tee used_15(b.used) != 2) {
         cold_path;
-        "nonscalar_mut_ref_destructure.wado/$test_1_a_match_binding_writes_through$cold1"(used_16);
+        "nonscalar_mut_ref_destructure.wado/$test_1_a_match_binding_writes_through$cold1"(used_15);
         unreachable;
     }
-    if @unlikely(1 >= used_16) {
+    if @unlikely(1 >= used_15) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(1, used_16, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("nonscalar_mut_ref_destructure.wado:21"), used: 37 });
+        "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(1, used_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("nonscalar_mut_ref_destructure.wado:21"), used: 37 });
         unreachable;
     }
-    if @unlikely(local.tee used_16(builtin::array_get_value<i32>(b.repr, 1)) != 2) {
+    if @unlikely(local.tee used_15(builtin::array_get_value<i32>(b.repr, 1)) != 2) {
         cold_path;
-        "nonscalar_mut_ref_destructure.wado/$test_1_a_match_binding_writes_through$cold0"(used_16);
+        "nonscalar_mut_ref_destructure.wado/$test_1_a_match_binding_writes_through$cold0"(used_15);
         unreachable;
     }
     "wasi/task-return"(0);

@@ -1985,33 +1985,33 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string
 }
 
 fn "copy_lending_clone_gains_caller.wado/copy_lending_clone_gains_caller.wado/Reader::begin$sroa[return]$lend"(self, want, expected) {
-    let $hfs_pos_19: i32;
+    let $hfs_pos_18: i32;
     let head: u8;
-    let $licm_used_18: i32;
-    let $licm_data_16: ref "core:prelude/list.wado//List<u8>";
+    let $licm_used_16: i32;
+    let $licm_data_15: ref "core:prelude/list.wado//List<u8>";
     let $licm_repr_17: ref Array<u8>;
-    let $hfs_call_20: ref null "copy_lending_clone_gains_caller.wado//Mismatch";
-    $licm_repr_17 = local.tee $licm_data_16(self.data).repr;
-    $licm_used_18 = $licm_data_16.used;
-    $hfs_pos_19 = self.pos;
+    let $hfs_call_19: ref null "copy_lending_clone_gains_caller.wado//Mismatch";
+    $licm_used_16 = local.tee $licm_data_15(self.data).used;
+    $licm_repr_17 = $licm_data_15.repr;
+    $hfs_pos_18 = self.pos;
     block {
         l218: loop {
-            if @unlikely($hfs_pos_19 >=u $licm_used_18) {
+            if @unlikely($hfs_pos_18 >=u $licm_used_16) {
                 cold_path;
-                self.pos = $hfs_pos_19;
-                "core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($hfs_pos_19, $licm_used_18, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("copy_lending_clone_gains_caller.wado:23"), used: 39 });
+                self.pos = $hfs_pos_18;
+                "core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($hfs_pos_18, $licm_used_16, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("copy_lending_clone_gains_caller.wado:23"), used: 39 });
                 unreachable;
             }
-            head = builtin::array_get_value<u8>($licm_repr_17, $hfs_pos_19);
-            $hfs_pos_19 = $hfs_pos_19 + 1;
+            head = builtin::array_get_value<u8>($licm_repr_17, $hfs_pos_18);
+            $hfs_pos_18 = $hfs_pos_18 + 1;
             continue_if l218 head == 0;
             if ((head >>u 4) & 255) != want {
-                $hfs_call_20 = struct.new "copy_lending_clone_gains_caller.wado//Mismatch" { expected: expected };
-                self.pos = $hfs_pos_19;
-                return 1, 0, $hfs_call_20;
+                $hfs_call_19 = struct.new "copy_lending_clone_gains_caller.wado//Mismatch" { expected: expected };
+                self.pos = $hfs_pos_18;
+                return 1, 0, $hfs_call_19;
             }
             want = head & 15;
-            self.pos = $hfs_pos_19;
+            self.pos = $hfs_pos_18;
             return 0, want, ref.null none;
         };
     };
