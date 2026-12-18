@@ -90,10 +90,9 @@ definition it reads, as [REVIEW.md](./REVIEW.md) says. A statement about a
 translated function also rests on `Wado/Prelude.lean` and on `wado lean`
 translating as [AGENTS.md](./AGENTS.md#rules) requires. Each proof
 uses only Lean's standard axioms (`propext`, `Classical.choice` and
-`Quot.sound`) unless its entry says otherwise. `#print axioms` under
-`#guard_msgs` pins them for most theorems in their own file, and for every one
-the round trip uses through `round_trip_raw`, `round_trip_zlib` and
-`round_trip_gzip`.
+`Quot.sound`). `mise run lean-translate` ends with `check-axioms`
+(`CheckAxioms.lean`), which fails on any declaration of the libraries it builds
+that depends on another axiom, as `sorry` and `native_decide` do.
 
 - The transcription of RFC 1951. `lengthRows_cover` and `distanceRows_cover`:
   the tables of section 3.2.5 cover lengths 3 to 258 and distances 1 to 32768,

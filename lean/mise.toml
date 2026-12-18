@@ -9,7 +9,7 @@ lockfile = true
 lean = "4.36.0"
 
 [tasks.translate]
-description = "Translate core:zlib's inflate, deflate and checksums, and the harness loops, traps, globals, cells, match writes, wide-int patterns and a loop nest with `wado lean`, and check and run the translations in Lean"
+description = "Translate core:zlib's inflate, deflate and checksums, and the harness loops, traps, globals, cells, match writes, wide-int patterns and a loop nest with `wado lean`, check and run the translations in Lean, and check that every proof uses only Lean's standard axioms"
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
@@ -27,7 +27,10 @@ mkdir Translated
 (cd .. && wado lean --tests lean/harness/match_writes.wado -o lean/Translated/MatchWrites.lean)
 (cd .. && wado lean --tests lean/harness/wide_int_patterns.wado -o lean/Translated/WideIntPatterns.lean)
 (cd .. && wado lean --tests lean/harness/loop_nest.wado -o lean/Translated/LoopNest.lean)
-lake build Translated Checks Runtime Checksum Inflate Deflate RoundTrip
+libraries=(Zlib Wado Translated Checks Runtime Checksum Inflate Deflate RoundTrip)
+lake build "${libraries[@]}"
+mapfile -t modules < <(lake query "${libraries[@]/%/:modules}")
+lake exe check-axioms "${modules[@]}"
 """
 
 [tasks.zlib-check]

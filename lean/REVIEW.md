@@ -19,13 +19,12 @@ statements, not the proofs.
 - A model that differs from its specification: an RFC table or rule
   transcribed wrongly, or a model whose definition does not match what the
   docstring says it models.
-- A gap in the axiom guards. Each main theorem pins its axioms with
-  `#guard_msgs in #print axioms`, so the build fails on an unexpected one. The
-  build cannot catch two things. One is a guard whose expected output gains an
-  axiom beyond Lean's standard ones (`propext`, `Classical.choice`,
-  `Quot.sound`). The other is a new main theorem with no guard, where a `sorry`
-  only warns. `sorry`, `native_decide` and `bv_decide` each add an axiom, and
-  then the kernel has not checked the proof.
+- A gap in the axiom check. `check-axioms` fails on any declaration that
+  depends on an axiom beyond Lean's standard ones (`propext`,
+  `Classical.choice`, `Quot.sound`), as `sorry`, `native_decide` and
+  `bv_decide` each do. It cannot catch two things: an axiom added to its
+  `permitted` list, and a library of proofs left out of the `libraries` that
+  `mise.toml`'s translate task builds and checks.
 
 ## What to skip
 
