@@ -626,14 +626,17 @@ that depends on another axiom, as `sorry` and `native_decide` do.
   header `gzip_header_bytes_reads_back` takes whose optional fields hold under
   `2^26` bytes, returns one gzip member below `2^28 - 2^24` bytes that `gzipAt`
   reads back, whole, into the input and from which `gzipHeader` reads that
-  header back (`specOf`), and leaves such a heap.
+  header back (`specOf`), and leaves such a heap. The member starts with
+  `headerBytes` of that header, so FHCRC's CRC16, which `gzipHeader` skips as
+  RFC 1952 lets a decompressor, is the one section 2.3.1 defines.
 - `TranslatedCompress.compress_raw_ok`, `compress_zlib_ok` and
   `compress_gzip_ok`: run after `init` from a fresh instance, `compress`, at a
   level from 0 to 9 and any strategy, over an input below `2^26` bytes and with
   fuel past `2^28`, returns one stream of that format that `decodeAt` reads
   back, whole, into the input, and leaves a `RoomyHeap`, or for raw the fresh
   instance as it was. For gzip, under a header as `gzip_compress_ok` takes it,
-  `gzipHeader` reads that header back. `deflate_raw_ok` states the raw format's
+  the stream starts with `headerBytes` of that header, and `gzipHeader` reads
+  it back. `deflate_raw_ok` states the raw format's
   blocks under the conditions `zlib_compress_ok` takes, and leaves `mem0` as it
   was or a `RoomyHeap`.
 - `TranslatedRoundTrip.round_trip_raw`, `round_trip_zlib` and
