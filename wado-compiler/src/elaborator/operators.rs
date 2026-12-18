@@ -2957,7 +2957,7 @@ fn projects(place: &ast::Expr) -> bool {
 /// and again with the write rather than once ahead of both. It must allocate
 /// no local: annotate walks it twice but reify once, so any local it allocated
 /// would desync the frame. Only idents, literals, field access, and deref / ref
-/// of a pure operand qualify — notably NOT a list/tuple literal, which
+/// of a pure operand qualify. A list or tuple literal does not: it
 /// materialises a `$b` builder local under sequence coercion.
 pub(super) fn ast_expr_is_pure(expr: &ast::Expr) -> bool {
     match expr {
@@ -2971,16 +2971,16 @@ pub(super) fn ast_expr_is_pure(expr: &ast::Expr) -> bool {
     }
 }
 
-/// Whether `expr` is place-shaped — an l-value skeleton (recurse into it to
-/// hoist impure subscripts) rather than an owned value like `get_obj()` (bound
-/// whole).
+/// Whether `expr` is place-shaped: an l-value skeleton, walked into to hoist
+/// its impure subscripts. An owned value like `get_obj()` is not, and is bound
+/// whole.
 fn ast_expr_is_place(expr: &ast::Expr) -> bool {
     matches!(expr, Expr::Ident(_)) || source_place::step(expr).is_some()
 }
 
 /// The value operands of a compound-assign target that are not
-/// [`ast_expr_is_pure`] — index subscripts and owned-value bases
-/// (`get_obj().field`) — each resolved once, ahead of the target's read and
+/// [`ast_expr_is_pure`]: index subscripts and owned-value bases
+/// (`get_obj().field`). Each is resolved once, ahead of the target's read and
 /// write walks.
 pub(super) fn collect_compound_hoists<'e>(expr: &'e ast::Expr, out: &mut Vec<CompoundHoist<'e>>) {
     let Some((_, base)) = source_place::step(expr) else {

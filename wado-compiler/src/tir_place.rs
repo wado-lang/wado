@@ -301,9 +301,9 @@ pub fn is_index_accessor(func: &FunctionRef, items: &CompilerItems) -> bool {
 }
 
 /// Whether a `&mut` to `place` is a detached box: a replace type's. Only a
-/// `variant` is written so, and only a generic body hides the rest — the
-/// reference site refuses theirs where it can read the type. A field or an
-/// element boxed by [`TypeTable::boxes_slot`] is its own box, which `*r`
+/// `variant` is written so. Only a generic body hides the other replace types,
+/// since the reference site refuses theirs where it can read the type. A field
+/// or an element boxed by [`TypeTable::boxes_slot`] is its own box, which `*r`
 /// reaches.
 #[must_use]
 pub fn mut_ref_detaches(type_table: &TypeTable, place: &TirExpr) -> bool {
