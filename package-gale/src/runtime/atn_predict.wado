@@ -25,6 +25,8 @@ global ATN_ARENA_CAP: i32 = 400000;
 global ATN_NODE_BITS: i64 = 30;
 global ATN_NODE_PAIR_STRIDE: i64 = 1 << ATN_NODE_BITS;
 global ATN_DFA_NODE_CAP: i32 = 4000000;
+global ATN_DEFERRED: i32 = 1 << 30;
+global ATN_DEFERRED_CAP: i32 = 1 << 29;
 
 global ATN_PR_BITS: i64 = 11;
 global CFG_KEY_PR_SLOT: i32 = (1 << ATN_PR_BITS) as i32;
@@ -550,6 +552,9 @@ struct CtxArena {
     guard_label: List<i32>,
     guard_rest: List<i32>,
     guard_index: AtnKeyMap,
+    deferred_node: List<i32>,
+    deferred_base: List<i32>,
+    deferred_real: List<i32>,
 }
 
 struct AtnConfig {
@@ -613,6 +618,9 @@ impl CtxArena {
             guard_label: [-1],
             guard_rest: [ATN_NO_GUARD],
             guard_index: AtnKeyMap::new(),
+            deferred_node: [],
+            deferred_base: [],
+            deferred_real: [],
         };
         let empty = arena.push(CTX_BOUNDARY, 0, CTX_EMPTY);
         let unknown = arena.push(CTX_UNKNOWN_RETURN, 0, CTX_EMPTY);
@@ -1000,6 +1008,56 @@ impl CtxArena {
         return rebased;
     }
 
+    fn defer_rebase(&mut self, node: i32, base: i32) -> i32 {
+        if node <= CTX_SUMMARY {
+            return self.rebase(node, base);
+        }
+        self.deferred_node.push(node);
+        self.deferred_base.push(base);
+        self.deferred_real.push(-1);
+        return ATN_DEFERRED + self.deferred_node.len() - 1;
+    }
+
+    fn resolve(&mut self, ctx: i32) -> i32 {
+        if ctx < ATN_DEFERRED {
+            return ctx;
+        }
+        let d = ctx - ATN_DEFERRED;
+        if self.deferred_real[d] < 0 {
+            self.deferred_real[d] = self.rebase(self.deferred_node[d], self.deferred_base[d]);
+        }
+        return self.deferred_real[d];
+    }
+
+    fn merge_deferred(&mut self, a: i32, b: i32) -> i32 {
+        if a < ATN_DEFERRED && b < ATN_DEFERRED {
+            return self.merge(a, b);
+        }
+        if a >= ATN_DEFERRED && b >= ATN_DEFERRED {
+            let da = a - ATN_DEFERRED;
+            let db = b - ATN_DEFERRED;
+            let base = self.deferred_base[da];
+            if base == self.deferred_base[db] {
+                let x = self.deferred_node[da];
+                let y = self.deferred_node[db];
+                if x == y {
+                    return a;
+                }
+                let summary_merges = self.summary_merges;
+                let read_below_summary = self.read_below_summary;
+                let merged = self.merge(x, y);
+                if self.summary_merges == summary_merges {
+                    return self.defer_rebase(merged, base);
+                }
+                self.summary_merges = summary_merges;
+                self.read_below_summary = read_below_summary;
+            }
+        }
+        let ra = self.resolve(a);
+        let rb = self.resolve(b);
+        return self.merge(ra, rb);
+    }
+
     fn cut(&mut self, node: i32, base: i32) -> i32 {
         if node == base {
             return CTX_SUMMARY;
@@ -1085,7 +1143,7 @@ impl CfgSet {
     {
         let k = (atn_state_pr_key(state, pr) * CFG_KEY_ALT_SLOT as i64 + (alt + 1) as i64) * CFG_KEY_GUARD_SLOT as i64 + guard as i64;
         if let Some(found) = self.index.get(k) {
-            let merged = arena.merge(self.pctx[found], pctx);
+            let merged = arena.merge_deferred(self.pctx[found], pctx);
             let changed = merged != self.pctx[found];
             self.pctx[found] = merged;
             return [found, changed];
@@ -1205,7 +1263,7 @@ fn atn_closure_cached(
             if r.pctx == CTX_SUMMARY && sim.state_kind[r.state] == ATN_RULE_STOP {
                 scratch.work.push(AtnConfig { ..cur, state: r.state, pr: r.pr });
             } else {
-                scratch.rset.add(arena, r.state, settled, r.pr, arena.rebase(r.pctx, cur.pctx), cur.guard);
+                scratch.rset.add(arena, r.state, settled, r.pr, arena.defer_rebase(r.pctx, cur.pctx), cur.guard);
             }
         }
     }
@@ -1517,7 +1575,7 @@ fn atn_finished_alt(arena: &mut CtxArena, configs: &List<AtnConfig>) -> i32 {
             alts.push(c.alt);
             continue;
         }
-        let stack = arena.real_of(c.pctx);
+        let stack = arena.real_of(arena.resolve(c.pctx));
         if arena.real.returns_below(stack, caller, &mut below, &mut stays) {
             alts.push(c.alt);
         }
@@ -1543,7 +1601,7 @@ fn atn_min_alt_covers_rest(arena: &mut CtxArena, configs: &List<AtnConfig>, min_
             let Some(e) = min_ctx.get(atn_state_pr_key(c.state, c.pr)) else {
                 return false;
             };
-            if !arena.covers(e, c.pctx) {
+            if e != c.pctx && !arena.covers(arena.resolve(e), arena.resolve(c.pctx)) {
                 return false;
             }
         }
@@ -1956,6 +2014,7 @@ impl AtnDfa {
         assert self.sim_serial == sim.serial, "a DFA caches the predictions of one ATN";
         if self.arena.closure_cut_short
             || self.arena.node_count() >= ATN_DFA_NODE_CAP
+            || self.arena.deferred_node.len() >= ATN_DEFERRED_CAP
             || self.arena.guard_label.len() >= ATN_DFA_GUARD_CAP {
             *self = AtnDfa::new();
             self.sim_serial = sim.serial;
@@ -2021,7 +2080,10 @@ impl AtnDfa {
         if let Some(known) = self.edges.get(edge) {
             return known;
         }
-        let moved = atn_move(sim, &self.configs_of(s), token, eof);
+        let mut moved = atn_move(sim, &self.configs_of(s), token, eof);
+        for let c of &mut moved {
+            c.pctx = self.arena.resolve(c.pctx);
+        }
         let from = self.seeds.keys.len();
         for let c of &moved {
             self.push_seed_config(c);
@@ -2174,7 +2236,7 @@ impl AtnDfa {
         let configs = self.configs_of(sub_state);
         for let mut k = self.summaries.edge_classes_from[taken]; k < self.summaries.classes_end(taken); k += 1 {
             for let c of &configs {
-                let pctx = self.arena.rebase(c.pctx, self.summaries.class_base[k]);
+                let pctx = self.arena.rebase(self.arena.resolve(c.pctx), self.summaries.class_base[k]);
                 self.push_seed_config(&AtnConfig {
                     ..*c,
                     alt: self.summaries.class_alt[k],
