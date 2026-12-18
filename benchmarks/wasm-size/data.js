@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797585793847,
+  "lastUpdate": 1797590460662,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -95933,6 +95933,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/55853abf5a4d6472dc46e0b4d436f5ca68519182"
         },
         "date": 1797585792798,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7701,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25879,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 347119,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b47f3b241010a6a6955b5873820bde283a6f5968",
+          "message": "Merge pull request #3120 from wado-lang/gfx/confident-bell-gtof8o\n\nperf(gale): build ATN context stacks only where they are read",
+          "timestamp": "2026-12-18T19:24:52+09:00",
+          "tree_id": "950c136022d779e6ddde9bb4a92fce876ddbb92c",
+          "url": "https://github.com/wado-lang/wado/commit/b47f3b241010a6a6955b5873820bde283a6f5968"
+        },
+        "date": 1797590460247,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
