@@ -55,7 +55,8 @@ import fn wasi/task-return from "wasi/task-return";
 global global:cm_tuple_and_result_of_own_param.wado::$const_obj_0: ref "core:prelude/option.wado//Result<cm_tuple_and_result_of_own_param.wado/Device,u32>" = struct.new "core:prelude/option.wado//Result<cm_tuple_and_result_of_own_param.wado/Device,u32>::Err" { discriminant: 1, payload_0: 1 };
 
 fn "cm_tuple_and_result_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#label"(entry) with Gfx {
-    "wasi/$wasi:demo/gfx@0.1.0#label"(let $host_resource_1: ref null "core:prelude//$Resource"; if @unlikely(ref.is_null(local.tee $host_resource_1(entry.0).backing) == 0) {
+    let $host_resource_1: ref null "core:prelude//$Resource";
+    "wasi/$wasi:demo/gfx@0.1.0#label"(if @unlikely(ref.is_null(local.tee $host_resource_1(entry.0).backing) == 0) {
         unreachable;
     }; $host_resource_1.value, entry.1);
 }
@@ -65,8 +66,8 @@ fn "cm_tuple_and_result_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-d
 }
 
 fn "cm_tuple_and_result_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#settle"(outcome) with Gfx {
-    let $outcome_disc: i32;
     let $outcome_p_0: i32;
+    let $outcome_disc: i32;
     let $local_4: ref null "core:prelude//$Resource";
     $outcome_disc = outcome.discriminant;
     if ref.test "core:prelude/option.wado//Result<cm_tuple_and_result_of_own_param.wado/Device,u32>::Ok"(outcome) {

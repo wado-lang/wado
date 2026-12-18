@@ -1076,11 +1076,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
 impl TypeSystem {
     /// The signature of the function type `type_id` is, behind any references
-    /// or fn-type newtypes such as `type Handler = fn(...);`.
+    /// or fn-type newtypes such as `type Handler = fn(...);`. A parameter
+    /// bounded `<F: fn(...)>` is called through its bound.
     pub(super) fn as_fn_signature(&self, type_id: TypeId) -> Option<FnSignature> {
         let table = self.type_table.borrow();
-        let peeled_ref = table.peel_refs(type_id);
-        let base = table.representation_head(peeled_ref);
+        let base = table.callable_head(table.peel_refs(type_id));
         match table.get(base) {
             ResolvedType::Function {
                 is_mut,
@@ -3423,8 +3423,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         callee: &CalleeRef,
         type_args: &mut Vec<TypeId>,
     ) {
-        // The dense type-argument space: non-effect, non-`fn`-bound params in
-        // declaration order, the same space `type_args` is indexed by. An
+        // The dense type-argument space: non-effect params in declaration
+        // order, the same space `type_args` is indexed by. An
         // effect param sits in the declared list but consumes no slot, so
         // walking the declared list would misalign every index past it.
         let params: Vec<ast::GenericParam> = self
@@ -3488,8 +3488,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// Report "cannot infer type parameter" at the call site rather than letting
     /// an unsubstituted `TypeParam` reach codegen and trap. `type_args` is the
-    /// dense space [`RealTypeParams`] lists, so an effect parameter and a
-    /// `fn`-bound one hold no slot. Defaulted parameters (already filled) and
+    /// dense space [`RealTypeParams`] lists, so an effect parameter holds no
+    /// slot. Defaulted parameters (already filled) and
     /// ones bound to an outer-scope `TypeParam` (the caller forwarding its own
     /// generics) are excluded. A slot it reports is the error type from then
     /// on.
@@ -3506,7 +3506,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // When inference produced no type args at all, every inferable
         // parameter is unresolved. Otherwise check each against its inferred
         // slot.
-        let is_inferable = |p: &ast::GenericParam| p.default.is_none() && !p.has_fn_bound();
+        let is_inferable = |p: &ast::GenericParam| p.default.is_none();
         let unresolved: Vec<usize> = if type_args.is_empty() {
             (0..params.len())
                 .filter(|&i| is_inferable(params[i]))
@@ -3723,7 +3723,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // Defaults are already substituted (`fill_defaulted_fn_type_args`), so
         // the dense-aware logic below handles the rest. Not `report_uninferred`
         // (which keys on the full param count, dropping the diagnostic when an
-        // effect / `fn`-bound param shifts the dense length).
+        // effect param shifts the dense length).
         // Full-length (some slots unbound) or empty (nothing inferred); any other
         // length is a pack/effect interleaving we do not touch.
         let from_empty = type_args.is_empty();
@@ -4302,7 +4302,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .matched_param_types(target);
             (target, params)
         };
-        let frame = self.tysys.trait_frame_at(impl_def, receiver);
+        let frame = self
+            .tysys
+            .trait_frame_at(Some(&self.annotate_ctx), impl_def, receiver);
         let in_frame = sig.decl.instantiate(&self.tysys.type_table, &frame);
         sig.decl.param_types = in_frame.param_types;
         if sig.decl.return_type.is_some() {

@@ -36,6 +36,26 @@ impl IndexAssign<i32> for IntStore {
 // Newtype wrapping a struct with IndexValue/IndexAssign
 type MyStore = IntStore;
 
+// A newtype's own impl open in its key answers every key, so a literal
+// subscript never reaches the `i64` impl it inherits.
+struct Narrow {}
+
+impl IndexValue<i64> for Narrow {
+    type Output = i32;
+    fn index_value(&self, _index: i64) -> i32 {
+        return 1;
+    }
+}
+
+type Wide = Narrow;
+
+impl<I> IndexValue<I> for Wide {
+    type Output = i32;
+    fn index_value(&self, _index: I) -> i32 {
+        return 2;
+    }
+}
+
 export fn run() with Stdout {
     // IndexValue on newtype
     let store = IntStore { a: 10, b: 20, c: 30 } as MyStore;
@@ -53,6 +73,9 @@ export fn run() with Stdout {
     assert ms[1] == 2;
     assert ms[2] == 300;
     println(`index_assign: ${ms[0]}, ${ms[1]}, ${ms[2]}`);
+
+    let wide = Narrow {} as Wide;
+    assert wide[0] == 2;
 
     println("ok");
 }

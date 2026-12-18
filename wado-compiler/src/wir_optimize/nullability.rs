@@ -14,7 +14,7 @@ impl<'a> Nullability<'a> {
         Self { locals }
     }
 
-    /// The declared locals this oracle reads.
+    /// The locals this oracle reads.
     pub(super) fn locals(&self) -> &'a WirLocals {
         self.locals
     }
@@ -22,6 +22,6 @@ impl<'a> Nullability<'a> {
     /// Whether `instr`'s result is a statically non-null reference.
     pub(super) fn is_nonnull(&self, instr: &WirInstr) -> bool {
         instr.is_nonnull_result()
-            || matches!(instr, WirInstr::LocalGet { name, .. } if self.locals.is_nonnull_ref(name))
+            || matches!(instr, WirInstr::LocalGet { local, .. } if self.locals.is_nonnull_ref(*local))
     }
 }

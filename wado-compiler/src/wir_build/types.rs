@@ -11,7 +11,7 @@ use crate::nir_package::NirPackage;
 use crate::tir::{ResolvedType, TypeId};
 use crate::type_table::TypeTable;
 use crate::wir::{
-    WirAbstractHeapType, WirArrayType, WirEnumCase, WirEnumType, WirField, WirFieldIdx,
+    WirAbstractHeapType, WirArrayType, WirCaseOf, WirEnumCase, WirEnumType, WirField, WirFieldIdx,
     WirGenericOrigin, WirInstr, WirMeta, WirName, WirStructType, WirType, WirTypeDef, WirTypeId,
     WirVariantCase, WirVariantRepr, WirVariantType,
 };
@@ -261,7 +261,7 @@ fn define_wado_type(
             module_source,
             cases,
         } => {
-            let cases: Vec<WirVariantCase> = cases
+            let mut cases: Vec<WirVariantCase> = cases
                 .into_iter()
                 .enumerate()
                 .map(|(i, (name, payload))| WirVariantCase {
@@ -273,9 +273,10 @@ fn define_wado_type(
                         let ty = ctx.type_id_to_wir_type(type_table, payload);
                         vec![ctx.boxed_slot_type(type_table, payload, ty)]
                     },
+                    case_type: None,
                 })
                 .collect();
-            register_case_structs(ctx, id, &cases);
+            register_case_structs(ctx, id, &mut cases);
             WirTypeDef::Variant(WirVariantType {
                 name: WirName {
                     fq: id.fq().to_string(),
@@ -357,26 +358,25 @@ fn struct_type(
     fields: Vec<WirField>,
     module: Option<ModuleSource>,
 ) -> WirStructType {
-    WirStructType {
-        name: WirName {
-            fq: id.fq().to_string(),
-        },
+    WirStructType::new(
+        id.fq().to_string(),
         fields,
-        meta: WirMeta {
+        WirMeta {
             module_source: module,
             ..WirMeta::default()
         },
-        generic_origin: None,
-        newtype_origin: None,
-        supertype: None,
-    }
+    )
 }
 
 /// The struct each payload case of variant `variant` is, which the emitter
 /// places in the variant's subtype hierarchy. A unit case shares the variant's
 /// own struct.
-fn register_case_structs(ctx: &mut WirContext<'_>, variant: &WirTypeId, cases: &[WirVariantCase]) {
-    for case in cases.iter().filter(|c| !c.payload.is_empty()) {
+fn register_case_structs(
+    ctx: &mut WirContext<'_>,
+    variant: &WirTypeId,
+    cases: &mut [WirVariantCase],
+) {
+    for case in cases.iter_mut().filter(|c| !c.payload.is_empty()) {
         let mut fields = vec![WirField {
             name: VARIANT_DISCRIMINANT_FIELD.to_string(),
             ty: WirType::I32,
@@ -390,12 +390,15 @@ fn register_case_structs(ctx: &mut WirContext<'_>, variant: &WirTypeId, cases: &
         let case_id = ctx.reserve_type(wir_variant_case_key(variant.fq(), &case.name));
         ctx.define_type(
             &case_id,
-            WirTypeDef::Struct(struct_type(&case_id, fields, None)),
+            WirTypeDef::Struct(WirStructType {
+                case_of: Some(WirCaseOf {
+                    variant: variant.clone(),
+                    case: case.index,
+                }),
+                ..struct_type(&case_id, fields, None)
+            }),
         );
-        ctx.variant_case_info
-            .insert(case_id.index(), (variant.index(), case.index));
-        ctx.variant_case_types
-            .insert((variant.index(), case.index), case_id);
+        case.case_type = Some(case_id);
     }
 }
 
@@ -458,9 +461,9 @@ fn register_resource_object(ctx: &mut WirContext<'_>) -> WirTypeId {
     let fq = wir_type_key(&module_source, RESOURCE_OBJECT_STRUCT);
     ctx.register_type(
         fq.clone(),
-        WirTypeDef::Struct(WirStructType {
-            name: WirName { fq },
-            fields: ResourceField::ALL
+        WirTypeDef::Struct(WirStructType::new(
+            fq,
+            ResourceField::ALL
                 .into_iter()
                 .map(|field| WirField {
                     name: field.name().to_string(),
@@ -468,14 +471,11 @@ fn register_resource_object(ctx: &mut WirContext<'_>) -> WirTypeId {
                     mutable: true,
                 })
                 .collect(),
-            meta: WirMeta {
+            WirMeta {
                 module_source: Some(module_source),
                 ..WirMeta::default()
             },
-            generic_origin: None,
-            newtype_origin: None,
-            supertype: None,
-        }),
+        )),
     )
 }
 
@@ -490,9 +490,9 @@ fn register_backed_handle(ctx: &mut WirContext<'_>) -> WirTypeId {
     };
     ctx.register_type(
         fq.clone(),
-        WirTypeDef::Struct(WirStructType {
-            name: WirName { fq },
-            fields: vec![
+        WirTypeDef::Struct(WirStructType::new(
+            fq,
+            vec![
                 field(BACKED_HANDLE_CLASS_FIELD, WirType::I32),
                 field(
                     BACKED_HANDLE_VALUE_FIELD,
@@ -502,14 +502,11 @@ fn register_backed_handle(ctx: &mut WirContext<'_>) -> WirTypeId {
                     },
                 ),
             ],
-            meta: WirMeta {
+            WirMeta {
                 module_source: Some(module_source),
                 ..WirMeta::default()
             },
-            generic_origin: None,
-            newtype_origin: None,
-            supertype: None,
-        }),
+        )),
     )
 }
 

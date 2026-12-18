@@ -1,0 +1,12 @@
+// A `fn` bound admits only a `fn`: a closure writing a capture does not fit
+// under it (issue #3074).
+
+fn apply<F: fn(i32) -> i32>(f: F, x: i32) -> i32 { return f(x); }
+
+test {
+    let mut n = 0;
+    apply(|x| { n += x; return n; }, 1);
+}
+
+__DATA__
+{"compile_error": ":8:5: analysis error: type mismatch: expected 'fn(i32) -> i32', found 'fn mut(i32) -> i32'"}

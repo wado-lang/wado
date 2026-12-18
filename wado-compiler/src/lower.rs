@@ -31,11 +31,13 @@ pub fn check(
     errors: &dyn ErrorSink,
     profiler: &dyn SpanEmitter,
 ) -> Result<(), Bail> {
-    // Ahead of the write-backs, which bind the locals a copied clause brings.
-    contract_checks::lower(flat);
     in_span(profiler, "lower/check", || {
         plan::check(flat, errors, profiler)
-    })
+    })?;
+    // After the write-backs, which lend a detached `&mut` through a temp: an
+    // argument is then a reference the clauses can share with the callee.
+    contract_checks::lower(flat);
+    Ok(())
 }
 
 /// Lower a [`FlatPackage`] that [`check`] passed and return a [`NirPackage`].

@@ -1,0 +1,12 @@
+// A closure bound may name its own parameter. No finite type fits under
+// `F: fn(F)`, so a call is a type error, and reading the bound's rows ends
+// where the bound leads back to `F`.
+
+fn f<F: fn(F)>(g: F) { }
+
+test {
+    f(1);
+}
+
+__DATA__
+{"compile_error": ":8:5: analysis error: type mismatch: expected 'fn(i32) -> ()', found 'i32'"}

@@ -14,9 +14,7 @@ use crate::tir::{
     BuiltinDeclarations, CallArg, FunctionRef, ResolvedType, TirExpr, TirExprKind, TirFunction,
     TirParam, TirPattern, TirStmt, TirStmtKind, TirUnaryOp, TypeId,
 };
-use crate::tir_place::{
-    Step, base_through, borrowed, is_index_accessor, local_index, root, source_root, step, step_mut,
-};
+use crate::tir_place::{Step, base_through, borrowed, local_index, root, source_root, step};
 use crate::tir_visitor::TirRefVisitor;
 use crate::type_table::TypeTable;
 
@@ -628,50 +626,6 @@ pub fn names_storage(value: &TirExpr, type_table: &TypeTable) -> bool {
         _ => step(value).is_some_and(|(_, base)| {
             type_table.is_reference(base.type_id) || names_storage(base, type_table)
         }),
-    }
-}
-
-/// The values a source place computes on its way to the storage, in the order
-/// it computes them: the subscripts along its index chain.
-pub fn source_place_subscripts_mut<'e>(
-    expr: &'e mut TirExpr,
-    items: &CompilerItems,
-) -> Vec<&'e mut TirExpr> {
-    let mut subscripts = Vec::new();
-    collect_subscripts(expr, items, &mut subscripts);
-    subscripts
-}
-
-fn collect_subscripts<'e>(
-    expr: &'e mut TirExpr,
-    items: &CompilerItems,
-    out: &mut Vec<&'e mut TirExpr>,
-) {
-    let subscripted = match &expr.kind {
-        TirExprKind::Index { .. } => true,
-        TirExprKind::Call { func, .. } => is_index_accessor(func, items),
-        _ => false,
-    };
-    if !subscripted {
-        if let Some((_, base)) = step_mut(expr) {
-            collect_subscripts(base, items, out);
-        }
-        return;
-    }
-    match &mut expr.kind {
-        TirExprKind::Index { expr: inner, index } => {
-            collect_subscripts(inner, items, out);
-            out.push(index);
-        }
-        TirExprKind::Call { args, .. } => {
-            let mut args = args.iter_mut();
-            let container = args
-                .next()
-                .expect("an index accessor takes its container first");
-            collect_subscripts(&mut container.expr, items, out);
-            out.extend(args.map(|arg| &mut arg.expr));
-        }
-        _ => unreachable!(),
     }
 }
 

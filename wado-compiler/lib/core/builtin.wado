@@ -169,16 +169,6 @@ pub fn hole_fmt<affine T>(t: &T, index: i32, f: &mut Formatter);
 #[side_effect(none)]
 pub fn array_len<affine T>(arr: &Array<T>) -> i32;
 
-/// Returns a byte from a u8 array at the given index.
-#[storage(none)]
-#[side_effect(trap, outside = [arr], at = [idx])]
-pub fn array_get_value_u8(arr: &Array<u8>, idx: i32) -> u8;
-
-/// Sets a byte in a u8 array at the given index.
-#[storage(none)]
-#[side_effect(trap, outside = [arr], at = [idx])]
-pub fn array_set_u8(arr: &mut Array<u8>, idx: i32, value: u8);
-
 /// Creates a new Array<T> with given length, initialized to default values.
 #[storage(fresh, len = len)]
 #[side_effect(trap, negative = len)]

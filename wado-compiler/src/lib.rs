@@ -101,7 +101,6 @@ use crate::component_model::{
 };
 use crate::defs::DefId;
 use crate::elaborator::liveness::{LivenessScope, PackageScope};
-use crate::elaborator::trait_env::TraitEnv;
 use crate::escape::quoted;
 use crate::module_path::entry_dir_of;
 use crate::resolve::Shadowed;
@@ -2483,10 +2482,7 @@ fn build_after_load<H: CompilerHost>(
         entry_module_source,
         tir_modules,
         symbols,
-        TraitEnv::with_solver(
-            tysys.trait_env,
-            tysys.solver.expect("elaboration builds the solver"),
-        ),
+        tysys.trait_env,
         implicit_modules,
         module_name,
         tysys.cm_interface_registry,

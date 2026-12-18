@@ -3,8 +3,8 @@
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::rarity::Rarity;
 use crate::wir::{
-    PerDefinedFunc, WirExportDesc, WirFieldPlace, WirInstr, WirLocals, WirPackage, WirType,
-    WirTypeId,
+    PerDefinedFunc, WirExportDesc, WirFieldPlace, WirFunction, WirInstr, WirLocalId, WirLocals,
+    WirPackage, WirType, WirTypeId,
 };
 
 use super::nullability::Nullability;
@@ -65,9 +65,7 @@ pub(super) fn collect_pinned_func_ids(module: &WirPackage) -> IndexSet<u32> {
 
     // RefFunc references in all function bodies
     for func in &module.functions {
-        if let Some(body) = &func.body {
-            collect_ref_funcs(body, &mut pinned);
-        }
+        collect_ref_funcs(&func.body, &mut pinned);
     }
 
     // Also check global initializers for RefFunc
@@ -91,12 +89,12 @@ fn collect_ref_funcs_instr(instr: &WirInstr, pinned: &mut IndexSet<u32>) {
     instr.for_each_child(&mut |child| collect_ref_funcs_instr(child, pinned));
 }
 
-/// The state a subtree reads or writes: locals by name, struct fields by
-/// place, the rest of the heap as one region, and a call as any of it unless
+/// The state a subtree reads or writes: locals, struct fields by place, the
+/// rest of the heap as one region, and a call as any of it unless
 /// `CalleeWrites` knows its callee.
 #[derive(Default)]
 pub(super) struct Footprint {
-    locals: IndexSet<String>,
+    locals: IndexSet<WirLocalId>,
     fields: IndexSet<WirFieldPlace>,
     /// Arrays, globals, linear memory and tables.
     heap: bool,
@@ -137,12 +135,12 @@ impl Footprint {
             || (other.call && self.touches_heap())
     }
 
-    pub(super) fn has_local(&self, name: &str) -> bool {
-        self.locals.contains(name)
+    pub(super) fn has_local(&self, local: WirLocalId) -> bool {
+        self.locals.contains(&local)
     }
 
-    pub(super) fn locals(&self) -> impl Iterator<Item = &str> {
-        self.locals.iter().map(String::as_str)
+    pub(super) fn locals(&self) -> impl Iterator<Item = WirLocalId> + '_ {
+        self.locals.iter().copied()
     }
 
     /// The fields reached, or `None` where a call may reach any.
@@ -159,8 +157,8 @@ impl Footprint {
     }
 
     fn add_reads(&mut self, instr: &WirInstr) {
-        if let Some(name) = instr.local_read() {
-            self.locals.insert(name.to_string());
+        if let Some(local) = instr.local_read() {
+            self.locals.insert(local);
         }
         match instr {
             WirInstr::StructGet { type_id, field, .. } => {
@@ -168,8 +166,6 @@ impl Footprint {
             }
             WirInstr::GlobalGet { .. }
             | WirInstr::ArrayGet { .. }
-            | WirInstr::ArrayGetS { .. }
-            | WirInstr::ArrayGetU { .. }
             | WirInstr::ArrayLen(_)
             | WirInstr::ArrayCopy { .. }
             | WirInstr::I32Load { .. }
@@ -212,7 +208,7 @@ impl Footprint {
     }
 
     fn add_node_writes(&mut self, instr: &WirInstr, callees: Option<&CalleeWrites>) {
-        self.locals.extend(instr.local_writes().map(str::to_string));
+        self.locals.extend(instr.local_writes());
         if let WirInstr::Call { func_id, .. } = instr
             && let Some(fields) = callees.and_then(|c| c.of(func_id.index()))
         {
@@ -268,12 +264,8 @@ impl CalleeWrites {
         for func in &module.functions {
             let mut own = Some(IndexSet::default());
             let mut calls = Vec::new();
-            if let Some(body) = &func.body {
-                for instr in body {
-                    direct_writes(module, instr, &mut own, &mut calls);
-                }
-            } else {
-                own = None;
+            for instr in &func.body {
+                direct_writes(module, instr, &mut own, &mut calls);
             }
             fields.push(own);
             callees.push(calls);
@@ -370,13 +362,7 @@ pub(super) fn is_side_effect_free(instr: &WirInstr) -> bool {
     if is_root_observable(instr) {
         return false;
     }
-    let mut ok = true;
-    instr.for_each_child(&mut |child| {
-        if ok && !is_side_effect_free(child) {
-            ok = false;
-        }
-    });
-    ok
+    instr.all_children(is_side_effect_free)
 }
 
 /// True if the *root* of `instr` would change observable program behavior on
@@ -466,8 +452,6 @@ pub(super) fn own_traps(instr: &WirInstr) -> OwnTraps {
         | WirInstr::I31GetS(_)
         | WirInstr::I31GetU(_) => OwnTraps::new(&[0], false),
         WirInstr::ArrayGet { .. }
-        | WirInstr::ArrayGetS { .. }
-        | WirInstr::ArrayGetU { .. }
         | WirInstr::ArraySet { .. }
         | WirInstr::ArrayFill { .. }
         | WirInstr::RefCast {
@@ -605,13 +589,7 @@ fn branches_at_or_beyond(instr: &WirInstr, label_depth: u32) -> bool {
         WirInstr::Seq(body) => body
             .iter()
             .any(|child| branches_at_or_beyond(child, label_depth)),
-        _ => {
-            let mut found = false;
-            instr.for_each_child(&mut |child| {
-                found = found || branches_at_or_beyond(child, label_depth);
-            });
-            found
-        }
+        _ => instr.any_child(|child| branches_at_or_beyond(child, label_depth)),
     }
 }
 
@@ -624,7 +602,7 @@ pub(super) fn next_non_nop(stmts: &[WirInstr], from: usize) -> Option<usize> {
 /// one twice costs nothing and yields the same value.
 pub(super) fn is_same_free_read(a: &WirInstr, b: &WirInstr) -> bool {
     match (a, b) {
-        (WirInstr::LocalGet { name: x, .. }, WirInstr::LocalGet { name: y, .. }) => x == y,
+        (WirInstr::LocalGet { local: x, .. }, WirInstr::LocalGet { local: y, .. }) => x == y,
         (WirInstr::I32Const(x), WirInstr::I32Const(y)) => x == y,
         (WirInstr::I64Const(x), WirInstr::I64Const(y)) => x == y,
         _ => false,
@@ -648,8 +626,8 @@ pub(super) fn for_each_nullable_ref_operand(
             f(a);
             f(b);
         }
-        WirInstr::LocalSet { name, value } | WirInstr::LocalTee { name, value }
-            if locals.is_nullable_ref(name) =>
+        WirInstr::LocalSet { local, value } | WirInstr::LocalTee { local, value }
+            if locals.is_nullable_ref(*local) =>
         {
             f(value);
         }
@@ -660,10 +638,10 @@ pub(super) fn for_each_nullable_ref_operand(
     }
 }
 
-/// Count every `LocalGet` in an expression tree, per local name.
-pub(super) fn count_local_gets(instr: &WirInstr, counts: &mut IndexMap<String, u32>) {
-    if let WirInstr::LocalGet { name, .. } = instr {
-        *counts.entry(name.clone()).or_insert(0) += 1;
+/// Count every `LocalGet` in an expression tree, per local.
+pub(super) fn count_local_gets(instr: &WirInstr, counts: &mut IndexMap<WirLocalId, u32>) {
+    if let WirInstr::LocalGet { local, .. } = instr {
+        *counts.entry(*local).or_insert(0) += 1;
     }
     instr.for_each_child(&mut |child| {
         count_local_gets(child, counts);
@@ -696,8 +674,6 @@ pub(super) fn for_each_type_id_slot(instr: &mut WirInstr, f: &mut impl FnMut(&mu
         | WirInstr::ArrayNewData { type_id, .. }
         | WirInstr::ArrayNewFixed { type_id, .. }
         | WirInstr::ArrayGet { type_id, .. }
-        | WirInstr::ArrayGetS { type_id, .. }
-        | WirInstr::ArrayGetU { type_id, .. }
         | WirInstr::ArraySet { type_id, .. }
         | WirInstr::ArrayFill { type_id, .. }
         | WirInstr::RefCast { type_id, .. }
@@ -718,4 +694,19 @@ pub(super) fn for_each_type_id_slot(instr: &mut WirInstr, f: &mut impl FnMut(&mu
     instr.for_each_child_mut(&mut |child| {
         for_each_type_id_slot(child, f);
     });
+}
+
+/// Visit every `WirTypeId` slot a function carries: its signature's, its
+/// locals' and its body's ([`for_each_type_id_slot`]).
+pub(super) fn for_each_function_type_id_slot(
+    func: &mut WirFunction,
+    f: &mut impl FnMut(&mut WirTypeId),
+) {
+    f(&mut func.type_id);
+    for local in func.locals.iter_mut() {
+        for_each_type_id_in_wir_type(&mut local.ty, f);
+    }
+    for instr in &mut func.body {
+        for_each_type_id_slot(instr, f);
+    }
 }

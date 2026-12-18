@@ -26,9 +26,7 @@ pub(super) fn share_constant_objects(module: &mut WirPackage) {
         shared: IndexMap::default(),
     };
     for func in &mut module.functions {
-        if let Some(body) = &mut func.body {
-            sharer.visit_body(body);
-        }
+        sharer.visit_body(&mut func.body);
     }
     for (_, (name, type_id, init)) in sharer.shared {
         module.globals.push(WirGlobal {

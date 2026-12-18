@@ -14,7 +14,9 @@ use super::types::{FunctionContext, TypeError};
 use super::tysys::TypeSystem;
 use crate::defs::DefId;
 use crate::elaborator::sem::types::{HandlerBindingFacts, HandlerEffectEntry};
-use crate::elaborator::solver_bridge::{InstanceBody, InstanceImpl, InstanceOrder};
+use crate::elaborator::solver_bridge::{
+    ImplAsk, ImplReach, InstanceBody, InstanceImpl, InstanceOrder,
+};
 use crate::hashmap;
 use crate::name::{DeclaredHead, FqTraitName, FqTypeName, TUPLE_TYPE_NAME};
 
@@ -372,11 +374,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// `None` where the target names another instance (`Ctx<u8>` for a
     /// `Ctx<i32>` handler).
     fn handler_slots(&self, impl_def: DefId, handler_type: TypeId) -> Option<TypeArgMap> {
-        let mut tt = self.tysys.type_table.borrow_mut();
-        let target = tt.impl_target_whole(impl_def);
-        let mut slots = tt.bind_type_params(&[target], &[handler_type])?;
-        tt.project_impl_slots(impl_def, &mut slots);
-        Some(slots)
+        let ask = ImplAsk::receiver(handler_type);
+        match self.tysys.impl_reach(&self.annotate_ctx, impl_def, ask) {
+            ImplReach::Binds(slots) => Some(slots),
+            ImplReach::Misses => None,
+        }
     }
 
     /// What the order selects for `effect_decl<trait_type_args>` on the

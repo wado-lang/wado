@@ -418,9 +418,9 @@ pub(crate) struct TypeAnnotations {
     /// TIR type params per declaration `AstId` (function, method, struct,
     /// variant), with each `default` resolved while the decl's type-param scope
     /// was alive (so a default referencing an earlier param resolves
-    /// correctly). Effect / `fn`-bound params are filtered out and indices are
-    /// dense. Reify reads these instead of re-projecting / re-resolving them
-    /// after its own scope is torn down. `AstId` is dense per module across all
+    /// correctly). Effect params are filtered out and indices are dense.
+    /// Reify reads these instead of re-projecting / re-resolving them after
+    /// its own scope is torn down. `AstId` is dense per module across all
     /// item kinds, so function and decl entries never collide.
     pub(crate) decl_type_params: IndexMap<AstId, Vec<TirTypeParam>>,
     /// The holder of each parameter or field default, keyed by the default's
@@ -1487,13 +1487,6 @@ pub(crate) enum DesugarKind {
     CompoundAssign,
     /// `[a, b] = value` → `let [$da_0, $da_1] = value; a = $da_0; b = $da_1;`.
     DestructuringAssign,
-    /// `container[i].method()` → materialise `let $index_mut_val =
-    /// &mut container[i];` + dispatch the method through it
-    /// (`method_lookup.rs::try_resolve_index_mut_method_call`). Tagged
-    /// on the [`crate::ast::MethodCallExpr`]'s [`AstId`]; the receiver
-    /// `IndexExpr` keeps its own `expression_types` entry so reify
-    /// types the synthesised initialiser correctly.
-    IndexMutMethodCall,
     /// `T::from(x)` where `x` is already a `T` — the elaborator collapses
     /// the call to `x` itself. Reify reads this tag on the outer `Call`'s
     /// [`AstId`] and emits the inner argument's TIR directly, skipping the

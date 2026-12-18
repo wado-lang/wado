@@ -1,0 +1,78 @@
+// A blanket impl's pin holds of a parameter whose bounds in force state the
+// pinned member: `T: Source<Item = i32>` reaches
+// `impl<T: Source<Item = i32>> Mark for T`: in a body, as what an impl method
+// may require of the trait method's parameter, and in a generic associated
+// type's binding. A builtin impl states no member, so its pin is not refuted:
+// `i32` reaches `impl<T: Add<Output = T>> Sum for T`.
+
+trait Source with () {
+    type Item;
+}
+
+trait Mark with () {}
+
+impl<T: Source<Item = i32>> Mark for T {}
+
+fn need<U: Mark>(u: U) -> i32 {
+    return 1;
+}
+
+fn call<T: Source<Item = i32>>(t: T) -> i32 {
+    return need(t);
+}
+
+trait Call with () {
+    fn call<T: Source<Item = i32>>(&self, t: T) -> i32;
+}
+
+struct S {}
+
+impl Call for S {
+    fn call<T: Mark>(&self, t: T) -> i32 {
+        return need(t);
+    }
+}
+
+struct Wrap<E: Mark> {
+    e: E,
+}
+
+trait Store with () {
+    type Buf<E: Source<Item = i32>>;
+}
+
+impl Store for S {
+    type Buf<E: Source<Item = i32>> = Wrap<E>;
+}
+
+// Of two bounds on one trait at different arguments, the pin read is the one
+// at the arguments the impl's bound asks for.
+
+trait Mix<R> with () {
+    type Out;
+}
+
+trait Blend with () {}
+
+impl<T: Mix<i32, Out = i32>> Blend for T {}
+
+fn blended<U: Blend>(u: U) -> i32 {
+    return 2;
+}
+
+fn call_mixed<T: Mix<i32, Out = i32> + Mix<String, Out = bool>>(t: T) -> i32 {
+    return blended(t);
+}
+
+struct Ints {}
+
+impl Source for Ints {
+    type Item = i32;
+}
+
+test {
+    assert call(Ints {}) == 1;
+    assert S {}.call(Ints {}) == 1;
+    let xs: List<i32> = [1, 2];
+    assert xs.into_iter().sum() == Some(3);
+}

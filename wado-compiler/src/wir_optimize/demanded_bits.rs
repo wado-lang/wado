@@ -9,9 +9,8 @@
 //! `arg` with the mask gone however many statements its value spends in a
 //! local before the store.
 
-use crate::hashmap::IndexMap;
 use crate::parallel::Executor;
-use crate::wir::{WirInstr, WirPackage, WirType, WirTypeDef, WirTypeId};
+use crate::wir::{WirInstr, WirLocalId, WirPackage, WirType, WirTypeDef, WirTypeId};
 
 /// Every bit of the widest value.
 const ALL: u64 = u64::MAX;
@@ -19,13 +18,12 @@ const ALL: u64 = u64::MAX;
 pub(super) fn drop_undemanded_masks(module: &mut WirPackage, exec: &Executor) {
     let types = &module.types;
     exec.for_each_mut(&mut module.functions, |func| {
-        let Some(body) = &mut func.body else {
-            return;
-        };
+        let body = &mut func.body;
+        let width = func.locals.len();
         let mut walk = Walk {
             types,
-            locals: IndexMap::default(),
-            reads: IndexMap::default(),
+            locals: vec![0; width],
+            reads: vec![0; width],
             rewrite: false,
         };
         // A local's demand only gains bits, so this ends.
@@ -36,7 +34,7 @@ pub(super) fn drop_undemanded_masks(module: &mut WirPackage, exec: &Executor) {
             if walk.reads == walk.locals {
                 break;
             }
-            walk.locals = std::mem::take(&mut walk.reads);
+            walk.locals = std::mem::replace(&mut walk.reads, vec![0; width]);
         }
         walk.rewrite = true;
         for instr in body.iter_mut() {
@@ -51,37 +49,32 @@ pub(super) fn drop_undemanded_masks(module: &mut WirPackage, exec: &Executor) {
 
 struct Walk<'a> {
     types: &'a [WirTypeDef],
-    /// The bits each local's reads demand, as the last round found them.
-    locals: IndexMap<String, u64>,
+    /// The bits each local's reads demand, as the last round found them, by
+    /// [`WirLocalId::index`].
+    locals: Vec<u64>,
     /// This round's.
-    reads: IndexMap<String, u64>,
+    reads: Vec<u64>,
     rewrite: bool,
 }
 
 impl Walk<'_> {
-    /// What the reads found so far demand of `name`. This round's reads count
+    /// What the reads found so far demand of `local`. This round's reads count
     /// too, so demand crosses a chain of copies in one round, not one per copy.
-    fn local(&self, name: &str) -> u64 {
-        let last = self.locals.get(name).copied().unwrap_or(0);
-        last | self.reads.get(name).copied().unwrap_or(0)
+    fn local(&self, local: WirLocalId) -> u64 {
+        self.locals[local.index()] | self.reads[local.index()]
     }
 
     /// Visit `instr`, whose readers see the bits of `demand`.
     fn visit(&mut self, instr: &mut WirInstr, demand: u64) {
         use WirInstr as I;
         match instr {
-            I::LocalGet { name, .. } => match self.reads.get_mut(name.as_str()) {
-                Some(read) => *read |= demand,
-                None => {
-                    self.reads.insert(name.clone(), demand);
-                }
-            },
-            I::LocalSet { name, value } => {
-                let demand = self.local(name);
+            I::LocalGet { local, .. } => self.reads[local.index()] |= demand,
+            I::LocalSet { local, value } => {
+                let demand = self.local(*local);
                 self.visit(value, demand);
             }
-            I::LocalTee { name, value } => {
-                let demand = demand | self.local(name);
+            I::LocalTee { local, value } => {
+                let demand = demand | self.local(*local);
                 self.visit(value, demand);
             }
             I::I32And(l, r) => {

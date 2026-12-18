@@ -1,0 +1,18 @@
+// An inherent impl over a closure-bound parameter, chosen for a receiver not
+// settled yet, owes the bound as the receiver settles: `F` settling to `i32`
+// fits no `fn()`, so the call is refused there.
+
+struct W<F> { f: F }
+
+impl<F: fn()> W<F> { fn tag(&self) -> i32 { return 1; } }
+
+fn mk<F: Default>() -> W<F> { return W { f: F::default() }; }
+
+test {
+    let w = mk();
+    let n = w.tag();
+    let k: W<i32> = w;
+}
+
+__DATA__
+{"compile_error": ":13:13: analysis error: type mismatch: expected 'fn() -> ()', found 'i32'"}

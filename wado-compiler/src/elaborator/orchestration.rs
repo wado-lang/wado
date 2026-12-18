@@ -1262,9 +1262,13 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         let served: IndexSet<ModuleSource> = snapshot.map(snapshot_sources).unwrap_or_default();
         // Seed the shared type table from the snapshot when available so
         // served `TypeId`s occupy the same indices as in cached `TirModule`s.
-        let type_table = Rc::new(RefCell::new(
-            snapshot.map_or_else(TypeTable::new, |s| s.types.clone()),
-        ));
+        // The snapshot's solver knows none of this compile's declarations, so
+        // the table waits for this compile's own.
+        let type_table = Rc::new(RefCell::new(snapshot.map_or_else(TypeTable::new, |s| {
+            let mut types = s.types.clone();
+            drop(types.take_solver());
+            types
+        })));
         let snapshot_state =
             snapshot.map(|s| s.state.as_ref().expect("a snapshot is built complete"));
 
@@ -1490,7 +1494,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             data,
             resolutions,
             trait_env,
-            solver: None,
+            solver_built: false,
             cm_interface_registry,
             builtin_registry: Rc::new(builtin_registry),
             included_files,
@@ -1632,6 +1636,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             transpositions: Rc::clone(&state.transpositions),
             effect_decls: state.effect_decls.clone(),
             body_faults: BodyFaults::default(),
+            lost_writes: IndexSet::default(),
         }
     }
 
@@ -1682,6 +1687,17 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // User modules whose every fault stands in a body — the set the reify
         // pass emits, each without its faulted bodies.
         let mut reify_eligible: IndexSet<ModuleSource> = IndexSet::default();
+
+        // A signature names an associated type of a concrete type
+        // (`Self::Item` in `impl W<K>`), which an impl answers. Impl headers
+        // lower from their source alone, so the solver built over them picks
+        // that impl while the declarations it does not know yet resolve.
+        let headers = SolverBridge::build(&state.tysys, &state.sorted_sources);
+        state
+            .tysys
+            .type_table
+            .borrow_mut()
+            .set_solver(Arc::new(headers));
 
         // Phase 1a — `annotate_decls`: every module's declaration facts
         // resolve before any body walk, so bodies see complete decl
@@ -1857,16 +1873,20 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         for (module_source, violation) in inherent_impl_overlaps(
             state.tysys.resolutions.defs(),
             &state.tysys.trait_env.impl_headers,
-            &state.tysys.type_table.borrow(),
+            &mut state.tysys.type_table.borrow_mut(),
         ) {
             let _ = logger.error_in(&module_source, violation);
         }
         // Every declaration is resolved, so the solver reads them all at once.
         // Selection asks it, so it is built in every profile.
-        state.tysys.solver = Some(Rc::new(RefCell::new(SolverBridge::build(
-            &state.tysys,
-            &state.sorted_sources,
-        ))));
+        // It replaces the one over the headers alone.
+        let solver = SolverBridge::build(&state.tysys, &state.sorted_sources);
+        state
+            .tysys
+            .type_table
+            .borrow_mut()
+            .set_solver(Arc::new(solver));
+        state.tysys.solver_built = true;
         // Impl headers' bounds: after every decl pass, since any module's impl
         // may answer one. The solver answers them, and an impl of a trait never
         // answers its supertrait there, so the question is not its own answer.
@@ -2469,7 +2489,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 };
 
                 // Skip impls with no type params (concrete impls are handled differently)
-                let param_slots = ParamSlot::impl_list(&impl_block.type_params);
+                let param_slots = ParamSlot::list(&impl_block.type_params);
                 if param_slots.is_empty() {
                     continue;
                 }

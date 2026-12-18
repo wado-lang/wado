@@ -1,0 +1,16 @@
+// An impl whose target holds a closure-bound parameter reaches only a receiver
+// holding a function type that fits under the bound (issue #3074).
+
+struct Holder<F> { f: F }
+
+impl<F: fn mut(i32) -> bool> Holder<F> {
+    fn call(&mut self, x: i32) -> bool { return (self.f)(x); }
+}
+
+test {
+    let mut h = Holder { f: 3 };
+    h.call(1);
+}
+
+__DATA__
+{"compile_error": ":12:5: analysis error: no method 'call' found on type 'Holder<i32>'"}

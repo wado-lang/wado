@@ -1,0 +1,80 @@
+// A pack trait's arguments are written flat, a pack taking its run: an impl
+// is selected by its whole run through a bound, a qualified call and a
+// generic instance alike, a scalar on either side of the pack included.
+
+trait Run<..Y> with () {
+    fn run(&self) -> i32;
+}
+
+trait Edge<A, ..Y> with () {
+    fn edge(&self) -> i32;
+}
+
+struct P {}
+
+impl Run for P {
+    fn run(&self) -> i32 { return 0; }
+}
+
+impl Run<i32> for P {
+    fn run(&self) -> i32 { return 1; }
+}
+
+impl Run<i32, bool> for P {
+    fn run(&self) -> i32 { return 2; }
+}
+
+impl<T> Run<T, T, T> for P {
+    fn run(&self) -> i32 { return 3; }
+}
+
+impl Edge<String> for P {
+    fn edge(&self) -> i32 { return 10; }
+}
+
+impl Edge<String, i32, i32> for P {
+    fn edge(&self) -> i32 { return 12; }
+}
+
+fn none<T: Run>(t: &T) -> i32 { return t.run(); }
+
+fn one<T: Run<i32>>(t: &T) -> i32 { return t.run(); }
+
+fn two<T: Run<i32, bool>>(t: &T) -> i32 { return t.run(); }
+
+fn three<T: Run<U, U, U>, U>(t: &T) -> i32 { return t.run(); }
+
+fn edge0<T: Edge<String>>(t: &T) -> i32 { return t.edge(); }
+
+fn edge2<T: Edge<String, i32, i32>>(t: &T) -> i32 { return t.edge(); }
+
+struct Q {}
+
+impl Run<i32, bool> for Q {
+    fn run(&self) -> i32 { return 5; }
+}
+
+test "a bound reaches the impl at its run" {
+    let p = P {};
+    assert none(&p) == 0;
+    assert one(&p) == 1;
+    assert two(&p) == 2;
+    assert three::<P, u8>(&p) == 3;
+    assert edge0(&p) == 10;
+    assert edge2(&p) == 12;
+}
+
+test "a qualified call names the run" {
+    let p = P {};
+    assert Run::<i32>::run(&p) == 1;
+    assert Run::<i32, bool>::run(&p) == 2;
+    assert Run::<u8, u8, u8>::run(&p) == 3;
+    assert Edge::<String, i32, i32>::edge(&p) == 12;
+}
+
+test "a generic instance per run keeps each impl" {
+    let p = P {};
+    assert two(&p) == 2;
+    assert two(&Q {}) == 5;
+    assert three::<P, bool>(&p) == 3;
+}

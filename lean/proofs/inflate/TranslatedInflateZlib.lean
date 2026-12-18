@@ -886,7 +886,8 @@ theorem decompress_of (input : Bytes) (data : ByteArray) (hr : Rep input data) (
     fresh_input input data hr mx F hmx (by omega)
   show ∃ r mem', (init >>= fun _ => _) default F = _ ∧ _
   rw [bind_ok _ _ _ _ _ _ hi]
-  simp only [«core:zlib/core:zlib/decompress<&core:prelude/bytes.wado/ByteList>», input_slice, pure_bind]
+  simp only [«core:zlib/core:zlib/decompress<&core:prelude/bytes.wado/ByteList>», input_slice, pure_bind,
+    wado_default]
   rw [slice_len hr, pure_bind, bind_ok _ _ _ _ _ _ hob, bind_ok _ _ _ _ _ _ hnew]
   by_cases hn0 : data.size = 0
   · obtain ⟨rfl, rfl⟩ := hzero hn0
@@ -1011,7 +1012,8 @@ theorem decode_started (input : Bytes) (data : ByteArray) (hr : Rep input data) 
   have hcm : clampMax mx ≤ mx ∧ clampMax mx + 273 < 2 ^ 31 := by unfold clampMax; omega
   have hroom := fresh_room (K := 0) (L := L) hfr1 (by rw [Nat.add_zero]; exact hmem)
   obtain ⟨p, mem2, hob, hnew, hp32, hzero, hO⟩ := hst
-  simp only [«core:zlib/core:zlib/decode<&core:prelude/bytes.wado/ByteList>», input_slice, pure_bind]
+  simp only [«core:zlib/core:zlib/decode<&core:prelude/bytes.wado/ByteList>», input_slice, pure_bind,
+    wado_default]
   rw [slice_len hr, pure_bind, bind_ok _ _ _ _ _ _ hob, bind_ok _ _ _ _ _ _ hnew]
   have hexceeds : ∀ e, (∀ r, M = .ok r → clampMax mx < r.1.size ∧ e = .OutputExceedsMax) →
       Decodes input data mx Hd (match M with

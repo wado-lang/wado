@@ -14,7 +14,6 @@
           (i64.extend_i32_s
             (memory.size))
           (i64.const 65536)))
-      (unreachable)
     )
     (func $core:allocator/grow_memory (;1;) (type 1) (param i64)
       (local i64)
@@ -207,7 +206,6 @@
                 (local.get 1))))))
       (return
         (local.get 2))
-      (unreachable)
     )
   )
   (core instance $mem (;0;) (instantiate $mem-mod))

@@ -62,15 +62,15 @@ test "a lift copies every byte of linear memory, whatever the length" {
         let arr = memory_to_gc_array(ptr + 1, len);
         assert arr.len() == len;
         for let i of 0..<len {
-            assert builtin::array_get_value_u8(&arr, i) == (0xA1 + i) as u8;
+            assert builtin::array_get_value(&arr, i) == (0xA1 + i) as u8;
         }
         let mut within: Array<u8> = builtin::array_new(len + 2);
         memory_into_gc_array(&mut within, 1, ptr + 1, len);
-        assert builtin::array_get_value_u8(&within, 0) == 0;
+        assert builtin::array_get_value(&within, 0) == 0;
         for let i of 0..<len {
-            assert builtin::array_get_value_u8(&within, 1 + i) == (0xA1 + i) as u8;
+            assert builtin::array_get_value(&within, 1 + i) == (0xA1 + i) as u8;
         }
-        assert builtin::array_get_value_u8(&within, len + 1) == 0;
+        assert builtin::array_get_value(&within, len + 1) == 0;
     }
     let _ = builtin::realloc(ptr, 19, 1, 0);
 }
@@ -78,7 +78,7 @@ test "a lift copies every byte of linear memory, whatever the length" {
 test "a lower copies every byte of the array, whatever the length" {
     let mut arr: Array<u8> = builtin::array_new(19);
     for let i of 0..<19 {
-        builtin::array_set_u8(&mut arr, i, (0xA0 + i) as u8);
+        builtin::array_set(&mut arr, i, (0xA0 + i) as u8);
     }
     let ptr = builtin::realloc(0, 0, 1, 20);
     for let len of 0..=18 {

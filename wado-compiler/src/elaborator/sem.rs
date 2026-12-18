@@ -173,6 +173,8 @@ impl ModuleSemantics {
         Fact::Body(|t| &t.for_of_index_walks);
     pub(crate) const FOR_OF_ITERATORS: Fact<types::ForOfIteratorInfo> =
         Fact::Body(|t| &t.for_of_iterator);
+    pub(crate) const INDEX_ASSIGN_DISPATCH: Fact<types::OperatorDispatch> =
+        Fact::Body(|t| &t.index_assign_dispatch);
 
     /// The node of every fact this module's walk recorded that `Semantics`
     /// answers from — the list its routing is built over.
@@ -189,6 +191,7 @@ impl ModuleSemantics {
             .chain(Self::DESUGARS.sites(self))
             .chain(Self::FOR_OF_INDEX_WALKS.sites(self))
             .chain(Self::FOR_OF_ITERATORS.sites(self))
+            .chain(Self::INDEX_ASSIGN_DISPATCH.sites(self))
     }
 }
 

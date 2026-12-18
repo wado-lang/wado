@@ -11,7 +11,7 @@ use crate::tir::TypeId;
 use crate::unparse::unparse_expr_source;
 
 use super::Elaborator;
-use super::types::{FunctionContext, lent_subscript};
+use super::types::{FunctionContext, scoped_subscripts};
 use crate::compiler_item::CompilerItem;
 use crate::elaborator::sem::ModuleSemantics;
 use crate::elaborator::sem::types::{AssertCaptureInfo, AssertSlot, DesugarKind};
@@ -542,7 +542,10 @@ impl<'a> CaptureScanner<'a> {
                 // A call reads a scoped element through the `&mut` under its
                 // casts, so a binding of the cast would hide it as the `&mut`
                 // itself would.
-                if lent_subscript(expr).is_some() {
+                if scoped_subscripts(None, std::slice::from_ref(expr))
+                    .next()
+                    .is_some()
+                {
                     self.scan(expr.past_casts());
                     return;
                 }

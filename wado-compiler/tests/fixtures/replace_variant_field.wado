@@ -1,0 +1,144 @@
+// `builtin::replace(&mut place, v)` on a field of a type replaced on
+// assignment is a call argument, so the field is copied in before the call and
+// copied out after it (spec-memory § `&mut` Lasts for a Scope): the field ends
+// up holding `v`, and the call returns what it held.
+
+variant Phase {
+    A(i32),
+    B,
+}
+
+struct Holder {
+    phase: Phase,
+}
+
+affine struct Owner {
+    held: Option<Resource>,
+    phase: Phase,
+}
+
+resource Resource {}
+
+fn through(h: &mut Holder) -> Phase {
+    return builtin::replace(&mut h.phase, Phase::B);
+}
+
+test "a local's field" {
+    let mut h = Holder { phase: Phase::A(1) };
+    let old = builtin::replace(&mut h.phase, Phase::B);
+    assert old matches { A(1) };
+    assert h.phase matches { _::B };
+}
+
+test "a field reached through a reference" {
+    let mut h = Holder { phase: Phase::A(2) };
+    assert through(&mut h) matches { A(2) };
+    assert h.phase matches { _::B };
+}
+
+fn next_index(cursor: &mut i32) -> i32 {
+    *cursor += 1;
+    return *cursor - 1;
+}
+
+test "the place is evaluated once" {
+    let mut holders: List<Holder> = [Holder { phase: Phase::A(0) }, Holder { phase: Phase::A(1) }];
+    let mut cursor = 0;
+    let old = builtin::replace(&mut holders[next_index(&mut cursor)].phase, Phase::B);
+    assert cursor == 1;
+    assert old matches { A(0) };
+    assert holders[0].phase matches { _::B } && holders[1].phase matches { A(1) };
+}
+
+// The value is evaluated between the copy in and the copy out, so each step
+// that picks the place is read before it: rebinding one in the value does not
+// move the store.
+test "a reference base rebound by the value still names the place" {
+    let mut a = Holder { phase: Phase::A(1) };
+    let mut b = Holder { phase: Phase::A(2) };
+    let mut p = &mut a;
+    let old = builtin::replace(&mut p.phase, rebound: {
+        p = &mut b;
+        Phase::B
+    });
+    assert old matches { A(1) };
+    assert a.phase matches { _::B } && b.phase matches { A(2) };
+}
+
+fn switch(cell: &mut Shared<Holder>, other: Shared<Holder>) -> Phase {
+    *cell = other;
+    return Phase::B;
+}
+
+#[allow(lost_write)]
+test "a cell rebound by the value still names the place" {
+    let a = Shared::new(Holder { phase: Phase::A(1) });
+    let b = Shared::new(Holder { phase: Phase::A(2) });
+    let mut cell = a;
+    let old = builtin::replace(&mut cell.phase, switch(&mut cell, b));
+    assert old matches { A(1) };
+    assert a.phase matches { _::B } && b.phase matches { A(2) };
+}
+
+test "an index rebound by the value still names the place" {
+    let mut holders: List<Holder> = [Holder { phase: Phase::A(0) }, Holder { phase: Phase::A(1) }];
+    let mut i = 0;
+    let old = builtin::replace(&mut holders[i].phase, rebound: {
+        i = 1;
+        Phase::B
+    });
+    assert old matches { A(0) };
+    assert holders[0].phase matches { _::B } && holders[1].phase matches { A(1) };
+}
+
+struct Buffer {
+    bytes: List<i32>,
+}
+
+fn emptied_after_push(bytes: &mut List<i32>) -> List<i32> {
+    bytes.push(2);
+    return [];
+}
+
+// A `List` is not replaced on assignment: its `&mut` is the list itself, so
+// what the value's evaluation writes into it is what the call takes out.
+test "a field not replaced on assignment is read through the reference" {
+    let mut buffer = Buffer { bytes: [1] };
+    let old = builtin::replace(&mut buffer.bytes, emptied_after_push(&mut buffer.bytes));
+    assert old == [1, 2] as List<i32>;
+    assert buffer.bytes.is_empty();
+}
+
+test "a field of a list element" {
+    let mut owners: List<Owner> = [Owner { held: null, phase: Phase::A(3) }];
+    let old = builtin::replace(&mut owners[0].phase, Phase::B);
+    assert old matches { A(3) };
+    assert owners[0].phase matches { _::B };
+}
+
+fn cleared(holders: &mut List<Holder>) -> Phase {
+    holders.truncate(0);
+    return Phase::B;
+}
+
+fn refilled(holders: &mut List<Holder>) -> Phase {
+    holders.truncate(0);
+    holders.push(Holder { phase: Phase::A(9) });
+    return Phase::B;
+}
+
+// The field is copied out before the value runs and stored back by spelling
+// the place again, so the store finds no element where the value empties the
+// list, and lands on the new one where it refills it.
+#[expect_trap]
+test "a list element the value removes leaves the store no element" {
+    let mut holders: List<Holder> = [Holder { phase: Phase::A(1) }];
+    builtin::replace(&mut holders[0].phase, cleared(&mut holders));
+}
+
+test "a list element the value replaces takes the store" {
+    let mut holders: List<Holder> = [Holder { phase: Phase::A(1) }];
+    let old = builtin::replace(&mut holders[0].phase, refilled(&mut holders));
+    assert old matches { A(1) };
+    assert holders[0].phase matches { _::B };
+}

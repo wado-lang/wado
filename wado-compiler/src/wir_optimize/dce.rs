@@ -11,7 +11,7 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::wir::{
     WirExportDesc, WirFuncId, WirImportDesc, WirInstr, WirPackage, WirType, WirTypeDef, WirTypeId,
 };
-use crate::wir_optimize::util::for_each_type_id_slot;
+use crate::wir_optimize::util::{for_each_function_type_id_slot, for_each_type_id_slot};
 
 fn collect_func_refs_from_body(body: &[WirInstr], out: &mut IndexSet<u32>) {
     for instr in body {
@@ -53,10 +53,8 @@ pub fn mark_unreferenced_globals(module: &mut WirPackage) {
         if module.dead_func_indices.contains(&(i as u32)) {
             continue;
         }
-        if let Some(body) = &func.body {
-            for instr in body {
-                collect_global_refs_recursive(instr, &mut referenced);
-            }
+        for instr in &func.body {
+            collect_global_refs_recursive(instr, &mut referenced);
         }
     }
     for global in &module.globals {
@@ -109,17 +107,9 @@ pub fn mark_unreachable_defined_functions(module: &mut WirPackage) {
 
     let mut callees_of: Vec<IndexSet<u32>> = Vec::with_capacity(module.functions.len());
     for func in &module.functions {
-        let mut callees: IndexSet<u32> = IndexSet::default();
-        if let Some(body) = &func.body {
-            let mut abs_callees: IndexSet<u32> = IndexSet::default();
-            collect_func_refs_from_body(body, &mut abs_callees);
-            for c in abs_callees {
-                if let Some(arr_idx) = to_array_idx(c) {
-                    callees.insert(arr_idx);
-                }
-            }
-        }
-        callees_of.push(callees);
+        let mut abs_callees: IndexSet<u32> = IndexSet::default();
+        collect_func_refs_from_body(&func.body, &mut abs_callees);
+        callees_of.push(abs_callees.into_iter().filter_map(to_array_idx).collect());
     }
 
     // Roots: exports + element tables. Both reference functions via
@@ -190,12 +180,9 @@ pub fn dce_unreachable_types(module: &mut WirPackage) {
         if dead_funcs.contains(&(i as u32)) {
             continue;
         }
-        reachable.insert(func.type_id.index());
-        if let Some(body) = &mut func.body {
-            for instr in body {
-                collect_instr_type_refs(instr, &mut reachable);
-            }
-        }
+        for_each_function_type_id_slot(func, &mut |type_id| {
+            reachable.insert(type_id.index());
+        });
     }
 
     // Seed: imports
@@ -232,15 +219,12 @@ pub fn dce_unreachable_types(module: &mut WirPackage) {
                 if let Some(super_id) = &s.supertype {
                     refs.push(super_id.index());
                 }
+                // A case struct does not keep its variant alive: one that
+                // outlives it is emitted as a plain struct.
             }
             WirTypeDef::Variant(v) => {
-                // If a variant is reachable, its case struct types are also reachable.
-                for (&case_wir_idx, &(variant_wir_idx, _)) in &module.variant_case_info {
-                    if variant_wir_idx == idx {
-                        refs.push(case_wir_idx);
-                    }
-                }
                 for case in &v.cases {
+                    refs.extend(case.case_type.as_ref().map(WirTypeId::index));
                     for ty in &case.payload {
                         collect_wir_type_ref_into(ty, &mut refs);
                     }
@@ -304,8 +288,8 @@ fn collect_instr_type_refs(instr: &mut WirInstr, out: &mut IndexSet<u32>) {
 /// Consume the three `dead_*_indices` sets, removing those items from the
 /// module's arrays and remapping every reference so the emitter can take the
 /// result as-is: `WirFuncId`s across bodies, exports and element tables, and
-/// `WirTypeId`s across bodies, signatures, import descriptors, globals, the type
-/// definitions and `variant_case_info`. Globals are addressed by name.
+/// `WirTypeId`s across bodies, signatures, import descriptors, globals and the
+/// type definitions. Globals are addressed by name.
 pub fn compact_dead_items(module: &mut WirPackage) {
     if module.dead_func_indices.is_empty()
         && module.dead_type_indices.is_empty()
@@ -347,10 +331,8 @@ fn compact_funcs(module: &mut WirPackage) {
 
     // Remap WirFuncId in all function bodies
     for func in &mut module.functions {
-        if let Some(body) = &mut func.body {
-            for instr in body {
-                remap_func_ids(instr, &remap);
-            }
+        for instr in &mut func.body {
+            remap_func_ids(instr, &remap);
         }
     }
 
@@ -401,14 +383,10 @@ fn compact_types(module: &mut WirPackage) {
         remap_typedef(typedef, &type_remap);
     }
 
-    // Remap func.type_id in functions
     for func in &mut module.functions {
-        remap_type_id(&mut func.type_id, &type_remap);
-        if let Some(body) = &mut func.body {
-            for instr in body {
-                remap_type_ids_in_instr(instr, &type_remap);
-            }
-        }
+        for_each_function_type_id_slot(func, &mut |type_id| {
+            remap_type_id(type_id, &type_remap);
+        });
     }
 
     // Remap import type references
@@ -423,18 +401,6 @@ fn compact_types(module: &mut WirPackage) {
     for global in &mut module.globals {
         remap_wir_type(&mut global.ty, &type_remap);
         remap_type_ids_in_instr(&mut global.init, &type_remap);
-    }
-
-    // Remap variant_case_info: IndexMap<case_type_idx, (variant_type_idx, case_idx)>
-    let old_vci: Vec<_> = module.variant_case_info.drain(..).collect();
-    for (case_idx, (variant_idx, case_num)) in old_vci {
-        if let (Some(&new_case), Some(&new_variant)) =
-            (type_remap.get(&case_idx), type_remap.get(&variant_idx))
-        {
-            module
-                .variant_case_info
-                .insert(new_case, (new_variant, case_num));
-        }
     }
 }
 
@@ -475,9 +441,20 @@ fn remap_typedef(typedef: &mut WirTypeDef, remap: &IndexMap<u32, u32>) {
             if let Some(super_id) = &mut s.supertype {
                 remap_type_id(super_id, remap);
             }
+            // A case struct whose variant died is a plain struct from here on.
+            s.case_of = s
+                .case_of
+                .take()
+                .filter(|case_of| remap.contains_key(&case_of.variant.index()));
+            if let Some(case_of) = &mut s.case_of {
+                remap_type_id(&mut case_of.variant, remap);
+            }
         }
         WirTypeDef::Variant(v) => {
             for case in &mut v.cases {
+                if let Some(case_type) = &mut case.case_type {
+                    remap_type_id(case_type, remap);
+                }
                 for ty in &mut case.payload {
                     remap_wir_type(ty, remap);
                 }

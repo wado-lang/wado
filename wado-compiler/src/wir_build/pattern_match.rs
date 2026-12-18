@@ -9,10 +9,10 @@ use crate::nir::NirLiteralPattern;
 use crate::optimize::pass_dump;
 use crate::primitive::PrimitiveType;
 use crate::tir::{ResolvedType, TypeId};
-use crate::wir::{WirFieldIdx, WirInstr, WirType, WirTypeId};
+use crate::wir::{WirFieldIdx, WirInstr, WirLocalId, WirType, WirTypeId};
 
 use super::calls::{MULTIVALUE_I64_BUILTINS, MULTIVALUE_I64_RESULTS};
-use super::translate::{FunctionTranslator, LabelEntry, declare_and_set_local};
+use super::translate::{FunctionTranslator, LabelEntry, local_get, local_set};
 use crate::name::minted_name;
 use crate::nir_arena::{ArmData, BlockId, Body, ExprKind, Operand, PatId, PatKind};
 use crate::wir::{WirTypeDef, WirVariantCase, WirVariantType};
@@ -165,12 +165,10 @@ impl FunctionTranslator<'_, '_> {
             let switch_id = self.match_counter;
             self.match_counter += 1;
             let name = self.unshadowed(minted_name("switch_offset", switch_id));
+            let local = self.locals.add(name, WirType::I64);
             let offset = WirInstr::I64Sub(Box::new(scrut), Box::new(WirInstr::I64Const(min_value)));
-            offset_local.extend(declare_and_set_local(name.clone(), WirType::I64, offset));
-            let get = || WirInstr::LocalGet {
-                name: name.clone(),
-                result_ty: WirType::I64,
-            };
+            offset_local.push(local_set(local, offset));
+            let get = || local_get(local, &WirType::I64);
             WirInstr::Select {
                 condition: Box::new(WirInstr::I64LtU(
                     Box::new(get()),
@@ -330,9 +328,9 @@ impl FunctionTranslator<'_, '_> {
         if boxed {
             return None;
         }
-        let locals: Vec<Option<String>> = bindings
+        let locals: Vec<Option<WirLocalId>> = bindings
             .iter()
-            .map(|b| b.map(|local_index| self.local_name(local_index)))
+            .map(|b| b.map(|local_index| self.local_id(local_index)))
             .collect();
 
         let instr = self.translate_multivalue_i64_builtin(builtin_name, &args);
@@ -363,11 +361,8 @@ impl FunctionTranslator<'_, '_> {
 
                 let temp_name = self.unshadowed(minted_name("let_pattern", self.match_counter));
                 self.match_counter += 1;
-                instrs.extend(declare_and_set_local(
-                    temp_name.clone(),
-                    wir_type.clone(),
-                    value_instr,
-                ));
+                let temp = self.locals.add(temp_name, wir_type.clone());
+                instrs.push(local_set(temp, value_instr));
 
                 let element_types = self
                     .type_table
@@ -381,10 +376,7 @@ impl FunctionTranslator<'_, '_> {
                         let (field, field_result_ty) = self.named_field_get(
                             type_id.clone(),
                             &format!("{i}"),
-                            WirInstr::LocalGet {
-                                name: temp_name.clone(),
-                                result_ty: wir_type.clone(),
-                            },
+                            local_get(temp, &wir_type),
                         );
                         self.emit_pattern_binding_set(
                             *sub_pattern,
@@ -435,6 +427,7 @@ impl FunctionTranslator<'_, '_> {
         let scrut_wir_type = self
             .ctx
             .type_id_to_wir_type(self.type_table, self.operand_type_id(scrutinee));
+        let scrut_local = self.locals.add(scrut_local_name, scrut_wir_type);
 
         // Precompute, per source-order arm, whether it will be lowered as
         // irrefutable (body only, no surrounding `If`). Both the `if_depths`
@@ -486,7 +479,7 @@ impl FunctionTranslator<'_, '_> {
             let body = {
                 self.emit_pattern_bindings(
                     arm.pattern,
-                    &scrut_local_name,
+                    scrut_local,
                     self.operand_type_id(scrutinee),
                     &mut bindings,
                 );
@@ -521,7 +514,7 @@ impl FunctionTranslator<'_, '_> {
 
             let condition = self.translate_pattern_condition(
                 arm.pattern,
-                &scrut_local_name,
+                scrut_local,
                 self.operand_type_id(scrutinee),
             );
 
@@ -594,9 +587,7 @@ impl FunctionTranslator<'_, '_> {
         }
         self.label_stack.truncate(base_labels);
 
-        let mut seq = declare_and_set_local(scrut_local_name, scrut_wir_type, scrut).to_vec();
-        seq.push(result);
-        WirInstr::Seq(seq)
+        WirInstr::Seq(vec![local_set(scrut_local, scrut), result])
     }
 
     /// Per source-order arm, whether it lowers as irrefutable — emitted as its
@@ -754,25 +745,6 @@ impl FunctionTranslator<'_, '_> {
         (variant, case)
     }
 
-    /// The WIR struct type of a variant's payload-carrying case.
-    ///
-    /// Only a payload case has a subtype of its own; a unit case shares the base
-    /// variant struct and is told apart by its discriminant.
-    #[track_caller]
-    fn variant_case_type_id(&self, variant: &WirTypeId, case_index: u32) -> WirTypeId {
-        let Some(case_type_id) = self
-            .ctx
-            .variant_case_types
-            .get(&(variant.index(), case_index))
-        else {
-            panic!(
-                "[WIR] case {case_index} of `{}` carries no payload",
-                variant.fq()
-            );
-        };
-        case_type_id.clone()
-    }
-
     /// Read a variant's `discriminant` field off `expr`.
     fn variant_discriminant(&self, variant_type_id: TypeId, expr: WirInstr) -> WirInstr {
         WirInstr::StructGet {
@@ -783,12 +755,33 @@ impl FunctionTranslator<'_, '_> {
         }
     }
 
+    /// Whether `expr`, a value of variant `variant_type_id`, is `case`: a
+    /// payload case by its struct, a unit case by its discriminant.
+    fn variant_case_test(
+        &self,
+        variant_type_id: TypeId,
+        case: &WirVariantCase,
+        expr: WirInstr,
+    ) -> WirInstr {
+        match case.case_type.clone() {
+            None => WirInstr::I32Eq(
+                Box::new(self.variant_discriminant(variant_type_id, expr)),
+                Box::new(WirInstr::I32Const(case.index as i32)),
+            ),
+            Some(type_id) => WirInstr::RefTest {
+                type_id,
+                nullable: false,
+                expr: Box::new(expr),
+            },
+        }
+    }
+
     /// Generate a condition expression for a pattern.
     /// Returns an i32 (0 or 1) indicating whether the pattern matches.
     fn translate_pattern_condition(
         &self,
         pattern: PatId,
-        scrut_local: &str,
+        scrut_local: WirLocalId,
         scrut_type: TypeId,
     ) -> WirInstr {
         match &self.body.pats[pattern].kind {
@@ -812,20 +805,8 @@ impl FunctionTranslator<'_, '_> {
                 ..
             } => {
                 let scrut_get = self.scrut_get(scrut_local, scrut_type);
-
-                let (variant, case) = self.variant_case(scrut_type, *case_index, variant_name);
-                if case.payload.is_empty() {
-                    WirInstr::I32Eq(
-                        Box::new(self.variant_discriminant(scrut_type, scrut_get)),
-                        Box::new(WirInstr::I32Const(*case_index as i32)),
-                    )
-                } else {
-                    WirInstr::RefTest {
-                        type_id: self.variant_case_type_id(&variant, *case_index),
-                        nullable: false,
-                        expr: Box::new(scrut_get),
-                    }
-                }
+                let (_, case) = self.variant_case(scrut_type, *case_index, variant_name);
+                self.variant_case_test(scrut_type, case, scrut_get)
             }
             PatKind::Range {
                 start,
@@ -872,11 +853,8 @@ impl FunctionTranslator<'_, '_> {
         }
     }
 
-    fn scrut_get(&self, scrut_local: &str, scrut_type: TypeId) -> WirInstr {
-        WirInstr::LocalGet {
-            name: scrut_local.to_string(),
-            result_ty: self.wir_type(scrut_type),
-        }
+    fn scrut_get(&self, scrut_local: WirLocalId, scrut_type: TypeId) -> WirInstr {
+        local_get(scrut_local, &self.wir_type(scrut_type))
     }
 
     fn scrut_is_wide(&self, scrut_type: TypeId) -> bool {
@@ -888,7 +866,7 @@ impl FunctionTranslator<'_, '_> {
 
     /// Compares against a scrutinee of an integer or `char` type, ordered as
     /// that type orders its values.
-    fn int_compare(&self, scrut_local: &str, scrut_type: TypeId) -> Option<IntCompare> {
+    fn int_compare(&self, scrut_local: WirLocalId, scrut_type: TypeId) -> Option<IntCompare> {
         let ResolvedType::Primitive(primitive) = self.type_table.get(scrut_type) else {
             return None;
         };
@@ -1012,7 +990,7 @@ impl FunctionTranslator<'_, '_> {
     fn emit_pattern_bindings(
         &mut self,
         pattern: PatId,
-        scrut_local: &str,
+        scrut_local: WirLocalId,
         scrut_type: TypeId,
         instrs: &mut Vec<WirInstr>,
     ) {
@@ -1020,10 +998,7 @@ impl FunctionTranslator<'_, '_> {
         match &arena.pats[pattern].kind {
             PatKind::Binding { .. } => {
                 let scrut_wir = self.wir_type(scrut_type);
-                let scrut = WirInstr::LocalGet {
-                    name: scrut_local.to_string(),
-                    result_ty: scrut_wir.clone(),
-                };
+                let scrut = local_get(scrut_local, &scrut_wir);
                 self.emit_pattern_binding_set(pattern, &scrut_wir, scrut, instrs);
             }
             PatKind::Variant {
@@ -1040,9 +1015,7 @@ impl FunctionTranslator<'_, '_> {
                 let (variant, case) = self.variant_case(*enum_type, *case_index, variant_name);
                 // A unit case carries no payload struct, so its bindings can only
                 // be unit-typed — and unit has no Wasm local to bind.
-                let case_has_payload = !case.payload.is_empty();
-                if case_has_payload {
-                    let case_type_id = self.variant_case_type_id(&variant, *case_index);
+                if let Some(case_type_id) = case.case_type.clone() {
                     // Count bindings that actually need the cast result. A
                     // `Wildcard` or literal-shaped sub-pattern doesn't read
                     // any payload field, so it doesn't consume the cast.
@@ -1067,23 +1040,18 @@ impl FunctionTranslator<'_, '_> {
                     // consumer would otherwise repeat the runtime `ref.cast`
                     // type check, which is more expensive than a
                     // `local.get`.
+                    let case_ty = WirType::Ref {
+                        type_id: case_type_id.clone(),
+                        nullable: false,
+                    };
+                    let cast = WirInstr::RefCast {
+                        type_id: case_type_id.clone(),
+                        nullable: false,
+                        expr: Box::new(self.scrut_get(scrut_local, scrut_type)),
+                    };
                     let cast_local = if consumers >= 2 {
-                        let cast_local = self.fresh_local("cast");
-                        instrs.extend(declare_and_set_local(
-                            cast_local.clone(),
-                            WirType::Ref {
-                                type_id: case_type_id.clone(),
-                                nullable: false,
-                            },
-                            WirInstr::RefCast {
-                                type_id: case_type_id.clone(),
-                                nullable: false,
-                                expr: Box::new(WirInstr::LocalGet {
-                                    name: scrut_local.to_string(),
-                                    result_ty: self.wir_type(scrut_type),
-                                }),
-                            },
-                        ));
+                        let cast_local = self.temp("cast", case_ty.clone());
+                        instrs.push(local_set(cast_local, cast.clone()));
                         Some(cast_local)
                     } else {
                         None
@@ -1092,32 +1060,16 @@ impl FunctionTranslator<'_, '_> {
                     // result for a `struct.get` receiver. `None` here means
                     // inline: a fresh `ref.cast` per use. Cloned at every
                     // use (only one use when `cast_local` is `None`).
-                    let cast_source = |this: &Self| -> WirInstr {
-                        if let Some(ref name) = cast_local {
-                            WirInstr::LocalGet {
-                                name: name.clone(),
-                                result_ty: WirType::Ref {
-                                    type_id: case_type_id.clone(),
-                                    nullable: false,
-                                },
-                            }
-                        } else {
-                            WirInstr::RefCast {
-                                type_id: case_type_id.clone(),
-                                nullable: false,
-                                expr: Box::new(WirInstr::LocalGet {
-                                    name: scrut_local.to_string(),
-                                    result_ty: this.wir_type(scrut_type),
-                                }),
-                            }
-                        }
+                    let cast_source = || match cast_local {
+                        Some(local) => local_get(local, &case_ty),
+                        None => cast.clone(),
                     };
                     // Extract each payload binding via struct.get from the cast source
                     for (i, binding) in bindings.iter().enumerate() {
                         let (payload_get, payload_result_ty) = self.field_get(
                             case_type_id.clone(),
                             WirFieldIdx::variant_payload(i),
-                            cast_source(self),
+                            cast_source(),
                         );
                         if matches!(arena.pats[*binding].kind, PatKind::Binding { .. }) {
                             self.emit_pattern_binding_set(
@@ -1138,18 +1090,14 @@ impl FunctionTranslator<'_, '_> {
                             // extract the payload into a temp local and recurse into
                             // emit_pattern_bindings to handle arbitrarily nested
                             // destructuring.
-                            let payload_tid = *payload_type;
-                            let payload_wir =
-                                self.ctx.type_id_to_wir_type(self.type_table, payload_tid);
-                            let temp_name = self.fresh_local("variant_payload");
-                            let payload =
-                                self.read_slot(payload_get, &payload_result_ty, payload_tid);
-                            instrs.extend(declare_and_set_local(
-                                temp_name.clone(),
-                                payload_wir,
-                                payload,
-                            ));
-                            self.emit_pattern_bindings(*binding, &temp_name, payload_tid, instrs);
+                            self.bind_through_temp(
+                                "variant_payload",
+                                *binding,
+                                payload_get,
+                                &payload_result_ty,
+                                *payload_type,
+                                instrs,
+                            );
                         }
                     }
                 } else {
@@ -1191,10 +1139,7 @@ impl FunctionTranslator<'_, '_> {
                     let (field_get, field_result_ty) = self.named_field_get(
                         type_id.clone(),
                         &format!("{i}"),
-                        WirInstr::LocalGet {
-                            name: scrut_local.to_string(),
-                            result_ty: wir_type.clone(),
-                        },
+                        local_get(scrut_local, &wir_type),
                     );
                     match &arena.pats[*sub_pattern].kind {
                         PatKind::Binding { .. } => {
@@ -1206,18 +1151,14 @@ impl FunctionTranslator<'_, '_> {
                             );
                         }
                         PatKind::Wildcard => {}
-                        _ => {
-                            let temp_name = self.fresh_local("tuple_elem");
-                            let elem_wir_type =
-                                self.ctx.type_id_to_wir_type(self.type_table, elem_type);
-                            let element = self.read_slot(field_get, &field_result_ty, elem_type);
-                            instrs.extend(declare_and_set_local(
-                                temp_name.clone(),
-                                elem_wir_type,
-                                element,
-                            ));
-                            self.emit_pattern_bindings(*sub_pattern, &temp_name, elem_type, instrs);
-                        }
+                        _ => self.bind_through_temp(
+                            "tuple_elem",
+                            *sub_pattern,
+                            field_get,
+                            &field_result_ty,
+                            elem_type,
+                            instrs,
+                        ),
                     }
                 }
             }
@@ -1229,10 +1170,7 @@ impl FunctionTranslator<'_, '_> {
                     let (field_get, field_result_ty) = self.named_field_get(
                         type_id.clone(),
                         &field.field_name,
-                        WirInstr::LocalGet {
-                            name: scrut_local.to_string(),
-                            result_ty: wir_type.clone(),
-                        },
+                        local_get(scrut_local, &wir_type),
                     );
                     match &arena.pats[field.pattern].kind {
                         PatKind::Binding { .. } => {
@@ -1245,21 +1183,13 @@ impl FunctionTranslator<'_, '_> {
                         }
                         PatKind::Wildcard => {}
                         _ => {
-                            let temp_name = self.fresh_local("struct_field");
                             let field_type =
                                 self.resolve_struct_field_type(scrut_type, &field.field_name);
-                            let field_wir_type =
-                                self.ctx.type_id_to_wir_type(self.type_table, field_type);
-                            let field_value =
-                                self.read_slot(field_get, &field_result_ty, field_type);
-                            instrs.extend(declare_and_set_local(
-                                temp_name.clone(),
-                                field_wir_type,
-                                field_value,
-                            ));
-                            self.emit_pattern_bindings(
+                            self.bind_through_temp(
+                                "struct_field",
                                 field.pattern,
-                                &temp_name,
+                                field_get,
+                                &field_result_ty,
                                 field_type,
                                 instrs,
                             );
@@ -1300,6 +1230,24 @@ impl FunctionTranslator<'_, '_> {
         }
     }
 
+    /// Read `get` (a slot of `slot_ty` holding a `value_type`) into a fresh
+    /// temp, then bind the compound `pattern` against it.
+    fn bind_through_temp(
+        &mut self,
+        what: &str,
+        pattern: PatId,
+        get: WirInstr,
+        slot_ty: &WirType,
+        value_type: TypeId,
+        instrs: &mut Vec<WirInstr>,
+    ) {
+        let wir_type = self.ctx.type_id_to_wir_type(self.type_table, value_type);
+        let temp = self.temp(what, wir_type);
+        let value = self.read_slot(get, slot_ty, value_type);
+        instrs.push(local_set(temp, value));
+        self.emit_pattern_bindings(pattern, temp, value_type, instrs);
+    }
+
     /// Store `source` into a pattern `Binding`'s local, coerced first to the
     /// pattern's own type and then, where `boxing` retagged the local to its
     /// cell, wrapped in that cell. A unit binding has no Wasm local.
@@ -1329,10 +1277,7 @@ impl FunctionTranslator<'_, '_> {
             self.box_new(&local_wir, value)
         };
         if !matches!(local_wir, WirType::Unit) {
-            instrs.push(WirInstr::LocalSet {
-                name: self.local_name(local_index),
-                value: Box::new(value),
-            });
+            instrs.push(local_set(self.local_id(local_index), value));
         }
     }
 
@@ -1416,21 +1361,14 @@ impl FunctionTranslator<'_, '_> {
         payload_expr: Operand,
         result_type: TypeId,
     ) -> WirInstr {
-        let (variant, case) = self.variant_case(variant_type, case_index, case_name);
-        let carries_payload = !case.payload.is_empty();
-        let struct_type_id = if carries_payload {
-            self.variant_case_type_id(&variant, case_index)
-        } else {
-            self.ref_type_id(result_type)
-        };
-
+        let (_, case) = self.variant_case(variant_type, case_index, case_name);
         let mut fields = vec![WirInstr::I32Const(case_index as i32)];
-        if !carries_payload {
+        let Some(struct_type_id) = case.case_type.clone() else {
             let (prelude, values) = self.translate_args_erasing_unit(&[payload_expr], true);
             fields.extend(values);
-            let construct = self.struct_new(struct_type_id, fields);
+            let construct = self.struct_new(self.ref_type_id(result_type), fields);
             return self.wrap_call_with_prelude(prelude, construct, result_type, false);
-        }
+        };
         let payload = self.translate_operand(payload_expr);
         let slot_ty = self.struct_field_wir_type(&struct_type_id, WirFieldIdx::variant_payload(0));
         fields.push(self.as_slot(payload, &slot_ty, self.operand_type_id(payload_expr)));
@@ -1442,19 +1380,8 @@ impl FunctionTranslator<'_, '_> {
         let val = self.translate_operand(inner);
         let inner_ty = self.operand_type_id(inner);
 
-        let (variant, case) = self.variant_case_at(inner_ty, case_index);
-        if case.payload.is_empty() {
-            WirInstr::I32Eq(
-                Box::new(self.variant_discriminant(inner_ty, val)),
-                Box::new(WirInstr::I32Const(case_index as i32)),
-            )
-        } else {
-            WirInstr::RefTest {
-                type_id: self.variant_case_type_id(&variant, case_index),
-                nullable: false,
-                expr: Box::new(val),
-            }
-        }
+        let (_, case) = self.variant_case_at(inner_ty, case_index);
+        self.variant_case_test(inner_ty, case, val)
     }
 
     /// Translate variant payload extraction.
@@ -1471,8 +1398,13 @@ impl FunctionTranslator<'_, '_> {
         // extract the variant where its payload belongs — a miscompile the Wasm
         // validator only catches when the two happen to differ in shape, and
         // silently wrong output when they do not.
-        let (variant, _) = self.variant_case_at(inner_ty, case_index);
-        let case_type_id = self.variant_case_type_id(&variant, case_index);
+        let (variant, case) = self.variant_case_at(inner_ty, case_index);
+        let Some(case_type_id) = case.case_type.clone() else {
+            panic!(
+                "[WIR] case {case_index} of `{}` carries no payload",
+                variant.fq()
+            );
+        };
 
         // ref.cast to the case struct, then struct.get the payload field.
         let cast = WirInstr::RefCast {

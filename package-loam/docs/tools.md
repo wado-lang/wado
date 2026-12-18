@@ -65,9 +65,24 @@ test builds each model as the generator would and runs the result under
 difference from onnxruntime.
 
 The oracles are `oracle/`, a Cargo workspace of its own on the `ort` crate,
-which downloads onnxruntime when it first builds. Its build of onnxruntime
+which downloads onnxruntime when it first builds. Each session runs on one
+thread: how onnxruntime splits a sum among threads moves its last bits, so a
+rewrite on another machine would otherwise move expectations no change touched.
+Its build of onnxruntime
 rounds a few results a bit apart from Microsoft's of the same version, so a
 case's expectations may move by a bit when onnxruntime or the crate moves.
+
+`mise run loam-onnx-node` writes ONNX's backend node tests into
+`build/onnx/node/`, one directory per case, holding a `model.onnx` and its
+`test_data_set_0/`. Writing them takes Python, so they are only a reference
+for choosing the operator cases: no test reads them, and nothing commits them. ONNX builds the cases in memory as its test run discovers
+them, so `oracle/onnx_node.py` takes them as a backend does, through ONNX's
+`Backend` interface, and runs each on onnxruntime on one thread. The outputs
+written are onnxruntime's. `build/onnx/node.txt` says for each case whether
+onnxruntime agrees with ONNX's expectation, and `differences.txt` how it
+differs. [The README](../README.md#where-onnxruntime-and-onnx-differ) gives the
+reason for each, but for `loop16_seq_none`: its output is an optional
+sequence, which the task does not compare, so node.txt records it as refused.
 
 `mise run loam-oracle-generate <example>` writes the example's
 `generate.json`: the tokens onnxruntime picks greedily, and its time a token on

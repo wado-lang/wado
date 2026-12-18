@@ -9,7 +9,10 @@ statements, not the proofs.
 - After changing a definition the oracle runs, run
   `mise run lean-zlib-check` and refresh the speed table in the README.
 - After changing `Wado/Prelude.lean` or `wado-compiler/src/lean.rs`, run
-  `mise run lean-translate`. CI runs no Lean.
+  `mise run lean-translate`. A pull request's CI runs no Lean; the nightly
+  `Lean` workflow does.
+- A proof unfolds a default argument's holder through the `wado_default` simp
+  set, never by its name, which records the default's line and column.
 - A translation does what Wado does. Where the two differ, change the
   translation, as far as Lean can express what Wado does. Take the difference
   to the user instead where Lean cannot, or where what Wado does is unclear:

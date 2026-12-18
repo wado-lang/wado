@@ -1,0 +1,38 @@
+// A `List` written through a generic builtin is split into its fields whether
+// the call reaches the builtin's instance (`u8`, which concrete code calls) or
+// its template (`u16`, which no concrete code calls). Both report the write
+// through `&mut`, which the reference the write takes again makes harmless.
+
+fn poke(arr: &mut Array<u8>) {
+    builtin::array_set(arr, 0, 7);
+}
+
+fn sums(a: u8, b: u8) -> List<u8> {
+    let mut out: List<u8> = [0];
+    out[0] = a + b;
+    return out;
+}
+
+fn wide_sums(a: u16, b: u16) -> List<u16> {
+    let mut out: List<u16> = [0];
+    out[0] = a + b;
+    return out;
+}
+
+test {
+    let mut arr = builtin::array_new::<u8>(1);
+    poke(&mut arr);
+    assert builtin::array_get_value(&arr, 0) == 7;
+    assert sums(builtin::black_box(200), 100)[0] == 44;
+    assert wide_sums(builtin::black_box(200), 100)[0] == 300;
+}
+
+__DATA__
+{
+    "test": {},
+    "wir_pass": {"O2": ["nir/sroa"]},
+    "wir_not_expect:O2": [
+        "struct.new \"core:prelude/list.wado//List<u8>\"",
+        "struct.new \"core:prelude/list.wado//List<u16>\""
+    ]
+}

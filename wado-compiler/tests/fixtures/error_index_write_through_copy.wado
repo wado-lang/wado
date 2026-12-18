@@ -1,0 +1,139 @@
+// A write through a subscript needs `IndexRefMut`, or `IndexAssign` to store
+// a copy back. A container offering only the copy `IndexValue` hands out has
+// neither: the write would land in the copy and be lost.
+
+struct Tally {
+    n: i32,
+}
+
+impl Tally {
+    fn bump(&mut self) {
+        self.n += 1;
+    }
+}
+
+struct Shelf {
+    tally: Tally,
+}
+
+impl IndexValue<i32> for Shelf {
+    type Output = Tally;
+
+    fn index_value(&self, _index: i32) -> Tally {
+        return self.tally;
+    }
+}
+
+type Rack = Shelf;
+
+fn through_bound<B: IndexValue<i32, Output = Tally>>(mut shelf: B) {
+    shelf[0].n = 1;
+}
+
+fn call_through_bound<C: IndexValue<i32, Output = Tally>>(mut shelf: C) {
+    shelf[0].bump();
+}
+
+// An `IndexAssign` at another key cannot store back what was read at this one.
+fn other_key<D: IndexValue<i32, Output = Tally> + IndexAssign<i64, Output = Tally>>(mut shelf: D) {
+    let key: i32 = 0;
+    shelf[key].n = 1;
+}
+
+// `&mut` writes the element's slot itself, so a cell element is no exception:
+// rebinding the slot would land in the copy. A write behind the cell lands.
+struct Cells {
+    tally: Shared<Tally>,
+}
+
+impl IndexValue<i32> for Cells {
+    type Output = Shared<Tally>;
+
+    fn index_value(&self, _index: i32) -> Shared<Tally> {
+        return self.tally;
+    }
+}
+
+fn replace(slot: &mut Shared<Tally>) {
+    *slot = Shared::new(Tally { n: 5 });
+}
+
+// A loop walks the iterator it reaches in place, which writes it.
+struct Steps {
+    left: i32,
+}
+
+impl Iterator for Steps {
+    type Item = i32;
+
+    fn next(&mut self) -> Option<i32> {
+        if self.left == 0 {
+            return null;
+        }
+        self.left -= 1;
+        return Some(self.left);
+    }
+}
+
+struct Hall {
+    steps: Steps,
+}
+
+impl IndexRef<i32> for Hall {
+    type Output = Steps;
+
+    fn index_ref(&self, _index: i32) -> &Steps {
+        return &self.steps;
+    }
+}
+
+struct Wing {
+    hall: Hall,
+}
+
+struct Wings {
+    wing: Wing,
+}
+
+impl IndexValue<i32> for Wings {
+    type Output = Wing;
+
+    fn index_value(&self, _index: i32) -> Wing {
+        return self.wing;
+    }
+}
+
+fn walk() {
+    let mut hall = Hall { steps: Steps { left: 2 } };
+    for let _x of hall[0] {}
+    let mut wings = Wings { wing: Wing { hall: Hall { steps: Steps { left: 2 } } } };
+    for let _x of wings[0].hall.steps {}
+}
+
+export fn run() {
+    walk();
+    let mut cells = Cells { tally: Shared::new(Tally { n: 0 }) };
+    cells[0].n = 1;
+    cells[0].bump();
+    replace(&mut cells[0]);
+    let mut shelf = Shelf { tally: Tally { n: 0 } };
+    shelf[0].bump();
+    let mut rack: Rack = { tally: Tally { n: 0 } };
+    rack[0].n = 7;
+    through_bound(shelf);
+    call_through_bound(rack);
+}
+
+__DATA__
+{
+    "compile_error": ":30:5: analysis error: cannot write through an element of 'B': it has no IndexRefMut, and no IndexAssign to store the copy back",
+    "compile_errors_contains": [
+        "cannot write through an element of 'C'",
+        "cannot write through an element of 'Shelf'",
+        "cannot write through an element of 'Rack'",
+        "cannot write through an element of 'D'",
+        "cannot write through an element of 'Cells'",
+        "cannot write through an element of 'Hall'",
+        "cannot write through an element of 'Wings'"
+    ]
+}

@@ -1,0 +1,20 @@
+// A closure-bound parameter that another parameter's signature binds is held
+// to its own bound: `U` is `i32` here, which no `fn()` is, so the impl
+// reaches nothing, whatever order the parameters are declared in.
+
+struct Holder<F> { f: F }
+
+trait Go with () { fn go(&self) -> i32; }
+
+impl<U: fn(), F: fn(U)> Go for Holder<F> {
+    fn go(&self) -> i32 { return 1; }
+}
+
+test {
+    let f: fn(i32) = |x| {};
+    let h = Holder { f };
+    assert h.go() == 1;
+}
+
+__DATA__
+{"compile_error": ":16:12: analysis error: no method 'go' found on type 'Holder<fn(i32) -> ()>'"}

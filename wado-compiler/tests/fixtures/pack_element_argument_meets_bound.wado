@@ -1,0 +1,36 @@
+// A pack's element passed to a bounded slot meets that bound through the
+// pack's own bounds: `..P: Source<Item = i32>` reaches the blanket `Mark`.
+
+trait Source with () {
+    type Item;
+}
+
+trait Mark with () {
+    fn mark(&self) -> i32 {
+        return 1;
+    }
+}
+
+impl<T: Source<Item = i32>> Mark for T {}
+
+struct One {}
+
+impl Source for One {
+    type Item = i32;
+}
+
+fn need<U: Mark>(u: U) -> i32 {
+    return u.mark();
+}
+
+fn count<..P: Source<Item = i32>>(t: [..P]) -> i32 {
+    let mut n = 0;
+    for let v of t {
+        n += need(v);
+    }
+    return n;
+}
+
+test {
+    assert count([One {}, One {}]) == 2;
+}

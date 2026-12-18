@@ -1120,29 +1120,55 @@ pub affine trait IndexSwap<IndexType> with () {
 
 ### Dispatch
 
-A use site reads the trait that matches what it does with the element:
+A use site takes the first trait, in this order, that the container implements
+at the key. A container implementing none of them is a compile error.
 
-- A bare read `c[i]` copies the element out through `IndexValue`.
-- An assignment `c[i] = v` writes through `IndexAssign`.
-- `&c[i]` and a `&self` receiver take `IndexRef` when the container has it, and a copy otherwise.
-- A `&mut self` receiver, a field write `c[i].f = v`, and a compound one `c[i].f += v` take `IndexRefMut`. On a container without it they are compile errors.
-- A [destructuring assignment](./spec-expressions.md#destructuring-assignment) `[c[i], c[j]] = [c[j], c[i]]` exchanges through `IndexSwap`, as [Element Exchange](#element-exchange) says.
+| The use site                                                                                               | Takes                                                      |
+| ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| A bare read `c[i]`, a `self` or `&self` receiver                                                           | `IndexValue`, then `IndexRef` and a dereference            |
+| `&c[i]`                                                                                                    | `IndexRef`, then a copy                                    |
+| An assignment `c[i] = v`                                                                                   | `IndexAssign`                                              |
+| A write through the element: `&mut c[i]`, a `&mut self` receiver, `c[i].f = v`, `c[i].f += v`              | `IndexRefMut`, then a copy that `IndexAssign` stores back  |
+| A [destructuring assignment](./spec-expressions.md#destructuring-assignment) `[c[i], c[j]] = [c[j], c[i]]` | `IndexSwap`, as [Element Exchange](#element-exchange) says |
 
 A write assigns into the element rather than over it, so every subscript the
-target passes through is a `&mut` place: `o[i][j] = v` and `o[i][j].f = v` take
-`IndexRefMut` on `o[i]`. Neither other trait serves there. `IndexRef` hands out
-a shared reference, which a write cannot go through, and `IndexValue` hands out
-a copy, on which the write would be lost. A subscript behind a reference is no
-such place: on a `List<&mut P>`, `l[i].f = v` writes into the `P` the element
-refers to, so `l[i]` reads the element.
+target passes through is written through: `o[i][j] = v` and `o[i][j].f = v`
+write through `o[i]`. A copy reached by `IndexRef` or `IndexValue` is written,
+and then `IndexAssign` stores it back once the write is done. Without
+`IndexAssign` the write would be lost with the copy, so it is a compile error.
+A `&mut` through such a copy, to the element or to a part of it, is stored back
+when its call returns, so it
+[lasts for a scope](./spec-memory.md#mut-lasts-for-a-scope) whatever its type:
+binding one to a variable is a compile error.
+A write that lands behind a `Shared` cell or a reference stores nothing back,
+since every copy of one names the same object: on a `List<&mut P>`,
+`l[i].f = v` writes into the `P` the element refers to, and
+`l[i].cell.f = v` writes into the cell a field of the element holds.
+
+Two different keys name two different elements, and an impl that lets them
+reach one element is wrong. A write relies on this: a call lending
+`&mut c[0]` and `&mut c[1]` holds two copies, each stored back at its own key,
+so on such an impl the second store back would overwrite the first.
+
+A method call through `c[i]` may read the element or write through it, so a
+literal key there is typed from the keys of all four traits. Where more than
+one key type can take the literal, the call is ambiguous and a compile error,
+as an overloaded call is.
 
 The five traits are independent: a container implements only the ones it
-supports. A subscript names the prelude's declarations, as an operator does, so
+supports. What it implements at one key names one element type: the `Output` of
+each of `IndexValue`, `IndexAssign`, `IndexRef` and `IndexRefMut` at that key is
+the same type, and an impl whose `Output` differs from another's is a compile
+error. A newtype's own impls and those it inherits from its base serve one
+subscript, so the rule holds across them. A use site may then take whichever trait its access needs, and a method
+call through `c[i]` finds the same method whether it reads the element or
+writes it. A subscript names the prelude's declarations, as an operator does, so
 a user trait spelled `IndexValue` does not answer `c[i]`. On a container whose
 type is a type parameter, a subscript reaches these traits through the
 parameter's bounds, as an operator reaches its trait: under
 `B: IndexValue<i32, Output = u8>`, `b[0]` reads a `u8`, and the bound's index
-type types the key.
+type types the key. The table above takes the traits the bounds declare, as it
+takes the ones a concrete container implements.
 
 The traits state no [contract](./spec-assertions.md#contract-checks): what an
 index must satisfy differs by container, so each impl states its own. A

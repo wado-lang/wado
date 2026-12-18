@@ -77,11 +77,6 @@ pub struct WirContext<'a> {
     pub cell_type_map: IndexMap<String, WirTypeId>,
     /// What [`TypeTable::holds_affine_resource`] has answered, by type.
     affine: TypeMemo<bool>,
-    /// Variant case type info: case WIR type index → (variant WIR type index, case index).
-    pub variant_case_info: IndexMap<u32, (u32, u32)>,
-    /// Each payload case's struct, by its variant's WIR type index and case
-    /// index: the inverse of `variant_case_info`.
-    pub variant_case_types: IndexMap<(u32, u32), WirTypeId>,
 
     /// All function definitions (with optional bodies).
     pub functions: Vec<WirFunction>,
@@ -147,11 +142,12 @@ pub struct WirContext<'a> {
     /// that never inspects closures pays nothing.
     pub inspectable_fn_dispatch: IndexSet<(usize, TypeId)>,
     /// Shared inspectable supertype `$canonical_inspectable_base`, created lazily
-    /// at the first inspectable `CanonicalClosure_K` registration. The dispatch
-    /// stub `ref.cast`s `self` to it, so every inspectable closure reaches the
-    /// same slot positions whatever its parameter types — otherwise the stub
-    /// would trap on any value from a different per-signature struct.
-    pub canonical_inspectable_base_type_id: Option<WirTypeId>,
+    /// by the first inspectable `CanonicalClosure_K` or dispatch stub to need
+    /// it. The dispatch stub `ref.cast`s `self` to it, so every inspectable
+    /// closure reaches the same slot positions whatever its parameter types —
+    /// otherwise the stub would trap on any value from a different
+    /// per-signature struct.
+    canonical_inspectable_base_type_id: Option<WirTypeId>,
 
     /// Available WASI function names (computed during component generation).
     pub available_wasi_funcs: IndexSet<String>,
@@ -319,8 +315,6 @@ impl<'a> WirContext<'a> {
             backed_handle: None,
             cell_type_map: IndexMap::default(),
             affine: TypeMemo::default(),
-            variant_case_info: IndexMap::default(),
-            variant_case_types: IndexMap::default(),
             functions: Vec::new(),
             func_map: IndexMap::default(),
             funcid_map: IndexMap::default(),
@@ -395,14 +389,11 @@ impl<'a> WirContext<'a> {
             !self.type_map.contains_key(&fq),
             "one WIR name names one type: `{fq}`"
         );
-        let placeholder = WirTypeDef::Struct(WirStructType {
-            name: WirName { fq: fq.clone() },
-            fields: Vec::new(),
-            meta: WirMeta::default(),
-            generic_origin: None,
-            newtype_origin: None,
-            supertype: None,
-        });
+        let placeholder = WirTypeDef::Struct(WirStructType::new(
+            fq.clone(),
+            Vec::new(),
+            WirMeta::default(),
+        ));
         self.register_type(fq, placeholder)
     }
 
@@ -614,12 +605,8 @@ impl<'a> WirContext<'a> {
         let struct_type_id = self.register_type(
             struct_fq.clone(),
             WirTypeDef::Struct(WirStructType {
-                name: WirName { fq: struct_fq },
-                fields,
-                meta: WirMeta::default(),
-                generic_origin: None,
-                newtype_origin: None,
                 supertype,
+                ..WirStructType::new(struct_fq, fields, WirMeta::default())
             }),
         );
 
@@ -664,14 +651,7 @@ impl<'a> WirContext<'a> {
         let fq = "canonical//CanonicalInspectableBase".to_string();
         let id = self.register_type(
             fq.clone(),
-            WirTypeDef::Struct(WirStructType {
-                name: WirName { fq },
-                fields,
-                meta: WirMeta::default(),
-                generic_origin: None,
-                newtype_origin: None,
-                supertype: None,
-            }),
+            WirTypeDef::Struct(WirStructType::new(fq, fields, WirMeta::default())),
         );
         self.canonical_inspectable_base_type_id = Some(id.clone());
         id
@@ -1003,7 +983,7 @@ impl<'a> WirContext<'a> {
                 }
                 let func_idx = u32::try_from(i).unwrap();
                 dead_func_indices.insert(func_idx);
-                let body = func.body.clone().unwrap_or_default();
+                let body = func.body.clone();
 
                 // Collect referenced globals
                 let mut referenced_globals = IndexMap::default();
@@ -1033,7 +1013,7 @@ impl<'a> WirContext<'a> {
                         .export_name
                         .clone()
                         .unwrap_or_else(|| func.name.fq.clone()),
-                    param_names: func.param_names.clone(),
+                    locals: func.locals.clone(),
                     params: signature.params.clone(),
                     results: signature.results.clone(),
                     body,
@@ -1063,7 +1043,6 @@ impl<'a> WirContext<'a> {
             data: self.data,
             names: self.names,
             component: WirComponent::default(),
-            variant_case_info: self.variant_case_info,
             wasm_modules,
             // A moved function may share its type with one that stays, so type
             // DCE alone decides which types die.

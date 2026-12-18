@@ -849,7 +849,9 @@ test {
 }
 ```
 
-A newtype implements every trait its base implements. It satisfies a bound
+A newtype implements every trait its base implements, and a reference to a
+newtype implements what the same reference to its base implements: an impl
+written for `&Wrap<A>` answers `&N` where `type N = Wrap<i32>`. It satisfies a bound
 the base satisfies (`fn max<T: Ord>(a: T, b: T)` takes two `Meters`). `for-of`
 iterates it as it iterates the base, by value and through `&`, and `collect()`
 builds it wherever it builds the base (`let b: ByteList = s.bytes().collect()`).
