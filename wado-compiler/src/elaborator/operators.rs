@@ -447,6 +447,9 @@ impl TypeSystem {
             ResolvedType::BuiltinArray(_) => true,
             // `==` on a cell is its `Eq`, which asks whether two cells are one.
             ResolvedType::Shared(_) => true,
+            // A reference has only the operators an impl for references
+            // writes, as `Eq for &T` does; the value behind it is not read.
+            ResolvedType::Ref(_) | ResolvedType::MutRef(_) => true,
             // No Wasm instruction: `i32.eq` on a `v128` is invalid, and a half's
             // `u16` would add bit patterns. Their `core:prelude` impls answer.
             ResolvedType::Primitive(
@@ -459,6 +462,32 @@ impl TypeSystem {
             ResolvedType::Unit => true,
             _ => false,
         }
+    }
+
+    /// What an operator refused for a reference beside a value of its
+    /// referent's type tells the reader: the two meet once it is read.
+    fn reference_operand_note(&self, left: TypeId, right: TypeId) -> Option<String> {
+        let tt = self.type_table.borrow();
+        let referent_of = |reference: TypeId, value: TypeId| match tt.get(reference) {
+            ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => {
+                tt.name(*inner) == tt.name(value)
+            }
+            _ => false,
+        };
+        (referent_of(left, right) || referent_of(right, left))
+            .then(|| super::types::DEREFERENCE_HINT.to_string())
+    }
+
+    /// [`Self::reference_operand_note`] for two references: their values meet
+    /// where the referent's operators are native. One that dispatches through
+    /// a trait reached here because the referent lacks the impl too.
+    fn reference_pair_note(&self, reference: TypeId) -> Option<String> {
+        let referent = match self.type_table.borrow().get(reference) {
+            ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => *inner,
+            _ => return None,
+        };
+        (!self.binop_operand_requires_trait(referent))
+            .then(|| super::types::DEREFERENCE_HINT.to_string())
     }
 
     /// The one method an operator trait declares.
@@ -582,7 +611,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let _ = self.emit(TypeError::OperatorNotApplicable {
                 op: binary_op_str(op).to_string(),
                 operands: vec![type_name],
-                note: None,
+                note: self.tysys.reference_pair_note(left),
                 span,
             });
             return TypeTable::ERROR;
@@ -963,7 +992,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let _ = self.emit(TypeError::OperatorNotApplicable {
                     op: op_char.to_string(),
                     operands: vec![left_name, right_name],
-                    note: None,
+                    note: self.tysys.reference_operand_note(left, right),
                     span,
                 });
                 return TypeTable::ERROR;

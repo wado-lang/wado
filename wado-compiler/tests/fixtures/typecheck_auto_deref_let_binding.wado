@@ -4,7 +4,19 @@ export fn run() {
     let val = 42;
     let r = &val;
     let x: i32 = r;    // expected i32, found &i32 → error
+    let mut m = 1;
+    let y: i32 = &mut m;
+}
+
+fn give(r: &String) -> String {
+    return r;
 }
 
 __DATA__
-{"compile_error": "expected 'i32', found '&i32'"}
+{
+    "compile_error": "type mismatch: expected 'i32', found '&i32': dereference the reference (`*r`) to use its value",
+    "compile_errors_contains": [
+        "type mismatch: expected 'i32', found '&mut i32': dereference the reference (`*r`) to use its value",
+        "type mismatch: expected 'String', found '&String': dereference the reference (`*r`) to use its value"
+    ]
+}

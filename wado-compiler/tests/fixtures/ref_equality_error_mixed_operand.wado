@@ -1,0 +1,36 @@
+// A reference beside a value has no operator of its own, as a pair of
+// references has none: the operator is what the report names. Reading the
+// pair as a mismatch blamed the value, and typed `v + 1` as `&i32`, so the
+// `return` reported the opposite mismatch too.
+fn add_literal(v: &i32) -> i32 {
+    return v + 1;
+}
+
+fn add_value(v: &i32, w: i32) -> i32 {
+    return v + w;
+}
+
+fn literal_first(v: &i32) -> i32 {
+    return 1 + v;
+}
+
+fn ordered(v: &i32) -> bool {
+    return v > 0;
+}
+
+export fn run() {
+    let n = 1;
+    let _ = add_literal(&n) + add_value(&n, 2) + literal_first(&n);
+    let _ = ordered(&n);
+}
+
+__DATA__
+{
+    "compile_error": "operator `+` cannot be applied to types `&i32` and `i32`",
+    "compile_errors_contains": [
+        "operator `+` cannot be applied to types `i32` and `&i32`",
+        "operator `>` cannot be applied to types `&i32` and `i32`",
+        "dereference the reference (`*r`) to use its value"
+    ],
+    "compile_errors_not_contains": ["type mismatch"]
+}

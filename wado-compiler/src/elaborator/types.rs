@@ -503,6 +503,9 @@ pub enum ComponentLocalResource {
     Hostless(String),
 }
 
+/// What a diagnostic adds where a reference stands where its value is meant.
+pub(super) const DEREFERENCE_HINT: &str = "dereference the reference (`*r`) to use its value";
+
 /// Errors from the type resolution phase
 #[derive(Debug, Clone)]
 pub enum TypeError {
@@ -1842,11 +1845,17 @@ impl TypeError {
                 expected,
                 found,
                 span,
-            } => (
-                Code::TypeMismatch,
-                format!("type mismatch: expected '{expected}', found '{found}'"),
-                *span,
-            ),
+            } => {
+                // A reference where its referent is expected: the names are
+                // the ones the user reads, so the hint judges what they say.
+                let referent = found.strip_prefix("&mut ").or(found.strip_prefix('&'));
+                let mut message = format!("type mismatch: expected '{expected}', found '{found}'");
+                if referent == Some(expected.as_str()) {
+                    message.push_str(": ");
+                    message.push_str(DEREFERENCE_HINT);
+                }
+                (Code::TypeMismatch, message, *span)
+            }
             TypeError::TagParamNotTemplate { param, span } => (
                 Code::TypeMismatch,
                 format!("a template tag's parameter must be bound by `ReflectTemplate`, not `{param}`"),
