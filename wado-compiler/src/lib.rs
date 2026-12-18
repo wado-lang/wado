@@ -1691,10 +1691,8 @@ fn provider_directives<H: CompilerHost>(
     let entry_source = load_result.entry_module_source.clone();
     let mut jobs: Vec<(ModuleSource, UseDecl, String, DiagnosticSpan)> = Vec::new();
     for (src, module) in &load_result.modules {
-        for item in &module.items {
-            if let Item::Use(use_decl) = item
-                && let Some((path, span)) =
-                    use_decl.attributes.as_ref().and_then(|a| a.provider_path())
+        for use_decl in module.use_decls() {
+            if let Some((path, span)) = use_decl.attributes.as_ref().and_then(|a| a.provider_path())
             {
                 let at = DiagnosticSpan::from_span(&span, Some(&src.source_path()));
                 jobs.push((src.clone(), use_decl.clone(), path.to_string(), at));

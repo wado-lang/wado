@@ -294,7 +294,7 @@ async fn check_package(
     // package the clause lies: a file the tests leave out names it too.
     let mut left_out = Vec::new();
     for file in discover::package_files(root, &discover::no_filters)? {
-        if read.iter().any(|(member, _, _)| *member == file) {
+        if read.iter().any(|(read_file, _, _)| *read_file == file) {
             continue;
         }
         let source = read_source(&file)?;

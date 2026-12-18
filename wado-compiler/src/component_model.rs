@@ -1487,25 +1487,23 @@ fn build_local_name_resolver(
             local.insert(name.clone(), source.clone());
         }
     }
-    for item in &module.items {
-        if let Item::Use(use_decl) = item {
-            let Some(other_defs) = defs_by_module.get(use_decl.source.as_str()) else {
-                continue;
-            };
-            for use_item in &use_decl.items {
-                match use_item {
-                    UseItem::Simple { name, alias, .. } => {
-                        let Some(source) = other_defs.get(name) else {
-                            continue;
-                        };
-                        let bind = alias.clone().unwrap_or_else(|| name.clone());
-                        local.insert(bind, source.clone());
-                    }
-                    // `E::{op}` binds the operations, never `E`.
-                    UseItem::InterfaceFunctions { .. }
-                    | UseItem::Namespace { .. }
-                    | UseItem::Wildcard => {}
+    for use_decl in module.use_decls() {
+        let Some(other_defs) = defs_by_module.get(use_decl.source.as_str()) else {
+            continue;
+        };
+        for use_item in &use_decl.items {
+            match use_item {
+                UseItem::Simple { name, alias, .. } => {
+                    let Some(source) = other_defs.get(name) else {
+                        continue;
+                    };
+                    let bind = alias.clone().unwrap_or_else(|| name.clone());
+                    local.insert(bind, source.clone());
                 }
+                // `E::{op}` binds the operations, never `E`.
+                UseItem::InterfaceFunctions { .. }
+                | UseItem::Namespace { .. }
+                | UseItem::Wildcard => {}
             }
         }
     }
@@ -3656,10 +3654,7 @@ impl CmInterfaceRegistry {
         module: &ast::Module,
         component: &ModuleSource,
     ) -> Result<(), String> {
-        for item in &module.items {
-            let Item::Function(func) = item else {
-                continue;
-            };
+        for func in module.functions() {
             let Some(cm_func_name) = world_import_of(&func.attrs) else {
                 continue;
             };

@@ -2042,8 +2042,7 @@ mod tests {
             .unwrap();
 
         let mut sites = Vec::new();
-        for item in &modules[&entry].items {
-            let Item::Function(f) = item else { continue };
+        for f in modules[&entry].functions() {
             let named = |ty: &Type| head_site(ty).map(|s| (f.name.clone(), r.get(s)));
             sites.extend(f.params.iter().filter_map(|p| named(&p.ty)));
             if let Some(body) = &f.body {

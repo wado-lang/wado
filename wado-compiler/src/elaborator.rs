@@ -1674,8 +1674,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// Record use→def edges for each imported name in `use { a, b as c } from "..."`
     /// declarations, so the cursor on one jumps to its definition.
     fn record_use_specifier_references(&mut self, module: &Module) {
-        for item in &module.items {
-            let Item::Use(use_decl) = item else { continue };
+        for use_decl in module.use_decls() {
             let source = resolve_import_with_invocations(
                 &mut self.interner.borrow_mut(),
                 &self.current_module_source,
@@ -1872,20 +1871,18 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // calling `inner<T>` defined later in the file) infers its type
         // arguments from `inner`'s signature at the call site.
         let mut function_sigs: IndexMap<DefId, Rc<sem::decls::FunctionSig>> = IndexMap::default();
-        for item in &module.items {
-            if let Item::Function(func) = item {
-                let def = self.tysys.def_at(func.id);
-                let sig = self.record_function_sig(func);
-                let types = &mut self.sem.types;
-                types.function_effects.insert(func.id, sig.effects.clone());
-                types
-                    .fn_param_types
-                    .insert(func.id, sig.decl.param_types.clone());
-                types
-                    .fn_return_types
-                    .insert(func.id, sig.decl.return_type.unwrap_or(TypeTable::UNIT));
-                function_sigs.insert(def, Rc::new(sig));
-            }
+        for func in module.functions() {
+            let def = self.tysys.def_at(func.id);
+            let sig = self.record_function_sig(func);
+            let types = &mut self.sem.types;
+            types.function_effects.insert(func.id, sig.effects.clone());
+            types
+                .fn_param_types
+                .insert(func.id, sig.decl.param_types.clone());
+            types
+                .fn_return_types
+                .insert(func.id, sig.decl.return_type.unwrap_or(TypeTable::UNIT));
+            function_sigs.insert(def, Rc::new(sig));
         }
         for item in &module.items {
             match item {

@@ -1985,83 +1985,80 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
             | ModuleSource::Wasm { .. }
             | ModuleSource::Effect(_) => None,
         };
-        for item in &module.items {
-            if let Item::Use(use_decl) = item {
-                let site = use_site(from_module_source, use_decl);
-                if let Some(generator) = generator
-                    && let Some(fault) = generated_import_fault(use_decl)
-                {
-                    return Err(LoadError::GeneratedImport {
-                        generator: generator.to_string(),
-                        written: use_decl.source.to_string(),
-                        fault,
-                    }
-                    .at_path(site.at));
+        for use_decl in module.use_decls() {
+            let site = use_site(from_module_source, use_decl);
+            if let Some(generator) = generator
+                && let Some(fault) = generated_import_fault(use_decl)
+            {
+                return Err(LoadError::GeneratedImport {
+                    generator: generator.to_string(),
+                    written: use_decl.source.to_string(),
+                    fault,
                 }
-                if let Some(kind) = wasm_asset_kind_from_attrs(use_decl.attributes.as_ref()) {
-                    let entry_dir = entry_dir_of(self.entry_module_source.as_ref());
-                    let path =
-                        resolve_relative_file(from_module_source, &use_decl.source, &entry_dir)
-                            .map_err(|error| error.at_path(site.at.clone()))?;
-                    if is_remote(&path) {
-                        self.note_remote(&path, use_decl, from_module_source, &site)?;
-                    }
-                    let asset = self.interner.wasm(&path, kind);
-                    let asset = self.interner.locate(asset, self.host);
-                    wasm_imports_out.push((asset, kind, site));
-                    continue;
-                }
-                let resolved = self
-                    .resolve_import(from_module_source, use_decl)
-                    .map_err(|error| error.at_path(site.at.clone()))?;
-                // A coordinate resolving to a prebuilt component (registry
-                // dependency) loads across the CM boundary, not as Wado source.
-                if let ModuleSource::Wasm { kind, .. } = &resolved {
-                    let kind = *kind;
-                    self.pending_component_imports.push((resolved, kind, site));
-                    continue;
-                }
-                if let ModuleSource::Remote { url, .. } = &resolved {
-                    self.note_remote(url, use_decl, from_module_source, &site)?;
-                }
-                let declares_generator = use_decl.names_generator();
-                // A relative import from a generated module resolves into the
-                // output whether or not an invocation redirected it.
-                let generated_here = self
-                    .invocations
-                    .redirect(decl_file_of(from_module_source), &use_decl.source)
-                    .is_some();
-                if declares_generator && !generated_here {
-                    // No invocation produced this module. Reading the schema as
-                    // Wado would report the generator's absence as a parse
-                    // error in a file that was never Wado.
-                    self.emit_kiln_no_generated_module(from_module_source, use_decl);
-                    continue;
-                }
-                if let Some(generator) = generator
-                    && !declares_generator
-                    && matches!(resolved, ModuleSource::Redirected { .. })
-                {
-                    self.imported_by_output
-                        .entry(resolved.clone())
-                        .or_insert_with(|| generator.to_string());
-                }
-                // A `type` no reader takes names a file that is not Wado, which
-                // analysis reports on the use site.
-                if !declares_generator
-                    && use_decl
-                        .attributes
-                        .as_ref()
-                        .is_some_and(|attrs| !attrs.reads_as_source())
-                {
-                    continue;
-                }
-                self.imports
-                    .entry(from_module_source.clone())
-                    .or_default()
-                    .push(resolved.clone());
-                pending.push_back((resolved, site));
+                .at_path(site.at));
             }
+            if let Some(kind) = wasm_asset_kind_from_attrs(use_decl.attributes.as_ref()) {
+                let entry_dir = entry_dir_of(self.entry_module_source.as_ref());
+                let path = resolve_relative_file(from_module_source, &use_decl.source, &entry_dir)
+                    .map_err(|error| error.at_path(site.at.clone()))?;
+                if is_remote(&path) {
+                    self.note_remote(&path, use_decl, from_module_source, &site)?;
+                }
+                let asset = self.interner.wasm(&path, kind);
+                let asset = self.interner.locate(asset, self.host);
+                wasm_imports_out.push((asset, kind, site));
+                continue;
+            }
+            let resolved = self
+                .resolve_import(from_module_source, use_decl)
+                .map_err(|error| error.at_path(site.at.clone()))?;
+            // A coordinate resolving to a prebuilt component (registry
+            // dependency) loads across the CM boundary, not as Wado source.
+            if let ModuleSource::Wasm { kind, .. } = &resolved {
+                let kind = *kind;
+                self.pending_component_imports.push((resolved, kind, site));
+                continue;
+            }
+            if let ModuleSource::Remote { url, .. } = &resolved {
+                self.note_remote(url, use_decl, from_module_source, &site)?;
+            }
+            let declares_generator = use_decl.names_generator();
+            // A relative import from a generated module resolves into the
+            // output whether or not an invocation redirected it.
+            let generated_here = self
+                .invocations
+                .redirect(decl_file_of(from_module_source), &use_decl.source)
+                .is_some();
+            if declares_generator && !generated_here {
+                // No invocation produced this module. Reading the schema as
+                // Wado would report the generator's absence as a parse
+                // error in a file that was never Wado.
+                self.emit_kiln_no_generated_module(from_module_source, use_decl);
+                continue;
+            }
+            if let Some(generator) = generator
+                && !declares_generator
+                && matches!(resolved, ModuleSource::Redirected { .. })
+            {
+                self.imported_by_output
+                    .entry(resolved.clone())
+                    .or_insert_with(|| generator.to_string());
+            }
+            // A `type` no reader takes names a file that is not Wado, which
+            // analysis reports on the use site.
+            if !declares_generator
+                && use_decl
+                    .attributes
+                    .as_ref()
+                    .is_some_and(|attrs| !attrs.reads_as_source())
+            {
+                continue;
+            }
+            self.imports
+                .entry(from_module_source.clone())
+                .or_default()
+                .push(resolved.clone());
+            pending.push_back((resolved, site));
         }
         Ok(())
     }

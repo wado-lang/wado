@@ -428,8 +428,7 @@ struct KilnRequestNames<'a> {
 impl<'a> KilnRequestNames<'a> {
     fn of(module: &'a Module) -> Self {
         let mut names = Self::default();
-        for item in &module.items {
-            let Item::Use(decl) = item else { continue };
+        for decl in module.use_decls() {
             if decl.source != "core:kiln" {
                 continue;
             }
@@ -501,10 +500,7 @@ fn check_module<H: CompilerHost>(
     };
     let filename = this.to_string();
     let mut count = 0;
-    for item in &module.items {
-        let Item::Use(decl) = item else {
-            continue;
-        };
+    for decl in module.use_decls() {
         for (span, reason) in forbidden_sites(decl, provided_wasi) {
             let message = format!(
                 "kiln generator `{which}` imports `{src}`: {reason}. \
