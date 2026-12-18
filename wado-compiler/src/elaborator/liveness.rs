@@ -58,6 +58,9 @@ pub(crate) struct PackageScope {
     /// What the members given a world reach. Each such member has a compile of
     /// its own, which judges it.
     pub(crate) judged_apart: IndexSet<ModuleSource>,
+    /// Each entry no other compile judges, with what it reaches by `use`: this
+    /// compile judges it against the worlds it names.
+    pub(crate) judged_here: IndexMap<ModuleSource, IndexSet<ModuleSource>>,
 }
 
 /// What one module's visibility modifiers mean for liveness, under a scope.

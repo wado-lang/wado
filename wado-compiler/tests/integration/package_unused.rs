@@ -398,6 +398,59 @@ fn a_member_naming_its_world_is_held_to_its_signatures() {
     );
 }
 
+/// The errors the package compile of `files` reports in `file`, as messages.
+fn errors_in(files: &[(&str, &str)], file: &str) -> Vec<String> {
+    compile_package(files, Lints::default())
+        .into_iter()
+        .filter(|d| d.severity == Severity::Error)
+        .filter(|d| d.span.as_ref().is_some_and(|s| s.file.ends_with(file)))
+        .map(|d| d.message)
+        .collect()
+}
+
+#[test]
+fn a_member_naming_its_world_is_held_to_it_where_an_entry_reaches_it() {
+    let errors = errors_in(
+        &[
+            (
+                "lib.wado",
+                r#"use { shared } from "./tool.wado"; pub fn api() -> i32 { return shared(); }"#,
+            ),
+            (
+                "tool.wado",
+                r#"use { Command } from "wasi:cli";
+export(Command::run) fn main(x: i32) { }
+pub fn shared() -> i32 { return 1; }"#,
+            ),
+        ],
+        "tool.wado",
+    );
+    assert!(
+        matches!(&errors[..], [message] if message.contains("but the world expects 0")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn a_member_naming_its_world_puts_its_exports_on_the_boundary() {
+    let errors = errors_in(
+        &[
+            ("lib.wado", "pub fn api() -> i32 { return 1; }"),
+            (
+                "tools/tool.wado",
+                r#"use { Command } from "wasi:cli";
+export(Command::run) fn main() { }
+export fn half(x: f16) { }"#,
+            ),
+        ],
+        "tools/tool.wado",
+    );
+    assert!(
+        matches!(&errors[..], [message] if message.contains("export function `half`")),
+        "{errors:?}"
+    );
+}
+
 #[test]
 fn a_test_helper_nothing_reaches_is_never_used() {
     let diags = diagnostics();

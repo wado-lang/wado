@@ -492,8 +492,6 @@ pub(crate) enum CheckWorld {
     /// The library world, named by this FQ: every `export fn` is a world export
     /// and none is required.
     Lib(String),
-    /// The world the module names in its `export(World::name)`.
-    Declared,
 }
 
 impl CheckWorld {
@@ -507,13 +505,11 @@ impl CheckWorld {
     }
 
     /// `(target_world, lib_world)` — the pair [`wado_compiler::CompilerOptions`]
-    /// wants, at most one of them `Some`. With neither, the module's source
-    /// names the world.
+    /// wants, of which exactly one is `Some`.
     fn options(self) -> (Option<String>, Option<String>) {
         match self {
             Self::Target(world) => (Some(world), None),
             Self::Lib(fq) => (None, Some(fq)),
-            Self::Declared => (None, None),
         }
     }
 }
@@ -522,10 +518,10 @@ impl CheckWorld {
 /// Never emitted — `check` discards the component it builds.
 const CHECK_LIB_WORLD: &str = "wado:check/check@0.0.0";
 
-/// `--world` first, then the world whose `[world]` entry names this file, then
-/// the one its `export(World::name)` names, and otherwise the library world: a
-/// module that is no world's entry is a library, and demanding `export fn run`
-/// of one made `check` unusable on it (issue #2059).
+/// `--world` first, then the world whose `[world]` entry names this file, and
+/// otherwise the library world: a module that is no world's entry is a library,
+/// and demanding `export fn run` of one made `check` unusable on it (issue
+/// #2059). A world its `export(World::name)` names is judged in any of them.
 fn check_world(
     requested: Option<&str>,
     path: &Path,
@@ -536,13 +532,6 @@ fn check_world(
     }
     if let Some(world) = project.and_then(|p| manifest::world_declaring(p, path)) {
         return CheckWorld::Target(world);
-    }
-    // A file that cannot be read is reported by the check that loads it.
-    if Disk
-        .read(path)
-        .is_ok_and(|source| wado_compiler::parse(&source).ast.names_its_world())
-    {
-        return CheckWorld::Declared;
     }
     let fq = project
         .and_then(|p| p.manifest.package.as_ref())

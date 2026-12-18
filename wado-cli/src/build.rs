@@ -515,8 +515,7 @@ pub async fn build_for_driver(
 ) -> Result<Vec<u8>, CliExit> {
     let target_world = kind.world_fq().expect("a driver runs a hosted world");
     let flags = CompileFlags {
-        // The compiler picks the cli/command world by default.
-        target_world: (kind != EntryPointKind::Command).then(|| target_world.to_owned()),
+        target_world: Some(target_world.to_owned()),
         knobs,
         wado_host: Some(wado_host),
         ..CompileFlags::default()
@@ -561,17 +560,18 @@ pub async fn build_tool(
     owner: BuildOwner,
     package: EntryPackage,
 ) -> Result<Vec<u8>, CliExit> {
+    let target_world = EntryPointKind::Command
+        .world_fq()
+        .expect("a command is a hosted world");
     let flags = CompileFlags {
         knobs,
+        target_world: Some(target_world.to_owned()),
         wado_host: Some(WadoHost::Toolchain),
         dev_dependencies: dev,
         owner: Some(owner),
         package,
         ..CompileFlags::default()
     };
-    let target_world = EntryPointKind::Command
-        .world_fq()
-        .expect("a command is a hosted world");
     Box::pin(build_in_memory(entry, &flags, target_world)).await
 }
 

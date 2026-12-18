@@ -187,7 +187,8 @@ pub use parser::{ParseError, ParseErrorKind, Parser};
 use self_by_value::self_by_value_diagnostics;
 use self_comparison::self_comparison_diagnostics;
 use synthesis::SynthesisError;
-use synthesis::cm_binding::{Surface, validate_boundary_signatures};
+use synthesis::cm_binding::validate_boundary_signatures;
+use world_conformance::JudgedEntry;
 pub use token::Span;
 pub use trace::{TraceSink, set_sink as set_trace_sink};
 use wasm_module_calls::calls_out_of_wasm_modules;
@@ -249,6 +250,7 @@ pub(crate) fn missing_trait_message(type_name: &str, trait_name: &str, is_displa
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::iter::once;
 use std::rc::Rc;
 
 use crate::hashmap::{IndexMap, IndexSet};
@@ -784,12 +786,17 @@ impl PackageSources {
         let next = |source: &ModuleSource| imports(source).iter().collect();
         let production = reach(entries.iter(), next);
         let judged_apart = reach(given.keys(), next);
+        let judged_here = (entries.iter())
+            .filter(|entry| !given.contains_key(*entry))
+            .map(|entry| (entry.clone(), reach(once(entry), next)))
+            .collect();
         PackageScope {
             members: members.to_vec(),
             given,
             entries,
             production,
             judged_apart,
+            judged_here,
         }
     }
 
@@ -2060,44 +2067,37 @@ fn build_after_load<H: CompilerHost>(
     }
     let stale_reference_scope = stale_reference::StaleReferenceScope::collect(&sem, options.lints);
 
-    // A program no option gives a world targets the first one its
-    // `export(World::name)` names.
-    let target_world = options.target_world.clone().or_else(|| {
-        let mapped = sem.export_mappings.iter().next();
-        mapped
-            .filter(|_| options.lib_world.is_none())
-            .map(|mapping| mapping.world.clone())
-    });
-    let is_kiln_generator = match (target_world.as_deref(), sem.world_registry()) {
+    let is_kiln_generator = match (options.target_world.as_deref(), sem.world_registry()) {
         (Some(tw), Some(reg)) => reg.is_generator_world(tw),
         _ => false,
     };
 
     // === Phase 6a: World conformance ===
-    let entries = match &liveness_scope {
-        LivenessScope::Package(package) => (package.entries.iter())
-            .map(|entry| {
-                let given = package.given.get(entry).cloned().unwrap_or_default();
-                (entry.clone(), given)
+    let entries: Vec<JudgedEntry> = match &liveness_scope {
+        LivenessScope::Package(package) => (package.judged_here.iter())
+            .map(|(source, reach)| JudgedEntry {
+                source: source.clone(),
+                given: Vec::new(),
+                reach: reach.clone(),
             })
             .collect(),
         LivenessScope::Compilation => {
-            let world = target_world.as_deref().unwrap_or(DEFAULT_WORLD);
-            let given = (world != TEST_WORLD && options.lib_world.is_none())
-                .then(|| world.to_string())
-                .into_iter()
-                .collect();
-            vec![(sem.entry_module_source.clone(), given)]
+            let world = (options.lib_world.as_deref())
+                .or(options.target_world.as_deref())
+                .unwrap_or(DEFAULT_WORLD);
+            vec![JudgedEntry {
+                source: sem.entry_module_source.clone(),
+                given: (world != TEST_WORLD)
+                    .then(|| world.to_string())
+                    .into_iter()
+                    .collect(),
+                reach: sem.tir_modules.keys().cloned().collect(),
+            }]
         }
     };
     // Conformance flattens signature types, which only a representable one
     // survives.
-    let surface = if is_test_world {
-        Surface::Tests
-    } else {
-        Surface::Exports
-    };
-    let conforms = match validate_boundary_signatures(&sem.tir_modules, surface) {
+    let conforms = match validate_boundary_signatures(&sem.tir_modules) {
         Ok(()) => world_conformance::check_world_conformance(&sem, &entries, logger),
         Err(error) => {
             bail_with_synthesis(logger, vec![error]);
@@ -2492,8 +2492,8 @@ fn build_after_load<H: CompilerHost>(
     // Apply options to package (must be before synthesis)
     let mut package = package;
     package.export_mappings = export_mappings;
-    if let Some(world) = target_world {
-        package.target_world = world;
+    if let Some(world) = &options.target_world {
+        package.target_world.clone_from(world);
     }
     // The synthesized world is carried owned on the package (the static
     // registry cannot hold a per-package world). `--lib` also overrides the

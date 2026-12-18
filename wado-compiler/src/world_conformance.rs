@@ -1,12 +1,12 @@
 //! World conformance: each entry provides what the worlds it targets export.
 //!
-//! An entry targets the worlds it is given, by the compile's target world or by
-//! the package manifest, and every world its `export(World::name)` names. For
-//! each, every export the world declares has exactly one function providing it,
+//! An entry targets the worlds it is given, by the compile's world or by the
+//! package manifest, and every world its `export(World::name)` names. Every
+//! `export fn` an entry that targets a world reaches by `use` crosses the
+//! boundary, so its signature needs a Component Model representation. For each
+//! world, every export the world declares has exactly one function providing it,
 //! with a signature that lowers to what the world declares. A library world is
-//! synthesized from the entry's own exports and a generator's `generate` crosses
-//! through the request adapter its own compile injects, so neither is judged
-//! here.
+//! synthesized from the entry's own exports, so it declares nothing to provide.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -15,6 +15,7 @@ use crate::ast::Type;
 use crate::compiler_host::{Code, CompilerHost, Diagnostic, DiagnosticSpan, Severity};
 use crate::compiler_item::CompilerItem;
 use crate::component_model::CmInterfaceRegistry;
+use crate::defs::DefId;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::logger::Logger;
 use crate::module_source::ModuleSource;
@@ -27,11 +28,20 @@ use crate::type_table::TypeTable;
 use crate::unparse::unparse_type_into;
 use crate::world_registry::{ExportMappings, WorldExportInfo, WorldRegistry};
 
-/// Report every way an entry of `entries`, each with the worlds it is given,
-/// falls short of a world it targets. False once one does.
+/// An entry this compile judges.
+pub(crate) struct JudgedEntry {
+    pub(crate) source: ModuleSource,
+    /// The worlds the entry is given; its `export(World::name)` names the rest.
+    pub(crate) given: Vec<String>,
+    /// The modules the entry reaches by `use`, itself included.
+    pub(crate) reach: IndexSet<ModuleSource>,
+}
+
+/// Report every way an entry of `entries` falls short of a world it targets.
+/// False once one does.
 pub(crate) fn check_world_conformance<H: CompilerHost>(
     sem: &Semantics,
-    entries: &[(ModuleSource, Vec<String>)],
+    entries: &[JudgedEntry],
     logger: &Logger<'_, H>,
 ) -> bool {
     let worlds = sem
@@ -41,36 +51,81 @@ pub(crate) fn check_world_conformance<H: CompilerHost>(
         .cm_interface_registry()
         .expect("a program that lowered has its CM registry");
     let mut conforms = true;
-    for (entry, given) in entries {
-        let report = |code: Code, message: String, span: DiagnosticSpan| {
-            conforms = false;
-            let _ = logger.error(Diagnostic {
-                severity: Severity::Error,
-                code,
-                message,
-                span: Some(span),
-            });
-        };
-        let file = entry.source_path();
+    let mut report = |code: Code, message: String, span: DiagnosticSpan| {
+        conforms = false;
+        let _ = logger.error(Diagnostic {
+            severity: Severity::Error,
+            code,
+            message,
+            span: Some(span),
+        });
+    };
+    let judged: Vec<_> = (entries.iter())
+        .map(|entry| (entry, sem.export_mappings_in(&entry.source)))
+        .filter(|(entry, mappings)| !entry.given.is_empty() || mappings.iter().next().is_some())
+        .collect();
+    let on_boundary: IndexSet<&ModuleSource> = (judged.iter())
+        .flat_map(|(entry, _)| &entry.reach)
+        .filter(|source| source.is_program())
+        .collect();
+    let unrepresentable = judge_representable(sem, on_boundary, &mut report);
+    // Every compile reaching a signature judges it, but only this one judges
+    // these entries, so what they lack is reported in whichever module it lies.
+    let _judged_here = logger.judged_here();
+    for (entry, mappings) in judged {
+        let file = entry.source.source_path();
         let judge = EntryJudge {
-            module: &sem.tir_modules[entry],
+            module: &sem.tir_modules[&entry.source],
             tir_modules: &sem.tir_modules,
-            mappings: sem.export_mappings_in(entry),
+            mappings,
             worlds,
             registry,
+            unrepresentable: &unrepresentable,
             start: DiagnosticSpan {
                 file: file.clone(),
                 line: 1,
                 column: 1,
                 end_line: None,
                 end_column: None,
-                space: sem.modules[entry].ast_id_space(),
+                space: sem.modules[&entry.source].ast_id_space(),
             },
             file,
         };
-        judge.judge(given, report);
+        judge.judge(&entry.given, &mut report);
     }
     conforms
+}
+
+/// Report each `export fn` of `modules` whose signature has no Component Model
+/// representation, and return them: nothing flattens their types.
+fn judge_representable(
+    sem: &Semantics,
+    modules: IndexSet<&ModuleSource>,
+    report: &mut impl FnMut(Code, String, DiagnosticSpan),
+) -> IndexSet<DefId> {
+    let mut unrepresentable = IndexSet::default();
+    for source in modules {
+        let module = &sem.tir_modules[source];
+        let file = source.source_path();
+        let tt = module.type_table.borrow();
+        for func in module.functions.iter().map(|f| f.borrow()) {
+            if !func.is_export {
+                continue;
+            }
+            if let Err(error) =
+                validate_boundary_representable(&func, &func.name, &tt, &sem.tir_modules)
+            {
+                let span = error.span.expect("a representability error has a span");
+                report(
+                    error.code,
+                    error.message,
+                    DiagnosticSpan::from_span(&span, Some(&file)),
+                );
+                unrepresentable.insert(func.def_id.expect("an `export fn` is declared"));
+            }
+        }
+    }
+    unrepresentable
 }
 
 /// One entry, and what it takes to judge it.
@@ -80,21 +135,20 @@ struct EntryJudge<'a> {
     mappings: ExportMappings,
     worlds: &'a WorldRegistry,
     registry: &'a CmInterfaceRegistry,
+    /// The `export fn`s already reported for having no representation.
+    unrepresentable: &'a IndexSet<DefId>,
     file: String,
     /// The entry's first position, where a missing function is reported.
     start: DiagnosticSpan,
 }
 
 impl EntryJudge<'_> {
-    fn judge(&self, given: &[String], mut report: impl FnMut(Code, String, DiagnosticSpan)) {
+    fn judge(&self, given: &[String], report: &mut impl FnMut(Code, String, DiagnosticSpan)) {
         let conformance = Code::WorldConformance;
         let at = |span: &Span| DiagnosticSpan::from_span(span, Some(&self.file));
         let named = self.mappings.iter().map(|m| m.world.as_str());
         let targeted: IndexSet<&str> = given.iter().map(String::as_str).chain(named).collect();
         for world in targeted {
-            if self.worlds.is_generator_world(world) {
-                continue;
-            }
             let Some(info) = self.worlds.get(world) else {
                 // A given world the registry lacks is a library's, synthesized
                 // from the entry's own exports.
@@ -130,10 +184,13 @@ impl EntryJudge<'_> {
             for export in &info.exports {
                 match self.provider(world, export) {
                     Ok(func) => {
-                        if let Err((code, message, span)) =
-                            self.signature_agrees(&func.borrow(), export)
-                        {
-                            report(code, message, at(&span));
+                        let func = func.borrow();
+                        let id = func.def_id.expect("an `export fn` is declared");
+                        if self.unrepresentable.contains(&id) {
+                            continue;
+                        }
+                        if let Err((message, span)) = self.signature_agrees(&func, export) {
+                            report(conformance, message, at(&span));
                         }
                     }
                     Err((message, span)) => {
@@ -197,21 +254,15 @@ impl EntryJudge<'_> {
     /// The boundary carries what the world declares, so the export's signature
     /// has to agree with it: the same arity, and every type lowering to the same
     /// flat Component Model values. Anything else reaches the host as a value
-    /// nothing named. Only a representable signature survives flattening, so
-    /// that is judged first.
+    /// nothing named. Only a representable signature survives flattening, which
+    /// the caller establishes.
     fn signature_agrees(
         &self,
         func: &TirFunction,
         export: &WorldExportInfo,
-    ) -> Result<(), (Code, String, Span)> {
+    ) -> Result<(), (String, Span)> {
         let tt = self.module.type_table.borrow();
-        validate_boundary_representable(func, &export.name, &tt, self.tir_modules).map_err(
-            |error| {
-                let span = error.span.expect("a representability error has a span");
-                (error.code, error.message, span)
-            },
-        )?;
-        let at = |span: Span| move |message: String| (Code::WorldConformance, message, span);
+        let at = |span: Span| move |message: String| (message, span);
         if func.params.len() != export.params.len() {
             return Err(at(func.span)(format!(
                 "export function `{}` has {} parameter(s), \

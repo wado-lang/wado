@@ -2,6 +2,7 @@ use std::fmt::Write as FmtWrite;
 use std::path::Path;
 
 use lexopt::Arg::Value;
+use wado_compiler::world_registry::DEFAULT_WORLD;
 use wado_lsp::host::discovery::Disk;
 
 use crate::args::{self, CliExit};
@@ -351,7 +352,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<DumpOptions, CliExit> {
         knobs,
         host,
         graph,
-        target_world,
+        target_world: Some(target_world.unwrap_or_else(|| DEFAULT_WORLD.to_string())),
     })
 }
 

@@ -924,41 +924,26 @@ fn find_export_user_func(
     provider.clone()
 }
 
-/// What a compile puts on its component's surface.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Surface {
-    /// Every `export fn`, whether or not a world names it.
-    Exports,
-    /// The test world's tests, in place of the `export fn`s.
-    Tests,
-}
-
-/// Every signature a program module puts on the boundary has a Component Model
-/// representation: an `export fn` on `surface`, and a `#[cm]` operation, which
-/// crosses in the other direction. Judged before anything flattens those
-/// types, since the CM type engine recurses without a depth guard.
+/// Every `#[cm]` operation of a program module has a Component Model
+/// representation: it crosses the boundary in the other direction from an
+/// export, so its signature needs one as an export's does. Judged before
+/// anything flattens those types, since the CM type engine recurses without a
+/// depth guard.
 pub(crate) fn validate_boundary_signatures(
     tir_modules: &IndexMap<ModuleSource, TirModule>,
-    surface: Surface,
 ) -> Result<(), SynthesisError> {
     for (source, module) in tir_modules.iter().filter(|(s, _)| s.is_program()) {
-        let in_module = |error: SynthesisError| SynthesisError {
-            module: Some(Box::new(source.clone())),
-            ..error
-        };
         let tt = module.type_table.borrow();
-        let exports = module.functions.iter().map(|f| f.borrow());
-        for func in exports.filter(|f| f.is_export && surface == Surface::Exports) {
-            validate_boundary_representable(&func, &func.name, &tt, tir_modules)
-                .map_err(in_module)?;
-        }
-        validate_imports_representable(module, &tt, tir_modules).map_err(in_module)?;
+        validate_imports_representable(module, &tt, tir_modules).map_err(|error| {
+            SynthesisError {
+                module: Some(Box::new(source.clone())),
+                ..error
+            }
+        })?;
     }
     Ok(())
 }
 
-/// A `#[cm]` operation crosses the boundary in the other direction from an
-/// export, so its signature needs a representation as an export's does.
 fn validate_imports_representable(
     module: &TirModule,
     tt: &TypeTable,
