@@ -4482,10 +4482,7 @@ fn trait_method_to_binary_op(item: Option<CompilerItem>, method_name: &str) -> O
 /// other kind instantiates as an ordinary function.
 fn instance_kind(kind: &FunctionKind) -> FunctionKind {
     match kind {
-        FunctionKind::DefaultHolder { of, index } => FunctionKind::DefaultHolder {
-            of: *of,
-            index: *index,
-        },
+        FunctionKind::DefaultHolder { .. } => kind.clone(),
         FunctionKind::Regular
         | FunctionKind::ValueCopy { .. }
         | FunctionKind::UncheckedTwin { .. }
