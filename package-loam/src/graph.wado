@@ -1413,10 +1413,16 @@ fn activation(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<()
             ], []);
         },
         // "If input > 0, output 1. if input < 0, output -1. if input == 0,
-        // output 0." A NaN, which is none of these, comes out as itself, as
-        // onnxruntime gives it.
+        // output 0." A NaN, which is none of these, comes out as itself, and
+        // -0 as 0, as onnxruntime gives each.
         _::Sign => {
-            let below = body.below_zero(&x, &body.constant(-1.0));
+            let zero = body.constant(0.0);
+            let zeroed = body.node(_::Where, [body.binary(_::Equal, &x, &zero), zero, x], []);
+            let below = body.node(_::Where, [
+                body.binary(_::Less, &x, &zero),
+                body.constant(-1.0),
+                zeroed,
+            ], []);
             body.node(_::Where, [
                 body.binary(_::Greater, &x, &body.constant(0.0)),
                 body.constant(1.0),
