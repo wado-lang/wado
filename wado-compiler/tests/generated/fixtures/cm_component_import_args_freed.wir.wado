@@ -300,34 +300,34 @@ fn "cm_component_import_args_freed.wado/$cm_binding__wado:test-dependency081a2c6
     let $list_addr: i32;
     let $list_elem: u8;
     let $list_base: i32;
-    let self_18: i32;
-    let $licm_repr_29: ref Array<u8>;
+    let self_19: i32;
+    let $licm_repr_30: ref Array<u8>;
     let $list_val: ref "core:prelude/list.wado//List<u8>";
-    if @unlikely(local.tee self_18(local.tee $list_val(blob.0).used) < 0) {
+    if @unlikely(local.tee self_19(local.tee $list_val(blob.0).used) < 0) {
         cold_path;
         "core:rt/panic"(array.new_data<u8>("a buffer's length is negative or past what linear memory can address"), 68);
         unreachable;
     }
-    $list_base = "mem/realloc"(0, 0, 1, self_18);
+    $list_base = "mem/realloc"(0, 0, 1, self_19);
     $list_i = 0;
-    $licm_repr_29 = $list_val.repr;
+    $licm_repr_30 = $list_val.repr;
     b24: block {
         l25: loop {
-            break_if b24 (builtin::i64_extend_i32_s($list_i) + 3_i64) >= builtin::i64_extend_i32_s(self_18);
+            break_if b24 (builtin::i64_extend_i32_s($list_i) + 3_i64) >= builtin::i64_extend_i32_s(self_19);
             $list_addr = $list_base + $list_i;
-            $list_elem = builtin::array_get_value<u8>($licm_repr_29, $list_i);
+            $list_elem = builtin::array_get_value<u8>($licm_repr_30, $list_i);
             builtin::store_u8($list_addr, $list_elem);
             $list_i = $list_i + 1;
             $list_addr = $list_base + $list_i;
-            $list_elem = builtin::array_get_value<u8>($licm_repr_29, $list_i);
+            $list_elem = builtin::array_get_value<u8>($licm_repr_30, $list_i);
             builtin::store_u8($list_addr, $list_elem);
             $list_i = $list_i + 1;
             $list_addr = $list_base + $list_i;
-            $list_elem = builtin::array_get_value<u8>($licm_repr_29, $list_i);
+            $list_elem = builtin::array_get_value<u8>($licm_repr_30, $list_i);
             builtin::store_u8($list_addr, $list_elem);
             $list_i = $list_i + 1;
             $list_addr = $list_base + $list_i;
-            $list_elem = builtin::array_get_value<u8>($licm_repr_29, $list_i);
+            $list_elem = builtin::array_get_value<u8>($licm_repr_30, $list_i);
             builtin::store_u8($list_addr, $list_elem);
             $list_i = $list_i + 1;
             continue l25;
@@ -335,17 +335,17 @@ fn "cm_component_import_args_freed.wado/$cm_binding__wado:test-dependency081a2c6
     };
     b26: block {
         l27: loop {
-            break_if b26 $list_i >= self_18;
+            break_if b26 $list_i >= self_19;
             $list_addr = $list_base + $list_i;
-            $list_elem = builtin::array_get_value<u8>($licm_repr_29, $list_i);
+            $list_elem = builtin::array_get_value<u8>($licm_repr_30, $list_i);
             builtin::store_u8($list_addr, $list_elem);
             $list_i = $list_i + 1;
             continue l27;
         };
     };
-    $list_i = "wasi/$wado:test-dependency081a2c66d224332f/lists@0.1.0#sum-blob"($list_base, self_18, blob.1);
-    if self_18 > 0 {
-        drop("mem/realloc"($list_base, self_18, 1, 0));
+    $list_i = "wasi/$wado:test-dependency081a2c66d224332f/lists@0.1.0#sum-blob"($list_base, self_19, blob.1);
+    if self_19 > 0 {
+        drop("mem/realloc"($list_base, self_19, 1, 0));
     }
     return $list_i;
 }

@@ -184,14 +184,14 @@ fn "array_bounds_elim_version_cse_check_wir.wado/$cm_export__run"() {
     let j: i32;
     let bits: i32;
     let sym: i32;
-    let $licm_used_51: i32;
-    let $licm_used_53: i32;
-    let $cse_55: bool;
+    let $licm_used_55: i32;
+    let $licm_used_57: i32;
+    let $cse_59: bool;
     let x: i64;
     let q: u64;
     let out_24: ref "core:prelude/string.wado//String";
-    let $licm_repr_54: ref Array<i32>;
-    let $licm_repr_52: ref Array<i32>;
+    let $licm_repr_58: ref Array<i32>;
+    let $licm_repr_56: ref Array<i32>;
     let arr: ref Array<u8>;
     let syms_0: ref "core:prelude/list.wado//List<i32>";
     let extra_1: ref "core:prelude/list.wado//List<i32>";
@@ -200,15 +200,15 @@ fn "array_bounds_elim_version_cse_check_wir.wado/$cm_export__run"() {
     out_122 = 0;
     bits = 0;
     j = 0;
-    $licm_used_51 = syms_0.used;
-    $licm_repr_52 = syms_0.repr;
-    $licm_used_53 = extra_1.used;
-    $licm_repr_54 = extra_1.repr;
-    if $licm_used_53 >= $licm_used_51 {
+    $licm_used_55 = syms_0.used;
+    $licm_repr_56 = syms_0.repr;
+    $licm_used_57 = extra_1.used;
+    $licm_repr_58 = extra_1.repr;
+    if $licm_used_57 >= $licm_used_55 {
         b2: block {
             l3: loop {
-                break_if b2 j >= $licm_used_51;
-                sym = builtin::array_get_value<i32>($licm_repr_52, j);
+                break_if b2 j >= $licm_used_55;
+                sym = builtin::array_get_value<i32>($licm_repr_56, j);
                 bits = bits + sym;
                 b4: block {
                     l5: loop {
@@ -219,11 +219,11 @@ fn "array_bounds_elim_version_cse_check_wir.wado/$cm_export__run"() {
                     };
                 };
                 if sym == 16 {
-                    out_122 = out_122 + (builtin::array_get_value<i32>($licm_repr_54, j) * 2);
+                    out_122 = out_122 + (builtin::array_get_value<i32>($licm_repr_58, j) * 2);
                 } else if sym == 17 {
-                    out_122 = out_122 + (builtin::array_get_value<i32>($licm_repr_54, j) * 3);
+                    out_122 = out_122 + (builtin::array_get_value<i32>($licm_repr_58, j) * 3);
                 } else if sym == 18 {
-                    out_122 = out_122 + (builtin::array_get_value<i32>($licm_repr_54, j) * 7);
+                    out_122 = out_122 + (builtin::array_get_value<i32>($licm_repr_58, j) * 7);
                 }
                 j = j + 1;
                 continue l3;
@@ -232,9 +232,9 @@ fn "array_bounds_elim_version_cse_check_wir.wado/$cm_export__run"() {
     } else {
         b9: block {
             l10: loop {
-                break_if b9 j >= $licm_used_51;
-                $cse_55 = 0 <= j;
-                sym = builtin::array_get_value<i32>($licm_repr_52, j);
+                break_if b9 j >= $licm_used_55;
+                $cse_59 = 0 <= j;
+                sym = builtin::array_get_value<i32>($licm_repr_56, j);
                 bits = bits + sym;
                 b11: block {
                     l12: loop {
@@ -244,25 +244,25 @@ fn "array_bounds_elim_version_cse_check_wir.wado/$cm_export__run"() {
                         continue l12;
                     };
                 };
-                $cse_55 = ($cse_55 & (j < $licm_used_53)) == 0;
+                $cse_59 = ($cse_59 & (j < $licm_used_57)) == 0;
                 if sym == 16 {
-                    out_122 = out_122 + (if @unlikely($cse_55) {
+                    out_122 = out_122 + (if @unlikely($cse_59) {
                         cold_path;
-                        "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(j, $licm_used_53, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("array_bounds_elim_version_cse_check_wir.wado:20"), used: 47 });
+                        "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(j, $licm_used_57, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("array_bounds_elim_version_cse_check_wir.wado:20"), used: 47 });
                         unreachable;
-                    }; builtin::array_get_value<i32>($licm_repr_54, j) * 2);
+                    }; builtin::array_get_value<i32>($licm_repr_58, j) * 2);
                 } else if sym == 17 {
-                    out_122 = out_122 + (if @unlikely($cse_55) {
+                    out_122 = out_122 + (if @unlikely($cse_59) {
                         cold_path;
-                        "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(j, $licm_used_53, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("array_bounds_elim_version_cse_check_wir.wado:22"), used: 47 });
+                        "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(j, $licm_used_57, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("array_bounds_elim_version_cse_check_wir.wado:22"), used: 47 });
                         unreachable;
-                    }; builtin::array_get_value<i32>($licm_repr_54, j) * 3);
+                    }; builtin::array_get_value<i32>($licm_repr_58, j) * 3);
                 } else if sym == 18 {
-                    out_122 = out_122 + (if @unlikely($cse_55) {
+                    out_122 = out_122 + (if @unlikely($cse_59) {
                         cold_path;
-                        "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(j, $licm_used_53, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("array_bounds_elim_version_cse_check_wir.wado:24"), used: 47 });
+                        "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(j, $licm_used_57, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("array_bounds_elim_version_cse_check_wir.wado:24"), used: 47 });
                         unreachable;
-                    }; builtin::array_get_value<i32>($licm_repr_54, j) * 7);
+                    }; builtin::array_get_value<i32>($licm_repr_58, j) * 7);
                 }
                 j = j + 1;
                 continue l10;
@@ -358,9 +358,9 @@ fn "array_bounds_elim_version_cse_check_wir.wado/$cm_export__run"() {
         l42: loop {
             break_if b41 (out_122 - j) < 2;
             q = x /u 100_i64;
-            $licm_used_51 = local.tee bits(builtin::i32_wrap_i64(x - (q * 100_i64))) / 10;
-            builtin::array_set_u8(arr, out_122 - 1, (48 + bits) - ($licm_used_51 * 10));
-            builtin::array_set_u8(arr, out_122 - 2, 48 + $licm_used_51);
+            $licm_used_55 = local.tee bits(builtin::i32_wrap_i64(x - (q * 100_i64))) / 10;
+            builtin::array_set_u8(arr, out_122 - 1, (48 + bits) - ($licm_used_55 * 10));
+            builtin::array_set_u8(arr, out_122 - 2, 48 + $licm_used_55);
             out_122 = out_122 - 2;
             x = q;
             continue l42;

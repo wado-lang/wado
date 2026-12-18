@@ -88,15 +88,15 @@ fn "opt_licm_immut_ref_mixed.wado/increment"(ctr) {
 }
 
 fn "opt_licm_immut_ref_mixed.wado/run"() with Stdout {
-    let $licm_threshold_188: i32;
+    let $licm_threshold_187: i32;
     let sum: i32;
     let i: i32;
-    let is_negative_81: bool;
-    let start_369: i32;
-    let $sroa_out_repr_981: ref Array<u8>;
+    let is_negative_82: bool;
+    let start_370: i32;
+    let $sroa_out_repr_982: ref Array<u8>;
     let new_repr: ref Array<u8>;
-    let x_85: i64;
-    let $sroa_write_back_984: ref "core:prelude/string.wado//String";
+    let x_86: i64;
+    let $sroa_write_back_985: ref "core:prelude/string.wado//String";
     let counter: ref "opt_licm_immut_ref_mixed.wado//Counter";
     let cr: ref "opt_licm_immut_ref_mixed.wado//Config";
     let elements: ref "Array<opt_licm_immut_ref_mixed.wado/Config>";
@@ -105,80 +105,80 @@ fn "opt_licm_immut_ref_mixed.wado/run"() with Stdout {
     cr = builtin::array_get_value<ref "opt_licm_immut_ref_mixed.wado//Config">(elements, 0);
     sum = 0;
     i = 0;
-    $licm_threshold_188 = cr.threshold;
+    $licm_threshold_187 = cr.threshold;
     b0: block {
         l1: loop {
             break_if b0 i >= 5;
             "opt_licm_immut_ref_mixed.wado/increment"(counter);
-            sum = sum + ($licm_threshold_188 + counter.value);
+            sum = sum + ($licm_threshold_187 + counter.value);
             i = i + 1;
             continue l1;
         };
     };
     i = counter.limit;
-    $sroa_out_repr_981 = builtin::array_new<u8>(33);
-    $licm_threshold_188 = 0;
+    $sroa_out_repr_982 = builtin::array_new<u8>(33);
+    $licm_threshold_187 = 0;
     $inline_core_prelude_string_wado_String__internal_push_view_19: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_19;
     };
-    is_negative_81 = sum < 0;
-    sum = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_85(x_85 = builtin::i64_extend_i32_s(sum); select i64(x_85 < 0_i64, 0_i64 - x_85, x_85)));
-    if is_negative_81 {
-        $licm_threshold_188 = 1;
-        builtin::array_set_u8($sroa_out_repr_981, 0, 45);
+    is_negative_82 = sum < 0;
+    sum = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_86(x_86 = builtin::i64_extend_i32_s(sum); select i64(x_86 < 0_i64, 0_i64 - x_86, x_86)));
+    if is_negative_82 {
+        $licm_threshold_187 = 1;
+        builtin::array_set_u8($sroa_out_repr_982, 0, 45);
     } else {
     }
-    if @unlikely(local.tee is_negative_81($licm_threshold_188 + sum) > 33) {
+    if @unlikely(local.tee is_negative_82($licm_threshold_187 + sum) > 33) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_984(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_981, used: $licm_threshold_188 }), is_negative_81);
-        $sroa_out_repr_981 = $sroa_write_back_984.repr;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_985(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_982, used: $licm_threshold_187 }), is_negative_82);
+        $sroa_out_repr_982 = $sroa_write_back_985.repr;
     }
-    start_369 = $licm_threshold_188;
-    $licm_threshold_188 = is_negative_81;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_981, start_369, x_85, sum);
-    if @unlikely(local.tee sum($licm_threshold_188 + 1) > builtin::array_len($sroa_out_repr_981)) {
+    start_370 = $licm_threshold_187;
+    $licm_threshold_187 = is_negative_82;
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_982, start_370, x_86, sum);
+    if @unlikely(local.tee sum($licm_threshold_187 + 1) > builtin::array_len($sroa_out_repr_982)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_984(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_981, used: $licm_threshold_188 }), sum);
-        $sroa_out_repr_981 = $sroa_write_back_984.repr;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_985(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_982, used: $licm_threshold_187 }), sum);
+        $sroa_out_repr_982 = $sroa_write_back_985.repr;
     }
-    is_negative_81 = $licm_threshold_188;
-    $licm_threshold_188 = sum;
-    builtin::array_copy<u8>($sroa_out_repr_981, is_negative_81, global:opt_licm_immut_ref_mixed.wado::$const_obj_0, 0, 1);
+    is_negative_82 = $licm_threshold_187;
+    $licm_threshold_187 = sum;
+    builtin::array_copy<u8>($sroa_out_repr_982, is_negative_82, global:opt_licm_immut_ref_mixed.wado::$const_obj_0, 0, 1);
     sum = i < 0;
-    i = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_85(x_85 = builtin::i64_extend_i32_s(i); select i64(x_85 < 0_i64, 0_i64 - x_85, x_85)));
+    i = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_86(x_86 = builtin::i64_extend_i32_s(i); select i64(x_86 < 0_i64, 0_i64 - x_86, x_86)));
     if sum {
-        if @unlikely(local.tee sum($licm_threshold_188 + 1) > builtin::array_len($sroa_out_repr_981)) {
+        if @unlikely(local.tee sum($licm_threshold_187 + 1) > builtin::array_len($sroa_out_repr_982)) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_984(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_981, used: $licm_threshold_188 }), sum);
-            $sroa_out_repr_981 = $sroa_write_back_984.repr;
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_985(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_982, used: $licm_threshold_187 }), sum);
+            $sroa_out_repr_982 = $sroa_write_back_985.repr;
         }
-        is_negative_81 = $licm_threshold_188;
-        $licm_threshold_188 = sum;
-        builtin::array_set_u8($sroa_out_repr_981, is_negative_81, 45);
+        is_negative_82 = $licm_threshold_187;
+        $licm_threshold_187 = sum;
+        builtin::array_set_u8($sroa_out_repr_982, is_negative_82, 45);
     } else {
     }
-    if @unlikely(local.tee sum($licm_threshold_188 + i) > builtin::array_len($sroa_out_repr_981)) {
+    if @unlikely(local.tee sum($licm_threshold_187 + i) > builtin::array_len($sroa_out_repr_982)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_984(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_981, used: $licm_threshold_188 }), sum);
-        $sroa_out_repr_981 = $sroa_write_back_984.repr;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_985(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_982, used: $licm_threshold_187 }), sum);
+        $sroa_out_repr_982 = $sroa_write_back_985.repr;
     }
-    is_negative_81 = $licm_threshold_188;
-    $licm_threshold_188 = sum;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_981, is_negative_81, x_85, i);
+    is_negative_82 = $licm_threshold_187;
+    $licm_threshold_187 = sum;
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_982, is_negative_82, x_86, i);
     $inline_core_prelude_string_wado_String__internal_push_view_64: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_64;
     };
-    sum = builtin::i32_wrap_i64(local.tee x_85("wasi/stream-new"()));
-    i = builtin::i32_wrap_i64(x_85 >> 32_i64);
+    sum = builtin::i32_wrap_i64(local.tee x_86("wasi/stream-new"()));
+    i = builtin::i32_wrap_i64(x_86 >> 32_i64);
     sum = "opt_licm_immut_ref_mixed.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(sum);
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($licm_threshold_188 + 1)), 0, $sroa_out_repr_981, 0, $licm_threshold_188);
-    builtin::array_set_u8(new_repr, $licm_threshold_188, 10);
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($licm_threshold_187 + 1)), 0, $sroa_out_repr_982, 0, $licm_threshold_187);
+    builtin::array_set_u8(new_repr, $licm_threshold_187, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
         }
-        $licm_threshold_188 = $licm_threshold_188 + 1;
-        "core:rt/cm_stream_write_raw_all_u8"(i, new_repr, $licm_threshold_188);
+        $licm_threshold_187 = $licm_threshold_187 + 1;
+        "core:rt/cm_stream_write_raw_all_u8"(i, new_repr, $licm_threshold_187);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {

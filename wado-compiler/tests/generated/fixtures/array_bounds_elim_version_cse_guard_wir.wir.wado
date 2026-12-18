@@ -185,23 +185,23 @@ fn "array_bounds_elim_version_cse_guard_wir.wado/$cm_binding__wasi:cli/stdout@0.
 
 fn "array_bounds_elim_version_cse_guard_wir.wado/$cm_export__run"() {
     let from: i32;
-    let $licm_used_19: i32;
-    let $cse_537: bool;
-    let out_39: ref "core:prelude/string.wado//String";
+    let $licm_used_20: i32;
+    let $cse_538: bool;
+    let out_40: ref "core:prelude/string.wado//String";
     let h_5: i64;
     let xs_0: ref "core:prelude/list.wado//List<i64>";
-    let $licm_repr_20: ref Array<i64>;
+    let $licm_repr_21: ref Array<i64>;
     let new_repr: ref Array<u8>;
     xs_0 = black_box(struct.new "core:prelude/list.wado//List<i64>" { repr: array.new_fixed<i64>(1_i64, 2_i64, 3_i64, 4_i64), used: 4 });
     from = black_box(1);
     h_5 = 1469598103934665603_i64;
-    $licm_used_19 = xs_0.used;
-    $licm_repr_20 = xs_0.repr;
+    $licm_used_20 = xs_0.used;
+    $licm_repr_21 = xs_0.repr;
     if from >= 0 {
         b2: block {
             l3: loop {
-                break_if b2 from >= $licm_used_19;
-                h_5 = (h_5 ^ (builtin::array_get_value<i64>($licm_repr_20, from) + 16_i64)) * 1099511628211_i64;
+                break_if b2 from >= $licm_used_20;
+                h_5 = (h_5 ^ (builtin::array_get_value<i64>($licm_repr_21, from) + 16_i64)) * 1099511628211_i64;
                 from = from + 1;
                 continue l3;
             };
@@ -209,58 +209,58 @@ fn "array_bounds_elim_version_cse_guard_wir.wado/$cm_export__run"() {
     } else {
         b4: block {
             l5: loop {
-                break_if b4 from >= $licm_used_19;
+                break_if b4 from >= $licm_used_20;
                 h_5 = (h_5 ^ (if @unlikely(0 > from) {
                     cold_path;
-                    "core:prelude/list.wado/core:prelude/list.wado/List<i64>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(from, $licm_used_19, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("array_bounds_elim_version_cse_guard_wir.wado:13"), used: 47 });
+                    "core:prelude/list.wado/core:prelude/list.wado/List<i64>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(from, $licm_used_20, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("array_bounds_elim_version_cse_guard_wir.wado:13"), used: 47 });
                     unreachable;
-                }; builtin::array_get_value<i64>($licm_repr_20, from) + 16_i64)) * 1099511628211_i64;
+                }; builtin::array_get_value<i64>($licm_repr_21, from) + 16_i64)) * 1099511628211_i64;
                 from = from + 1;
                 continue l5;
             };
         };
     }
-    out_39 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
+    out_40 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
     $inline_core_prelude_string_wado_String__format_array_bounds_elim_version_cse_guard_wir_wado__tmpl_ada6efcb41a2657d__i64___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_20: block {
         break $inline_core_prelude_string_wado_String__format_array_bounds_elim_version_cse_guard_wir_wado__tmpl_ada6efcb41a2657d__i64___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_20;
     };
     from = h_5 < 0_i64;
-    $licm_used_19 = "core:prelude/numeric.wado/count_digits_u64"(local.tee h_5(select i64(h_5 < 0_i64, 0_i64 - h_5, h_5)));
+    $licm_used_20 = "core:prelude/numeric.wado/count_digits_u64"(local.tee h_5(select i64(h_5 < 0_i64, 0_i64 - h_5, h_5)));
     if from {
-        if @unlikely(local.tee from(0 + 1) > builtin::array_len(out_39.repr)) {
+        if @unlikely(local.tee from(0 + 1) > builtin::array_len(out_40.repr)) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_39, from);
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_40, from);
         }
-        $cse_537 = out_39.used;
-        out_39.used = from;
-        builtin::array_set_u8(out_39.repr, $cse_537, 45);
+        $cse_538 = out_40.used;
+        out_40.used = from;
+        builtin::array_set_u8(out_40.repr, $cse_538, 45);
     } else {
     }
-    if @unlikely(local.tee from(out_39.used + $licm_used_19) > builtin::array_len(out_39.repr)) {
+    if @unlikely(local.tee from(out_40.used + $licm_used_20) > builtin::array_len(out_40.repr)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_39, from);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_40, from);
     }
-    $cse_537 = out_39.used;
-    out_39.used = from;
-    "core:prelude/numeric.wado/write_decimal_digits"(out_39.repr, $cse_537, h_5, $licm_used_19);
+    $cse_538 = out_40.used;
+    out_40.used = from;
+    "core:prelude/numeric.wado/write_decimal_digits"(out_40.repr, $cse_538, h_5, $licm_used_20);
     $inline_core_prelude_string_wado_String__format_array_bounds_elim_version_cse_guard_wir_wado__tmpl_ada6efcb41a2657d__i64___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_39: block {
         break $inline_core_prelude_string_wado_String__format_array_bounds_elim_version_cse_guard_wir_wado__tmpl_ada6efcb41a2657d__i64___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_39;
     };
     from = builtin::i32_wrap_i64(local.tee h_5("wasi/stream-new"()));
-    $licm_used_19 = builtin::i32_wrap_i64(h_5 >> 32_i64);
+    $licm_used_20 = builtin::i32_wrap_i64(h_5 >> 32_i64);
     from = "array_bounds_elim_version_cse_guard_wir.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(from);
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(local.tee $cse_537(out_39.used) + 1)), 0, out_39.repr, 0, $cse_537);
-    builtin::array_set_u8(new_repr, $cse_537, 10);
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(local.tee $cse_538(out_40.used) + 1)), 0, out_40.repr, 0, $cse_538);
+    builtin::array_set_u8(new_repr, $cse_538, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
         }
-        $cse_537 = $cse_537 + 1;
-        "core:rt/cm_stream_write_raw_all_u8"($licm_used_19, new_repr, $cse_537);
+        $cse_538 = $cse_538 + 1;
+        "core:rt/cm_stream_write_raw_all_u8"($licm_used_20, new_repr, $cse_538);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {
-        "wasi/stream-drop-writable"($licm_used_19);
+        "wasi/stream-drop-writable"($licm_used_20);
     }
     if ref.is_null(ref.null eq) == 0 {
     } else {
