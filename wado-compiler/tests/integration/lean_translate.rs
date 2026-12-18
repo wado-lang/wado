@@ -83,6 +83,28 @@ test "later" { assert false; }
     assert!(!lean.contains("$test_todo"), "{lean}");
 }
 
+/// A proof unfolds a default's holder through the simp sets the holder is
+/// tagged with, never by its name, which records where the default is written.
+#[test]
+fn a_default_holder_is_tagged_for_the_proofs_to_unfold() {
+    let lean = translate(
+        r#"
+fn padded(n: i32, zeros: i32 = 0) -> i32 { return n + zeros; }
+fn call() -> i32 { return padded(1); }
+"#,
+        &["call"],
+    )
+    .unwrap();
+    let holder = lean
+        .lines()
+        .find(|line| line.contains("def «$default$padded$"))
+        .unwrap_or_else(|| panic!("no holder in:\n{lean}"));
+    assert!(
+        holder.starts_with("@[wado_step, wado_default] def "),
+        "{lean}"
+    );
+}
+
 #[test]
 fn tests_asked_of_a_module_with_none_to_check_are_refused() {
     let error = translate_tests("#[TODO]\ntest { assert false; }\n").unwrap_err();
