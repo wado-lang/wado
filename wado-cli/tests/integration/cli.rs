@@ -1083,6 +1083,45 @@ export fn generate(req: Request) -> Result<Response, Error> {
         ));
 }
 
+/// A generator clause gives its generator a world from a file the package's
+/// tests leave out, as from any other.
+#[test]
+fn test_check_gives_a_generator_its_world_from_an_excluded_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    write_kiln_project(
+        root,
+        "excluded",
+        r#"use { Request, Response, OutputFile, Error } from "core:kiln";
+
+export fn generate(req: Request) -> Result<Response, Error> {
+    return Result::Ok(Response {
+        files: [OutputFile {
+            path: "hello.wado",
+            content: `${req.origin().header()}pub fn hello() -> i32 { return 1; }\n`,
+            is_entry: true,
+        }],
+    });
+}
+"#,
+        b"schema\n",
+    );
+    std::fs::write(root.join("src/main.wado"), "export fn run() {}\n").unwrap();
+    std::fs::write(
+        root.join("src/uses_gen.wado"),
+        "use { hello } from \"./schema.bin\" with { generator: { module: \"./gen.wado\" } };\n\
+         pub fn greet() -> i32 { return hello(); }\n",
+    )
+    .unwrap();
+    let manifest = std::fs::read_to_string(root.join("wado.toml")).unwrap();
+    std::fs::write(
+        root.join("wado.toml"),
+        format!("{manifest}\n[test]\nexclude = [\"src/uses_gen.wado\"]\n"),
+    )
+    .unwrap();
+    wado_in(root).arg("check").assert().success();
+}
+
 /// Checking a package decides unused items over all its files: a test file's
 /// helper is test code, and an `internal` item another file calls is used.
 #[test]

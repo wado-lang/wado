@@ -786,7 +786,15 @@ impl PackageSources {
             .collect();
         let next = |source: &ModuleSource| imports(source).iter().collect();
         let production = reach(entries.iter(), next);
-        let judged_apart = reach(given.keys(), next);
+        let mut judged_apart: IndexMap<ModuleSource, IndexSet<String>> = IndexMap::default();
+        for (member, worlds) in &given {
+            for source in reach(once(member), next) {
+                judged_apart
+                    .entry(source)
+                    .or_default()
+                    .extend(worlds.iter().cloned());
+            }
+        }
         let judged_here = (entries.iter())
             .filter(|entry| !given.contains_key(*entry))
             .map(|entry| (entry.clone(), reach(once(entry), next)))
@@ -1989,7 +1997,7 @@ fn build_after_load<H: CompilerHost>(
         Some(package) => {
             let scope = package.scope(&load_result);
             logger
-                .defer_to_other_compiles(scope.judged_apart.iter().map(ModuleSource::source_path));
+                .defer_to_other_compiles(scope.judged_apart.keys().map(ModuleSource::source_path));
             LivenessScope::Package(Box::new(scope))
         }
         None => LivenessScope::Compilation,
@@ -2623,7 +2631,10 @@ fn build_after_load<H: CompilerHost>(
     {
         let _span = logger.span("monomorphize");
         lower::contract_checks::check_marked_calls(&flat);
-        let mut mono = monomorphize(&mut flat, &options.lean_roots);
+        let judged_whole = (import_bounds.iter())
+            .map(|bound| bound.entry.clone())
+            .collect();
+        let mut mono = monomorphize(&mut flat, &options.lean_roots, judged_whole);
         refuse_instances(mono.expanding_recursion(), logger)?;
         #[cfg(debug_assertions)]
         link::assert_no_stub_shadowing(&flat.functions, "monomorphize");
@@ -2639,7 +2650,12 @@ fn build_after_load<H: CompilerHost>(
     // The last of monomorphization: each instance's literal patterns, judged
     // before erasure would let a newtype instance pass as its base.
     lower_instance_patterns(&flat, logger)?;
-    if !world_imports::check_world_imports(&flat, &import_bounds, logger) {
+    let alone = IndexMap::default();
+    let judged_apart = match &liveness_scope {
+        LivenessScope::Package(package) => &package.judged_apart,
+        LivenessScope::Compilation => &alone,
+    };
+    if !world_imports::check_world_imports(&flat, &import_bounds, judged_apart, logger) {
         return Err(Bail);
     }
     for diag in stale_reference::stale_reference_diagnostics(&flat, &stale_reference_scope) {

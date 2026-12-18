@@ -23,10 +23,13 @@ use crate::token::Span;
 use crate::world_conformance::ImportBound;
 
 /// Report each function an entry of `bounds` reaches that brings in a CM
-/// interface a world the entry targets cannot import. False once one does.
+/// interface a world the entry targets cannot import, unless `judged_apart`
+/// holds that world for the function's module: another compile judges the
+/// function against it. False once one is reported.
 pub(crate) fn check_world_imports<H: CompilerHost>(
     flat: &FlatPackage,
     bounds: &[ImportBound],
+    judged_apart: &IndexMap<ModuleSource, IndexSet<String>>,
     logger: &Logger<'_, H>,
 ) -> bool {
     let authored = brought_by_authored(flat);
@@ -38,7 +41,10 @@ pub(crate) fn check_world_imports<H: CompilerHost>(
             .iter()
             .filter(|func| bound.reach.contains(&func.module))
         {
-            for world in &bound.worlds {
+            let judged_elsewhere = judged_apart.get(&func.module);
+            let worlds = (bound.worlds.iter())
+                .filter(|world| !judged_elsewhere.is_some_and(|apart| apart.contains(*world)));
+            for world in worlds {
                 for fq in &func.brought {
                     if flat.world_registry.admits_import(world, fq)
                         || !reported.insert((&func.module, func.span, world, fq))

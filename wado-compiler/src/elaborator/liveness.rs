@@ -55,9 +55,10 @@ pub(crate) struct PackageScope {
     /// What the entries reach by `use`: production code. A member outside it
     /// is test code.
     pub(crate) production: IndexSet<ModuleSource>,
-    /// What the members given a world reach. Each such member has a compile of
-    /// its own, which judges it.
-    pub(crate) judged_apart: IndexSet<ModuleSource>,
+    /// What the members given a world reach, with the worlds they are given.
+    /// Each such member has a compile of its own for each world, which judges
+    /// it.
+    pub(crate) judged_apart: IndexMap<ModuleSource, IndexSet<String>>,
     /// Each entry no other compile judges, with what it reaches by `use`: this
     /// compile judges it against the worlds it names.
     pub(crate) judged_here: IndexMap<ModuleSource, IndexSet<ModuleSource>>,

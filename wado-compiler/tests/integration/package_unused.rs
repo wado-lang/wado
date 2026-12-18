@@ -451,6 +451,52 @@ export fn half(x: f16) { }"#,
     );
 }
 
+/// An entry and a member naming its world, both reaching a function that
+/// brings in `core:fuel`.
+const FUEL_SHARED: [(&str, &str); 3] = [
+    (
+        "main.wado",
+        r#"use { bench } from "./util.wado"; export fn run() with FuelHost { bench(); }
+use { FuelHost } from "core:fuel";"#,
+    ),
+    (
+        "tool.wado",
+        r#"use { Command } from "wasi:cli"; use { FuelHost } from "core:fuel";
+use { bench } from "./util.wado";
+export(Command::run) fn main() with FuelHost { bench(); }"#,
+    ),
+    (
+        "util.wado",
+        r#"use { measure, FuelHost } from "core:fuel";
+pub fn bench() with FuelHost { let _ = measure("one", || 1); }"#,
+    ),
+];
+
+/// The world-import errors the package compile of [`FUEL_SHARED`] reports,
+/// its entry given `world`.
+fn fuel_shared_world_imports(world: &str) -> Vec<String> {
+    compile_package_given(&FUEL_SHARED, world, Lints::default())
+        .into_iter()
+        .filter(|d| d.code == Code::WorldImport)
+        .map(|d| d.message)
+        .collect()
+}
+
+#[test]
+fn a_world_import_an_entry_compile_judges_is_not_reported_again() {
+    let errors = fuel_shared_world_imports("wasi:cli/command");
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn a_world_import_no_entry_compile_judges_is_reported() {
+    let errors = fuel_shared_world_imports(LIB_WORLD);
+    assert!(
+        matches!(&errors[..], [message] if message.contains("`wasi:cli/command` world")),
+        "{errors:?}"
+    );
+}
+
 #[test]
 fn a_test_helper_nothing_reaches_is_never_used() {
     let diags = diagnostics();

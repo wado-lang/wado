@@ -277,11 +277,12 @@ async fn check_package(
             members.push(entry.clone());
         }
     }
+    let read_source = |file: &Path| {
+        (Disk.read(file)).map_err(|e| CliExit::error(format!("{}: {e}", file.display())))
+    };
     let mut read = Vec::with_capacity(files.len());
     for (file, member) in files.into_iter().zip(members) {
-        let source = Disk
-            .read(&file)
-            .map_err(|e| CliExit::error(format!("{}: {e}", file.display())))?;
+        let source = read_source(&file)?;
         // A generated module belongs to the module importing it, never a member
         // of its own: a Kiln output under the root would load once as each.
         if runs.contains_key(&member) || !wado_compiler::is_generated_source(&source) {
@@ -289,9 +290,22 @@ async fn check_package(
             read.push((file, member, module));
         }
     }
-    // A generator a member's clause names by path is given its world.
-    for (file, _, module) in &read {
-        let dir = file.parent().expect("a member names a file");
+    // A generator a clause names by path is given its world, wherever in the
+    // package the clause lies: a file the tests leave out names it too.
+    let mut left_out = Vec::new();
+    for file in discover::package_files(root, &discover::no_filters)? {
+        if read.iter().any(|(member, _, _)| *member == file) {
+            continue;
+        }
+        let source = read_source(&file)?;
+        if !wado_compiler::is_generated_source(&source) {
+            left_out.push((file, wado_compiler::parse(&source).ast));
+        }
+    }
+    let sources = (read.iter().map(|(file, _, module)| (file, module)))
+        .chain(left_out.iter().map(|(file, module)| (file, module)));
+    for (file, module) in sources {
+        let dir = file.parent().expect("a package source names a file");
         let generators = (module.use_decls())
             .filter_map(|use_decl| use_decl.attributes.as_ref()?.generator_path());
         for generator in generators.filter_map(|path| relative(&dir.join(path))) {

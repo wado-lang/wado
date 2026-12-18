@@ -42,6 +42,7 @@ pub(crate) struct JudgedEntry {
 /// The worlds bounding what the functions of an entry's program modules may
 /// import.
 pub(crate) struct ImportBound {
+    pub(crate) entry: ModuleSource,
     /// The modules the entry reaches by `use`, itself included.
     pub(crate) reach: IndexSet<ModuleSource>,
     pub(crate) worlds: IndexSet<String>,
@@ -152,6 +153,7 @@ pub(crate) fn import_bounds(sem: &Semantics, entries: &[JudgedEntry]) -> Vec<Imp
         .map(|entry| {
             let mappings = sem.export_mappings_in(&entry.source);
             ImportBound {
+                entry: entry.source.clone(),
                 reach: entry.reach.clone(),
                 worlds: (targeted(&entry.given, &mappings).into_iter())
                     .map(str::to_string)
