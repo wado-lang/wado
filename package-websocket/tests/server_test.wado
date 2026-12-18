@@ -141,6 +141,15 @@ impl Peer {
         return seen;
     }
 
+    /// The response's status line, then each frame until the server closes
+    /// its side, as `shown` writes it.
+    fn reply_until_closed(&mut self) -> List<String> with Stream {
+        let mut seen: List<String> = [self.read_head()];
+        let mut decoder = self.frames();
+        seen.extend(&self.frames_until_closed(&mut decoder));
+        return seen;
+    }
+
     /// Sends a Close with 1000, reads until the server closes its side, then
     /// closes this side. Says each frame read, as `shown` writes it.
     fn close_normally(&mut self, decoder: &mut FrameDecoder) -> List<String> with (Stream, StreamWritable) {
@@ -342,9 +351,9 @@ test "a client that never answers this end's Close is dropped once the close tim
     assert server.next() matches { Some(Closed([closed, closure])) && closed == id
         && closure.code == 1006
         && !closure.clean };
-    assert peer.read_head() == "HTTP/1.1 101 Switching Protocols";
-    let mut decoder = peer.frames();
-    assert peer.frames_until_closed(&mut decoder) == ["Opcode::Close [3, 233, 98, 121, 101] as ByteList"];
+    assert peer.reply_until_closed() == [
+        "HTTP/1.1 101 Switching Protocols", "Opcode::Close [3, 233, 98, 121, 101] as ByteList",
+    ];
 }
 
 #[expect_trap]
@@ -465,9 +474,7 @@ fn close_chat_at_once(port: u16) -> Result<List<String>, String> with (TcpSocket
     out.extend(&masked(Opcode::Text, bytes("late")));
     peer.send(out);
     peer.close_side();
-    let mut seen: List<String> = [peer.read_head()];
-    let mut decoder = peer.frames();
-    seen.extend(&peer.frames_until_closed(&mut decoder));
+    let seen = peer.reply_until_closed();
     done(port);
     return Ok(seen);
 }
@@ -486,9 +493,7 @@ fn unmasked(port: u16) -> Result<List<String>, String> with (TcpSocket, Stream, 
     let mut out = handshake("/chat");
     out.extend(&Frame { fin: true, opcode: Opcode::Text, payload: bytes("x") }.encode());
     peer.send(out);
-    let mut seen: List<String> = [peer.read_head()];
-    let mut decoder = peer.frames();
-    seen.extend(&peer.frames_until_closed(&mut decoder));
+    let seen = peer.reply_until_closed();
     peer.close_side();
     done(port);
     return Ok(seen);
