@@ -823,13 +823,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .filter_map(|bound| {
                         let named = self.tysys.bound_written(bound)?;
                         let pick = vec![true; bound.type_args.len()];
-                        Some(self.with_type_params_bound(&space, |e| ResolvedBound {
-                            trait_: e.trait_named_with_resolved_args(named, bound, &pick),
-                            pins: bound
-                                .assoc_types
-                                .iter()
-                                .map(|pin| (pin.name.clone(), e.resolve_type(&pin.ty)))
-                                .collect(),
+                        Some(self.with_type_params_bound(&space, |e| {
+                            ResolvedBound {
+                                trait_: e.trait_named_with_resolved_args(named, bound, &pick),
+                                pins: bound
+                                    .assoc_types
+                                    .iter()
+                                    .map(|pin| (pin.name.clone(), e.resolve_type(&pin.ty)))
+                                    .collect(),
+                            }
                         }))
                     })
                     .collect()

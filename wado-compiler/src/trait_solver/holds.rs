@@ -719,7 +719,10 @@ impl Query<'_> {
     /// Any other answer binding nothing is not: a variable is judged by the
     /// call that settles it, and a builtin impl states no member. A pin
     /// naming a parameter still unbound binds it from the member.
-    #[expect(clippy::too_many_arguments, reason = "one pin check, its parts the match's")]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "one pin check, its parts the match's"
+    )]
     fn meets_pins(
         &mut self,
         pins: &[Pin],

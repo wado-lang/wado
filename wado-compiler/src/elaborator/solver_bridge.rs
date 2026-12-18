@@ -2345,7 +2345,9 @@ impl SolverBridge {
                 .into_iter()
                 .flatten()
                 .map(|declared| {
-                    let bound = self.lowering.bound_named(&table, &declared.trait_, &named)?;
+                    let bound = self
+                        .lowering
+                        .bound_named(&table, &declared.trait_, &named)?;
                     // A pin the solver cannot say states nothing to it, as
                     // one written in the frame does.
                     let equalities = declared
