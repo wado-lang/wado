@@ -1780,11 +1780,30 @@ pub(super) fn for_each_mutated_root(
     aliases: &MutRefAliases,
     sink: &mut impl FnMut(RootMutation),
 ) {
+    mutated_roots_besides(body, id, None, type_table, oracle, aliases, sink);
+}
+
+/// [`for_each_mutated_root`], leaving out every write made through the local
+/// `through` where one is named.
+fn mutated_roots_besides(
+    body: &Body,
+    id: ExprId,
+    through: Option<u32>,
+    type_table: &TypeTable,
+    oracle: &MutationOracle<'_>,
+    aliases: &MutRefAliases,
+    sink: &mut impl FnMut(RootMutation),
+) {
+    let expand = |sink: &mut dyn FnMut(RootMutation), root: u32| {
+        if through != Some(root) {
+            aliases.expand(root, &mut |r| sink(RootMutation::Through(r)));
+        }
+    };
     let through_storage = |sink: &mut dyn FnMut(RootMutation), e: ExprId| {
         // A rootless chain here is a fresh temporary (a struct literal
         // receiver, say): mutating it cannot touch a named local.
         if let Some(root) = storage_root(body, e) {
-            aliases.expand(root, &mut |r| sink(RootMutation::Through(r)));
+            expand(sink, root);
         }
     };
     expr_witnesses(body, id, oracle, &mut |w| match w {
@@ -1794,9 +1813,7 @@ pub(super) fn for_each_mutated_root(
                 return;
             };
             match write_root(body, ie, false) {
-                WriteRoot::Local(root) => {
-                    aliases.expand(root, &mut |r| sink(RootMutation::Through(r)));
-                }
+                WriteRoot::Local(root) => expand(sink, root),
                 WriteRoot::Aliased => {
                     for &b in &aliases.mut_referenced {
                         sink(RootMutation::Through(b));
@@ -1839,10 +1856,42 @@ pub(super) fn for_each_mutation_under(
     aliases: &MutRefAliases,
     sink: &mut impl FnMut(RootMutation),
 ) {
+    mutations_under_besides(body, node, None, type_table, oracle, aliases, sink);
+}
+
+/// Whether anything in the subtree at `node` mutates `root` other than
+/// through the local `through`.
+pub(super) fn mutates_besides(
+    body: &Body,
+    node: NodeRef,
+    root: u32,
+    through: u32,
+    type_table: &TypeTable,
+    oracle: &MutationOracle<'_>,
+    aliases: &MutRefAliases,
+) -> bool {
+    let mut mutates = false;
+    mutations_under_besides(body, node, Some(through), type_table, oracle, aliases, &mut |rm| {
+        mutates |= rm.local() == root;
+    });
+    mutates
+}
+
+/// [`for_each_mutation_under`], leaving out every write made through the
+/// local `through` where one is named.
+fn mutations_under_besides(
+    body: &Body,
+    node: NodeRef,
+    through: Option<u32>,
+    type_table: &TypeTable,
+    oracle: &MutationOracle<'_>,
+    aliases: &MutRefAliases,
+    sink: &mut impl FnMut(RootMutation),
+) {
     let mut stack = vec![node];
     while let Some(n) = stack.pop() {
         if let NodeRef::Expr(e) = n {
-            for_each_mutated_root(body, e, type_table, oracle, aliases, sink);
+            mutated_roots_besides(body, e, through, type_table, oracle, aliases, sink);
         }
         body.for_each_child(n, |c| stack.push(c));
     }
