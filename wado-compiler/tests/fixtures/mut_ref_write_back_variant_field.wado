@@ -287,6 +287,20 @@ test "a destructuring let-else through the reference lands" {
     assert b.item matches { Text(t) && t == `zz` };
 }
 
+#[inline("never")]
+fn replace_counted(n: &i32, p: &mut Payload) {
+    *p = Payload::Text(`n=${*n}`);
+}
+
+// A borrow of a value naming no storage reaches nothing the place does, even
+// where something else in the body references the place's root.
+test "a sibling borrowing a fresh value leaves the store back alone" {
+    let mut b = Bag { item: Payload::Empty, tick: 0 };
+    replace_counted(&1, &mut b.item);
+    assert b.item matches { Text(t) && t == `n=1` };
+    let _ = &mut b;
+}
+
 __DATA__
 {
     "test": {}

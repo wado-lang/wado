@@ -5,7 +5,7 @@
 
 use super::value_copy::analyze::{Slot, for_each_pattern_binding_in};
 use super::value_copy::callgraph::CallGraph;
-use super::value_copy::place::PlaceKind;
+use super::value_copy::place::{PlaceKind, names_storage};
 use super::value_copy::reach::ClosureCaptures;
 use super::value_copy::retention::{CallRetention, FunctorRows, RESULT, RefCarrying, Retained};
 use super::whole_value_writes::{self, WholeValueWrites};
@@ -599,9 +599,14 @@ impl WriteBack<'_> {
             op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
             expr: referent,
         } = &sibling.kind
-            && place_root(referent) == Some(root)
         {
-            return !disjoint(referent, place);
+            if place_root(referent) == Some(root) {
+                return !disjoint(referent, place);
+            }
+            // A borrow of a value of its own reaches no storage.
+            if !names_storage(referent, self.type_table) {
+                return false;
+            }
         }
         if !self.type_table.is_reference(sibling.type_id) {
             return false;
