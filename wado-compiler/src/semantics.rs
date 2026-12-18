@@ -1887,8 +1887,7 @@ fn export_mappings_of(
         .functions()
         .flat_map(|func| {
             func.export_targets.iter().map(move |target| ExportMapping {
-                world: world_named(target, modules, resolutions)
-                    .expect("lowering rejects an export target naming no world"),
+                world: world_named(target, modules, resolutions),
                 export_name: target.name.clone(),
                 function: defs.def_at(func.id),
                 function_name: func.name.clone(),
@@ -1898,14 +1897,16 @@ fn export_mappings_of(
     ExportMappings::new(mappings)
 }
 
-/// The [`world_key`] of the world `target` names, none when it names no world.
+/// The [`world_key`] of the world `target` names, in a program that lowered.
 fn world_named(
     target: &ExportTarget,
     modules: &IndexMap<ModuleSource, Module>,
     resolutions: &Resolutions,
-) -> Option<String> {
+) -> String {
     let defs = resolutions.defs();
-    let world_def = resolutions.declared(target.id)?;
+    let world_def = resolutions
+        .declared(target.id)
+        .expect("lowering rejects an export target naming no world");
     let world_id = defs.ast_id(world_def);
     modules[defs.module(world_def)]
         .items
@@ -1916,6 +1917,7 @@ fn world_named(
             };
             (world.id == world_id).then(|| world_key(world))
         })
+        .expect("a world def is a world declaration in its module")
 }
 
 /// Hold each member of `package` to the worlds it is given: a member given
@@ -1939,9 +1941,8 @@ fn check_member_worlds<H: CompilerHost>(
         let module = &modules[member];
         if let Some(given) = package.given.get(member) {
             for target in module.functions().flat_map(|func| &func.export_targets) {
-                if let Some(world) = world_named(target, modules, resolutions)
-                    && !given.contains(&world)
-                {
+                let world = world_named(target, modules, resolutions);
+                if !given.contains(&world) {
                     let given = given.join("`, `");
                     error(
                         member,
