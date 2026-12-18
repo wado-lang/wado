@@ -15,8 +15,8 @@ use crate::ast;
 use crate::compiler_host::CompilerHost;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
-use crate::trait_solver::param_runs;
 use crate::tir::{TraitRef, TypeId, TypeParamId};
+use crate::trait_solver::param_runs;
 use crate::type_table::TypeTable;
 
 use super::coercion::PendingLiterals;

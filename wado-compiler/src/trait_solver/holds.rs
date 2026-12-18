@@ -154,12 +154,10 @@ fn stated_pin(
     stated.all(|other| other == first).then(|| first.clone())
 }
 
-/// Whether `ty`'s `trait_` at `args` binds `assoc` to `expected`: what the
-/// impl answering it binds, or for a parameter what the bounds in force at
-/// those arguments pin, which is the projection itself where they pin none.
-/// Where it does not, the member it binds instead. `None` where the trait
-/// does not hold, which the bound reports itself, or where an instance
-/// answers with no member to read.
+/// Whether `ty`'s `trait_` at `args` binds `assoc` to `expected`, as a pin
+/// reads the member, and where not, the member it binds instead. `None`
+/// where the trait does not hold, which the bound reports itself, or where
+/// the answer has no member to read.
 pub fn assoc_is(
     program: &Program,
     env: &Env,
@@ -180,29 +178,7 @@ pub fn assoc_is(
     let Verdict::Holds(held) = query.holds(ty, trait_, args) else {
         return None;
     };
-    let actual = match ty {
-        SolverType::Param(index) => {
-            let pinned_at = |written: &[SolverType]| {
-                let bound = ParamBound {
-                    trait_,
-                    args: written.to_vec(),
-                };
-                bound_answers(program, ty, &bound, trait_, args) == Verdict::Holds(())
-            };
-            // Not normalized: the projection names no arguments, so it would
-            // read a pin stated at others.
-            match stated_pin(env, *index, trait_, assoc, pinned_at) {
-                Some(pin) => query.normalized(&pin),
-                None => SolverType::Projection {
-                    base: Box::new(ty.clone()),
-                    trait_,
-                    assoc,
-                    args: Vec::new(),
-                },
-            }
-        }
-        _ => query.normalized(&held.assoc_at(assoc, &[])?),
-    };
+    let actual = query.member_of(ty, trait_, args, assoc, &held)?;
     Some(if Unifier::new(0).unify(expected, &actual) {
         Ok(())
     } else {
@@ -753,6 +729,7 @@ impl Query<'_> {
                             if !self.meets_pins(
                                 param.pins.iter().filter(|pin| pin.trait_ == bound.trait_),
                                 element,
+                                &args,
                                 &answer,
                                 &mut bindings,
                                 &mut deferred,
@@ -841,27 +818,24 @@ impl Query<'_> {
     /// call that settles it, and a rule answering without an impl (a trait
     /// every type holds, a projection's declared bounds) has no member to
     /// read. A pin naming a parameter still unbound binds it from the member.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each is a separate input of one check"
+    )]
     fn meets_pins<'p>(
         &mut self,
         pins: impl IntoIterator<Item = &'p Pin>,
         subject: &SolverType,
+        args: &[SolverType],
         answer: &Holds,
         bindings: &mut [Option<Binding>],
         deferred: &mut Vec<(SolverType, SolverType)>,
         unifier: &mut Unifier,
     ) -> bool {
         for pin in pins {
-            let actual = match answer.assoc_at(pin.assoc, &[]) {
-                Some(bound) => bound,
-                None if !matches!(subject, SolverType::Param(_)) => continue,
-                None => SolverType::Projection {
-                    base: Box::new(subject.clone()),
-                    trait_: pin.trait_,
-                    assoc: pin.assoc,
-                    args: Vec::new(),
-                },
+            let Some(actual) = self.member_of(subject, pin.trait_, args, pin.assoc, answer) else {
+                continue;
             };
-            let actual = self.normalized(&actual);
             let met = if let Some(expected) = self.at_bindings(&pin.ty, bindings, unifier) {
                 unifier.unify(&expected, &actual)
             } else {
@@ -874,6 +848,47 @@ impl Query<'_> {
             }
         }
         true
+    }
+
+    /// What `answer`, `subject`'s `trait_` at `args`, binds `assoc` to: the
+    /// impl's member, or for a parameter what the bounds in force at those
+    /// arguments pin, the projection itself where they pin none. `None` where
+    /// an answer binding nothing has no member to read.
+    fn member_of(
+        &mut self,
+        subject: &SolverType,
+        trait_: TraitDeclId,
+        args: &[SolverType],
+        assoc: AssocId,
+        answer: &Holds,
+    ) -> Option<SolverType> {
+        if let Some(member) = answer.assoc_at(assoc, &[]) {
+            return Some(self.normalized(&member));
+        }
+        let SolverType::Param(index) = subject else {
+            return None;
+        };
+        let program = self.program;
+        let pinned_at = |written: &[SolverType]| {
+            let bound = ParamBound {
+                trait_,
+                args: written.to_vec(),
+            };
+            bound_answers(program, subject, &bound, trait_, args) == Verdict::Holds(())
+        };
+        // Not normalized: the projection names no arguments, so it would
+        // read a pin stated at others.
+        Some(
+            match stated_pin(self.env, *index, trait_, assoc, pinned_at) {
+                Some(pin) => self.normalized(&pin),
+                None => SolverType::Projection {
+                    base: Box::new(subject.clone()),
+                    trait_,
+                    assoc,
+                    args: Vec::new(),
+                },
+            },
+        )
     }
 
     /// `def`'s target matched against `ty`, then its trait arguments against
@@ -1640,6 +1655,7 @@ pub(super) fn admits(program: &Program, env: &Env, source: &Source, ty: &SolverT
                 query.meets_pins(
                     source.pins.iter().filter(|pin| pin.trait_ == bound.trait_),
                     ty,
+                    &bound.args,
                     &answer,
                     &mut bindings,
                     &mut deferred,

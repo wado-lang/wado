@@ -3,7 +3,6 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::Arc;
 
 use crate::hashmap::{IndexMap, IndexSet};
 
@@ -59,7 +58,6 @@ use crate::synthesis::traits::{
 use crate::tir::{
     AssocTypeSig, EffectRef, EffectRows, ProjectionAnswer, RowVar, SlotProjections, TraitRef,
 };
-use crate::trait_solver::args_per_param;
 use crate::unparse::unparse_generic_params_into;
 
 /// Proof that a bound was asked and answered no. Its field is private here, so
@@ -3170,17 +3168,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         subject: TypeId,
         span: Span,
     ) {
-        let trait_env = Arc::clone(&self.tysys.trait_env);
-        let params = trait_env.trait_type_params(trait_);
-        let written: Vec<TypeId> = args_per_param(
-            written,
-            params.len(),
-            params.iter().position(|p| p.is_pack),
-            |run| self.tysys.type_table.borrow_mut().make_tuple(run),
-        )
-        .into_iter()
-        .map_while(|arg| arg)
-        .collect();
+        let written: Vec<TypeId> = (self.per_trait_param(trait_, written).into_iter())
+            .map_while(|arg| arg)
+            .collect();
         // A default may read `Self`, so it owes its bounds where it is filled:
         // `impl Tr for X` under `trait Tr<T: Q = Self>` owes `X: Q`. A position
         // with no default is the arity check's to report.
