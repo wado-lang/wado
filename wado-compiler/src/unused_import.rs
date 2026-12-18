@@ -175,7 +175,7 @@ fn implemented_trait(sem: &Semantics, resolutions: &Resolutions, block: DefId) -
         .items
         .iter()
         .find_map(|item| match item {
-            Item::Impl(b) if b.id == id => resolutions.head_decl(b.trait_type.as_ref()?),
+            Item::Impl(b) if b.id == id => resolutions.impl_trait_decl(b.trait_type.as_ref()?),
             _ => None,
         })
 }

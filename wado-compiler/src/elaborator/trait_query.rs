@@ -438,16 +438,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         impl_block: &'i ast::ImplBlock,
     ) -> Option<(&'i ast::Type, String, DefId)> {
         let trait_type = impl_block.trait_type.as_ref()?;
-        let decl = self.impl_trait_decl(trait_type)?;
+        let decl = self.tysys.resolutions.impl_trait_decl(trait_type)?;
         Some((trait_type, self.get_type_name(trait_type), decl))
-    }
-
-    /// The trait an `impl` header's trait position names.
-    pub(super) fn impl_trait_decl(&self, trait_type: &ast::Type) -> Option<DefId> {
-        let resolutions = &self.tysys.resolutions;
-        resolutions
-            .head_decl(trait_type)
-            .filter(|def| resolutions.defs().kind(*def).is_trait_like())
     }
 
     /// Enforce a trait's associated-type bounds (`type X: Bound`) against an

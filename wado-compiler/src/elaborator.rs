@@ -1350,9 +1350,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         let Some(trait_type) = &impl_block.trait_type else {
             return;
         };
-        // A name that resolves to nothing was reported where the impl header
+        // A head that names no trait was reported where the impl header
         // resolves (`UnknownTraitImpl`); it is no trait to judge here.
-        let Some(trait_) = self.tysys.resolutions.head_decl(trait_type) else {
+        let Some(trait_) = self.tysys.resolutions.impl_trait_decl(trait_type) else {
             return;
         };
         if let Some(on_bound) = self.tysys.on_bound_of(trait_) {
