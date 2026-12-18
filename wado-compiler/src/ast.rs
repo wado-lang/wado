@@ -14,6 +14,7 @@ use crate::escape::escape_string;
 use crate::hashmap::IndexMap;
 use crate::lexer::{LexError, WILDCARD};
 use crate::name::{UNIT_TYPE_NAME, repeated_element};
+use crate::path::is_cwd_relative;
 use crate::token::{Delimiter, Quote, Span};
 
 /// Identity of one `AstId` allocation space — one per parse. Each top-level
@@ -1364,6 +1365,33 @@ impl Module {
     /// Returns the inner attributes.
     pub fn inner_attributes(&self) -> &[InnerAttribute] {
         &self.inner_attributes
+    }
+
+    /// The functions it declares at its top level.
+    pub fn functions(&self) -> impl Iterator<Item = &Function> {
+        self.items.iter().filter_map(|item| {
+            let Item::Function(func) = item else {
+                return None;
+            };
+            Some(func)
+        })
+    }
+
+    /// The `use` declarations at its top level.
+    pub fn use_decls(&self) -> impl Iterator<Item = &UseDecl> {
+        self.items.iter().filter_map(|item| {
+            let Item::Use(use_decl) = item else {
+                return None;
+            };
+            Some(use_decl)
+        })
+    }
+
+    /// Whether it names its own world: a function of it maps to a world export
+    /// by `export(World::name)`.
+    #[must_use]
+    pub fn names_its_world(&self) -> bool {
+        self.functions().any(|func| !func.export_targets.is_empty())
     }
 
     /// Returns true if the module has the `#![no_prelude]` attribute.
@@ -2810,6 +2838,15 @@ impl ImportAttributes {
     #[must_use]
     pub fn is_generated(&self) -> bool {
         self.entries.contains_key(Self::GENERATOR)
+    }
+
+    /// The generator's `module`, where it names one by a relative path.
+    #[must_use]
+    pub fn generator_path(&self) -> Option<&str> {
+        let generator = self.get(Self::GENERATOR)?.as_object()?;
+        attr_value(generator, "module")
+            .and_then(AttrValue::as_str)
+            .filter(|module| is_cwd_relative(module))
     }
 
     /// Inline provider source (`with { provider: "./ext.wado" }`): a Wado file

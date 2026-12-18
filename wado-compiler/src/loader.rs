@@ -360,10 +360,7 @@ fn generated_import_fault(use_decl: &UseDecl) -> Option<GeneratedImportFault> {
     if cfg.contains_key("version") || cfg.contains_key("registry") {
         return Some(GeneratedImportFault::InlineSource);
     }
-    if attr_value(cfg, "module")
-        .and_then(AttrValue::as_str)
-        .is_some_and(is_cwd_relative)
-    {
+    if attrs.and_then(ImportAttributes::generator_path).is_some() {
         return Some(GeneratedImportFault::GeneratorByPath);
     }
     let mut inputs = vec![source];

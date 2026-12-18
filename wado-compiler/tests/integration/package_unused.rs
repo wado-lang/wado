@@ -3,6 +3,8 @@
 //! code. It reports the unused lints of every member, and anything else only
 //! where no entry's own compile judges it.
 
+use std::collections::BTreeMap;
+
 use crate::common::{in_memory_host, runtime};
 use wado_compiler::{Code, Diagnostic, Severity};
 use wado_compiler::{CompilerOptions, Lints, OptLevel, PackageSources};
@@ -22,8 +24,16 @@ fn package_unused_in(files: &[(&str, &str)], lints: Lints) -> Vec<(Code, String)
         .collect()
 }
 
+/// The world the tests' manifest gives its one entry, the first member.
+const LIB_WORLD: &str = "test:pkg/pkg";
+
 /// Everything the package compile of `files` reports.
 fn compile_package(files: &[(&str, &str)], lints: Lints) -> Vec<Diagnostic> {
+    compile_package_given(files, LIB_WORLD, lints)
+}
+
+/// [`compile_package`], its first member given `world`.
+fn compile_package_given(files: &[(&str, &str)], world: &str, lints: Lints) -> Vec<Diagnostic> {
     let rooted: Vec<(String, &str)> = files
         .iter()
         .map(|(path, source)| (format!("./{path}"), *source))
@@ -33,7 +43,7 @@ fn compile_package(files: &[(&str, &str)], lints: Lints) -> Vec<Diagnostic> {
     let package = PackageSources {
         root: ".".to_string(),
         members: files.iter().map(|(path, _)| (*path).to_string()).collect(),
-        entries: vec![files[0].0.to_string()],
+        given_worlds: BTreeMap::from([(files[0].0.to_string(), vec![world.to_string()])]),
     };
     let options = CompilerOptions {
         target_world: Some("test".to_string()),
@@ -75,7 +85,9 @@ test "impl" {
 "#;
 
 const SCRIPT: &str = r#"
-export fn run() { step(); }
+use { Command } from "wasi:cli";
+
+export(Command::run) fn run() { step(); }
 fn step() { }
 "#;
 
@@ -292,6 +304,67 @@ fn a_test_member_reports_its_errors() {
                 .is_some_and(|s| s.file.ends_with("bad_test.wado"))),
         "{diags:?}"
     );
+}
+
+/// The member-world errors the package compile of `files` reports, its first
+/// member given `world`, as `(file, message)` pairs.
+fn member_world_errors(files: &[(&str, &str)], world: &str) -> Vec<(String, String)> {
+    compile_package_given(files, world, Lints::default())
+        .into_iter()
+        .filter(|d| d.code == Code::MemberWorld)
+        .map(|d| (d.span.map(|s| s.file).unwrap_or_default(), d.message))
+        .collect()
+}
+
+#[test]
+fn a_member_exporting_with_no_world_is_an_error() {
+    let errors = member_world_errors(
+        &[
+            ("lib.wado", "pub fn api() -> i32 { return 1; }"),
+            ("tools/tool.wado", "export fn run() { }"),
+        ],
+        LIB_WORLD,
+    );
+    assert!(
+        matches!(&errors[..], [(file, _)] if file.ends_with("tools/tool.wado")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn a_member_naming_its_world_needs_no_other() {
+    let errors = member_world_errors(&[("lib.wado", LIB), ("impl.wado", IMPL), ("scripts/script.wado", SCRIPT)], LIB_WORLD);
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn a_member_an_entry_reaches_needs_no_world() {
+    let errors = member_world_errors(
+        &[
+            (
+                "lib.wado",
+                r#"use { part } from "./part.wado"; pub fn api() -> i32 { return part(); }"#,
+            ),
+            ("part.wado", "export fn part() -> i32 { return 1; }"),
+        ],
+        LIB_WORLD,
+    );
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn a_member_naming_a_world_it_was_not_given_is_an_error() {
+    let errors = member_world_errors(&[("main.wado", SCRIPT)], "wasi:http/service");
+    assert!(
+        matches!(&errors[..], [(file, _)] if file.ends_with("main.wado")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn a_member_naming_a_world_it_was_given_is_no_error() {
+    let errors = member_world_errors(&[("main.wado", SCRIPT)], "wasi:cli/command");
+    assert!(errors.is_empty(), "{errors:?}");
 }
 
 #[test]

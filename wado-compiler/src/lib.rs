@@ -246,6 +246,7 @@ pub(crate) fn missing_trait_message(type_name: &str, trait_name: &str, is_displa
 }
 
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use crate::hashmap::{IndexMap, IndexSet};
@@ -742,8 +743,10 @@ pub fn use_declaration(binding: &str, specifier: &str) -> String {
 pub struct PackageSources {
     pub root: String,
     pub members: Vec<String>,
-    /// The members the manifest declares: the `lib` entry and each world's.
-    pub entries: Vec<String>,
+    /// The worlds the package gives a member: the manifest's, to the `lib`
+    /// entry and each world's, and `core:kiln/generator` to a generator a
+    /// clause names by path.
+    pub given_worlds: BTreeMap<String, Vec<String>>,
 }
 
 impl PackageSources {
@@ -759,19 +762,25 @@ impl PackageSources {
             .collect()
     }
 
-    /// What `load`, this package's, makes its members: the entries, and what
-    /// they reach by `use`.
+    /// What `load`, this package's, makes its members: the entries, those given
+    /// a world and those naming their own, and what they reach by `use`.
     fn scope(&self, load: &loader::LoadResult) -> PackageScope {
         let imports =
             |source: &ModuleSource| load.imports.get(source).map_or(&[][..], Vec::as_slice);
         let members = imports(&load.entry_module_source);
         assert_eq!(members.len(), self.members.len(), "one module per member");
-        let entries: IndexSet<ModuleSource> = (members.iter().zip(&self.members))
-            .filter(|(_, path)| self.entries.contains(path))
-            .map(|(source, _)| source.clone())
+        let given: IndexMap<ModuleSource, Vec<String>> = (members.iter().zip(&self.members))
+            .filter_map(|(source, path)| Some((source.clone(), self.given_worlds.get(path)?.clone())))
+            .collect();
+        let entries: IndexSet<ModuleSource> = members
+            .iter()
+            .filter(|source| given.contains_key(*source) || load.modules[*source].names_its_world())
+            .cloned()
             .collect();
         let production = reach(entries.iter(), |source| imports(source).iter().collect());
         PackageScope {
+            members: members.to_vec(),
+            given,
             entries,
             production,
         }

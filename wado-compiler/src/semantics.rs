@@ -10,11 +10,13 @@ use std::sync::Arc;
 
 use crate::analyze::Analyzer;
 use crate::ast::{
-    AstId, AstIdSpace, AstVisitor, Expr, IdCollector, ImplBlock, Item, Module, SelfKind, UseDecl,
-    Visibility,
+    AstId, AstIdSpace, AstVisitor, ExportTarget, Expr, IdCollector, ImplBlock, Item, Module,
+    SelfKind, UseDecl, Visibility,
 };
 use crate::ast_index::{AstIndex, FunctionLocation};
-use crate::compiler_host::{Code, CompilerHost, ErasedHost, LocalBoxFuture, LogLevel};
+use crate::compiler_host::{
+    Code, CompilerHost, Diagnostic, DiagnosticSpan, ErasedHost, LocalBoxFuture, LogLevel, Severity,
+};
 use crate::compiler_trace;
 use crate::component_model::{CmInterfaceRegistry, UserCmError, declares_cm_binding};
 use crate::coverage::{CoverageMap, CoverageScope, plan_module, render_plan};
@@ -22,7 +24,7 @@ use crate::defs::DefId;
 use crate::effect_check::BodyFacts;
 use crate::elaborator::Elaborator;
 use crate::elaborator::assert::render_plans;
-use crate::elaborator::liveness::{Liveness, LivenessScope};
+use crate::elaborator::liveness::{Liveness, LivenessScope, PackageScope};
 use crate::elaborator::orchestration::{AnnotateState, rt_unreachable_calls};
 use crate::elaborator::sem::types::{
     CoercionKind, DesugarKind, FallbackSite, MethodDispatch, TypeAnnotations,
@@ -1819,6 +1821,14 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
 
     let cm_bound = lower_ok && register_user_cm_bindings(&mut state, &load_result.modules, logger);
 
+    if lower_ok && let LivenessScope::Package(package) = liveness_scope {
+        check_member_worlds(
+            package,
+            &load_result.modules,
+            &state.tysys.resolutions,
+            logger,
+        );
+    }
     let export_mappings = if lower_ok {
         export_mappings_of(
             &load_result.modules,
@@ -1873,39 +1883,89 @@ fn export_mappings_of(
     resolutions: &Resolutions,
 ) -> ExportMappings {
     let defs = resolutions.defs();
-    let functions = modules[entry].items.iter().filter_map(|item| {
-        let Item::Function(func) = item else {
-            return None;
-        };
-        Some(func)
-    });
-    let mappings = functions
+    let mappings = modules[entry]
+        .functions()
         .flat_map(|func| {
-            func.export_targets.iter().map(move |target| {
-                let world_def = resolutions
-                    .declared(target.id)
-                    .expect("lowering rejects an export target naming no world");
-                let world_id = defs.ast_id(world_def);
-                let world = modules[defs.module(world_def)]
-                    .items
-                    .iter()
-                    .find_map(|item| {
-                        let Item::World(world) = item else {
-                            return None;
-                        };
-                        (world.id == world_id).then_some(world)
-                    })
-                    .expect("a world def is a world declaration in its module");
-                ExportMapping {
-                    world: world_key(world),
-                    export_name: target.name.clone(),
-                    function: defs.def_at(func.id),
-                    function_name: func.name.clone(),
-                }
+            func.export_targets.iter().map(move |target| ExportMapping {
+                world: world_named(target, modules, resolutions)
+                    .expect("lowering rejects an export target naming no world"),
+                export_name: target.name.clone(),
+                function: defs.def_at(func.id),
+                function_name: func.name.clone(),
             })
         })
         .collect();
     ExportMappings::new(mappings)
+}
+
+/// The [`world_key`] of the world `target` names, none when it names no world.
+fn world_named(
+    target: &ExportTarget,
+    modules: &IndexMap<ModuleSource, Module>,
+    resolutions: &Resolutions,
+) -> Option<String> {
+    let defs = resolutions.defs();
+    let world_def = resolutions.declared(target.id)?;
+    let world_id = defs.ast_id(world_def);
+    modules[defs.module(world_def)].items.iter().find_map(|item| {
+        let Item::World(world) = item else {
+            return None;
+        };
+        (world.id == world_id).then(|| world_key(world))
+    })
+}
+
+/// Hold each member of `package` to the worlds it is given: a member given
+/// some names no other in `export(World::name)`, and one exporting a function
+/// is given a world, names one, or is part of an entry's program.
+fn check_member_worlds<H: CompilerHost>(
+    package: &PackageScope,
+    modules: &IndexMap<ModuleSource, Module>,
+    resolutions: &Resolutions,
+    logger: &Logger<'_, H>,
+) {
+    let error = |member: &ModuleSource, message: String, span: &Span| {
+        let _ = logger.error(Diagnostic {
+            severity: Severity::Error,
+            code: Code::MemberWorld,
+            message,
+            span: Some(DiagnosticSpan::from_span(span, Some(&member.source_path()))),
+        });
+    };
+    for member in &package.members {
+        let module = &modules[member];
+        if let Some(given) = package.given.get(member) {
+            for target in module.functions().flat_map(|func| &func.export_targets) {
+                if let Some(world) = world_named(target, modules, resolutions)
+                    && !given.contains(&world)
+                {
+                    let given = given.join("`, `");
+                    error(
+                        member,
+                        format!(
+                            "`{}` names the world `{world}`, which the package does not \
+                             give this module; it is given `{given}`",
+                            target.world,
+                        ),
+                        &target.span,
+                    );
+                }
+            }
+        } else if !package.production.contains(member)
+            && let Some(func) = module.functions().find(|func| func.is_export)
+        {
+            error(
+                member,
+                format!(
+                    "`{}` is exported, but nothing gives this module a world: \
+                     name it with `export(World::{})`, or map the module to a world \
+                     in `wado.toml`",
+                    func.name, func.name,
+                ),
+                &func.name_span,
+            );
+        }
+    }
 }
 
 /// Register the CM bindings the program's own modules and its dependencies

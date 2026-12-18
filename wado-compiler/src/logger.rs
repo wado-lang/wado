@@ -93,8 +93,8 @@ impl<'a, H: CompilerHost> Logger<'a, H> {
     }
 
     /// Leave the diagnostics located in `files` to the compiles that judge
-    /// them, all but the unused lints: those are what only this compile
-    /// decides. A diagnostic judges the source as written, so the other
+    /// them, all but what only this compile decides
+    /// ([`Code::is_package_judgement`]). A diagnostic judges the source as written, so the other
     /// compile reports the same one. An error still counts here.
     pub fn defer_to_other_compiles(&self, files: impl IntoIterator<Item = String>) {
         self.judged_elsewhere.borrow_mut().extend(files);
@@ -158,7 +158,7 @@ impl<'a, H: CompilerHost> Logger<'a, H> {
         let diag = self.attributed(diag);
         let judged_elsewhere = (diag.span.as_ref())
             .is_some_and(|span| self.judged_elsewhere.borrow().contains(&span.file));
-        if judged_elsewhere && !diag.code.is_unused_lint() {
+        if judged_elsewhere && !diag.code.is_package_judgement() {
             return;
         }
         self.host.emit_diagnostic(diag);

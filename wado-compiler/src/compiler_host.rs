@@ -277,6 +277,9 @@ pub enum Code {
     /// A program for a world other than the test world reaches a package only
     /// `wado test` supplies (`core:fuel`).
     TestWorldOnlyImport,
+    /// A package member that exports a function and that nothing gives a
+    /// world, or whose `export(World::name)` names a world it was not given.
+    MemberWorld,
     /// A `use ... from "<path>"` names a generator, but no invocation produced a
     /// module for it, so there is nothing to import.
     KilnNoGeneratedModule,
@@ -346,6 +349,12 @@ impl Code {
                 | Code::UnusedVariable
                 | Code::UnusedParameter
         )
+    }
+
+    /// Whether only a compile of the whole package decides it: what one module
+    /// leaves unused, and what gives a member its world.
+    pub fn is_package_judgement(&self) -> bool {
+        self.is_unused_lint() || *self == Code::MemberWorld
     }
 }
 
@@ -430,6 +439,7 @@ impl std::fmt::Display for Code {
             Code::KilnGeneratorForbiddenImport => "KILN_GENERATOR_FORBIDDEN_IMPORT",
             Code::KilnProbeSignature => "KILN_PROBE_SIGNATURE",
             Code::TestWorldOnlyImport => "TEST_WORLD_ONLY_IMPORT",
+            Code::MemberWorld => "MEMBER_WORLD",
             Code::KilnNoGeneratedModule => "KILN_NO_GENERATED_MODULE",
             Code::KilnGeneratedModified => "KILN_GENERATED_MODIFIED",
             Code::KilnHeaderMismatch => "KILN_HEADER_MISMATCH",

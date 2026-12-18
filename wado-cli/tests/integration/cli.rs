@@ -10,7 +10,7 @@ use wado_host::runner::embedded_entry;
 #[cfg(unix)]
 use wado_host::sandbox;
 
-use crate::common::{custom_sections, wado, wado_in, wado_test};
+use crate::common::{custom_sections, wado, wado_in, wado_test, write_kiln_project};
 
 /// A project under a directory whose name contains a space must compile. The
 /// entry is passed by ABSOLUTE path so the Kiln harvest uses an absolute
@@ -1040,6 +1040,47 @@ fn test_check_with_no_file_checks_every_declared_world() {
     // The library world alone is satisfied, so selecting it passes.
     std::fs::write(dir.join("main.wado"), "export fn run() { let _ = 1; }\n").unwrap();
     wado().current_dir(dir).arg("check").assert().success();
+}
+
+/// Past the manifest's entries, a member is given a world by a generator
+/// clause naming it, or names its own; one that exports with neither fails.
+#[test]
+fn test_check_gives_each_member_a_world() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    write_kiln_project(
+        root,
+        "worlds",
+        r#"use { Request, Response, OutputFile, Error } from "core:kiln";
+
+export fn generate(req: Request) -> Result<Response, Error> {
+    return Result::Ok(Response {
+        files: [OutputFile {
+            path: "hello.wado",
+            content: `${req.origin().header()}pub fn hello() -> i32 { return 1; }\n`,
+            is_entry: true,
+        }],
+    });
+}
+"#,
+        b"schema\n",
+    );
+    std::fs::write(
+        root.join("tool.wado"),
+        "use { Command } from \"wasi:cli\";\n\
+         export(Command::run) fn main() {}\n",
+    )
+    .unwrap();
+    wado_in(root).arg("check").assert().success();
+
+    std::fs::write(root.join("stray.wado"), "export fn run() {}\n").unwrap();
+    wado_in(root)
+        .arg("check")
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(
+            "`run` is exported, but nothing gives this module a world",
+        ));
 }
 
 /// Checking a package decides unused items over all its files: a test file's

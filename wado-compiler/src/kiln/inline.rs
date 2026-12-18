@@ -7,7 +7,7 @@
 use sha2::{Digest, Sha256};
 
 use crate::ast::{
-    AttrEntry, AttrObject, AttrValue, ImportAttributes, Item, Module, UseDecl, attr_value,
+    AttrEntry, AttrObject, AttrValue, ImportAttributes, Module, UseDecl, attr_value,
 };
 use crate::compiler_host::{Code, Diagnostic, Severity};
 use crate::hashmap::IndexMap;
@@ -163,7 +163,7 @@ where
     let mut by_tuple: IndexMap<String, Invocation> = IndexMap::default();
 
     for (module_path, module) in modules {
-        for use_decl in use_decls_of(module) {
+        for use_decl in module.use_decls() {
             let Some(attrs) = use_decl.attributes.as_ref().filter(|a| a.is_generated()) else {
                 continue;
             };
@@ -274,12 +274,6 @@ pub fn located_apart_message(
     )
 }
 
-fn use_decls_of(module: &Module) -> impl Iterator<Item = &UseDecl> {
-    module.items.iter().filter_map(|it| match it {
-        Item::Use(u) => Some(u),
-        _ => None,
-    })
-}
 
 /// One generated import: the module declaring it, the manifest root its paths
 /// are read from, the package whose root they are named from, the `use`, and
@@ -945,7 +939,7 @@ fn use_error(module_path: &str, use_decl: &UseDecl, message: String) -> Diagnost
 mod tests {
     use super::collect_inline_invocations as collect_in_package;
     use super::*;
-    use crate::ast::{AstId, AttrItem, StrLit, UseItem, Visibility};
+    use crate::ast::{AstId, AttrItem, Item, StrLit, UseItem, Visibility};
     use crate::compiler_host::{Code, Severity};
     use crate::token::Span;
     use std::assert_matches;

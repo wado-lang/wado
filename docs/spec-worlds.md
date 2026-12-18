@@ -122,9 +122,6 @@ function and that no rule gives a world is an error too: a bare
 `export fn run()` names no world outside an entry module the manifest names.
 A tool or a script in a package therefore writes `export(Command::run)`.
 
-> Not yet implemented: no member's world is decided from its targets or from a
-> generator clause, and neither error is reported.
-
 Rationale: [WEP: Package Manifest](./wep-2026-02-14-package-manifest.md) and
 [WEP: World Conformance](./wep-2026-01-16-world-conformance-and-export.md).
 

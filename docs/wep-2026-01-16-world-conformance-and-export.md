@@ -196,19 +196,11 @@ export(Command::run, Daemon::run) fn run() {
 - **Extended `export` syntax**: `export(World::name)` adds a form to learn
 - **An entry module the manifest names shows no world in source**: a reader learns it from the manifest
 
-## Roadmap
-
-1. Decide each member's world as [World Selection](#world-selection) states,
-   and report a member whose world is undecided or contradicted. Done when
-   `wado check` reports both, and the repository's tools and scripts name their
-   worlds.
-2. `wado check` compiles each entry module for its own world: each module the
-   manifest names, each member that names its world, and each generator a
-   clause names by path. Done when a generator or a tool in a package checks
-   clean under its world.
-
 ## Known gaps
 
+- A member that names `core:kiln/generator` only in its own `export(…)`, with
+  no clause naming it by path, is not refused the imports a generator may not
+  take, and its `generate` is not adapted to the Request resource.
 - Type export, `export(World::Type) struct`, does not parse.
 - Only a standard library world can be named in `export(…)`: a world a package
   declares is not registered, so the compiler reports it as one no compilation

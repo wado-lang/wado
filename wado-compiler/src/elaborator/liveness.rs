@@ -45,8 +45,12 @@ pub(crate) enum LivenessScope {
 
 /// One package's modules, sorted by what they are for.
 pub(crate) struct PackageScope {
-    /// The modules its manifest declares. Their `pub` items, and what they
-    /// re-export, are what the package offers.
+    /// Every member, in the package's order.
+    pub(crate) members: Vec<ModuleSource>,
+    /// The worlds the package gives a member, by the member.
+    pub(crate) given: IndexMap<ModuleSource, Vec<String>>,
+    /// The members given a world or naming their own. Their `pub` items, and
+    /// what they re-export, are what the package offers.
     pub(crate) entries: IndexSet<ModuleSource>,
     /// What the entries reach by `use`: production code. A member outside it
     /// is test code.

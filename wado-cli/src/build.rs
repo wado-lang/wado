@@ -281,6 +281,15 @@ pub struct BuildTarget {
     pub target_world: Option<String>,
 }
 
+impl BuildTarget {
+    /// The world it builds for, the library world or a hosted one.
+    pub fn world(&self) -> &str {
+        (self.lib_world.as_deref())
+            .or(self.target_world.as_deref())
+            .expect("a build target names exactly one world")
+    }
+}
+
 /// Every world the package declares: the library world (`[package].lib`) plus
 /// each `[world]` entry. Unlike publish, `build` builds all of them regardless
 /// of a world's `publish = false` — opting out of publishing does not opt out

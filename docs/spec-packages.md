@@ -1077,9 +1077,6 @@ worlds. Given a file, it checks that file alone, for its worlds, or else for
 the library world, which asks for no entry point. `--world` selects another
 world either way.
 
-> Not yet implemented: `wado check` checks only the modules the manifest names
-> for their worlds.
-
 ### The Dependency Cache
 
 Git and registry dependencies are kept under the Wado root, a directory a
