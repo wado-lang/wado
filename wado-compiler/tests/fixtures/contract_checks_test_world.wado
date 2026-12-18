@@ -175,9 +175,10 @@ test "a checked call writes through a global's field" {
     assert PAIR.x == 7;
 }
 
-// The clauses read each borrowed parameter as the callee receives it: the
-// object the borrow reached where the argument is evaluated, whatever a later
-// argument does to the place.
+// A scoped `&mut` reaches the callee as a copy taken where the argument is
+// evaluated, and the clauses read that copy. Any other borrowed place the
+// clauses spell again, as a store back does, so they read what a later
+// argument put there.
 
 fn bump(o: &mut i32, _v: i32)
     contract *o >= 0
@@ -211,9 +212,12 @@ test "a later argument replacing a global does not move what the clauses read" {
     bump(&mut PAIR.x, replace_pair());
     PAIR = Pair { x: 1, y: 0 };
     unchecked bump(&mut PAIR.x, replace_pair());
+}
+
+#[expect_trap]
+test "the clauses read a borrowed global a later argument replaced" {
     PAIR = Pair { x: 1, y: 0 };
     bump_pair(&mut PAIR, replace_pair());
-    assert PAIR.x == -5;
 }
 
 #[allow(lost_write)]

@@ -426,11 +426,8 @@ API waits for a program outside the standard library that needs one.
    each direct call into a call to the twin whose last argument evaluates the
    clauses once every argument is evaluated, so the call stays the place an
    index names. A place the callee borrows stays in the call, its parts bound,
-   since lowering reads a call's borrowed places off the call. The clauses read
-   the borrow from a snapshot taken at the first evaluation after the
-   argument, as a later argument may replace what the place reaches; a local
-   needs none, its spelling naming the slot the callee reads. The last
-   argument, where it is a place, stays in the call too. Every other argument
+   and the clauses spell it again, as a store back does. The last argument,
+   where it is a place, stays in the call too. Every other argument
    is bound where it is evaluated: the last argument's by a `let` in its own
    block, which the clauses after it share, an earlier one's by assignment to
    a local of the function. A `let` there would scope the local out of the
