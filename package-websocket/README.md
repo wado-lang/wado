@@ -12,6 +12,8 @@ and lists each rule of the RFCs it follows.
 answers each before asking for the next. This echo server accepts every client
 on port 8080:
 
+<!-- {"source": "./tests/readme_test.wado"} -->
+
 ```wado
 use { Stdout, println } from "core:cli";
 use { IpSocketAddress, Ipv4SocketAddress, TcpSocket } from "wasi:sockets";
@@ -19,7 +21,10 @@ use { MonotonicClock } from "wasi:clocks";
 use { listen } from "wado-lang:websocket";
 
 export fn run() with (Stdout, TcpSocket, MonotonicClock) {
-    let address = IpSocketAddress::Ipv4(Ipv4SocketAddress { port: 8080, address: [127, 0, 0, 1] });
+    let address = IpSocketAddress::Ipv4(Ipv4SocketAddress {
+        port: 8080,
+        address: [127, 0, 0, 1],
+    });
     let mut server = listen(address).unwrap();
     while let Some(event) = server.next() {
         match event {
