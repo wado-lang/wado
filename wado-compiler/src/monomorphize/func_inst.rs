@@ -2960,12 +2960,13 @@ impl Monomorphizer {
         } else if info.is_type_param_receiver && !type_names.is_empty() {
             // Use the (already-substituted) receiver type to find the concrete name.
             let inner = type_table.peel_refs(receiver_type_id);
-            // For newtypes/flags: first try the newtype's own name (e.g., "Meters"),
-            // then fall back to the base type name (e.g., "f64") if no direct impl exists.
+            // The link of the receiver's chain the order selects names the
+            // call: the receiver where its own written impl answers.
             let candidate = self.named_by_impl(info.at_owner(&type_table.fq_type_name(inner)));
-            if self.functions.has_impl(&candidate)
-                || self.reflect_blanket_claims(&info, inner, type_table)
-            {
+            let written_at_receiver = info.trait_name.as_ref().is_some_and(|trait_name| {
+                written_impl_at(&self.functions.trait_env, trait_name, inner, type_table)
+            });
+            if written_at_receiver || self.reflect_blanket_claims(&info, inner, type_table) {
                 candidate
             } else if let Some(link) = info.trait_name.as_ref().and_then(|trait_name| {
                 written_newtype_link(&self.functions.trait_env, trait_name, inner, type_table)
