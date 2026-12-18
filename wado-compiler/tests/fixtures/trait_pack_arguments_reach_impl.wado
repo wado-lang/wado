@@ -65,6 +65,29 @@ fn bare<T: Tr>(t: &T) -> i32 {
     return t.a().uses();
 }
 
+// An impl whose pack only the trait reference sets takes an empty run too.
+
+trait Set<X> with () {
+    fn n(&self) -> i32;
+}
+
+struct Host {}
+
+impl<..T> Set<[..T]> for Host {
+    fn n(&self) -> i32 { return 7; }
+}
+
+fn via_set<H: Set<[]>>(h: &H) -> i32 {
+    return h.n();
+}
+
+test "a pack the trait reference sets may be empty" {
+    let h = Host {};
+    assert via_set(&h) == 7;
+    assert Set::<[]>::n(&h) == 7;
+    assert Set::<[i32, bool]>::n(&h) == 7;
+}
+
 test "a bare bound reads an empty run" {
     assert bare(&P {}) == 3;
 }

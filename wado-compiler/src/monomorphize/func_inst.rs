@@ -1135,23 +1135,28 @@ impl Monomorphizer {
                     .impl_slots(type_table, None, block, &key.impl_type_args);
         } else {
             // A key in slot order holds one argument per parameter, a pack's
-            // run as one tuple. Any other is the impl's arguments written flat,
-            // a pack taking the run its neighbours leave over and a projected
-            // pack answered whole, at one position. Positions are indices.
+            // run as one tuple, and none for a pack whose run is empty: the
+            // receiver places no slot of `impl<..T> Tr<[..T]> for Host`. Any
+            // other is the impl's arguments written flat, a pack taking the run
+            // its neighbours leave over and a projected pack answered whole, at
+            // one position. Positions are indices.
             let pack = (generic.impl_type_params.iter())
                 .find(|p| p.is_pack && !p.projected)
-                .map(|p| p.id.index as usize)
-                .filter(|_| !one_arg_per_param);
+                .map(|p| p.id.index as usize);
             let per_param = args_per_param(
                 &key.impl_type_args,
                 generic.impl_type_params.len(),
-                pack,
+                pack.filter(|_| !one_arg_per_param),
                 |run| type_table.make_tuple(run),
             );
             for param in &generic.impl_type_params {
-                if let Some(&Some(arg)) = per_param.get(param.id.index as usize) {
-                    substitution.insert(param.id, arg);
-                }
+                let at = param.id.index as usize;
+                let arg = match per_param.get(at) {
+                    Some(&Some(arg)) => arg,
+                    _ if pack == Some(at) => type_table.make_tuple(Vec::new()),
+                    _ => continue,
+                };
+                substitution.insert(param.id, arg);
             }
         }
         for param in &generic.impl_type_params {
