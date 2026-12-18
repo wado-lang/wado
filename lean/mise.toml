@@ -29,8 +29,34 @@ mkdir Translated
 (cd .. && wado lean --tests lean/harness/loop_nest.wado -o lean/Translated/LoopNest.lean)
 libraries=(Zlib Wado Translated Checks Runtime Checksum Inflate Deflate RoundTrip)
 lake build "${libraries[@]}"
-mapfile -t modules < <(lake query "${libraries[@]/%/:modules}")
-lake exe check-axioms "${modules[@]}"
+mise run check-axioms-test
+# A variable, not a process substitution, so that `set -e` sees a failed query.
+modules=$(lake query "${libraries[@]/%/:modules}")
+lake exe check-axioms $modules
+"""
+
+[tasks.check-axioms-test]
+description = "Check that check-axioms flags exactly what checks/axioms/expected.txt lists in the modules under checks/axioms, and refuses an empty list"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+lake build check-axioms
+out=../scratchpad/check-axioms-test
+rm -rf "$out"
+mkdir -p "$out"
+export LEAN_PATH="$out:$(lake env printenv LEAN_PATH)"
+for module in AxiomsBase AxiomsUse; do
+  lean -R checks/axioms -o "$out/$module.olean" "checks/axioms/$module.lean" > /dev/null
+done
+if .lake/build/bin/check-axioms AxiomsUse 2> "$out/found.txt"; then
+  echo "check-axioms passed modules that use other axioms" >&2
+  exit 1
+fi
+sort "$out/found.txt" | diff checks/axioms/expected.txt -
+if .lake/build/bin/check-axioms 2> /dev/null; then
+  echo "check-axioms passed an empty list" >&2
+  exit 1
+fi
 """
 
 [tasks.zlib-check]

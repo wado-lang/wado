@@ -24,7 +24,7 @@ statements, not the proofs.
   `Classical.choice`, `Quot.sound`), as `sorry`, `native_decide` and
   `bv_decide` each do. It cannot catch two things: an axiom added to its
   `permitted` list, and a library of proofs left out of the `libraries` that
-  `mise.toml`'s translate task builds and checks.
+  `mise.toml`'s translate task builds, whose modules nothing in them imports.
 
 ## What to skip
 

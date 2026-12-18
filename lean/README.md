@@ -91,8 +91,11 @@ translated function also rests on `Wado/Prelude.lean` and on `wado lean`
 translating as [AGENTS.md](./AGENTS.md#rules) requires. Each proof
 uses only Lean's standard axioms (`propext`, `Classical.choice` and
 `Quot.sound`). `mise run lean-translate` ends with `check-axioms`
-(`CheckAxioms.lean`), which fails on any declaration of the libraries it builds
-that depends on another axiom, as `sorry` and `native_decide` do.
+(`CheckAxioms.lean`), which fails on any declaration that depends on another
+axiom, as `sorry` and `native_decide` do. It reads every module outside Lean's
+toolchain that the libraries the task builds import, those included.
+`mise run -C lean check-axioms-test` checks it against the modules under
+`checks/axioms/`.
 
 - The transcription of RFC 1951. `lengthRows_cover` and `distanceRows_cover`:
   the tables of section 3.2.5 cover lengths 3 to 258 and distances 1 to 32768,
