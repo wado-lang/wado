@@ -1293,12 +1293,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     fn param_space_of(&mut self, decl: DefId, args: &[TypeId]) -> ParamSpace {
         let trait_env = Arc::clone(&self.tysys.trait_env);
         let params = trait_env.trait_type_params(decl);
-        let args = args_per_param(
-            args,
-            params.len(),
-            params.iter().position(|p| p.is_pack),
-            |run| self.tysys.type_table.borrow_mut().make_tuple(run),
-        );
+        let args = self.per_trait_param(decl, args);
         let mut space = ParamSpace::new();
         for (index, param) in params.iter().enumerate() {
             let arg = match (args.get(index).copied().flatten(), param.default.clone()) {
@@ -1592,7 +1587,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // An interface or a resource declares no defaults to fill.
             return Some(written.to_vec());
         };
-        if written.len() > frame.params.len() {
+        // A pack takes whatever run its neighbours leave over.
+        if frame.pack.is_none() && written.len() > frame.params.len() {
             return None;
         }
         let filled = self
@@ -1863,6 +1859,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         (resolved != TypeTable::UNKNOWN).then_some(resolved)
     }
 
+    /// `trait_`'s flat `args`, one per parameter: a pack's run as one tuple.
+    pub(super) fn per_trait_param(&self, trait_: DefId, args: &[TypeId]) -> Vec<Option<TypeId>> {
+        let params = self.tysys.trait_env.trait_type_params(trait_);
+        args_per_param(
+            args,
+            params.len(),
+            params.iter().position(|p| p.is_pack),
+            |run| self.tysys.type_table.borrow_mut().make_tuple(run),
+        )
+    }
+
     /// The trait's parameters as `owning_trait`'s declaration of `assoc`
     /// reads them, reached at `trait_args`. The family's own parameters shadow
     /// a trait parameter they share a name with.
@@ -1883,14 +1890,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .collect();
         let mut out = DeclaringSpace::default();
         let params = self.tysys.trait_env.trait_type_params(owning_trait);
+        let per_param = trait_args.map(|args| self.per_trait_param(owning_trait, args));
         for (index, param) in params.iter().enumerate() {
             if family.contains(&param.name.as_str()) {
                 continue;
             }
-            match trait_args {
-                Some(args) => out
+            match per_param
+                .as_ref()
+                .and_then(|args| args.get(index).copied().flatten())
+            {
+                Some(arg) => out
                     .space
-                    .push((ParamRef::of(owning_trait, &param.name), args[index])),
+                    .push((ParamRef::of(owning_trait, &param.name), arg)),
                 None => out.unknown.push(param.name.clone()),
             }
         }

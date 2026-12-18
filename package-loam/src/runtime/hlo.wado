@@ -45,13 +45,28 @@ use {
 /// StableHLO has no error function.
 pub enum Unary {
     Abs,
+    Acos,
+    Acosh,
+    Asin,
+    Asinh,
+    Atan,
+    Atanh,
+    Ceil,
+    Cosh,
+    Cosine,
     Erf,
     Exponential,
+    Floor,
     Log,
     Logistic,
     Negate,
+    /// Rounds to the nearest integer, a tie to the even one.
+    RoundNearestEven,
     Rsqrt,
+    Sine,
+    Sinh,
     Sqrt,
+    Tan,
     Tanh,
 }
 
@@ -63,6 +78,8 @@ pub enum Binary {
     Minimum,
     Multiply,
     Power,
+    /// `a - trunc(a / b) * b`, exactly: the sign of `a`, as C's `fmod`.
+    Remainder,
     Subtract,
 }
 
@@ -2197,13 +2214,27 @@ struct Spatial {
 fn unary_f32(op: Unary, v: f32) -> f32 {
     return match op {
         _::Abs => f32::abs(v),
+        _::Acos => f32::acos(v),
+        _::Acosh => f32::acosh(v),
+        _::Asin => f32::asin(v),
+        _::Asinh => f32::asinh(v),
+        _::Atan => f32::atan(v),
+        _::Atanh => f32::atanh(v),
+        _::Ceil => f32::ceil(v),
+        _::Cosh => f32::cosh(v),
+        _::Cosine => f32::cos(v),
         _::Erf => f32::erf(v),
         _::Exponential => f32::exp(v),
+        _::Floor => f32::floor(v),
         _::Log => f32::ln(v),
         _::Logistic => sigmoid_f32(v),
         _::Negate => -v,
+        _::RoundNearestEven => f32::round_ties_even(v),
         _::Rsqrt => 1.0 / f32::sqrt(v),
+        _::Sine => f32::sin(v),
+        _::Sinh => f32::sinh(v),
         _::Sqrt => f32::sqrt(v),
+        _::Tan => f32::tan(v),
         _::Tanh => f32::tanh(v),
     };
 }
@@ -2218,6 +2249,7 @@ fn binary_f32(op: Binary, a: f32, b: f32) -> f32 {
         _::Minimum => f32::ieee754_min(a, b),
         _::Multiply => a * b,
         _::Power => f32::pow(a, b),
+        _::Remainder => f32::fmod(a, b),
         _::Subtract => a - b,
     };
 }
@@ -2231,11 +2263,12 @@ fn binary_i64(op: Binary, a: i64, b: i64) -> i64 {
         _::Minimum => i64::min(a, b),
         _::Multiply => a * b,
         _::Power => unreachable(),
+        _::Remainder => a % b,
         _::Subtract => a - b,
     };
 }
 
-fn compared_f32(direction: Comparison, a: f32, b: f32) -> bool {
+internal fn compared_f32(direction: Comparison, a: f32, b: f32) -> bool {
     return match direction {
         _::Eq => a.ieee754_eq(b),
         _::Ne => !a.ieee754_eq(b),
@@ -2246,7 +2279,7 @@ fn compared_f32(direction: Comparison, a: f32, b: f32) -> bool {
     };
 }
 
-fn compared_i64(direction: Comparison, a: i64, b: i64) -> bool {
+internal fn compared_i64(direction: Comparison, a: i64, b: i64) -> bool {
     return match direction {
         _::Eq => a == b,
         _::Ne => a != b,

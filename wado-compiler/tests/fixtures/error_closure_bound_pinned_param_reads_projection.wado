@@ -1,0 +1,34 @@
+// A closure bound a pin settles may read a projection off another parameter,
+// and that projection holds or the impl does not answer: `Out = fn(bool)` does
+// not fit `fn(I::Item)` where `Item` is `i32`. The impl answering a bound is
+// the impl a call through it dispatches to, so the bound is refused rather
+// than met by an impl the dispatch cannot find.
+
+trait Source with () { type Out; }
+
+trait Input with () { type Item; }
+
+trait Tag with () { fn tag(&self) -> i32; }
+
+struct Pair<T, I> { t: T, i: I }
+
+impl<T: Source<Out = F>, F: fn(I::Item), I: Input> Tag for Pair<T, I> {
+    fn tag(&self) -> i32 { return 1; }
+}
+
+fn needs<X: Tag>(x: &X) -> i32 { return x.tag(); }
+
+struct Src {}
+
+impl Source for Src { type Out = fn(bool); }
+
+struct In {}
+
+impl Input for In { type Item = i32; }
+
+export fn run() {
+    needs(&Pair { t: Src {}, i: In {} });
+}
+
+__DATA__
+{"compile_error": ":30:5: analysis error: type 'Pair<Src, In>' does not implement trait 'Tag' required by bound on 'X'"}

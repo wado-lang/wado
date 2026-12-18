@@ -1,7 +1,7 @@
 //! The checks that read the program alone — no receiver, no bounds in force.
 
 use super::program::{
-    ImplDef, ImplId, ImplOrigin, ParamBound, Pin, Program, SolverType, TraitDeclId,
+    FnBound, ImplDef, ImplId, ImplOrigin, ParamBound, Pin, Program, SolverType, TraitDeclId,
 };
 use crate::hashmap::IndexMap;
 
@@ -54,12 +54,12 @@ pub fn mark_rejected(program: &mut Program) {
 }
 
 /// What makes two impls one: trait, arguments at defaults, target, and each
-/// parameter's bounds and pins as sets.
+/// parameter's bounds and pins as sets, with its closure bound.
 type ImplKey = (
     TraitDeclId,
     Vec<SolverType>,
     SolverType,
-    Vec<(Vec<ParamBound>, Vec<Pin>)>,
+    Vec<(Vec<ParamBound>, Vec<Pin>, Option<FnBound>)>,
 );
 
 /// An inherent impl and a marker have no key: several inherent impls spread a
@@ -78,7 +78,7 @@ fn impl_key(program: &Program, def: &ImplDef) -> Option<ImplKey> {
     let conditions = def
         .params
         .iter()
-        .map(|p| (set(&p.bounds), set(&p.pins)))
+        .map(|p| (set(&p.bounds), set(&p.pins), p.fn_bound.clone()))
         .collect();
     let mut trait_args = def.trait_args.clone();
     let filled = program.filled(
@@ -100,7 +100,7 @@ fn impl_key(program: &Program, def: &ImplDef) -> Option<ImplKey> {
 fn is_unbounded_value_blanket(def: &ImplDef) -> bool {
     match def.target {
         SolverType::Param(index) => {
-            def.trait_.is_some() && def.params[index as usize].bounds.is_empty()
+            def.trait_.is_some() && def.params[index as usize].constrains_nothing()
         }
         SolverType::Decl(..)
         | SolverType::Pack(_)
@@ -283,7 +283,7 @@ mod tests {
             params: vec![ParamDef {
                 bounds: bounds.map(ParamBound::bare).to_vec(),
                 pins: bounds.map(pin).to_vec(),
-                copyable: false,
+                ..ParamDef::default()
             }],
             ..concrete(TR, SolverType::Param(0))
         };

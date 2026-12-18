@@ -184,6 +184,23 @@ pub fn is_open_row(row: &[EffectRef]) -> bool {
     row.iter().any(|e| e.is_param() || e.is_var())
 }
 
+/// Whether a function type's head and row fit where a function type's are
+/// expected, as a subtype's: a `fn` fits where a `fn mut` is, and a row fits
+/// where one covering it is. A row an effect parameter or variable leaves
+/// open is the effect check's to resolve.
+#[must_use]
+pub fn fn_head_fits(
+    (actual_mut, actual_row): (bool, &[EffectRef]),
+    (expected_mut, expected_row): (bool, &[EffectRef]),
+) -> bool {
+    (!actual_mut || expected_mut)
+        && (is_open_row(expected_row)
+            || actual_row.iter().any(EffectRef::is_var)
+            || actual_row
+                .iter()
+                .all(|effect| expected_row.contains(effect)))
+}
+
 /// A type parameter or pack: the declaration binding it, and its slot there.
 /// The one key a parameter is told apart and substituted by, so an enclosing
 /// function's `T` and a callee's own `T` at one slot are two parameters.
@@ -917,6 +934,9 @@ pub struct TraitFrame {
     pub params: Vec<Option<TypeId>>,
     /// The default each of [`Self::params`] declares, in this frame.
     pub defaults: Vec<Option<TypeId>>,
+    /// The position among [`Self::params`] of the pack, which a reference
+    /// writes as a run of arguments rather than one.
+    pub pack: Option<usize>,
 }
 
 /// What a trait declares of one of its associated types, resolved once in the

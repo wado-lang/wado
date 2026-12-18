@@ -167,6 +167,62 @@ test "Div by 0 is an infinity, and 0 by 0 is NaN" {
     assert_agrees(#include_bytes("./operators/DivByZero.onnx"), #include_str("./operators/DivByZero.txt"));
 }
 
+test "Mod of integers takes the divisor's sign" {
+    assert_agrees(#include_bytes("./operators/ModFloorInts.onnx"), #include_str("./operators/ModFloorInts.txt"), EXACT);
+}
+
+test "Mod of integers with fmod takes the dividend's sign" {
+    assert_agrees(#include_bytes("./operators/ModTruncInts.onnx"), #include_str("./operators/ModTruncInts.txt"), EXACT);
+}
+
+test "Mod of floats with fmod is C's fmod, exactly" {
+    assert_agrees(
+        #include_bytes("./operators/ModTruncFloats.onnx"),
+        #include_str("./operators/ModTruncFloats.txt"),
+        EXACT,
+    );
+}
+
+test "Mod of floats takes the divisor's sign, a zero's too" {
+    assert_agrees(
+        #include_bytes("./operators/ModFloorFloats.onnx"),
+        #include_str("./operators/ModFloorFloats.txt"),
+        EXACT,
+    );
+}
+
+test "Dropout copies the data" {
+    assert_agrees(#include_bytes("./operators/Dropout.onnx"), #include_str("./operators/Dropout.txt"), EXACT);
+}
+
+test "Dropout not training copies the data, whatever its ratio" {
+    assert_agrees(
+        #include_bytes("./operators/DropoutNotTraining.onnx"),
+        #include_str("./operators/DropoutNotTraining.txt"),
+        EXACT,
+    );
+}
+
+test "Dropout's mask is all ones" {
+    assert_agrees(#include_bytes("./operators/DropoutMask.onnx"), #include_str("./operators/DropoutMask.txt"), EXACT);
+}
+
+test "Dropout at opset 7 copies the data, whatever its ratio" {
+    assert_agrees(#include_bytes("./operators/DropoutRatio.onnx"), #include_str("./operators/DropoutRatio.txt"), EXACT);
+}
+
+test "Size counts the elements" {
+    assert_agrees(#include_bytes("./operators/Size.onnx"), #include_str("./operators/Size.txt"), EXACT);
+}
+
+test "Size of a scalar is 1" {
+    assert_agrees(#include_bytes("./operators/SizeOfScalar.onnx"), #include_str("./operators/SizeOfScalar.txt"), EXACT);
+}
+
+test "Size of no elements is 0" {
+    assert_agrees(#include_bytes("./operators/SizeOfEmpty.onnx"), #include_str("./operators/SizeOfEmpty.txt"), EXACT);
+}
+
 test "Pow of a tensor by a tensor" {
     assert_agrees(#include_bytes("./operators/PowTensor.onnx"), #include_str("./operators/PowTensor.txt"));
 }
@@ -213,6 +269,74 @@ test "Neg" {
 
 test "Abs" {
     assert_agrees(#include_bytes("./operators/Abs.onnx"), #include_str("./operators/Abs.txt"), EXACT);
+}
+
+test "Floor" {
+    assert_agrees(#include_bytes("./operators/Floor.onnx"), #include_str("./operators/Floor.txt"), EXACT);
+}
+
+test "Floor keeps a signed zero, NaN, the infinities and a whole f32" {
+    assert_agrees(#include_bytes("./operators/FloorEdges.onnx"), #include_str("./operators/FloorEdges.txt"), EXACT);
+}
+
+test "Ceil" {
+    assert_agrees(#include_bytes("./operators/Ceil.onnx"), #include_str("./operators/Ceil.txt"), EXACT);
+}
+
+test "Ceil keeps a signed zero, NaN, the infinities and a whole f32" {
+    assert_agrees(#include_bytes("./operators/CeilEdges.onnx"), #include_str("./operators/CeilEdges.txt"), EXACT);
+}
+
+test "Round sends a tie to the even neighbour" {
+    assert_agrees(#include_bytes("./operators/Round.onnx"), #include_str("./operators/Round.txt"), EXACT);
+}
+
+test "Round keeps a signed zero, NaN, the infinities and a whole f32" {
+    assert_agrees(#include_bytes("./operators/RoundEdges.onnx"), #include_str("./operators/RoundEdges.txt"), EXACT);
+}
+
+test "Sin" {
+    assert_agrees(#include_bytes("./operators/Sin.onnx"), #include_str("./operators/Sin.txt"));
+}
+
+test "Cos" {
+    assert_agrees(#include_bytes("./operators/Cos.onnx"), #include_str("./operators/Cos.txt"));
+}
+
+test "Tan" {
+    assert_agrees(#include_bytes("./operators/Tan.onnx"), #include_str("./operators/Tan.txt"));
+}
+
+test "Asin over [-1, 1] and NaN outside it" {
+    assert_agrees(#include_bytes("./operators/AsinBounded.onnx"), #include_str("./operators/AsinBounded.txt"));
+}
+
+test "Acos over [-1, 1] and NaN outside it" {
+    assert_agrees(#include_bytes("./operators/AcosBounded.onnx"), #include_str("./operators/AcosBounded.txt"));
+}
+
+test "Atan" {
+    assert_agrees(#include_bytes("./operators/Atan.onnx"), #include_str("./operators/Atan.txt"));
+}
+
+test "Sinh" {
+    assert_agrees(#include_bytes("./operators/Sinh.onnx"), #include_str("./operators/Sinh.txt"));
+}
+
+test "Cosh" {
+    assert_agrees(#include_bytes("./operators/Cosh.onnx"), #include_str("./operators/Cosh.txt"));
+}
+
+test "Asinh" {
+    assert_agrees(#include_bytes("./operators/Asinh.onnx"), #include_str("./operators/Asinh.txt"));
+}
+
+test "Acosh from 1 up and NaN below it" {
+    assert_agrees(#include_bytes("./operators/AcoshAboveOne.onnx"), #include_str("./operators/AcoshAboveOne.txt"));
+}
+
+test "Atanh over [-1, 1], infinite at its ends, and NaN outside it" {
+    assert_agrees(#include_bytes("./operators/AtanhBounded.onnx"), #include_str("./operators/AtanhBounded.txt"));
 }
 
 test "Identity" {
@@ -1062,6 +1186,50 @@ test "Reciprocal of 0 is an infinity of its sign" {
     assert_agrees(#include_bytes("./operators/ReciprocalOfZero.onnx"), #include_str("./operators/ReciprocalOfZero.txt"));
 }
 
+test "Swish" {
+    assert_agrees(#include_bytes("./operators/Swish.onnx"), #include_str("./operators/Swish.txt"));
+}
+
+test "Swish scales its operand by alpha inside the sigmoid" {
+    assert_agrees(#include_bytes("./operators/SwishScaled.onnx"), #include_str("./operators/SwishScaled.txt"));
+}
+
+test "ThresholdedRelu keeps no element at its threshold" {
+    assert_agrees(
+        #include_bytes("./operators/ThresholdedRelu.onnx"),
+        #include_str("./operators/ThresholdedRelu.txt"),
+        EXACT,
+    );
+}
+
+test "ThresholdedRelu below 0" {
+    assert_agrees(
+        #include_bytes("./operators/ThresholdedReluBelowZero.onnx"),
+        #include_str("./operators/ThresholdedReluBelowZero.txt"),
+        EXACT,
+    );
+}
+
+test "Shrink" {
+    assert_agrees(#include_bytes("./operators/Shrink.onnx"), #include_str("./operators/Shrink.txt"), EXACT);
+}
+
+test "Shrink with a bias, at its bounds" {
+    assert_agrees(#include_bytes("./operators/ShrinkBiased.onnx"), #include_str("./operators/ShrinkBiased.txt"), EXACT);
+}
+
+test "Shrink of integers by a fractional bias truncates the result toward zero" {
+    assert_agrees(#include_bytes("./operators/ShrinkInt64.onnx"), #include_str("./operators/ShrinkInt64.txt"), EXACT);
+}
+
+test "Sign of a NaN, signed zeros and an infinity" {
+    assert_agrees(#include_bytes("./operators/SignEdges.onnx"), #include_str("./operators/SignEdges.txt"), EXACT);
+}
+
+test "Sign over int64" {
+    assert_agrees(#include_bytes("./operators/SignInt64.onnx"), #include_str("./operators/SignInt64.txt"), EXACT);
+}
+
 test "Sum of three broadcast operands" {
     assert_agrees(#include_bytes("./operators/SumOfThree.onnx"), #include_str("./operators/SumOfThree.txt"));
 }
@@ -1108,6 +1276,138 @@ test "RMSNormalization from an axis counted from the front" {
 
 test "Less broadcasts its operands against each other" {
     assert_agrees(#include_bytes("./operators/LessBroadcast.onnx"), #include_str("./operators/LessBroadcast.txt"));
+}
+
+test "Equal broadcasts its operands against each other" {
+    assert_agrees(
+        #include_bytes("./operators/EqualBroadcast.onnx"),
+        #include_str("./operators/EqualBroadcast.txt"),
+        EXACT,
+    );
+}
+
+test "Greater broadcasts its operands against each other" {
+    assert_agrees(
+        #include_bytes("./operators/GreaterBroadcast.onnx"),
+        #include_str("./operators/GreaterBroadcast.txt"),
+        EXACT,
+    );
+}
+
+test "GreaterOrEqual broadcasts its operands against each other" {
+    assert_agrees(
+        #include_bytes("./operators/GreaterOrEqualBroadcast.onnx"),
+        #include_str("./operators/GreaterOrEqualBroadcast.txt"),
+        EXACT,
+    );
+}
+
+test "LessOrEqual broadcasts its operands against each other" {
+    assert_agrees(
+        #include_bytes("./operators/LessOrEqualBroadcast.onnx"),
+        #include_str("./operators/LessOrEqualBroadcast.txt"),
+        EXACT,
+    );
+}
+
+test "Equal holds a NaN equal to nothing and -0 equal to 0" {
+    assert_agrees(#include_bytes("./operators/EqualEdges.onnx"), #include_str("./operators/EqualEdges.txt"), EXACT);
+}
+
+test "Greater over a NaN, signed zeros and infinities" {
+    assert_agrees(#include_bytes("./operators/GreaterEdges.onnx"), #include_str("./operators/GreaterEdges.txt"), EXACT);
+}
+
+test "GreaterOrEqual over a NaN, signed zeros and infinities" {
+    assert_agrees(
+        #include_bytes("./operators/GreaterOrEqualEdges.onnx"),
+        #include_str("./operators/GreaterOrEqualEdges.txt"),
+        EXACT,
+    );
+}
+
+test "Less over a NaN, signed zeros and infinities" {
+    assert_agrees(#include_bytes("./operators/LessEdges.onnx"), #include_str("./operators/LessEdges.txt"), EXACT);
+}
+
+test "LessOrEqual over a NaN, signed zeros and infinities" {
+    assert_agrees(
+        #include_bytes("./operators/LessOrEqualEdges.onnx"),
+        #include_str("./operators/LessOrEqualEdges.txt"),
+        EXACT,
+    );
+}
+
+test "Equal over int64 past what a float tells apart" {
+    assert_agrees(#include_bytes("./operators/EqualInt64.onnx"), #include_str("./operators/EqualInt64.txt"), EXACT);
+}
+
+test "Greater over int64 past what a float tells apart" {
+    assert_agrees(#include_bytes("./operators/GreaterInt64.onnx"), #include_str("./operators/GreaterInt64.txt"), EXACT);
+}
+
+test "LessOrEqual over int64 past what a float tells apart" {
+    assert_agrees(
+        #include_bytes("./operators/LessOrEqualInt64.onnx"),
+        #include_str("./operators/LessOrEqualInt64.txt"),
+        EXACT,
+    );
+}
+
+test "Greater before opset 7 aligns B at A's axis" {
+    assert_agrees(
+        #include_bytes("./operators/GreaterAtAxis.onnx"),
+        #include_str("./operators/GreaterAtAxis.txt"),
+        EXACT,
+    );
+}
+
+test "And broadcasts its operands against each other" {
+    assert_agrees(#include_bytes("./operators/AndBroadcast.onnx"), #include_str("./operators/AndBroadcast.txt"), EXACT);
+}
+
+test "Or broadcasts its operands against each other" {
+    assert_agrees(#include_bytes("./operators/OrBroadcast.onnx"), #include_str("./operators/OrBroadcast.txt"), EXACT);
+}
+
+test "Xor broadcasts its operands against each other" {
+    assert_agrees(#include_bytes("./operators/XorBroadcast.onnx"), #include_str("./operators/XorBroadcast.txt"), EXACT);
+}
+
+test "Or before opset 7 aligns B at A's axis" {
+    assert_agrees(#include_bytes("./operators/OrAtAxis.onnx"), #include_str("./operators/OrAtAxis.txt"), EXACT);
+}
+
+test "Not" {
+    assert_agrees(#include_bytes("./operators/Not.onnx"), #include_str("./operators/Not.txt"), EXACT);
+}
+
+test "IsNaN" {
+    assert_agrees(#include_bytes("./operators/IsNaN.onnx"), #include_str("./operators/IsNaN.txt"), EXACT);
+}
+
+test "IsInf detects both signs by default" {
+    assert_agrees(#include_bytes("./operators/IsInf.onnx"), #include_str("./operators/IsInf.txt"), EXACT);
+}
+
+test "IsInf detecting the positive infinity alone" {
+    assert_agrees(
+        #include_bytes("./operators/IsInfPositive.onnx"),
+        #include_str("./operators/IsInfPositive.txt"),
+        EXACT,
+    );
+}
+
+test "IsInf detecting the negative infinity alone" {
+    assert_agrees(
+        #include_bytes("./operators/IsInfNegative.onnx"),
+        #include_str("./operators/IsInfNegative.txt"),
+        EXACT,
+    );
+}
+
+test "IsInf detecting neither sign holds no element" {
+    assert_agrees(#include_bytes("./operators/IsInfNeither.onnx"), #include_str("./operators/IsInfNeither.txt"), EXACT);
 }
 
 test "ReduceSumSquare over an axis named as an attribute" {

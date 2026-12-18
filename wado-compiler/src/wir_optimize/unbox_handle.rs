@@ -57,7 +57,7 @@ pub(super) fn unbox_handles(module: &mut WirPackage) {
     }
     for (func, function) in module.functions.iter().enumerate() {
         scan.func = func;
-        for instr in function.body.as_deref().unwrap_or(&[]) {
+        for instr in &function.body {
             scan.consume(instr, Sink::Escape);
         }
     }
@@ -66,7 +66,11 @@ pub(super) fn unbox_handles(module: &mut WirPackage) {
         return;
     }
     retype_signatures(module, &places, &unboxed);
-    let mut bodies: Vec<_> = module.functions.iter_mut().map(|f| f.body.take()).collect();
+    let mut bodies: Vec<_> = module
+        .functions
+        .iter_mut()
+        .map(|f| std::mem::take(&mut f.body))
+        .collect();
     for (func, body) in bodies.iter_mut().enumerate() {
         let mut rewrite = Rewrite {
             module,
@@ -74,7 +78,7 @@ pub(super) fn unbox_handles(module: &mut WirPackage) {
             unboxed: &unboxed,
             func,
         };
-        for instr in body.iter_mut().flatten() {
+        for instr in body {
             rewrite.rewrite(instr);
         }
     }
@@ -144,7 +148,7 @@ impl Places {
         let pinned_funcs = collect_pinned_func_ids(module);
         let mut pinned = Vec::new();
         for (func, function) in module.functions.iter().enumerate() {
-            if function.body.is_some() && !pinned_funcs.contains(&module.defined_func_index(func)) {
+            if !pinned_funcs.contains(&module.defined_func_index(func)) {
                 continue;
             }
             pinned

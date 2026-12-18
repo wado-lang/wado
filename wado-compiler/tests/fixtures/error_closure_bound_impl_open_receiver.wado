@@ -1,0 +1,20 @@
+// A call whose receiver holds a type not settled yet does not commit to an
+// impl over a closure-bound parameter: `F` may settle to a type that does not
+// fit, as it does here, and then no impl answers.
+
+struct W<F> { f: F }
+
+trait Tag with () { fn tag(&self) -> i32; }
+
+impl<F: fn()> Tag for W<F> { fn tag(&self) -> i32 { return 1; } }
+
+fn mk<F: Default>() -> W<F> { return W { f: F::default() }; }
+
+test {
+    let w = mk();
+    let n = w.tag();
+    let k: W<i32> = w;
+}
+
+__DATA__
+{"compile_error": ":15:13: analysis error: no method 'tag' found on type 'W<i32>'"}

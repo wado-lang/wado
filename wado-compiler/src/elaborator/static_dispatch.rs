@@ -1102,20 +1102,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let (_, expected_at_base) =
                 self.at_inherited_base(newtype, declaring_link, &[], expected_type);
             let declared = match &callee_sig {
-                Some(sig) => {
-                    let declaring = sig
-                        .declaring_impl
-                        .map(|id| self.tysys.signatures.impl_sig(id));
-                    Some(
-                        sig.instantiate_call_with(
-                            &self.tysys.type_table,
-                            declaring,
+                Some(sig) => Some(
+                    self.tysys
+                        .instantiate_declared_call(
+                            &self.annotate_ctx,
+                            sig,
                             &callee_args,
                             &method_type_args,
                         )
                         .return_type,
-                    )
-                }
+                ),
                 None => blanket_return,
             };
             declared
@@ -1252,13 +1248,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         {
             let receiver = receiver.spelled(self.tysys.resolutions.defs()).to_string();
             let own_ids = sig.own_type_param_ids();
-            let declaring = sig
-                .declaring_impl
-                .map(|id| self.tysys.signatures.impl_sig(id));
-            let declared_return = sig
-                .instantiate_call_with(
-                    &self.tysys.type_table,
-                    declaring,
+            let declared_return = self
+                .tysys
+                .instantiate_declared_call(
+                    &self.annotate_ctx,
+                    &sig,
                     &declaring_args,
                     &method_type_args,
                 )
@@ -1939,8 +1933,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .is_some()
             });
         inherent
-            || self.tysys.solver.as_ref().is_some_and(|bridge| {
-                bridge.borrow().may_answer(
+            || self.tysys.built_solver().is_some_and(|bridge| {
+                bridge.may_answer(
                     &self.tysys,
                     &self.annotate_ctx,
                     self.frame_module(),

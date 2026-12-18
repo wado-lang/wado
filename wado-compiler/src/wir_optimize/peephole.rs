@@ -49,14 +49,7 @@ fn is_immediate_const(instr: &WirInstr) -> bool {
 /// before SROA also lets variant SROA see casts on the original local.
 pub(super) fn propagate_trivial_copies(module: &mut WirPackage, exec: &Executor) {
     exec.for_each_mut(&mut module.functions, |func| {
-        let WirFunction {
-            body: Some(body),
-            locals,
-            ..
-        } = func
-        else {
-            return;
-        };
+        let WirFunction { body, locals, .. } = func;
         propagate_copies_in_function(body, locals);
     });
 }
@@ -1613,15 +1606,12 @@ fn fuse_local_tees(instrs: &mut [WirInstr]) -> bool {
 /// are settled: a tee hides the copy it replaces from every pass before.
 pub(super) fn fuse_remaining_local_tees(module: &mut WirPackage, exec: &Executor) {
     exec.for_each_mut(&mut module.functions, |func| {
-        let Some(body) = func.body.as_mut() else {
-            return;
-        };
         TeeFuser {
             reach: TeeReach::Final,
             only: None,
             changed: false,
         }
-        .visit_body(body);
+        .visit_body(&mut func.body);
     });
 }
 
@@ -1630,9 +1620,7 @@ pub(super) fn fuse_remaining_local_tees(module: &mut WirPackage, exec: &Executor
 /// a 64-bit comparison of a local that held a widened 32-bit value.
 pub(super) fn fold_forwarded_comparisons(module: &mut WirPackage, exec: &Executor) {
     exec.for_each_mut(&mut module.functions, |func| {
-        if let Some(body) = func.body.as_mut() {
-            rewrite_everywhere(body, &mut fold_comparison_forms);
-        }
+        rewrite_everywhere(&mut func.body, &mut fold_comparison_forms);
     });
 }
 
@@ -1642,9 +1630,7 @@ pub(super) fn fold_forwarded_comparisons(module: &mut WirPackage, exec: &Executo
 /// merged into a live range is read elsewhere and keeps its tee.
 pub(super) fn fuse_once_read_local_tees(module: &mut WirPackage, exec: &Executor) {
     exec.for_each_mut(&mut module.functions, |func| {
-        let Some(body) = func.body.as_mut() else {
-            return;
-        };
+        let body = &mut func.body;
         let mut reads = IndexMap::default();
         for instr in body.iter() {
             util::count_local_gets(instr, &mut reads);

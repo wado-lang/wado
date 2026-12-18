@@ -62,8 +62,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         given: Option<GivenSlots<'_>>,
     ) -> Option<StaticTypeArgs> {
         // The method's own parameters, in the dense space its type arguments
-        // are indexed by — an effect or `fn`-bound parameter holds no slot in
-        // one.
+        // are indexed by — an effect parameter holds no slot in one.
         let params: Vec<ast::GenericParam> = self
             .lookup_static_method_type_params(callee.receiver, callee.method_name)
             .into_iter()
@@ -512,12 +511,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // `TreeMap::<String, i32>` spells the *target's* arguments;
             // `impl … for TreeMap<String, V>` numbers only `V`. The declaring
             // block is what aligns the two.
-            let declaring = sig
-                .declaring_impl
-                .map(|id| self.tysys.signatures.impl_sig(id));
-            let instantiated = sig.instantiate_call_with(
-                &self.tysys.type_table,
-                declaring,
+            let instantiated = self.tysys.instantiate_declared_call(
+                &self.annotate_ctx,
+                sig,
                 declaring_args,
                 method_type_args,
             );
@@ -568,9 +564,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let Some(id) = declaring_impl else {
             return (declaring_args, SettledFrame::default());
         };
-        let mut table = self.tysys.type_table.borrow_mut();
-        let slots = table.impl_slots(id, &declaring_args);
-        let frame = SettledFrame::of_block(&mut table, id, &slots);
+        let slots = self
+            .tysys
+            .impl_slots(&self.annotate_ctx, id, &declaring_args);
+        let frame = SettledFrame::of_block(&mut self.tysys.type_table.borrow_mut(), id, &slots);
         (declaring_args, frame)
     }
 
@@ -872,9 +869,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 continue;
             }
             if !recv.required_args.is_empty()
-                && !self
-                    .tysys
-                    .impl_answers_trait_args(impl_def, receiver.ty(), recv.required_args)
+                && !self.tysys.impl_answers_trait_args(
+                    &self.annotate_ctx,
+                    impl_def,
+                    receiver.ty(),
+                    recv.required_args,
+                )
             {
                 continue;
             }
@@ -913,7 +913,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // At the receiver, so a literal argument is shaped by what the
             // receiver places in the impl's slots rather than by the slots.
             let at_receiver = |ty: TypeId| match receiver.ty() {
-                Some(receiver) => self.tysys.at_receiver(impl_def, receiver, ty),
+                Some(receiver) => {
+                    self.tysys
+                        .at_receiver(Some(&self.annotate_ctx), impl_def, receiver, ty)
+                }
                 None => ty,
             };
             let params: Vec<TypeId> = params.into_iter().map(at_receiver).collect();
@@ -964,12 +967,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .or_else(|| {
                 // A list past the receiver's positions spells the slots only
                 // the trait arguments name, whose bounds no position reaches.
-                let mut table = self.tysys.type_table.borrow_mut();
-                if !table.impl_trait_sets_params(block) {
+                if !self.tysys.type_table.borrow().impl_trait_sets_params(block) {
                     return None;
                 }
-                let slots = table.impl_spelled_slots(block, receiver_args);
-                drop(table);
+                let slots = self
+                    .tysys
+                    .impl_spelled_slots(&self.annotate_ctx, block, receiver_args);
                 self.tysys
                     .unmet_slot_bound(&self.annotate_ctx, block, &slots, Unsettled::MayHold)
             });
@@ -997,9 +1000,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .and_then(|block| {
                 let given = self
                     .tysys
-                    .type_table
-                    .borrow_mut()
-                    .impl_spelled_slots(block, positions);
+                    .impl_spelled_slots(&self.annotate_ctx, block, positions);
                 self.slot_instance_args(block, given, params, args, return_type, span)
             })
             .unwrap_or_else(|| positions.to_vec());

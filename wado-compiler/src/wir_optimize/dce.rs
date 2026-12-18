@@ -53,10 +53,8 @@ pub fn mark_unreferenced_globals(module: &mut WirPackage) {
         if module.dead_func_indices.contains(&(i as u32)) {
             continue;
         }
-        if let Some(body) = &func.body {
-            for instr in body {
-                collect_global_refs_recursive(instr, &mut referenced);
-            }
+        for instr in &func.body {
+            collect_global_refs_recursive(instr, &mut referenced);
         }
     }
     for global in &module.globals {
@@ -109,17 +107,9 @@ pub fn mark_unreachable_defined_functions(module: &mut WirPackage) {
 
     let mut callees_of: Vec<IndexSet<u32>> = Vec::with_capacity(module.functions.len());
     for func in &module.functions {
-        let mut callees: IndexSet<u32> = IndexSet::default();
-        if let Some(body) = &func.body {
-            let mut abs_callees: IndexSet<u32> = IndexSet::default();
-            collect_func_refs_from_body(body, &mut abs_callees);
-            for c in abs_callees {
-                if let Some(arr_idx) = to_array_idx(c) {
-                    callees.insert(arr_idx);
-                }
-            }
-        }
-        callees_of.push(callees);
+        let mut abs_callees: IndexSet<u32> = IndexSet::default();
+        collect_func_refs_from_body(&func.body, &mut abs_callees);
+        callees_of.push(abs_callees.into_iter().filter_map(to_array_idx).collect());
     }
 
     // Roots: exports + element tables. Both reference functions via
@@ -341,10 +331,8 @@ fn compact_funcs(module: &mut WirPackage) {
 
     // Remap WirFuncId in all function bodies
     for func in &mut module.functions {
-        if let Some(body) = &mut func.body {
-            for instr in body {
-                remap_func_ids(instr, &remap);
-            }
+        for instr in &mut func.body {
+            remap_func_ids(instr, &remap);
         }
     }
 

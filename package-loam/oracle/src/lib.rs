@@ -63,6 +63,22 @@ pub fn onnxruntime() -> ort::environment::Environment {
     ort::init().build().expect("onnxruntime must start")
 }
 
+/// A session on one thread. How onnxruntime splits a sum among its threads
+/// moves the last bits of the result, so an expectation the oracle writes
+/// holds only where the thread count is fixed.
+///
+/// # Panics
+///
+/// Where onnxruntime cannot build the session.
+#[must_use]
+pub fn single_threaded(
+    environment: &ort::environment::Environment,
+) -> ort::session::builder::SessionBuilder {
+    ort::session::Session::builder(environment)
+        .and_then(|b| Ok(b.with_intra_threads(1)?))
+        .expect("onnxruntime must build a session on one thread")
+}
+
 /// `x` as JavaScript's `Number.prototype.toString` spells it, which the
 /// expectations written before the oracles moved here use.
 #[must_use]

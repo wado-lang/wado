@@ -843,11 +843,34 @@ struct ImplEffects {
 
 /// Impl block `def`'s target arguments as written, rows included.
 fn spelled_target_args(types: &TypeTable, def: DefId) -> Vec<FqTypeName> {
+    // A parameter bounded `<F: fn(...) with E>` writes its rows in the bound,
+    // which the receiver's function type meets at the same place, however
+    // deep in the argument it stands.
     types
         .impl_target_args(def)
         .iter()
-        .map(|&arg| types.fq_type_name(arg))
+        .map(|&arg| {
+            let mut bounds = IndexMap::default();
+            collect_fn_bounds(types, arg, &mut bounds);
+            types
+                .fq_type_name(arg)
+                .rewrite(&|name| bounds.get(name).cloned())
+        })
         .collect()
+}
+
+/// The name of each closure-bounded parameter `ty` holds, with its bound's.
+fn collect_fn_bounds(types: &TypeTable, ty: TypeId, bounds: &mut IndexMap<FqTypeName, FqTypeName>) {
+    if let Some(bound) = types
+        .type_param_id(ty)
+        .and_then(|id| types.declared_fn_bound(id))
+    {
+        bounds.insert(types.fq_type_name(ty), types.fq_type_name(bound));
+    }
+    types.any_constituent(ty, &mut |part| {
+        collect_fn_bounds(types, part, bounds);
+        false
+    });
 }
 
 /// What [`EffectIndex::close_over_args`] does with an effect parameter of the

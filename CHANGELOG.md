@@ -1,5 +1,70 @@
 # Changelog
 
+## [v0.0.55](https://github.com/wado-lang/wado/compare/v0.0.54...v0.0.55) - 2026-12-18
+
+- fix(zlib): pick deflate's cheapest block encoding on inputs past 2^28 bytes by @gfx in https://github.com/wado-lang/wado/pull/3055
+- refactor(loam): one Attention operation for GroupQueryAttention and GPT-2's spelled attention by @gfx in https://github.com/wado-lang/wado/pull/3056
+- fix(compiler): a struct field default may move an affine value by @gfx in https://github.com/wado-lang/wado/pull/3054
+- refactor(loam): every operation's shape rule gives all its results by @gfx in https://github.com/wado-lang/wado/pull/3059
+- refactor(codegen): let each encoder alone number what it emits by @gfx in https://github.com/wado-lang/wado/pull/3058
+- refactor(loam): a product reading a weight's transpose is a MatMul option, set once at check by @gfx in https://github.com/wado-lang/wado/pull/3061
+- refactor(loam): the rows judge plans each node over per-row lengths, and emission writes the plan by @gfx in https://github.com/wado-lang/wado/pull/3062
+- refactor(loam): an attention's operands are named by what each is, not by onnxruntime's input positions by @gfx in https://github.com/wado-lang/wado/pull/3064
+- perf(optimizer): cut Gale's Dart parsing fuel by 0.43% by @gfx in https://github.com/wado-lang/wado/pull/3063
+- refactor(loam): Checked holds only what checking proved; axis naming lives beside it by @gfx in https://github.com/wado-lang/wado/pull/3065
+- fix(prelude): grow a List or String past 2^30 elements without trapping by @gfx in https://github.com/wado-lang/wado/pull/3060
+- refactor(loam): an ONNX node's decomposition lives apart from the core checker by @gfx in https://github.com/wado-lang/wado/pull/3068
+- fix(wir): find a wasm module's functions by their module, not their name by @gfx in https://github.com/wado-lang/wado/pull/3067
+- refactor(loam): each core operation states its facts in one row by @gfx in https://github.com/wado-lang/wado/pull/3069
+- fix(zlib): keep compress_bound from wrapping negative past 1.88e9 bytes by @gfx in https://github.com/wado-lang/wado/pull/3070
+- docs: one documentation skill holds every rule for docs and comments by @gfx in https://github.com/wado-lang/wado/pull/3071
+- refactor(codegen): keep only the type-index state the emitter reads by @gfx in https://github.com/wado-lang/wado/pull/3072
+- feat(gale-typescript): parse TypeScript and TSX from Wado by @gfx in https://github.com/wado-lang/wado/pull/3066
+- refactor(loam): request slots and each row's past checks live in the runtime by @gfx in https://github.com/wado-lang/wado/pull/3075
+- refactor(loam): one struct holds the order a program takes its arguments in by @gfx in https://github.com/wado-lang/wado/pull/3080
+- feat(core:fs)!: one glob syntax for the toolchain and Wado programs, with `fs::glob` by @gfx in https://github.com/wado-lang/wado/pull/3078
+- refactor(codegen): assert that only struct fields name a func type by @gfx in https://github.com/wado-lang/wado/pull/3079
+- docs: hold package docs to the documentation skill by @gfx in https://github.com/wado-lang/wado/pull/3081
+- refactor(loam): each packed operation's operand layout is named once by @gfx in https://github.com/wado-lang/wado/pull/3082
+- perf(optimizer): keep the NIR use index exact so copy_prop and ref_elim fold more by @gfx in https://github.com/wado-lang/wado/pull/3077
+- refactor(loam): a lifted call reads its tensors through the same view as any call by @gfx in https://github.com/wado-lang/wado/pull/3083
+- refactor(loam): a quantized weight crosses into the runtime as one QuantizedWeight by @gfx in https://github.com/wado-lang/wado/pull/3085
+- perf(optimize): fold comparisons their operands' ranges decide by @gfx in https://github.com/wado-lang/wado/pull/3076
+- refactor(loam): an attention's operands cross into the runtime as one AttentionInputs by @gfx in https://github.com/wado-lang/wado/pull/3086
+- docs(lean): state the round trip's goal at the bound its proofs reach by @gfx in https://github.com/wado-lang/wado/pull/3087
+- refactor(loam): emission and folding match only the operations the build computes by @gfx in https://github.com/wado-lang/wado/pull/3088
+- docs(agents): write in English by @gfx in https://github.com/wado-lang/wado/pull/3091
+- refactor(loam): passes after stage 0 see only the operations the run computes by @gfx in https://github.com/wado-lang/wado/pull/3089
+- fix(codegen): bind each component-level name once, and let a dependency provide its resources by @gfx in https://github.com/wado-lang/wado/pull/3084
+- refactor(loam): stage 0 handles each operation once, with no unreachable case by @gfx in https://github.com/wado-lang/wado/pull/3093
+- refactor(loam): an entry reads what emit prepared, with no copy of it by @gfx in https://github.com/wado-lang/wado/pull/3096
+- fix(lean): state the gzip header round trip in the fields compress was given by @gfx in https://github.com/wado-lang/wado/pull/3098
+- refactor(wir): name each struct field by its index, resolved once at build by @gfx in https://github.com/wado-lang/wado/pull/3097
+- feat(test): hold package README examples to the code the tests compile by @gfx in https://github.com/wado-lang/wado/pull/3095
+- refactor(loam): a grown length names its fields by @gfx in https://github.com/wado-lang/wado/pull/3100
+- refactor(lean): one statement of what a translated byte list holds by @gfx in https://github.com/wado-lang/wado/pull/3101
+- refactor(loam): an entry's lengths are one variant by @gfx in https://github.com/wado-lang/wado/pull/3103
+- refactor(lean): one closed form of Huffman.left from the Kraft sum by @gfx in https://github.com/wado-lang/wado/pull/3104
+- perf(optimizer): tell parameters apart by the objects their types can share by @gfx in https://github.com/wado-lang/wado/pull/3099
+- docs: say README examples are guaranteed to compile, in the package layout and wado test --help by @gfx in https://github.com/wado-lang/wado/pull/3102
+- refactor(loam): Symbols keeps its concerns apart by @gfx in https://github.com/wado-lang/wado/pull/3108
+- docs: propose variance inferred from where a parameter appears by @gfx in https://github.com/wado-lang/wado/pull/3106
+- refactor(lean): directories by what they prove, and a README that describes them by @gfx in https://github.com/wado-lang/wado/pull/3109
+- chore(ci): run wado-vscode only when wado-lsp or the extension changes by @gfx in https://github.com/wado-lang/wado/pull/3110
+- refactor(loam): name the emitter of a lifted branch tensor after its call by @gfx in https://github.com/wado-lang/wado/pull/3111
+- feat(lean): a proof states one loop pass against the translation by @gfx in https://github.com/wado-lang/wado/pull/3112
+- feat(loam): name a decoder's cache pairs in the cache option by @gfx in https://github.com/wado-lang/wado/pull/3113
+- fix(EMI): fold no stale value through a shared struct handle by @gfx in https://github.com/wado-lang/wado/pull/3115
+- feat(elaborator): each default is one generic holder every site calls by @gfx in https://github.com/wado-lang/wado/pull/3090
+- refactor(lean): byte-push lemmas name the translated loop bodies by @gfx in https://github.com/wado-lang/wado/pull/3114
+- refactor(wir): index locals into a per-function table by @gfx in https://github.com/wado-lang/wado/pull/3107
+- fix(lean): keep the zlib proofs building, and prove them nightly by @gfx in https://github.com/wado-lang/wado/pull/3116
+- refactor(wir): carry the variant-case link on the WIR types by @gfx in https://github.com/wado-lang/wado/pull/3117
+- chore(ci): start the EMI fix task only when a nightly EMI run fails by @gfx in https://github.com/wado-lang/wado/pull/3119
+- refactor(wir): read every array element through one ArrayGet by @gfx in https://github.com/wado-lang/wado/pull/3121
+- feat(loam): lower the comparison, logic and four more activation operators by @gfx in https://github.com/wado-lang/wado/pull/3118
+- perf(gale): build ATN context stacks only where they are read by @gfx in https://github.com/wado-lang/wado/pull/3120
+
 ## [v0.0.54](https://github.com/wado-lang/wado/compare/v0.0.53...v0.0.54) - 2026-12-15
 
 - refactor(loam): name every ONNX operator by a generated enum, and refuse the unknown at read by @gfx in https://github.com/wado-lang/wado/pull/3008

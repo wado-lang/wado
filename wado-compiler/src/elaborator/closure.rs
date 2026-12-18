@@ -115,9 +115,9 @@ impl TypeSystem {
         let tt = self.type_table.borrow();
         // See through newtype layers so a closure assigned to a `type Handler =
         // fn(...)` newtype still gets its parameter types inferred from the
-        // underlying fn signature.
-        let base_id = tt.representation_head(tid);
-        match tt.get(base_id) {
+        // underlying fn signature. A parameter bounded `<F: fn(...)>` lends its
+        // bound the parameter types, though no closure literal is ever an `F`.
+        match tt.get(tt.callable_head(tid)) {
             ResolvedType::Function {
                 params,
                 return_type,
@@ -200,7 +200,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         expected_type: Option<TypeId>,
     ) -> TypeId {
         self.reject_closure_defaults(closure);
-        let expected_fn = self.tysys.extract_expected_fn(expected_type);
+        // The open slot of `<F: fn(...)>`, wherever the closure meets it, lends
+        // the closure its bound's signature.
+        let signature_from =
+            expected_type.map(|expected| self.open_fn_bound(expected).unwrap_or(expected));
+        let expected_fn = self.tysys.extract_expected_fn(signature_from);
 
         // Reify replays the `MutCapture`s in this order.
         let writes = Self::collect_capture_writes(closure);

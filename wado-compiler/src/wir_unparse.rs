@@ -501,19 +501,17 @@ impl<'a> WirUnparser<'a> {
         self.write(" {");
         self.newline();
 
-        if let Some(ref body) = func.body {
-            self.indent += 1;
-            for (_, local) in func.locals.declared() {
-                self.write_indent();
-                let ty_str = self.fmt_type(&local.ty);
-                self.write(&format!("let {}: {ty_str};", local.name));
-                self.newline();
-            }
-            for instr in body {
-                self.unparse_instr(instr);
-            }
-            self.indent -= 1;
+        self.indent += 1;
+        for (_, local) in func.locals.declared() {
+            self.write_indent();
+            let ty_str = self.fmt_type(&local.ty);
+            self.write(&format!("let {}: {ty_str};", local.name));
+            self.newline();
         }
+        for instr in &func.body {
+            self.unparse_instr(instr);
+        }
+        self.indent -= 1;
 
         self.write_indent();
         self.write("}");

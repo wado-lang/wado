@@ -98,9 +98,7 @@ fn inner_refs_any_candidate(
 /// destructuring, exposing the trailing copy to `propagate_trivial_copies`.
 pub(super) fn flatten_seq_assignments(module: &mut WirPackage, exec: &Executor) {
     exec.for_each_mut(&mut module.functions, |func| {
-        if let Some(body) = &mut func.body {
-            FlattenSeqAssignments.visit_body(body);
-        }
+        FlattenSeqAssignments.visit_body(&mut func.body);
     });
 }
 
@@ -149,9 +147,7 @@ enum BoxUseWalk {
 /// Fix-point per function over the monotonic def/use `stats` oracle.
 pub(super) fn elide_adjacent_box_locals(module: &mut WirPackage) {
     for func in &mut module.functions {
-        let Some(body) = &mut func.body else {
-            continue;
-        };
+        let body = &mut func.body;
         loop {
             let (stats, candidates) = body_stats(body);
             if candidates.is_empty() {
@@ -357,14 +353,7 @@ fn substitute_box_use(
 /// `StructNew`. Nothing moves, so an intervening write is no obstacle.
 pub(super) fn unwrap_box_locals(module: &mut WirPackage) {
     for func in &mut module.functions {
-        let WirFunction {
-            body: Some(body),
-            locals,
-            ..
-        } = func
-        else {
-            continue;
-        };
+        let WirFunction { body, locals, .. } = func;
         let (stats, candidates) = body_stats(body);
         let mut targets: IndexMap<WirLocalId, (WirFieldIdx, Option<WirType>)> = IndexMap::default();
         for &local in &candidates {

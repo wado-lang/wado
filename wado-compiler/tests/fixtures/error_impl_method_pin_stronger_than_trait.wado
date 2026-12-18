@@ -1,0 +1,22 @@
+// An impl method pins no member the trait method leaves open: a caller
+// through the trait passes any `T: Source`, so `T: Source<Item = i32>`
+// refuses an impl of `T: Source`.
+
+trait Source with () {
+    type Item;
+}
+
+trait Call with () {
+    fn call<T: Source>(&self, t: T) -> i32;
+}
+
+struct S {}
+
+impl Call for S {
+    fn call<T: Source<Item = i32>>(&self, t: T) -> i32 { return 1; }
+}
+
+export fn run() { }
+
+__DATA__
+{"compile_error": ":16:8: analysis error: type 'T' does not satisfy the associated type 'Source::Item = i32': it is 'T::Item'"}

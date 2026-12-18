@@ -395,9 +395,11 @@ genericParams
     : '<' attribute* genericParam (',' attribute* genericParam)* ','? '>'
     ;
 
-// `affine` admits an affine type argument, so an effect parameter takes none.
+// `affine` admits an affine type argument, and an effect parameter stands for a
+// row of effects, so it takes neither `affine` nor a bound.
 genericParam
-    : ('affine'? '..'? | 'effect') name (':' traitBounds)? ('=' typeRef)?
+    : 'affine'? '..'? name (':' traitBounds)? ('=' typeRef)?
+    | 'effect' name ('=' typeRef)?
     ;
 
 traitBounds

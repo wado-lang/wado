@@ -1,0 +1,16 @@
+// A closure bound's row bounds the function filling it: a body calling it
+// through a pure bound performs nothing, so an effectful function does not fit.
+
+use { println, Stdout } from "core:cli";
+
+fn each<F: fn()>(f: F) { f(); }
+
+fn loud() with Stdout { println("hi"); }
+
+export fn run() with Stdout {
+    let g: fn() with Stdout = loud;
+    each(g);
+}
+
+__DATA__
+{"compile_error": ":12:5: analysis error: type mismatch: expected 'fn() -> ()', found 'fn() -> () with Stdout'"}

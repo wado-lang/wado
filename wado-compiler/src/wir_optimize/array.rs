@@ -105,12 +105,8 @@ pub(super) fn promote_constant_arrays_to_data(module: &mut WirPackage) {
         array_elem_types: &array_elem_types,
         data: &mut module.data,
     };
-    for func in &mut module.functions {
-        if let Some(body) = &mut func.body {
-            for instr in body.iter_mut() {
-                visitor.visit_instr(instr);
-            }
-        }
+    for instr in module.functions.iter_mut().flat_map(|func| &mut func.body) {
+        visitor.visit_instr(instr);
     }
 
     // Also check global initializers (e.g., `global ITEMS: List<i32> = [1,2,3]`).
@@ -284,13 +280,13 @@ pub(super) fn split_large_array_literals(module: &mut WirPackage) {
         },
     };
     for func in &mut module.functions {
-        if !func.body.iter().flatten().any(holds_split) {
+        if !func.body.iter().any(holds_split) {
             continue;
         }
         split.local_uses = func.local_use_counts();
         split.meta = Some(func.meta.clone());
         split.locals = std::mem::take(&mut func.locals);
-        for instr in func.body.iter_mut().flatten() {
+        for instr in &mut func.body {
             split.visit_instr(instr);
         }
         func.locals = std::mem::take(&mut split.locals);
@@ -519,7 +515,7 @@ impl SplitLargeArrays {
             name: WirName { fq: name },
             type_id: func_type,
             locals,
-            body: Some(body),
+            body,
             meta: self.meta.clone().expect("a function is being visited"),
             generic_origin: None,
             effects: Vec::new(),
@@ -555,10 +551,7 @@ fn node_count(instr: &WirInstr) -> usize {
 /// and every operand is pure, so removal changes no observable behavior.
 pub(super) fn elide_zero_fill_of_fresh_arrays(module: &mut WirPackage) {
     for func in &mut module.functions {
-        if let Some(body) = &mut func.body {
-            let mut elider = ZeroFillElider;
-            elider.visit_body(body);
-        }
+        ZeroFillElider.visit_body(&mut func.body);
     }
 }
 

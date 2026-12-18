@@ -6287,6 +6287,20 @@ fn unary_wgsl(op: UnaryOp, v: String) -> String {
         _::Sqrt => `sqrt(${v})`,
         _::Neg => `-(${v})`,
         _::Abs => `abs(${v})`,
+        _::Floor => `floor(${v})`,
+        _::Ceil => `ceil(${v})`,
+        _::Round => `round(${v})`,
+        _::Sin => `sin(${v})`,
+        _::Cos => `cos(${v})`,
+        _::Tan => `tan(${v})`,
+        _::Asin => `asin(${v})`,
+        _::Acos => `acos(${v})`,
+        _::Atan => `atan(${v})`,
+        _::Sinh => `sinh(${v})`,
+        _::Cosh => `cosh(${v})`,
+        _::Asinh => `asinh(${v})`,
+        _::Acosh => `acosh(${v})`,
+        _::Atanh => `atanh(${v})`,
     };
 }
 
@@ -6297,6 +6311,7 @@ fn binary_wgsl(op: BinaryOp, a: String, b: String) -> String {
         _::Mul => `(${a} * ${b})`,
         _::Div => `(${a} / ${b})`,
         _::Pow => `pow_(${a}, ${b})`,
+        _::Rem => `fmod_(${a}, ${b})`,
         _::Maximum => `maximum_(${a}, ${b})`,
         _::Minimum => `minimum_(${a}, ${b})`,
         _::Eq => `holds_(ordered_(${a}, ${b}) && ${a} == ${b})`,
@@ -6347,6 +6362,38 @@ fn pow_(x: f32, y: f32) -> f32 {
         return magnitude;
     }
     return -magnitude;
+}
+
+// C's fmod, exactly: WGSL's `%` is `x - y * trunc(x / y)`, which rounds. Each
+// magnitude is read from its bits as `m * 2^(e - 150)`, a subnormal's `e` as 1,
+// and the remainder is taken in the integers, which round nothing.
+fn fmod_(x: f32, y: f32) -> f32 {
+    let bx = bitcast<u32>(x) & 0x7fffffffu;
+    let by = bitcast<u32>(y) & 0x7fffffffu;
+    if bx >= 0x7f800000u || by > 0x7f800000u || by == 0u {
+        return non_finite(0x7fc00000u);
+    }
+    if by == 0x7f800000u || bx < by {
+        return x;
+    }
+    var ex = max(bx >> 23u, 1u);
+    let ey = max(by >> 23u, 1u);
+    var mx = select(bx & 0x7fffffu, (bx & 0x7fffffu) | 0x800000u, bx >= 0x800000u);
+    let my = select(by & 0x7fffffu, (by & 0x7fffffu) | 0x800000u, by >= 0x800000u);
+    // `(m * 2^s) mod d` is `((m mod d) * 2^s) mod d`, and a step of 8 keeps
+    // `m * 2^s` below 2^32.
+    while ex > ey {
+        let s = min(ex - ey, 8u);
+        mx = (mx % my) << s;
+        ex = ex - s;
+    }
+    mx = mx % my;
+    while mx != 0u && mx < 0x800000u && ex > 1u {
+        mx = mx << 1u;
+        ex = ex - 1u;
+    }
+    let magnitude = select(mx, (ex << 23u) | (mx & 0x7fffffu), mx >= 0x800000u);
+    return bitcast<f32>(magnitude | (bitcast<u32>(x) & 0x80000000u));
 }
 
 // WGSL lets an implementation assume no NaN, so one is told by its bits.
