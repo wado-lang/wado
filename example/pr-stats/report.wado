@@ -30,9 +30,10 @@ struct Options {
 
 global NO_TYPE: String = "-";
 
-// The Conventional Commits type of a title, lowercased: what precedes the
-// first `: `, less a `!` and then a `(scope)` that ends it. A title whose prefix
-// is not then one word of letters and hyphens has none.
+// The Conventional Commits type of a title, lowercased. The prefix before the
+// first `: ` must be `type`, `type(scope)`, or either followed by `!`, where
+// the type is a word of letters and hyphens and the scope a non-empty text
+// with no parenthesis. A title whose prefix is anything else has none.
 
 fn conventional_type(title: &String) -> String {
     let Some([head, _]) = title.split_once(": ") else {
@@ -43,6 +44,10 @@ fn conventional_type(title: &String) -> String {
         ty = ty.substr_bytes(0, ty.len() - 1);
     }
     if ty.ends_with(")") && let Some(paren) = ty.find("(") {
+        let scope = ty.substr_bytes(paren + 1, ty.len() - 1);
+        if scope.is_empty() || scope.contains("(") || scope.contains(")") {
+            return NO_TYPE;
+        }
         ty = ty.substr_bytes(0, paren);
     }
     if ty.is_empty() {
@@ -166,4 +171,8 @@ test "conventional_type" {
     assert conventional_type(&"fix(scope) extra: text") == NO_TYPE;
     assert conventional_type(&"fix(scope: text") == NO_TYPE;
     assert conventional_type(&"feat:no space") == NO_TYPE;
+    assert conventional_type(&"fix(a) extra(b): text") == NO_TYPE;
+    assert conventional_type(&"fix(a)(b): x") == NO_TYPE;
+    assert conventional_type(&"fix(a)b): x") == NO_TYPE;
+    assert conventional_type(&"fix(): x") == NO_TYPE;
 }
