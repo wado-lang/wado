@@ -250,12 +250,16 @@ fn else_is_empty(else_body: &Option<Vec<WirInstr>>) -> bool {
 mod tests {
     use super::*;
     use crate::rarity::Mark;
-    use crate::wir::WirType;
+    use crate::wir::{WirLocalId, WirType};
     use std::assert_matches;
 
+    /// The locals the tests read, by their index.
+    const NAMES: &[&str] = &["a", "b", "c", "d"];
+
     fn local_get(name: &str) -> WirInstr {
+        let index = NAMES.iter().position(|n| *n == name).unwrap();
         WirInstr::LocalGet {
-            name: name.to_string(),
+            local: WirLocalId::for_test(index),
             result_ty: WirType::I32,
         }
     }

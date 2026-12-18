@@ -106,14 +106,14 @@ fn "opt_const_forward_stores_bce.wado/$cm_export__run"() {
     let third: i32;
     let s: i32;
     let elements: ref Array<i32>;
-    let $cm_pair_7: i64;
     let new_repr: ref Array<u8>;
+    let $mv$message_56$repr: ref Array<u8>;
+    let $cm_pair_7: i64;
     builtin::array_set<i32>(local.tee elements(array.new_fixed<i32>(10, 20, 30)), 2, 31);
     first = builtin::array_get_value<i32>(elements, 0);
     second = builtin::array_get_value<i32>(elements, 1);
     third = builtin::array_get_value<i32>(elements, 2);
     s = "opt_const_forward_stores_bce.wado/sum$specialized0"(struct.new "core:prelude/list.wado//List<i32>" { repr: elements, used: 3 });
-    let $mv$message_56$repr: ref Array<u8>;
     multivalue_bind [$mv$message_56$repr, first] = "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_const_forward_stores_bce.wado/$tmpl$746b3bd30636aac0,[i32,i32,i32,i32]>"(struct.new "opt_const_forward_stores_bce.wado//$tmpl$746b3bd30636aac0" { h0: first, h1: second, h2: third, h3: s, s0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, s3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, r3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, s4: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r4: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } });
     second = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     third = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
@@ -139,10 +139,10 @@ fn "opt_const_forward_stores_bce.wado/$cm_export__run"() {
 }
 
 fn "opt_const_forward_stores_bce.wado/sum$specialized0"(xs) {
+    let $sroa_$iter_0_index_15: i32;
     let total: i32;
     let item: i32;
     let $sroa_$iter_0_repr_14: ref Array<i32>;
-    let $sroa_$iter_0_index_15: i32;
     total = 0;
     $sroa_$iter_0_repr_14 = xs.repr;
     $sroa_$iter_0_index_15 = 0;
@@ -165,9 +165,9 @@ fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
 }
 
 fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_count) {
-    let q: u64;
-    let pair: i32;
     let tens: i32;
+    let pair: i32;
+    let q: u64;
     digit_count = offset + digit_count;
     b7: block {
         l8: loop {
@@ -250,9 +250,9 @@ fn "core:prelude/numeric.wado/count_digits_u64"(val) {
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let i: i32;
     let at_5: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b29: block {
@@ -301,10 +301,10 @@ fn "core:rt/unreachable"() {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_19: i32;
     let count_20: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     if $mv$data$end == 0 {
         return 0;
@@ -365,14 +365,14 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_const_forward_stores_bce.wado/$tmpl$746b3bd30636aac0,[i32,i32,i32,i32]>"(t) {
-    let $load_2: ref "core:prelude/string.wado//String";
-    let $load_3: i32;
+    let $sroa_out_used_1881: i32;
     let is_negative_88: bool;
-    let x_92: i64;
-    let $sroa_view_repr_445: ref Array<u8>;
+    let $load_3: i32;
     let start_519: i32;
     let $sroa_out_repr_1880: ref Array<u8>;
-    let $sroa_out_used_1881: i32;
+    let $sroa_view_repr_445: ref Array<u8>;
+    let $load_2: ref "core:prelude/string.wado//String";
+    let x_92: i64;
     $sroa_out_repr_1880 = builtin::array_new<u8>((((t.s4.used + (local.tee $load_3(local.tee $load_2(t.s0).used) + 16)) + (t.s1.used + 16)) + (t.s2.used + 16)) + (t.s3.used + 16));
     $sroa_out_used_1881 = 0;
     $sroa_view_repr_445 = $load_2.repr;

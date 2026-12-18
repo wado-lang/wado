@@ -80,16 +80,16 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 import fn wasi/task-return from "wasi/task-return";
 
 fn "contract_clause_reads_while_let_binding.wado/run"() with Stdout {
-    let out_40: ref "core:prelude/string.wado//String";
-    let is_negative_103: bool;
-    let x: i64;
-    let $sroa_keys_repr_136: ref "Array<contract_clause_reads_while_let_binding.wado/Key>";
     let $sroa_keys_used_137: i32;
-    let $sroa_write_back_147: ref "core:prelude/list.wado//List<contract_clause_reads_while_let_binding.wado/Key>";
-    let arr: ref Array<u8>;
-    let q: u64;
-    let tens: i32;
+    let is_negative_103: bool;
     let start_211: i32;
+    let tens: i32;
+    let x: i64;
+    let q: u64;
+    let out_40: ref "core:prelude/string.wado//String";
+    let arr: ref Array<u8>;
+    let $sroa_keys_repr_136: ref "Array<contract_clause_reads_while_let_binding.wado/Key>";
+    let $sroa_write_back_147: ref "core:prelude/list.wado//List<contract_clause_reads_while_let_binding.wado/Key>";
     $sroa_keys_repr_136 = array.new_fixed<ref "contract_clause_reads_while_let_binding.wado//Key">(struct.new "contract_clause_reads_while_let_binding.wado//Key" { frag: ref.null none });
     $sroa_keys_used_137 = 1;
     b0: block {
@@ -255,9 +255,9 @@ fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let i: i32;
     let at_5: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b34: block {
@@ -306,10 +306,10 @@ fn "core:rt/unreachable"() {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_18: i32;
     let count_19: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     if $mv$data$end == 0 {
         return 0;
@@ -375,8 +375,8 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
 }
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<contract_clause_reads_while_let_binding.wado/Key>::grow"(self) {
-    let $load_0: ref "Array<contract_clause_reads_while_let_binding.wado/Key>";
     let new_repr: ref "Array<contract_clause_reads_while_let_binding.wado/Key>";
+    let $load_0: ref "Array<contract_clause_reads_while_let_binding.wado/Key>";
     builtin::array_copy<ref "contract_clause_reads_while_let_binding.wado//Key">(local.tee new_repr(builtin::array_new<ref "contract_clause_reads_while_let_binding.wado//Key">("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(local.tee $load_0(self.repr))))), 0, $load_0, 0, self.used);
     self.repr = new_repr;
 }

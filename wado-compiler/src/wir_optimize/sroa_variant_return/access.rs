@@ -6,20 +6,20 @@
 //! [`replace_variant_accesses`] applies it.
 
 use crate::hashmap::{IndexMap, IndexSet};
-use crate::wir::{WirFieldIdx, WirInstr, WirType, WirTypeDef};
+use crate::wir::{WirFieldIdx, WirInstr, WirLocalId, WirType, WirTypeDef};
 
 use super::layout::VariantSroaInfo;
 
 /// Replacement info for a variant SROA'd temp local at call sites.
 pub(super) struct VariantReplacement {
-    /// Local name holding the discriminant value.
-    disc_local: String,
+    /// The local holding the discriminant value.
+    disc_local: WirLocalId,
     /// `case_wir_type_idx` → discriminant value (i32).
     case_disc_values: IndexMap<u32, i32>,
-    /// `(case_wir_type_idx, field_in_case_struct)` → sroa local name.
-    field_to_local: IndexMap<(u32, WirFieldIdx), String>,
+    /// `(case_wir_type_idx, field_in_case_struct)` → sroa local.
+    field_to_local: IndexMap<(u32, WirFieldIdx), WirLocalId>,
     /// SROA locals that hold ref types (need `ref.as_non_null` when read).
-    ref_locals: IndexSet<String>,
+    ref_locals: IndexSet<WirLocalId>,
 }
 
 /// Per-function local def/use counts, computed in one walk. Replaces the
@@ -27,10 +27,10 @@ pub(super) struct VariantReplacement {
 /// `count_local_get` per temp) that made validation O(n²).
 #[derive(Default)]
 pub(super) struct LocalDefUse {
-    /// Writes per local name.
-    sets: IndexMap<String, usize>,
-    /// `LocalGet` reads per local name.
-    gets: IndexMap<String, usize>,
+    /// Writes per local.
+    sets: IndexMap<WirLocalId, usize>,
+    /// `LocalGet` reads per local.
+    gets: IndexMap<WirLocalId, usize>,
 }
 
 impl LocalDefUse {
@@ -43,21 +43,21 @@ impl LocalDefUse {
     }
 
     fn scan(&mut self, instr: &WirInstr) {
-        if let Some(name) = instr.local_read() {
-            *self.gets.entry(name.to_string()).or_default() += 1;
+        if let Some(local) = instr.local_read() {
+            *self.gets.entry(local).or_default() += 1;
         }
-        for name in instr.local_writes() {
-            *self.sets.entry(name.to_string()).or_default() += 1;
+        for local in instr.local_writes() {
+            *self.sets.entry(local).or_default() += 1;
         }
         instr.for_each_child(&mut |child| self.scan(child));
     }
 
-    pub(super) fn set_count(&self, name: &str) -> usize {
-        self.sets.get(name).copied().unwrap_or(0)
+    pub(super) fn set_count(&self, local: WirLocalId) -> usize {
+        self.sets.get(&local).copied().unwrap_or(0)
     }
 
-    pub(super) fn get_count(&self, name: &str) -> usize {
-        self.gets.get(name).copied().unwrap_or(0)
+    pub(super) fn get_count(&self, local: WirLocalId) -> usize {
+        self.gets.get(&local).copied().unwrap_or(0)
     }
 }
 
@@ -71,14 +71,14 @@ impl LocalDefUse {
 /// ([`rewrite_call_sites`]) and the nested-slot flattener
 /// ([`flatten_variant_slots`]), so both derive the exact same replacement.
 pub(super) fn build_variant_replacement(
-    field_map: &IndexMap<String, String>,
+    field_map: &IndexMap<String, WirLocalId>,
     vi: &VariantSroaInfo,
     variant_type_idx: u32,
     types: &[WirTypeDef],
 ) -> VariantReplacement {
-    let disc_local = field_map["discriminant"].clone();
+    let disc_local = field_map["discriminant"];
     let mut case_disc_values: IndexMap<u32, i32> = IndexMap::default();
-    let mut field_to_local: IndexMap<(u32, WirFieldIdx), String> = IndexMap::default();
+    let mut field_to_local: IndexMap<(u32, WirFieldIdx), WirLocalId> = IndexMap::default();
 
     for (disc_val, case_type_opt) in vi.case_type_indices.iter().enumerate() {
         if let Some(case_type_idx) = case_type_opt {
@@ -88,7 +88,7 @@ pub(super) fn build_variant_replacement(
             if let Some(WirTypeDef::Struct(st)) = types.get(*case_type_idx as usize) {
                 field_to_local.insert(
                     (*case_type_idx, WirFieldIdx::VARIANT_DISCRIMINANT),
-                    disc_local.clone(),
+                    disc_local,
                 );
                 for payload_idx in 0..st.fields.len() - 1 {
                     // For per-case layout, slot names are
@@ -99,10 +99,10 @@ pub(super) fn build_variant_replacement(
                     } else {
                         format!("payload_{payload_idx}")
                     };
-                    if let Some(sroa_local) = field_map.get(&payload_name) {
+                    if let Some(&sroa_local) = field_map.get(&payload_name) {
                         field_to_local.insert(
                             (*case_type_idx, WirFieldIdx::variant_payload(payload_idx)),
-                            sroa_local.clone(),
+                            sroa_local,
                         );
                     }
                 }
@@ -142,8 +142,8 @@ pub(super) fn build_variant_replacement(
                 } else {
                     format!("payload_{payload_idx}")
                 };
-                if let Some(sroa_local) = field_map.get(&payload_name) {
-                    ref_locals.insert(sroa_local.clone());
+                if let Some(&sroa_local) = field_map.get(&payload_name) {
+                    ref_locals.insert(sroa_local);
                 }
             }
         }
@@ -159,8 +159,12 @@ pub(super) fn build_variant_replacement(
 
 /// Produce a `LocalGet` for an SROA local, wrapping with `RefAsNonNull` if the local
 /// holds a nullable ref type (variant SROA payload locals use nullable types for padding).
-fn sroa_local_get(local_name: &str, ref_locals: &IndexSet<String>, result_ty: WirType) -> WirInstr {
-    if ref_locals.contains(local_name) {
+fn sroa_local_get(
+    local: WirLocalId,
+    ref_locals: &IndexSet<WirLocalId>,
+    result_ty: WirType,
+) -> WirInstr {
+    if ref_locals.contains(&local) {
         // Set the LocalGet's own result type to nullable so downstream
         // cleanup passes don't strip the RefAsNonNull wrapper as
         // redundant. The wrapper is what narrows to the non-null
@@ -179,15 +183,12 @@ fn sroa_local_get(local_name: &str, ref_locals: &IndexSet<String>, result_ty: Wi
             _ => result_ty.clone(),
         };
         let get = WirInstr::LocalGet {
-            name: local_name.to_string(),
+            local,
             result_ty: nullable_ty,
         };
         WirInstr::RefAsNonNull(Box::new(get))
     } else {
-        WirInstr::LocalGet {
-            name: local_name.to_string(),
-            result_ty,
-        }
+        WirInstr::LocalGet { local, result_ty }
     }
 }
 
@@ -197,22 +198,20 @@ fn sroa_local_get(local_name: &str, ref_locals: &IndexSet<String>, result_ty: Wi
 /// `StructGet { field, LocalGet(cast_var) }` can be resolved through the alias.
 pub(super) fn collect_refcast_aliases(
     instrs: &mut [WirInstr],
-    variant_replacements: &IndexMap<String, VariantReplacement>,
-    aliases: &mut IndexMap<String, (String, u32)>,
+    variant_replacements: &IndexMap<WirLocalId, VariantReplacement>,
+    aliases: &mut IndexMap<WirLocalId, (WirLocalId, u32)>,
 ) {
     for instr in instrs.iter_mut() {
-        if let WirInstr::LocalSet { name, value } = instr
+        if let WirInstr::LocalSet { local, value } = instr
             && let WirInstr::RefCast {
                 type_id,
                 expr: rc_expr,
                 ..
             } = value.as_ref()
-            && let WirInstr::LocalGet {
-                name: temp_name, ..
-            } = rc_expr.as_ref()
-            && variant_replacements.contains_key(temp_name.as_str())
+            && let WirInstr::LocalGet { local: temp, .. } = rc_expr.as_ref()
+            && variant_replacements.contains_key(temp)
         {
-            aliases.insert(name.clone(), (temp_name.clone(), type_id.index()));
+            aliases.insert(*local, (*temp, type_id.index()));
             *instr = WirInstr::Nop;
             continue;
         }
@@ -247,8 +246,8 @@ pub(super) fn collect_refcast_aliases(
 /// 4. `StructGet { field, expr: LocalGet(cast_alias) }` where `cast_alias` was a `RefCast` alias → same
 pub(super) fn replace_variant_accesses(
     instr: &mut WirInstr,
-    variant_replacements: &IndexMap<String, VariantReplacement>,
-    refcast_aliases: &IndexMap<String, (String, u32)>,
+    variant_replacements: &IndexMap<WirLocalId, VariantReplacement>,
+    refcast_aliases: &IndexMap<WirLocalId, (WirLocalId, u32)>,
 ) {
     // Pattern 3: `RefAsNonNull(StructGet(RefCast(LocalGet(temp))))` — the
     // variant-payload extraction form emitted by `wir_build::pattern_match`.
@@ -263,15 +262,13 @@ pub(super) fn replace_variant_accesses(
 
     // Pattern 1: RefTest { type_id, expr: LocalGet(temp) }
     if let WirInstr::RefTest { type_id, expr, .. } = instr
-        && let WirInstr::LocalGet {
-            name: temp_name, ..
-        } = expr.as_ref()
-        && let Some(vr) = variant_replacements.get(temp_name.as_str())
+        && let WirInstr::LocalGet { local: temp, .. } = expr.as_ref()
+        && let Some(vr) = variant_replacements.get(temp)
         && let Some(&disc_val) = vr.case_disc_values.get(&type_id.index())
     {
         *instr = WirInstr::I32Eq(
             Box::new(WirInstr::LocalGet {
-                name: vr.disc_local.clone(),
+                local: vr.disc_local,
                 result_ty: WirType::I32,
             }),
             Box::new(WirInstr::I32Const(disc_val)),
@@ -296,8 +293,8 @@ pub(super) fn replace_variant_accesses(
 /// local bound to such a cast.
 fn replaced_payload_read(
     get: &WirInstr,
-    variant_replacements: &IndexMap<String, VariantReplacement>,
-    refcast_aliases: Option<&IndexMap<String, (String, u32)>>,
+    variant_replacements: &IndexMap<WirLocalId, VariantReplacement>,
+    refcast_aliases: Option<&IndexMap<WirLocalId, (WirLocalId, u32)>>,
 ) -> Option<WirInstr> {
     let WirInstr::StructGet {
         field,
@@ -308,55 +305,48 @@ fn replaced_payload_read(
     else {
         return None;
     };
-    let (temp_name, case_type_idx) = match expr.as_ref() {
+    let (temp, case_type_idx) = match expr.as_ref() {
         WirInstr::RefCast { type_id, expr, .. } => {
-            let WirInstr::LocalGet { name, .. } = expr.as_ref() else {
+            let WirInstr::LocalGet { local, .. } = expr.as_ref() else {
                 return None;
             };
-            (name, type_id.index())
+            (*local, type_id.index())
         }
-        WirInstr::LocalGet { name, .. } => {
-            let (temp_name, case_type_idx) = refcast_aliases?.get(name.as_str())?;
-            (temp_name, *case_type_idx)
-        }
+        WirInstr::LocalGet { local, .. } => *refcast_aliases?.get(local)?,
         _ => return None,
     };
-    let vr = variant_replacements.get(temp_name.as_str())?;
-    let local_name = vr.field_to_local.get(&(case_type_idx, *field))?;
-    Some(sroa_local_get(
-        local_name,
-        &vr.ref_locals,
-        result_ty.clone(),
-    ))
+    let vr = variant_replacements.get(&temp)?;
+    let &local = vr.field_to_local.get(&(case_type_idx, *field))?;
+    Some(sroa_local_get(local, &vr.ref_locals, result_ty.clone()))
 }
 
-/// Check that every reference to `local_name` is a shape the call-site rewriter
+/// Check that every reference to `temp` is a shape the call-site rewriter
 /// replaces: a `RefTest` discriminant test, a `StructGet` payload access through
 /// a `RefCast`, or a cast-alias `LocalSet` whose alias is single-def and read
 /// only through `StructGet`. The `type_id ∈ case_types` constraint matters: an
 /// access naming any other type survives the rewrite and reads a deleted temp.
 pub(super) fn all_uses_are_variant_access(
     instrs: &[WirInstr],
-    local_name: &str,
+    temp: WirLocalId,
     case_types: &IndexSet<u32>,
     def_use: &LocalDefUse,
 ) -> bool {
     instrs
         .iter()
-        .all(|instr| check_uses_are_variant_access(instr, local_name, case_types, instrs, def_use))
+        .all(|instr| check_uses_are_variant_access(instr, temp, case_types, instrs, def_use))
 }
 
 fn check_uses_are_variant_access(
     instr: &WirInstr,
-    local_name: &str,
+    temp: WirLocalId,
     case_types: &IndexSet<u32>,
     root: &[WirInstr],
     def_use: &LocalDefUse,
 ) -> bool {
     // Discriminant test: `RefTest { case_type, LocalGet(temp) }`.
     if let WirInstr::RefTest { type_id, expr, .. } = instr
-        && let WirInstr::LocalGet { name, .. } = expr.as_ref()
-        && name == local_name
+        && let WirInstr::LocalGet { local, .. } = expr.as_ref()
+        && *local == temp
     {
         return case_types.contains(&type_id.index());
     }
@@ -367,8 +357,8 @@ fn check_uses_are_variant_access(
             expr: rc_expr,
             ..
         } = expr.as_ref()
-        && let WirInstr::LocalGet { name, .. } = rc_expr.as_ref()
-        && name == local_name
+        && let WirInstr::LocalGet { local, .. } = rc_expr.as_ref()
+        && *local == temp
     {
         return case_types.contains(&type_id.index());
     }
@@ -376,64 +366,53 @@ fn check_uses_are_variant_access(
     // `collect_refcast_aliases` Nops the definition and resolves later
     // `StructGet(LocalGet(alias))` reads through the alias map, so the alias
     // must have no other definition and no other kind of use.
-    if let WirInstr::LocalSet { name: alias, value } = instr
+    if let WirInstr::LocalSet {
+        local: alias,
+        value,
+    } = instr
         && let WirInstr::RefCast {
             type_id,
             expr: rc_expr,
             ..
         } = value.as_ref()
-        && let WirInstr::LocalGet { name, .. } = rc_expr.as_ref()
-        && name == local_name
-        && alias != local_name
+        && let WirInstr::LocalGet { local, .. } = rc_expr.as_ref()
+        && *local == temp
+        && *alias != temp
     {
         return case_types.contains(&type_id.index())
-            && def_use.set_count(alias) == 1
-            && instrs_alias_uses_are_struct_get(root, alias);
+            && def_use.set_count(*alias) == 1
+            && instrs_alias_uses_are_struct_get(root, *alias);
     }
     // Any other read or re-definition of the temp disqualifies it. The
     // defining `LocalSet(temp, <call>)` reaches the recursion below, which
     // rejects any use of the temp inside its own RHS.
     match instr {
-        WirInstr::LocalGet { name, .. } | WirInstr::LocalTee { name, .. } if name == local_name => {
+        WirInstr::LocalGet { local, .. } | WirInstr::LocalTee { local, .. } if *local == temp => {
             false
         }
-        other => {
-            let mut ok = true;
-            other.for_each_child(&mut |child| {
-                if ok
-                    && !check_uses_are_variant_access(child, local_name, case_types, root, def_use)
-                {
-                    ok = false;
-                }
-            });
-            ok
-        }
+        other => other.all_children(|child| {
+            check_uses_are_variant_access(child, temp, case_types, root, def_use)
+        }),
     }
 }
 
 /// Check that every read of `alias` is `StructGet { expr: LocalGet(alias) }`
 /// (the shape `replace_variant_accesses` resolves through the alias map).
-fn instrs_alias_uses_are_struct_get(instrs: &[WirInstr], alias: &str) -> bool {
+fn instrs_alias_uses_are_struct_get(instrs: &[WirInstr], alias: WirLocalId) -> bool {
     instrs.iter().all(|i| alias_uses_are_struct_get(i, alias))
 }
 
-fn alias_uses_are_struct_get(instr: &WirInstr, alias: &str) -> bool {
+fn alias_uses_are_struct_get(instr: &WirInstr, alias: WirLocalId) -> bool {
     if let WirInstr::StructGet { expr, .. } = instr
-        && let WirInstr::LocalGet { name, .. } = expr.as_ref()
-        && name == alias
+        && let WirInstr::LocalGet { local, .. } = expr.as_ref()
+        && *local == alias
     {
         return true;
     }
     match instr {
-        WirInstr::LocalGet { name, .. } | WirInstr::LocalTee { name, .. } if name == alias => false,
-        other => {
-            let mut ok = true;
-            other.for_each_child(&mut |child| {
-                if ok && !alias_uses_are_struct_get(child, alias) {
-                    ok = false;
-                }
-            });
-            ok
+        WirInstr::LocalGet { local, .. } | WirInstr::LocalTee { local, .. } if *local == alias => {
+            false
         }
+        other => other.all_children(|child| alias_uses_are_struct_get(child, alias)),
     }
 }

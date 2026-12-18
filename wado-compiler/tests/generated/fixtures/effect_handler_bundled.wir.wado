@@ -134,23 +134,25 @@ fn "effect_handler_bundled.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-str
 }
 
 fn "effect_handler_bundled.wado/$cm_export__run"() {
-    let h_0: ref "effect_handler_bundled.wado//MultiMock";
-    let $save_effect_handler_bundled.wado/Greeting: ref null "effect_handler_bundled.wado//$Dispatch_effect_handler_bundled.wado/Greeting";
+    let $sroa_out_used_1160: i32;
+    let $local_2_14: i32;
+    let n_793: i32;
+    let $local_2_17: i32;
+    let start_549: i32;
+    let $sroa_out_repr_1159: ref Array<u8>;
+    let new_repr_166: ref Array<u8>;
+    let $local_2_11: ref "core:prelude/string.wado//String";
+    let $sroa_write_back_1162: ref "core:prelude/string.wado//String";
+    let x_607: i64;
+    let $local_0_12: ref null "effect_handler_bundled.wado//$Dispatch_effect_handler_bundled.wado/Counter";
     let $save_effect_handler_bundled.wado/Counter: ref null "effect_handler_bundled.wado//$Dispatch_effect_handler_bundled.wado/Counter";
     let $local_0_9: ref null "effect_handler_bundled.wado//$Dispatch_effect_handler_bundled.wado/Greeting";
-    let $local_1_10: ref "effect_handler_bundled.wado//$Dispatch_effect_handler_bundled.wado/Greeting";
-    let $local_2_11: ref "core:prelude/string.wado//String";
-    let $local_0_12: ref null "effect_handler_bundled.wado//$Dispatch_effect_handler_bundled.wado/Counter";
+    let $save_effect_handler_bundled.wado/Greeting: ref null "effect_handler_bundled.wado//$Dispatch_effect_handler_bundled.wado/Greeting";
+    let h_0: ref "effect_handler_bundled.wado//MultiMock";
     let $local_1_13: ref "effect_handler_bundled.wado//$Dispatch_effect_handler_bundled.wado/Counter";
-    let $local_2_14: i32;
-    let $local_2_17: i32;
-    let new_repr_166: ref Array<u8>;
-    let start_549: i32;
-    let x_607: i64;
-    let n_793: i32;
-    let $sroa_out_repr_1159: ref Array<u8>;
-    let $sroa_out_used_1160: i32;
-    let $sroa_write_back_1162: ref "core:prelude/string.wado//String";
+    let $indirect_call_4: ref null "canonical//CanonicalClosure_1";
+    let $local_1_10: ref "effect_handler_bundled.wado//$Dispatch_effect_handler_bundled.wado/Greeting";
+    let $indirect_call_2: ref null "canonical//CanonicalClosure_0";
     h_0 = struct.new "effect_handler_bundled.wado//MultiMock" { name: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(119, 97, 100, 111), used: 4 }, count: 0 };
     global:effect_handler_bundled.wado::$effect_effect_handler_bundled.wado/Greeting = struct.new "effect_handler_bundled.wado//$Dispatch_effect_handler_bundled.wado/Greeting" { outer: local.tee $save_effect_handler_bundled.wado/Greeting(global:effect_handler_bundled.wado::$effect_effect_handler_bundled.wado/Greeting), op_hello: struct.new "canonical//CanonicalClosure_0" { env: struct.new "effect_handler_bundled.wado//$Closure_0" { $capture_0: h_0 }, func: ref.func "closure/effect_handler_bundled.wado/$closure_wrapper_0" } };
     global:effect_handler_bundled.wado::$effect_effect_handler_bundled.wado/Counter = struct.new "effect_handler_bundled.wado//$Dispatch_effect_handler_bundled.wado/Counter" { outer: local.tee $save_effect_handler_bundled.wado/Counter(global:effect_handler_bundled.wado::$effect_effect_handler_bundled.wado/Counter), op_tick: struct.new "canonical//CanonicalClosure_1" { env: struct.new "effect_handler_bundled.wado//$Closure_1" { $capture_0: h_0 }, func: ref.func "closure/effect_handler_bundled.wado/$closure_wrapper_1" } };
@@ -158,7 +160,6 @@ fn "effect_handler_bundled.wado/$cm_export__run"() {
         if @likely(ref.is_null(local.tee $local_0_9(global:effect_handler_bundled.wado::$effect_effect_handler_bundled.wado/Greeting)) == 0) {
             global:effect_handler_bundled.wado::$effect_effect_handler_bundled.wado/Greeting = local.tee $local_1_10(ref.as_non_null($local_0_9)).outer;
             $local_2_11 = block -> ref "core:prelude/string.wado//String" {
-                let $indirect_call_2: ref null "canonical//CanonicalClosure_0";
                 call_ref "functype/$canonical_closure_fn_0"($indirect_call_2.func, local.tee $indirect_call_2($local_1_10.op_hello).env);
             };
             global:effect_handler_bundled.wado::$effect_effect_handler_bundled.wado/Greeting = $local_0_9;
@@ -173,7 +174,6 @@ fn "effect_handler_bundled.wado/$cm_export__run"() {
         if @likely(ref.is_null(local.tee $local_0_12(global:effect_handler_bundled.wado::$effect_effect_handler_bundled.wado/Counter)) == 0) {
             global:effect_handler_bundled.wado::$effect_effect_handler_bundled.wado/Counter = local.tee $local_1_13(ref.as_non_null($local_0_12)).outer;
             $local_2_14 = block -> i32 {
-                let $indirect_call_4: ref null "canonical//CanonicalClosure_1";
                 call_ref "functype/$canonical_closure_fn_1"($indirect_call_4.func, local.tee $indirect_call_4($local_1_13.op_tick).env);
             };
             global:effect_handler_bundled.wado::$effect_effect_handler_bundled.wado/Counter = $local_0_12;
@@ -355,9 +355,9 @@ fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
 }
 
 fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_count) {
-    let q: u64;
-    let pair: i32;
     let tens: i32;
+    let pair: i32;
+    let q: u64;
     digit_count = offset + digit_count;
     b26: block {
         l27: loop {
@@ -440,9 +440,9 @@ fn "core:prelude/numeric.wado/count_digits_u64"(val) {
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let i: i32;
     let at_5: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b48: block {
@@ -503,9 +503,9 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
-    let $cm_pair_7: i64;
     let $sroa_$pattern_temp_0_0_9: i32;
     let $sroa_$pattern_temp_0_1_10: i32;
+    let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
@@ -530,10 +530,10 @@ fn "core:rt/unreachable"() {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_18: i32;
     let count_19: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     if $mv$data$end == 0 {
         return 0;
@@ -599,12 +599,12 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
 }
 
 fn "effect_handler_bundled.wado/effect_handler_bundled.wado/$Closure_0::$call"(self) {
-    let self_1: ref "effect_handler_bundled.wado//MultiMock";
-    let text: ref "core:prelude/string.wado//String";
+    let $sroa_out_used_534: i32;
     let n_142: i32;
     let $sroa_out_repr_533: ref Array<u8>;
-    let $sroa_out_used_534: i32;
+    let text: ref "core:prelude/string.wado//String";
     let $sroa_write_back_536: ref "core:prelude/string.wado//String";
+    let self_1: ref "effect_handler_bundled.wado//MultiMock";
     local.tee self_1(self.$capture_0).count = self_1.count + 1;
     $sroa_out_repr_533 = builtin::array_new<u8>(23);
     $sroa_out_used_534 = 7;
@@ -632,8 +632,8 @@ fn "effect_handler_bundled.wado/effect_handler_bundled.wado/$Closure_0::$call"(s
 }
 
 fn "effect_handler_bundled.wado/effect_handler_bundled.wado/$Closure_1::$call"(self) {
-    let $load_2: i32;
     let self_1: ref "effect_handler_bundled.wado//MultiMock";
+    let $load_2: i32;
     local.tee self_1(self.$capture_0).count = local.tee $load_2(self_1.count + 1);
     return $load_2;
 }

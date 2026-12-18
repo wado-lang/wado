@@ -91,16 +91,17 @@ fn "niri_borrow_under_projection.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-v
 }
 
 fn "niri_borrow_under_projection.wado/$cm_export__run"() {
-    let p: ref "niri_borrow_under_projection.wado//Price";
-    let buf_6: ref "core:prelude/list.wado//List<u8>";
-    let is_negative_92: bool;
-    let $sroa_value_value_72: i64;
-    let new_repr: ref Array<u8>;
     let new_used_262: i32;
+    let $array_clone_len_3: i32;
+    let is_negative_92: bool;
     let start_349: i32;
-    let q: u64;
     let tens: i32;
-    let $sroa_out_used_506: i32;
+    let $sroa_value_value_72: i64;
+    let q: u64;
+    let buf_6: ref "core:prelude/list.wado//List<u8>";
+    let $array_clone_src_1: ref Array<u8>;
+    let new_repr: ref Array<u8>;
+    let p: ref "niri_borrow_under_projection.wado//Price";
     let $sroa_write_back_508: ref "core:prelude/string.wado//String";
     p = black_box(global:niri_borrow_under_projection.wado::$const_obj_3);
     buf_6 = struct.new "core:prelude/list.wado//List<u8>" { repr: builtin::array_new<u8>(64), used: 0 };
@@ -134,12 +135,10 @@ fn "niri_borrow_under_projection.wado/$cm_export__run"() {
         }
         break $thread_$inline_niri_borrow_under_projection_wado_Price_core_serde_Serialize__serialize_core_cbor_CborSerializer__sroa_s_buf__4;
     };
-    let $array_clone_src_1: ref Array<u8>;
     $array_clone_src_1 = buf_6.repr;
-    new_used_262 = buf_6.used;
-    builtin::array_copy<u8>(builtin::array_new<u8>(new_used_262), 0, $array_clone_src_1, 0, new_used_262);
+    builtin::array_copy<u8>(builtin::array_new<u8>(local.tee $array_clone_len_3(local.tee new_used_262(buf_6.used))), 0, $array_clone_src_1, 0, $array_clone_len_3);
     $array_clone_src_1 = builtin::array_new<u8>(16);
-    $sroa_out_used_506 = 0;
+    $array_clone_len_3 = 0;
     $inline_core_prelude_string_wado_String__format_niri_borrow_under_projection_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_20: block {
         break $inline_core_prelude_string_wado_String__format_niri_borrow_under_projection_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_20;
     };
@@ -207,17 +206,17 @@ fn "niri_borrow_under_projection.wado/$cm_export__run"() {
         break $inline_count_digits_u64_2: 20;
     };
     if is_negative_92 {
-        $sroa_out_used_506 = 1;
+        $array_clone_len_3 = 1;
         builtin::array_set_u8($array_clone_src_1, 0, 45);
     } else {
     }
-    if @unlikely(local.tee is_negative_92($sroa_out_used_506 + new_used_262) > 16) {
+    if @unlikely(local.tee is_negative_92($array_clone_len_3 + new_used_262) > 16) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_508(struct.new "core:prelude/string.wado//String" { repr: $array_clone_src_1, used: $sroa_out_used_506 }), is_negative_92);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_508(struct.new "core:prelude/string.wado//String" { repr: $array_clone_src_1, used: $array_clone_len_3 }), is_negative_92);
         $array_clone_src_1 = $sroa_write_back_508.repr;
     }
-    start_349 = $sroa_out_used_506;
-    $sroa_out_used_506 = is_negative_92;
+    start_349 = $array_clone_len_3;
+    $array_clone_len_3 = is_negative_92;
     new_used_262 = start_349 + new_used_262;
     b26: block {
         l27: loop {
@@ -240,14 +239,14 @@ fn "niri_borrow_under_projection.wado/$cm_export__run"() {
     new_used_262 = builtin::i32_wrap_i64(local.tee $sroa_value_value_72("wasi/stream-new"()));
     is_negative_92 = builtin::i32_wrap_i64($sroa_value_value_72 >> 32_i64);
     new_used_262 = "niri_borrow_under_projection.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(new_used_262);
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($sroa_out_used_506 + 1)), 0, $array_clone_src_1, 0, $sroa_out_used_506);
-    builtin::array_set_u8(new_repr, $sroa_out_used_506, 10);
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($array_clone_len_3 + 1)), 0, $array_clone_src_1, 0, $array_clone_len_3);
+    builtin::array_set_u8(new_repr, $array_clone_len_3, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
         }
-        $sroa_out_used_506 = $sroa_out_used_506 + 1;
-        "core:rt/cm_stream_write_raw_all_u8"(is_negative_92, new_repr, $sroa_out_used_506);
+        $array_clone_len_3 = $array_clone_len_3 + 1;
+        "core:rt/cm_stream_write_raw_all_u8"(is_negative_92, new_repr, $array_clone_len_3);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {
@@ -261,10 +260,10 @@ fn "niri_borrow_under_projection.wado/$cm_export__run"() {
 }
 
 fn "core:cbor/write_head"(buf, major, arg) {
-    let $load_6: ref Array<u8>;
-    let mt: u64;
     let used_6: i32;
     let used_60: i32;
+    let $load_6: ref Array<u8>;
+    let mt: u64;
     mt = builtin::i64_extend_i32_u(major) << 5_i64;
     if arg <u 24_i64 {
         major = builtin::i32_wrap_i64(mt | arg);
@@ -376,9 +375,9 @@ fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let i: i32;
     let at_5: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b52: block {
@@ -427,10 +426,10 @@ fn "core:rt/unreachable"() {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_19: i32;
     let count_20: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     if $mv$data$end == 0 {
         return 0;
@@ -496,16 +495,16 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
 }
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(self) {
-    let $load_0: ref Array<u8>;
     let new_repr: ref Array<u8>;
+    let $load_0: ref Array<u8>;
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(local.tee $load_0(self.repr))))), 0, $load_0, 0, self.used);
     self.repr = new_repr;
 }
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow_to"(self, min_capacity) {
+    let new_repr: ref Array<u8>;
     let $load_0: ref Array<u8>;
     let capacity: i32;
-    let new_repr: ref Array<u8>;
     capacity = builtin::array_len(local.tee $load_0(self.repr));
     if min_capacity <= capacity {
         return;

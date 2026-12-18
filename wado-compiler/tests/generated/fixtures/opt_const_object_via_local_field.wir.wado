@@ -85,15 +85,15 @@ import fn wasi/task-return from "wasi/task-return";
 global global:opt_const_object_via_local_field.wado::$const_obj_0: ref "opt_const_object_via_local_field.wado//Blob" = struct.new "opt_const_object_via_local_field.wado//Blob" { repr: array.new_fixed<u8>(1, 2, 3), len: 3 };
 
 fn "opt_const_object_via_local_field.wado/run"() with Stdout {
-    let acc: ref "core:prelude/list.wado//List<i32>";
     let i: i32;
-    let out_17: ref "core:prelude/string.wado//String";
     let is_negative_80: bool;
-    let x: i64;
-    let arr: ref Array<u8>;
-    let q: u64;
-    let tens: i32;
     let start_185: i32;
+    let tens: i32;
+    let x: i64;
+    let q: u64;
+    let out_17: ref "core:prelude/string.wado//String";
+    let arr: ref Array<u8>;
+    let acc: ref "core:prelude/list.wado//List<i32>";
     acc = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(), used: 0 };
     i = 0;
     b0: block {
@@ -242,8 +242,8 @@ fn "opt_const_object_via_local_field.wado/$cm_export__run"() {
 }
 
 fn "opt_const_object_via_local_field.wado/take$specialized0"(out, b) {
-    let value_3: i32;
     let used: i32;
+    let value_3: i32;
     value_3 = 3 + builtin::array_len(b.repr);
     if @unlikely(local.tee used(out.used) >= builtin::array_len(out.repr)) {
         cold_path;
@@ -262,9 +262,9 @@ fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let i: i32;
     let at_5: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b33: block {
@@ -313,10 +313,10 @@ fn "core:rt/unreachable"() {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_19: i32;
     let count_20: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     if $mv$data$end == 0 {
         return 0;
@@ -382,8 +382,8 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
 }
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(self) {
-    let $load_0: ref Array<i32>;
     let new_repr: ref Array<i32>;
+    let $load_0: ref Array<i32>;
     builtin::array_copy<i32>(local.tee new_repr(builtin::array_new<i32>("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(local.tee $load_0(self.repr))))), 0, $load_0, 0, self.used);
     self.repr = new_repr;
 }

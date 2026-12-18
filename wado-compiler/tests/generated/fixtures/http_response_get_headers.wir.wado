@@ -393,10 +393,10 @@ fn "http_response_get_headers.wado/$cm_binding__wasi:http/types@0.3.0#[construct
 }
 
 fn "http_response_get_headers.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new"(headers, contents, trailers) with Response {
-    let $contents_disc: i32;
-    let $contents_inner_0: i32;
-    let $local_6: ref null "core:prelude//$Resource";
     let $outptr: i32;
+    let $contents_inner_0: i32;
+    let $contents_disc: i32;
+    let $local_6: ref null "core:prelude//$Resource";
     let $lifted_result_9: ref null "core:prelude//$Resource";
     $contents_disc = ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>::Some"(contents);
     $contents_inner_0 = 0;
@@ -428,13 +428,13 @@ fn "http_response_get_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]re
 }
 
 fn "http_response_get_headers.wado/$cm_export__handle"($p_0) {
+    let $sroa_$pattern_temp_0_0_189: i32;
     let headers: i32;
-    let response: ref null "core:prelude//$Resource";
+    let $sroa_$pattern_temp_0_1_190: i32;
     let _tx_future: ref null "core:prelude//$Resource";
+    let response: ref null "core:prelude//$Resource";
     let $cm_pair_184: i64;
     let $pattern_temp_1: ref null "tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]";
-    let $sroa_$pattern_temp_0_0_189: i32;
-    let $sroa_$pattern_temp_0_1_190: i32;
     $sroa_$pattern_temp_0_0_189 = builtin::i32_wrap_i64(local.tee $cm_pair_184("wasi/future-new:val-result<option<own<wasi:http/types.wado#Fields>>,wasi:http/types.wado#ErrorCode>"()));
     $sroa_$pattern_temp_0_1_190 = builtin::i32_wrap_i64($cm_pair_184 >> 32_i64);
     drop("http_response_get_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.append$specialized0"(local.tee headers("http_response_get_headers.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields"()), global:http_response_get_headers.wado::$const_obj_1, global:http_response_get_headers.wado::$const_obj_3));
@@ -481,24 +481,24 @@ condition: resp_headers.has(\"x-check\" as FieldName)
 fn "http_response_get_headers.wado/$cm_future_write_core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>"(handle, value) {
     let $load_3: i32;
     let ptr_2: i32;
-    let $local_4: ref null "core:prelude/option.wado//Option<wasi:http/types.wado/Fields>";
-    let $local_6: ref null "core:prelude//$Resource";
-    let $local_7: ref "wasi:http/types.wado//ErrorCode";
-    let $local_9: ref "wasi:http/types.wado//DnsErrorPayload";
-    let $local_11: ref null "core:prelude/string.wado//String";
-    let $local_12: ref "core:prelude/string.wado//String";
-    let $local_13: i64;
-    let $local_14: ref "core:prelude/option.wado//Option<u16>";
-    let $local_16: ref "wasi:http/types.wado//TlsAlertReceivedPayload";
-    let $local_18: ref "core:prelude/option.wado//Option<u8>";
-    let $local_23: ref "core:prelude/option.wado//Option<u64>";
-    let $local_26: ref "core:prelude/option.wado//Option<u32>";
-    let $local_29: ref null "wasi:http/types.wado//FieldSizePayload";
-    let $local_31: ref "wasi:http/types.wado//FieldSizePayload";
     let ptr_88: i32;
+    let $local_11: ref null "core:prelude/string.wado//String";
+    let $local_26: ref "core:prelude/option.wado//Option<u32>";
+    let $local_7: ref "wasi:http/types.wado//ErrorCode";
+    let $local_13: i64;
+    let $local_12: ref "core:prelude/string.wado//String";
+    let $local_23: ref "core:prelude/option.wado//Option<u64>";
+    let $local_31: ref "wasi:http/types.wado//FieldSizePayload";
+    let $local_4: ref null "core:prelude/option.wado//Option<wasi:http/types.wado/Fields>";
+    let $local_14: ref "core:prelude/option.wado//Option<u16>";
+    let $local_18: ref "core:prelude/option.wado//Option<u8>";
+    let $local_29: ref null "wasi:http/types.wado//FieldSizePayload";
+    let $local_6: ref null "core:prelude//$Resource";
+    let $local_9: ref "wasi:http/types.wado//DnsErrorPayload";
+    let $local_16: ref "wasi:http/types.wado//TlsAlertReceivedPayload";
+    let $slot_box_1: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>>";
     builtin::store_u8(local.tee ptr_2("mem/realloc"(0, 0, 8, 40)), ref.test "core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>::Err"(value));
     if ref.test "core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>::Ok"(value) {
-        let $slot_box_1: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>>";
         $local_4 = (if ref.is_null(local.tee $slot_box_1(ref.cast "core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>::Ok"(value).payload_0)) -> ref null "core:prelude/option.wado//Option<wasi:http/types.wado/Fields>" {
             ref.null none;
         } else {
@@ -774,15 +774,15 @@ fn "http_response_get_headers.wado/$cm_future_write_core:prelude/option.wado/Res
 }
 
 fn "http_response_get_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.append$specialized0"(self, name, value) with Fields {
+    let ptr_26: i32;
+    let $outptr: i32;
+    let $name_owned_1: i32;
+    let $value_owned_1: i32;
+    let $value_owned_0: i32;
     let $name_packed: i64;
     let $value_packed: i64;
-    let $name_owned_1: i32;
-    let $value_owned_0: i32;
-    let $value_owned_1: i32;
-    let $outptr: i32;
-    let $result_val: ref null "wasi:http/types.wado//HeaderError";
     let $local_19: ref null "core:prelude/string.wado//String";
-    let ptr_26: i32;
+    let $result_val: ref null "wasi:http/types.wado//HeaderError";
     let arr_46: ref Array<u8>;
     ptr_26 = "mem/realloc"(0, 0, 1, 7);
     "core:rt/gc_array_to_memory$specialized0$dae[src_start]$specialized0$dae[len]"(name.repr, ptr_26);
@@ -833,9 +833,9 @@ fn "http_response_get_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fi
 }
 
 fn "http_response_get_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.has$specialized0"(self, name) with Fields {
-    let $name_packed: i64;
-    let $name_owned_1: i32;
     let ptr_11: i32;
+    let $name_owned_1: i32;
+    let $name_packed: i64;
     ptr_11 = "mem/realloc"(0, 0, 1, 7);
     "core:rt/gc_array_to_memory$specialized0$dae[src_start]$specialized0$dae[len]"(name.repr, ptr_11);
     ptr_11 = builtin::i32_wrap_i64(local.tee $name_packed(builtin::i64_extend_i32_u(ptr_11) | 30064771072_i64));
@@ -879,8 +879,8 @@ fn "core:prelude/async.wado/cm_await_copy"(handle) {
 
 fn "core:rt/memory_into_gc_array$dae[at]"(arr, ptr, len) {
     let i: i32;
-    let w: i64;
     let $licm_arith_7: i32;
+    let w: i64;
     i = 0;
     $licm_arith_7 = len - 8;
     b99: block {
@@ -912,9 +912,9 @@ fn "core:rt/memory_into_gc_array$dae[at]"(arr, ptr, len) {
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let i: i32;
     let at_5: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b103: block {
@@ -975,9 +975,9 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
-    let $cm_pair_7: i64;
     let $sroa_$pattern_temp_0_0_9: i32;
     let $sroa_$pattern_temp_0_1_10: i32;
+    let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
@@ -1020,9 +1020,9 @@ fn "core:rt/cm_stream_write_once"(handle, ptr, count) {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let ptr: i32;
     let taken: i32;
     let written: i32;
+    let ptr: i32;
     let delivered_6: i32;
     if $mv$data$end == 0 {
         return 0;
@@ -1050,9 +1050,9 @@ fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
 
 fn "core:rt/gc_array_to_memory$specialized0$dae[src_start]"(arr, ptr, len) {
     let i: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b120: block {

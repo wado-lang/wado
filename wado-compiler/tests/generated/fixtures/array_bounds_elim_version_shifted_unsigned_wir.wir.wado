@@ -83,15 +83,15 @@ fn "array_bounds_elim_version_shifted_unsigned_wir.wado/$cm_binding__wasi:cli/st
 
 fn "array_bounds_elim_version_shifted_unsigned_wir.wado/$cm_export__run"() {
     let len_2: u32;
-    let ob: u32;
+    let c: u32;
     let n_4: u32;
     let total: i32;
-    let c: u32;
+    let ob: u32;
     let i: u32;
-    let out_28: ref "core:prelude/string.wado//String";
     let x: i64;
-    let arr: ref Array<u8>;
     let q: u64;
+    let out_28: ref "core:prelude/string.wado//String";
+    let arr: ref Array<u8>;
     len_2 = black_box(8);
     ob = black_box(2);
     n_4 = black_box(5);
@@ -275,9 +275,9 @@ fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let i: i32;
     let at_5: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b38: block {
@@ -338,9 +338,9 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
-    let $cm_pair_7: i64;
     let $sroa_$pattern_temp_0_0_9: i32;
     let $sroa_$pattern_temp_0_1_10: i32;
+    let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
@@ -366,10 +366,10 @@ fn "core:rt/unreachable"() {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_18: i32;
     let count_19: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     if $mv$data$end == 0 {
         return 0;

@@ -42,6 +42,15 @@ pub(super) fn lower_nullable_refs(module: &mut WirPackage) {
             .iter()
             .map(WirType::is_nullable_ref)
             .collect();
+        let param_count = func.locals.param_count();
+        for (i, local) in func.locals.iter_mut().enumerate() {
+            substitute_type(&mut local.ty, &nullable_map);
+            // A CASE STRUCT type (pattern match temporaries like $cast_2) takes
+            // the nullable payload type too.
+            if i >= param_count {
+                retype_case_struct(&mut local.ty, &vci, &nullable_map);
+            }
+        }
         if let Some(body) = &mut func.body {
             transform_body(body, &module.types, &vci, &nullable_map);
             if result_nullable.iter().any(|&n| n) {
@@ -252,7 +261,6 @@ fn retype_case_struct(
 /// - `RefTest` on a payload case struct → `I32Eqz(RefIsNull(...))`
 /// - `I32Eq(StructGet{variant_base,discriminant,...}, I32Const(N))` → null check
 /// - `StructGet{case_struct,payload_i,RefCast{case_struct,...}}` → `RefAsNonNull`
-/// - `DeclareLocal { ty: variant_base_ref }` → updated to nullable payload type
 fn transform_instr(
     instr: &mut WirInstr,
     types: &[WirTypeDef],
@@ -279,10 +287,6 @@ fn transform_instr(
                 transform_body(eb, types, vci, nullable_map);
             }
         }
-
-        // A CASE STRUCT type (pattern match temporaries like $cast_2) takes the
-        // nullable payload type too.
-        WirInstr::DeclareLocal { ty, .. } => retype_case_struct(ty, vci, nullable_map),
 
         // StructNew: variant case construction.
         //
@@ -503,7 +507,7 @@ fn transform_instr(
         }
 
         WirInstr::LocalGet { result_ty, .. } | WirInstr::GlobalGet { result_ty, .. } => {
-            // Case struct types — same substitution as the DeclareLocal case.
+            // Case struct types — same substitution as the locals table's.
             // e.g., `$cast_N: Ref { CaseStruct, non-null }` becomes `nullable_payload` after
             // NullableRef, so result_ty must reflect this to avoid stale is_nonnull_result().
             retype_case_struct(result_ty, vci, nullable_map);

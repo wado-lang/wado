@@ -85,8 +85,8 @@ fn "pgo_unmoved_caller_hot_site.wado/f"(x) {
 
 fn "pgo_unmoved_caller_hot_site.wado/driver"(n) {
     let s: i32;
-    let current: i32;
     let $sroa_$iter_0_next_13: i32;
+    let current: i32;
     s = 0;
     $sroa_$iter_0_next_13 = 0;
     b0: block {
@@ -111,25 +111,24 @@ fn "pgo_unmoved_caller_hot_site.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-vi
 }
 
 fn "pgo_unmoved_caller_hot_site.wado/$cm_export__run"() {
-    let s: i32;
-    let $cm_pair_7: i64;
+    let $mv$message_1$used: i32;
     let $sroa_$pattern_temp_0_0_13: i32;
     let $sroa_$pattern_temp_0_1_14: i32;
     let new_repr: ref Array<u8>;
-    s = "pgo_unmoved_caller_hot_site.wado/driver"(black_box(10000));
     let $mv$message_1$repr: ref Array<u8>;
-    multivalue_bind [$mv$message_1$repr, s] = "core:prelude/string.wado/core:prelude/string.wado/String::format<pgo_unmoved_caller_hot_site.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(s + "pgo_unmoved_caller_hot_site.wado/other"(black_box(3)));
+    let $cm_pair_7: i64;
+    multivalue_bind [$mv$message_1$repr, $mv$message_1$used] = "core:prelude/string.wado/core:prelude/string.wado/String::format<pgo_unmoved_caller_hot_site.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"("pgo_unmoved_caller_hot_site.wado/driver"(black_box(10000)) + "pgo_unmoved_caller_hot_site.wado/other"(black_box(3)));
     $sroa_$pattern_temp_0_0_13 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     $sroa_$pattern_temp_0_0_13 = "pgo_unmoved_caller_hot_site.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13);
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(s + 1)), 0, $mv$message_1$repr, 0, s);
-    builtin::array_set_u8(new_repr, s, 10);
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($mv$message_1$used + 1)), 0, $mv$message_1$repr, 0, $mv$message_1$used);
+    builtin::array_set_u8(new_repr, $mv$message_1$used, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
         }
-        s = s + 1;
-        "core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_14, new_repr, s);
+        $mv$message_1$used = $mv$message_1$used + 1;
+        "core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_14, new_repr, $mv$message_1$used);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {
@@ -212,9 +211,9 @@ fn "core:prelude/numeric.wado/count_digits_u64"(val) {
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let i: i32;
     let at_5: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b26: block {
@@ -263,10 +262,10 @@ fn "core:rt/unreachable"() {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_19: i32;
     let count_20: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     if $mv$data$end == 0 {
         return 0;
@@ -328,12 +327,12 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<pgo_unmoved_caller_hot_site.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t) {
     let is_negative_65: bool;
+    let $sroa_out_used_484: i32;
+    let start_207: i32;
+    let tens: i32;
     let x: i64;
     let q: u64;
-    let tens: i32;
-    let start_207: i32;
     let $sroa_out_repr_483: ref Array<u8>;
-    let $sroa_out_used_484: i32;
     let $sroa_write_back_486: ref "core:prelude/string.wado//String";
     $sroa_out_repr_483 = builtin::array_new<u8>(16);
     $sroa_out_used_484 = 0;

@@ -523,10 +523,10 @@ fn "http_request_options.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fi
 }
 
 fn "http_request_options.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new"(headers, contents, trailers) with Response {
-    let $contents_disc: i32;
-    let $contents_inner_0: i32;
-    let $local_6: ref null "core:prelude//$Resource";
     let $outptr: i32;
+    let $contents_inner_0: i32;
+    let $contents_disc: i32;
+    let $local_6: ref null "core:prelude//$Resource";
     let $lifted_result_9: ref null "core:prelude//$Resource";
     $contents_disc = ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>::Some"(contents);
     $contents_inner_0 = 0;
@@ -552,17 +552,17 @@ fn "http_request_options.wado/$cm_binding__wasi:http/types@0.3.0#[static]respons
 }
 
 fn "http_request_options.wado/$cm_export__handle"($p_0) {
+    let $sroa_$pattern_temp_0_0_191: i32;
     let opts: i32;
-    let connect: ref "core:prelude/option.wado//Option<u64>";
-    let response: ref null "core:prelude//$Resource";
+    let $sroa_$pattern_temp_0_1_192: i32;
     let _tx_future: ref null "core:prelude//$Resource";
+    let response: ref null "core:prelude//$Resource";
+    let connect: ref "core:prelude/option.wado//Option<u64>";
+    let $mv_arg_1: ref "core:prelude/string.wado//String";
     let $cm_pair_188: i64;
     let $pattern_temp_1: ref null "tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]";
-    let $sroa_$pattern_temp_0_0_191: i32;
-    let $sroa_$pattern_temp_0_1_192: i32;
     if @unlikely((local.tee connect("http_request_options.wado/$cm_binding__wasi:http/types@0.3.0#[method]request-options.get-connect-timeout"(local.tee opts("http_request_options.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]request-options"()))).discriminant == 0) == 0) {
         cold_path;
-        let $mv_arg_1: ref "core:prelude/string.wado//String";
         "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<http_request_options.wado/$tmpl$2ab7303e41c29307,[core:prelude/option.wado/Option<wasi:clocks/types.wado/Duration>]>"(struct.new "http_request_options.wado//$tmpl$2ab7303e41c29307" { h0: connect, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in handle at http_request_options.wado:12
 condition: connect matches { null }
 connect: "), used: 104 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in handle at http_request_options.wado:12
@@ -626,24 +626,24 @@ between: "), used: 104 }, s1: struct.new "core:prelude/string.wado//String" { re
 fn "http_request_options.wado/$cm_future_write_core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>"(handle, value) {
     let $load_3: i32;
     let ptr_2: i32;
-    let $local_4: ref null "core:prelude/option.wado//Option<wasi:http/types.wado/Fields>";
-    let $local_6: ref null "core:prelude//$Resource";
-    let $local_7: ref "wasi:http/types.wado//ErrorCode";
-    let $local_9: ref "wasi:http/types.wado//DnsErrorPayload";
-    let $local_11: ref null "core:prelude/string.wado//String";
-    let $local_12: ref "core:prelude/string.wado//String";
-    let $local_13: i64;
-    let $local_14: ref "core:prelude/option.wado//Option<u16>";
-    let $local_16: ref "wasi:http/types.wado//TlsAlertReceivedPayload";
-    let $local_18: ref "core:prelude/option.wado//Option<u8>";
-    let $local_23: ref "core:prelude/option.wado//Option<u64>";
-    let $local_26: ref "core:prelude/option.wado//Option<u32>";
-    let $local_29: ref null "wasi:http/types.wado//FieldSizePayload";
-    let $local_31: ref "wasi:http/types.wado//FieldSizePayload";
     let ptr_88: i32;
+    let $local_11: ref null "core:prelude/string.wado//String";
+    let $local_26: ref "core:prelude/option.wado//Option<u32>";
+    let $local_7: ref "wasi:http/types.wado//ErrorCode";
+    let $local_13: i64;
+    let $local_12: ref "core:prelude/string.wado//String";
+    let $local_23: ref "core:prelude/option.wado//Option<u64>";
+    let $local_31: ref "wasi:http/types.wado//FieldSizePayload";
+    let $local_4: ref null "core:prelude/option.wado//Option<wasi:http/types.wado/Fields>";
+    let $local_14: ref "core:prelude/option.wado//Option<u16>";
+    let $local_18: ref "core:prelude/option.wado//Option<u8>";
+    let $local_29: ref null "wasi:http/types.wado//FieldSizePayload";
+    let $local_6: ref null "core:prelude//$Resource";
+    let $local_9: ref "wasi:http/types.wado//DnsErrorPayload";
+    let $local_16: ref "wasi:http/types.wado//TlsAlertReceivedPayload";
+    let $slot_box_1: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>>";
     builtin::store_u8(local.tee ptr_2("mem/realloc"(0, 0, 8, 40)), ref.test "core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>::Err"(value));
     if ref.test "core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>::Ok"(value) {
-        let $slot_box_1: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>>";
         $local_4 = (if ref.is_null(local.tee $slot_box_1(ref.cast "core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>::Ok"(value).payload_0)) -> ref null "core:prelude/option.wado//Option<wasi:http/types.wado/Fields>" {
             ref.null none;
         } else {
@@ -961,9 +961,9 @@ fn "core:prelude/async.wado/cm_await_copy"(handle) {
 }
 
 fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_count) {
-    let q: u64;
-    let pair: i32;
     let tens: i32;
+    let pair: i32;
+    let q: u64;
     digit_count = offset + digit_count;
     b95: block {
         l96: loop {
@@ -1069,9 +1069,9 @@ fn "core:prelude/string.wado/encode_char"(repr, pos, code) {
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let i: i32;
     let at_5: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b120: block {
@@ -1132,9 +1132,9 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
-    let $cm_pair_7: i64;
     let $sroa_$pattern_temp_0_0_9: i32;
     let $sroa_$pattern_temp_0_1_10: i32;
+    let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
@@ -1177,9 +1177,9 @@ fn "core:rt/cm_stream_write_once"(handle, ptr, count) {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let ptr: i32;
     let taken: i32;
     let written: i32;
+    let ptr: i32;
     let delivered_6: i32;
     if $mv$data$end == 0 {
         return 0;
@@ -1222,9 +1222,9 @@ fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<wa
 
 fn "core:rt/gc_array_to_memory$specialized0$dae[src_start]"(arr, ptr, len) {
     let i: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b138: block {
@@ -1360,21 +1360,21 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(s
 }
 
 fn "http_request_options.wado/http_request_options.wado/$tmpl$2ab7303e41c29307^core:prelude/reflect.wado/ReflectTemplate::tail"(t) {
+    let $mv_arg_1: ref "core:prelude/string.wado//String";
     return block -> ref "core:prelude/string.wado//StrSlice" {
-        let $mv_arg_1: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s1).repr, $mv_arg_1.used);
     };
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<http_request_options.wado/$tmpl$2ab7303e41c29307,[core:prelude/option.wado/Option<wasi:clocks/types.wado/Duration>]>"(t) {
     let self_9: ref "core:prelude/string.wado//StrSlice";
+    let $mv_arg_1: ref "core:prelude/string.wado//String";
+    let $mv_arg_2: ref "core:prelude/string.wado//String";
     let $temp_inline_core_prelude_reflect_wado_TemplateHole_http_request_options_wado__tmpl_2ab7303e41c29307_core_prelude_option_wado_Option_wasi_clocks_types_wado_Duration____fmt_7_0: ref null "core:prelude/format.wado//Formatter";
     $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((local.tee self_9("http_request_options.wado/http_request_options.wado/$tmpl$2ab7303e41c29307^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_9.start) + (block -> ref "core:prelude/string.wado//StrSlice" {
-        let $mv_arg_1: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s0).repr, $mv_arg_1.used);
     }.end + 16)), used: 0 };
     self_9 = block -> ref "core:prelude/string.wado//StrSlice" {
-        let $mv_arg_2: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_2(t.s0).repr, $mv_arg_2.used);
     };
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"($mv_arg_1, self_9.repr, self_9.start, self_9.end);
@@ -1386,11 +1386,11 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<http_reques
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$dae[is_negative]"(self, alt_prefix, digit_count) {
+    let sign_len: i32;
     let $load_5: i32;
+    let prefix_len: i32;
     let $load_25: char;
     let prefix: ref "core:prelude/string.wado//StrSlice";
-    let sign_len: i32;
-    let prefix_len: i32;
     prefix = "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(alt_prefix.repr, alt_prefix.used);
     sign_len = select i32(self.sign_plus, 1, 0);
     prefix_len = select i32(self.alternate, prefix.end, 0);
@@ -1510,8 +1510,9 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_stri
 }
 
 fn "core:prelude/traits.wado/core:prelude/option.wado/Option<wasi:clocks/types.wado/Duration>^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"(self, f) {
-    let $load_0: i32;
     let $load_1: ref "core:prelude/string.wado//String";
+    let $mv_value_1: u64;
+    let $load_0: i32;
     if local.tee $load_0(self.discriminant) == 0 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized1"(local.tee $load_1(f.buf), global:core:prelude/traits.wado::$const_obj_12);
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"($load_1, global:core:prelude/traits.wado::$const_obj_11);
@@ -1521,7 +1522,7 @@ fn "core:prelude/traits.wado/core:prelude/option.wado/Option<wasi:clocks/types.w
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized1"(local.tee $load_1(f.buf), global:core:prelude/traits.wado::$const_obj_12);
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"($load_1, global:core:prelude/traits.wado::$const_obj_11);
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized3"($load_1, global:core:prelude/traits.wado::$const_obj_15);
-        "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<wasi:clocks/types.wado/Duration>$sroa[payload.value]"(let $mv_value_1: u64; multivalue_bind [$mv_value_1] = "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<u64>$u64$sroa[v.value]$specialized0$dae[index]"(self); $mv_value_1, f);
+        "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<wasi:clocks/types.wado/Duration>$sroa[payload.value]"(multivalue_bind [$mv_value_1] = "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<u64>$u64$sroa[v.value]$specialized0$dae[index]"(self); $mv_value_1, f);
     }
 }
 

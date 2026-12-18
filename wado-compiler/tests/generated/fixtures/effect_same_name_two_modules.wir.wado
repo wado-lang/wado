@@ -146,12 +146,14 @@ global global:core:builtin::$shared$canonical//CanonicalClosure_0$0: ref "canoni
 global global:core:builtin::$shared$canonical//CanonicalClosure_0$1: ref "canonical//CanonicalClosure_0" = struct.new "canonical//CanonicalClosure_0" { env: struct.new "effect_same_name_two_modules.wado//$Closure_1" {}, func: ref.as_non_null(ref.func "closure/effect_same_name_two_modules.wado/$closure_wrapper_1") };
 
 fn "effect_same_name_two_modules.wado/$cm_export__run"() {
-    let $save_sub/effect_same_name_two_modules_a.wado/Base: ref null "effect_same_name_two_modules.wado//$Dispatch_sub/effect_same_name_two_modules_a.wado/Base";
-    let $save_sub/effect_same_name_two_modules_b.wado/Base: ref null "effect_same_name_two_modules.wado//$Dispatch_sub/effect_same_name_two_modules_b.wado/Base";
-    let $local_0_12: ref null "effect_same_name_two_modules.wado//$Dispatch_sub/effect_same_name_two_modules_a.wado/Base";
-    let $local_1_13: ref "effect_same_name_two_modules.wado//$Dispatch_sub/effect_same_name_two_modules_a.wado/Base";
     let $local_2_14: bool;
+    let $local_0_12: ref null "effect_same_name_two_modules.wado//$Dispatch_sub/effect_same_name_two_modules_a.wado/Base";
+    let $save_sub/effect_same_name_two_modules_a.wado/Base: ref null "effect_same_name_two_modules.wado//$Dispatch_sub/effect_same_name_two_modules_a.wado/Base";
     let $local_0_15: ref null "effect_same_name_two_modules.wado//$Dispatch_sub/effect_same_name_two_modules_b.wado/Base";
+    let $save_sub/effect_same_name_two_modules_b.wado/Base: ref null "effect_same_name_two_modules.wado//$Dispatch_sub/effect_same_name_two_modules_b.wado/Base";
+    let $mv_arg_1: ref "core:prelude/string.wado//String";
+    let $indirect_call_2: ref null "canonical//CanonicalClosure_0";
+    let $local_1_13: ref "effect_same_name_two_modules.wado//$Dispatch_sub/effect_same_name_two_modules_a.wado/Base";
     let $local_1_16: ref "effect_same_name_two_modules.wado//$Dispatch_sub/effect_same_name_two_modules_b.wado/Base";
     global:effect_same_name_two_modules.wado::$effect_sub/effect_same_name_two_modules_a.wado/Base = struct.new "effect_same_name_two_modules.wado//$Dispatch_sub/effect_same_name_two_modules_a.wado/Base" { outer: local.tee $save_sub/effect_same_name_two_modules_a.wado/Base(global:effect_same_name_two_modules.wado::$effect_sub/effect_same_name_two_modules_a.wado/Base), op_enabled: global:core:builtin::$shared$canonical//CanonicalClosure_0$0 };
     global:effect_same_name_two_modules.wado::$effect_sub/effect_same_name_two_modules_b.wado/Base = struct.new "effect_same_name_two_modules.wado//$Dispatch_sub/effect_same_name_two_modules_b.wado/Base" { outer: local.tee $save_sub/effect_same_name_two_modules_b.wado/Base(global:effect_same_name_two_modules.wado::$effect_sub/effect_same_name_two_modules_b.wado/Base), op_enabled: global:core:builtin::$shared$canonical//CanonicalClosure_0$1 };
@@ -159,13 +161,11 @@ fn "effect_same_name_two_modules.wado/$cm_export__run"() {
         if @likely(ref.is_null(local.tee $local_0_12(global:effect_same_name_two_modules.wado::$effect_sub/effect_same_name_two_modules_a.wado/Base)) == 0) {
             global:effect_same_name_two_modules.wado::$effect_sub/effect_same_name_two_modules_a.wado/Base = local.tee $local_1_13(ref.as_non_null($local_0_12)).outer;
             $local_2_14 = block -> bool {
-                let $indirect_call_2: ref null "canonical//CanonicalClosure_0";
                 call_ref "functype/$canonical_closure_fn_0"($indirect_call_2.func, local.tee $indirect_call_2($local_1_13.op_enabled).env);
             };
             global:effect_same_name_two_modules.wado::$effect_sub/effect_same_name_two_modules_a.wado/Base = $local_0_12;
             break $inline__effect_dispatch__sub_effect_same_name_two_modules_a_wado_Base__enabled_4: $local_2_14;
         } else {
-            let $mv_arg_1: ref "core:prelude/string.wado//String";
             "core:rt/panic"(local.tee $mv_arg_1(global:effect_same_name_two_modules.wado::$const_obj_0).repr, $mv_arg_1.used);
             unreachable;
         }
@@ -302,9 +302,9 @@ fn "core:prelude/async.wado/cm_await_copy"(handle) {
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let i: i32;
     let at_5: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b16: block {
@@ -365,9 +365,9 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
-    let $cm_pair_7: i64;
     let $sroa_$pattern_temp_0_0_9: i32;
     let $sroa_$pattern_temp_0_1_10: i32;
+    let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
@@ -410,9 +410,9 @@ fn "core:rt/cm_stream_write_once"(handle, ptr, count) {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let ptr: i32;
     let taken: i32;
     let written: i32;
+    let ptr: i32;
     let delivered_6: i32;
     if $mv$data$end == 0 {
         return 0;
@@ -493,18 +493,18 @@ fn "effect_same_name_two_modules.wado/effect_same_name_two_modules.wado/$tmpl$ce
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<effect_same_name_two_modules.wado/$tmpl$ce9bda9252f81986,[bool]>"(t) {
-    let other_13: ref "core:prelude/string.wado//StrSlice";
-    let $mv_repr_1: ref Array<u8>;
     let $mv_start_2: i32;
     let $mv_end_3: i32;
+    let $mv_arg_4: ref "core:prelude/string.wado//String";
+    let $mv_arg_8: ref "core:prelude/string.wado//String";
+    let $mv_repr_1: ref Array<u8>;
+    let other_13: ref "core:prelude/string.wado//StrSlice";
     multivalue_bind [$mv_repr_1, $mv_start_2, $mv_end_3] = "effect_same_name_two_modules.wado/effect_same_name_two_modules.wado/$tmpl$ce9bda9252f81986^core:prelude/reflect.wado/ReflectTemplate::tail"(t);
     $mv_arg_4 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(($mv_end_3 - $mv_start_2) + (block -> ref "core:prelude/string.wado//StrSlice" {
-        let $mv_arg_4: ref "core:prelude/string.wado//String";
         multivalue_bind [$mv_repr_1, $mv_start_2, $mv_end_3] = "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_4(t.s0).repr, $mv_arg_4.used);
         struct.new "core:prelude/string.wado//StrSlice" { repr: $mv_repr_1, start: $mv_start_2, end: $mv_end_3 };
     }.end + 16)), used: 0 };
     other_13 = block -> ref "core:prelude/string.wado//StrSlice" {
-        let $mv_arg_8: ref "core:prelude/string.wado//String";
         multivalue_bind [$mv_repr_1, $mv_start_2, $mv_end_3] = "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_8(t.s0).repr, $mv_arg_8.used);
         struct.new "core:prelude/string.wado//StrSlice" { repr: $mv_repr_1, start: $mv_start_2, end: $mv_end_3 };
     };

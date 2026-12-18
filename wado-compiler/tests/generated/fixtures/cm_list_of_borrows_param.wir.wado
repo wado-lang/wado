@@ -97,11 +97,11 @@ fn "cm_list_of_borrows_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-item"() w
 }
 
 fn "cm_list_of_borrows_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#submit"(items) with Api {
-    let $items_base: i32;
     let $items_i: i32;
     let $items_addr: i32;
-    let $items_elem: ref null "core:prelude//$Resource";
+    let $items_base: i32;
     let self_14: i32;
+    let $items_elem: ref null "core:prelude//$Resource";
     let $licm_repr_25: ref "Array<&cm_list_of_borrows_param.wado/Item>";
     self_14 = items.used;
     if @unlikely(536870911 <u self_14) {
@@ -162,11 +162,11 @@ fn "cm_list_of_borrows_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#submit"(items
 
 fn "cm_list_of_borrows_param.wado/$cm_export__run"() {
     let a: ref null "core:prelude//$Resource";
+    let $cm_handle_2: i32;
     "cm_list_of_borrows_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#submit"(struct.new "core:prelude/list.wado//List<&cm_list_of_borrows_param.wado/Item>" { repr: array.new_fixed<ref null "core:prelude//$Resource">(local.tee a("cm_list_of_borrows_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-item"())), used: 1 });
     if ref.is_null(a) == 0 {
         if ref.is_null(a.backing) == 0 {
         } else {
-            let $cm_handle_2: i32;
             $cm_handle_2 = a.value;
             a.value = 0;
             a.backing = ref.null eq;
@@ -207,9 +207,9 @@ fn "core:prelude/async.wado/cm_await_copy"(handle) {
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let i: i32;
     let at_5: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b16: block {
@@ -270,9 +270,9 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
-    let $cm_pair_7: i64;
     let $sroa_$pattern_temp_0_0_9: i32;
     let $sroa_$pattern_temp_0_1_10: i32;
+    let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
@@ -315,9 +315,9 @@ fn "core:rt/cm_stream_write_once"(handle, ptr, count) {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let ptr: i32;
     let taken: i32;
     let written: i32;
+    let ptr: i32;
     let delivered_6: i32;
     if $mv$data$end == 0 {
         return 0;

@@ -34,26 +34,28 @@ fn elide_calls_to_empty_functions(module: &mut WirPackage) -> bool {
     }
     let nonnull_calls = nonnull_result_functions(module);
     let mut changed = false;
-    let types = &module.types;
     for func in &mut module.functions {
-        let Some(body) = &func.body else {
+        let WirFunction {
+            body: Some(body),
+            locals,
+            ..
+        } = func
+        else {
             continue;
         };
         if !body.iter().any(|instr| holds_call_into(instr, &empty)) {
             continue;
         }
-        let locals = func.typed_locals(types);
-        let body = func.body.as_mut().expect("checked above");
         EmptyCallElider {
             empty: &empty,
-            null: &Nullability::new(&locals),
+            null: &Nullability::new(locals),
         }
         .visit_body(body);
         assert!(
             !body.iter().any(|instr| holds_call_into(instr, &empty)),
             "a call returning nothing stands only as a statement of a body, which the elider reaches",
         );
-        clean_body(body, &nonnull_calls);
+        clean_body(body, locals, &nonnull_calls);
         changed = true;
     }
     changed
@@ -244,26 +246,11 @@ mod tests {
     use super::*;
     use crate::rarity::Mark;
     use crate::wir::{
-        WirFuncId, WirFuncType, WirFunction, WirLocals, WirMeta, WirName, WirType, WirTypeDef,
-        WirTypeId,
+        WirFuncId, WirFuncType, WirLocalId, WirLocals, WirName, WirType, WirTypeDef, WirTypeId,
     };
 
     fn func(name: &str, body: Vec<WirInstr>) -> WirFunction {
-        WirFunction {
-            name: WirName {
-                fq: name.to_string(),
-            },
-            type_id: WirTypeId::new(0, Arc::from("t")),
-            param_names: Vec::new(),
-            body: Some(body),
-            meta: WirMeta::default(),
-            generic_origin: None,
-            effects: Vec::new(),
-            retains: Vec::new(),
-            compiler_item: None,
-            export_name: None,
-            locals: WirLocals::default(),
-        }
+        WirFunction::for_test(name, WirLocals::default(), body)
     }
 
     fn call(index: u32, args: Vec<WirInstr>) -> WirInstr {
@@ -291,47 +278,31 @@ mod tests {
         module
     }
 
-    fn local_get(name: &str) -> WirInstr {
+    fn local_get(local: WirLocalId) -> WirInstr {
         WirInstr::LocalGet {
-            name: name.to_string(),
+            local,
             result_ty: WirType::I32,
-        }
-    }
-
-    fn declare(name: &str) -> WirInstr {
-        WirInstr::DeclareLocal {
-            name: name.to_string(),
-            ty: WirType::I32,
         }
     }
 
     #[test]
     fn keeps_what_the_arguments_of_an_elided_call_do() {
-        let pure = local_get("a");
-        let traps = WirInstr::I32DivS(Box::new(local_get("a")), Box::new(local_get("b")));
+        let mut locals = WirLocals::default();
+        let [a, b] = ["a", "b"].map(|name| locals.add(name, WirType::I32));
+        let pure = local_get(a);
+        let traps = WirInstr::I32DivS(Box::new(local_get(a)), Box::new(local_get(b)));
         let effect = call(2, Vec::new());
         let mut module = package(vec![
             func("empty", Vec::new()),
-            func(
-                "caller",
-                vec![
-                    declare("a"),
-                    declare("b"),
-                    call(0, vec![pure, traps, effect]),
-                ],
-            ),
+            WirFunction::for_test("caller", locals, vec![call(0, vec![pure, traps, effect])]),
             func("effect", vec![WirInstr::Unreachable]),
         ]);
         elide_empty_work(&mut module);
         let body = module.functions[1].body.as_ref().unwrap();
-        let kept: Vec<_> = body
-            .iter()
-            .filter(|instr| !matches!(instr, WirInstr::DeclareLocal { .. }))
-            .collect();
         assert!(
-            matches!(kept.as_slice(), [WirInstr::Drop(d), WirInstr::Drop(c)]
+            matches!(body.as_slice(), [WirInstr::Drop(d), WirInstr::Drop(c)]
                 if matches!(**d, WirInstr::I32DivS(..)) && matches!(**c, WirInstr::Call { .. })),
-            "{kept:?}"
+            "{body:?}"
         );
     }
 

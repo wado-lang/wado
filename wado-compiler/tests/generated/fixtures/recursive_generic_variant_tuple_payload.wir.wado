@@ -293,9 +293,9 @@ fn "core:prelude/async.wado/cm_await_copy"(handle) {
 }
 
 fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_count) {
-    let q: u64;
-    let pair: i32;
     let tens: i32;
+    let pair: i32;
+    let q: u64;
     digit_count = offset + digit_count;
     b9: block {
         l10: loop {
@@ -401,9 +401,9 @@ fn "core:prelude/string.wado/encode_char"(repr, pos, code) {
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let i: i32;
     let at_5: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b34: block {
@@ -464,9 +464,9 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
-    let $cm_pair_7: i64;
     let $sroa_$pattern_temp_0_0_9: i32;
     let $sroa_$pattern_temp_0_1_10: i32;
+    let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
@@ -510,9 +510,9 @@ fn "core:rt/cm_stream_write_once"(handle, ptr, count) {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let ptr: i32;
     let taken: i32;
     let written: i32;
+    let ptr: i32;
     let delivered_6: i32;
     if $mv$data$end == 0 {
         return 0;
@@ -549,8 +549,8 @@ fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<[i
 }
 
 fn "core:prelude/tuple.wado/core:prelude/tuple.wado/inspect_tuple_alternate<[i32,recursive_generic_variant_tuple_payload.wado/Chain<i32>]>"($mv$t$0, $mv$t$1, f) {
-    let $load_0: ref "core:prelude/string.wado//String";
     let v_5: ref "core:prelude//$Cell<recursive_generic_variant_tuple_payload.wado/Chain<i32>>";
+    let $load_0: ref "core:prelude/string.wado//String";
     "core:prelude/format.wado/core:prelude/format.wado/Formatter::open_brace<core:prelude/string.wado/String>$specialized0"(f, global:core:prelude/tuple.wado::$const_obj_14);
     "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_newline_indent"(f);
     "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"($mv$t$0, f);
@@ -652,15 +652,16 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(s
 }
 
 fn "recursive_generic_variant_tuple_payload.wado/recursive_generic_variant_tuple_payload.wado/$tmpl$7965d3d7a197917b^core:prelude/reflect.wado/ReflectTemplate::tail"(t) {
+    let $mv_arg_1: ref "core:prelude/string.wado//String";
     return block -> ref "core:prelude/string.wado//StrSlice" {
-        let $mv_arg_1: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s2).repr, $mv_arg_1.used);
     };
 }
 
 fn "core:prelude/traits.wado/recursive_generic_variant_tuple_payload.wado/Chain<i32>^core:prelude/traits.wado/Inspect::inspect"(self, f) {
-    let $load_0: ref null "tuple//[i32, recursive_generic_variant_tuple_payload.wado/Chain<i32>]";
     let $load_1: ref "core:prelude/string.wado//String";
+    let $mv_arg_1: ref "tuple//[i32, recursive_generic_variant_tuple_payload.wado/Chain<i32>]";
+    let $load_0: ref null "tuple//[i32, recursive_generic_variant_tuple_payload.wado/Chain<i32>]";
     if ref.is_null(local.tee $load_0(self.value)) {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized1"(local.tee $load_1(f.buf), global:core:prelude/traits.wado::$const_obj_2);
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"($load_1, global:core:prelude/traits.wado::$const_obj_1);
@@ -670,24 +671,23 @@ fn "core:prelude/traits.wado/recursive_generic_variant_tuple_payload.wado/Chain<
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized1"(local.tee $load_1(f.buf), global:core:prelude/traits.wado::$const_obj_2);
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"($load_1, global:core:prelude/traits.wado::$const_obj_1);
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized4"($load_1, global:core:prelude/traits.wado::$const_obj_5);
-        let $mv_arg_1: ref "tuple//[i32, recursive_generic_variant_tuple_payload.wado/Chain<i32>]";
         "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<[i32,recursive_generic_variant_tuple_payload.wado/Chain<i32>]>"(local.tee $mv_arg_1("recursive_generic_variant_tuple_payload.wado/$case_ref$recursive_generic_variant_tuple_payload.wado/Chain<i32>$[i32,recursive_generic_variant_tuple_payload.wado/Chain<i32>]$specialized0$dae[index]"(self)).0, $mv_arg_1.1, f);
     }
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<recursive_generic_variant_tuple_payload.wado/$tmpl$7965d3d7a197917b,[recursive_generic_variant_tuple_payload.wado/Chain<i32>,i32]>"(t) {
-    let $load_16: ref null "tuple//[i32, recursive_generic_variant_tuple_payload.wado/Chain<i32>]";
-    let $load_17: i32;
+    let $mv_arg_1: ref "core:prelude/string.wado//String";
+    let $mv_arg_3: ref "core:prelude/string.wado//String";
     let self_11: ref "core:prelude/string.wado//StrSlice";
     let $temp_inline_core_prelude_reflect_wado_TemplateHole_recursive_generic_variant_tuple_payload_wado__tmpl_7965d3d7a197917b_recursive_generic_variant_tuple_payload_wado_Chain_i32____fmt_8_0: ref null "core:prelude/format.wado//Formatter";
+    let $load_16: ref null "tuple//[i32, recursive_generic_variant_tuple_payload.wado/Chain<i32>]";
+    let $load_17: i32;
     $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(((local.tee self_11("recursive_generic_variant_tuple_payload.wado/recursive_generic_variant_tuple_payload.wado/$tmpl$7965d3d7a197917b^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_11.start) + (block -> ref "core:prelude/string.wado//StrSlice" {
-        let $mv_arg_1: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s0).repr, $mv_arg_1.used);
     }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s1).repr, $mv_arg_1.used);
     }.end + 16)), used: 0 };
     self_11 = block -> ref "core:prelude/string.wado//StrSlice" {
-        let $mv_arg_3: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_3(t.s0).repr, $mv_arg_3.used);
     };
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"($mv_arg_1, self_11.repr, self_11.start, self_11.end);
@@ -720,11 +720,11 @@ fn "core:prelude/tuple.wado/[i32,recursive_generic_variant_tuple_payload.wado/Ch
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(self, is_negative, alt_prefix, digit_count) {
+    let sign_len: i32;
     let $load_5: i32;
+    let prefix_len: i32;
     let $load_25: char;
     let prefix: ref "core:prelude/string.wado//StrSlice";
-    let sign_len: i32;
-    let prefix_len: i32;
     prefix = "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(alt_prefix.repr, alt_prefix.used);
     sign_len = select i32((if is_negative -> i32 {
         1;
@@ -792,8 +792,8 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
 }
 
 fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
-    let is_negative: bool;
     let x: i64;
+    let is_negative: bool;
     is_negative = self < 0;
     self = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(x = builtin::i64_extend_i32_s(self); select i64(x < 0_i64, 0_i64 - x, x)));
     is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, is_negative, global:core:prelude/numeric.wado::$const_obj_19, self);

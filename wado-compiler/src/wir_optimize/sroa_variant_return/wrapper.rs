@@ -99,13 +99,7 @@ fn instr_branches_into_range(instr: &WirInstr, base: u32, count: u32) -> bool {
         // still embed control flow (e.g. a `BranchHint`-wrapped condition or a
         // labeled block in value position), so recurse at the same depth — the
         // label-introducing arms above adjust it where needed.
-        other => {
-            let mut found = false;
-            other.for_each_child(&mut |child| {
-                found = found || instr_branches_into_range(child, base, count);
-            });
-            found
-        }
+        other => other.any_child(|child| instr_branches_into_range(child, base, count)),
     }
 }
 

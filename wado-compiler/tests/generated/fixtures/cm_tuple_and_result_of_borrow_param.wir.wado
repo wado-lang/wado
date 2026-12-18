@@ -62,14 +62,15 @@ fn "cm_tuple_and_result_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#ge
 }
 
 fn "cm_tuple_and_result_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#label"(entry) with Api {
-    "wasi/$wasi:demo/gfx@0.1.0#label"(let $host_resource_1: ref null "core:prelude//$Resource"; if @unlikely(ref.is_null(local.tee $host_resource_1(entry.0).backing) == 0) {
+    let $host_resource_1: ref null "core:prelude//$Resource";
+    "wasi/$wasi:demo/gfx@0.1.0#label"(if @unlikely(ref.is_null(local.tee $host_resource_1(entry.0).backing) == 0) {
         unreachable;
     }; $host_resource_1.value, entry.1);
 }
 
 fn "cm_tuple_and_result_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#settle"(outcome) with Api {
-    let $outcome_disc: i32;
     let $outcome_p_0: i32;
+    let $outcome_disc: i32;
     let $local_4: ref null "core:prelude//$Resource";
     $outcome_disc = outcome.discriminant;
     if ref.test "core:prelude/option.wado//Result<&cm_tuple_and_result_of_borrow_param.wado/Item,u32>::Ok"(outcome) {
@@ -85,13 +86,13 @@ fn "cm_tuple_and_result_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#se
 
 fn "cm_tuple_and_result_of_borrow_param.wado/$cm_export__run"() {
     let a: ref null "core:prelude//$Resource";
+    let $cm_handle_2: i32;
     "cm_tuple_and_result_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#label"(struct.new "tuple//[&cm_tuple_and_result_of_borrow_param.wado/Item, u32]" { 0: ref.as_non_null(local.tee a("cm_tuple_and_result_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-item"())), 1: 7 });
     "cm_tuple_and_result_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#settle"(struct.new "core:prelude/option.wado//Result<&cm_tuple_and_result_of_borrow_param.wado/Item,u32>::Ok" { discriminant: 0, payload_0: a });
     "cm_tuple_and_result_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#settle"(global:cm_tuple_and_result_of_borrow_param.wado::$const_obj_0);
     if ref.is_null(a) == 0 {
         if ref.is_null(a.backing) == 0 {
         } else {
-            let $cm_handle_2: i32;
             $cm_handle_2 = a.value;
             a.value = 0;
             a.backing = ref.null eq;
