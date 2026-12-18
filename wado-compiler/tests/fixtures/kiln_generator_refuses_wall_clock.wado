@@ -1,7 +1,8 @@
 // A generator stamping its log with the wall clock imports
 // `wasi:clocks/system-clock`, though no `with` names it: `WallClock::now` is
-// `#[ambient(SystemClock)]`. The generator world has no clock, so the planned
-// imports refuse it.
+// `#[ambient(SystemClock)]`, reached through the sink's handler and its
+// `C::now()`. The generator world has no clock, so the `generate` installing
+// the sink is refused.
 
 use { stamped } from "./sub/kiln/value.schema"
     with {
@@ -13,4 +14,4 @@ test {
 }
 
 __DATA__
-{"compile_error": "error: kiln generator imports `wasi:clocks/system-clock@0.3.0`"}
+{"compile_error": "wall_clock_generator.wado:7:8: error: this function reaches `wasi:clocks/system-clock@0.3.0`, which a component of the `core:kiln/generator` world cannot import"}

@@ -138,6 +138,7 @@ pub mod wit_bundle;
 pub mod wit_consume;
 pub mod wit_emit;
 mod world_conformance;
+mod world_imports;
 pub mod world_registry;
 
 pub use analyze::Analyzer;
@@ -188,10 +189,10 @@ use self_by_value::self_by_value_diagnostics;
 use self_comparison::self_comparison_diagnostics;
 use synthesis::SynthesisError;
 use synthesis::cm_binding::validate_boundary_signatures;
-use world_conformance::JudgedEntry;
 pub use token::Span;
 pub use trace::{TraceSink, set_sink as set_trace_sink};
 use wasm_module_calls::calls_out_of_wasm_modules;
+use world_conformance::JudgedEntry;
 
 /// Build the diagnostic message for an unresolved `Type^Trait::method` call —
 /// `Type` does not implement `Trait` (see the WIR-build trait-bound check).
@@ -1772,7 +1773,7 @@ fn check_effects_and_moves<H: CompilerHost>(
     exports: Exports,
     lints: Lints,
     logger: &Logger<'_, H>,
-) -> Result<EffectFindings, Bail> {
+) -> Result<Option<hashmap::IndexSet<String>>, Bail> {
     let _span = logger.span("effect-check");
     let library_exports: Option<Vec<_>> = (exports == Exports::Recorded)
         .then(|| lib_export_functions(&sem.entry_module_source, &sem.modules).collect());
@@ -1820,18 +1821,7 @@ fn check_effects_and_moves<H: CompilerHost>(
     if had_error {
         return Err(Bail);
     }
-    Ok(EffectFindings {
-        exported_host_interfaces: diags.exported_host_interfaces,
-        introduced_imports: diags.introduced_imports,
-    })
-}
-
-/// What the effect check finds beyond its diagnostics.
-struct EffectFindings {
-    /// The `wasi:*` interfaces a library's exports hold, for a library build.
-    exported_host_interfaces: Option<hashmap::IndexSet<String>>,
-    /// The CM interfaces each program body brings into its component.
-    introduced_imports: IndexMap<ast::AstId, hashmap::IndexSet<String>>,
+    Ok(diags.exported_host_interfaces)
 }
 
 /// Internal: run compilation phases after module loading.
@@ -2113,11 +2103,10 @@ fn build_after_load<H: CompilerHost>(
         }
     };
 
+    let import_bounds = world_conformance::import_bounds(&sem, &entries);
+
     // === Phase 6b: Effect, Purity and Move Checks ===
-    let EffectFindings {
-        exported_host_interfaces,
-        introduced_imports,
-    } = check_effects_and_moves(
+    let exported_host_interfaces = check_effects_and_moves(
         &mut sem,
         provided_import_fqs.clone(),
         if options.lib_world.is_some() && !is_kiln_generator {
@@ -2128,9 +2117,7 @@ fn build_after_load<H: CompilerHost>(
         options.lints,
         logger,
     )?;
-    let imports_admitted =
-        world_conformance::check_world_imports(&sem, &entries, &introduced_imports, logger);
-    if !conforms || !imports_admitted {
+    if !conforms {
         return Err(Bail);
     }
 
@@ -2652,6 +2639,9 @@ fn build_after_load<H: CompilerHost>(
     // The last of monomorphization: each instance's literal patterns, judged
     // before erasure would let a newtype instance pass as its base.
     lower_instance_patterns(&flat, logger)?;
+    if !world_imports::check_world_imports(&flat, &import_bounds, logger) {
+        return Err(Bail);
+    }
     for diag in stale_reference::stale_reference_diagnostics(&flat, &stale_reference_scope) {
         logger.warn_at(diag.code, diag.message, diag.span.unwrap());
     }

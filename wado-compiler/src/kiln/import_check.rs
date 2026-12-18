@@ -7,13 +7,13 @@
 use std::fmt::Write;
 
 use crate::ast::Visibility;
-use crate::attribute::COVERAGE;
 use crate::ast::{
-    AttrArg, Attribute, Block, CallExpr, CmImport, EffectHandlerBinding, EffectName, Expr, ExprStmt, Function,
-    GenericType, IdentExpr, Item, LetStmt, Module, NamedType, Param, Pattern, ReturnKeyword,
-    ReturnStmt, SelfKind, Stmt, StrLit, StructLiteralExpr, StructLiteralField, Type, UnaryExpr,
-    UnaryOp, UseDecl, UseItem, UseNameSpelling, WithHandlerExpr,
+    AttrArg, Attribute, Block, CallExpr, CmImport, EffectHandlerBinding, EffectName, Expr,
+    ExprStmt, Function, GenericType, IdentExpr, Item, LetStmt, Module, NamedType, Param, Pattern,
+    ReturnKeyword, ReturnStmt, SelfKind, Stmt, StrLit, StructLiteralExpr, StructLiteralField, Type,
+    UnaryExpr, UnaryOp, UseDecl, UseItem, UseNameSpelling, WithHandlerExpr,
 };
+use crate::attribute::COVERAGE;
 use crate::compiler_host::{Code, CompilerHost, Diagnostic, DiagnosticSpan, Severity};
 use crate::component_model::{CmInterfaceRegistry, SourceInterfaceBatch};
 use crate::hashmap::IndexMap;

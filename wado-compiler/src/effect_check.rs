@@ -305,8 +305,6 @@ impl BodyReach {
 #[derive(Default)]
 struct ReachLog {
     bodies: IndexMap<AstId, Vec<Reach>>,
-    /// The bodies of `bodies` a program module holds.
-    program_bodies: IndexSet<AstId>,
     /// Each closed scope no `allow` waives, with its module.
     scopes: Vec<(HandlerScope, String)>,
 }
@@ -543,45 +541,6 @@ pub fn check_effects_semantic(sem: &Semantics) -> Vec<EffectError> {
     out
 }
 
-/// The CM interfaces each program body brings into its component: those its
-/// own calls reach, directly or through a body outside the program, which a
-/// `#[ambient]` body may reach unseen by its caller. What another program body
-/// brings is counted at that body, so each reach is reported where it starts.
-fn introduced_imports(
-    index: &EffectIndex,
-    log: &ReachLog,
-    summaries: &IndexMap<AstId, IndexSet<EffectRef>>,
-) -> IndexMap<AstId, IndexSet<String>> {
-    let interface_of: IndexMap<&EffectRef, &str> = index
-        .interfaces
-        .values()
-        .filter_map(|(effect, fq)| Some((effect, fq.as_deref()?)))
-        .collect();
-    let outside: IndexMap<AstId, IndexSet<EffectRef>> = summaries
-        .iter()
-        .map(|(key, reached)| {
-            let counted = if log.program_bodies.contains(key) {
-                IndexSet::default()
-            } else {
-                reached.clone()
-            };
-            (*key, counted)
-        })
-        .collect();
-    log.program_bodies
-        .iter()
-        .map(|key| {
-            let calls = log.bodies.get(key).into_iter().flatten();
-            let fqs = calls
-                .flat_map(|call| call.reaches(&outside))
-                .filter_map(|effect| interface_of.get(effect))
-                .map(|fq| (*fq).to_string())
-                .collect();
-            (*key, fqs)
-        })
-        .collect()
-}
-
 /// Both Design-B semantic diagnostics, computed in one pass that builds the
 /// shared `OwnedEffectData` once. Used by the batch driver and the LSP so
 /// effect and purity stay in lockstep across both. `library_exports` are the
@@ -599,7 +558,7 @@ pub fn check_semantics(
     };
     let data = OwnedEffectData::of_semantics(sem, state, provided_import_fqs);
     let index = data.index(&sem.types);
-    diags.introduced_imports = run_effect_checks(
+    run_effect_checks(
         sem,
         &index,
         &mut diags.effects,
@@ -624,9 +583,6 @@ pub struct SemanticDiagnostics {
     pub rows: EffectRows,
     /// The `wasi:*` interfaces a library's exports hold, for a library build.
     pub exported_host_interfaces: Option<IndexSet<String>>,
-    /// The CM interfaces each program body brings into its component, by the
-    /// body's id.
-    pub introduced_imports: IndexMap<AstId, IndexSet<String>>,
 }
 
 impl SemanticDiagnostics {
@@ -647,8 +603,7 @@ fn is_effect_checked(src: &ModuleSource) -> bool {
 }
 
 /// Walk every function / method / trait method with a body, appending effect
-/// violations, and return the CM interfaces each program body brings in.
-/// Shared by [`check_effects_semantic`] and [`check_semantics`].
+/// violations. Shared by [`check_effects_semantic`] and [`check_semantics`].
 fn run_effect_checks(
     sem: &Semantics,
     index: &EffectIndex,
@@ -656,7 +611,7 @@ fn run_effect_checks(
     solved: &mut EffectRows,
     lints: Lints,
     warnings: &mut Vec<UnhandledOperation>,
-) -> IndexMap<AstId, IndexSet<String>> {
+) {
     // A row solved while the bodies were elaborated is part of the solution
     // even where no walk below reaches the closure literal that minted it, as
     // for one in a trait default body.
@@ -773,9 +728,7 @@ fn run_effect_checks(
             }
         }
     }
-    let summaries = reach_summaries(log);
-    report_unhandled_operations(index, log, &summaries, warnings);
-    introduced_imports(index, log, &summaries)
+    report_unhandled_operations(index, log, warnings);
 }
 
 /// Warn at each handler scope whose body reaches an operation of a resource
@@ -786,7 +739,6 @@ fn run_effect_checks(
 fn report_unhandled_operations(
     index: &EffectIndex,
     log: &ReachLog,
-    summaries: &IndexMap<AstId, IndexSet<EffectRef>>,
     warnings: &mut Vec<UnhandledOperation>,
 ) {
     let family_root: IndexMap<&EffectRef, DefId> = index
@@ -802,6 +754,7 @@ fn report_unhandled_operations(
             (effect, root)
         })
         .collect();
+    let summaries = reach_summaries(log);
     for (scope, module) in &log.scopes {
         let answered =
             |effect: &EffectRef| scope.installed.contains(effect) || scope.around.contains(effect);
@@ -810,7 +763,7 @@ fn report_unhandled_operations(
         let reached: IndexSet<&EffectRef> = scope
             .calls
             .iter()
-            .flat_map(|call| call.reaches(summaries))
+            .flat_map(|call| call.reaches(&summaries))
             .collect();
         for effect in reached.into_iter().filter(|effect| !answered(effect)) {
             let Some(root) = family_root.get(effect) else {
@@ -2072,9 +2025,6 @@ fn walk_body_effects(
             assert!(reach.open.is_empty(), "every handler scope closes");
             if let Some(key) = walk.key {
                 log.bodies.insert(key, reach.calls);
-                if module.is_program() {
-                    log.program_bodies.insert(key);
-                }
             }
             if !walk.allows_unhandled {
                 let module = module.source_path();
