@@ -526,6 +526,8 @@ struct CtxArena {
     question_second: List<i32>,
     question_kind: List<i32>,
     question_asked_in: List<i32>,
+    question_answer: List<i32>,
+    question_answered_in: List<i32>,
     node_slot: List<i32>,
     node_below_slot: List<i32>,
     slot_real: AtnKeyMap,
@@ -592,6 +594,8 @@ impl CtxArena {
             question_second: [],
             question_kind: [],
             question_asked_in: [],
+            question_answer: [],
+            question_answered_in: [],
             node_slot: [],
             node_below_slot: [],
             slot_real: AtnKeyMap::new(),
@@ -862,6 +866,8 @@ impl CtxArena {
             self.question_first.push(first);
             self.question_second.push(second);
             self.question_asked_in.push(0);
+            self.question_answer.push(0);
+            self.question_answered_in.push(-1);
             self.question_index[ck] = question;
         }
         if self.question_asked_in[question] != self.reading {
@@ -872,14 +878,124 @@ impl CtxArena {
     }
 
     fn answer(&mut self, question: i32) -> i32 {
+        if self.question_answered_in[question] == self.epoch {
+            return self.question_answer[question];
+        }
+        let answer = self.answer_afresh(question);
+        self.question_answer[question] = answer;
+        self.question_answered_in[question] = self.epoch;
+        return answer;
+    }
+
+    fn answer_afresh(&mut self, question: i32) -> i32 {
+        let kind = self.question_kind[question];
+        if kind == ATN_ASK_SAME {
+            return self.same_real(self.question_first[question], self.question_second[question]) as i32;
+        }
+        if kind == ATN_ASK_COVERS {
+            return self.covers_mixed(self.question_first[question], false, self.question_second[question], false) as i32;
+        }
         let first = self.real_of(self.question_first[question]);
         let second = self.real_of(self.question_second[question]);
-        let kind = self.question_kind[question];
-        if kind == ATN_ASK_MERGE {
-            let merged = self.real.merge(first, second);
-            return self.bind(merged);
+        let merged = self.real.merge(first, second);
+        return self.bind(merged);
+    }
+
+    fn covers_mixed(&mut self, mut outer: i32, mut outer_real: bool, mut inner: i32, mut inner_real: bool) -> bool {
+        if !outer_real && (outer <= CTX_SUMMARY || self.node_slot[outer] >= 0 || !self.node_open[outer]) {
+            outer = self.real_of(outer);
+            outer_real = true;
         }
-        return (if kind == ATN_ASK_SAME { first == second } else { self.real.covers(first, second) }) as i32;
+        if !inner_real && (inner <= CTX_SUMMARY || self.node_slot[inner] >= 0 || !self.node_open[inner]) {
+            inner = self.real_of(inner);
+            inner_real = true;
+        }
+        if outer_real && inner_real {
+            return self.real.covers(outer, inner);
+        }
+        if outer_real == inner_real && outer == inner {
+            return true;
+        }
+        let os = if outer_real { self.real.nodes.start[outer] } else { self.nodes.start[outer] };
+        let oe = os + if outer_real { self.real.nodes.len[outer] } else { self.nodes.len[outer] };
+        let is = if inner_real { self.real.nodes.start[inner] } else { self.nodes.start[inner] };
+        let ie = is + if inner_real { self.real.nodes.len[inner] } else { self.nodes.len[inner] };
+        let mut i = os;
+        for let mut j = is; j < ie; j += 1 {
+            let wanted = if inner_real { self.real.nodes.keys[j] } else { self.nodes.keys[j] };
+            while i < oe
+                && (if outer_real { self.real.nodes.keys[i] } else { self.nodes.keys[i] }).label() < wanted.label() {
+                i += 1;
+            }
+            if i >= oe {
+                return false;
+            }
+            let have = if outer_real { self.real.nodes.keys[i] } else { self.nodes.keys[i] };
+            if have.label() != wanted.label()
+                || !self.covers_mixed(have.parent(), outer_real, wanted.parent(), inner_real) {
+                return false;
+            }
+            i += 1;
+        }
+        return true;
+    }
+
+    fn same_real(&mut self, a: i32, b: i32) -> bool {
+        if a == b {
+            return true;
+        }
+        let ka = if a > CTX_SUMMARY { self.node_slot[a] } else { -1 };
+        let kb = if b > CTX_SUMMARY { self.node_slot[b] } else { -1 };
+        if ka >= 0 {
+            return self.node_is_real(b, self.env[ka]);
+        }
+        if kb >= 0 {
+            return self.node_is_real(a, self.env[kb]);
+        }
+        if a <= CTX_SUMMARY || b <= CTX_SUMMARY || !self.node_open[a] && !self.node_open[b] {
+            return false;
+        }
+        let n = self.nodes.len[a];
+        if n != self.nodes.len[b] {
+            return false;
+        }
+        let sa = self.nodes.start[a];
+        let sb = self.nodes.start[b];
+        for let mut i = 0; i < n; i += 1 {
+            let x = self.nodes.keys[sa + i];
+            let y = self.nodes.keys[sb + i];
+            if x.label() != y.label() || !self.same_real(x.parent(), y.parent()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    fn node_is_real(&mut self, node: i32, real: i32) -> bool {
+        if node <= CTX_SUMMARY || real <= CTX_SUMMARY {
+            return node == real;
+        }
+        let k = self.node_slot[node];
+        if k >= 0 {
+            return self.env[k] == real;
+        }
+        if !self.node_open[node] {
+            return self.real_of(node) == real;
+        }
+        let n = self.nodes.len[node];
+        if n != self.real.nodes.len[real] {
+            return false;
+        }
+        let s = self.nodes.start[node];
+        let r = self.real.nodes.start[real];
+        for let mut i = 0; i < n; i += 1 {
+            let x = self.nodes.keys[s + i];
+            let y = self.real.nodes.keys[r + i];
+            if x.label() != y.label() || !self.node_is_real(x.parent(), y.parent()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     fn intern_pending(&mut self, from: i32) -> i32
