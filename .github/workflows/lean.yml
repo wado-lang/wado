@@ -42,14 +42,7 @@ jobs:
       # merging its fix, and a failure there waits for the next night.
       - name: Start the Lean fix task
         if: failure() && github.event_name == 'schedule'
-        env:
-          FIRE_URL: ${{ secrets.LEAN_FIX_FIRE_URL }}
-          FIRE_TOKEN: ${{ secrets.LEAN_FIX_FIRE_TOKEN }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          curl --fail-with-body -sS -X POST "$FIRE_URL" \
-            -H "Authorization: Bearer $FIRE_TOKEN" \
-            -H "anthropic-beta: experimental-cc-routine-2026-04-01" \
-            -H "anthropic-version: 2023-06-01" \
-            -H "Content-Type: application/json" \
-            -d "{\"text\": \"$RUN_URL\"}"
+        uses: ./.github/actions/start-task
+        with:
+          fire-url: ${{ secrets.LEAN_FIX_FIRE_URL }}
+          fire-token: ${{ secrets.LEAN_FIX_FIRE_TOKEN }}
