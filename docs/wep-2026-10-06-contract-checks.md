@@ -425,12 +425,16 @@ API waits for a program outside the standard library that needs one.
    through a temp, and ahead of the plan, `lower/contract_checks.rs` expands
    each direct call into a call to the twin whose last argument evaluates the
    clauses once every argument is evaluated, so the call stays the place an
-   index names. The last argument, where it is a place, stays in the call, its
-   parts bound. Every other argument is bound where it is evaluated, a borrow
-   whole, so the clauses read through the reference the callee receives: the
-   last argument's by a `let` in its own block, which the clauses after it
-   share, an earlier one's by assignment to a local of the function. A `let`
-   there would scope the local out of the clauses' reach. Where the last
+   index names. A place the callee borrows stays in the call, its parts bound,
+   since lowering reads a call's borrowed places off the call. The clauses read
+   the borrow from a snapshot taken at the first evaluation after the
+   argument, as a later argument may replace what the place reaches; a local
+   needs none, its spelling naming the slot the callee reads. The last
+   argument, where it is a place, stays in the call too. Every other argument
+   is bound where it is evaluated: the last argument's by a `let` in its own
+   block, which the clauses after it share, an earlier one's by assignment to
+   a local of the function. A `let` there would scope the local out of the
+   clauses' reach. Where the last
    parameter borrows, or no twin follows a trait's clauses, the arguments are
    bound ahead instead, and the clauses then the call form a block. A copy
    reports its call's position through the `$contract_site` intrinsic, which

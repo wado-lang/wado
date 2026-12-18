@@ -34,7 +34,7 @@ use crate::tir::{
     TirExprKind, TirFunction, TirLocal, TirParam, TirPattern, TirStmt, TirStmtKind, TirUnaryOp,
     TypeId, assign_stmt,
 };
-use crate::tir_place::hoist_place;
+use crate::tir_place::{Step, base_through, hoist_place, is_literal};
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, remap_locals};
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -103,7 +103,8 @@ pub fn lower(flat: &mut FlatPackage) {
             expanding: Vec::new(),
             bound: 0,
             declared: Vec::new(),
-            snapshots: Vec::new(),
+            owed: Vec::new(),
+            snapped: Vec::new(),
         };
         expander.visit_block(&mut body);
         Unwrap.visit_block(&mut body);
@@ -660,9 +661,11 @@ struct Expander<'a> {
     /// The declarations of the locals [`Self::bind`] assigns in place, which
     /// go ahead of the statement being expanded.
     declared: Vec<TirStmt>,
-    /// The assignments taking what an argument borrows, owed to the next
-    /// evaluation that can change it.
-    snapshots: Vec<TirStmt>,
+    /// The borrow each argument at a position lends, as the clauses would read
+    /// it again, owed to the next evaluation that can change what it reaches.
+    owed: Vec<(usize, TirExpr)>,
+    /// The local each argument at a position had its borrow taken into.
+    snapped: Vec<(usize, TirExpr)>,
 }
 
 impl TirMutVisitor for Expander<'_> {
@@ -725,7 +728,7 @@ impl Expander<'_> {
         let mut stmts = Vec::new();
         let last_index = args.len().saturating_sub(1);
         let read_by_clauses = local_use(&contract.clauses).read;
-        let substitutes: Vec<TirExpr> = args
+        let mut substitutes: Vec<TirExpr> = args
             .iter_mut()
             .zip(&contract.params)
             .enumerate()
@@ -747,10 +750,14 @@ impl Expander<'_> {
                 } else {
                     Sink::Ahead(&mut stmts)
                 };
-                self.bind_ahead(arg, param_type, sink)
+                self.bind_ahead(i, arg, param_type, sink)
             })
             .collect();
-        stmts.append(&mut self.snapshots);
+        // A borrow nothing after it can change is read again by the clauses.
+        self.owed.clear();
+        for (i, snapshot) in self.snapped.drain(..) {
+            substitutes[i] = snapshot;
+        }
 
         // The callee's own locals follow the caller's; its parameters, which
         // the arguments stand in for, are numbered past them only to be
@@ -844,7 +851,13 @@ impl Expander<'_> {
     /// So does the last argument's place: nothing runs between it and the
     /// clauses to change what it holds. Any other argument is
     /// [bound where it is evaluated](Self::bind_passed).
-    fn bind_ahead(&mut self, arg: &mut CallArg, param_type: TypeId, mut sink: Sink<'_>) -> TirExpr {
+    fn bind_ahead(
+        &mut self,
+        position: usize,
+        arg: &mut CallArg,
+        param_type: TypeId,
+        mut sink: Sink<'_>,
+    ) -> TirExpr {
         let borrowed = matches!(
             &arg.expr.kind,
             TirExprKind::Unary { op: TirUnaryOp::Ref | TirUnaryOp::MutRef, expr } if is_source_place(expr, self.items)
@@ -870,21 +883,18 @@ impl Expander<'_> {
             self.bind(part, storage, sink.reborrow());
         });
         // A local is the slot the callee reads through, so its spelling names
-        // that slot at any time. Any other place is spelled again where the
-        // next argument starts: a later one may rebind or replace what a step
-        // reaches.
+        // that slot at any time. Any other place a later argument may rebind
+        // or replace a step of, so the borrow is taken again where the first
+        // evaluation that can do so starts.
         let respelled = matches!(place.kind, TirExprKind::Local { .. });
         let mut read = self.read_of(&arg.expr);
         if let Some(op) = self.receiver_borrow(&read, param_type) {
             read = borrow_of(read, op, param_type);
         }
-        if !in_place || respelled {
-            return read;
+        if in_place && !respelled {
+            self.owed.push((position, read.clone()));
         }
-        let snapshot = self.declare(read.type_id, read.span);
-        self.snapshots
-            .push(assign_stmt(snapshot.clone(), read, snapshot.span));
-        snapshot
+        read
     }
 
     /// `expr` read again: each binding [`Self::bind`] made in place in it is
@@ -960,12 +970,16 @@ impl Expander<'_> {
     /// evaluated and declared ahead of the statement, as `let x: T;` is and as
     /// a power-assert capture is: a `let` there would scope the local to that
     /// argument, out of reach of the clauses after it. Ahead, the `let` takes
-    /// `storage`. The snapshots [`Self::bind_ahead`] owes are taken first: this
-    /// evaluation is the first after their arguments that can change anything.
+    /// `storage`. Where the value can change anything, the borrows
+    /// [`Self::bind_ahead`] owes are taken first.
     fn bind(&mut self, slot: &mut TirExpr, storage: LetStorage, sink: Sink<'_>) -> TirExpr {
         let (type_id, span) = (slot.type_id, slot.span);
         let mut value = slot.take();
-        let snapshots = std::mem::take(&mut self.snapshots);
+        let snapshots = if changes_nothing(&value) {
+            Vec::new()
+        } else {
+            self.take_owed()
+        };
         let read;
         *slot = match sink {
             Sink::Ahead(stmts) => {
@@ -1006,6 +1020,18 @@ impl Expander<'_> {
             }
         };
         read
+    }
+
+    /// The assignments taking each borrow owed into a local the clauses read.
+    fn take_owed(&mut self) -> Vec<TirStmt> {
+        let owed = std::mem::take(&mut self.owed);
+        owed.into_iter()
+            .map(|(position, read)| {
+                let snapshot = self.declare(read.type_id, read.span);
+                self.snapped.push((position, snapshot.clone()));
+                assign_stmt(snapshot.clone(), read, snapshot.span)
+            })
+            .collect()
     }
 
     /// A local declared ahead of the statement being expanded and assigned
@@ -1057,6 +1083,28 @@ impl Sink<'_> {
         match self {
             Sink::Ahead(stmts) => Sink::Ahead(stmts),
             Sink::InPlace => Sink::InPlace,
+        }
+    }
+}
+
+/// Whether evaluating `value` changes nothing a place reaches: a literal, a
+/// read along fields and references of a slot, or an operator over those.
+fn changes_nothing(value: &TirExpr) -> bool {
+    match &value.kind {
+        TirExprKind::Binary { left, right, .. } => changes_nothing(left) && changes_nothing(right),
+        TirExprKind::Unary {
+            op: TirUnaryOp::Neg | TirUnaryOp::Not | TirUnaryOp::BitNot,
+            expr,
+        }
+        | TirExprKind::Convert { expr, .. } => changes_nothing(expr),
+        _ => {
+            is_literal(value)
+                || matches!(
+                    base_through(value, |step| step != Step::Index).kind,
+                    TirExprKind::Local { .. }
+                        | TirExprKind::Capture { .. }
+                        | TirExprKind::GlobalVarGet { .. }
+                )
         }
     }
 }
