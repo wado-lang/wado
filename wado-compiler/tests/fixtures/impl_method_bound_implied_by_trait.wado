@@ -1,10 +1,19 @@
 // An impl method may require less of its own type parameters than the trait
 // method does: `T: Eq` follows from the trait's `T: Ord`, a supertrait, and
-// no bound at all follows from anything.
+// no bound at all follows from anything. Its own effect parameters stand where
+// the trait's do, as in the rest of its signature: `Uses<fn() with G>` is the
+// trait's `Uses<fn() with E>`.
+
+trait Uses<X> with () {}
+
+struct Any {}
+
+impl<X> Uses<X> for Any {}
 
 trait Call with () {
     fn call<T: Ord>(&self, a: T, b: T) -> bool;
     fn plain<T: Ord>(&self, a: T, b: T) -> bool;
+    fn hook<effect E, T: Uses<fn() with E>>(&self, t: T) -> i32;
 }
 
 struct S {}
@@ -12,6 +21,7 @@ struct S {}
 impl Call for S {
     fn call<T: Eq>(&self, a: T, b: T) -> bool { return a == b; }
     fn plain<U>(&self, a: U, b: U) -> bool { return true; }
+    fn hook<effect G, T: Uses<fn() with G>>(&self, t: T) -> i32 { return 1; }
 }
 
 fn through<C: Call>(c: &C) -> bool {
@@ -22,4 +32,5 @@ test {
     assert S {}.call(1, 1);
     assert !S {}.call(1, 2);
     assert through(&S {});
+    assert S {}.hook(Any {}) == 1;
 }

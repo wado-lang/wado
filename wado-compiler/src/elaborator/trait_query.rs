@@ -786,21 +786,29 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 )))
                 .chain(closure_bounds);
             self.report_signature_mismatches(&header.name, method, positions);
-            self.enforce_impl_method_bounds(method, &declared.sig, written, &header_space);
+            self.enforce_impl_method_bounds(
+                method,
+                &declared.sig,
+                written,
+                &header_space,
+                &renamed,
+            );
         }
     }
 
     /// Require each of `method`'s own type parameters to need no more than
     /// the trait method `declared` does of it: a caller through the trait
     /// passes what the trait's bounds admit. The impl's bounds are asked of
-    /// the parameter bounded by the trait's alone, read at this impl, so a
-    /// supertrait of a trait bound is met as any bound is.
+    /// the parameter bounded by the trait's alone, read at this impl with
+    /// `renamed` standing the impl's effect parameters where the trait's are,
+    /// so a supertrait of a trait bound is met as any bound is.
     fn enforce_impl_method_bounds(
         &mut self,
         method: &ast::Function,
         declared: &sig::MethodSig,
         written: &sig::MethodSig,
         header_space: &ParamSpace,
+        renamed: &EffectRows,
     ) {
         let impl_params = sig::own_params_of(&method.type_params);
         let ids = written.own_type_param_ids();
@@ -824,13 +832,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         let named = self.tysys.bound_written(bound)?;
                         let pick = vec![true; bound.type_args.len()];
                         Some(self.with_type_params_bound(&space, |e| {
+                            let trait_ = e.trait_named_with_resolved_args(named, bound, &pick);
+                            let pins = bound
+                                .assoc_types
+                                .iter()
+                                .map(|pin| {
+                                    let ty = e.resolve_type(&pin.ty);
+                                    let ty = e
+                                        .tysys
+                                        .type_table
+                                        .borrow_mut()
+                                        .substitute_effect_rows(ty, renamed);
+                                    (pin.name.clone(), ty)
+                                })
+                                .collect();
                             ResolvedBound {
-                                trait_: e.trait_named_with_resolved_args(named, bound, &pick),
-                                pins: bound
-                                    .assoc_types
-                                    .iter()
-                                    .map(|pin| (pin.name.clone(), e.resolve_type(&pin.ty)))
-                                    .collect(),
+                                trait_: TypeTable::trait_at_rows(&trait_, renamed),
+                                pins,
                             }
                         }))
                     })
