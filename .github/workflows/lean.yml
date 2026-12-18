@@ -1,0 +1,55 @@
+name: Lean
+
+# The proofs take longer than a pull request should wait, so they run nightly.
+# A failed night starts the `Lean fix` scheduled task, which repairs main.
+on:
+  schedule:
+    - cron: '30 18 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: lean
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  lean:
+    name: Translate and prove
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      # `lean/mise.toml` holds the toolchain, so the root's install leaves it out.
+      - name: Install Lean
+        working-directory: lean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: mise trust && mise install
+      - name: Translate and prove
+        run: mise run lean-translate
+      # A seed of its own each night, so the oracle judges a new corpus.
+      - name: Judge core:zlib against the specification
+        if: always()
+        run: mise run lean-zlib-check "$GITHUB_RUN_ID" 1000
+      # Only a scheduled run starts it: the task dispatches this workflow after
+      # merging its fix, and a failure there waits for the next night.
+      - name: Start the Lean fix task
+        if: failure() && github.event_name == 'schedule'
+        env:
+          FIRE_URL: ${{ secrets.LEAN_FIX_FIRE_URL }}
+          FIRE_TOKEN: ${{ secrets.LEAN_FIX_FIRE_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          curl --fail-with-body -sS -X POST "$FIRE_URL" \
+            -H "Authorization: Bearer $FIRE_TOKEN" \
+            -H "anthropic-beta: experimental-cc-routine-2026-04-01" \
+            -H "anthropic-version: 2023-06-01" \
+            -H "Content-Type: application/json" \
+            -d "{\"text\": \"$RUN_URL\"}"
