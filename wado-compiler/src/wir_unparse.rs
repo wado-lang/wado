@@ -1240,17 +1240,11 @@ impl<'a> WirUnparser<'a> {
             // GC: Array
             WirInstr::ArrayNew { type_id, init, len } => {
                 let elem = self.array_elem_type_str(type_id);
-                self.write(&format!("array.new<{elem}>("));
-                self.unparse_instr_inline(init);
-                self.write(", ");
-                self.unparse_instr_inline(len);
-                self.write(")");
+                self.write_call(&format!("array.new<{elem}>"), &[init, len]);
             }
             WirInstr::ArrayNewDefault { type_id, len } => {
                 let elem = self.array_elem_type_str(type_id);
-                self.write(&format!("builtin::array_new<{elem}>("));
-                self.unparse_instr_inline(len);
-                self.write(")");
+                self.write_call(&format!("builtin::array_new<{elem}>"), &[len]);
             }
             WirInstr::ArrayNewData {
                 type_id,
@@ -1288,11 +1282,10 @@ impl<'a> WirUnparser<'a> {
                 ..
             } => {
                 let elem = self.array_elem_type_str(type_id);
-                self.write(&format!("builtin::array_get_value<{elem}>("));
-                self.unparse_instr_inline(array);
-                self.write(", ");
-                self.unparse_instr_inline(index);
-                self.write(")");
+                self.write_call(
+                    &format!("builtin::array_get_value<{elem}>"),
+                    &[array, index],
+                );
             }
             WirInstr::ArraySet {
                 type_id,
@@ -1301,19 +1294,12 @@ impl<'a> WirUnparser<'a> {
                 value,
             } => {
                 let elem = self.array_elem_type_str(type_id);
-                self.write(&format!("builtin::array_set<{elem}>("));
-                self.unparse_instr_inline(array);
-                self.write(", ");
-                self.unparse_instr_inline(index);
-                self.write(", ");
-                self.unparse_instr_inline(value);
-                self.write(")");
+                self.write_call(
+                    &format!("builtin::array_set<{elem}>"),
+                    &[array, index, value],
+                );
             }
-            WirInstr::ArrayLen(a) => {
-                self.write("builtin::array_len(");
-                self.unparse_instr_inline(a);
-                self.write(")");
-            }
+            WirInstr::ArrayLen(a) => self.write_call("builtin::array_len", &[a]),
             WirInstr::ArrayCopy {
                 dest_type_id,
                 src_type_id: _,
@@ -1324,17 +1310,10 @@ impl<'a> WirUnparser<'a> {
                 len,
             } => {
                 let elem = self.array_elem_type_str(dest_type_id);
-                self.write(&format!("builtin::array_copy<{elem}>("));
-                self.unparse_instr_inline(dest);
-                self.write(", ");
-                self.unparse_instr_inline(dest_offset);
-                self.write(", ");
-                self.unparse_instr_inline(src);
-                self.write(", ");
-                self.unparse_instr_inline(src_offset);
-                self.write(", ");
-                self.unparse_instr_inline(len);
-                self.write(")");
+                self.write_call(
+                    &format!("builtin::array_copy<{elem}>"),
+                    &[dest, dest_offset, src, src_offset, len],
+                );
             }
             WirInstr::ArrayFill {
                 type_id,
@@ -1344,15 +1323,10 @@ impl<'a> WirUnparser<'a> {
                 len,
             } => {
                 let elem = self.array_elem_type_str(type_id);
-                self.write(&format!("builtin::array_fill<{elem}>("));
-                self.unparse_instr_inline(array);
-                self.write(", ");
-                self.unparse_instr_inline(offset);
-                self.write(", ");
-                self.unparse_instr_inline(value);
-                self.write(", ");
-                self.unparse_instr_inline(len);
-                self.write(")");
+                self.write_call(
+                    &format!("builtin::array_fill<{elem}>"),
+                    &[array, offset, value, len],
+                );
             }
 
             // GC: Reference
