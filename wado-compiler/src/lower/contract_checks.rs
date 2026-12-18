@@ -878,9 +878,15 @@ impl Expander<'_> {
             .map(|local| later_args_run && local.is_mut)
             .collect();
         let type_table = self.type_table;
-        hoist_place(type_table, &slots_mut, Respelled::Again, place, &mut |part, _| {
-            self.bind(part, sink.reborrow());
-        });
+        hoist_place(
+            type_table,
+            &slots_mut,
+            Respelled::Again,
+            place,
+            &mut |part, _| {
+                self.bind(part, sink.reborrow());
+            },
+        );
         let read = self.read_of(&arg.expr);
         match self.receiver_borrow(&read, param_type) {
             Some(op) => borrow_of(read, op, param_type),

@@ -35,7 +35,9 @@ use crate::tir::{
     TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirMatchArm, TirPattern, TirStmt,
     TirStmtKind, TirUnaryOp, TypeId, field_access,
 };
-use crate::tir_place::{Respelled, Step, field_root, hoist_place, mut_ref_detaches, slots_mut, step_mut};
+use crate::tir_place::{
+    Respelled, Step, field_root, hoist_place, mut_ref_detaches, slots_mut, step_mut,
+};
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
 use crate::token::Span;
 use crate::type_table::{TypeMemo, TypeTable};

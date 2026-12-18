@@ -5553,7 +5553,13 @@ impl<'a> Reify<'a> {
                 }
                 let name = minted_name("field", ctx.fresh_serial());
                 TirStructField {
-                    value: handed_on(bind_to_local(ctx, name, f.value, &mut base_binding)),
+                    value: handed_on(bind_to_local(
+                        ctx,
+                        name,
+                        f.value,
+                        LetStorage::Planned,
+                        &mut base_binding,
+                    )),
                     ..f
                 }
             })
@@ -6364,7 +6370,7 @@ impl<'a> Reify<'a> {
         ctx: &mut FunctionContext,
     ) -> TirExpr {
         let name = minted_name("m", ctx.fresh_serial());
-        bind_to_local(ctx, name, value, stmts)
+        bind_to_local(ctx, name, value, LetStorage::Planned, stmts)
     }
 
     /// Reify an `expr[idx]` index expression into one of three shapes: a tuple
@@ -7566,7 +7572,7 @@ impl<'a> Reify<'a> {
             return expr;
         }
         let name = minted_name(what, ctx.fresh_serial());
-        bind_to_local(ctx, name, expr, stmts)
+        bind_to_local(ctx, name, expr, LetStorage::Planned, stmts)
     }
 
     /// A call's adjusted receiver, read ahead of its arguments: lent to
@@ -7671,12 +7677,15 @@ impl<'a> Reify<'a> {
     ) {
         let slots_mut: Vec<bool> = ctx.locals.iter().map(|local| local.is_mut).collect();
         let type_table = self.tysys.type_table.borrow();
-        walk(&type_table, &slots_mut, Respelled::Again, place, &mut |part, storage| {
-            let value = part.take();
-            value.mark(|marks| marks.operand = true);
-            let name = minted_name(what, ctx.fresh_serial());
-            *part = bind_taken(ctx, name, value, storage, stmts);
-        });
+        walk(
+            &type_table,
+            &slots_mut,
+            Respelled::Again,
+            place,
+            &mut |part, storage| {
+                *part = bind_fresh_as(ctx, what, part.take(), storage, stmts);
+            },
+        );
     }
 
     /// `&mut place`, as `&mut` written in the source takes it: a reference is
@@ -11145,16 +11154,18 @@ fn read_again(bound: &TirExpr) -> TirExpr {
 }
 
 /// Bind `value`, an operand evaluated where it stands, to a new local `name`
-/// (the `let` pushed onto `stmts`), and answer the read of it. The binding
-/// owns nothing of its own ([`tir::ExprMarks::operand`]).
+/// (the `let` pushed onto `stmts`) holding it as `storage` says, and answer
+/// the read of it. The binding owns nothing of its own
+/// ([`tir::ExprMarks::operand`]).
 fn bind_to_local(
     ctx: &mut FunctionContext,
     name: String,
     value: TirExpr,
+    storage: LetStorage,
     stmts: &mut Vec<TirStmt>,
 ) -> TirExpr {
     value.mark(|marks| marks.operand = true);
-    bind_taken(ctx, name, value, LetStorage::Planned, stmts)
+    bind_taken(ctx, name, value, storage, stmts)
 }
 
 /// Bind `value`, which the source takes where it is evaluated, to a new local
@@ -11182,15 +11193,26 @@ fn bind_taken(
     TirExpr::new(TirExprKind::Local { index, name }, type_id, span)
 }
 
-/// [`bind_to_local`] under a name minted from `what`.
+/// [`bind_to_local`] under a name minted from `what`, owning a copy.
 fn bind_fresh(
     ctx: &mut FunctionContext,
     what: &str,
     value: TirExpr,
     stmts: &mut Vec<TirStmt>,
 ) -> TirExpr {
+    bind_fresh_as(ctx, what, value, LetStorage::Planned, stmts)
+}
+
+/// [`bind_to_local`] under a name minted from `what`.
+fn bind_fresh_as(
+    ctx: &mut FunctionContext,
+    what: &str,
+    value: TirExpr,
+    storage: LetStorage,
+    stmts: &mut Vec<TirStmt>,
+) -> TirExpr {
     let name = minted_name(what, ctx.fresh_serial());
-    bind_to_local(ctx, name, value, stmts)
+    bind_to_local(ctx, name, value, storage, stmts)
 }
 
 /// [`bind_fresh`] for a mutable binding, with its slot.
