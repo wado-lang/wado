@@ -1,6 +1,8 @@
 // A reference to a newtype implements what the same reference to its base
 // implements: an impl written for `&Wrap<A>` answers `&W2`, at a call and
-// through a bound, and down a chain of newtypes.
+// through a bound, and down a chain of newtypes. The newtype's own level comes
+// first: where `N` implements the trait itself, `&N` answers through `N`
+// before it inherits `&B`'s impl.
 
 trait Show with () { fn show(&self) -> i32; }
 
@@ -16,6 +18,14 @@ type W2 = Wrap<i32>;
 
 type W3 = W2;
 
+struct B {}
+
+type N = B;
+
+impl Show for &B { fn show(&self) -> i32 { return 1; } }
+
+impl Show for N { fn show(&self) -> i32 { return 2; } }
+
 fn shown<T: Show>(t: T) -> i32 { return t.show(); }
 
 fn tagged<T: Tagged<bool>>(t: T) -> i32 { return t.tag(); }
@@ -28,4 +38,8 @@ test {
     assert tagged(&w2) == 8;
     let w3 = w2 as W3;
     assert shown(&w3) == 7;
+    let n = B {} as N;
+    assert (&n).show() == 2;
+    assert shown(&n) == 2;
+    assert shown(&B {}) == 1;
 }

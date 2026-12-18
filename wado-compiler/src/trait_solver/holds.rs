@@ -321,7 +321,10 @@ impl Query<'_> {
         }
     }
 
-    /// [`Self::decide`]'s rules in order, the first to answer deciding.
+    /// [`Self::decide`]'s rules in order, the first to answer deciding: `ty`'s
+    /// own level, then the levels past it in the order a call visits them. A
+    /// reference visits its pointee's own level before the reference to the
+    /// pointee's base: `&N`, `N`, `&B`, `B`.
     fn decide_by_rules(
         &mut self,
         ty: &SolverType,
@@ -330,6 +333,53 @@ impl Query<'_> {
         subject: Option<&SolverType>,
         may_hold: &mut bool,
         may_fail: &mut bool,
+    ) -> Verdict {
+        let program = self.program;
+        let on_ref = program
+            .traits
+            .get(&trait_)
+            .map_or(RefRule::default(), |def| def.on_ref);
+        let pointee = match ty {
+            SolverType::Ref { inner, .. } if on_ref == RefRule::Inherits => Some(&**inner),
+            _ => None,
+        };
+        self.decide_at_level(ty, trait_, args, subject, may_hold)
+            .or_else(|| match pointee {
+                Some(inner) if newtype_base(program, inner).is_some() => {
+                    self.decide_at_level(inner, trait_, args, None, may_hold)
+                }
+                _ => Verdict::Fails,
+            })
+            .or_else(|| {
+                if self.at_itself.as_ref() == Some(ty) {
+                    return Verdict::Fails;
+                }
+                let Some(base) = newtype_base_through_ref(program, ty) else {
+                    return Verdict::Fails;
+                };
+                if program.hash == Some(trait_) {
+                    match written_comparison_reaches(program, &self.env.param_fn_bounds, ty) {
+                        Verdict::Holds(()) => return Verdict::Fails,
+                        Verdict::Unknown => *may_fail = true,
+                        Verdict::Fails => {}
+                    }
+                }
+                self.holds_at(&base, trait_, args, subject.or(Some(ty)))
+            })
+            .or_else(|| match pointee {
+                Some(inner) => self.holds(inner, trait_, args),
+                None => Verdict::Fails,
+            })
+    }
+
+    /// The rules that answer at `ty` itself, before any level past it.
+    fn decide_at_level(
+        &mut self,
+        ty: &SolverType,
+        trait_: TraitDeclId,
+        args: &[SolverType],
+        subject: Option<&SolverType>,
+        may_hold: &mut bool,
     ) -> Verdict {
         let program = self.program;
         let trait_def = program.traits.get(&trait_);
@@ -434,31 +484,6 @@ impl Query<'_> {
             }
         }
         answer
-            .or_else(|| {
-                if self.at_itself.as_ref() == Some(ty) {
-                    return Verdict::Fails;
-                }
-                let Some(base) = newtype_base_through_ref(program, ty) else {
-                    return Verdict::Fails;
-                };
-                if program.hash == Some(trait_) {
-                    match written_comparison_reaches(program, &self.env.param_fn_bounds, ty) {
-                        Verdict::Holds(()) => return Verdict::Fails,
-                        Verdict::Unknown => *may_fail = true,
-                        Verdict::Fails => {}
-                    }
-                }
-                self.holds_at(&base, trait_, args, subject.or(Some(ty)))
-            })
-            .or_else(|| {
-                let SolverType::Ref { inner, .. } = ty else {
-                    return Verdict::Fails;
-                };
-                match on_ref {
-                    RefRule::Inherits => self.holds(inner, trait_, args),
-                    RefRule::Always | RefRule::Never => Verdict::Fails,
-                }
-            })
     }
 
     /// Whether one impl applies to `ty`: its target and its trait reference
