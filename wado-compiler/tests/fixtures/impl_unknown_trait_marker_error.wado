@@ -1,0 +1,16 @@
+// A marker `impl X for T;` whose `X` names nothing in scope reports that once.
+// It is not also a trait the marker cannot synthesize: that second error named
+// `Deserialize` among the traits it does synthesize, contradicting the first.
+struct Options {
+    top: i32 = 8,
+}
+
+impl Deserialize for Options;
+
+export fn run() {}
+
+__DATA__
+{
+    "compile_error": "cannot implement `Deserialize`: no trait, effect or resource by that name",
+    "compile_errors_not_contains": ["cannot synthesize trait"]
+}

@@ -1350,10 +1350,12 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         let Some(trait_type) = &impl_block.trait_type else {
             return;
         };
-        let marked = self.tysys.resolutions.head_decl(trait_type);
-        if let Some((trait_, on_bound)) =
-            marked.and_then(|trait_| Some((trait_, self.tysys.on_bound_of(trait_)?)))
-        {
+        // A name that resolves to nothing was reported where the impl header
+        // resolves (`UnknownTraitImpl`); it is no trait to judge here.
+        let Some(trait_) = self.tysys.resolutions.head_decl(trait_type) else {
+            return;
+        };
+        if let Some(on_bound) = self.tysys.on_bound_of(trait_) {
             let target_type_id = self.resolve_type(&impl_block.ty);
             self.record_explicit_derive_request(
                 trait_type,
@@ -1364,11 +1366,10 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 impl_block.span,
             );
         } else {
-            let is_display = marked.is_some_and(|trait_| self.tysys.is_display_trait_of(trait_));
             let _ = self.emit(types::TypeError::UnsupportedSynthesisTrait {
                 trait_name: self.get_type_name_full(trait_type),
                 type_name: struct_name.to_string(),
-                is_display,
+                is_display: self.tysys.is_display_trait_of(trait_),
                 span: impl_block.span,
             });
         }
