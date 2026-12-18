@@ -32,7 +32,7 @@ use crate::synthesis::common::{cold_path_stmt, marker_stmt_mark};
 use crate::tir::{
     CallArg, FunctionKind, FunctionRef, LetStorage, LocalFrame, TemplateId, TirBlock, TirExpr,
     TirExprKind, TirFunction, TirLocal, TirParam, TirPattern, TirStmt, TirStmtKind, TirUnaryOp,
-    TypeId, assign_stmt,
+    TypeId, assign_stmt, hoist_block,
 };
 use crate::tir_place::hoist_place;
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, remap_locals};
@@ -822,14 +822,14 @@ impl Expander<'_> {
         call_type_args.clone_from(type_args);
         stmts.extend(copied.stmts);
         if !in_last_arg {
-            *call = ending_in(stmts, call.take());
+            *call = hoist_block(call.take(), stmts);
             return;
         }
         let last = args
             .iter_mut()
             .last()
             .expect("the clauses ride the last argument");
-        last.expr = ending_in(stmts, last.expr.take());
+        last.expr = hoist_block(last.expr.take(), stmts);
     }
 
     /// What the clauses read for the parameter `arg` passes, evaluating it
@@ -1015,17 +1015,6 @@ impl Sink<'_> {
             Sink::InPlace => Sink::InPlace,
         }
     }
-}
-
-/// `stmts` and then `value`, as a block of `value`'s type.
-fn ending_in(mut stmts: Vec<TirStmt>, value: TirExpr) -> TirExpr {
-    let (type_id, span) = (value.type_id, value.span);
-    stmts.push(TirStmt::new(TirStmtKind::Expr(value), span));
-    TirExpr::new(
-        TirExprKind::Block(TirBlock::new(stmts, span)),
-        type_id,
-        span,
-    )
 }
 
 fn borrow_of(place: TirExpr, op: TirUnaryOp, type_id: TypeId) -> TirExpr {

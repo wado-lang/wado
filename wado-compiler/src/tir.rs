@@ -2102,6 +2102,21 @@ impl TirBlock {
     }
 }
 
+/// `value` after `stmts`, as a block of `value`'s type, or `value` alone when
+/// there are none.
+pub fn hoist_block(value: TirExpr, mut stmts: Vec<TirStmt>) -> TirExpr {
+    if stmts.is_empty() {
+        return value;
+    }
+    let (span, type_id) = (value.span, value.type_id);
+    stmts.push(TirStmt::new(TirStmtKind::Expr(value), span));
+    TirExpr::new(
+        TirExprKind::Block(TirBlock::new(stmts, span)),
+        type_id,
+        span,
+    )
+}
+
 /// `target = value;`
 pub fn assign_stmt(target: TirExpr, value: TirExpr, span: Span) -> TirStmt {
     TirStmt::new(

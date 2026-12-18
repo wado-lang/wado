@@ -27,7 +27,7 @@ use crate::tir::{
     self as tir, CallArg, GlobalInit, GlobalRole, InstancePattern, LetStorage, LocalFrame,
     ResolvedType, TirBinaryOp, TirBlock, TirEnum, TirEnumCase, TirExpr, TirExprKind, TirFlags,
     TirFlagsMember, TirFunction, TirGlobal, TirModule, TirNewtype, TirPattern, TirStmt,
-    TirStmtKind, TirStruct, TirTest, TirUnaryOp, TirVariantDecl, TypeId, assign_stmt,
+    TirStmtKind, TirStruct, TirTest, TirUnaryOp, TirVariantDecl, TypeId, assign_stmt, hoist_block,
     transpose_tuple_expr,
 };
 use crate::tir_ownership::{self, OwnershipFacts, Root};
@@ -3820,7 +3820,7 @@ impl<'a> Reify<'a> {
             .type_table
             .borrow_mut()
             .make_option(info.item_type);
-        let next_call = Self::hoist_block(
+        let next_call = hoist_block(
             build_tir_method_call(
                 next_receiver,
                 info.next.clone(),
@@ -5139,7 +5139,7 @@ impl<'a> Reify<'a> {
             recorded_type,
             span,
         );
-        let call = Self::hoist_block(call, prelude);
+        let call = hoist_block(call, prelude);
         Self::bind_holes_around(call, holes, recorded_type, span)
     }
 
@@ -5629,7 +5629,7 @@ impl<'a> Reify<'a> {
             struct_lit.span,
         );
 
-        Self::hoist_block(literal, base_binding)
+        hoist_block(literal, base_binding)
     }
 
     /// `write` in a `Block` that reads the `elements` it writes through, then
@@ -6933,17 +6933,7 @@ impl<'a> Reify<'a> {
 
         // Step 7: wrap in a Block when ref_stmts materialised any
         // outer-scope `$ref_v` bindings.
-        if ref_stmts.is_empty() {
-            return closure_tir;
-        }
-
-        let mut stmts = ref_stmts;
-        stmts.push(TirStmt::new(TirStmtKind::Expr(closure_tir), span));
-        TirExpr::new(
-            TirExprKind::Block(TirBlock::new(stmts, span)),
-            func_type,
-            span,
-        )
+        hoist_block(closure_tir, ref_stmts)
     }
 
     /// Reify a tuple literal, spreads included. Its type is built bottom-up so a nested
@@ -7556,7 +7546,7 @@ impl<'a> Reify<'a> {
             struct_lit.span,
         );
 
-        Self::hoist_block(literal, stmts)
+        hoist_block(literal, stmts)
     }
 
     /// `expr` read here, ahead of what follows it: bound to a fresh temporary
@@ -7703,21 +7693,6 @@ impl<'a> Reify<'a> {
         )
     }
 
-    /// `value` inside the block holding the [`Self::hoist_once`] temporaries it
-    /// reads, or `value` alone when nothing was hoisted.
-    fn hoist_block(value: TirExpr, mut stmts: Vec<TirStmt>) -> TirExpr {
-        if stmts.is_empty() {
-            return value;
-        }
-        let (span, type_id) = (value.span, value.type_id);
-        stmts.push(TirStmt::new(TirStmtKind::Expr(value), span));
-        TirExpr::new(
-            TirExprKind::Block(TirBlock::new(stmts, span)),
-            type_id,
-            span,
-        )
-    }
-
     /// Reify a `MatchExpr`. The scrutinee is walked; each arm enters
     /// its own scope, reifies the pattern (which adds bindings to
     /// `ctx`), reifies the optional guard at `Bool`, and reifies the
@@ -7851,7 +7826,7 @@ impl<'a> Reify<'a> {
                 recorded_type,
                 static_call.span,
             );
-            return Self::hoist_block(call, prelude);
+            return hoist_block(call, prelude);
         }
 
         if let Some(converted) = self.reify_conversion_without_impl(
@@ -7967,7 +7942,7 @@ impl<'a> Reify<'a> {
 
     /// Pad `args` with calls of the holders of the defaults the call omitted,
     /// and answer the `let`s that must run ahead of it, for
-    /// [`Self::hoist_block`].
+    /// [`hoist_block`].
     fn reify_apply_param_defaults(
         &mut self,
         args: &mut Vec<CallArg>,
@@ -8347,7 +8322,7 @@ impl<'a> Reify<'a> {
                 let [payload] = <[CallArg; 1]>::try_from(arg_exprs)
                     .unwrap_or_else(|_| unreachable!("`wrap_in_case` takes one argument"));
                 let wrapped = self.wrap_in_case(recorded_type, case_index, payload.expr, span);
-                return Self::hoist_block(wrapped, prelude);
+                return hoist_block(wrapped, prelude);
             }
             // Type args: replay exactly what the production builder put on
             // the `Call`. This already folds in any explicit turbofish and,
@@ -8365,7 +8340,7 @@ impl<'a> Reify<'a> {
                 recorded_type,
                 span,
             );
-            return Self::hoist_block(call, prelude);
+            return hoist_block(call, prelude);
         }
 
         if let Some(converted) =
@@ -8539,7 +8514,7 @@ impl<'a> Reify<'a> {
                 recorded_type,
                 span,
             );
-            return Self::hoist_block(call, prelude);
+            return hoist_block(call, prelude);
         }
 
         // Qualified-callee `Type::method` shapes that don't flow through
@@ -8683,7 +8658,7 @@ impl<'a> Reify<'a> {
                                 &mut self.tysys.type_table.borrow_mut(),
                             )
                         };
-                        Self::hoist_block(transposed, stmts)
+                        hoist_block(transposed, stmts)
                     }
                     _ => unreachable!(),
                 };
@@ -8776,7 +8751,7 @@ impl<'a> Reify<'a> {
             result_type,
             method_call.span,
         );
-        Self::hoist_block(call, prelude)
+        hoist_block(call, prelude)
     }
 
     /// Resolve a field access to `(index, canonical_name, field_type)` against
