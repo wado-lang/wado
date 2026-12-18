@@ -65,7 +65,10 @@ test builds each model as the generator would and runs the result under
 difference from onnxruntime.
 
 The oracles are `oracle/`, a Cargo workspace of its own on the `ort` crate,
-which downloads onnxruntime when it first builds. Its build of onnxruntime
+which downloads onnxruntime when it first builds. Each session runs on one
+thread: how onnxruntime splits a sum among threads moves its last bits, so a
+rewrite on another machine would otherwise move expectations no change touched.
+Its build of onnxruntime
 rounds a few results a bit apart from Microsoft's of the same version, so a
 case's expectations may move by a bit when onnxruntime or the crate moves.
 

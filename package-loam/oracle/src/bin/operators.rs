@@ -26,9 +26,8 @@ use loam_oracle::model::{
     Attr, BFLOAT16, BOOL, Dim, FLOAT, FLOAT16, Graph, INT32, INT64, Node, UINT8, f32_tensor,
     model_proto, node, tensor_attr, tensor_proto, value_info,
 };
-use loam_oracle::onnxruntime;
+use loam_oracle::{onnxruntime, single_threaded};
 use ort::environment::Environment;
-use ort::session::Session;
 use ort::value::{DynValue, Tensor, TensorElementType};
 
 /// A graph input or initializer: its element type, its dims, and its elements,
@@ -2544,8 +2543,8 @@ fn run(
     bytes: &[u8],
     feeds: Vec<(String, DynValue)>,
 ) -> (Vec<i64>, Vec<f64>) {
-    let mut session = Session::builder(environment)
-        .and_then(|mut b| b.commit_from_memory(bytes))
+    let mut session = single_threaded(environment)
+        .commit_from_memory(bytes)
         .expect("onnxruntime must load the case");
     let outputs = session.run(feeds).expect("onnxruntime must run the case");
     let y = &outputs["Y"];
