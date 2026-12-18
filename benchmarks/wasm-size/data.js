@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797554303373,
+  "lastUpdate": 1797563557413,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -95713,6 +95713,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/b876e7ef18dcfd5d1d20c20976be7bd2a61defcc"
         },
         "date": 1797554303128,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7701,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25825,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 347133,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "bb7b823e6967086c4b4c9a3d9310777d23b25baa",
+          "message": "Merge pull request #3116 from wado-lang/ccr-07f8fec4-kubm6k\n\nfix(lean): keep the zlib proofs building, and prove them nightly",
+          "timestamp": "2026-12-18T11:52:13+09:00",
+          "tree_id": "b1f6e4b2009ebb91fe508245f140d29e3cf52591",
+          "url": "https://github.com/wado-lang/wado/commit/bb7b823e6967086c4b4c9a3d9310777d23b25baa"
+        },
+        "date": 1797563556056,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
