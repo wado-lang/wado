@@ -91,7 +91,13 @@ fn dump_generator_in_its_world() {
     write_project(root);
 
     wado_in(root)
-        .args(["dump", "--world", "core:kiln/generator", "--tir-monomorphized", "gen.wado"])
+        .args([
+            "dump",
+            "--world",
+            "core:kiln/generator",
+            "--tir-monomorphized",
+            "gen.wado",
+        ])
         .assert()
         .success()
         .stdout(predicate::str::contains("generate"));
