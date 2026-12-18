@@ -213,7 +213,8 @@ A comparison or merge that reaches a slot on either side is a question answered
 on the real stacks, and so is a cover test between open stacks. Comparing
 frames instead re-read every frame below the top with no memo, so
 `Performance/DropLoopEntryBranchInLRRule_4` grew exponentially with its nested
-`between … and` lines.
+`between … and` lines. A question's answer is kept for the rest of the walk's
+epoch.
 
 The trees are those of the full-stack cache: `package-gale-rust/tools/corpus_check.wado --tree-hash` prints the same hash for every `.rs` file in the repository before
 and after. Dev host, `-O2`, one `wado run` of that tool:
@@ -270,7 +271,7 @@ read of 60 Rust files (2.1 MB) by `wado run -O2 package-windrow/src/main.wado --
 
 - `AtnClosureCache` keeps, per (ATN state, precedence), the closure of one
   configuration on a closed bottom (`CTX_SUMMARY`). `state_of` rebases each
-  cached result onto the configuration's real stack, and turns a result that
+  cached result onto the configuration's stack, and turns a result that
   pops the bottom into an exit the closure continues from. A closure that read
   below the bottom, or was cut short, is not cached.
 - A seed keeps an open stack as the node it is, so a step enters the next state
@@ -328,6 +329,33 @@ These did not pay on the same input:
   words: 0.98 of `HashMap`'s time, inside one arm's spread.
 - `--gc-heap-initial 4g`: collections paused a quarter as long, and the run
   took 1.07 times as long.
+
+### Stacks are built only where read (landed, 2026-12)
+
+Most configurations of a new state die at the next token, so a stack built for
+one is usually never read.
+
+- A cached closure's configurations need rebasing onto the stack of the
+  configuration that reached it (`AtnClosureCache`). `CtxArena::defer_rebase`
+  records the pair, and `resolve` rebases it where something reads the stack:
+  a move, a finished alternative, a cover test, a jump. Two deferred stacks on
+  one base merge without resolving.
+- A same or cover question about a slot (`answer`) walks the arena node beside
+  the real stack it is matched against, and interns nothing. Interning the
+  node's real stack instead builds every open node down to its slot afresh in
+  each env. Past `ATN_UNFOLD_BUDGET` nodes, a node is compared by its memoized
+  real stack, so a graph whose merges share frames does not unfold
+  exponentially.
+
+The trees are unchanged on 150 files of Flutter's `packages/flutter/lib`. Each
+figure is one run of
+`wado run -O2 --report-fuel package-gale-dart/tools/corpus_check.wado -- --paths-from <list>`:
+
+| Arm                      |   Fuel |
+| ------------------------ | -----: |
+| Before                   | 19.85G |
+| Rebase where read        | 19.20G |
+| Questions walk the arena | 18.36G |
 
 ### A parse that reads end of input lets the DFA past a group (landed, 2026-12)
 
