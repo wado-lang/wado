@@ -25,6 +25,19 @@ impl Holds {
         let (_, member) = self.assoc.iter().find(|(a, _)| *a == assoc)?;
         member.at(args)
     }
+
+    /// The answer `base` gave, as the newtype over it inherits it: each
+    /// member names `newtype` where it named `base`, so `Meters + Meters`
+    /// is a `Meters`.
+    fn inherited_by(mut self, base: &SolverType, newtype: &SolverType) -> Self {
+        for (_, member) in &mut self.assoc {
+            member.binding = member.binding.replaced(base, newtype);
+            for matched in member.matched.iter_mut().flatten() {
+                *matched = matched.replaced(base, newtype);
+            }
+        }
+        self
+    }
 }
 
 /// An associated type as one impl binds it, in that impl's parameter space,
@@ -122,6 +135,79 @@ pub fn holds_with_args(
         following: Vec::new(),
     }
     .holds(ty, trait_, args)
+}
+
+/// What the bounds in force on the parameter at `index` pin `trait_`'s
+/// `assoc` to, among the bounds whose arguments `at` admits: `None` where
+/// they pin none, or disagree.
+fn stated_pin(
+    env: &Env,
+    index: u32,
+    trait_: TraitDeclId,
+    assoc: AssocId,
+    at: impl Fn(&[SolverType]) -> bool,
+) -> Option<SolverType> {
+    let mut stated = (env.param_assoc.get(index as usize).into_iter().flatten())
+        .filter(|eq| eq.trait_ == trait_ && eq.assoc == assoc && at(&eq.args))
+        .map(|eq| &eq.ty);
+    let first = stated.next()?;
+    stated.all(|other| other == first).then(|| first.clone())
+}
+
+/// Whether `ty`'s `trait_` at `args` binds `assoc` to `expected`: what the
+/// impl answering it binds, or for a parameter what the bounds in force at
+/// those arguments pin, which is the projection itself where they pin none.
+/// Where it does not, the member it binds instead. `None` where the trait
+/// does not hold, which the bound reports itself, or where an instance
+/// answers with no member to read.
+pub fn assoc_is(
+    program: &Program,
+    env: &Env,
+    ty: &SolverType,
+    trait_: TraitDeclId,
+    args: &[SolverType],
+    assoc: AssocId,
+    expected: &SolverType,
+) -> Option<Result<(), SolverType>> {
+    let mut query = Query {
+        program,
+        env,
+        asking: Vec::new(),
+        member_next: false,
+        at_itself: None,
+        following: Vec::new(),
+    };
+    let Verdict::Holds(held) = query.holds(ty, trait_, args) else {
+        return None;
+    };
+    let actual = match ty {
+        SolverType::Param(index) => {
+            let pinned_at = |written: &[SolverType]| {
+                let bound = ParamBound {
+                    trait_,
+                    args: written.to_vec(),
+                };
+                bound_answers(program, ty, &bound, trait_, args) == Verdict::Holds(())
+            };
+            // Not normalized: the projection names no arguments, so it would
+            // read a pin stated at others.
+            match stated_pin(env, *index, trait_, assoc, pinned_at) {
+                Some(pin) => query.normalized(&pin),
+                None => SolverType::Projection {
+                    base: Box::new(ty.clone()),
+                    trait_,
+                    assoc,
+                    args: Vec::new(),
+                },
+            }
+        }
+        _ => query.normalized(&held.assoc_at(assoc, &[])?),
+    };
+    Some(if Unifier::new(0).unify(expected, &actual) {
+        Ok(())
+    } else {
+        Err(actual)
+    })
 }
 
 /// `requests` with every body they owe in turn: a structural body calls its
@@ -364,7 +450,17 @@ impl Query<'_> {
                         Verdict::Fails => {}
                     }
                 }
+                // A question naming the base asks for the base's own answer:
+                // `Meters: Add<i32>` binds `Output = i32`.
+                let names_base = args.iter().any(|arg| arg.replaced(&base, newtype) != *arg);
                 self.holds_at(&base, trait_, args, subject.or(Some(ty)))
+                    .map(|held| {
+                        if names_base {
+                            held
+                        } else {
+                            held.inherited_by(&base, newtype)
+                        }
+                    })
             })
             .or_else(|| match pointee {
                 Some(inner) => self.holds(inner, trait_, args),
@@ -1086,25 +1182,14 @@ impl Query<'_> {
                 args,
             } => {
                 let base = self.normalized(base);
-                if let SolverType::Param(index) = base {
-                    let mut stated = self
-                        .env
-                        .param_assoc
-                        .get(index as usize)
-                        .into_iter()
-                        .flatten()
-                        .filter(|eq| eq.trait_ == *trait_ && eq.assoc == *assoc)
-                        .map(|eq| &eq.ty);
-                    if let Some(first) = stated.next()
-                        && stated.all(|other| other == first)
-                        && !self.following.contains(ty)
-                    {
-                        let first = first.clone();
-                        self.following.push(ty.clone());
-                        let read = self.normalized(&first);
-                        self.following.pop();
-                        return read;
-                    }
+                if let SolverType::Param(index) = base
+                    && let Some(stated) = stated_pin(self.env, index, *trait_, *assoc, |_| true)
+                    && !self.following.contains(ty)
+                {
+                    self.following.push(ty.clone());
+                    let read = self.normalized(&stated);
+                    self.following.pop();
+                    return read;
                 }
                 let args: Vec<SolverType> = args.iter().map(|a| self.normalized(a)).collect();
                 let member = match self.holds(&base, *trait_, &[]) {

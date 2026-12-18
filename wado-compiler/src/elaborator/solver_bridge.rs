@@ -22,7 +22,7 @@ use crate::trait_solver::{
     ArgDefault, AssocEquality, AssocId, Candidate, Candidates, Declaration, Env, Fact, FnBound,
     ImplBinding, ImplDef, ImplId, ImplOrigin, MethodId, ModuleId, ModuleScope, ParamBound,
     ParamDef, Pin, Program, RefRule, Said, Selection, SolverType, Source, TraitDeclId, TypeDeclId,
-    TypeDef, Var, Verdict, answering_link, bound_candidates, bound_candidates_at_any_args,
+    TypeDef, Var, Verdict, answering_link, assoc_is, bound_candidates, bound_candidates_at_any_args,
     candidates, cmp_giving_eq, comparison_row, derive, derive_alongside, holds_with_args,
     impl_binding, instance_candidates, mark_rejected, owed, pair_comparisons, rank, rank_open,
     sourced, written_comparison, written_over,
@@ -2380,6 +2380,7 @@ impl SolverBridge {
                         .filter_map(|(name, ty)| {
                             Some(AssocEquality {
                                 trait_: bound.trait_,
+                                args: bound.args.clone(),
                                 assoc: self.lowering.known_assoc(bound.trait_, name)?,
                                 ty: self.lowering.type_id(&table, *ty, &placed).ok()?,
                             })
@@ -2444,6 +2445,7 @@ impl SolverBridge {
                             .filter_map(|binding| {
                                 Some(AssocEquality {
                                     trait_,
+                                    args: args.clone(),
                                     assoc: self.lowering.known_assoc(trait_, &binding.name)?,
                                     ty: self.lowering.ast_type(&binding.ty, &space).ok()?,
                                 })
@@ -2519,6 +2521,43 @@ impl SolverBridge {
             trait_,
             args,
         })
+    }
+
+    /// Whether `type_id`'s `asked` binds its `assoc` to `expected`, as the
+    /// bounds in force here read it, and where not, the member it binds
+    /// instead where it can be read back. `None` where the solver cannot say,
+    /// or where `type_id` does not hold `asked`, which its bound reports.
+    pub(super) fn assoc_is(
+        &self,
+        tysys: &TypeSystem,
+        ctx: &scope::Scope,
+        type_id: TypeId,
+        asked: &FqTraitName,
+        assoc: &str,
+        expected: TypeId,
+    ) -> Option<Result<(), Option<TypeId>>> {
+        let q = self
+            .question(tysys, ctx, type_id, asked, Variables::Refused)
+            .ok()?;
+        let assoc = self.lowering.known_assoc(q.trait_, assoc)?;
+        let expected = {
+            let table = tysys.type_table.borrow();
+            let binders = binder_types(ctx);
+            self.lowering
+                .type_id(&table, expected, &place_binder(&binders, &table))
+                .ok()?
+        };
+        let met = assoc_is(&self.program, &q.env, &q.ty, q.trait_, &q.args, assoc, &expected)?;
+        Some(met.map_err(|actual| {
+            // A member the bounds leave standing reads back as no type.
+            let mut table = tysys.type_table.borrow_mut();
+            (!matches!(actual, SolverType::Projection { .. }))
+                .then(|| {
+                    self.lowering
+                        .raise(&self.program, &actual, &Noted::default(), &[], &mut table)
+                })
+                .flatten()
+        }))
     }
 
     /// Whether a source of `trait_` holds of `decl`, as [`derive`] asks before

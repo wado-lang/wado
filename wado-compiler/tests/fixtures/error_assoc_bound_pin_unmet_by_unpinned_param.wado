@@ -1,0 +1,20 @@
+// A pin on a bound holds of a parameter only where the bounds in force state
+// the pinned member: `T: Source` leaves `T::Item` open, so `T` does not meet
+// `U: Source<Item = i32>`.
+
+trait Source with () {
+    type Item;
+}
+
+fn need<U: Source<Item = i32>>(u: U) -> i32 {
+    return 1;
+}
+
+fn call<T: Source>(t: T) -> i32 {
+    return need(t);
+}
+
+export fn run() { }
+
+__DATA__
+{"compile_error": ":14:12: analysis error: type 'T' does not satisfy the associated type 'Source::Item = i32': it is 'T::Item'"}

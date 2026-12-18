@@ -30,6 +30,7 @@ use crate::name::{
 use crate::primitive::PrimitiveType;
 use crate::symbol_notation::render;
 use crate::token::{Delimiter, Quote, Span};
+use crate::trait_solver::args_per_param;
 
 use crate::tir::{
     AnonShape, AssocParamId, AssocTypeSig, EffectParam, EffectRef, EffectRows, InferVarId,
@@ -4071,7 +4072,7 @@ impl TypeTable {
             "a trait is reached at no more arguments than it has parameters"
         );
         // Written flat: a pack's run is one tuple.
-        let per_param = crate::trait_solver::args_per_param(
+        let per_param = args_per_param(
             args,
             frame.params.len(),
             frame.pack,

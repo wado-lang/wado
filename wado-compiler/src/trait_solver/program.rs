@@ -335,6 +335,37 @@ impl SolverType {
         })
     }
 
+    /// `self` with each occurrence of `from` replaced by `to`.
+    #[must_use]
+    pub fn replaced(&self, from: &Self, to: &Self) -> Self {
+        if self == from {
+            return to.clone();
+        }
+        let each = |inner: &[Self]| -> Vec<Self> {
+            inner.iter().map(|t| t.replaced(from, to)).collect()
+        };
+        match self {
+            Self::Param(_) | Self::Pack(_) | Self::OpenRow(_) | Self::Var(_) => self.clone(),
+            Self::Decl(head, inner) => Self::Decl(*head, each(inner)),
+            Self::Tuple(inner) => Self::Tuple(each(inner)),
+            Self::Ref { is_mut, inner } => Self::Ref {
+                is_mut: *is_mut,
+                inner: Box::new(inner.replaced(from, to)),
+            },
+            Self::Projection {
+                base,
+                trait_,
+                assoc,
+                args,
+            } => Self::Projection {
+                base: Box::new(base.replaced(from, to)),
+                trait_: *trait_,
+                assoc: *assoc,
+                args: each(args),
+            },
+        }
+    }
+
     /// `self` with each inference variable replaced by `var`'s answer for it.
     #[must_use]
     pub fn map_vars(&self, var: &dyn Fn(Var) -> Self) -> Self {
@@ -841,10 +872,12 @@ pub struct Env {
     pub param_fn_bounds: Vec<Option<SolverType>>,
 }
 
-/// `Assoc = ty` written in a bound on `trait_`.
+/// `Assoc = ty` written in a bound on `trait_` at `args`, the arguments the
+/// bound writes, as [`ParamBound::args`] holds them.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct AssocEquality {
     pub trait_: TraitDeclId,
+    pub args: Vec<SolverType>,
     pub assoc: AssocId,
     pub ty: SolverType,
 }
