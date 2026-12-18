@@ -1,8 +1,8 @@
 //! Kiln generator import refusal: under `core:kiln/generator` no module of the
 //! generator's own may `use` a WASI interface the world does not import, the
 //! sandbox guarantee (WEP 2026-04-12) resting on the generator being
-//! deterministic. What a function reaches through `core:*` modules, world
-//! conformance judges. `run_generator`'s runtime link refuses any other
+//! deterministic. What a function reaches through `core:*` modules,
+//! [`crate::world_imports`] judges. `run_generator`'s runtime link refuses any other
 //! `wasi:*` CM import as depth.
 use std::fmt::Write;
 

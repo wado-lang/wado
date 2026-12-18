@@ -134,9 +134,7 @@ fn brought_by_authored(flat: &FlatPackage) -> Vec<Authored> {
     }
     let mut work: Vec<&FreeFunctionName> = through.keys().copied().collect();
     while let Some(callee) = work.pop() {
-        let Some(brought) = through.get(callee).cloned() else {
-            continue;
-        };
+        let brought = through[callee].clone();
         for caller in callers.get(callee).into_iter().flatten() {
             let caller_brings = through.entry(caller).or_default();
             let before = caller_brings.len();
