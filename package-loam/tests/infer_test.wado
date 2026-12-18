@@ -1882,3 +1882,12 @@ test "Dropout's mask is computed from opset 10 on alone" {
     }`;
     assert refused(source) == "Y = Dropout: its mask is computed from opset 10 on alone";
 }
+
+test "an integer Mod the build knows folds into the shape it computes" {
+    let source = `<ir_version: 8, opset_import: ["" : 13]> g (float[6] X) => (float[2, 3] Y) <int64[1] A = {-4}, int64[1] B = {3}, int64[1] C = {3}> {
+        M = Mod(A, B)
+        S = Concat<axis = 0>(M, C)
+        Y = Reshape(X, S)
+    }`;
+    assert y_axes(source).unwrap() == "Y0=2,Y1=3";
+}

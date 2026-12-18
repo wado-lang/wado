@@ -6,7 +6,7 @@ use { Extent } from "./extent.wado";
 use { ComputedOp, CoreNode, Cut, Span } from "./core.wado";
 use { Named } from "./element.wado";
 use { AttrError, Elements, Known, Node, Stored, data_type } from "./graph.wado";
-use { Binary } from "./runtime/hlo.wado";
+use { Binary, Comparison, compared_f32, compared_i64 } from "./runtime/hlo.wado";
 use { Condition, Poly, owe } from "./poly.wado";
 use {
     broadcast_extents,
@@ -58,11 +58,13 @@ pub fn fold<Op>(
                 1;
             }).collect(),
         }),
+        Compare(direction) => compared(direction, x, &operands[1])?,
+        _::Select => Option::Some(selected(x, &operands[1], &operands[2])?),
         _::Expand => expand(x, &operands[1])?,
         Concat(axis) => Option::Some(concat(&operands, axis)?),
         Gather(axis) => gather(x, &operands[1], axis)?,
         Slice(cuts) => slice(x, &cuts),
-        Unary(_) | Binary(_) | Compare(_) | _::Select | Reduce(_) | ArgMax(_) | Softmax(_) | Transpose(_) | Part(_) | MatMul(_) | Gemm(_) | Conv(_) | MaxPool(_) | PackedMatMul(_) | PackedGather(_) | Experts(_) => null,
+        Unary(_) | Binary(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Transpose(_) | Part(_) | MatMul(_) | Gemm(_) | Conv(_) | MaxPool(_) | PackedMatMul(_) | PackedGather(_) | Experts(_) => null,
     };
     return Result::Ok(found.map(|k| in_width(k, operation)));
 }
@@ -662,13 +664,83 @@ pub fn fill_of(node: &Node) -> Result<Known, AttrError> {
     return Result::Ok(t);
 }
 
+/// The extents `operands` broadcast to, and each one's elements broadcast to
+/// them.
+fn aligned(operands: &List<Known>) -> Result<[List<i32>, List<Elements>], String> {
+    let mut extents = operands[0].extents;
+    for let o of operands {
+        let Some(wider) = broadcast_extents(&extents, &o.extents) else {
+            return Result::Err(`operands of extents ${extents:?} and ${o.extents:?} do not broadcast`);
+        };
+        extents = wider;
+    }
+    let elements = operands.into_iter().map(|o| picked(&o.elements, &positions(&o.extents, &extents))).collect();
+    return Result::Ok([extents, elements]);
+}
+
+/// Each element of `direction` over `a` and `b`, or `None` where a symbol
+/// stands for one, which the run compares.
+fn compared(direction: Comparison, a: &Known, b: &Known) -> Result<Option<Known>, String> {
+    let [extents, elements] = aligned(&[*a, *b])?;
+    let truths: List<bool> = match [&elements[0], &elements[1]] {
+        [Floats(l), Floats(r)] => (0..<l.len()).into_iter().map(|i| compared_f32(direction, l[i], r[i])).collect(),
+        [l, r] => {
+            let [Some(l), Some(r)] = [
+                exact_integers(l),
+                exact_integers(r),
+            ] else {
+                return Result::Ok(null);
+            };
+            (0..<l.len()).into_iter().map(|i| compared_i64(direction, l[i], r[i])).collect();
+        },
+    };
+    return Result::Ok(Option::Some(Known { extents, elements: Elements::Bools(truths) }));
+}
+
+/// Integer or bool elements as numbers; `None` where a symbol stands for one.
+fn exact_integers(elements: &Elements) -> Option<List<i64>> {
+    return match elements {
+        Bools(v) => Option::Some(v.into_iter().map(|b| b as i64).collect()),
+        _ => numbers(&integer_polys(elements)?),
+    };
+}
+
+/// `on_true`'s element where `condition`'s is true, and `on_false`'s elsewhere.
+/// Stage 0 checked that the condition is bool and the two branches share an
+/// element.
+fn selected(condition: &Known, on_true: &Known, on_false: &Known) -> Result<Known, String> {
+    let [extents, elements] = aligned(&[*condition, *on_true, *on_false])?;
+    let Bools(holds) = elements[0] else {
+        unreachable();
+    };
+    let chosen = match [&elements[1], &elements[2]] {
+        [Floats(t), Floats(f)] => Elements::Floats(chose(&holds, t, f)),
+        [Bools(t), Bools(f)] => Elements::Bools(chose(&holds, t, f)),
+        [t, f] => {
+            let [Some(t), Some(f)] = [
+                integer_polys(t),
+                integer_polys(f),
+            ] else {
+                unreachable();
+            };
+            Elements::integers(chose(&holds, &t, &f));
+        },
+    };
+    return Result::Ok(Known { extents, elements: chosen, stored: on_true.stored });
+}
+
+fn chose<T>(holds: &List<bool>, on_true: &List<T>, on_false: &List<T>) -> List<T> {
+    let mut out: List<T> = [];
+    for let [i, h] of holds.into_iter().enumerate() {
+        out.push(if *h { on_true[i] } else { on_false[i] });
+    }
+    return out;
+}
+
 /// `op` of each pair of `a`'s and `b`'s elements, as `operation` computes it.
 fn arithmetic<Op>(op: Binary, a: &Known, b: &Known, operation: &CoreNode<Op>) -> Result<Known, String> {
-    let Some(extents) = broadcast_extents(&a.extents, &b.extents) else {
-        return Result::Err(`operands of extents ${a.extents:?} and ${b.extents:?} do not broadcast`);
-    };
-    let x = picked(&a.elements, &positions(&a.extents, &extents));
-    let y = picked(&b.elements, &positions(&b.extents, &extents));
+    let [extents, operands] = aligned(&[*a, *b])?;
+    let [x, y] = [operands[0], operands[1]];
     let elements = match [&x, &y] {
         [Floats(l), Floats(r)] => {
             let mut out: List<f32> = [];
@@ -728,21 +800,26 @@ fn poly_op(op: Binary, l: &Poly, r: &Poly, site: &String) -> Result<Poly, String
         _::Add => in_int64(l.try_add(r), overflow),
         _::Subtract => in_int64(l.try_sub(r), overflow),
         _::Multiply => in_int64(l.try_mul(r), overflow),
-        _::Divide => quotient(l, r, site, overflow),
-        _::Remainder => remainder(l, r),
+        _::Divide | _::Remainder => division(op, l, r, site, overflow),
         _::Power => Result::Err(`${op} of integers is not evaluated`),
         _::Maximum | _::Minimum => unreachable(),
     };
 }
 
-fn quotient(l: &Poly, r: &Poly, site: &String, overflow: String) -> Result<Poly, String> {
+/// The quotient `l / r`, or for `Remainder` what is left of `l` past it, `l - r
+/// (l / r)`.
+fn division(op: Binary, l: &Poly, r: &Poly, site: &String, overflow: String) -> Result<Poly, String> {
+    let sign = if op == Binary::Remainder { "%" } else { "/" };
     if r.as_constant() == Option::Some(0) {
-        return Result::Err(`${*l} / 0 divides by zero`);
+        return Result::Err(`${*l} ${sign} 0 divides by zero`);
     }
     if let [Some(n), Some(d)] = [
         l.as_constant(),
         r.as_constant(),
     ] {
+        if op == Binary::Remainder {
+            return Result::Ok(Poly::constant(n % d));
+        }
         if n == i64::MIN && d == -1 {
             return Result::Err(overflow);
         }
@@ -750,23 +827,17 @@ fn quotient(l: &Poly, r: &Poly, site: &String, overflow: String) -> Result<Poly,
     }
     if !l.is_nonnegative() || !r.as_constant() matches { Some(d) && d > 0 } {
         return Result::Err(
-            `${*l} / ${*r} truncates, which the build computes only for a dividend never negative over a positive number`,
+            `${*l} ${sign} ${*r} truncates, which the build computes only for a dividend never negative over a positive number`,
         );
     }
-    return Result::Ok(Poly::floor_div(l, r, site));
-}
-
-fn remainder(l: &Poly, r: &Poly) -> Result<Poly, String> {
-    let [Some(n), Some(d)] = [
-        l.as_constant(),
-        r.as_constant(),
-    ] else {
-        return Result::Err(`the remainder of ${*l} over ${*r} is not evaluated where a symbol stands for either`);
-    };
-    if d == 0 {
-        return Result::Err(`${n} % 0 divides by zero`);
+    let quotient = Poly::floor_div(l, r, site);
+    if op == Binary::Divide {
+        return Result::Ok(quotient);
     }
-    return Result::Ok(Poly::constant(n % d));
+    let Some(taken) = quotient.try_mul(r) else {
+        return Result::Err(overflow);
+    };
+    return in_int64(l.try_sub(&taken), overflow);
 }
 
 /// An int64 the graph computed, or `overflow` where no polynomial holds it or

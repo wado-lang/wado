@@ -196,7 +196,7 @@ test "an integer quotient truncates toward zero, and one over a symbol only wher
     assert folding(elementwise(_::Div, ["S", "U"]), &k).unwrap_err() == "N / -2 truncates, which the build computes only for a dividend never negative over a positive number";
 }
 
-test "an integer remainder takes the dividend's sign, and is not folded over a symbol" {
+test "an integer remainder takes the dividend's sign, and one over a symbol folds where its quotient does" {
     let k = knowns([
         [
             "S",
@@ -211,7 +211,39 @@ test "an integer remainder takes the dividend's sign, and is not folded over a s
     ]);
     assert folded(elementwise(_::Mod, ["M", "T"]), k) == ints([1], [-1]);
     assert folding(elementwise(_::Mod, ["M", "Z"]), &k).unwrap_err() == "-7 % 0 divides by zero";
-    assert folding(elementwise(_::Mod, ["S", "T"]), &k).unwrap_err() == "the remainder of N over 3 is not evaluated where a symbol stands for either";
+    let rest = folded(elementwise(_::Mod, ["S", "T"]), k);
+    let n = Poly::symbol(&"N");
+    let quotient = Poly::floor_div(&n, &Poly::constant(3), &"Y = Mod");
+    assert rest.elements == Elements::integers([n.try_sub(&quotient.try_mul(&Poly::constant(3)).unwrap()).unwrap()]);
+    // N may be 0, where ONNX divides by zero.
+    assert folding(elementwise(_::Mod, ["T", "S"]), &k).unwrap_err() == "3 % N truncates, which the build computes only for a dividend never negative over a positive number";
+}
+
+test "a comparison and a selection of what the build knows fold, a NaN unordered" {
+    let k = knowns([
+        ["M", ints([2], [-7, 3])],
+        ["T", ints([1], [3])],
+        ["X", floats([2], [f32::NAN, 1.0])],
+        ["O", floats([1], [1.0])],
+        [
+            "S",
+            Known {
+                extents: [1],
+                elements: Elements::integers([Poly::symbol(&"N")]),
+            },
+        ],
+    ]);
+    let below = folded(elementwise(_::Less, ["M", "T"]), k);
+    assert below == Known {
+        extents: [2],
+        elements: Elements::Bools([true, false]),
+    };
+    assert folded(elementwise(_::Equal, ["X", "O"]), k).elements == Elements::Bools([false, true]);
+    let mut chosen = k;
+    chosen["C"] = below;
+    assert folded(typed(ComputedOp::Select, _::Where, ["C", "T", "M"]), chosen) == ints([2], [3, 3]);
+    // A symbol leaves the comparison to the run.
+    assert folding(elementwise(_::Less, ["S", "T"]), &k).unwrap() matches { null };
 }
 
 fn half(v: f32, stored: Stored) -> Known {
