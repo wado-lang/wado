@@ -4246,13 +4246,13 @@ impl TypeTable {
         // A newtype inherits its immediate base's impls, a link at a time as
         // `inheriting` reads them, a generic impl among them: `ByteList`
         // answers `List<u8>`'s `AsSlice::Elem`.
-        let mut receiver = concrete;
-        let mut climbed = Vec::new();
-        loop {
+        let chain: Vec<TypeId> = self.newtype_chain(concrete).collect();
+        for (at, &receiver) in chain.iter().enumerate() {
+            let climbed = &chain[..=at];
             if let Some(resolved) =
                 self.receiver_projection_family(receiver, owning_trait, trait_args, assoc_name)
             {
-                return Some(self.inherited_by(resolved, &climbed, trait_args));
+                return Some(self.inherited_by(resolved, climbed, trait_args));
             }
             // A scalar primitive's arithmetic is compiler-supplied, so nothing
             // registered its `Output`: it is the receiver itself, a newtype
@@ -4263,14 +4263,10 @@ impl TypeTable {
                 && self.is_scalar_primitive_like(receiver)
                 && trait_args.is_none_or(|args| args.iter().all(|&arg| arg == receiver))
             {
-                return Some(self.inherited_by(receiver, &climbed, trait_args));
+                return Some(self.inherited_by(receiver, climbed, trait_args));
             }
-            let ResolvedType::Newtype { base_type, .. } = self.get(receiver) else {
-                return None;
-            };
-            climbed.push((receiver, *base_type));
-            receiver = *base_type;
         }
+        None
     }
 
     /// [`Self::projection_family`] answered by an impl on `receiver` itself.
@@ -4470,7 +4466,7 @@ impl TypeTable {
     }
 
     /// Answer a receiver-keyed lookup, falling back to what a newtype inherits,
-    /// with each link climbed past, newtype first. A newtype inherits its
+    /// with the chain climbed to the link that answers. A newtype inherits its
     /// *immediate* base's impls (WEP 2026-01-29), so the chain answers a link at
     /// a time: a middle link carrying its own impl is what a jump to the base
     /// would step over. [`Self::inherited_by`] reads the answer at `receiver`.
@@ -4478,34 +4474,30 @@ impl TypeTable {
         &self,
         receiver: TypeId,
         lookup: impl Fn(TypeId) -> Option<T>,
-    ) -> Option<(T, Vec<(TypeId, TypeId)>)> {
-        let mut climbed = Vec::new();
-        let mut current = receiver;
-        loop {
-            if let Some(found) = lookup(current) {
-                return Some((found, climbed));
-            }
-            let ResolvedType::Newtype { base_type, .. } = self.get(current) else {
-                return None;
-            };
-            climbed.push((current, *base_type));
-            current = *base_type;
-        }
+    ) -> Option<(T, Vec<TypeId>)> {
+        let chain: Vec<TypeId> = self.newtype_chain(receiver).collect();
+        (chain.iter().enumerate())
+            .find_map(|(at, &link)| Some((lookup(link)?, chain[..=at].to_vec())))
     }
 
-    /// `answer`, read off the base at the end of `climbed`, as the newtype at
-    /// its start inherits it: each newtype in place of its base, as in an
+    /// `answer`, read off the last link of `climbed`, as its first link
+    /// inherits it: each newtype in place of the link below it, as in an
     /// inherited method's signature, so `type N = B` reads `B`'s `type O = B`
     /// as `N`. A question whose `trait_args` name a base asks for that base's
-    /// own answer: `Meters: Add<i32>` is `i32`'s, `Output = i32`.
+    /// own answer: `Meters: Add<i32>` is `i32`'s, `Output = i32`. A link that
+    /// is no newtype (a flags type over `u32`) puts nothing in.
     pub fn inherited_by(
         &mut self,
         answer: TypeId,
-        climbed: &[(TypeId, TypeId)],
+        climbed: &[TypeId],
         trait_args: Option<&[TypeId]>,
     ) -> TypeId {
         let mut answer = answer;
-        for &(newtype, base) in climbed.iter().rev() {
+        for pair in climbed.windows(2).rev() {
+            let [newtype, base] = [pair[0], pair[1]];
+            if !matches!(self.get(newtype), ResolvedType::Newtype { .. }) {
+                return answer;
+            }
             let swap = IndexMap::from_iter([(base, newtype)]);
             let names_base = (trait_args.into_iter().flatten())
                 .any(|&arg| self.replace_subterms(arg, &swap) != arg);
@@ -4549,9 +4541,13 @@ impl TypeTable {
 
     /// [`Self::resolve_assoc_type`] once newtypes are erased, where no chain is
     /// left to climb and so nothing to intern.
-    pub fn resolve_assoc_type_erased(&self, concrete_id: TypeId, assoc_name: &str) -> Option<TypeId> {
+    pub fn resolve_assoc_type_erased(
+        &self,
+        concrete_id: TypeId,
+        assoc_name: &str,
+    ) -> Option<TypeId> {
         let (answer, climbed) = self.assoc_type_up_the_chain(concrete_id, assoc_name)?;
-        assert!(climbed.is_empty(), "newtypes are erased before lowering");
+        assert_eq!(climbed, [concrete_id], "newtypes are erased before lowering");
         Some(answer)
     }
 
@@ -4561,7 +4557,7 @@ impl TypeTable {
         &self,
         concrete_id: TypeId,
         assoc_name: &str,
-    ) -> Option<(TypeId, Vec<(TypeId, TypeId)>)> {
+    ) -> Option<(TypeId, Vec<TypeId>)> {
         self.inheriting(concrete_id, |receiver| {
             let receiver = self.instance_key(receiver);
             one_assoc_answer(

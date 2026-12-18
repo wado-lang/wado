@@ -4056,29 +4056,32 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let links: Vec<(usize, FqTypeName, Vec<TypeId>)> = {
             let tt = self.tysys.type_table.borrow();
             let list_name = tt.compiler_struct_fq_name(CompilerItem::List);
-            chain.iter().enumerate().filter_map(|(at, &link)| {
-                let named = |name: FqTypeName, args: Vec<TypeId>| Some((at, name, args));
-                if let Some((_, type_args)) = tt.instance_parts(link) {
-                    return named(tt.fq_type_name(link).head_only(), type_args.to_vec());
-                }
-                match tt.get(link) {
-                    // Primitives (`i32`, `f64`, `bool`, ...) can implement traits
-                    // with associated types just like structs. Without this arm,
-                    // a generic call like `parse_range::<i32>(...)` would skip
-                    // the `i32::Err = ParseIntError` registration and leave
-                    // `T::Err` unresolved at the caller's binding site.
-                    ResolvedType::Struct { .. } | ResolvedType::Primitive(_) => {
-                        named(tt.fq_type_name(link), vec![])
+            chain
+                .iter()
+                .enumerate()
+                .filter_map(|(at, &link)| {
+                    let named = |name: FqTypeName, args: Vec<TypeId>| Some((at, name, args));
+                    if let Some((_, type_args)) = tt.instance_parts(link) {
+                        return named(tt.fq_type_name(link).head_only(), type_args.to_vec());
                     }
-                    ResolvedType::Newtype { .. } => named(
-                        tt.fq_type_name(link).head_only(),
-                        tt.declared_type_args(link).unwrap_or_default(),
-                    ),
-                    ResolvedType::BuiltinArray(elem) => named(list_name.clone(), vec![*elem]),
-                    _ => None,
-                }
-            })
-            .collect()
+                    match tt.get(link) {
+                        // Primitives (`i32`, `f64`, `bool`, ...) can implement traits
+                        // with associated types just like structs. Without this arm,
+                        // a generic call like `parse_range::<i32>(...)` would skip
+                        // the `i32::Err = ParseIntError` registration and leave
+                        // `T::Err` unresolved at the caller's binding site.
+                        ResolvedType::Struct { .. } | ResolvedType::Primitive(_) => {
+                            named(tt.fq_type_name(link), vec![])
+                        }
+                        ResolvedType::Newtype { .. } => named(
+                            tt.fq_type_name(link).head_only(),
+                            tt.declared_type_args(link).unwrap_or_default(),
+                        ),
+                        ResolvedType::BuiltinArray(elem) => named(list_name.clone(), vec![*elem]),
+                        _ => None,
+                    }
+                })
+                .collect()
         };
 
         // Collect matching impl block info (avoids borrow conflicts during resolution)
@@ -4100,9 +4103,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let trait_env = self.tysys.trait_env.clone();
         let mut concrete_type_args = vec![];
         let mut impl_infos: Vec<ImplInfo> = vec![];
-        let mut climbed: Vec<(TypeId, TypeId)> = Vec::new();
+        let mut climbed: &[TypeId] = &[];
         for (at, type_name, link_args) in links {
-            climbed = chain[..=at].windows(2).map(|pair| (pair[0], pair[1])).collect();
+            climbed = &chain[..=at];
             let receiver = match reference {
                 Some((kind, _)) => Receiver::RefTo(kind, type_name),
                 None => Receiver::Type(type_name),
@@ -4191,7 +4194,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
 
             let trait_ref = scope.impl_trait_ref(&info.trait_type, &info.target, info.trait_key);
-            scope.register_assoc_types(concrete_type_id, &trait_ref, &info.assoc_types, &climbed);
+            scope.register_assoc_types(concrete_type_id, &trait_ref, &info.assoc_types, climbed);
         }
         // An impl written for a reference answers it alone, as it does in
         // dispatch.
@@ -4299,7 +4302,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         concrete: TypeId,
         trait_ref: &TraitRef,
         bindings: &[ast::AssociatedTypeBinding],
-        climbed: &[(TypeId, TypeId)],
+        climbed: &[TypeId],
     ) {
         let impl_site = (
             trait_ref.decl,
