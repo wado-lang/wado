@@ -2043,7 +2043,15 @@ fn build_after_load<H: CompilerHost>(
     }
     let stale_reference_scope = stale_reference::StaleReferenceScope::collect(&sem, options.lints);
 
-    let is_kiln_generator = match (options.target_world.as_deref(), sem.world_registry()) {
+    // A program no option gives a world targets the first one its
+    // `export(World::name)` names.
+    let target_world = options.target_world.clone().or_else(|| {
+        let mapped = sem.export_mappings.iter().next();
+        mapped
+            .filter(|_| options.lib_world.is_none())
+            .map(|mapping| mapping.world.clone())
+    });
+    let is_kiln_generator = match (target_world.as_deref(), sem.world_registry()) {
         (Some(tw), Some(reg)) => reg.is_generator_world(tw),
         _ => false,
     };
@@ -2432,7 +2440,7 @@ fn build_after_load<H: CompilerHost>(
     // Apply options to package (must be before synthesis)
     let mut package = package;
     package.export_mappings = export_mappings;
-    if let Some(world) = options.target_world {
+    if let Some(world) = target_world {
         package.target_world = world;
     }
     // The synthesized world is carried owned on the package (the static

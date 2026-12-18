@@ -68,8 +68,9 @@ test {
 ### Selecting a World
 
 The package's `wado.toml` maps each world it targets to an entry module, or the
-`--world` option of `wado compile` selects the world for a single file. A
-member of a package may also name its world in source
+`--world` option of `wado compile` selects the world for a single file. Without
+either, a program targets the first world its
+[`export(World::name)`](#entry-points) names
 ([A Member's World](#a-members-world)). Without any of these, `wado compile`
 and `wado run` target `wasi:cli/command`, and `wado serve` targets
 `wasi:http/service`.

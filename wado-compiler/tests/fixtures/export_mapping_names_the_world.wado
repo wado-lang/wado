@@ -1,0 +1,18 @@
+// With no world selected, the world `export(World::name)` names is the one the
+// program targets: this module is a service, not a command lacking `run`.
+use { Service, Request, Response, ErrorCode, Headers, Trailers } from "wasi:http";
+
+export(Service::handle) async fn serve(request: Request) -> Result<Response, ErrorCode> with Response {
+    let [trailers, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
+    let [response, _sent] = Response::new(Headers::new(), null, trailers);
+    task return Result::<Response, ErrorCode>::Ok(response);
+    trailers_tx.write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+}
+
+__DATA__
+{
+    "compile_only": true,
+    "wat_lines": [
+        { "contains": ["(export", "\"wasi:http/handler"], "count": 1 }
+    ]
+}
