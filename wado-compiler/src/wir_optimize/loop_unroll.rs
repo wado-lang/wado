@@ -48,14 +48,7 @@ const FACTORS: [usize; 2] = [4, 2];
 pub(super) fn unroll_array_loops(module: &mut WirPackage) {
     let types = &module.types;
     for func in &mut module.functions {
-        let WirFunction {
-            body: Some(body),
-            locals,
-            ..
-        } = func
-        else {
-            continue;
-        };
+        let WirFunction { body, locals, .. } = func;
         Unroller {
             null: Nullability::new(locals),
             types,

@@ -726,8 +726,7 @@ impl<'a> WirEmitter<'a> {
         // Runs of one type share a declaration entry.
         let mut f = Function::new_with_locals_types(local_types);
 
-        let body = func.body.as_deref().unwrap_or_default();
-        for instr in body {
+        for instr in &func.body {
             self.emit_instr(&mut f, instr);
         }
 
@@ -735,7 +734,7 @@ impl<'a> WirEmitter<'a> {
         // deems reachable holds no result: `unreachable` types it. The
         // validator deems reachable every end not right after a terminator,
         // even that of an `if` whose arms both return.
-        if has_results && !body.last().is_some_and(WirInstr::ends_with_terminator) {
+        if has_results && !func.body.last().is_some_and(WirInstr::ends_with_terminator) {
             f.instruction(&Instruction::Unreachable);
         }
 
@@ -2250,9 +2249,7 @@ impl<'a> WirEmitter<'a> {
     fn collect_ref_func_indices(&self) -> Vec<u32> {
         let mut indices = IndexSet::default();
         for func in &self.wir.functions {
-            if let Some(ref body) = func.body {
-                self.scan_ref_func_instrs(body, &mut indices);
-            }
+            self.scan_ref_func_instrs(&func.body, &mut indices);
         }
         indices.into_iter().collect()
     }

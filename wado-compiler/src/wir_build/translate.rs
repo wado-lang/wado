@@ -572,7 +572,7 @@ fn register_call_wrapper(
             fq: closure_call_wrapper_name(module_source, global_id),
         },
         type_id: fn_type_id,
-        body: Some(body),
+        body,
         meta: WirMeta {
             module_source: Some(module_source.clone()),
             ..WirMeta::default()
@@ -708,7 +708,7 @@ fn register_inspect_wrapper(
             fq: closure_inspect_wrapper_name(module_source, global_id),
         },
         type_id: callback_fn_type_id,
-        body: Some(body),
+        body,
         meta: WirMeta {
             module_source: Some(module_source.clone()),
             ..WirMeta::default()
@@ -728,21 +728,22 @@ fn register_inspect_wrapper(
 /// `self` to the shared `$canonical_inspectable_base`, then
 /// `call_ref (struct.get base $slot self) (self.env, f)`. Every inspectable
 /// `CanonicalClosure_K` subtypes that one base, so a stub reaches any shape
-/// cast to it. `None` when no inspectable canonical struct exists.
+/// cast to it. Without an inspectable canonical struct no closure reaches the
+/// stub, so its body traps.
 fn build_fn_canonical_dispatch_body(
     ctx: &mut WirContext<'_>,
     locals: &mut WirLocals,
     self_box_type_id: Option<TypeId>,
-) -> Option<Vec<WirInstr>> {
+) -> Vec<WirInstr> {
     assert_eq!(
         locals.param_count(),
         2,
         "[WIR] a dispatch stub takes `(self, f)`"
     );
     let (self_param, formatter_param) = (WirLocals::param_id(0), WirLocals::param_id(1));
-    // No inspectable canonical struct was ever registered → the stub is
-    // dead code. Leave the bodyless declaration in place.
-    let base_type_id = ctx.canonical_inspectable_base_type_id.clone()?;
+    let Some(base_type_id) = ctx.canonical_inspectable_base_type_id.clone() else {
+        return vec![WirInstr::Unreachable];
+    };
     let callback_fn_type_id = ctx.get_or_create_canonical_callback_fn_type();
     let abstract_struct_nullable = WirType::AbstractRef {
         heap_type: WirAbstractHeapType::Struct,
@@ -754,9 +755,12 @@ fn build_fn_canonical_dispatch_body(
         let type_table = ctx.package.type_table.borrow();
         let wir_box_type = ctx.type_id_to_wir_type(&type_table, box_type_id);
         drop(type_table);
-        let box_wir_type_id = match wir_box_type {
-            WirType::Ref { ref type_id, .. } => type_id.clone(),
-            _ => return None,
+        let WirType::Ref {
+            type_id: box_wir_type_id,
+            ..
+        } = wir_box_type
+        else {
+            unreachable!("[WIR] a cell lowers to a struct ref, not {wir_box_type:?}");
         };
         WirInstr::StructGet {
             field: ctx.struct_def(&box_wir_type_id).field_index(CELL_FIELD),
@@ -784,7 +788,7 @@ fn build_fn_canonical_dispatch_body(
     let base = ctx.struct_def(&base_type_id);
     let inspect_field = base.field_index(CANONICAL_INSPECT_SLOT);
     let env_field = base.field_index(CLOSURE_ENV_FIELD);
-    Some(vec![
+    vec![
         WirInstr::LocalSet {
             local: typed_self,
             value: Box::new(WirInstr::RefCast {
@@ -814,7 +818,7 @@ fn build_fn_canonical_dispatch_body(
                 local_get(formatter_param, &abstract_struct_nullable),
             ],
         },
-    ])
+    ]
 }
 
 /// True when an `if` has no meaningful `else` — either no else block, or one
@@ -1014,8 +1018,10 @@ pub fn translate_function_bodies(ctx: &mut WirContext<'_>) {
             }
             drop(tir_func);
             let func = &mut ctx.functions[pending_body.wir_func_index];
-            func.body = Some(wir_body);
+            func.body = wir_body;
             func.locals = locals;
+        } else {
+            unreachable!("[WIR] registration pends only a function with a body or a dispatch stub");
         }
     }
 }

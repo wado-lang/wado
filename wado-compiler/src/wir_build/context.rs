@@ -982,7 +982,7 @@ impl<'a> WirContext<'a> {
                 }
                 let func_idx = u32::try_from(i).unwrap();
                 dead_func_indices.insert(func_idx);
-                let body = func.body.clone().unwrap_or_default();
+                let body = func.body.clone();
 
                 // Collect referenced globals
                 let mut referenced_globals = IndexMap::default();

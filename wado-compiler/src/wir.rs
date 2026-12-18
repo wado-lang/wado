@@ -281,7 +281,7 @@ impl WasmModuleInfo {
                     fq: func.name.clone(),
                 },
                 type_id,
-                body: Some(body),
+                body,
                 meta: WirMeta {
                     module_source: None,
                     span: None,
@@ -370,8 +370,7 @@ impl WirPackage {
             f(instr);
             instr.for_each_child(&mut |child| walk(child, f));
         }
-        let bodies = self.functions.iter().filter_map(|func| func.body.as_ref());
-        for instr in bodies.flatten() {
+        for instr in self.functions.iter().flat_map(|func| &func.body) {
             walk(instr, f);
         }
         for global in &self.globals {
@@ -1159,8 +1158,8 @@ pub struct WirFunction {
     pub name: WirName,
     /// Function type ID (references a `WirTypeDef::Func` in `WirPackage.types`).
     pub type_id: WirTypeId,
-    /// Body (None for imported functions).
-    pub body: Option<Vec<WirInstr>>,
+    /// Body. An import is a [`WirImport`], never a `WirFunction`.
+    pub body: Vec<WirInstr>,
     /// Metadata (module source, span, attributes).
     pub meta: WirMeta,
     /// Generic instantiation origin.
@@ -1191,7 +1190,7 @@ impl WirFunction {
                 fq: name.to_string(),
             },
             type_id: WirTypeId::new(0, "t".into()),
-            body: Some(body),
+            body,
             meta: WirMeta::default(),
             generic_origin: None,
             effects: Vec::new(),
@@ -1210,7 +1209,7 @@ impl WirFunction {
     /// How many times the body reads or writes each local, by its index.
     pub fn local_use_counts(&self) -> Vec<u32> {
         let mut uses = vec![0; self.locals.len()];
-        for instr in self.body.iter().flatten() {
+        for instr in &self.body {
             instr.for_each_local_in_tree(&mut |local| uses[local.index()] += 1);
         }
         uses
@@ -1227,7 +1226,7 @@ impl WirFunction {
             instr.for_each_value_type_mut(f);
             instr.for_each_child_mut(&mut |child| walk(child, f));
         }
-        for instr in self.body.iter_mut().flatten() {
+        for instr in &mut self.body {
             walk(instr, f);
         }
     }
