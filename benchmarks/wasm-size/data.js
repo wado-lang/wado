@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797565321783,
+  "lastUpdate": 1797580486612,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -95801,6 +95801,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/52a2e6f42466f10ed28e7813a3a63325ccd8244a"
         },
         "date": 1797565320902,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7701,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25825,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 347133,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4e3acab34dd55704e77c3c70d89b1cd646c1533e",
+          "message": "Merge pull request #3119 from wado-lang/ccr-07f8fec4-kubm6k\n\nchore(ci): start the EMI fix task only when a nightly EMI run fails",
+          "timestamp": "2026-12-18T16:37:55+09:00",
+          "tree_id": "fb577823fbf8cd835fd149d6e73e4250e534a350",
+          "url": "https://github.com/wado-lang/wado/commit/4e3acab34dd55704e77c3c70d89b1cd646c1533e"
+        },
+        "date": 1797580485618,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
