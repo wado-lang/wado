@@ -3088,7 +3088,8 @@ impl SolverBridge {
         }
         // The caller asks a reference receiver in two passes — its `&T` impls
         // first, the pointee's after (`method_call.rs`) — so the reference pass
-        // is answered from the reference level alone.
+        // answers with a reference level only nearer than every pointee level
+        // that answers: `&N`, `N`, `&B`, `B` takes `N`'s impl before `&B`'s.
         if through_ref.is_some() {
             let on_ref = |c: &Candidate| {
                 matches!(
@@ -3096,8 +3097,15 @@ impl SolverBridge {
                     SolverType::Ref { .. }
                 )
             };
-            found.in_scope.retain(on_ref);
-            found.out_of_scope.retain(on_ref);
+            for list in [&mut found.in_scope, &mut found.out_of_scope] {
+                let pointee_from = list
+                    .iter()
+                    .filter(|c| !on_ref(c))
+                    .map(|c| c.depth)
+                    .min()
+                    .unwrap_or(u32::MAX);
+                list.retain(|c| on_ref(c) && c.depth < pointee_from);
+            }
         }
         found
     }

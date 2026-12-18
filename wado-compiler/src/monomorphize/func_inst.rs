@@ -7,7 +7,7 @@ use std::sync::Arc;
 use crate::compiler_item::CompilerItem;
 use crate::defs::DefId;
 use crate::elaborator::trait_env::{BlanketImpl, BlanketReceiver, TraitEnv};
-use crate::elaborator::{ImplAsk, ImplReach};
+use crate::elaborator::{ImplAsk, ImplReach, InstanceBody, InstanceImpl, InstanceOrder};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::name::{
@@ -2783,10 +2783,10 @@ impl Monomorphizer {
     }
 
     /// The impl written on the reference a type-param receiver binds
-    /// (`impl Show for &Wrap<T>` under `T = &Wrap<bool>`), if there is one:
-    /// the call named as it names itself, and the template it instantiates.
-    /// A reference to a newtype inherits the impl written on the same
-    /// reference to a base down its chain.
+    /// (`impl Show for &Wrap<T>` under `T = &Wrap<bool>`), where the order
+    /// selects one: the call named as it names itself, and the template it
+    /// instantiates. A reference to a newtype inherits the impl written on the
+    /// same reference to a base down its chain, after the newtype's own level.
     fn ref_impl_at_instance(
         &self,
         info: &LocalMethodName,
@@ -2795,26 +2795,28 @@ impl Monomorphizer {
     ) -> Option<(LocalMethodName, TemplateId)> {
         let bound = self.receiver_param_answer(info, substitution)?;
         let kind = RefKind::from_resolved(type_table.get(bound))?;
-        let (ResolvedType::Ref(referent) | ResolvedType::MutRef(referent)) = type_table.get(bound)
-        else {
-            return None;
-        };
+        let referent = type_table.peel_refs(bound);
         let trait_env = &self.functions.trait_env;
         let trait_fq = info.trait_name.as_ref()?;
         let trait_ = trait_env.trait_def_of_fq(trait_fq)?;
-        let mut link = *referent;
-        let (at_bound, block) = loop {
-            let at_link = info.at_owner(&type_table.fq_type_name(link).with_reference(kind));
-            if let Some(block) =
-                trait_env.answering_impl(at_link.receiver(), trait_, trait_fq.args())
-            {
-                break (at_link, block);
-            }
-            let ResolvedType::Newtype { base_type, .. } = type_table.get(link) else {
-                return None;
-            };
-            link = *base_type;
+        let InstanceOrder::One(InstanceImpl {
+            body: InstanceBody::Block(block),
+            ..
+        }) = type_table
+            .solver()
+            .instance_order(type_table, bound, trait_, trait_fq.args())?
+        else {
+            return None;
         };
+        let on_ref = matches!(
+            type_table.get(type_table.impl_target_whole(block)),
+            ResolvedType::Ref(_) | ResolvedType::MutRef(_)
+        );
+        if !on_ref || trait_env.blanket_of_block(block).is_some() {
+            return None;
+        }
+        let link = type_table.link_at_impl_target(block, referent);
+        let at_bound = info.at_owner(&type_table.fq_type_name(link).with_reference(kind));
         let named = at_bound.with_trait_type_args(trait_env.spelled_trait_args(block, trait_));
         let template = trait_env
             .method_template(block, named.declared_method_name())?
