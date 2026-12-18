@@ -1294,37 +1294,6 @@ impl<'a> WirUnparser<'a> {
                 self.unparse_instr_inline(index);
                 self.write(")");
             }
-            WirInstr::ArrayGetS {
-                type_id,
-                array,
-                index,
-                ..
-            } => {
-                let elem = self.array_elem_type_str(type_id);
-                self.write(&format!("array.get_s<{elem}>("));
-                self.unparse_instr_inline(array);
-                self.write(", ");
-                self.unparse_instr_inline(index);
-                self.write(")");
-            }
-            WirInstr::ArrayGetU {
-                type_id,
-                array,
-                index,
-                ..
-            } => {
-                let elem = self.array_elem_type_str(type_id);
-                let fname = if elem == "u8" {
-                    "builtin::array_get_value_u8".to_string()
-                } else {
-                    format!("array.get_u<{elem}>")
-                };
-                self.write(&format!("{fname}("));
-                self.unparse_instr_inline(array);
-                self.write(", ");
-                self.unparse_instr_inline(index);
-                self.write(")");
-            }
             WirInstr::ArraySet {
                 type_id,
                 array,

@@ -1852,19 +1852,9 @@ pub enum WirInstr {
         type_id: WirTypeId,
         elements: Vec<WirInstr>,
     },
+    /// `array.get`, or `array.get_s` / `array.get_u` on a packed element type,
+    /// whose own signedness the emitter extends by.
     ArrayGet {
-        type_id: WirTypeId,
-        array: Box<WirInstr>,
-        index: Box<WirInstr>,
-        result_ty: WirType,
-    },
-    ArrayGetS {
-        type_id: WirTypeId,
-        array: Box<WirInstr>,
-        index: Box<WirInstr>,
-        result_ty: WirType,
-    },
-    ArrayGetU {
         type_id: WirTypeId,
         array: Box<WirInstr>,
         index: Box<WirInstr>,
@@ -2341,9 +2331,7 @@ impl WirInstr {
             Self::LocalGet { result_ty, .. }
             | Self::GlobalGet { result_ty, .. }
             | Self::StructGet { result_ty, .. }
-            | Self::ArrayGet { result_ty, .. }
-            | Self::ArrayGetS { result_ty, .. }
-            | Self::ArrayGetU { result_ty, .. } => result_ty.is_nonnull_ref(),
+            | Self::ArrayGet { result_ty, .. } => result_ty.is_nonnull_ref(),
             // Wasm validates a block's value against its declared result type.
             Self::Block {
                 result: Some(ty), ..
@@ -2911,9 +2899,7 @@ macro_rules! visit_children {
                 f(init);
                 f(len);
             }
-            Self::ArrayGet { array, index, .. }
-            | Self::ArrayGetS { array, index, .. }
-            | Self::ArrayGetU { array, index, .. } => {
+            Self::ArrayGet { array, index, .. } => {
                 f(array);
                 f(index);
             }
@@ -3086,9 +3072,7 @@ impl WirInstr {
             Self::LocalGet { result_ty, .. }
             | Self::GlobalGet { result_ty, .. }
             | Self::StructGet { result_ty, .. }
-            | Self::ArrayGet { result_ty, .. }
-            | Self::ArrayGetS { result_ty, .. }
-            | Self::ArrayGetU { result_ty, .. } => f(result_ty),
+            | Self::ArrayGet { result_ty, .. } => f(result_ty),
             Self::Block {
                 result: Some(ty), ..
             }

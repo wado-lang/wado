@@ -29,18 +29,9 @@ pub(super) struct Key {
 /// differing in it name different temps.
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct Elem {
-    extend: Extend,
     type_id: WirTypeId,
     index: Index,
     nonnull: bool,
-}
-
-/// How an `array.get` widens a packed element, which its result depends on.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-enum Extend {
-    Unpacked,
-    Signed,
-    Unsigned,
 }
 
 /// An index whose value only its locals' writes change.
@@ -85,30 +76,17 @@ impl Index {
 
 impl Key {
     fn of(instr: &WirInstr) -> Option<Self> {
-        let (extend, type_id, array, index, result_ty) = match instr {
-            WirInstr::ArrayGet {
-                type_id,
-                array,
-                index,
-                result_ty,
-            } => (Extend::Unpacked, type_id, array, index, result_ty),
-            WirInstr::ArrayGetS {
-                type_id,
-                array,
-                index,
-                result_ty,
-            } => (Extend::Signed, type_id, array, index, result_ty),
-            WirInstr::ArrayGetU {
-                type_id,
-                array,
-                index,
-                result_ty,
-            } => (Extend::Unsigned, type_id, array, index, result_ty),
-            chain => return Self::of_chain(chain),
+        let WirInstr::ArrayGet {
+            type_id,
+            array,
+            index,
+            result_ty,
+        } = instr
+        else {
+            return Self::of_chain(instr);
         };
         let mut key = Self::of_base(array)?;
         key.elem = Some(Elem {
-            extend,
             type_id: type_id.clone(),
             index: Index::of(index)?,
             nonnull: result_ty.is_nonnull_ref(),
@@ -372,10 +350,9 @@ impl Reuser<'_> {
     fn visit_chain(&mut self, instr: &mut WirInstr, key: Key) {
         let (chain, _) = self.keys.insert_full(key);
         let ty = match instr {
-            WirInstr::StructGet { result_ty, .. }
-            | WirInstr::ArrayGet { result_ty, .. }
-            | WirInstr::ArrayGetS { result_ty, .. }
-            | WirInstr::ArrayGetU { result_ty, .. } => result_ty.clone(),
+            WirInstr::StructGet { result_ty, .. } | WirInstr::ArrayGet { result_ty, .. } => {
+                result_ty.clone()
+            }
             _ => unreachable!("a key is read off a struct.get or an array.get"),
         };
         if let Some(id) = self.avail.get(chain) {

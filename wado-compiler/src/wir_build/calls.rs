@@ -657,7 +657,7 @@ impl FunctionTranslator<'_, '_> {
             "array_get_value_u8" => {
                 let arr = self.translate_operand(args[0].expr);
                 let idx = self.translate_operand(args[1].expr);
-                Some(WirInstr::ArrayGetU {
+                Some(WirInstr::ArrayGet {
                     type_id: self.ctx.array_type(self.type_table, TypeTable::U8),
                     array: Box::new(arr),
                     index: Box::new(idx),
