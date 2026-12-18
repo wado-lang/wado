@@ -266,8 +266,8 @@ global global:core:builtin::$shared$canonical//CanonicalClosure_0$1: ref "canoni
 
 fn "effect_handler_forward_install_held.wado/$cm_binding__wasi:random/random@0.3.0#get-random-bytes"(max_len) with Random {
     let $outptr: i32;
-    let $base: i32;
     let $count: i32;
+    let $base: i32;
     let $result: ref "core:prelude/list.wado//List<u8>";
     let arr: ref Array<u8>;
     $outptr = "mem/realloc"(0, 0, 4, 8);
@@ -287,17 +287,20 @@ fn "effect_handler_forward_install_held.wado/$cm_binding__wasi:random/random@0.3
 }
 
 fn "effect_handler_forward_install_held.wado/$cm_export__run"() {
-    let counting: ref "effect_handler_forward_install_held.wado//Counting";
-    let $h_wasi:random/random.wado/Random: ref "effect_handler_forward_install_held.wado//OnlyBytes";
-    let $save_wasi:random/random.wado/Random: ref null "effect_handler_forward_install_held.wado//$Dispatch_wasi:random/random.wado/Random";
-    let $local_1_16: ref null "effect_handler_forward_install_held.wado//$Dispatch_wasi:random/random.wado/Random";
-    let $local_2_17: ref "effect_handler_forward_install_held.wado//$Dispatch_wasi:random/random.wado/Random";
-    let $local_3_18: ref "core:prelude/list.wado//List<u8>";
-    let a_end_25: i32;
     let i_30: i32;
+    let a_end_25: i32;
     let $local_1_32: ref null "effect_handler_forward_install_held.wado//$Dispatch_wasi:random/random.wado/Random";
-    let $local_2_49: u64;
+    let $local_1_16: ref null "effect_handler_forward_install_held.wado//$Dispatch_wasi:random/random.wado/Random";
+    let $save_wasi:random/random.wado/Random: ref null "effect_handler_forward_install_held.wado//$Dispatch_wasi:random/random.wado/Random";
+    let $local_3_18: ref "core:prelude/list.wado//List<u8>";
     let $licm_repr_57: ref Array<u8>;
+    let $local_2_17: ref "effect_handler_forward_install_held.wado//$Dispatch_wasi:random/random.wado/Random";
+    let counting: ref "effect_handler_forward_install_held.wado//Counting";
+    let $indirect_call_1: ref null "canonical//CanonicalClosure_1";
+    let $mv_arg_2: ref "core:prelude/string.wado//String";
+    let $h_wasi:random/random.wado/Random: ref "effect_handler_forward_install_held.wado//OnlyBytes";
+    let $local_2_49: u64;
+    let $indirect_call_5: ref null "canonical//CanonicalClosure_0";
     counting = struct.new "effect_handler_forward_install_held.wado//Counting" { calls: 0 };
     $h_wasi:random/random.wado/Random = global:core:builtin::$shared$effect_handler_forward_install_held.wado//OnlyBytes$0;
     global:effect_handler_forward_install_held.wado::$effect_wasi:random/random.wado/Random = struct.new "effect_handler_forward_install_held.wado//$Dispatch_wasi:random/random.wado/Random" { outer: local.tee $save_wasi:random/random.wado/Random(global:effect_handler_forward_install_held.wado::$effect_wasi:random/random.wado/Random), op_get_random_bytes: struct.new "canonical//CanonicalClosure_1" { env: struct.new "effect_handler_forward_install_held.wado//$Closure_0" { $capture_0: $h_wasi:random/random.wado/Random }, func: ref.func "closure/effect_handler_forward_install_held.wado/$closure_wrapper_0" }, op_get_random_u64: global:core:builtin::$shared$canonical//CanonicalClosure_0$1 };
@@ -305,7 +308,6 @@ fn "effect_handler_forward_install_held.wado/$cm_export__run"() {
         if ref.is_null(local.tee $local_1_16(global:effect_handler_forward_install_held.wado::$effect_wasi:random/random.wado/Random)) == 0 {
             global:effect_handler_forward_install_held.wado::$effect_wasi:random/random.wado/Random = local.tee $local_2_17(ref.as_non_null($local_1_16)).outer;
             $local_3_18 = block -> ref "core:prelude/list.wado//List<u8>" {
-                let $indirect_call_1: ref null "canonical//CanonicalClosure_1";
                 call_ref "functype/$canonical_closure_fn_1"($indirect_call_1.func, local.tee $indirect_call_1($local_2_17.op_get_random_bytes).env, 1_i64);
             };
             global:effect_handler_forward_install_held.wado::$effect_wasi:random/random.wado/Random = $local_1_16;
@@ -356,7 +358,6 @@ fn "effect_handler_forward_install_held.wado/$cm_export__run"() {
         break $inline_core_prelude_list_wado_List_u8__core_prelude_traits_wado_Eq__eq_4: 1;
     } == 0) {
         cold_path;
-        let $mv_arg_2: ref "core:prelude/string.wado//String";
         "core:rt/panic"(local.tee $mv_arg_2("core:prelude/string.wado/core:prelude/string.wado/String::format<effect_handler_forward_install_held.wado/$tmpl$bf1334cc08429f35,[core:prelude/bytes.wado/ByteList]>"(struct.new "effect_handler_forward_install_held.wado//$tmpl$bf1334cc08429f35" { h0: $local_3_18, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at effect_handler_forward_install_held.wado:33
 condition: Random::get_random_bytes(1) == [7]
 Random::get_random_bytes(1): "), used: 146 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at effect_handler_forward_install_held.wado:33
@@ -430,7 +431,6 @@ Random::get_random_bytes(1): "), used: 146 }, s1: struct.new "core:prelude/strin
         if ref.is_null(local.tee $local_1_32(global:effect_handler_forward_install_held.wado::$effect_wasi:random/random.wado/Random)) == 0 {
             global:effect_handler_forward_install_held.wado::$effect_wasi:random/random.wado/Random = local.tee $local_2_17(ref.as_non_null($local_1_32)).outer;
             $local_2_49 = block -> u64 {
-                let $indirect_call_5: ref null "canonical//CanonicalClosure_0";
                 call_ref "functype/$canonical_closure_fn_0"($indirect_call_5.func, local.tee $indirect_call_5($local_2_17.op_get_random_u64).env);
             };
             global:effect_handler_forward_install_held.wado::$effect_wasi:random/random.wado/Random = $local_1_32;
@@ -478,8 +478,8 @@ fn "effect_handler_forward_install_held.wado/$hole_fmt$effect_handler_forward_in
 
 fn "effect_handler_forward_install_held.wado/$cm_binding__wasi:random/random@0.3.0#get-random-bytes$specialized0"(max_len) with Random {
     let $outptr: i32;
-    let $base: i32;
     let $count: i32;
+    let $base: i32;
     let $result: ref "core:prelude/list.wado//List<u8>";
     let arr: ref Array<u8>;
     $outptr = "mem/realloc"(0, 0, 4, 8);
@@ -529,9 +529,9 @@ fn "core:prelude/async.wado/cm_await_copy"(handle) {
 }
 
 fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_count) {
-    let q: u64;
-    let pair: i32;
     let tens: i32;
+    let pair: i32;
+    let q: u64;
     digit_count = offset + digit_count;
     b36: block {
         l37: loop {
@@ -636,8 +636,8 @@ fn "core:prelude/string.wado/encode_char"(repr, pos, code) {
 
 fn "core:rt/memory_into_gc_array$dae[at]"(arr, ptr, len) {
     let i: i32;
-    let w: i64;
     let $licm_arith_7: i32;
+    let w: i64;
     i = 0;
     $licm_arith_7 = len - 8;
     b61: block {
@@ -669,9 +669,9 @@ fn "core:rt/memory_into_gc_array$dae[at]"(arr, ptr, len) {
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let i: i32;
     let at_5: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b65: block {
@@ -732,9 +732,9 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
-    let $cm_pair_7: i64;
     let $sroa_$pattern_temp_0_0_9: i32;
     let $sroa_$pattern_temp_0_1_10: i32;
+    let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
@@ -777,9 +777,9 @@ fn "core:rt/cm_stream_write_once"(handle, ptr, count) {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let ptr: i32;
     let taken: i32;
     let written: i32;
+    let ptr: i32;
     let delivered_6: i32;
     if $mv$data$end == 0 {
         return 0;
@@ -801,11 +801,11 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
 }
 
 fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<u8>$dae[start,marker]"(repr, end, f, limit) {
-    let $load_1: ref "core:prelude/string.wado//String";
     let shown: i32;
-    let truncated: bool;
     let i: i32;
+    let truncated: bool;
     let $licm_arith_36: bool;
+    let $load_1: ref "core:prelude/string.wado//String";
     if f.alternate {
         "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect_alt<u8>$dae[start,marker]"(repr, end, f, limit);
         return;
@@ -842,11 +842,11 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<u8>$dae[st
 }
 
 fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect_alt<u8>$dae[start,marker]"(repr, end, f, limit) {
-    let $load_1: ref "core:prelude/string.wado//String";
+    let i: i32;
     let shown: i32;
     let truncated: bool;
-    let i: i32;
     let $licm_arith_28: bool;
+    let $load_1: ref "core:prelude/string.wado//String";
     if 0 >= end {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"(f.buf, global:core:prelude/array.wado::$const_obj_11);
         return;
@@ -974,15 +974,15 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(s
 }
 
 fn "effect_handler_forward_install_held.wado/effect_handler_forward_install_held.wado/$tmpl$bf1334cc08429f35^core:prelude/reflect.wado/ReflectTemplate::tail"(t) {
+    let $mv_arg_1: ref "core:prelude/string.wado//String";
     return block -> ref "core:prelude/string.wado//StrSlice" {
-        let $mv_arg_1: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s1).repr, $mv_arg_1.used);
     };
 }
 
 fn "effect_handler_forward_install_held.wado/effect_handler_forward_install_held.wado/$tmpl$ebaa20f4a908b504^core:prelude/reflect.wado/ReflectTemplate::tail"(t) {
+    let $mv_arg_1: ref "core:prelude/string.wado//String";
     return block -> ref "core:prelude/string.wado//StrSlice" {
-        let $mv_arg_1: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s1).repr, $mv_arg_1.used);
     };
 }
@@ -996,13 +996,13 @@ fn "core:prelude/traits.wado/core:prelude/bytes.wado/ByteList^core:prelude/trait
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<effect_handler_forward_install_held.wado/$tmpl$ebaa20f4a908b504,[i32]>"(t) {
     let self_9: ref "core:prelude/string.wado//StrSlice";
+    let $mv_arg_1: ref "core:prelude/string.wado//String";
+    let $mv_arg_2: ref "core:prelude/string.wado//String";
     let $temp_inline_core_prelude_reflect_wado_TemplateHole_effect_handler_forward_install_held_wado__tmpl_ebaa20f4a908b504_i32___fmt_7_0: ref null "core:prelude/format.wado//Formatter";
     $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((local.tee self_9("effect_handler_forward_install_held.wado/effect_handler_forward_install_held.wado/$tmpl$ebaa20f4a908b504^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_9.start) + (block -> ref "core:prelude/string.wado//StrSlice" {
-        let $mv_arg_1: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s0).repr, $mv_arg_1.used);
     }.end + 16)), used: 0 };
     self_9 = block -> ref "core:prelude/string.wado//StrSlice" {
-        let $mv_arg_2: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_2(t.s0).repr, $mv_arg_2.used);
     };
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"($mv_arg_1, self_9.repr, self_9.start, self_9.end);
@@ -1015,13 +1015,13 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<effect_hand
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<effect_handler_forward_install_held.wado/$tmpl$bf1334cc08429f35,[core:prelude/bytes.wado/ByteList]>"(t) {
     let self_9: ref "core:prelude/string.wado//StrSlice";
+    let $mv_arg_1: ref "core:prelude/string.wado//String";
+    let $mv_arg_2: ref "core:prelude/string.wado//String";
     let $temp_inline_core_prelude_reflect_wado_TemplateHole_effect_handler_forward_install_held_wado__tmpl_bf1334cc08429f35_core_prelude_bytes_wado_ByteList___fmt_7_0: ref null "core:prelude/format.wado//Formatter";
     $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((local.tee self_9("effect_handler_forward_install_held.wado/effect_handler_forward_install_held.wado/$tmpl$bf1334cc08429f35^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_9.start) + (block -> ref "core:prelude/string.wado//StrSlice" {
-        let $mv_arg_1: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s0).repr, $mv_arg_1.used);
     }.end + 16)), used: 0 };
     self_9 = block -> ref "core:prelude/string.wado//StrSlice" {
-        let $mv_arg_2: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_2(t.s0).repr, $mv_arg_2.used);
     };
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"($mv_arg_1, self_9.repr, self_9.start, self_9.end);
@@ -1042,11 +1042,11 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.w
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(self, is_negative, alt_prefix, digit_count) {
+    let sign_len: i32;
     let $load_5: i32;
+    let prefix_len: i32;
     let $load_25: char;
     let prefix: ref "core:prelude/string.wado//StrSlice";
-    let sign_len: i32;
-    let prefix_len: i32;
     prefix = "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(alt_prefix.repr, alt_prefix.used);
     sign_len = select i32((if is_negative -> i32 {
         1;
@@ -1108,11 +1108,11 @@ fn "effect_handler_forward_install_held.wado/effect_handler_forward_install_held
     let $local_0: ref null "effect_handler_forward_install_held.wado//$Dispatch_wasi:random/random.wado/Random";
     let $local_1: ref "effect_handler_forward_install_held.wado//$Dispatch_wasi:random/random.wado/Random";
     let $local_2: u64;
+    let $indirect_call_1: ref null "canonical//CanonicalClosure_0";
     return $inline__effect_dispatch__wasi_random_random_wado_Random__get_random_u64_0: block -> u64 {
         if ref.is_null(local.tee $local_0(global:effect_handler_forward_install_held.wado::$effect_wasi:random/random.wado/Random)) == 0 {
             global:effect_handler_forward_install_held.wado::$effect_wasi:random/random.wado/Random = local.tee $local_1(ref.as_non_null($local_0)).outer;
             $local_2 = block -> u64 {
-                let $indirect_call_1: ref null "canonical//CanonicalClosure_0";
                 call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1($local_1.op_get_random_u64).env);
             };
             global:effect_handler_forward_install_held.wado::$effect_wasi:random/random.wado/Random = $local_0;
@@ -1125,20 +1125,22 @@ fn "effect_handler_forward_install_held.wado/effect_handler_forward_install_held
 }
 
 fn "effect_handler_forward_install_held.wado/effect_handler_forward_install_held.wado/$Closure_2::$call"(self, max_len) {
-    let self_2: ref "effect_handler_forward_install_held.wado//Counting";
-    let $local_1: ref null "effect_handler_forward_install_held.wado//$Dispatch_wasi:random/random.wado/Random";
-    let $local_2: ref "effect_handler_forward_install_held.wado//$Dispatch_wasi:random/random.wado/Random";
     let v: ref "core:prelude/list.wado//List<u8>";
     let $av_9: i32;
+    let $array_clone_src_2: ref Array<u8>;
+    let $array_clone_dst_3: ref Array<u8>;
+    let $local_1: ref null "effect_handler_forward_install_held.wado//$Dispatch_wasi:random/random.wado/Random";
+    let self_2: ref "effect_handler_forward_install_held.wado//Counting";
+    let $local_2: ref "effect_handler_forward_install_held.wado//$Dispatch_wasi:random/random.wado/Random";
+    let $indirect_call_1: ref null "canonical//CanonicalClosure_1";
     local.tee self_2(self.$capture_0).calls = self_2.calls + 1;
     return $inline__effect_dispatch__wasi_random_random_wado_Random__get_random_bytes_1: block -> ref "core:prelude/list.wado//List<u8>" {
         if ref.is_null(local.tee $local_1(global:effect_handler_forward_install_held.wado::$effect_wasi:random/random.wado/Random)) == 0 {
             global:effect_handler_forward_install_held.wado::$effect_wasi:random/random.wado/Random = local.tee $local_2(ref.as_non_null($local_1)).outer;
             $av_9 = local.tee v(block -> ref "core:prelude/list.wado//List<u8>" {
-                let $indirect_call_1: ref null "canonical//CanonicalClosure_1";
                 call_ref "functype/$canonical_closure_fn_1"($indirect_call_1.func, local.tee $indirect_call_1($local_2.op_get_random_bytes).env, max_len);
             }).used;
-            v = struct.new "core:prelude/list.wado//List<u8>" { repr: let $array_clone_src_2: ref Array<u8>; $array_clone_src_2 = v.repr; let $array_clone_dst_3: ref Array<u8>; builtin::array_copy<u8>(local.tee $array_clone_dst_3(builtin::array_new<u8>($av_9)), 0, $array_clone_src_2, 0, $av_9); $array_clone_dst_3, used: $av_9 };
+            v = struct.new "core:prelude/list.wado//List<u8>" { repr: $array_clone_src_2 = v.repr; builtin::array_copy<u8>(local.tee $array_clone_dst_3(builtin::array_new<u8>($av_9)), 0, $array_clone_src_2, 0, $av_9); $array_clone_dst_3, used: $av_9 };
             global:effect_handler_forward_install_held.wado::$effect_wasi:random/random.wado/Random = $local_1;
             break $inline__effect_dispatch__wasi_random_random_wado_Random__get_random_bytes_1: v;
         } else {
@@ -1149,16 +1151,16 @@ fn "effect_handler_forward_install_held.wado/effect_handler_forward_install_held
 }
 
 fn "effect_handler_forward_install_held.wado/effect_handler_forward_install_held.wado/$Closure_3::$call"(self) {
-    let self_1: ref "effect_handler_forward_install_held.wado//Counting";
     let $local_0: ref null "effect_handler_forward_install_held.wado//$Dispatch_wasi:random/random.wado/Random";
+    let self_1: ref "effect_handler_forward_install_held.wado//Counting";
     let $local_1: ref "effect_handler_forward_install_held.wado//$Dispatch_wasi:random/random.wado/Random";
     let $local_2: u64;
+    let $indirect_call_1: ref null "canonical//CanonicalClosure_0";
     local.tee self_1(self.$capture_0).calls = self_1.calls + 1;
     return $inline__effect_dispatch__wasi_random_random_wado_Random__get_random_u64_1: block -> u64 {
         if ref.is_null(local.tee $local_0(global:effect_handler_forward_install_held.wado::$effect_wasi:random/random.wado/Random)) == 0 {
             global:effect_handler_forward_install_held.wado::$effect_wasi:random/random.wado/Random = local.tee $local_1(ref.as_non_null($local_0)).outer;
             $local_2 = block -> u64 {
-                let $indirect_call_1: ref null "canonical//CanonicalClosure_0";
                 call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1($local_1.op_get_random_u64).env);
             };
             global:effect_handler_forward_install_held.wado::$effect_wasi:random/random.wado/Random = $local_0;
@@ -1184,8 +1186,8 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
 }
 
 fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
-    let is_negative: bool;
     let x: i64;
+    let is_negative: bool;
     is_negative = self < 0;
     self = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(x = builtin::i64_extend_i32_s(self); select i64(x < 0_i64, 0_i64 - x, x)));
     is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, is_negative, global:core:prelude/numeric.wado::$const_obj_12, self);

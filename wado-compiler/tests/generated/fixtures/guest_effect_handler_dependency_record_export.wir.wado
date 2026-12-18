@@ -103,8 +103,8 @@ global global:guest_effect_handler_dependency_record_export.wado::$const_obj_0: 
 global global:core:builtin::$shared$guest_effect_handler_dependency_record_export.wado//Seven$0: ref "guest_effect_handler_dependency_record_export.wado//Seven" = struct.new "guest_effect_handler_dependency_record_export.wado//Seven" {};
 
 fn "guest_effect_handler_dependency_record_export.wado/$cm_binding__wado:pairs-dependencycfdcdce04f28f8d4/api@0.1.0#get"() with Api {
-    let $flat: i32;
     let $flat_buf: i32;
+    let $flat: i32;
     let $struct_result: ref "sub/wasm_import_cm_guest_effect_record.wat//Pair";
     $flat = "wasi/$wado:pairs-dependencycfdcdce04f28f8d4/api@0.1.0#get"();
     builtin::store_i32(local.tee $flat_buf("mem/realloc"(0, 0, 4, 4)), $flat);
@@ -128,17 +128,17 @@ fn "guest_effect_handler_dependency_record_export.wado/$cm_export__wado:host/hos
     let $local_0: ref null "guest_effect_handler_dependency_record_export.wado//$Dispatch_sub/wasm_import_cm_guest_effect_record.wat/Host";
     let $local_1_3: ref "guest_effect_handler_dependency_record_export.wado//$Dispatch_sub/wasm_import_cm_guest_effect_record.wat/Host";
     let $local_2: u32;
+    let $mv_arg_1: ref "core:prelude/string.wado//String";
+    let $indirect_call_2: ref null "canonical//CanonicalClosure_0";
     return $inline__effect_dispatch__sub_wasm_import_cm_guest_effect_record_wat_Host__get_1: block -> u32 {
         if @likely(ref.is_null(local.tee $local_0(global:guest_effect_handler_dependency_record_export.wado::$effect_sub/wasm_import_cm_guest_effect_record.wat/Host)) == 0) {
             global:guest_effect_handler_dependency_record_export.wado::$effect_sub/wasm_import_cm_guest_effect_record.wat/Host = local.tee $local_1_3(ref.as_non_null($local_0)).outer;
             $local_2 = block -> u32 {
-                let $indirect_call_2: ref null "canonical//CanonicalClosure_0";
                 call_ref "functype/$canonical_closure_fn_0"($indirect_call_2.func, local.tee $indirect_call_2($local_1_3.op_get).env);
             };
             global:guest_effect_handler_dependency_record_export.wado::$effect_sub/wasm_import_cm_guest_effect_record.wat/Host = $local_0;
             break $inline__effect_dispatch__sub_wasm_import_cm_guest_effect_record_wat_Host__get_1: $local_2;
         } else {
-            let $mv_arg_1: ref "core:prelude/string.wado//String";
             "core:rt/panic"(local.tee $mv_arg_1(global:guest_effect_handler_dependency_record_export.wado::$const_obj_0).repr, $mv_arg_1.used);
             unreachable;
         }
@@ -177,9 +177,9 @@ fn "core:prelude/async.wado/cm_await_copy"(handle) {
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let i: i32;
     let at_5: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b5: block {
@@ -240,9 +240,9 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
-    let $cm_pair_7: i64;
     let $sroa_$pattern_temp_0_0_9: i32;
     let $sroa_$pattern_temp_0_1_10: i32;
+    let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
@@ -286,9 +286,9 @@ fn "core:rt/cm_stream_write_once"(handle, ptr, count) {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let ptr: i32;
     let taken: i32;
     let written: i32;
+    let ptr: i32;
     let delivered_6: i32;
     if $mv$data$end == 0 {
         return 0;

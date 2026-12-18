@@ -42,7 +42,8 @@ fn "cm_record_with_own_field_param.wado/$cm_export__run"() {
 }
 
 fn "cm_record_with_own_field_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#pick$specialized0"(slot) with Gfx {
-    return "wasi/$wasi:demo/gfx@0.1.0#pick"(let $host_resource_1: ref null "core:prelude//$Resource"; if @unlikely(ref.is_null(local.tee $host_resource_1(slot.device).backing) == 0) {
+    let $host_resource_1: ref null "core:prelude//$Resource";
+    return "wasi/$wasi:demo/gfx@0.1.0#pick"(if @unlikely(ref.is_null(local.tee $host_resource_1(slot.device).backing) == 0) {
         unreachable;
     }; $host_resource_1.value, 3);
 }

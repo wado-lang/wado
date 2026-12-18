@@ -269,35 +269,34 @@ fn "inline_mutual_recursive_generic_visit.wado/$cm_binding__wasi:cli/stdout@0.3.
 }
 
 fn "inline_mutual_recursive_generic_visit.wado/$cm_export__run"() {
-    let tree: ref "inline_mutual_recursive_generic_visit.wado//Node";
-    let sum: ref "inline_mutual_recursive_generic_visit.wado//Sum";
-    let same: ref "inline_mutual_recursive_generic_visit.wado//Node";
-    let b: ref "inline_mutual_recursive_generic_visit.wado//BranchNode";
-    let $eq_other_Branch_5: ref "inline_mutual_recursive_generic_visit.wado//BranchNode";
-    let is_negative_115: bool;
-    let x: i64;
-    let new_repr: ref Array<u8>;
     let $sroa_t_h0_164: i32;
-    let start_233: i32;
-    let q: u64;
-    let tens: i32;
-    let $sroa_out_repr_384: ref Array<u8>;
     let $sroa_out_used_385: i32;
+    let is_negative_115: bool;
+    let start_233: i32;
+    let tens: i32;
+    let x: i64;
+    let q: u64;
+    let $sroa_out_repr_384: ref Array<u8>;
+    let new_repr: ref Array<u8>;
+    let tree: ref "inline_mutual_recursive_generic_visit.wado//Node";
+    let same: ref "inline_mutual_recursive_generic_visit.wado//Node";
+    let $eq_self_Branch_4: ref "inline_mutual_recursive_generic_visit.wado//BranchNode";
+    let $eq_other_Branch_5: ref "inline_mutual_recursive_generic_visit.wado//BranchNode";
+    let sum: ref "inline_mutual_recursive_generic_visit.wado//Sum";
+    let $mv_arg_2: ref "core:prelude/list.wado//List<inline_mutual_recursive_generic_visit.wado/Node>";
     let $sroa_write_back_387: ref "core:prelude/string.wado//String";
     tree = struct.new "inline_mutual_recursive_generic_visit.wado//Node::Branch" { discriminant: 1, payload_0: struct.new "inline_mutual_recursive_generic_visit.wado//BranchNode" { children: global:inline_mutual_recursive_generic_visit.wado::$const_obj_1 } };
     sum = struct.new "inline_mutual_recursive_generic_visit.wado//Sum" { total: 0 };
     if @likely(ref.test "inline_mutual_recursive_generic_visit.wado//Node::Branch"(tree)) {
-        b = ref.cast "inline_mutual_recursive_generic_visit.wado//Node::Branch"(tree).payload_0;
-        let $mv_arg_2: ref "core:prelude/list.wado//List<inline_mutual_recursive_generic_visit.wado/Node>";
-        $mv_arg_2 = b.children;
+        $mv_arg_2 = ref.cast "inline_mutual_recursive_generic_visit.wado//Node::Branch"(tree).payload_0.children;
         "inline_mutual_recursive_generic_visit.wado/inline_mutual_recursive_generic_visit.wado/walk_branch<inline_mutual_recursive_generic_visit.wado/Sum>$sroa[b.children]"(sum, $mv_arg_2.repr, $mv_arg_2.used);
     } else {
         unreachable;
     }
     same = struct.new "inline_mutual_recursive_generic_visit.wado//Node::Branch" { discriminant: 1, payload_0: struct.new "inline_mutual_recursive_generic_visit.wado//BranchNode" { children: global:inline_mutual_recursive_generic_visit.wado::$const_obj_1 } };
-    b = ref.cast "inline_mutual_recursive_generic_visit.wado//Node::Branch"(tree).payload_0;
+    $eq_self_Branch_4 = ref.cast "inline_mutual_recursive_generic_visit.wado//Node::Branch"(tree).payload_0;
     $eq_other_Branch_5 = ref.cast "inline_mutual_recursive_generic_visit.wado//Node::Branch"(same).payload_0;
-    if @unlikely("core:prelude/array.wado/core:prelude/array.wado/seq_eq<inline_mutual_recursive_generic_visit.wado/Node>$dae[a_start,b_start]"(b.children.repr, 2, $eq_other_Branch_5.children.repr, 2) == 0) {
+    if @unlikely("core:prelude/array.wado/core:prelude/array.wado/seq_eq<inline_mutual_recursive_generic_visit.wado/Node>$dae[a_start,b_start]"($eq_self_Branch_4.children.repr, 2, $eq_other_Branch_5.children.repr, 2) == 0) {
         cold_path;
         "inline_mutual_recursive_generic_visit.wado/run$cold0"(tree, same);
         unreachable;
@@ -393,10 +392,10 @@ fn "inline_mutual_recursive_generic_visit.wado/$case_ref$inline_mutual_recursive
 }
 
 fn "inline_mutual_recursive_generic_visit.wado/inline_mutual_recursive_generic_visit.wado/walk_branch<inline_mutual_recursive_generic_visit.wado/Sum>$sroa[b.children]"(v, $mv$b$repr, $mv$b$used) {
-    let ref_val: ref "inline_mutual_recursive_generic_visit.wado//Node";
-    let l: ref "inline_mutual_recursive_generic_visit.wado//LeafNode";
-    let b_15: ref "inline_mutual_recursive_generic_visit.wado//BranchNode";
     let $sroa_$iter_0_index_21: i32;
+    let ref_val: ref "inline_mutual_recursive_generic_visit.wado//Node";
+    let $mv_arg_2: ref "core:prelude/list.wado//List<inline_mutual_recursive_generic_visit.wado/Node>";
+    let l: ref "inline_mutual_recursive_generic_visit.wado//LeafNode";
     $sroa_$iter_0_index_21 = 0;
     b16: block {
         l17: loop {
@@ -407,9 +406,7 @@ fn "inline_mutual_recursive_generic_visit.wado/inline_mutual_recursive_generic_v
                 l = ref.cast "inline_mutual_recursive_generic_visit.wado//Node::Leaf"(ref_val).payload_0;
                 v.total = v.total + l.value;
             } else {
-                b_15 = ref.cast "inline_mutual_recursive_generic_visit.wado//Node::Branch"(ref_val).payload_0;
-                let $mv_arg_2: ref "core:prelude/list.wado//List<inline_mutual_recursive_generic_visit.wado/Node>";
-                $mv_arg_2 = b_15.children;
+                $mv_arg_2 = ref.cast "inline_mutual_recursive_generic_visit.wado//Node::Branch"(ref_val).payload_0.children;
                 "inline_mutual_recursive_generic_visit.wado/inline_mutual_recursive_generic_visit.wado/walk_branch<inline_mutual_recursive_generic_visit.wado/Sum>$sroa[b.children]"(v, $mv_arg_2.repr, $mv_arg_2.used);
             }
             continue l17;
@@ -510,9 +507,9 @@ fn "core:prelude/string.wado/encode_char"(repr, pos, code) {
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let i: i32;
     let at_5: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b41: block {
@@ -573,9 +570,9 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
-    let $cm_pair_7: i64;
     let $sroa_$pattern_temp_0_0_9: i32;
     let $sroa_$pattern_temp_0_1_10: i32;
+    let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
@@ -601,10 +598,10 @@ fn "core:rt/unreachable"() {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_18: i32;
     let count_19: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     if $mv$data$end == 0 {
         return 0;
@@ -650,13 +647,13 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
 }
 
 fn "core:prelude/array.wado/core:prelude/array.wado/seq_eq<inline_mutual_recursive_generic_visit.wado/Node>$dae[a_start,b_start]"(a, a_end, b, b_end) {
-    let $load_4: ref "core:prelude/list.wado//List<inline_mutual_recursive_generic_visit.wado/Node>";
-    let self_6: ref "inline_mutual_recursive_generic_visit.wado//Node";
     let other_7: ref "inline_mutual_recursive_generic_visit.wado//Node";
+    let self_6: ref "inline_mutual_recursive_generic_visit.wado//Node";
     let $eq_self_Leaf_2: ref "inline_mutual_recursive_generic_visit.wado//LeafNode";
     let $eq_other_Leaf_3: ref "inline_mutual_recursive_generic_visit.wado//LeafNode";
     let $eq_self_Branch_4: ref "inline_mutual_recursive_generic_visit.wado//BranchNode";
     let $eq_other_Branch_5: ref "inline_mutual_recursive_generic_visit.wado//BranchNode";
+    let $load_4: ref "core:prelude/list.wado//List<inline_mutual_recursive_generic_visit.wado/Node>";
     if a_end != b_end {
         return 0;
     }
@@ -712,12 +709,12 @@ fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<in
 
 fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<inline_mutual_recursive_generic_visit.wado/BranchNode,[core:prelude/list.wado/List<inline_mutual_recursive_generic_visit.wado/Node>]>"(v, f) {
     let $load_0: ref "core:prelude/string.wado//String";
+    let $mv_arg_1: ref "core:prelude/list.wado//List<inline_mutual_recursive_generic_visit.wado/Node>";
     "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<inline_mutual_recursive_generic_visit.wado/BranchNode>$sroa[f.buf]"(local.tee $load_0(f.buf));
     "core:prelude/format.wado/core:prelude/format.wado/Formatter::open_brace<core:prelude/string.wado/String>$specialized0"(f, global:core:prelude/traits.wado::$const_obj_21);
     "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_newline_indent"(f);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized6"($load_0, global:core:prelude/traits.wado::$const_obj_17);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"($load_0, global:core:prelude/traits.wado::$const_obj_15);
-    let $mv_arg_1: ref "core:prelude/list.wado//List<inline_mutual_recursive_generic_visit.wado/Node>";
     "core:prelude/list.wado/core:prelude/list.wado/List<inline_mutual_recursive_generic_visit.wado/Node>^core:prelude/traits.wado/Inspect::inspect"(local.tee $mv_arg_1(v.children).repr, $mv_arg_1.used, f);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized2"($load_0, global:core:prelude/traits.wado::$const_obj_12);
     "core:prelude/format.wado/core:prelude/format.wado/Formatter::close_brace<core:prelude/string.wado/String>$specialized0"(f, global:core:prelude/traits.wado::$const_obj_18);
@@ -725,11 +722,11 @@ fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<i
 }
 
 fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<inline_mutual_recursive_generic_visit.wado/Node>$dae[start,marker]"(repr, end, f, limit) {
-    let $load_1: ref "core:prelude/string.wado//String";
     let shown: i32;
-    let truncated: bool;
     let i: i32;
+    let truncated: bool;
     let $licm_arith_32: bool;
+    let $load_1: ref "core:prelude/string.wado//String";
     if f.alternate {
         "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect_alt<inline_mutual_recursive_generic_visit.wado/Node>$dae[start,marker]"(repr, end, f, limit);
         return;
@@ -766,11 +763,11 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<inline_mut
 }
 
 fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect_alt<inline_mutual_recursive_generic_visit.wado/Node>$dae[start,marker]"(repr, end, f, limit) {
-    let $load_1: ref "core:prelude/string.wado//String";
+    let i: i32;
     let shown: i32;
     let truncated: bool;
-    let i: i32;
     let $licm_arith_24: bool;
+    let $load_1: ref "core:prelude/string.wado//String";
     if 0 >= end {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"(f.buf, global:core:prelude/array.wado::$const_obj_29);
         return;
@@ -932,8 +929,8 @@ fn "inline_mutual_recursive_generic_visit.wado/inline_mutual_recursive_generic_v
 }
 
 fn "core:prelude/traits.wado/inline_mutual_recursive_generic_visit.wado/Node^core:prelude/traits.wado/Inspect::inspect"(self, f) {
-    let $load_0: ref "inline_mutual_recursive_generic_visit.wado//Node";
     let $load_2: ref "core:prelude/string.wado//String";
+    let $load_0: ref "inline_mutual_recursive_generic_visit.wado//Node";
     if local.tee $load_0(self.value).discriminant == 0 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized1"(local.tee $load_2(f.buf), global:core:prelude/traits.wado::$const_obj_4);
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"($load_2, global:core:prelude/traits.wado::$const_obj_3);
@@ -949,15 +946,16 @@ fn "core:prelude/traits.wado/inline_mutual_recursive_generic_visit.wado/Node^cor
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<inline_mutual_recursive_generic_visit.wado/$tmpl$5a24d3c892150e25,[inline_mutual_recursive_generic_visit.wado/Node,inline_mutual_recursive_generic_visit.wado/Node]>"(t) {
-    let $load_11: ref "inline_mutual_recursive_generic_visit.wado//Node";
-    let $load_12: ref "inline_mutual_recursive_generic_visit.wado//Node";
-    let $temp_inline_core_prelude_reflect_wado_TemplateHole_inline_mutual_recursive_generic_visit_wado__tmpl_5a24d3c892150e25_inline_mutual_recursive_generic_visit_wado_Node___fmt_7_0: ref null "core:prelude/format.wado//Formatter";
-    let $mv_repr_1: ref Array<u8>;
     let $mv_start_2: i32;
     let $mv_end_3: i32;
+    let $mv_arg_4: ref "core:prelude/string.wado//String";
+    let $mv_arg_12: ref "core:prelude/string.wado//String";
+    let $mv_repr_1: ref Array<u8>;
+    let $temp_inline_core_prelude_reflect_wado_TemplateHole_inline_mutual_recursive_generic_visit_wado__tmpl_5a24d3c892150e25_inline_mutual_recursive_generic_visit_wado_Node___fmt_7_0: ref null "core:prelude/format.wado//Formatter";
+    let $load_11: ref "inline_mutual_recursive_generic_visit.wado//Node";
+    let $load_12: ref "inline_mutual_recursive_generic_visit.wado//Node";
     multivalue_bind [$mv_repr_1, $mv_start_2, $mv_end_3] = "inline_mutual_recursive_generic_visit.wado/inline_mutual_recursive_generic_visit.wado/$tmpl$5a24d3c892150e25^core:prelude/reflect.wado/ReflectTemplate::tail"(t);
     $mv_arg_4 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((($mv_end_3 - $mv_start_2) + (block -> ref "core:prelude/string.wado//StrSlice" {
-        let $mv_arg_4: ref "core:prelude/string.wado//String";
         multivalue_bind [$mv_repr_1, $mv_start_2, $mv_end_3] = "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_4(t.s0).repr, $mv_arg_4.used);
         struct.new "core:prelude/string.wado//StrSlice" { repr: $mv_repr_1, start: $mv_start_2, end: $mv_end_3 };
     }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
@@ -965,7 +963,6 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<inline_mutu
         struct.new "core:prelude/string.wado//StrSlice" { repr: $mv_repr_1, start: $mv_start_2, end: $mv_end_3 };
     }.end + 16)), used: 0 };
     "core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]"(block -> ref "core:prelude/string.wado//StrSlice" {
-        let $mv_arg_12: ref "core:prelude/string.wado//String";
         multivalue_bind [$mv_repr_1, $mv_start_2, $mv_end_3] = "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_12(t.s0).repr, $mv_arg_12.used);
         struct.new "core:prelude/string.wado//StrSlice" { repr: $mv_repr_1, start: $mv_start_2, end: $mv_end_3 };
     }, $mv_arg_4);
@@ -984,6 +981,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<inline_mutu
 
 fn "core:prelude/traits.wado/inline_mutual_recursive_generic_visit.wado/BranchNode^core:prelude/traits.wado/Inspect::inspect"(self, f) {
     let $load_1: ref "core:prelude/string.wado//String";
+    let $mv_arg_1: ref "core:prelude/list.wado//List<inline_mutual_recursive_generic_visit.wado/Node>";
     if f.alternate {
         "core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<inline_mutual_recursive_generic_visit.wado/BranchNode,[core:prelude/list.wado/List<inline_mutual_recursive_generic_visit.wado/Node>]>"(self, f);
         return;
@@ -992,7 +990,6 @@ fn "core:prelude/traits.wado/inline_mutual_recursive_generic_visit.wado/BranchNo
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"($load_1, global:core:prelude/traits.wado::$const_obj_16);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized6"($load_1, global:core:prelude/traits.wado::$const_obj_17);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"($load_1, global:core:prelude/traits.wado::$const_obj_15);
-    let $mv_arg_1: ref "core:prelude/list.wado//List<inline_mutual_recursive_generic_visit.wado/Node>";
     "core:prelude/list.wado/core:prelude/list.wado/List<inline_mutual_recursive_generic_visit.wado/Node>^core:prelude/traits.wado/Inspect::inspect"(local.tee $mv_arg_1(self.children).repr, $mv_arg_1.used, f);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"($load_1, global:core:prelude/traits.wado::$const_obj_14);
 }
@@ -1007,12 +1004,12 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<inline_mutual_recursive_g
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]"(self, c, n) {
+    let $hfs_used_33: i32;
     let i: i32;
     let new_used: i32;
     let start_13: i32;
-    let $licm_repr_30: ref Array<u8>;
     let $licm_arith_31: bool;
-    let $hfs_used_33: i32;
+    let $licm_repr_30: ref Array<u8>;
     i = 0;
     $licm_repr_30 = self.repr;
     $licm_arith_31 = c <u 128;
@@ -1052,11 +1049,11 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
 
 fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
     let is_negative: bool;
-    let arr: ref Array<u8>;
-    let q: u64;
-    let pair: i32;
     let tens: i32;
+    let pair: i32;
     let x: i64;
+    let q: u64;
+    let arr: ref Array<u8>;
     is_negative = self < 0;
     self = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(x = builtin::i64_extend_i32_s(self); select i64(x < 0_i64, 0_i64 - x, x)));
     is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$specialized0$dae[alt_prefix]"(f, is_negative, self);
@@ -1102,9 +1099,9 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_stri
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$specialized0$dae[alt_prefix]"(self, is_negative, digit_count) {
-    let $load_2: i32;
     let $load_4: ref "core:prelude/string.wado//String";
     let sign_len: i32;
+    let $load_2: i32;
     let prefix_len: i32;
     sign_len = select i32((if is_negative -> i32 {
         1;

@@ -115,16 +115,16 @@ fn "guest_effect_handler_types_only.wado/$cm_binding__test:lvl-dependency3628213
 }
 
 fn "guest_effect_handler_types_only.wado/$cm_export__run"() {
-    let h_0: ref "guest_effect_handler_types_only.wado//ByLevel";
-    let $save_sub/wasm_import_cm_guest_effect_types.wat/Tag: ref null "guest_effect_handler_types_only.wado//$Dispatch_sub/wasm_import_cm_guest_effect_types.wat/Tag";
-    let value: u64;
-    let new_repr: ref Array<u8>;
     let $sroa_t_h0_131: u32;
     let pos: i32;
-    let q: u64;
     let pair: i32;
     let tens: i32;
+    let value: u64;
+    let q: u64;
     let $sroa_out_repr_305: ref Array<u8>;
+    let new_repr: ref Array<u8>;
+    let h_0: ref "guest_effect_handler_types_only.wado//ByLevel";
+    let $save_sub/wasm_import_cm_guest_effect_types.wat/Tag: ref null "guest_effect_handler_types_only.wado//$Dispatch_sub/wasm_import_cm_guest_effect_types.wat/Tag";
     let $sroa_write_back_307: ref "core:prelude/string.wado//String";
     h_0 = global:core:builtin::$shared$guest_effect_handler_types_only.wado//ByLevel$0;
     global:guest_effect_handler_types_only.wado::$effect_sub/wasm_import_cm_guest_effect_types.wat/Tag = struct.new "guest_effect_handler_types_only.wado//$Dispatch_sub/wasm_import_cm_guest_effect_types.wat/Tag" { outer: local.tee $save_sub/wasm_import_cm_guest_effect_types.wat/Tag(global:guest_effect_handler_types_only.wado::$effect_sub/wasm_import_cm_guest_effect_types.wat/Tag), op_tag: struct.new "canonical//CanonicalClosure_0" { env: struct.new "guest_effect_handler_types_only.wado//$Closure_0" { $capture_0: h_0 }, func: ref.func "closure/guest_effect_handler_types_only.wado/$closure_wrapper_0" } };
@@ -214,17 +214,17 @@ fn "guest_effect_handler_types_only.wado/$cm_export__run"() {
 fn "guest_effect_handler_types_only.wado/$cm_export__test:lvl/tag@0.1.0#tag"(l) {
     let $local_1: ref null "guest_effect_handler_types_only.wado//$Dispatch_sub/wasm_import_cm_guest_effect_types.wat/Tag";
     let $local_2_5: ref "guest_effect_handler_types_only.wado//$Dispatch_sub/wasm_import_cm_guest_effect_types.wat/Tag";
+    let $mv_arg_1: ref "core:prelude/string.wado//String";
+    let $indirect_call_2: ref null "canonical//CanonicalClosure_0";
     return $inline__effect_dispatch__sub_wasm_import_cm_guest_effect_types_wat_Tag__tag_1: block -> u32 {
         if @likely(ref.is_null(local.tee $local_1(global:guest_effect_handler_types_only.wado::$effect_sub/wasm_import_cm_guest_effect_types.wat/Tag)) == 0) {
             global:guest_effect_handler_types_only.wado::$effect_sub/wasm_import_cm_guest_effect_types.wat/Tag = local.tee $local_2_5(ref.as_non_null($local_1)).outer;
             l = block -> u32 {
-                let $indirect_call_2: ref null "canonical//CanonicalClosure_0";
                 call_ref "functype/$canonical_closure_fn_0"($indirect_call_2.func, local.tee $indirect_call_2($local_2_5.op_tag).env, l);
             };
             global:guest_effect_handler_types_only.wado::$effect_sub/wasm_import_cm_guest_effect_types.wat/Tag = $local_1;
             break $inline__effect_dispatch__sub_wasm_import_cm_guest_effect_types_wat_Tag__tag_1: l;
         } else {
-            let $mv_arg_1: ref "core:prelude/string.wado//String";
             "core:rt/panic"(local.tee $mv_arg_1(global:guest_effect_handler_types_only.wado::$const_obj_0).repr, $mv_arg_1.used);
             unreachable;
         }
@@ -241,9 +241,9 @@ fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let i: i32;
     let at_5: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b20: block {
@@ -304,9 +304,9 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
-    let $cm_pair_7: i64;
     let $sroa_$pattern_temp_0_0_9: i32;
     let $sroa_$pattern_temp_0_1_10: i32;
+    let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
@@ -332,10 +332,10 @@ fn "core:rt/unreachable"() {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_18: i32;
     let count_19: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     if $mv$data$end == 0 {
         return 0;

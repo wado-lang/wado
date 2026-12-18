@@ -7,8 +7,8 @@ use crate::hashmap::{IndexMap, IndexSet};
 
 use crate::wir::{
     WirAbstractHeapType, WirArrayType, WirExportDesc, WirFieldIdx, WirFuncType, WirFunction,
-    WirImportDesc, WirInstr, WirMemoryRef, WirPackage, WirScalarKind, WirStructType, WirType,
-    WirTypeDef, WirTypeId, WirVariantType,
+    WirImportDesc, WirInstr, WirLocalId, WirMemoryRef, WirPackage, WirScalarKind, WirStructType,
+    WirType, WirTypeDef, WirTypeId, WirVariantType,
 };
 
 use crate::codegen_flags::CodegenFlags;
@@ -31,6 +31,11 @@ fn packed_signedness(ty: &WirType) -> Option<bool> {
         WirType::U8 | WirType::U16 | WirType::Bool => Some(false),
         _ => None,
     }
+}
+
+/// The Wasm index of `local`, in a function whose locals are laid out.
+fn local_index(local: WirLocalId) -> u32 {
+    u32::try_from(local.index()).unwrap()
 }
 
 fn imported_memory_count(wir: &WirPackage) -> usize {
@@ -68,10 +73,6 @@ struct WirEmitter<'a> {
     global_name_map: IndexMap<String, u32>,
     /// The function being emitted, so an ICE names where the bad node stands.
     current_function: String,
-    /// Local name map for current function.
-    current_locals: IndexMap<String, u32>,
-    /// Next local index for current function.
-    next_local: u32,
     /// Branch hints for the current function being emitted.
     current_branch_hints: Vec<(u32, bool)>,
     /// All collected branch hints: (`func_index`, vec of (`instr_offset`, likely)).
@@ -100,8 +101,6 @@ impl<'a> WirEmitter<'a> {
             func_index_map: IndexMap::default(),
             global_name_map: IndexMap::default(),
             current_function: String::new(),
-            current_locals: IndexMap::default(),
-            next_local: 0,
             current_branch_hints: Vec::new(),
             all_branch_hints: Vec::new(),
             strip_names,
@@ -733,28 +732,19 @@ impl<'a> WirEmitter<'a> {
     }
 
     fn emit_function(&mut self, func: &WirFunction) -> Function {
-        // Reset local tracking
         self.current_function.clone_from(&func.name.fq);
-        self.current_locals.clear();
-        self.next_local = 0;
 
         let has_results = !self.wir.types[func.type_id.index() as usize]
             .expect_func()
             .results
             .is_empty();
 
-        for name in &func.param_names {
-            self.current_locals.insert(name.clone(), self.next_local);
-            self.next_local += 1;
-        }
-
-        let mut local_types: Vec<ValType> = Vec::new();
-        for (name, ty) in func.locals.iter() {
-            self.current_locals
-                .insert(name.to_string(), self.next_local);
-            self.next_local += 1;
-            local_types.push(self.wir_type_to_val_type(ty));
-        }
+        // `finalize_locals` laid the table out, so a local's id is its index.
+        let local_types: Vec<ValType> = func
+            .locals
+            .declared()
+            .map(|(_, local)| self.wir_type_to_val_type(&local.ty))
+            .collect();
 
         // Runs of one type share a declaration entry.
         let mut f = Function::new_with_locals_types(local_types);
@@ -792,22 +782,16 @@ impl<'a> WirEmitter<'a> {
     /// Emit a single WIR instruction to the Wasm function.
     fn emit_instr(&mut self, f: &mut Function, instr: &WirInstr) {
         match instr {
-            WirInstr::DeclareLocal { .. } => {
-                // Already handled in pre-allocation
+            WirInstr::LocalGet { local, .. } => {
+                f.instruction(&Instruction::LocalGet(local_index(*local)));
             }
-            WirInstr::LocalGet { name, .. } => {
-                let idx = self.resolve_local(name);
-                f.instruction(&Instruction::LocalGet(idx));
-            }
-            WirInstr::LocalSet { name, value } => {
+            WirInstr::LocalSet { local, value } => {
                 self.emit_instr(f, value);
-                let idx = self.resolve_local(name);
-                f.instruction(&Instruction::LocalSet(idx));
+                f.instruction(&Instruction::LocalSet(local_index(*local)));
             }
-            WirInstr::LocalTee { name, value } => {
+            WirInstr::LocalTee { local, value } => {
                 self.emit_instr(f, value);
-                let idx = self.resolve_local(name);
-                f.instruction(&Instruction::LocalTee(idx));
+                f.instruction(&Instruction::LocalTee(local_index(*local)));
             }
             WirInstr::GlobalGet { name, result_ty } => {
                 let idx = self.resolve_global(&name.fq);
@@ -2003,9 +1987,8 @@ impl<'a> WirEmitter<'a> {
             WirInstr::MultiValueLocalBind { instr, locals } => {
                 self.emit_instr(f, instr);
                 for local_opt in locals.iter().rev() {
-                    if let Some(name) = local_opt {
-                        let idx = self.resolve_local(name);
-                        f.instruction(&Instruction::LocalSet(idx));
+                    if let Some(local) = local_opt {
+                        f.instruction(&Instruction::LocalSet(local_index(*local)));
                     } else {
                         f.instruction(&Instruction::Drop);
                     }
@@ -2141,13 +2124,6 @@ impl<'a> WirEmitter<'a> {
                  a non-const init is an optimizer bug"
             ),
         }
-    }
-
-    fn resolve_local(&self, name: &str) -> u32 {
-        self.current_locals
-            .get(name)
-            .copied()
-            .unwrap_or_else(|| panic!("unresolved local: {name}"))
     }
 
     /// The Wasm type index of a WIR type. Panics rather than substituting a

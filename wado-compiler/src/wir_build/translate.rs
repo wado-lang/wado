@@ -35,7 +35,8 @@ use crate::optimize::sroa_variant_return::settled_locals;
 use crate::rarity::{Mark, Rarity};
 use crate::token::Span;
 use crate::wir::{
-    CmImportViolation, TraitBoundViolation, WirAbstractHeapType, WirFuncId, WirLocals, WirMeta,
+    CmImportViolation, TraitBoundViolation, WirAbstractHeapType, WirFuncId, WirLocalId, WirLocals,
+    WirMeta,
 };
 use crate::wir_build::context::{CANONICAL_INSPECT_SLOT, CLOSURE_ENV_FIELD, ClosureWrapperFuncs};
 use crate::{nir, tir};
@@ -50,24 +51,18 @@ pub(super) fn ref_binding_needs_boxing(binding_wir: &WirType, source_wir: &WirTy
     }
 }
 
-pub(super) fn local_get(name: &str, ty: &WirType) -> WirInstr {
+pub(super) fn local_get(local: WirLocalId, ty: &WirType) -> WirInstr {
     WirInstr::LocalGet {
-        name: name.to_string(),
+        local,
         result_ty: ty.clone(),
     }
 }
 
-pub(super) fn declare_and_set_local(name: String, ty: WirType, value: WirInstr) -> [WirInstr; 2] {
-    [
-        WirInstr::DeclareLocal {
-            name: name.clone(),
-            ty,
-        },
-        WirInstr::LocalSet {
-            name,
-            value: Box::new(value),
-        },
-    ]
+pub(super) fn local_set(local: WirLocalId, value: WirInstr) -> WirInstr {
+    WirInstr::LocalSet {
+        local,
+        value: Box::new(value),
+    }
 }
 
 /// Whether `instr` already diverges, so the `unreachable` that would mark its
@@ -77,14 +72,11 @@ fn ends_diverged(instr: &WirInstr) -> bool {
     instr.ends_with_terminator() && pass_dump::decides("wir_build/elide_terminator_unreachable")
 }
 
-/// A read of each of the named locals, in order.
-fn local_reads(locals: &[(String, WirType)]) -> Vec<WirInstr> {
+/// A read of each of the locals, in order.
+fn local_reads(locals: &[(WirLocalId, WirType)]) -> Vec<WirInstr> {
     locals
         .iter()
-        .map(|(name, ty)| WirInstr::LocalGet {
-            name: name.clone(),
-            result_ty: ty.clone(),
-        })
+        .map(|(local, ty)| local_get(*local, ty))
         .collect()
 }
 
@@ -124,34 +116,62 @@ fn collect_let_names(body: &Body, names: &mut IndexMap<u32, String>, block: Bloc
     }
 }
 
-/// The split locals a `ParamAbi::MultiValue` parameter arrives in. The Wasm
-/// parameters carry these names, so the body needs no entry code at all.
-fn split_locals_for_params(
+/// One Wasm parameter of a function: what it carries of the TIR parameter
+/// `tir_param` (the whole of it, or `field` where it is split), and its WIR
+/// name and type.
+pub(super) struct ParamSlot {
+    pub(super) tir_param: usize,
+    pub(super) field: Option<String>,
+    pub(super) name: String,
+    pub(super) ty: WirType,
+}
+
+/// `tir_func`'s Wasm parameters, in signature order: one per parameter, or
+/// one per field of a `ParamAbi::MultiValue` one, so its body needs no entry
+/// code at all. A unit parameter has no Wasm representation and takes none.
+pub(super) fn param_slots(
     ctx: &WirContext<'_>,
     tir_func: &NirFunction,
     type_table: &TypeTable,
-    resolved_local_names: &IndexMap<u32, String>,
-) -> IndexMap<u32, IndexMap<String, (String, WirType)>> {
-    let mut out: IndexMap<u32, IndexMap<String, (String, WirType)>> = IndexMap::default();
-    for param in &tir_func.params {
-        let nir::ParamAbi::MultiValue {
+) -> Vec<ParamSlot> {
+    let names = resolve_param_names(&tir_func.params);
+    let mut out = Vec::new();
+    for (tir_param, p) in tir_func.params.iter().enumerate() {
+        let name = &names[&p.local_index];
+        if let nir::ParamAbi::MultiValue {
             field_types,
             field_names,
             ..
-        } = &param.param_abi
-        else {
+        } = &p.param_abi
+        {
+            for (field_name, &field_type) in field_names.iter().zip(field_types) {
+                let ty = ctx.type_id_to_wir_type(type_table, field_type);
+                assert!(
+                    !matches!(ty, WirType::Unit),
+                    "[WIR] a unit field took a multi-value parameter slot in \
+                     `{}`: `optimize::multi_value_param` declines one, and a \
+                     slot the call site never fills is an arity mismatch",
+                    tir_func.name
+                );
+                out.push(ParamSlot {
+                    tir_param,
+                    field: Some(field_name.clone()),
+                    name: multi_value_split_local(name, field_name),
+                    ty,
+                });
+            }
             continue;
-        };
-        let base = &resolved_local_names[&param.local_index];
-        let mut split: IndexMap<String, (String, WirType)> = IndexMap::default();
-        for (field_name, &field_type) in field_names.iter().zip(field_types) {
-            let wir_ty = ctx.type_id_to_wir_type(type_table, field_type);
-            split.insert(
-                field_name.clone(),
-                (multi_value_split_local(base, field_name), wir_ty),
-            );
         }
-        out.insert(param.local_index, split);
+        let ty = ctx.type_id_to_wir_type(type_table, p.type_id);
+        if matches!(ty, WirType::Unit) {
+            continue;
+        }
+        out.push(ParamSlot {
+            tir_param,
+            field: None,
+            name: name.clone(),
+            ty,
+        });
     }
     out
 }
@@ -174,6 +194,25 @@ pub(super) fn resolve_param_names(params: &[NirParam]) -> IndexMap<u32, String> 
         );
     }
     out
+}
+
+/// What declaring a WIR local for TIR local `index` of type `ty` requires. A
+/// local split into one local per field has no whole local, nor has a
+/// parameter reaching here (its ABI split it, or it is a unit), so a whole read
+/// or write of either is a lowering bug; and a unit has no Wasm local at all.
+fn assert_declares_a_local(index: u32, param_count: usize, split: bool, ty: &WirType) {
+    assert!(
+        index as usize >= param_count,
+        "[WIR] parameter {index} has no local of its own: its ABI split it or it is a unit"
+    );
+    assert!(
+        !split,
+        "[WIR] local {index} is split into its fields, so it has no whole local"
+    );
+    assert!(
+        !matches!(ty, WirType::Unit),
+        "[WIR] local {index} is a unit, which has no Wasm local"
+    );
 }
 
 /// Pre-compute the WIR-side name for every TIR local index, once, so
@@ -331,7 +370,6 @@ pub fn register_closure_wrappers(ctx: &mut WirContext<'_>) {
             call_fn_type_id,
             functor_struct_type_id.clone(),
             functor_wir_type.clone(),
-            user_params_clone.len(),
             user_params_clone,
             !result_wirs.is_empty(),
             call_func_id,
@@ -389,18 +427,15 @@ fn split_param_fields(
     )
 }
 
-/// What a wrapper hands a parameter for the local `name` of type `ty`: its
-/// value, or the fields `split` names, read off it.
+/// What a wrapper hands a parameter for `local` of type `ty`: its value, or
+/// the fields `split` names, read off it.
 fn forwarded(
     ctx: &WirContext<'_>,
-    name: String,
+    local: WirLocalId,
     ty: WirType,
     split: Option<&[(String, WirType)]>,
 ) -> Vec<WirInstr> {
-    let value = WirInstr::LocalGet {
-        name,
-        result_ty: ty.clone(),
-    };
+    let value = local_get(local, &ty);
     let Some(fields) = split else {
         return vec![value];
     };
@@ -419,34 +454,31 @@ fn forwarded(
         .collect()
 }
 
-/// Declare `local` as a non-null `type_id` reference and set it to `from`,
+/// Declare `name` as a non-null `type_id` reference and set it to `from`,
 /// of type `from_ty`, cast down to that type.
 fn cast_into_local(
-    local: &str,
+    locals: &mut WirLocals,
+    name: &str,
     type_id: &WirTypeId,
-    from: &str,
+    from: WirLocalId,
     from_ty: &WirType,
-) -> [WirInstr; 2] {
-    [
-        WirInstr::DeclareLocal {
-            name: local.to_string(),
-            ty: WirType::Ref {
-                type_id: type_id.clone(),
-                nullable: false,
-            },
+) -> (WirLocalId, WirInstr) {
+    let local = locals.add(
+        name,
+        WirType::Ref {
+            type_id: type_id.clone(),
+            nullable: false,
         },
-        WirInstr::LocalSet {
-            name: local.to_string(),
-            value: Box::new(WirInstr::RefCast {
-                type_id: type_id.clone(),
-                nullable: false,
-                expr: Box::new(WirInstr::LocalGet {
-                    name: from.to_string(),
-                    result_ty: from_ty.clone(),
-                }),
-            }),
-        },
-    ]
+    );
+    let set = WirInstr::LocalSet {
+        local,
+        value: Box::new(WirInstr::RefCast {
+            type_id: type_id.clone(),
+            nullable: false,
+            expr: Box::new(local_get(from, from_ty)),
+        }),
+    };
+    (local, set)
 }
 
 /// Source of an argument the wrapper forwards into the inner `$call`.
@@ -472,43 +504,54 @@ fn register_call_wrapper(
     fn_type_id: WirTypeId,
     functor_struct_type_id: WirTypeId,
     functor_wir_type: WirType,
-    user_param_count: usize,
     user_params: Vec<WirType>,
     has_result: bool,
     call_func_id: WirFuncId,
     live_param_sources: &[(CallWrapperArg, Option<SplitFields>)],
 ) -> WirFuncId {
-    let env_local = "$env".to_string();
-    let typed_env_local = "$typed_env".to_string();
     let abstract_struct_nullable = WirType::AbstractRef {
         heap_type: WirAbstractHeapType::Struct,
         nullable: true,
     };
-
-    let needs_typed_env = live_param_sources
-        .iter()
-        .any(|(s, _)| matches!(s, CallWrapperArg::TypedEnv));
+    let mut locals = WirLocals::with_params(
+        std::iter::once(("$env".to_string(), abstract_struct_nullable.clone())).chain(
+            user_params
+                .iter()
+                .enumerate()
+                .map(|(i, ty)| (positional_param_name(i), ty.clone())),
+        ),
+    );
+    let env = WirLocals::param_id(0);
 
     let mut body = Vec::new();
-    if needs_typed_env {
-        body.extend(cast_into_local(
-            &typed_env_local,
-            &functor_struct_type_id,
-            &env_local,
-            &abstract_struct_nullable,
-        ));
-    }
+    let typed_env = live_param_sources
+        .iter()
+        .any(|(s, _)| matches!(s, CallWrapperArg::TypedEnv))
+        .then(|| {
+            let (typed_env, set) = cast_into_local(
+                &mut locals,
+                "$typed_env",
+                &functor_struct_type_id,
+                env,
+                &abstract_struct_nullable,
+            );
+            body.push(set);
+            typed_env
+        });
 
     let call_args: Vec<WirInstr> = live_param_sources
         .iter()
         .flat_map(|(src, split)| {
-            let (name, ty) = match src {
-                CallWrapperArg::TypedEnv => (typed_env_local.clone(), functor_wir_type.clone()),
+            let (local, ty) = match src {
+                CallWrapperArg::TypedEnv => (
+                    typed_env.expect("found with `TypedEnv`"),
+                    functor_wir_type.clone(),
+                ),
                 CallWrapperArg::UserParam(idx) => {
-                    (positional_param_name(*idx), user_params[*idx].clone())
+                    (WirLocals::param_id(idx + 1), user_params[*idx].clone())
                 }
             };
-            forwarded(ctx, name, ty, split.as_deref())
+            forwarded(ctx, local, ty, split.as_deref())
         })
         .collect();
 
@@ -524,17 +567,11 @@ fn register_call_wrapper(
         body.push(call_instr);
     }
 
-    let mut param_names = vec![env_local];
-    for i in 0..user_param_count {
-        param_names.push(positional_param_name(i));
-    }
-
     let func = WirFunction {
         name: WirName {
             fq: closure_call_wrapper_name(module_source, global_id),
         },
         type_id: fn_type_id,
-        param_names,
         body: Some(body),
         meta: WirMeta {
             module_source: Some(module_source.clone()),
@@ -545,7 +582,7 @@ fn register_call_wrapper(
         retains: Vec::new(),
         compiler_item: None,
         export_name: None,
-        locals: WirLocals::default(),
+        locals,
     };
 
     ctx.register_function(func, None)
@@ -575,12 +612,15 @@ fn register_inspect_wrapper(
     functor_struct_type_id: WirTypeId,
 ) -> WirFuncId {
     let module_source = &functor.module_source;
-    let env_local = "$env".to_string();
-    let formatter_local = "$formatter".to_string();
     let abstract_struct_nullable = WirType::AbstractRef {
         heap_type: WirAbstractHeapType::Struct,
         nullable: true,
     };
+    let mut locals = WirLocals::with_params([
+        ("$env".to_string(), abstract_struct_nullable.clone()),
+        ("$formatter".to_string(), abstract_struct_nullable.clone()),
+    ]);
+    let (env, formatter_param) = (WirLocals::param_id(0), WirLocals::param_id(1));
 
     let target_func_id = live_wir_func(ctx, &functor.inspect_method);
     let impl_name = functor.inspect_method.borrow().name.clone();
@@ -599,8 +639,6 @@ fn register_inspect_wrapper(
                 .iter()
                 .map(|p| (p.name.clone(), p.type_id))
                 .collect();
-            let typed_env_local = "$typed_env".to_string();
-            let typed_formatter_local = "$typed_formatter".to_string();
             let needs_typed_env = impl_params.iter().any(|(n, _)| n == "self");
             // The `&mut Formatter` the impl takes, which the abstract
             // `(ref null struct)` argument is cast to.
@@ -612,22 +650,17 @@ fn register_inspect_wrapper(
             });
 
             let mut body = Vec::new();
-            if needs_typed_env {
-                body.extend(cast_into_local(
-                    &typed_env_local,
-                    &functor_struct_type_id,
-                    &env_local,
-                    &abstract_struct_nullable,
-                ));
-            }
-            if let Some(formatter_tid) = &formatter {
-                body.extend(cast_into_local(
-                    &typed_formatter_local,
-                    formatter_tid,
-                    &formatter_local,
-                    &abstract_struct_nullable,
-                ));
-            }
+            let mut cast = |name: &str, type_id: &WirTypeId, from: WirLocalId| {
+                let (local, set) =
+                    cast_into_local(&mut locals, name, type_id, from, &abstract_struct_nullable);
+                body.push(set);
+                local
+            };
+            let typed_env =
+                needs_typed_env.then(|| cast("$typed_env", &functor_struct_type_id, env));
+            let typed_formatter = formatter
+                .as_ref()
+                .map(|formatter_tid| cast("$typed_formatter", formatter_tid, formatter_param));
 
             let impl_id = functor
                 .inspect_method
@@ -640,9 +673,12 @@ fn register_inspect_wrapper(
                 .enumerate()
                 .flat_map(|(at, (name, _))| {
                     let (local, type_id) = match name.as_str() {
-                        "self" => (typed_env_local.clone(), functor_struct_type_id.clone()),
+                        "self" => (
+                            typed_env.expect("found with `self`"),
+                            functor_struct_type_id.clone(),
+                        ),
                         "f" => (
-                            typed_formatter_local.clone(),
+                            typed_formatter.expect("found with `f`"),
                             formatter.clone().expect("found with `f`"),
                         ),
                         other => panic!(
@@ -672,7 +708,6 @@ fn register_inspect_wrapper(
             fq: closure_inspect_wrapper_name(module_source, global_id),
         },
         type_id: callback_fn_type_id,
-        param_names: vec![env_local, formatter_local],
         body: Some(body),
         meta: WirMeta {
             module_source: Some(module_source.clone()),
@@ -683,7 +718,7 @@ fn register_inspect_wrapper(
         retains: Vec::new(),
         compiler_item: None,
         export_name: None,
-        locals: WirLocals::default(),
+        locals,
     };
 
     ctx.register_function(func, None)
@@ -694,13 +729,17 @@ fn register_inspect_wrapper(
 /// `call_ref (struct.get base $slot self) (self.env, f)`. Every inspectable
 /// `CanonicalClosure_K` subtypes that one base, so a stub reaches any shape
 /// cast to it. `None` when no inspectable canonical struct exists.
-#[allow(clippy::needless_pass_by_value)] // signature mirrors the param-name plumbing in translate_function_bodies
 fn build_fn_canonical_dispatch_body(
     ctx: &mut WirContext<'_>,
-    self_param_name: String,
-    formatter_param_name: String,
+    locals: &mut WirLocals,
     self_box_type_id: Option<TypeId>,
 ) -> Option<Vec<WirInstr>> {
+    assert_eq!(
+        locals.param_count(),
+        2,
+        "[WIR] a dispatch stub takes `(self, f)`"
+    );
+    let (self_param, formatter_param) = (WirLocals::param_id(0), WirLocals::param_id(1));
     // No inspectable canonical struct was ever registered → the stub is
     // dead code. Leave the bodyless declaration in place.
     let base_type_id = ctx.canonical_inspectable_base_type_id.clone()?;
@@ -722,38 +761,32 @@ fn build_fn_canonical_dispatch_body(
         WirInstr::StructGet {
             field: ctx.struct_def(&box_wir_type_id).field_index(CELL_FIELD),
             type_id: box_wir_type_id.clone(),
-            expr: Box::new(WirInstr::LocalGet {
-                name: self_param_name,
-                result_ty: WirType::Ref {
+            expr: Box::new(local_get(
+                self_param,
+                &WirType::Ref {
                     type_id: box_wir_type_id,
                     nullable: false,
                 },
-            }),
+            )),
             result_ty: abstract_struct_nullable.clone(),
         }
     } else {
-        WirInstr::LocalGet {
-            name: self_param_name,
-            result_ty: abstract_struct_nullable.clone(),
-        }
+        local_get(self_param, &abstract_struct_nullable)
     };
 
     // Local that holds the refcast `self` so we can read both
     // `env` and the chosen vtable slot off it without re-casting.
-    let typed_self = "$typed_self".to_string();
+    let typed_self_ty = WirType::Ref {
+        type_id: base_type_id.clone(),
+        nullable: false,
+    };
+    let typed_self = locals.add("$typed_self", typed_self_ty.clone());
     let base = ctx.struct_def(&base_type_id);
     let inspect_field = base.field_index(CANONICAL_INSPECT_SLOT);
     let env_field = base.field_index(CLOSURE_ENV_FIELD);
     Some(vec![
-        WirInstr::DeclareLocal {
-            name: typed_self.clone(),
-            ty: WirType::Ref {
-                type_id: base_type_id.clone(),
-                nullable: false,
-            },
-        },
         WirInstr::LocalSet {
-            name: typed_self.clone(),
+            local: typed_self,
             value: Box::new(WirInstr::RefCast {
                 type_id: base_type_id.clone(),
                 nullable: false,
@@ -765,13 +798,7 @@ fn build_fn_canonical_dispatch_body(
             func_ref: Box::new(WirInstr::StructGet {
                 type_id: base_type_id.clone(),
                 field: inspect_field,
-                expr: Box::new(WirInstr::LocalGet {
-                    name: typed_self.clone(),
-                    result_ty: WirType::Ref {
-                        type_id: base_type_id.clone(),
-                        nullable: false,
-                    },
-                }),
+                expr: Box::new(local_get(typed_self, &typed_self_ty)),
                 result_ty: WirType::Ref {
                     type_id: callback_fn_type_id,
                     nullable: false,
@@ -779,21 +806,12 @@ fn build_fn_canonical_dispatch_body(
             }),
             args: vec![
                 WirInstr::StructGet {
-                    type_id: base_type_id.clone(),
+                    type_id: base_type_id,
                     field: env_field,
-                    expr: Box::new(WirInstr::LocalGet {
-                        name: typed_self,
-                        result_ty: WirType::Ref {
-                            type_id: base_type_id,
-                            nullable: false,
-                        },
-                    }),
+                    expr: Box::new(local_get(typed_self, &typed_self_ty)),
                     result_ty: abstract_struct_nullable.clone(),
                 },
-                WirInstr::LocalGet {
-                    name: formatter_param_name,
-                    result_ty: abstract_struct_nullable,
-                },
+                local_get(formatter_param, &abstract_struct_nullable),
             ],
         },
     ])
@@ -905,30 +923,17 @@ pub fn translate_function_bodies(ctx: &mut WirContext<'_>) {
         // string-matching post-pass keeps name-format knowledge
         // confined to `name.rs` and `synthesis::traits`.
         if tir_func.fn_canonical_dispatch().is_some() {
-            let names = resolve_param_names(&tir_func.params);
-            let param_name = |at: usize, fallback: &str| {
-                tir_func
-                    .params
-                    .get(at)
-                    .map(|p| names[&p.local_index].clone())
-                    .unwrap_or_else(|| fallback.to_string())
-            };
-            let self_param_name = param_name(0, "self");
-            let formatter_param_name = param_name(1, "f");
             let self_box_type_id = tir_func
                 .params
                 .first()
                 .and_then(|p| type_table.cell_payload(p.type_id).map(|_| p.type_id));
             drop(tir_func);
-            let body = build_fn_canonical_dispatch_body(
-                ctx,
-                self_param_name,
-                formatter_param_name,
-                self_box_type_id,
-            );
-            if let Some(body) = body {
-                ctx.functions[pending_body.wir_func_index].body = Some(body);
-            }
+            let func = &mut ctx.functions[pending_body.wir_func_index];
+            let mut locals = std::mem::take(&mut func.locals);
+            let body = build_fn_canonical_dispatch_body(ctx, &mut locals, self_box_type_id);
+            let func = &mut ctx.functions[pending_body.wir_func_index];
+            func.locals = locals;
+            func.body = body;
             continue;
         }
 
@@ -950,12 +955,32 @@ pub fn translate_function_bodies(ctx: &mut WirContext<'_>) {
                 local_names.entry(key).or_insert_with(|| local.name.clone());
             }
             let resolved_local_names = resolve_local_names(&local_names, &tir_func.params);
-            let param_split_locals =
-                split_locals_for_params(ctx, &tir_func, &type_table, &resolved_local_names);
+            let mut tir_locals: IndexMap<u32, WirLocalId> = IndexMap::default();
+            let mut param_split_locals: IndexMap<u32, IndexMap<String, (WirLocalId, WirType)>> =
+                IndexMap::default();
+            for (i, slot) in param_slots(ctx, &tir_func, &type_table)
+                .into_iter()
+                .enumerate()
+            {
+                let local = WirLocals::param_id(i);
+                let tir_local = tir_func.params[slot.tir_param].local_index;
+                match slot.field {
+                    None => {
+                        tir_locals.insert(tir_local, local);
+                    }
+                    Some(field) => {
+                        param_split_locals
+                            .entry(tir_local)
+                            .or_default()
+                            .insert(field, (local, slot.ty));
+                    }
+                }
+            }
+            let locals = std::mem::take(&mut ctx.functions[pending_body.wir_func_index].locals);
 
             // Translate inside a nested block so the translator (and its reborrow of ctx)
             // is dropped before we write back to ctx.functions below.
-            let mut wir_body = {
+            let (mut wir_body, locals) = {
                 let mut translator = FunctionTranslator {
                     ctx: &mut *ctx,
                     type_table: &type_table,
@@ -964,6 +989,8 @@ pub fn translate_function_bodies(ctx: &mut WirContext<'_>) {
                     label_stack: Vec::new(),
                     match_counter: 0,
                     local_counter: 0,
+                    locals,
+                    tir_locals,
                     multi_value_split_locals: param_split_locals,
                     resolved_local_names,
                     // Only `try_emit_multi_value_let` reads this, and it returns
@@ -979,13 +1006,16 @@ pub fn translate_function_bodies(ctx: &mut WirContext<'_>) {
                     discovered_local_types: IndexMap::default(),
                     rare_heads: rare_heads(body, markers),
                 };
-                translator.translate_block(body.root())
+                let wir_body = translator.translate_block(body.root());
+                (wir_body, translator.locals)
             };
             if pass_dump::decides("wir_build/branch_hints") {
                 apply_unlikely_hints(&mut wir_body);
             }
             drop(tir_func);
-            ctx.functions[pending_body.wir_func_index].body = Some(wir_body);
+            let func = &mut ctx.functions[pending_body.wir_func_index];
+            func.body = Some(wir_body);
+            func.locals = locals;
         }
     }
 }
@@ -1016,7 +1046,7 @@ pub(super) struct LabelEntry {
     pub(super) is_loop_continue: bool,
     /// The split locals a `break` to this block binds its call's results into,
     /// when a `let` binds the block's value split.
-    pub(super) split_into: Option<Vec<String>>,
+    pub(super) split_into: Option<Vec<WirLocalId>>,
 }
 
 impl LabelEntry {
@@ -1041,21 +1071,22 @@ pub(super) struct FunctionTranslator<'a, 'b> {
     pub(super) match_counter: u32,
     /// Counter for generating unique temporary local names.
     pub(super) local_counter: u32,
+    /// The function's locals: its parameters, then each the body declares.
+    pub(super) locals: WirLocals,
+    /// The WIR local of each TIR local that has one.
+    tir_locals: IndexMap<u32, WirLocalId>,
     /// WIR-side local names indexed by TIR local index, with shadow / param
-    /// collisions already disambiguated. Pre-computed once per function so
-    /// `local_name` stays O(1) — the live formulation scanned the entire
-    /// `local_names` map on every visit, which is O(N) per call and fired
-    /// for every `LocalGet`/`LocalSet`/`LocalTee`/match-binding in the body.
+    /// collisions already disambiguated, for a dump to read.
     pub(super) resolved_local_names: IndexMap<u32, String>,
     /// TIR locals holding a multi-value-call result, mapped to the WIR split
     /// locals they were unpacked into and keyed by field name. A later
     /// `FieldAccess(LocalGet($tmp), name)` reads the matching split local
     /// instead of `StructGet($tmp, name)`, which would panic at codegen —
     /// `$tmp` was never assigned a struct ref.
-    pub(super) multi_value_split_locals: IndexMap<u32, IndexMap<String, (String, WirType)>>,
+    pub(super) multi_value_split_locals: IndexMap<u32, IndexMap<String, (WirLocalId, WirType)>>,
     /// Locals bound once and never assigned again.
-    // Only one of those may be split: a second definition would `LocalSet` a
-    // base local the split never declared.
+    // Only one of those may be split: a second definition would `LocalSet` the
+    // base local the split leaves out.
     settled_locals: IndexSet<u32>,
     /// Set while lowering a call whose N results have a taker: the split locals
     /// of a `let` bind, the wildcards of a discard, or a pass-through return.
@@ -1087,11 +1118,35 @@ impl FunctionTranslator<'_, '_> {
             .unwrap_or_else(|| indexed_local_name(index))
     }
 
+    /// The WIR local of TIR local `index`, declared the first time it is asked
+    /// for. A parameter's locals are mapped at entry, so only a body local is
+    /// declared here.
+    pub(super) fn local_id(&mut self, index: u32) -> WirLocalId {
+        if let Some(&local) = self.tir_locals.get(&index) {
+            return local;
+        }
+        let ty = self.local_wir_type(index);
+        assert_declares_a_local(
+            index,
+            self.tir_func.params.len(),
+            self.multi_value_split_locals.contains_key(&index),
+            &ty,
+        );
+        let local = self.locals.add(self.local_name(index), ty);
+        self.tir_locals.insert(index, local);
+        local
+    }
+
+    /// Declare a synthetic local named by [`Self::fresh_local`].
+    pub(super) fn temp(&mut self, what: &str, ty: WirType) -> WirLocalId {
+        let name = self.fresh_local(what);
+        self.locals.add(name, ty)
+    }
+
     /// Build a `LocalGet` with the WIR type resolved from a TIR local index.
-    fn local_get(&self, index: u32) -> WirInstr {
-        let name = self.local_name(index);
+    fn local_get(&mut self, index: u32) -> WirInstr {
         let result_ty = self.local_wir_type(index);
-        WirInstr::LocalGet { name, result_ty }
+        local_get(self.local_id(index), &result_ty)
     }
 
     /// Resolve the WIR type of a TIR local variable by index.
@@ -1102,8 +1157,7 @@ impl FunctionTranslator<'_, '_> {
             self.wir_type(type_id)
         } else {
             // `locals` is indexed absolutely (entries 0..param_count are
-            // params, entries param_count.. are non-param locals), matching
-            // DeclareLocal generation.
+            // params, entries param_count.. are non-param locals).
             let type_id = self
                 .tir_func
                 .locals
@@ -1217,9 +1271,11 @@ impl FunctionTranslator<'_, '_> {
         fields: &[(String, TypeId)],
     ) -> WirInstr {
         let struct_type = self.ref_type_id(result_type);
-        let (mut instrs, bound) = self.bind_multi_value_results_to_temps(call, fields);
-        instrs.push(self.struct_new(struct_type, local_reads(&bound)));
-        WirInstr::Seq(instrs)
+        let (bind, bound) = self.bind_multi_value_results_to_temps(call, fields);
+        WirInstr::Seq(vec![
+            bind,
+            self.struct_new(struct_type, local_reads(&bound)),
+        ])
     }
 
     /// [`Self::bind_multi_value_results`] into fresh temporaries, for a taker
@@ -1228,7 +1284,7 @@ impl FunctionTranslator<'_, '_> {
         &mut self,
         call: WirInstr,
         fields: &[(String, TypeId)],
-    ) -> (Vec<WirInstr>, Vec<(String, WirType)>) {
+    ) -> (WirInstr, Vec<(WirLocalId, WirType)>) {
         let names: Vec<String> = fields
             .iter()
             .map(|(field_name, _)| self.fresh_local(&minted_what("mv", field_name)))
@@ -1243,21 +1299,21 @@ impl FunctionTranslator<'_, '_> {
         call: WirInstr,
         fields: &[(String, TypeId)],
         names: &[String],
-    ) -> (Vec<WirInstr>, Vec<(String, WirType)>) {
-        let (mut instrs, bound) = self.declare_split_locals(fields, names);
-        instrs.push(WirInstr::MultiValueLocalBind {
+    ) -> (WirInstr, Vec<(WirLocalId, WirType)>) {
+        let bound = self.declare_split_locals(fields, names);
+        let bind = WirInstr::MultiValueLocalBind {
             instr: Box::new(call),
-            locals: bound.iter().map(|(name, _)| Some(name.clone())).collect(),
-        });
-        (instrs, bound)
+            locals: bound.iter().map(|(local, _)| Some(*local)).collect(),
+        };
+        (bind, bound)
     }
 
     /// Declare one local per field, named by `names`.
     fn declare_split_locals(
-        &self,
+        &mut self,
         fields: &[(String, TypeId)],
         names: &[String],
-    ) -> (Vec<WirInstr>, Vec<(String, WirType)>) {
+    ) -> Vec<(WirLocalId, WirType)> {
         assert_eq!(
             names.len(),
             fields.len(),
@@ -1268,13 +1324,9 @@ impl FunctionTranslator<'_, '_> {
             .zip(names)
             .map(|((_, field_type), name)| {
                 let ty = self.ctx.type_id_to_wir_type(self.type_table, *field_type);
-                let declare = WirInstr::DeclareLocal {
-                    name: name.clone(),
-                    ty: ty.clone(),
-                };
-                (declare, (name.clone(), ty))
+                (self.locals.add(name.clone(), ty.clone()), ty)
             })
-            .unzip()
+            .collect()
     }
 
     /// Translate the arguments of a call to `func`, handing a parameter that
@@ -1325,7 +1377,7 @@ impl FunctionTranslator<'_, '_> {
                 let mut instrs = self.translate_stmts(&lead);
                 let call = self.take_multi_value_results(|t| t.translate_expr(expr));
                 let (bind, bound) = self.bind_multi_value_results_to_temps(call, &results);
-                instrs.extend(bind);
+                instrs.push(bind);
                 // A parameter takes the fields its callee reads, a subset of
                 // what the call returns.
                 let reads = fields
@@ -1333,10 +1385,7 @@ impl FunctionTranslator<'_, '_> {
                     .map(|(name, _)| {
                         let at = results.iter().position(|(n, _)| n == name);
                         let (local, ty) = &bound[at.expect("covered field")];
-                        WirInstr::LocalGet {
-                            name: local.clone(),
-                            result_ty: ty.clone(),
-                        }
+                        local_get(*local, ty)
                     })
                     .collect();
                 return (instrs, reads);
@@ -1384,10 +1433,7 @@ impl FunctionTranslator<'_, '_> {
                             "[WIR] split local {index} carries no field `{name}` its callee takes"
                         )
                     });
-                    WirInstr::LocalGet {
-                        name: local.clone(),
-                        result_ty: ty.clone(),
-                    }
+                    local_get(*local, ty)
                 })
                 .collect(),
         )
@@ -1458,13 +1504,8 @@ impl FunctionTranslator<'_, '_> {
         ty: WirType,
         what: &str,
     ) -> (Vec<WirInstr>, WirInstr) {
-        let name = self.fresh_local(what);
-        let prelude = declare_and_set_local(name.clone(), ty.clone(), value).to_vec();
-        let read = WirInstr::LocalGet {
-            name,
-            result_ty: ty,
-        };
-        (prelude, read)
+        let local = self.temp(what, ty.clone());
+        (vec![local_set(local, value)], local_get(local, &ty))
     }
 
     /// The per-field result types a multi-value callee returns, in field order.
@@ -1506,7 +1547,7 @@ impl FunctionTranslator<'_, '_> {
             let mut instrs: Vec<WirInstr> = self.translate_stmts(&prefix);
             let call_instr = self.take_multi_value_results(|t| t.translate_expr(call));
             let (bind, bound) = self.bind_multi_value_results(call_instr, &fields, &names);
-            instrs.extend(bind);
+            instrs.push(bind);
             self.record_multi_value_split(local_index, &fields, bound);
             return Some(WirInstr::Seq(instrs));
         }
@@ -1525,12 +1566,13 @@ impl FunctionTranslator<'_, '_> {
             .expect("every exit returns multi-value")
             .to_vec();
         let names = self.multi_value_split_names(local_index, &fields);
-        let (mut instrs, bound) = self.declare_split_locals(&fields, &names);
+        let bound = self.declare_split_locals(&fields, &names);
+        let split_into: Vec<WirLocalId> = bound.iter().map(|(local, _)| *local).collect();
         self.label_stack.push(LabelEntry {
             label: Some(exits.label.clone()),
             is_loop_break: false,
             is_loop_continue: false,
-            split_into: Some(names.clone()),
+            split_into: Some(split_into.clone()),
         });
         let stmts = &self.body.blocks[exits.block].stmts;
         let (&last, lead) = stmts
@@ -1540,18 +1582,17 @@ impl FunctionTranslator<'_, '_> {
         match &self.body.stmts[last].kind {
             StmtKind::Expr(tail) => {
                 let call = tail.as_expr().expect("an exit is a call");
-                body.push(self.bind_multi_value_exit(call, &names));
+                body.push(self.bind_multi_value_exit(call, &split_into));
             }
             _ => body.extend(self.translate_stmts(&[last])),
         }
         self.label_stack.pop();
-        instrs.push(WirInstr::Block {
+        self.record_multi_value_split(local_index, &fields, bound);
+        Some(WirInstr::Block {
             label: Some(exits.label),
             result: None,
             body,
-        });
-        self.record_multi_value_split(local_index, &fields, bound);
-        Some(WirInstr::Seq(instrs))
+        })
     }
 
     /// The split locals a `let` of `local_index` binds the N results into.
@@ -1567,12 +1608,12 @@ impl FunctionTranslator<'_, '_> {
             .collect()
     }
 
-    /// Bind the results of `call`, one exit of a split block, into `names`.
-    fn bind_multi_value_exit(&mut self, call: ExprId, names: &[String]) -> WirInstr {
+    /// Bind the results of `call`, one exit of a split block, into `locals`.
+    fn bind_multi_value_exit(&mut self, call: ExprId, locals: &[WirLocalId]) -> WirInstr {
         let instr = self.take_multi_value_results(|t| t.translate_expr(call));
         WirInstr::MultiValueLocalBind {
             instr: Box::new(instr),
-            locals: names.iter().cloned().map(Some).collect(),
+            locals: locals.iter().copied().map(Some).collect(),
         }
     }
 
@@ -1580,7 +1621,7 @@ impl FunctionTranslator<'_, '_> {
         &mut self,
         local_index: u32,
         fields: &[(String, TypeId)],
-        bound: Vec<(String, WirType)>,
+        bound: Vec<(WirLocalId, WirType)>,
     ) {
         let split = fields
             .iter()
@@ -1614,8 +1655,8 @@ impl FunctionTranslator<'_, '_> {
         self.ctx.multi_value_return_funcs.contains_key(&func_id)
     }
 
-    /// A synthetic local's name, out of the way of every source local: codegen
-    /// keys locals by name and merges two slots that share one.
+    /// A synthetic local's name, out of the way of every source local, so a
+    /// dump tells the two apart.
     ///
     /// Stable in its input, so a name that carries its own identity — one per
     /// match, one per cloned array type — keeps it.
@@ -1665,7 +1706,7 @@ impl FunctionTranslator<'_, '_> {
             );
         };
         let type_id = type_id.clone();
-        let name = self.fresh_local("mv_return");
+        let local = self.temp("mv_return", aggregate.clone());
         let st = self.ctx.struct_def(&type_id);
         let fields: Vec<WirInstr> = field_names
             .iter()
@@ -1673,22 +1714,12 @@ impl FunctionTranslator<'_, '_> {
             .map(|(field_name, result_type)| WirInstr::StructGet {
                 type_id: type_id.clone(),
                 field: st.field_index(field_name),
-                expr: Box::new(WirInstr::LocalGet {
-                    name: name.clone(),
-                    result_ty: aggregate.clone(),
-                }),
+                expr: Box::new(local_get(local, &aggregate)),
                 result_ty: self.ctx.type_id_to_wir_type(self.type_table, *result_type),
             })
             .collect();
         WirInstr::Seq(vec![
-            WirInstr::DeclareLocal {
-                name: name.clone(),
-                ty: aggregate,
-            },
-            WirInstr::LocalSet {
-                name,
-                value: Box::new(value),
-            },
+            local_set(local, value),
             WirInstr::Return {
                 value: Some(Box::new(WirInstr::Seq(fields))),
             },
@@ -1809,9 +1840,9 @@ impl FunctionTranslator<'_, '_> {
                 index: tir_local, ..
             } = &arena.exprs[re].kind
             && let Some(splits) = self.multi_value_split_locals.get(tir_local)
-            && let Some((name, ty)) = splits.get(field_name)
+            && let Some((local, ty)) = splits.get(field_name)
         {
-            return (local_get(name, ty), ty.clone());
+            return (local_get(*local, ty), ty.clone());
         }
         // A stackless field leaves nothing on the stack, so the
         // declaration side dropped it: emit only the receiver for its
@@ -2078,36 +2109,22 @@ impl FunctionTranslator<'_, '_> {
             .map(|f| f.ty.clone())
             .collect();
 
-        // WIR-unique prefix: codegen dedups `DeclareLocal` by name, so this must
-        // not clash with the lower path's `$deref_ref_{nir_idx}` temps.
-        let ref_local = self.fresh_local("expr_deref_ref");
-        let val_local = self.fresh_local("expr_deref_val");
+        // A WIR-unique prefix, so a dump tells these apart from the lower
+        // path's `$deref_ref_{nir_idx}` temps.
         // An affine referent's slot is nullable (WEP: Affine Types).
         let ref_ty = wir_type.clone();
-        let mut instrs = Vec::with_capacity(4 + fields.len());
-        instrs.extend(declare_and_set_local(
-            ref_local.clone(),
-            ref_ty.clone(),
-            recv,
-        ));
-        instrs.extend(declare_and_set_local(
-            val_local.clone(),
-            ref_ty.clone(),
-            val,
-        ));
+        let ref_local = self.temp("expr_deref_ref", ref_ty.clone());
+        let val_local = self.temp("expr_deref_val", ref_ty.clone());
+        let mut instrs = Vec::with_capacity(2 + fields.len());
+        instrs.push(local_set(ref_local, recv));
+        instrs.push(local_set(val_local, val));
         for (index, field_ty) in (0..).zip(fields) {
             let field = WirFieldIdx::new(index);
-            let target = WirInstr::LocalGet {
-                name: ref_local.clone(),
-                result_ty: ref_ty.clone(),
-            };
+            let target = local_get(ref_local, &ref_ty);
             let source = WirInstr::StructGet {
                 type_id: type_id.clone(),
                 field,
-                expr: Box::new(WirInstr::LocalGet {
-                    name: val_local.clone(),
-                    result_ty: ref_ty.clone(),
-                }),
+                expr: Box::new(local_get(val_local, &ref_ty)),
                 result_ty: field_ty,
             };
             instrs.push(self.struct_set(type_id.clone(), field, target, source));
@@ -2142,50 +2159,41 @@ impl FunctionTranslator<'_, '_> {
     fn translate_block(&mut self, block_id: BlockId) -> Vec<WirInstr> {
         let arena = self.body;
         let block = &arena.blocks[block_id];
-        let mut instrs = Vec::new();
 
-        // Declare local variables.
+        // Declare local variables, in TIR order.
         // `locals` may only contain body locals (not params) or it may be empty
         // for functions that haven't been through the lower phase's local allocation.
         // Fall back to scanning Let statements to discover locals.
         let param_count = self.tir_func.params.len();
         if self.tir_func.locals.is_empty() {
             // Scan block for Let declarations to discover local types
-            self.declare_locals_from_stmts(&mut instrs, &block.stmts);
+            self.declare_locals_from_stmts(&block.stmts);
         } else {
-            for (i, local) in self.tir_func.locals.iter().enumerate() {
-                // Skip entries that correspond to params (they're already declared)
-                if i < param_count {
-                    continue;
-                }
+            for (i, local) in self.tir_func.locals.iter().enumerate().skip(param_count) {
                 let idx = u32::try_from(i).unwrap();
-                let local_name = self.local_name(idx);
                 assert!(
                     local.type_id != TypeTable::UNKNOWN,
-                    "[WIR] local `{local_name}` of `{}` has no resolved type",
+                    "[WIR] local `{}` of `{}` has no resolved type",
+                    self.local_name(idx),
                     self.tir_func.name
                 );
-                let wir_type = self.ctx.type_id_to_wir_type(self.type_table, local.type_id);
                 // Skip unit-type locals (unit has no Wasm representation)
-                if matches!(wir_type, WirType::Unit) {
-                    continue;
+                if !self.is_unit_wir(local.type_id) {
+                    self.local_id(idx);
                 }
-                instrs.push(WirInstr::DeclareLocal {
-                    name: local_name,
-                    ty: wir_type,
-                });
             }
         }
 
-        // Translate statements
-        instrs.extend(self.translate_stmts(&block.stmts));
-
-        instrs
+        self.translate_stmts(&block.stmts)
     }
 
-    /// Recover each `let`'s local from the statements, as a `DeclareLocal` and
-    /// as its type. Used when `locals` is empty, as a library module's are.
-    fn declare_locals_from_stmts(&mut self, instrs: &mut Vec<WirInstr>, stmts: &[StmtId]) {
+    fn is_unit_wir(&self, type_id: TypeId) -> bool {
+        matches!(self.wir_type(type_id), WirType::Unit)
+    }
+
+    /// Recover each `let`'s local and its type from the statements. Used when
+    /// `locals` is empty, as a library module's are.
+    fn declare_locals_from_stmts(&mut self, stmts: &[StmtId]) {
         let param_count = u32::try_from(self.tir_func.params.len()).unwrap();
         for stmt_id in stmts {
             match &self.body.stmts[*stmt_id].kind {
@@ -2194,36 +2202,31 @@ impl FunctionTranslator<'_, '_> {
                     type_id,
                     ..
                 } => {
-                    // Params are already declared via param_names.
+                    // Params are already declared.
                     if *local_index >= param_count {
                         // `locals` has no entry to answer a read of it.
                         self.discovered_local_types.insert(*local_index, *type_id);
-                        let wir_type = self.ctx.type_id_to_wir_type(self.type_table, *type_id);
                         // Skip unit-type locals (unit has no Wasm representation)
-                        if !matches!(wir_type, WirType::Unit) {
-                            let local_name = self.local_name(*local_index);
-                            instrs.push(WirInstr::DeclareLocal {
-                                name: local_name,
-                                ty: wir_type,
-                            });
+                        if !self.is_unit_wir(*type_id) {
+                            self.local_id(*local_index);
                         }
                     }
                 }
                 StmtKind::Loop { body } => {
-                    self.declare_locals_from_stmts(instrs, &self.body.blocks[*body].stmts);
+                    self.declare_locals_from_stmts(&self.body.blocks[*body].stmts);
                 }
                 StmtKind::If {
                     then_block,
                     else_block,
                     ..
                 } => {
-                    self.declare_locals_from_stmts(instrs, &self.body.blocks[*then_block].stmts);
+                    self.declare_locals_from_stmts(&self.body.blocks[*then_block].stmts);
                     if let Some(eb) = else_block {
-                        self.declare_locals_from_stmts(instrs, &self.body.blocks[*eb].stmts);
+                        self.declare_locals_from_stmts(&self.body.blocks[*eb].stmts);
                     }
                 }
                 StmtKind::LabeledBlock { block, .. } => {
-                    self.declare_locals_from_stmts(instrs, &self.body.blocks[*block].stmts);
+                    self.declare_locals_from_stmts(&self.body.blocks[*block].stmts);
                 }
                 _ => {}
             }
@@ -2439,15 +2442,11 @@ impl FunctionTranslator<'_, '_> {
                     // side effects (usually Nop).
                     Some(value_instr)
                 } else {
-                    let local_name = self.local_name(*local_index);
                     // Value-copy wrappers are materialized at the TIR level by
                     // `lower::plan::value_copy`; the translation here is a plain
                     // LocalSet. `skip_value_copy` is still respected upstream
                     // (the inserter leaves the value unwrapped).
-                    Some(WirInstr::LocalSet {
-                        name: local_name,
-                        value: Box::new(value_instr),
-                    })
+                    Some(local_set(self.local_id(*local_index), value_instr))
                 }
             }
             StmtKind::Let { value: None, .. } => None,
@@ -2549,11 +2548,11 @@ impl FunctionTranslator<'_, '_> {
             StmtKind::Break { label, value } => {
                 let depth = self.compute_break_depth(label.as_deref());
                 let target = &self.label_stack[self.label_stack.len() - 1 - depth as usize];
-                if let Some(names) = target.split_into.clone() {
+                if let Some(locals) = target.split_into.clone() {
                     let call = value
                         .and_then(Operand::as_expr)
                         .expect("a split block's exit is a call");
-                    let bind = self.bind_multi_value_exit(call, &names);
+                    let bind = self.bind_multi_value_exit(call, &locals);
                     Some(WirInstr::Seq(vec![bind, WirInstr::Br { depth }]))
                 } else if let Some(val) = value {
                     let val_instr = self.translate_operand(*val);
@@ -3101,9 +3100,9 @@ impl FunctionTranslator<'_, '_> {
                     && let Some(splits) = self
                         .multi_value_split_locals
                         .get(&self.body.values.promoted_opaque_local(*oid))
-                    && let Some((name, ty)) = splits.get(&field_name)
+                    && let Some((local, ty)) = splits.get(&field_name)
                 {
-                    let (held, ty) = (local_get(name, ty), ty.clone());
+                    let (held, ty) = (local_get(*local, ty), ty.clone());
                     return self.read_slot(held, &ty, type_id);
                 }
                 let recv = self.extract_value(receiver);
@@ -3289,21 +3288,14 @@ impl FunctionTranslator<'_, '_> {
                         // (e.g., `h = i = 42`), convert it to LocalTee so it leaves
                         // the assigned value on the stack for the outer assignment.
                         let val = match val {
-                            WirInstr::LocalSet {
-                                name: inner_name,
-                                value: inner_val,
-                            } => WirInstr::LocalTee {
-                                name: inner_name,
-                                value: inner_val,
-                            },
+                            WirInstr::LocalSet { local, value } => {
+                                WirInstr::LocalTee { local, value }
+                            }
                             other => other,
                         };
                         // Value-copy wrappers for Assign targets are inserted by the
                         // TIR `lower::plan::value_copy` pass; no WIR-level wrapping here.
-                        WirInstr::LocalSet {
-                            name: self.local_name(*index),
-                            value: Box::new(val),
-                        }
+                        local_set(self.local_id(*index), val)
                     }
                     ExprKind::FieldAccess { expr: receiver, .. }
                         if self.is_stackless_type(arena.exprs[target].type_id) =>
@@ -3525,13 +3517,11 @@ impl FunctionTranslator<'_, '_> {
                             };
                         }
                         let ty = self.wir_type(type_id);
-                        let name = self.fresh_local("cm_arg");
-                        before.extend(declare_and_set_local(name.clone(), ty.clone(), arg));
-                        let read = local_get(&name, &ty);
+                        let (spill, read) = self.spill(arg, ty, "cm_arg");
+                        before.extend(spill);
                         if !self.is_handle_box(type_id) {
                             return read;
                         }
-                        let handle = self.fresh_local("cm_handle");
                         let host_handle = if drops {
                             assert!(dropped_box.is_none(), "a drop ends one handle");
                             dropped_box = Some((before.len(), read.clone()));
@@ -3539,15 +3529,12 @@ impl FunctionTranslator<'_, '_> {
                         } else {
                             self.host_handle_of(read.clone())
                         };
-                        before.extend(declare_and_set_local(
-                            handle.clone(),
-                            WirType::I32,
-                            host_handle,
-                        ));
+                        let (spill, handle) = self.spill(host_handle, WirType::I32, "cm_handle");
+                        before.extend(spill);
                         if self.is_owned_handle_box(*a) {
                             before.push(self.zero_handle(read));
                         }
-                        local_get(&handle, &WirType::I32)
+                        handle
                     })
                     .collect();
                 let returns_handle = self.is_handle_box(expr.type_id);
@@ -3823,13 +3810,7 @@ fn return_every_exit(instrs: &mut [WirInstr], target_depth: u32, tail: Tail) -> 
                         .as_ref()
                         .is_some_and(|eb| eb.iter().any(|i| exits_to_target(i, target_depth + 1)))
             }
-            other => {
-                let mut found = false;
-                other.for_each_child(&mut |child| {
-                    found |= exits_to_target(child, target_depth);
-                });
-                found
-            }
+            other => other.any_child(|child| exits_to_target(child, target_depth)),
         }
     }
 
@@ -3961,6 +3942,29 @@ mod tests {
         assert_eq!(resolve_local_names(&raw, &params), resolved);
     }
 
+    #[test]
+    fn a_body_local_past_the_parameters_is_declared() {
+        assert_declares_a_local(2, 2, false, &WirType::I32);
+    }
+
+    #[test]
+    #[should_panic(expected = "parameter")]
+    fn a_parameter_with_no_local_of_its_own_is_never_declared() {
+        assert_declares_a_local(1, 2, false, &WirType::I32);
+    }
+
+    #[test]
+    #[should_panic(expected = "split")]
+    fn a_split_local_is_never_declared_whole() {
+        assert_declares_a_local(2, 2, true, &WirType::I32);
+    }
+
+    #[test]
+    #[should_panic(expected = "unit")]
+    fn a_unit_local_is_never_declared() {
+        assert_declares_a_local(2, 2, false, &WirType::Unit);
+    }
+
     fn param_named(name: &str, local_index: u32) -> NirParam {
         NirParam {
             name: name.to_string(),
@@ -3976,9 +3980,8 @@ mod tests {
     #[test]
     fn resolve_local_names_are_globally_unique() {
         // Two `e` locals force the `_{idx}` suffix (`e` at index 2 -> `e_2`),
-        // which must not collide with a distinct local literally named `e_2`.
-        // Codegen keys locals by name, so a collision silently merges two
-        // differently-typed slots into one (an invalid-Wasm ICE at -O3).
+        // which must not collide with a distinct local literally named `e_2`:
+        // a dump would show the two as one local.
         let mut raw: IndexMap<u32, String> = IndexMap::default();
         raw.insert(2, "e".to_string());
         raw.insert(5, "e".to_string());

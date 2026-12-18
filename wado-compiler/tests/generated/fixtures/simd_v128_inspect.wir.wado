@@ -90,13 +90,13 @@ fn "simd_v128_inspect.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(
 }
 
 fn "simd_v128_inspect.wado/$cm_export__run"() {
-    let $load_4: ref Array<u8>;
-    let v_0: v128;
-    let $cm_pair_7_9: i64;
-    let self_31: i32;
-    let out_180: ref "core:prelude/string.wado//String";
     let new_used_250: i32;
+    let self_31: i32;
     let start_251: i32;
+    let out_180: ref "core:prelude/string.wado//String";
+    let $load_4: ref Array<u8>;
+    let $cm_pair_7_9: i64;
+    let v_0: v128;
     v_0 = "core:simd/core:simd/u8x16^core:prelude/traits.wado/From<Array<i32>>::from"(global:simd_v128_inspect.wado::$const_obj_2);
     out_180 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
     $inline_core_prelude_string_wado_String__format_simd_v128_inspect_wado__tmpl_c6e819953875c99b__core_simd_u8x16___specialized0_specialized0_sroa_t_h0__0__$inline_core_prelude_string_wado_String__internal_push_view_20: block {
@@ -180,9 +180,9 @@ fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let i: i32;
     let at_5: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b11: block {
@@ -231,10 +231,10 @@ fn "core:rt/unreachable"() {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_18: i32;
     let count_19: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     if $mv$data$end == 0 {
         return 0;
@@ -379,11 +379,12 @@ fn "core:simd/core:simd/u8x16^core:prelude/traits.wado/From<Array<i32>>::from"(l
 }
 
 fn "core:prelude/numeric.wado/v128^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,f.buf]"(self, f) {
-    let $load_4: ref Array<u8>;
     let new_used_16: i32;
     let start_17: i32;
     let new_used_31: i32;
     let start_32: i32;
+    let $load_4: ref Array<u8>;
+    let $mv$s_20$repr: ref Array<u8>;
     if @unlikely(local.tee new_used_16(f.used + 7) > builtin::array_len(f.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, new_used_16);
@@ -395,7 +396,7 @@ fn "core:prelude/numeric.wado/v128^core:prelude/traits.wado/Inspect::inspect$sro
     b44: block {
         l45: loop {
             break_if b44 new_used_16 >= 16;
-            start_17 = b46: block -> i32 {
+            multivalue_bind [$mv$s_20$repr, start_17] = "core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/numeric.wado/$tmpl$8340625b1dfb65d8,[u8]>$specialized0$specialized0$sroa[t.h0]"(b46: block -> i32 {
                 b47: block {
                     b48: block {
                         b49: block {
@@ -460,9 +461,7 @@ fn "core:prelude/numeric.wado/v128^core:prelude/traits.wado/Inspect::inspect$sro
                     break b46;
                 };
                 i8x16.extract_lane_u(14, self);
-            } & 255;
-            let $mv$s_20$repr: ref Array<u8>;
-            multivalue_bind [$mv$s_20$repr, start_17] = "core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/numeric.wado/$tmpl$8340625b1dfb65d8,[u8]>$specialized0$specialized0$sroa[t.h0]"(start_17);
+            } & 255);
             $inline_core_prelude_string_wado_String__internal_push_string_9: block {
                 break_if $inline_core_prelude_string_wado_String__internal_push_string_9 start_17 == 0;
                 if @unlikely(local.tee new_used_31(f.used + start_17) > builtin::array_len($load_4)) {
@@ -491,9 +490,9 @@ fn "core:prelude/numeric.wado/v128^core:prelude/traits.wado/Inspect::inspect$sro
 }
 
 fn "core:prelude/traits.wado/simd_v128_inspect.wado/Wrap^core:prelude/traits.wado/Inspect::inspect$specialized0$sroa[self.bytes,f.buf]"(self, f) {
-    let $load_4: ref Array<u8>;
     let new_used_24: i32;
     let start_25: i32;
+    let $load_4: ref Array<u8>;
     if @unlikely(local.tee new_used_24(f.used + 4) > builtin::array_len(f.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, new_used_24);
@@ -554,13 +553,13 @@ fn "core:prelude/traits.wado/simd_v128_inspect.wado/Wrap^core:prelude/traits.wad
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/numeric.wado/$tmpl$8340625b1dfb65d8,[u8]>$specialized0$specialized0$sroa[t.h0]"(t) {
-    let val_i64_67: i64;
     let q: i32;
+    let $sroa_out_used_360: i32;
     let i: i32;
     let new_used_295: i32;
     let start_296: i32;
     let $sroa_out_repr_359: ref Array<u8>;
-    let $sroa_out_used_360: i32;
+    let val_i64_67: i64;
     let $sroa_write_back_361: ref "core:prelude/string.wado//String";
     $sroa_out_repr_359 = builtin::array_new<u8>(16);
     $sroa_out_used_360 = 0;

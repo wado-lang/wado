@@ -89,10 +89,10 @@ fn "assert_inspect_char.wado/$cm_export__run"() {
 }
 
 fn "assert_inspect_char.wado/run$cold0$dae[c]"() {
-    let $load_6: ref Array<u8>;
     let out_4: ref "core:prelude/string.wado//String";
     let new_used_81: i32;
     let start_82: i32;
+    let $load_6: ref Array<u8>;
     if ref.is_null(global:assert_inspect_char.wado::$const_obj_1) {
         global:assert_inspect_char.wado::$const_obj_1 = array.new_data<u8>("Assertion failed in run at assert_inspect_char.wado:6
 condition: c == 'z'
@@ -149,9 +149,9 @@ fn "core:prelude/async.wado/cm_await_copy"(handle) {
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let i: i32;
     let at_5: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b5: block {
@@ -212,9 +212,9 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
-    let $cm_pair_7: i64;
     let $sroa_$pattern_temp_0_0_9: i32;
     let $sroa_$pattern_temp_0_1_10: i32;
+    let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
@@ -258,9 +258,9 @@ fn "core:rt/cm_stream_write_once"(handle, ptr, count) {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let ptr: i32;
     let taken: i32;
     let written: i32;
+    let ptr: i32;
     let delivered_6: i32;
     if $mv$data$end == 0 {
         return 0;
@@ -297,9 +297,9 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
 }
 
 fn "core:prelude/primitive.wado/char^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,f.buf]"(self, f) {
-    let $load_4: ref Array<u8>;
     let new_used_52: i32;
     let start_53: i32;
+    let $load_4: ref Array<u8>;
     if @unlikely(local.tee new_used_52(f.used + 1) > builtin::array_len(f.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, new_used_52);

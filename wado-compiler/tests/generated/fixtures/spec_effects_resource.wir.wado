@@ -142,10 +142,10 @@ global global:core:builtin::$shared$wasi:sockets/types.wado//ErrorCode$13: ref "
 
 fn "spec_effects_resource.wado/$cm_binding__wasi:sockets/types@0.3.0#[static]tcp-socket.create"(address_family) with TcpSocket {
     let $outptr: i32;
+    let $local_9: i32;
+    let $local_7: ref null "core:prelude/string.wado//String";
     let $result_val: ref null "core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>";
     let $local_5: ref "wasi:sockets/types.wado//ErrorCode";
-    let $local_7: ref null "core:prelude/string.wado//String";
-    let $local_9: i32;
     let $local_10: ref "core:prelude/string.wado//String";
     let arr_16: ref Array<u8>;
     $outptr = "mem/realloc"(0, 0, 4, 20);
@@ -205,12 +205,12 @@ fn "spec_effects_resource.wado/$cm_export__$test_0"() {
     let socket: ref null "core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>";
     let $drop_v_1: ref null "core:prelude//$Resource";
     let $drop_spill_2: bool;
+    let $cm_handle_2: i32;
     $drop_spill_2 = ref.test "core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>::Ok"(local.tee socket("spec_effects_resource.wado/$cm_binding__wasi:sockets/types@0.3.0#[static]tcp-socket.create"(0)));
     if ref.is_null(socket) == 0 {
         if ref.test "core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>::Ok"(socket) {
             if ref.is_null(local.tee $drop_v_1(ref.cast "core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>::Ok"(socket).payload_0).backing) == 0 {
             } else {
-                let $cm_handle_2: i32;
                 $cm_handle_2 = $drop_v_1.value;
                 $drop_v_1.value = 0;
                 $drop_v_1.backing = ref.null eq;
@@ -264,8 +264,8 @@ fn "core:prelude/async.wado/cm_await_copy"(handle) {
 
 fn "core:rt/memory_into_gc_array$dae[at]"(arr, ptr, len) {
     let i: i32;
-    let w: i64;
     let $licm_arith_7: i32;
+    let w: i64;
     i = 0;
     $licm_arith_7 = len - 8;
     b24: block {
@@ -297,9 +297,9 @@ fn "core:rt/memory_into_gc_array$dae[at]"(arr, ptr, len) {
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let i: i32;
     let at_5: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b28: block {
@@ -360,9 +360,9 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
-    let $cm_pair_7: i64;
     let $sroa_$pattern_temp_0_0_9: i32;
     let $sroa_$pattern_temp_0_1_10: i32;
+    let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
@@ -406,9 +406,9 @@ fn "core:rt/cm_stream_write_once"(handle, ptr, count) {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let ptr: i32;
     let taken: i32;
     let written: i32;
+    let ptr: i32;
     let delivered_6: i32;
     if $mv$data$end == 0 {
         return 0;

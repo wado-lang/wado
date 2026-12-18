@@ -5,7 +5,8 @@
 //   if VariantTest($tmp) { ... }
 //
 // `nir/sroa_variant_return` detects this pattern and merges them into a single
-// block, eliminating the heap-allocated Option<T> intermediate.
+// block, eliminating the heap-allocated Option<T> intermediate. `nir/peephole`
+// eliminates it on its own as well.
 
 use { println, Stdout } from "core:cli";
 
@@ -56,6 +57,6 @@ __DATA__
 {
     "stdout": "ok\n",
     "wir_scope": "opt_labeled_block_fusion.wado/run\"",
-    "wir_pass": {"O2": ["nir/sroa_variant_return", "wir/cleanup", "wir/elide_fused_write_only_locals"]},
+    "wir_pass": {"O2": ["nir/sroa_variant_return", "nir/peephole"]},
     "wir_not_expect:O2": ["Option<i32>"]
 }

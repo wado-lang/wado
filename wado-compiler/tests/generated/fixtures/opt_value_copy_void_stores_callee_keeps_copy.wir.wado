@@ -106,14 +106,16 @@ global global:core:prelude/string.wado::$const_obj_2: ref Array<u8> = array.new_
 global global:core:builtin::$shared$opt_value_copy_void_stores_callee_keeps_copy.wado//Sink$0: ref "opt_value_copy_void_stores_callee_keeps_copy.wado//Sink" = struct.new "opt_value_copy_void_stores_callee_keeps_copy.wado//Sink" {};
 
 fn "opt_value_copy_void_stores_callee_keeps_copy.wado/build$dae[n]"() {
-    let i_2: i32;
-    let it_3: ref "opt_value_copy_void_stores_callee_keeps_copy.wado//Item";
-    let $sroa_out_repr_30: ref "Array<opt_value_copy_void_stores_callee_keeps_copy.wado/Item>";
     let $sroa_out_used_31: i32;
-    let $sroa_sinks_repr_32: ref "Array<opt_value_copy_void_stores_callee_keeps_copy.wado/Sink>";
     let $sroa_sinks_used_33: i32;
+    let i_2: i32;
+    let $mv_used_2: i32;
+    let $sroa_out_repr_30: ref "Array<opt_value_copy_void_stores_callee_keeps_copy.wado/Item>";
+    let $sroa_sinks_repr_32: ref "Array<opt_value_copy_void_stores_callee_keeps_copy.wado/Sink>";
+    let it_3: ref "opt_value_copy_void_stores_callee_keeps_copy.wado//Item";
     let $sroa_write_back_34: ref "core:prelude/list.wado//List<opt_value_copy_void_stores_callee_keeps_copy.wado/Sink>";
     let $sroa_write_back_35: ref "core:prelude/list.wado//List<opt_value_copy_void_stores_callee_keeps_copy.wado/Item>";
+    let $mv_repr_1: ref Array<u8>;
     $sroa_out_repr_30 = array.new_fixed<ref "opt_value_copy_void_stores_callee_keeps_copy.wado//Item">();
     $sroa_out_used_31 = 0;
     $sroa_sinks_repr_32 = array.new_fixed<ref "opt_value_copy_void_stores_callee_keeps_copy.wado//Sink">();
@@ -122,7 +124,7 @@ fn "opt_value_copy_void_stores_callee_keeps_copy.wado/build$dae[n]"() {
     b0: block {
         l1: loop {
             break_if b0 i_2 >= 3;
-            it_3 = struct.new "opt_value_copy_void_stores_callee_keeps_copy.wado//Item" { tags: struct.new "core:prelude/list.wado//List<core:prelude/string.wado/String>" { repr: array.new_fixed<ref "core:prelude/string.wado//String">(let $mv_repr_1: ref Array<u8>; let $mv_used_2: i32; multivalue_bind [$mv_repr_1, $mv_used_2] = "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_value_copy_void_stores_callee_keeps_copy.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(i_2); struct.new "core:prelude/string.wado//String" { repr: $mv_repr_1, used: $mv_used_2 }, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(98), used: 1 }), used: 2 } };
+            it_3 = struct.new "opt_value_copy_void_stores_callee_keeps_copy.wado//Item" { tags: struct.new "core:prelude/list.wado//List<core:prelude/string.wado/String>" { repr: array.new_fixed<ref "core:prelude/string.wado//String">(multivalue_bind [$mv_repr_1, $mv_used_2] = "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_value_copy_void_stores_callee_keeps_copy.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(i_2); struct.new "core:prelude/string.wado//String" { repr: $mv_repr_1, used: $mv_used_2 }, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(98), used: 1 }), used: 2 } };
             if @unlikely($sroa_sinks_used_33 >= builtin::array_len($sroa_sinks_repr_32)) {
                 cold_path;
                 "core:prelude/list.wado/core:prelude/list.wado/List<opt_value_copy_void_stores_callee_keeps_copy.wado/Sink>::grow"(local.tee $sroa_write_back_34(struct.new "core:prelude/list.wado//List<opt_value_copy_void_stores_callee_keeps_copy.wado/Sink>" { repr: $sroa_sinks_repr_32, used: $sroa_sinks_used_33 }));
@@ -151,12 +153,12 @@ fn "opt_value_copy_void_stores_callee_keeps_copy.wado/$cm_binding__wasi:cli/stdo
 }
 
 fn "opt_value_copy_void_stores_callee_keeps_copy.wado/$cm_export__run"() {
-    let $cm_pair_7: i64;
-    let $sroa_$pattern_temp_0_1_14: i32;
     let self_29: i32;
+    let $mv_used_2: i32;
+    let $sroa_$pattern_temp_0_1_14: i32;
+    let $mv_repr_1: ref Array<u8>;
+    let $cm_pair_7: i64;
     if ref.is_null(global:opt_value_copy_void_stores_callee_keeps_copy.wado::$const_obj_0) {
-        let $mv_repr_1: ref Array<u8>;
-        let $mv_used_2: i32;
         multivalue_bind [$mv_repr_1, $mv_used_2] = "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_value_copy_void_stores_callee_keeps_copy.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized1$sroa[t.h0]"("opt_value_copy_void_stores_callee_keeps_copy.wado/build$dae[n]"());
         global:opt_value_copy_void_stores_callee_keeps_copy.wado::$const_obj_0 = struct.new "core:prelude/string.wado//String" { repr: $mv_repr_1, used: $mv_used_2 };
     }
@@ -192,9 +194,9 @@ fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let i: i32;
     let at_5: i32;
+    let $licm_arith_9: i32;
     let v: v128;
     let w: i64;
-    let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
     b10: block {
@@ -243,10 +245,10 @@ fn "core:rt/unreachable"() {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let taken: i32;
-    let ptr_13: i32;
     let ptr_18: i32;
     let count_19: i32;
+    let taken: i32;
+    let ptr_13: i32;
     let status: i32;
     if $mv$data$end == 0 {
         return 0;
@@ -312,27 +314,27 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
 }
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<opt_value_copy_void_stores_callee_keeps_copy.wado/Sink>::grow"(self) {
-    let $load_0: ref "Array<opt_value_copy_void_stores_callee_keeps_copy.wado/Sink>";
     let new_repr: ref "Array<opt_value_copy_void_stores_callee_keeps_copy.wado/Sink>";
+    let $load_0: ref "Array<opt_value_copy_void_stores_callee_keeps_copy.wado/Sink>";
     builtin::array_copy<ref "opt_value_copy_void_stores_callee_keeps_copy.wado//Sink">(local.tee new_repr(builtin::array_new<ref "opt_value_copy_void_stores_callee_keeps_copy.wado//Sink">("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(local.tee $load_0(self.repr))))), 0, $load_0, 0, self.used);
     self.repr = new_repr;
 }
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<opt_value_copy_void_stores_callee_keeps_copy.wado/Item>::grow"(self) {
-    let $load_0: ref "Array<opt_value_copy_void_stores_callee_keeps_copy.wado/Item>";
     let new_repr: ref "Array<opt_value_copy_void_stores_callee_keeps_copy.wado/Item>";
+    let $load_0: ref "Array<opt_value_copy_void_stores_callee_keeps_copy.wado/Item>";
     builtin::array_copy<ref "opt_value_copy_void_stores_callee_keeps_copy.wado//Item">(local.tee new_repr(builtin::array_new<ref "opt_value_copy_void_stores_callee_keeps_copy.wado//Item">("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(local.tee $load_0(self.repr))))), 0, $load_0, 0, self.used);
     self.repr = new_repr;
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_value_copy_void_stores_callee_keeps_copy.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized1$sroa[t.h0]"(t) {
-    let is_negative_65: bool;
     let x: i64;
-    let start_139: i32;
     let q: u64;
+    let is_negative_65: bool;
+    let $sroa_out_used_304: i32;
+    let start_139: i32;
     let tens: i32;
     let $sroa_out_repr_303: ref Array<u8>;
-    let $sroa_out_used_304: i32;
     let $sroa_write_back_313: ref "core:prelude/string.wado//String";
     $sroa_out_repr_303 = builtin::array_new<u8>(16);
     $sroa_out_used_304 = 0;
@@ -437,13 +439,13 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_value_c
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_value_copy_void_stores_callee_keeps_copy.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t) {
-    let is_negative_65: bool;
     let x: i64;
-    let start_139: i32;
     let q: u64;
+    let is_negative_65: bool;
+    let $sroa_out_used_304: i32;
+    let start_139: i32;
     let tens: i32;
     let $sroa_out_repr_303: ref Array<u8>;
-    let $sroa_out_used_304: i32;
     let $sroa_write_back_313: ref "core:prelude/string.wado//String";
     $sroa_out_repr_303 = builtin::array_new<u8>(18);
     $sroa_out_used_304 = 2;

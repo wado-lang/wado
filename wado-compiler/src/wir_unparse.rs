@@ -4,13 +4,15 @@
 //! The output uses Wado syntax for type definitions (struct, variant, enum)
 //! and WAT-style mnemonics for arithmetic instructions (i32.add, f64.mul, etc.).
 
+use std::borrow::Cow;
+
 use crate::name::VARIANT_DISCRIMINANT_FIELD;
 use crate::tir::EffectRef;
 use crate::unparse::ListWriter;
 use crate::wir::{
     WirAbstractHeapType, WirArrayType, WirData, WirEnumType, WirExport, WirExportDesc, WirField,
     WirFieldIdx, WirFlagsType, WirFuncType, WirFunction, WirGlobal, WirImport, WirImportDesc,
-    WirInstr, WirMemoryRef, WirPackage, WirStructType, WirType, WirTypeDef, WirTypeId,
+    WirInstr, WirLocalId, WirMemoryRef, WirPackage, WirStructType, WirType, WirTypeDef, WirTypeId,
     WirVariantType,
 };
 
@@ -49,6 +51,10 @@ struct WirUnparser<'a> {
     depth: usize,
     /// The depth of the last rendering that wrote an infix expression.
     infix_at: Option<usize>,
+    /// The names of the function being written's locals.
+    local_names: Vec<String>,
+    /// How many times the function being written reads or writes each local.
+    local_uses: Vec<u32>,
 }
 
 impl ListWriter for WirUnparser<'_> {
@@ -68,7 +74,17 @@ impl<'a> WirUnparser<'a> {
             label_next_id: 0,
             depth: 0,
             infix_at: None,
+            local_names: Vec::new(),
+            local_uses: Vec::new(),
         }
+    }
+
+    fn local_name(&self, local: WirLocalId) -> &str {
+        &self.local_names[local.index()]
+    }
+
+    fn write_local(&mut self, local: WirLocalId) {
+        self.output.push_str(&self.local_names[local.index()]);
     }
 
     /// Try to inline a `array.new_data` as a readable literal.
@@ -460,9 +476,15 @@ impl<'a> WirUnparser<'a> {
         self.write_name(&func.name.fq);
         self.write("(");
 
+        self.local_names = func
+            .locals
+            .iter()
+            .map(|(_, local)| local.name.clone())
+            .collect();
+        self.local_uses = func.local_use_counts();
         // We need the function type to get parameter types
         // For now, just output parameter names
-        for (i, name) in func.param_names.iter().enumerate() {
+        for (i, name) in func.param_names().enumerate() {
             if i > 0 {
                 self.write(", ");
             }
@@ -481,6 +503,12 @@ impl<'a> WirUnparser<'a> {
 
         if let Some(ref body) = func.body {
             self.indent += 1;
+            for (_, local) in func.locals.declared() {
+                self.write_indent();
+                let ty_str = self.fmt_type(&local.ty);
+                self.write(&format!("let {}: {ty_str};", local.name));
+                self.newline();
+            }
             for instr in body {
                 self.unparse_instr(instr);
             }
@@ -530,7 +558,7 @@ impl<'a> WirUnparser<'a> {
         }
         // Special case: LocalSet/GlobalSet with a Seq value — expand side effects as
         // separate statements, then assign only the final value.
-        if let WirInstr::LocalSet { name, value } = instr
+        if let WirInstr::LocalSet { local, value } = instr
             && let WirInstr::Seq(instrs) = value.as_ref()
             && let Some((last_val, init)) = instrs.split_last()
         {
@@ -538,7 +566,7 @@ impl<'a> WirUnparser<'a> {
                 self.unparse_instr(s);
             }
             self.write_indent();
-            self.write(name);
+            self.write_local(*local);
             self.write(" = ");
             self.unparse_instr_inline(last_val);
             self.write(";");
@@ -588,23 +616,15 @@ impl<'a> WirUnparser<'a> {
             else_body,
         } = instr
         {
-            let (preamble, actual_cond) = self.split_condition(condition);
-            let actual_cond = self.unwrap_bool_if(actual_cond);
-            // Try to inline scrutinee local to eliminate the preamble entirely.
-            let inlined;
-            let (effective_preamble, effective_cond) =
-                if let Some(inlined_cond) = Self::try_inline_scrutinee(preamble, actual_cond) {
-                    inlined = inlined_cond;
-                    (&[][..], &inlined as &WirInstr)
-                } else {
-                    (preamble, actual_cond)
-                };
-            if !effective_preamble.is_empty() || !std::ptr::eq(effective_cond, condition.as_ref()) {
+            let (effective_preamble, effective_cond) = self.effective_condition(condition);
+            if !effective_preamble.is_empty()
+                || !matches!(effective_cond, Cow::Borrowed(c) if std::ptr::eq(c, condition.as_ref()))
+            {
                 for s in effective_preamble {
                     self.unparse_instr(s);
                 }
                 let simplified = WirInstr::If {
-                    condition: Box::new(effective_cond.clone()),
+                    condition: Box::new(effective_cond.into_owned()),
                     result: result.clone(),
                     then_body: then_body.clone(),
                     else_body: else_body.clone(),
@@ -624,22 +644,13 @@ impl<'a> WirUnparser<'a> {
         } = instr
         {
             self.write_indent();
-            self.push_label(LabelBlockKind::If, None);
-            self.write("if ");
-            self.unparse_instr_inline(condition);
-            if let Some(ty) = result {
-                let ty_str = self.fmt_type(ty);
-                self.write(&format!(" -> {ty_str}"));
-            }
-            self.write(" {");
-            self.newline();
-            self.indent += 1;
-            for sub in then_body {
-                self.unparse_instr(sub);
-            }
-            self.indent -= 1;
-            self.unparse_else_chain(else_body.as_deref());
-            self.pop_label();
+            self.unparse_if_arm(
+                "if ",
+                condition,
+                result.as_ref(),
+                then_body,
+                else_body.as_deref(),
+            );
             self.newline();
             return;
         }
@@ -659,20 +670,16 @@ impl<'a> WirUnparser<'a> {
     fn render_inline(&mut self, instr: &WirInstr) {
         match instr {
             // Locals
-            WirInstr::DeclareLocal { name, ty } => {
-                let ty_str = self.fmt_type(ty);
-                self.write(&format!("let {name}: {ty_str}"));
-            }
-            WirInstr::LocalGet { name, .. } => {
-                self.write(name);
-            }
-            WirInstr::LocalSet { name, value } => {
-                self.write(name);
+            WirInstr::LocalGet { local, .. } => self.write_local(*local),
+            WirInstr::LocalSet { local, value } => {
+                self.write_local(*local);
                 self.write(" = ");
                 self.unparse_instr_inline(value);
             }
-            WirInstr::LocalTee { name, value } => {
-                self.write(&format!("local.tee {name}("));
+            WirInstr::LocalTee { local, value } => {
+                self.write("local.tee ");
+                self.write_local(*local);
+                self.write("(");
                 self.unparse_instr_inline(value);
                 self.write(")");
             }
@@ -1438,10 +1445,7 @@ impl<'a> WirUnparser<'a> {
                     self.write(&format!("{lbl}: "));
                 }
                 self.write("block");
-                if let Some(ty) = result {
-                    let ty_str = self.fmt_type(ty);
-                    self.write(&format!(" -> {ty_str}"));
-                }
+                self.write_result_type(result.as_ref());
                 self.write(" {");
                 self.newline();
                 self.indent += 1;
@@ -1483,25 +1487,13 @@ impl<'a> WirUnparser<'a> {
                 if wrap {
                     self.write("(");
                 }
-                // Push If onto the label stack so `br N` inside can correctly
-                // count depths, but don't show a label since `if` is not a
-                // labeled construct in pseudo-Wado.
-                self.push_label(LabelBlockKind::If, None);
-                self.write("if ");
-                self.unparse_instr_inline(condition);
-                if let Some(ty) = result {
-                    let ty_str = self.fmt_type(ty);
-                    self.write(&format!(" -> {ty_str}"));
-                }
-                self.write(" {");
-                self.newline();
-                self.indent += 1;
-                for instr in then_body {
-                    self.unparse_instr(instr);
-                }
-                self.indent -= 1;
-                self.unparse_else_chain(else_body.as_deref());
-                self.pop_label();
+                self.unparse_if_arm(
+                    "if ",
+                    condition,
+                    result.as_ref(),
+                    then_body,
+                    else_body.as_deref(),
+                );
                 if wrap {
                     self.write(")");
                 }
@@ -1783,7 +1775,10 @@ impl<'a> WirUnparser<'a> {
             }
 
             WirInstr::MultiValueLocalBind { instr, locals } => {
-                let names: Vec<_> = locals.iter().map(|l| l.as_deref().unwrap_or("_")).collect();
+                let names: Vec<_> = locals
+                    .iter()
+                    .map(|l| l.map_or("_", |l| self.local_name(l)))
+                    .collect();
                 self.write(&format!("multivalue_bind [{}] = ", names.join(", ")));
                 // Wrap multi-statement producers in parens so the trailing
                 // `; <next>` of an inner Seq doesn't read as the next
@@ -1916,54 +1911,33 @@ impl<'a> WirUnparser<'a> {
         self.write_args(&[addr, value]);
     }
 
-    /// Print the else-chain of an `if`, flattening `} else { if ... }` into `} else if ...`.
+    /// Print the else-chain of an `if`, flattening `} else { if ... }` into
+    /// `} else if ...` where the inner condition leaves no statement to render
+    /// ahead of it: such a statement belongs inside the `else`.
     ///
     /// The caller must have already pushed a label for the outer If onto `label_stack`.
     /// Each flattened `else if` pushes/pops its own If label.
     fn unparse_else_chain(&mut self, else_body: Option<&[WirInstr]>) {
         if let Some(else_body) = else_body {
             // Flatten single-if else into `else if` (regardless of result type).
-            if else_body.len() == 1
-                && let WirInstr::If {
+            if let [
+                WirInstr::If {
                     condition,
                     result,
                     then_body,
                     else_body: inner_else,
-                } = &else_body[0]
+                },
+            ] = else_body
+                && let ([], effective_cond) = self.effective_condition(condition)
             {
-                // Each else-if branch is a new If in Wasm depth terms.
-                // Unwrap bool-coercion and inline scrutinee locals to get a clean condition.
-                let (preamble, actual_cond) = self.split_condition(condition);
-                let actual_cond = self.unwrap_bool_if(actual_cond);
-                let inlined;
-                let effective_cond =
-                    if let Some(inlined_cond) = Self::try_inline_scrutinee(preamble, actual_cond) {
-                        inlined = inlined_cond;
-                        &inlined as &WirInstr
-                    } else {
-                        // Fall back: hoist preamble before the else-if
-                        for s in preamble {
-                            self.unparse_instr(s);
-                        }
-                        actual_cond
-                    };
-                self.push_label(LabelBlockKind::If, None);
                 self.write_indent();
-                self.write("} else if ");
-                self.unparse_instr_inline(effective_cond);
-                if let Some(ty) = result {
-                    let ty_str = self.fmt_type(ty);
-                    self.write(&format!(" -> {ty_str}"));
-                }
-                self.write(" {");
-                self.newline();
-                self.indent += 1;
-                for instr in then_body {
-                    self.unparse_instr(instr);
-                }
-                self.indent -= 1;
-                self.unparse_else_chain(inner_else.as_deref());
-                self.pop_label();
+                self.unparse_if_arm(
+                    "} else if ",
+                    &effective_cond,
+                    result.as_ref(),
+                    then_body,
+                    inner_else.as_deref(),
+                );
                 return;
             }
             // Regular else
@@ -1979,6 +1953,40 @@ impl<'a> WirUnparser<'a> {
         // Close the if/else block
         self.write_indent();
         self.write("}");
+    }
+
+    /// Print `{head}{condition} {`, the arm, and the else chain behind it, from
+    /// where the output stands. Each `if`, a flattened `else if` included, is a
+    /// block depth in Wasm, so it takes a label no `br` shows.
+    fn unparse_if_arm(
+        &mut self,
+        head: &str,
+        condition: &WirInstr,
+        result: Option<&WirType>,
+        then_body: &[WirInstr],
+        else_body: Option<&[WirInstr]>,
+    ) {
+        self.push_label(LabelBlockKind::If, None);
+        self.write(head);
+        self.unparse_instr_inline(condition);
+        self.write_result_type(result);
+        self.write(" {");
+        self.newline();
+        self.indent += 1;
+        for instr in then_body {
+            self.unparse_instr(instr);
+        }
+        self.indent -= 1;
+        self.unparse_else_chain(else_body);
+        self.pop_label();
+    }
+
+    /// Print ` -> T` for a block that yields `T`.
+    fn write_result_type(&mut self, result: Option<&WirType>) {
+        if let Some(ty) = result {
+            let ty_str = self.fmt_type(ty);
+            self.write(&format!(" -> {ty_str}"));
+        }
     }
 
     fn unparse_type_comment(&mut self, type_idx: usize) {
@@ -2090,45 +2098,47 @@ impl<'a> WirUnparser<'a> {
         instr
     }
 
+    /// Split `condition` into the statements to render ahead of it and the
+    /// expression to render as it: bool coercions unwrapped, and a scrutinee
+    /// local inlined where nothing else reads it.
+    fn effective_condition<'i>(
+        &self,
+        condition: &'i WirInstr,
+    ) -> (&'i [WirInstr], Cow<'i, WirInstr>) {
+        let (preamble, actual_cond) = self.split_condition(condition);
+        let actual_cond = self.unwrap_bool_if(actual_cond);
+        match self.try_inline_scrutinee(preamble, actual_cond) {
+            Some(inlined) => (&[], Cow::Owned(inlined)),
+            None => (preamble, Cow::Borrowed(actual_cond)),
+        }
+    }
+
     /// Try to inline a scrutinee local into its single-use condition.
     ///
-    /// Recognises the enum/variant pattern-match preamble:
-    /// `[DeclareLocal(X, T), LocalSet(X, value)]` followed by `X == constant`.
-    /// Returns a new `I32Eq(value, constant)` with the local eliminated, or
-    /// `None` if the pattern does not match.
-    fn try_inline_scrutinee(preamble: &[WirInstr], cond: &WirInstr) -> Option<WirInstr> {
-        if preamble.len() != 2 {
-            return None;
-        }
-        let WirInstr::DeclareLocal {
-            name: decl_name, ..
-        } = &preamble[0]
-        else {
+    /// Recognises the enum/variant pattern-match preamble `[LocalSet(X, value)]`
+    /// followed by `X == other` or `other == X`, where nothing else in the
+    /// function names `X`. Returns `value == other`, `value` first since the
+    /// store runs before `other` is evaluated, or `None` if the pattern does
+    /// not match.
+    fn try_inline_scrutinee(&self, preamble: &[WirInstr], cond: &WirInstr) -> Option<WirInstr> {
+        let [WirInstr::LocalSet { local, value }] = preamble else {
             return None;
         };
-        let WirInstr::LocalSet {
-            name: set_name,
-            value,
-        } = &preamble[1]
-        else {
+        // The store and the read in `cond`.
+        if self.local_uses[local.index()] != 2 {
+            return None;
+        }
+        let WirInstr::I32Eq(a, b) = cond else {
             return None;
         };
-        if decl_name != set_name {
+        let other = if a.local_read() == Some(*local) {
+            b
+        } else if b.local_read() == Some(*local) {
+            a
+        } else {
             return None;
-        }
-        if let WirInstr::I32Eq(a, b) = cond {
-            if let WirInstr::LocalGet { name, .. } = a.as_ref()
-                && name == decl_name
-            {
-                return Some(WirInstr::I32Eq(value.clone(), b.clone()));
-            }
-            if let WirInstr::LocalGet { name, .. } = b.as_ref()
-                && name == decl_name
-            {
-                return Some(WirInstr::I32Eq(a.clone(), value.clone()));
-            }
-        }
-        None
+        };
+        Some(WirInstr::I32Eq(value.clone(), other.clone()))
     }
 
     fn write(&mut self, s: &str) {
@@ -2271,7 +2281,7 @@ fn format_abstract_heap_type(ht: &WirAbstractHeapType) -> &'static str {
 mod tests {
     use super::*;
     use crate::hashmap::IndexMap;
-    use crate::wir::{WirMeta, WirName};
+    use crate::wir::{WirFuncId, WirLocals, WirMeta, WirName};
 
     #[test]
     fn an_empty_struct_closes_before_its_comment() {
@@ -2367,6 +2377,112 @@ mod tests {
             Box::new(WirInstr::I32Const(3)),
         );
         assert_eq!(unparse_inline(&call_of_sum), "builtin::i32_clz(1 + 2) + 3");
+    }
+
+    /// A guarded binding stores the scrutinee and compares it in one
+    /// condition, then the arm reads the binding: the store stays in the dump.
+    #[test]
+    fn a_condition_store_the_body_reads_is_kept() {
+        let mut locals = WirLocals::default();
+        let k = locals.add("k".to_string(), WirType::I32);
+        let read_k = || WirInstr::LocalGet {
+            local: k,
+            result_ty: WirType::I32,
+        };
+        let body = vec![WirInstr::If {
+            condition: Box::new(WirInstr::Seq(vec![
+                WirInstr::LocalSet {
+                    local: k,
+                    value: Box::new(WirInstr::I32Const(7)),
+                },
+                WirInstr::I32Eq(Box::new(read_k()), Box::new(WirInstr::I32Const(5))),
+            ])),
+            result: None,
+            then_body: vec![WirInstr::Drop(Box::new(read_k()))],
+            else_body: None,
+        }];
+        let mut package = WirPackage::empty();
+        package
+            .functions
+            .push(WirFunction::for_test("app//f", locals, body));
+        let text = unparse_wir(&package);
+        assert!(text.contains("k = 7;"), "{text}");
+    }
+
+    /// A store folded into the comparison that reads it is printed first, where
+    /// it is evaluated, whichever side reads it.
+    #[test]
+    fn a_folded_store_keeps_its_evaluation_order() {
+        let mut locals = WirLocals::default();
+        let x = locals.add("x".to_string(), WirType::I32);
+        let call = |index: u32, name: &str| WirInstr::Call {
+            func_id: WirFuncId::new(index, name.into()),
+            args: Vec::new(),
+        };
+        let body = vec![WirInstr::If {
+            condition: Box::new(WirInstr::Seq(vec![
+                WirInstr::LocalSet {
+                    local: x,
+                    value: Box::new(call(0, "f")),
+                },
+                WirInstr::I32Eq(
+                    Box::new(call(1, "g")),
+                    Box::new(WirInstr::LocalGet {
+                        local: x,
+                        result_ty: WirType::I32,
+                    }),
+                ),
+            ])),
+            result: None,
+            then_body: vec![WirInstr::Nop],
+            else_body: None,
+        }];
+        let mut package = WirPackage::empty();
+        package
+            .functions
+            .push(WirFunction::for_test("app//h", locals, body));
+        let text = unparse_wir(&package);
+        let f = text.find("f(").unwrap_or_else(|| panic!("{text}"));
+        let g = text.find("g(").unwrap_or_else(|| panic!("{text}"));
+        assert!(f < g, "{text}");
+    }
+
+    /// An `else if` whose condition keeps a store renders it inside the
+    /// `else`, not at the end of the preceding arm.
+    #[test]
+    fn an_else_if_store_stays_on_its_branch() {
+        let mut locals = WirLocals::default();
+        let k = locals.add("k".to_string(), WirType::I32);
+        let read_k = || WirInstr::LocalGet {
+            local: k,
+            result_ty: WirType::I32,
+        };
+        let inner = WirInstr::If {
+            condition: Box::new(WirInstr::Seq(vec![
+                WirInstr::LocalSet {
+                    local: k,
+                    value: Box::new(WirInstr::I32Const(7)),
+                },
+                WirInstr::I32Eq(Box::new(read_k()), Box::new(WirInstr::I32Const(5))),
+            ])),
+            result: None,
+            then_body: vec![WirInstr::Drop(Box::new(read_k()))],
+            else_body: None,
+        };
+        let body = vec![WirInstr::If {
+            condition: Box::new(WirInstr::I32Const(1)),
+            result: None,
+            then_body: vec![WirInstr::Nop],
+            else_body: Some(vec![inner]),
+        }];
+        let mut package = WirPackage::empty();
+        package
+            .functions
+            .push(WirFunction::for_test("app//f", locals, body));
+        let text = unparse_wir(&package);
+        let store = text.find("k = 7;").unwrap_or_else(|| panic!("{text}"));
+        let else_at = text.find("} else").unwrap_or_else(|| panic!("{text}"));
+        assert!(else_at < store, "{text}");
     }
 
     fn unparse_inline(instr: &WirInstr) -> String {
