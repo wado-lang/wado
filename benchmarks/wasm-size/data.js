@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797548597797,
+  "lastUpdate": 1797554303373,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -95689,6 +95689,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 347167,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b876e7ef18dcfd5d1d20c20976be7bd2a61defcc",
+          "message": "Merge pull request #3107 from wado-lang/gfx/exciting-noether-lunu8j\n\nrefactor(wir): index locals into a per-function table",
+          "timestamp": "2026-12-18T09:23:37+09:00",
+          "tree_id": "d7b3696a176aab794e5e6468263bf0ccd2803dfd",
+          "url": "https://github.com/wado-lang/wado/commit/b876e7ef18dcfd5d1d20c20976be7bd2a61defcc"
+        },
+        "date": 1797554303128,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7701,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25825,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 347133,
             "unit": "bytes"
           }
         ]
