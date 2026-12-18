@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797604537701,
+  "lastUpdate": 1797608434289,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -96109,6 +96109,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/94806ed30247a536363c3c36d4f13cfb3e6802f8"
         },
         "date": 1797604537214,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3512,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7693,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25831,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346979,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9b88801adcbe3cec1b31b014b4e76d1ee61a8b4f",
+          "message": "Merge pull request #3105 from wado-lang/claude/closure-bound-upper-3074\n\nfix: a closure-type bound is an upper bound, and every impl match is the solver's",
+          "timestamp": "2026-12-19T00:25:39+09:00",
+          "tree_id": "40993ac664909cb4def47372ee27364fd08bd726",
+          "url": "https://github.com/wado-lang/wado/commit/9b88801adcbe3cec1b31b014b4e76d1ee61a8b4f"
+        },
+        "date": 1797608433576,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
