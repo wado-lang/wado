@@ -320,16 +320,16 @@ fn "array_bounds_elim_version_offset_guard_wir.wado/$cm_export__run"() {
 fn "array_bounds_elim_version_offset_guard_wir.wado/pairs$specialized0"(xs, n) {
     let v: i32;
     let sum: i32;
-    let $cse_26: i32;
-    let $licm_repr_25: ref Array<i32>;
+    let $cse_30: i32;
+    let $licm_repr_29: ref Array<i32>;
     sum = 0;
     v = 0;
-    $licm_repr_25 = xs.repr;
+    $licm_repr_29 = xs.repr;
     if (((((builtin::i64_extend_i32_s(n) + -2_i64) + 1_i64) < 7_i64) & (v >= 0)) & (v <= 2147483646)) & (n <= 2147483645) {
         b30: block {
             l31: loop {
-                break_if b30 local.tee $cse_26(v + 1) >= n;
-                sum = sum + (builtin::array_get_value<i32>($licm_repr_25, v) * builtin::array_get_value<i32>($licm_repr_25, $cse_26));
+                break_if b30 local.tee $cse_30(v + 1) >= n;
+                sum = sum + (builtin::array_get_value<i32>($licm_repr_29, v) * builtin::array_get_value<i32>($licm_repr_29, $cse_30));
                 v = v + 2;
                 continue l31;
             };
@@ -337,12 +337,12 @@ fn "array_bounds_elim_version_offset_guard_wir.wado/pairs$specialized0"(xs, n) {
     } else {
         b32: block {
             l33: loop {
-                break_if b32 local.tee $cse_26(v + 1) >= n;
+                break_if b32 local.tee $cse_30(v + 1) >= n;
                 sum = sum + (if @unlikely(((0 <= v) & (v < 6)) == 0) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(v, 7, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("array_bounds_elim_version_offset_guard_wir.wado:12"), used: 50 });
                     unreachable;
-                }; builtin::array_get_value<i32>($licm_repr_25, v) * builtin::array_get_value<i32>($licm_repr_25, $cse_26));
+                }; builtin::array_get_value<i32>($licm_repr_29, v) * builtin::array_get_value<i32>($licm_repr_29, $cse_30));
                 v = v + 2;
                 continue l33;
             };

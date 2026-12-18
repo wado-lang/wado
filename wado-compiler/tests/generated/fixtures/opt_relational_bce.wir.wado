@@ -183,18 +183,18 @@ global global:opt_relational_bce.wado::$const_obj_2: ref "core:prelude/list.wado
 fn "opt_relational_bce.wado/probe"($mv$bytes$repr, $mv$bytes$used, pos, start, k) {
     let hits: i32;
     let span: i32;
-    let $licm_arith_36: i32;
-    let $licm_arith_38: bool;
+    let $licm_arith_38: i32;
+    let $licm_arith_40: bool;
     span = select i32(span < 8, local.tee span($mv$bytes$used - pos), 8);
     hits = 0;
     span = (k >= 1) & (k < span);
-    $licm_arith_38 = local.tee $licm_arith_36(pos + k) >=u $mv$bytes$used;
+    $licm_arith_40 = local.tee $licm_arith_38(pos + k) >=u $mv$bytes$used;
     if (if (if pos >= -1 -> i32 {
         builtin::i64_extend_i32_s($mv$bytes$used) >= ((builtin::i64_extend_i32_s(pos) + builtin::i64_extend_i32_s(k)) + 0_i64);
     } else {
         0;
     }) -> i32 {
-        builtin::i64_extend_i32_s($mv$bytes$used) >= (builtin::i64_extend_i32_s($licm_arith_36) + 1_i64);
+        builtin::i64_extend_i32_s($mv$bytes$used) >= (builtin::i64_extend_i32_s($licm_arith_38) + 1_i64);
     } else {
         0;
     }) {
@@ -203,7 +203,7 @@ fn "opt_relational_bce.wado/probe"($mv$bytes$repr, $mv$bytes$used, pos, start, k
                 break_if b3 start < 0;
                 break_if b3 (pos - start) <= 0;
                 if span {
-                    hits = hits + (hits = start + k; builtin::array_get_value<u8>($mv$bytes$repr, hits) == builtin::array_get_value<u8>($mv$bytes$repr, $licm_arith_36));
+                    hits = hits + (hits = start + k; builtin::array_get_value<u8>($mv$bytes$repr, hits) == builtin::array_get_value<u8>($mv$bytes$repr, $licm_arith_38));
                 }
                 start = start - 3;
                 continue l4;
@@ -219,11 +219,11 @@ fn "opt_relational_bce.wado/probe"($mv$bytes$repr, $mv$bytes$used, pos, start, k
                         cold_path;
                         "core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(hits, $mv$bytes$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("opt_relational_bce.wado:20"), used: 26 });
                         unreachable;
-                    }; builtin::array_get_value<u8>($mv$bytes$repr, hits) == if @unlikely($licm_arith_38) {
+                    }; builtin::array_get_value<u8>($mv$bytes$repr, hits) == if @unlikely($licm_arith_40) {
                         cold_path;
-                        "core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($licm_arith_36, $mv$bytes$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("opt_relational_bce.wado:20"), used: 26 });
+                        "core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($licm_arith_38, $mv$bytes$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("opt_relational_bce.wado:20"), used: 26 });
                         unreachable;
-                    }; builtin::array_get_value<u8>($mv$bytes$repr, $licm_arith_36));
+                    }; builtin::array_get_value<u8>($mv$bytes$repr, $licm_arith_38));
                 }
                 start = start - 3;
                 continue l7;

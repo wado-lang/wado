@@ -309,26 +309,26 @@ fn "wir_reuse_struct_load_across_call.wado/$cm_export__run"() {
     let $v_2: i32;
     let $v_3: bool;
     let $v_3_seen: bool;
-    let self_19: i32;
+    let self_20: i32;
     let b: ref "wir_reuse_struct_load_across_call.wado//Rows";
-    let $load_2: ref "core:prelude/list.wado//List<i32>";
+    let $contract_arg_0: ref "core:prelude/list.wado//List<i32>";
     "wir_reuse_struct_load_across_call.wado/fill"(local.tee b(struct.new "wir_reuse_struct_load_across_call.wado//Rows" { tag: struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(), used: 0 }, id: struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(), used: 0 } }), black_box(10));
-    $v_1_2 = local.tee self_19(b.tag.used) == 2;
+    $v_1_2 = local.tee self_20(b.tag.used) == 2;
     $v_2_seen = 0;
     $v_3_seen = 0;
     if @unlikely((if $v_1_2 -> i32 {
-        $v_3 = $v_2_seen = local.tee $load_2(b.id).used; if @unlikely(1 >= $v_2_seen) {
+        $v_3 = $v_2_seen = local.tee $contract_arg_0(b.id).used; if @unlikely(1 >= $v_2_seen) {
             cold_path;
             "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(1, $v_2_seen, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("wir_reuse_struct_load_across_call.wado:33"), used: 41 });
             unreachable;
-        }; $v_2 = builtin::array_get_value<i32>($load_2.repr, 1); $v_2_seen = 1; $v_2 == 30;
+        }; $v_2 = builtin::array_get_value<i32>($contract_arg_0.repr, 1); $v_2_seen = 1; $v_2 == 30;
         $v_3_seen = 1;
         $v_3;
     } else {
         0;
     }) == 0) {
         cold_path;
-        "wir_reuse_struct_load_across_call.wado/run$cold0"(self_19, $v_1_2, $v_2, $v_2_seen, $v_3, $v_3_seen);
+        "wir_reuse_struct_load_across_call.wado/run$cold0"(self_20, $v_1_2, $v_2, $v_2_seen, $v_3, $v_3_seen);
         unreachable;
     }
     "wasi/task-return"(0);
