@@ -55,6 +55,9 @@ pub(crate) struct PackageScope {
     /// What the entries reach by `use`: production code. A member outside it
     /// is test code.
     pub(crate) production: IndexSet<ModuleSource>,
+    /// What the members given a world reach. Each such member has a compile of
+    /// its own, which judges it.
+    pub(crate) judged_apart: IndexSet<ModuleSource>,
 }
 
 /// What one module's visibility modifiers mean for liveness, under a scope.

@@ -112,7 +112,11 @@ impl EntryJudge<'_> {
                 continue;
             };
             for mapping in self.mappings.iter().filter(|m| m.world == world) {
-                if self.worlds.get_export(world, &mapping.export_name).is_none() {
+                if self
+                    .worlds
+                    .get_export(world, &mapping.export_name)
+                    .is_none()
+                {
                     report(
                         conformance,
                         format!(

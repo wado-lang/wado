@@ -781,12 +781,15 @@ impl PackageSources {
             .filter(|source| given.contains_key(*source) || load.modules[*source].names_its_world())
             .cloned()
             .collect();
-        let production = reach(entries.iter(), |source| imports(source).iter().collect());
+        let next = |source: &ModuleSource| imports(source).iter().collect();
+        let production = reach(entries.iter(), next);
+        let judged_apart = reach(given.keys(), next);
         PackageScope {
             members: members.to_vec(),
             given,
             entries,
             production,
+            judged_apart,
         }
     }
 
@@ -1980,12 +1983,8 @@ fn build_after_load<H: CompilerHost>(
     let liveness_scope = match &options.package {
         Some(package) => {
             let scope = package.scope(&load_result);
-            // A given entry has a compile of its own, which judges what it reaches.
-            let imports = |source: &ModuleSource| {
-                load_result.imports.get(source).map_or_else(Vec::new, |m| m.iter().collect())
-            };
-            let apart = reach(scope.given.keys(), imports);
-            logger.defer_to_other_compiles(apart.iter().map(ModuleSource::source_path));
+            logger
+                .defer_to_other_compiles(scope.judged_apart.iter().map(ModuleSource::source_path));
             LivenessScope::Package(Box::new(scope))
         }
         None => LivenessScope::Compilation,
