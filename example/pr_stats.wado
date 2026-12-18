@@ -37,11 +37,10 @@ struct PrRecord {
 }
 
 global NO_TYPE: String = "-";
-global OTHER: String = "other";
 
 // The Conventional Commits type of a title, lowercased: what precedes the
-// first `:`, less a `(scope)` and a `!`. A title whose prefix is not a word of
-// letters has none.
+// first `:`, less a `(scope)` and a `!`. A title whose prefix is not one word of
+// letters and hyphens has none.
 
 fn conventional_type(title: &String) -> String {
     let Some([head, _]) = title.split_once(":") else {
@@ -86,22 +85,18 @@ impl Tally {
 // The types that get a column of their own, most frequent first.
 
 fn columns(all: &Tally, top: i32) -> List<String> {
-    let mut types: List<[String, i32]> = [];
-    for let [ty, n] of all.by_type.entries() {
-        types.push([*ty, *n]);
-    }
-    types.sort_by(|a, b| {
-        if a.1 != b.1 {
-            return b.1.cmp(&a.1);
-        }
-        return a.0.cmp(&b.0);
-    });
     let mut cols: List<String> = [];
-    for let [ty, _] of types {
-        if cols.len() < top {
-            cols.push(ty);
-        }
+    for let ty of all.by_type.keys() {
+        cols.push(*ty);
     }
+    cols.sort_by(|a, b| {
+        let [na, nb] = [
+            all.count(a),
+            all.count(b),
+        ];
+        return if na != nb { nb.cmp(&na) } else { a.cmp(b) };
+    });
+    cols.truncate(i32::min(top, cols.len()));
     return cols;
 }
 
@@ -112,7 +107,7 @@ fn print_table(label: String, periods: &TreeMap<String, Tally>, all: &Tally, col
         header.push_str(` ${ty} |`);
         rule.push_str(" ---: |");
     }
-    header.push_str(` ${OTHER} |`);
+    header.push_str(" other |");
     rule.push_str(" ---: |");
     println(header);
     println(rule);
