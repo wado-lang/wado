@@ -23,7 +23,9 @@ A walk over the constants, as Tarjan's algorithm for strongly connected
 components walks a graph. A constant can reach itself, as an inductive type
 reaches its constructors and they reach it, and every constant of such a
 component depends on the same axioms. So a set is final, and cached, only once
-the walk leaves the component's first constant.
+the walk leaves the component's first constant. Lean's `#print axioms` caches
+the set it has when it meets a constant again, so it says `Forest.nil` of
+`checks/axioms/` depends on no axiom.
 -/
 structure Walk where
   /-- The axioms of every constant whose component the walk has left. -/
