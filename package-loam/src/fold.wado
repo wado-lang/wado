@@ -6,7 +6,7 @@ use { Extent } from "./extent.wado";
 use { ComputedOp, CoreNode, Cut, Span } from "./core.wado";
 use { Named } from "./element.wado";
 use { AttrError, Elements, Known, Node, Stored, data_type } from "./graph.wado";
-use { Binary, Comparison, compared_f32, compared_i64 } from "./runtime/hlo.wado";
+use { Binary, Comparison, binary_i64, compared_f32, compared_i64 } from "./runtime/hlo.wado";
 use { Condition, Poly, owe } from "./poly.wado";
 use {
     broadcast_extents,
@@ -775,12 +775,7 @@ fn arithmetic<Op>(op: Binary, a: &Known, b: &Known, operation: &CoreNode<Op>) ->
         [Bools(l), Bools(r)] => {
             let mut out: List<bool> = [];
             for let i of 0..<l.len() {
-                out.push(match op {
-                    _::And => l[i] && r[i],
-                    _::Or => l[i] || r[i],
-                    _::Xor => l[i] != r[i],
-                    _ => unreachable(),
-                });
+                out.push(binary_i64(op, l[i] as i64, r[i] as i64) != 0);
             }
             Elements::Bools(out);
         },
@@ -850,14 +845,7 @@ fn bitwise(op: Binary, l: &Poly, r: &Poly) -> Result<Poly, String> {
     ] else {
         return Result::Err(`${op} of ${*l} and ${*r} is not evaluated where a symbol stands for either`);
     };
-    return Result::Ok(Poly::constant(match op {
-        _::And => a & b,
-        _::Or => a | b,
-        _::Xor => a ^ b,
-        _::ShiftLeft => a << b,
-        _::ShiftRightArithmetic => a >> b,
-        _ => unreachable(),
-    }));
+    return Result::Ok(Poly::constant(binary_i64(op, a, b)));
 }
 
 /// The quotient `l / r`, or for `Remainder` what is left of `l` past it, `l - r
