@@ -1634,13 +1634,20 @@ impl SolverBridge {
                 if written {
                     continue;
                 }
-                program.push_impl(ImplDef {
+                let id = program.push_impl(ImplDef {
                     trait_: Some(trait_),
                     trait_args: vec![],
                     target: target.clone(),
                     params: vec![],
                     origin: ImplOrigin::Written,
                 });
+                // An operator on a primitive gives the primitive back, as a
+                // written impl would state: `<i32 as Add>::Output` is `i32`.
+                if let Some(output) = lowering.known_assoc(trait_, "Output") {
+                    program
+                        .assoc_bindings
+                        .insert(id, vec![(output, target.clone())]);
+                }
             }
         }
     }

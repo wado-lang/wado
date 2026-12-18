@@ -743,8 +743,9 @@ impl Query<'_> {
     /// parameter, which the bounds in force answer, the projection off it as
     /// they state it: a parameter stating another member, or none, is refuted.
     /// Any other answer binding nothing is not: a variable is judged by the
-    /// call that settles it, and a builtin impl states no member. A pin
-    /// naming a parameter still unbound binds it from the member.
+    /// call that settles it, and a rule answering without an impl (a trait
+    /// every type holds, a projection's declared bounds) has no member to
+    /// read. A pin naming a parameter still unbound binds it from the member.
     #[expect(
         clippy::too_many_arguments,
         reason = "one pin check, its parts the match's"
