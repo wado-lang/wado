@@ -107,8 +107,8 @@ use crate::tir::{
     deref_to_layers, hold_hole, to_layers_of, wrapped_reference,
 };
 use crate::tir_place::{
-    Step, base_through, hoist_base, hoist_place, is_literal, local_index, reads_alike_later,
-    reborrowed, source_root, strip_casts,
+    PartBinder, Step, base_through, hoist_base, hoist_place, is_literal, local_index,
+    reads_alike_later, reborrowed, source_root, strip_casts,
 };
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, remap_pattern_locals};
 use crate::token::{Quote, Span};
@@ -6003,7 +6003,7 @@ impl<'a> Reify<'a> {
             this.reify_expr(&compound.target, ctx, None)
         });
         let mut prelude = Vec::new();
-        self.lay_out_place(ctx, &mut place, &mut prelude);
+        self.lay_out(ctx, &mut place, hoist_place, "ca", &mut prelude);
         let rhs = self.reify_expr(&compound.value, ctx, Some(place.type_id));
         let combined = self.build_compound_combined(place.clone(), rhs, op, compound);
         let write = WritePlace::Place(place).write(combined, span);
@@ -7655,26 +7655,24 @@ impl<'a> Reify<'a> {
         what: &str,
         stmts: &mut Vec<TirStmt>,
     ) -> TirExpr {
-        let slots_mut: Vec<bool> = ctx.locals.iter().map(|local| local.is_mut).collect();
-        let type_table = self.tysys.type_table.borrow();
-        hoist_base(&type_table, &slots_mut, &mut place, &mut |part, _| {
-            *part = bind_fresh(ctx, what, part.take(), stmts);
-        });
+        self.lay_out(ctx, &mut place, hoist_base, what, stmts);
         place
     }
 
-    /// [`Self::lay_out_base`] for the place `place` writes, as [`hoist_place`]
-    /// lays it out.
-    fn lay_out_place(
+    /// `place` laid out by `walk`, [`hoist_place`] or [`hoist_base`], each
+    /// part it reads once bound to a fresh local onto `stmts`.
+    fn lay_out(
         &self,
         ctx: &mut FunctionContext,
         place: &mut TirExpr,
+        walk: fn(&TypeTable, &[bool], &mut TirExpr, &mut PartBinder<'_>),
+        what: &str,
         stmts: &mut Vec<TirStmt>,
     ) {
         let slots_mut: Vec<bool> = ctx.locals.iter().map(|local| local.is_mut).collect();
         let type_table = self.tysys.type_table.borrow();
-        hoist_place(&type_table, &slots_mut, place, &mut |part, _| {
-            *part = bind_fresh(ctx, "ca", part.take(), stmts);
+        walk(&type_table, &slots_mut, place, &mut |part, _| {
+            *part = bind_fresh(ctx, what, part.take(), stmts);
         });
     }
 

@@ -339,7 +339,7 @@ pub fn hoist_place(
     type_table: &TypeTable,
     slots_mut: &[bool],
     place: &mut TirExpr,
-    bind: &mut impl FnMut(&mut TirExpr, LetStorage),
+    bind: &mut PartBinder<'_>,
 ) {
     if !matches!(place.kind, TirExprKind::GlobalVarGet { .. }) {
         hoist_steps(type_table, slots_mut, place, bind);
@@ -354,11 +354,14 @@ pub fn slots_mut(params_mut: &[bool], locals: &[TirLocal]) -> Vec<bool> {
     params_mut.iter().copied().chain(locals_mut).collect()
 }
 
+/// What [`hoist_place`] hands each part it reads once.
+pub type PartBinder<'b> = dyn FnMut(&mut TirExpr, LetStorage) + 'b;
+
 fn hoist_steps(
     type_table: &TypeTable,
     slots_mut: &[bool],
     place: &mut TirExpr,
-    bind: &mut impl FnMut(&mut TirExpr, LetStorage),
+    bind: &mut PartBinder<'_>,
 ) {
     match &mut place.kind {
         TirExprKind::FieldAccess { expr, .. }
@@ -408,7 +411,7 @@ pub fn hoist_base(
     type_table: &TypeTable,
     slots_mut: &[bool],
     base: &mut TirExpr,
-    bind: &mut impl FnMut(&mut TirExpr, LetStorage),
+    bind: &mut PartBinder<'_>,
 ) {
     // A borrow, and the element an index accessor lends, are taken afresh
     // of a place, which is laid out instead.
@@ -426,11 +429,7 @@ pub fn hoist_base(
 }
 
 /// [`hoist_place`] for a subscript.
-fn hoist_subscript(
-    slots_mut: &[bool],
-    subscript: &mut TirExpr,
-    bind: &mut impl FnMut(&mut TirExpr, LetStorage),
-) {
+fn hoist_subscript(slots_mut: &[bool], subscript: &mut TirExpr, bind: &mut PartBinder<'_>) {
     if !reads_alike_later(subscript, |index| slots_mut[index as usize]) {
         bind(subscript, LetStorage::Aliased);
     }

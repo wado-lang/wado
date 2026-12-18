@@ -20,8 +20,8 @@ use crate::tir::{
     TirStmt, TirStmtKind, TirUnaryOp, TypeId, assign, capture_source_locals,
 };
 use crate::tir_place::{
-    Step, hoist_place, mut_ref_detaches, past_reinterprets, past_reinterprets_mut, root, slots_mut,
-    step,
+    Step, hoist_place, is_literal, mut_ref_detaches, past_reinterprets, past_reinterprets_mut,
+    root, slots_mut, step,
 };
 use crate::tir_visitor::{TirOptVisitor, TirRefVisitor, opt_walk_expr, opt_walk_stmt};
 use crate::token::Span;
@@ -620,16 +620,7 @@ impl WriteBack<'_> {
         prefix: &mut Vec<TirStmt>,
         storage: LetStorage,
     ) {
-        if matches!(
-            expr.kind,
-            TirExprKind::IntLiteral { .. }
-                | TirExprKind::FloatLiteral { .. }
-                | TirExprKind::BoolLiteral(_)
-                | TirExprKind::CharLiteral(_)
-                | TirExprKind::StringLiteral(_)
-                | TirExprKind::Unit
-                | TirExprKind::Null
-        ) {
+        if is_literal(expr) {
             return;
         }
         let value = expr.take();
