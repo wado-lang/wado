@@ -127,7 +127,7 @@ Moving a copy from a callee into its call sites multiplies it by the number of
 sites.
 
 Also: a `Trait::method(…)` call left in a hot loop (the inliner declined it), and
-`array_set_u8` / `array_get_value` (bounds-checked; one per element is the store floor
+`array_set` / `array_get_value` (bounds-checked; one per element is the store floor
 for `Array<T>`-backed `String` / `List`).
 
 ### A stdlib workaround is a bug report about a pass

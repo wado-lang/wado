@@ -1,6 +1,7 @@
 name: EMI
 
-# A campaign, not a gate — hence no PR trigger.
+# A campaign, not a gate — hence no PR trigger. A failed night starts the
+# `EMI fix` scheduled task, which repairs main.
 on:
   schedule:
     - cron: '0 17 * * *'
@@ -115,3 +116,20 @@ jobs:
         with:
           name: emi-corpus
           path: corpus.txt
+
+  # Only a scheduled run starts it: the task dispatches this workflow after
+  # merging its fix, and a failure there waits for the next night.
+  fix:
+    name: Start the EMI fix task
+    needs: [calibrate, report]
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/start-task
+        with:
+          fire-url: ${{ secrets.EMI_FIX_FIRE_URL }}
+          fire-token: ${{ secrets.EMI_FIX_FIRE_TOKEN }}

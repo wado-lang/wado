@@ -466,7 +466,7 @@ impl u128 {
         let arr = f.buf.internal_raw_bytes_mut();
 
         if is_zero {
-            builtin::array_set_u8(arr, offset, b'0');
+            builtin::array_set(arr, offset, b'0');
         } else {
             let mut pos = offset + digit_count;
             let mut lo: u64 = self.low;
@@ -482,7 +482,7 @@ impl u128 {
                 } else {
                     b'a' + digit - 10;
                 };
-                builtin::array_set_u8(arr, pos, ch as u8);
+                builtin::array_set(arr, pos, ch as u8);
                 // Shift right: move bits from hi into lo
                 // For shift amounts 1,3,4 this works correctly
                 let hi_bits = hi << 64 - shift_u64;

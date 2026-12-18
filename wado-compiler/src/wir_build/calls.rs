@@ -654,27 +654,6 @@ impl FunctionTranslator<'_, '_> {
                     len: Box::new(len),
                 })
             }
-            "array_get_value_u8" => {
-                let arr = self.translate_operand(args[0].expr);
-                let idx = self.translate_operand(args[1].expr);
-                Some(WirInstr::ArrayGetU {
-                    type_id: self.ctx.array_type(self.type_table, TypeTable::U8),
-                    array: Box::new(arr),
-                    index: Box::new(idx),
-                    result_ty: WirType::I32,
-                })
-            }
-            "array_set_u8" => {
-                let arr = self.translate_operand(args[0].expr);
-                let idx = self.translate_operand(args[1].expr);
-                let val = self.translate_operand(args[2].expr);
-                Some(WirInstr::ArraySet {
-                    type_id: self.ctx.array_type(self.type_table, TypeTable::U8),
-                    array: Box::new(arr),
-                    index: Box::new(idx),
-                    value: Box::new(val),
-                })
-            }
             "array_get_value" => {
                 let arr = self.translate_operand(args[0].expr);
                 let idx = self.translate_operand(args[1].expr);

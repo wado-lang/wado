@@ -21,7 +21,7 @@ impl P {
     fn take_digits(&mut self) -> List<i64> {
         let mut out: List<i64> = [];
         while self.pos < 4 {
-            out.push(builtin::array_get_value_u8(&self.repr, self.pos) as i64);
+            out.push(builtin::array_get_value(&self.repr, self.pos) as i64);
             self.pos += 1;
         }
         return out;
@@ -34,7 +34,7 @@ impl P {
         for let d of digits {
             sum += d;
         }
-        return sum + builtin::array_get_value_u8(&raw, 0) as i64;
+        return sum + builtin::array_get_value(&raw, 0) as i64;
     }
 }
 

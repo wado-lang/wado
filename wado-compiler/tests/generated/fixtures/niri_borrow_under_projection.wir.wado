@@ -207,7 +207,7 @@ fn "niri_borrow_under_projection.wado/$cm_export__run"() {
     };
     if is_negative_92 {
         $array_clone_len_3 = 1;
-        builtin::array_set_u8($array_clone_src_1, 0, 45);
+        builtin::array_set<u8>($array_clone_src_1, 0, 45);
     } else {
     }
     if @unlikely(local.tee is_negative_92($array_clone_len_3 + new_used_262) > 16) {
@@ -223,15 +223,15 @@ fn "niri_borrow_under_projection.wado/$cm_export__run"() {
             break_if b26 (new_used_262 - start_349) < 2;
             q = $sroa_value_value_72 /u 100_i64;
             tens = local.tee is_negative_92(builtin::i32_wrap_i64($sroa_value_value_72 - (q * 100_i64))) / 10;
-            builtin::array_set_u8($array_clone_src_1, new_used_262 - 1, (48 + is_negative_92) - (tens * 10));
-            builtin::array_set_u8($array_clone_src_1, new_used_262 - 2, 48 + tens);
+            builtin::array_set<u8>($array_clone_src_1, new_used_262 - 1, (48 + is_negative_92) - (tens * 10));
+            builtin::array_set<u8>($array_clone_src_1, new_used_262 - 2, 48 + tens);
             new_used_262 = new_used_262 - 2;
             $sroa_value_value_72 = q;
             continue l27;
         };
     };
     if new_used_262 > start_349 {
-        builtin::array_set_u8($array_clone_src_1, start_349, 48 + builtin::i32_wrap_i64($sroa_value_value_72 %u 10_i64));
+        builtin::array_set<u8>($array_clone_src_1, start_349, 48 + builtin::i32_wrap_i64($sroa_value_value_72 %u 10_i64));
     }
     $inline_core_prelude_string_wado_String__format_niri_borrow_under_projection_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_39: block {
         break $inline_core_prelude_string_wado_String__format_niri_borrow_under_projection_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_39;
@@ -240,7 +240,7 @@ fn "niri_borrow_under_projection.wado/$cm_export__run"() {
     is_negative_92 = builtin::i32_wrap_i64($sroa_value_value_72 >> 32_i64);
     new_used_262 = "niri_borrow_under_projection.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(new_used_262);
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($array_clone_len_3 + 1)), 0, $array_clone_src_1, 0, $array_clone_len_3);
-    builtin::array_set_u8(new_repr, $array_clone_len_3, 10);
+    builtin::array_set<u8>(new_repr, $array_clone_len_3, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
@@ -271,7 +271,7 @@ fn "core:cbor/write_head"(buf, major, arg) {
             cold_path;
             "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(buf);
         }
-        builtin::array_set_u8(buf.repr, used_6, major);
+        builtin::array_set<u8>(buf.repr, used_6, major);
         buf.used = used_6 + 1;
     } else if arg <=u 255_i64 {
         major = builtin::i32_wrap_i64(mt | 24_i64);
@@ -279,14 +279,14 @@ fn "core:cbor/write_head"(buf, major, arg) {
             cold_path;
             "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(buf);
         }
-        builtin::array_set_u8(local.tee $load_6(buf.repr), used_6, major);
+        builtin::array_set<u8>(local.tee $load_6(buf.repr), used_6, major);
         buf.used = local.tee major(used_6 + 1);
         used_6 = builtin::i32_wrap_i64(arg);
         if @unlikely(major >= builtin::array_len($load_6)) {
             cold_path;
             "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(buf);
         }
-        builtin::array_set_u8(buf.repr, major, used_6);
+        builtin::array_set<u8>(buf.repr, major, used_6);
         buf.used = major + 1;
     } else if arg <=u 65535_i64 {
         major = builtin::i32_wrap_i64(mt | 25_i64);
@@ -294,7 +294,7 @@ fn "core:cbor/write_head"(buf, major, arg) {
             cold_path;
             "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(buf);
         }
-        builtin::array_set_u8(local.tee $load_6(buf.repr), used_6, major);
+        builtin::array_set<u8>(local.tee $load_6(buf.repr), used_6, major);
         buf.used = local.tee major(used_6 + 1);
         if @unlikely(local.tee major(major + 2) > builtin::array_len($load_6)) {
             cold_path;
@@ -307,7 +307,7 @@ fn "core:cbor/write_head"(buf, major, arg) {
                 break_if b41 major >= 2;
                 used_6 = builtin::i32_wrap_i64(arg >>u builtin::i64_extend_i32_s((1 - major) * 8));
                 used_60 = buf.used;
-                builtin::array_set_u8($load_6, used_60, used_6);
+                builtin::array_set<u8>($load_6, used_60, used_6);
                 buf.used = used_60 + 1;
                 major = major + 1;
                 continue l42;
@@ -319,7 +319,7 @@ fn "core:cbor/write_head"(buf, major, arg) {
             cold_path;
             "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(buf);
         }
-        builtin::array_set_u8(local.tee $load_6(buf.repr), used_6, major);
+        builtin::array_set<u8>(local.tee $load_6(buf.repr), used_6, major);
         buf.used = local.tee major(used_6 + 1);
         if @unlikely(local.tee major(major + 4) > builtin::array_len($load_6)) {
             cold_path;
@@ -332,7 +332,7 @@ fn "core:cbor/write_head"(buf, major, arg) {
                 break_if b46 major >= 4;
                 used_6 = builtin::i32_wrap_i64(arg >>u builtin::i64_extend_i32_s((3 - major) * 8));
                 used_60 = buf.used;
-                builtin::array_set_u8($load_6, used_60, used_6);
+                builtin::array_set<u8>($load_6, used_60, used_6);
                 buf.used = used_60 + 1;
                 major = major + 1;
                 continue l47;
@@ -344,7 +344,7 @@ fn "core:cbor/write_head"(buf, major, arg) {
             cold_path;
             "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(buf);
         }
-        builtin::array_set_u8(local.tee $load_6(buf.repr), used_6, major);
+        builtin::array_set<u8>(local.tee $load_6(buf.repr), used_6, major);
         buf.used = local.tee major(used_6 + 1);
         if @unlikely(local.tee major(major + 8) > builtin::array_len($load_6)) {
             cold_path;
@@ -357,7 +357,7 @@ fn "core:cbor/write_head"(buf, major, arg) {
                 break_if b50 major >= 8;
                 used_6 = builtin::i32_wrap_i64(arg >>u builtin::i64_extend_i32_s((7 - major) * 8));
                 used_60 = buf.used;
-                builtin::array_set_u8($load_6, used_60, used_6);
+                builtin::array_set<u8>($load_6, used_60, used_6);
                 buf.used = used_60 + 1;
                 major = major + 1;
                 continue l51;
@@ -384,7 +384,7 @@ fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
         l53: loop {
             break_if b52 i > $licm_arith_9;
             at_5 = src_start + i;
-            v = i8x16.replace_lane(15, i8x16.replace_lane(14, i8x16.replace_lane(13, i8x16.replace_lane(12, i8x16.replace_lane(11, i8x16.replace_lane(10, i8x16.replace_lane(9, i8x16.replace_lane(8, i8x16.replace_lane(7, i8x16.replace_lane(6, i8x16.replace_lane(5, i8x16.replace_lane(4, i8x16.replace_lane(3, i8x16.replace_lane(2, i8x16.replace_lane(1, i8x16.splat(builtin::array_get_value_u8(arr, at_5)), builtin::array_get_value_u8(arr, at_5 + 1)), builtin::array_get_value_u8(arr, at_5 + 2)), builtin::array_get_value_u8(arr, at_5 + 3)), builtin::array_get_value_u8(arr, at_5 + 4)), builtin::array_get_value_u8(arr, at_5 + 5)), builtin::array_get_value_u8(arr, at_5 + 6)), builtin::array_get_value_u8(arr, at_5 + 7)), builtin::array_get_value_u8(arr, at_5 + 8)), builtin::array_get_value_u8(arr, at_5 + 9)), builtin::array_get_value_u8(arr, at_5 + 10)), builtin::array_get_value_u8(arr, at_5 + 11)), builtin::array_get_value_u8(arr, at_5 + 12)), builtin::array_get_value_u8(arr, at_5 + 13)), builtin::array_get_value_u8(arr, at_5 + 14)), builtin::array_get_value_u8(arr, at_5 + 15));
+            v = i8x16.replace_lane(15, i8x16.replace_lane(14, i8x16.replace_lane(13, i8x16.replace_lane(12, i8x16.replace_lane(11, i8x16.replace_lane(10, i8x16.replace_lane(9, i8x16.replace_lane(8, i8x16.replace_lane(7, i8x16.replace_lane(6, i8x16.replace_lane(5, i8x16.replace_lane(4, i8x16.replace_lane(3, i8x16.replace_lane(2, i8x16.replace_lane(1, i8x16.splat(builtin::array_get_value<u8>(arr, at_5)), builtin::array_get_value<u8>(arr, at_5 + 1)), builtin::array_get_value<u8>(arr, at_5 + 2)), builtin::array_get_value<u8>(arr, at_5 + 3)), builtin::array_get_value<u8>(arr, at_5 + 4)), builtin::array_get_value<u8>(arr, at_5 + 5)), builtin::array_get_value<u8>(arr, at_5 + 6)), builtin::array_get_value<u8>(arr, at_5 + 7)), builtin::array_get_value<u8>(arr, at_5 + 8)), builtin::array_get_value<u8>(arr, at_5 + 9)), builtin::array_get_value<u8>(arr, at_5 + 10)), builtin::array_get_value<u8>(arr, at_5 + 11)), builtin::array_get_value<u8>(arr, at_5 + 12)), builtin::array_get_value<u8>(arr, at_5 + 13)), builtin::array_get_value<u8>(arr, at_5 + 14)), builtin::array_get_value<u8>(arr, at_5 + 15));
             builtin::store_v128(ptr + i, v);
             i = i + 16;
             continue l53;
@@ -392,20 +392,20 @@ fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     };
     if i <= (len - 8) {
         $licm_arith_9 = src_start + i;
-        w = ((((((builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, $licm_arith_9)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, $licm_arith_9 + 1)) << 8_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, $licm_arith_9 + 2)) << 16_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, $licm_arith_9 + 3)) << 24_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, $licm_arith_9 + 4)) << 32_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, $licm_arith_9 + 5)) << 40_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, $licm_arith_9 + 6)) << 48_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value_u8(arr, $licm_arith_9 + 7)) << 56_i64);
+        w = ((((((builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 1)) << 8_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 2)) << 16_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 3)) << 24_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 4)) << 32_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 5)) << 40_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 6)) << 48_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 7)) << 56_i64);
         builtin::store_i64(ptr + i, w);
         i = i + 8;
     }
     b55: block {
         l56: loop {
             break_if b55 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
-            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
+            builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, src_start + i));
             i = i + 1;
-            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
+            builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, src_start + i));
             i = i + 1;
-            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
+            builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, src_start + i));
             i = i + 1;
-            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
+            builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, src_start + i));
             i = i + 1;
             continue l56;
         };
@@ -413,7 +413,7 @@ fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     b57: block {
         l58: loop {
             break_if b57 i >= len;
-            builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
+            builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, src_start + i));
             i = i + 1;
             continue l58;
         };

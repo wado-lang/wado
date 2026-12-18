@@ -745,25 +745,6 @@ impl FunctionTranslator<'_, '_> {
         (variant, case)
     }
 
-    /// The WIR struct type of a variant's payload-carrying case.
-    ///
-    /// Only a payload case has a subtype of its own; a unit case shares the base
-    /// variant struct and is told apart by its discriminant.
-    #[track_caller]
-    fn variant_case_type_id(&self, variant: &WirTypeId, case_index: u32) -> WirTypeId {
-        let Some(case_type_id) = self
-            .ctx
-            .variant_case_types
-            .get(&(variant.index(), case_index))
-        else {
-            panic!(
-                "[WIR] case {case_index} of `{}` carries no payload",
-                variant.fq()
-            );
-        };
-        case_type_id.clone()
-    }
-
     /// Read a variant's `discriminant` field off `expr`.
     fn variant_discriminant(&self, variant_type_id: TypeId, expr: WirInstr) -> WirInstr {
         WirInstr::StructGet {
@@ -771,6 +752,27 @@ impl FunctionTranslator<'_, '_> {
             field: WirFieldIdx::VARIANT_DISCRIMINANT,
             expr: Box::new(expr),
             result_ty: WirType::I32,
+        }
+    }
+
+    /// Whether `expr`, a value of variant `variant_type_id`, is `case`: a
+    /// payload case by its struct, a unit case by its discriminant.
+    fn variant_case_test(
+        &self,
+        variant_type_id: TypeId,
+        case: &WirVariantCase,
+        expr: WirInstr,
+    ) -> WirInstr {
+        match case.case_type.clone() {
+            None => WirInstr::I32Eq(
+                Box::new(self.variant_discriminant(variant_type_id, expr)),
+                Box::new(WirInstr::I32Const(case.index as i32)),
+            ),
+            Some(type_id) => WirInstr::RefTest {
+                type_id,
+                nullable: false,
+                expr: Box::new(expr),
+            },
         }
     }
 
@@ -803,20 +805,8 @@ impl FunctionTranslator<'_, '_> {
                 ..
             } => {
                 let scrut_get = self.scrut_get(scrut_local, scrut_type);
-
-                let (variant, case) = self.variant_case(scrut_type, *case_index, variant_name);
-                if case.payload.is_empty() {
-                    WirInstr::I32Eq(
-                        Box::new(self.variant_discriminant(scrut_type, scrut_get)),
-                        Box::new(WirInstr::I32Const(*case_index as i32)),
-                    )
-                } else {
-                    WirInstr::RefTest {
-                        type_id: self.variant_case_type_id(&variant, *case_index),
-                        nullable: false,
-                        expr: Box::new(scrut_get),
-                    }
-                }
+                let (_, case) = self.variant_case(scrut_type, *case_index, variant_name);
+                self.variant_case_test(scrut_type, case, scrut_get)
             }
             PatKind::Range {
                 start,
@@ -1025,9 +1015,7 @@ impl FunctionTranslator<'_, '_> {
                 let (variant, case) = self.variant_case(*enum_type, *case_index, variant_name);
                 // A unit case carries no payload struct, so its bindings can only
                 // be unit-typed — and unit has no Wasm local to bind.
-                let case_has_payload = !case.payload.is_empty();
-                if case_has_payload {
-                    let case_type_id = self.variant_case_type_id(&variant, *case_index);
+                if let Some(case_type_id) = case.case_type.clone() {
                     // Count bindings that actually need the cast result. A
                     // `Wildcard` or literal-shaped sub-pattern doesn't read
                     // any payload field, so it doesn't consume the cast.
@@ -1373,21 +1361,14 @@ impl FunctionTranslator<'_, '_> {
         payload_expr: Operand,
         result_type: TypeId,
     ) -> WirInstr {
-        let (variant, case) = self.variant_case(variant_type, case_index, case_name);
-        let carries_payload = !case.payload.is_empty();
-        let struct_type_id = if carries_payload {
-            self.variant_case_type_id(&variant, case_index)
-        } else {
-            self.ref_type_id(result_type)
-        };
-
+        let (_, case) = self.variant_case(variant_type, case_index, case_name);
         let mut fields = vec![WirInstr::I32Const(case_index as i32)];
-        if !carries_payload {
+        let Some(struct_type_id) = case.case_type.clone() else {
             let (prelude, values) = self.translate_args_erasing_unit(&[payload_expr], true);
             fields.extend(values);
-            let construct = self.struct_new(struct_type_id, fields);
+            let construct = self.struct_new(self.ref_type_id(result_type), fields);
             return self.wrap_call_with_prelude(prelude, construct, result_type, false);
-        }
+        };
         let payload = self.translate_operand(payload_expr);
         let slot_ty = self.struct_field_wir_type(&struct_type_id, WirFieldIdx::variant_payload(0));
         fields.push(self.as_slot(payload, &slot_ty, self.operand_type_id(payload_expr)));
@@ -1399,19 +1380,8 @@ impl FunctionTranslator<'_, '_> {
         let val = self.translate_operand(inner);
         let inner_ty = self.operand_type_id(inner);
 
-        let (variant, case) = self.variant_case_at(inner_ty, case_index);
-        if case.payload.is_empty() {
-            WirInstr::I32Eq(
-                Box::new(self.variant_discriminant(inner_ty, val)),
-                Box::new(WirInstr::I32Const(case_index as i32)),
-            )
-        } else {
-            WirInstr::RefTest {
-                type_id: self.variant_case_type_id(&variant, case_index),
-                nullable: false,
-                expr: Box::new(val),
-            }
-        }
+        let (_, case) = self.variant_case_at(inner_ty, case_index);
+        self.variant_case_test(inner_ty, case, val)
     }
 
     /// Translate variant payload extraction.
@@ -1428,8 +1398,13 @@ impl FunctionTranslator<'_, '_> {
         // extract the variant where its payload belongs — a miscompile the Wasm
         // validator only catches when the two happen to differ in shape, and
         // silently wrong output when they do not.
-        let (variant, _) = self.variant_case_at(inner_ty, case_index);
-        let case_type_id = self.variant_case_type_id(&variant, case_index);
+        let (variant, case) = self.variant_case_at(inner_ty, case_index);
+        let Some(case_type_id) = case.case_type.clone() else {
+            panic!(
+                "[WIR] case {case_index} of `{}` carries no payload",
+                variant.fq()
+            );
+        };
 
         // ref.cast to the case struct, then struct.get the payload field.
         let cast = WirInstr::RefCast {
