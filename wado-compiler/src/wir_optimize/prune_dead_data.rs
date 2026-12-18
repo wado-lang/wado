@@ -13,12 +13,8 @@ pub(super) fn prune_dead_data(module: &mut WirPackage) {
     }
 
     let mut used: IndexSet<u32> = IndexSet::default();
-    for func in &module.functions {
-        if let Some(body) = &func.body {
-            for instr in body {
-                collect_data_refs(instr, &mut used);
-            }
-        }
+    for instr in module.functions.iter().flat_map(|func| &func.body) {
+        collect_data_refs(instr, &mut used);
     }
     for global in &module.globals {
         collect_data_refs(&global.init, &mut used);
@@ -39,12 +35,8 @@ pub(super) fn prune_dead_data(module: &mut WirPackage) {
     }
     module.data = new_data;
 
-    for func in &mut module.functions {
-        if let Some(body) = &mut func.body {
-            for instr in body {
-                remap_data_refs(instr, &remap);
-            }
-        }
+    for instr in module.functions.iter_mut().flat_map(|func| &mut func.body) {
+        remap_data_refs(instr, &remap);
     }
     for global in &mut module.globals {
         remap_data_refs(&mut global.init, &remap);

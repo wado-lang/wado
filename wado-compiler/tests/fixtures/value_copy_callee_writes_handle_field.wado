@@ -18,7 +18,7 @@ impl P {
     fn scan(&mut self) -> i64 {
         let raw = self.repr;
         self.clobber();
-        return builtin::array_get_value_u8(&raw, 0) as i64;
+        return builtin::array_get_value(&raw, 0) as i64;
     }
 }
 
@@ -27,7 +27,7 @@ export fn run() with Stdout {
     builtin::array_set::<u8>(&mut bytes, 0, 1);
     let mut p = P { repr: bytes, pos: 0 };
     let before = p.scan();
-    println(`${before} ${builtin::array_get_value_u8(&p.repr, 0) as i64}`);
+    println(`${before} ${builtin::array_get_value(&p.repr, 0) as i64}`);
 }
 
 __DATA__

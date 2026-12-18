@@ -1,0 +1,65 @@
+// Where the axes meet: a template's holes as a pack, a newtype under a
+// closure bound and behind a reference in a pack bound, each through a
+// bound, a selection and an instance.
+
+trait Tag with () {
+    fn tag(&self) -> i32;
+}
+
+impl Tag for i32 {
+    fn tag(&self) -> i32 { return 1; }
+}
+
+impl Tag for String {
+    fn tag(&self) -> i32 { return 2; }
+}
+
+impl Tag for &i32 {
+    fn tag(&self) -> i32 { return 3; }
+}
+
+fn holes<T: ReflectTemplate<Holes = [..V]>, ..V: Tag>(t: T) -> i32 {
+    let mut sum = 0;
+    for let h of ReflectTemplate::<T>::members() {
+        sum = sum * 10 + h.get(&t).tag();
+    }
+    return sum;
+}
+
+fn each<..T: Tag>(items: [..T]) -> i32 {
+    let mut sum = 0;
+    for let v of items {
+        sum = sum * 10 + v.tag();
+    }
+    return sum;
+}
+
+type Cm = i32;
+
+struct Apply<F> { f: F }
+
+impl<F: fn(Cm) -> Cm> Apply<F> {
+    fn go(&self, v: Cm) -> Cm { return (self.f)(v); }
+}
+
+fn double(v: Cm) -> Cm { return v + v; }
+
+test "a template's holes are a pack each element of which meets the bound" {
+    let n = 5;
+    let s = "x";
+    assert holes(id`a${n}b${s}c`) == 12;
+}
+
+test "a pack mixes references and newtypes" {
+    let c: Cm = 4;
+    let i = 7;
+    assert each([1, "s", &i]) == 123;
+    assert each([c, &i]) == 13;
+}
+
+test "a newtype stands in a closure bound" {
+    let a = Apply { f: double };
+    assert a.go(21 as Cm) == 42 as Cm;
+}
+
+fn id<T>(t: T) -> T { return t; }

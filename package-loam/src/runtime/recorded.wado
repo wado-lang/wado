@@ -19,6 +19,7 @@ use {
     runs_by_picks,
 } from "./experts.wado";
 use {
+    AttentionInputs,
     Binary,
     Comparison,
     Convolution,
@@ -27,6 +28,8 @@ use {
     Backend,
     Graph,
     Quantized,
+    QuantizedWeight,
+    Rotary,
     ScatterDims,
     Slots,
     Unary,
@@ -606,33 +609,14 @@ impl Graph for Recorder {
 
     fn group_query_attention<E: Float, B, S, Q, K, H, P, T, D, Pos, Half, BB, BH, BS, SH>(
         &mut self,
-        q: &Value<E, [B, S, Q]>,
-        k: &Value<E, [B, S, K]>,
-        v: &Value<E, [B, S, K]>,
-        past_k: &Value<E, [B, H, P, D]>,
-        past_v: &Value<E, [B, H, P, D]>,
-        past_length: Option<&Value<i64, [Slots]>>,
-        reach: Option<&Value<i64, [Slots]>>,
-        cos: Option<&Value<E, [Pos, Half]>>,
-        sin: Option<&Value<E, [Pos, Half]>>,
-        bias: Option<&Value<E, [BB, BH, BS, T]>>,
-        sinks: Option<&Value<E, [SH]>>,
+        inputs: &AttentionInputs<Recorder, E, B, S, Q, K, H, P, T, D, Pos, Half, BB, BH, BS, SH>,
         options: &Attention,
     ) -> [Value<E, [B, S, Q]>, Value<E, [B, H, T, D]>, Value<E, [B, H, T, D]>] {
+        let AttentionInputs { q, k, v, past_k, past_v, past_length, reach, rotary, bias, sinks } = *inputs;
         if self.decomposes {
             let attended = decomposed_attention::<Recorder, E, B, S, Q, K, H, P, T, D, Pos, Half, BB, BH, BS, SH>(
                 self,
-                q,
-                k,
-                v,
-                past_k,
-                past_v,
-                past_length,
-                reach,
-                cos,
-                sin,
-                bias,
-                sinks,
+                inputs,
                 options,
             );
             if past_length matches { Some(_) } {
@@ -658,9 +642,9 @@ impl Graph for Recorder {
             operands.push(l.id);
             node.bounded = true;
         }
-        if let Some(c) = cos && let Some(n) = sin {
-            operands.push(c.id);
-            operands.push(n.id);
+        if let Some(r) = rotary {
+            operands.push(r.cos.id);
+            operands.push(r.sin.id);
             node.rotary = true;
         }
         if let Some(b) = bias {
@@ -686,48 +670,30 @@ impl Graph for Recorder {
     fn quantized_product<E: Float, In, N, Blocks, Blob, Z, Out>(
         &mut self,
         a: &Value<E, In>,
-        packed: &Value<u8, [N, Blocks, Blob]>,
-        scales: &Value<E, [N, Blocks]>,
-        zero_points: Option<&Value<u8, [N, Z]>>,
+        weight: &QuantizedWeight<Recorder, E, [N, Blocks, Blob], [N, Blocks], [N, Z]>,
         quantized: &Quantized,
     ) -> Value<E, Out> {
         if self.decomposes {
-            return decomposed_product::<Recorder, E, In, N, Blocks, Blob, Z, Out>(
-                self,
-                a,
-                packed,
-                scales,
-                zero_points,
-                quantized,
-            );
+            return decomposed_product::<Recorder, E, In, N, Blocks, Blob, Z, Out>(self, a, weight, quantized);
         }
         let mut extents = self.extents(a.id);
-        extents[extents.len() - 1] = self.extents(packed.id)[0];
-        let [node, read] = quantized_read([a.id, packed.id, scales.id], zero_points, quantized);
+        extents[extents.len() - 1] = self.extents(weight.packed.id)[0];
+        let [node, read] = quantized_read([a.id, weight.packed.id, weight.scales.id], weight.zero_points, quantized);
         return self.value(Operation::QuantizedProduct(node), read, E::kind(), extents);
     }
 
     fn quantized_gather<E: Float, R, P, I, Blocks, Z, Out>(
         &mut self,
-        packed: &Value<u8, [R, P]>,
+        table: &QuantizedWeight<Recorder, E, [R, P], [R, Blocks], [R, Z]>,
         indices: &Value<i64, I>,
-        scales: &Value<E, [R, Blocks]>,
-        zero_points: Option<&Value<u8, [R, Z]>>,
         quantized: &Quantized,
     ) -> Value<E, Out> {
         if self.decomposes {
-            return decomposed_gather::<Recorder, E, R, P, I, Blocks, Z, Out>(
-                self,
-                packed,
-                indices,
-                scales,
-                zero_points,
-                quantized,
-            );
+            return decomposed_gather::<Recorder, E, R, P, I, Blocks, Z, Out>(self, table, indices, quantized);
         }
         let mut extents = self.extents(indices.id);
-        extents.push(self.extents(packed.id)[1] * (8 / quantized.bits));
-        let [node, read] = quantized_read([packed.id, indices.id, scales.id], zero_points, quantized);
+        extents.push(self.extents(table.packed.id)[1] * (8 / quantized.bits));
+        let [node, read] = quantized_read([table.packed.id, indices.id, table.scales.id], table.zero_points, quantized);
         return self.value(Operation::QuantizedGather(node), read, E::kind(), extents);
     }
 
@@ -1999,18 +1965,14 @@ impl<affine G: Graph> Run<G> {
             QuantizedProduct(q) => E::any::<G>(
                 g.quantized_product::<E, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped>(
                     self.of::<E>(node, 0),
-                    &self.at(g, node, 1),
-                    &self.at(g, node, 2),
-                    optional(&self.zero_points_at(g, node, q)),
+                    &self.weight_at(g, node, 1, q),
                     &q.quantized,
                 ),
             ),
             QuantizedGather(q) => E::any::<G>(
                 g.quantized_gather::<E, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped>(
-                    &self.at(g, node, 0),
+                    &self.weight_at(g, node, 0, q),
                     i64s(self.operand(node, 1)),
-                    &self.at(g, node, 2),
-                    optional(&self.zero_points_at(g, node, q)),
                     &q.quantized,
                 ),
             ),
@@ -2070,12 +2032,25 @@ impl<affine G: Graph> Run<G> {
         };
     }
 
-    /// A quantized node's zero points, its last operand where it has them.
-    fn zero_points_at(&self, g: &G, node: &RecordedNode, q: &QuantizedNode) -> Option<G::Tensor<u8, [Untyped, Untyped]>> {
-        if !q.zero_points {
-            return null;
-        }
-        return Option::Some(self.at(g, node, 3));
+    /// A quantized node's weight: its packed values at operand `packed`, its
+    /// scales at 2, and its zero points last, where it has them.
+    fn weight_at<E: Erasable + Float, Packed>(
+        &self,
+        g: &G,
+        node: &RecordedNode,
+        packed: i32,
+        q: &QuantizedNode,
+    ) -> QuantizedWeight<G, E, Packed, [Untyped, Untyped], [Untyped, Untyped]> {
+        let zero_points: Option<G::Tensor<u8, [Untyped, Untyped]>> = if q.zero_points {
+            Option::Some(self.at(g, node, 3));
+        } else {
+            null;
+        };
+        return QuantizedWeight {
+            packed: &self.at(g, node, packed),
+            scales: &self.at(g, node, 2),
+            zero_points: optional(&zero_points),
+        };
     }
 
     /// The length at `node`'s operand `next` where it is `given`, which then
@@ -2105,14 +2080,14 @@ impl<affine G: Graph> Run<G> {
         let mut next = 5;
         let past_length = self.length_at(g, node, attention.shared, &mut next);
         let bound = self.length_at(g, node, attention.bounded, &mut next);
-        let [cos, sin]: [Option<G::Tensor<E, [Untyped, Untyped]>>, Option<G::Tensor<E, [Untyped, Untyped]>>] = if attention.rotary {
+        let rotary: Option<Rotary<G, E, Untyped, Untyped>> = if attention.rotary {
             next += 2;
-            [
-                Option::Some(self.at(g, node, next - 2)),
-                Option::Some(self.at(g, node, next - 1)),
-            ];
+            Option::Some(Rotary {
+                cos: &self.at(g, node, next - 2),
+                sin: &self.at(g, node, next - 1),
+            });
         } else {
-            [null, null];
+            null;
         };
         let bias: Option<G::Tensor<E, [Untyped, Untyped, Untyped, Untyped]>> = if attention.biased {
             next += 1;
@@ -2126,17 +2101,18 @@ impl<affine G: Graph> Run<G> {
             null;
         };
         let [a, k, v] = g.group_query_attention::<E, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped>(
-            &self.at(g, node, 0),
-            &self.at(g, node, 1),
-            &self.at(g, node, 2),
-            &self.at(g, node, 3),
-            &self.at(g, node, 4),
-            optional(&past_length),
-            optional(&bound),
-            optional(&cos),
-            optional(&sin),
-            optional(&bias),
-            optional(&sinks),
+            &AttentionInputs {
+                q: &self.at(g, node, 0),
+                k: &self.at(g, node, 1),
+                v: &self.at(g, node, 2),
+                past_k: &self.at(g, node, 3),
+                past_v: &self.at(g, node, 4),
+                past_length: optional(&past_length),
+                reach: optional(&bound),
+                rotary,
+                bias: optional(&bias),
+                sinks: optional(&sinks),
+            },
             &attention.options,
         );
         return [

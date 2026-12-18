@@ -1,6 +1,7 @@
 // A default declared on a trait method, with a body or without, or on an
 // interface operation is reified once in its declaration's frame, whether
-// every impl overrides the method, one inherits it, or nothing calls it.
+// every impl overrides the method, one inherits it, or nothing calls it. A
+// trait method's default may name the receiver, the parameter ahead of it.
 
 trait Scale<T> {
     fn scale(&self, by: i32 = 2) -> i32;
@@ -28,6 +29,43 @@ impl Scale<String> for Overrides {
     }
 }
 
+trait Measured with () {
+    fn width(&self) -> i32;
+    fn read(&self, n: i32 = self.width()) -> i32;
+    fn doubled(&self, n: i32 = self.width() * 2) -> i32 {
+        return n;
+    }
+}
+
+struct Narrow { w: i32 }
+
+impl Measured for Narrow {
+    fn width(&self) -> i32 {
+        return self.w;
+    }
+    fn read(&self, n: i32) -> i32 {
+        return n;
+    }
+}
+
+struct Wide {}
+
+impl Measured for Wide {
+    fn width(&self) -> i32 {
+        return 10;
+    }
+    fn read(&self, n: i32) -> i32 {
+        return n + 1;
+    }
+    fn doubled(&self, n: i32) -> i32 {
+        return n + 2;
+    }
+}
+
+fn through<T: Measured>(t: &T) -> i32 {
+    return t.read() + t.doubled();
+}
+
 interface Tally {
     fn add(n: i32 = 1) -> i32;
 }
@@ -48,6 +86,15 @@ test "defaults declared on a trait and an interface" {
     let o = Overrides {};
     assert o.scale() == 20;
     assert o.shift(3) == 9;
+    let n = Narrow { w: 3 };
+    assert n.read() == 3;
+    assert n.doubled() == 6;
+    assert n.read(7) == 7;
+    let w = Wide {};
+    assert w.read() == 11;
+    assert w.doubled() == 22;
+    assert through(&n) == 9;
+    assert through(&w) == 33;
     let mut c = Counter { total: 0 };
     with Tally => &mut c do {
         assert Tally::add() == 1;

@@ -19,7 +19,7 @@ use crate::elaborator::trait_env::TraitEnv;
 use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::lower::plan::value_copy::place::{
-    in_place_binding, is_source_place, names_storage, place_root, source_place_subscripts_mut,
+    in_place_binding, is_source_place, names_storage, place_root,
 };
 use crate::lower::translate::{convert_function_ref, tir_function_key};
 use crate::module_source::ModuleSource;
@@ -32,8 +32,9 @@ use crate::synthesis::common::{cold_path_stmt, marker_stmt_mark};
 use crate::tir::{
     CallArg, FunctionKind, FunctionRef, LetStorage, LocalFrame, TemplateId, TirBlock, TirExpr,
     TirExprKind, TirFunction, TirLocal, TirParam, TirPattern, TirStmt, TirStmtKind, TirUnaryOp,
-    TypeId, assign_stmt,
+    TypeId, assign_stmt, hoist_block,
 };
+use crate::tir_place::hoist_place;
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, remap_locals};
 use crate::type_table::TypeTable;
 
@@ -734,7 +735,7 @@ impl Expander<'_> {
                     return TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span);
                 }
                 if !in_last_arg {
-                    return self.bind_passed(arg, param_type, &mut stmts);
+                    return self.bind_passed(arg, param_type, Sink::Ahead(&mut stmts));
                 }
                 let sink = if i < last_index {
                     Sink::InPlace
@@ -819,64 +820,49 @@ impl Expander<'_> {
         };
         func.clone_from(twin);
         call_type_args.clone_from(type_args);
+        stmts.extend(copied.stmts);
         if !in_last_arg {
-            let type_id = call.type_id;
-            let forwarded = call.take();
-            stmts.extend(copied.stmts);
-            stmts.push(TirStmt::new(TirStmtKind::Expr(forwarded), span));
-            *call = TirExpr::new(
-                TirExprKind::Block(TirBlock::new(stmts, span)),
-                type_id,
-                span,
-            );
+            *call = hoist_block(call.take(), stmts);
             return;
         }
         let last = args
             .iter_mut()
             .last()
             .expect("the clauses ride the last argument");
-        let value = last.expr.take();
-        let (type_id, value_span) = (value.type_id, value.span);
-        stmts.extend(copied.stmts);
-        stmts.push(TirStmt::new(TirStmtKind::Expr(value), value_span));
-        last.expr = TirExpr::new(
-            TirExprKind::Block(TirBlock::new(stmts, value_span)),
-            type_id,
-            value_span,
-        );
+        last.expr = hoist_block(last.expr.take(), stmts);
     }
 
     /// What the clauses read for the parameter `arg` passes, evaluating it
-    /// once: a place a reference parameter takes stays in the call, with its
-    /// subscripts bound, as the callee reads through it only once it runs; any
-    /// other value is bound and read from there. A place read by value stays
-    /// only as the last argument: nothing runs between it and the clauses to
-    /// change what it holds.
+    /// once. A place the callee borrows stays in the call with its parts laid
+    /// out, and the clauses spell it again, as a store back does. So does the
+    /// last argument's place: nothing runs between it and the clauses to
+    /// change what it holds. Any other argument is
+    /// [bound where it is evaluated](Self::bind_passed).
     fn bind_ahead(&mut self, arg: &mut CallArg, param_type: TypeId, mut sink: Sink<'_>) -> TirExpr {
-        let later_args_run = matches!(sink, Sink::InPlace);
-        let borrowed_place = matches!(
+        let borrowed = matches!(
             &arg.expr.kind,
             TirExprKind::Unary { op: TirUnaryOp::Ref | TirUnaryOp::MutRef, expr } if is_source_place(expr, self.items)
         );
-        let place = if borrowed_place {
+        let in_place = matches!(sink, Sink::InPlace);
+        let kept = borrowed
+            || is_source_place(&arg.expr, self.items)
+                && (!in_place || RefKind::from_resolved(self.type_table.get(param_type)).is_some());
+        if !kept {
+            return self.bind_passed(arg, param_type, sink);
+        }
+        let place = if borrowed {
             let TirExprKind::Unary { expr, .. } = &mut arg.expr.kind else {
                 unreachable!("matched above");
             };
             &mut **expr
-        } else if is_source_place(&arg.expr, self.items)
-            && (RefKind::from_resolved(self.type_table.get(param_type)).is_some()
-                || !later_args_run)
-        {
-            &mut arg.expr
         } else {
-            return self.bind_referent(&mut arg.expr, sink.reborrow());
+            &mut arg.expr
         };
-        let items = self.items;
-        for subscript in source_place_subscripts_mut(place, items) {
-            if later_args_run || !matches!(subscript.kind, TirExprKind::Local { .. }) {
-                self.bind(subscript, sink.reborrow());
-            }
-        }
+        let slots_mut = vec![false; self.func.locals.len()];
+        let type_table = self.type_table;
+        hoist_place(type_table, &slots_mut, place, &mut |part, storage| {
+            self.bind(part, storage, sink.reborrow());
+        });
         let read = self.read_of(&arg.expr);
         match self.receiver_borrow(&read, param_type) {
             Some(op) => borrow_of(read, op, param_type),
@@ -884,19 +870,37 @@ impl Expander<'_> {
         }
     }
 
-    /// Bind the value `arg` passes as a `let` in `stmts`, a borrow included,
-    /// and pass the bound local instead: the call follows every `let`, so
-    /// anything it evaluated itself would run after the later arguments.
-    fn bind_passed(
-        &mut self,
-        arg: &mut CallArg,
-        param_type: TypeId,
-        stmts: &mut Vec<TirStmt>,
-    ) -> TirExpr {
+    /// `expr` read again: each binding [`Self::bind`] made in place in it is
+    /// its local.
+    fn read_of(&self, expr: &TirExpr) -> TirExpr {
+        struct Reread;
+        impl TirMutVisitor for Reread {
+            fn visit_expr(&mut self, expr: &mut TirExpr) {
+                if let TirExprKind::Block(block) = &mut expr.kind
+                    && in_place_binding(&block.stmts).is_some()
+                {
+                    let read = block.stmts.pop().expect("a binding ends in its read");
+                    let TirStmtKind::Expr(read) = read.kind else {
+                        unreachable!("matched by `in_place_binding`");
+                    };
+                    *expr = read;
+                    return;
+                }
+                self.walk_expr(expr);
+            }
+        }
+        let mut read = expr.clone();
+        Reread.visit_expr(&mut read);
+        read
+    }
+
+    /// Bind the value `arg` passes, a borrow included, and pass the bound
+    /// local instead.
+    fn bind_passed(&mut self, arg: &mut CallArg, param_type: TypeId, sink: Sink<'_>) -> TirExpr {
         if let Some(op) = self.receiver_borrow(&arg.expr, param_type) {
             arg.expr = borrow_of(arg.expr.take(), op, param_type);
         }
-        self.bind_referent(&mut arg.expr, Sink::Ahead(stmts))
+        self.bind_referent(&mut arg.expr, sink)
     }
 
     /// [`Self::bind`], except that a shared borrow of a value naming no place
@@ -910,12 +914,12 @@ impl Expander<'_> {
             expr,
         } = &mut slot.kind
         else {
-            return self.bind(slot, sink);
+            return self.bind(slot, LetStorage::Planned, sink);
         };
         if names_storage(expr, self.type_table) {
-            return self.bind(slot, sink);
+            return self.bind(slot, LetStorage::Planned, sink);
         }
-        let read = self.bind(expr, sink);
+        let read = self.bind(expr, LetStorage::Planned, sink);
         borrow_of(read, TirUnaryOp::Ref, slot.type_id)
     }
 
@@ -936,8 +940,9 @@ impl Expander<'_> {
     /// says, and answer the read of it. In place it is assigned where it is
     /// evaluated and declared ahead of the statement, as `let x: T;` is and as
     /// a power-assert capture is: a `let` there would scope the local to that
-    /// argument, out of reach of the clauses after it.
-    fn bind(&mut self, slot: &mut TirExpr, sink: Sink<'_>) -> TirExpr {
+    /// argument, out of reach of the clauses after it. Ahead, the `let` takes
+    /// `storage`.
+    fn bind(&mut self, slot: &mut TirExpr, storage: LetStorage, sink: Sink<'_>) -> TirExpr {
         let index = self.func.locals.len() as u32;
         let name = minted_name(CONTRACT_ARG, self.bound);
         let (type_id, span) = (slot.type_id, slot.span);
@@ -966,7 +971,7 @@ impl Expander<'_> {
                     is_mut: in_place,
                     type_id,
                     value,
-                    storage: LetStorage::Planned,
+                    storage,
                 },
                 span,
             )
@@ -992,30 +997,6 @@ impl Expander<'_> {
                 )
             }
         };
-        read
-    }
-
-    /// `expr` read again: each binding [`Self::bind`] made in place in it is
-    /// its local.
-    fn read_of(&self, expr: &TirExpr) -> TirExpr {
-        struct Reread;
-        impl TirMutVisitor for Reread {
-            fn visit_expr(&mut self, expr: &mut TirExpr) {
-                if let TirExprKind::Block(block) = &mut expr.kind
-                    && in_place_binding(&block.stmts).is_some()
-                {
-                    let read = block.stmts.pop().expect("a binding ends in its read");
-                    let TirStmtKind::Expr(read) = read.kind else {
-                        unreachable!("matched by `in_place_binding`");
-                    };
-                    *expr = read;
-                    return;
-                }
-                self.walk_expr(expr);
-            }
-        }
-        let mut read = expr.clone();
-        Reread.visit_expr(&mut read);
         read
     }
 }

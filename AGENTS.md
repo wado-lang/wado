@@ -9,7 +9,7 @@ This document describes how to develop the Wado compiler toolchain.
 - Fix the class — a defect is one instance; fix what admits the class.
 - Design is the user's call — a rule invented to soften a fix's side effect is a design decision: propose it with the trade-off.
 - A settled question is not asked — what a rule here already decides is done, not put to the user.
-- The long-term ideal is always an option — options put to the user include the one that is ideal in the long run, whatever the size of the change it takes, recommended in the words "The long-term ideal is X."
+- The long-term ideal is always an option. The options put to the user include the one that is ideal in the long run, however large the change. Every rule of the specification is provisional, so the ideal may change any of them. Recommend it in the words "The long-term ideal is X."
 
 ## Development
 
@@ -85,6 +85,7 @@ mise run format          # format Rust, Markdown, and Wado files
 ## General Rules
 
 - Read the `documentation` skill before writing or editing any doc, comment, `AGENTS.md`, skill or `.md` file.
+- Write in English.
 - Commit and push each self-contained unit without asking, never onto `main`.
 - Read the whole diff before committing.
 - A defect found mid-task is fixed on the branch in hand, never on a side branch or worktree.

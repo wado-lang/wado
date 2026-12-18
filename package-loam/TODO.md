@@ -18,39 +18,36 @@ The devices keep in step. An item is finished on `Cpu`, `WebGpuBackend` and
 `PjrtBackend` alike, the last under the CPU plugin. A run on a TPU is measured
 beside the roadmap and holds no item up.
 
-1. The ONNX backend node tests. `onnx/backend/test/data/node` is generated
-   rather than checked in, so `tests/conformance/` reaches only the whole
-   graphs in `pytorch-operator/` and `pytorch-converted/`. ONNX's tooling, run
-   as a black box, generates the cases. Finished when `tests/conformance/` runs
-   every case, and each one Loam fails is a `#[TODO]` test, so the run counts
-   the parity left.
-2. A tolerance. What it is is open: for one operator and for a whole model,
+1. A tolerance. What it is is open: for one operator and for a whole model,
    and for a half graph, where onnxruntime computes some operators in f32 and
    others in half. So is how a decoder's token check treats two logits the
    tolerance cannot tell apart. Finished when `design.md` states the tolerance
    and every oracle holds Loam to it.
-3. Several outputs per node. Only `Split`, `If` and `GroupQueryAttention`
-   produce more than one. Stage 0 gives only those three a shape per output.
-   `TopK`, `Dropout`'s mask, `MaxPool`'s indices, `LayerNormalization`'s mean
+2. Several outputs per node. Only `Split`, `If`, `GroupQueryAttention` and
+   `Dropout` produce more than one. Stage 0 gives only those four a shape per
+   output. `TopK`, `MaxPool`'s indices, `LayerNormalization`'s mean
    and inverse deviation, and the recurrent operators name several. Finished
    when a node of any operator produces each output its definition gives.
-4. Every element type. A tensor is held in `f32`, `f16`, `bf16`, `u8`,
+3. Every element type. A tensor is held in `f32`, `f16`, `bf16`, `u8`,
    `i64`, `i32` or `bool` (see Element types and precision). Any other type
    stops the build naming it. Finished when each operator computes over every
    type onnxruntime computes it over but `double` (see Later): every integer
    width, the f8 and 4-bit types, and `string`. Quantization beyond int4 (see
    Element types and precision) says how a block format's type is carried.
-5. The operators of ONNX's default domain. `operators_test.wado` lists the
+4. The operators of ONNX's default domain. `operators_test.wado` lists the
    ones Loam lowers. Any other operator stops the build naming itself. Each
    group is finished when `operators_test.wado` holds each of its operators to
-   onnxruntime at every opset version the operator has.
-   - Comparison and logic: `Equal`, `LessOrEqual`, `Greater`,
-     `GreaterOrEqual`, `Not`, `And`, `Or`, `Xor`, `IsNaN`, `IsInf`, and the
-     bitwise operators. A comparison is an `Expr` step that yields a `bool`, and
-     a mask built from one joins the kernel of the `Where` reading it.
-   - Elementwise arithmetic and activations: `Floor`, `Ceil`, `Round`,
-     `Sign`, `Mod`, the trigonometric and hyperbolic functions, `Swish`,
-     `ThresholdedRelu`, `Shrink`, `Dropout` and `Size`.
+   onnxruntime at every opset version the operator has, over each attribute
+   value and edge value ONNX's backend node tests give the operator.
+   `mise run loam-onnx-node` writes those cases for reading
+   ([`docs/tools.md`](./docs/tools.md#oracles)); no test runs them. Where
+   onnxruntime contradicts the specification, as
+   [the README](./README.md#where-onnxruntime-and-onnx-differ) lists, the case
+   holds Loam to the specification and says why.
+   - Bitwise and logic: `BitwiseAnd`, `BitwiseOr`, `BitwiseXor`,
+     `BitwiseNot`, `BitShift`, and `Equal` over `bool`, which it refuses.
+   - Elementwise arithmetic: `Dropout`'s mask at opsets 7 to 9, of the data's
+     type, which it refuses.
    - Reductions and scans: `ReduceMax`, `ReduceMin`, `ReduceProd`,
      `ReduceLogSumExp`, `ArgMin`, `CumSum`, `CumProd`, `LogCumSumExp`,
      `LogSoftmax` and `Hardmax`.
@@ -87,10 +84,10 @@ beside the roadmap and holds no item up.
    - Signal processing and linear algebra: `DFT`, `STFT`,
      `MelWeightMatrix`, the window operators, `Einsum` and `Det`.
    - The losses: `SoftmaxCrossEntropyLoss` and `NegativeLogLikelihoodLoss`.
-6. The operators of `ai.onnx.ml`. Loam lowers none. Finished when
+5. The operators of `ai.onnx.ml`. Loam lowers none. Finished when
    `operators_test.wado` holds each to onnxruntime at every opset version the
    operator has.
-7. The operators onnxruntime defines beyond ONNX. Loam lowers five, each in
+6. The operators onnxruntime defines beyond ONNX. Loam lowers five, each in
    part:
    - `GroupQueryAttention`, without position ids, interleaved rotation, a
      quantized or windowed cache, a smooth softmax, the scores as an output,
@@ -117,7 +114,7 @@ beside the roadmap and holds no item up.
    `FastGelu`, `QuickGelu`, `RotaryEmbedding` (a rotation of part of each head
    by `rotary_embedding_dim` and one by position ids among the cases) and
    `DynamicQuantizeMatMul`.
-8. Shapes the run computes. Stage 0 evaluates `Shape`, so one whose
+7. Shapes the run computes. Stage 0 evaluates `Shape`, so one whose
    operand the build does not know stops the build. `Slice`, `Range` and
    `ConstantOfShape` read their bounds or their shape at build time, so one the
    run computes stops the build as well. So does a `Range` whose delta has a
@@ -128,7 +125,7 @@ beside the roadmap and holds no item up.
    boundary drawn as a decidability question, as Gale's is, rather than as a
    heuristic. Finished when such a
    graph builds and runs, its shapes checked where the run computes them.
-9. Every model file. Finished when each of these builds:
+8. Every model file. Finished when each of these builds:
    - ONNX local functions. The textual format lets a model carry its own
      function definitions and call them as operators, and the grammar covers
      neither, nor the `@name` attribute reference only a function body can

@@ -13,8 +13,7 @@ use loam_oracle::model::{
     Attr, Dim, FLOAT, Graph, INT32, INT64, Node, f32_tensor, model_proto, node, tensor_proto,
     value_info,
 };
-use loam_oracle::{js_number, onnxruntime};
-use ort::session::Session;
+use loam_oracle::{js_number, onnxruntime, single_threaded};
 use ort::value::{DynValue, Tensor, TensorElementType};
 
 const LENGTHS: [i64; 2] = [3, 10];
@@ -486,8 +485,8 @@ fn main() {
     for (name, nodes) in cases() {
         let path = dir.join(format!("{name}.onnx"));
         std::fs::write(&path, model(name, &nodes)).expect("the model must be writable");
-        let mut session = Session::builder(&environment)
-            .and_then(|mut b| b.commit_from_file(&path))
+        let mut session = single_threaded(&environment)
+            .commit_from_file(&path)
             .expect("onnxruntime must load the model");
         let inputs: Vec<String> = session
             .inputs()

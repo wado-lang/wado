@@ -279,8 +279,6 @@ def array_get_value {α β : Type} [Slot α β] (a : Array α) (i : Int32) : M �
   | some x => if i < 0 then throw .outOfBounds else Slot.read x
   | none => throw .outOfBounds
 
-def array_get_value_u8 (a : Array UInt8) (i : Int32) : M UInt8 := array_get_value a i
-
 def array_len {α : Type} (a : Array α) : M Int32 := pure (Int32.ofNat a.size)
 
 /-- `builtin::array_new::<T>(n)`: `n` elements of `T`'s default, as Wasm's
@@ -294,9 +292,6 @@ outside the array as Wasm's `array.set` does. -/
 def array_set {α β : Type} [Slot α β] (a : Array α) (i : Int32) (v : β) : M (Array α) :=
   if 0 ≤ i ∧ i.toInt.toNat < a.size then pure (a.set! i.toInt.toNat (Slot.write v))
   else throw .outOfBounds
-
-def array_set_u8 (a : Array UInt8) (i : Int32) (v : UInt8) : M (Array UInt8) :=
-  array_set a i v
 
 /-- Whether `[at, at + n)` lies in an array of `size`: Wasm's bounds test for
 `array.fill` and `array.copy`. -/

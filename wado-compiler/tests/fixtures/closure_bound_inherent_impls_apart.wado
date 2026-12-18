@@ -1,0 +1,33 @@
+// Two inherent impls kept apart by their closure bounds alone define the same
+// method name without overlapping.
+
+struct H<F> { f: F }
+
+impl<F: fn()> H<F> { fn arity(&self) -> i32 { return 0; } }
+
+impl<F: fn(i32)> H<F> { fn arity(&self) -> i32 { return 1; } }
+
+struct Pair<A, B> { a: A, b: B }
+
+// `F` meets `T`, and `T` then meets `i32`, which fits no closure bound.
+impl<F: fn()> Pair<F, F> { fn kind(&self) -> i32 { return 0; } }
+
+impl<T> Pair<T, i32> { fn kind(&self) -> i32 { return 1; } }
+
+struct Duo<A, B> { a: A, b: B }
+
+// `F` and `G` both reach `T`, and their bounds admit no one function type.
+impl<F: fn(i32), G: fn(bool)> Duo<F, G> { fn kind(&self) -> i32 { return 2; } }
+
+impl<T> Duo<T, T> { fn kind(&self) -> i32 { return 3; } }
+
+fn zero() { }
+
+fn one(x: i32) { }
+
+test {
+    assert H { f: zero }.arity() == 0;
+    assert H { f: one }.arity() == 1;
+    assert Pair { a: zero, b: zero }.kind() == 0;
+    assert Pair { a: "s", b: 1 }.kind() == 1;
+}

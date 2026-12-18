@@ -7,7 +7,7 @@ mod guest_callbacks;
 
 use super::ProviderMismatch;
 use super::component_context::{CmTypeKey, ComponentModelContext};
-use crate::ast::{AstId, CmImport, NamedType, Type, cm_function_path};
+use crate::ast::{AstId, NamedType, Type, cm_function_path};
 use crate::canonical::{
     CanonicalIntrinsic, CmDecl, CmDeclKind, CmFuturePayload, CmPayloadType, CmScalarType,
     CmStreamPayload,
@@ -20,8 +20,8 @@ use crate::component_model::{
     ERROR_CODE_WADO_NAME, FIELDS_WADO_NAME, InstanceSink, RESPONSE_WADO_NAME, ResourceExports,
     WorldFunctionSite, add_instance_type, alias_outer_instance_type,
     classify_future_payload_from_ast, classify_stream_payload_from_ast, cm_decl_in_interface,
-    cm_instance_key, cm_return_needs_outptr, define_component_type, define_instance_type,
-    export_instance_type, one_per_cm_name, parse_resource_func,
+    cm_return_needs_outptr, define_component_type, define_instance_type, export_instance_type,
+    one_per_cm_name, parse_resource_func,
 };
 use crate::coverage;
 use crate::defs::DefId;
@@ -35,7 +35,8 @@ use crate::synthesis::cm_binding::types::kebab_to_pascal;
 use crate::test_names::{SECTION_NAME, encode};
 use crate::token::Span;
 use crate::wir::{
-    ImportEntry, ImportKind, WirAbstractHeapType, WirImportDesc, WirPackage, WirScalarKind, WirType,
+    ImportEntry, ImportKind, ImportProvider, WirAbstractHeapType, WirImportDesc, WirPackage,
+    WirScalarKind, WirType,
 };
 use crate::wir_build::component_plan::{CmExportType, ComponentPlan, WorldExportPlan};
 use crate::world_registry::fq_name_package;
@@ -59,18 +60,11 @@ pub fn build_component(
     let mut ctx = ComponentModelContext::new();
 
     let nested = project.nested_dependencies();
-    let nested_imports = NirPackage::nested_imports(&nested);
 
     // Generate CM imports. Which interfaces are imported, and in what category,
     // is decided by the WIR-level plan (the single source of truth); codegen
     // reads it rather than re-deriving, and its job is to encode each.
-    generate_cm_imports(
-        &mut builder,
-        &mut ctx,
-        project,
-        &wir_package.import_plan,
-        &nested_imports,
-    );
+    generate_cm_imports(&mut builder, &mut ctx, project, &wir_package.import_plan);
     generate_cm_world_func_imports(&mut builder, &mut ctx, project);
 
     // Type: result unit for run function (needed for task.return)
@@ -188,8 +182,8 @@ pub fn build_component(
                     let aliased_idx = ctx.decl_type_idx(decl.def()).unwrap_or_else(|| {
                         // WASI imports are generated first, so the defining
                         // interface's instance is already available to alias from.
-                        let (instance_key, cm_name) = decl_export(project, decl);
-                        let inst_idx = ctx.instance_idx(&instance_key);
+                        let (interface, cm_name) = decl_export(project, decl);
+                        let inst_idx = ctx.instance_idx(interface);
                         let idx =
                             builder.alias_export(inst_idx, cm_name, ComponentExportKind::Type);
                         ctx.bind_decl_type(decl.def(), idx);
@@ -359,7 +353,7 @@ pub fn build_component(
                 (
                     func_name.clone(),
                     ExportKind::Func,
-                    ctx.core_func_idx(&wasm_export_label(namespace, func_name)),
+                    ctx.core_func_idx(&wasm_export_key(namespace, func_name)),
                 )
             })
             .collect();
@@ -456,7 +450,6 @@ pub fn build_component(
         component_bytes,
         project,
         &wir_package.import_plan,
-        &nested_imports,
         providers,
     )
 }
@@ -533,7 +526,6 @@ fn alias_provided_types(
     project: &NirPackage,
     type_gen: &CmTypeGen,
     interface: &str,
-    instance_key: &str,
     provides: &IndexSet<String>,
 ) {
     let registry = &project.cm_interface_registry;
@@ -553,7 +545,7 @@ fn alias_provided_types(
             continue;
         }
         let idx = builder.alias_export(
-            ctx.instance_idx(instance_key),
+            ctx.instance_idx(interface),
             cm_name,
             ComponentExportKind::Type,
         );
@@ -667,13 +659,12 @@ fn sanitise_wasm_namespace_for_label(namespace: &str) -> String {
         .collect()
 }
 
-/// The core func label of the wasm asset `namespace`'s export `func_name`. Two
-/// assets may export one name, and one may export a name like `realloc`.
-fn wasm_export_label(namespace: &str, func_name: &str) -> String {
-    format!(
-        "wasm-{}.{func_name}",
-        sanitise_wasm_namespace_for_label(namespace)
-    )
+/// The core func key of the wasm asset `namespace`'s export `func_name`. Two
+/// assets may export one name, one may export a name like `realloc`, and two
+/// paths may differ only where a label flattens them, so both parts are kept
+/// whole, quoted.
+fn wasm_export_key(namespace: &str, func_name: &str) -> String {
+    format!("wasm-export {namespace:?} {func_name:?}")
 }
 
 /// Embed each imported wasm module referenced by post-DCE TIR imports
@@ -724,7 +715,7 @@ fn embed_imported_wasm_modules(
         for func_name in used_exports {
             let func =
                 builder.core_alias_export(Some(func_name), instance, func_name, ExportKind::Func);
-            ctx.bind_core_func(&wasm_export_label(namespace, func_name), func);
+            ctx.bind_core_func(&wasm_export_key(namespace, func_name), func);
         }
     }
 }
@@ -861,13 +852,14 @@ fn expose_self_owned_resources(
             &interface_info.path,
             resource_name,
             &cm_name,
-            &interface_info.instance_key(),
+            &interface_info.path,
         );
     }
 }
 
 /// Alias the resource `interface_fq` declares as `resource_name` into the outer
-/// component scope, bound to its declaration.
+/// component scope, bound to its declaration, out of the instance of
+/// `exporter`, the interface whose instance exports it.
 ///
 /// Idempotent, and the one place a resource type reaches outer scope, so every
 /// consumer finds it whichever import phase put it there.
@@ -878,13 +870,13 @@ fn alias_resource_type(
     interface_fq: &str,
     resource_name: &str,
     cm_name: &str,
-    instance_key: &str,
+    exporter: &str,
 ) -> u32 {
     if let Some(idx) = aliased_type_idx(ctx, project, interface_fq, resource_name, cm_name) {
         return idx;
     }
     let idx = builder.alias_export(
-        ctx.instance_idx(instance_key),
+        ctx.instance_idx(exporter),
         cm_name,
         ComponentExportKind::Type,
     );
@@ -968,15 +960,7 @@ fn emit_kiln_world_types(
     });
     export_instance_type(&mut instance_type, "error", error_local);
 
-    let kiln_types = import_instance(
-        builder,
-        ctx,
-        "core:kiln/types@0.1.0",
-        "kiln-types",
-        "kiln-types-instance-type",
-        &instance_type,
-        None,
-    );
+    let kiln_types = import_instance(builder, ctx, "core:kiln/types@0.1.0", &instance_type, None);
 
     let mut aliased: IndexMap<&str, u32> = IndexMap::default();
     for (export_name, wado_name) in [
@@ -1235,10 +1219,10 @@ fn payload_type_to_cm_key(
     }
 }
 
-/// The key of the imported instance whose type exports `decl`, and the CM name
+/// The imported interface whose instance type exports `decl`, and the CM name
 /// it exports `decl` under.
-fn decl_export<'a>(project: &'a NirPackage, decl: &CmDecl) -> (String, &'a str) {
-    let (fq, cm_name) = project
+fn decl_export<'a>(project: &'a NirPackage, decl: &CmDecl) -> (&'a str, &'a str) {
+    project
         .cm_interface_registry
         .declared_cm_type(decl)
         .unwrap_or_else(|| {
@@ -1246,11 +1230,7 @@ fn decl_export<'a>(project: &'a NirPackage, decl: &CmDecl) -> (String, &'a str) 
                 "`{}` is declared by no imported CM interface",
                 decl.name_suffix()
             )
-        });
-    let import = CmImport::parse(fq).unwrap_or_else(|| {
-        panic!("CM interface `{fq}` has no `scheme:pkg/iface` shape");
-    });
-    (cm_instance_key(&import.package, &import.interface), cm_name)
+        })
 }
 
 /// The outer type index a canonical's declaration is bound to, or the alias its
@@ -1894,7 +1874,6 @@ fn generate_cm_imports(
     ctx: &mut ComponentModelContext,
     project: &NirPackage,
     import_plan: &[ImportEntry],
-    nested_imports: &IndexSet<&str>,
 ) {
     let interfaces: IndexMap<String, CmInterfaceInfo> = project
         .cm_interface_registry
@@ -1906,25 +1885,19 @@ fn generate_cm_imports(
             .get(fq)
             .unwrap_or_else(|| panic!("`{fq}` is planned, but not registered"))
     };
-    // The plan lists the imports in the order they are emitted.
+    // The plan lists the imports in the order they are emitted. A composed
+    // dependency's interface is imported as the host's, and
+    // `compose_dependency_components` wires the dependency in afterwards; a
+    // nested one's is bound by `guest_callbacks::nest_dependencies` instead.
     for entry in import_plan {
+        if entry.provider == ImportProvider::Nested {
+            continue;
+        }
         let provides = &entry.provides;
         match entry.kind {
             ImportKind::SharedTypes => import_cli_types(builder, ctx, project),
-            // A `Component` import is emitted like a host interface;
-            // `compose_dependency_components` wires in the dependency afterwards.
-            ImportKind::FunctionInterface
-            | ImportKind::Component
-            | ImportKind::ResourceUsingInterface => {
-                if !nested_imports.contains(entry.fq.as_str()) {
-                    import_function_interface(
-                        builder,
-                        ctx,
-                        project,
-                        interface(&entry.fq),
-                        provides,
-                    );
-                }
+            ImportKind::FunctionInterface | ImportKind::ResourceUsingInterface => {
+                import_function_interface(builder, ctx, project, interface(&entry.fq), provides);
             }
             ImportKind::ResourceDefiningInterface => {
                 import_resource_defining_interface(
@@ -1951,26 +1924,25 @@ fn generate_cm_imports(
     }
 }
 
-/// Import `interface` as an instance of `instance_type`, which `type_name`
-/// labels, and name the instance `key`. `error_code` is the CM name the
-/// instance type exports its `error-code` under, if it does.
+/// Import `interface` as an instance of `instance_type`, named by the
+/// interface's FQ. `error_code` is the CM name the instance type exports its
+/// `error-code` under, if it does.
 fn import_instance(
     builder: &mut ComponentBuilder,
     ctx: &mut ComponentModelContext,
     interface: &str,
-    key: &str,
-    type_name: &str,
     instance_type: &InstanceType,
     error_code: Option<&str>,
 ) -> u32 {
-    let instance_type_idx = builder.type_instance(Some(type_name), instance_type);
+    let instance_type_idx =
+        builder.type_instance(Some(&format!("{interface}-instance-type")), instance_type);
     let instance = builder.import(
         interface,
         wasm_encoder::ComponentTypeRef::Instance(instance_type_idx),
     );
-    ctx.bind_instance(key, instance);
+    ctx.bind_instance(interface, instance);
     if let Some(cm_name) = error_code {
-        ctx.record_instance_error_code(key, cm_name);
+        ctx.record_instance_error_code(interface, cm_name);
     }
     instance
 }
@@ -2005,8 +1977,6 @@ fn import_cli_types(
         builder,
         ctx,
         &cli_types_interface,
-        "cli-types",
-        "types-instance-type",
         &instance_type,
         Some(error_code_cm_name),
     );
@@ -2054,7 +2024,6 @@ fn import_function_interface(
             .map(|(wado_name, _)| (interface_info.path.clone(), wado_name.to_string())),
     );
 
-    let instance_type_name = format!("{}-instance-type", interface_info.interface);
     let mut type_gen = import_type_gen(&interface_info.path, project, ctx);
     let exported_error_code: Option<String>;
     let instance_type = {
@@ -2118,27 +2087,18 @@ fn import_function_interface(
         builder,
         ctx,
         &interface_info.path,
-        &interface_info.instance_key(),
-        &instance_type_name,
         &instance_type,
         exported_error_code.as_deref(),
     );
 
     expose_self_owned_resources(builder, ctx, project, interface_info, &needed_resources);
-    alias_own_error_code(
-        builder,
-        ctx,
-        project,
-        &interface_info.path,
-        &interface_info.instance_key(),
-    );
+    alias_own_error_code(builder, ctx, project, &interface_info.path);
     alias_provided_types(
         builder,
         ctx,
         project,
         &type_gen,
         &interface_info.path,
-        &interface_info.instance_key(),
         provides,
     );
 
@@ -2219,9 +2179,8 @@ fn alias_own_error_code(
     ctx: &mut ComponentModelContext,
     project: &NirPackage,
     interface_fq: &str,
-    instance_key: &str,
 ) {
-    let Some(cm_name) = ctx.instance_error_code(instance_key).map(str::to_string) else {
+    let Some(cm_name) = ctx.instance_error_code(interface_fq).map(str::to_string) else {
         return;
     };
     let Some(def) = error_code_def(project, interface_fq) else {
@@ -2231,7 +2190,7 @@ fn alias_own_error_code(
         return;
     }
     let idx = builder.alias_export(
-        ctx.instance_idx(instance_key),
+        ctx.instance_idx(interface_fq),
         &cm_name,
         ComponentExportKind::Type,
     );
@@ -2341,7 +2300,6 @@ fn import_resource_defining_interface(
         })
         .collect();
 
-    let instance_type_name = format!("{pkg}-types-instance-type");
     let mut type_gen = import_type_gen(types_fq, project, ctx);
     let exported_error_code: Option<String>;
     let instance_type = {
@@ -2376,13 +2334,10 @@ fn import_resource_defining_interface(
 
         instance_type
     };
-    let types_instance = format!("{pkg}-types");
     let instance = import_instance(
         builder,
         ctx,
         types_fq,
-        &types_instance,
-        &instance_type_name,
         &instance_type,
         exported_error_code.as_deref(),
     );
@@ -2390,25 +2345,11 @@ fn import_resource_defining_interface(
     let mut resource_type_indices: Vec<u32> = Vec::with_capacity(http_resources.len());
     for (wado_name, cm_name) in &http_resources {
         resource_type_indices.push(alias_resource_type(
-            builder,
-            ctx,
-            project,
-            types_fq,
-            wado_name,
-            cm_name,
-            &types_instance,
+            builder, ctx, project, types_fq, wado_name, cm_name, types_fq,
         ));
     }
-    alias_own_error_code(builder, ctx, project, types_fq, &types_instance);
-    alias_provided_types(
-        builder,
-        ctx,
-        project,
-        &type_gen,
-        types_fq,
-        &types_instance,
-        provides,
-    );
+    alias_own_error_code(builder, ctx, project, types_fq);
+    alias_provided_types(builder, ctx, project, &type_gen, types_fq, provides);
 
     // Used constructors/methods/statics and the interface's own functions,
     // aliased under their local names and lowered generically by
@@ -2483,7 +2424,6 @@ fn import_interface_with_resource(
         &resource.cm_name,
     );
 
-    let instance_type_name = format!("{}-instance-type", interface_info.interface);
     let instance_type = {
         let mut instance_type = InstanceType::new();
 
@@ -2508,15 +2448,7 @@ fn import_interface_with_resource(
 
         instance_type
     };
-    let instance = import_instance(
-        builder,
-        ctx,
-        &interface_info.path,
-        &interface_info.instance_key(),
-        &instance_type_name,
-        &instance_type,
-        None,
-    );
+    let instance = import_instance(builder, ctx, &interface_info.path, &instance_type, None);
 
     // Expose the resource at outer scope, keyed by the interface that declares
     // it: that is the coordinate every other reader asks for.
@@ -2528,7 +2460,7 @@ fn import_interface_with_resource(
             &resource.source,
             &resource.wado_name,
             &resource.cm_name,
-            &interface_info.instance_key(),
+            &interface_info.path,
         );
     }
 
@@ -2546,15 +2478,7 @@ fn import_type_source(
     interface: &str,
     provides: &IndexSet<String>,
 ) {
-    let cm_import = CmImport::parse(interface).expect("a planned interface FQ");
     let registry = &project.cm_interface_registry;
-
-    // Package-qualified names avoid collisions between same-named interfaces from
-    // different packages (e.g. `wasi:cli/types` vs `wasi:filesystem/types`, both
-    // interface `types`).
-    let instance_name = cm_instance_key(&cm_import.package, &cm_import.interface);
-    let instance_type_name = format!("{instance_name}-instance-type");
-
     let resources: Vec<(String, String)> = registry
         .resources_for_interface(interface)
         .map(|(name, cm_name)| (name.to_string(), cm_name.to_string()))
@@ -2585,34 +2509,18 @@ fn import_type_source(
         builder,
         ctx,
         interface,
-        &instance_name,
-        &instance_type_name,
         &instance_type,
         error_code_cm_name.as_deref(),
     );
 
     for (wado_name, cm_name) in &resources {
         alias_resource_type(
-            builder,
-            ctx,
-            project,
-            interface,
-            wado_name,
-            cm_name,
-            &instance_name,
+            builder, ctx, project, interface, wado_name, cm_name, interface,
         );
     }
 
-    alias_own_error_code(builder, ctx, project, interface, &instance_name);
-    alias_provided_types(
-        builder,
-        ctx,
-        project,
-        &type_gen,
-        interface,
-        &instance_name,
-        provides,
-    );
+    alias_own_error_code(builder, ctx, project, interface);
+    alias_provided_types(builder, ctx, project, &type_gen, interface, provides);
 }
 
 /// Collect a component asset down to the lifted functions the program imports.
@@ -2657,7 +2565,7 @@ fn collect_component_asset(asset: &WasmAsset, project: &NirPackage) -> Vec<u8> {
     .unwrap_or_else(|_| asset.bytes.clone())
 }
 
-/// Compose `program_bytes` with its `ImportKind::Component` dependencies into
+/// Compose `program_bytes` with its `ImportProvider::Component` dependencies into
 /// one standalone component via `wasm-compose`. Each dependency's exported
 /// interface is connected to the program's matching import; leftover host
 /// imports are merged by name. The fused guest-to-guest call elides the CM
@@ -2666,7 +2574,6 @@ fn compose_dependency_components(
     program_bytes: Vec<u8>,
     project: &NirPackage,
     import_plan: &[ImportEntry],
-    nested_imports: &IndexSet<&str>,
     providers: &[ProviderComponent],
 ) -> Result<Vec<u8>, ProviderMismatch> {
     use wasm_compose::graph::{
@@ -2676,7 +2583,7 @@ fn compose_dependency_components(
 
     let dependency_fqs: IndexSet<&str> = import_plan
         .iter()
-        .filter(|e| e.kind == ImportKind::Component && !nested_imports.contains(e.fq.as_str()))
+        .filter(|e| e.provider == ImportProvider::Component && e.kind != ImportKind::WorldFunction)
         .map(|e| e.fq.as_str())
         .collect();
     // A world function (Phase 9) is imported under its label and wired to its
@@ -2917,7 +2824,7 @@ fn alias_interface_func(
     func: &CmFunctionInfo,
 ) {
     let aliased = builder.alias_export(
-        ctx.instance_idx(&interface_info.instance_key()),
+        ctx.instance_idx(&interface_info.path),
         &func.wasi_func_name,
         ComponentExportKind::Func,
     );

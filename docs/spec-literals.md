@@ -1464,6 +1464,14 @@ converts through `Value::from`. An element that reaches no conversion is
 reported with the rule that refused it: the element is not a literal, or the
 slot's type has no `From` for the element's type.
 
+A target that is a type parameter `T` converts through a `From<S>` bound on
+`T`. The literal is typed as `S`, range-checked against `S`, and becomes
+`T::from(literal)`. Of `T`'s `From` bounds, exactly one must have an `S` the
+literal can be typed as; where several do, write `T::from(…)`. A `null` needs
+`T: From<Option<!>>`, which every `Option<U>` meets.
+
+> Not yet implemented: a literal at a type parameter is a type mismatch.
+
 ### `..base` Spread
 
 A key-value literal may carry `..base` members, which merge through
@@ -1538,6 +1546,10 @@ test {
 | Method                  | `Point::distance`            |
 | Method of `Box<String>` | `Box::name`                  |
 | Closure                 | `parent_function::{closure}` |
+| Struct field default    | `Point`                      |
+| Global initializer      | `GLOBAL_NAME`                |
+
+Outside any function, `#function` names the item the literal is written in.
 
 ### `#data`
 

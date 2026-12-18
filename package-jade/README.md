@@ -37,13 +37,21 @@ precision, and two compare by their mathematical value. An exponent of more than
 `schema_for` derives the schema of a Wado type from the shape `core:json`
 writes it in.
 
+<!-- {"source": "./tests/readme_derive_test.wado"} -->
+
 ```wado
 use { schema_for } from "wado-lang:jade";
 use { to_string } from "core:json";
 
-struct Point { x: i32, y: i32 = 0 }
+struct Point {
+    x: i32,
+    y: i32 = 0,
+}
 
-let schema = to_string(&schema_for::<Point>()).unwrap();
+test {
+    let schema = to_string(&schema_for::<Point>()).unwrap();
+    assert schema.contains("\"required\":[\"x\"]");
+}
 ```
 
 `JsonSchema` has no receiver, so a schema is built from the type alone:
@@ -149,14 +157,16 @@ app.post("/users", create_user);   // Req = CreateUser, Res = User
 reports each keyword a document fails, by JSON Pointer into the document and
 into the schema.
 
+<!-- {"source": "./tests/readme_validate_test.wado"} -->
+
 ```wado
-use { println } from "core:cli";
 use { Document, Schema, Validator } from "wado-lang:jade";
 
-let validator = Validator::compile(&Schema::parse(#"{"type": "integer", "minimum": 0}"#).unwrap()).unwrap();
-let doc = Document::parse("-1").unwrap();
-for let e of validator.validate(&doc.root()).unwrap_err() {
-    println(`${e}`);   // ": must be at least 0 (/minimum)"
+test {
+    let validator = Validator::compile(&Schema::parse(#"{"type": "integer", "minimum": 0}"#).unwrap()).unwrap();
+    let doc = Document::parse("-1").unwrap();
+    let errors = validator.validate(&doc.root()).unwrap_err();
+    assert `${errors[0]}` == ": must be at least 0 (/minimum)";
 }
 ```
 
@@ -219,12 +229,28 @@ HTTP request. `SchemaSet::load` fetches the same documents without compiling.
 through `wado-lang:wadopoet`. The code uses `core:serde`'s derived `Serialize` and
 `Deserialize`, and nothing of Jade's.
 
+<!-- {"source": "./tests/readme_generate_test.wado"} -->
+
 ```wado
 use { Schema, generate } from "wado-lang:jade";
 use { ModuleSpec } from "wado-lang:wadopoet";
+use { eval } from "core:eval";
 
-let schema = Schema::parse(#"{"title": "Point", "type": "object", "properties": {"x": {"type": "number"}}, "required": ["x"]}"#).unwrap();
-let source = generate(&schema, &ModuleSpec::new("my-script", ["point.schema.json"])).unwrap();
+test {
+    let schema = Schema::parse(
+        #"{"title": "Point", "type": "object", "properties": {"x": {"type": "number"}}, "required": ["x"]}"#,
+    ).unwrap();
+    let source = generate(&schema, &ModuleSpec::new("my-script", ["point.schema.json"])).unwrap();
+
+    // Run what it wrote: a `Point` serializes as the schema describes.
+    let caller = "use { print, Stdout } from \"core:cli\";
+use { to_string } from \"core:json\";
+export fn run() with Stdout { print(to_string(&Point { x: 1.5 }).unwrap()); }
+";
+    let out = eval(`${source}${caller}`).unwrap();
+    assert out.status matches { Exited(0) };
+    assert out.stdout == #"{"x":1.5}"#;
+}
 ```
 
 `generate_in` does the same for a document of a `SchemaSet`, so a `$ref` into
@@ -237,12 +263,14 @@ whose `$ref` names another file lists the file under `inputs`. The package names
 Jade under `[build-dependencies]`, and the code needs nothing of Jade's at run
 time.
 
+<!-- {"source": "./tests/roundtrip/kiln_test.wado"} -->
+
 ```wado
-use { Order } from "./order.schema.json"
+use { Address, LineItem, Order, OrderStatus } from "./schemas/order.schema.json"
     with {
         generator: {
             module: "wado-lang:jade",
-            inputs: ["./address.schema.json"],
+            inputs: ["./schemas/address.schema.json", "./schemas/common/line.schema.json"],
         },
     };
 ```

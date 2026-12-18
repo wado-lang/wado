@@ -6,7 +6,9 @@
 use crate::graph::DisjointSets;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::parallel::Executor;
-use crate::wir::{PerDefinedFunc, WirInstr, WirPackage, WirTypeDef, WirTypeId};
+use crate::wir::{
+    PerDefinedFunc, WirFieldIdx, WirInstr, WirLocalId, WirLocals, WirPackage, WirTypeDef, WirTypeId,
+};
 
 use super::util::may_exit_enclosing_block;
 
@@ -14,13 +16,11 @@ pub(super) fn forward_struct_field_constants(module: &mut WirPackage, exec: &Exe
     let retained = RetainedParams::of(module);
     let types = &module.types;
     exec.for_each_mut(&mut module.functions, |func| {
-        let Some(body) = func.body.take() else {
-            return;
-        };
+        let body = &mut func.body;
         // Locals connected by plain local-to-local copies share one GC object;
         // mutations and aliasing must apply to the whole group.
-        let copy_groups = collect_copy_groups(&body);
-        let mut aliased = collect_aliased_locals(&body, &retained);
+        let copy_groups = collect_copy_groups(body);
+        let mut aliased = collect_aliased_locals(body, &retained);
         widen_aliased_across_copy_groups(&mut aliased, &copy_groups);
         // Locals assigned exactly once. `local_const` folds a `LocalGet` to its
         // bound constant, which is only sound for single-assignment locals: a
@@ -29,14 +29,12 @@ pub(super) fn forward_struct_field_constants(module: &mut WirPackage, exec: &Exe
         // does not observe — would otherwise leave a later read folding to a
         // stale value. (The `local_const` docstring already assumed single
         // assignment; this enforces it.)
-        let single_assigned = single_assigned_locals(&body);
-        let mut body = body;
+        let single_assigned = single_assigned_locals(body);
         let mut changed = true;
         while changed {
             let mut known = FieldKnowledge::new(types, &aliased, &single_assigned, &copy_groups);
-            changed = forward_fields_in_body(&mut body, &mut known);
+            changed = forward_fields_in_body(body, &mut known);
         }
-        func.body = Some(body);
     });
 }
 
@@ -50,9 +48,8 @@ impl RetainedParams {
             .functions
             .iter()
             .map(|f| {
-                f.param_names
-                    .iter()
-                    .map(|param| f.retains.iter().any(|s| s == param))
+                (0..f.locals.param_count())
+                    .map(|i| f.retains.contains(&WirLocals::param_id(i)))
                     .collect()
             })
             .collect();
@@ -71,21 +68,21 @@ impl RetainedParams {
 /// Locals assigned exactly once across the whole body, counting every
 /// `LocalSet`/`LocalTee`/`MultiValueLocalBind` def including those nested
 /// in subexpressions.
-fn single_assigned_locals(body: &[WirInstr]) -> IndexSet<String> {
-    let mut counts: IndexMap<String, u32> = IndexMap::default();
+fn single_assigned_locals(body: &[WirInstr]) -> IndexSet<WirLocalId> {
+    let mut counts: IndexMap<WirLocalId, u32> = IndexMap::default();
     for instr in body {
         count_assignments_in_instr(instr, &mut counts);
     }
     counts
         .into_iter()
         .filter(|(_, c)| *c == 1)
-        .map(|(name, _)| name)
+        .map(|(local, _)| local)
         .collect()
 }
 
-fn count_assignments_in_instr(instr: &WirInstr, counts: &mut IndexMap<String, u32>) {
-    for name in instr.local_writes() {
-        *counts.entry(name.to_string()).or_insert(0) += 1;
+fn count_assignments_in_instr(instr: &WirInstr, counts: &mut IndexMap<WirLocalId, u32>) {
+    for local in instr.local_writes() {
+        *counts.entry(local).or_insert(0) += 1;
     }
     instr.for_each_child(&mut |child| count_assignments_in_instr(child, counts));
 }
@@ -95,11 +92,11 @@ fn count_assignments_in_instr(instr: &WirInstr, counts: &mut IndexMap<String, u3
 //
 // Nothing else hands a local's object on: a load reads what a store already
 // escaped, and a call's result is a channel its arguments opened at the call.
-fn yielded_locals(value: &WirInstr, out: &mut IndexSet<String>) {
+fn yielded_locals(value: &WirInstr, out: &mut IndexSet<WirLocalId>) {
     match value {
-        WirInstr::LocalGet { name, result_ty } => {
+        WirInstr::LocalGet { local, result_ty } => {
             if result_ty.is_reference() {
-                out.insert(name.clone());
+                out.insert(*local);
             }
         }
         WirInstr::LocalTee { value: inner, .. }
@@ -137,7 +134,7 @@ fn yielded_locals(value: &WirInstr, out: &mut IndexSet<String>) {
 
 /// What a labeled body yields: its fall-through tail and the value of every
 /// branch to its label.
-fn yielded_by_label(body: &[WirInstr], out: &mut IndexSet<String>) {
+fn yielded_by_label(body: &[WirInstr], out: &mut IndexSet<WirLocalId>) {
     if let Some(tail) = body.last() {
         yielded_locals(tail, out);
     }
@@ -150,7 +147,7 @@ fn yielded_by_branches<'a>(
     body: &'a [WirInstr],
     depth: u32,
     carried: Option<&'a WirInstr>,
-    out: &mut IndexSet<String>,
+    out: &mut IndexSet<WirLocalId>,
 ) {
     let mut before = carried;
     for instr in body {
@@ -163,7 +160,7 @@ fn yielded_by_branches_in(
     instr: &WirInstr,
     depth: u32,
     before: Option<&WirInstr>,
-    out: &mut IndexSet<String>,
+    out: &mut IndexSet<WirLocalId>,
 ) {
     let targets_label = match instr {
         WirInstr::Br { depth: d } | WirInstr::BrIf { depth: d, .. } => *d == depth,
@@ -199,43 +196,38 @@ fn yielded_by_branches_in(
     }
 }
 
-/// The group of each local a def may hand another local's object, by name; a
-/// mutation seen through one member is seen through all. Uncopied locals are absent.
-fn collect_copy_groups(body: &[WirInstr]) -> IndexMap<String, u32> {
-    let mut edges: Vec<(String, String)> = Vec::new();
+/// The group of each local a def may hand another local's object; a mutation
+/// seen through one member is seen through all. Uncopied locals are absent.
+fn collect_copy_groups(body: &[WirInstr]) -> IndexMap<WirLocalId, u32> {
+    let mut edges: Vec<(WirLocalId, WirLocalId)> = Vec::new();
     for instr in body {
         collect_copy_edges(instr, &mut edges);
     }
 
-    let mut index_of: IndexMap<String, u32> = IndexMap::default();
+    let mut index_of: IndexMap<WirLocalId, u32> = IndexMap::default();
     let mut sets = DisjointSets::default();
-    let mut intern = |name: &str, sets: &mut DisjointSets| -> u32 {
-        if let Some(i) = index_of.get(name) {
-            return *i;
-        }
-        let i = sets.push();
-        index_of.insert(name.to_string(), i);
-        i
+    let mut intern = |local: WirLocalId, sets: &mut DisjointSets| -> u32 {
+        *index_of.entry(local).or_insert_with(|| sets.push())
     };
-    for (to, from) in &edges {
+    for &(to, from) in &edges {
         let a = intern(to, &mut sets);
         let b = intern(from, &mut sets);
         sets.union(a, b);
     }
 
     let mut groups = IndexMap::default();
-    for (name, i) in &index_of {
-        groups.insert(name.clone(), sets.find(*i));
+    for (&local, i) in &index_of {
+        groups.insert(local, sets.find(*i));
     }
     groups
 }
 
-fn collect_copy_edges(instr: &WirInstr, edges: &mut Vec<(String, String)>) {
-    if let WirInstr::LocalSet { name, value } | WirInstr::LocalTee { name, value } = instr {
+fn collect_copy_edges(instr: &WirInstr, edges: &mut Vec<(WirLocalId, WirLocalId)>) {
+    if let WirInstr::LocalSet { local, value } | WirInstr::LocalTee { local, value } = instr {
         let mut sources = IndexSet::default();
         yielded_locals(value, &mut sources);
         for source in sources {
-            edges.push((name.clone(), source));
+            edges.push((*local, source));
         }
     }
     instr.for_each_child(&mut |child| collect_copy_edges(child, edges));
@@ -243,17 +235,17 @@ fn collect_copy_edges(instr: &WirInstr, edges: &mut Vec<(String, String)>) {
 
 /// Aliasing infects a whole copy group: every member shares the object.
 fn widen_aliased_across_copy_groups(
-    aliased: &mut IndexSet<String>,
-    copy_groups: &IndexMap<String, u32>,
+    aliased: &mut IndexSet<WirLocalId>,
+    copy_groups: &IndexMap<WirLocalId, u32>,
 ) {
     let dirty_groups: IndexSet<u32> = copy_groups
         .iter()
-        .filter(|(name, _)| aliased.contains(name.as_str()))
+        .filter(|(local, _)| aliased.contains(*local))
         .map(|(_, group)| *group)
         .collect();
-    for (name, group) in copy_groups {
+    for (&local, group) in copy_groups {
         if dirty_groups.contains(group) {
-            aliased.insert(name.clone());
+            aliased.insert(local);
         }
     }
 }
@@ -261,7 +253,7 @@ fn widen_aliased_across_copy_groups(
 /// Locals a reference to which outlives any one statement: address taken, or
 /// passed at a parameter position the callee retains. These hold no
 /// fact at all; what escapes at a point in the flow is invalidated there.
-fn collect_aliased_locals(body: &[WirInstr], retained: &RetainedParams) -> IndexSet<String> {
+fn collect_aliased_locals(body: &[WirInstr], retained: &RetainedParams) -> IndexSet<WirLocalId> {
     let mut aliased = IndexSet::default();
     for instr in body {
         collect_aliased_in_instr(instr, &mut aliased, retained, false);
@@ -276,7 +268,7 @@ fn collect_aliased_locals(body: &[WirInstr], retained: &RetainedParams) -> Index
 /// mutation channel, and every real one invalidates the whole copy group.
 fn collect_aliased_in_instr(
     instr: &WirInstr,
-    aliased: &mut IndexSet<String>,
+    aliased: &mut IndexSet<WirLocalId>,
     retained: &RetainedParams,
     in_non_stores_arg: bool,
 ) {
@@ -308,8 +300,8 @@ fn collect_aliased_in_instr(
         // RefAsNonNull of a LocalGet: address taken — but suppress if inside
         // a non-stores call argument (the reference doesn't persist).
         WirInstr::RefAsNonNull(inner) => {
-            if !in_non_stores_arg && let WirInstr::LocalGet { name, .. } = inner.as_ref() {
-                aliased.insert(name.clone());
+            if !in_non_stores_arg && let WirInstr::LocalGet { local, .. } = inner.as_ref() {
+                aliased.insert(*local);
             }
         }
         _ => {}
@@ -320,33 +312,32 @@ fn collect_aliased_in_instr(
 }
 
 /// Known constant field values for locals.
-/// Maps `(local_name, field_name)` → constant `WirInstr`.
 struct FieldKnowledge<'a> {
-    /// Known constant field values: `(local_name, field_name)` → constant value
-    fields: IndexMap<(String, String), WirInstr>,
-    /// Single-assignment locals bound to a constant: `local_name` → const instr.
+    /// Known constant field values: `(local, field)` → constant value
+    fields: IndexMap<(WirLocalId, WirFieldIdx), WirInstr>,
+    /// Single-assignment locals bound to a constant: local → const instr.
     /// A `LocalGet` of one is replaced by the constant, so a materialised
     /// `let _av = obj.f` whose field folds to a constant (`niri_*_preserves_fields`)
     /// propagates into `1 >= _av` and the dead branch prunes. Only locals in
     /// `single_assigned` are recorded here.
-    local_const: IndexMap<String, WirInstr>,
+    local_const: IndexMap<WirLocalId, WirInstr>,
     /// Type definitions for resolving field names by index
     types: &'a [WirTypeDef],
     /// Locals that are aliased and unsafe for field forwarding
-    aliased: &'a IndexSet<String>,
+    aliased: &'a IndexSet<WirLocalId>,
     /// Locals assigned exactly once — the only ones eligible for `local_const`.
-    single_assigned: &'a IndexSet<String>,
+    single_assigned: &'a IndexSet<WirLocalId>,
     /// Copy groups (see `collect_copy_groups`) — mutation invalidation widens
     /// across them.
-    copy_groups: &'a IndexMap<String, u32>,
+    copy_groups: &'a IndexMap<WirLocalId, u32>,
 }
 
 impl<'a> FieldKnowledge<'a> {
     fn new(
         types: &'a [WirTypeDef],
-        aliased: &'a IndexSet<String>,
-        single_assigned: &'a IndexSet<String>,
-        copy_groups: &'a IndexMap<String, u32>,
+        aliased: &'a IndexSet<WirLocalId>,
+        single_assigned: &'a IndexSet<WirLocalId>,
+        copy_groups: &'a IndexMap<WirLocalId, u32>,
     ) -> Self {
         Self {
             fields: IndexMap::default(),
@@ -370,106 +361,95 @@ impl<'a> FieldKnowledge<'a> {
         }
     }
 
-    /// Record known fields from a `StructNew` assigned to `local_name`.
+    /// Record known fields from a `StructNew` assigned to `local`.
     /// Records both constant values and `LocalGet` references.
     /// Skips aliased locals (their fields may be modified through references).
-    fn record_struct_new(&mut self, local_name: &str, type_id: WirTypeId, fields: &[WirInstr]) {
-        if self.aliased.contains(local_name) {
+    fn record_struct_new(&mut self, local: WirLocalId, type_id: WirTypeId, fields: &[WirInstr]) {
+        if self.aliased.contains(&local) {
             return;
         }
-        let Some(WirTypeDef::Struct(st)) = self.types.get(type_id.index() as usize) else {
+        if !matches!(
+            self.types.get(type_id.index() as usize),
+            Some(WirTypeDef::Struct(_))
+        ) {
             return;
-        };
-        for (i, field_def) in st.fields.iter().enumerate() {
-            let Some(field_instr) = fields.get(i) else {
-                continue;
-            };
+        }
+        for (i, field_instr) in fields.iter().enumerate() {
             if !is_forwardable(field_instr) {
                 continue;
             }
             // A `LocalGet` field value means "equals the local's CURRENT
             // value". A def of that local in a later field expression makes
             // the recorded read stale — skip it.
-            if let WirInstr::LocalGet { name: src, .. } = field_instr
+            if let WirInstr::LocalGet { local: src, .. } = field_instr
                 && fields[i + 1..]
                     .iter()
-                    .any(|later| contains_def_of(later, src))
+                    .any(|later| contains_def_of(later, *src))
             {
                 continue;
             }
-            self.fields.insert(
-                (local_name.to_string(), field_def.name.clone()),
-                field_instr.clone(),
-            );
+            let field = WirFieldIdx::new(u32::try_from(i).expect("a struct's fields fit a u32"));
+            self.fields.insert((local, field), field_instr.clone());
         }
     }
 
-    /// Look up a known constant for `local_name.field_name`.
-    fn get(&self, local_name: &str, field_name: &str) -> Option<&WirInstr> {
-        self.fields
-            .get(&(local_name.to_string(), field_name.to_string()))
+    /// Look up a known constant for field `field` of `local`.
+    fn get(&self, local: WirLocalId, field: WirFieldIdx) -> Option<&WirInstr> {
+        self.fields.get(&(local, field))
     }
 
     /// Invalidate all known fields for a local (on reassignment).
     /// Also invalidates entries whose stored value is a `LocalGet` referencing
     /// the reassigned local, since that value is no longer valid.
-    fn invalidate_local(&mut self, local_name: &str) {
-        self.local_const.swap_remove(local_name);
-        self.fields.retain(|(name, _), val| {
-            if name == local_name {
-                return false;
-            }
-            if let WirInstr::LocalGet { name: source, .. } = val
-                && source == local_name
-            {
-                return false;
-            }
-            true
+    fn invalidate_local(&mut self, local: WirLocalId) {
+        self.local_const.swap_remove(&local);
+        self.fields.retain(|(owner, _), val| {
+            *owner != local
+                && !matches!(val, WirInstr::LocalGet { local: source, .. } if *source == local)
         });
     }
 
     /// Invalidate a specific field for a local (on `StructSet`).
-    fn invalidate_field(&mut self, local_name: &str, field_name: &str) {
-        self.fields
-            .swap_remove(&(local_name.to_string(), field_name.to_string()));
+    fn invalidate_field(&mut self, local: WirLocalId, field: WirFieldIdx) {
+        self.fields.swap_remove(&(local, field));
     }
 
-    /// Locals sharing `name`'s object through plain copies (excluding `name`).
-    fn copy_group_members(&self, name: &str) -> Vec<String> {
-        let Some(group) = self.copy_groups.get(name) else {
+    /// Locals sharing `local`'s object through plain copies (excluding `local`).
+    fn copy_group_members(&self, local: WirLocalId) -> Vec<WirLocalId> {
+        let Some(group) = self.copy_groups.get(&local) else {
             return Vec::new();
         };
         self.copy_groups
             .iter()
-            .filter(|(member, g)| *g == group && member.as_str() != name)
-            .map(|(member, _)| member.clone())
+            .filter(|(member, g)| *g == group && **member != local)
+            .map(|(member, _)| *member)
             .collect()
     }
 
     /// Invalidate a local whose object may have been mutated (call argument,
     /// escaped reference). The mutation is visible through every copy-group
     /// member, so the whole group is invalidated.
-    fn invalidate_mutated_local(&mut self, name: &str) {
-        self.invalidate_local(name);
-        for member in self.copy_group_members(name) {
-            self.invalidate_local(&member);
+    fn invalidate_mutated_local(&mut self, local: WirLocalId) {
+        self.invalidate_local(local);
+        for member in self.copy_group_members(local) {
+            self.invalidate_local(member);
         }
     }
 
-    /// Invalidate a field mutated through `name` (`StructSet`), across the
+    /// Invalidate a field mutated through `local` (`StructSet`), across the
     /// whole copy group.
-    fn invalidate_mutated_field(&mut self, name: &str, field_name: &str) {
-        self.invalidate_field(name, field_name);
-        for member in self.copy_group_members(name) {
-            self.invalidate_field(&member, field_name);
+    fn invalidate_mutated_field(&mut self, local: WirLocalId, field: WirFieldIdx) {
+        self.invalidate_field(local, field);
+        for member in self.copy_group_members(local) {
+            self.invalidate_field(member, field);
         }
     }
 }
 
 /// True if `instr`'s subtree contains a def (`LocalSet`/`LocalTee`/
 /// `MultiValueLocalBind`) of `local`.
-fn contains_def_of(instr: &WirInstr, local: &str) -> bool {
-    if instr.local_writes().any(|name| name == local) {
+fn contains_def_of(instr: &WirInstr, local: WirLocalId) -> bool {
+    if instr.local_writes().any(|written| written == local) {
         return true;
     }
     let mut found = false;
@@ -531,7 +511,7 @@ fn forward_fields_in_body(body: &mut [WirInstr], known: &mut FieldKnowledge<'_>)
 //
 // Every instruction putting a value somewhere that outlives the statement
 // belongs here. A store is a point in the flow, so earlier facts still hold.
-fn collect_container_escapes(instr: &WirInstr, names: &mut IndexSet<String>) {
+fn collect_container_escapes(instr: &WirInstr, names: &mut IndexSet<WirLocalId>) {
     match instr {
         WirInstr::StructNew { fields, .. } => {
             for field in fields {
@@ -557,8 +537,8 @@ fn invalidate_handed_over(args: &[WirInstr], known: &mut FieldKnowledge<'_>) {
     for arg in args {
         yielded_locals(arg, &mut names);
     }
-    for name in &names {
-        known.invalidate_mutated_local(name);
+    for &local in &names {
+        known.invalidate_mutated_local(local);
     }
 }
 
@@ -575,8 +555,8 @@ fn invalidate_call_effects_before_rewrite(instr: &WirInstr, known: &mut FieldKno
             invalidate_handed_over(args, known);
         }
         WirInstr::RefAsNonNull(inner) => {
-            if let WirInstr::LocalGet { name, .. } = inner.as_ref() {
-                known.invalidate_mutated_local(name);
+            if let WirInstr::LocalGet { local, .. } = inner.as_ref() {
+                known.invalidate_mutated_local(*local);
             }
         }
         WirInstr::Block { .. } | WirInstr::Seq(_) | WirInstr::Loop { .. } => return,
@@ -598,21 +578,21 @@ fn update_knowledge_from_instr(instr: &WirInstr, known: &mut FieldKnowledge<'_>)
 }
 
 fn record_knowledge_from_instr(instr: &WirInstr, known: &mut FieldKnowledge<'_>) {
-    let WirInstr::LocalSet { name, value } = instr else {
+    let &WirInstr::LocalSet { local, ref value } = instr else {
         return;
     };
     match value.as_ref() {
         // Direct StructNew: record known fields
         WirInstr::StructNew { type_id, fields } => {
-            known.record_struct_new(name, type_id.clone(), fields);
+            known.record_struct_new(local, type_id.clone(), fields);
         }
         // Block whose result is a LocalGet: copy knowledge from that local
         // Block whose result is a StructNew: record its fields
         WirInstr::Block { body, .. } => {
-            if let Some(source_name) = extract_block_result_local(body) {
-                copy_field_knowledge(known, &source_name, name);
+            if let Some(source) = extract_block_result_local(body) {
+                copy_field_knowledge(known, source, local);
             } else if let Some((type_id, fields)) = extract_block_result_struct_new(body) {
-                known.record_struct_new(name, type_id, &fields);
+                known.record_struct_new(local, type_id, &fields);
             }
         }
         // Seq whose tail is a LocalGet: copy knowledge from that local.
@@ -623,24 +603,24 @@ fn record_knowledge_from_instr(instr: &WirInstr, known: &mut FieldKnowledge<'_>)
         // into a plain stmt list — the NIR `Block` translates to a
         // WIR `Seq`, and the tail expression is the result.
         WirInstr::Seq(body) => {
-            if let Some(source_name) = extract_seq_result_local(body) {
-                copy_field_knowledge(known, &source_name, name);
+            if let Some(source) = extract_seq_result_local(body) {
+                copy_field_knowledge(known, source, local);
             } else if let Some((type_id, fields)) = extract_seq_result_struct_new(body) {
-                known.record_struct_new(name, type_id, &fields);
+                known.record_struct_new(local, type_id, &fields);
             }
         }
         // LocalGet: copy knowledge from source local
-        WirInstr::LocalGet { name: source, .. } => {
-            copy_field_knowledge(known, source, name);
+        WirInstr::LocalGet { local: source, .. } => {
+            copy_field_knowledge(known, *source, local);
         }
         // A constant binding `local = <const>`: record it so a later
         // `LocalGet local` folds to the constant. Skip aliased locals
         // (their value can be overwritten through a retained reference).
         v if is_wir_constant(v)
-            && !known.aliased.contains(name)
-            && known.single_assigned.contains(name) =>
+            && !known.aliased.contains(&local)
+            && known.single_assigned.contains(&local) =>
         {
-            known.local_const.insert(name.clone(), v.clone());
+            known.local_const.insert(local, v.clone());
         }
         _ => {}
     }
@@ -671,27 +651,25 @@ fn invalidate_effects_in_instr(
 ) {
     let mut escaped = IndexSet::default();
     collect_container_escapes(instr, &mut escaped);
-    for name in &escaped {
-        known.invalidate_mutated_local(name);
+    for &local in &escaped {
+        known.invalidate_mutated_local(local);
     }
-    for name in instr.local_writes() {
-        known.invalidate_local(name);
+    for local in instr.local_writes() {
+        known.invalidate_local(local);
     }
 
     match instr {
-        WirInstr::StructSet {
-            expr, field_name, ..
-        } => {
+        WirInstr::StructSet { expr, field, .. } => {
             let mut bases = IndexSet::default();
             yielded_locals(expr, &mut bases);
-            for name in &bases {
-                known.invalidate_mutated_field(name, field_name);
+            for &local in &bases {
+                known.invalidate_mutated_field(local, *field);
             }
         }
         // Taking a reference to a local is a mutation channel for it.
         WirInstr::RefAsNonNull(inner) => {
-            if let WirInstr::LocalGet { name, .. } = inner.as_ref() {
-                known.invalidate_mutated_local(name);
+            if let WirInstr::LocalGet { local, .. } = inner.as_ref() {
+                known.invalidate_mutated_local(*local);
             }
         }
         // A callee mutates through the references it is handed whether or not
@@ -769,9 +747,8 @@ fn forward_fields_in_instr(instr: &mut WirInstr, known: &mut FieldKnowledge<'_>)
             }
         }
         // A read of a constant-bound single-assignment local folds to the constant.
-        WirInstr::LocalGet { name, .. } if known.local_const.contains_key(name.as_str()) => {
-            let c = known.local_const.get(name.as_str()).unwrap().clone();
-            *instr = c;
+        WirInstr::LocalGet { local, .. } if known.local_const.contains_key(local) => {
+            *instr = known.local_const[&*local].clone();
             changed = true;
         }
         _ => {
@@ -789,11 +766,9 @@ fn forward_fields_in_instr(instr: &mut WirInstr, known: &mut FieldKnowledge<'_>)
 
 /// Try to replace `StructGet(LocalGet(x), field)` with a known constant.
 fn try_forward_struct_gets(instr: &mut WirInstr, known: &FieldKnowledge<'_>) -> bool {
-    if let WirInstr::StructGet {
-        field_name, expr, ..
-    } = instr
-        && let WirInstr::LocalGet { name, .. } = expr.as_ref()
-        && let Some(const_val) = known.get(name, field_name)
+    if let WirInstr::StructGet { field, expr, .. } = instr
+        && let WirInstr::LocalGet { local, .. } = expr.as_ref()
+        && let Some(const_val) = known.get(*local, *field)
     {
         *instr = const_val.clone();
         return true;
@@ -810,78 +785,50 @@ fn skip_trailing_unreachable(body: &[WirInstr]) -> &[WirInstr] {
     &body[..end]
 }
 
-/// Extract the local name from a block's result value:
-/// `[..., LocalGet { name }, Br { depth: 0 }]`, possibly inside a `Seq`. Only
-/// safe with a single exit, since another path may hand out a different local.
-/// A trailing `Unreachable` is ignored — codegen appends one after a `Br` so the
+/// The value a block hands out at its one exit:
+/// `[..., value, Br { depth: 0 }]`, possibly inside a trailing `Seq`. Only safe
+/// with a single exit, since another path may hand out a different value. A
+/// trailing `Unreachable` is ignored — codegen appends one after a `Br` so the
 /// validator accepts the typed block with a dead fallthrough.
-fn extract_block_result_local(body: &[WirInstr]) -> Option<String> {
+fn block_result_value(body: &[WirInstr]) -> Option<&WirInstr> {
     if count_br_depth_zero(body) != 1 {
         return None;
     }
-    let body = skip_trailing_unreachable(body);
-    // Check last instruction(s) for LocalGet + Br pattern
-    let len = body.len();
-    if len >= 2
-        && let WirInstr::Br { depth: 0 } = &body[len - 1]
-        && let WirInstr::LocalGet { name, .. } = &body[len - 2]
-    {
-        return Some(name.clone());
-    }
-    // Check for Seq([LocalGet, Br]) as the last instruction
-    if let Some(WirInstr::Seq(seq)) = body.last()
-        && seq.len() >= 2
-    {
-        let slen = seq.len();
-        if let WirInstr::Br { depth: 0 } = &seq[slen - 1]
-            && let WirInstr::LocalGet { name, .. } = &seq[slen - 2]
-        {
-            return Some(name.clone());
+    fn value_then_br(instrs: &[WirInstr]) -> Option<&WirInstr> {
+        match skip_trailing_unreachable(instrs) {
+            [.., value, WirInstr::Br { depth: 0 }] => Some(value),
+            _ => None,
         }
     }
-    None
+    value_then_br(body).or_else(|| match skip_trailing_unreachable(body).last() {
+        Some(WirInstr::Seq(seq)) => value_then_br(seq),
+        _ => None,
+    })
 }
 
-/// Extract a `StructNew` from a block's result value:
-/// `[..., StructNew { … }, Br { depth: 0 }]`, possibly inside a `Seq`, returning
-/// its cloned (`type_id`, fields). Only safe with a single exit, since multiple
-/// exits may produce different values. A trailing `Unreachable` is ignored —
-/// codegen appends one after a `Br` for the validator.
+/// The local a block hands out at its one exit ([`block_result_value`]).
+fn extract_block_result_local(body: &[WirInstr]) -> Option<WirLocalId> {
+    match block_result_value(body)? {
+        WirInstr::LocalGet { local, .. } => Some(*local),
+        _ => None,
+    }
+}
+
+/// The `StructNew` a block hands out at its one exit ([`block_result_value`]),
+/// as its cloned (`type_id`, fields).
 fn extract_block_result_struct_new(body: &[WirInstr]) -> Option<(WirTypeId, Vec<WirInstr>)> {
-    // Count Br { depth: 0 } in the block body. If there are multiple, the
-    // block result is ambiguous and we cannot safely forward fields.
-    if count_br_depth_zero(body) != 1 {
-        return None;
+    match block_result_value(body)? {
+        WirInstr::StructNew { type_id, fields } => Some((type_id.clone(), fields.clone())),
+        _ => None,
     }
-
-    let extract = |items: &[WirInstr]| -> Option<(WirTypeId, Vec<WirInstr>)> {
-        let items = skip_trailing_unreachable(items);
-        let len = items.len();
-        if len >= 2
-            && let WirInstr::Br { depth: 0 } = &items[len - 1]
-            && let WirInstr::StructNew { type_id, fields } = &items[len - 2]
-        {
-            return Some((type_id.clone(), fields.clone()));
-        }
-        None
-    };
-
-    if let Some(result) = extract(body) {
-        return Some(result);
-    }
-    let body = skip_trailing_unreachable(body);
-    if let Some(WirInstr::Seq(seq)) = body.last() {
-        return extract(seq);
-    }
-    None
 }
 
-/// Extract the local name from a Seq's result value: the tail instruction is
-/// `LocalGet { name }`. Trailing `Unreachable` instructions are skipped.
-fn extract_seq_result_local(body: &[WirInstr]) -> Option<String> {
+/// Extract the local from a Seq's result value: the tail instruction is
+/// `LocalGet { local }`. Trailing `Unreachable` instructions are skipped.
+fn extract_seq_result_local(body: &[WirInstr]) -> Option<WirLocalId> {
     let body = skip_trailing_unreachable(body);
-    if let Some(WirInstr::LocalGet { name, .. }) = body.last() {
-        return Some(name.clone());
+    if let Some(WirInstr::LocalGet { local, .. }) = body.last() {
+        return Some(*local);
     }
     None
 }
@@ -958,18 +905,18 @@ fn count_br_depth_zero_in_instr(instr: &WirInstr, nesting: u32, count: &mut usiz
 }
 
 /// Copy all known field values from one local to another.
-fn copy_field_knowledge(known: &mut FieldKnowledge<'_>, from: &str, to: &str) {
-    if known.aliased.contains(to) {
+fn copy_field_knowledge(known: &mut FieldKnowledge<'_>, from: WirLocalId, to: WirLocalId) {
+    if known.aliased.contains(&to) {
         return;
     }
-    let entries: Vec<(String, WirInstr)> = known
+    let entries: Vec<(WirFieldIdx, WirInstr)> = known
         .fields
         .iter()
-        .filter(|((name, _), _)| name == from)
-        .map(|((_, field), val)| (field.clone(), val.clone()))
+        .filter(|((owner, _), _)| *owner == from)
+        .map(|((_, field), val)| (*field, val.clone()))
         .collect();
     for (field, val) in entries {
-        known.fields.insert((to.to_string(), field), val);
+        known.fields.insert((to, field), val);
     }
 }
 
@@ -979,16 +926,26 @@ mod tests {
     use crate::wir::{WirField, WirFuncId, WirMeta, WirName, WirStructType, WirType};
     use std::assert_matches;
 
+    /// The locals the tests name, by their index.
+    const NAMES: &[&str] = &[
+        "a", "b", "c", "early", "late", "out", "out1", "out2", "s", "xs", "z",
+    ];
+
+    fn id(name: &str) -> WirLocalId {
+        let index = NAMES.iter().position(|n| *n == name).unwrap();
+        WirLocalId::for_test(index)
+    }
+
     fn local_set(name: &str, value: WirInstr) -> WirInstr {
         WirInstr::LocalSet {
-            name: name.to_string(),
+            local: id(name),
             value: Box::new(value),
         }
     }
 
     fn local_get(name: &str) -> WirInstr {
         WirInstr::LocalGet {
-            name: name.to_string(),
+            local: id(name),
             result_ty: WirType::I32,
         }
     }
@@ -997,7 +954,7 @@ mod tests {
     /// through the references its arguments hand over, and only those.
     fn struct_local_get(name: &str) -> WirInstr {
         WirInstr::LocalGet {
-            name: name.to_string(),
+            local: id(name),
             result_ty: WirType::non_null_ref(test_type_id()),
         }
     }
@@ -1008,34 +965,24 @@ mod tests {
 
     fn test_types() -> Vec<WirTypeDef> {
         vec![
-            WirTypeDef::Struct(WirStructType {
-                name: WirName {
-                    fq: "test//S".to_string(),
-                },
-                fields: vec![WirField {
+            WirTypeDef::Struct(WirStructType::new(
+                "test//S".to_string(),
+                vec![WirField {
                     name: "f".to_string(),
                     ty: WirType::I32,
                     mutable: true,
                 }],
-                meta: WirMeta::default(),
-                generic_origin: None,
-                newtype_origin: None,
-                supertype: None,
-            }),
-            WirTypeDef::Struct(WirStructType {
-                name: WirName {
-                    fq: "test//Outer".to_string(),
-                },
-                fields: vec![WirField {
+                WirMeta::default(),
+            )),
+            WirTypeDef::Struct(WirStructType::new(
+                "test//Outer".to_string(),
+                vec![WirField {
                     name: "child".to_string(),
                     ty: WirType::non_null_ref(test_type_id()),
                     mutable: true,
                 }],
-                meta: WirMeta::default(),
-                generic_origin: None,
-                newtype_origin: None,
-                supertype: None,
-            }),
+                WirMeta::default(),
+            )),
         ]
     }
 
@@ -1053,7 +1000,7 @@ mod tests {
     fn struct_get(local: &str) -> WirInstr {
         WirInstr::StructGet {
             type_id: test_type_id(),
-            field_name: "f".to_string(),
+            field: WirFieldIdx::new(0),
             expr: Box::new(struct_local_get(local)),
             result_ty: WirType::I32,
         }
@@ -1070,7 +1017,7 @@ mod tests {
     fn outer_child_get(local: &str) -> WirInstr {
         WirInstr::StructGet {
             type_id: outer_type_id(),
-            field_name: "child".to_string(),
+            field: WirFieldIdx::new(0),
             expr: Box::new(outer_local_get(local)),
             result_ty: WirType::non_null_ref(test_type_id()),
         }
@@ -1078,7 +1025,7 @@ mod tests {
 
     fn outer_local_get(name: &str) -> WirInstr {
         WirInstr::LocalGet {
-            name: name.to_string(),
+            local: id(name),
             result_ty: WirType::non_null_ref(outer_type_id()),
         }
     }
@@ -1110,8 +1057,8 @@ mod tests {
     fn run_forward_with(
         body: &mut [WirInstr],
         types: &[WirTypeDef],
-        aliased: &IndexSet<String>,
-        copy_groups: &IndexMap<String, u32>,
+        aliased: &IndexSet<WirLocalId>,
+        copy_groups: &IndexMap<WirLocalId, u32>,
     ) {
         let single_assigned = single_assigned_locals(body);
         let mut known = FieldKnowledge::new(types, aliased, &single_assigned, copy_groups);
@@ -1142,7 +1089,7 @@ mod tests {
                 "b",
                 WirInstr::I32Add(
                     Box::new(WirInstr::LocalTee {
-                        name: "a".to_string(),
+                        local: id("a"),
                         value: Box::new(WirInstr::I32Const(10)),
                     }),
                     Box::new(WirInstr::I32Const(0)),
@@ -1154,7 +1101,7 @@ mod tests {
 
         let single_assigned = single_assigned_locals(&body);
         assert!(
-            !single_assigned.contains("a"),
+            !single_assigned.contains(&id("a")),
             "`a` is assigned twice (LocalSet + nested LocalTee), so it is not \
              single-assignment and must be ineligible for the const fold"
         );
@@ -1163,7 +1110,7 @@ mod tests {
 
         assert_matches!(
             set_value(&body[2]),
-            WirInstr::LocalGet { name, .. } if name == "a",
+            WirInstr::LocalGet { local, .. } if *local == id("a"),
             "reassigned `a` must not fold to the stale constant"
         );
     }
@@ -1239,7 +1186,7 @@ mod tests {
         let mut body = vec![
             local_set("a", struct_new(WirInstr::I32Const(1))),
             WirInstr::Drop(Box::new(WirInstr::LocalTee {
-                name: "a".to_string(),
+                local: id("a"),
                 value: Box::new(local_get("z")),
             })),
             local_set("out", struct_get("a")),
@@ -1435,7 +1382,7 @@ mod tests {
             // b.f = 9 → mutates the shared object; invalidates a's fact too
             WirInstr::StructSet {
                 type_id: test_type_id(),
-                field_name: "f".to_string(),
+                field: WirFieldIdx::new(0),
                 expr: Box::new(struct_local_get("b")),
                 value: Box::new(WirInstr::I32Const(9)),
             },

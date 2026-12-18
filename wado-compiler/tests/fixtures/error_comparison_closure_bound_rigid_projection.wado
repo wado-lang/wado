@@ -1,0 +1,15 @@
+// A comparison impl bounded by a closure type reaches no rigid projection the
+// frame states no closure bound on: comparing one is refused, not a crash.
+
+struct Ranked<F> { f: F }
+
+impl<F: fn()> Eq for Ranked<F> { fn eq(&self, other: &Self) -> bool { return true; } }
+
+impl<F: fn()> Ord for Ranked<F> { fn cmp(&self, other: &Self) -> Ordering { return Ordering::Equal; } }
+
+fn less<I: Iterator>(a: Ranked<I::Item>, b: Ranked<I::Item>) -> bool { return a < b; }
+
+export fn run() { }
+
+__DATA__
+{"compile_error": ":10:79: analysis error: operator `<` cannot be applied to type `Ranked<I::Item>`: type does not implement `Ord`"}

@@ -1,0 +1,11 @@
+use { render, format, fenced_code_blocks } from "wado-lang:marl";
+
+test {
+    let page = render("# Title\n\nSome *text*.\n");
+    assert page.html == "<h1 id=\"title\">Title</h1>\n<p>Some <em>text</em>.</p>";
+    assert page.headings.len() == 1;  // the outline: level, GFM slug, and text of each heading
+
+    assert format("*  item\n") == "- item\n";
+    let blocks = fenced_code_blocks("```sh\nls\n```\n");  // each fence's language and body
+    assert blocks.len() == 1;
+}

@@ -16,15 +16,13 @@
 //! keeps no box, so the store of 0 becomes one into the place it names.
 
 use crate::graph::DisjointSets;
-use crate::hashmap::IndexMap;
 use crate::module_source::ModuleSource;
-use crate::name::{
-    RESOURCE_BACKING_FIELD, RESOURCE_HANDLE_FIELD, RESOURCE_OBJECT_STRUCT, wir_type_key,
-};
+use crate::name::{RESOURCE_OBJECT_STRUCT, wir_type_key};
 use crate::wir::{
-    WirAbstractHeapType, WirFuncId, WirFuncType, WirInstr, WirPackage, WirType, WirTypeDef,
-    WirTypeId,
+    WirAbstractHeapType, WirFieldIdx, WirFuncId, WirFuncType, WirInstr, WirLocalId, WirLocals,
+    WirPackage, WirType, WirTypeDef, WirTypeId,
 };
+use crate::wir_build::ResourceField;
 
 use super::util::{collect_pinned_func_ids, may_exit_enclosing_block};
 
@@ -59,7 +57,7 @@ pub(super) fn unbox_handles(module: &mut WirPackage) {
     }
     for (func, function) in module.functions.iter().enumerate() {
         scan.func = func;
-        for instr in function.body.as_deref().unwrap_or(&[]) {
+        for instr in &function.body {
             scan.consume(instr, Sink::Escape);
         }
     }
@@ -68,7 +66,11 @@ pub(super) fn unbox_handles(module: &mut WirPackage) {
         return;
     }
     retype_signatures(module, &places, &unboxed);
-    let mut bodies: Vec<_> = module.functions.iter_mut().map(|f| f.body.take()).collect();
+    let mut bodies: Vec<_> = module
+        .functions
+        .iter_mut()
+        .map(|f| std::mem::take(&mut f.body))
+        .collect();
     for (func, body) in bodies.iter_mut().enumerate() {
         let mut rewrite = Rewrite {
             module,
@@ -76,12 +78,17 @@ pub(super) fn unbox_handles(module: &mut WirPackage) {
             unboxed: &unboxed,
             func,
         };
-        for instr in body.iter_mut().flatten() {
+        for instr in body {
             rewrite.rewrite(instr);
         }
     }
-    for (function, body) in module.functions.iter_mut().zip(bodies) {
+    for (func, (function, body)) in module.functions.iter_mut().zip(bodies).enumerate() {
         function.body = body;
+        for (i, local) in function.locals.iter_mut().enumerate() {
+            if places.locals[func][i].is_some_and(|id| unboxed[id]) {
+                local.ty = WirType::I32;
+            }
+        }
     }
 }
 
@@ -95,11 +102,11 @@ fn handle_box_type(module: &WirPackage) -> Option<u32> {
 }
 
 /// Every place of `$Resource` type, numbered: each function's locals and
-/// parameters by name, and its result.
+/// parameters, by [`WirLocalId::index`], and its result.
 struct Places {
     handle_box: u32,
     count: usize,
-    locals: Vec<IndexMap<String, usize>>,
+    locals: Vec<Vec<Option<usize>>>,
     results: Vec<Option<usize>>,
 }
 
@@ -114,26 +121,15 @@ impl Places {
         };
         for function in &module.functions {
             let ft = module.types[function.type_id.index() as usize].expect_func();
-            let mut locals = IndexMap::default();
-            for (name, ty) in function.param_names.iter().zip(&ft.params) {
-                if is_box(ty) {
-                    let id = places.mint();
-                    locals.insert(name.clone(), id);
-                }
-            }
+            let locals = function
+                .locals
+                .iter()
+                .map(|(_, local)| is_box(&local.ty).then(|| places.mint()))
+                .collect();
             let result = match ft.results.as_slice() {
                 [result] if is_box(result) => Some(places.mint()),
                 _ => None,
             };
-            for (name, ty) in function.declared_locals().iter() {
-                if is_box(ty) {
-                    let id = places.mint();
-                    assert!(
-                        locals.insert(name.to_string(), id).is_none(),
-                        "a function names each local once"
-                    );
-                }
-            }
             places.locals.push(locals);
             places.results.push(result);
         }
@@ -152,15 +148,11 @@ impl Places {
         let pinned_funcs = collect_pinned_func_ids(module);
         let mut pinned = Vec::new();
         for (func, function) in module.functions.iter().enumerate() {
-            if function.body.is_some() && !pinned_funcs.contains(&module.defined_func_index(func)) {
+            if !pinned_funcs.contains(&module.defined_func_index(func)) {
                 continue;
             }
-            pinned.extend(
-                function
-                    .param_names
-                    .iter()
-                    .filter_map(|name| self.local(func, name)),
-            );
+            pinned
+                .extend((0..function.locals.param_count()).filter_map(|i| self.param_of(func, i)));
             pinned.extend(self.result(func));
         }
         pinned
@@ -170,8 +162,12 @@ impl Places {
         type_id.index() == self.handle_box
     }
 
-    fn local(&self, func: usize, name: &str) -> Option<usize> {
-        self.locals[func].get(name).copied()
+    fn local(&self, func: usize, local: WirLocalId) -> Option<usize> {
+        self.locals[func][local.index()]
+    }
+
+    fn param_of(&self, func: usize, index: usize) -> Option<usize> {
+        self.local(func, WirLocals::param_id(index))
     }
 
     fn result(&self, func: usize) -> Option<usize> {
@@ -181,7 +177,7 @@ impl Places {
     /// The place a direct call to `func_id` passes its argument `index` into.
     fn param(&self, module: &WirPackage, func_id: &WirFuncId, index: usize) -> Option<usize> {
         let callee = module.defined_func_position(func_id.index())?;
-        self.local(callee, module.functions[callee].param_names.get(index)?)
+        self.local(callee, module.functions[callee].locals.param(index)?)
     }
 
     /// The place a direct call to `func_id` returns from.
@@ -235,12 +231,12 @@ impl Scan<'_> {
     fn consume(&mut self, instr: &WirInstr, sink: Sink) {
         let func = self.func;
         match instr {
-            WirInstr::LocalGet { name, .. } => match self.places.local(func, name) {
+            WirInstr::LocalGet { local, .. } => match self.places.local(func, *local) {
                 Some(id) => self.place_to(id, sink),
                 None => self.opaque_to(sink),
             },
-            WirInstr::LocalTee { name, value } => {
-                if let Some(id) = self.places.local(func, name) {
+            WirInstr::LocalTee { local, value } => {
+                if let Some(id) = self.places.local(func, *local) {
                     self.consume(value, Sink::Flow(id));
                     self.place_to(id, sink);
                 } else {
@@ -248,17 +244,17 @@ impl Scan<'_> {
                     self.opaque_to(sink);
                 }
             }
-            WirInstr::LocalSet { name, value } => {
+            WirInstr::LocalSet { local, value } => {
                 let to = self
                     .places
-                    .local(func, name)
+                    .local(func, *local)
                     .map_or(Sink::Escape, Sink::Flow);
                 self.consume(value, to);
             }
             WirInstr::MultiValueLocalBind { instr, locals } => {
                 self.consume(instr, Sink::Escape);
-                for name in locals.iter().flatten() {
-                    if let Some(id) = self.places.local(func, name) {
+                for &local in locals.iter().flatten() {
+                    if let Some(id) = self.places.local(func, local) {
                         self.escape(id);
                     }
                 }
@@ -277,12 +273,12 @@ impl Scan<'_> {
             }
             WirInstr::StructSet {
                 type_id,
-                field_name,
+                field,
                 expr,
                 value,
             } if self.places.is_box(type_id) => {
-                let zeroes_place = is_empty_field(field_name, value)
-                    && matches!(**expr, WirInstr::LocalGet { .. });
+                let zeroes_place =
+                    is_empty_field(*field, value) && matches!(**expr, WirInstr::LocalGet { .. });
                 self.consume(
                     expr,
                     if zeroes_place {
@@ -377,12 +373,12 @@ fn is_unbacked(fields: &[WirInstr]) -> bool {
     matches!(backing, WirInstr::RefNull { .. })
 }
 
-/// Whether storing `value` into the box field `field_name` empties it: 0 for
-/// the handle, null for the backing.
-fn is_empty_field(field_name: &str, value: &WirInstr) -> bool {
+/// Whether storing `value` into the box field `field` empties it: 0 for the
+/// handle, null for the backing.
+fn is_empty_field(field: WirFieldIdx, value: &WirInstr) -> bool {
     match value {
-        WirInstr::I32Const(0) => field_name == RESOURCE_HANDLE_FIELD,
-        WirInstr::RefNull { .. } => field_name == RESOURCE_BACKING_FIELD,
+        WirInstr::I32Const(0) => field == ResourceField::Handle.index(),
+        WirInstr::RefNull { .. } => field == ResourceField::Backing.index(),
         _ => false,
     }
 }
@@ -400,8 +396,8 @@ fn retype_signatures(module: &mut WirPackage, places: &Places, unboxed: &[bool])
         let function = &module.functions[func];
         let ft = module.types[function.type_id.index() as usize].expect_func();
         let mut params = ft.params.clone();
-        for (param, name) in params.iter_mut().zip(&function.param_names) {
-            if places.local(func, name).is_some_and(|id| unboxed[id]) {
+        for (index, param) in params.iter_mut().enumerate() {
+            if places.param_of(func, index).is_some_and(|id| unboxed[id]) {
                 *param = WirType::I32;
             }
         }
@@ -432,8 +428,8 @@ struct Rewrite<'a> {
 }
 
 impl Rewrite<'_> {
-    fn unboxed_local(&self, name: &str) -> bool {
-        self.unboxed_id(self.places.local(self.func, name))
+    fn unboxed_local(&self, local: WirLocalId) -> bool {
+        self.unboxed_id(self.places.local(self.func, local))
     }
 
     fn unboxed_id(&self, id: Option<usize>) -> bool {
@@ -443,8 +439,8 @@ impl Rewrite<'_> {
     /// Whether `instr` yields a handle rather than a box once rewritten.
     fn yields_handle(&self, instr: &WirInstr) -> bool {
         match instr {
-            WirInstr::LocalGet { name, .. } | WirInstr::LocalTee { name, .. } => {
-                self.unboxed_local(name)
+            WirInstr::LocalGet { local, .. } | WirInstr::LocalTee { local, .. } => {
+                self.unboxed_local(*local)
             }
             WirInstr::Call { func_id, .. } => {
                 self.unboxed_id(self.places.call_result(self.module, func_id))
@@ -456,26 +452,23 @@ impl Rewrite<'_> {
 
     fn rewrite(&mut self, instr: &mut WirInstr) {
         match instr {
-            WirInstr::DeclareLocal { name, ty } if self.unboxed_local(name) => {
-                *ty = WirType::I32;
-            }
-            WirInstr::LocalGet { name, result_ty } if self.unboxed_local(name) => {
+            WirInstr::LocalGet { local, result_ty } if self.unboxed_local(*local) => {
                 *result_ty = WirType::I32;
             }
-            WirInstr::LocalSet { name, value } | WirInstr::LocalTee { name, value }
-                if self.unboxed_local(name) =>
+            WirInstr::LocalSet { local, value } | WirInstr::LocalTee { local, value }
+                if self.unboxed_local(*local) =>
             {
                 self.lower(value);
             }
             WirInstr::StructGet {
                 type_id,
-                field_name,
+                field,
                 expr,
                 ..
             } if self.places.is_box(type_id) && self.yields_handle(expr) => {
                 self.rewrite(expr);
                 let handle = std::mem::replace(&mut **expr, WirInstr::Nop);
-                *instr = if field_name == RESOURCE_HANDLE_FIELD {
+                *instr = if *field == ResourceField::Handle.index() {
                     handle
                 } else {
                     WirInstr::Seq(vec![
@@ -493,18 +486,18 @@ impl Rewrite<'_> {
             }
             WirInstr::StructSet {
                 type_id,
-                field_name,
+                field,
                 expr,
                 ..
             } if self.places.is_box(type_id) && self.yields_handle(expr) => {
-                let WirInstr::LocalGet { name, .. } = &**expr else {
+                let WirInstr::LocalGet { local, .. } = &**expr else {
                     unreachable!("an unboxed class zeroes only a place");
                 };
                 // An unboxed class holds no guest value, so nulling one is
                 // already done.
-                *instr = if field_name == RESOURCE_HANDLE_FIELD {
+                *instr = if *field == ResourceField::Handle.index() {
                     WirInstr::LocalSet {
-                        name: name.clone(),
+                        local: *local,
                         value: Box::new(WirInstr::I32Const(0)),
                     }
                 } else {

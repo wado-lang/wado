@@ -142,7 +142,8 @@ generators and resolves dependencies exactly as `compile` / `run` do, writing
 what the generators produce and fetching what the cache lacks.
 
 With no file it checks every world `wado.toml` declares, exactly the targets
-`wado build` builds. Naming a directory checks that directory's project the same
+`wado build` builds, and then the package's other members, its tests among
+them, as one compile. Naming a directory checks that directory's project the same
 way, so a workspace member needs no `cd`. It runs at `O0` since it throws the
 component away, so it reports everything a build would and skips the
 optimization loop, which is most of a large build's time.
@@ -212,6 +213,12 @@ A file that passed, or that runs no test, is skipped while nothing it read has
 changed: the summary names it on a `cached:` line. A file whose tests perform an
 effect beyond writing to stdout or stderr and drawing insecure randomness (a
 clock, secure randomness, a file) always runs.
+
+A run also reads the package's `*.md` files. Every `wado` block of a package's
+`README.md` quotes a file the run compiles, named in a
+`<!-- {"source": "./path.wado"} -->` comment before it; a sketch is a `text`
+block. [Markdown Examples](../../../docs/spec-testing.md#markdown-examples)
+states the rule.
 
 `--coverage` prints a per-file summary after the run. `coverage.json` names,
 for each region, the tests that ran it. `wado dump --coverage-plan file.wado`

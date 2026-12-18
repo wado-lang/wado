@@ -38,6 +38,9 @@ export struct Options {
     /// The tensors a `decode` entry loops over, beside `compute`, which then
     /// takes how many positions its cache keeps room for.
     pub decode: Option<Decode> = null,
+    /// Each past input the cache holds, mapped to the present output it pairs
+    /// with. Without it, the cache is the pairs Hugging Face's exporters name.
+    pub cache: Option<HashMap<String, String>> = null,
     /// Whether the weights a `type: "onnx"` file carries are compiled into the
     /// module. Off, the build reads past them, and `Params::load` reads them
     /// out of that file where the build found them, so a model too large to
@@ -81,12 +84,13 @@ fn read_graph(path: &String, spelling: Spelling, bytes: ByteList) -> Result<Grap
     return onnx_text::read(&text_of(path, bytes)?).map_err(|e| at(path, &e));
 }
 
-/// A graph in core operations, and what checking it proved.
+/// A graph in the operations the run computes, and what checking it proved.
 pub struct Model {
     pub graph: Graph<CoreNode>,
     pub checked: Checked,
     pub sources: AxisSources,
     pub decode: Option<Decode> = null,
+    pub cache: Option<HashMap<String, String>> = null,
 }
 
 /// The graph at `path`, specialized by `options` and checked.
@@ -108,7 +112,13 @@ pub fn check(path: &String, spelling: Spelling, bytes: ByteList, options: &Optio
     }
     core = rewritten(core, path, |g, c| Result::<bool, String>::Ok(spell_attentions(g, c)))?;
     core = rewritten(core, path, |g, c| Result::<bool, String>::Ok(read_weights_as_stored(g, c)))?;
-    return Result::Ok(Model { graph: core.graph, checked: core.checked, sources: core.sources, decode: options.decode });
+    return Result::Ok(Model {
+        graph: core.graph,
+        checked: core.checked,
+        sources: core.sources,
+        decode: options.decode,
+        cache: options.cache,
+    });
 }
 
 /// `core` with `pass` run over it, checked again where the pass says it
@@ -203,7 +213,14 @@ pub fn generate_model(model: &Model, path: &String, weights: Weights, runtime: &
     let shapes = &model.checked.shapes;
     // Emitting first refuses an element type no tensor holds, which the checks
     // below take as given.
-    let emit_with = |weights_from: Placement| emit(graph, &model.checked, runtime, weights_from, model.decode).map_err(
+    let emit_with = |weights_from: Placement| emit(
+        graph,
+        &model.checked,
+        runtime,
+        weights_from,
+        model.decode,
+        model.cache,
+    ).map_err(
         |e| at(path, &e),
     );
     if let Some(in_place) = graph.in_place {

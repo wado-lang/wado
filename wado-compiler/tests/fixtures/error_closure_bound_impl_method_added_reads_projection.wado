@@ -1,0 +1,22 @@
+// An impl method may not add a closure bound its trait method lacks, even one
+// reading a projection no instance has settled: a caller through the trait
+// passes any `F`.
+
+trait Source with () {
+    type Item;
+}
+
+trait Tr with () {
+    fn m<T: Source, F>(&self, t: T, f: F) -> i32;
+}
+
+struct S {}
+
+impl Tr for S {
+    fn m<T: Source, F: fn() -> T::Item>(&self, t: T, f: F) -> i32 { return 1; }
+}
+
+test {}
+
+__DATA__
+{"compile_error": ":16:8: analysis error: method `m` bounds `F` by `fn() -> T::Item`, but `Tr` declares `F`"}

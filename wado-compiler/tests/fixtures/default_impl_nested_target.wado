@@ -1,0 +1,23 @@
+// A default of an impl whose target nests its parameter (`[T, i32]`,
+// `List<T>`) fills where a call leaves it out: the target settles the
+// parameter at any depth.
+
+struct Pair<A, B> { a: A, b: B }
+
+impl<T> Pair<[T, i32], i32> {
+    fn f(x: i32 = 1) -> i32 { return x; }
+}
+
+struct Holder<H> { h: H }
+
+impl<T> Holder<List<T>> {
+    fn answer(n: i32 = 7) -> i32 { return n; }
+    fn get(&self, n: i32 = 7) -> i32 { return n; }
+}
+
+test {
+    assert Pair::<[i32, i32], i32>::f() == 1;
+    assert Holder::<List<i32>>::answer() == 7;
+    let h = Holder { h: [1] as List<i32> };
+    assert h.get() == 7;
+}

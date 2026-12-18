@@ -3239,20 +3239,19 @@ impl FunctionTranslator<'_, '_> {
         // Either source saying the callee writes the caller's storage through
         // this slot settles it. The syntax alone misses a receiver, whose
         // `is_mut` TIR leaves unset, and a `&mut` boxing rehomed into a cell the
-        // callee still writes through. The declared modes alone miss a
-        // builtin, which has no row in this table.
-        let mut_ref_params = self
-            .base
-            .value_copy
-            .mut_ref_params
-            .get(&callee.module_source, &callee.name);
+        // callee still writes through. A builtin called at its template has no
+        // row among the functions, so its declaration answers.
+        let plan = &self.base.value_copy;
+        let mut_ref_params = plan.mut_ref_params.get(&callee.module_source, &callee.name);
+        let builtin = plan.builtins.get(callee);
         args.iter()
             .enumerate()
             .map(|(i, a)| {
-                let declared = mut_ref_params
-                    .and_then(|v| v.get(i))
-                    .copied()
-                    .unwrap_or(false);
+                let declared = match (mut_ref_params, builtin) {
+                    (Some(row), _) => row.get(i).copied().unwrap_or(false),
+                    (None, Some(declaration)) => declaration.mut_params.contains(&i),
+                    (None, None) => false,
+                };
                 (&a.expr, a.is_mut || declared)
             })
             .collect()
@@ -3452,9 +3451,7 @@ fn convert_function_kind(kind: &tir::FunctionKind) -> nir::FunctionKind {
             nir::FunctionKind::ValueCopy { type_id: *type_id }
         }
         tir::FunctionKind::ContractReport => nir::FunctionKind::ContractReport,
-        tir::FunctionKind::DefaultsHolder { of } => {
-            unreachable!("the prune after the checks drops the defaults holder of {of:?}")
-        }
+        tir::FunctionKind::DefaultHolder { .. } => nir::FunctionKind::Regular,
         tir::FunctionKind::TraitDefault { of } => {
             unreachable!("the prune after the checks drops the trait's copy of {of:?}")
         }

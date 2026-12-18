@@ -1,0 +1,32 @@
+// An associated-type projection declares no fields, so a field read on one is
+// refused where it is written, whatever type an impl binds it to.
+trait HasItem with () {
+    type Item;
+
+    fn item(&self) -> Self::Item;
+}
+
+struct P {
+    x: i32,
+}
+
+struct S {}
+
+impl HasItem for S {
+    type Item = P;
+
+    fn item(&self) -> P {
+        return P { x: 3 };
+    }
+}
+
+fn projected_field<H: HasItem>(h: H) -> i32 {
+    return h.item().x;
+}
+
+test {
+    assert projected_field(S {}) == 3;
+}
+
+__DATA__
+{"compile_error": ":24:12: analysis error: type 'H::Item' has no field 'x'", "compile_error_codes": ["STRUCT_FIELD_MISMATCH"]}

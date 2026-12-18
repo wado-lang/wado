@@ -16,9 +16,10 @@ use crate::type_table::TypeTable;
 
 use super::Elaborator;
 use super::held_mut_ref::Holder;
+use super::item::reaches_location;
 use super::types::{FunctionContext, OuterReach, TypeError, VarRef};
 use super::tysys::TypeSystem;
-use crate::elaborator::sem::types::{CaptureEntry, ClosureCaptureInfo, MutCapture};
+use crate::elaborator::sem::types::{CaptureEntry, ClosureCaptureInfo, MutCapture, site_params};
 use crate::hashmap::IndexMap;
 
 /// The captures reify emits: the seeded environment, each source resolved
@@ -114,9 +115,9 @@ impl TypeSystem {
         let tt = self.type_table.borrow();
         // See through newtype layers so a closure assigned to a `type Handler =
         // fn(...)` newtype still gets its parameter types inferred from the
-        // underlying fn signature.
-        let base_id = tt.representation_head(tid);
-        match tt.get(base_id) {
+        // underlying fn signature. A parameter bounded `<F: fn(...)>` lends its
+        // bound the parameter types, though no closure literal is ever an `F`.
+        match tt.get(tt.callable_head(tid)) {
             ResolvedType::Function {
                 params,
                 return_type,
@@ -199,7 +200,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         expected_type: Option<TypeId>,
     ) -> TypeId {
         self.reject_closure_defaults(closure);
-        let expected_fn = self.tysys.extract_expected_fn(expected_type);
+        // The open slot of `<F: fn(...)>`, wherever the closure meets it, lends
+        // the closure its bound's signature.
+        let signature_from =
+            expected_type.map(|expected| self.open_fn_bound(expected).unwrap_or(expected));
+        let expected_fn = self.tysys.extract_expected_fn(signature_from);
 
         // Reify replays the `MutCapture`s in this order.
         let writes = Self::collect_capture_writes(closure);
@@ -239,6 +244,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let mut closure_ctx =
             FunctionContext::new_closure(TypeTable::UNKNOWN, ctx, &self.tysys.type_table);
         closure_ctx.deref_overrides = deref_overrides;
+        // In a default that reads the site's location, its holder's site
+        // parameters reach the closure only by capture.
+        if reaches_location(&closure.body) {
+            for (name, _) in site_params(&mut self.tysys.type_table.borrow_mut()) {
+                let _ = closure_ctx.lookup_or_capture(name);
+            }
+        }
 
         let params: Vec<(String, TypeId)> = closure
             .params

@@ -1,0 +1,38 @@
+// Splitting a template value leaves `let $sroa_t_h0 = &suffix`, read only as
+// `*$sroa_t_h0`. ref_elim folds that read back to `suffix`, so the block the
+// binding opens flattens and the template's output String is split into locals
+// rather than allocated before its first push. A `&` of an `i32` is still a
+// copy taken at the binding (`stale`).
+
+fn member(n: &String) -> StrSlice {
+    return n.as_str_slice();
+}
+
+#[inline(never)]
+fn name_of(const_name: &String) -> String {
+    let suffix = member(const_name)
+        .strip_prefix("LIT_")
+        .expect(`name_of: \`${const_name}\` is not a literal`);
+    return `try_lit_${suffix}`;
+}
+
+#[allow(stale_reference)]
+fn stale() -> i32 {
+    let mut n = builtin::black_box(1);
+    let r = &n;
+    n = 2;
+    return *r + n * 10;
+}
+
+test {
+    let n: String = builtin::black_box("LIT_ab");
+    assert name_of(&n) == "try_lit_ab";
+    assert stale() == 21;
+}
+
+__DATA__
+{
+    "test": {},
+    "wir_pass": {"O2": ["nir/peephole/ref_elim"]},
+    "wir_not_expect:O2": ["struct.new \"core:prelude/string.wado//String\" { repr: builtin::array_new<u8>(24), used: 0 }"]
+}

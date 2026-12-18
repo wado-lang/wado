@@ -1799,6 +1799,11 @@ match a file name at any depth, write `'**/*foo*'`. The runner exits non-zero
 on any compile failure, test failure, or `#[TODO]` test that unexpectedly
 passed.
 
+A run also reads each package's `*.md` files. A `wado` block preceded by
+`<!-- {"source": "./tests/readme_test.wado"} -->` must appear verbatim in that
+file, and the run must compile it; every `wado` block of a package's
+`README.md` names one. See [the spec](./spec-testing.md#markdown-examples).
+
 `--test-name <pattern>` selects individual `test "name"` blocks the way
 `cargo test <name>` does: a case-sensitive substring match against the test's
 original name (matched against the source name, so multibyte names work).

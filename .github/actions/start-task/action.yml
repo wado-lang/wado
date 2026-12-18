@@ -1,0 +1,29 @@
+name: Start a scheduled task
+description: >-
+  Start a Claude Code scheduled task through its API trigger, handing it this
+  run's URL as the fire text.
+
+# Secrets are not visible inside a composite action, so the caller passes them.
+inputs:
+  fire-url:
+    description: The task's Fire URL.
+    required: true
+  fire-token:
+    description: The task's API trigger token.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        FIRE_URL: ${{ inputs.fire-url }}
+        FIRE_TOKEN: ${{ inputs.fire-token }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: |
+        curl --fail-with-body -sS -X POST "$FIRE_URL" \
+          -H "Authorization: Bearer $FIRE_TOKEN" \
+          -H "anthropic-beta: experimental-cc-routine-2026-04-01" \
+          -H "anthropic-version: 2023-06-01" \
+          -H "Content-Type: application/json" \
+          -d "{\"text\": \"$RUN_URL\"}"

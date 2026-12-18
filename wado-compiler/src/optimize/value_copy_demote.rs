@@ -27,7 +27,7 @@ use crate::name::shallow_copy_helper_name;
 use crate::nir::FuncId;
 use crate::optimize::dce::{DescriptorCache, callee_descriptor};
 use crate::optimize::heap_effect::{
-    HeapEffects, HeapEffectsCache, LazyHeapFrame, for_each_leaf_local,
+    FrameParam, HeapEffects, HeapEffectsCache, LazyHeapFrame, for_each_leaf_local,
 };
 use crate::parallel::lock;
 use cranelift_entity::EntityRef;
@@ -402,7 +402,7 @@ fn collect_sites(
     site_elig: &mut IndexMap<(usize, u32), bool>,
     site_key: &mut IndexMap<(usize, u32), FuncKey>,
 ) {
-    let heap = LazyHeapFrame::new(effects, params.iter().map(|p| p.local_index).collect());
+    let heap = LazyHeapFrame::new(effects, FrameParam::of(params));
     for block in reachable_blocks(body) {
         let stmts = body.blocks[block].stmts.clone();
         for s in stmts {

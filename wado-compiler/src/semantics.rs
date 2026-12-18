@@ -763,7 +763,7 @@ impl Semantics {
             && !self
                 .expr_types(base)
                 .into_iter()
-                .any(|ty| self.types.is_reference(ty) || self.types.is_cell(ty))
+                .any(|ty| self.types.names_elsewhere(ty))
         {
             indexes |= step == Step::Index;
             at = base;
@@ -878,6 +878,12 @@ impl Semantics {
             .is_some()
     }
 
+    /// Whether `IndexAssign` stores back what the subscript at `id` writes.
+    pub(crate) fn stores_element_back(&self, id: AstId) -> bool {
+        self.fact_at(ModuleSemantics::INDEX_ASSIGN_DISPATCH, id)
+            .is_some()
+    }
+
     /// WEP 2026-05-26: stable public view onto the recorded
     /// desugar tag at `key`.
     ///
@@ -904,7 +910,6 @@ impl Semantics {
             DesugarKind::IfLetChain => "if_let_chain",
             DesugarKind::CompoundAssign => "compound_assign",
             DesugarKind::DestructuringAssign => "destructuring_assign",
-            DesugarKind::IndexMutMethodCall => "index_mut_method_call",
             DesugarKind::NewtypeFromCollapse => "newtype_from_collapse",
             DesugarKind::NewtypeFromUnwrap => "newtype_from_unwrap",
             DesugarKind::NewtypeFromWrap => "newtype_from_wrap",
@@ -2665,8 +2670,8 @@ mod tests {
 
     /// A declaration's own expression typed with the error type keeps its
     /// module from reify, as an error outside every body does. A parameter
-    /// default is walked in its function's body and in each caller's, which
-    /// it faults instead.
+    /// default is walked in its function's body, which it faults instead; a
+    /// caller that leaves it out calls its holder and stays clean.
     #[test]
     fn an_error_typed_declaration_expression_keeps_its_module_from_reify() {
         let reified_with = |item: &str| {
@@ -2691,7 +2696,7 @@ mod tests {
                  fn caller() -> i32 { return take(); }"
             )
             .unwrap(),
-            ["make", "clean", "run"]
+            ["make", "caller", "clean", "run"]
         );
     }
 

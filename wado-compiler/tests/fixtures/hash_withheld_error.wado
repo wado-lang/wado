@@ -51,6 +51,7 @@ test {
     let b = HashSet::<Name>::new();
     let c = HashSet::<Relabeled>::new();
     ("ab" as Name).hash(&mut Sink {});
+    let d = HashSet::<&Name>::new();
 }
 
 __DATA__
@@ -60,6 +61,7 @@ __DATA__
         "type 'Ranked' does not implement trait 'Hash' required by bound on 'T'\n  note: `Ranked` writes `cmp`, so no `Hash` is derived for it; write `hash` beside it",
         "type 'Name' does not implement trait 'Hash' required by bound on 'T'\n  note: `Name` writes `eq`",
         "type 'Relabeled' does not implement trait 'Hash' required by bound on 'T'\n  note: `Name` writes `eq`",
+        "type '&Name' does not implement trait 'Hash' required by bound on 'T'",
         "no method 'hash' found on type 'Name'; `Name` writes `eq`"
     ]
 }

@@ -5,7 +5,7 @@
 
 use super::value_copy::analyze::{Slot, for_each_pattern_binding_in};
 use super::value_copy::callgraph::CallGraph;
-use super::value_copy::place::PlaceKind;
+use super::value_copy::place::{PlaceKind, names_storage};
 use super::value_copy::reach::ClosureCaptures;
 use super::value_copy::retention::{CallRetention, FunctorRows, RESULT, RefCarrying, Retained};
 use super::whole_value_writes::{self, WholeValueWrites};
@@ -20,8 +20,8 @@ use crate::tir::{
     TirStmt, TirStmtKind, TirUnaryOp, TypeId, assign, capture_source_locals,
 };
 use crate::tir_place::{
-    Step, hoist_place, mut_ref_detaches, past_reinterprets, past_reinterprets_mut, root, slots_mut,
-    step,
+    Step, hoist_place, is_literal, mut_ref_detaches, past_reinterprets, past_reinterprets_mut,
+    root, slots_mut, step,
 };
 use crate::tir_visitor::{TirOptVisitor, TirRefVisitor, opt_walk_expr, opt_walk_stmt};
 use crate::token::Span;
@@ -599,9 +599,14 @@ impl WriteBack<'_> {
             op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
             expr: referent,
         } = &sibling.kind
-            && place_root(referent) == Some(root)
         {
-            return !disjoint(referent, place);
+            if place_root(referent) == Some(root) {
+                return !disjoint(referent, place);
+            }
+            // A borrow of a value of its own reaches no storage.
+            if !names_storage(referent, self.type_table) {
+                return false;
+            }
         }
         if !self.type_table.is_reference(sibling.type_id) {
             return false;
@@ -620,16 +625,7 @@ impl WriteBack<'_> {
         prefix: &mut Vec<TirStmt>,
         storage: LetStorage,
     ) {
-        if matches!(
-            expr.kind,
-            TirExprKind::IntLiteral { .. }
-                | TirExprKind::FloatLiteral { .. }
-                | TirExprKind::BoolLiteral(_)
-                | TirExprKind::CharLiteral(_)
-                | TirExprKind::StringLiteral(_)
-                | TirExprKind::Unit
-                | TirExprKind::Null
-        ) {
+        if is_literal(expr) {
             return;
         }
         let value = expr.take();

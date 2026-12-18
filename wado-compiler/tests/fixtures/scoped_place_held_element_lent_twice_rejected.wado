@@ -1,0 +1,49 @@
+// Two fields of one element held as a copy, lent to one call, each store the
+// whole element back, with no order between them: one write would be lost.
+
+struct Tally {
+    n: i32,
+}
+
+struct Pair {
+    left: Tally,
+    right: Tally,
+}
+
+struct Pairs {
+    l: i32,
+    r: i32,
+}
+
+impl IndexValue<i32> for Pairs {
+    type Output = Pair;
+
+    fn index_value(&self, _index: i32) -> Pair {
+        return Pair { left: Tally { n: self.l }, right: Tally { n: self.r } };
+    }
+}
+
+impl IndexAssign<i32> for Pairs {
+    type Output = Pair;
+
+    fn index_assign(&mut self, _index: i32, value: Pair) {
+        self.l = value.left.n;
+        self.r = value.right.n;
+    }
+}
+
+fn bump_both(a: &mut Tally, b: &mut Tally) {
+    a.n += 1;
+    b.n += 1;
+}
+
+test "lending two fields of one held element" {
+    let mut pairs = Pairs { l: 0, r: 0 };
+    bump_both(&mut pairs[0].left, &mut pairs[0].right);
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": "scoped_place_held_element_lent_twice_rejected.wado:42:35: analysis error: `&mut pairs[0].left` and `&mut pairs[0].right` are lent to one call, and each stores back to the same place with no order between them; lend one, or pass a value"
+}

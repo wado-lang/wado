@@ -31,10 +31,11 @@ use super::known_case::KnownCaseRule;
 use super::labeled_block_fusion::{LabeledBlockFusionRule, SlotTempSroaRule};
 use super::match_to_bitset::MatchToBitsetRule;
 use super::match_to_switch::MatchToSwitchRule;
+use super::range_comparison::RangeDecidedComparisonRule;
 use super::ref_elim::build_ref_elim;
 use super::string_push::{AppendFuseRule, ConstAsciiPushRule, resolve_ctx};
 use super::tuple_projection::TupleProjectionRule;
-use crate::optimize::heap_effect::{HeapEffectsCache, LazyHeapFrame};
+use crate::optimize::heap_effect::{FrameParam, HeapEffectsCache, LazyHeapFrame};
 use crate::optimize::match_to_switch::intern_cold_markers;
 use crate::optimize::mod_ref::SummaryCache;
 use crate::optimize::pass_dump;
@@ -123,7 +124,7 @@ pub(super) fn run_peephole(
         };
         // Both analyse the body before any rule of the session edits it.
         let ref_elim_rule = heap_effects.as_ref().map(|effects| {
-            let params = func.params.iter().map(|p| p.local_index).collect();
+            let params = FrameParam::of(&func.params);
             build_ref_elim(pristine, LazyHeapFrame::new(effects, params), type_table)
         });
         let elide_box_rule =
@@ -153,6 +154,7 @@ pub(super) fn run_peephole(
                 PeepholeRule::KnownCase => &known_case_rule,
                 PeepholeRule::ArmScrutinee => &ArmScrutineeRule,
                 PeepholeRule::GuardedNarrowing => &GuardedNarrowingRule,
+                PeepholeRule::RangeDecidedComparison => &RangeDecidedComparisonRule,
                 PeepholeRule::IdentityCast => &IdentityCastRule,
                 PeepholeRule::IdentityDeref => &IdentityDerefRule,
                 PeepholeRule::FieldThroughRef => &FieldThroughRefRule,
@@ -270,6 +272,9 @@ peephole_rules! {
     /// Ahead of `IdentityCast`, which drops the `x as T` it leaves where `x`
     /// already is a `T`.
     GuardedNarrowing = "guarded_narrowing" on Both,
+    /// Ahead of `BranchPrune`, which drops the branch a decided condition
+    /// leaves dead.
+    RangeDecidedComparison = "range_decided_comparison" on Both,
     /// Ahead of every rule matching on the shape of a value: a cast that
     /// changes no representation is what hides that shape.
     IdentityCast = "identity_cast" on Both,

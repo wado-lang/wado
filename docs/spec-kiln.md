@@ -241,8 +241,8 @@ has none:
 So a use site that must work with both writes every field that is not an
 `Option`, a `List`, or a `HashMap`.
 
-Loam's options hold three maps, a list of strings, an optional struct, and a
-flag. They are declared in `compile.wado`, which the `loam` command reads too,
+Loam's options hold three maps, a list of strings, an optional struct, an
+optional map, and a flag. They are declared in `compile.wado`, which the `loam` command reads too,
 and the entry module re-exports them:
 
 <!-- {"source": "package-loam/src/compile.wado"} -->
@@ -265,6 +265,9 @@ export struct Options {
     /// The tensors a `decode` entry loops over, beside `compute`, which then
     /// takes how many positions its cache keeps room for.
     pub decode: Option<Decode> = null,
+    /// Each past input the cache holds, mapped to the present output it pairs
+    /// with. Without it, the cache is the pairs Hugging Face's exporters name.
+    pub cache: Option<HashMap<String, String>> = null,
     /// Whether the weights a `type: "onnx"` file carries are compiled into the
     /// module. Off, the build reads past them, and `Params::load` reads them
     /// out of that file where the build found them, so a model too large to

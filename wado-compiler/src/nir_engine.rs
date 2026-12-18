@@ -62,14 +62,14 @@ impl FieldValues {
 pub struct LocalUses {
     /// The first `Let` statement binding the local, if any. Parameters have
     /// none, and neither does a pattern binding.
-    pub def: Option<StmtId>,
-    /// How many `Let` statements and pattern bindings bind the local; a second
+    def: Option<StmtId>,
+    /// Every `Let` statement and pattern binding that binds the local; a second
     /// is a second version.
-    pub defs: u32,
+    binders: Vec<NodeRef>,
     /// Every `Local { index }` expression node that names this local. (The
     /// place-form distinction — read vs write — is refined when a rule needs
     /// it; for re-enqueue purposes every mention is a use.)
-    pub reads: Vec<ExprId>,
+    reads: Vec<ExprId>,
 }
 
 /// Route `node` to its slot among 4 parallel per-arena-kind slices. The
@@ -113,6 +113,9 @@ fn arena_slot_mut<'a, T>(
 struct ParentSlot {
     epoch: u64,
     parent: Option<NodeRef>,
+    /// An edit dropped the node from its parent. A node allocated this session
+    /// and not placed yet has no parent either, but a rule may still place it.
+    dropped: bool,
 }
 
 /// The reusable scratch buffers an [`Engine`] session needs: the parent map,
@@ -158,6 +161,8 @@ pub struct EngineBuffers {
     /// at [`Engine::run`]'s end. Only written under debug assertions — the
     /// audit is the sole reader. See [`Engine::note_elided_local`].
     elided_locals: Vec<u32>,
+    /// What the running rule allocated, for [`Self::drop_unplaced`].
+    unplaced: Vec<NodeRef>,
 }
 
 /// Extend a per-node map to cover `len` nodes, leaving the entries already there
@@ -186,16 +191,13 @@ impl EngineBuffers {
         grow(&mut self.stmt_queued, body.stmts.len());
         grow(&mut self.block_queued, body.blocks.len());
         grow(&mut self.pat_queued, body.pats.len());
-        // Not `clear()`: that frees every `reads` Vec `build_indices` then
+        // Not `clear()`: that frees every Vec `build_indices` then
         // reallocates. Entries past `local_count` stay reset, which every
         // `uses.get` reads as absent.
         for entry in &mut self.uses[..self.dirty_uses] {
-            let mut reads = std::mem::take(&mut entry.reads);
-            reads.clear();
-            *entry = LocalUses {
-                reads,
-                ..LocalUses::default()
-            };
+            entry.def = None;
+            entry.binders.clear();
+            entry.reads.clear();
         }
         if self.uses.len() < local_count {
             self.uses.resize_with(local_count, LocalUses::default);
@@ -203,6 +205,7 @@ impl EngineBuffers {
         self.dirty_uses = local_count;
         self.worklist.clear();
         self.elided_locals.clear();
+        self.unplaced.clear();
     }
 
     /// Mutable access to local `index`'s use record, growing `uses` on demand
@@ -262,8 +265,43 @@ impl EngineBuffers {
         (slot.epoch == self.epoch).then_some(slot.parent).flatten()
     }
 
+    /// Whether an edit this session dropped `node` from its parent and nothing
+    /// placed it again.
+    fn is_dropped(&self, node: NodeRef) -> bool {
+        let slot = arena_slot(
+            node,
+            &self.expr_parent,
+            &self.stmt_parent,
+            &self.block_parent,
+            &self.pat_parent,
+        );
+        slot.epoch == self.epoch && slot.dropped
+    }
+
     /// Record `node`'s parent for this session.
     fn set_parent(&mut self, node: NodeRef, parent: Option<NodeRef>) {
+        self.write_parent(node, parent, false);
+    }
+
+    /// Record that an edit took `node` out of its parent.
+    fn drop_parent(&mut self, node: NodeRef) {
+        self.write_parent(node, None, true);
+    }
+
+    /// Drop what the rule that just ran allocated and left unplaced: no later
+    /// rule places it, so its mentions are no more the body's than a dropped
+    /// subtree's.
+    fn drop_unplaced(&mut self) {
+        for i in 0..self.unplaced.len() {
+            let node = self.unplaced[i];
+            if self.parent(node).is_none() {
+                self.drop_parent(node);
+            }
+        }
+        self.unplaced.clear();
+    }
+
+    fn write_parent(&mut self, node: NodeRef, parent: Option<NodeRef>, dropped: bool) {
         let epoch = self.epoch;
         *arena_slot_mut(
             node,
@@ -271,7 +309,11 @@ impl EngineBuffers {
             &mut self.stmt_parent,
             &mut self.block_parent,
             &mut self.pat_parent,
-        ) = ParentSlot { epoch, parent };
+        ) = ParentSlot {
+            epoch,
+            parent,
+            dropped,
+        };
     }
 
     /// Cover a node the session just allocated. The maps are never truncated, so
@@ -297,6 +339,7 @@ impl EngineBuffers {
             }
         }
         self.set_parent(node, None);
+        self.unplaced.push(node);
         self.set_queued(node, false);
     }
 }
@@ -883,8 +926,7 @@ impl<'a> Engine<'a> {
     /// in a loop body qualifies while naming its value across an iteration needs
     /// its own check (`materialise_point`'s refusal to place outside the loop).
     /// Read off the use index rather than `NirLocal::is_mut`, which a pass minting
-    /// a temp sets by hand; the index holds every `Local` node whether reachable
-    /// or not, so it fails safe. `extract`'s `multi_version_locals` is this same
+    /// a temp sets by hand. `extract`'s `multi_version_locals` is this same
     /// predicate, so the value query and the freeze agree by construction.
     pub fn local_has_one_version(&mut self, local: u32) -> bool {
         let bound_once = match self.local_bindings(local) {
@@ -904,8 +946,10 @@ impl<'a> Engine<'a> {
     }
 
     /// How many `Let` statements and pattern bindings bind `local`.
-    pub fn local_bindings(&self, local: u32) -> u32 {
-        self.buf.uses.get(local as usize).map_or(0, |u| u.defs)
+    pub fn local_bindings(&self, local: u32) -> usize {
+        self.local_uses(local).map_or(0, |u| {
+            u.binders.iter().filter(|&&b| self.is_indexed(b)).count()
+        })
     }
 
     /// Whether `local` holds a struct or a cell, looking through a reference.
@@ -1015,7 +1059,7 @@ impl<'a> Engine<'a> {
                         // `extract`'s dominance gate — so pick explicitly rather
                         // than let the traversal direction decide.
                         let entry = self.buf.uses_entry(index);
-                        entry.defs += 1;
+                        entry.binders.push(node);
                         if entry.def.is_none() {
                             entry.def = Some(id);
                         }
@@ -1026,7 +1070,7 @@ impl<'a> Engine<'a> {
                 NodeRef::Pat(id) => {
                     if let PatKind::Binding { local_index, .. } = &self.body.pats[id].kind {
                         let index = *local_index;
-                        self.buf.uses_entry(index).defs += 1;
+                        self.buf.uses_entry(index).binders.push(node);
                     }
                 }
                 NodeRef::Block(_) => {}
@@ -1055,17 +1099,23 @@ impl<'a> Engine<'a> {
     /// clears its parent edge, so the edges alone answer; [`Engine::run`]
     /// asserts that they do.
     pub fn is_attached(&self, node: NodeRef) -> bool {
-        let root = NodeRef::Block(self.body.root());
-        let mut at = node;
-        loop {
-            if at == root {
-                return true;
-            }
-            match self.parent_of(at) {
-                Some(parent) => at = parent,
-                None => return false,
-            }
+        self.topmost_ancestor(node) == NodeRef::Block(self.body.root())
+    }
+
+    /// Whether the use index counts `node`: it is in the body, or allocated
+    /// this session and not placed yet. A node an edit dropped is neither,
+    /// however deep under the dropped node it sits.
+    fn is_indexed(&self, node: NodeRef) -> bool {
+        let top = self.topmost_ancestor(node);
+        top == NodeRef::Block(self.body.root()) || !self.buf.is_dropped(top)
+    }
+
+    /// `node`, or the farthest ancestor its parent edges reach.
+    fn topmost_ancestor(&self, mut node: NodeRef) -> NodeRef {
+        while let Some(parent) = self.parent_of(node) {
+            node = parent;
         }
+        node
     }
 
     /// [`Engine::is_attached`] answers as a walk of each parent's children
@@ -1129,14 +1179,29 @@ impl<'a> Engine<'a> {
         self.buf.parent(node)
     }
 
+    fn local_uses(&self, local: u32) -> Option<&LocalUses> {
+        self.buf.uses.get(local as usize)
+    }
+
     /// Every `Local { index }` expression node naming `local`.
-    pub fn local_reads(&self, local: u32) -> &[ExprId] {
-        self.buf.uses.get(local as usize).map_or(&[], |u| &u.reads)
+    pub fn local_reads(&self, local: u32) -> impl Iterator<Item = ExprId> + '_ {
+        let reads = self.local_uses(local).map_or(&[][..], |u| &u.reads);
+        reads
+            .iter()
+            .copied()
+            .filter(|&read| self.is_indexed(NodeRef::Expr(read)))
     }
 
     /// The defining `Let` / `LetDestructure` statement of `local`, if any.
     pub fn local_def(&self, local: u32) -> Option<StmtId> {
-        self.buf.uses.get(local as usize).and_then(|u| u.def)
+        let uses = self.local_uses(local)?;
+        let indexed = |stmt: &StmtId| self.is_indexed(NodeRef::Stmt(*stmt));
+        uses.def.filter(indexed).or_else(|| {
+            uses.binders.iter().find_map(|&binder| match binder {
+                NodeRef::Stmt(stmt) => Some(stmt).filter(indexed),
+                NodeRef::Pat(_) | NodeRef::Expr(_) | NodeRef::Block(_) => None,
+            })
+        })
     }
 
     /// How many reachable promoted operands read `local` — the half of a use
@@ -1252,8 +1317,7 @@ impl<'a> Engine<'a> {
         let this = &*self;
         Some(
             this.local_reads(local)
-                .iter()
-                .filter_map(|&m| this.assigned_value(m)),
+                .filter_map(|m| this.assigned_value(m)),
         )
     }
 
@@ -1268,7 +1332,7 @@ impl<'a> Engine<'a> {
         let Self { body, buf, .. } = self;
         body.for_each_child(node, |c| {
             if buf.parent(c) == Some(node) {
-                buf.set_parent(c, None);
+                buf.drop_parent(c);
             }
         });
     }
@@ -1400,16 +1464,7 @@ impl<'a> Engine<'a> {
             self.set_parent(NodeRef::Expr(e), Some(parent));
             self.enqueue(NodeRef::Expr(e));
         }
-        // `id` is now orphaned. Drop its own `Local` read mention so a binding it
-        // named is not kept artificially live (the discarded subtree's deeper
-        // mentions stay — a stale read is conservative, never drops a live one).
-        if let ExprKind::Local { index, .. } = &self.body.exprs[id].kind {
-            let index = *index;
-            if let Some(u) = self.buf.uses.get_mut(index as usize) {
-                u.reads.retain(|&r| r != id);
-            }
-        }
-        self.set_parent(NodeRef::Expr(id), None);
+        self.buf.drop_parent(NodeRef::Expr(id));
         self.enqueue(parent);
         true
     }
@@ -1417,9 +1472,7 @@ impl<'a> Engine<'a> {
     /// Edit API: promote `src`'s content into `dst`, leaving `src` a dead `Unit`
     /// — the arena analogue of `*dst = *src` when a rewrite collapses a wrapper
     /// onto a node it contains (`{ expr; }` → `expr`). `dst`'s former subtree is
-    /// discarded without deep-unregistering its `Local` mentions: a stale one
-    /// only reaches the write-only-local elimination's liveness check, where an
-    /// extra dead mention is conservative.
+    /// dropped, and with it its mentions.
     pub fn become_expr(&mut self, dst: ExprId, src: ExprId) {
         if dst == src {
             return;
@@ -1444,8 +1497,7 @@ impl<'a> Engine<'a> {
     /// statements to the block, re-enqueues them, the block, and the block's
     /// parent. Statements dropped from the list become unreachable (dead nodes
     /// are not freed mid-run; the arena → tree lowering only walks the live
-    /// tree). Use index entries for any `Let` in a dropped statement are left
-    /// in place — they name a now-dead def and are simply never consulted.
+    /// tree), and so leave the use index.
     pub fn set_block_stmts(&mut self, block: BlockId, stmts: Vec<StmtId>) {
         // Only a statement the block did not already hold can reach an operand
         // the census has not counted; the ones it keeps were counted when they
@@ -1526,7 +1578,7 @@ impl<'a> Engine<'a> {
         if let StmtKind::Let { local_index, .. } = &self.body.stmts[id].kind {
             let index = *local_index;
             let entry = self.buf.uses_entry(index);
-            entry.defs += 1;
+            entry.binders.push(NodeRef::Stmt(id));
             entry.def = Some(id);
         }
         self.enqueue(NodeRef::Stmt(id));
@@ -1551,11 +1603,16 @@ impl<'a> Engine<'a> {
 
     /// Edit API: allocate a fresh pattern node.
     pub fn alloc_pat(&mut self, kind: PatKind, span: Span) -> PatId {
-        if let PatKind::Binding { local_index, .. } = &kind {
-            self.buf.uses_entry(*local_index).defs += 1;
-        }
+        let binds = if let PatKind::Binding { local_index, .. } = &kind {
+            Some(*local_index)
+        } else {
+            None
+        };
         let id = self.body.pats.push(PatNode { kind, span });
         self.buf.note_alloc(NodeRef::Pat(id));
+        if let Some(local) = binds {
+            self.buf.uses_entry(local).binders.push(NodeRef::Pat(id));
+        }
         let Self { body, buf, .. } = self;
         body.for_each_child(NodeRef::Pat(id), |c| {
             buf.set_parent(c, Some(NodeRef::Pat(id)));
@@ -1647,6 +1704,7 @@ impl<'a> Engine<'a> {
                         NodeRef::Block(id) => rule.apply_block(self, id),
                         NodeRef::Stmt(_) | NodeRef::Pat(_) => false,
                     };
+                    self.buf.drop_unplaced();
                     if fired {
                         changed = true;
                         any = true;
@@ -1878,7 +1936,7 @@ mod tests {
             &TEST_TYPES,
         );
         // local 0 is read once (the `return x`) and defined once (the `let`).
-        assert_eq!(eng.local_reads(0).len(), 1);
+        assert_eq!(eng.local_reads(0).count(), 1);
         assert!(eng.local_def(0).is_some());
     }
 
@@ -2198,8 +2256,7 @@ mod tests {
         );
         let is_read = |eng: &Engine| {
             eng.local_reads(0)
-                .iter()
-                .any(|&mention| !eng.is_assign_target(mention))
+                .any(|mention| !eng.is_assign_target(mention))
         };
         assert!(!is_read(&eng));
 
@@ -2254,14 +2311,64 @@ mod tests {
                 &TEST_TYPES,
             );
             // Before: local 0 is read only by the `x` node.
-            assert_eq!(eng.local_reads(0), &[lx]);
+            assert_eq!(eng.local_reads(0).collect::<Vec<_>>(), [lx]);
             eng.become_expr(add, lx);
             // After: `add` now holds the local read; `lx` is dead and dropped,
             // and the use index tracks the read at its new home.
             assert_matches!(eng.body.exprs[add].kind, ExprKind::Local { index: 0, .. });
             assert_matches!(eng.body.exprs[lx].kind, ExprKind::Dead);
-            assert_eq!(eng.local_reads(0), &[add]);
+            assert_eq!(eng.local_reads(0).collect::<Vec<_>>(), [add]);
         }
+    }
+
+    /// A subtree an edit drops takes its mentions out of the use index, however
+    /// deep they sit: a stale one would read as a second version or a second read.
+    #[test]
+    fn a_dropped_subtree_leaves_the_use_index() {
+        // `{ let x = 1; x + 2; }`
+        let mut body = mk_body(|b| {
+            let one = lit(b, 1);
+            let init = e(
+                b,
+                ExprKind::Cast {
+                    expr: one,
+                    target_type: TypeTable::I32,
+                },
+            );
+            let let_stmt = let_x(b, init, false);
+            let lx = local0(b);
+            let two = lit(b, 2);
+            let add = bin(b, lx, NirBinaryOp::Add, two);
+            let s_add = s(b, StmtKind::Expr(add.into()));
+            vec![let_stmt, s_add]
+        });
+        let root = body.root();
+        let StmtKind::Expr(Operand::Expr(add)) = body.stmts[body.blocks[root].stmts[1]].kind else {
+            panic!("expected expr stmt");
+        };
+        let mut __buf_eng = EngineBuffers::default();
+        let mut __locals_eng = Tracked::new(vec![NirLocal::synth(0, TypeTable::I32, false)]);
+        let mut eng = Engine::new(
+            &mut body,
+            &mut __buf_eng,
+            &mut __locals_eng,
+            &[],
+            &TEST_TYPES,
+        );
+        assert_eq!(eng.local_reads(0).count(), 1);
+        assert!(eng.replace_expr_with_value(
+            add,
+            Value::Int {
+                value: 3,
+                prim: PrimitiveType::I32,
+            },
+        ));
+        assert_eq!(eng.local_reads(0).count(), 0);
+
+        assert_eq!(eng.local_bindings(0), 1);
+        eng.set_block_stmts(root, Vec::new());
+        assert_eq!(eng.local_bindings(0), 0);
+        assert_eq!(eng.local_def(0), None);
     }
 
     #[test]
@@ -2402,7 +2509,7 @@ mod tests {
             TypeTable::I32,
             Span::default(),
         );
-        assert_eq!(eng.local_reads(new_local), &[read]);
+        assert_eq!(eng.local_reads(new_local).collect::<Vec<_>>(), [read]);
         assert_eq!(eng.local_def(new_local), None);
     }
 
@@ -2444,7 +2551,7 @@ mod tests {
         eng.set_block_stmts(root, [stmts, vec![stmt]].concat());
 
         assert!(
-            eng.local_reads(0).is_empty(),
+            eng.local_reads(0).next().is_none(),
             "the read is not in the skeleton"
         );
         assert!(eng.reads_promoted_local(0));

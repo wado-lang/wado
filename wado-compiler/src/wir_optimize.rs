@@ -53,7 +53,7 @@ use elide_local::elide_dead_stores;
 use elide_struct::{elide_adjacent_box_locals, flatten_seq_assignments, unwrap_box_locals};
 use empty_work::elide_empty_work;
 use local_coalesce::coalesce_locals;
-use local_layout::lay_out_locals;
+use local_layout::{drop_unreferenced_locals, lay_out_locals};
 use local_nullability::relax_unset_nonnull_locals;
 use loop_unroll::unroll_array_loops;
 use nullable_ref::lower_nullable_refs;
@@ -202,13 +202,8 @@ fn optimize_scoped(
             overwritten_stores::elide_overwritten_stores(m, exec);
         });
         wir_pass(scope, "run_peephole", module, profiler, |m| {
-            let types = &m.types;
             exec.for_each_mut(&mut m.functions, |func| {
-                let locals = func.typed_locals(types);
-                if let Some(body) = &mut func.body {
-                    let null = nullability::Nullability::new(&locals);
-                    run_peephole(body, &null, types);
-                }
+                run_peephole(&mut func.body, &nullability::Nullability::new(&func.locals));
             });
         });
         wir_pass(scope, "flatten_seq_assignments", module, profiler, |m| {
@@ -253,8 +248,8 @@ fn optimize_scoped(
         drop_undemanded_masks(m, exec);
     });
 
-    // Phase 7: global cleanup, then final body cleanup (Nops, dead
-    // `DeclareLocal`s, dead code after `Unreachable`) before codegen.
+    // Phase 7: global cleanup, then final body cleanup (Nops, dead code after
+    // `Unreachable`) before codegen.
     in_span(profiler, &scope.name("phase7_global_cleanup"), || {
         // Promote now-constant global inits to eager Wasm constants first, so
         // `elide_empty_work` removes the calls to each `$initialize_module` they
@@ -304,10 +299,12 @@ fn optimize_scoped(
 
     // Phase 8: mark functions/types/globals orphaned by earlier passes dead,
     // then compact. Globals are marked after functions so a global read only by
-    // an already-dead function is itself pruned.
+    // an already-dead function is itself pruned, and locals before types so a
+    // type only a dead local names is pruned too.
     in_span(profiler, &scope.name("phase8_dce_compact"), || {
         dce::mark_unreachable_defined_functions(module);
         dce::mark_unreferenced_globals(module);
+        exec.for_each_mut(&mut module.functions, drop_unreferenced_locals);
         dce_unreachable_types(module);
         dce::compact_dead_items(module);
     });
@@ -379,12 +376,9 @@ fn optimize_wasm_modules(
     module.wasm_modules = wasm_modules;
 }
 
-/// Settle each local's Wasm type and freeze the locals, laid out, into
-/// `func.locals` for the emitter. Called on every `optimize_wir` exit path, so
-/// `-O0` finalizes too.
+/// Settle each local's Wasm type and lay the locals out in emission order.
+/// Called on every `optimize_wir` exit path, so `-O0` finalizes too.
 fn finalize_locals(module: &mut WirPackage, exec: &Executor) {
     relax_unset_nonnull_locals(module);
-    exec.for_each_mut(&mut module.functions, |func| {
-        func.locals = lay_out_locals(func);
-    });
+    exec.for_each_mut(&mut module.functions, lay_out_locals);
 }

@@ -36,6 +36,7 @@ mod kiln_pipeline;
 mod kiln_probe;
 mod lsp;
 mod manifest_integration;
+mod markdown_examples;
 mod pgo;
 mod query_reach;
 mod remote;

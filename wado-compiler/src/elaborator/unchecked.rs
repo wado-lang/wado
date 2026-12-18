@@ -18,8 +18,10 @@ const ASSIGNED: &str = "an index assignment takes no `unchecked`: the marker vou
 const INNER_CALL: &str = "postfix operators bind tighter than `unchecked`, so it marks the \
                           whole chain; write `(unchecked …)` around the call it vouches for";
 
-/// An `unchecked` that marks no call a `contract` clause binds.
-pub(super) struct Misplaced {
+/// A diagnostic a check after every body's walk raises, with the body it
+/// stands in: an `unchecked` that marks no call a `contract` clause binds, or
+/// a default a site cannot hold.
+pub(super) struct BodyFault {
     /// The body it stands in, or `None` outside every body.
     pub(super) body: Option<BodyKey>,
     pub(super) diagnostic: Diagnostic,
@@ -32,7 +34,7 @@ pub(super) fn misplaced_unchecked(
     sem: &ModuleSemantics,
     resolutions: &Resolutions,
     modules: &IndexMap<ModuleSource, Module>,
-) -> Vec<Misplaced> {
+) -> Vec<BodyFault> {
     let mut finder = Finder {
         sem,
         contracts: Contracts {
@@ -53,7 +55,7 @@ struct Finder<'a> {
     contracts: Contracts<'a, 'a>,
     /// The body being visited. A function declared inside one is part of it.
     body: Option<BodyKey>,
-    found: Vec<Misplaced>,
+    found: Vec<BodyFault>,
 }
 
 impl Finder<'_> {
@@ -257,7 +259,7 @@ impl Finder<'_> {
     }
 
     fn report(&mut self, message: &str, span: Span) {
-        self.found.push(Misplaced {
+        self.found.push(BodyFault {
             body: self.body,
             diagnostic: Diagnostic {
                 severity: Severity::Error,

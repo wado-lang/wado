@@ -16,6 +16,7 @@ use crate::compiler_host::CompilerHost;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::tir::{TraitRef, TypeId, TypeParamId};
+use crate::trait_solver::param_runs;
 use crate::type_table::TypeTable;
 
 use super::coercion::PendingLiterals;
@@ -322,6 +323,14 @@ pub(super) struct FamilySite {
     pub(super) trait_args: Option<Vec<TypeId>>,
 }
 
+/// A bound resolved where it is read: the trait, and the type each of its
+/// associated types is pinned to (`Source<Item = i32>`).
+#[derive(Clone, Debug)]
+pub(super) struct ResolvedBound {
+    pub(super) trait_: FqTraitName,
+    pub(super) pins: Vec<(String, TypeId)>,
+}
+
 /// A bound together with what `Self` means where it was written, which is not
 /// the frame of whatever later reads it (#2112).
 #[derive(Clone, Debug)]
@@ -399,41 +408,65 @@ impl Deref for ScopedBound {
 pub(super) struct TraitParamFromImpl<'p, 'a, A> {
     pub(super) param: &'p ast::GenericParam,
     /// What the site wrote at this parameter's argument position, `None` where
-    /// it wrote none. What a missing argument means is the caller's: a default
-    /// to expand, or a parameter to leave alone.
+    /// it wrote none, and for a pack, which takes a run instead. What a
+    /// missing argument means is the caller's: a default to expand, or a
+    /// parameter to leave alone.
     pub(super) arg: Option<&'a A>,
+    /// For a pack, the run of arguments it takes: every argument the scalar
+    /// parameters around it leave over, none included.
+    pub(super) run: &'a [A],
     /// The slot the parameter occupies in the trait's own numbering, counted
     /// from 1 since slot 0 is the trait's `Self`.
     pub(super) slot: u32,
-    /// Whether the parameter occupies `slot` at all. An `fn`-bound one is
-    /// realised in its own type, so it takes an argument position and no slot.
-    pub(super) takes_a_slot: bool,
-    pub(super) bounds: Vec<ScopedBound>,
+}
+
+impl<'a> TraitParamFromImpl<'_, 'a, ast::Type> {
+    /// What the site wrote for the parameter, a pack's run as one tuple.
+    pub(super) fn written(&self) -> Option<std::borrow::Cow<'a, ast::Type>> {
+        match self.arg {
+            Some(arg) => Some(std::borrow::Cow::Borrowed(arg)),
+            None if self.param.is_pack => {
+                Some(std::borrow::Cow::Owned(ast::Type::Tuple(self.run.to_vec())))
+            }
+            None => None,
+        }
+    }
+}
+
+impl TraitParamFromImpl<'_, '_, TypeId> {
+    /// What the site wrote for the parameter, a pack's run as one tuple.
+    pub(super) fn written(&self, table: &RefCell<TypeTable>) -> Option<TypeId> {
+        match self.arg {
+            Some(&arg) => Some(arg),
+            None if self.param.is_pack => Some(table.borrow_mut().make_tuple(self.run.to_vec())),
+            None => None,
+        }
+    }
 }
 
 /// Each parameter of a trait declaration with the argument a site wrote for
-/// it, both its numberings, and its bounds pinned to `implementing`.
+/// it, and both its numberings. A trait's arguments are written flat, so a
+/// pack takes the run its scalar neighbours leave over.
 pub(super) fn trait_params_from_impl<'p, 'a, A>(
     params: &'p [ast::GenericParam],
     args: &'a [A],
-    implementing: Option<SelfBinding>,
 ) -> Vec<TraitParamFromImpl<'p, 'a, A>> {
-    let mut slot = 1;
-    params
+    let real: Vec<&ast::GenericParam> = params
         .iter()
-        .filter(|param| param.fills_impl_slot())
-        .enumerate()
-        .map(|(at, param)| {
-            let takes_a_slot = param.is_real_type_param();
-            let this = TraitParamFromImpl {
+        .filter(|param| param.is_real_type_param())
+        .collect();
+    let runs = param_runs(args.len(), real.len(), real.iter().position(|p| p.is_pack));
+    real.into_iter()
+        .zip(runs)
+        .zip(1..)
+        .map(|((param, run), slot)| {
+            let run = &args[run];
+            TraitParamFromImpl {
                 param,
-                arg: args.get(at),
+                arg: if param.is_pack { None } else { run.first() },
+                run: if param.is_pack { run } else { &[] },
                 slot,
-                takes_a_slot,
-                bounds: ScopedBound::pin_declared(param, implementing),
-            };
-            slot += u32::from(takes_a_slot);
-            this
+            }
         })
         .collect()
 }
@@ -471,9 +504,10 @@ pub(super) struct TraitContext {
     /// Associated type bindings in scope (`Self::Name` → resolved type).
     /// Set when resolving trait implementations.
     pub(super) assoc_type_bindings: AssocBindings,
-    /// The bounds each generic associated type's parameter in scope carries,
-    /// by its identity, instantiated where the frame stands.
-    pub(super) assoc_param_bounds: IndexMap<TypeId, Vec<FqTraitName>>,
+    /// Bounds a binder in scope carries already resolved where the frame
+    /// stands, by its identity: a generic associated type's parameter's, and
+    /// a trait method's parameter's read at an impl.
+    pub(super) resolved_bounds: IndexMap<TypeId, Vec<ResolvedBound>>,
     /// Current `Self` type in scope (the type being implemented in an impl block).
     pub(super) self_type: Option<TypeId>,
     /// The trait `Self` is being elaborated against — the trait an `impl` block
@@ -489,10 +523,6 @@ pub(super) struct TraitContext {
     /// of its calls selected through a declared bound, by the call's node.
     /// See [`Elaborator::abstract_selections`].
     pub(super) abstract_selections: Option<Rc<AbstractSelections>>,
-    /// Set while a trait method's default is walked at its receiver: the
-    /// trait the default was written in, whose `Self::m()` names that trait's
-    /// `m` whatever else the receiver declares under the name.
-    pub(super) self_reads_trait: Option<DefId>,
 }
 
 impl TraitContext {
@@ -531,6 +561,11 @@ impl TraitContext {
         self.type_params
             .values()
             .chain(self.shadowed.iter().map(|(_, binder)| binder))
+    }
+
+    /// The binder the parameter written at `decl` declares, shadowed or not.
+    pub(super) fn binder_declared_by(&self, decl: ast::AstId) -> Option<&BinderInScope> {
+        self.every_binder().find(|binder| binder.decl == Some(decl))
     }
 
     /// The binder whose type is `type_id`, shadowed or not.
@@ -719,9 +754,8 @@ impl TraitContext {
     /// Bind `name` to `binder`, keeping the binder it shadows.
     ///
     /// A binder of the type the name already reaches is a second parameter
-    /// standing for that type: a callee's `K` bound to the caller's `K`, or
-    /// two `fn`-bound parameters of one signature. Both stay reachable by
-    /// identity, each with its own bounds.
+    /// standing for that type: a callee's `K` bound to the caller's `K`. Both
+    /// stay reachable by identity, each with its own bounds.
     pub(super) fn bind(&mut self, name: &str, binder: BinderInScope) {
         let Some(held) = self.type_params.insert(name.to_string(), binder) else {
             return;
@@ -748,7 +782,6 @@ pub(super) struct SelfFrame {
     self_trait: Option<DefId>,
     self_trait_args: Vec<TypeId>,
     abstract_selections: Option<Rc<AbstractSelections>>,
-    self_reads_trait: Option<DefId>,
 }
 
 /// One open `type_implements_trait` question.
@@ -822,7 +855,6 @@ impl Scope {
             self_trait: self.trait_ctx.self_trait.take(),
             self_trait_args: std::mem::take(&mut self.trait_ctx.self_trait_args),
             abstract_selections: self.trait_ctx.abstract_selections.take(),
-            self_reads_trait: self.trait_ctx.self_reads_trait.take(),
         }
     }
 
@@ -832,7 +864,6 @@ impl Scope {
         self.trait_ctx.self_trait = frame.self_trait;
         self.trait_ctx.self_trait_args = frame.self_trait_args;
         self.trait_ctx.abstract_selections = frame.abstract_selections;
-        self.trait_ctx.self_reads_trait = frame.self_reads_trait;
     }
 }
 
@@ -1039,12 +1070,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         self.annotate_ctx.trait_ctx.self_trait_args = Vec::new();
         self.annotate_ctx.trait_ctx.self_type = Some(binding.type_id);
         self.annotate_ctx.trait_ctx.abstract_selections = None;
-        self.annotate_ctx.trait_ctx.self_reads_trait = None;
-    }
-
-    /// Leave no `Self` standing: the frame of a declaration that binds none.
-    pub(super) fn clear_self_binding(&mut self) {
-        drop(self.annotate_ctx.take_self_frame());
     }
 
     /// [`Self::set_self_binding`] for the duration of `body`, restoring the
@@ -1195,8 +1220,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
 
     /// The parameters the enclosing generic scope owns: a slot bound to one of
     /// them is the caller forwarding its generics, not inference giving up. A
-    /// binder standing on a concrete type (an impl's `Self`, an `fn`-bound
-    /// parameter) is no parameter to forward.
+    /// binder standing on a concrete type (an impl's `Self`) is no parameter
+    /// to forward.
     pub(super) fn scope_type_param_ids(&self) -> ScopeParams {
         let tt = RefCell::borrow(&self.tysys.type_table);
         ScopeParams(
@@ -1209,42 +1234,22 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         )
     }
 
-    /// Bind each of `params` written `<F: fn(...)>` that the frame does not
-    /// bind yet to that function type, as [`Self::register_generic_params`]
-    /// does: such a parameter is the signature, filling no slot, so its index
-    /// is never read. An impl's placed nowhere in its target is bound by
-    /// nothing else. Returns each one bound, by its position in `params`, with
-    /// its type.
-    pub(super) fn bind_fn_bound_params(
-        &mut self,
-        params: &[ast::GenericParam],
-    ) -> Vec<(usize, TypeId)> {
-        let mut bound = Vec::new();
-        for (at, param) in params.iter().enumerate() {
-            if param.is_pack || param.is_effect {
-                continue;
-            }
-            let index = self.annotate_ctx.trait_ctx.type_params.len() as u32;
-            let Some(sig) = param.bounds.iter().find_map(|b| b.fn_signature.as_ref()) else {
+    /// Record the closure type bounding each of `params` written
+    /// `<F: fn(...)>`, once every parameter it may name is bound: the bound is
+    /// the upper bound `F`'s argument fits under, and `F` the argument's own
+    /// type.
+    pub(super) fn record_fn_bounds(&mut self, params: &[ast::GenericParam]) {
+        for param in params {
+            let Some(sig) = param.fn_bound() else {
                 continue;
             };
-            if self
-                .annotate_ctx
-                .trait_ctx
-                .type_params
-                .contains_key(&param.name)
-            {
-                continue;
-            }
-            let type_id = self.resolve_type(&ast::Type::Function(sig.clone()));
-            self.bind_param(
-                &param.name,
-                BinderInScope::declared(index, type_id, param),
-                Vec::new(),
-            );
-            bound.push((at, type_id));
+            let binder = self.annotate_ctx.trait_ctx.type_params[&param.name];
+            let id = RefCell::borrow(&self.tysys.type_table)
+                .type_param_id(binder.type_id)
+                .expect("the frame binds each parameter it declares to its slot");
+            let bound = self.resolve_type(&ast::Type::Function(Box::new(sig.clone())));
+            self.tysys.type_table.borrow_mut().bound_by_fn(id, bound);
         }
-        bound
     }
 
     /// Register the generic parameters `owner` declares as `TypeParam` /
@@ -1260,39 +1265,21 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         params: &[ast::GenericParam],
         offset: u32,
     ) -> Vec<(String, TypeId)> {
-        let mut idx = offset;
         let mut slotted = Vec::new();
         let mut owed = Vec::new();
-        for tp in params.iter().filter(|p| !p.is_effect) {
-            // `<F: fn(...)>` binds the parameter directly to the bound's function
-            // type: the bound is surface syntax for "F is exactly this
-            // signature". Such params take no slot, so a use site's arguments,
-            // which fill only the parameters binding a type, line up with them.
-            let fn_bound_sig = if tp.is_pack {
-                None
-            } else {
-                tp.bounds.iter().find_map(|b| b.fn_signature.as_ref())
-            };
-            let (type_id, consumed_index) = match fn_bound_sig {
-                Some(sig) => (self.resolve_type(&ast::Type::Function(sig.clone())), false),
-                None => (
-                    self.tysys.type_table.borrow_mut().make_declared_param(
-                        owner,
-                        tp.name.clone(),
-                        idx,
-                        tp.is_pack,
-                    ),
-                    true,
-                ),
-            };
+        for (idx, tp) in (offset..).zip(params.iter().filter(|p| p.is_real_type_param())) {
+            let type_id = self.tysys.type_table.borrow_mut().make_declared_param(
+                owner,
+                tp.name.clone(),
+                idx,
+                tp.is_pack,
+            );
             let bounds = self.scoped_bounds(tp);
             owed.extend(bounds.iter().map(|bound| (bound.clone(), type_id)));
             self.bind_param(&tp.name, BinderInScope::declared(idx, type_id, tp), bounds);
-            if consumed_index {
-                slotted.push((tp.name.clone(), type_id));
-                idx += 1;
-            }
+            slotted.push((tp.name.clone(), type_id));
         }
+        self.record_fn_bounds(params);
         self.check_bound_trait_args(owed);
         slotted
     }
@@ -1412,14 +1399,25 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// Have the family parameter `param` carry `refs` in this frame, by its
     /// identity.
     pub(super) fn give_assoc_param_bounds(&mut self, param: TypeId, refs: &[TraitRef]) {
-        let named: Vec<FqTraitName> = {
+        let named: Vec<ResolvedBound> = {
             let table = RefCell::borrow(&self.tysys.type_table);
-            refs.iter().map(|r| table.trait_ref_name(r)).collect()
+            refs.iter()
+                .map(|r| ResolvedBound {
+                    trait_: table.trait_ref_name(r),
+                    pins: Vec::new(),
+                })
+                .collect()
         };
+        self.give_resolved_bounds(param, named);
+    }
+
+    /// Have `param` carry `bounds` in this frame, already resolved where the
+    /// frame stands.
+    pub(super) fn give_resolved_bounds(&mut self, param: TypeId, bounds: Vec<ResolvedBound>) {
         self.annotate_ctx
             .trait_ctx
-            .assoc_param_bounds
-            .insert(param, named);
+            .resolved_bounds
+            .insert(param, bounds);
     }
 
     /// The bounds `owning_trait`'s associated type `assoc` declares on each of
@@ -1606,9 +1604,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// header owes them ([`Self::check_trait_ref_arg_bounds`]), and an impl
     /// parameter has only the bounds the impl writes.
     ///
-    /// `implementing` is what the trait declared these bounds' `Self` to mean.
-    /// The caller passes it rather than leaving this to read ambient state it
-    /// may not have set yet.
+    /// `implementing` names the trait. The caller passes it rather than
+    /// leaving this to read ambient state it may not have set yet.
     pub(super) fn bind_trait_type_params_from_impl(
         &mut self,
         trait_type: &ast::Type,
@@ -1624,13 +1621,13 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             ast::Type::Generic(g) => &g.args,
             _ => &[],
         };
-        let supplied =
-            trait_params_from_impl(&trait_decl_type_params, trait_args, Some(implementing));
-        for TraitParamFromImpl { param, arg, .. } in supplied {
-            let Some(arg) = arg else {
+        let supplied = trait_params_from_impl(&trait_decl_type_params, trait_args);
+        for supplied in supplied {
+            let Some(written) = supplied.written() else {
                 continue;
             };
-            let resolved_arg = self.resolve_type(arg);
+            let param = supplied.param;
+            let resolved_arg = self.resolve_type(&written);
             let ctx = &mut self.annotate_ctx.trait_ctx;
             // The trait's `affine` does not reach what it binds: an impl's own
             // parameter is affine only where the impl marks it, and an unmarked

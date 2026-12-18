@@ -105,10 +105,8 @@ pub(super) fn dedupe_const_globals(module: &mut WirPackage) {
     // Rewrite every reference to a merged-away global to its canonical name,
     // across all instruction channels.
     for func in &mut module.functions {
-        if let Some(body) = &mut func.body {
-            for instr in body.iter_mut() {
-                rewrite(instr, &rename);
-            }
+        for instr in &mut func.body {
+            rewrite(instr, &rename);
         }
     }
     for g in &mut module.globals {

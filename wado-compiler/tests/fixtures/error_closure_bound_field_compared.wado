@@ -1,0 +1,13 @@
+// Comparing a struct whose closure-bound field names another binder of the
+// function reports the missing `Eq`: a function type has none.
+
+struct Pred<F> { f: F }
+
+fn eq_preds<T, F: fn(T) -> bool>(a: Pred<F>, b: Pred<F>) -> bool {
+    return a == b;
+}
+
+export fn run() { }
+
+__DATA__
+{"compile_error": ":7:12: analysis error: operator `==` cannot be applied to type `Pred<F>`: type does not implement `Eq`"}

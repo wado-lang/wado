@@ -16,6 +16,7 @@ mod closure;
 pub(crate) mod coercion;
 mod control_flow;
 mod declaration_attrs;
+mod default_check;
 mod exhaustiveness;
 mod expr;
 pub(crate) mod float_literal;
@@ -63,7 +64,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use tysys::TypeSystem;
 
-pub(crate) use solver_bridge::{InstanceBody, InstanceImpl, InstanceOrder, SolverBridge};
+pub(crate) use solver_bridge::{
+    ImplAsk, ImplReach, InstanceBody, InstanceImpl, InstanceOrder, SolverBridge,
+};
 
 use crate::hashmap::IndexMap;
 
@@ -250,6 +253,9 @@ pub struct Elaborator<'a, H: CompilerHost> {
     /// What [`Self::as_body`] attributed to one body. Kept here rather than on
     /// `sem`, which a default method's walk borrows a stand-in for.
     pub(super) body_faults: BodyFaults,
+    /// The subscripts whose dispatch hands out a copy nothing stores back, so
+    /// a write that lands in one is lost. See [`Self::settle_store_back`].
+    pub(super) lost_writes: hashmap::IndexSet<ast::AstId>,
 }
 
 /// The errors the walk logged inside bodies, and the bodies it faulted.
@@ -301,10 +307,6 @@ impl<H: CompilerHost> scope::TypeParamScope<'_, '_, H> {
             let Some(slot) = slots.of_name(&param.name) else {
                 continue;
             };
-            // `<F: fn(...)>` is its signature, as a function's is: bound below.
-            if !param.is_pack && param.has_fn_bound() {
-                continue;
-            }
             let type_id = self.tysys.type_table.borrow_mut().make_declared_param(
                 owner,
                 param.name.clone(),
@@ -318,18 +320,13 @@ impl<H: CompilerHost> scope::TypeParamScope<'_, '_, H> {
             );
             bound_to[at] = Some(type_id);
         }
-        // A bound writing no `Self` is in force before the signatures are
-        // bound, which may project off it: `F: fn mut(I::Item) -> U`. A
-        // signature's own bounds wait for it to be bound.
+        // A bound writing no `Self` is in force before the target is resolved.
         let (early, late): (Vec<_>, Vec<_>) = impl_block
             .type_params
             .iter()
             .enumerate()
-            .filter(|(_, param)| param.fills_impl_slot())
-            .partition(|(_, param)| {
-                (param.is_pack || !param.has_fn_bound())
-                    && !param.bounds.iter().any(ast::TraitBound::writes_self)
-            });
+            .filter(|(_, param)| param.is_real_type_param())
+            .partition(|(_, param)| !param.bounds.iter().any(ast::TraitBound::writes_self));
         let mut owed = Vec::new();
         let owe = |owed: &mut Vec<_>, bound_to: Option<TypeId>, bounds: &[scope::ScopedBound]| {
             if let Some(type_id) = bound_to {
@@ -340,9 +337,6 @@ impl<H: CompilerHost> scope::TypeParamScope<'_, '_, H> {
             let bounds = self.scoped_bounds(param);
             owe(&mut owed, bound_to[at], &bounds);
             self.annotate_ctx.trait_ctx.add_bounds(&param.name, bounds);
-        }
-        for (at, signature) in self.bind_fn_bound_params(&impl_block.type_params) {
-            bound_to[at] = Some(signature);
         }
         // Between the names and the rest of their bounds: the target is
         // resolved from the names, and a bound's `Self::Assoc` projects off the
@@ -356,6 +350,9 @@ impl<H: CompilerHost> scope::TypeParamScope<'_, '_, H> {
             owe(&mut owed, bound_to[at], &bounds);
             self.annotate_ctx.trait_ctx.add_bounds(&param.name, bounds);
         }
+        // Once every bound is in force, which a closure bound may project
+        // off: `F: fn mut(I::Item) -> U`.
+        self.record_fn_bounds(&impl_block.type_params);
         self.release_bounds_here(held);
         self.check_bound_trait_args(owed);
     }
@@ -990,7 +987,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         param_is_mut: Vec<bool>,
         param_defaults: Vec<(String, Option<ast::Expr>)>,
         param_types: Vec<TypeId>,
-        defaults_module: ModuleSource,
         return_type: TypeId,
         method_type_args: Vec<TypeId>,
         self_copied_out: Option<sem::types::SelfCopiedOut>,
@@ -1007,7 +1003,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 param_is_mut,
                 param_defaults,
                 param_types,
-                defaults_module,
                 return_type,
                 method_type_args,
                 self_copied_out,
@@ -1209,7 +1204,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     }
 
     /// The declaration `ns::Name` reaches from the module that wrote it at
-    /// `site`. A parameter default is walked in its caller's module, which may
+    /// `site`. A travelled expression is walked in another module, which may
     /// import another `ns`.
     ///
     /// A namespace import enters its module's declarations under `ns$Name`

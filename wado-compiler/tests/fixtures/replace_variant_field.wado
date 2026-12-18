@@ -65,6 +65,21 @@ test "a reference base rebound by the value still names the place" {
     assert a.phase matches { _::B } && b.phase matches { A(2) };
 }
 
+fn switch(cell: &mut Shared<Holder>, other: Shared<Holder>) -> Phase {
+    *cell = other;
+    return Phase::B;
+}
+
+#[allow(lost_write)]
+test "a cell rebound by the value still names the place" {
+    let a = Shared::new(Holder { phase: Phase::A(1) });
+    let b = Shared::new(Holder { phase: Phase::A(2) });
+    let mut cell = a;
+    let old = builtin::replace(&mut cell.phase, switch(&mut cell, b));
+    assert old matches { A(1) };
+    assert a.phase matches { _::B } && b.phase matches { A(2) };
+}
+
 test "an index rebound by the value still names the place" {
     let mut holders: List<Holder> = [Holder { phase: Phase::A(0) }, Holder { phase: Phase::A(1) }];
     let mut i = 0;
@@ -99,4 +114,31 @@ test "a field of a list element" {
     let old = builtin::replace(&mut owners[0].phase, Phase::B);
     assert old matches { A(3) };
     assert owners[0].phase matches { _::B };
+}
+
+fn cleared(holders: &mut List<Holder>) -> Phase {
+    holders.truncate(0);
+    return Phase::B;
+}
+
+fn refilled(holders: &mut List<Holder>) -> Phase {
+    holders.truncate(0);
+    holders.push(Holder { phase: Phase::A(9) });
+    return Phase::B;
+}
+
+// The field is copied out before the value runs and stored back by spelling
+// the place again, so the store finds no element where the value empties the
+// list, and lands on the new one where it refills it.
+#[expect_trap]
+test "a list element the value removes leaves the store no element" {
+    let mut holders: List<Holder> = [Holder { phase: Phase::A(1) }];
+    builtin::replace(&mut holders[0].phase, cleared(&mut holders));
+}
+
+test "a list element the value replaces takes the store" {
+    let mut holders: List<Holder> = [Holder { phase: Phase::A(1) }];
+    let old = builtin::replace(&mut holders[0].phase, refilled(&mut holders));
+    assert old matches { A(1) };
+    assert holders[0].phase matches { _::B };
 }

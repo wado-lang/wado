@@ -111,10 +111,6 @@ pub struct Parser {
     /// Inside a trait whose head is not `with ()`, where a method's own
     /// `with ()` says it is pure rather than nothing.
     pure_override_allowed: bool,
-    bodies: Bodies,
-    /// Each skipped body's block, the position of its `{`, and its
-    /// [`Self::body_packs`].
-    skipped: Vec<(AstId, usize, Option<Vec<String>>)>,
     /// The packs the `impl` or `trait` whose members are being read declares.
     /// A member's `..X` naming none of them, nor one of its own, repeats `X`.
     enclosing_packs: Vec<String>,
@@ -124,16 +120,6 @@ pub struct Parser {
     /// How many expressions, types and patterns enclose the one being read,
     /// a template hole's parser counting from its template's.
     depth: u32,
-}
-
-/// Whether the parser reads function bodies.
-#[derive(Clone, Copy, PartialEq)]
-enum Bodies {
-    Read,
-    /// Skipped once the module turns out `#![generated]`.
-    SkipIfGenerated,
-    /// Each one an empty block, its tokens skipped to the matching `}`.
-    Skipped,
 }
 
 /// Why a read of a condition's operands rolled back.
@@ -375,8 +361,6 @@ impl Parser {
             recovering: false,
             effect_hole: EffectHole::Outside,
             pure_override_allowed: false,
-            bodies: Bodies::Read,
-            skipped: Vec::new(),
             enclosing_packs: Vec::new(),
             body_packs: None,
             depth: 0,
@@ -397,15 +381,6 @@ impl Parser {
         result
     }
 
-    /// Skip the function bodies of a `#![generated]` module: each parses as an
-    /// empty block, for a caller that reads only declarations. A generated
-    /// module is megabytes of bodies.
-    #[must_use]
-    pub fn skipping_generated_bodies(mut self) -> Self {
-        self.bodies = Bodies::SkipIfGenerated;
-        self
-    }
-
     /// Whether the module is `#![generated]`, read from its inner attributes
     /// alone.
     pub fn declares_generated(mut self) -> bool {
@@ -413,52 +388,6 @@ impl Parser {
         self.parsed_inner_attributes
             .iter()
             .any(|a| a.name == GENERATED)
-    }
-
-    /// Read into `module`, the parse's own, the bodies
-    /// [`Self::skipping_generated_bodies`] skipped. The tokens are this parse's
-    /// still, so nothing is lexed or parsed twice.
-    pub fn read_skipped_bodies(&mut self, module: &mut Module) {
-        assert!(
-            self.skipped_bodies(),
-            "only a parse that skipped reads back"
-        );
-        self.bodies = Bodies::Read;
-        let mut read = hashmap::IndexMap::<AstId, Vec<Stmt>>::default();
-        for (block, pos, packs) in std::mem::take(&mut self.skipped) {
-            self.pos = pos;
-            self.body_packs = packs;
-            match self.parse_block() {
-                Ok(body) => {
-                    read.insert(block, body.stmts);
-                }
-                Err(e) => self.errors.push(e),
-            }
-        }
-        self.body_packs = None;
-        module.add_path_scopes(std::mem::take(&mut self.path_scopes));
-        let functions = module.items.iter_mut().flat_map(|item| match item {
-            Item::Function(func) => std::slice::from_mut(func),
-            Item::Impl(decl) => &mut decl.methods[..],
-            Item::Trait(decl) => &mut decl.methods[..],
-            Item::Interface(decl) => &mut decl.methods[..],
-            Item::Resource(decl) => &mut decl.methods[..],
-            _ => &mut [],
-        });
-        for func in functions {
-            if let Some(body) = &mut func.body
-                && let Some(stmts) = read.swap_remove(&body.id)
-            {
-                // A body opens with its `contract` clauses, read with the head.
-                body.stmts.extend(stmts);
-            }
-        }
-        assert!(read.is_empty(), "every skipped body is a function's");
-    }
-
-    /// Whether [`Self::skipping_generated_bodies`] took effect.
-    pub fn skipped_bodies(&self) -> bool {
-        self.bodies == Bodies::Skipped
     }
 
     /// Drain the syntax errors collected during error recovery.
@@ -603,7 +532,6 @@ impl Parser {
         self.contextual_keywords
             .truncate(cp.contextual_keywords_len);
         let rolled_back = AstId::new(self.ast_id_space, cp.next_ast_id);
-        self.skipped.retain(|(block, ..)| *block < rolled_back);
         self.path_scopes.retain(|id, _| *id < rolled_back);
     }
 
@@ -686,13 +614,6 @@ impl Parser {
             self.errors.push(e);
         }
         let inner_attributes = self.parsed_inner_attributes.clone();
-        if self.bodies == Bodies::SkipIfGenerated {
-            self.bodies = if inner_attributes.iter().any(|a| a.name == GENERATED) {
-                Bodies::Skipped
-            } else {
-                Bodies::Read
-            };
-        }
 
         let mut items = Vec::new();
 
@@ -2715,8 +2636,6 @@ impl Parser {
             // via the block span below.
             decl_end_span = Some(self.tokens[self.pos.saturating_sub(1)].span);
             None
-        } else if self.bodies == Bodies::Skipped {
-            Some(self.skip_block()?)
         } else {
             Some(self.parse_block()?)
         };
@@ -3230,32 +3149,6 @@ impl Parser {
             id,
             stmts,
             span: start_span.merge(&end_span),
-        })
-    }
-
-    /// A block read as empty: `{`, then every token through its matching `}`.
-    /// An interpolation's braces live inside its template token, so the
-    /// braces in `tokens` balance in any well-formed body.
-    fn skip_block(&mut self) -> ParseResult<Block> {
-        let id = self.alloc_ast_id();
-        self.skipped.push((id, self.pos, self.body_packs.clone()));
-        let start_span = self.peek().span;
-        self.expect(&TokenKind::LBrace)?;
-        let mut depth = 1;
-        while depth > 0 {
-            if self.is_at_end() {
-                return Err(self.error_at_span(self.peek().span, "expected `}`"));
-            }
-            match self.advance().kind {
-                TokenKind::LBrace => depth += 1,
-                TokenKind::RBrace => depth -= 1,
-                _ => {}
-            }
-        }
-        Ok(Block {
-            id,
-            stmts: Vec::new(),
-            span: start_span.merge(&self.previous().span),
         })
     }
 
@@ -6347,6 +6240,13 @@ impl Parser {
                 ));
             }
 
+            if is_effect && self.check(&TokenKind::Colon) {
+                return Err(self.error_at_span(
+                    self.peek().span,
+                    "an effect parameter stands for a row of effects, so it takes no bound",
+                ));
+            }
+
             // Parse optional trait bounds: `T: Ord`, `T: Ord + Clone`, `T: Builder<Output = T>`
             let bounds = if self.check(&TokenKind::Colon) {
                 self.advance();
@@ -8192,7 +8092,6 @@ mod tests {
     use crate::lexer::lex;
     use crate::name::minted_name;
     use crate::token::widen;
-    use crate::unparse::Unparser;
     use crate::{ast, format};
     use std::assert_matches;
 
@@ -8223,27 +8122,6 @@ mod tests {
             && let x = true { return x; }\n\
             return false;\n}\n";
         assert_eq!(parse(source).unwrap().path_scopes().len(), 1);
-    }
-
-    #[test]
-    fn skipped_bodies_read_back_as_a_full_parse_reads_them() {
-        let source = "#![generated(by = \"g\")]\n\
-            fn half(n: i32) -> i32\n    contract n % 2 == 0\n{\n    return n / 2;\n}\n\
-            struct P { x: i32 }\n\
-            impl P {\n    fn get(&self) -> i32 { let y = { x: self.x } as P; return y.x; }\n}\n\
-            trait T {\n    fn one(&self) -> i32 { return 1; }\n}\n\
-            test { assert half(4) == 2; }\n";
-        let unparse = |module: &Module| Unparser::new().unparse(module);
-        let full = parse(source).unwrap();
-
-        let mut parser = Parser::from_lex_no_trivia(lex(source)).skipping_generated_bodies();
-        let mut skipped = parser.parse();
-        assert!(parser.skipped_bodies());
-        assert_ne!(unparse(&skipped), unparse(&full));
-        parser.read_skipped_bodies(&mut skipped);
-
-        assert!(parser.take_errors().is_empty());
-        assert_eq!(unparse(&skipped), unparse(&full));
     }
 
     /// Parse helper that exposes the full recovery result: the (always

@@ -155,6 +155,124 @@ test "unchecked Slice index past the view" {
     let _ = unchecked list.as_slice().slice(0, 2)[builtin::black_box(2)];
 }
 
+struct Pair {
+    x: i32,
+    y: i32,
+}
+
+global mut PAIR: Pair = Pair { x: 1, y: 0 };
+
+fn set(o: &mut i32, v: i32)
+    contract v >= 0
+{
+    *o = v;
+}
+
+test "a checked call writes through a global's field" {
+    set(&mut PAIR.x, 5);
+    assert PAIR.x == 5;
+    unchecked set(&mut PAIR.x, builtin::black_box(7));
+    assert PAIR.x == 7;
+}
+
+// A scoped `&mut` reaches the callee as a copy taken where the argument is
+// evaluated, and the clauses read that copy. Any other borrowed place the
+// clauses spell again, as a store back does, so they read what a later
+// argument put there.
+
+fn bump(o: &mut i32, _v: i32)
+    contract *o >= 0
+{
+    *o += 1;
+}
+
+fn bump_pair(p: &mut Pair, _v: i32)
+    contract p.x >= 0
+{
+    p.y += 1;
+}
+
+fn replace_pair() -> i32 {
+    PAIR = Pair { x: -5, y: 0 };
+    return 0;
+}
+
+fn replace_local(p: &mut Pair) -> i32 {
+    *p = Pair { x: -5, y: 0 };
+    return 0;
+}
+
+fn clear(xs: &mut List<Pair>) -> i32 {
+    xs.truncate(0);
+    return 0;
+}
+
+test "a later argument replacing a global does not move what the clauses read" {
+    PAIR = Pair { x: 1, y: 0 };
+    bump(&mut PAIR.x, replace_pair());
+    PAIR = Pair { x: 1, y: 0 };
+    unchecked bump(&mut PAIR.x, replace_pair());
+}
+
+#[expect_trap]
+test "the clauses read a borrowed global a later argument replaced" {
+    PAIR = Pair { x: 1, y: 0 };
+    bump_pair(&mut PAIR, replace_pair());
+}
+
+#[allow(lost_write)]
+test "a later argument replacing a local does not move what the clauses read" {
+    let mut s = Pair { x: 1, y: 0 };
+    bump(&mut s.x, replace_local(&mut s));
+    assert s.x == 2;
+}
+
+#[allow(lost_write)]
+#[expect_trap]
+test "a later argument removing an element leaves the store back no element" {
+    let mut xs: List<Pair> = [Pair { x: 1, y: 0 }];
+    bump(&mut xs[0].x, clear(&mut xs));
+}
+
+variant Payload {
+    Text(String),
+    Empty,
+}
+
+struct Bag {
+    item: Payload,
+}
+
+fn fill_after(n: &i32, p: &mut Payload)
+    contract *n >= 0
+{
+    *p = Payload::Text("filled");
+}
+
+fn fill_before(p: &mut Payload, _n: i32)
+    contract p matches { _::Empty }
+{
+    *p = Payload::Text("filled");
+}
+
+fn empty_bag(b: &mut Bag) -> i32 {
+    b.item = Payload::Text("taken");
+    return 0;
+}
+
+test "a checked call lends a variant's field and stores it back" {
+    let mut b = Bag { item: Payload::Empty };
+    fill_after(&1, &mut b.item);
+    assert b.item matches { Text(_) };
+}
+
+#[allow(lost_write)]
+test "a later argument replacing a variant's field does not move what the clauses read" {
+    let mut b = Bag { item: Payload::Empty };
+    fill_before(&mut b.item, empty_bag(&mut b));
+    assert b.item matches { Text("filled") };
+}
+
 __DATA__
 {
     "test": {}

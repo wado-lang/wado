@@ -5,6 +5,10 @@
 //! index is the one wasm-encoder's `ComponentBuilder` returned for the item, so
 //! the builder is the only thing that counts.
 
+use std::fmt::Debug;
+use std::hash::Hash;
+
+use indexmap::map::Entry;
 use wasm_encoder::PrimitiveValType;
 
 use crate::defs::DefId;
@@ -111,10 +115,13 @@ impl ComponentModelContext {
     /// Name the type the builder aliased at `idx` from `interface_fq`'s export
     /// `cm_name`.
     pub fn bind_export_alias(&mut self, interface_fq: &str, cm_name: &str, idx: u32) {
-        self.export_aliases
-            .entry(interface_fq.to_string())
-            .or_default()
-            .insert(cm_name.to_string(), idx);
+        bind_once(
+            self.export_aliases
+                .entry(interface_fq.to_string())
+                .or_default(),
+            cm_name.to_string(),
+            idx,
+        );
     }
 
     /// The alias an import phase made from `interface_fq`'s export `cm_name`.
@@ -124,7 +131,7 @@ impl ComponentModelContext {
 
     /// Bind a declaration's identity to an already-emitted outer type index.
     pub fn bind_decl_type(&mut self, def: DefId, idx: u32) {
-        self.decl_types.insert(def, idx);
+        bind_once(&mut self.decl_types, def, idx);
     }
 
     /// The outer type index standing for `def`.
@@ -147,12 +154,12 @@ impl ComponentModelContext {
     }
 
     pub fn intern_record(&mut self, key: CmTypeKey, idx: u32) {
-        self.cm_type_interner.insert(key, idx);
+        bind_once(&mut self.cm_type_interner, key, idx);
     }
 
     /// Name the component instance the builder created at `idx`.
     pub fn bind_instance(&mut self, name: &str, idx: u32) {
-        self.instance_names.insert(name.to_string(), idx);
+        bind_once(&mut self.instance_names, name.to_string(), idx);
     }
 
     /// Get component instance index by name
@@ -171,8 +178,11 @@ impl ComponentModelContext {
     /// Record that instance `name`'s type exports `error-code` under `cm_name`.
     /// Called where the export is emitted, never predicted from elsewhere.
     pub fn record_instance_error_code(&mut self, name: &str, cm_name: &str) {
-        self.instance_error_codes
-            .insert(name.to_string(), cm_name.to_string());
+        bind_once(
+            &mut self.instance_error_codes,
+            name.to_string(),
+            cm_name.to_string(),
+        );
     }
 
     /// The CM name instance `name` exports its `error-code` under, if it does.
@@ -182,7 +192,7 @@ impl ComponentModelContext {
 
     /// Name the component-level core function the builder created at `idx`.
     pub fn bind_core_func(&mut self, name: &str, idx: u32) {
-        self.core_func_names.insert(name.to_string(), idx);
+        bind_once(&mut self.core_func_names, name.to_string(), idx);
     }
 
     /// Get core function index by name
@@ -200,6 +210,10 @@ impl ComponentModelContext {
 
     /// Set the core memory index
     pub fn set_memory(&mut self, idx: u32) {
+        assert!(
+            self.core_memory_idx.is_none(),
+            "the core memory is set once"
+        );
         self.core_memory_idx = Some(idx);
     }
 
@@ -210,7 +224,7 @@ impl ComponentModelContext {
 
     /// Name the component-level function the builder created at `idx`.
     pub fn bind_comp_func(&mut self, name: &str, idx: u32) {
-        self.comp_func_names.insert(name.to_string(), idx);
+        bind_once(&mut self.comp_func_names, name.to_string(), idx);
     }
 
     /// Get component-level function index by name
@@ -224,6 +238,21 @@ impl ComponentModelContext {
     /// Check if a component-level function exists
     pub fn has_comp_func(&self, name: &str) -> bool {
         self.comp_func_names.contains_key(name)
+    }
+}
+
+/// Bind `key` once: a second binding would leave every earlier lookup of it
+/// naming another item than later ones do.
+fn bind_once<K: Hash + Eq + Debug, V: Debug>(map: &mut IndexMap<K, V>, key: K, value: V) {
+    match map.entry(key) {
+        Entry::Vacant(slot) => {
+            slot.insert(value);
+        }
+        Entry::Occupied(bound) => panic!(
+            "`{:?}` is bound to {:?} already, not to {value:?}",
+            bound.key(),
+            bound.get()
+        ),
     }
 }
 

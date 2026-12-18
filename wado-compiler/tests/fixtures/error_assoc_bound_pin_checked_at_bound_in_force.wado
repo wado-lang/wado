@@ -1,0 +1,24 @@
+// A blanket impl's pin holds of a parameter only where the bounds in force
+// state the pinned member: `T: Source<Item = i64>` states `Item` is not `i32`,
+// so `impl<T: Source<Item = i32>> Mark for T` does not reach `T`.
+
+trait Source with () {
+    type Item;
+}
+
+trait Mark with () {}
+
+impl<T: Source<Item = i32>> Mark for T {}
+
+fn need<U: Mark>(u: U) -> i32 {
+    return 1;
+}
+
+fn call<T: Source<Item = i64>>(t: T) -> i32 {
+    return need(t);
+}
+
+export fn run() { }
+
+__DATA__
+{"compile_error": ":18:12: analysis error: type 'T' does not implement trait 'Mark' required by bound on 'U'"}

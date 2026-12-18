@@ -1,14 +1,13 @@
 //! Function instantiation: creating concrete functions from generic definitions,
 //! collecting instantiation sites, variadic expansion, and method call resolution.
 
-use std::cell::RefCell;
 use std::mem;
-use std::rc::Rc;
 use std::sync::Arc;
 
 use crate::compiler_item::CompilerItem;
 use crate::defs::DefId;
 use crate::elaborator::trait_env::{BlanketImpl, BlanketReceiver, TraitEnv};
+use crate::elaborator::{ImplAsk, ImplReach, InstanceBody, InstanceImpl, InstanceOrder};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::name::{
@@ -95,88 +94,6 @@ pub(super) fn lower_comparisons_in_module(
 
     for global in unrewritten.globals_mut(module) {
         lowerer.visit_expr(global.init.slot_expr_mut());
-    }
-}
-
-/// Expand every `TypePackExpansion` whose own site settled the pack, in each of
-/// `functions`.
-///
-/// Such a node sits in a caller that may declare no type parameter, which
-/// `instantiate_function` never visits. Runs before instantiation sites are
-/// collected, so the calls it produces are monomorphized like any other.
-pub fn expand_settled_packs(
-    mono: &mut Monomorphizer,
-    type_table_rc: &Rc<RefCell<TypeTable>>,
-    functions: &[Rc<RefCell<TirFunction>>],
-) {
-    mono.current_param_substitution_key = IndexMap::default();
-    mono.current_impl_type_params = Vec::new();
-    mono.current_impl_receiver = None;
-
-    struct SettledPackExpander<'a> {
-        mono: &'a Monomorphizer,
-        type_table: &'a Rc<RefCell<TypeTable>>,
-        local_count: &'a mut u32,
-        locals: &'a mut Vec<TirLocal>,
-    }
-
-    impl TirMutVisitor for SettledPackExpander<'_> {
-        fn visit_expr(&mut self, expr: &mut TirExpr) {
-            if let TirExprKind::TupleLiteral { elements } = &expr.kind
-                && let Some(substitution) = elements.iter().find_map(|e| match e.kind {
-                    TirExprKind::TypePackExpansion {
-                        pack_type_id,
-                        settled_pack: Some(settled),
-                        ..
-                    } => {
-                        let pack = self.type_table.borrow().declared_param(pack_type_id);
-                        Some(TypeArgMap::from_iter([(pack, settled)]))
-                    }
-                    _ => None,
-                })
-            {
-                // Everything the subtree names belongs to the callee whose
-                // default this is, and the call settled all of it — so the one
-                // pack entry is the whole substitution, and the ordinary
-                // expansion below it needs nothing else. Recurses itself.
-                self.mono.substitute_types_in_expr(
-                    expr,
-                    &substitution,
-                    &mut self.type_table.borrow_mut(),
-                    self.local_count,
-                    self.locals,
-                );
-                return;
-            }
-            self.walk_expr(expr);
-        }
-    }
-
-    for func_rc in functions {
-        let mut func = func_rc.borrow_mut();
-        let Some(mut body) = func.body.take() else {
-            continue;
-        };
-        let mut local_count = func.local_count;
-        let mut locals = std::mem::take(&mut func.locals);
-        mono.instantiating_module = Some(func.module_source.clone());
-        SettledPackExpander {
-            mono,
-            type_table: type_table_rc,
-            local_count: &mut local_count,
-            locals: &mut locals,
-        }
-        .visit_block(&mut body);
-        // Each expanded element needs its own slot for whatever the template
-        // body declared, exactly as an instantiated generic does.
-        PackExpansionLocalSplitter {
-            local_count: &mut local_count,
-            locals: &mut locals,
-        }
-        .visit_block(&mut body);
-        func.local_count = local_count;
-        func.locals = locals;
-        func.body = Some(body);
     }
 }
 
@@ -1210,7 +1127,10 @@ impl Monomorphizer {
             && let Some(block) = generic.impl_origin
             && !type_table.impl_trait_sets_params(block)
         {
-            substitution = type_table.impl_slots(block, &key.impl_type_args);
+            substitution =
+                type_table
+                    .solver()
+                    .impl_slots(type_table, None, block, &key.impl_type_args);
         }
         let non_pack_impl_params_count = generic
             .impl_type_params
@@ -1459,7 +1379,7 @@ impl Monomorphizer {
             optimizer_callee: generic.optimizer_callee.clone(),
             export_name: generic.export_name.clone(),
             allocator_tag: generic.allocator_tag.clone(),
-            kind: FunctionKind::Regular,
+            kind: instance_kind(&generic.kind),
 
             return_abi: tir::ReturnAbi::default(),
         }
@@ -2863,8 +2783,10 @@ impl Monomorphizer {
     }
 
     /// The impl written on the reference a type-param receiver binds
-    /// (`impl Show for &Wrap<T>` under `T = &Wrap<bool>`), if there is one:
-    /// the call named as it names itself, and the template it instantiates.
+    /// (`impl Show for &Wrap<T>` under `T = &Wrap<bool>`), where the order
+    /// selects one: the call named as it names itself, and the template it
+    /// instantiates. A reference to a newtype inherits the impl written on the
+    /// same reference to a base down its chain, after the newtype's own level.
     fn ref_impl_at_instance(
         &self,
         info: &LocalMethodName,
@@ -2872,12 +2794,29 @@ impl Monomorphizer {
         type_table: &TypeTable,
     ) -> Option<(LocalMethodName, TemplateId)> {
         let bound = self.receiver_param_answer(info, substitution)?;
-        RefKind::from_resolved(type_table.get(bound))?;
-        let at_bound = info.at_owner(&type_table.fq_type_name(bound));
-        let trait_fq = at_bound.trait_name.as_ref()?;
+        let kind = RefKind::from_resolved(type_table.get(bound))?;
+        let referent = type_table.peel_refs(bound);
         let trait_env = &self.functions.trait_env;
+        let trait_fq = info.trait_name.as_ref()?;
         let trait_ = trait_env.trait_def_of_fq(trait_fq)?;
-        let block = trait_env.answering_impl(at_bound.receiver(), trait_, trait_fq.args())?;
+        let InstanceOrder::One(InstanceImpl {
+            body: InstanceBody::Block(block),
+            ..
+        }) = type_table
+            .solver()
+            .instance_order(type_table, bound, trait_, trait_fq.args())?
+        else {
+            return None;
+        };
+        let on_ref = matches!(
+            type_table.get(type_table.impl_target_whole(block)),
+            ResolvedType::Ref(_) | ResolvedType::MutRef(_)
+        );
+        if !on_ref || trait_env.blanket_of_block(block).is_some() {
+            return None;
+        }
+        let link = type_table.link_at_impl_target(block, referent);
+        let at_bound = info.at_owner(&type_table.fq_type_name(link).with_reference(kind));
         let named = at_bound.with_trait_type_args(trait_env.spelled_trait_args(block, trait_));
         let template = trait_env
             .method_template(block, named.declared_method_name())?
@@ -3021,12 +2960,13 @@ impl Monomorphizer {
         } else if info.is_type_param_receiver && !type_names.is_empty() {
             // Use the (already-substituted) receiver type to find the concrete name.
             let inner = type_table.peel_refs(receiver_type_id);
-            // For newtypes/flags: first try the newtype's own name (e.g., "Meters"),
-            // then fall back to the base type name (e.g., "f64") if no direct impl exists.
+            // The link of the receiver's chain the order selects names the
+            // call: the receiver where its own written impl answers.
             let candidate = self.named_by_impl(info.at_owner(&type_table.fq_type_name(inner)));
-            if self.functions.has_impl(&candidate)
-                || self.reflect_blanket_claims(&info, inner, type_table)
-            {
+            let written_at_receiver = info.trait_name.as_ref().is_some_and(|trait_name| {
+                written_impl_at(&self.functions.trait_env, trait_name, inner, type_table)
+            });
+            if written_at_receiver || self.reflect_blanket_claims(&info, inner, type_table) {
                 candidate
             } else if let Some(link) = info.trait_name.as_ref().and_then(|trait_name| {
                 written_newtype_link(&self.functions.trait_env, trait_name, inner, type_table)
@@ -3112,7 +3052,10 @@ impl Monomorphizer {
     /// Every slot of `template`'s block at `receiver`, where its trait reference
     /// binds one the receiver does not show (`G` in `impl<G: Back> Shown<G> for
     /// i32`): read off `asked`, the arguments the bound dispatched through names
-    /// at this instance. `None` where the receiver shows every slot.
+    /// at this instance. `None` where `receiver`, as the caller reads its impl
+    /// arguments off it, shows every slot. A block written on a reference is
+    /// matched at that reference to `receiver`'s referent, however many
+    /// references the dispatch went through.
     fn trait_bound_slots(
         &self,
         template: &TemplateId,
@@ -3123,8 +3066,29 @@ impl Monomorphizer {
         let block = template.block()?;
         let template = self.functions.templates.get(template)?.borrow();
         let receiver_args = type_table.generic_type_args(receiver).unwrap_or_default();
+        let referent = type_table.peel_refs(receiver);
         let mut slots = open_slots(&template, &receiver_args, type_table)?;
-        type_table.bind_impl_slots_asked(block, asked, receiver, &mut slots);
+        // A block on a reference is asked at that reference to the link of
+        // the referent's newtype chain the block names.
+        let link = type_table.link_at_impl_target(block, referent);
+        let asked_receiver = match type_table.get(type_table.impl_target_whole(block)) {
+            ResolvedType::Ref(_) => type_table.intern(ResolvedType::Ref(link)),
+            ResolvedType::MutRef(_) => type_table.intern(ResolvedType::MutRef(link)),
+            _ => referent,
+        };
+        let ask = ImplAsk::Whole {
+            receiver: Some(asked_receiver),
+            trait_args: asked,
+        };
+        let solver = type_table.solver();
+        match solver.impl_binding_at(type_table, None, block, ask) {
+            ImplReach::Binds(bound) => {
+                for (slot, ty) in bound {
+                    slots.entry(slot).or_insert(ty);
+                }
+            }
+            ImplReach::Misses => unreachable!("the bound dispatched through this block"),
+        }
         impl_args_in_slot_order(
             block,
             impl_slot_end(&template.impl_type_params),
@@ -4558,5 +4522,20 @@ fn trait_method_to_binary_op(item: Option<CompilerItem>, method_name: &str) -> O
         (CompilerItem::Shr, "shr") => Some(TirBinaryOp::Shr),
         (CompilerItem::Eq, "eq") => Some(TirBinaryOp::Eq),
         _ => None,
+    }
+}
+
+/// The kind an instance of a generic function of `kind` takes. A default's
+/// holder stays one, as its `of` and `index` hold for every instance; any
+/// other kind instantiates as an ordinary function.
+fn instance_kind(kind: &FunctionKind) -> FunctionKind {
+    match kind {
+        FunctionKind::DefaultHolder { .. } => kind.clone(),
+        FunctionKind::Regular
+        | FunctionKind::ValueCopy { .. }
+        | FunctionKind::UncheckedTwin { .. }
+        | FunctionKind::ContractReport
+        | FunctionKind::TraitDefault { .. }
+        | FunctionKind::FnCanonicalDispatch { .. } => FunctionKind::Regular,
     }
 }

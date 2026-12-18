@@ -42,6 +42,13 @@ An impl, with a trait or without one, is written for a type or for one
 reference to it (`impl Greet for &Person`, `impl &mut Person`). A reference to
 a reference (`&&Person`, `&mut &Person`) is a compile error there.
 
+An impl method takes and returns what its trait method declares, read at the
+impl. Its own type parameters require no more than the trait method's do: each
+bound the impl writes must follow from the trait's bounds on that parameter,
+directly or through a supertrait. A caller through the trait passes what the
+trait's bounds admit, so `fn call<T: Ord>` cannot implement `fn call<T: Eq>`,
+while `fn call<T: Eq>` implements `fn call<T: Ord>`, and so does `fn call<T>`.
+
 ### Supertraits
 
 A trait can require its implementors to implement other traits. `impl Ord for T`
@@ -865,6 +872,10 @@ test {
 }
 ```
 
+A type parameter has no fields. A field read on one is an error where it is
+written, and so is one on `Self` in a trait or on an associated type, whatever
+type a use supplies.
+
 ### A Reference as a Type Argument
 
 A reference satisfies a bound in one of two ways. A trait implemented for the
@@ -916,6 +927,7 @@ A bound that writes no argument names the declared default. `T: Add` is
 which `impl Add for Cm` answers and `impl Add<Inch> for Cm` does not. A
 parameter with no default is left open by a bound that writes nothing there:
 `T: Pick` holds for every `impl Pick<K>`, and the body cannot say which `K`.
+So a call through it cannot leave out a default that reads `K`.
 `T: Pick<String>` names it, and holds only for `impl Pick<String>`.
 
 A bound that writes an argument asks for that argument. `T: Eq<String>` reaches
@@ -1277,6 +1289,10 @@ export fn run() with Stdout {
     assert s.take(|| {}) == 1;
     assert s.take(|| { println("closure"); }) == 2;
     assert through_bound(&s) == 12;
+    // A subscript's element as the receiver waits for the closure too.
+    let xs: List<S> = [S {}];
+    assert xs[0].take(|| {}) == 1;
+    assert xs[0].take(|| { println("element"); }) == 2;
     // The candidates agree on the parameter types, which type `x`.
     assert s.apply(|x| x + 1) == 2;
     assert s.apply(|x| { println("printed"); return x; }) == 20;

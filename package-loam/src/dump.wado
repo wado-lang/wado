@@ -6,11 +6,12 @@
 use { to_string } from "core:json";
 use { Serialize } from "core:serde";
 use { CodeWriter } from "wado-lang:wadopoet";
+use { Model } from "./compile.wado";
 use { CoreNode } from "./core.wado";
 use { Graph, Known, ValueInfo } from "./graph.wado";
 use { rows_judged } from "./emit.wado";
 use { AxisSources, Checked } from "./infer.wado";
-use { Lowering, branches, lowering_of } from "./lowering.wado";
+use { Lowering, lowering_of } from "./lowering.wado";
 use { Judged, padding } from "./pad.wado";
 use { Shape } from "./shape.wado";
 
@@ -84,15 +85,15 @@ pub struct TensorReport {
     pub more: i32 = 0,
 }
 
-/// The report for `graph`, checked as `checked`, its axes named as `sources`
-/// says.
-pub fn report(graph: &Graph<CoreNode>, checked: &Checked, sources: &AxisSources) -> Report {
+/// The report for `model`.
+pub fn report(model: &Model) -> Report {
+    let Model { graph, checked, sources, cache, .. } = model;
     return Report {
         graph: graph.name,
         opset: graph.opset,
         scope: scope(graph, checked, sources),
         padding: padding(graph, checked),
-        rows: match rows_judged(graph, checked) {
+        rows: match rows_judged(graph, checked, *cache) {
             Ok(Some(rows)) => Option::Some(`each its own, along ${rows.axis.name}`),
             Ok(null) => null,
             Err(Shared(refusal)) => Option::Some(`shared: ${refusal}`),
@@ -102,8 +103,8 @@ pub fn report(graph: &Graph<CoreNode>, checked: &Checked, sources: &AxisSources)
 }
 
 /// `report` as text.
-pub fn render_dump(graph: &Graph<CoreNode>, checked: &Checked, sources: &AxisSources) -> String {
-    let r = report(graph, checked, sources);
+pub fn render_dump(model: &Model) -> String {
+    let r = report(model);
     let mut w = CodeWriter::with_capacity(4096);
     let opset = match r.opset {
         Some(v) => `${v}`,
@@ -131,9 +132,9 @@ pub fn render_dump(graph: &Graph<CoreNode>, checked: &Checked, sources: &AxisSou
 }
 
 /// `report` as JSON.
-pub fn render_dump_json(graph: &Graph<CoreNode>, checked: &Checked, sources: &AxisSources) -> String {
+pub fn render_dump_json(model: &Model) -> String {
     // Every field is a string, a number, a list or an option of them.
-    return to_string(&report(graph, checked, sources)).unwrap();
+    return to_string(&report(model)).unwrap();
 }
 
 fn scope(graph: &Graph<CoreNode>, checked: &Checked, sources: &AxisSources) -> ScopeReport {
@@ -160,13 +161,12 @@ fn node_report(operation: &CoreNode, checked: &Checked, sources: &AxisSources) -
     let outputs: List<TensorReport> = computed.map(|o| tensor(checked, &o)).collect();
     let inputs: List<String> = operation.operands.into_iter().map(|i| if i == "" { "_" } else { i }).collect();
     let mut r = NodeReport {
-        lowering: reported(lowering),
+        lowering: reported(&lowering),
         op: `${operation.op}`,
         inputs,
         outputs,
     };
-    if lowering matches { _::Branch } {
-        let [then_branch, else_branch] = branches(operation, checked);
+    if let Branch([then_branch, else_branch]) = lowering {
         let [then_sources, else_sources] = sources.branches[operation.results[0]];
         for let [b, named] of [
             [then_branch, then_sources],
@@ -178,11 +178,11 @@ fn node_report(operation: &CoreNode, checked: &Checked, sources: &AxisSources) -
     return r;
 }
 
-fn reported(lowering: Lowering) -> Lowered {
+fn reported(lowering: &Lowering) -> Lowered {
     return match lowering {
         _::Alias => Lowered::Alias,
-        _::Branch => Lowered::Branch,
-        _::Operation => Lowered::Operation,
+        Branch(_) => Lowered::Branch,
+        Computed(_) | Attention(_) => Lowered::Operation,
     };
 }
 

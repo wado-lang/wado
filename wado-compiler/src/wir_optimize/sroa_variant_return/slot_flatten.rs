@@ -7,7 +7,8 @@
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::name::variant_return_field_local;
 use crate::wir::{
-    WirFuncType, WirInstr, WirPackage, WirType, WirTypeDef, WirTypeId, WirVariantRepr,
+    WirFuncType, WirFunction, WirInstr, WirLocalId, WirLocals, WirPackage, WirType, WirTypeDef,
+    WirTypeId, WirVariantRepr,
 };
 
 use super::access::{
@@ -47,7 +48,7 @@ fn slot_variant_layout(module: &WirPackage, slot_ty: &WirType) -> Option<(u32, V
     if !matches!(v.repr, WirVariantRepr::SubtypeHierarchy) {
         return None;
     }
-    let layout = compute_variant_layout(module, v_idx, v)?;
+    let layout = compute_variant_layout(v)?;
     Some((v_idx, layout))
 }
 
@@ -76,7 +77,9 @@ fn default_variant_vector(cand: &SlotFlattenCand) -> Vec<WirInstr> {
 /// type or one of its case structs).
 fn is_variant_family(module: &WirPackage, type_id: u32, v_idx: u32) -> bool {
     type_id == v_idx
-        || matches!(module.variant_case_info.get(&type_id), Some((p, _)) if *p == v_idx)
+        || module.types[type_id as usize]
+            .case_of()
+            .is_some_and(|c| c.variant.index() == v_idx)
 }
 
 /// Look through a `RefAsNonNull` narrowing wrapper (single-level SROA emits the
@@ -129,13 +132,7 @@ fn all_returns_decompose(
             return false;
         }
     }
-    let mut ok = true;
-    instr.for_each_child(&mut |c| {
-        if ok && !all_returns_decompose(c, arity, slot, v_idx, module) {
-            ok = false;
-        }
-    });
-    ok
+    instr.all_children(|c| all_returns_decompose(c, arity, slot, v_idx, module))
 }
 
 /// Phase 1: collect functions with an expandable `ref W` result slot whose
@@ -148,7 +145,7 @@ pub(super) fn slot_flatten_candidates(
     let mut out = Vec::new();
     for (i, func) in module.functions.iter().enumerate() {
         let func_id_index = module.defined_func_index(i);
-        if pinned.contains(&func_id_index) || func.body.is_none() {
+        if pinned.contains(&func_id_index) {
             continue;
         }
         let ft = module.types[func.type_id.index() as usize].expect_func();
@@ -165,8 +162,8 @@ pub(super) fn slot_flatten_candidates(
             if new_arity > MAX_PER_CASE_RESULT_FIELDS {
                 continue;
             }
-            let body = func.body.as_ref().unwrap();
-            if !body
+            if !func
+                .body
                 .iter()
                 .all(|instr| all_returns_decompose(instr, arity, slot, v_idx, module))
             {
@@ -191,7 +188,7 @@ enum SlotConsumer {
     Direct,
     /// The lowered `?`-unwrap: `LocalSet(alias, If { Ok => slot, else => diverge })`.
     /// `alias` carries the unboxed Option onward and is matched downstream.
-    Unwrap { alias: String },
+    Unwrap { alias: WirLocalId },
 }
 
 /// True when a `?`-unwrap then-arm is *exactly* the slot copied out — either
@@ -199,11 +196,15 @@ enum SlotConsumer {
 /// where `<slot extraction>` is `LocalGet(slot)` under `RefAsNonNull` wrappers.
 /// `rewrite_unwrap_to_guard` discards the whole then-arm, so anything richer is
 /// rejected, and `t` must have no reads outside the discarded pair.
-fn then_is_pure_slot_copy(then_body: &[WirInstr], slot_local: &str, def_use: &LocalDefUse) -> bool {
-    fn is_slot_extraction(e: &WirInstr, slot: &str) -> bool {
+fn then_is_pure_slot_copy(
+    then_body: &[WirInstr],
+    slot_local: WirLocalId,
+    def_use: &LocalDefUse,
+) -> bool {
+    fn is_slot_extraction(e: &WirInstr, slot: WirLocalId) -> bool {
         match e {
             WirInstr::RefAsNonNull(inner) => is_slot_extraction(inner, slot),
-            WirInstr::LocalGet { name, .. } => name == slot,
+            WirInstr::LocalGet { local, .. } => *local == slot,
             _ => false,
         }
     }
@@ -215,30 +216,34 @@ fn then_is_pure_slot_copy(then_body: &[WirInstr], slot_local: &str, def_use: &Lo
     match then_body {
         [single] => is_slot_extraction(single, slot_local),
         [
-            WirInstr::LocalSet { name: t, value },
-            WirInstr::LocalGet { name: g, .. },
+            WirInstr::LocalSet { local: t, value },
+            WirInstr::LocalGet { local: g, .. },
         ] => {
             g == t
                 && is_slot_extraction(value, slot_local)
-                && def_use.get_count(t) == 1
-                && def_use.set_count(t) == 1
+                && def_use.get_count(*t) == 1
+                && def_use.set_count(*t) == 1
         }
         _ => false,
     }
 }
 
 /// Find the unique `?`-unwrap `LocalSet(alias, If {...})` whose then-arm copies
-/// `slot_local` out and whose else-arm diverges. Returns the alias name.
-fn find_unwrap_alias(body: &[WirInstr], slot_local: &str, def_use: &LocalDefUse) -> Option<String> {
+/// `slot_local` out and whose else-arm diverges. Returns the alias.
+fn find_unwrap_alias(
+    body: &[WirInstr],
+    slot_local: WirLocalId,
+    def_use: &LocalDefUse,
+) -> Option<WirLocalId> {
     let mut found = None;
     fn walk(
         body: &[WirInstr],
-        slot_local: &str,
+        slot_local: WirLocalId,
         def_use: &LocalDefUse,
-        found: &mut Option<String>,
+        found: &mut Option<WirLocalId>,
     ) {
         for instr in body {
-            if let WirInstr::LocalSet { name, value } = instr
+            if let WirInstr::LocalSet { local, value } = instr
                 && let WirInstr::If {
                     then_body,
                     else_body: Some(eb),
@@ -247,7 +252,7 @@ fn find_unwrap_alias(body: &[WirInstr], slot_local: &str, def_use: &LocalDefUse)
                 && eb.iter().any(WirInstr::always_diverges)
                 && then_is_pure_slot_copy(then_body, slot_local, def_use)
             {
-                *found = Some(name.clone());
+                *found = Some(*local);
             }
             match instr {
                 WirInstr::Block { body, .. }
@@ -280,7 +285,7 @@ fn find_unwrap_alias(body: &[WirInstr], slot_local: &str, def_use: &LocalDefUse)
 /// discriminant matching no payload case. `case_types` excludes unit cases.
 fn classify_slot_consumer(
     body: &[WirInstr],
-    slot_local: &str,
+    slot_local: WirLocalId,
     case_types: &IndexSet<u32>,
     def_use: &LocalDefUse,
 ) -> Option<SlotConsumer> {
@@ -293,8 +298,8 @@ fn classify_slot_consumer(
         return None;
     }
     let alias = find_unwrap_alias(body, slot_local, def_use)?;
-    if def_use.set_count(&alias) == 1
-        && all_uses_are_variant_access(body, &alias, case_types, def_use)
+    if def_use.set_count(alias) == 1
+        && all_uses_are_variant_access(body, alias, case_types, def_use)
     {
         Some(SlotConsumer::Unwrap { alias })
     } else {
@@ -341,10 +346,10 @@ pub(super) fn validate_slot_sites(
         .functions
         .iter()
         .map(|func| {
-            func.body
-                .as_deref()
-                .filter(|body| body.iter().any(|i| body_calls_any(i, &cand_ids)))
-                .map(LocalDefUse::of_body)
+            let body = &func.body;
+            body.iter()
+                .any(|i| body_calls_any(i, &cand_ids))
+                .then(|| LocalDefUse::of_body(body))
         })
         .collect();
     cands
@@ -357,7 +362,7 @@ pub(super) fn validate_slot_sites(
                 let Some(def_use) = &sites[i] else {
                     continue;
                 };
-                let body = func.body.as_ref().unwrap();
+                let body = &func.body;
                 // Every reference to the candidate must be a multi-value bind we
                 // can rewrite. A `Return(Call(f))` tail call (or any other raw
                 // call) would keep the old arity after we widen the signature,
@@ -370,7 +375,7 @@ pub(super) fn validate_slot_sites(
                 for_each_multivalue_call(body, cand.func_id_index, &mut |locals| {
                     saw_call = true;
                     mvbind_calls += 1;
-                    match locals.get(cand.slot).and_then(|o| o.as_ref()) {
+                    match locals.get(cand.slot).copied().flatten() {
                         Some(slot_local) => {
                             if classify_slot_consumer(body, slot_local, &case_types, def_use)
                                 .is_none()
@@ -414,7 +419,7 @@ fn count_calls_to(instr: &WirInstr, func_id_index: u32) -> usize {
 fn for_each_multivalue_call(
     body: &[WirInstr],
     func_id_index: u32,
-    f: &mut impl FnMut(&[Option<String>]),
+    f: &mut impl FnMut(&[Option<WirLocalId>]),
 ) {
     for instr in body {
         if let WirInstr::MultiValueLocalBind {
@@ -471,20 +476,15 @@ pub(super) fn apply_slot_flatten(module: &mut WirPackage, confirmed: &[SlotFlatt
         module.types.push(WirTypeDef::Func(new_ft));
         let func = &mut module.functions[cand.func_idx];
         func.type_id = WirTypeId::new(new_type_idx, func.type_id.fq().into());
-        if let Some(body) = &mut func.body {
-            for instr in body.iter_mut() {
-                rewrite_slot_returns(instr, cand, old_arity);
-            }
+        for instr in &mut func.body {
+            rewrite_slot_returns(instr, cand, old_arity);
         }
     }
 
     // Step B: call sites in all bodies.
-    for i in 0..module.functions.len() {
-        if module.functions[i].body.is_some() {
-            let mut body = module.functions[i].body.take().unwrap();
-            rewrite_slot_call_sites(&mut body, &by_func, &module.types);
-            module.functions[i].body = Some(body);
-        }
+    for func in &mut module.functions {
+        let WirFunction { body, locals, .. } = func;
+        rewrite_slot_call_sites(body, locals, &by_func, &module.types);
     }
 }
 
@@ -537,14 +537,15 @@ fn rewrite_slot_returns(instr: &mut WirInstr, cand: &SlotFlattenCand, old_arity:
 /// uses), so the consumer verdict never depends on where the bind sits or on
 /// mutations a prior bind made; the mutation pass then consumes those plans.
 fn rewrite_slot_call_sites(
-    body: &mut Vec<WirInstr>,
+    body: &mut [WirInstr],
+    locals: &mut WirLocals,
     by_func: &IndexMap<u32, &SlotFlattenCand>,
     types: &[WirTypeDef],
 ) {
     // Plan: classify every candidate call site's slot consumer against the full
-    // body. Keyed by slot local (single-level SROA gives each call site a unique
-    // slot-local name).
-    let mut plans: IndexMap<String, SlotConsumer> = IndexMap::default();
+    // body. Keyed by slot local (single-level SROA gives each call site a slot
+    // local of its own).
+    let mut plans: IndexMap<WirLocalId, SlotConsumer> = IndexMap::default();
     {
         let root: &[WirInstr] = body;
         let def_use = LocalDefUse::of_body(root);
@@ -558,14 +559,14 @@ fn rewrite_slot_call_sites(
     // Turn each `?`-unwrap binding into a guard, dropping the (pure) slot copy.
     for consumer in plans.values() {
         if let SlotConsumer::Unwrap { alias } = consumer {
-            rewrite_unwrap_to_guard(body, alias);
+            rewrite_unwrap_to_guard(body, *alias);
         }
     }
     // Expand the binds and register the inner-variant replacements.
-    let mut replacements: IndexMap<String, VariantReplacement> = IndexMap::default();
-    expand_slot_binds(body, by_func, &plans, types, &mut replacements);
+    let mut replacements: IndexMap<WirLocalId, VariantReplacement> = IndexMap::default();
+    expand_slot_binds(body, locals, by_func, &plans, types, &mut replacements);
     // Replace variant accesses on the slot local / unwrap alias.
-    let mut aliases: IndexMap<String, (String, u32)> = IndexMap::default();
+    let mut aliases: IndexMap<WirLocalId, (WirLocalId, u32)> = IndexMap::default();
     collect_refcast_aliases(body, &replacements, &mut aliases);
     for instr in body.iter_mut() {
         replace_variant_accesses(instr, &replacements, &aliases);
@@ -579,7 +580,7 @@ fn plan_slot_call_sites(
     root: &[WirInstr],
     by_func: &IndexMap<u32, &SlotFlattenCand>,
     def_use: &LocalDefUse,
-    plans: &mut IndexMap<String, SlotConsumer>,
+    plans: &mut IndexMap<WirLocalId, SlotConsumer>,
 ) {
     if let WirInstr::MultiValueLocalBind {
         instr: call,
@@ -587,94 +588,87 @@ fn plan_slot_call_sites(
     } = instr
         && let Some(WirInstr::Call { func_id, .. }) = unwrap_to_inner_call(call)
         && let Some(cand) = by_func.get(&func_id.index())
-        && let Some(Some(slot_local)) = locals.get(cand.slot)
+        && let Some(&Some(slot_local)) = locals.get(cand.slot)
     {
         let case_types = slot_case_types(cand);
         if let Some(consumer) = classify_slot_consumer(root, slot_local, &case_types, def_use) {
-            plans.insert(slot_local.clone(), consumer);
+            plans.insert(slot_local, consumer);
         }
     }
     instr.for_each_child(&mut |c| plan_slot_call_sites(c, root, by_func, def_use, plans));
 }
 
 /// Mutation pass: at each candidate bind, split the slot local into `W`'s
-/// result-vector locals, declare them, and register the inner
-/// `VariantReplacement` (built by [`build_variant_replacement`], the shared
-/// call-site machinery) keyed by the `?`-unwrap alias (the unwrap was already
-/// turned into a guard) or, for a direct consumer, by the slot local itself.
+/// result-vector locals, and register the inner `VariantReplacement` (built by
+/// [`build_variant_replacement`], the shared call-site machinery) keyed by the
+/// `?`-unwrap alias (the unwrap was already turned into a guard) or, for a
+/// direct consumer, by the slot local itself.
 fn expand_slot_binds(
-    body: &mut Vec<WirInstr>,
+    body: &mut [WirInstr],
+    locals: &mut WirLocals,
     by_func: &IndexMap<u32, &SlotFlattenCand>,
-    plans: &IndexMap<String, SlotConsumer>,
+    plans: &IndexMap<WirLocalId, SlotConsumer>,
     types: &[WirTypeDef],
-    replacements: &mut IndexMap<String, VariantReplacement>,
+    replacements: &mut IndexMap<WirLocalId, VariantReplacement>,
 ) {
-    let mut i = 0;
-    while i < body.len() {
+    for instr in body {
         // Post-order: recurse into nested bodies before rewriting this level.
-        match &mut body[i] {
+        match instr {
             WirInstr::Block { body: b, .. } | WirInstr::Loop { body: b, .. } | WirInstr::Seq(b) => {
-                expand_slot_binds(b, by_func, plans, types, replacements);
+                expand_slot_binds(b, locals, by_func, plans, types, replacements);
             }
             WirInstr::If {
                 then_body,
                 else_body,
                 ..
             } => {
-                expand_slot_binds(then_body, by_func, plans, types, replacements);
+                expand_slot_binds(then_body, locals, by_func, plans, types, replacements);
                 if let Some(eb) = else_body {
-                    expand_slot_binds(eb, by_func, plans, types, replacements);
+                    expand_slot_binds(eb, locals, by_func, plans, types, replacements);
                 }
             }
             _ => {}
         }
 
-        let cand_slot = match &body[i] {
-            WirInstr::MultiValueLocalBind {
-                instr: call,
-                locals,
-            } => unwrap_to_inner_call(call)
-                .and_then(|c| match c {
-                    WirInstr::Call { func_id, .. } => by_func.get(&func_id.index()),
-                    _ => None,
-                })
-                .map(|c| (*c, locals.clone())),
-            _ => None,
-        };
-        let Some((cand, locals)) = cand_slot else {
-            i += 1;
+        let WirInstr::MultiValueLocalBind {
+            instr: call,
+            locals: bound,
+        } = instr
+        else {
             continue;
         };
-        let Some(Some(slot_local)) = locals.get(cand.slot).cloned() else {
-            i += 1;
+        let Some(WirInstr::Call { func_id, .. }) = unwrap_to_inner_call(call) else {
+            continue;
+        };
+        let Some(cand) = by_func.get(&func_id.index()) else {
+            continue;
+        };
+        let Some(&Some(slot_local)) = bound.get(cand.slot) else {
             continue;
         };
         // `validate_slot_sites` confirmed this site, so the plan pass (same
         // classification, same scope) must have recorded a consumer.
         let consumer = plans.get(&slot_local).unwrap_or_else(|| {
-            unreachable!("slot-flatten: confirmed call site `{slot_local}` has no plan")
+            unreachable!(
+                "slot-flatten: confirmed call site `{}` has no plan",
+                locals.name(slot_local)
+            )
         });
 
         // Fresh locals for `W`'s result-vector fields, mapped by field name so
         // `build_variant_replacement` can resolve each case struct's fields.
-        let mut field_map: IndexMap<String, String> = IndexMap::default();
-        let mut sub_locals: Vec<Option<String>> = Vec::with_capacity(cand.layout.field_names.len());
-        let mut decls: Vec<WirInstr> = Vec::with_capacity(cand.layout.field_names.len());
+        let mut field_map: IndexMap<String, WirLocalId> = IndexMap::default();
+        let mut sub_locals = Vec::with_capacity(cand.layout.field_names.len());
         for (field_name, field_ty) in cand.layout.field_names.iter().zip(&cand.layout.field_types) {
-            let name = variant_return_field_local(field_name, &slot_local);
-            field_map.insert(field_name.clone(), name.clone());
-            decls.push(WirInstr::DeclareLocal {
-                name: name.clone(),
-                ty: field_ty.clone(),
-            });
-            sub_locals.push(Some(name));
+            let name = variant_return_field_local(field_name, locals.name(slot_local));
+            let local = locals.add(name, field_ty.clone());
+            field_map.insert(field_name.clone(), local);
+            sub_locals.push(Some(local));
         }
 
         // Expand the bind's locals: replace the single slot local with `W`'s
         // result-vector locals.
-        if let WirInstr::MultiValueLocalBind { locals, .. } = &mut body[i] {
-            locals.splice(cand.slot..=cand.slot, sub_locals);
-        }
+        bound.splice(cand.slot..=cand.slot, sub_locals);
 
         let ivr = build_variant_replacement(
             &field_map,
@@ -685,13 +679,9 @@ fn expand_slot_binds(
 
         let key = match consumer {
             SlotConsumer::Direct => slot_local,
-            SlotConsumer::Unwrap { alias } => alias.clone(),
+            SlotConsumer::Unwrap { alias } => *alias,
         };
         replacements.insert(key, ivr);
-
-        let decls_len = decls.len();
-        body.splice(i..i, decls);
-        i += decls_len + 1; // decls + the bind
     }
 }
 
@@ -732,10 +722,10 @@ fn drop_tail_result(body: &mut [WirInstr]) {
 
 /// Replace `LocalSet(alias, If { cond, then, else })` (the `?`-unwrap) with the
 /// guard `If { cond, then: [], else }`, dropping the slot copy.
-fn rewrite_unwrap_to_guard(body: &mut [WirInstr], alias: &str) {
+fn rewrite_unwrap_to_guard(body: &mut [WirInstr], alias: WirLocalId) {
     for instr in body.iter_mut() {
-        if let WirInstr::LocalSet { name, value } = instr
-            && name == alias
+        if let WirInstr::LocalSet { local, value } = instr
+            && *local == alias
             && matches!(
                 value.as_ref(),
                 WirInstr::If {

@@ -22,6 +22,7 @@ use { AttrError, Known, Node, Origin, absent, is_lowered } from "./graph.wado";
 use {
     AttentionOperands,
     AttentionOptions,
+    ComputedOp,
     CoreOp,
     CoreNode,
     ConvWindow,
@@ -104,10 +105,10 @@ internal fn decomposed(
     origin: &Origin,
     scope: &Checked,
     opset: Option<i64>,
-) -> Result<List<CoreNode>, InferError> {
-    let typed = |op: CoreOp, operands: List<String>| CoreNode { op, operands, results: node.outputs, origin: *origin };
-    // Read only where the operator takes an operand: a `Constant` takes none.
-    let of_first = |op: CoreOp| typed(op, [node.inputs[0]]);
+) -> Result<List<CoreNode<CoreOp>>, InferError> {
+    let written = |op: CoreOp, operands: List<String>| CoreNode { op, operands, results: node.outputs, origin: *origin };
+    let typed = |op: ComputedOp, operands: List<String>| written(CoreOp::Computed(op), operands);
+    let of_first = |op: ComputedOp| typed(op, [node.inputs[0]]);
     if let Some(op) = elementwise_op(node.op) {
         if !op matches { Binary(_) | Compare(_) } {
             return Result::Ok([of_first(op)]);
@@ -117,30 +118,30 @@ internal fn decomposed(
     let rank = || rank_in(scope, &node.inputs[0]);
     let to = match node.op {
         _::ReduceSum => {
-            return Result::Ok([of_first(CoreOp::Reduce(reduction(node, Reducer::Sum, rank(), scope)?))]);
+            return Result::Ok([of_first(ComputedOp::Reduce(reduction(node, Reducer::Sum, rank(), scope)?))]);
         },
         _::ReduceMean => {
-            return Result::Ok([of_first(CoreOp::Reduce(reduction(node, Reducer::Mean, rank(), scope)?))]);
+            return Result::Ok([of_first(ComputedOp::Reduce(reduction(node, Reducer::Mean, rank(), scope)?))]);
         },
         _::ArgMax => {
             let ranking = Ranking {
                 axis: arg_max_axis(node, rank())?,
                 keep: int_attr(node, "keepdims")? != 0,
             };
-            return Result::Ok([of_first(CoreOp::ArgMax(ranking))]);
+            return Result::Ok([of_first(ComputedOp::ArgMax(ranking))]);
         },
         _::Softmax => {
-            return Result::Ok([of_first(CoreOp::Softmax(softmax_lane(node, rank(), opset)?))]);
+            return Result::Ok([of_first(ComputedOp::Softmax(softmax_lane(node, rank(), opset)?))]);
         },
         _::Constant => {
-            return Result::Ok([typed(CoreOp::Constant(constant(node).map_err(|reason| refusal(node, reason))?), [])]);
+            return Result::Ok([written(CoreOp::Constant(constant(node).map_err(|reason| refusal(node, reason))?), [])]);
         },
         _::Shape => {
             let span = shape_span(node, rank()).map_err(|reason| refusal(node, reason))?;
-            return Result::Ok([of_first(CoreOp::ShapeOf(span))]);
+            return Result::Ok([written(CoreOp::ShapeOf(span), [node.inputs[0]])]);
         },
         _::ConstantOfShape => {
-            return Result::Ok([of_first(CoreOp::Fill(attr_read(node, fill_of(node))?))]);
+            return Result::Ok([of_first(ComputedOp::Fill(attr_read(node, fill_of(node))?))]);
         },
         _::Range => {
             // A half range steps in f32, as stash_type 1 asks.
@@ -148,49 +149,49 @@ internal fn decomposed(
             if stash != 1 && scope.elements.get(node.inputs[0]) matches { Some(_::F16 | _::BF16) } {
                 return Result::Err(refusal(node, `stash_type ${stash} steps in the half, which is not supported`));
             }
-            return Result::Ok([typed(CoreOp::Range, node.inputs)]);
+            return Result::Ok([typed(ComputedOp::Range, node.inputs)]);
         },
         _::Reshape => {
             let input = read_extents_in(scope, &node.inputs[0]);
             let mut owed: List<Condition> = [];
             let targets = reshape_target(node, &scope.known, &input, &mut owed).map_err(|reason| refusal(node, reason))?;
             return Result::Ok([
-                CoreNode { ..of_first(CoreOp::Reshape(targets)), owed },
+                CoreNode { ..of_first(ComputedOp::Reshape(targets)), owed },
             ]);
         },
         _::Flatten => {
             return Result::Ok([
-                of_first(CoreOp::Reshape(flatten_target(node, &read_extents_in(scope, &node.inputs[0]))?)),
+                of_first(ComputedOp::Reshape(flatten_target(node, &read_extents_in(scope, &node.inputs[0]))?)),
             ]);
         },
         _::Unsqueeze | _::Squeeze => {
             let input = extents_in(scope, &node.inputs[0]);
             let carried = carried_axes(node, &scope.known, &input).map_err(|reason| refusal(node, reason))?;
-            return Result::Ok([of_first(CoreOp::Carry(carried))]);
+            return Result::Ok([of_first(ComputedOp::Carry(carried))]);
         },
         _::Expand => {
-            return Result::Ok([typed(CoreOp::Expand, node.inputs)]);
+            return Result::Ok([typed(ComputedOp::Expand, node.inputs)]);
         },
         _::Transpose => {
-            return Result::Ok([of_first(CoreOp::Transpose(transpose_perm(node, rank())?))]);
+            return Result::Ok([of_first(ComputedOp::Transpose(transpose_perm(node, rank())?))]);
         },
         _::Concat => {
-            return Result::Ok([typed(CoreOp::Concat(axis_within(node, rank())?), node.inputs)]);
+            return Result::Ok([typed(ComputedOp::Concat(axis_within(node, rank())?), node.inputs)]);
         },
         _::Gather => {
-            return Result::Ok([typed(CoreOp::Gather(axis_within(node, rank())?), node.inputs)]);
+            return Result::Ok([typed(ComputedOp::Gather(axis_within(node, rank())?), node.inputs)]);
         },
         _::Split => {
             let x = extents_in(scope, &node.inputs[0]);
             let axis = axis_within(node, x.len())?;
-            let mut parts: List<CoreNode> = [];
+            let mut parts: List<CoreNode<CoreOp>> = [];
             let mut start = Poly::constant(0);
             let mut owed: List<Condition> = [];
             for let [i, length] of split_parts(node, &scope.known, &x, axis, &mut owed)?.into_iter().enumerate() {
                 // An optional output left unnamed is not computed.
                 if node.outputs[i] != "" {
                     parts.push(CoreNode {
-                        op: CoreOp::Part(PartRun { axis, start, length }),
+                        op: CoreOp::Computed(ComputedOp::Part(PartRun { axis, start, length })),
                         operands: [node.inputs[0]],
                         results: [node.outputs[i]],
                         origin: *origin,
@@ -202,17 +203,17 @@ internal fn decomposed(
             return Result::Ok(parts);
         },
         _::MatMul => {
-            return Result::Ok([typed(CoreOp::MatMul(RightMatrix::AsGiven), [node.inputs[0], node.inputs[1]])]);
+            return Result::Ok([typed(ComputedOp::MatMul(RightMatrix::AsGiven), [node.inputs[0], node.inputs[1]])]);
         },
         _::Gemm => {
             let count = if has_bias(node) { 3 } else { 2 };
-            return Result::Ok([typed(CoreOp::Gemm(gemm_options(node)?), node.inputs[0..<count].to_list())]);
+            return Result::Ok([typed(ComputedOp::Gemm(gemm_options(node)?), node.inputs[0..<count].to_list())]);
         },
         _::MaxPool => {
             let mut owed: List<Condition> = [];
             let window = window_of(node, scope, &mut owed)?;
             return Result::Ok([
-                CoreNode { ..of_first(CoreOp::MaxPool(window)), owed },
+                CoreNode { ..of_first(ComputedOp::MaxPool(window)), owed },
             ]);
         },
         _::Conv => {
@@ -221,7 +222,7 @@ internal fn decomposed(
             let window = window_of(node, scope, &mut owed)?;
             let group = conv_group(node, &extents_in(scope, &node.inputs[1])[0])?;
             let count = if has_bias(node) { 3 } else { 2 };
-            let conv = typed(CoreOp::Conv(ConvWindow { window, group }), node.inputs[0..<count].to_list());
+            let conv = typed(ComputedOp::Conv(ConvWindow { window, group }), node.inputs[0..<count].to_list());
             return Result::Ok([
                 CoreNode { ..conv, owed },
             ]);
@@ -229,7 +230,7 @@ internal fn decomposed(
         _::Slice => {
             let bounds = slice_bounds(node, &scope.known).map_err(|reason| refusal(node, reason))?;
             let cuts = slice_cuts(node, &bounds, &extents_in(scope, &node.inputs[0]))?;
-            return Result::Ok([of_first(CoreOp::Slice(cuts))]);
+            return Result::Ok([of_first(ComputedOp::Slice(cuts))]);
         },
         _::Cast => {
             let to = int_attr(node, "to")?;
@@ -251,30 +252,30 @@ internal fn decomposed(
         },
         _::Identity => known_element(node, 0, scope)?,
         _::Where => {
-            return Result::Ok([typed(CoreOp::Select, node.inputs)]);
+            return Result::Ok([typed(ComputedOp::Select, node.inputs)]);
         },
         _::ComMicrosoftGroupQueryAttention => {
             let [options, operands] = grouped_attention(node, scope)?;
-            return Result::Ok([typed(CoreOp::Attention(options), operands.listed())]);
+            return Result::Ok([written(CoreOp::Attention(options), operands.listed())]);
         },
         _::ComMicrosoftMatMulNBits => {
-            return Result::Ok([typed(CoreOp::PackedMatMul(packed_product(node)?), node.inputs)]);
+            return Result::Ok([typed(ComputedOp::PackedMatMul(packed_product(node)?), node.inputs)]);
         },
         _::ComMicrosoftGatherBlockQuantized => {
-            return Result::Ok([typed(CoreOp::PackedGather(packed_gather(node)?), node.inputs)]);
+            return Result::Ok([typed(ComputedOp::PackedGather(packed_gather(node)?), node.inputs)]);
         },
         _::ComMicrosoftQMoE => {
             let experts = ExpertMixture {
                 options: expert_options(node)?,
                 q: quantization(node)?,
             };
-            return Result::Ok([typed(CoreOp::Experts(experts), node.inputs)]);
+            return Result::Ok([typed(ComputedOp::Experts(experts), node.inputs)]);
         },
         // `admitted` refuses an operator outside the core set, and
         // `checked_node` writes an `If` apart.
         _ => unreachable(),
     };
-    return Result::Ok([of_first(CoreOp::Convert(to))]);
+    return Result::Ok([of_first(ComputedOp::Convert(to))]);
 }
 
 /// `node`'s reduction by `reducer` of an operand of `rank`.
@@ -298,7 +299,12 @@ fn known_element(node: &Node, index: i32, scope: &Checked) -> Result<ElementKind
 /// `operation`, `node`'s, reading B with a unit axis after it for each of A's
 /// that follows where the node aligns B at A's `axis`, as before opset 7, so
 /// that the broadcast stretches B from the end.
-fn aligned(node: &Node, origin: &Origin, scope: &Checked, operation: CoreNode) -> Result<List<CoreNode>, InferError> {
+fn aligned(
+    node: &Node,
+    origin: &Origin,
+    scope: &Checked,
+    operation: CoreNode<CoreOp>,
+) -> Result<List<CoreNode<CoreOp>>, InferError> {
     let [a_rank, b_rank] = [
         rank_in(scope, &node.inputs[0]),
         rank_in(scope, &node.inputs[1]),
@@ -313,7 +319,7 @@ fn aligned(node: &Node, origin: &Origin, scope: &Checked, operation: CoreNode) -
         carried.push(null);
     }
     let carry = CoreNode {
-        op: CoreOp::Carry(carried),
+        op: CoreOp::Computed(ComputedOp::Carry(carried)),
         operands: [node.inputs[1]],
         results: [b],
         origin: *origin,

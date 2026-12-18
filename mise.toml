@@ -903,6 +903,19 @@ run = "cargo run --quiet --manifest-path package-loam/oracle/Cargo.toml --bin op
 description = "Rewrite Loam's shape-semantics conformance cases and what onnxruntime computes from them"
 run = "cargo run --quiet --manifest-path package-loam/oracle/Cargo.toml --bin semantics -- package-loam/tests/conformance"
 
+[tasks.loam-onnx-node]
+description = "Write ONNX's backend node tests into package-loam/build/onnx, each answered by onnxruntime"
+tools = { uv = "0.13.0" }
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+out=package-loam/build/onnx
+rm -rf "$out"
+mkdir -p "$out"
+uv run --no-project --with onnx==1.23.2 --with onnxruntime==1.32.0 \
+  package-loam/oracle/onnx_node.py "$out"
+"""
+
 [tasks.sync-proto-corpus]
 description = "Copy the .proto files Grog's tests name out of the vendor/protobuf and vendor/onnx submodules"
 run = "tools/sync-proto-corpus.sh"
