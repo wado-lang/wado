@@ -15,6 +15,7 @@ use crate::ast::{
     inner_attrs_allow, lint, walk_block, walk_expr, walk_function, walk_pattern, walk_stmt,
 };
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
+use crate::elaborator::util::literal_subscript;
 use crate::module_source::ModuleSource;
 use crate::semantics::Semantics;
 use crate::source_place::{self, Write, landing_subscripts};
@@ -54,8 +55,9 @@ pub fn scoped_place_diagnostics(sem: &Semantics, lints: Lints) -> Vec<Diagnostic
 enum Step {
     /// A field, or a tuple's element: `t[1]` is `t.1`.
     Field(String),
-    /// An element at a decimal literal index.
-    At(u64),
+    /// An element at a literal index, by its value and the key's type: one
+    /// value of two key types may be two elements, each impl keying its own.
+    At(usize, Option<TypeId>),
     /// An element at an index the syntax computes from `reads`. It names one
     /// element while none of them is assigned: `fixed` turns false once one is.
     Index {
@@ -76,7 +78,7 @@ impl Step {
         };
         match (self, other) {
             (Step::Field(a), Step::Field(b)) => exact(a == b),
-            (Step::At(a), Step::At(b)) => exact(a == b),
+            (Step::At(a, key), Step::At(b, other)) if key == other => exact(a == b),
             (
                 Step::Index {
                     spelled: a,
@@ -243,20 +245,21 @@ impl Checker<'_> {
         let mut place = self.place(&index.expr)?;
         let spelled = unparse_expr_source(&index.index);
         place.spelled = format!("{}[{spelled}]", place.spelled);
-        let constant = match &index.index {
+        let constant = match index.index.past_casts() {
             Expr::Literal(LiteralExpr {
                 value: Literal::Number(repr),
                 ..
-            }) => repr.replace('_', "").parse::<u64>().ok(),
+            }) => literal_subscript(repr),
             _ => None,
         };
+        let key = self.sem.expression_type(index.index.id());
         let tuple = self.sem.expression_type(index.expr.id()).is_some_and(|ty| {
             let types = &self.sem.types;
             types.is_tuple(types.peel_refs(ty))
         });
         place.steps.push(match constant {
             Some(n) if tuple => Step::Field(n.to_string()),
-            Some(n) => Step::At(n),
+            Some(n) => Step::At(n, key),
             None => {
                 let (reads, calls) = self.reads(&index.index);
                 Step::Index {

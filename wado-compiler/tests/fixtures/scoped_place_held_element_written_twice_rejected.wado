@@ -50,6 +50,16 @@ fn receiver_and_argument(receiver: &mut Pairs) {
     receiver[0].left.take_from(&mut receiver[0].right);
 }
 
+// A key names its element by value, however the literal spells it.
+fn respelled_key(respelled: &mut Pairs) {
+    respelled[0].left.take_from(&mut respelled[0x0].right);
+}
+
+// A literal typed by `as` keeps its value.
+fn typed_key(typed: &mut Pairs) {
+    typed[0].left.take_from(&mut typed[0 as i32].right);
+}
+
 // A cast lends the place it casts.
 fn cast_argument(cast: &mut Pairs) {
     cast[0].left.take_from(&mut cast[0].right as &mut Tally);
@@ -119,6 +129,8 @@ __DATA__
 {
     "compile_error": ":50:32: analysis error: `&mut receiver[0].left` and `&mut receiver[0].right` are lent to one call, and each stores back to the same place with no order between them; lend one, or pass a value",
     "compile_errors_contains": [
+        "`&mut respelled[0].left` and `&mut respelled[0x0].right` are lent to one call",
+        "`&mut typed[0].left` and `&mut typed[0 as i32].right` are lent to one call",
         "`&mut cast[0].left` and `&mut cast[0].right` are lent to one call",
         "`compound[0].right` stores its element back inside the scope of `compound[0].left.n`, which holds a copy of the same element and stores it back over this write; write one of them first",
         "`plain[0].right` stores its element back inside the scope of `plain[0].left.n`",

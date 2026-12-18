@@ -2428,8 +2428,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 value: ast::Literal::Number(repr),
                 ..
             }) = &index.index
-                && let Some(digits) = util::integer_digits(repr)
-                && let Ok(idx) = digits.parse::<usize>()
+                && let Some(idx) = util::literal_subscript(repr)
             {
                 match self.tysys.tuple_literal_index_type(elements, idx) {
                     Ok(elem) => return self.part_read_through(&index.expr, expr_type, elem),

@@ -6413,8 +6413,7 @@ impl<'a> Reify<'a> {
         if let Some(elems) = &tuple_elems
             && let ast::Expr::Literal(lit) = &index.index
             && let ast::Literal::Number(repr) = &lit.value
-            && let Some(digits) = util::integer_digits(repr)
-            && let Ok(idx) = digits.parse::<usize>()
+            && let Some(idx) = util::literal_subscript(repr)
             && let Ok(elem) = self.tysys.tuple_literal_index_type(elems, idx)
         {
             return tir::field_access(
