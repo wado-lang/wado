@@ -20,8 +20,9 @@ beside the roadmap and holds no item up.
 
 1. The ONNX backend node tests. `onnx/backend/test/data/node` is generated
    rather than checked in, so `tests/conformance/` reaches only the whole
-   graphs in `pytorch-operator/` and `pytorch-converted/`. ONNX's tooling, run
-   as a black box, generates the cases. Finished when `tests/conformance/` runs
+   graphs in `pytorch-operator/` and `pytorch-converted/`.
+   `mise run loam-onnx-node` generates the 1765 cases of ONNX 1.22.0 into
+   `build/onnx/node/`. Finished when `tests/conformance/` runs
    every case, and each one Loam fails is a `#[TODO]` test, so the run counts
    the parity left.
 2. A tolerance. What it is is open: for one operator and for a whole model,

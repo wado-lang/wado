@@ -72,6 +72,11 @@ Its build of onnxruntime
 rounds a few results a bit apart from Microsoft's of the same version, so a
 case's expectations may move by a bit when onnxruntime or the crate moves.
 
+`mise run loam-onnx-node` writes ONNX's backend node tests into `build/onnx/node/`
+with ONNX 1.22.0's own tooling, run as a black box: one directory per case,
+holding a `model.onnx` and its `test_data_set_0/`. From 1.23, ONNX builds them
+in memory as its test run discovers them, and writes none.
+
 `mise run loam-oracle-generate <example>` writes the example's
 `generate.json`: the tokens onnxruntime picks greedily, and its time a token on
 the CPU and on its WebGPU provider, which must pick the same tokens.
