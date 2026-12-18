@@ -559,7 +559,8 @@ fn refproj_scope_stable(
     let Some(muts) = mut_indices.get(&root) else {
         return true;
     };
-    !muts.iter().any(|&m| m > k && m < use_at) && (!muts.contains(&use_at) || !mutates_at_use(use_at))
+    !muts.iter().any(|&m| m > k && m < use_at)
+        && (!muts.contains(&use_at) || !mutates_at_use(use_at))
 }
 
 /// Count every `Binding` local a destructuring pattern introduces as a def.

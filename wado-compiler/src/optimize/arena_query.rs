@@ -1871,9 +1871,17 @@ pub(super) fn mutates_besides(
     aliases: &MutRefAliases,
 ) -> bool {
     let mut mutates = false;
-    mutations_under_besides(body, node, Some(through), type_table, oracle, aliases, &mut |rm| {
-        mutates |= rm.local() == root;
-    });
+    mutations_under_besides(
+        body,
+        node,
+        Some(through),
+        type_table,
+        oracle,
+        aliases,
+        &mut |rm| {
+            mutates |= rm.local() == root;
+        },
+    );
     mutates
 }
 
