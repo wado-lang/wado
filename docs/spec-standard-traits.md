@@ -1202,7 +1202,8 @@ eligible type, and a user `impl Ref` or `impl RefMut` is a compile error:
 `Ref` holds for a type whose value `&T` can alias. `RefMut` holds for the `Ref`
 types mutated in place rather than replaced on assignment, which excludes a
 copyable `variant`, `fn`, a `&` reference and a
-[shared cell](./spec-memory.md#shared-cells). An affine value is never copied,
+[shared cell](./spec-memory.md#shared-cells). `Ref` is therefore `RefMut`'s
+supertrait, so a `T: RefMut` bound answers `T: Ref`. An affine value is never copied,
 so it is `RefMut` whatever its kind
 ([References to a Value Replaced on Assignment](./spec-memory.md#references-to-a-value-replaced-on-assignment)).
 
