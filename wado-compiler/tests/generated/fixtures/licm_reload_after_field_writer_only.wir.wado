@@ -198,27 +198,28 @@ fn "licm_reload_after_field_writer_only.wado/scan"(a, n) {
     let $contract_arg_1: i32;
     let i: i32;
     let sum: i32;
-    let $licm_used_19: i32;
+    let $licm_used_20: i32;
     let $licm_items_18: ref "core:prelude/list.wado//List<i32>";
-    let $licm_repr_20: ref Array<i32>;
+    let $licm_repr_19: ref Array<i32>;
     sum = 0;
     i = 0;
-    $licm_used_19 = local.tee $licm_items_18(a.items).used;
-    $licm_repr_20 = $licm_items_18.repr;
+    $licm_repr_19 = local.tee $licm_items_18(a.items).repr;
+    $licm_used_20 = $licm_items_18.used;
     b0: block {
         l1: loop {
             break_if b0 i >= n;
-            if @unlikely(local.tee $contract_arg_1(i % 4) >=u $licm_used_19) {
+            $contract_arg_1 = i % 4;
+            if @unlikely(((0 <= $contract_arg_1) & ($contract_arg_1 < $licm_used_20)) == 0) {
                 cold_path;
-                "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($contract_arg_1, $licm_used_19, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("licm_reload_after_field_writer_only.wado:26"), used: 43 });
+                "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($contract_arg_1, $licm_used_20, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("licm_reload_after_field_writer_only.wado:26"), used: 43 });
                 unreachable;
             }
-            $contract_arg_1 = builtin::array_get_value<i32>($licm_repr_20, $contract_arg_1);
+            $contract_arg_1 = builtin::array_get_value<i32>($licm_repr_19, $contract_arg_1);
             sum = sum + $contract_arg_1;
             if $contract_arg_1 == 0 {
                 "licm_reload_after_field_writer_only.wado/regrow$sroa[&mut(a.items)]"($licm_items_18);
-                $licm_used_19 = $licm_items_18.used;
-                $licm_repr_20 = $licm_items_18.repr;
+                $licm_used_20 = $licm_items_18.used;
+                $licm_repr_19 = $licm_items_18.repr;
             } else if $contract_arg_1 < 0 {
                 "licm_reload_after_field_writer_only.wado/miss"(a);
             }

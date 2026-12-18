@@ -369,42 +369,42 @@ fn "bug_sroa_variant_return_boxed_payload_binding.wado/$cm_export__run"() {
 }
 
 fn "bug_sroa_variant_return_boxed_payload_binding.wado/make$lend$sroa[return]"($mv$inputs$repr, $mv$inputs$used) {
-    let $sroa_items_used_40: i32;
-    let $sroa_$iter_0_index_42: i32;
-    let $sroa_items_repr_39: ref "Array<core:prelude/string.wado/String>";
+    let $sroa_items_used_36: i32;
+    let $sroa_$iter_0_index_41: i32;
+    let $sroa_items_repr_35: ref "Array<core:prelude/string.wado/String>";
     let ref_val: ref "tuple//[core:prelude/string.wado/String, core:prelude/string.wado/String]";
     let $load_1: ref "core:prelude/string.wado//String";
     let $load_3: ref "core:prelude/string.wado//String";
-    let $sroa_write_back_44: ref "core:prelude/list.wado//List<core:prelude/string.wado/String>";
-    $sroa_items_repr_39 = array.new_fixed<ref "core:prelude/string.wado//String">();
-    $sroa_items_used_40 = 0;
-    $sroa_$iter_0_index_42 = 0;
+    let $sroa_write_back_37: ref "core:prelude/list.wado//List<core:prelude/string.wado/String>";
+    $sroa_items_repr_35 = array.new_fixed<ref "core:prelude/string.wado//String">();
+    $sroa_items_used_36 = 0;
+    $sroa_$iter_0_index_41 = 0;
     b18: block {
         l19: loop {
-            break_if b18 $sroa_$iter_0_index_42 >= $mv$inputs$used;
-            ref_val = builtin::array_get_value<ref "tuple//[core:prelude/string.wado/String, core:prelude/string.wado/String]">($mv$inputs$repr, $sroa_$iter_0_index_42);
-            $sroa_$iter_0_index_42 = $sroa_$iter_0_index_42 + 1;
+            break_if b18 $sroa_$iter_0_index_41 >= $mv$inputs$used;
+            ref_val = builtin::array_get_value<ref "tuple//[core:prelude/string.wado/String, core:prelude/string.wado/String]">($mv$inputs$repr, $sroa_$iter_0_index_41);
+            $sroa_$iter_0_index_41 = $sroa_$iter_0_index_41 + 1;
             if local.tee $load_1(ref_val.0).used == 0 {
                 return 1, ref.null none, struct.new "bug_sroa_variant_return_boxed_payload_binding.wado//Failure::Pair" { discriminant: 0, payload_0: ref_val };
             }
             if local.tee $load_3(ref_val.1).used == 0 {
                 return 1, ref.null none, struct.new "bug_sroa_variant_return_boxed_payload_binding.wado//Failure::Message" { discriminant: 1, payload_0: $load_1 };
             }
-            if @unlikely($sroa_items_used_40 >= builtin::array_len($sroa_items_repr_39)) {
+            if @unlikely($sroa_items_used_36 >= builtin::array_len($sroa_items_repr_35)) {
                 cold_path;
-                "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>::grow"(local.tee $sroa_write_back_44(struct.new "core:prelude/list.wado//List<core:prelude/string.wado/String>" { repr: $sroa_items_repr_39, used: $sroa_items_used_40 }));
-                $sroa_items_repr_39 = $sroa_write_back_44.repr;
+                "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>::grow"(local.tee $sroa_write_back_37(struct.new "core:prelude/list.wado//List<core:prelude/string.wado/String>" { repr: $sroa_items_repr_35, used: $sroa_items_used_36 }));
+                $sroa_items_repr_35 = $sroa_write_back_37.repr;
             }
-            builtin::array_set<ref "core:prelude/string.wado//String">($sroa_items_repr_39, $sroa_items_used_40, $load_3);
-            $sroa_items_used_40 = $sroa_items_used_40 + 1;
+            builtin::array_set<ref "core:prelude/string.wado//String">($sroa_items_repr_35, $sroa_items_used_36, $load_3);
+            $sroa_items_used_36 = $sroa_items_used_36 + 1;
             continue l19;
         };
     };
-    return 0, struct.new "bug_sroa_variant_return_boxed_payload_binding.wado//Big" { name: if @unlikely(0 >= $sroa_items_used_40) {
+    return 0, struct.new "bug_sroa_variant_return_boxed_payload_binding.wado//Big" { name: if @unlikely(0 >= $sroa_items_used_36) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(0, $sroa_items_used_40, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("bug_sroa_variant_return_boxed_payload_binding.wado:34"), used: 53 });
+        "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(0, $sroa_items_used_36, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("bug_sroa_variant_return_boxed_payload_binding.wado:34"), used: 53 });
         unreachable;
-    }; builtin::array_get_value<ref "core:prelude/string.wado//String">($sroa_items_repr_39, 0) }, ref.null none;
+    }; builtin::array_get_value<ref "core:prelude/string.wado//String">($sroa_items_repr_35, 0) }, ref.null none;
 }
 
 fn "bug_sroa_variant_return_boxed_payload_binding.wado/describe$specialized0"(inputs) {
@@ -472,44 +472,44 @@ fn "bug_sroa_variant_return_boxed_payload_binding.wado/describe$specialized0"(in
 }
 
 fn "bug_sroa_variant_return_boxed_payload_binding.wado/make$lend$sroa[return]$specialized0"(inputs) {
-    let $sroa_items_used_40: i32;
-    let $sroa_$iter_0_index_42: i32;
-    let $sroa_items_repr_39: ref "Array<core:prelude/string.wado/String>";
+    let $sroa_items_used_36: i32;
+    let $sroa_$iter_0_index_41: i32;
+    let $sroa_items_repr_35: ref "Array<core:prelude/string.wado/String>";
     let ref_val: ref "tuple//[core:prelude/string.wado/String, core:prelude/string.wado/String]";
     let $load_2: ref "core:prelude/string.wado//String";
     let $load_4: ref "core:prelude/string.wado//String";
-    let $sroa_$iter_0_repr_41: ref "Array<[core:prelude/string.wado/String,core:prelude/string.wado/String]>";
-    let $sroa_write_back_44: ref "core:prelude/list.wado//List<core:prelude/string.wado/String>";
-    $sroa_items_repr_39 = array.new_fixed<ref "core:prelude/string.wado//String">();
-    $sroa_items_used_40 = 0;
-    $sroa_$iter_0_repr_41 = inputs.repr;
-    $sroa_$iter_0_index_42 = 0;
+    let $sroa_write_back_37: ref "core:prelude/list.wado//List<core:prelude/string.wado/String>";
+    let $sroa_$iter_0_repr_40: ref "Array<[core:prelude/string.wado/String,core:prelude/string.wado/String]>";
+    $sroa_items_repr_35 = array.new_fixed<ref "core:prelude/string.wado//String">();
+    $sroa_items_used_36 = 0;
+    $sroa_$iter_0_repr_40 = inputs.repr;
+    $sroa_$iter_0_index_41 = 0;
     b29: block {
         l30: loop {
-            break_if b29 $sroa_$iter_0_index_42 >= 2;
-            ref_val = builtin::array_get_value<ref "tuple//[core:prelude/string.wado/String, core:prelude/string.wado/String]">($sroa_$iter_0_repr_41, $sroa_$iter_0_index_42);
-            $sroa_$iter_0_index_42 = $sroa_$iter_0_index_42 + 1;
+            break_if b29 $sroa_$iter_0_index_41 >= 2;
+            ref_val = builtin::array_get_value<ref "tuple//[core:prelude/string.wado/String, core:prelude/string.wado/String]">($sroa_$iter_0_repr_40, $sroa_$iter_0_index_41);
+            $sroa_$iter_0_index_41 = $sroa_$iter_0_index_41 + 1;
             if local.tee $load_2(ref_val.0).used == 0 {
                 return 1, ref.null none, struct.new "bug_sroa_variant_return_boxed_payload_binding.wado//Failure::Pair" { discriminant: 0, payload_0: ref_val };
             }
             if local.tee $load_4(ref_val.1).used == 0 {
                 return 1, ref.null none, struct.new "bug_sroa_variant_return_boxed_payload_binding.wado//Failure::Message" { discriminant: 1, payload_0: $load_2 };
             }
-            if @unlikely($sroa_items_used_40 >= builtin::array_len($sroa_items_repr_39)) {
+            if @unlikely($sroa_items_used_36 >= builtin::array_len($sroa_items_repr_35)) {
                 cold_path;
-                "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>::grow"(local.tee $sroa_write_back_44(struct.new "core:prelude/list.wado//List<core:prelude/string.wado/String>" { repr: $sroa_items_repr_39, used: $sroa_items_used_40 }));
-                $sroa_items_repr_39 = $sroa_write_back_44.repr;
+                "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>::grow"(local.tee $sroa_write_back_37(struct.new "core:prelude/list.wado//List<core:prelude/string.wado/String>" { repr: $sroa_items_repr_35, used: $sroa_items_used_36 }));
+                $sroa_items_repr_35 = $sroa_write_back_37.repr;
             }
-            builtin::array_set<ref "core:prelude/string.wado//String">($sroa_items_repr_39, $sroa_items_used_40, $load_4);
-            $sroa_items_used_40 = $sroa_items_used_40 + 1;
+            builtin::array_set<ref "core:prelude/string.wado//String">($sroa_items_repr_35, $sroa_items_used_36, $load_4);
+            $sroa_items_used_36 = $sroa_items_used_36 + 1;
             continue l30;
         };
     };
-    return 0, struct.new "bug_sroa_variant_return_boxed_payload_binding.wado//Big" { name: if @unlikely(0 >= $sroa_items_used_40) {
+    return 0, struct.new "bug_sroa_variant_return_boxed_payload_binding.wado//Big" { name: if @unlikely(0 >= $sroa_items_used_36) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(0, $sroa_items_used_40, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("bug_sroa_variant_return_boxed_payload_binding.wado:34"), used: 53 });
+        "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(0, $sroa_items_used_36, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("bug_sroa_variant_return_boxed_payload_binding.wado:34"), used: 53 });
         unreachable;
-    }; builtin::array_get_value<ref "core:prelude/string.wado//String">($sroa_items_repr_39, 0) }, ref.null none;
+    }; builtin::array_get_value<ref "core:prelude/string.wado//String">($sroa_items_repr_35, 0) }, ref.null none;
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {

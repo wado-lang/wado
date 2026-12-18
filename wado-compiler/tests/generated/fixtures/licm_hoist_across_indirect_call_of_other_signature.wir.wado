@@ -216,22 +216,22 @@ fn "licm_hoist_across_indirect_call_of_other_signature.wado/scan"(a, n, f) {
     let $contract_arg_1: i32;
     let i: i32;
     let sum: i32;
-    let $licm_used_20: i32;
+    let $licm_used_21: i32;
     let $licm_items_19: ref "core:prelude/list.wado//List<i32>";
-    let $licm_repr_21: ref Array<i32>;
+    let $licm_repr_20: ref Array<i32>;
     sum = 0;
     i = 0;
-    $licm_used_20 = local.tee $licm_items_19(a.items).used;
-    $licm_repr_21 = $licm_items_19.repr;
+    $licm_repr_20 = local.tee $licm_items_19(a.items).repr;
+    $licm_used_21 = $licm_items_19.used;
     b0: block {
         l1: loop {
             break_if b0 i >= n;
-            if @unlikely(local.tee $contract_arg_1(i % 4) >=u $licm_used_20) {
+            if @unlikely(local.tee $contract_arg_1(i % 4) >=u $licm_used_21) {
                 cold_path;
-                "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($contract_arg_1, $licm_used_20, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("licm_hoist_across_indirect_call_of_other_signature.wado:15"), used: 58 });
+                "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($contract_arg_1, $licm_used_21, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("licm_hoist_across_indirect_call_of_other_signature.wado:15"), used: 58 });
                 unreachable;
             }
-            $contract_arg_1 = builtin::array_get_value<i32>($licm_repr_21, $contract_arg_1);
+            $contract_arg_1 = builtin::array_get_value<i32>($licm_repr_20, $contract_arg_1);
             sum = sum + $contract_arg_1;
             if $contract_arg_1 < 0 {
                 call_ref "functype/$canonical_closure_fn_0"(f.func, f.env, a);
@@ -266,20 +266,20 @@ fn "licm_hoist_across_indirect_call_of_other_signature.wado/$cm_export__run"() {
     let a: ref "licm_hoist_across_indirect_call_of_other_signature.wado//Acc";
     let f_1: ref "canonical//CanonicalClosure_0";
     let g: ref "canonical//CanonicalClosure_1";
-    let $contract_arg_0: ref "core:prelude/list.wado//List<i32>";
+    let $load_1: ref "core:prelude/list.wado//List<i32>";
     a = struct.new "licm_hoist_across_indirect_call_of_other_signature.wado//Acc" { items: ref.as_non_null(black_box(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, -1, 0, 2), used: 4 })), misses: 0 };
     f_1 = black_box(global:core:builtin::$shared$canonical//CanonicalClosure_0$0);
     g = black_box(global:core:builtin::$shared$canonical//CanonicalClosure_1$1);
     total = "licm_hoist_across_indirect_call_of_other_signature.wado/scan"(a, black_box(8), f_1);
     "licm_hoist_across_indirect_call_of_other_signature.wado/refill"(a, g);
     $hole_0_1 = a.misses;
-    self_20 = local.tee $contract_arg_0(a.items).used;
+    self_20 = local.tee $load_1(a.items).used;
     if @unlikely(0 >= self_20) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(0, self_20, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("licm_hoist_across_indirect_call_of_other_signature.wado:35"), used: 58 });
         unreachable;
     }
-    self_20 = builtin::array_get_value<i32>($contract_arg_0.repr, 0);
+    self_20 = builtin::array_get_value<i32>($load_1.repr, 0);
     $sroa_out_repr_1397 = builtin::array_new<u8>(50);
     $sroa_out_used_1398 = 0;
     $inline_core_prelude_string_wado_String__format_licm_hoist_across_indirect_call_of_other_signature_wado__tmpl_b31438d91a1e3c14__i32_i32_i32___specialized0_specialized0_0__$inline_core_prelude_string_wado_String__internal_push_view_26: block {

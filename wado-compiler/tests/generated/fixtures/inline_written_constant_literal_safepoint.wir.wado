@@ -133,26 +133,26 @@ import fn wasi/task-return from "wasi/task-return";
 
 fn "inline_written_constant_literal_safepoint.wado/digit_sum"(value) {
     let i: i32;
-    let value_26: i32;
-    let $sroa_digits_repr_57: ref Array<i32>;
-    $sroa_digits_repr_57 = array.new_fixed<i32>(0, 0, 0);
+    let value_23: i32;
+    let elements: ref Array<i32>;
+    elements = array.new_fixed<i32>(0, 0, 0);
     i = 2;
     b0: block {
         l1: loop {
             break_if b0 i < 0;
-            value_26 = value % 10;
+            value_23 = value % 10;
             if @unlikely(i >= 3) {
                 cold_path;
                 "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"(i, 3);
                 unreachable;
             }
-            builtin::array_set<i32>($sroa_digits_repr_57, i, value_26);
+            builtin::array_set<i32>(elements, i, value_23);
             value = value / 10;
             i = i - 1;
             continue l1;
         };
     };
-    return (builtin::array_get_value<i32>($sroa_digits_repr_57, 0) + builtin::array_get_value<i32>($sroa_digits_repr_57, 1)) + builtin::array_get_value<i32>($sroa_digits_repr_57, 2);
+    return (builtin::array_get_value<i32>(elements, 0) + builtin::array_get_value<i32>(elements, 1)) + builtin::array_get_value<i32>(elements, 2);
 }
 
 fn "inline_written_constant_literal_safepoint.wado/show"() with Stdout {

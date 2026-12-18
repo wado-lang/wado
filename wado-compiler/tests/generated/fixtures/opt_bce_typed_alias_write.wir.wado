@@ -908,39 +908,39 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/stri
 }
 
 fn "opt_bce_typed_alias_write.wado/opt_bce_typed_alias_write.wado/Buf::tripled"($mv$self$data, $mv$self$len) {
-    let $sroa_out_used_45: i32;
+    let $sroa_out_used_44: i32;
     let current: i32;
-    let $sroa_$iter_0_next_46: i32;
-    let $licm_used_51: i32;
-    let $sroa_out_repr_44: ref Array<i32>;
-    let $licm_repr_53: ref Array<i32>;
-    let $load_1: ref Array<i32>;
-    $sroa_out_repr_44 = builtin::array_new<i32>($mv$self$len);
-    $sroa_out_used_45 = 0;
-    $sroa_$iter_0_next_46 = 0;
-    $licm_used_51 = $mv$self$data.used;
-    $licm_repr_53 = local.tee $load_1($mv$self$data.repr);
+    let $sroa_$iter_0_next_45: i32;
+    let $licm_used_52: i32;
+    let $sroa_out_repr_43: ref Array<i32>;
+    let $licm_repr_51: ref Array<i32>;
+    let $load_0: ref Array<i32>;
+    $sroa_out_repr_43 = builtin::array_new<i32>($mv$self$len);
+    $sroa_out_used_44 = 0;
+    $sroa_$iter_0_next_45 = 0;
+    $licm_repr_51 = local.tee $load_0($mv$self$data.repr);
+    $licm_used_52 = $mv$self$data.used;
     b112: block {
         l113: loop {
-            break_if b112 $sroa_$iter_0_next_46 >= $mv$self$len;
-            $sroa_$iter_0_next_46 = local.tee current($sroa_$iter_0_next_46) + 1;
-            current = if @unlikely(current >= $licm_used_51) {
+            break_if b112 $sroa_$iter_0_next_45 >= $mv$self$len;
+            $sroa_$iter_0_next_45 = local.tee current($sroa_$iter_0_next_45) + 1;
+            current = if @unlikely(current >= $licm_used_52) {
                 cold_path;
-                "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(current, $licm_used_51, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("opt_bce_typed_alias_write.wado:15"), used: 33 });
+                "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(current, $licm_used_52, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("opt_bce_typed_alias_write.wado:15"), used: 33 });
                 unreachable;
-            }; builtin::array_get_value<i32>($licm_repr_53, current) * 3;
-            if @unlikely($sroa_out_used_45 >= builtin::array_len($sroa_out_repr_44)) {
+            }; builtin::array_get_value<i32>($licm_repr_51, current) * 3;
+            if @unlikely($sroa_out_used_44 >= builtin::array_len($sroa_out_repr_43)) {
                 cold_path;
-                "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $mv$self$data(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_out_repr_44, used: $sroa_out_used_45 }));
-                $licm_repr_53 = $load_1;
-                $sroa_out_repr_44 = $mv$self$data.repr;
+                "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $mv$self$data(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_out_repr_43, used: $sroa_out_used_44 }));
+                $licm_repr_51 = $load_0;
+                $sroa_out_repr_43 = $mv$self$data.repr;
             }
-            builtin::array_set<i32>($sroa_out_repr_44, $sroa_out_used_45, current);
-            $sroa_out_used_45 = $sroa_out_used_45 + 1;
+            builtin::array_set<i32>($sroa_out_repr_43, $sroa_out_used_44, current);
+            $sroa_out_used_44 = $sroa_out_used_44 + 1;
             continue l113;
         };
     };
-    return $sroa_out_repr_44, $sroa_out_used_45;
+    return $sroa_out_repr_43, $sroa_out_used_44;
 }
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(self) {

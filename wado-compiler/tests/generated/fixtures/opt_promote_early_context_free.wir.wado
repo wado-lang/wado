@@ -270,10 +270,10 @@ global global:core:prelude/numeric.wado::$const_obj_4: ref "core:prelude/string.
 global global:core:prelude/numeric.wado::$const_obj_5: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(48, 120), used: 2 };
 
 fn "opt_promote_early_context_free.wado/run"() with Stdout {
-    let $contract_arg_2: i32;
+    let $contract_arg_1: i32;
     let i_2: i32;
-    let $v_9_18: bool;
-    let start_122: i32;
+    let $v_9_17: bool;
+    let start_121: i32;
     let result: ref "core:prelude/string.wado//String";
     let out_1: ref "core:prelude/string.wado//String";
     let part: ref Array<u8>;
@@ -283,42 +283,42 @@ fn "opt_promote_early_context_free.wado/run"() with Stdout {
     b0: block {
         l1: loop {
             break_if b0 i_2 >= 4;
-            $contract_arg_2 = i_2 + 2;
-            if @unlikely((if local.tee $v_9_18($inline_core_prelude_string_wado_String__is_char_boundary_6: block -> bool {
+            $contract_arg_1 = i_2 + 2;
+            if @unlikely((if local.tee $v_9_17($inline_core_prelude_string_wado_String__is_char_boundary_6: block -> bool {
                 if i_2 == 0 {
                     break $inline_core_prelude_string_wado_String__is_char_boundary_6: 1;
                 }
                 break $inline_core_prelude_string_wado_String__is_char_boundary_6: (builtin::array_get_value<u8>(global:opt_promote_early_context_free.wado::$const_obj_1, i_2) & 192) != 128;
             }) -> i32 {
-                (builtin::array_get_value<u8>(global:opt_promote_early_context_free.wado::$const_obj_1, $contract_arg_2) & 192) != 128;
+                (builtin::array_get_value<u8>(global:opt_promote_early_context_free.wado::$const_obj_1, $contract_arg_1) & 192) != 128;
             } else {
                 0;
             }) == 0) {
                 cold_path;
-                "core:prelude/string.wado/core:prelude/string.wado/String::substr_bytes$contract_report1"($v_9_18, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("abcdefghij"), used: 10 }, $contract_arg_2, i_2, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("opt_promote_early_context_free.wado:19"), used: 38 });
+                "core:prelude/string.wado/core:prelude/string.wado/String::substr_bytes$contract_report1"($v_9_17, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("abcdefghij"), used: 10 }, $contract_arg_1, i_2, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("opt_promote_early_context_free.wado:19"), used: 38 });
                 unreachable;
             }
-            builtin::array_copy<u8>(local.tee part(builtin::array_new<u8>(local.tee $contract_arg_2($contract_arg_2 - i_2))), 0, global:opt_promote_early_context_free.wado::$const_obj_1, i_2, $contract_arg_2);
-            result = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(local.tee $v_9_18(out_1.used) + $contract_arg_2), used: 0 };
+            builtin::array_copy<u8>(local.tee part(builtin::array_new<u8>(local.tee $contract_arg_1($contract_arg_1 - i_2))), 0, global:opt_promote_early_context_free.wado::$const_obj_1, i_2, $contract_arg_1);
+            result = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(local.tee $v_9_17(out_1.used) + $contract_arg_1), used: 0 };
             $inline_core_prelude_string_wado_String__internal_push_string_28: block {
-                break_if $inline_core_prelude_string_wado_String__internal_push_string_28 $v_9_18 == 0;
-                if @unlikely($v_9_18 > builtin::array_len(result.repr)) {
+                break_if $inline_core_prelude_string_wado_String__internal_push_string_28 $v_9_17 == 0;
+                if @unlikely($v_9_17 > builtin::array_len(result.repr)) {
                     cold_path;
-                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(result, $v_9_18);
+                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(result, $v_9_17);
                 }
-                start_122 = result.used;
-                result.used = $v_9_18;
-                builtin::array_copy<u8>(result.repr, start_122, out_1.repr, 0, $v_9_18);
+                start_121 = result.used;
+                result.used = $v_9_17;
+                builtin::array_copy<u8>(result.repr, start_121, out_1.repr, 0, $v_9_17);
             };
             $inline_core_prelude_string_wado_String__internal_push_string_34: block {
-                break_if $inline_core_prelude_string_wado_String__internal_push_string_34 $contract_arg_2 == 0;
-                if @unlikely(local.tee $v_9_18(result.used + $contract_arg_2) > builtin::array_len(result.repr)) {
+                break_if $inline_core_prelude_string_wado_String__internal_push_string_34 $contract_arg_1 == 0;
+                if @unlikely(local.tee $v_9_17(result.used + $contract_arg_1) > builtin::array_len(result.repr)) {
                     cold_path;
-                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(result, $v_9_18);
+                    "core:prelude/string.wado/core:prelude/string.wado/String::grow"(result, $v_9_17);
                 }
-                start_122 = result.used;
-                result.used = $v_9_18;
-                builtin::array_copy<u8>(result.repr, start_122, part, 0, $contract_arg_2);
+                start_121 = result.used;
+                result.used = $v_9_17;
+                builtin::array_copy<u8>(result.repr, start_121, part, 0, $contract_arg_1);
             };
             out_1 = result;
             i_2 = i_2 + 1;
@@ -329,37 +329,37 @@ fn "opt_promote_early_context_free.wado/run"() with Stdout {
         if local.tee i_2(out_1.used) != 8 {
             break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_37: 0;
         }
-        $contract_arg_2 = 0;
+        $contract_arg_1 = 0;
         part = out_1.repr;
         b9: block {
             l10: loop {
-                break_if b9 (builtin::i64_extend_i32_s($contract_arg_2) + 3_i64) >= builtin::i64_extend_i32_s(i_2);
-                if builtin::array_get_value<u8>(part, $contract_arg_2) != builtin::array_get_value<u8>(global:opt_promote_early_context_free.wado::$const_obj_0, $contract_arg_2) {
+                break_if b9 (builtin::i64_extend_i32_s($contract_arg_1) + 3_i64) >= builtin::i64_extend_i32_s(i_2);
+                if builtin::array_get_value<u8>(part, $contract_arg_1) != builtin::array_get_value<u8>(global:opt_promote_early_context_free.wado::$const_obj_0, $contract_arg_1) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_37: 0;
                 }
-                $contract_arg_2 = $contract_arg_2 + 1;
-                if builtin::array_get_value<u8>(part, $contract_arg_2) != builtin::array_get_value<u8>(global:opt_promote_early_context_free.wado::$const_obj_0, $contract_arg_2) {
+                $contract_arg_1 = $contract_arg_1 + 1;
+                if builtin::array_get_value<u8>(part, $contract_arg_1) != builtin::array_get_value<u8>(global:opt_promote_early_context_free.wado::$const_obj_0, $contract_arg_1) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_37: 0;
                 }
-                $contract_arg_2 = $contract_arg_2 + 1;
-                if builtin::array_get_value<u8>(part, $contract_arg_2) != builtin::array_get_value<u8>(global:opt_promote_early_context_free.wado::$const_obj_0, $contract_arg_2) {
+                $contract_arg_1 = $contract_arg_1 + 1;
+                if builtin::array_get_value<u8>(part, $contract_arg_1) != builtin::array_get_value<u8>(global:opt_promote_early_context_free.wado::$const_obj_0, $contract_arg_1) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_37: 0;
                 }
-                $contract_arg_2 = $contract_arg_2 + 1;
-                if builtin::array_get_value<u8>(part, $contract_arg_2) != builtin::array_get_value<u8>(global:opt_promote_early_context_free.wado::$const_obj_0, $contract_arg_2) {
+                $contract_arg_1 = $contract_arg_1 + 1;
+                if builtin::array_get_value<u8>(part, $contract_arg_1) != builtin::array_get_value<u8>(global:opt_promote_early_context_free.wado::$const_obj_0, $contract_arg_1) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_37: 0;
                 }
-                $contract_arg_2 = $contract_arg_2 + 1;
+                $contract_arg_1 = $contract_arg_1 + 1;
                 continue l10;
             };
         };
         b15: block {
             l16: loop {
-                break_if b15 $contract_arg_2 >= i_2;
-                if builtin::array_get_value<u8>(part, $contract_arg_2) != builtin::array_get_value<u8>(global:opt_promote_early_context_free.wado::$const_obj_0, $contract_arg_2) {
+                break_if b15 $contract_arg_1 >= i_2;
+                if builtin::array_get_value<u8>(part, $contract_arg_1) != builtin::array_get_value<u8>(global:opt_promote_early_context_free.wado::$const_obj_0, $contract_arg_1) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_37: 0;
                 }
-                $contract_arg_2 = $contract_arg_2 + 1;
+                $contract_arg_1 = $contract_arg_1 + 1;
                 continue l16;
             };
         };
@@ -374,20 +374,20 @@ out: "), used: 100 }, s1: struct.new "core:prelude/string.wado//String" { repr: 
         unreachable;
     }
     i_2 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
-    $contract_arg_2 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
+    $contract_arg_1 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     i_2 = "opt_promote_early_context_free.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(i_2);
-    builtin::array_copy<u8>(local.tee part(builtin::array_new<u8>(local.tee $v_9_18(out_1.used) + 1)), 0, out_1.repr, 0, $v_9_18);
-    builtin::array_set_u8(part, $v_9_18, 10);
+    builtin::array_copy<u8>(local.tee part(builtin::array_new<u8>(local.tee $v_9_17(out_1.used) + 1)), 0, out_1.repr, 0, $v_9_17);
+    builtin::array_set_u8(part, $v_9_17, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
         }
-        $v_9_18 = $v_9_18 + 1;
-        "core:rt/cm_stream_write_raw_all_u8"($contract_arg_2, part, $v_9_18);
+        $v_9_17 = $v_9_17 + 1;
+        "core:rt/cm_stream_write_raw_all_u8"($contract_arg_1, part, $v_9_17);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {
-        "wasi/stream-drop-writable"($contract_arg_2);
+        "wasi/stream-drop-writable"($contract_arg_1);
     }
     if ref.is_null(ref.null eq) == 0 {
     } else {

@@ -320,16 +320,16 @@ fn "array_bounds_elim_version_field_guard_wir.wado/$cm_export__run"() {
 fn "array_bounds_elim_version_field_guard_wir.wado/first_row$sroa[shape.per_row]$specialized0"(xs, shape) {
     let v: i32;
     let sum: i32;
-    let $cse_31: i32;
-    let $licm_repr_30: ref Array<i32>;
+    let $cse_27: i32;
+    let $licm_repr_26: ref Array<i32>;
     sum = 0;
     v = 0;
-    $licm_repr_30 = xs.repr;
+    $licm_repr_26 = xs.repr;
     if (((((builtin::i64_extend_i32_s(shape) + -2_i64) + 1_i64) < 6_i64) & (v >= 0)) & (v <= 2147483646)) & (shape <= 2147483645) {
         b30: block {
             l31: loop {
-                break_if b30 local.tee $cse_31(v + 1) >= shape;
-                sum = sum + (builtin::array_get_value<i32>($licm_repr_30, v) + builtin::array_get_value<i32>($licm_repr_30, $cse_31));
+                break_if b30 local.tee $cse_27(v + 1) >= shape;
+                sum = sum + (builtin::array_get_value<i32>($licm_repr_26, v) + builtin::array_get_value<i32>($licm_repr_26, $cse_27));
                 v = v + 2;
                 continue l31;
             };
@@ -337,12 +337,12 @@ fn "array_bounds_elim_version_field_guard_wir.wado/first_row$sroa[shape.per_row]
     } else {
         b32: block {
             l33: loop {
-                break_if b32 local.tee $cse_31(v + 1) >= shape;
+                break_if b32 local.tee $cse_27(v + 1) >= shape;
                 sum = sum + (if @unlikely(((0 <= v) & (v < 5)) == 0) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(v, 6, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("array_bounds_elim_version_field_guard_wir.wado:16"), used: 49 });
                     unreachable;
-                }; builtin::array_get_value<i32>($licm_repr_30, v) + builtin::array_get_value<i32>($licm_repr_30, $cse_31));
+                }; builtin::array_get_value<i32>($licm_repr_26, v) + builtin::array_get_value<i32>($licm_repr_26, $cse_27));
                 v = v + 2;
                 continue l33;
             };

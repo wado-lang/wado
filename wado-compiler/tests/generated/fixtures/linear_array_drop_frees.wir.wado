@@ -210,7 +210,7 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 import fn wasi/task-return from "wasi/task-return";
 
 fn "linear_array_drop_frees.wado/round_trip"(round) {
-    let written_44: i32;
+    let written_43: i32;
     let b: i32;
     let $licm_ptr_40: i32;
     let $load_0: i32;
@@ -220,15 +220,15 @@ fn "linear_array_drop_frees.wado/round_trip"(round) {
     $contract_arg_1 = builtin::i64_extend_i32_s(round);
     $drop_spill_10 = struct.new "core:linear//LinearArray<u64>" { block: local.tee block(struct.new "core:linear//Block" { ptr: "mem/realloc"(0, 0, 16, 262144), bytes: 262144 }), len: 32768 };
     builtin::store_i64(local.tee $load_0(block.ptr), $contract_arg_1);
-    written_44 = 8;
+    written_43 = 8;
     $licm_ptr_40 = block.ptr;
     b0: block {
         l1: loop {
-            break_if b0 written_44 >= 262144;
-            b = 262144 - written_44;
-            b = select i32(written_44 < b, written_44, b);
-            builtin::memory_copy($licm_ptr_40 + written_44, $licm_ptr_40, b);
-            written_44 = written_44 + b;
+            break_if b0 written_43 >= 262144;
+            b = 262144 - written_43;
+            b = select i32(written_43 < b, written_43, b);
+            builtin::memory_copy($licm_ptr_40 + written_43, $licm_ptr_40, b);
+            written_43 = written_43 + b;
             continue l1;
         };
     };
@@ -338,7 +338,7 @@ pages: "), used: 8 }, s2: struct.new "core:prelude/string.wado//String" { repr: 
 }
 
 fn "linear_array_drop_frees.wado/round_trip$specialized0$dae[round]"() {
-    let written_43: i32;
+    let written_42: i32;
     let b: i32;
     let $licm_ptr_40: i32;
     let $load_0: i32;
@@ -347,15 +347,15 @@ fn "linear_array_drop_frees.wado/round_trip$specialized0$dae[round]"() {
     let $drop_spill_2: u64;
     $drop_spill_10 = struct.new "core:linear//LinearArray<u64>" { block: local.tee block(struct.new "core:linear//Block" { ptr: "mem/realloc"(0, 0, 16, 262144), bytes: 262144 }), len: 32768 };
     builtin::store_i64(local.tee $load_0(block.ptr), 0_i64);
-    written_43 = 8;
+    written_42 = 8;
     $licm_ptr_40 = block.ptr;
     b15: block {
         l16: loop {
-            break_if b15 written_43 >= 262144;
-            b = 262144 - written_43;
-            b = select i32(written_43 < b, written_43, b);
-            builtin::memory_copy($licm_ptr_40 + written_43, $licm_ptr_40, b);
-            written_43 = written_43 + b;
+            break_if b15 written_42 >= 262144;
+            b = 262144 - written_42;
+            b = select i32(written_42 < b, written_42, b);
+            builtin::memory_copy($licm_ptr_40 + written_42, $licm_ptr_40, b);
+            written_42 = written_42 + b;
             continue l16;
         };
     };

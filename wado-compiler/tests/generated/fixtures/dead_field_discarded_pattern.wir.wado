@@ -180,31 +180,31 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 import fn wasi/task-return from "wasi/task-return";
 
 fn "dead_field_discarded_pattern.wado/report"(ss) with Stdout {
-    let self_21: i32;
-    let is_negative_103: bool;
-    let start_208: i32;
+    let self_19: i32;
+    let is_negative_101: bool;
+    let start_206: i32;
     let tens: i32;
     let x: i64;
     let q: u64;
-    let out_34: ref "core:prelude/string.wado//String";
+    let out_32: ref "core:prelude/string.wado//String";
     let arr: ref Array<u8>;
     let $load_2: ref "dead_field_discarded_pattern.wado//S";
-    self_21 = ss.used;
-    if @unlikely(0 >= self_21) {
+    self_19 = ss.used;
+    if @unlikely(0 >= self_19) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<dead_field_discarded_pattern.wado/S>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(0, self_21, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("dead_field_discarded_pattern.wado:14"), used: 36 });
+        "core:prelude/list.wado/core:prelude/list.wado/List<dead_field_discarded_pattern.wado/S>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(0, self_19, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("dead_field_discarded_pattern.wado:14"), used: 36 });
         unreachable;
     }
     drop(local.tee $load_2(builtin::array_get_value<ref "dead_field_discarded_pattern.wado//S">(ss.repr, 0)));
-    self_21 = $load_2.b;
-    out_34 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
+    self_19 = $load_2.b;
+    out_32 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
     $inline_core_prelude_string_wado_String__internal_push_view_26: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_26;
     };
-    is_negative_103 = self_21 < 0;
-    x = builtin::i64_extend_i32_s(self_21);
+    is_negative_101 = self_19 < 0;
+    x = builtin::i64_extend_i32_s(self_19);
     x = select i64(x < 0_i64, 0_i64 - x, x);
-    self_21 = $inline_count_digits_u64_0: block -> i32 {
+    self_19 = $inline_count_digits_u64_0: block -> i32 {
         if x <u 100000_i64 {
             if x <u 100_i64 {
                 if x <u 10_i64 {
@@ -264,61 +264,61 @@ fn "dead_field_discarded_pattern.wado/report"(ss) with Stdout {
         }
         break $inline_count_digits_u64_0: 20;
     };
-    if is_negative_103 {
-        if @unlikely(local.tee is_negative_103(0 + 1) > builtin::array_len(out_34.repr)) {
+    if is_negative_101 {
+        if @unlikely(local.tee is_negative_101(0 + 1) > builtin::array_len(out_32.repr)) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_34, is_negative_103);
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_32, is_negative_101);
         }
-        start_208 = out_34.used;
-        out_34.used = is_negative_103;
-        builtin::array_set_u8(out_34.repr, start_208, 45);
+        start_206 = out_32.used;
+        out_32.used = is_negative_101;
+        builtin::array_set_u8(out_32.repr, start_206, 45);
     } else {
     }
-    if @unlikely(local.tee is_negative_103(out_34.used + self_21) > builtin::array_len(out_34.repr)) {
+    if @unlikely(local.tee is_negative_101(out_32.used + self_19) > builtin::array_len(out_32.repr)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_34, is_negative_103);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_32, is_negative_101);
     }
-    start_208 = out_34.used;
-    out_34.used = is_negative_103;
-    arr = out_34.repr;
-    self_21 = start_208 + self_21;
+    start_206 = out_32.used;
+    out_32.used = is_negative_101;
+    arr = out_32.repr;
+    self_19 = start_206 + self_19;
     b23: block {
         l24: loop {
-            break_if b23 (self_21 - start_208) < 2;
+            break_if b23 (self_19 - start_206) < 2;
             q = x /u 100_i64;
-            tens = local.tee is_negative_103(builtin::i32_wrap_i64(x - (q * 100_i64))) / 10;
-            builtin::array_set_u8(arr, self_21 - 1, (48 + is_negative_103) - (tens * 10));
-            builtin::array_set_u8(arr, self_21 - 2, 48 + tens);
-            self_21 = self_21 - 2;
+            tens = local.tee is_negative_101(builtin::i32_wrap_i64(x - (q * 100_i64))) / 10;
+            builtin::array_set_u8(arr, self_19 - 1, (48 + is_negative_101) - (tens * 10));
+            builtin::array_set_u8(arr, self_19 - 2, 48 + tens);
+            self_19 = self_19 - 2;
             x = q;
             continue l24;
         };
     };
-    if self_21 > start_208 {
-        builtin::array_set_u8(arr, start_208, 48 + builtin::i32_wrap_i64(x %u 10_i64));
+    if self_19 > start_206 {
+        builtin::array_set_u8(arr, start_206, 48 + builtin::i32_wrap_i64(x %u 10_i64));
     }
     $inline_core_prelude_string_wado_String__internal_push_view_45: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_45;
     };
-    self_21 = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
-    is_negative_103 = builtin::i32_wrap_i64(x >> 32_i64);
-    self_21 = "dead_field_discarded_pattern.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(self_21);
-    builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(local.tee start_208(out_34.used) + 1)), 0, out_34.repr, 0, start_208);
-    builtin::array_set_u8(arr, start_208, 10);
+    self_19 = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
+    is_negative_101 = builtin::i32_wrap_i64(x >> 32_i64);
+    self_19 = "dead_field_discarded_pattern.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(self_19);
+    builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(local.tee start_206(out_32.used) + 1)), 0, out_32.repr, 0, start_206);
+    builtin::array_set_u8(arr, start_206, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
         }
-        start_208 = start_208 + 1;
-        "core:rt/cm_stream_write_raw_all_u8"(is_negative_103, arr, start_208);
+        start_206 = start_206 + 1;
+        "core:rt/cm_stream_write_raw_all_u8"(is_negative_101, arr, start_206);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {
-        "wasi/stream-drop-writable"(is_negative_103);
+        "wasi/stream-drop-writable"(is_negative_101);
     }
     if ref.is_null(ref.null eq) == 0 {
     } else {
-        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(self_21);
+        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(self_19);
     }
 }
 
