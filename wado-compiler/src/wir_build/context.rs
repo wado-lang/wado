@@ -388,8 +388,11 @@ impl<'a> WirContext<'a> {
             !self.type_map.contains_key(&fq),
             "one WIR name names one type: `{fq}`"
         );
-        let placeholder =
-            WirTypeDef::Struct(WirStructType::new(fq.clone(), Vec::new(), WirMeta::default()));
+        let placeholder = WirTypeDef::Struct(WirStructType::new(
+            fq.clone(),
+            Vec::new(),
+            WirMeta::default(),
+        ));
         self.register_type(fq, placeholder)
     }
 

@@ -755,6 +755,27 @@ impl FunctionTranslator<'_, '_> {
         }
     }
 
+    /// Whether `expr`, a value of variant `variant_type_id`, is `case`: a
+    /// payload case by its struct, a unit case by its discriminant.
+    fn variant_case_test(
+        &self,
+        variant_type_id: TypeId,
+        case: &WirVariantCase,
+        expr: WirInstr,
+    ) -> WirInstr {
+        match case.case_type.clone() {
+            None => WirInstr::I32Eq(
+                Box::new(self.variant_discriminant(variant_type_id, expr)),
+                Box::new(WirInstr::I32Const(case.index as i32)),
+            ),
+            Some(type_id) => WirInstr::RefTest {
+                type_id,
+                nullable: false,
+                expr: Box::new(expr),
+            },
+        }
+    }
+
     /// Generate a condition expression for a pattern.
     /// Returns an i32 (0 or 1) indicating whether the pattern matches.
     fn translate_pattern_condition(
@@ -784,19 +805,8 @@ impl FunctionTranslator<'_, '_> {
                 ..
             } => {
                 let scrut_get = self.scrut_get(scrut_local, scrut_type);
-
                 let (_, case) = self.variant_case(scrut_type, *case_index, variant_name);
-                match case.case_type.clone() {
-                    None => WirInstr::I32Eq(
-                        Box::new(self.variant_discriminant(scrut_type, scrut_get)),
-                        Box::new(WirInstr::I32Const(*case_index as i32)),
-                    ),
-                    Some(type_id) => WirInstr::RefTest {
-                        type_id,
-                        nullable: false,
-                        expr: Box::new(scrut_get),
-                    },
-                }
+                self.variant_case_test(scrut_type, case, scrut_get)
             }
             PatKind::Range {
                 start,
@@ -1371,17 +1381,7 @@ impl FunctionTranslator<'_, '_> {
         let inner_ty = self.operand_type_id(inner);
 
         let (_, case) = self.variant_case_at(inner_ty, case_index);
-        match case.case_type.clone() {
-            None => WirInstr::I32Eq(
-                Box::new(self.variant_discriminant(inner_ty, val)),
-                Box::new(WirInstr::I32Const(case_index as i32)),
-            ),
-            Some(type_id) => WirInstr::RefTest {
-                type_id,
-                nullable: false,
-                expr: Box::new(val),
-            },
-        }
+        self.variant_case_test(inner_ty, case, val)
     }
 
     /// Translate variant payload extraction.
