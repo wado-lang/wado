@@ -1114,15 +1114,11 @@ fn cases() -> Vec<(String, Spec)> {
             .inits(&[("E", floats(&[], &[1.5]))]),
     );
 
-    for op in [
-        "Relu", "Sigmoid", "Tanh", "Erf", "Exp", "Log", "Sqrt", "Neg", "Abs", "Identity",
-    ] {
-        add(op, unary(op, &[]));
-    }
-    // `halves` holds -2.5, 0.5 and 1.5, ties the rounding sends to the even
+    // `halves` holds -2.5, 0.5 and 1.5, ties a rounding sends to the even
     // neighbour.
     for op in [
-        "Floor", "Ceil", "Round", "Sin", "Cos", "Tan", "Atan", "Sinh", "Cosh", "Asinh",
+        "Relu", "Sigmoid", "Tanh", "Erf", "Exp", "Log", "Sqrt", "Neg", "Abs", "Identity", "Floor",
+        "Ceil", "Round", "Sin", "Cos", "Tan", "Atan", "Sinh", "Cosh", "Asinh",
     ] {
         add(op, unary(op, &[]));
     }
