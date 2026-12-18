@@ -1,0 +1,67 @@
+// A reference and its referent each answer from their own impls, through a
+// bound, a method call and a generic instance alike.
+
+affine trait Tag with () {
+    fn tag(&self) -> i32;
+}
+
+struct W { v: i32 }
+
+impl Tag for W {
+    fn tag(&self) -> i32 { return 1; }
+}
+
+impl Tag for &W {
+    fn tag(&self) -> i32 { return 2; }
+}
+
+impl Tag for &mut W {
+    fn tag(&self) -> i32 { return 3; }
+}
+
+struct Only {}
+
+impl Tag for &Only {
+    fn tag(&self) -> i32 { return 4; }
+}
+
+fn via<T: Tag>(t: T) -> i32 {
+    return t.tag();
+}
+
+fn via_affine<affine T: Tag>(t: T) -> i32 {
+    return t.tag();
+}
+
+fn via_ref<T: Tag>(t: &T) -> i32 {
+    return t.tag();
+}
+
+fn twice<T: Tag>(a: T, b: T) -> i32 {
+    return a.tag() * 10 + b.tag();
+}
+
+test "a bound reaches the impl at each reference kind" {
+    let mut w = W { v: 0 };
+    assert via(w) == 1;
+    assert via(&w) == 2;
+    // An unmarked `T` may be copied, so a `&mut` is lent to it as a `&`.
+    assert via(&mut w) == 2;
+    assert via_affine(&mut w) == 3;
+    assert via(&Only {}) == 4;
+}
+
+test "a method call selects by the receiver's kind" {
+    let mut w = W { v: 0 };
+    assert w.tag() == 1;
+    assert (&w).tag() == 2;
+    assert (&mut w).tag() == 3;
+}
+
+test "a generic instance per kind keeps each impl" {
+    let w = W { v: 0 };
+    assert twice(w, w) == 11;
+    assert twice(&w, &w) == 22;
+    assert via_ref(&w) == 1;
+    assert via_ref(&&w) == 2;
+}

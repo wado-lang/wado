@@ -1,0 +1,63 @@
+// A newtype inherits its base's impls, and an impl written on the newtype
+// wins over the inherited one: through a bound, a method call and a generic
+// instance alike, and behind a `&`.
+
+trait Tag with () {
+    fn tag(&self) -> i32;
+}
+
+struct B { v: i32 }
+
+impl Tag for B {
+    fn tag(&self) -> i32 { return 1; }
+}
+
+impl Tag for &B {
+    fn tag(&self) -> i32 { return 2; }
+}
+
+type N = B;
+
+type M = B;
+
+impl Tag for M {
+    fn tag(&self) -> i32 { return 3; }
+}
+
+type Deep = N;
+
+fn via<T: Tag>(t: T) -> i32 {
+    return t.tag();
+}
+
+fn sum<T: Add<Output = T>>(a: T, b: T) -> T {
+    return a + b;
+}
+
+type Cm = i32;
+
+test "a bound reaches the inherited impl, and the newtype's own first" {
+    let n: N = { v: 0 };
+    let m: M = { v: 0 };
+    let d: Deep = { v: 0 };
+    assert via(n) == 1;
+    assert via(m) == 3;
+    assert via(d) == 1;
+    // `&M` visits `&M`, `M`, `&B`, then `B`: the newtype's own impl answers
+    // before the base's reference impl.
+    assert via(&n) == 2;
+    assert via(&m) == 3;
+}
+
+test "a method call selects alike" {
+    let n: N = { v: 0 };
+    let m: M = { v: 0 };
+    assert n.tag() == 1;
+    assert m.tag() == 3;
+    assert (&n).tag() == 2;
+}
+
+test "a primitive's arithmetic answers the newtype" {
+    let c: Cm = sum(3 as Cm, 4 as Cm);
+    assert c == 7 as Cm;
+}
