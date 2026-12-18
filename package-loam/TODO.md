@@ -21,10 +21,13 @@ beside the roadmap and holds no item up.
 1. The ONNX backend node tests. `onnx/backend/test/data/node` is generated
    rather than checked in, so `tests/conformance/` reaches only the whole
    graphs in `pytorch-operator/` and `pytorch-converted/`.
-   `mise run loam-onnx-node` generates the 1765 cases of ONNX 1.22.0 into
-   `build/onnx/node/`. Finished when `tests/conformance/` runs
-   every case, and each one Loam fails is a `#[TODO]` test, so the run counts
-   the parity left.
+   `mise run loam-onnx-node` writes the 1884 cases of ONNX 1.23.2 into
+   `build/onnx/node/`, each answered by onnxruntime. `loop16_seq_none` gets no
+   answer: its output is an optional sequence, which the task does not compare.
+   Finished when `tests/conformance/` runs every case onnxruntime answers, held
+   to onnxruntime or, where [the README](./README.md#where-onnxruntime-and-onnx-differ)
+   says, to ONNX, and each one Loam fails is a `#[TODO]` test, so the run
+   counts the parity left.
 2. A tolerance. What it is is open: for one operator and for a whole model,
    and for a half graph, where onnxruntime computes some operators in f32 and
    others in half. So is how a decoder's token check treats two logits the

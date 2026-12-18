@@ -904,18 +904,16 @@ description = "Rewrite Loam's shape-semantics conformance cases and what onnxrun
 run = "cargo run --quiet --manifest-path package-loam/oracle/Cargo.toml --bin semantics -- package-loam/tests/conformance"
 
 [tasks.loam-onnx-node]
-description = "Generate ONNX's backend node tests into package-loam/build/onnx with ONNX's own tooling, run as a black box"
+description = "Write ONNX's backend node tests into package-loam/build/onnx, each answered by onnxruntime"
 tools = { uv = "0.13.0" }
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
-# 1.22.0 is the newest release that writes the node tests; from 1.23, ONNX
-# builds them in memory as its own test run discovers them. The tool clears
-# `node/` before writing it, and fails where it is absent.
 out=package-loam/build/onnx
 rm -rf "$out"
-mkdir -p "$out/node"
-uvx --from onnx==1.22.0 backend-test-tools generate-data -o "$out"
+mkdir -p "$out"
+uv run --no-project --with onnx==1.23.2 --with onnxruntime==1.32.0 \
+  package-loam/oracle/onnx_node.py "$out"
 """
 
 [tasks.sync-proto-corpus]
