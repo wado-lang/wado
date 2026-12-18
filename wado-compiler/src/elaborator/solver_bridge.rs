@@ -22,10 +22,10 @@ use crate::trait_solver::{
     ArgDefault, AssocEquality, AssocId, Candidate, Candidates, Declaration, Env, Fact, FnBound,
     ImplBinding, ImplDef, ImplId, ImplOrigin, MethodId, ModuleId, ModuleScope, ParamBound,
     ParamDef, Pin, Program, RefRule, Said, Selection, SolverType, Source, TraitDeclId, TypeDeclId,
-    TypeDef, Var, Verdict, answering_link, assoc_is, bound_candidates, bound_candidates_at_any_args,
-    candidates, cmp_giving_eq, comparison_row, derive, derive_alongside, holds_with_args,
-    impl_binding, instance_candidates, mark_rejected, owed, pair_comparisons, rank, rank_open,
-    sourced, written_comparison, written_over,
+    TypeDef, Var, Verdict, answering_link, assoc_is, bound_candidates,
+    bound_candidates_at_any_args, candidates, cmp_giving_eq, comparison_row, derive,
+    derive_alongside, holds_with_args, impl_binding, instance_candidates, mark_rejected, owed,
+    pair_comparisons, rank, rank_open, sourced, written_comparison, written_over,
 };
 use crate::type_table::{AnonStructId, TypeTable};
 
@@ -2547,7 +2547,15 @@ impl SolverBridge {
                 .type_id(&table, expected, &place_binder(&binders, &table))
                 .ok()?
         };
-        let met = assoc_is(&self.program, &q.env, &q.ty, q.trait_, &q.args, assoc, &expected)?;
+        let met = assoc_is(
+            &self.program,
+            &q.env,
+            &q.ty,
+            q.trait_,
+            &q.args,
+            assoc,
+            &expected,
+        )?;
         Some(met.map_err(|actual| {
             // A member the bounds leave standing reads back as no type.
             let mut table = tysys.type_table.borrow_mut();

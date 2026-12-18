@@ -341,9 +341,8 @@ impl SolverType {
         if self == from {
             return to.clone();
         }
-        let each = |inner: &[Self]| -> Vec<Self> {
-            inner.iter().map(|t| t.replaced(from, to)).collect()
-        };
+        let each =
+            |inner: &[Self]| -> Vec<Self> { inner.iter().map(|t| t.replaced(from, to)).collect() };
         match self {
             Self::Param(_) | Self::Pack(_) | Self::OpenRow(_) | Self::Var(_) => self.clone(),
             Self::Decl(head, inner) => Self::Decl(*head, each(inner)),
