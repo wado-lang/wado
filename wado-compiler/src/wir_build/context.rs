@@ -142,11 +142,12 @@ pub struct WirContext<'a> {
     /// that never inspects closures pays nothing.
     pub inspectable_fn_dispatch: IndexSet<(usize, TypeId)>,
     /// Shared inspectable supertype `$canonical_inspectable_base`, created lazily
-    /// at the first inspectable `CanonicalClosure_K` registration. The dispatch
-    /// stub `ref.cast`s `self` to it, so every inspectable closure reaches the
-    /// same slot positions whatever its parameter types — otherwise the stub
-    /// would trap on any value from a different per-signature struct.
-    pub canonical_inspectable_base_type_id: Option<WirTypeId>,
+    /// by the first inspectable `CanonicalClosure_K` or dispatch stub to need
+    /// it. The dispatch stub `ref.cast`s `self` to it, so every inspectable
+    /// closure reaches the same slot positions whatever its parameter types —
+    /// otherwise the stub would trap on any value from a different
+    /// per-signature struct.
+    canonical_inspectable_base_type_id: Option<WirTypeId>,
 
     /// Available WASI function names (computed during component generation).
     pub available_wasi_funcs: IndexSet<String>,

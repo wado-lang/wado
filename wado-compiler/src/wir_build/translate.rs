@@ -728,8 +728,7 @@ fn register_inspect_wrapper(
 /// `self` to the shared `$canonical_inspectable_base`, then
 /// `call_ref (struct.get base $slot self) (self.env, f)`. Every inspectable
 /// `CanonicalClosure_K` subtypes that one base, so a stub reaches any shape
-/// cast to it. Without an inspectable canonical struct no closure reaches the
-/// stub, so its body traps.
+/// cast to it.
 fn build_fn_canonical_dispatch_body(
     ctx: &mut WirContext<'_>,
     locals: &mut WirLocals,
@@ -741,9 +740,7 @@ fn build_fn_canonical_dispatch_body(
         "[WIR] a dispatch stub takes `(self, f)`"
     );
     let (self_param, formatter_param) = (WirLocals::param_id(0), WirLocals::param_id(1));
-    let Some(base_type_id) = ctx.canonical_inspectable_base_type_id.clone() else {
-        return vec![WirInstr::Unreachable];
-    };
+    let base_type_id = ctx.get_or_create_canonical_inspectable_base();
     let callback_fn_type_id = ctx.get_or_create_canonical_callback_fn_type();
     let abstract_struct_nullable = WirType::AbstractRef {
         heap_type: WirAbstractHeapType::Struct,
