@@ -229,15 +229,15 @@ pub fn dce_unreachable_types(module: &mut WirPackage) {
                 if let Some(super_id) = &s.supertype {
                     refs.push(super_id.index());
                 }
+                // A case struct is emitted inside its variant's hierarchy, and
+                // the variant emits every case: each keeps the other alive.
+                if let Some(case_of) = &s.case_of {
+                    refs.push(case_of.variant.index());
+                }
             }
             WirTypeDef::Variant(v) => {
-                // If a variant is reachable, its case struct types are also reachable.
-                for (&case_wir_idx, &(variant_wir_idx, _)) in &module.variant_case_info {
-                    if variant_wir_idx == idx {
-                        refs.push(case_wir_idx);
-                    }
-                }
                 for case in &v.cases {
+                    refs.extend(case.case_type.as_ref().map(WirTypeId::index));
                     for ty in &case.payload {
                         collect_wir_type_ref_into(ty, &mut refs);
                     }
@@ -301,8 +301,8 @@ fn collect_instr_type_refs(instr: &mut WirInstr, out: &mut IndexSet<u32>) {
 /// Consume the three `dead_*_indices` sets, removing those items from the
 /// module's arrays and remapping every reference so the emitter can take the
 /// result as-is: `WirFuncId`s across bodies, exports and element tables, and
-/// `WirTypeId`s across bodies, signatures, import descriptors, globals, the type
-/// definitions and `variant_case_info`. Globals are addressed by name.
+/// `WirTypeId`s across bodies, signatures, import descriptors, globals and the
+/// type definitions. Globals are addressed by name.
 pub fn compact_dead_items(module: &mut WirPackage) {
     if module.dead_func_indices.is_empty()
         && module.dead_type_indices.is_empty()
@@ -417,18 +417,6 @@ fn compact_types(module: &mut WirPackage) {
         remap_wir_type(&mut global.ty, &type_remap);
         remap_type_ids_in_instr(&mut global.init, &type_remap);
     }
-
-    // Remap variant_case_info: IndexMap<case_type_idx, (variant_type_idx, case_idx)>
-    let old_vci: Vec<_> = module.variant_case_info.drain(..).collect();
-    for (case_idx, (variant_idx, case_num)) in old_vci {
-        if let (Some(&new_case), Some(&new_variant)) =
-            (type_remap.get(&case_idx), type_remap.get(&variant_idx))
-        {
-            module
-                .variant_case_info
-                .insert(new_case, (new_variant, case_num));
-        }
-    }
 }
 
 fn compact_globals(module: &mut WirPackage) {
@@ -468,9 +456,15 @@ fn remap_typedef(typedef: &mut WirTypeDef, remap: &IndexMap<u32, u32>) {
             if let Some(super_id) = &mut s.supertype {
                 remap_type_id(super_id, remap);
             }
+            if let Some(case_of) = &mut s.case_of {
+                remap_type_id(&mut case_of.variant, remap);
+            }
         }
         WirTypeDef::Variant(v) => {
             for case in &mut v.cases {
+                if let Some(case_type) = &mut case.case_type {
+                    remap_type_id(case_type, remap);
+                }
                 for ty in &mut case.payload {
                     remap_wir_type(ty, remap);
                 }
