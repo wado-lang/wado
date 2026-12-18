@@ -3453,9 +3453,9 @@ impl TypeTable {
     }
 
     /// Whether a value of `type_id` names an object stored elsewhere: a
-    /// reference or a cell.
+    /// reference or a cell, read through newtypes.
     pub fn names_elsewhere(&self, type_id: TypeId) -> bool {
-        self.is_reference(type_id) || self.is_cell(type_id)
+        self.reference_mutability(type_id).is_some()
     }
 
     /// Whether the pointee of `ty` can be written through it: every reference

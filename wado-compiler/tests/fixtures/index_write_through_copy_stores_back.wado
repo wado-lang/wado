@@ -377,6 +377,19 @@ fn refill(w: &mut Wards) -> i32 {
     return 0;
 }
 
+test "a compound write in a held element's key runs where the key does" {
+    MARKS = 0;
+    let mut c = Counter { n: 1 };
+    let mut xs: List<i32> = [0];
+    c[key: {
+        mark(1);
+        xs[mark(2)] += 1;
+        0
+    }].n = 7;
+    assert MARKS == 12;
+    assert c.n == 7 && xs[0] == 1;
+}
+
 test "a compound write reads a held element before the keys past it" {
     let mut w = Wards { n: 1 };
     w[0].beds[refill(&mut w)].n += 1;

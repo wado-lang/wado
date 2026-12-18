@@ -130,7 +130,7 @@ pub fn landing_subscripts<'e>(
     type_of: impl Fn(AstId) -> Option<TypeId>,
 ) -> Vec<&'e IndexExpr> {
     written_subscripts(write, |place| {
-        type_of(place.id()).is_some_and(|ty| types.reference_mutability(ty).is_some())
+        type_of(place.id()).is_some_and(|ty| types.names_elsewhere(ty))
     })
 }
 

@@ -19,7 +19,7 @@ use crate::elaborator::trait_env::TraitEnv;
 use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::lower::plan::value_copy::place::{
-    in_place_binding, is_source_place, names_storage, place_root, source_place_subscripts_mut,
+    in_place_binding, is_source_place, names_storage, place_root,
 };
 use crate::lower::translate::{convert_function_ref, tir_function_key};
 use crate::module_source::ModuleSource;
@@ -34,6 +34,7 @@ use crate::tir::{
     TirExprKind, TirFunction, TirLocal, TirParam, TirPattern, TirStmt, TirStmtKind, TirUnaryOp,
     TypeId, assign_stmt,
 };
+use crate::tir_place::hoist_place;
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, remap_locals};
 use crate::type_table::TypeTable;
 
@@ -871,12 +872,15 @@ impl Expander<'_> {
         } else {
             return self.bind_referent(&mut arg.expr, sink.reborrow());
         };
-        let items = self.items;
-        for subscript in source_place_subscripts_mut(place, items) {
-            if later_args_run || !matches!(subscript.kind, TirExprKind::Local { .. }) {
-                self.bind(subscript, sink.reborrow());
-            }
-        }
+        // With no argument after it, nothing between the place and the
+        // clauses can rebind a slot it reads.
+        let slots_mut: Vec<bool> = (self.func.locals.iter())
+            .map(|local| later_args_run && local.is_mut)
+            .collect();
+        let type_table = self.type_table;
+        hoist_place(type_table, &slots_mut, place, &mut |part, _| {
+            self.bind(part, sink.reborrow());
+        });
         let read = self.read_of(&arg.expr);
         match self.receiver_borrow(&read, param_type) {
             Some(op) => borrow_of(read, op, param_type),

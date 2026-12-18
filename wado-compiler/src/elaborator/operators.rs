@@ -1,6 +1,6 @@
 //! Binary and unary operator resolution, including operator overloading.
 
-use crate::ast::{self, AstId, BinaryOp, UnaryOp};
+use crate::ast::{self, AstId, BinaryOp, Expr, UnaryOp};
 use crate::compiler_host::CompilerHost;
 use crate::compiler_item::CompilerItem;
 use crate::elaborator::synth::{ArgProbe, ArgSource};
@@ -30,7 +30,6 @@ use super::types::{
 };
 use super::tysys::TypeSystem;
 use super::util::bound_param_name;
-use crate::elaborator::reify::{CompoundHoist, collect_compound_hoists};
 use crate::elaborator::sem::types::{
     AssignPlace, DestructuringFallback, DesugarKind, FallbackSite, OperatorDispatch,
 };
@@ -1570,7 +1569,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .types
             .expression_types
             .get(&expr.id())
-            .is_some_and(|ty| self.tysys.reference_mutability(*ty).is_some())
+            .is_some_and(|ty| self.tysys.type_table.borrow().names_elsewhere(*ty))
     }
 
     /// Whether a write into `target` lands in a temporary: its walk to storage
@@ -2063,10 +2062,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             ast::CompoundAssignOp::Shl => BinaryOp::Shl,
             ast::CompoundAssignOp::Shr => BinaryOp::Shr,
         };
-        // Reserve reify's `$ca_N` locals, resolving each impure sub-piece once
-        // (a subscript against its index key type) so the annotate and reify
-        // frames stay identical; later walks re-encounter each piece via
-        // `settled_types` instead of re-resolving.
+        // Resolve each impure sub-piece once (a subscript against its index
+        // key type); later walks re-encounter each piece via `settled_types`
+        // instead of re-resolving.
         let mut scope = ctx.enter_scope();
         // `h[0].n += 3` reads and writes one place, so the read side takes the
         // same `&mut` subscript the write side does.
@@ -2080,8 +2078,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .index_ctx
                 .and_then(|ix| self.compound_index_key_type(ix, ctx));
             let piece_type = self.resolve_expr(hoist.piece, ctx, expected);
-            let name = minted_name("ca", ctx.fresh_serial());
-            let _local_index = ctx.add_local(name, piece_type, false, None);
             ctx.settled_types.insert(hoist.piece.id(), piece_type);
         }
 
@@ -2955,4 +2951,67 @@ pub(super) fn receiver_subscripts_of(place: &ast::Expr) -> Vec<&ast::IndexExpr> 
 /// Whether `place` projects a part out of its base.
 fn projects(place: &ast::Expr) -> bool {
     source_place::step(place).is_some_and(|(step, _)| step != PlaceStep::Deref)
+}
+
+/// Whether a compound-assign target sub-piece may be resolved with the read
+/// and again with the write rather than once ahead of both. It must allocate
+/// no local: annotate walks it twice but reify once, so any local it allocated
+/// would desync the frame. Only idents, literals, field access, and deref / ref
+/// of a pure operand qualify — notably NOT a list/tuple literal, which
+/// materialises a `$b` builder local under sequence coercion.
+pub(super) fn ast_expr_is_pure(expr: &ast::Expr) -> bool {
+    match expr {
+        Expr::Ident(_) | Expr::Literal(_) => true,
+        Expr::FieldAccess(f) => ast_expr_is_pure(&f.expr),
+        Expr::Unary(u) => {
+            matches!(u.op, UnaryOp::Deref | UnaryOp::Ref | UnaryOp::MutRef)
+                && ast_expr_is_pure(&u.expr)
+        }
+        _ => false,
+    }
+}
+
+/// Whether `expr` is place-shaped — an l-value skeleton (recurse into it to
+/// hoist impure subscripts) rather than an owned value like `get_obj()` (bound
+/// whole).
+fn ast_expr_is_place(expr: &ast::Expr) -> bool {
+    matches!(expr, Expr::Ident(_)) || source_place::step(expr).is_some()
+}
+
+/// The value operands of a compound-assign target that are not
+/// [`ast_expr_is_pure`] — index subscripts and owned-value bases
+/// (`get_obj().field`) — each resolved once, ahead of the target's read and
+/// write walks.
+pub(super) fn collect_compound_hoists<'e>(expr: &'e ast::Expr, out: &mut Vec<CompoundHoist<'e>>) {
+    let Some((_, base)) = source_place::step(expr) else {
+        return;
+    };
+    collect_hoists_of_base(base, out);
+    if let Expr::Index(ix) = expr
+        && !ast_expr_is_pure(&ix.index)
+    {
+        out.push(CompoundHoist {
+            piece: &ix.index,
+            index_ctx: Some(ix),
+        });
+    }
+}
+
+/// One sub-piece of a compound-assign target to resolve once.
+pub(super) struct CompoundHoist<'e> {
+    pub(super) piece: &'e ast::Expr,
+    /// The enclosing index when `piece` is its subscript; drives key-type
+    /// coercion on the annotate side.
+    pub(super) index_ctx: Option<&'e ast::IndexExpr>,
+}
+
+fn collect_hoists_of_base<'e>(base: &'e ast::Expr, out: &mut Vec<CompoundHoist<'e>>) {
+    if ast_expr_is_place(base) {
+        collect_compound_hoists(base, out);
+    } else if !ast_expr_is_pure(base) {
+        out.push(CompoundHoist {
+            piece: base,
+            index_ctx: None,
+        });
+    }
 }

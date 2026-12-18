@@ -35,8 +35,8 @@ use super::call::{
 use super::infer::{infer_var_answers, unify};
 use super::infer_hole::{BoundRows, DeclaredBound, Obligation};
 use super::instantiate::Instantiated;
+use super::operators::collect_compound_hoists;
 use super::operators::receiver_subscripts_of;
-use super::reify::collect_compound_hoists;
 use super::sig::{InstantiatedImplSig, MethodSig, Param, ReceivedSig};
 use super::synth::{ArgClass, ArgSource, KeyedAccess, OpaqueReason};
 use super::trait_env::{ImplHeader, ImplMethodHeader, TraitEnv, header_as_written};
@@ -2199,7 +2199,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// `*x`, and any nesting of those. `None` past a reference step.
     fn place_root<'e>(&self, expr: &'e ast::Expr) -> Option<&'e str> {
         if let Some(ty) = self.sem.types.expression_types.get(&expr.id()).copied()
-            && self.tysys.reference_mutability(ty).is_some()
+            && self.tysys.type_table.borrow().names_elsewhere(ty)
         {
             return None;
         }

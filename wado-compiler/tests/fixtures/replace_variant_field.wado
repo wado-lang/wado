@@ -65,6 +65,21 @@ test "a reference base rebound by the value still names the place" {
     assert a.phase matches { _::B } && b.phase matches { A(2) };
 }
 
+fn switch(cell: &mut Shared<Holder>, other: Shared<Holder>) -> Phase {
+    *cell = other;
+    return Phase::B;
+}
+
+#[allow(lost_write)]
+test "a cell rebound by the value still names the place" {
+    let a = Shared::new(Holder { phase: Phase::A(1) });
+    let b = Shared::new(Holder { phase: Phase::A(2) });
+    let mut cell = a;
+    let old = builtin::replace(&mut cell.phase, switch(&mut cell, b));
+    assert old matches { A(1) };
+    assert a.phase matches { _::B } && b.phase matches { A(2) };
+}
+
 test "an index rebound by the value still names the place" {
     let mut holders: List<Holder> = [Holder { phase: Phase::A(0) }, Holder { phase: Phase::A(1) }];
     let mut i = 0;
