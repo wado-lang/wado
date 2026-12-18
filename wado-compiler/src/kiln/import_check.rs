@@ -7,8 +7,9 @@
 use std::fmt::Write;
 
 use crate::ast::Visibility;
+use crate::attribute::COVERAGE;
 use crate::ast::{
-    Block, CallExpr, CmImport, EffectHandlerBinding, EffectName, Expr, ExprStmt, Function,
+    AttrArg, Attribute, Block, CallExpr, CmImport, EffectHandlerBinding, EffectName, Expr, ExprStmt, Function,
     GenericType, IdentExpr, Item, LetStmt, Module, NamedType, Param, Pattern, ReturnKeyword,
     ReturnStmt, SelfKind, Stmt, StrLit, StructLiteralExpr, StructLiteralField, Type, UnaryExpr,
     UnaryOp, UseDecl, UseItem, UseNameSpelling, WithHandlerExpr,
@@ -347,7 +348,13 @@ pub fn inject_kiln_request_adapter(
         export_targets,
         is_async: false,
         type_params: Vec::new(),
-        attrs: Vec::new(),
+        // No text of the author's lies under it to count.
+        attrs: vec![Attribute {
+            name: COVERAGE.to_string(),
+            args: vec![AttrArg::Ident("off".to_string())],
+            cm_boundary: None,
+            span,
+        }],
         params,
         params_span,
         return_type: return_type.map(|ty| ty.refreshed(&mut || module.alloc_ast_id())),

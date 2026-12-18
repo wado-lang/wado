@@ -82,6 +82,21 @@ fn dump_wir_runs_kiln_pipeline() {
         .stdout(predicate::str::contains("hello"));
 }
 
+/// A generator dumped under its own world: the `generate` the compiler wraps
+/// around the author's is planned for coverage like any function.
+#[test]
+fn dump_generator_in_its_world() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    write_project(root);
+
+    wado_in(root)
+        .args(["dump", "--world", "core:kiln/generator", "--tir-monomorphized", "gen.wado"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("generate"));
+}
+
 /// `doc` analyzes what a build loads, so it runs the generators too.
 #[test]
 fn doc_runs_kiln_pipeline() {
