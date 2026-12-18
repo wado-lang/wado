@@ -656,7 +656,7 @@ global global:core:prelude/traits.wado::$const_obj_45: ref "core:prelude/string.
 global global:core:prelude/traits.wado::$const_obj_47: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 };
 global global:core:prelude/traits.wado::$const_obj_48: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(67, 111, 117, 110, 116, 101, 114), used: 7 };
 global global:core:prelude/format.wado::$const_obj_55: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(38), used: 1 };
-global global:core:prelude/shared.wado::$const_obj_72: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(83, 104, 97, 114, 101, 100, 40), used: 7 };
+global global:core:prelude/shared.wado::$const_obj_74: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(83, 104, 97, 114, 101, 100, 40), used: 7 };
 global global:core:prelude/traits.wado::$const_obj_153: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(125), used: 1 };
 global global:core:prelude/traits.wado::$const_obj_155: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 32), used: 2 };
 global global:core:prelude/traits.wado::$const_obj_156: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(123), used: 1 };
@@ -939,30 +939,30 @@ condition: `${p:?}` == \"Shared(Point { x: 1, y: 2 })\"
 }
 
 fn "shared_cell.wado/$cm_export__$test_8_a_cell_in_a_list_is_the_one_its_copies_are"() {
-    let $sroa_$iter_0_index_41: i32;
+    let $sroa_$iter_0_index_42: i32;
     let a: ref "core:prelude//$Cell<i32>";
     let ref_val: ref "core:prelude//$Cell<i32>";
     let elements: ref "Array<&mut i32>";
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     elements = array.new_fixed<ref "core:prelude//$Cell<i32>">(local.tee a(struct.new "core:prelude//$Cell<i32>" { value: 1 }), struct.new "core:prelude//$Cell<i32>" { value: 10 });
-    $sroa_$iter_0_index_41 = 0;
+    $sroa_$iter_0_index_42 = 0;
     b41: block {
         l42: loop {
-            break_if b41 $sroa_$iter_0_index_41 >= 2;
-            ref_val = builtin::array_get_value<ref "core:prelude//$Cell<i32>">(elements, $sroa_$iter_0_index_41);
-            $sroa_$iter_0_index_41 = $sroa_$iter_0_index_41 + 1;
+            break_if b41 $sroa_$iter_0_index_42 >= 2;
+            ref_val = builtin::array_get_value<ref "core:prelude//$Cell<i32>">(elements, $sroa_$iter_0_index_42);
+            $sroa_$iter_0_index_42 = $sroa_$iter_0_index_42 + 1;
             ref_val.value = ref_val.value + 1;
             continue l42;
         };
     };
-    if @unlikely(local.tee $sroa_$iter_0_index_41(a.value) != 2) {
+    if @unlikely(local.tee $sroa_$iter_0_index_42(a.value) != 2) {
         cold_path;
-        "shared_cell.wado/$test_8_a_cell_in_a_list_is_the_one_its_copies_are$cold0"(a, $sroa_$iter_0_index_41);
+        "shared_cell.wado/$test_8_a_cell_in_a_list_is_the_one_its_copies_are$cold0"(a, $sroa_$iter_0_index_42);
         unreachable;
     }
-    if @unlikely(local.tee $sroa_$iter_0_index_41(local.tee a(builtin::array_get_value<ref "core:prelude//$Cell<i32>">(elements, 1)).value) != 11) {
+    if @unlikely(local.tee $sroa_$iter_0_index_42(local.tee a(builtin::array_get_value<ref "core:prelude//$Cell<i32>">(elements, 1)).value) != 11) {
         cold_path;
-        "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<shared_cell.wado/$tmpl$36ca111255db7afd,[Shared<i32>,i32]>"(struct.new "shared_cell.wado//$tmpl$36ca111255db7afd" { h0: a, h1: $sroa_$iter_0_index_41, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_8_a_cell_in_a_list_is_the_one_its_copies_are at shared_cell.wado:125
+        "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<shared_cell.wado/$tmpl$36ca111255db7afd,[Shared<i32>,i32]>"(struct.new "shared_cell.wado//$tmpl$36ca111255db7afd" { h0: a, h1: $sroa_$iter_0_index_42, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_8_a_cell_in_a_list_is_the_one_its_copies_are at shared_cell.wado:125
 condition: *cells[1] == 11
 cells[1]: "), used: 132 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_8_a_cell_in_a_list_is_the_one_its_copies_are at shared_cell.wado:125
 condition: *cells[1] == 11
@@ -976,14 +976,8 @@ cells[1]: "), used: 132 }, s1: struct.new "core:prelude/string.wado//String" { r
 
 fn "shared_cell.wado/$cm_export__$test_9_a_path_through_a_cell_is_writable_under_a__"() {
     let held: ref "shared_cell.wado//Point";
-<<<<<<< HEAD
-||||||| 0d354b8fbab
-    let self_22: ref "shared_cell.wado//Point";
-=======
-    let self_22: ref "shared_cell.wado//Point";
     let $load_2: ref "shared_cell.wado//Point";
     let $v_3: i32;
->>>>>>> origin/main
     local.tee held(struct.new "shared_cell.wado//Point" { x: 0, y: 0 }).x = 2;
     local.tee $load_2(builtin::array_get_value<ref "shared_cell.wado//Point">(array.new_fixed<ref "shared_cell.wado//Point">(held), 0)).x = $load_2.x + 1;
     $load_2.y = 7;
@@ -3313,7 +3307,7 @@ fn "core:prelude/shared.wado/Shared<i32>^core:prelude/traits.wado/Inspect::inspe
 fn "core:prelude/shared.wado/Shared<Shared<shared_cell.wado/Point>>^core:prelude/traits.wado/Inspect::inspect$sroa[self.value.value]"(self, f) {
     let self_2: ref "core:prelude/string.wado//String";
     self_2 = f.buf;
-    "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to$specialized3"(global:core:prelude/shared.wado::$const_obj_72, self_2);
+    "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to$specialized3"(global:core:prelude/shared.wado::$const_obj_74, self_2);
     "core:prelude/shared.wado/Shared<shared_cell.wado/Point>^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"(self, f);
     self_2 = f.buf;
     "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to$specialized1"(global:core:prelude/traits.wado::$const_obj_42, self_2);

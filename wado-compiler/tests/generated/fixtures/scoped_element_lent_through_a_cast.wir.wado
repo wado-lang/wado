@@ -353,14 +353,14 @@ fn "scoped_element_lent_through_a_cast.wado/$cm_export__$test_0_a_cast_to_a_shar
 }
 
 fn "scoped_element_lent_through_a_cast.wado/$cm_export__$test_1_a_cast_reading_the_value_through_the_reference"() {
-    let n: i64;
+    let $scoped_arg_2: i64;
     let elements: ref Array<i32>;
-    let $sroa_$held_1_value_32: i32;
-    n = builtin::i64_extend_i32_s(local.tee $sroa_$held_1_value_32(builtin::array_get_value<i32>(local.tee elements(array.new_fixed<i32>(3)), 0)));
-    builtin::array_set<i32>(elements, 0, $sroa_$held_1_value_32);
-    if @unlikely(n != 3_i64) {
+    let $sroa_$held_1_value_33: i32;
+    $scoped_arg_2 = builtin::i64_extend_i32_s(local.tee $sroa_$held_1_value_33(builtin::array_get_value<i32>(local.tee elements(array.new_fixed<i32>(3)), 0)));
+    builtin::array_set<i32>(elements, 0, $sroa_$held_1_value_33);
+    if @unlikely($scoped_arg_2 != 3_i64) {
         cold_path;
-        "scoped_element_lent_through_a_cast.wado/$test_1_a_cast_reading_the_value_through_the_reference$cold0"(n);
+        "scoped_element_lent_through_a_cast.wado/$test_1_a_cast_reading_the_value_through_the_reference$cold0"($scoped_arg_2);
         unreachable;
     }
     "wasi/task-return"(0);
