@@ -107,7 +107,7 @@ use crate::tir::{
     deref_to_layers, hold_hole, to_layers_of, wrapped_reference,
 };
 use crate::tir_place::{
-    PartBinder, Respelled, Step, base_through, hoist_base, hoist_place, is_literal, local_index,
+    PartBinder, Step, base_through, hoist_base, hoist_place, is_literal, local_index,
     reads_alike_later, reborrowed, source_root, strip_casts,
 };
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, remap_pattern_locals};
@@ -6584,7 +6584,7 @@ impl<'a> Reify<'a> {
             .scoped_temp(&container)
             .filter(|&temp| self.scoped_elements.iter().any(|e| e.temp == temp));
         // The element is read from the container and stored back into it, so
-        // both name the object the container named when the subscript ran.
+        // the container is laid out once for both to spell.
         let mut prefix = Vec::new();
         let container = self.lay_out_base(ctx, container, "scoped_container", &mut prefix);
         let key = self.reify_expr(&index.index, ctx, None);
@@ -7671,21 +7671,15 @@ impl<'a> Reify<'a> {
         &self,
         ctx: &mut FunctionContext,
         place: &mut TirExpr,
-        walk: fn(&TypeTable, &[bool], Respelled, &mut TirExpr, &mut PartBinder<'_>),
+        walk: fn(&TypeTable, &[bool], &mut TirExpr, &mut PartBinder<'_>),
         what: &str,
         stmts: &mut Vec<TirStmt>,
     ) {
         let slots_mut: Vec<bool> = ctx.locals.iter().map(|local| local.is_mut).collect();
         let type_table = self.tysys.type_table.borrow();
-        walk(
-            &type_table,
-            &slots_mut,
-            Respelled::Again,
-            place,
-            &mut |part, storage| {
-                *part = bind_fresh_as(ctx, what, part.take(), storage, stmts);
-            },
-        );
+        walk(&type_table, &slots_mut, place, &mut |part, storage| {
+            *part = bind_fresh_as(ctx, what, part.take(), storage, stmts);
+        });
     }
 
     /// `&mut place`, as `&mut` written in the source takes it: a reference is

@@ -224,10 +224,10 @@ test "a later argument replacing a local does not move what the clauses read" {
 }
 
 #[allow(lost_write)]
-test "a later argument removing an element does not move what the clauses read" {
+#[expect_trap]
+test "a later argument removing an element leaves the store back no element" {
     let mut xs: List<Pair> = [Pair { x: 1, y: 0 }];
     bump(&mut xs[0].x, clear(&mut xs));
-    assert xs.len() == 0;
 }
 
 variant Payload {
