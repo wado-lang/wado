@@ -74,8 +74,7 @@ impl<'a> CallSite<'a> {
 
 impl Monomorphizer {
     /// The instance the call or function reference `expr` reaches; `None` where
-    /// its callee is emitted as written, as a bodyless template (a builtin)
-    /// always is, or its arguments leave the template open.
+    /// its callee is emitted as written or its arguments leave the template open.
     pub(super) fn call_instance(
         &self,
         expr: &TirExpr,
@@ -84,7 +83,6 @@ impl Monomorphizer {
     ) -> Option<InstantiationKey> {
         let site = CallSite::of(expr)?;
         let template = templates.get(site.template)?.borrow();
-        template.body.as_ref()?;
         if site
             .receiver
             .is_some_and(|r| type_table.receiver_head_awaits_substitution(type_table.peel_refs(r)))

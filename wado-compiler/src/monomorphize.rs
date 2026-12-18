@@ -80,6 +80,18 @@ impl Templates {
     fn get(&self, id: &TemplateId) -> Option<&Rc<RefCell<TirFunction>>> {
         self.by_id.get(id)
     }
+
+    /// The templates with a body, which a transitive scan may instantiate.
+    fn with_bodies(&self) -> Self {
+        Self {
+            by_id: self
+                .by_id
+                .iter()
+                .filter(|(_, func)| func.borrow().body.is_some())
+                .map(|(id, func)| (id.clone(), Rc::clone(func)))
+                .collect(),
+        }
+    }
 }
 
 /// The bodies a run has yet to rewrite: an earlier run left the functions
@@ -806,7 +818,9 @@ impl Monomorphizer {
         drop(tt);
         unscanned.append(&mut self.pool.released);
 
-        // Phase 9: instantiate functions and structs to one fixpoint.
+        // Phase 9: instantiate functions and structs to one fixpoint. A bodyless
+        // template is a codegen intrinsic, never scanned again.
+        let scannable_generic_functions = generic_functions.with_bodies();
         let mut new_functions: Vec<Rc<RefCell<TirFunction>>> = Vec::new();
         loop {
             let taken = std::mem::take(&mut unscanned);
@@ -887,7 +901,7 @@ impl Monomorphizer {
                     let mut type_table = module.type_table.borrow_mut();
                     let mut collector = func_inst::InstantiationCollector {
                         mono: self,
-                        generic_functions: &generic_functions,
+                        generic_functions: &scannable_generic_functions,
                         type_table: &mut type_table,
                     };
                     collector.visit_block(body);
