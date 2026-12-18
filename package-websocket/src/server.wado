@@ -291,14 +291,13 @@ impl Server {
         let at = self.deciding(id);
         let _ = self.write(at, reject(status));
         self.shut_down(at, null);
-        self.resume_read(at);
     }
 
     pub fn send_text<S: AsStrSlice>(
         &mut self,
         id: &ClientId,
         text: S,
-    ) -> Result<(), SendError> with (StreamWritable, MonotonicClock)
+    ) -> Result<(), SendError> with (Stream, StreamWritable, MonotonicClock)
         contract id.server == self.serial, "the client is one of this server's"
     {
         return self.send(id, |connection| connection.send_text(text));
@@ -308,14 +307,18 @@ impl Server {
         &mut self,
         id: &ClientId,
         data: ByteList,
-    ) -> Result<(), SendError> with (StreamWritable, MonotonicClock)
+    ) -> Result<(), SendError> with (Stream, StreamWritable, MonotonicClock)
         contract id.server == self.serial, "the client is one of this server's"
     {
         return self.send(id, |connection| connection.send_binary(data));
     }
 
     /// Sends a Ping; the client's Pong comes back as a `Pong` event.
-    pub fn ping(&mut self, id: &ClientId, data: ByteList) -> Result<(), SendError> with (StreamWritable, MonotonicClock)
+    pub fn ping(
+        &mut self,
+        id: &ClientId,
+        data: ByteList,
+    ) -> Result<(), SendError> with (Stream, StreamWritable, MonotonicClock)
         contract id.server == self.serial, "the client is one of this server's"
     {
         return self.send(id, |connection| connection.ping(data));
@@ -328,7 +331,7 @@ impl Server {
         id: &ClientId,
         code: u16,
         reason: S,
-    ) -> Result<(), SendError> with (StreamWritable, MonotonicClock)
+    ) -> Result<(), SendError> with (Stream, StreamWritable, MonotonicClock)
         contract id.server == self.serial, "the client is one of this server's"
     {
         self.send(id, |connection| connection.close(code, reason))?;
@@ -345,7 +348,7 @@ impl Server {
         &mut self,
         id: &ClientId,
         queue: fn(&mut Connection) -> Result<(), SendError>,
-    ) -> Result<(), SendError> with (StreamWritable, MonotonicClock) {
+    ) -> Result<(), SendError> with (Stream, StreamWritable, MonotonicClock) {
         let at = self.open(id);
         if at < 0 {
             return Err(SendError::Closed);
@@ -408,14 +411,16 @@ impl Server {
                         self.events.push(ServerEvent::Connecting([id, request]));
                         return;
                     },
+                    Ok(_) && !ended => {
+                    },
                     Ok(_) => {
-                        if ended {
-                            self.shut_down(at, null);
-                        }
+                        self.shut_down(at, null);
+                        return;
                     },
                     Err(refusal) => {
                         let _ = self.write(at, refusal.response());
                         self.shut_down(at, null);
+                        return;
                     },
                 }
             },
@@ -475,11 +480,6 @@ impl Server {
             },
         }
         let _ = self.flush(at, closure);
-        // A closing client's read drains what it sends until it closes its
-        // side.
-        if self.clients[at].stage matches { Closing(_) } && self.clients[at].inlet matches { Paused(_) } {
-            self.resume_read(at);
-        }
         self.retire(at);
         return true;
     }
@@ -488,7 +488,7 @@ impl Server {
     /// connection is closed with `closure`, reports it, or for a clean close
     /// waits for the FIN to follow the echo, and shuts the TCP connection
     /// down. False where the client was cut off instead, as `write` says.
-    fn flush(&mut self, at: i32, closure: Option<Closure>) -> bool with (StreamWritable, MonotonicClock) {
+    fn flush(&mut self, at: i32, closure: Option<Closure>) -> bool with (Stream, StreamWritable, MonotonicClock) {
         let Open(open) = &mut self.clients[at].stage else {
             unreachable();
         };
@@ -569,11 +569,15 @@ impl Server {
     /// The connection is over: sends the FIN once what is queued is written,
     /// and reads until the client sends its own (§7.1.1). `unreported` is the
     /// client's Close, reported once the FIN follows its echo.
-    fn shut_down(&mut self, at: i32, unreported: Option<Closure>) with (StreamWritable, MonotonicClock) {
+    fn shut_down(&mut self, at: i32, unreported: Option<Closure>) with (Stream, StreamWritable, MonotonicClock) {
         let deadline = self.deadline(self.limits.close_timeout);
         self.clients[at].stage = Stage::Closing(Closing { unreported, deadline });
         self.send_queued(at);
         self.settle(at);
+        // A read in flight reads on once it finishes, in `on_read`.
+        if self.clients[at].inlet matches { Paused(_) } {
+            self.resume_read(at);
+        }
     }
 
     /// Reports the client's Close once the FIN has followed the echo, and as

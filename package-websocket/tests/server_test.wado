@@ -292,6 +292,26 @@ test "a client that leaves more than its backlog unread is cut off" {
         && !closure.clean };
 }
 
+test "a client cut off by a send is read until it closes its side" {
+    let mut server = listen(loopback(0), Limits {
+        max_backlog: 1 << 20,
+        max_clients: 1,
+        close_timeout: 60_000_000_000,
+    }).unwrap();
+    let [mut stalled, id] = accept_stalled(&mut server);
+    while server.send_binary(&id, ByteList::filled(1 << 20, 0)) matches { Ok(_) } {
+    }
+    assert server.next() matches { Some(Closed([closed, _])) && closed == id };
+    stalled.send(masked(Opcode::Text, bytes("unread")));
+    stalled.close_side();
+    builtin::drop(stalled);
+    // The drain sees the client's side close, so the client leaves long
+    // before its close timeout, and makes room for the next.
+    let next = connect(port_of(&server));
+    next.send(handshake("/next"));
+    assert server.next() matches { Some(Connecting([_, request])) && request.target == "/next" };
+}
+
 test "a cutoff sends the FIN at once, even after a write that already settled" {
     let mut server = listen(loopback(0), Limits { max_backlog: 1 << 20 }).unwrap();
     let [mut stalled, id] = accept_stalled(&mut server);

@@ -108,7 +108,8 @@ breaks the method's contract, which the call checks.
 
 After the Close frames are exchanged, the server writes what is queued, shuts
 its side of the TCP connection down and reads until the client closes its side
-(RFC 6455 §5.5.1, §7.1.1). A connection that fails is shut down the same way. A
+(RFC 6455 §5.5.1, §7.1.1). A connection that fails, or a client cut off for
+reading too slowly, is shut down the same way. A
 client's Close is reported once its echo is written and the FIN has followed
 it, since only then is the closing handshake complete (RFC 6455 §7.1.4).
 
@@ -216,13 +217,13 @@ that holds it.
 
 ### `server`
 
-| §           | Rule                                                                                                                                                                        | Held by                                                                                                                                                |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 6455 §5.5.1 | "After both sending and receiving a Close message, an endpoint … MUST close the underlying TCP connection. The server MUST close the underlying TCP connection immediately" | a client's handshake, message, ping and close are each answered                                                                                        |
-| 6455 §7.1.1 | "An endpoint SHOULD use a method that cleanly closes the TCP connection … discarding any trailing bytes"                                                                    | a client that closes its side right after its Close gets the echo, and what follows is discarded                                                       |
-| 6455 §7.1.1 | "when a server is instructed to _Close the WebSocket Connection_ it SHOULD initiate a TCP Close immediately"                                                                | a client's handshake, message, ping and close are each answered; a client that never answers this end's Close is dropped once the close timeout passes |
-| 6455 §7.1.7 | to fail, "the server MUST _Close the WebSocket Connection_, and SHOULD log the problem"                                                                                     | a connection that fails is reported with its reason, and its TCP connection closed                                                                     |
-| 6455 §7.2.2 | to abort during the opening handshake, "the server MUST simply _Close the WebSocket Connection_"                                                                            | a request head past the limit is refused; a client that sends no request head in time is dropped unanswered                                            |
+| §           | Rule                                                                                                                                                                        | Held by                                                                                                                                                       |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 6455 §5.5.1 | "After both sending and receiving a Close message, an endpoint … MUST close the underlying TCP connection. The server MUST close the underlying TCP connection immediately" | a client's handshake, message, ping and close are each answered                                                                                               |
+| 6455 §7.1.1 | "An endpoint SHOULD use a method that cleanly closes the TCP connection … discarding any trailing bytes"                                                                    | a client that closes its side right after its Close gets the echo, and what follows is discarded; a client cut off by a send is read until it closes its side |
+| 6455 §7.1.1 | "when a server is instructed to _Close the WebSocket Connection_ it SHOULD initiate a TCP Close immediately"                                                                | a client's handshake, message, ping and close are each answered; a client that never answers this end's Close is dropped once the close timeout passes        |
+| 6455 §7.1.7 | to fail, "the server MUST _Close the WebSocket Connection_, and SHOULD log the problem"                                                                                     | a connection that fails is reported with its reason, and its TCP connection closed                                                                            |
+| 6455 §7.2.2 | to abort during the opening handshake, "the server MUST simply _Close the WebSocket Connection_"                                                                            | a request head past the limit is refused; a client that sends no request head in time is dropped unanswered                                                   |
 
 ### Left Out
 
