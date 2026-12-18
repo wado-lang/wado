@@ -322,6 +322,14 @@ pub(super) struct FamilySite {
     pub(super) trait_args: Option<Vec<TypeId>>,
 }
 
+/// A bound resolved where it is read: the trait, and the type each of its
+/// associated types is pinned to (`Source<Item = i32>`).
+#[derive(Clone, Debug)]
+pub(super) struct ResolvedBound {
+    pub(super) trait_: FqTraitName,
+    pub(super) pins: Vec<(String, TypeId)>,
+}
+
 /// A bound together with what `Self` means where it was written, which is not
 /// the frame of whatever later reads it (#2112).
 #[derive(Clone, Debug)]
@@ -459,9 +467,10 @@ pub(super) struct TraitContext {
     /// Associated type bindings in scope (`Self::Name` → resolved type).
     /// Set when resolving trait implementations.
     pub(super) assoc_type_bindings: AssocBindings,
-    /// The bounds each generic associated type's parameter in scope carries,
-    /// by its identity, instantiated where the frame stands.
-    pub(super) resolved_bounds: IndexMap<TypeId, Vec<FqTraitName>>,
+    /// Bounds a binder in scope carries already resolved where the frame
+    /// stands, by its identity: a generic associated type's parameter's, and
+    /// a trait method's parameter's read at an impl.
+    pub(super) resolved_bounds: IndexMap<TypeId, Vec<ResolvedBound>>,
     /// Current `Self` type in scope (the type being implemented in an impl block).
     pub(super) self_type: Option<TypeId>,
     /// The trait `Self` is being elaborated against — the trait an `impl` block
@@ -1353,16 +1362,21 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// Have the family parameter `param` carry `refs` in this frame, by its
     /// identity.
     pub(super) fn give_assoc_param_bounds(&mut self, param: TypeId, refs: &[TraitRef]) {
-        let named: Vec<FqTraitName> = {
+        let named: Vec<ResolvedBound> = {
             let table = RefCell::borrow(&self.tysys.type_table);
-            refs.iter().map(|r| table.trait_ref_name(r)).collect()
+            refs.iter()
+                .map(|r| ResolvedBound {
+                    trait_: table.trait_ref_name(r),
+                    pins: Vec::new(),
+                })
+                .collect()
         };
         self.give_resolved_bounds(param, named);
     }
 
-    /// Have `param` carry `bounds` in this frame, already resolved where they
-    /// were written.
-    pub(super) fn give_resolved_bounds(&mut self, param: TypeId, bounds: Vec<FqTraitName>) {
+    /// Have `param` carry `bounds` in this frame, already resolved where the
+    /// frame stands.
+    pub(super) fn give_resolved_bounds(&mut self, param: TypeId, bounds: Vec<ResolvedBound>) {
         self.annotate_ctx
             .trait_ctx
             .resolved_bounds

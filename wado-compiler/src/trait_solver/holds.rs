@@ -631,6 +631,7 @@ impl Query<'_> {
                         Verdict::Holds(answer) => {
                             if !self.meets_pins(
                                 &param.pins,
+                                element,
                                 bound.trait_,
                                 &answer,
                                 &mut bindings,
@@ -711,13 +712,18 @@ impl Query<'_> {
         })
     }
 
-    /// Whether `answer`, to a bound on `trait_`, meets each of `pins` on it. An
-    /// answer binding the pinned assoc otherwise is refuted; one binding
-    /// nothing is not. A pin naming a parameter still unbound binds it from
-    /// what the answer binds.
+    /// Whether `answer`, to a bound on `trait_` at `subject`, meets each of
+    /// `pins` on it. The pinned member is what the answer binds, or, where a
+    /// bound in force answered and binds nothing, the projection off `subject`
+    /// as the environment states it: one stating another member, or none, is
+    /// refuted. A subject still holding a variable binds nothing yet, and the
+    /// call that settles it judges the pin. A pin naming a parameter still
+    /// unbound binds it from the member.
+    #[expect(clippy::too_many_arguments, reason = "one pin check, its parts the match's")]
     fn meets_pins(
         &mut self,
         pins: &[Pin],
+        subject: &SolverType,
         trait_: TraitDeclId,
         answer: &Holds,
         bindings: &mut [Option<Binding>],
@@ -725,8 +731,15 @@ impl Query<'_> {
         unifier: &mut Unifier,
     ) -> bool {
         for pin in pins.iter().filter(|pin| pin.trait_ == trait_) {
-            let Some(actual) = answer.assoc_at(pin.assoc, &[]) else {
-                continue;
+            let actual = match answer.assoc_at(pin.assoc, &[]) {
+                Some(bound) => bound,
+                None if subject.is_open() => continue,
+                None => SolverType::Projection {
+                    base: Box::new(subject.clone()),
+                    trait_,
+                    assoc: pin.assoc,
+                    args: Vec::new(),
+                },
             };
             let actual = self.normalized(&actual);
             let met = if let Some(expected) = self.at_bindings(&pin.ty, bindings, unifier) {
@@ -1517,6 +1530,7 @@ pub(super) fn admits(program: &Program, env: &Env, source: &Source, ty: &SolverT
             .is_some_and(|answer| {
                 query.meets_pins(
                     &source.pins,
+                    ty,
                     bound.trait_,
                     &answer,
                     &mut bindings,

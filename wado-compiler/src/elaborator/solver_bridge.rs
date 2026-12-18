@@ -2345,9 +2345,21 @@ impl SolverBridge {
                 .into_iter()
                 .flatten()
                 .map(|declared| {
-                    self.lowering
-                        .bound_named(&table, declared, &named)
-                        .map(|bound| (bound, Vec::new()))
+                    let bound = self.lowering.bound_named(&table, &declared.trait_, &named)?;
+                    // A pin the solver cannot say states nothing to it, as
+                    // one written in the frame does.
+                    let equalities = declared
+                        .pins
+                        .iter()
+                        .filter_map(|(name, ty)| {
+                            Some(AssocEquality {
+                                trait_: bound.trait_,
+                                assoc: self.lowering.known_assoc(bound.trait_, name)?,
+                                ty: self.lowering.type_id(&table, *ty, &placed).ok()?,
+                            })
+                        })
+                        .collect();
+                    Ok((bound, equalities))
                 });
             // A closure bound names no trait: it is what the function type the
             // parameter stands for is known to be. One the lowering cannot say

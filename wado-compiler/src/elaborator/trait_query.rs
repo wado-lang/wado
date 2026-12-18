@@ -22,8 +22,8 @@ use super::callee::CalleeRef;
 use super::infer_hole::{BoundRows, DeclaredBound, Obligation, ProjectionLink};
 use super::method_lookup::ImplParamSlots;
 use super::scope::{
-    BinderInScope, BoundSelf, BoundsOf, ElaboratedBound, FamilySite, ParamRef, Scope, ScopedBound,
-    TraitCheckFrame, trait_params_from_impl,
+    BinderInScope, BoundSelf, BoundsOf, ElaboratedBound, FamilySite, ParamRef, ResolvedBound,
+    Scope, ScopedBound, TraitCheckFrame, trait_params_from_impl,
 };
 use super::sem::decls::{Owed, OwedBounds, PendingBounds};
 use super::solver_bridge::OwedBody;
@@ -813,7 +813,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // The trait's bounds name the trait's parameters, which the impl's
         // frame does not bind, so they are resolved here rather than read
         // where they are written.
-        let trait_bounds: Vec<Vec<FqTraitName>> = declared
+        let trait_bounds: Vec<Vec<ResolvedBound>> = declared
             .own_params
             .iter()
             .map(|trait_param| {
@@ -823,8 +823,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .filter_map(|bound| {
                         let named = self.tysys.bound_written(bound)?;
                         let pick = vec![true; bound.type_args.len()];
-                        Some(self.with_type_params_bound(&space, |e| {
-                            e.trait_named_with_resolved_args(named, bound, &pick)
+                        Some(self.with_type_params_bound(&space, |e| ResolvedBound {
+                            trait_: e.trait_named_with_resolved_args(named, bound, &pick),
+                            pins: bound
+                                .assoc_types
+                                .iter()
+                                .map(|pin| (pin.name.clone(), e.resolve_type(&pin.ty)))
+                                .collect(),
                         }))
                     })
                     .collect()

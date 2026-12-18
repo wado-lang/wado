@@ -1,0 +1,56 @@
+// A blanket impl's pin holds of a parameter whose bounds in force state the
+// pinned member: `T: Source<Item = i32>` reaches
+// `impl<T: Source<Item = i32>> Mark for T`: in a body, as what an impl method
+// may require of the trait method's parameter, and in a generic associated
+// type's binding.
+
+trait Source with () {
+    type Item;
+}
+
+trait Mark with () {}
+
+impl<T: Source<Item = i32>> Mark for T {}
+
+fn need<U: Mark>(u: U) -> i32 {
+    return 1;
+}
+
+fn call<T: Source<Item = i32>>(t: T) -> i32 {
+    return need(t);
+}
+
+trait Call with () {
+    fn call<T: Source<Item = i32>>(&self, t: T) -> i32;
+}
+
+struct S {}
+
+impl Call for S {
+    fn call<T: Mark>(&self, t: T) -> i32 {
+        return need(t);
+    }
+}
+
+struct Wrap<E: Mark> {
+    e: E,
+}
+
+trait Store with () {
+    type Buf<E: Source<Item = i32>>;
+}
+
+impl Store for S {
+    type Buf<E: Source<Item = i32>> = Wrap<E>;
+}
+
+struct Ints {}
+
+impl Source for Ints {
+    type Item = i32;
+}
+
+test {
+    assert call(Ints {}) == 1;
+    assert S {}.call(Ints {}) == 1;
+}
