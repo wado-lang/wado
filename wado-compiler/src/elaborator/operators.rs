@@ -468,11 +468,9 @@ impl TypeSystem {
     /// referent's type tells the reader: the two meet once it is read.
     fn reference_operand_note(&self, left: TypeId, right: TypeId) -> Option<String> {
         let tt = self.type_table.borrow();
-        let referent_of = |reference: TypeId, value: TypeId| match tt.get(reference) {
-            ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => {
-                tt.name(*inner) == tt.name(value)
-            }
-            _ => false,
+        let referent_of = |reference: TypeId, value: TypeId| {
+            self.referent(reference)
+                .is_some_and(|inner| tt.name(inner) == tt.name(value))
         };
         (referent_of(left, right) || referent_of(right, left))
             .then(|| super::types::DEREFERENCE_HINT.to_string())
@@ -482,12 +480,17 @@ impl TypeSystem {
     /// where the referent's operators are native. One that dispatches through
     /// a trait reached here because the referent lacks the impl too.
     fn reference_pair_note(&self, reference: TypeId) -> Option<String> {
-        let referent = match self.type_table.borrow().get(reference) {
-            ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => *inner,
-            _ => return None,
-        };
-        (!self.binop_operand_requires_trait(referent))
-            .then(|| super::types::DEREFERENCE_HINT.to_string())
+        self.referent(reference)
+            .filter(|&inner| !self.binop_operand_requires_trait(inner))
+            .map(|_| super::types::DEREFERENCE_HINT.to_string())
+    }
+
+    /// What a `&T` or `&mut T` refers to.
+    fn referent(&self, reference: TypeId) -> Option<TypeId> {
+        match self.type_table.borrow().get(reference) {
+            ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => Some(*inner),
+            _ => None,
+        }
     }
 
     /// The one method an operator trait declares.
