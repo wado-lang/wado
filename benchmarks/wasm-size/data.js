@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797608434289,
+  "lastUpdate": 1797611838490,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -96153,6 +96153,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/9b88801adcbe3cec1b31b014b4e76d1ee61a8b4f"
         },
         "date": 1797608433576,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3512,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7693,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25831,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346979,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "567d559e58d994f5f5c4a3c6e96e847111d9d4b1",
+          "message": "Merge pull request #3125 from wado-lang/gfx/fervent-darwin-ehnlow\n\nfeat(example): report pull requests per month and year by Conventional Commits type",
+          "timestamp": "2026-12-19T01:21:48+09:00",
+          "tree_id": "a273287e07815b73eeb6e41a1641c9552f75bbad",
+          "url": "https://github.com/wado-lang/wado/commit/567d559e58d994f5f5c4a3c6e96e847111d9d4b1"
+        },
+        "date": 1797611837592,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
