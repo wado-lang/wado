@@ -42,15 +42,16 @@ from onnx.backend.base import Backend, BackendRep
 OUT = sys.argv[1]
 
 
-def written(directory: str, kind: str, values: list[object]) -> bool:
-    """Writes each of `values` as `<kind>_<i>.pb`, or none where one is not a
-    tensor."""
-    if not all(isinstance(v, numpy.ndarray) for v in values):
+def written(directory: str, inputs: list[object], outputs: list[object]) -> bool:
+    """Writes each input as `input_<i>.pb` and each output as `output_<i>.pb`,
+    or nothing where one of them is not a tensor."""
+    if not all(isinstance(v, numpy.ndarray) for v in inputs + outputs):
         return False
-    for i, v in enumerate(values):
-        tensor = numpy_helper.from_array(v)
-        with open(os.path.join(directory, f"{kind}_{i}.pb"), "wb") as f:
-            f.write(tensor.SerializeToString())
+    for kind, values in (("input", inputs), ("output", outputs)):
+        for i, v in enumerate(values):
+            tensor = numpy_helper.from_array(v)
+            with open(os.path.join(directory, f"{kind}_{i}.pb"), "wb") as f:
+                f.write(tensor.SerializeToString())
     return True
 
 
@@ -83,7 +84,7 @@ class OrtRep(BackendRep):
             outputs = self.declared(self.session.run(None, dict(zip(names, inputs))))
         data = os.path.join(self.dir, "test_data_set_0")
         os.makedirs(data, exist_ok=True)
-        if not (written(data, "input", list(inputs)) and written(data, "output", outputs)):
+        if not written(data, list(inputs), list(outputs)):
             NOT_TENSORS.add(self.case)
         return outputs
 
