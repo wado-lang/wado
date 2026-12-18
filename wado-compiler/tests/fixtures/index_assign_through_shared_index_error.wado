@@ -1,7 +1,6 @@
 // `o[i][j] = v` reaches its element through `o[i]`, so that subscript is a
-// place the write passes through and needs `IndexRefMut`. A container offering
-// only `IndexRef` hands out a shared `&Output`, which is the write the direct
-// target `o[i] = v` is already refused.
+// place the write passes through. A container offering only `IndexRef` and no
+// `IndexAssign` has nothing to store the written element back with.
 
 struct Inner {
     n: i32,
@@ -34,5 +33,5 @@ export fn run() {
 
 __DATA__
 {
-    "compile_error": "cannot assign through immutable reference"
+    "compile_error": ":31:5: analysis error: cannot write through an element of 'Outer': it has no IndexRefMut, and no IndexAssign to store the copy back"
 }

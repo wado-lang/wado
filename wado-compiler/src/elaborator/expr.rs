@@ -30,7 +30,7 @@ use super::typecheck::{
     MeetRules, Meetings, SlotFrame, TypeCheckResult, admits_condition, check_assignable, meetings,
 };
 use super::types::TypeLookup;
-use super::types::{CallableKind, FunctionContext, TypeError, VarRef, scoped_subscripts};
+use super::types::{CallableKind, FunctionContext, TypeError, VarRef, scoped_writes};
 use super::tysys::TypeSystem;
 use super::util;
 use crate::ast::{RangeExpr, Visibility};
@@ -53,7 +53,7 @@ use crate::escape::{unescape_byte, unescape_char};
 use crate::lexer::defaults_to_float;
 use crate::primitive::PrimitiveType;
 use crate::reach::Reach;
-use crate::source_place;
+use crate::source_place::{self, Write};
 use crate::tir::StructDef;
 use crate::type_table::AnonStructId;
 use std::cell::OnceCell;
@@ -159,14 +159,41 @@ pub(super) enum IndexAccess {
     Shared,
     /// `&mut xs[i]` — `IndexRefMut` carries the mutability in its signature.
     Mutable,
+    /// `xs[i].m()` — read before the method says whether it writes, so a
+    /// container that serves the element only through `IndexRefMut` is
+    /// reached through it, and the call refuses it unless the method writes.
+    Receiver,
 }
 
 impl IndexAccess {
-    /// Which impls may serve it, and so which keys a literal may take.
-    fn keyed(self) -> KeyedAccess {
+    /// Which impls may serve it, and so which keys a literal may take. A
+    /// `&mut` subscript is served by a read as well, whose copy `IndexAssign`
+    /// stores back, or nothing does where the write lands behind a cell.
+    pub(super) fn keyed(self) -> KeyedAccess {
         match self {
             Self::Value | Self::Shared => KeyedAccess::Read,
-            Self::Mutable => KeyedAccess::Write,
+            Self::Mutable | Self::Receiver => KeyedAccess::Either,
+        }
+    }
+
+    /// The indexing traits it dispatches to, in the order it tries them: the
+    /// table of `docs/spec-standard-traits.md` § Dispatch. A concrete
+    /// container and a bounded one both take the first their impls or bounds
+    /// declare at the key.
+    pub(super) fn routes(self) -> &'static [CompilerItem] {
+        match self {
+            Self::Value => &[CompilerItem::IndexValue, CompilerItem::IndexRef],
+            Self::Shared => &[CompilerItem::IndexRef, CompilerItem::IndexValue],
+            Self::Mutable => &[
+                CompilerItem::IndexRefMut,
+                CompilerItem::IndexRef,
+                CompilerItem::IndexValue,
+            ],
+            Self::Receiver => &[
+                CompilerItem::IndexValue,
+                CompilerItem::IndexRef,
+                CompilerItem::IndexRefMut,
+            ],
         }
     }
 }
@@ -772,9 +799,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
         }
 
-        // Compound-assign once-eval hook (see `compound_hoist_types`).
-        if !ctx.compound_hoist_types.is_empty()
-            && let Some(&type_id) = ctx.compound_hoist_types.get(&expr.id())
+        if !ctx.settled_types.is_empty()
+            && let Some(&type_id) = ctx.settled_types.get(&expr.id())
         {
             return type_id;
         }
@@ -804,8 +830,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     || matches!(&call.callee, Expr::Ident(ident)
                         if self.sem.types.case_owners.contains_key(&ident.id));
                 if constructs_case {
-                    for index in scoped_subscripts(None, &call.args) {
-                        self.refuse_unscoped_element(index);
+                    for write in scoped_writes(None, &call.args) {
+                        for index in self.landing_subscripts_of(write) {
+                            self.refuse_unscoped_element(index);
+                        }
                     }
                 }
                 type_id
@@ -825,6 +853,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Expr::Index(index) => {
                 let access = if ctx.mut_place_subscripts.contains(&index.id) {
                     IndexAccess::Mutable
+                } else if ctx.receiver_subscripts.contains(&index.id) {
+                    IndexAccess::Receiver
                 } else {
                     IndexAccess::Value
                 };
@@ -2034,7 +2064,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Whether a part of `base` of `base_type` is read behind a `&`. Past a
     /// cell, the path that reached `base` no longer counts.
     fn reads_through_shared(&self, base: &ast::Expr, base_type: TypeId) -> bool {
-        self.reference_mutability(base_type) == Some(false)
+        self.tysys.reference_mutability(base_type) == Some(false)
             || (!self.crosses_cell(base_type, false) && self.place_roots_at_immutable_ref(base))
     }
 
@@ -2359,7 +2389,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 if this.tysys.type_table.borrow().is_tuple(base) {
                     return true;
                 }
-                if access != IndexAccess::Value {
+                if !matches!(access, IndexAccess::Value | IndexAccess::Receiver) {
                     return false;
                 }
                 let class = key_class.get_or_init(|| this.synthesize_arg_class(&index.index, ctx));
@@ -2399,8 +2429,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 value: ast::Literal::Number(repr),
                 ..
             }) = &index.index
-                && let Some(digits) = util::integer_digits(repr)
-                && let Ok(idx) = digits.parse::<usize>()
+                && let Some(idx) = util::literal_subscript(repr)
             {
                 match self.tysys.tuple_literal_index_type(elements, idx) {
                     Ok(elem) => return self.part_read_through(&index.expr, expr_type, elem),
@@ -2487,23 +2516,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// The trait the subscript `access` on `base` would select an impl of,
     /// where which impl waits on a variable `base` holds.
     fn index_waits(&self, base: TypeId, access: IndexAccess, key: TypeId) -> Option<CompilerItem> {
-        // Every trait [`Self::dispatch_index`] may answer `access` with.
-        let items: &[CompilerItem] = match access {
-            IndexAccess::Value => &[CompilerItem::IndexValue, CompilerItem::IndexRef],
-            IndexAccess::Mutable => &[
-                CompilerItem::IndexRefMut,
-                CompilerItem::IndexRef,
-                CompilerItem::IndexValue,
-            ],
-            IndexAccess::Shared => &[CompilerItem::IndexRef, CompilerItem::IndexValue],
-        };
-        items
+        access
+            .routes()
             .iter()
             .copied()
             .find(|&item| self.selection_waits(base, item, Some(key)))
     }
 
-    fn report_not_indexable(&self, receiver: TypeId, span: Span) -> TypeId {
+    pub(super) fn report_not_indexable(&self, receiver: TypeId, span: Span) -> TypeId {
         if receiver == TypeTable::ERROR {
             return TypeTable::ERROR;
         }
@@ -2516,41 +2536,25 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         TypeTable::ERROR
     }
 
-    /// A `&mut` subscript resolved through `IndexRef` reaches a copy of the
-    /// element, and only the container's `IndexAssign` stores it back. A
-    /// container with none is a read-only view (a `Slice`), yet a copy still
-    /// shares what the element holds, so a write through it would land in
-    /// storage the view may have been lent through a `&`. An in-place element
-    /// is refused by `place_roots_at_immutable_ref` instead.
-    pub(super) fn refuse_mut_element_of_read_only_view(
-        &self,
-        container: TypeId,
-        stores_back: bool,
-        element: TypeId,
-        span: Span,
-    ) {
-        if !self.mutates_in_place(element) && !stores_back {
-            let _ = self.emit(TypeError::CannotMutate {
-                message: format!(
-                    "cannot take &mut of an element of read-only '{}': it has no IndexAssign to store the element back",
-                    self.tysys.type_id_to_string(container)
-                ),
-                span,
-            });
+    /// Refuse a `&mut place` through each subscript it lands in and the call
+    /// being resolved does not hold for it ([`Self::refuse_unscoped_element`]).
+    pub(super) fn refuse_unscoped_elements(&self, place: &ast::Expr, ctx: &FunctionContext) {
+        for index in self.landing_subscripts_of(Write::Lend(place)) {
+            if !ctx.scoped_subscripts.contains(&index.id) {
+                self.refuse_unscoped_element(index);
+            }
         }
     }
 
-    /// The element `&mut index` reaches, through `IndexRefMut`.
-    pub(super) fn resolve_mut_ref_element(
-        &mut self,
-        index: &ast::IndexExpr,
-        ctx: &mut FunctionContext,
-    ) -> TypeId {
-        let type_id = self.resolve_index_access(index, ctx, IndexAccess::Mutable);
-        if !ctx.scoped_subscripts.contains(&index.id) {
-            self.refuse_unscoped_element(index);
-        }
-        type_id
+    /// Whether the subscript `index` dispatches to the indexing method named
+    /// `method`.
+    pub(super) fn subscript_dispatches_to(&self, index: AstId, method: &str) -> bool {
+        self.sem
+            .types
+            .operator_dispatch
+            .get(&index)
+            .and_then(|read| read.function_ref.method_info.as_ref())
+            .is_some_and(|info| info.method_name == method)
     }
 
     /// Refuse `&mut index` where it outlives a call: its element is a copy the
@@ -2558,14 +2562,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     pub(super) fn refuse_unscoped_element(&self, index: &ast::IndexExpr) {
         // An element `index_ref` hands out is the container's own object, a
         // detached one whose whole-value writes the lowering refuses.
-        let copied = self
-            .sem
-            .types
-            .operator_dispatch
-            .get(&index.id)
-            .and_then(|read| read.function_ref.method_info.as_ref())
-            .is_some_and(|method| method.method_name == "index_value");
-        if copied && self.sem.types.index_assign_dispatch.contains_key(&index.id) {
+        if self.subscript_dispatches_to(index.id, "index_value")
+            && self.sem.types.index_assign_dispatch.contains_key(&index.id)
+        {
             let _ = self.emit(TypeError::CannotMutate {
                 message: "a `&mut` to an element the container hands out as a copy lasts for \
                           one call: pass it as an argument, or keep the element in a `Shared` cell"
@@ -2587,143 +2586,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) -> TypeId {
         let base_type_id = self.tysys.through_ref(receiver);
         let lookup_type_id = self.tysys.newtype_base_lookup(base_type_id);
-        {
-            // A `&mut` subscript asks `IndexRefMut` first so the element arrives
-            // as `&mut T` from a `&mut` container. Its `Output: RefMut` bound is
-            // what turns a replace-on-assign element back to the shared lookup.
-            // Looked up once: the by-value arm below reuses this instead of
-            // asking again. Only a value read needs it up front — a reference
-            // access that resolves never reaches the by-value lowering.
-            let value_impl = (access == IndexAccess::Value)
-                .then(|| {
-                    self.index_lookup_or_newtype_base(base_type_id, lookup_type_id, |s, t| {
-                        s.find_index_value_trait_impl(t, Some(index_type))
-                    })
-                })
-                .flatten();
-            let index_trait_info = (access == IndexAccess::Mutable)
-                .then(|| {
-                    self.index_lookup_or_newtype_base(base_type_id, lookup_type_id, |s, t| {
-                        s.find_index_mut_trait_impl_as_ref(t, Some(index_type))
-                    })
-                    .map(|found| (found, "index_ref_mut"))
-                })
-                .flatten()
-                .or_else(|| {
-                    // A value read prefers the copy `IndexValue` gives it, so a
-                    // container offering both keeps its by-value shape; one that
-                    // only aliases is still read through `IndexRef` plus a deref.
-                    let aliases_only = access != IndexAccess::Value || value_impl.is_none();
-                    aliases_only
-                        .then(|| {
-                            self.index_lookup_or_newtype_base(
-                                base_type_id,
-                                lookup_type_id,
-                                |s, t| s.find_index_trait_impl(t, Some(index_type)),
-                            )
-                            .map(|found| (found, "index_ref"))
-                        })
-                        .flatten()
-                });
-            // Any other route to a `&mut` element reads a copy, which only the
-            // container's `IndexAssign` stores back. A cell is the exception: a
-            // write through it reaches the one object every copy names.
-            let store_back = (access == IndexAccess::Mutable
-                && !matches!(index_trait_info, Some((_, "index_ref_mut"))))
-            .then(|| {
-                self.index_lookup_or_newtype_base(base_type_id, lookup_type_id, |s, t| {
-                    s.find_index_assign_trait_impl(t, Some(index_type))
-                })
+        let find = |this: &mut Self, item: CompilerItem| {
+            let method = this.tysys.operator_method_name(item);
+            this.index_lookup_or_newtype_base(base_type_id, lookup_type_id, |s, t| {
+                s.find_indexing_trait_impl(t, item, &method, Some(index_type))
             })
-            .flatten();
-            if let Some((assign, _)) = &store_back
-                && !self.tysys.type_table.borrow().is_cell(assign.output_type)
-            {
-                self.record_index_assign(id, span, assign);
-            }
-            if let Some(((trait_info, _), index_method)) = index_trait_info {
-                debug_assert_key_matches(trait_info.index_type, index_type);
-                if access == IndexAccess::Mutable && index_method == "index_ref" {
-                    self.refuse_mut_element_of_read_only_view(
-                        base_type_id,
-                        store_back.is_some(),
-                        trait_info.output_type,
-                        span,
-                    );
-                }
-
-                // `index_ref` returns `&Output`; `index_ref_mut` returns `&mut Output`.
-                let ref_output_type = {
-                    let mut tt = self.tysys.type_table.borrow_mut();
-                    if index_method == "index_ref_mut" {
-                        tt.make_mut_ref(trait_info.output_type)
-                    } else {
-                        tt.make_ref(trait_info.output_type)
-                    }
-                };
-
-                let func = self.indexing_function_ref(&trait_info, index_method, span);
-
-                // Record the
-                // operator dispatch keyed off the `IndexExpr`'s
-                // `AstId`. Reify reads `operator_dispatch[index.id]`
-                // to reproduce the `*<method-call>` shape — the
-                // `Ref(Output)` `return_type` is the signal that the
-                // outer `Deref` wrap is needed.
-                self.record_operator_dispatch(
-                    id,
-                    OperatorDispatch {
-                        function_ref: func,
-                        method_def: Some(trait_info.method_def),
-                        self_kind: trait_info.self_kind,
-                        arg_ref_wraps: vec![false],
-                        return_type: ref_output_type,
-                        needs_deref: true,
-                    },
-                );
-
-                return trait_info.output_type;
-            }
-
-            let index_value_info = value_impl.or_else(|| {
-                self.index_lookup_or_newtype_base(base_type_id, lookup_type_id, |s, t| {
-                    s.find_index_value_trait_impl(t, Some(index_type))
-                })
-            });
-            if let Some((trait_info, _)) = index_value_info {
-                debug_assert_key_matches(trait_info.index_type, index_type);
-                if access == IndexAccess::Mutable {
-                    self.refuse_mut_element_of_read_only_view(
-                        base_type_id,
-                        store_back.is_some(),
-                        trait_info.output_type,
-                        span,
-                    );
-                }
-
-                let func = self.indexing_function_ref(&trait_info, "index_value", span);
-
-                // Record the
-                // operator dispatch keyed off the `IndexExpr`'s
-                // `AstId`. The `return_type` (the `Output` directly,
-                // not wrapped in `Ref`) is reify's signal that no
-                // outer `Deref` wrap is needed — the IndexValue
-                // shape returns the value by copy.
-                self.record_operator_dispatch(
-                    id,
-                    OperatorDispatch {
-                        function_ref: func,
-                        method_def: Some(trait_info.method_def),
-                        self_kind: trait_info.self_kind,
-                        arg_ref_wraps: vec![false],
-                        return_type: trait_info.output_type,
-                        needs_deref: false,
-                    },
-                );
-
-                return trait_info.output_type;
-            }
-
+            .map(|(info, _)| info)
+        };
+        let Some((route, info)) = access
+            .routes()
+            .iter()
+            .find_map(|&item| find(self, item).map(|info| (item, info)))
+        else {
             if self.report_unmet_trait_impl_bound(
                 base_type_id,
                 &[
@@ -2736,8 +2610,40 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             ) {
                 return TypeTable::ERROR;
             }
-        }
-        self.report_not_indexable(receiver, span)
+            return self.report_not_indexable(receiver, span);
+        };
+        debug_assert_key_matches(info.index_type, index_type);
+        let method = self.tysys.operator_method_name(route);
+        let function_ref = self.indexing_function_ref(&info, &method, span);
+        // A reference `return_type` is reify's signal to wrap the call in the
+        // deref that reads the element.
+        let return_type = {
+            let mut tt = self.tysys.type_table.borrow_mut();
+            match route {
+                CompilerItem::IndexRef => tt.make_ref(info.output_type),
+                CompilerItem::IndexRefMut => tt.make_mut_ref(info.output_type),
+                _ => info.output_type,
+            }
+        };
+        self.record_operator_dispatch(
+            id,
+            OperatorDispatch {
+                function_ref,
+                method_def: Some(info.method_def),
+                self_kind: info.self_kind,
+                arg_ref_wraps: vec![false],
+                return_type,
+                needs_deref: route != CompilerItem::IndexValue,
+            },
+        );
+        self.settle_store_back(id, access, route, |this| {
+            let Some(assign) = find(this, CompilerItem::IndexAssign) else {
+                return false;
+            };
+            this.record_index_assign(id, span, &assign);
+            true
+        });
+        info.output_type
     }
 
     /// The key type of the `Index` / `IndexAssign` impl dispatching

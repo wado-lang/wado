@@ -763,7 +763,7 @@ impl Semantics {
             && !self
                 .expr_types(base)
                 .into_iter()
-                .any(|ty| self.types.is_reference(ty) || self.types.is_cell(ty))
+                .any(|ty| self.types.names_elsewhere(ty))
         {
             indexes |= step == Step::Index;
             at = base;
@@ -878,6 +878,12 @@ impl Semantics {
             .is_some()
     }
 
+    /// Whether `IndexAssign` stores back what the subscript at `id` writes.
+    pub(crate) fn stores_element_back(&self, id: AstId) -> bool {
+        self.fact_at(ModuleSemantics::INDEX_ASSIGN_DISPATCH, id)
+            .is_some()
+    }
+
     /// WEP 2026-05-26: stable public view onto the recorded
     /// desugar tag at `key`.
     ///
@@ -904,7 +910,6 @@ impl Semantics {
             DesugarKind::IfLetChain => "if_let_chain",
             DesugarKind::CompoundAssign => "compound_assign",
             DesugarKind::DestructuringAssign => "destructuring_assign",
-            DesugarKind::IndexMutMethodCall => "index_mut_method_call",
             DesugarKind::NewtypeFromCollapse => "newtype_from_collapse",
             DesugarKind::NewtypeFromUnwrap => "newtype_from_unwrap",
             DesugarKind::NewtypeFromWrap => "newtype_from_wrap",

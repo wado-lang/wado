@@ -1636,6 +1636,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             transpositions: Rc::clone(&state.transpositions),
             effect_decls: state.effect_decls.clone(),
             body_faults: BodyFaults::default(),
+            lost_writes: IndexSet::default(),
         }
     }
 
@@ -1876,7 +1877,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         for (module_source, violation) in inherent_impl_overlaps(
             state.tysys.resolutions.defs(),
             &state.tysys.trait_env.impl_headers,
-            &state.tysys.type_table.borrow(),
+            &mut state.tysys.type_table.borrow_mut(),
         ) {
             let _ = logger.error_in(&module_source, violation);
         }

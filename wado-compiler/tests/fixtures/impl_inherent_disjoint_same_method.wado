@@ -18,6 +18,42 @@ impl<T> Pair<T, i32> {
     }
 }
 
+// A projection in a target reaches only the type it answers: `Trio<T, T::Item>`
+// is `Trio<Rain, i32>`, never `Trio<Rain, String>`.
+trait Source {
+    type Item;
+}
+
+struct Rain {}
+
+impl Source for Rain {
+    type Item = i32;
+}
+
+struct Trio<A, B> {
+    a: A,
+    b: B,
+}
+
+impl<T: Source> Trio<T, T::Item> {
+    fn h(&self) -> String {
+        return "projected";
+    }
+}
+
+impl Trio<Rain, String> {
+    fn h(&self) -> String {
+        return "concrete";
+    }
+}
+
+test "a projected target reaches only what it answers" {
+    let p: Trio<Rain, i32> = Trio { a: Rain {}, b: 1 };
+    let q: Trio<Rain, String> = Trio { a: Rain {}, b: "x" };
+    assert p.h() == "projected";
+    assert q.h() == "concrete";
+}
+
 test "each receiver reaches its own block" {
     let p: Pair<i32, i64> = Pair { a: 1, b: 2 };
     let q: Pair<String, i32> = Pair { a: "x", b: 2 };

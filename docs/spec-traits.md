@@ -1289,6 +1289,10 @@ export fn run() with Stdout {
     assert s.take(|| {}) == 1;
     assert s.take(|| { println("closure"); }) == 2;
     assert through_bound(&s) == 12;
+    // A subscript's element as the receiver waits for the closure too.
+    let xs: List<S> = [S {}];
+    assert xs[0].take(|| {}) == 1;
+    assert xs[0].take(|| { println("element"); }) == 2;
     // The candidates agree on the parameter types, which type `x`.
     assert s.apply(|x| x + 1) == 2;
     assert s.apply(|x| { println("printed"); return x; }) == 20;

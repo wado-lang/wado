@@ -3,7 +3,8 @@
 //! accepts.
 
 use crate::compiler_item::{CompilerItem, CompilerItems};
-use crate::tir::{FunctionRef, TirExpr, TirExprKind, TirUnaryOp};
+use crate::tir::{FunctionRef, LetStorage, TirExpr, TirExprKind, TirLocal, TirUnaryOp};
+use crate::type_table::TypeTable;
 
 /// One step from a place toward its root.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -264,27 +265,6 @@ pub fn field_root(expr: &TirExpr) -> &TirExpr {
     base_through(expr, |step| step == Step::Field)
 }
 
-/// [`root`] over a mutable expression.
-pub fn root_mut(expr: &mut TirExpr) -> &mut TirExpr {
-    base_through_mut(expr, |_| true)
-}
-
-/// [`base_through`] over a mutable expression.
-pub fn base_through_mut(expr: &mut TirExpr, passes: impl Fn(Step) -> bool) -> &mut TirExpr {
-    if !step(expr).is_some_and(|(step, _)| passes(step)) {
-        return expr;
-    }
-    let Some((step, base)) = step_mut(expr) else {
-        unreachable!()
-    };
-    let base = if step == Step::Field {
-        past_deref_mut(base)
-    } else {
-        base
-    };
-    base_through_mut(base, passes)
-}
-
 /// Whether this callee is what `a[i]` dispatches to: the `Index*` trait method,
 /// or the `array_get_*` builtin under it. Both take the container as `args[0]`.
 #[must_use]
@@ -320,6 +300,156 @@ pub fn is_index_accessor(func: &FunctionRef, items: &CompilerItems) -> bool {
     method.declared_method_name() == accessor
 }
 
+/// Whether a `&mut` to `place` is a detached box: a replace type's. Only a
+/// `variant` is written so. Only a generic body hides the other replace types,
+/// since the reference site refuses theirs where it can read the type. A field
+/// or an element boxed by [`TypeTable::boxes_slot`] is its own box, which `*r`
+/// reaches.
+#[must_use]
+pub fn mut_ref_detaches(type_table: &TypeTable, place: &TirExpr) -> bool {
+    type_table.is_boxed_reference_target(place.type_id)
+        && !(matches!(
+            place.kind,
+            TirExprKind::FieldAccess { .. }
+                | TirExprKind::Unary {
+                    op: TirUnaryOp::Deref,
+                    ..
+                }
+        ) && type_table.boxes_slot(place.type_id))
+}
+
+/// Lay out the evaluation of the place `place` writes: hand each part of it
+/// that a later spelling must not evaluate again to `bind`, in the order the
+/// source evaluates them. `bind` moves the part into a temp with the storage
+/// given and leaves a read of it behind. This and [`hoist_base`] are the one
+/// walk that decides what a place reads once.
+///
+/// - A reference or a cell along the path is read once, where it is reached,
+///   so the place names the object it named then. Below it nothing more is
+///   laid out: it is evaluated whole.
+/// - A subscript is read once, unless nothing ahead of the place's second
+///   spelling can change it: a literal, or a local whose slot is not `mut`.
+/// - A slot the path is rooted at holds the storage itself, so it is
+///   re-read: a local, a capture, and a global.
+/// - A borrow along the path, and the element an index accessor lends, are
+///   taken afresh of a place, which is laid out instead.
+///
+/// The second spelling names what those steps reach then, whether it writes
+/// the place, reads through it, or stores back a scoped `&mut`, which the
+/// specification copies out "to the place" once the scope ends.
+///
+/// `slots_mut`, from [`slots_mut`], says which locals can be rebound.
+pub fn hoist_place(
+    type_table: &TypeTable,
+    slots_mut: &[bool],
+    place: &mut TirExpr,
+    bind: &mut PartBinder<'_>,
+) {
+    if !matches!(place.kind, TirExprKind::GlobalVarGet { .. }) {
+        hoist_steps(type_table, slots_mut, place, bind);
+    }
+}
+
+/// Whether each local slot of a frame is `mut`: the parameters a closure keeps
+/// apart from its locals, then the locals. Taken before [`hoist_place`], whose
+/// `bind` adds locals.
+pub fn slots_mut(params_mut: &[bool], locals: &[TirLocal]) -> Vec<bool> {
+    let locals_mut = locals.iter().map(|local| local.is_mut);
+    params_mut.iter().copied().chain(locals_mut).collect()
+}
+
+/// What [`hoist_place`] hands each part it reads once.
+pub type PartBinder<'b> = dyn FnMut(&mut TirExpr, LetStorage) + 'b;
+
+fn hoist_steps(
+    type_table: &TypeTable,
+    slots_mut: &[bool],
+    place: &mut TirExpr,
+    bind: &mut PartBinder<'_>,
+) {
+    match &mut place.kind {
+        TirExprKind::FieldAccess { expr, .. }
+        | TirExprKind::VariantPayload { expr, .. }
+        | TirExprKind::Unary {
+            op: TirUnaryOp::Deref,
+            expr,
+        } => hoist_base(type_table, slots_mut, expr, bind),
+        // A borrow lends the place it is taken of.
+        TirExprKind::Unary {
+            op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
+            expr,
+        } => hoist_place(type_table, slots_mut, expr, bind),
+        TirExprKind::Index { expr, index } => {
+            hoist_base(type_table, slots_mut, expr, bind);
+            hoist_subscript(slots_mut, index, bind);
+        }
+        TirExprKind::Call { func, args, .. }
+            if is_index_accessor(func, type_table.compiler_items()) =>
+        {
+            let mut args = args.iter_mut();
+            let container = args
+                .next()
+                .expect("an index accessor takes its container first");
+            hoist_base(type_table, slots_mut, &mut container.expr, bind);
+            for subscript in args {
+                hoist_subscript(slots_mut, &mut subscript.expr, bind);
+            }
+        }
+        // A cast makes a value of its own, which the write lands on.
+        TirExprKind::Convert { .. } | TirExprKind::Reinterpret { .. } => {
+            bind(place, LetStorage::Planned);
+        }
+        TirExprKind::Local { .. }
+        | TirExprKind::Capture { .. }
+        | TirExprKind::GlobalVarGet { .. } => {}
+        _ => {
+            if !is_literal(place) {
+                bind(place, LetStorage::Aliased);
+            }
+        }
+    }
+}
+
+/// [`hoist_place`] for `base`, a place read through rather than written: a
+/// reference or a cell is read once as a whole, unless it is a local nothing
+/// can rebind.
+pub fn hoist_base(
+    type_table: &TypeTable,
+    slots_mut: &[bool],
+    base: &mut TirExpr,
+    bind: &mut PartBinder<'_>,
+) {
+    // A borrow, and the element an index accessor lends, are taken afresh
+    // of a place, which is laid out instead.
+    let borrow = match &base.kind {
+        TirExprKind::Call { func, .. } => is_index_accessor(func, type_table.compiler_items()),
+        _ => matches!(step(base), Some((Step::Ref | Step::MutRef, _))),
+    };
+    match base.kind {
+        TirExprKind::Local { index, .. } if !slots_mut[index as usize] => {}
+        _ if type_table.names_elsewhere(base.type_id) && !borrow => {
+            bind(base, LetStorage::Aliased);
+        }
+        _ => hoist_steps(type_table, slots_mut, base, bind),
+    }
+}
+
+/// [`hoist_place`] for a subscript.
+fn hoist_subscript(slots_mut: &[bool], subscript: &mut TirExpr, bind: &mut PartBinder<'_>) {
+    if !reads_alike_later(subscript, |index| slots_mut[index as usize]) {
+        bind(subscript, LetStorage::Aliased);
+    }
+}
+
+/// Whether `expr` read later gives what it gives now, whatever runs between:
+/// a literal, or a local whose slot is not `mut` as `slot_mut` says.
+pub fn reads_alike_later(expr: &TirExpr, slot_mut: impl Fn(u32) -> bool) -> bool {
+    match expr.kind {
+        TirExprKind::Local { index, .. } => !slot_mut(index),
+        _ => is_literal(expr),
+    }
+}
+
 /// Peel representation-preserving casts off a materialization: a newtype hands
 /// over the storage it wraps (WEP 2026-01-29), as freshness already reads it.
 pub fn strip_casts(mut expr: &TirExpr) -> &TirExpr {
@@ -329,4 +459,18 @@ pub fn strip_casts(mut expr: &TirExpr) -> &TirExpr {
         expr = inner;
     }
     expr
+}
+
+/// A value no statement ahead of it can change.
+pub fn is_literal(expr: &TirExpr) -> bool {
+    matches!(
+        expr.kind,
+        TirExprKind::IntLiteral { .. }
+            | TirExprKind::FloatLiteral { .. }
+            | TirExprKind::BoolLiteral(_)
+            | TirExprKind::CharLiteral(_)
+            | TirExprKind::StringLiteral(_)
+            | TirExprKind::Unit
+            | TirExprKind::Null
+    )
 }

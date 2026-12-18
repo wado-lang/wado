@@ -1,0 +1,656 @@
+// A write through a subscript that has no `IndexRefMut` reaches a copy of the
+// element, which the container's `IndexAssign` stores back: a field write, a
+// compound one, a destructuring one and a `&mut self` call alike, landing on
+// the element or on a part of it, a copy within a copy stored back from the
+// inside out, whether the inner container lends in place or copies too, on a
+// concrete container and through bounds, whether `IndexValue` or `IndexRef`
+// reads the copy. A `&mut` that replaces a reference element is stored back
+// too. A write behind a cell, the element or one it holds, lands in the cell,
+// so it stores nothing back.
+
+struct Tally {
+    n: i32,
+}
+
+impl Tally {
+    fn bump(&mut self) {
+        self.n += 1;
+    }
+}
+
+struct Shelf {
+    tally: Tally,
+}
+
+impl IndexValue<i32> for Shelf {
+    type Output = Tally;
+
+    fn index_value(&self, _index: i32) -> Tally {
+        return self.tally;
+    }
+}
+
+impl IndexAssign<i32> for Shelf {
+    type Output = Tally;
+
+    fn index_assign(&mut self, _index: i32, value: Tally) {
+        self.tally = value;
+    }
+}
+
+fn through_bounds<B: IndexValue<i32, Output = Tally> + IndexAssign<i32, Output = Tally>>(
+    shelf: &mut B,
+) {
+    shelf[0].n = 10;
+    shelf[0].n += 5;
+    shelf[0].bump();
+}
+
+test "on a concrete container" {
+    let mut shelf = Shelf { tally: Tally { n: 0 } };
+    shelf[0].n = 7;
+    shelf[0].n += 2;
+    shelf[0].bump();
+    assert shelf.tally.n == 10;
+}
+
+test "through bounds" {
+    let mut shelf = Shelf { tally: Tally { n: 0 } };
+    through_bounds(&mut shelf);
+    assert shelf.tally.n == 16;
+}
+
+struct Rack {
+    tally: Tally,
+}
+
+impl IndexRef<i32> for Rack {
+    type Output = Tally;
+
+    fn index_ref(&self, _index: i32) -> &Tally {
+        return &self.tally;
+    }
+}
+
+impl IndexAssign<i32> for Rack {
+    type Output = Tally;
+
+    fn index_assign(&mut self, _index: i32, value: Tally) {
+        self.tally = value;
+    }
+}
+
+fn through_ref_bounds<B: IndexRef<i32, Output = Tally> + IndexAssign<i32, Output = Tally>>(
+    rack: &mut B,
+) {
+    rack[0].n = 3;
+    rack[0].bump();
+}
+
+test "read through IndexRef" {
+    let mut rack = Rack { tally: Tally { n: 0 } };
+    rack[0].n = 5;
+    rack[0].bump();
+    assert rack.tally.n == 6;
+    through_ref_bounds(&mut rack);
+    assert rack.tally.n == 4;
+}
+
+struct Point {
+    v: i32,
+}
+
+fn rebind(r: &mut &Point, to: &Point) {
+    *r = to;
+}
+
+test "a reference element replaced through &mut" {
+    let a = Point { v: 1 };
+    let b = Point { v: 2 };
+    let mut points: List<&Point> = [&a];
+    rebind(&mut points[0], &b);
+    assert points[0].v == 2;
+}
+
+struct Holder {
+    tally: Shared<Tally>,
+}
+
+struct Holders {
+    holder: Holder,
+}
+
+impl IndexValue<i32> for Holders {
+    type Output = Holder;
+
+    fn index_value(&self, _index: i32) -> Holder {
+        return self.holder;
+    }
+}
+
+test "a write behind a cell the element holds" {
+    let tally = Shared::new(Tally { n: 0 });
+    let mut holders = Holders { holder: Holder { tally } };
+    holders[0].tally.n = 9;
+    holders[0].tally.bump();
+    assert tally.n == 10;
+}
+
+struct Tallies {
+    tally: Shared<Tally>,
+}
+
+impl IndexValue<i32> for Tallies {
+    type Output = Shared<Tally>;
+
+    fn index_value(&self, _index: i32) -> Shared<Tally> {
+        return self.tally;
+    }
+}
+
+impl IndexAssign<i32> for Tallies {
+    type Output = Shared<Tally>;
+
+    fn index_assign(&mut self, _index: i32, value: Shared<Tally>) {
+        self.tally = value;
+    }
+}
+
+fn replace(slot: &mut Shared<Tally>) {
+    *slot = Shared::new(Tally { n: 5 });
+}
+
+fn swap_in(tallies: &mut Tallies) -> i32 {
+    tallies.tally = Shared::new(Tally { n: 100 });
+    return 6;
+}
+
+test "a write behind a cell element stores no stale cell back" {
+    let first = Shared::new(Tally { n: 0 });
+    let mut tallies = Tallies { tally: first };
+    tallies[0].n = swap_in(&mut tallies);
+    assert first.n == 6;
+    assert tallies.tally.n == 100;
+}
+
+test "a cell element rebound through &mut is stored back" {
+    let first = Shared::new(Tally { n: 0 });
+    let mut tallies = Tallies { tally: first };
+    tallies[0].n = 3;
+    tallies[0].bump();
+    assert first.n == 4;
+    replace(&mut tallies[0]);
+    assert tallies.tally.n == 5;
+    assert first.n == 4;
+}
+
+// An element `index_value` builds afresh: only the store back reaches the
+// container, wherever in the element the write lands.
+struct Counter {
+    n: i32,
+}
+
+impl IndexValue<i32> for Counter {
+    type Output = Tally;
+
+    fn index_value(&self, _index: i32) -> Tally {
+        return Tally { n: self.n };
+    }
+}
+
+impl IndexAssign<i32> for Counter {
+    type Output = Tally;
+
+    fn index_assign(&mut self, _index: i32, value: Tally) {
+        self.n = value.n;
+    }
+}
+
+struct Pair {
+    left: Tally,
+    right: Tally,
+}
+
+struct Pairs {
+    n: i32,
+}
+
+impl IndexValue<i32> for Pairs {
+    type Output = Pair;
+
+    fn index_value(&self, _index: i32) -> Pair {
+        return Pair { left: Tally { n: self.n }, right: Tally { n: 0 } };
+    }
+}
+
+impl IndexAssign<i32> for Pairs {
+    type Output = Pair;
+
+    fn index_assign(&mut self, _index: i32, value: Pair) {
+        self.n = value.left.n + value.right.n;
+    }
+}
+
+fn bump_tally(t: &mut Tally) {
+    t.n += 1;
+}
+
+test "a projected write is stored back" {
+    let mut c = Counter { n: 1 };
+    c[0].n = 7;
+    assert c.n == 7;
+    c[0].n += 2;
+    assert c.n == 9;
+    c[0].bump();
+    assert c.n == 10;
+    bump_tally(&mut c[0]);
+    assert c.n == 11;
+
+    let mut p = Pairs { n: 1 };
+    p[0].left.n = 5;
+    assert p.n == 5;
+    p[0].right.n += 3;
+    assert p.n == 8;
+    p[0].left.bump();
+    assert p.n == 9;
+    bump_tally(&mut p[0].right);
+    assert p.n == 10;
+}
+
+fn bumped(t: &mut Tally) -> i32 {
+    t.n += 1;
+    return t.n;
+}
+
+fn add_to(by: i32, t: &mut Tally) {
+    t.n += by;
+}
+
+test "an argument writing an element runs before a later one holds it" {
+    let mut c = Counter { n: 1 };
+    add_to(bumped(&mut c[0]), &mut c[0]);
+    assert c.n == 4;
+}
+
+test "a guarded arm over a held scrutinee stores it back" {
+    let mut c = Counter { n: 1 };
+    match &mut c[0] {
+        t && t.n == 1 => t.n = 4,
+        t => t.n = 0,
+    }
+    assert c.n == 4;
+}
+
+struct Room {
+    racks: Counter,
+}
+
+struct Rooms {
+    n: i32,
+}
+
+impl IndexValue<i32> for Rooms {
+    type Output = Room;
+
+    fn index_value(&self, _index: i32) -> Room {
+        return Room { racks: Counter { n: self.n } };
+    }
+}
+
+impl IndexAssign<i32> for Rooms {
+    type Output = Room;
+
+    fn index_assign(&mut self, _index: i32, value: Room) {
+        self.n = value.racks.n;
+    }
+}
+
+test "a copy within a copy is stored back from the inside out" {
+    let mut r = Rooms { n: 1 };
+    r[0].racks[0].n = 4;
+    assert r.n == 4;
+    r[0].racks[0].n += 1;
+    assert r.n == 5;
+    r[0].racks[0].bump();
+    assert r.n == 6;
+    bump_tally(&mut r[0].racks[0]);
+    assert r.n == 7;
+}
+
+struct Ward {
+    beds: List<Tally>,
+}
+
+struct Wards {
+    n: i32,
+}
+
+impl IndexValue<i32> for Wards {
+    type Output = Ward;
+
+    fn index_value(&self, _index: i32) -> Ward {
+        return Ward { beds: [Tally { n: self.n }] };
+    }
+}
+
+impl IndexAssign<i32> for Wards {
+    type Output = Ward;
+
+    fn index_assign(&mut self, _index: i32, value: Ward) {
+        self.n = value.beds[0].n;
+    }
+}
+
+test "a copy holds an element its own container lends in place" {
+    let mut w = Wards { n: 1 };
+    w[0].beds[0].bump();
+    assert w.n == 2;
+    w[0].beds[0].n = 7;
+    assert w.n == 7;
+    bump_tally(&mut w[0].beds[0]);
+    assert w.n == 8;
+}
+
+global mut MARKS: i32 = 0;
+
+fn mark(at: i32) -> i32 {
+    MARKS = MARKS * 10 + at;
+    return 0;
+}
+
+fn bump_both(a: &mut Tally, b: &mut Tally) {
+    a.n += 1;
+    b.n += 1;
+}
+
+test "held arguments read their keys in source order" {
+    let mut w = Wards { n: 1 };
+    let mut c = Counter { n: 1 };
+    bump_both(&mut w[0].beds[mark(1)], &mut c[mark(2)]);
+    assert MARKS == 12;
+    assert w.n == 2;
+    assert c.n == 2;
+}
+
+fn refill(w: &mut Wards) -> i32 {
+    w.n = 10;
+    return 0;
+}
+
+test "a compound write in a held element's key runs where the key does" {
+    MARKS = 0;
+    let mut c = Counter { n: 1 };
+    let mut xs: List<i32> = [0];
+    c[key: {
+        mark(1);
+        xs[mark(2)] += 1;
+        0
+    }].n = 7;
+    assert MARKS == 12;
+    assert c.n == 7 && xs[0] == 1;
+}
+
+test "a compound write reads a held element before the keys past it" {
+    let mut w = Wards { n: 1 };
+    w[0].beds[refill(&mut w)].n += 1;
+    assert w.n == 2;
+}
+
+fn lend_first<T, C: IndexValue<i32, Output = T> + IndexAssign<i32, Output = T>>(
+    c: &mut C,
+    f: fn(&mut T),
+) {
+    f(&mut c[0]);
+}
+
+test "a copy of a type parameter's instance is stored back" {
+    let mut c = Counter { n: 1 };
+    lend_first(&mut c, bump_tally);
+    assert c.n == 2;
+}
+
+test "a copy is stored back into the container it was read from" {
+    let mut a = Counter { n: 1 };
+    let mut b = Counter { n: 5 };
+    let mut p = &mut a;
+    p[0].n = rebound: {
+        p = &mut b;
+        7
+    };
+    assert a.n == 7;
+    assert b.n == 5;
+}
+
+struct Pen {
+    tally: Tally,
+}
+
+struct Pens {
+    pen: Shared<Pen>,
+}
+
+impl IndexValue<i32> for Pens {
+    type Output = Shared<Pen>;
+
+    fn index_value(&self, _index: i32) -> Shared<Pen> {
+        return self.pen;
+    }
+}
+
+impl IndexAssign<i32> for Pens {
+    type Output = Shared<Pen>;
+
+    fn index_assign(&mut self, _index: i32, value: Shared<Pen>) {
+        self.pen = value;
+    }
+}
+
+test "a `&mut` behind a cell element outlives a call" {
+    let pen = Shared::new(Pen { tally: Tally { n: 0 } });
+    let mut pens = Pens { pen };
+    let tally = &mut pens[0].tally;
+    tally.bump();
+    assert pen.tally.n == 1;
+}
+
+test "a destructuring target is stored back" {
+    let mut c = Counter { n: 1 };
+    let mut x = 0;
+    [c[0].n, x] = [3, 4];
+    assert c.n == 3;
+    assert x == 4;
+}
+
+fn read_after(t: &mut Tally, read: fn() -> i32 = || t.n) -> i32 {
+    t.n += 1;
+    return read();
+}
+
+test "a default reading a held element sees the call's write" {
+    let mut pairs = Pairs { n: 3 };
+    assert read_after(&mut pairs[0].left) == 4;
+    assert pairs.n == 4;
+}
+
+// A subscript that only reads its way to a cell writes through the cell, so it
+// needs no IndexAssign, even at a key a literal does not default to.
+struct Slot {
+    cell: Shared<Tally>,
+}
+
+struct Slots {
+    slot: Slot,
+}
+
+impl IndexValue<u32> for Slots {
+    type Output = Slot;
+
+    fn index_value(&self, _index: u32) -> Slot {
+        return self.slot;
+    }
+}
+
+fn bump_through<S: IndexValue<u32, Output = Slot>>(slots: &mut S) {
+    slots[0].cell.bump();
+}
+
+test "a write past a cell reads its way there" {
+    let cell = Shared::new(Tally { n: 0 });
+    let mut slots = Slots { slot: Slot { cell } };
+    slots[0].cell.bump();
+    slots[0].cell.n += 10;
+    bump_through(&mut slots);
+    assert cell.n == 12;
+}
+
+// A newtype's literal key settles among its own impls and the ones its base
+// lends it.
+type Annex = Slots;
+
+impl IndexAssign<String> for Annex {
+    type Output = Slot;
+
+    fn index_assign(&mut self, _index: String, value: Slot) {
+        self.slot = value;
+    }
+}
+
+test "a newtype's literal key reaches an inherited impl" {
+    let cell = Shared::new(Tally { n: 7 });
+    let annex: Annex = { slot: Slot { cell } };
+    assert annex[0].cell.n == 7;
+}
+
+// Through bounds, the impl a subscript dispatches to is the one its key admits.
+struct Pigeonholes {
+    tally: Tally,
+}
+
+impl IndexRef<String> for Pigeonholes {
+    type Output = Tally;
+
+    fn index_ref(&self, _index: String) -> &Tally {
+        return &self.tally;
+    }
+}
+
+impl IndexValue<i32> for Pigeonholes {
+    type Output = Tally;
+
+    fn index_value(&self, _index: i32) -> Tally {
+        return self.tally;
+    }
+}
+
+impl IndexAssign<i32> for Pigeonholes {
+    type Output = Tally;
+
+    fn index_assign(&mut self, _index: i32, value: Tally) {
+        self.tally = value;
+    }
+}
+
+fn set_first<
+    B: IndexRef<String, Output = Tally> + IndexValue<i32, Output = Tally> + IndexAssign<i32, Output = Tally>,
+>(b: &mut B) {
+    b[0].n = 5;
+}
+
+test "a bounded subscript takes the impl its key admits" {
+    let mut holes = Pigeonholes { tally: Tally { n: 0 } };
+    set_first(&mut holes);
+    assert holes.tally.n == 5;
+}
+
+test "a compound key rebinding the container writes the one it named" {
+    let mut a = Counter { n: 1 };
+    let mut b = Counter { n: 10 };
+    let mut p = &mut a;
+    p[rebound: { p = &mut b; 0 }].n += 1;
+    assert a.n == 2;
+    assert b.n == 10;
+}
+
+fn defaulted(x: i32, y: i32 = x) -> i32 {
+    return y;
+}
+
+fn bump_then(t: &mut Tally, _f: fn()) {
+    t.n += 1;
+}
+
+test "a closure lent beside a held element keeps its own locals" {
+    let mut c = Counter { n: 1 };
+    bump_then(&mut c[0], || {
+        let _pad = 0;
+        let x = Tally { n: 9 };
+        defaulted(x.n);
+    });
+    assert c.n == 2;
+}
+
+test "destructuring stores each held element back in turn" {
+    let mut p = Pairs { n: 0 };
+    // Each read sees the store before it: `left` holds 1 when `right` is
+    // written, and `Pairs` stores their sum.
+    [p[0].left.n, p[0].right.n] = [1, 2];
+    assert p.n == 3;
+}
+
+test "a key writing the container runs before its element is held" {
+    let mut c = Counter { n: 1 };
+    c[key: {
+        c = Counter { n: 10 };
+        0
+    }].n += 7;
+    assert c.n == 17;
+    bump_tally(&mut c[key: {
+        c = Counter { n: 20 };
+        0
+    }]);
+    assert c.n == 21;
+}
+
+struct CounterCell {
+    counter: Shared<Counter>,
+}
+
+affine struct CounterRef {
+    counter: &mut Counter,
+}
+
+test "a key rebinding the reference a container is reached through writes the one it named" {
+    let a = Shared::new(Counter { n: 1 });
+    let b = Shared::new(Counter { n: 10 });
+    let mut cell = CounterCell { counter: a };
+    cell.counter[key: {
+        cell.counter = b;
+        0
+    }].n = 7;
+    assert a.n == 7;
+    assert b.n == 10;
+    cell.counter = a;
+    cell.counter[key: {
+        cell.counter = b;
+        0
+    }].n += 1;
+    assert a.n == 8;
+    assert b.n == 10;
+
+    let mut x = Counter { n: 1 };
+    let mut y = Counter { n: 10 };
+    let mut r = CounterRef { counter: &mut x };
+    bump_tally(&mut r.counter[key: {
+        r.counter = &mut y;
+        0
+    }]);
+    assert x.n == 2;
+    assert y.n == 10;
+    r.counter = &mut x;
+    r.counter[key: {
+        r.counter = &mut y;
+        0
+    }].n += 1;
+    assert x.n == 3;
+    assert y.n == 10;
+}

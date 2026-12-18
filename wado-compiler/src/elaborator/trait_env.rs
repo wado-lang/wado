@@ -2557,7 +2557,7 @@ fn check_variadic_impl_targets(
 pub(super) fn inherent_impl_overlaps(
     defs: &DefTable,
     impl_headers: &IndexMap<DefId, ImplHeader>,
-    type_table: &TypeTable,
+    type_table: &mut TypeTable,
 ) -> Vec<(ModuleSource, TypeError)> {
     let mut by_target: IndexMap<name::Receiver, Vec<(&ImplHeader, TypeId)>> = IndexMap::default();
     for (def, header) in impl_headers {

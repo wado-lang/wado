@@ -1,0 +1,47 @@
+// A `&mut` to a global's field of a type replaced on assignment is copied in
+// where the argument runs and stored back by spelling the place again, so the
+// store lands on the object a later argument put in the global.
+
+struct S {
+    opt: Option<i32>,
+    tag: i32,
+    xs: List<i32>,
+}
+
+global mut G: S = S { opt: null, tag: 0, xs: [0] };
+
+fn set(o: &mut Option<i32>, _x: i32) {
+    *o = Some(5);
+}
+
+fn set_i32(o: &mut i32, _x: i32) {
+    *o = 5;
+}
+
+fn replace_global() -> i32 {
+    G = S { opt: null, tag: 7, xs: [7] };
+    return 0;
+}
+
+#[allow(lost_write)]
+test "a variant field" {
+    G = S { opt: null, tag: 1, xs: [1] };
+    set(&mut G.opt, replace_global());
+    assert G.tag == 7;
+    assert G.opt matches { Some(5) };
+}
+
+#[allow(lost_write)]
+test "an integer field" {
+    G = S { opt: null, tag: 1, xs: [1] };
+    set_i32(&mut G.tag, replace_global());
+    assert G.tag == 5;
+}
+
+#[allow(lost_write)]
+test "a list element" {
+    G = S { opt: null, tag: 1, xs: [1] };
+    set_i32(&mut G.xs[0], replace_global());
+    assert G.tag == 7;
+    assert G.xs[0] == 5;
+}
