@@ -1211,6 +1211,35 @@ TypeScript benchmark runs about thirty times slower.
 `AtnKeyMap` stays a `HashMap<i64, i32>`: it maps a key to a value and keeps no
 rows, so there is nothing for the index to leave out.
 
+### Seeds keyed by the frames their closure read — NO-GO (2026-12)
+
+A DFA state is keyed by its seed, whose configurations carry the caller stack
+they were reached on. Two predictions that differ only in frames the closure
+never popped build two states. Re-slotting each seed so that only the frames
+the closure read stay in its key, and the rest become slots bound per lookup,
+halves the misses but loses overall:
+
+| arm                                       | misses |  fuel |
+| ----------------------------------------- | -----: | ----: |
+| main, with the deferred rebase            |    20k | 19.5G |
+| re-slotted, an env of real stacks         |   ~12k | 25.9G |
+| re-slotted, stacks interned when revealed |   ~12k | 27.1G |
+
+Each figure is one run of
+`wado run -O2 --report-fuel package-gale-dart/tools/corpus_check.wado -- --tree-hash --paths-from <list>`
+over 150 Flutter SDK files, every tree identical to main's.
+
+The closure's share of the run fell from 46% to 14%, and `known_state` rose
+from 13% to 53%. A lookup now reveals, interns and binds each frame the key
+reads, about twenty per lookup, where main reads none. A frame's identity is new
+in every env, so the per-step memo hits only about 65% of the time and cannot
+absorb those reads. Breaking even takes a frame read about a fifth of its
+current cost.
+
+Truncating the key at a fixed depth does not rescue it. Of 20,000 misses, a key
+cut at 16 frames leaves 11,907 distinct, and one cut at 32 leaves 16,300: many
+closures pop 16 to 24 frames.
+
 ### Measured non-levers
 
 General findings — forcing inlining, raising the inline threshold, `br_table`
