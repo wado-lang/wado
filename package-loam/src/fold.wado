@@ -10,6 +10,7 @@ use { Binary, Comparison, compared_f32, compared_i64 } from "./runtime/hlo.wado"
 use { Condition, Poly, owe } from "./poly.wado";
 use {
     broadcast_extents,
+    ElementKind,
     checked_element_count,
     element_count,
     from_end,
@@ -31,6 +32,9 @@ pub fn fold<Op>(
             return Result::Ok(null);
         };
         operands.push(k);
+    }
+    if !elements_agree(op, &operands) {
+        return Result::Ok(null);
     }
     let x = &operands[0];
     let found = match *op {
@@ -67,6 +71,20 @@ pub fn fold<Op>(
         Unary(_) | Binary(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Transpose(_) | Part(_) | MatMul(_) | Gemm(_) | Conv(_) | MaxPool(_) | PackedMatMul(_) | PackedGather(_) | Experts(_) => null,
     };
     return Result::Ok(found.map(|k| in_width(k, operation)));
+}
+
+/// Whether the elements `op` reads agree as its definition requires: one element
+/// for both operands of an arithmetic or a comparison, and a bool condition and
+/// one element for both branches of a selection. Stage 0 checks that only after
+/// the fold, so a fold of operands that disagree is left to that check, which
+/// names the disagreement. `Pow`'s exponent may be of another type.
+fn elements_agree(op: &ComputedOp, operands: &List<Known>) -> bool {
+    return match *op {
+        Binary(kind) && kind != Binary::Power => operands[0].element() == operands[1].element(),
+        Compare(_) => operands[0].element() == operands[1].element(),
+        _::Select => operands[0].element() == ElementKind::Bool && operands[1].element() == operands[2].element(),
+        _ => true,
+    };
 }
 
 /// `k` as its ONNX element holds it: an int32 keeps the low 32 bits of each
@@ -636,7 +654,7 @@ fn constant_of_shape(fill: &Known, shape: &Known) -> Result<Option<Known>, Strin
         }
         extents.push(e as i32);
     }
-    let count = element_count(&extents);
+    let count = listed_count(&extents)?;
     return Result::Ok(Option::Some(Known { ..*fill, extents, elements: picked(&fill.elements, &List::<i32>::filled(
         count,
         0,
@@ -674,7 +692,10 @@ fn aligned(operands: &List<Known>) -> Result<[List<i32>, List<Elements>], String
         };
         extents = wider;
     }
-    let elements = operands.into_iter().map(|o| picked(&o.elements, &positions(&o.extents, &extents))).collect();
+    let mut elements: List<Elements> = [];
+    for let o of operands {
+        elements.push(picked(&o.elements, &positions(&o.extents, &extents)?));
+    }
     return Result::Ok([extents, elements]);
 }
 
@@ -705,9 +726,8 @@ fn exact_integers(elements: &Elements) -> Option<List<i64>> {
     };
 }
 
-/// `on_true`'s element where `condition`'s is true, and `on_false`'s elsewhere.
-/// Stage 0 checked that the condition is bool and the two branches share an
-/// element.
+/// `on_true`'s element where `condition`'s is true, and `on_false`'s elsewhere,
+/// whose elements `elements_agree` checked.
 fn selected(condition: &Known, on_true: &Known, on_false: &Known) -> Result<Known, String> {
     let [extents, elements] = aligned(&[*condition, *on_true, *on_false])?;
     let Bools(holds) = elements[0] else {
@@ -786,7 +806,7 @@ fn expand(x: &Known, shape: &Known) -> Result<Option<Known>, String> {
     };
     return Result::Ok(Option::Some(Known { ..*x, extents, elements: picked(
         &x.elements,
-        &positions(&x.extents, &extents),
+        &positions(&x.extents, &extents)?,
     ) }));
 }
 
@@ -872,10 +892,11 @@ fn float_op(op: Binary, l: f32, r: f32) -> f32 {
 
 /// For each element of a tensor of `out` extents, the element a tensor of
 /// `extents` broadcast to it reads.
-fn positions(extents: &List<i32>, out: &List<i32>) -> List<i32> {
+fn positions(extents: &List<i32>, out: &List<i32>) -> Result<List<i32>, String> {
+    let count = listed_count(out)?;
     let strides = stretched_strides(extents, out.len());
     let mut at: List<i32> = [];
-    for let n of 0..<element_count(out) {
+    for let n of 0..<count {
         let mut rest = n;
         let mut p = 0;
         for let mut a = out.len() - 1; a >= 0; a -= 1 {
@@ -884,7 +905,13 @@ fn positions(extents: &List<i32>, out: &List<i32>) -> List<i32> {
         }
         at.push(p);
     }
-    return at;
+    return Result::Ok(at);
+}
+
+/// How many elements a tensor of `extents` the build computes holds, refused
+/// where no list holds them.
+fn listed_count(extents: &List<i32>) -> Result<i32, String> {
+    return checked_element_count(extents).ok_or(`extents ${*extents:?} multiply past what a list can hold`);
 }
 
 fn picked(elements: &Elements, at: &List<i32>) -> Elements {

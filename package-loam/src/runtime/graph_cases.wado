@@ -17,6 +17,7 @@ use {
     Slots,
     Unary,
     WindowReduce,
+    full,
     scalar,
     shared,
 } from "./hlo.wado";
@@ -194,6 +195,17 @@ pub fn elementwise<affine G: Graph>(
     // A negative dividend, which keeps its sign.
     let signed = g.binary(Binary::Remainder, y, x);
     all = g.concatenate(&all, &signed, 0);
+    // Quotients past f32's exponents: 3e38 over 7, and 16 over 3 * 2^-126,
+    // whose remainder 2^-126 is scaled to 1 to be seen.
+    let extents = g.extents_of(x);
+    let filled = |g: &mut G, value: f32| -> G::Tensor<f32, [A]> {
+        return full(g, value, extents);
+    };
+    let far = g.binary(Binary::Remainder, &filled(g, 3.0e38), &filled(g, 7.0));
+    all = g.concatenate(&all, &far, 0);
+    let tiny = g.binary(Binary::Remainder, &filled(g, 16.0), &filled(g, 3.0 * f32::MIN_POSITIVE));
+    let scaled = g.binary(Binary::Multiply, &tiny, &filled(g, 1.0 / f32::MIN_POSITIVE));
+    all = g.concatenate(&all, &scaled, 0);
     let whole_x: G::Tensor<i64, [A]> = g.convert(x);
     let whole_y: G::Tensor<i64, [A]> = g.convert(y);
     // Integers, none of the divisors zero.

@@ -89,8 +89,19 @@ pub fn assert_close(got: &List<f32>, want: &List<f32>, tolerance: f32 = TOLERANC
     assert got.len() == want.len();
     for let mut i = 0; i < want.len(); i += 1 {
         assert got[i].is_nan() == want[i].is_nan();
-        if !want[i].is_nan() && got[i] != want[i] {
+        if want[i].is_nan() {
+            continue;
+        }
+        // `==` takes -0 for 0, which an exact case tells apart.
+        if tolerance == EXACT {
+            assert got[i].to_bits() == want[i].to_bits();
+        } else if got[i] != want[i] {
             assert f32::abs(got[i] - want[i]) < tolerance * f32::max(1.0, f32::abs(want[i]));
         }
     }
+}
+
+#[expect_trap]
+test "an exact comparison tells -0 from 0" {
+    assert_close(&[-0.0], &[0.0], EXACT);
 }

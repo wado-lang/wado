@@ -246,6 +246,43 @@ test "a comparison and a selection of what the build knows fold, a NaN unordered
     assert folding(elementwise(_::Less, ["S", "T"]), &k).unwrap() matches { null };
 }
 
+test "an ill-typed comparison or selection is left to the check that names it" {
+    let k = knowns([
+        ["M", ints([2], [-7, 3])],
+        [
+            "B",
+            Known {
+                extents: [2],
+                elements: Elements::Bools([true, false]),
+            },
+        ],
+        ["X", floats([2], [1.0, 2.0])],
+    ]);
+    assert folding(elementwise(_::Less, ["B", "M"]), &k).unwrap() matches { null };
+    assert folding(typed(ComputedOp::Select, _::Where, ["M", "M", "M"]), &k).unwrap() matches { null };
+    assert folding(typed(ComputedOp::Select, _::Where, ["B", "M", "X"]), &k).unwrap() matches { null };
+}
+
+test "operands whose broadcast no list holds are refused, not folded" {
+    let column = Known {
+        extents: [65536, 1],
+        elements: Elements::Ints(List::<i64>::filled(65536, 1)),
+    };
+    let row = Known {
+        extents: [1, 65536],
+        elements: Elements::Ints(List::<i64>::filled(65536, 1)),
+    };
+    let k = knowns([
+        ["C", column],
+        ["R", row],
+    ]);
+    assert folding(elementwise(_::Add, ["C", "R"]), &k).unwrap_err() == "extents [65536, 65536] multiply past what a list can hold";
+    let filled = typed(ComputedOp::Fill(ints([], [0])), _::ConstantOfShape, ["S"]);
+    assert folding(filled, &knowns([
+        ["S", ints([2], [65536, 65536])],
+    ])).unwrap_err() == "extents [65536, 65536] multiply past what a list can hold";
+}
+
 fn half(v: f32, stored: Stored) -> Known {
     return Known {
         extents: [1],
