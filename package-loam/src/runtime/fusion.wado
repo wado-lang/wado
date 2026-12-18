@@ -1057,11 +1057,25 @@ pub fn unary_of(op: Unary) -> Expr {
 fn unary_at(e: &mut Expr, op: Unary, x: i32) -> i32 {
     let u = match op {
         _::Abs => UnaryOp::Abs,
+        _::Acos => UnaryOp::Acos,
+        _::Acosh => UnaryOp::Acosh,
+        _::Asin => UnaryOp::Asin,
+        _::Asinh => UnaryOp::Asinh,
+        _::Atan => UnaryOp::Atan,
+        _::Atanh => UnaryOp::Atanh,
+        _::Ceil => UnaryOp::Ceil,
+        _::Cosh => UnaryOp::Cosh,
+        _::Cosine => UnaryOp::Cos,
         _::Erf => UnaryOp::Erf,
         _::Exponential => UnaryOp::Exp,
+        _::Floor => UnaryOp::Floor,
         _::Log => UnaryOp::Log,
         _::Logistic => UnaryOp::Sigmoid,
         _::Negate => UnaryOp::Neg,
+        _::RoundNearestEven => UnaryOp::Round,
+        _::Sine => UnaryOp::Sin,
+        _::Sinh => UnaryOp::Sinh,
+        _::Tan => UnaryOp::Tan,
         _::Rsqrt => {
             let root = e.shared(Step::Unary([UnaryOp::Sqrt, x]));
             let one = e.shared(Step::Constant(1.0));
@@ -1081,6 +1095,7 @@ pub fn binary_op(op: Binary) -> BinaryOp {
         _::Minimum => BinaryOp::Minimum,
         _::Multiply => BinaryOp::Mul,
         _::Power => BinaryOp::Pow,
+        _::Remainder => BinaryOp::Rem,
         _::Subtract => BinaryOp::Sub,
     };
 }

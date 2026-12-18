@@ -17,6 +17,7 @@ use {
     Slots,
     Unary,
     WindowReduce,
+    full,
     scalar,
     shared,
 } from "./hlo.wado";
@@ -164,20 +165,54 @@ pub fn elementwise<affine G: Graph>(
 ) -> G::Tensor<f32, [A]> with _ {
     let mut all = g.unary(Unary::Abs, y);
     for let op of [
-        Unary::Erf, Unary::Exponential, Unary::Log, Unary::Logistic, Unary::Negate, Unary::Rsqrt, Unary::Sqrt,
-        Unary::Tanh,
+        Unary::Asinh, Unary::Atan, Unary::Cosh, Unary::Cosine, Unary::Erf, Unary::Exponential, Unary::Log,
+        Unary::Logistic, Unary::Negate, Unary::Rsqrt, Unary::Sine, Unary::Sinh, Unary::Sqrt, Unary::Tan, Unary::Tanh,
     ] as List<Unary> {
         let computed = g.unary(op, x);
         all = g.concatenate(&all, &computed, 0);
     }
+    // `y` holds -0.5 and 1.5, ties a rounding sends to the even neighbour.
+    for let op of [Unary::Ceil, Unary::Floor, Unary::RoundNearestEven] as List<Unary> {
+        let computed = g.unary(op, y);
+        all = g.concatenate(&all, &computed, 0);
+    }
+    // Each on the domain where it is not NaN: `tanh(y)` within (-1, 1), and
+    // `exp(x)` above 1.
+    let within = g.unary(Unary::Tanh, y);
+    for let op of [Unary::Acos, Unary::Asin, Unary::Atanh] as List<Unary> {
+        let computed = g.unary(op, &within);
+        all = g.concatenate(&all, &computed, 0);
+    }
+    let computed = g.unary(Unary::Acosh, &g.unary(Unary::Exponential, x));
+    all = g.concatenate(&all, &computed, 0);
     for let op of [
-        Binary::Add, Binary::Divide, Binary::Maximum, Binary::Minimum, Binary::Multiply, Binary::Power, Binary::Subtract,
+        Binary::Add, Binary::Divide, Binary::Maximum, Binary::Minimum, Binary::Multiply, Binary::Power,
+        Binary::Remainder, Binary::Subtract,
     ] as List<Binary> {
         let computed = g.binary(op, x, y);
         all = g.concatenate(&all, &computed, 0);
     }
+    // A negative dividend, which keeps its sign.
+    let signed = g.binary(Binary::Remainder, y, x);
+    all = g.concatenate(&all, &signed, 0);
+    // Quotients past f32's exponents: 3e38 over 7, and 16 over 3 * 2^-126,
+    // whose remainder 2^-126 is scaled to 1 to be seen.
+    let extents = g.extents_of(x);
+    let filled = |g: &mut G, value: f32| -> G::Tensor<f32, [A]> {
+        return full(g, value, extents);
+    };
+    let far = g.binary(Binary::Remainder, &filled(g, 3.0e38), &filled(g, 7.0));
+    all = g.concatenate(&all, &far, 0);
+    let tiny = g.binary(Binary::Remainder, &filled(g, 16.0), &filled(g, 3.0 * f32::MIN_POSITIVE));
+    let scaled = g.binary(Binary::Multiply, &tiny, &filled(g, 1.0 / f32::MIN_POSITIVE));
+    all = g.concatenate(&all, &scaled, 0);
     let whole_x: G::Tensor<i64, [A]> = g.convert(x);
     let whole_y: G::Tensor<i64, [A]> = g.convert(y);
+    // Integers, none of the divisors zero.
+    let whole_product: G::Tensor<i64, [A]> = g.convert(&g.binary(Binary::Multiply, x, y));
+    let remainders = g.binary(Binary::Remainder, &whole_product, &g.binary(Binary::Add, &whole_x, &whole_y));
+    let from_remainders: G::Tensor<f32, [A]> = g.convert(&remainders);
+    all = g.concatenate(&all, &from_remainders, 0);
     for let direction of [
         Comparison::Eq, Comparison::Ne, Comparison::Ge, Comparison::Gt, Comparison::Le, Comparison::Lt,
     ] as List<Comparison> {
