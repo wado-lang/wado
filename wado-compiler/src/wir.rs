@@ -2212,8 +2212,7 @@ impl WirInstr {
         }
     }
 
-    /// Whether control never falls out of the end of `instrs`.
-    pub fn seq_always_diverges(instrs: &[Self]) -> bool {
+    fn seq_always_diverges(instrs: &[Self]) -> bool {
         instrs.iter().any(Self::always_diverges)
     }
 

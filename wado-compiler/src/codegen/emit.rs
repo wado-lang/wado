@@ -735,9 +735,10 @@ impl<'a> WirEmitter<'a> {
         }
 
         // A function returns its value by `return`, so an end the validator
-        // deems reachable, such as the one after a loop no branch leaves, holds
-        // no result: `unreachable` types it.
-        if has_results && !WirInstr::seq_always_diverges(body) {
+        // deems reachable holds no result: `unreachable` types it. The
+        // validator deems reachable every end not right after a terminator,
+        // even that of an `if` whose arms both return.
+        if has_results && !body.last().is_some_and(WirInstr::ends_with_terminator) {
             f.instruction(&Instruction::Unreachable);
         }
 
@@ -2407,13 +2408,15 @@ mod tests {
         counts
     }
 
-    /// A body whose end control cannot reach needs no `unreachable` to type
-    /// its result; one that falls out of a loop does.
+    /// A body that ends in a terminator needs no `unreachable` to type its
+    /// result; any other body does, even where no path reaches its end.
     #[test]
-    fn a_trailing_unreachable_marks_only_a_reachable_end() {
+    fn a_trailing_unreachable_follows_no_terminator() {
         let mut pkg = WirPackage::empty();
         pkg.types.push(WirTypeDef::Func(WirFuncType {
-            name: WirName { fq: "t".to_string() },
+            name: WirName {
+                fq: "t".to_string(),
+            },
             params: Vec::new(),
             results: vec![WirType::I32],
         }));
@@ -2433,8 +2436,26 @@ mod tests {
             }],
         ));
 
+        let returns_one = || {
+            vec![WirInstr::Return {
+                value: Some(Box::new(WirInstr::I32Const(1))),
+            }]
+        };
+        pkg.functions.push(WirFunction::for_test(
+            "returns_from_both_arms",
+            WirLocals::default(),
+            vec![WirInstr::If {
+                condition: Box::new(WirInstr::I32Const(0)),
+                result: None,
+                then_body: returns_one(),
+                else_body: Some(returns_one()),
+            }],
+        ));
+
         let bytes = emit_core_module(&pkg, false, CodegenFlags::default());
-        validate(&bytes).expect("both bodies validate");
-        assert_eq!(unreachables_per_function(&bytes), [0, 1]);
+        validate(&bytes).expect("every body validates");
+        // The `if` does not end in a terminator, so the validator reaches its
+        // `end` with nothing on the stack.
+        assert_eq!(unreachables_per_function(&bytes), [0, 1, 1]);
     }
 }
