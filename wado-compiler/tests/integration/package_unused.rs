@@ -333,7 +333,14 @@ fn a_member_exporting_with_no_world_is_an_error() {
 
 #[test]
 fn a_member_naming_its_world_needs_no_other() {
-    let errors = member_world_errors(&[("lib.wado", LIB), ("impl.wado", IMPL), ("scripts/script.wado", SCRIPT)], LIB_WORLD);
+    let errors = member_world_errors(
+        &[
+            ("lib.wado", LIB),
+            ("impl.wado", IMPL),
+            ("scripts/script.wado", SCRIPT),
+        ],
+        LIB_WORLD,
+    );
     assert!(errors.is_empty(), "{errors:?}");
 }
 

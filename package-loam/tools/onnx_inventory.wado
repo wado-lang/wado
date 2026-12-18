@@ -5,6 +5,7 @@
 //! are seen before the build reaches them.
 
 use { args, eprintln, exit, println, Environment, Exit, Stderr, Stdout } from "core:cli";
+use { Command } from "wasi:cli";
 use fs from "core:fs";
 use { Preopens } from "core:fs";
 use { HashMap } from "core:collections";
@@ -185,7 +186,7 @@ fn print_tallies(title: String, tallies: &HashMap<String, Tally>) with Stdout {
     }
 }
 
-export fn run() with (Stdout, Stderr, Environment, Exit, Preopens) {
+export(Command::run) fn run() with (Stdout, Stderr, Environment, Exit, Preopens) {
     let given = args();
     if given.len() != 1 {
         eprintln("usage: onnx_inventory <model.onnx>");

@@ -770,7 +770,9 @@ impl PackageSources {
         let members = imports(&load.entry_module_source);
         assert_eq!(members.len(), self.members.len(), "one module per member");
         let given: IndexMap<ModuleSource, Vec<String>> = (members.iter().zip(&self.members))
-            .filter_map(|(source, path)| Some((source.clone(), self.given_worlds.get(path)?.clone())))
+            .filter_map(|(source, path)| {
+                Some((source.clone(), self.given_worlds.get(path)?.clone()))
+            })
             .collect();
         let entries: IndexSet<ModuleSource> = members
             .iter()

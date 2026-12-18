@@ -1907,12 +1907,15 @@ fn world_named(
     let defs = resolutions.defs();
     let world_def = resolutions.declared(target.id)?;
     let world_id = defs.ast_id(world_def);
-    modules[defs.module(world_def)].items.iter().find_map(|item| {
-        let Item::World(world) = item else {
-            return None;
-        };
-        (world.id == world_id).then(|| world_key(world))
-    })
+    modules[defs.module(world_def)]
+        .items
+        .iter()
+        .find_map(|item| {
+            let Item::World(world) = item else {
+                return None;
+            };
+            (world.id == world_id).then(|| world_key(world))
+        })
 }
 
 /// Hold each member of `package` to the worlds it is given: a member given

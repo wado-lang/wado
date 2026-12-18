@@ -5,6 +5,7 @@
 //!     wado run -O2 --no-spectre-mitigation tools/cpu_expert_speed.wado
 
 use { println, Stdout } from "core:cli";
+use { Command } from "wasi:cli";
 use { Benchmark } from "core:benchmark";
 use { MonotonicClock } from "wasi:clocks";
 use { expert_row } from "../src/runtime/cpu_experts.wado";
@@ -12,7 +13,7 @@ use { EXPERT_BYTES, HIDDEN, activations, gpt_oss, projection, weights } from "./
 
 global EXPERTS: i32 = 40;
 
-export fn run() with (Stdout, MonotonicClock) {
+export(Command::run) fn run() with (Stdout, MonotonicClock) {
     let up_weights = weights(EXPERTS, 2 * HIDDEN, HIDDEN);
     let down_weights = weights(EXPERTS, HIDDEN, HIDDEN);
     let up = projection(&up_weights, 2 * HIDDEN, HIDDEN);

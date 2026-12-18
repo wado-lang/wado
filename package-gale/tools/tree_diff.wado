@@ -11,6 +11,7 @@
 //! ```
 
 use { println, eprintln, args, exit, Stdout, Stderr, Environment, Exit } from "core:cli";
+use { Command } from "wasi:cli";
 use fs from "core:fs";
 use { Preopens } from "core:fs";
 use { HashSet } from "core:collections";
@@ -291,7 +292,7 @@ fn read_tree(path: &String) -> Tree with (Preopens, Stderr, Exit) {
     return parse_tree(&text);
 }
 
-export fn run() with (Stdout, Stderr, Environment, Preopens, Exit) {
+export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit) {
     let paths = args();
     if paths.len() != 2 {
         eprintln("usage: tree_diff <jar.tree> <gale.tree>");

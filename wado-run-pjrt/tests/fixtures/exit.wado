@@ -1,5 +1,6 @@
 use { args, exit, Environment, Exit } from "core:cli";
+use { Command } from "wasi:cli";
 
-export fn run() with (Environment, Exit) {
+export(Command::run) fn run() with (Environment, Exit) {
     exit(u8::from_str(args()[0]).unwrap());
 }

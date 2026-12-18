@@ -7,6 +7,7 @@
 //! ```
 
 use { args, println, Stdout, Environment } from "core:cli";
+use { Command } from "wasi:cli";
 use { HashMap } from "core:collections";
 use { Process } from "core:process";
 use { changed_paths, source_diff } from "./eval.wado";
@@ -17,7 +18,7 @@ use { units } from "../src/units.wado";
 #[param(name = "show")]
 global SHOW: i32 = 0;
 
-export fn run() with (Stdout, Environment, Process) {
+export(Command::run) fn run() with (Stdout, Environment, Process) {
     let sha = args()[0];
     let paths = changed_paths(&sha);
     let diff = source_diff(&sha, &paths, "culprit", 2_000_000).unwrap();

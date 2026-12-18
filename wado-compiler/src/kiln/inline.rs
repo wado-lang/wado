@@ -6,9 +6,7 @@
 
 use sha2::{Digest, Sha256};
 
-use crate::ast::{
-    AttrEntry, AttrObject, AttrValue, ImportAttributes, Module, UseDecl, attr_value,
-};
+use crate::ast::{AttrEntry, AttrObject, AttrValue, ImportAttributes, Module, UseDecl, attr_value};
 use crate::compiler_host::{Code, Diagnostic, Severity};
 use crate::hashmap::IndexMap;
 use crate::module_path::{is_package_namespace, resolve_module_path, split_exported_file};
@@ -273,7 +271,6 @@ pub fn located_apart_message(
         second.decl_site().module,
     )
 }
-
 
 /// One generated import: the module declaring it, the manifest root its paths
 /// are read from, the package whose root they are named from, the `use`, and

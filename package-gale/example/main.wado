@@ -9,10 +9,11 @@
 //! a closure collided); that is now fixed, so this entry drives both.
 
 use { args, println, eprintln, exit, Stdout, Stderr, Environment, Exit } from "core:cli";
+use { Command } from "wasi:cli";
 use { eval as eval_arith } from "./eval.wado";
 use { eval as eval_logic } from "./logic.wado";
 
-export fn run() with (Stdout, Stderr, Environment, Exit) {
+export(Command::run) fn run() with (Stdout, Stderr, Environment, Exit) {
     let arguments = args();
     if arguments.len() != 2 {
         usage();

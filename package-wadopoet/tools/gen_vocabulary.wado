@@ -3,6 +3,7 @@
 //! prints. Reads the JSON's path on argv, prints the module to stdout.
 
 use { args, print, eprintln, exit, Stdout, Stderr, Environment, Exit } from "core:cli";
+use { Command } from "wasi:cli";
 use fs from "core:fs";
 use { Preopens } from "core:fs";
 use { from_string } from "core:json";
@@ -20,7 +21,7 @@ struct Vocabulary {
     prelude: List<PreludeName>,
 }
 
-export fn run() with (Stdout, Stderr, Environment, Preopens, Exit) {
+export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit) {
     let arguments = args();
     if arguments.len() != 1 {
         eprintln("usage: gen_vocabulary <wado-syntax.json>");
