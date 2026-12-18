@@ -1864,3 +1864,21 @@ test "an int32 the run computes meets an int32 the build folds as one element" {
     assert checked.elements["K"] == ElementKind::I32;
     assert checked.elements["Z"] == ElementKind::I32;
 }
+
+test "Dropout that trains is refused, since training draws random numbers" {
+    let legacy = `<ir_version: 3, opset_import: ["" : 6]> g (float[2] X) => (float[2] Y) {
+        Y = Dropout(X)
+    }`;
+    assert refused(legacy) == "Y = Dropout: is_test is 0, so it trains, which draws random numbers";
+    let unknown = `<ir_version: 8, opset_import: ["" : 13]> g (float[2] X, bool T) => (float[2] Y) <float R = {0.5}> {
+        Y = Dropout(X, R, T)
+    }`;
+    assert refused(unknown) == "Y = Dropout: training_mode is not known false at build time, and training draws random numbers";
+}
+
+test "Dropout's mask is computed from opset 10 on alone" {
+    let source = `<ir_version: 3, opset_import: ["" : 7]> g (float[2] X) => (float[2] Y) {
+        Y, M = Dropout(X)
+    }`;
+    assert refused(source) == "Y = Dropout: its mask is computed from opset 10 on alone";
+}

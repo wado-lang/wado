@@ -191,6 +191,38 @@ test "Mod of floats takes the divisor's sign, a zero's too" {
     );
 }
 
+test "Dropout copies the data" {
+    assert_agrees(#include_bytes("./operators/Dropout.onnx"), #include_str("./operators/Dropout.txt"), EXACT);
+}
+
+test "Dropout not training copies the data, whatever its ratio" {
+    assert_agrees(
+        #include_bytes("./operators/DropoutNotTraining.onnx"),
+        #include_str("./operators/DropoutNotTraining.txt"),
+        EXACT,
+    );
+}
+
+test "Dropout's mask is all ones" {
+    assert_agrees(#include_bytes("./operators/DropoutMask.onnx"), #include_str("./operators/DropoutMask.txt"), EXACT);
+}
+
+test "Dropout at opset 7 copies the data, whatever its ratio" {
+    assert_agrees(#include_bytes("./operators/DropoutRatio.onnx"), #include_str("./operators/DropoutRatio.txt"), EXACT);
+}
+
+test "Size counts the elements" {
+    assert_agrees(#include_bytes("./operators/Size.onnx"), #include_str("./operators/Size.txt"), EXACT);
+}
+
+test "Size of a scalar is 1" {
+    assert_agrees(#include_bytes("./operators/SizeOfScalar.onnx"), #include_str("./operators/SizeOfScalar.txt"), EXACT);
+}
+
+test "Size of no elements is 0" {
+    assert_agrees(#include_bytes("./operators/SizeOfEmpty.onnx"), #include_str("./operators/SizeOfEmpty.txt"), EXACT);
+}
+
 test "Pow of a tensor by a tensor" {
     assert_agrees(#include_bytes("./operators/PowTensor.onnx"), #include_str("./operators/PowTensor.txt"));
 }

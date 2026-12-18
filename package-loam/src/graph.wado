@@ -722,8 +722,9 @@ internal fn function_cut(node: &Node, kept: &HashSet<String>, opset: Option<i64>
         ..*node,
         outputs: node.outputs.into_iter().map(|o| if kept.contains(o) { o } else { "" }).collect(),
     };
-    // Which operands a body reads does not depend on their elements.
-    let Ok(Some(body)) = function_body(&cut, opset, &HashMap::new()) else {
+    // Which operands a body reads depends on neither their elements nor their
+    // values. A body that needs a value refuses without one, and stays uncut.
+    let Ok(Some(body)) = function_body(&cut, opset, &HashMap::new(), &HashMap::new()) else {
         return null;
     };
     return Option::Some([cut, undefined_reads(&body, &mut HashSet::new())]);
@@ -822,6 +823,8 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::Min, needed: 1, stretched: [], write: pairwise },
     Function { op: _::Clip, needed: 1, stretched: [], write: clip },
     Function { op: _::Mod, needed: 2, stretched: [], write: modulo },
+    Function { op: _::Dropout, needed: 1, stretched: [], write: dropout },
+    Function { op: _::Size, needed: 1, stretched: [], write: size },
     Function { op: _::Sum, needed: 1, stretched: [], write: summed },
     Function { op: _::Mean, needed: 1, stretched: [], write: summed },
     Function {
@@ -945,7 +948,8 @@ fn counted(n: i32, noun: String) -> String {
 /// becomes is fused as written ones are, so an operator gains no kernel of its
 /// own by being one. The body's tensors are named after the node's output.
 /// `elements` holds the element of each operand stage 0 has read, since a
-/// definition may compute in another than its operand's.
+/// definition may compute in another than its operand's, and `known` the value
+/// of each the build folded, since one may choose what the body is.
 ///
 /// - `Gelu` is ONNX's function (opset 20): `0.5 x (1 + erf(x / √2))`, or with
 ///   `approximate = "tanh"`, `0.5 x (1 + tanh(√(2/π) (x + 0.044715 x³)))`.
@@ -963,6 +967,7 @@ internal fn function_body(
     node: &Node,
     opset: Option<i64>,
     elements: &HashMap<String, ElementKind>,
+    known: &HashMap<String, Known>,
 ) -> Result<Option<List<Node>>, String> {
     let packed_attention = node.op == OnnxOp::ComMicrosoftGroupQueryAttention && !node.has_operand(1);
     let function = function_of(node.op);
@@ -974,6 +979,7 @@ internal fn function_body(
         node: *node,
         since: operator_form(node.op, opset).unwrap().since,
         elements: node.inputs.into_iter().map(|i| elements.get(i)).collect(),
+        known: node.inputs.into_iter().map(|i| known.get(i)).collect(),
     };
     let nodes = match function {
         Some(f) => body_written(&mut decomposed, f.needed, f.write)?,
@@ -996,6 +1002,8 @@ internal struct Decomposed {
     since: i64,
     /// Each operand's element, where it has one.
     elements: List<Option<ElementKind>> = [],
+    /// Each operand's value, where the build folded it.
+    known: List<Option<Known>> = [],
     read: List<String> = [],
 }
 
@@ -1469,6 +1477,58 @@ fn modulo(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), St
         }
     }
     body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
+    return Result::Ok(());
+}
+
+/// `Size`, "the total number of elements of the input tensor", as the one
+/// extent of the data flattened, a scalar.
+fn size(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let flat = body.binary(_::Reshape, &node.inputs[0], &body.ints([-1]));
+    body.output(body.binary(_::Reshape, &body.unary(_::Shape, &flat), &body.ints([])), &node);
+    return Result::Ok(());
+}
+
+/// `Dropout` in inference, which copies the data, its mask all ones: "If it is
+/// false, ratio is ignored and the operation mimics inference mode where nothing
+/// will be dropped from the input data and if mask is requested as output it
+/// will contain all ones." Training draws random numbers, so it is refused: a
+/// `training_mode` the build does not fold to false, or before opset 7 an
+/// `is_test` of 0, where "the output Y will either be a random dropout, or a
+/// simple copy of the input". Before opset 10 the mask is of the data's type,
+/// and before opset 7 "If is_test is nonzero, this output is not filled", so a
+/// mask is computed from opset 10 on alone.
+fn dropout(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    if decomposed.since < 7 && decomposed.int_attr("is_test")? == 0 {
+        return Result::Err(`${node.site()}: is_test is 0, so it trains, which draws random numbers`);
+    }
+    if decomposed.since < 12 {
+        decomposed.float_attr("ratio")?;
+    } else {
+        // A seed only draws the numbers training reads.
+        decomposed.attr("seed");
+    }
+    if node.has_operand(2)
+        && !decomposed.known[2] matches { Some(k) && k.elements matches { Bools(v) && !v.contains(&true) } } {
+        return Result::Err(
+            `${node.site()}: training_mode is not known false at build time, and training draws random numbers`,
+        );
+    }
+    let wants_mask = node.outputs.len() > 1 && node.outputs[1] != "";
+    if wants_mask && decomposed.since < 10 {
+        return Result::Err(`${node.site()}: its mask is computed from opset 10 on alone`);
+    }
+    let x = node.inputs[0];
+    if node.outputs[0] != "" {
+        body.output(x, &node);
+    }
+    if wants_mask {
+        body.output_to(_::Expand, [
+            body.truth(true),
+            body.unary(_::Shape, &x),
+        ], node.outputs[1]);
+    }
     return Result::Ok(());
 }
 

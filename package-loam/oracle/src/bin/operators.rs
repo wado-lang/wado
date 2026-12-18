@@ -1157,6 +1157,38 @@ fn cases() -> Vec<(String, Spec)> {
         edges("Acosh", &[1.0, 1.5, 3.0, 10.0, 100.0, 0.5]),
     );
 
+    // Inference copies the data at every opset, a mask of all ones beside it.
+    add("Dropout", unary("Dropout", &[]));
+    add(
+        "DropoutNotTraining",
+        Spec::new(
+            &[("A", float(&[2, 3]))],
+            one("Dropout", &["A", "R", "T"], &[]),
+        )
+        .inits(&[
+            ("R", floats(&[], &[0.5])),
+            ("T", tensor(BOOL, &[], &[0.0])),
+        ]),
+    );
+    add(
+        "DropoutMask",
+        Spec::new(
+            &[("A", float(&[2, 3]))],
+            vec![
+                node("Dropout", &["A"], &["D", "M"], &[]),
+                node("Cast", &["M"], &["Y"], &[to(FLOAT)]),
+            ],
+        ),
+    );
+    add("DropoutRatio", unary("Dropout", &[("ratio", f(0.3))]).opset(7));
+
+    let size = |dims: &[i64]| {
+        Spec::new(&[("A", float(dims))], one("Size", &["A"], &[])).out(INT64)
+    };
+    add("Size", size(&[2, 3, 4]));
+    add("SizeOfScalar", size(&[]));
+    add("SizeOfEmpty", size(&[2, 0]));
+
     add("Max", binary("Max", &[2, 3], &[3]));
     add("Min", binary("Min", &[2, 3], &[2, 1]));
     add("MaxOfThree", of_three("Max"));
@@ -2661,6 +2693,7 @@ fn raw(ty: i32, values: &[f64]) -> Vec<u8> {
             .flat_map(|v| (*v as i32).to_le_bytes())
             .collect(),
         UINT8 => values.iter().map(|v| *v as u8).collect(),
+        BOOL => values.iter().map(|v| u8::from(*v != 0.0)).collect(),
         INT64 => values
             .iter()
             .flat_map(|v| (*v as i64).to_le_bytes())
