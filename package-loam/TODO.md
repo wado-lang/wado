@@ -46,7 +46,7 @@ beside the roadmap and holds no item up.
    holds Loam to the specification and says why.
    - Bitwise and logic: `BitwiseAnd`, `BitwiseOr`, `BitwiseXor`,
      `BitwiseNot`, `BitShift`, and `Equal` over `bool`, which it refuses.
-   - Elementwise arithmetic: `Mod`, `Dropout` and `Size`.
+   - Elementwise arithmetic: `Dropout` and `Size`.
    - Reductions and scans: `ReduceMax`, `ReduceMin`, `ReduceProd`,
      `ReduceLogSumExp`, `ArgMin`, `CumSum`, `CumProd`, `LogCumSumExp`,
      `LogSoftmax` and `Hardmax`.

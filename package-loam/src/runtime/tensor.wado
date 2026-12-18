@@ -999,6 +999,8 @@ pub enum BinaryOp {
     Mul,
     Div,
     Pow,
+    /// C's `fmod`, exactly.
+    Rem,
     Maximum,
     Minimum,
     Eq,
@@ -1444,6 +1446,7 @@ fn binary_over(op: BinaryOp, a: &Slice<f32>, b: &Slice<f32>) -> List<f32> {
         _::Mul => pairwise(a, b, |x, y| x * y),
         _::Div => pairwise(a, b, |x, y| x / y),
         _::Pow => pairwise(a, b, |x, y| f32::pow(x, y)),
+        _::Rem => pairwise(a, b, |x, y| f32::fmod(x, y)),
         _::Maximum => pairwise(a, b, |x, y| f32::ieee754_max(x, y)),
         _::Minimum => pairwise(a, b, |x, y| f32::ieee754_min(x, y)),
         _::Eq => pairwise(a, b, |x, y| holds(x.ieee754_eq(y))),

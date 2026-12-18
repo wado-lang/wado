@@ -6311,6 +6311,7 @@ fn binary_wgsl(op: BinaryOp, a: String, b: String) -> String {
         _::Mul => `(${a} * ${b})`,
         _::Div => `(${a} / ${b})`,
         _::Pow => `pow_(${a}, ${b})`,
+        _::Rem => `fmod_(${a}, ${b})`,
         _::Maximum => `maximum_(${a}, ${b})`,
         _::Minimum => `minimum_(${a}, ${b})`,
         _::Eq => `holds_(ordered_(${a}, ${b}) && ${a} == ${b})`,
@@ -6361,6 +6362,30 @@ fn pow_(x: f32, y: f32) -> f32 {
         return magnitude;
     }
     return -magnitude;
+}
+
+// C's fmod, exactly: WGSL's `%` is `x - y * trunc(x / y)`, which rounds. Each
+// step subtracts |y| scaled by a power of two to within a factor of two of the
+// remainder, so the difference is exact.
+fn fmod_(x: f32, y: f32) -> f32 {
+    let ay = abs(y);
+    let infinity = non_finite(0x7f800000u);
+    if nan_(x) || nan_(y) || ay == 0.0 || abs(x) == infinity {
+        return non_finite(0x7fc00000u);
+    }
+    if ay == infinity {
+        return x;
+    }
+    var r = abs(x);
+    let ey = frexp(ay).exp;
+    while r >= ay {
+        var shift = frexp(r).exp - ey;
+        if ldexp(ay, shift) > r {
+            shift = shift - 1;
+        }
+        r = r - ldexp(ay, shift);
+    }
+    return bitcast<f32>(bitcast<u32>(r) | (bitcast<u32>(x) & 0x80000000u));
 }
 
 // WGSL lets an implementation assume no NaN, so one is told by its bits.

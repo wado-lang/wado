@@ -78,6 +78,8 @@ pub enum Binary {
     Minimum,
     Multiply,
     Power,
+    /// `a - trunc(a / b) * b`, exactly: the sign of `a`, as C's `fmod`.
+    Remainder,
     Subtract,
 }
 
@@ -2247,6 +2249,7 @@ fn binary_f32(op: Binary, a: f32, b: f32) -> f32 {
         _::Minimum => f32::ieee754_min(a, b),
         _::Multiply => a * b,
         _::Power => f32::pow(a, b),
+        _::Remainder => f32::fmod(a, b),
         _::Subtract => a - b,
     };
 }
@@ -2260,6 +2263,7 @@ fn binary_i64(op: Binary, a: i64, b: i64) -> i64 {
         _::Minimum => i64::min(a, b),
         _::Multiply => a * b,
         _::Power => unreachable(),
+        _::Remainder => a % b,
         _::Subtract => a - b,
     };
 }

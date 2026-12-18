@@ -185,13 +185,22 @@ pub fn elementwise<affine G: Graph>(
     let computed = g.unary(Unary::Acosh, &g.unary(Unary::Exponential, x));
     all = g.concatenate(&all, &computed, 0);
     for let op of [
-        Binary::Add, Binary::Divide, Binary::Maximum, Binary::Minimum, Binary::Multiply, Binary::Power, Binary::Subtract,
+        Binary::Add, Binary::Divide, Binary::Maximum, Binary::Minimum, Binary::Multiply, Binary::Power,
+        Binary::Remainder, Binary::Subtract,
     ] as List<Binary> {
         let computed = g.binary(op, x, y);
         all = g.concatenate(&all, &computed, 0);
     }
+    // A negative dividend, which keeps its sign.
+    let signed = g.binary(Binary::Remainder, y, x);
+    all = g.concatenate(&all, &signed, 0);
     let whole_x: G::Tensor<i64, [A]> = g.convert(x);
     let whole_y: G::Tensor<i64, [A]> = g.convert(y);
+    // Integers, none of the divisors zero.
+    let whole_product: G::Tensor<i64, [A]> = g.convert(&g.binary(Binary::Multiply, x, y));
+    let remainders = g.binary(Binary::Remainder, &whole_product, &g.binary(Binary::Add, &whole_x, &whole_y));
+    let from_remainders: G::Tensor<f32, [A]> = g.convert(&remainders);
+    all = g.concatenate(&all, &from_remainders, 0);
     for let direction of [
         Comparison::Eq, Comparison::Ne, Comparison::Ge, Comparison::Gt, Comparison::Le, Comparison::Lt,
     ] as List<Comparison> {

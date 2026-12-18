@@ -196,6 +196,24 @@ test "an integer quotient truncates toward zero, and one over a symbol only wher
     assert folding(elementwise(_::Div, ["S", "U"]), &k).unwrap_err() == "N / -2 truncates, which the build computes only for a dividend never negative over a positive number";
 }
 
+test "an integer remainder takes the dividend's sign, and is not folded over a symbol" {
+    let k = knowns([
+        [
+            "S",
+            Known {
+                extents: [1],
+                elements: Elements::integers([Poly::symbol(&"N")]),
+            },
+        ],
+        ["T", ints([1], [3])],
+        ["M", ints([1], [-7])],
+        ["Z", ints([1], [0])],
+    ]);
+    assert folded(elementwise(_::Mod, ["M", "T"]), k) == ints([1], [-1]);
+    assert folding(elementwise(_::Mod, ["M", "Z"]), &k).unwrap_err() == "-7 % 0 divides by zero";
+    assert folding(elementwise(_::Mod, ["S", "T"]), &k).unwrap_err() == "the remainder of N over 3 is not evaluated where a symbol stands for either";
+}
+
 fn half(v: f32, stored: Stored) -> Known {
     return Known {
         extents: [1],

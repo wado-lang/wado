@@ -167,6 +167,30 @@ test "Div by 0 is an infinity, and 0 by 0 is NaN" {
     assert_agrees(#include_bytes("./operators/DivByZero.onnx"), #include_str("./operators/DivByZero.txt"));
 }
 
+test "Mod of integers takes the divisor's sign" {
+    assert_agrees(#include_bytes("./operators/ModFloorInts.onnx"), #include_str("./operators/ModFloorInts.txt"), EXACT);
+}
+
+test "Mod of integers with fmod takes the dividend's sign" {
+    assert_agrees(#include_bytes("./operators/ModTruncInts.onnx"), #include_str("./operators/ModTruncInts.txt"), EXACT);
+}
+
+test "Mod of floats with fmod is C's fmod, exactly" {
+    assert_agrees(
+        #include_bytes("./operators/ModTruncFloats.onnx"),
+        #include_str("./operators/ModTruncFloats.txt"),
+        EXACT,
+    );
+}
+
+test "Mod of floats takes the divisor's sign, a zero's too" {
+    assert_agrees(
+        #include_bytes("./operators/ModFloorFloats.onnx"),
+        #include_str("./operators/ModFloorFloats.txt"),
+        EXACT,
+    );
+}
+
 test "Pow of a tensor by a tensor" {
     assert_agrees(#include_bytes("./operators/PowTensor.onnx"), #include_str("./operators/PowTensor.txt"));
 }

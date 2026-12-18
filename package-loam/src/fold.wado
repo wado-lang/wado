@@ -729,6 +729,7 @@ fn poly_op(op: Binary, l: &Poly, r: &Poly, site: &String) -> Result<Poly, String
         _::Subtract => in_int64(l.try_sub(r), overflow),
         _::Multiply => in_int64(l.try_mul(r), overflow),
         _::Divide => quotient(l, r, site, overflow),
+        _::Remainder => remainder(l, r),
         _::Power => Result::Err(`${op} of integers is not evaluated`),
         _::Maximum | _::Minimum => unreachable(),
     };
@@ -753,6 +754,19 @@ fn quotient(l: &Poly, r: &Poly, site: &String, overflow: String) -> Result<Poly,
         );
     }
     return Result::Ok(Poly::floor_div(l, r, site));
+}
+
+fn remainder(l: &Poly, r: &Poly) -> Result<Poly, String> {
+    let [Some(n), Some(d)] = [
+        l.as_constant(),
+        r.as_constant(),
+    ] else {
+        return Result::Err(`the remainder of ${*l} over ${*r} is not evaluated where a symbol stands for either`);
+    };
+    if d == 0 {
+        return Result::Err(`${n} % 0 divides by zero`);
+    }
+    return Result::Ok(Poly::constant(n % d));
 }
 
 /// An int64 the graph computed, or `overflow` where no polynomial holds it or
@@ -780,6 +794,7 @@ fn float_op(op: Binary, l: f32, r: f32) -> f32 {
         _::Multiply => l * r,
         _::Divide => l / r,
         _::Power => f32::pow(l, r),
+        _::Remainder => f32::fmod(l, r),
         _::Maximum | _::Minimum => unreachable(),
     };
 }

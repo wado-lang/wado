@@ -635,6 +635,8 @@ pub fn elementwise_op(op: OnnxOp) -> Option<ComputedOp> {
         _::Pow => ComputedOp::Binary(Binary::Power),
         _::Max => ComputedOp::Binary(Binary::Maximum),
         _::Min => ComputedOp::Binary(Binary::Minimum),
+        // Only `Mod`'s function body writes one, always with `fmod = 1`.
+        _::Mod => ComputedOp::Binary(Binary::Remainder),
         _::Equal => ComputedOp::Compare(Comparison::Eq),
         _::Greater => ComputedOp::Compare(Comparison::Gt),
         _::GreaterOrEqual => ComputedOp::Compare(Comparison::Ge),
