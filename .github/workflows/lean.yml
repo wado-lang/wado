@@ -1,7 +1,7 @@
 name: Lean
 
-# The proofs take longer than a pull request should wait, so they run nightly;
-# a scheduled task reads each night's result.
+# The proofs take longer than a pull request should wait, so they run nightly.
+# A failed night starts the `Lean fix` scheduled task, which repairs main.
 on:
   schedule:
     - cron: '30 18 * * *'
@@ -38,3 +38,18 @@ jobs:
       - name: Judge core:zlib against the specification
         if: always()
         run: mise run lean-zlib-check "$GITHUB_RUN_ID" 1000
+      # Only a scheduled run starts it: the task dispatches this workflow after
+      # merging its fix, and a failure there waits for the next night.
+      - name: Start the Lean fix task
+        if: failure() && github.event_name == 'schedule'
+        env:
+          FIRE_URL: ${{ secrets.LEAN_FIX_FIRE_URL }}
+          FIRE_TOKEN: ${{ secrets.LEAN_FIX_FIRE_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          curl --fail-with-body -sS -X POST "$FIRE_URL" \
+            -H "Authorization: Bearer $FIRE_TOKEN" \
+            -H "anthropic-beta: experimental-cc-routine-2026-04-01" \
+            -H "anthropic-version: 2023-06-01" \
+            -H "Content-Type: application/json" \
+            -d "{\"text\": \"$RUN_URL\"}"
