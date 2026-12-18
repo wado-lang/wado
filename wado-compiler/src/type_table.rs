@@ -4071,12 +4071,10 @@ impl TypeTable {
             "a trait is reached at no more arguments than it has parameters"
         );
         // Written flat: a pack's run is one tuple.
-        let per_param = crate::trait_solver::args_per_param(
-            args,
-            frame.params.len(),
-            frame.pack,
-            |run| self.make_tuple(run),
-        );
+        let per_param =
+            crate::trait_solver::args_per_param(args, frame.params.len(), frame.pack, |run| {
+                self.make_tuple(run)
+            });
         let mut slots = IndexMap::from_iter([(self.declared_param(frame.self_param), base)]);
         for (param, arg) in frame.params.iter().zip(per_param) {
             if let (Some(param), Some(arg)) = (param, arg) {

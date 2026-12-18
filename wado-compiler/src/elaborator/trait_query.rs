@@ -686,8 +686,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         slots.insert(self_slot, target);
         let mut header_space = ParamSpace::new();
         for supplied in trait_params_from_impl(&header.type_params, &trait_args) {
-            let arg = (supplied.written(&self.tysys.type_table))
-                .expect("defaults fill every argument");
+            let arg =
+                (supplied.written(&self.tysys.type_table)).expect("defaults fill every argument");
             slots.insert(slot(supplied.slot), arg);
             header_space.push((
                 ParamRef::declared(supplied.param, &self.tysys.resolutions),
