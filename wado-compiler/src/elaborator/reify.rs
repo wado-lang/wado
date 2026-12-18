@@ -5731,7 +5731,10 @@ impl<'a> Reify<'a> {
     fn bind_compound_hoist(&mut self, piece: &ast::Expr, ctx: &mut FunctionContext) -> TirExpr {
         let value = self.reify_expr(piece, ctx, None);
         let name = minted_name("ca", ctx.fresh_serial());
-        let runs_in = match (self.keying_prefixes.last_mut(), self.scoped_elements.last_mut()) {
+        let runs_in = match (
+            self.keying_prefixes.last_mut(),
+            self.scoped_elements.last_mut(),
+        ) {
             (Some(prefix), _) => prefix,
             (None, Some(element)) => &mut element.prefix,
             (None, None) => &mut self.compound_hoists.prelude,
