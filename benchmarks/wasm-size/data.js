@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797563557413,
+  "lastUpdate": 1797565321783,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -95757,6 +95757,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/bb7b823e6967086c4b4c9a3d9310777d23b25baa"
         },
         "date": 1797563556056,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7701,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25825,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 347133,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "52a2e6f42466f10ed28e7813a3a63325ccd8244a",
+          "message": "Merge pull request #3117 from wado-lang/gfx/exciting-noether-lunu8j\n\nrefactor(wir): carry the variant-case link on the WIR types",
+          "timestamp": "2026-12-18T12:26:23+09:00",
+          "tree_id": "6226dda090629da384a3b317326c1928b0c98053",
+          "url": "https://github.com/wado-lang/wado/commit/52a2e6f42466f10ed28e7813a3a63325ccd8244a"
+        },
+        "date": 1797565320902,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
