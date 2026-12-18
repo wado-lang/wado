@@ -162,7 +162,9 @@ that depends on another axiom, as `sorry` and `native_decide` do.
 - `crc32_eq_spec`: the table-driven CRC-32 the oracle runs equals the
   bit-at-a-time definition. `crcBit8_split` proves the step that makes a table
   possible: the eight bit steps of a byte split into those of its low byte and
-  a shift, since `crcBit_xor` makes each step linear over XOR.
+  a shift, since `crcBit_xor` makes each step linear over XOR. Known answers
+  check both definitions against zlib, which no proof here can: a CRC-32 or
+  Adler-32 that misread its RFC would still prove equal to its translation.
 - `TranslatedAdler32.adler32_eq`: the translated SIMD `adler32` returns
   `Zlib.adler32` of its bytes and leaves memory as it was. Decompression's
   checksum check calls it, and so does compression. The theorem takes a
