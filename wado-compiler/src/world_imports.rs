@@ -71,17 +71,19 @@ struct Authored {
 
 /// Every function of `flat` the author wrote, with what it brings in.
 fn brought_by_authored(flat: &FlatPackage) -> Vec<Authored> {
-    let interface_of: IndexMap<String, String> = (flat.cm_interface_registry.interfaces())
-        .flat_map(|interface| {
-            let path = interface.path;
-            (interface.functions.into_iter()).map(move |func| (func.cm_identifier(), path.clone()))
-        })
-        .collect();
+    let registry = &flat.cm_interface_registry;
+    // A world function of an imported component is under no interface.
+    let interface_of = |identifier: &str| {
+        let func = (registry.get_function(identifier))
+            .expect("a raw call names a function the registry holds");
+        (!func.is_world_function()).then(|| func.interface_path.clone())
+    };
     let streams: IndexMap<&str, String> = AmbientStream::ALL
         .into_iter()
         .map(|stream| {
-            let operation = stream.write_operation(&flat.cm_interface_registry);
-            (stream.write_builtin(), interface_of[&operation].clone())
+            let operation = stream.write_operation(registry);
+            let interface = interface_of(&operation).expect("a stream write is an interface's");
+            (stream.write_builtin(), interface)
         })
         .collect();
     let borrowed: Vec<_> = flat.functions.iter().map(|f| f.borrow()).collect();
@@ -103,12 +105,11 @@ fn brought_by_authored(flat: &FlatPackage) -> Vec<Authored> {
         if let Some(body) = &func.body {
             let mut raw = RawImports(Vec::new());
             raw.walk_block(body);
-            imports.extend(raw.0.into_iter().map(|identifier| {
-                interface_of
-                    .get(&identifier)
-                    .expect("a raw call names a function the registry holds")
-                    .clone()
-            }));
+            imports.extend(
+                raw.0
+                    .iter()
+                    .filter_map(|identifier| interface_of(identifier)),
+            );
             calls.insert(
                 key,
                 callees(body, &type_table)
