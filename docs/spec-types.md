@@ -852,7 +852,13 @@ test {
 A newtype implements every trait its base implements, and a reference to a
 newtype implements what the same reference to its base implements: an impl
 written for `&Wrap<A>` answers `&N` where `type N = Wrap<i32>`. It satisfies a bound
-the base satisfies (`fn max<T: Ord>(a: T, b: T)` takes two `Meters`). `for-of`
+the base satisfies (`fn max<T: Ord>(a: T, b: T)` takes two `Meters`).
+
+An associated type it inherits is substituted as an inherited method's
+signature is: each occurrence of the base becomes the newtype. Under
+`impl Out for B { type O = B; }`, `N::O` is `N`, the type `n.out()` returns.
+A trait reference that names the base asks for the base's own answer:
+`Meters: Add<i32>` has `Output = i32`. `for-of`
 iterates it as it iterates the base, by value and through `&`, and `collect()`
 builds it wherever it builds the base (`let b: ByteList = s.bytes().collect()`).
 

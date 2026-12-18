@@ -4046,15 +4046,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // link at a time and the nearest link carrying one wins. Registration
         // (below) still uses concrete_type_id so the monomorphizer can resolve
         // e.g. `MyBytes::Iter` when `MyBytes` is a newtype over `List<u8>`.
-        let links: Vec<(FqTypeName, Vec<TypeId>)> = {
+        let chain: Vec<TypeId> = {
             let tt = self.tysys.type_table.borrow();
-            let list_name = tt.compiler_struct_fq_name(CompilerItem::List);
             std::iter::successors(Some(referent.unwrap_or(concrete_type_id)), |&link| {
                 tt.link_below(link)
             })
-            .filter_map(|link| {
+            .collect()
+        };
+        let links: Vec<(usize, FqTypeName, Vec<TypeId>)> = {
+            let tt = self.tysys.type_table.borrow();
+            let list_name = tt.compiler_struct_fq_name(CompilerItem::List);
+            chain.iter().enumerate().filter_map(|(at, &link)| {
+                let named = |name: FqTypeName, args: Vec<TypeId>| Some((at, name, args));
                 if let Some((_, type_args)) = tt.instance_parts(link) {
-                    return Some((tt.fq_type_name(link).head_only(), type_args.to_vec()));
+                    return named(tt.fq_type_name(link).head_only(), type_args.to_vec());
                 }
                 match tt.get(link) {
                     // Primitives (`i32`, `f64`, `bool`, ...) can implement traits
@@ -4063,13 +4068,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     // the `i32::Err = ParseIntError` registration and leave
                     // `T::Err` unresolved at the caller's binding site.
                     ResolvedType::Struct { .. } | ResolvedType::Primitive(_) => {
-                        Some((tt.fq_type_name(link), vec![]))
+                        named(tt.fq_type_name(link), vec![])
                     }
-                    ResolvedType::Newtype { .. } => Some((
+                    ResolvedType::Newtype { .. } => named(
                         tt.fq_type_name(link).head_only(),
                         tt.declared_type_args(link).unwrap_or_default(),
-                    )),
-                    ResolvedType::BuiltinArray(elem) => Some((list_name.clone(), vec![*elem])),
+                    ),
+                    ResolvedType::BuiltinArray(elem) => named(list_name.clone(), vec![*elem]),
                     _ => None,
                 }
             })
@@ -4095,7 +4100,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let trait_env = self.tysys.trait_env.clone();
         let mut concrete_type_args = vec![];
         let mut impl_infos: Vec<ImplInfo> = vec![];
-        for (type_name, link_args) in links {
+        let mut climbed: Vec<(TypeId, TypeId)> = Vec::new();
+        for (at, type_name, link_args) in links {
+            climbed = chain[..=at].windows(2).map(|pair| (pair[0], pair[1])).collect();
             let receiver = match reference {
                 Some((kind, _)) => Receiver::RefTo(kind, type_name),
                 None => Receiver::Type(type_name),
@@ -4184,7 +4191,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
 
             let trait_ref = scope.impl_trait_ref(&info.trait_type, &info.target, info.trait_key);
-            scope.register_assoc_types(concrete_type_id, &trait_ref, &info.assoc_types);
+            scope.register_assoc_types(concrete_type_id, &trait_ref, &info.assoc_types, &climbed);
         }
         // An impl written for a reference answers it alone, as it does in
         // dispatch.
@@ -4279,17 +4286,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             );
 
             let trait_ref = scope.impl_trait_ref(&info.trait_type, &info.target, info.trait_key);
-            scope.register_assoc_types(concrete_type_id, &trait_ref, &info.assoc_types);
+            scope.register_assoc_types(concrete_type_id, &trait_ref, &info.assoc_types, &[]);
         }
     }
 
     /// Record each of `bindings` that resolves to a concrete type as `concrete`'s
-    /// associated type under `trait_ref`.
+    /// associated type under `trait_ref`, as [`TypeTable::inherited_by`] reads
+    /// it where the impl is a base's `concrete` reached up the newtype links
+    /// `climbed`.
     fn register_assoc_types(
         &mut self,
         concrete: TypeId,
         trait_ref: &TraitRef,
         bindings: &[ast::AssociatedTypeBinding],
+        climbed: &[(TypeId, TypeId)],
     ) {
         let impl_site = (
             trait_ref.decl,
@@ -4298,6 +4308,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         for binding in bindings {
             let resolved_id = self.resolve_assoc_binding(Some(&impl_site), binding);
             let mut table = self.tysys.type_table.borrow_mut();
+            let resolved_id = table.inherited_by(resolved_id, climbed, Some(&trait_ref.args));
             if table.binding_is_concrete(resolved_id) {
                 table.register_assoc_type_resolution(
                     concrete,

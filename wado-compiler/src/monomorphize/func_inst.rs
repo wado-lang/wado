@@ -1,6 +1,7 @@
 //! Function instantiation: creating concrete functions from generic definitions,
 //! collecting instantiation sites, variadic expansion, and method call resolution.
 
+use std::cell::RefCell;
 use std::mem;
 use std::sync::Arc;
 
@@ -833,7 +834,7 @@ impl Monomorphizer {
         &self,
         info: &LocalMethodName,
         substitution: &TypeArgMap,
-        type_table: &TypeTable,
+        type_table: &mut TypeTable,
     ) -> Option<TypeId> {
         if !info.is_type_param_receiver {
             return None;
@@ -2634,10 +2635,11 @@ impl Monomorphizer {
             return info;
         }
         let bound = |binder: &FqTypeName| self.named_answer(substitution, binder);
+        let type_table = RefCell::new(type_table);
         let args: Vec<FqTypeName> = trait_name
             .args()
             .iter()
-            .map(|arg| Self::trait_arg_at_instance(arg, &bound, type_table))
+            .map(|arg| Self::trait_arg_at_instance(arg, &bound, &type_table))
             .collect();
         info.with_trait_type_args(&args)
     }
@@ -2662,10 +2664,12 @@ impl Monomorphizer {
     /// A position the frame does not bind stays as written: the instance is
     /// still inside a template, and the substitution that does bind it settles
     /// its name.
+    /// `type_table` is lent to each node in turn, the rewrite holding no
+    /// borrow of it across one.
     fn trait_arg_at_instance(
         arg: &FqTypeName,
         bound: &impl Fn(&FqTypeName) -> Option<TypeId>,
-        type_table: &TypeTable,
+        type_table: &RefCell<&mut TypeTable>,
     ) -> FqTypeName {
         arg.rewrite(&|node| {
             // A family's projection is named at its arguments, which may be
@@ -2674,21 +2678,22 @@ impl Monomorphizer {
                 && !node.args().is_empty()
             {
                 let owning_trait = projected.owning_trait?;
-                let family = Self::family_at_instance(&projected, bound, type_table)?;
+                let family =
+                    Self::family_at_instance(&projected, bound, &mut type_table.borrow_mut())?;
                 let args: Vec<FqTypeName> = node
                     .args()
                     .iter()
                     .map(|arg| Self::trait_arg_at_instance(arg, bound, type_table))
                     .collect();
-                return Some(type_table.family_name_at(
+                return Some(type_table.borrow().family_name_at(
                     owning_trait,
                     projected.assoc,
                     family,
                     &args,
                 ));
             }
-            let answer = Self::type_at_instance(node, bound, type_table)?;
-            Some(type_table.fq_type_name(answer))
+            let answer = Self::type_at_instance(node, bound, &mut type_table.borrow_mut())?;
+            Some(type_table.borrow().fq_type_name(answer))
         })
     }
 
@@ -2698,7 +2703,7 @@ impl Monomorphizer {
     fn type_at_instance(
         node: &FqTypeName,
         bound: &impl Fn(&FqTypeName) -> Option<TypeId>,
-        type_table: &TypeTable,
+        type_table: &mut TypeTable,
     ) -> Option<TypeId> {
         if !node.args().is_empty() {
             return None;
@@ -2715,7 +2720,7 @@ impl Monomorphizer {
     fn family_at_instance(
         projected: &Projected<'_>,
         bound: &impl Fn(&FqTypeName) -> Option<TypeId>,
-        type_table: &TypeTable,
+        type_table: &mut TypeTable,
     ) -> Option<TypeId> {
         let owning_trait = projected.owning_trait?;
         let base_id = Self::type_at_instance(projected.base, bound, type_table)?;

@@ -4247,11 +4247,12 @@ impl TypeTable {
         // `inheriting` reads them, a generic impl among them: `ByteList`
         // answers `List<u8>`'s `AsSlice::Elem`.
         let mut receiver = concrete;
+        let mut climbed = Vec::new();
         loop {
             if let Some(resolved) =
                 self.receiver_projection_family(receiver, owning_trait, trait_args, assoc_name)
             {
-                return Some(resolved);
+                return Some(self.inherited_by(resolved, &climbed, trait_args));
             }
             // A scalar primitive's arithmetic is compiler-supplied, so nothing
             // registered its `Output`: it is the receiver itself, a newtype
@@ -4262,11 +4263,12 @@ impl TypeTable {
                 && self.is_scalar_primitive_like(receiver)
                 && trait_args.is_none_or(|args| args.iter().all(|&arg| arg == receiver))
             {
-                return Some(receiver);
+                return Some(self.inherited_by(receiver, &climbed, trait_args));
             }
             let ResolvedType::Newtype { base_type, .. } = self.get(receiver) else {
                 return None;
             };
+            climbed.push((receiver, *base_type));
             receiver = *base_type;
         }
     }
@@ -4430,21 +4432,11 @@ impl TypeTable {
     }
 
     /// Resolve `<concrete_id as trait_key>::assoc_name` for a caller that knows
-    /// which trait the projection came from. Writing no trait arguments, it
-    /// names the defaulted instantiation, else what the rest agree on.
-    pub fn resolve_assoc_type_of_trait(
-        &self,
-        concrete_id: TypeId,
-        trait_key: &DefId,
-        assoc_name: &str,
-    ) -> Option<TypeId> {
-        self.resolve_assoc_type_of_trait_at(concrete_id, trait_key, None, assoc_name)
-    }
-
-    /// [`Self::resolve_assoc_type_of_trait`] for a projection that knows the
-    /// arguments its trait is reached at, which pick the impl among several.
+    /// which trait the projection came from, at the arguments the trait is
+    /// reached at, which pick the impl among several. Writing none, it names the
+    /// defaulted instantiation, else what the rest agree on.
     pub fn resolve_assoc_type_of_trait_at(
-        &self,
+        &mut self,
         concrete_id: TypeId,
         trait_key: &DefId,
         trait_args: Option<&[TypeId]>,
@@ -4462,7 +4454,7 @@ impl TypeTable {
         {
             return Some(*base_type);
         }
-        self.inheriting(concrete_id, |receiver| {
+        let found = self.inheriting(concrete_id, |receiver| {
             self.assoc_type_resolutions
                 .get(&AssocTypeKey {
                     receiver: self.instance_key(receiver),
@@ -4470,25 +4462,59 @@ impl TypeTable {
                     assoc_name: assoc_name.to_string(),
                 })?
                 .at(trait_args)
-        })
-        .or_else(|| self.is_never(concrete_id).then_some(Self::NEVER))
+        });
+        match found {
+            Some((answer, climbed)) => Some(self.inherited_by(answer, &climbed, trait_args)),
+            None => self.is_never(concrete_id).then_some(Self::NEVER),
+        }
     }
 
-    /// Answer a receiver-keyed lookup, falling back to what a newtype inherits.
-    /// A newtype inherits its *immediate* base's impls (WEP 2026-01-29), so the
-    /// chain answers a link at a time: a middle link carrying its own impl is
-    /// what a jump to the base would step over.
-    fn inheriting<T>(&self, receiver: TypeId, lookup: impl Fn(TypeId) -> Option<T>) -> Option<T> {
+    /// Answer a receiver-keyed lookup, falling back to what a newtype inherits,
+    /// with each link climbed past, newtype first. A newtype inherits its
+    /// *immediate* base's impls (WEP 2026-01-29), so the chain answers a link at
+    /// a time: a middle link carrying its own impl is what a jump to the base
+    /// would step over. [`Self::inherited_by`] reads the answer at `receiver`.
+    fn inheriting<T>(
+        &self,
+        receiver: TypeId,
+        lookup: impl Fn(TypeId) -> Option<T>,
+    ) -> Option<(T, Vec<(TypeId, TypeId)>)> {
+        let mut climbed = Vec::new();
         let mut current = receiver;
         loop {
             if let Some(found) = lookup(current) {
-                return Some(found);
+                return Some((found, climbed));
             }
             let ResolvedType::Newtype { base_type, .. } = self.get(current) else {
                 return None;
             };
+            climbed.push((current, *base_type));
             current = *base_type;
         }
+    }
+
+    /// `answer`, read off the base at the end of `climbed`, as the newtype at
+    /// its start inherits it: each newtype in place of its base, as in an
+    /// inherited method's signature, so `type N = B` reads `B`'s `type O = B`
+    /// as `N`. A question whose `trait_args` name a base asks for that base's
+    /// own answer: `Meters: Add<i32>` is `i32`'s, `Output = i32`.
+    pub fn inherited_by(
+        &mut self,
+        answer: TypeId,
+        climbed: &[(TypeId, TypeId)],
+        trait_args: Option<&[TypeId]>,
+    ) -> TypeId {
+        let mut answer = answer;
+        for &(newtype, base) in climbed.iter().rev() {
+            let swap = IndexMap::from_iter([(base, newtype)]);
+            let names_base = (trait_args.into_iter().flatten())
+                .any(|&arg| self.replace_subterms(arg, &swap) != arg);
+            if names_base {
+                return answer;
+            }
+            answer = self.replace_subterms(answer, &swap);
+        }
+        answer
     }
 
     /// Resolve `assoc_name` on `concrete_id`, qualified by `owning_trait`,
@@ -4496,7 +4522,7 @@ impl TypeTable {
     // A projection built under a bound can name the trait that *declared* the
     // associated type while the impl registered it under a subtrait.
     pub fn resolve_assoc_type_qualified(
-        &self,
+        &mut self,
         concrete_id: TypeId,
         owning_trait: &DefId,
         trait_args: Option<&[TypeId]>,
@@ -4515,8 +4541,27 @@ impl TypeTable {
     ///
     /// Answers only when exactly one implemented trait declares the name;
     /// two make it a coin flip, so the caller must qualify with
-    /// [`Self::resolve_assoc_type_of_trait`] instead.
-    pub fn resolve_assoc_type(&self, concrete_id: TypeId, assoc_name: &str) -> Option<TypeId> {
+    /// [`Self::resolve_assoc_type_of_trait_at`] instead.
+    pub fn resolve_assoc_type(&mut self, concrete_id: TypeId, assoc_name: &str) -> Option<TypeId> {
+        let (answer, climbed) = self.assoc_type_up_the_chain(concrete_id, assoc_name)?;
+        Some(self.inherited_by(answer, &climbed, None))
+    }
+
+    /// [`Self::resolve_assoc_type`] once newtypes are erased, where no chain is
+    /// left to climb and so nothing to intern.
+    pub fn resolve_assoc_type_erased(&self, concrete_id: TypeId, assoc_name: &str) -> Option<TypeId> {
+        let (answer, climbed) = self.assoc_type_up_the_chain(concrete_id, assoc_name)?;
+        assert!(climbed.is_empty(), "newtypes are erased before lowering");
+        Some(answer)
+    }
+
+    /// [`Self::resolve_assoc_type`]'s answer where it is found, and the links
+    /// climbed to it, for [`Self::inherited_by`].
+    fn assoc_type_up_the_chain(
+        &self,
+        concrete_id: TypeId,
+        assoc_name: &str,
+    ) -> Option<(TypeId, Vec<(TypeId, TypeId)>)> {
         self.inheriting(concrete_id, |receiver| {
             let receiver = self.instance_key(receiver);
             one_assoc_answer(
@@ -4950,7 +4995,10 @@ impl TypeTable {
                 .map(|(_, candidate)| candidate)
                 .find(|&(_, a)| a == answer)
         });
-        resolved.or_else(|| self.resolve_generic_assoc_type_of_owner(concrete_id, assoc_name))
+        if let Some(((owner, answer), climbed)) = resolved {
+            return Some((owner, self.inherited_by(answer, &climbed, None)));
+        }
+        self.resolve_generic_assoc_type_of_owner(concrete_id, assoc_name)
     }
 
     /// [`Self::resolve_generic_assoc_type_mono`] with the trait whose generic

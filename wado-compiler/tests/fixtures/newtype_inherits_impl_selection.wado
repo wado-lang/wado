@@ -61,3 +61,47 @@ test "a primitive's arithmetic answers the newtype" {
     let c: Cm = sum(3 as Cm, 4 as Cm);
     assert c == 7 as Cm;
 }
+
+// An inherited associated type names the newtype where the base's impl named
+// the base, as an inherited method's signature does: `N::O` is `N`, the type
+// `n.out()` returns.
+
+trait Out with () {
+    type O;
+    fn out(&self) -> Self::O;
+}
+
+impl Out for B {
+    type O = B;
+    fn out(&self) -> B { return *self; }
+}
+
+fn out_of<T: Out>(t: T) -> T::O {
+    return t.out();
+}
+
+fn out_is_self<T: Out<O = T>>(t: T) -> T {
+    return t.out();
+}
+
+test "an inherited associated type names the newtype" {
+    let n: N = { v: 7 };
+    let direct: N = n.out();
+    let through: N = out_of(n);
+    let pinned: N = out_is_self(n);
+    assert (direct as B).v == 7;
+    assert (through as B).v == 7;
+    assert (pinned as B).v == 7;
+    let b: B = out_of(B { v: 1 });
+    assert b.v == 1;
+}
+
+fn tag_of_out<T: Out<O = U>, U: Tag>(t: T) -> i32 {
+    return t.out().tag();
+}
+
+test "an instance dispatches on the newtype the member names" {
+    let m: M = { v: 0 };
+    assert tag_of_out(m) == 3;
+    assert tag_of_out(B { v: 0 }) == 1;
+}
