@@ -454,11 +454,13 @@ fn remap_typedef(typedef: &mut WirTypeDef, remap: &IndexMap<u32, u32>) {
                 remap_type_id(super_id, remap);
             }
             // A case struct whose variant died is a plain struct from here on.
-            s.case_of = s.case_of.take().and_then(|mut case_of| {
-                let &new_idx = remap.get(&case_of.variant.index())?;
-                case_of.variant = WirTypeId::new(new_idx, Arc::from(case_of.variant.fq()));
-                Some(case_of)
-            });
+            s.case_of = s
+                .case_of
+                .take()
+                .filter(|case_of| remap.contains_key(&case_of.variant.index()));
+            if let Some(case_of) = &mut s.case_of {
+                remap_type_id(&mut case_of.variant, remap);
+            }
         }
         WirTypeDef::Variant(v) => {
             for case in &mut v.cases {
