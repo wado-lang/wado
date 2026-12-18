@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797580486612,
+  "lastUpdate": 1797584015953,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -95865,6 +95865,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 347133,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "80190d9533067d84447381577732a901844ded63",
+          "message": "Merge pull request #3121 from wado-lang/gfx/exciting-noether-lunu8j\n\nrefactor(wir): read every array element through one ArrayGet",
+          "timestamp": "2026-12-18T17:39:30+09:00",
+          "tree_id": "48f83be7a8a54f6f0b103806cb3b9666091de61d",
+          "url": "https://github.com/wado-lang/wado/commit/80190d9533067d84447381577732a901844ded63"
+        },
+        "date": 1797584015355,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7701,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25879,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 347119,
             "unit": "bytes"
           }
         ]
