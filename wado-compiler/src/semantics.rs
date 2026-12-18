@@ -1875,15 +1875,26 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
     }
 }
 
-/// What each `export(World::name)` in `entry` names, every target having
+impl Semantics {
+    /// What each `export(World::name)` in `module` names, in a program that
+    /// lowered.
+    pub(crate) fn export_mappings_in(&self, module: &ModuleSource) -> ExportMappings {
+        let resolutions = self
+            .resolutions()
+            .expect("a program that lowered has its resolutions");
+        export_mappings_of(&self.modules, module, resolutions)
+    }
+}
+
+/// What each `export(World::name)` in `module` names, every target having
 /// resolved to a world.
 fn export_mappings_of(
     modules: &IndexMap<ModuleSource, Module>,
-    entry: &ModuleSource,
+    module: &ModuleSource,
     resolutions: &Resolutions,
 ) -> ExportMappings {
     let defs = resolutions.defs();
-    let mappings = modules[entry]
+    let mappings = modules[module]
         .functions()
         .flat_map(|func| {
             func.export_targets.iter().map(move |target| ExportMapping {
@@ -1891,6 +1902,7 @@ fn export_mappings_of(
                 export_name: target.name.clone(),
                 function: defs.def_at(func.id),
                 function_name: func.name.clone(),
+                span: target.span,
             })
         })
         .collect();

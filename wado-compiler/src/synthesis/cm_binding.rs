@@ -24,7 +24,6 @@ use crate::hashmap::{IndexMap, IndexSet};
 
 use crate::ast::Type;
 use crate::canonical::{CanonicalIntrinsic, CmPayloadType};
-use crate::compiler_item::CompilerItem;
 use crate::component_model::{
     CmInterfaceRegistry, CmNameSink, CmTypeGen, ResourceExports, cm_payload_type_from_type_id,
     future_payload_rejection, is_cm_record_stream_element, stream_payload_rejection,
@@ -44,7 +43,6 @@ use crate::tir::{
 use crate::tir_visitor::TirRefVisitor;
 use crate::token::Span;
 use crate::type_table::TypeTable;
-use crate::unparse::unparse_type_into;
 use crate::world_registry::{ComponentExport, TEST_WORLD, WorldExportInfo, WorldInfo};
 
 use callback_export::{HostCalls, synthesize_callback_exports, synthesize_extern_slot_exports};
@@ -60,7 +58,7 @@ use task_return::{
     split_task_entry,
 };
 use type_fixup::{CmCallSites, collect_effect_calls_in_block, rewrite_calls_in_block};
-use types::{Boundary, Slot, flat_types_from_type_id};
+use types::{Boundary, Slot};
 pub use types::{
     LiftContext, cm_discriminant_byte_size, cm_flags_byte_size, cm_type_to_type_id,
     flatten_param_type,
@@ -408,7 +406,6 @@ fn named_decl_of(ty: &ResolvedType) -> Option<DefId> {
 /// Adapter functions flow through monomorphize → lower → optimize → codegen
 /// like any other function.
 pub fn generate_adapters(mut project: Package) -> Result<Package, Vec<SynthesisError>> {
-    validate_imports_representable(&project)?;
     let host_calls = generate_import_adapters(&mut project);
     synthesize_callback_exports(&mut project, &host_calls.callbacks);
     if host_calls.extern_slots {
@@ -536,7 +533,6 @@ fn synthesize_export_adapters(project: &mut Package) -> Result<(), SynthesisErro
         project.is_test_world(),
         "the compile refuses a target world it does not know"
     );
-    validate_export_mappings(project, selected_world, &entry_type_table)?;
     let world_name = selected_world.unwrap_or(TEST_WORLD).to_string();
     let exports = project.component_exports();
     let entry_source = project.entry_module_source.clone();
@@ -550,11 +546,6 @@ fn synthesize_export_adapters(project: &mut Package) -> Result<(), SynthesisErro
     let is_kiln_generator = project
         .world_registry
         .is_generator_world(&project.target_world);
-    // The test world's component carries its tests, not the `export fn`s.
-    if !project.is_test_world() {
-        validate_exports_representable(project, &entry_type_table)?;
-    }
-
     // Collect adapters in a read-only pass (synthesize_export_binding needs &tir_modules)
     let mut export_adapters: Vec<(String, String, Rc<RefCell<TirFunction>>)> = Vec::new();
     let mut post_returns: Vec<(String, String, Rc<RefCell<TirFunction>>)> = Vec::new();
@@ -579,24 +570,13 @@ fn synthesize_export_adapters(project: &mut Package) -> Result<(), SynthesisErro
                 .map(|(m, _)| m.clone())
                 .unwrap_or_else(|| entry_source.clone());
             let user_func_rc =
-                find_export_user_func(project, entry_module, &world_name, component_export)?;
-            {
-                let user_func = user_func_rc.borrow();
-                let tt = entry_type_table.borrow();
-                validate_boundary_representable(
-                    &user_func,
-                    &export.name,
-                    &tt,
-                    &project.tir_modules,
-                )?;
-                validate_world_signature_compatibility(
-                    &user_func,
-                    export,
-                    &tt,
-                    &project.tir_modules,
-                    &project.cm_interface_registry,
-                )?;
-            }
+                find_export_user_func(project, entry_module, &world_name, component_export);
+            validate_boundary_representable(
+                &user_func_rc.borrow(),
+                &export.name,
+                &entry_type_table.borrow(),
+                &project.tir_modules,
+            )?;
 
             let is_async_export = user_func_rc.borrow().is_async;
             // The function the binding calls. An async export's delivery lives
@@ -905,15 +885,14 @@ fn collect_named_types(ty: &Type, out: &mut IndexMap<String, IndexSet<String>>) 
 /// synthesized `respond`, otherwise the one entry-module function providing it
 /// ([`ExportMappings::provided_export`]).
 ///
-/// A world export with no function at all is a missing entry point, never
-/// silently stubbed. The test world exports `test` blocks instead, and reaches
-/// this lookup only for an export some `export(…)` names.
+/// The world conformance check gave every export of a world the entry targets
+/// exactly one provider, and a library world's exports are the entry's own.
 fn find_export_user_func(
     project: &Package,
     entry_module: &TirModule,
     world: &str,
     component_export: ComponentExport<'_>,
-) -> Result<Rc<RefCell<TirFunction>>, String> {
+) -> Rc<RefCell<TirFunction>> {
     let export = component_export.info();
     assert!(
         component_export.is_world() || export.reexport_origin.is_some(),
@@ -925,173 +904,101 @@ fn find_export_user_func(
                 || project.export_mappings.iter().all(|m| m.world != world),
             "a re-export arises only in a library world, which no `export(…)` can name"
         );
-        return project
-            .tir_modules
-            .get(origin_module)
-            .and_then(|m| {
-                m.functions
-                    .iter()
-                    .find(|f| f.borrow().name == *origin_name)
-                    .cloned()
-            })
-            .ok_or_else(|| {
-                format!(
-                    "re-exported function `{}` (origin `{}`) is not defined",
-                    export.name, origin_name
-                )
-            });
+        return project.tir_modules[origin_module]
+            .functions
+            .iter()
+            .find(|f| f.borrow().name == *origin_name)
+            .expect("a re-export names a function its origin module defines")
+            .clone();
     }
-
     let mut providers = entry_module.functions.iter().filter(|f| {
         project.export_mappings.provided_export(world, &f.borrow()) == Some(export.name.as_str())
     });
-    match (providers.next(), providers.next()) {
-        (Some(f), None) => Ok(f.clone()),
-        (Some(first), Some(second)) => Err(format!(
-            "both `fn {}` and `fn {}` provide the export `{}`; keep one of them",
-            first.borrow().name,
-            second.borrow().name,
-            component_export.key(),
-        )),
-        (None, _)
-            if entry_module
-                .functions
-                .iter()
-                .any(|f| f.borrow().name == export.name && !f.borrow().is_export) =>
-        {
-            Err(format!(
-                "function `{}` exists but is not marked with `export` keyword. \
-                 Add `export` to make it a world entry point: `export fn {}(...)`",
-                export.name, export.name
-            ))
-        }
-        (None, _) => Err(format!(
-            "function `{}` is required as a world entry point but is not defined. \
-             Define it with: `export fn {}(...)`",
-            export.name, export.name
-        )),
-    }
+    let provider = providers
+        .next()
+        .expect("world conformance gives each export a provider");
+    assert!(
+        providers.next().is_none(),
+        "world conformance gives each export one provider"
+    );
+    provider.clone()
 }
 
-/// Each `export(World::name)` names an export its world declares, with one
-/// provider and a signature that world accepts. The selected world's exports
-/// have their signatures checked where the binding is synthesized; this checks
-/// the rest.
-fn validate_export_mappings(
-    project: &Package,
-    selected_world: Option<&str>,
-    entry_type_table: &RefCell<TypeTable>,
+/// What a compile puts on its component's surface.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Surface {
+    /// Every `export fn`, whether or not a world names it.
+    Exports,
+    /// The test world's tests, in place of the `export fn`s.
+    Tests,
+}
+
+/// Every signature a program module puts on the boundary has a Component Model
+/// representation: an `export fn` on `surface`, and a `#[cm]` operation, which
+/// crosses in the other direction. Judged before anything flattens those
+/// types, since the CM type engine recurses without a depth guard.
+pub(crate) fn validate_boundary_signatures(
+    tir_modules: &IndexMap<ModuleSource, TirModule>,
+    surface: Surface,
 ) -> Result<(), SynthesisError> {
-    let entry_module = &project.tir_modules[&project.entry_module_source];
-    for mapping in &project.export_mappings {
-        let world = mapping.world.as_str();
-        if !project.world_registry.has_world(world) {
-            return Err(format!(
-                "`export(…) fn {}` names the world `{world}`, which no compilation can \
-                 target; only a standard library world can be",
-                mapping.function_name
-            )
-            .into());
-        }
-        let Some(export) = project
-            .world_registry
-            .get_export(world, &mapping.export_name)
-        else {
-            return Err(format!(
-                "world `{world}` has no export `{}` for `fn {}` to provide",
-                mapping.export_name, mapping.function_name
-            )
-            .into());
+    for (source, module) in tir_modules.iter().filter(|(s, _)| s.is_program()) {
+        let in_module = |error: SynthesisError| SynthesisError {
+            module: Some(Box::new(source.clone())),
+            ..error
         };
-        let func =
-            find_export_user_func(project, entry_module, world, ComponentExport::World(export))?;
-        if selected_world == Some(world) {
-            continue;
+        let tt = module.type_table.borrow();
+        let exports = module.functions.iter().map(|f| f.borrow());
+        for func in exports.filter(|f| f.is_export && surface == Surface::Exports) {
+            validate_boundary_representable(&func, &func.name, &tt, tir_modules)
+                .map_err(in_module)?;
         }
-        validate_world_signature_compatibility(
-            &func.borrow(),
-            export,
-            &entry_type_table.borrow(),
-            &project.tir_modules,
-            &project.cm_interface_registry,
-        )?;
+        validate_imports_representable(module, &tt, tir_modules).map_err(in_module)?;
     }
     Ok(())
 }
 
-/// Every `export fn` lands on the component's surface, not just the ones the
-/// world names, so each signature has to be representable there. Without this
-/// an extra export reaches WIT emit, which only warns and drops the section.
-fn validate_exports_representable(
-    project: &Package,
-    entry_type_table: &RefCell<TypeTable>,
+/// A `#[cm]` operation crosses the boundary in the other direction from an
+/// export, so its signature needs a representation as an export's does.
+fn validate_imports_representable(
+    module: &TirModule,
+    tt: &TypeTable,
+    tir_modules: &IndexMap<ModuleSource, TirModule>,
 ) -> Result<(), SynthesisError> {
-    let tt = entry_type_table.borrow();
-    for (source, module) in &project.tir_modules {
-        if !source.is_program() {
-            continue;
-        }
-        for func in &module.functions {
-            let func = func.borrow();
-            if func.is_export {
-                validate_boundary_representable(&func, &func.name, &tt, &project.tir_modules)?;
+    let operations = module.effects.iter().flat_map(|e| &e.operations).chain(
+        module
+            .resources
+            .iter()
+            .filter(|r| r.type_params.is_empty())
+            .flat_map(|r| &r.operations),
+    );
+    for op in operations.filter(|op| op.cm_name.is_some()) {
+        let result = if op.is_async {
+            tt.as_async_call(op.return_type)
+                .expect("an async operation returns an `AsyncCall`")
+        } else {
+            op.return_type
+        };
+        // A closure crosses as an extern handle; the elaborator checked its
+        // shape. A synchronous operation's own `&ListView<T>` parameter
+        // crosses as the `list<T>` it lends, so only its `T` is checked.
+        let values = op.params.iter().filter_map(|p| {
+            if tt.function_signature(p.type_id).is_some() {
+                return None;
             }
-        }
-    }
-    Ok(())
-}
-
-/// A `#[cm]` operation a user module declares crosses the boundary in the
-/// other direction, so its signature needs a representation as an export's does.
-fn validate_imports_representable(project: &Package) -> Result<(), SynthesisError> {
-    let tt = entry_type_table(project);
-    let tt = tt.borrow();
-    for (source, module) in &project.tir_modules {
-        if !source.is_program() {
-            continue;
-        }
-        let operations = module.effects.iter().flat_map(|e| &e.operations).chain(
-            module
-                .resources
-                .iter()
-                .filter(|r| r.type_params.is_empty())
-                .flat_map(|r| &r.operations),
-        );
-        for op in operations.filter(|op| op.cm_name.is_some()) {
-            let result = if op.is_async {
-                tt.as_async_call(op.return_type)
-                    .expect("an async operation returns an `AsyncCall`")
-            } else {
-                op.return_type
-            };
-            // A closure crosses as an extern handle; the elaborator checked its
-            // shape. A synchronous operation's own `&ListView<T>` parameter
-            // crosses as the `list<T>` it lends, so only its `T` is checked.
-            let values = op.params.iter().filter_map(|p| {
-                if tt.function_signature(p.type_id).is_some() {
-                    return None;
-                }
-                let lent = (!op.is_async)
-                    .then(|| tt.list_view_ref_element(p.type_id))
-                    .flatten();
-                Some((lent.unwrap_or(p.type_id), p.span))
-            });
-            signature_representable(
-                values,
-                (result, op.span),
-                Boundary::Import,
-                &tt,
-                &project.tir_modules,
-            )
+            let lent = (!op.is_async)
+                .then(|| tt.list_view_ref_element(p.type_id))
+                .flatten();
+            Some((lent.unwrap_or(p.type_id), p.span))
+        });
+        signature_representable(values, (result, op.span), Boundary::Import, tt, tir_modules)
             .map_err(|(reason, span)| {
                 SynthesisError::at(span, format!("import function `{}`: {reason}", op.name))
             })?;
-        }
     }
     Ok(())
 }
 
-fn validate_boundary_representable(
+pub(crate) fn validate_boundary_representable(
     user_func: &TirFunction,
     export_name: &str,
     tt: &TypeTable,
@@ -1133,120 +1040,6 @@ fn signature_representable(
             )
             .map_err(|reason| (reason, span))
         })
-}
-
-/// The boundary carries what the world declares, so the export's signature has
-/// to agree with it: the same arity, and every type lowering to the same flat
-/// Component Model values. Anything else reaches the host as a value nothing
-/// named.
-fn validate_world_signature_compatibility(
-    user_func: &TirFunction,
-    export: &WorldExportInfo,
-    tt: &TypeTable,
-    tir_modules: &IndexMap<ModuleSource, TirModule>,
-    registry: &CmInterfaceRegistry,
-) -> Result<(), SynthesisError> {
-    let at = |span: Span| move |message: String| SynthesisError::at(span, message);
-    if user_func.params.len() != export.params.len() {
-        return Err(at(user_func.span)(format!(
-            "export function `{}` has {} parameter(s), \
-             but the world expects {} parameter(s)",
-            export.name,
-            user_func.params.len(),
-            export.params.len()
-        )));
-    }
-    for (user_param, (world_name, world_ty)) in user_func.params.iter().zip(&export.params) {
-        validate_flat_shape_agrees(
-            &format!(
-                "parameter `{world_name}` of export function `{}`",
-                export.name
-            ),
-            user_param.type_id,
-            world_ty,
-            tt,
-            tir_modules,
-            registry,
-        )
-        .map_err(at(user_param.span))?;
-    }
-    let Some(world_return) = export.return_type.as_ref() else {
-        return Ok(());
-    };
-    validate_result_wrapper_agrees(user_func, export, world_return, tt, registry)
-        .map_err(at(user_func.span))?;
-    if matches!(tt.get(user_func.return_type), ResolvedType::Unit) {
-        // The unit the wrapper check let through is delivered as the world's
-        // own `Ok(())`, so there is no user shape left to compare.
-        return Ok(());
-    }
-    validate_flat_shape_agrees(
-        &format!("the return type of export function `{}`", export.name),
-        user_func.return_type,
-        world_return,
-        tt,
-        tir_modules,
-        registry,
-    )
-    .map_err(at(user_func.span))
-}
-
-/// A `Result` world return needs a `Result` export, which flat shapes alone do
-/// not say: `i32` and `Result<(), ()>` both flatten to one `i32`. Unit stands in
-/// only for a `Result<(), _>`, which is all the synthesized `Ok(())` fills.
-fn validate_result_wrapper_agrees(
-    user_func: &TirFunction,
-    export: &WorldExportInfo,
-    world_return: &Type,
-    tt: &TypeTable,
-    registry: &CmInterfaceRegistry,
-) -> Result<(), String> {
-    let Type::Generic(world) = world_return else {
-        return Ok(());
-    };
-    if registry.type_decls().item_of(world_return) != Some(CompilerItem::Result)
-        || tt.is_result(user_func.return_type)
-    {
-        return Ok(());
-    }
-    let result_name = tt.compiler_variant_name(CompilerItem::Result);
-    let user_is_unit = matches!(tt.get(user_func.return_type), ResolvedType::Unit);
-    if user_is_unit && world.args.first().is_some_and(Type::is_unit) {
-        return Ok(());
-    }
-    let user_return_name = tt.name(user_func.return_type);
-    Err(format!(
-        "export function `{}` has return type `{user_return_name}`, \
-         but the world expects a `{result_name}<_, _>` (unit stands in only \
-         for a `{result_name}<(), _>`, which is all the `Ok(())` wrap fills). \
-         Change the signature to return the `{result_name}` the world declares.",
-        export.name
-    ))
-}
-
-/// Both sides name a type; they have to lower to the same flat CM values, or
-/// the adapter reads the boundary's words against a layout that is not theirs.
-fn validate_flat_shape_agrees(
-    site: &str,
-    user_type: TypeId,
-    world_type: &Type,
-    tt: &TypeTable,
-    tir_modules: &IndexMap<ModuleSource, TirModule>,
-    registry: &CmInterfaceRegistry,
-) -> Result<(), String> {
-    let user_flat = flat_types_from_type_id(user_type, tir_modules, tt);
-    let world_flat = registry.cm_flatten(world_type);
-    if user_flat == world_flat {
-        return Ok(());
-    }
-    let mut world_name = String::new();
-    unparse_type_into(world_type, &mut world_name);
-    Err(format!(
-        "{site} is `{}`, which lowers to different Component Model values than \
-         the world's `{world_name}`. Change the signature to the type the world \
-         declares.",
-        tt.name(user_type)
-    ))
 }
 
 /// Return strategy for a sync export in a task-return world, driven by the

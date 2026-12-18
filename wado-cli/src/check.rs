@@ -298,18 +298,15 @@ async fn check_package(
             give(&mut given_worlds, &generator, GENERATOR_WORLD_FQ);
         }
     }
-    // Every other entry, a generator or a member naming its own world, checked
-    // on its own as the manifest's are.
-    for (file, member, module) in &read {
-        if runs.contains_key(member) {
+    // A generator, checked on its own as the manifest's entries are: only its
+    // own compile adapts `generate` to the request it takes. The package
+    // compile judges a member naming its own world.
+    for (file, member, _) in &read {
+        // Past the manifest's entries, only a generator is given a world.
+        if runs.contains_key(member) || !given_worlds.contains_key(member) {
             continue;
         }
-        // Past the manifest's entries, only a generator is given a world.
-        let world = match given_worlds.get(member) {
-            Some(_) => CheckWorld::Target(GENERATOR_WORLD_FQ.to_string()),
-            None if module.names_its_world() => CheckWorld::Declared,
-            None => continue,
-        };
+        let world = CheckWorld::Target(GENERATOR_WORLD_FQ.to_string());
         let entry_project = load_nearest_manifest(file, &Disk).map_err(CliExit::error)?;
         let mut walked = Settled::default();
         let run = check_entry(file, world, entry_project, false, opts, &mut walked).await?;

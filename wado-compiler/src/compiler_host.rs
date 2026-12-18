@@ -280,6 +280,10 @@ pub enum Code {
     /// A package member that exports a function and that nothing gives a
     /// world, or whose `export(World::name)` names a world it was not given.
     MemberWorld,
+    /// An entry does not provide what a world it targets exports: an export
+    /// with no function or with two, an `export(World::name)` naming a world
+    /// or export there is none of, or a signature the world does not accept.
+    WorldConformance,
     /// A `use ... from "<path>"` names a generator, but no invocation produced a
     /// module for it, so there is nothing to import.
     KilnNoGeneratedModule,
@@ -440,6 +444,7 @@ impl std::fmt::Display for Code {
             Code::KilnProbeSignature => "KILN_PROBE_SIGNATURE",
             Code::TestWorldOnlyImport => "TEST_WORLD_ONLY_IMPORT",
             Code::MemberWorld => "MEMBER_WORLD",
+            Code::WorldConformance => "WORLD_CONFORMANCE",
             Code::KilnNoGeneratedModule => "KILN_NO_GENERATED_MODULE",
             Code::KilnGeneratedModified => "KILN_GENERATED_MODIFIED",
             Code::KilnHeaderMismatch => "KILN_HEADER_MISMATCH",

@@ -16,7 +16,8 @@ use crate::symbol::SymbolTable;
 use crate::synthesis::effect_dispatch::ResourceWrapperIndex;
 use crate::tir::{TirModule, TirTest};
 use crate::world_registry::{
-    self, ComponentExport, ExportMappings, GuestCallback, WorldExportInfo, WorldInfo, WorldRegistry,
+    self, ComponentExport, DEFAULT_WORLD, ExportMappings, GuestCallback, WorldExportInfo, WorldInfo,
+    WorldRegistry,
 };
 use std::sync::Arc;
 
@@ -203,7 +204,7 @@ impl Package {
             codegen_flags: CodegenFlags::default(),
             heat_map: HeatMap::default(),
             skip_validation: false,
-            target_world: "wasi:cli/command".to_string(),
+            target_world: DEFAULT_WORLD.to_string(),
             lib_world_info: None,
             export_mappings: ExportMappings::default(),
             interface_exports: Vec::new(),

@@ -142,11 +142,10 @@ generators and resolves dependencies exactly as `compile` / `run` do, writing
 what the generators produce and fetching what the cache lacks.
 
 With no file it checks every world `wado.toml` declares, exactly the targets
-`wado build` builds. It then checks each other member given a world for that
-world: a generator a clause names by path, and a module whose
-`export(World::name)` names its own. Last come the package's other members, its
-tests among them, as one compile. A member that exports a function and that
-nothing gives a world fails the check. Naming a directory checks that directory's project the same
+`wado build` builds, and each generator a clause names by path. Last come the
+package's other members, its tests among them, as one compile, which holds a
+module whose `export(World::name)` names its world to that world. A member that
+exports a function and that nothing gives a world fails the check. Naming a directory checks that directory's project the same
 way, so a workspace member needs no `cd`. It runs at `O0` since it throws the
 component away, so it reports everything a build would and skips the
 optimization loop, which is most of a large build's time.

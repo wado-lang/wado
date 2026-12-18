@@ -17,6 +17,7 @@ use crate::defs::DefId;
 use crate::kiln::GENERATOR_WORLD_FQ;
 use crate::module_source::ModuleSource;
 use crate::tir::TirFunction;
+use crate::token::Span;
 
 /// Well-known world name for the test world.
 ///
@@ -25,6 +26,9 @@ use crate::tir::TirFunction;
 /// that is not registered in the `WorldRegistry` (its exports are derived
 /// dynamically from the entry module's `TirTest` declarations).
 pub const TEST_WORLD: &str = "test";
+
+/// The world a program targets when nothing selects one.
+pub const DEFAULT_WORLD: &str = "wasi:cli/command";
 
 /// An operation of a guest effect a dependency component imports, which the
 /// program answers through its handler: the program's component nests the
@@ -212,6 +216,8 @@ pub struct ExportMapping {
     pub function: DefId,
     /// That function's name, for diagnostics.
     pub function_name: String,
+    /// The `World::name` written in the `export(…)`.
+    pub span: Span,
 }
 
 /// The interface a worker runs. A component that takes a worker's entry

@@ -107,7 +107,7 @@ use crate::module_path::entry_dir_of;
 use crate::resolve::Shadowed;
 use crate::token::widen;
 use crate::wit_consume::module_host_leaf_imports;
-use crate::world_registry::{TEST_WORLD, WorldExportInfo, WorldInfo};
+use crate::world_registry::{DEFAULT_WORLD, TEST_WORLD, WorldExportInfo, WorldInfo};
 pub use stdlib_snapshot::prelude_names;
 pub use stdlib_snapshot::prewarm as prewarm_stdlib_snapshot;
 pub mod niri;
@@ -137,6 +137,7 @@ pub mod wir_visitor;
 pub mod wit_bundle;
 pub mod wit_consume;
 pub mod wit_emit;
+mod world_conformance;
 pub mod world_registry;
 
 pub use analyze::Analyzer;
@@ -186,6 +187,7 @@ pub use parser::{ParseError, ParseErrorKind, Parser};
 use self_by_value::self_by_value_diagnostics;
 use self_comparison::self_comparison_diagnostics;
 use synthesis::SynthesisError;
+use synthesis::cm_binding::{Surface, validate_boundary_signatures};
 pub use token::Span;
 pub use trace::{TraceSink, set_sink as set_trace_sink};
 use wasm_module_calls::calls_out_of_wasm_modules;
@@ -819,9 +821,9 @@ impl PackageSources {
 
 /// Compile every member of `package` as one program, under `options`. Its
 /// entries' `pub` items are roots, what they reach is production code, and the
-/// rest of the members are its tests. Each entry's own compile judges the
-/// production code, so there this compile reports only the unused lints, which
-/// no single entry can decide.
+/// rest of the members are its tests. An entry given a world has a compile of
+/// its own, which judges what it reaches, so there this compile reports only
+/// the unused lints, which no single entry can decide.
 pub async fn compile_package<H: CompilerHost>(
     host: &H,
     package: PackageSources,
@@ -1978,7 +1980,12 @@ fn build_after_load<H: CompilerHost>(
     let liveness_scope = match &options.package {
         Some(package) => {
             let scope = package.scope(&load_result);
-            logger.defer_to_other_compiles(scope.production.iter().map(ModuleSource::source_path));
+            // A given entry has a compile of its own, which judges what it reaches.
+            let imports = |source: &ModuleSource| {
+                load_result.imports.get(source).map_or_else(Vec::new, |m| m.iter().collect())
+            };
+            let apart = reach(scope.given.keys(), imports);
+            logger.defer_to_other_compiles(apart.iter().map(ModuleSource::source_path));
             LivenessScope::Package(Box::new(scope))
         }
         None => LivenessScope::Compilation,
@@ -2067,6 +2074,38 @@ fn build_after_load<H: CompilerHost>(
         _ => false,
     };
 
+    // === Phase 6a: World conformance ===
+    let entries = match &liveness_scope {
+        LivenessScope::Package(package) => (package.entries.iter())
+            .map(|entry| {
+                let given = package.given.get(entry).cloned().unwrap_or_default();
+                (entry.clone(), given)
+            })
+            .collect(),
+        LivenessScope::Compilation => {
+            let world = target_world.as_deref().unwrap_or(DEFAULT_WORLD);
+            let given = (world != TEST_WORLD && options.lib_world.is_none())
+                .then(|| world.to_string())
+                .into_iter()
+                .collect();
+            vec![(sem.entry_module_source.clone(), given)]
+        }
+    };
+    // Conformance flattens signature types, which only a representable one
+    // survives.
+    let surface = if is_test_world {
+        Surface::Tests
+    } else {
+        Surface::Exports
+    };
+    let conforms = match validate_boundary_signatures(&sem.tir_modules, surface) {
+        Ok(()) => world_conformance::check_world_conformance(&sem, &entries, logger),
+        Err(error) => {
+            bail_with_synthesis(logger, vec![error]);
+            false
+        }
+    };
+
     // === Phase 6b: Effect, Purity and Move Checks ===
     let exported_host_interfaces = check_effects_and_moves(
         &mut sem,
@@ -2079,6 +2118,9 @@ fn build_after_load<H: CompilerHost>(
         options.lints,
         logger,
     )?;
+    if !conforms {
+        return Err(Bail);
+    }
 
     // === Phase 6c: Kiln `Options` descriptor extraction ===
     // An `Options` no descriptor describes fails here: no options table could

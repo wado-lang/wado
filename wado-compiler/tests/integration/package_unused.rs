@@ -375,6 +375,30 @@ fn a_member_naming_a_world_it_was_given_is_no_error() {
 }
 
 #[test]
+fn a_member_naming_its_world_is_held_to_its_signatures() {
+    let errors: Vec<(String, String)> = compile_package(
+        &[
+            ("lib.wado", "pub fn api() -> i32 { return 1; }"),
+            (
+                "tools/tool.wado",
+                r#"use { Command } from "wasi:cli"; export(Command::run) fn main(x: i32) { }"#,
+            ),
+        ],
+        Lints::default(),
+    )
+    .into_iter()
+    .filter(|d| d.code == Code::WorldConformance)
+    .map(|d| (d.span.map(|s| s.file).unwrap_or_default(), d.message))
+    .collect();
+    assert!(
+        matches!(&errors[..], [(file, message)]
+            if file.ends_with("tools/tool.wado")
+                && message.contains("has 1 parameter(s), but the world expects 0")),
+        "{errors:?}"
+    );
+}
+
+#[test]
 fn a_test_helper_nothing_reaches_is_never_used() {
     let diags = diagnostics();
     assert!(
