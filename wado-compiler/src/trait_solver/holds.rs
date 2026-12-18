@@ -2048,6 +2048,8 @@ fn match_target(
     let mut each = |a: &SolverType, b: &SolverType| match_target(a, b, bindings, deferred, unifier);
     match (target, ty) {
         (SolverType::Var(_), _) => unreachable!("an impl target holds no inference variable"),
+        // A spread may hold no element, so one type never stands for it.
+        (SolverType::Param(_), SolverType::Pack(_)) => false,
         (SolverType::Param(index), _) => match &bindings[*index as usize] {
             Some(Binding::One(bound)) => {
                 let bound = bound.clone();

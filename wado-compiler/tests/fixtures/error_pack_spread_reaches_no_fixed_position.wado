@@ -1,0 +1,22 @@
+// A spread may hold no element, so an impl naming a fixed position there does
+// not reach it: `W<[..P]>` in a variadic body is not a `W<[H, ..Tail]>`, as
+// `P` may be empty.
+
+struct W<T> {
+    t: T,
+}
+
+impl<H, ..Tail> W<[H, ..Tail]> {
+    fn head(&self) -> i32 {
+        return 1;
+    }
+}
+
+fn f<..P>(w: W<[..P]>) -> i32 {
+    return w.head();
+}
+
+export fn run() { }
+
+__DATA__
+{"compile_error": ":16:12:analysis error: no method 'head' found on type 'W<[..P]>'"}
