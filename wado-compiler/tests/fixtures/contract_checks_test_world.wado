@@ -155,6 +155,26 @@ test "unchecked Slice index past the view" {
     let _ = unchecked list.as_slice().slice(0, 2)[builtin::black_box(2)];
 }
 
+struct Pair {
+    x: i32,
+    y: i32,
+}
+
+global mut PAIR: Pair = Pair { x: 1, y: 0 };
+
+fn set(o: &mut i32, v: i32)
+    contract v >= 0
+{
+    *o = v;
+}
+
+test "a checked call writes through a global's field" {
+    set(&mut PAIR.x, 5);
+    assert PAIR.x == 5;
+    unchecked set(&mut PAIR.x, builtin::black_box(7));
+    assert PAIR.x == 7;
+}
+
 __DATA__
 {
     "test": {}

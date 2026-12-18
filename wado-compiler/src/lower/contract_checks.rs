@@ -34,7 +34,7 @@ use crate::tir::{
     TirExprKind, TirFunction, TirLocal, TirParam, TirPattern, TirStmt, TirStmtKind, TirUnaryOp,
     TypeId, assign_stmt,
 };
-use crate::tir_place::hoist_place;
+use crate::tir_place::{Respelled, hoist_place};
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, remap_locals};
 use crate::type_table::TypeTable;
 
@@ -878,7 +878,7 @@ impl Expander<'_> {
             .map(|local| later_args_run && local.is_mut)
             .collect();
         let type_table = self.type_table;
-        hoist_place(type_table, &slots_mut, place, &mut |part, _| {
+        hoist_place(type_table, &slots_mut, Respelled::Again, place, &mut |part, _| {
             self.bind(part, sink.reborrow());
         });
         let read = self.read_of(&arg.expr);

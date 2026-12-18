@@ -107,7 +107,7 @@ use crate::tir::{
     deref_to_layers, hold_hole, to_layers_of, wrapped_reference,
 };
 use crate::tir_place::{
-    PartBinder, Step, base_through, hoist_base, hoist_place, is_literal, local_index,
+    PartBinder, Respelled, Step, base_through, hoist_base, hoist_place, is_literal, local_index,
     reads_alike_later, reborrowed, source_root, strip_casts,
 };
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, remap_pattern_locals};
@@ -5535,7 +5535,7 @@ impl<'a> Reify<'a> {
                 return base_expr;
             }
             let name = minted_name("base", ctx.fresh_serial());
-            bind_taken(ctx, name, base_expr, &mut base_binding)
+            bind_taken(ctx, name, base_expr, LetStorage::Planned, &mut base_binding)
         });
         let ordered: Vec<usize> = (0..fields.len())
             .filter(|&i| !constant(self, &fields[i].value))
@@ -7665,14 +7665,17 @@ impl<'a> Reify<'a> {
         &self,
         ctx: &mut FunctionContext,
         place: &mut TirExpr,
-        walk: fn(&TypeTable, &[bool], &mut TirExpr, &mut PartBinder<'_>),
+        walk: fn(&TypeTable, &[bool], Respelled, &mut TirExpr, &mut PartBinder<'_>),
         what: &str,
         stmts: &mut Vec<TirStmt>,
     ) {
         let slots_mut: Vec<bool> = ctx.locals.iter().map(|local| local.is_mut).collect();
         let type_table = self.tysys.type_table.borrow();
-        walk(&type_table, &slots_mut, place, &mut |part, _| {
-            *part = bind_fresh(ctx, what, part.take(), stmts);
+        walk(&type_table, &slots_mut, Respelled::Again, place, &mut |part, storage| {
+            let value = part.take();
+            value.mark(|marks| marks.operand = true);
+            let name = minted_name(what, ctx.fresh_serial());
+            *part = bind_taken(ctx, name, value, storage, stmts);
         });
     }
 
@@ -11151,15 +11154,16 @@ fn bind_to_local(
     stmts: &mut Vec<TirStmt>,
 ) -> TirExpr {
     value.mark(|marks| marks.operand = true);
-    bind_taken(ctx, name, value, stmts)
+    bind_taken(ctx, name, value, LetStorage::Planned, stmts)
 }
 
 /// Bind `value`, which the source takes where it is evaluated, to a new local
-/// `name` that owns it as a `let` does, and answer the read of it.
+/// `name` holding it as `storage` says, and answer the read of it.
 fn bind_taken(
     ctx: &mut FunctionContext,
     name: String,
     value: TirExpr,
+    storage: LetStorage,
     stmts: &mut Vec<TirStmt>,
 ) -> TirExpr {
     let (type_id, span) = (value.type_id, value.span);
@@ -11171,7 +11175,7 @@ fn bind_taken(
             value: Some(value),
             is_mut: false,
             type_id,
-            storage: LetStorage::Planned,
+            storage,
         },
         span,
     ));

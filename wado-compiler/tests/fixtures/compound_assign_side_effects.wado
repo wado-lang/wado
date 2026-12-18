@@ -149,5 +149,12 @@ test "plain local x += 1 still works" {
     assert x == 15;
 }
 
+global mut HELD: Cell = Cell { value: 1 };
+
+test "a write to a global's field lands on the global" {
+    HELD.value += 1;
+    assert HELD.value == 2;
+}
+
 __DATA__
 {"test": {}}

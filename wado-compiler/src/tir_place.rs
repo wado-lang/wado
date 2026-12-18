@@ -330,20 +330,35 @@ pub fn mut_ref_detaches(type_table: &TypeTable, place: &TirExpr) -> bool {
 /// - A subscript is read once, unless nothing ahead of the place's second
 ///   spelling can change it: a literal, or a local whose slot is not `mut`.
 /// - A slot the path is rooted at holds the storage itself, so it is
-///   re-read: a local or a capture, and a global the place names whole. A
-///   global under a projection is read once, as another argument may replace
-///   it.
+///   re-read: a local, a capture, and a global, unless `respelled` says the
+///   second spelling stands in for a borrow. A borrow names the object a
+///   global held when it was taken, so there a global under a projection is
+///   read once.
 ///
 /// `slots_mut`, from [`slots_mut`], says which locals can be rebound.
 pub fn hoist_place(
     type_table: &TypeTable,
     slots_mut: &[bool],
+    respelled: Respelled,
     place: &mut TirExpr,
     bind: &mut PartBinder<'_>,
 ) {
     if !matches!(place.kind, TirExprKind::GlobalVarGet { .. }) {
-        hoist_steps(type_table, slots_mut, place, bind);
+        hoist_steps(type_table, slots_mut, respelled, place, bind);
     }
+}
+
+/// What a place's second spelling does, which decides whether a global under
+/// a projection is read once.
+#[derive(Clone, Copy)]
+pub enum Respelled {
+    /// It writes the place where the source writes it, or reads through it
+    /// again, so it names what the global holds then.
+    Again,
+    /// It stores back a copy a borrow of the place was lent, after the
+    /// borrower ran, so it names what the global held when the borrow was
+    /// taken.
+    ForBorrow,
 }
 
 /// Whether each local slot of a frame is `mut`: the parameters a closure keeps
@@ -360,6 +375,7 @@ pub type PartBinder<'b> = dyn FnMut(&mut TirExpr, LetStorage) + 'b;
 fn hoist_steps(
     type_table: &TypeTable,
     slots_mut: &[bool],
+    respelled: Respelled,
     place: &mut TirExpr,
     bind: &mut PartBinder<'_>,
 ) {
@@ -369,14 +385,14 @@ fn hoist_steps(
         | TirExprKind::Unary {
             op: TirUnaryOp::Deref,
             expr,
-        } => hoist_base(type_table, slots_mut, expr, bind),
+        } => hoist_base(type_table, slots_mut, respelled, expr, bind),
         // A borrow lends the place it is taken of.
         TirExprKind::Unary {
             op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
             expr,
-        } => hoist_place(type_table, slots_mut, expr, bind),
+        } => hoist_place(type_table, slots_mut, respelled, expr, bind),
         TirExprKind::Index { expr, index } => {
-            hoist_base(type_table, slots_mut, expr, bind);
+            hoist_base(type_table, slots_mut, respelled, expr, bind);
             hoist_subscript(slots_mut, index, bind);
         }
         TirExprKind::Call { func, args, .. }
@@ -386,7 +402,7 @@ fn hoist_steps(
             let container = args
                 .next()
                 .expect("an index accessor takes its container first");
-            hoist_base(type_table, slots_mut, &mut container.expr, bind);
+            hoist_base(type_table, slots_mut, respelled, &mut container.expr, bind);
             for subscript in args {
                 hoist_subscript(slots_mut, &mut subscript.expr, bind);
             }
@@ -396,6 +412,7 @@ fn hoist_steps(
             bind(place, LetStorage::Planned);
         }
         TirExprKind::Local { .. } | TirExprKind::Capture { .. } => {}
+        TirExprKind::GlobalVarGet { .. } if matches!(respelled, Respelled::Again) => {}
         _ => {
             if !is_literal(place) {
                 bind(place, LetStorage::Aliased);
@@ -410,6 +427,7 @@ fn hoist_steps(
 pub fn hoist_base(
     type_table: &TypeTable,
     slots_mut: &[bool],
+    respelled: Respelled,
     base: &mut TirExpr,
     bind: &mut PartBinder<'_>,
 ) {
@@ -424,7 +442,7 @@ pub fn hoist_base(
         _ if type_table.names_elsewhere(base.type_id) && !borrow => {
             bind(base, LetStorage::Aliased);
         }
-        _ => hoist_steps(type_table, slots_mut, base, bind),
+        _ => hoist_steps(type_table, slots_mut, respelled, base, bind),
     }
 }
 

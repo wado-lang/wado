@@ -20,7 +20,7 @@ use crate::tir::{
     TirStmt, TirStmtKind, TirUnaryOp, TypeId, assign, capture_source_locals,
 };
 use crate::tir_place::{
-    Step, hoist_place, is_literal, mut_ref_detaches, past_reinterprets, past_reinterprets_mut,
+    Respelled, Step, hoist_place, is_literal, mut_ref_detaches, past_reinterprets, past_reinterprets_mut,
     root, slots_mut, step,
 };
 use crate::tir_visitor::{TirOptVisitor, TirRefVisitor, opt_walk_expr, opt_walk_stmt};
@@ -852,6 +852,7 @@ impl WriteBack<'_> {
             hoist_place(
                 self.type_table,
                 &slots_mut,
+                Respelled::ForBorrow,
                 &mut place,
                 &mut |step, storage| {
                     self.hoist_argument(step, &mut prefix, storage);

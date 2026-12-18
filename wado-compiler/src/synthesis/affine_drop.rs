@@ -35,7 +35,7 @@ use crate::tir::{
     TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirMatchArm, TirPattern, TirStmt,
     TirStmtKind, TirUnaryOp, TypeId, field_access,
 };
-use crate::tir_place::{Step, field_root, hoist_place, mut_ref_detaches, slots_mut, step_mut};
+use crate::tir_place::{Respelled, Step, field_root, hoist_place, mut_ref_detaches, slots_mut, step_mut};
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
 use crate::token::Span;
 use crate::type_table::{TypeMemo, TypeTable};
@@ -1999,6 +1999,7 @@ fn replace_projection(mut place: TirExpr, value: TirExpr, span: Span, cx: &mut C
     hoist_place(
         &type_table.borrow(),
         &slots_mut,
+        Respelled::ForBorrow,
         &mut place,
         &mut |step, storage| {
             let step_type = step.type_id;
