@@ -330,10 +330,11 @@ pub fn mut_ref_detaches(type_table: &TypeTable, place: &TirExpr) -> bool {
 /// - A subscript is read once, unless nothing ahead of the place's second
 ///   spelling can change it: a literal, or a local whose slot is not `mut`.
 /// - A slot the path is rooted at holds the storage itself, so it is
-///   re-read: a local, a capture, and a global, unless `respelled` says the
-///   second spelling stands in for a borrow. A borrow names the object a
-///   global held when it was taken, so there a global under a projection is
-///   read once.
+///   re-read: a local, a capture, and a global.
+/// - Where `respelled` says the second spelling stands in for a borrow, the
+///   place names the objects the borrow reached when it was taken: a global
+///   under a projection is read once, and so is the reference an index
+///   accessor or a borrow along the path yields.
 ///
 /// `slots_mut`, from [`slots_mut`], says which locals can be rebound.
 pub fn hoist_place(
@@ -348,16 +349,16 @@ pub fn hoist_place(
     }
 }
 
-/// What a place's second spelling does, which decides whether a global under
-/// a projection is read once.
+/// What a place's second spelling does, which decides whether a step that
+/// reaches another object anew each time is read once: a global under a
+/// projection, an index accessor's element, a borrow.
 #[derive(Clone, Copy)]
 pub enum Respelled {
     /// It writes the place where the source writes it, or reads through it
-    /// again, so it names what the global holds then.
+    /// again, so it names what those steps reach then.
     Again,
     /// It stores back a copy a borrow of the place was lent, after the
-    /// borrower ran, so it names what the global held when the borrow was
-    /// taken.
+    /// borrower ran, so it names what they reached when the borrow was taken.
     ForBorrow,
 }
 
@@ -432,11 +433,13 @@ pub fn hoist_base(
     bind: &mut PartBinder<'_>,
 ) {
     // A borrow, and the element an index accessor lends, are taken afresh
-    // of a place, which is laid out instead.
-    let borrow = match &base.kind {
-        TirExprKind::Call { func, .. } => is_index_accessor(func, type_table.compiler_items()),
-        _ => matches!(step(base), Some((Step::Ref | Step::MutRef, _))),
-    };
+    // of a place, which is laid out instead, unless the second spelling
+    // stands in for a borrow: that names the object first reached.
+    let borrow = matches!(respelled, Respelled::Again)
+        && match &base.kind {
+            TirExprKind::Call { func, .. } => is_index_accessor(func, type_table.compiler_items()),
+            _ => matches!(step(base), Some((Step::Ref | Step::MutRef, _))),
+        };
     match base.kind {
         TirExprKind::Local { index, .. } if !slots_mut[index as usize] => {}
         _ if type_table.names_elsewhere(base.type_id) && !borrow => {

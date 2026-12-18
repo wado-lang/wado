@@ -115,3 +115,30 @@ test "a field of a list element" {
     assert old matches { A(3) };
     assert owners[0].phase matches { _::B };
 }
+
+fn cleared(holders: &mut List<Holder>) -> Phase {
+    holders.truncate(0);
+    return Phase::B;
+}
+
+fn refilled(holders: &mut List<Holder>) -> Phase {
+    holders.truncate(0);
+    holders.push(Holder { phase: Phase::A(9) });
+    return Phase::B;
+}
+
+// The element is lent before the value runs, so the store lands on it even
+// where the value empties the list or refills it with another element.
+test "a list element the value removes still names the place" {
+    let mut holders: List<Holder> = [Holder { phase: Phase::A(1) }];
+    let old = builtin::replace(&mut holders[0].phase, cleared(&mut holders));
+    assert old matches { A(1) };
+    assert holders.is_empty();
+}
+
+test "a list element the value replaces still names the place" {
+    let mut holders: List<Holder> = [Holder { phase: Phase::A(1) }];
+    let old = builtin::replace(&mut holders[0].phase, refilled(&mut holders));
+    assert old matches { A(1) };
+    assert holders[0].phase matches { A(9) };
+}

@@ -231,6 +231,17 @@ test "a later argument rebinding the place's index does not move the store" {
     assert bs[1].item matches { _::Empty };
 }
 
+test "a later argument removing the place's element does not move the store" {
+    let mut bs: List<Bag> = [Bag { item: Payload::Empty, tick: 0 }];
+    let kept = bs[0];
+    set_to(&mut bs[0].item, emptied: {
+        bs.truncate(0);
+        Payload::Text(`ab`)
+    });
+    assert bs.is_empty();
+    assert kept.item matches { _::Empty };
+}
+
 // The callee expression runs before the arguments, so the place must not be
 // read until it has.
 test "an indirect callee runs before the place is read" {
