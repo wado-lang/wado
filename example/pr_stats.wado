@@ -26,7 +26,7 @@ struct Options {
     // every pull request by the month it opened in.
 
     merged: bool = false,
-    top: i32 = 8,
+    top: u16 = 8,
 }
 
 struct PrRecord {
@@ -39,19 +39,19 @@ struct PrRecord {
 global NO_TYPE: String = "-";
 
 // The Conventional Commits type of a title, lowercased: what precedes the
-// first `:`, less a `(scope)` and a `!`. A title whose prefix is not one word of
-// letters and hyphens has none.
+// first `: `, less a `!` and then a `(scope)` that ends it. A title whose prefix
+// is not then one word of letters and hyphens has none.
 
 fn conventional_type(title: &String) -> String {
-    let Some([head, _]) = title.split_once(":") else {
+    let Some([head, _]) = title.split_once(": ") else {
         return NO_TYPE;
     };
     let mut ty = head.to_string();
-    if let Some(paren) = ty.find("(") {
-        ty = ty.substr_bytes(0, paren);
-    }
     if ty.ends_with("!") {
         ty = ty.substr_bytes(0, ty.len() - 1);
+    }
+    if ty.ends_with(")") && let Some(paren) = ty.find("(") {
+        ty = ty.substr_bytes(0, paren);
     }
     if ty.is_empty() {
         return NO_TYPE;
@@ -96,7 +96,7 @@ fn columns(all: &Tally, top: i32) -> List<String> {
         ];
         return if na != nb { nb.cmp(&na) } else { a.cmp(b) };
     });
-    cols.truncate(i32::min(top, cols.len()));
+    cols.truncate(top);
     return cols;
 }
 
@@ -151,7 +151,7 @@ export fn run() with (Stdout, Environment, Preopens) {
         all.add(&ty);
     }
 
-    let cols = columns(&all, opts.top);
+    let cols = columns(&all, opts.top as i32);
     let what = if opts.merged { "merged" } else { "opened" };
     println(`## Pull requests ${what} per month`);
     println("");
@@ -170,4 +170,8 @@ test "conventional_type" {
     assert conventional_type(&"Add a: thing") == NO_TYPE;
     assert conventional_type(&"no colon") == NO_TYPE;
     assert conventional_type(&": empty") == NO_TYPE;
+    assert conventional_type(&"feat(a)!: x") == "feat";
+    assert conventional_type(&"fix(scope) extra: text") == NO_TYPE;
+    assert conventional_type(&"fix(scope: text") == NO_TYPE;
+    assert conventional_type(&"feat:no space") == NO_TYPE;
 }
