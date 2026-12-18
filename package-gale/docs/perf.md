@@ -1268,6 +1268,32 @@ Truncating the key at a fixed depth does not rescue it. Of 20,000 misses, a key
 cut at 16 frames leaves 11,907 distinct, and one cut at 32 leaves 16,300: many
 closures pop 16 to 24 frames.
 
+### Merges kept unevaluated until read — NO-GO (2026-12)
+
+When two deferred contexts on different bases meet, `merge_deferred` rebases
+both and merges the results, although the merge is often never read. Keeping
+the merge as an unevaluated expression, interned by its operands and resolved
+in `state_of`, cuts the work but loses overall:
+
+| arm                          |  fuel | wall time | GC pauses |
+| ---------------------------- | ----: | --------: | --------: |
+| main                         | 18.6G |     4.1 s |     0.3 s |
+| merges and rebases interned  | 20.1G |     6.3 s |     2.2 s |
+| merges interned, rebases not | 20.6G |         — |         — |
+
+Fuel is one run of
+`wado run -O2 --report-fuel package-gale-dart/tools/corpus_check.wado -- --tree-hash --paths-from <list>`
+over 150 Flutter SDK files, every tree identical to main's. Wall time is the
+best of three cached runs without `--tree-hash`, and the GC pauses come from
+`--gc-log`.
+
+`CfgSet::add` fell from 32% to 18% of the run and `merge_deferred` from 26% to
+8%. The intern map took their place: `defer` and its `HashMap` inserts cost
+about 15%. A seed now holds a symbolic context, so every deferred entry stays
+live as long as the DFA does. The live set grows enough that collections rise
+from 9 to 72, a cost neither fuel nor the guest profile sees. Without interning
+the rebases, equal merges get distinct ids, and seeds stop matching.
+
 ### Measured non-levers
 
 General findings — forcing inlining, raising the inline threshold, `br_table`
