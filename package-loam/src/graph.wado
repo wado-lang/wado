@@ -790,12 +790,12 @@ fn defaults_kept(node: &Node, opset: Option<i64>, attrs: List<Attr>) -> List<Att
 
 /// The operators the analyses read, which a function body is written in.
 global CORE: List<OnnxOp> = [
-    _::Abs, _::Add, _::ArgMax, _::Cast, _::CastLike, _::Concat, _::Constant, _::ConstantOfShape, _::Conv, _::Div, _::Erf,
-    _::Exp, _::Expand, _::Flatten, _::Gather, _::Gemm, _::Identity, _::If, _::Less, _::Log, _::MatMul, _::Max,
-    _::MaxPool, _::Min, _::Mul, _::Neg, _::Pow, _::Range, _::ReduceMean, _::ReduceSum, _::Relu, _::Reshape, _::Shape,
-    _::Sigmoid, _::Slice, _::Softmax, _::Split, _::Sqrt, _::Squeeze, _::Sub, _::Tanh, _::Transpose, _::Unsqueeze,
-    _::Where, _::ComMicrosoftGroupQueryAttention, _::ComMicrosoftMatMulNBits, _::ComMicrosoftGatherBlockQuantized,
-    _::ComMicrosoftQMoE,
+    _::Abs, _::Add, _::ArgMax, _::Cast, _::CastLike, _::Concat, _::Constant, _::ConstantOfShape, _::Conv, _::Div,
+    _::Equal, _::Erf, _::Exp, _::Expand, _::Flatten, _::Gather, _::Gemm, _::Greater, _::GreaterOrEqual, _::Identity,
+    _::If, _::Less, _::LessOrEqual, _::Log, _::MatMul, _::Max, _::MaxPool, _::Min, _::Mul, _::Neg, _::Pow, _::Range,
+    _::ReduceMean, _::ReduceSum, _::Relu, _::Reshape, _::Shape, _::Sigmoid, _::Slice, _::Softmax, _::Split, _::Sqrt,
+    _::Squeeze, _::Sub, _::Tanh, _::Transpose, _::Unsqueeze, _::Where, _::ComMicrosoftGroupQueryAttention,
+    _::ComMicrosoftMatMulNBits, _::ComMicrosoftGatherBlockQuantized, _::ComMicrosoftQMoE,
 ];
 
 /// An operator defined as a function of the core ones: how many leading
@@ -850,12 +850,22 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::Softsign, needed: 1, stretched: [], write: activation },
     Function { op: _::Mish, needed: 1, stretched: [], write: activation },
     Function { op: _::Reciprocal, needed: 1, stretched: [], write: activation },
+    Function { op: _::Swish, needed: 1, stretched: [], write: activation },
+    Function { op: _::ThresholdedRelu, needed: 1, stretched: [], write: activation },
+    Function { op: _::Shrink, needed: 1, stretched: [], write: shrink },
+    Function { op: _::Sign, needed: 1, stretched: [], write: activation },
     Function { op: _::ReduceSumSquare, needed: 1, stretched: [], write: composite_reduction },
     Function { op: _::ReduceL1, needed: 1, stretched: [], write: composite_reduction },
     Function { op: _::ReduceL2, needed: 1, stretched: [], write: composite_reduction },
     Function { op: _::ReduceLogSum, needed: 1, stretched: [], write: composite_reduction },
     Function { op: _::GlobalAveragePool, needed: 1, stretched: [], write: global_average_pool },
     Function { op: _::MeanVarianceNormalization, needed: 1, stretched: [], write: mean_variance_normalization },
+    Function { op: _::Not, needed: 1, stretched: [], write: negation },
+    Function { op: _::And, needed: 2, stretched: [], write: logical },
+    Function { op: _::Or, needed: 2, stretched: [], write: logical },
+    Function { op: _::Xor, needed: 2, stretched: [], write: logical },
+    Function { op: _::IsNaN, needed: 1, stretched: [], write: is_nan },
+    Function { op: _::IsInf, needed: 1, stretched: [], write: is_inf },
 ];
 
 /// The operands of `node`, whose body is `body`, that its specification
@@ -1333,7 +1343,7 @@ fn mean_variance_normalization(decomposed: &mut Decomposed, body: &mut FunctionB
 }
 
 /// Each of these computes the function `Operators.md` defines, a float in f32
-/// rounded once, and `PRelu`'s integer in i64, exactly.
+/// rounded once, and an integer, which `PRelu` and `Sign` take, in i64, exactly.
 fn activation(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let x = body.widened(decomposed, 0);
@@ -1378,8 +1388,57 @@ fn activation(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<()
         _::Softsign => body.binary(_::Div, &x, &body.binary(_::Add, &body.unary(_::Abs, &x), &body.constant(1.0))),
         _::Mish => body.binary(_::Mul, &x, &body.unary(_::Tanh, &body.softplus(&x))),
         _::Reciprocal => body.binary(_::Div, &body.constant(1.0), &x),
+        // "Swish(x) = x * sigmoid(alpha * x)".
+        _::Swish => {
+            let alpha = body.constant(decomposed.float_attr("alpha")?);
+            body.binary(_::Mul, &x, &body.unary(_::Sigmoid, &body.binary(_::Mul, &x, &alpha)));
+        },
+        // "y = x for x > alpha, y = 0 otherwise".
+        _::ThresholdedRelu => {
+            let alpha = body.constant(decomposed.float_attr("alpha")?);
+            body.node(_::Where, [
+                body.binary(_::Greater, &x, &alpha),
+                x,
+                body.constant(0.0),
+            ], []);
+        },
+        // "If input > 0, output 1. if input < 0, output -1. if input == 0,
+        // output 0." A NaN, which is none of these, comes out as itself, as
+        // onnxruntime gives it.
+        _::Sign => {
+            let below = body.below_zero(&x, &body.constant(-1.0));
+            body.node(_::Where, [
+                body.binary(_::Greater, &x, &body.constant(0.0)),
+                body.constant(1.0),
+                below,
+            ], []);
+        },
         _ => unreachable(),
     };
+    body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
+    return Result::Ok(());
+}
+
+/// `Shrink`: "If x < -lambd, y = x + bias; If x > lambd, y = x - bias;
+/// Otherwise, y = 0." The specification leaves open how a fractional `bias`
+/// meets an integer `x`. onnxruntime computes in f32 whatever the type, and
+/// the cast back truncates, so an integer's arithmetic is f32's here too.
+fn shrink(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    body.computes_in(ElementKind::F32);
+    let x = body.cast(node.inputs[0]);
+    let bias = body.constant(decomposed.float_attr("bias")?);
+    let lambd = decomposed.float_attr("lambd")?;
+    let above = body.node(_::Where, [
+        body.binary(_::Greater, &x, &body.constant(lambd)),
+        body.binary(_::Sub, &x, &bias),
+        body.constant(0.0),
+    ], []);
+    let y = body.node(_::Where, [
+        body.binary(_::Less, &x, &body.constant(-lambd)),
+        body.binary(_::Add, &x, &bias),
+        above,
+    ], []);
     body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
     return Result::Ok(());
 }
@@ -1397,6 +1456,64 @@ fn clip(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), Stri
             y = body.binary(op, &y, &body.constant(decomposed.float_attr(bound)?));
         }
     }
+    body.output(y, &node);
+    return Result::Ok(());
+}
+
+/// `Not`: "Returns the negation of the input tensor element-wise", a `Where`
+/// choosing `false` or `true`.
+fn negation(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    body.output(body.negated(&node.inputs[0]), &node);
+    return Result::Ok(());
+}
+
+/// `And`, `Or` and `Xor`: "Returns the tensor resulted from performing the
+/// `and` [`or`, `xor`] logical operation elementwise on the input tensors `A`
+/// and `B`". Over the operands as 0 and 1 they are the product, the greater,
+/// and the difference, which is not 0 where the two differ. The node's
+/// attributes go to that arithmetic, which aligns B at A's `axis` before opset 7.
+fn logical(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.handed_on();
+    body.computes_in(ElementKind::F32);
+    let op = match node.op {
+        _::And => OnnxOp::Mul,
+        _::Or => OnnxOp::Max,
+        _::Xor => OnnxOp::Sub,
+        _ => unreachable(),
+    };
+    let ab = body.node(op, [
+        body.cast(node.inputs[0]),
+        body.cast(node.inputs[1]),
+    ], node.attrs);
+    body.output(body.cast_to(ab, ElementKind::Bool), &node);
+    return Result::Ok(());
+}
+
+/// `IsNaN`: "Returns which elements of the input are NaN". A NaN is the one
+/// value not equal to itself.
+fn is_nan(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let x = node.inputs[0];
+    body.output(body.negated(&body.binary(_::Equal, &x, &x)), &node);
+    return Result::Ok(());
+}
+
+/// `IsInf`: "Map infinity to true and other values to false", where
+/// `detect_negative` and `detect_positive` say "Whether map negative [positive]
+/// infinity to true".
+fn is_inf(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let x = node.inputs[0];
+    let negative = decomposed.int_attr("detect_negative")? != 0;
+    let positive = decomposed.int_attr("detect_positive")? != 0;
+    let y = match [negative, positive] {
+        [true, true] => body.binary(_::Equal, &body.unary(_::Abs, &x), &body.constant(f32::INFINITY)),
+        [false, true] => body.binary(_::Equal, &x, &body.constant(f32::INFINITY)),
+        [true, false] => body.binary(_::Equal, &x, &body.constant(f32::NEG_INFINITY)),
+        // Detecting neither sign holds no element: nothing is below -inf.
+        [false, false] => body.binary(_::Less, &x, &body.constant(f32::NEG_INFINITY)),
+    };
     body.output(y, &node);
     return Result::Ok(());
 }
@@ -1465,6 +1582,27 @@ impl FunctionBody {
         let tail = self.unary(_::Exp, &self.unary(_::Neg, &self.unary(_::Abs, x)));
         let log = self.unary(_::Log, &self.binary(_::Add, &tail, &self.constant(1.0)));
         return self.binary(_::Add, &self.unary(_::Relu, x), &log);
+    }
+
+    /// `x`, a bool, negated.
+    fn negated(&mut self, x: &String) -> String {
+        return self.node(_::Where, [
+            *x,
+            self.truth(false),
+            self.truth(true),
+        ], []);
+    }
+
+    /// The bool `value`, whatever the body computes in.
+    fn truth(&mut self, value: bool) -> String {
+        let written = self.node(_::Constant, [], [
+            Attr {
+                name: "value_int",
+                values: [if value { "1" } else { "0" }],
+                is_list: false,
+            },
+        ]);
+        return self.cast_to(written, ElementKind::Bool);
     }
 
     /// `below` where `x < 0`, and `x` elsewhere.

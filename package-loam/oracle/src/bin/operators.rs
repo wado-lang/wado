@@ -26,9 +26,8 @@ use loam_oracle::model::{
     Attr, BFLOAT16, BOOL, Dim, FLOAT, FLOAT16, Graph, INT32, INT64, Node, UINT8, f32_tensor,
     model_proto, node, tensor_attr, tensor_proto, value_info,
 };
-use loam_oracle::onnxruntime;
+use loam_oracle::{onnxruntime, single_threaded};
 use ort::environment::Environment;
-use ort::session::Session;
 use ort::value::{DynValue, Tensor, TensorElementType};
 
 /// A graph input or initializer: its element type, its dims, and its elements,
@@ -274,6 +273,13 @@ fn scattered(dims: &[i64]) -> T {
         .map(|i| ((i * 5) % 7) as f64 - 3.0)
         .collect();
     floats(dims, &values)
+}
+
+/// `nodes`, whose last writes the bool `M`, then `M` cast to the float `Y`,
+/// since the boundary holds no bool.
+fn floated(mut nodes: Vec<Node>) -> Vec<Node> {
+    nodes.push(node("Cast", &["M"], &["Y"], &[to(FLOAT)]));
+    nodes
 }
 
 /// A bool or an int32 is cast back to what the boundary holds.
@@ -2077,6 +2083,55 @@ fn cases() -> Vec<(String, Spec)> {
             one("Reciprocal", &["A"], &[]),
         ),
     );
+    add("Swish", unary("Swish", 24, &[]));
+    add("SwishScaled", unary("Swish", 24, &[("alpha", f(0.5))]));
+    // `halves` holds 1, where the default threshold is not passed.
+    add("ThresholdedRelu", unary("ThresholdedRelu", 10, &[]));
+    add(
+        "ThresholdedReluBelowZero",
+        unary("ThresholdedRelu", 10, &[("alpha", f(-1.5))]),
+    );
+    add("Shrink", unary("Shrink", 9, &[]));
+    // `halves` holds ±1.5, the bounds themselves.
+    add(
+        "ShrinkBiased",
+        unary("Shrink", 9, &[("lambd", f(1.5)), ("bias", f(0.5))]),
+    );
+    // A fractional bias against integers, which no element of `x` can hold,
+    // some of them past f32's 24 bits of mantissa.
+    add(
+        "ShrinkInt64",
+        Spec::new(
+            &[(
+                "A",
+                int64(
+                    &[2, 4],
+                    &[-16_777_219.0, -3.0, -2.0, -1.0, 1.0, 2.0, 3.0, 16_777_219.0],
+                ),
+            )],
+            one("Shrink", &["A"], &[("lambd", f(1.5)), ("bias", f(0.5))]),
+        )
+        .opset(9)
+        .out(INT64),
+    );
+    add(
+        "SignEdges",
+        Spec::new(
+            &[(
+                "A",
+                floats(&[2, 3], &[f64::NAN, 0.0, -0.0, f64::INFINITY, -0.25, 3.0]),
+            )],
+            one("Sign", &["A"], &[]),
+        ),
+    );
+    add(
+        "SignInt64",
+        Spec::new(
+            &[("A", int64(&[2, 2], &[-7.0, 0.0, 5.0, -16_777_217.0]))],
+            one("Sign", &["A"], &[]),
+        )
+        .out(INT64),
+    );
     add("SumOfThree", of_three("Sum"));
     add("SumOfOne", unary("Sum", 13, &[]));
     add("MeanOfThree", of_three("Mean"));
@@ -2117,15 +2172,135 @@ fn cases() -> Vec<(String, Spec)> {
         "RMSNormalizationFront",
         normalization("RMSNormalization", Some(2), false, &[]),
     );
-    // Loam holds no bool at the boundary, so the comparison is cast to a float.
-    add(
-        "LessBroadcast",
+    // A comparison of A and B. `halves` gives A and B the same leading
+    // elements, so each direction meets equals.
+    let compared = |op: &str, a: T, b: T| {
         Spec::new(
-            &[("A", float(&[2, 3])), ("B", float(&[3]))],
-            vec![
-                node("Less", &["A", "B"], &["M"], &[]),
-                node("Cast", &["M"], &["Y"], &[to(FLOAT)]),
-            ],
+            &[("A", a), ("B", b)],
+            floated(vec![node(op, &["A", "B"], &["M"], &[])]),
+        )
+    };
+    for op in ["Equal", "Greater", "GreaterOrEqual", "Less", "LessOrEqual"] {
+        add(
+            &format!("{op}Broadcast"),
+            compared(op, float(&[2, 3]), float(&[3])),
+        );
+    }
+    // A NaN equals nothing, itself among them, and -0 equals 0.
+    let inf = f64::INFINITY;
+    let odd = [f64::NAN, 0.0, -0.0, inf, -inf, 1.5];
+    let paired = [f64::NAN, -0.0, 0.0, inf, inf, f64::NAN];
+    for op in ["Equal", "Greater", "GreaterOrEqual", "Less", "LessOrEqual"] {
+        add(
+            &format!("{op}Edges"),
+            compared(op, floats(&[6], &odd), floats(&[6], &paired)),
+        );
+    }
+    // Past f32's 24 bits of mantissa, two int64s a float would round together
+    // still differ.
+    let p53 = 9_007_199_254_740_993.0;
+    for op in ["Equal", "Greater", "LessOrEqual"] {
+        add(
+            &format!("{op}Int64"),
+            compared(
+                op,
+                int64(&[2, 2], &[5.0, -3.0, p53, 0.0]),
+                int64(&[2], &[5.0, p53 - 1.0]),
+            ),
+        );
+    }
+    // The bools `P`, where A is above 0, and `Q`, where B is below, each
+    // compared with zeros of its own shape.
+    let signs = || {
+        vec![
+            node("Greater", &["A", "ZA"], &["P"], &[]),
+            node("Less", &["B", "ZB"], &["Q"], &[]),
+        ]
+    };
+    let zeros = |a: &[i64]| {
+        vec![
+            ("ZA".to_string(), floats(a, &vec![0.0; count(a)])),
+            ("ZB".to_string(), floats(&[3], &[0.0; 3])),
+        ]
+    };
+    // Before opset 7, `op` aligns its second operand at A's axis 1 where
+    // `broadcast` says to; the oracle unsqueezes it there instead.
+    let at_axis = |op: &str, pre: Vec<Node>, operands: [&str; 2], inits: Named| {
+        let [a, b] = operands;
+        let mut nodes = pre.clone();
+        nodes.push(node(
+            op,
+            &[a, b],
+            &["M"],
+            &[("broadcast", i(1)), ("axis", i(1))],
+        ));
+        let mut oracle_nodes = pre;
+        oracle_nodes.push(node("Unsqueeze", &[b, "S"], &["U"], &[]));
+        oracle_nodes.push(node(op, &[a, "U"], &["M"], &[]));
+        let mut oracle_inits = inits.clone();
+        oracle_inits.push(("S".to_string(), int64(&[1], &[1.0])));
+        let mut spec = Spec::new(
+            &[("A", float(&[2, 3, 4])), ("B", float(&[3]))],
+            floated(nodes),
+        )
+        .opset(6);
+        spec.inits = inits;
+        spec.oracle = Some(Oracle {
+            inits: Some(oracle_inits),
+            nodes: Some(floated(oracle_nodes)),
+            opset: Some(13),
+            ..Oracle::default()
+        });
+        spec
+    };
+    add(
+        "GreaterAtAxis",
+        at_axis("Greater", Vec::new(), ["A", "B"], Vec::new()),
+    );
+    add(
+        "OrAtAxis",
+        at_axis("Or", signs(), ["P", "Q"], zeros(&[2, 3, 4])),
+    );
+    // A logical operator over `P` broadcast against `Q`.
+    for op in ["And", "Or", "Xor"] {
+        let mut nodes = signs();
+        nodes.push(node(op, &["P", "Q"], &["M"], &[]));
+        let mut spec = Spec::new(&[("A", float(&[2, 3])), ("B", float(&[3]))], floated(nodes));
+        spec.inits = zeros(&[2, 3]);
+        add(&format!("{op}Broadcast"), spec);
+    }
+    add(
+        "Not",
+        Spec::new(
+            &[("A", float(&[2, 3]))],
+            floated(vec![
+                node("Greater", &["A", "ZA"], &["P"], &[]),
+                node("Not", &["P"], &["M"], &[]),
+            ]),
+        )
+        .inits(&[("ZA", floats(&[2, 3], &[0.0; 6]))]),
+    );
+    let tested = |op: &str, attrs: &[(&str, Attr)]| {
+        Spec::new(
+            &[("A", floats(&[6], &odd))],
+            floated(vec![node(op, &["A"], &["M"], attrs)]),
+        )
+    };
+    add("IsNaN", tested("IsNaN", &[]));
+    add("IsInf", tested("IsInf", &[]));
+    add(
+        "IsInfPositive",
+        tested("IsInf", &[("detect_negative", i(0))]),
+    );
+    add(
+        "IsInfNegative",
+        tested("IsInf", &[("detect_positive", i(0))]),
+    );
+    add(
+        "IsInfNeither",
+        tested(
+            "IsInf",
+            &[("detect_negative", i(0)), ("detect_positive", i(0))],
         ),
     );
 
@@ -2385,8 +2560,8 @@ fn run(
     bytes: &[u8],
     feeds: Vec<(String, DynValue)>,
 ) -> (Vec<i64>, Vec<f64>) {
-    let mut session = Session::builder(environment)
-        .and_then(|mut b| b.commit_from_memory(bytes))
+    let mut session = single_threaded(environment)
+        .commit_from_memory(bytes)
         .expect("onnxruntime must load the case");
     let outputs = session.run(feeds).expect("onnxruntime must run the case");
     let y = &outputs["Y"];

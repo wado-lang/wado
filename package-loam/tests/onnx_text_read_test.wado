@@ -458,8 +458,8 @@ test "a node given fewer operands than its form takes stops the read" {
 }
 
 test "an operator Loam does not lower is read with whatever attributes it carries" {
-    let g = read(`agraph (float[2] X) => (float[2] Y) { Y = ThresholdedRelu <alpha = 0.1, gamma = 3> (X) }`).unwrap();
-    assert g.nodes[0].op == OnnxOp::ThresholdedRelu;
+    let g = read(`agraph (float[2] X) => (float[2] Y) { Y = Hardmax <axis = 0, gamma = 3> (X) }`).unwrap();
+    assert g.nodes[0].op == OnnxOp::Hardmax;
 }
 
 test "a negative dimension names the tensor, as the protobuf reader does" {
