@@ -24,6 +24,7 @@ beside the roadmap and holds no item up.
    `mise run loam-onnx-node` writes the 1884 cases of ONNX 1.23.2 into
    `build/onnx/node/`, each answered by onnxruntime. `loop16_seq_none` gets no
    answer: its output is an optional sequence, which the task does not compare.
+   The cases are not committed: a run writes them before it reads them.
    Finished when `tests/conformance/` runs every case onnxruntime answers, held
    to onnxruntime or, where [the README](./README.md#where-onnxruntime-and-onnx-differ)
    says, to ONNX, and each one Loam fails is a `#[TODO]` test, so the run
