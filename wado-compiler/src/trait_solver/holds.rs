@@ -713,12 +713,12 @@ impl Query<'_> {
     }
 
     /// Whether `answer`, to a bound on `trait_` at `subject`, meets each of
-    /// `pins` on it. The pinned member is what the answer binds, or, where a
-    /// bound in force answered and binds nothing, the projection off `subject`
-    /// as the environment states it: one stating another member, or none, is
-    /// refuted. A subject still holding a variable binds nothing yet, and the
-    /// call that settles it judges the pin. A pin naming a parameter still
-    /// unbound binds it from the member.
+    /// `pins` on it. The pinned member is what the answer binds, or, for a
+    /// parameter, which the bounds in force answer, the projection off it as
+    /// they state it: a parameter stating another member, or none, is refuted.
+    /// Any other answer binding nothing is not: a variable is judged by the
+    /// call that settles it, and a builtin impl states no member. A pin
+    /// naming a parameter still unbound binds it from the member.
     #[expect(clippy::too_many_arguments, reason = "one pin check, its parts the match's")]
     fn meets_pins(
         &mut self,
@@ -733,7 +733,7 @@ impl Query<'_> {
         for pin in pins.iter().filter(|pin| pin.trait_ == trait_) {
             let actual = match answer.assoc_at(pin.assoc, &[]) {
                 Some(bound) => bound,
-                None if subject.is_open() => continue,
+                None if !matches!(subject, SolverType::Param(_)) => continue,
                 None => SolverType::Projection {
                     base: Box::new(subject.clone()),
                     trait_,

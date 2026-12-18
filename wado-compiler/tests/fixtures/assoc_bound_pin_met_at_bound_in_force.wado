@@ -2,7 +2,8 @@
 // pinned member: `T: Source<Item = i32>` reaches
 // `impl<T: Source<Item = i32>> Mark for T`: in a body, as what an impl method
 // may require of the trait method's parameter, and in a generic associated
-// type's binding.
+// type's binding. A builtin impl states no member, so its pin is not refuted:
+// `i32` reaches `impl<T: Add<Output = T>> Sum for T`.
 
 trait Source with () {
     type Item;
@@ -53,4 +54,6 @@ impl Source for Ints {
 test {
     assert call(Ints {}) == 1;
     assert S {}.call(Ints {}) == 1;
+    let xs: List<i32> = [1, 2];
+    assert xs.into_iter().sum() == Some(3);
 }
