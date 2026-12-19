@@ -79,17 +79,9 @@ impl<R: GlobRole> GlobSet<R> {
         self.patterns.iter().any(|p| p.matches(path))
     }
 
-    /// True when `path`, which a walk reached from the matching root and so
-    /// holds no `..`, matches any pattern. A name that is not UTF-8 matches
-    /// none.
-    pub fn matches_walked(&self, path: &Path) -> bool {
-        match PathNames::parse(path) {
-            Ok(names) => self.matches(&names),
-            Err(PathNamesError::NotUtf8) => false,
-            Err(PathNamesError::ParentComponent) => {
-                unreachable!("a walk reaches {} by names alone", path.display())
-            }
-        }
+    /// True when `path`, as [`spelled_names`] reads it, matches any pattern.
+    pub fn matches_path(&self, path: &Path) -> bool {
+        spelled_names(path).is_some_and(|names| self.matches(&names))
     }
 
     /// True when no patterns were compiled. Asked of the include layer: with
@@ -272,8 +264,8 @@ fn walk_dir(
         // what include patterns this package declares.
         let mut excluded_descend = false;
         if let Ok(rel) = path.strip_prefix(walk.root)
-            && walk.excludes.matches_walked(rel)
-            && !walk.includes.matches_walked(rel)
+            && walk.excludes.matches_path(rel)
+            && !walk.includes.matches_path(rel)
         {
             if is_dir && !walk.includes.is_empty() {
                 excluded_descend = true;
@@ -493,29 +485,43 @@ pub fn display_path(p: &Path) -> String {
     trimmed.to_string()
 }
 
-/// Whether `display`, a path as the user spelled it, `matches`. A path free of
-/// `..` is matched as spelled. Where a `..` leads depends on the filesystem, so
-/// a path holding one is resolved there, then spelled from the working
-/// directory where it lies under it, or absolute where it does not.
-pub fn spelling_matches(
-    display: &str,
-    matches: impl Fn(&PathNames<'_>) -> bool,
-) -> Result<bool, CliExit> {
-    let spelled = Path::new(display);
+/// The names `path` spells, or `None` where one is not UTF-8, which no pattern
+/// matches. `path` holds no `..`: a walk reached it by names, or
+/// [`resolve_spelling`] spelled it.
+pub fn spelled_names(path: &Path) -> Option<PathNames<'_>> {
+    match PathNames::parse(path) {
+        Ok(names) => Some(names),
+        Err(PathNamesError::NotUtf8) => None,
+        Err(PathNamesError::ParentComponent) => {
+            unreachable!("{} is spelled free of `..`", path.display())
+        }
+    }
+}
+
+/// The one spelling of `arg`, a path the user named, that every later step
+/// reads: matching, compiling and finding its package. A path free of `..` is
+/// kept as spelled. Where a `..` leads depends on the filesystem, so a path
+/// holding one is resolved there, then spelled from the working directory
+/// where it lies under it, or absolute where it does not.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "folding `..` as text is wrong past a symbolic link"
+)]
+pub fn resolve_spelling(arg: &str) -> Result<String, CliExit> {
+    let spelled = Path::new(arg);
     match PathNames::parse(spelled) {
-        Ok(names) => return Ok(matches(&names)),
+        Ok(_) => return Ok(display_path(spelled)),
         Err(PathNamesError::ParentComponent) => {}
         Err(PathNamesError::NotUtf8) => unreachable!("a `str` is UTF-8"),
     }
-    let cannot = |e: io::Error| CliExit::error(format!("cannot resolve '{display}': {e}"));
+    let cannot = |e: io::Error| CliExit::error(format!("cannot resolve '{arg}': {e}"));
     let resolved = spelled.canonicalize().map_err(cannot)?;
     let cwd = std::env::current_dir()
         .and_then(fs::canonicalize)
         .map_err(cannot)?;
-    let path = resolved.strip_prefix(&cwd).unwrap_or(&resolved);
-    let names =
-        PathNames::parse(path).map_err(|e| CliExit::error(format!("'{}': {e}", path.display())))?;
-    Ok(matches(&names))
+    Ok(display_path(
+        resolved.strip_prefix(&cwd).unwrap_or(&resolved),
+    ))
 }
 
 /// Keep only the files under `dir`, dropping the packages left with none, and
@@ -1363,25 +1369,32 @@ mod tests {
         touch(&root.join("sub/skip.wado"));
 
         let (excludes, _) = section_filters(&root.join("sub")).unwrap();
-        assert!(!excludes.matches_walked(Path::new("skip.wado")));
+        assert!(!excludes.matches_path(Path::new("skip.wado")));
         let (excludes, _) = section_filters(root).unwrap();
-        assert!(excludes.matches_walked(Path::new("skip.wado")));
+        assert!(excludes.matches_path(Path::new("skip.wado")));
     }
 
-    // `wado test pkg/../other --filter …` must keep the files a filter names,
-    // so the `..` is resolved where it leads rather than matching nothing.
+    // Past a symbolic link, `link/..` is not where text folding puts it, so
+    // the one spelling every later step reads is where the filesystem leads.
+    #[cfg(unix)]
     #[test]
-    fn a_spelling_with_a_parent_step_matches_where_it_leads() {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the expected spelling is where the temporary directory really is"
+    )]
+    fn a_spelling_with_a_parent_step_is_spelled_where_it_leads() {
         let tmp = tempfile::tempdir().unwrap();
-        touch(&tmp.path().join("pkg/x_test.wado"));
-        fs::create_dir_all(tmp.path().join("other")).unwrap();
-        let spelled = display_path(&tmp.path().join("other/../pkg/x_test.wado"));
-        let tests = PathPattern::parse("**/pkg/*_test.wado").unwrap();
-        assert!(spelling_matches(&spelled, |names| tests.matches(names)).unwrap());
-        let other = PathPattern::parse("**/other/**").unwrap();
-        assert!(!spelling_matches(&spelled, |names| other.matches(names)).unwrap());
-        let plain = PathPattern::parse("src/*.wado").unwrap();
-        assert!(spelling_matches("src/a.wado", |names| plain.matches(names)).unwrap());
+        let root = fs::canonicalize(tmp.path()).unwrap();
+        touch(&root.join("f.wado"));
+        touch(&root.join("real/f.wado"));
+        fs::create_dir_all(root.join("real/sub")).unwrap();
+        std::os::unix::fs::symlink(root.join("real/sub"), root.join("link")).unwrap();
+        let spelled = display_path(&root.join("link/../f.wado"));
+        assert_eq!(
+            resolve_spelling(&spelled).unwrap(),
+            display_path(&root.join("real/f.wado"))
+        );
+        assert_eq!(resolve_spelling("src/a.wado").unwrap(), "src/a.wado");
     }
 
     #[test]

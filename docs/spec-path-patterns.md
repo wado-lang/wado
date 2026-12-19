@@ -46,9 +46,9 @@ text alone. So `src/**` never takes `src/../secret`.
 
 Whoever has such a path decides what it is before it is matched. A path from a
 source that is not trusted is refused. One the user named, as an argument to
-`wado`, is resolved by the filesystem and matched where it leads: from the
-working directory where it lies under it, as an absolute path where it does
-not.
+`wado`, is resolved by the filesystem and used where it leads, matched and read
+alike: from the working directory where it lies under it, as an absolute path
+where it does not.
 
 ## Reserved Characters and Escapes
 

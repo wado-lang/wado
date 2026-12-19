@@ -34,10 +34,12 @@ handle rather than a silent `false`. Each source then decides:
 - A path a walk reached, name by name from a root, holds no `..` by
   construction. `glob` matches one name at a time and never builds one.
 - A path the user named is resolved by the filesystem when it holds a `..`. The
-  CLI's `discover::spelling_matches` canonicalizes it and spells it from the
-  working directory where it lies under it, or absolute where it does not. A
-  path without `..` is matched as spelled, so a symbolic link the user walked
-  through keeps the name the user wrote.
+  CLI's `discover::resolve_spelling` canonicalizes it where it enters and spells
+  it from the working directory where it lies under it, or absolute where it
+  does not. Every later step reads that one spelling: the filters, the compile
+  and the lookup of its package, so none of them reaches a file the others did
+  not. A path without `..` keeps its spelling, so a symbolic link the user
+  walked through keeps the name the user wrote.
 
 ## Known gaps
 
