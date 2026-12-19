@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797654987603,
+  "lastUpdate": 1797660623886,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -96505,6 +96505,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/d796aa69b26ad1dd50e315524b77af74af42b940"
         },
         "date": 1797654986700,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3512,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7693,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25831,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346981,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b729c556948159322870ce0962136315f4e3821a",
+          "message": "Merge pull request #3137 from wado-lang/ccr-07f8fec4-kubm6k\n\ndocs(lean): make lean/'s docs claim what the proofs show",
+          "timestamp": "2026-12-19T14:51:13+09:00",
+          "tree_id": "31e49bf9b4efd70d910cee4205732792f0479069",
+          "url": "https://github.com/wado-lang/wado/commit/b729c556948159322870ce0962136315f4e3821a"
+        },
+        "date": 1797660623374,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
