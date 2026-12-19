@@ -195,9 +195,11 @@ Compresses data using DEFLATE with fixed Huffman codes and LZ77 matching.
 
 ### `pub fn compress(input: &ByteList, format: Format, level: i32 = Z_DEFAULT_COMPRESSION, strategy: i32 = Z_DEFAULT_STRATEGY, header: &GzipHeader = &GzipHeader::new()) -> ByteList`
 
+- `contract 0 <= level <= 9`
+
 Compresses `input` as one stream of `format`.
 
-`level` is 0-9 (0 = stored, 1 = fastest, 9 = best compression).
+`level` 0 stores, 1 is fastest, and 9 compresses best.
 `strategy` is one of `Z_DEFAULT_STRATEGY`, `Z_FILTERED`, `Z_HUFFMAN_ONLY`,
 `Z_RLE`, or `Z_FIXED`. For `Format::Gzip`, `header` sets MTIME, the file
 name, the comment and the other optional fields; the default sets none, and
@@ -324,6 +326,8 @@ _Fields are private._
 
 #### `pub fn new(format: Format, level: i32 = Z_DEFAULT_COMPRESSION, strategy: i32 = Z_DEFAULT_STRATEGY) -> DeflateStream`
 
+- `contract 0 <= level <= 9`
+
 Creates a stream emitting `format`.
 
 #### `pub fn set_header(&mut self, header: &GzipHeader)`
@@ -332,6 +336,8 @@ Attaches a custom gzip header. The header is only emitted when the
 stream's format is `Format::Gzip`; the other formats have none.
 
 #### `pub fn params(&mut self, level: i32, strategy: i32)`
+
+- `contract 0 <= level <= 9`
 
 Changes the compression level and strategy for subsequent input. The
 new values take effect when `finish` or `compress` is called.
