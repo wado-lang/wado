@@ -83,8 +83,7 @@ import fn wasi/task-return from "wasi/task-return";
 global global:wasi_tls_send_done_future.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(115, 101, 110, 100, 32, 102, 117, 116, 117, 114, 101, 32, 100, 114, 111, 112, 112, 101, 100);
 
 fn "wasi_tls_send_done_future.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    return block {
     }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
@@ -97,12 +96,10 @@ fn "wasi_tls_send_done_future.wado/$cm_binding__wasi:tls/client@0.3.0-draft#[met
     let $lifted_result_3: ref null "core:prelude//$Resource";
     let $lifted_result_4: ref null "core:prelude//$Resource";
     $outptr = "mem/realloc"(0, 0, 4, 8);
-    if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }
-    if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }
+    block {
+    };
+    block {
+    };
     "wasi/$wasi:tls/client@0.3.0-draft#[method]connector.send"(self, cleartext, $outptr);
     $lifted_result_3 = struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr), backing: ref.null eq };
     $lifted_result_4 = struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr + 4), backing: ref.null eq };
@@ -124,10 +121,9 @@ fn "wasi_tls_send_done_future.wado/$cm_export__run"() {
     $sroa_$pattern_temp_0_1_13 = builtin::i32_wrap_i64($cm_pair_9 >> 32_i64);
     tls_rx = local.tee $pattern_temp_1("wasi_tls_send_done_future.wado/$cm_binding__wasi:tls/client@0.3.0-draft#[method]connector.send"(conn, $sroa_$pattern_temp_0_0_12)).0;
     send_done = $pattern_temp_1.1;
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_13);
-    }
+    };
     if ref.is_null(tls_rx.backing) == 0 {
     } else {
         $sroa_$pattern_temp_0_0_12 = tls_rx.value;
@@ -147,22 +143,18 @@ fn "wasi_tls_send_done_future.wado/$cm_export__run"() {
     $sroa_$pattern_temp_0_0_12 = "wasi_tls_send_done_future.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_12);
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(20)), 0, global:wasi_tls_send_done_future.wado::$const_obj_0, 0, 19);
     builtin::array_set<u8>(new_repr, 19, 10);
-    "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(block {
     }; $sroa_$pattern_temp_0_1_13, new_repr);
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_13);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    };
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_12);
-    }
+    };
     if (conn == 0) == 0 {
-        if ref.is_null(ref.null eq) == 0 {
-        } else {
+        block {
             "wasi/resource-drop:wasi:tls/client.wado#Connector"(conn);
-        }
+        };
     }
     "wasi/task-return"(0);
 }
@@ -188,7 +180,7 @@ fn "core:rt/gc_array_to_memory$dae[src_start,len]"(arr, ptr) {
     }
     b14: block {
         l15: loop {
-            break_if b14 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(20);
+            break_if b14 (builtin::i64_extend_i32_s(i) + 3_i64) >= 20_i64;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
             i = i + 1;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));

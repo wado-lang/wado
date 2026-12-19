@@ -186,26 +186,22 @@ fn "cm_component_import_resource_option.wado/$cm_export__run"() {
         };
         pos = builtin::i32_wrap_i64(local.tee value("wasi/stream-new"()));
         pair = builtin::i32_wrap_i64(value >> 32_i64);
-        pos = "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
+        pos = "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(block {
         }; pos);
         builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($sroa_t_h0_127 + 1)), 0, $sroa_out_repr_301, 0, $sroa_t_h0_127);
         builtin::array_set<u8>(new_repr, $sroa_t_h0_127, 10);
         drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-            if @unlikely(ref.is_null(ref.null eq) == 0) {
-                unreachable;
-            }
+            block {
+            };
             $sroa_t_h0_127 = $sroa_t_h0_127 + 1;
             "core:rt/cm_stream_write_raw_all_u8"(pair, new_repr, $sroa_t_h0_127);
         });
-        if ref.is_null(ref.null eq) == 0 {
-        } else {
+        block {
             "wasi/stream-drop-writable"(pair);
-        }
-        if ref.is_null(ref.null eq) == 0 {
-        } else {
+        };
+        block {
             "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(pos);
-        }
+        };
         if ref.is_null(found) == 0 {
             if ref.is_null(found.backing) == 0 {
             } else {
@@ -219,14 +215,12 @@ fn "cm_component_import_resource_option.wado/$cm_export__run"() {
     }
     if ref.is_null($temp_1) == 0 {
         if $temp_1.discriminant == 0 {
+        } else if ref.is_null(local.tee found(ref.cast "core:prelude/option.wado//Option<sub/wasm_import_cm_resource_option.wat/Boxes::Box>::Some"($temp_1).payload_0).backing) == 0 {
         } else {
-            if ref.is_null(local.tee found(ref.cast "core:prelude/option.wado//Option<sub/wasm_import_cm_resource_option.wat/Boxes::Box>::Some"($temp_1).payload_0).backing) == 0 {
-            } else {
-                $sroa_t_h0_127 = found.value;
-                found.value = 0;
-                found.backing = ref.null eq;
-                "wasi/resource-drop:sub/wasm_import_cm_resource_option.wat#Boxes::Box"($sroa_t_h0_127);
-            }
+            $sroa_t_h0_127 = found.value;
+            found.value = 0;
+            found.backing = ref.null eq;
+            "wasi/resource-drop:sub/wasm_import_cm_resource_option.wat#Boxes::Box"($sroa_t_h0_127);
         }
     }
     "wasi/task-return"(0);

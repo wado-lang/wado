@@ -130,25 +130,21 @@ fn "multi_value_return_nested_return.wado/run"() with Stdout {
             $sroa_fb_0_32 = "multi_value_return_nested_return.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_fb_0_32);
             builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(local.tee $sroa_slot_22(current + 1))), 0, $mv$message_34$repr, 0, current);
             builtin::array_set<u8>(new_repr, current, 10);
-            "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-                unreachable;
+            "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(block {
             }; $sroa_slot_21, new_repr, $sroa_slot_22);
-            if ref.is_null(ref.null eq) == 0 {
-            } else {
+            block {
                 "wasi/stream-drop-writable"($sroa_slot_21);
-            }
-            if ref.is_null(ref.null eq) == 0 {
-            } else {
+            };
+            block {
                 "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_fb_0_32);
-            }
+            };
             continue l1;
         };
     };
 }
 
 fn "multi_value_return_nested_return.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    return block {
     }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 

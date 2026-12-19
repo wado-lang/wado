@@ -83,8 +83,7 @@ global mut global:exit_helper_success.wado::$modules_initialized: bool = 0;
 global global:core:builtin::$shared$core:prelude/option.wado//Result<(),()>$0: ref "core:prelude/option.wado//Result<(),()>" = struct.new "core:prelude/option.wado//Result<(),()>" { 0 };
 
 fn "exit_helper_success.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    return block {
     }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
@@ -122,10 +121,9 @@ fn "core:cli/println"($mv$message$repr, $mv$message$used) with Stdout {
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     $sroa_$pattern_temp_0_0_9 = "exit_helper_success.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_9);
     "core:rt/write_string_to_stream$specialized0$dae[add_newline]"($sroa_$pattern_temp_0_1_10, $mv$message$repr, $mv$message$used);
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_9);
-    }
+    };
 }
 
 fn "core:cli/exit_success"() with Exit {
@@ -260,16 +258,14 @@ fn "core:rt/write_string_to_stream$specialized0$dae[add_newline]"(tx, $mv$messag
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($mv$message$used + 1)), 0, $mv$message$repr, 0, $mv$message$used);
     builtin::array_set<u8>(new_repr, $mv$message$used, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         $mv$message$used = $mv$message$used + 1;
         "core:rt/cm_stream_write_raw_all_u8"(tx, new_repr, $mv$message$used);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"(tx);
-    }
+    };
 }
 
 export fn "exit_helper_success.wado/$cm_export__run" as "run"

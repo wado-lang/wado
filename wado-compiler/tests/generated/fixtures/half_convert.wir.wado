@@ -1623,7 +1623,7 @@ fn "half_convert.wado/run"() {
     v_355 = builtin::f64_reinterpret_i64(4607184617823272961_i64);
     if @unlikely(local.tee $v_4("core:prelude/half.wado/f16::from_f32"($inline_round_to_odd_f32_135: block -> f32 {
         $v_4 = builtin::i32_reinterpret_f32(local.tee $v_1(builtin::f32_demote_f64(v_355)));
-        if (local.tee $float_cmp_1(builtin::f64_promote_f32($v_1)) == v_355) | (($float_cmp_1 != $float_cmp_1) & (v_355 != v_355)) | (($v_4 & 1) == 1) {
+        if ((local.tee $float_cmp_1(builtin::f64_promote_f32($v_1)) == v_355) | (($float_cmp_1 != $float_cmp_1) & (v_355 != v_355))) | (($v_4 & 1) == 1) {
             break $inline_round_to_odd_f32_135: $v_1;
         }
         $float_cmp_1 = builtin::f64_abs(builtin::f64_promote_f32($v_1));
@@ -1639,7 +1639,7 @@ fn "half_convert.wado/run"() {
         v_355 = builtin::f64_reinterpret_i64(4607200010986061825_i64);
         $v_4 = builtin::i32_reinterpret_f32(local.tee $v_1($inline_bf16__from_f64_0__$inline_round_to_odd_f32_0: block -> f32 {
             $v_4 = builtin::i32_reinterpret_f32(local.tee $v_1(builtin::f32_demote_f64(v_355)));
-            if (local.tee $float_cmp_1(builtin::f64_promote_f32($v_1)) == v_355) | (($float_cmp_1 != $float_cmp_1) & (v_355 != v_355)) | (($v_4 & 1) == 1) {
+            if ((local.tee $float_cmp_1(builtin::f64_promote_f32($v_1)) == v_355) | (($float_cmp_1 != $float_cmp_1) & (v_355 != v_355))) | (($v_4 & 1) == 1) {
                 break $inline_bf16__from_f64_0__$inline_round_to_odd_f32_0: $v_1;
             }
             $float_cmp_1 = builtin::f64_abs(builtin::f64_promote_f32($v_1));
@@ -1669,7 +1669,7 @@ fn "half_convert.wado/run"() {
     v_355 = builtin::f64_neg(builtin::f64_reinterpret_i64(4607184617823272961_i64));
     if @unlikely(local.tee $v_4("core:prelude/half.wado/f16::from_f32"($inline_round_to_odd_f32_145: block -> f32 {
         $v_4 = builtin::i32_reinterpret_f32(local.tee $v_1(builtin::f32_demote_f64(v_355)));
-        if (local.tee $float_cmp_1(builtin::f64_promote_f32($v_1)) == v_355) | (($float_cmp_1 != $float_cmp_1) & (v_355 != v_355)) | (($v_4 & 1) == 1) {
+        if ((local.tee $float_cmp_1(builtin::f64_promote_f32($v_1)) == v_355) | (($float_cmp_1 != $float_cmp_1) & (v_355 != v_355))) | (($v_4 & 1) == 1) {
             break $inline_round_to_odd_f32_145: $v_1;
         }
         $float_cmp_1 = builtin::f64_abs(builtin::f64_promote_f32($v_1));
@@ -1845,7 +1845,7 @@ fn "half_convert.wado/run"() {
     v_355 = builtin::f64_reinterpret_i64(9221120237041090560_i64);
     if @unlikely((((local.tee $v_4("core:prelude/half.wado/f16::from_f32"($inline_round_to_odd_f32_175: block -> f32 {
         $v_4 = builtin::i32_reinterpret_f32(local.tee $v_1(builtin::f32_demote_f64(v_355)));
-        if (local.tee $float_cmp_1(builtin::f64_promote_f32($v_1)) == v_355) | (($float_cmp_1 != $float_cmp_1) & (v_355 != v_355)) | (($v_4 & 1) == 1) {
+        if ((local.tee $float_cmp_1(builtin::f64_promote_f32($v_1)) == v_355) | (($float_cmp_1 != $float_cmp_1) & (v_355 != v_355))) | (($v_4 & 1) == 1) {
             break $inline_round_to_odd_f32_175: $v_1;
         }
         $float_cmp_1 = builtin::f64_abs(builtin::f64_promote_f32($v_1));
@@ -4376,16 +4376,14 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($mv$message$used + 1)), 0, $mv$message$repr, 0, $mv$message$used);
     builtin::array_set<u8>(new_repr, $mv$message$used, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         $mv$message$used = $mv$message$used + 1;
         "core:rt/cm_stream_write_raw_all_u8"(tx, new_repr, $mv$message$used);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"(tx);
-    }
+    };
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
@@ -4394,14 +4392,12 @@ fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
     let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(block {
     }; $sroa_$pattern_temp_0_0_9);
     "core:rt/write_string_to_stream$dae[add_newline]"($sroa_$pattern_temp_0_1_10, $mv$message$repr, $mv$message$used);
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_9);
-    }
+    };
 }
 
 fn "core:rt/panic"($mv$message$repr, $mv$message$used) {

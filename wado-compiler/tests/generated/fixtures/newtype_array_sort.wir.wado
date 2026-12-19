@@ -118,20 +118,17 @@ fn "newtype_array_sort.wado/run"() with Stdout {
     builtin::array_copy<u8>(local.tee new_repr_116(builtin::array_new<u8>($mv$message_97$used + 1)), 0, $mv$message_97$repr, 0, $mv$message_97$used);
     builtin::array_set<u8>(new_repr_116, $mv$message_97$used, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         $mv$message_97$used = $mv$message_97$used + 1;
         "core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_14_111, new_repr_116, $mv$message_97$used);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_111);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    };
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13_110);
-    }
+    };
     "newtype_array_sort.wado/core:prelude/list.wado/List<newtype_array_sort.wado/Score>::sort_bywith()$$Closure_0$dae[cmp]$specialized1$sroa[self.repr]"(local.tee $sroa_scores_repr_157(array.new_fixed<i32>(3, 1, 2)));
     $mv$message_97$used = builtin::array_get_value<i32>($sroa_scores_repr_157, 0);
     $sroa_$pattern_temp_0_0_13_110 = builtin::array_get_value<i32>($sroa_scores_repr_157, 1);
@@ -222,25 +219,21 @@ fn "newtype_array_sort.wado/run"() with Stdout {
     builtin::array_copy<u8>(local.tee $mv$message_97$repr(builtin::array_new<u8>($sroa_out_used_870 + 1)), 0, $sroa_write_back_873.repr, 0, $sroa_out_used_870);
     builtin::array_set<u8>($mv$message_97$repr, $sroa_out_used_870, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         $sroa_$pattern_temp_0_1_14_111 = $sroa_out_used_870 + 1;
         "core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_0_13_110, $mv$message_97$repr, $sroa_$pattern_temp_0_1_14_111);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"($sroa_$pattern_temp_0_0_13_110);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    };
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($mv$message_97$used);
-    }
+    };
 }
 
 fn "newtype_array_sort.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    return block {
     }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 

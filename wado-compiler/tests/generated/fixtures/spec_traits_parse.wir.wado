@@ -1757,7 +1757,7 @@ fn "core:prelude/fpfmt.wado/parse_text_bits$sroa[return]"($mv$s$repr, $mv$s$star
         "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$contract_report0"(i_4, 3, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/fpfmt.wado:1008"), used: 28 });
         unreachable;
     }
-    if @unlikely(if @unlikely((if local.tee $contract_arg_0_156(local.tee c0(builtin::array_get_value<u8>($mv$s$repr, i_4)) | (((c0 - 65) <u 26) * 32)) <u 55296 -> i32 {
+    if @unlikely((if @unlikely((if local.tee $contract_arg_0_156(local.tee c0(builtin::array_get_value<u8>($mv$s$repr, i_4)) | (((c0 - 65) <u 26) * 32)) <u 55296 -> i32 {
         1;
     } else {
         (57344 <=u $contract_arg_0_156) & ($contract_arg_0_156 <=u 1114111);
@@ -1765,7 +1765,7 @@ fn "core:prelude/fpfmt.wado/parse_text_bits$sroa[return]"($mv$s$repr, $mv$s$star
         cold_path;
         "core:prelude/primitive.wado/char::from_u32$contract_report0"($contract_arg_0_156, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/primitive.wado:199"), used: 31 });
         unreachable;
-    }; $contract_arg_0_156 == 105 & (first >= 3)) {
+    }; $contract_arg_0_156 == 105) & (first >= 3)) {
         cold_path;
         c0 = block -> u8 {
             if @unlikely(local.tee c0(i_4 + 1) >=u 3) {
@@ -1845,7 +1845,7 @@ fn "core:prelude/fpfmt.wado/parse_text_bits$sroa[return]"($mv$s$repr, $mv$s$star
         }
         return 0, 0_i64;
     }
-    if @unlikely(if @unlikely((if local.tee c0(c0 | (((c0 - 65) <u 26) * 32)) <u 55296 -> i32 {
+    if @unlikely((if @unlikely((if local.tee c0(c0 | (((c0 - 65) <u 26) * 32)) <u 55296 -> i32 {
         1;
     } else {
         (57344 <=u c0) & (c0 <=u 1114111);
@@ -1853,7 +1853,7 @@ fn "core:prelude/fpfmt.wado/parse_text_bits$sroa[return]"($mv$s$repr, $mv$s$star
         cold_path;
         "core:prelude/primitive.wado/char::from_u32$contract_report0"(c0, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/primitive.wado:199"), used: 31 });
         unreachable;
-    }; c0 == 110 & (first == 3)) {
+    }; c0 == 110) & (first == 3)) {
         cold_path;
         first = block -> u8 {
             if @unlikely(local.tee first(i_4 + 1) >=u 3) {
@@ -2945,16 +2945,14 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($mv$message$used + 1)), 0, $mv$message$repr, 0, $mv$message$used);
     builtin::array_set<u8>(new_repr, $mv$message$used, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         $mv$message$used = $mv$message$used + 1;
         "core:rt/cm_stream_write_raw_all_u8"(tx, new_repr, $mv$message$used);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"(tx);
-    }
+    };
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
@@ -2963,14 +2961,12 @@ fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
     let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(block {
     }; $sroa_$pattern_temp_0_0_9);
     "core:rt/write_string_to_stream$dae[add_newline]"($sroa_$pattern_temp_0_1_10, $mv$message$repr, $mv$message$used);
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_9);
-    }
+    };
 }
 
 fn "core:rt/panic"($mv$message$repr, $mv$message$used) {

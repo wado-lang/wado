@@ -2697,7 +2697,7 @@ in_payload(null): "), used: 19 }, s4: struct.new "core:prelude/string.wado//Stri
 !in_payload(null): "), used: 20 }, s5: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r5: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $v_2.used);
         unreachable;
     }
-    if @unlikely(local.tee $v_1(black_box(0.875)) == 0.875 == 0) {
+    if @unlikely(local.tee $v_1(black_box(0.875)) != 0.875) {
         cold_path;
         "float_literal_pattern.wado/$test_2$cold3"($v_1);
         unreachable;
@@ -2717,12 +2717,12 @@ in_payload(null): "), used: 19 }, s4: struct.new "core:prelude/string.wado//Stri
         "float_literal_pattern.wado/$test_2$cold2"($v_1, a_end_385, $v_304, i_390, $v_305, $v_5_seen, $v_306, $v_6_seen);
         unreachable;
     }
-    if @unlikely(local.tee $v_1(black_box(0.1)) == 0.1 == 0) {
+    if @unlikely(local.tee $v_1(black_box(0.1)) != 0.1) {
         cold_path;
         "float_literal_pattern.wado/$test_2$cold1"($v_1);
         unreachable;
     }
-    if @unlikely(black_box(0.375) == 0.375 == 0) {
+    if @unlikely(black_box(0.375) != 0.375) {
         cold_path;
         "float_literal_pattern.wado/$test_2$cold0"();
         unreachable;
@@ -5494,16 +5494,14 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($mv$message$used + 1)), 0, $mv$message$repr, 0, $mv$message$used);
     builtin::array_set<u8>(new_repr, $mv$message$used, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         $mv$message$used = $mv$message$used + 1;
         "core:rt/cm_stream_write_raw_all_u8"(tx, new_repr, $mv$message$used);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"(tx);
-    }
+    };
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
@@ -5512,14 +5510,12 @@ fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
     let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(block {
     }; $sroa_$pattern_temp_0_0_9);
     "core:rt/write_string_to_stream$dae[add_newline]"($sroa_$pattern_temp_0_1_10, $mv$message$repr, $mv$message$used);
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_9);
-    }
+    };
 }
 
 fn "core:rt/panic"($mv$message$repr, $mv$message$used) {

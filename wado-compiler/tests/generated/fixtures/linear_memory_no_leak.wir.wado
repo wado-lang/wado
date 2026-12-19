@@ -1135,20 +1135,17 @@ fn "linear_memory_no_leak.wado/run"() with Stdout {
     builtin::array_copy<u8>(local.tee $mv$other_15$repr(builtin::array_new<u8>(current + 1)), 0, $sroa_text_repr_272, 0, current);
     builtin::array_set<u8>($mv$other_15$repr, current, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         current = current + 1;
         "core:rt/cm_stream_write_raw_all_u8"($sroa_$iter_0_next_213, $mv$other_15$repr, current);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"($sroa_$iter_0_next_213);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    };
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_text_used_273);
-    }
+    };
 }
 
 fn "linear_memory_no_leak.wado/$hole_fmt$linear_memory_no_leak.wado/$tmpl$a4b3615205a04180"($mv$t$h0, $mv$t$h1, index, f) {
@@ -1162,8 +1159,7 @@ fn "linear_memory_no_leak.wado/$hole_fmt$linear_memory_no_leak.wado/$tmpl$a4b361
 }
 
 fn "linear_memory_no_leak.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    return block {
     }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
@@ -1728,16 +1724,14 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($mv$message$used + 1)), 0, $mv$message$repr, 0, $mv$message$used);
     builtin::array_set<u8>(new_repr, $mv$message$used, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         $mv$message$used = $mv$message$used + 1;
         "core:rt/cm_stream_write_raw_all_u8"(tx, new_repr, $mv$message$used);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"(tx);
-    }
+    };
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
@@ -1746,14 +1740,12 @@ fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
     let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(block {
     }; $sroa_$pattern_temp_0_0_9);
     "core:rt/write_string_to_stream$dae[add_newline]"($sroa_$pattern_temp_0_1_10, $mv$message$repr, $mv$message$used);
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_9);
-    }
+    };
 }
 
 fn "core:rt/panic"($mv$message$repr, $mv$message$used) {
@@ -2075,7 +2067,7 @@ fn "core:zlib/inflate_table"(codetype, $mv$lens$repr, $mv$lens$used, lens_offset
     clen_20 = 1;
     b178: block {
         l179: loop {
-            break_if b178 (builtin::i64_extend_i32_s(clen_20) + 3_i64) > builtin::i64_extend_i32_s(15);
+            break_if b178 (builtin::i64_extend_i32_s(clen_20) + 3_i64) > 15_i64;
             if @unlikely(local.tee value_185((value_185 << 1) - builtin::array_get_value<u16>(repr_172, clen_20)) < 0) {
                 cold_path;
                 return -1, 0, 0;
@@ -2120,7 +2112,7 @@ fn "core:zlib/inflate_table"(codetype, $mv$lens$repr, $mv$lens$used, lens_offset
     value_185 = 1;
     b189: block {
         l190: loop {
-            break_if b189 (builtin::i64_extend_i32_s(value_185) + 3_i64) >= builtin::i64_extend_i32_s(15);
+            break_if b189 (builtin::i64_extend_i32_s(value_185) + 3_i64) >= 15_i64;
             clen_20 = value_185 + 1;
             value_265 = builtin::array_get_value<u16>(repr_175, value_185) + builtin::array_get_value<u16>(repr_172, value_185);
             builtin::array_set<u16>(repr_175, clen_20, value_265);
@@ -3579,19 +3571,16 @@ fn "core:zlib/deflate_stored"($mv$input$repr, $mv$input$used) {
 }
 
 fn "core:zlib/build_fixed_lengths"() {
-    let sym_1: i32;
     let repr_5: ref Array<u8>;
     let lit: ref "core:prelude/list.wado//List<u8>";
     builtin::array_fill<u8>(local.tee repr_5(builtin::array_new<u8>(288)), 0, 8, 288);
-    lit = struct.new "core:prelude/list.wado//List<u8>" { repr: repr_5, used: 288 };
-    sym_1 = 144;
-    repr_5 = lit.repr;
-    if sym_1 < 256 {
-        builtin::array_fill<u8>(repr_5, sym_1, 9, 256 - sym_1);
-    }
-    if local.tee sym_1(256) < 280 {
-        builtin::array_fill<u8>(repr_5, sym_1, 7, 280 - sym_1);
-    }
+    repr_5 = local.tee lit(struct.new "core:prelude/list.wado//List<u8>" { repr: repr_5, used: 288 }).repr;
+    block {
+        builtin::array_fill<u8>(repr_5, 144, 9, 112);
+    };
+    block {
+        builtin::array_fill<u8>(repr_5, 256, 7, 24);
+    };
     return lit, builtin::array_fill<u8>(local.tee repr_5(builtin::array_new<u8>(30)), 0, 5, 30); struct.new "core:prelude/list.wado//List<u8>" { repr: repr_5, used: 30 };
 }
 
@@ -4700,7 +4689,7 @@ fn "core:zlib/encoded_data_bits"($mv$lit_freq$repr, $mv$lit_freq$used, $mv$dist_
     if (286 <= $mv$lit_freq$used) & (286 <= $mv$lit_lengths$used) {
         b634: block {
             l635: loop {
-                break_if b634 (builtin::i64_extend_i32_s(sym) + 3_i64) >= builtin::i64_extend_i32_s(286);
+                break_if b634 (builtin::i64_extend_i32_s(sym) + 3_i64) >= 286_i64;
                 bits = bits + (builtin::i64_extend_i32_s(builtin::array_get_value<i32>($mv$lit_freq$repr, sym)) * builtin::i64_extend_i32_u(builtin::array_get_value<u8>($mv$lit_lengths$repr, sym)));
                 sym = sym + 1;
                 bits = bits + (builtin::i64_extend_i32_s(builtin::array_get_value<i32>($mv$lit_freq$repr, sym)) * builtin::i64_extend_i32_u(builtin::array_get_value<u8>($mv$lit_lengths$repr, sym)));
@@ -4723,7 +4712,7 @@ fn "core:zlib/encoded_data_bits"($mv$lit_freq$repr, $mv$lit_freq$used, $mv$dist_
     } else if ($mv$lit_freq$used >= 286) & ($mv$lit_lengths$used >= 286) {
         b639: block {
             l640: loop {
-                break_if b639 (builtin::i64_extend_i32_s(sym) + 3_i64) >= builtin::i64_extend_i32_s(286);
+                break_if b639 (builtin::i64_extend_i32_s(sym) + 3_i64) >= 286_i64;
                 bits = bits + (builtin::i64_extend_i32_s(builtin::array_get_value<i32>($mv$lit_freq$repr, sym)) * builtin::i64_extend_i32_u(builtin::array_get_value<u8>($mv$lit_lengths$repr, sym)));
                 sym = sym + 1;
                 bits = bits + (builtin::i64_extend_i32_s(builtin::array_get_value<i32>($mv$lit_freq$repr, sym)) * builtin::i64_extend_i32_u(builtin::array_get_value<u8>($mv$lit_lengths$repr, sym)));
@@ -4765,7 +4754,7 @@ fn "core:zlib/encoded_data_bits"($mv$lit_freq$repr, $mv$lit_freq$used, $mv$dist_
     if ($mv$lit_freq$used >= 257) & (29 <= ($mv$lit_freq$used - 257)) {
         b648: block {
             l649: loop {
-                break_if b648 (builtin::i64_extend_i32_s($mv$lit_lengths$used) + 3_i64) >= builtin::i64_extend_i32_s(29);
+                break_if b648 (builtin::i64_extend_i32_s($mv$lit_lengths$used) + 3_i64) >= 29_i64;
                 bits = bits + (builtin::i64_extend_i32_s(sym = 257 + $mv$lit_lengths$used; builtin::array_get_value<i32>($mv$lit_freq$repr, sym)) * builtin::i64_extend_i32_s(builtin::array_get_value<i32>(global:core:zlib::LENGTH_EXTRA.repr, $mv$lit_lengths$used)));
                 $mv$lit_lengths$used = $mv$lit_lengths$used + 1;
                 bits = bits + (builtin::i64_extend_i32_s(sym = 257 + $mv$lit_lengths$used; builtin::array_get_value<i32>($mv$lit_freq$repr, sym)) * builtin::i64_extend_i32_s(builtin::array_get_value<i32>(global:core:zlib::LENGTH_EXTRA.repr, $mv$lit_lengths$used)));
@@ -4788,7 +4777,7 @@ fn "core:zlib/encoded_data_bits"($mv$lit_freq$repr, $mv$lit_freq$used, $mv$dist_
     } else if $mv$lit_freq$used >= 286 {
         b653: block {
             l654: loop {
-                break_if b653 (builtin::i64_extend_i32_s($mv$lit_lengths$used) + 3_i64) >= builtin::i64_extend_i32_s(29);
+                break_if b653 (builtin::i64_extend_i32_s($mv$lit_lengths$used) + 3_i64) >= 29_i64;
                 bits = bits + (builtin::i64_extend_i32_s(sym = 257 + $mv$lit_lengths$used; builtin::array_get_value<i32>($mv$lit_freq$repr, sym)) * builtin::i64_extend_i32_s(builtin::array_get_value<i32>(global:core:zlib::LENGTH_EXTRA.repr, $mv$lit_lengths$used)));
                 $mv$lit_lengths$used = $mv$lit_lengths$used + 1;
                 bits = bits + (builtin::i64_extend_i32_s(sym = 257 + $mv$lit_lengths$used; builtin::array_get_value<i32>($mv$lit_freq$repr, sym)) * builtin::i64_extend_i32_s(builtin::array_get_value<i32>(global:core:zlib::LENGTH_EXTRA.repr, $mv$lit_lengths$used)));
@@ -4826,7 +4815,7 @@ fn "core:zlib/encoded_data_bits"($mv$lit_freq$repr, $mv$lit_freq$used, $mv$dist_
     if (30 <= $mv$dist_freq$used) & (30 <= $mv$dist_lengths$used) {
         b661: block {
             l662: loop {
-                break_if b661 (builtin::i64_extend_i32_s($mv$lit_freq$used) + 3_i64) >= builtin::i64_extend_i32_s(30);
+                break_if b661 (builtin::i64_extend_i32_s($mv$lit_freq$used) + 3_i64) >= 30_i64;
                 bits = bits + (builtin::i64_extend_i32_s(builtin::array_get_value<i32>($mv$dist_freq$repr, $mv$lit_freq$used)) * builtin::i64_extend_i32_s(builtin::array_get_value<u8>($mv$dist_lengths$repr, $mv$lit_freq$used) + builtin::array_get_value<i32>(global:core:zlib::DIST_EXTRA.repr, $mv$lit_freq$used)));
                 $mv$lit_freq$used = $mv$lit_freq$used + 1;
                 bits = bits + (builtin::i64_extend_i32_s(builtin::array_get_value<i32>($mv$dist_freq$repr, $mv$lit_freq$used)) * builtin::i64_extend_i32_s(builtin::array_get_value<u8>($mv$dist_lengths$repr, $mv$lit_freq$used) + builtin::array_get_value<i32>(global:core:zlib::DIST_EXTRA.repr, $mv$lit_freq$used)));
@@ -4849,7 +4838,7 @@ fn "core:zlib/encoded_data_bits"($mv$lit_freq$repr, $mv$lit_freq$used, $mv$dist_
     } else if ($mv$dist_freq$used >= 30) & ($mv$dist_lengths$used >= 30) {
         b666: block {
             l667: loop {
-                break_if b666 (builtin::i64_extend_i32_s($mv$lit_freq$used) + 3_i64) >= builtin::i64_extend_i32_s(30);
+                break_if b666 (builtin::i64_extend_i32_s($mv$lit_freq$used) + 3_i64) >= 30_i64;
                 bits = bits + (builtin::i64_extend_i32_s(builtin::array_get_value<i32>($mv$dist_freq$repr, $mv$lit_freq$used)) * builtin::i64_extend_i32_s(builtin::array_get_value<u8>($mv$dist_lengths$repr, $mv$lit_freq$used) + builtin::array_get_value<i32>(global:core:zlib::DIST_EXTRA.repr, $mv$lit_freq$used)));
                 $mv$lit_freq$used = $mv$lit_freq$used + 1;
                 bits = bits + (builtin::i64_extend_i32_s(builtin::array_get_value<i32>($mv$dist_freq$repr, $mv$lit_freq$used)) * builtin::i64_extend_i32_s(builtin::array_get_value<u8>($mv$dist_lengths$repr, $mv$lit_freq$used) + builtin::array_get_value<i32>(global:core:zlib::DIST_EXTRA.repr, $mv$lit_freq$used)));
@@ -4920,7 +4909,7 @@ fn "core:zlib/plan_dynamic_block"($mv$lit_freq$repr, $mv$lit_freq$used, dist_fre
     if 30 <= $licm_used_341 {
         b675: block {
             l676: loop {
-                break_if b675 (builtin::i64_extend_i32_s(i_3) + 3_i64) >= builtin::i64_extend_i32_s(30);
+                break_if b675 (builtin::i64_extend_i32_s(i_3) + 3_i64) >= 30_i64;
                 if builtin::array_get_value<i32>($licm_repr_342, i_3) > 0 {
                     forced_dist = 0;
                 }
@@ -7760,7 +7749,7 @@ fn "core:zlib/gen_huffman_codes$specialized0$dae[max_sym,max_bits]"($mv$lengths$
     $ca_1 = 1;
     b1081: block {
         l1082: loop {
-            break_if b1081 (builtin::i64_extend_i32_s($ca_1) + 3_i64) > builtin::i64_extend_i32_s(15);
+            break_if b1081 (builtin::i64_extend_i32_s($ca_1) + 3_i64) > 15_i64;
             i_2 = (i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1;
             builtin::array_set<u32>(repr_63, $ca_1, i_2);
             $ca_1 = $ca_1 + 1;
@@ -7918,7 +7907,7 @@ fn "core:zlib/gen_huffman_codes$specialized1$dae[max_sym,max_bits]"($mv$lengths$
     $ca_1 = 1;
     b1111: block {
         l1112: loop {
-            break_if b1111 (builtin::i64_extend_i32_s($ca_1) + 3_i64) > builtin::i64_extend_i32_s(15);
+            break_if b1111 (builtin::i64_extend_i32_s($ca_1) + 3_i64) > 15_i64;
             i_2 = (i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1;
             builtin::array_set<u32>(repr_63, $ca_1, i_2);
             $ca_1 = $ca_1 + 1;
@@ -8246,7 +8235,7 @@ fn "core:zlib/gen_huffman_codes$specialized2$dae[max_sym,max_bits]"($mv$lengths$
     $ca_1 = 1;
     b1171: block {
         l1172: loop {
-            break_if b1171 (builtin::i64_extend_i32_s($ca_1) + 3_i64) > builtin::i64_extend_i32_s(15);
+            break_if b1171 (builtin::i64_extend_i32_s($ca_1) + 3_i64) > 15_i64;
             i_2 = (i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1;
             builtin::array_set<u32>(repr_63, $ca_1, i_2);
             $ca_1 = $ca_1 + 1;
@@ -8404,7 +8393,7 @@ fn "core:zlib/gen_huffman_codes$specialized3$dae[max_sym,max_bits]"($mv$lengths$
     $ca_1 = 1;
     b1201: block {
         l1202: loop {
-            break_if b1201 (builtin::i64_extend_i32_s($ca_1) + 3_i64) > builtin::i64_extend_i32_s(7);
+            break_if b1201 (builtin::i64_extend_i32_s($ca_1) + 3_i64) > 7_i64;
             i_2 = (i_2 + builtin::array_get_value<i32>(repr_37, $ca_1 - 1)) << 1;
             builtin::array_set<u32>(repr_63, $ca_1, i_2);
             $ca_1 = $ca_1 + 1;

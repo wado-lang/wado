@@ -62,8 +62,7 @@ fn "cm_record_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#[method]device.configu
         $options_f_0_inner_1 = builtin::i32_wrap_i64($local_8 >> 32_i64);
     } else {
     }
-    self = "wasi/$wasi:demo/gfx@0.1.0#[method]device.configure"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    self = "wasi/$wasi:demo/gfx@0.1.0#[method]device.configure"(block {
     }; self, $options_f_0_disc, $options_f_0_inner_0, $options_f_0_inner_1);
     if $options_f_0_disc == 1 {
         if $options_f_0_inner_1 > 0 {
@@ -77,10 +76,9 @@ fn "cm_record_param.wado/$cm_export__run"() {
     let device: i32;
     drop("cm_record_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#[method]device.configure"(local.tee device("cm_record_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device"()), global:cm_record_param.wado::$const_obj_0));
     if (device == 0) == 0 {
-        if ref.is_null(ref.null eq) == 0 {
-        } else {
+        block {
             "wasi/resource-drop:cm_record_param.wado#Device"(device);
-        }
+        };
     }
     "wasi/task-return"(0);
 }

@@ -214,7 +214,7 @@ fn "hfs_nested_loop_no_call_no_sync.wado/run"() with Stdout {
             if (local.tee $licm_arith_187(round * 2) >= 0) & (2 <= (8 - $licm_arith_187)) {
                 b4: block {
                     l5: loop {
-                        break_if b4 (builtin::i64_extend_i32_s(k) + 3_i64) >= builtin::i64_extend_i32_s(2);
+                        break_if b4 (builtin::i64_extend_i32_s(k) + 3_i64) >= 2_i64;
                         $hfs_hold_987 = $hfs_hold_987 | ($hfs_hold_987 = $licm_arith_187 + k; builtin::array_get_value<u8>(global:hfs_nested_loop_no_call_no_sync.wado::$const_obj_1, $hfs_hold_987) << $hfs_bits_988);
                         $hfs_bits_988 = $hfs_bits_988 + 8;
                         k = k + 1;
@@ -242,7 +242,7 @@ fn "hfs_nested_loop_no_call_no_sync.wado/run"() with Stdout {
             } else if (((round >= -1073741824) & (round <= 1073741823)) & ($licm_arith_187 >= 0)) & ($licm_arith_187 <= 6) {
                 b9: block {
                     l10: loop {
-                        break_if b9 (builtin::i64_extend_i32_s(k) + 3_i64) >= builtin::i64_extend_i32_s(2);
+                        break_if b9 (builtin::i64_extend_i32_s(k) + 3_i64) >= 2_i64;
                         $hfs_hold_987 = $hfs_hold_987 | ($hfs_hold_987 = $licm_arith_187 + k; builtin::array_get_value<u8>(global:hfs_nested_loop_no_call_no_sync.wado::$const_obj_1, $hfs_hold_987) << $hfs_bits_988);
                         $hfs_bits_988 = $hfs_bits_988 + 8;
                         k = k + 1;
@@ -351,25 +351,21 @@ fn "hfs_nested_loop_no_call_no_sync.wado/run"() with Stdout {
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($hfs_hold_987 + 1)), 0, $sroa_out_repr_980, 0, $hfs_hold_987);
     builtin::array_set<u8>(new_repr, $hfs_hold_987, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         $hfs_hold_987 = $hfs_hold_987 + 1;
         "core:rt/cm_stream_write_raw_all_u8"(round, new_repr, $hfs_hold_987);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"(round);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    };
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(out_2);
-    }
+    };
 }
 
 fn "hfs_nested_loop_no_call_no_sync.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    return block {
     }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
@@ -609,16 +605,14 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($mv$message$used + 1)), 0, $mv$message$repr, 0, $mv$message$used);
     builtin::array_set<u8>(new_repr, $mv$message$used, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         $mv$message$used = $mv$message$used + 1;
         "core:rt/cm_stream_write_raw_all_u8"(tx, new_repr, $mv$message$used);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"(tx);
-    }
+    };
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
@@ -627,14 +621,12 @@ fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
     let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(block {
     }; $sroa_$pattern_temp_0_0_9);
     "core:rt/write_string_to_stream$dae[add_newline]"($sroa_$pattern_temp_0_1_10, $mv$message$repr, $mv$message$used);
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_9);
-    }
+    };
 }
 
 fn "core:rt/panic"($mv$message$repr, $mv$message$used) {

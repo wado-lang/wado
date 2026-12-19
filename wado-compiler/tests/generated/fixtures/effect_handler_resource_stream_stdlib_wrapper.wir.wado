@@ -711,10 +711,9 @@ fn "effect_handler_resource_stream_stdlib_wrapper.wado/run"() with Stdout {
     tx_2 = $local_2_215.1;
     $local_4 = "effect_handler_resource_stream_stdlib_wrapper.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(rx_1);
     "core:rt/write_string_to_stream$specialized0$dae[add_newline]"(tx_2, out_98.repr, out_98.used);
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($local_4);
-    }
+    };
 }
 
 fn "effect_handler_resource_stream_stdlib_wrapper.wado/$effect_dispatch__core:prelude/async.wado/Stream<u8>__new"() {
@@ -1044,10 +1043,9 @@ fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
         unreachable;
     }; rx.value);
     "core:rt/write_string_to_stream$specialized0$dae[add_newline]"(tx, $mv$message$repr, $mv$message$used);
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(written);
-    }
+    };
 }
 
 fn "core:rt/panic"($mv$message$repr, $mv$message$used) {
@@ -1537,7 +1535,7 @@ fn "core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_al
                 }
             }
             $load_8 = self_7 - local.tee self_7(data.used);
-            if ($mv$$drop_spill_3$result != 0) | ($load_8 <= 0) | (self_7 == 0) {
+            if (($mv$$drop_spill_3$result != 0) | ($load_8 <= 0)) | (self_7 == 0) {
                 return;
             }
             data = struct.new "core:prelude/list.wado//List<u8>" { repr: $array_clone_src_1 = data.repr; builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>(self_7)), 0, $array_clone_src_1, 0, self_7); $array_clone_dst_2, used: self_7 };

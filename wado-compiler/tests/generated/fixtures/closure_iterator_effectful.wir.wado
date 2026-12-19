@@ -75,8 +75,7 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
 fn "closure_iterator_effectful.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    return block {
     }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
@@ -227,17 +226,14 @@ fn "closure_iterator_effectful.wado/core:prelude/slice.wado/SliceValueIter<i32>^
             builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(local.tee $cse_38(item_4 + 1))), 0, $mv$message_8$repr, 0, item_4);
             builtin::array_set<u8>(new_repr, item_4, 10);
             self.index = $hfs_index_39;
-            "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-                unreachable;
+            "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(block {
             }; $sroa_$pattern_temp_0_1_14, new_repr, $cse_38);
-            if ref.is_null(ref.null eq) == 0 {
-            } else {
+            block {
                 "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14);
-            }
-            if ref.is_null(ref.null eq) == 0 {
-            } else {
+            };
+            block {
                 "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13);
-            }
+            };
             $hfs_index_39 = self.index;
             continue l18;
         };

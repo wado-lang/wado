@@ -1484,20 +1484,17 @@ fn "cm_stream_read_no_leak.wado/run"() with Stdout, Preopens {
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($sroa_$iter_2_next_203 + 1)), 0, $sroa_out_repr_657, 0, $sroa_$iter_2_next_203);
     builtin::array_set<u8>(new_repr, $sroa_$iter_2_next_203, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         $sroa_$iter_2_next_203 = $sroa_$iter_2_next_203 + 1;
         "core:rt/cm_stream_write_raw_all_u8"($sroa_$iter_1_next_201, new_repr, $sroa_$iter_2_next_203);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"($sroa_$iter_1_next_201);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    };
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(seen);
-    }
+    };
 }
 
 fn "cm_stream_read_no_leak.wado/$drop$core:prelude/list.wado/List<[wasi:filesystem/types.wado/Descriptor,core:prelude/string.wado/String]>"($mv$value$repr, $mv$value$used) {
@@ -1528,8 +1525,7 @@ fn "cm_stream_read_no_leak.wado/$drop$core:prelude/list.wado/List<[wasi:filesyst
 }
 
 fn "cm_stream_read_no_leak.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    return block {
     }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
@@ -1738,8 +1734,7 @@ fn "cm_stream_read_no_leak.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method
     let $cm_handle_2: i32;
     return if @unlikely(ref.is_null(self.backing) == 0) {
         unreachable;
-    }, $cm_handle_2 = self.value, if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    }, $cm_handle_2 = self.value, block {
     }, , "wasi/$wasi:filesystem/types@0.3.0#[method]descriptor.write-via-stream"($cm_handle_2, data, offset);
 }
 
@@ -3335,16 +3330,14 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($mv$message$used + 1)), 0, $mv$message$repr, 0, $mv$message$used);
     builtin::array_set<u8>(new_repr, $mv$message$used, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         $mv$message$used = $mv$message$used + 1;
         "core:rt/cm_stream_write_raw_all_u8"(tx, new_repr, $mv$message$used);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"(tx);
-    }
+    };
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
@@ -3353,14 +3346,12 @@ fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
     let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(block {
     }; $sroa_$pattern_temp_0_0_9);
     "core:rt/write_string_to_stream$dae[add_newline]"($sroa_$pattern_temp_0_1_10, $mv$message$repr, $mv$message$used);
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_9);
-    }
+    };
 }
 
 fn "core:rt/panic"($mv$message$repr, $mv$message$used) {
@@ -3695,7 +3686,7 @@ fn "core:fs/core:fs/open_temp<core:prelude/string.wado/String>$sroa[return]"($mv
                     }).used;
                     out_25 = struct.new "core:prelude/string.wado//String" { repr: $array_clone_dst_2 = out_25.repr; builtin::array_copy<u8>(local.tee $array_clone_dst_15(builtin::array_new<u8>(start_190)), 0, $array_clone_dst_2, 0, start_190); $array_clone_dst_15, used: start_190 };
                     start_190 = 0;
-                } else if $mv_used_13 == 6 == 0 {
+                } else if $mv_used_13 != 6 {
                     $drop_spill_17 = struct.new "tuple//[i32, core:prelude/option.wado/Option<[wasi:filesystem/types.wado/Descriptor,core:prelude/string.wado/String]>, core:prelude/option.wado/Option<core:fs/FsError>]" { 0: 1, 1: global:core:builtin::$shared$core:prelude/option.wado//Option<[wasi:filesystem/types.wado/Descriptor,core:prelude/string.wado/String]>$60, 2: out_25 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>($mv$target$used)), 0, $mv$target$repr, 0, $mv$target$used); $array_clone_dst_2, used: $mv$target$used }; kind = (if local.tee e("cm_stream_read_no_leak.wado/$value_copy$wasi:filesystem/types.wado/ErrorCode"(e)).discriminant == 19 -> ref "core:fs//FsErrorKind" {
                         global:core:builtin::$shared$core:fs//FsErrorKind$58;
                     } else {
@@ -4123,7 +4114,7 @@ fn "core:fs/core:fs/normalize<core:prelude/string.wado/String>$sroa[return]"(pat
         $licm_repr_154 = path.repr;
         b620: block {
             l621: loop {
-                break_if b620 (builtin::i64_extend_i32_s(j) + 3_i64) >= builtin::i64_extend_i32_s(1);
+                break_if b620 (builtin::i64_extend_i32_s(j) + 3_i64) >= 1_i64;
                 if builtin::array_get_value<u8>($licm_repr_154, j) != builtin::array_get_value<u8>(global:core:fs::$const_obj_15, j) {
                     break $inline_core_prelude_string_wado_StrSlice__starts_with_core_prelude_string_wado_String__specialized0_specialized0_0: 0;
                 }
@@ -4920,16 +4911,13 @@ fn "core:fs/core:fs/write<core:prelude/string.wado/String,core:prelude/string.wa
     $match_scrut_0 = builtin::i32_wrap_i64(local.tee $cm_pair_6("wasi/stream-new"()));
     tx = builtin::i32_wrap_i64($cm_pair_6 >> 32_i64);
     $match_scrut_0 = "cm_stream_read_no_leak.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.write-via-stream"($moved_11, $match_scrut_0, 0_i64);
-    drop("core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    drop("core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]"(block {
     }; tx, data.repr));
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"(tx);
-    }
+    };
     $drop_spill_10 = $inline_core_fs_finish_core_prelude_string_wado_String__0: block -> ref null "core:fs//FsError" {
-        if (if ref.test "core:prelude/option.wado//Option<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>::Some"(local.tee finished("cm_stream_read_no_leak.wado/$cm_future_read_core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
+        if (if ref.test "core:prelude/option.wado//Option<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>::Some"(local.tee finished("cm_stream_read_no_leak.wado/$cm_future_read_core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>"(block {
         }; $match_scrut_0))) -> i32 {
             if ref.is_null(local.tee $local_7(ref.cast "core:prelude/option.wado//Option<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>::Some"(finished).payload_0)) == 0 -> i32 {
                 e_70 = "cm_stream_read_no_leak.wado/$value_copy$wasi:filesystem/types.wado/ErrorCode"(ref.as_non_null($local_7));
@@ -5042,7 +5030,7 @@ fn "core:fs/core:fs/write<core:prelude/string.wado/String,core:prelude/string.wa
                     break $inline_core_fs_replace_file_core_prelude_string_wado_String__4: struct.new "core:fs//FsError" { path: data, kind: global:core:builtin::$shared$core:fs//FsErrorKind::Io$66 };
                 }
             } else if @likely($match_scrut_0 == 1) {
-                if local.tee kind_77(local.tee $qm_e_3(ref.as_non_null($drop_spill_10)).kind).discriminant == 1 == 0 {
+                if local.tee kind_77(local.tee $qm_e_3(ref.as_non_null($drop_spill_10)).kind).discriminant != 1 {
                     break $inline_core_fs_replace_file_core_prelude_string_wado_String__4: struct.new "core:fs//FsError" { path: struct.new "core:prelude/string.wado//String" { repr: $array_clone_src_1 = local.tee data($qm_e_3.path).repr; builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>(local.tee tx(local.tee $match_scrut_0(data.used)))), 0, $array_clone_src_1, 0, tx); $array_clone_dst_2, used: $match_scrut_0 }, kind: "cm_stream_read_no_leak.wado/$value_copy$core:fs/FsErrorKind"(kind_77) };
                 }
             } else {
@@ -5341,7 +5329,7 @@ fn "core:rt/gc_array_to_memory$specialized1$dae[src_start,len]"(arr, ptr) {
     }
     b796: block {
         l797: loop {
-            break_if b796 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(1);
+            break_if b796 (builtin::i64_extend_i32_s(i) + 3_i64) >= 1_i64;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
             i = i + 1;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));

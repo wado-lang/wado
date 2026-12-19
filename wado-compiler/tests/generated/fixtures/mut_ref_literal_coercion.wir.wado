@@ -65,8 +65,7 @@ import fn wasi/task-return from "wasi/task-return";
 global global:mut_ref_literal_coercion.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(109, 117, 116, 32, 114, 101, 102, 32, 108, 105, 116, 101, 114, 97, 108, 32, 99, 111, 101, 114, 99, 105, 111, 110, 58, 32, 111, 107);
 
 fn "mut_ref_literal_coercion.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    return block {
     }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
@@ -89,17 +88,14 @@ fn "mut_ref_literal_coercion.wado/$cm_export__run"() {
     $sroa_$pattern_temp_0_0_13 = "mut_ref_literal_coercion.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13);
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(29)), 0, global:mut_ref_literal_coercion.wado::$const_obj_0, 0, 28);
     builtin::array_set<u8>(new_repr, 28, 10);
-    "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(block {
     }; $sroa_$pattern_temp_0_1_14, new_repr);
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    };
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13);
-    }
+    };
     "wasi/task-return"(0);
 }
 
@@ -124,7 +120,7 @@ fn "core:rt/gc_array_to_memory$dae[src_start,len]"(arr, ptr) {
     }
     b8: block {
         l9: loop {
-            break_if b8 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(29);
+            break_if b8 (builtin::i64_extend_i32_s(i) + 3_i64) >= 29_i64;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
             i = i + 1;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));

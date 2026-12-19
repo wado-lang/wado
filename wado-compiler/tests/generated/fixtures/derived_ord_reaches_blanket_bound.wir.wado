@@ -47,41 +47,39 @@ type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//derived_ord_reaches_blanket_bound.wado/$cm_export__run" = fn();  // TypeId(17)
 
-type "functype//derived_ord_reaches_blanket_bound.wado/run$cold0" = fn();  // TypeId(18)
+type "functype//derived_ord_reaches_blanket_bound.wado/run$cold1" = fn();  // TypeId(18)
 
-type "functype//derived_ord_reaches_blanket_bound.wado/run$cold1" = fn();  // TypeId(19)
+type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(19)
 
-type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(20)
+type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(20)
 
-type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(21)
+type "functype//core:rt/log_stderr" = fn(ref Array<u8>, i32);  // TypeId(21)
 
-type "functype//core:rt/log_stderr" = fn(ref Array<u8>, i32);  // TypeId(22)
+type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(22)
 
-type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(23)
+type "functype//core:rt/unreachable" = fn();  // TypeId(23)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(24)
+type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(24)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(25)
+type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(25)
 
-type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(26)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(26)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(27)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(27)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(28)
+type "functype//derived_ord_reaches_blanket_bound.wado/core:prelude/slice.wado/SliceValueIter<derived_ord_reaches_blanket_bound.wado/P>^core:prelude/iter.wado/Iterator::max_bywith()$$Closure_0$dae[cmp]$specialized0" = fn(ref "core:prelude/slice.wado//SliceValueIter<derived_ord_reaches_blanket_bound.wado/P>") -> ref null "derived_ord_reaches_blanket_bound.wado//P";  // TypeId(28)
 
-type "functype//derived_ord_reaches_blanket_bound.wado/core:prelude/slice.wado/SliceValueIter<derived_ord_reaches_blanket_bound.wado/P>^core:prelude/iter.wado/Iterator::max_bywith()$$Closure_0$dae[cmp]$specialized0" = fn(ref "core:prelude/slice.wado//SliceValueIter<derived_ord_reaches_blanket_bound.wado/P>") -> ref null "derived_ord_reaches_blanket_bound.wado//P";  // TypeId(29)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(29)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(30)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(30)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(31)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(31)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(32)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(32)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(33)
+type "functype//derived_ord_reaches_blanket_bound.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(33)
 
-type "functype//derived_ord_reaches_blanket_bound.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(34)
-
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(35)
+type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(34)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -102,8 +100,7 @@ global global:derived_ord_reaches_blanket_bound.wado::$const_obj_1: ref Array<u8
 global global:derived_ord_reaches_blanket_bound.wado::$const_obj_2: ref "Array<derived_ord_reaches_blanket_bound.wado/Color>" = array.new_fixed<"derived_ord_reaches_blanket_bound.wado//enum:Color">(0, 1);
 
 fn "derived_ord_reaches_blanket_bound.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    return block {
     }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
@@ -131,7 +128,7 @@ fn "derived_ord_reaches_blanket_bound.wado/$cm_export__run"() {
     best_120 = 0;
     b3: block {
         l4: loop {
-            break_if b3 (builtin::i64_extend_i32_s($sroa_$temp_inline_core_prelude_slice_wado_SliceValueIter_derived_ord_reaches_blanket_bound_wado_Color__core_prelude_iter_wado_Iterator__max_derived_ord_reaches_blanket_bound_wado_Color__sroa_return__11_0_index_139) + 3_i64) >= builtin::i64_extend_i32_s(2);
+            break_if b3 (builtin::i64_extend_i32_s($sroa_$temp_inline_core_prelude_slice_wado_SliceValueIter_derived_ord_reaches_blanket_bound_wado_Color__core_prelude_iter_wado_Iterator__max_derived_ord_reaches_blanket_bound_wado_Color__sroa_return__11_0_index_139) + 3_i64) >= 2_i64;
             item_127 = builtin::array_get_value<"derived_ord_reaches_blanket_bound.wado//enum:Color">(global:derived_ord_reaches_blanket_bound.wado::$const_obj_2, $sroa_$temp_inline_core_prelude_slice_wado_SliceValueIter_derived_ord_reaches_blanket_bound_wado_Color__core_prelude_iter_wado_Iterator__max_derived_ord_reaches_blanket_bound_wado_Color__sroa_return__11_0_index_139);
             $sroa_$temp_inline_core_prelude_slice_wado_SliceValueIter_derived_ord_reaches_blanket_bound_wado_Color__core_prelude_iter_wado_Iterator__max_derived_ord_reaches_blanket_bound_wado_Color__sroa_return__11_0_index_139 = $sroa_$temp_inline_core_prelude_slice_wado_SliceValueIter_derived_ord_reaches_blanket_bound_wado_Color__core_prelude_iter_wado_Iterator__max_derived_ord_reaches_blanket_bound_wado_Color__sroa_return__11_0_index_139 + 1;
             if $inline_core_prelude_slice_wado_SliceValueIter_derived_ord_reaches_blanket_bound_wado_Color__core_prelude_iter_wado_Iterator__max_bywith____Closure_1_sroa_return__dae_cmp__specialized0_0__$inline_derived_ord_reaches_blanket_bound_wado__Closure_1___call_2: block -> "core:prelude/traits.wado//enum:Ordering" {
@@ -206,11 +203,8 @@ fn "derived_ord_reaches_blanket_bound.wado/$cm_export__run"() {
             continue l18;
         };
     };
-    if @unlikely(1 == 0) {
-        cold_path;
-        "derived_ord_reaches_blanket_bound.wado/run$cold0"();
-        unreachable;
-    }
+    block {
+    };
     $sroa_$temp_inline_core_prelude_slice_wado_SliceValueIter_derived_ord_reaches_blanket_bound_wado_Color__core_prelude_iter_wado_Iterator__max_derived_ord_reaches_blanket_bound_wado_Color__sroa_return__11_0_index_139 = (if ref.is_null(local.tee $match_scrut_0("derived_ord_reaches_blanket_bound.wado/core:prelude/slice.wado/SliceValueIter<derived_ord_reaches_blanket_bound.wado/P>^core:prelude/iter.wado/Iterator::max_bywith()$$Closure_0$dae[cmp]$specialized0"(struct.new "core:prelude/slice.wado//SliceValueIter<derived_ord_reaches_blanket_bound.wado/P>" { repr: elements_8, index: 0, end: 2 }))) == 0 -> bool {
         $match_scrut_0.n == 3;
     } else {
@@ -268,28 +262,18 @@ fn "derived_ord_reaches_blanket_bound.wado/$cm_export__run"() {
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(best_120 + 1)), 0, $sroa_out_repr_780, 0, best_120);
     builtin::array_set<u8>(new_repr, best_120, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         best_120 = best_120 + 1;
         "core:rt/cm_stream_write_raw_all_u8"(item_127, new_repr, best_120);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"(item_127);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    };
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$temp_inline_core_prelude_slice_wado_SliceValueIter_derived_ord_reaches_blanket_bound_wado_Color__core_prelude_iter_wado_Iterator__max_derived_ord_reaches_blanket_bound_wado_Color__sroa_return__11_0_index_139);
-    }
+    };
     "wasi/task-return"(0);
-}
-
-fn "derived_ord_reaches_blanket_bound.wado/run$cold0"() with Stdout {
-    "core:rt/panic"(array.new_data<u8>("Assertion failed in run at derived_ord_reaches_blanket_bound.wado:19
-condition: cs.iter_value().max() matches { Some(_) }
-"), 122);
-    unreachable;
 }
 
 fn "derived_ord_reaches_blanket_bound.wado/run$cold1"() with Stdout {
@@ -358,16 +342,14 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($mv$message$used + 1)), 0, $mv$message$repr, 0, $mv$message$used);
     builtin::array_set<u8>(new_repr, $mv$message$used, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         $mv$message$used = $mv$message$used + 1;
         "core:rt/cm_stream_write_raw_all_u8"(tx, new_repr, $mv$message$used);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"(tx);
-    }
+    };
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
@@ -376,14 +358,12 @@ fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
     let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(block {
     }; $sroa_$pattern_temp_0_0_9);
     "core:rt/write_string_to_stream$dae[add_newline]"($sroa_$pattern_temp_0_1_10, $mv$message$repr, $mv$message$used);
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_9);
-    }
+    };
 }
 
 fn "core:rt/panic"($mv$message$repr, $mv$message$used) {

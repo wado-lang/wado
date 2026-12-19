@@ -131,8 +131,7 @@ global global:core:builtin::$shared$wasi:sockets/types.wado//ErrorCode$12: ref "
 global global:core:builtin::$shared$wasi:sockets/types.wado//ErrorCode$13: ref "wasi:sockets/types.wado//ErrorCode" = struct.new "wasi:sockets/types.wado//ErrorCode" { 13 };
 
 fn "resource_method_instance.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    return block {
     }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
@@ -212,17 +211,14 @@ fn "resource_method_instance.wado/$cm_export__run"() {
         $sroa_$pattern_temp_0_0_13_17 = "resource_method_instance.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_17);
         builtin::array_copy<u8>(local.tee new_repr_23(builtin::array_new<u8>(31)), 0, global:resource_method_instance.wado::$const_obj_1, 0, 30);
         builtin::array_set<u8>(new_repr_23, 30, 10);
-        drop("core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
+        drop("core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]"(block {
         }; $sroa_$pattern_temp_0_1_14_18, new_repr_23));
-        if ref.is_null(ref.null eq) == 0 {
-        } else {
+        block {
             "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_18);
-        }
-        if ref.is_null(ref.null eq) == 0 {
-        } else {
+        };
+        block {
             "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13_17);
-        }
+        };
         if ref.is_null(socket) == 0 {
             if ref.is_null(socket.backing) == 0 {
             } else {
@@ -238,17 +234,14 @@ fn "resource_method_instance.wado/$cm_export__run"() {
         $sroa_$pattern_temp_0_0_13_17 = "resource_method_instance.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_17);
         builtin::array_copy<u8>(local.tee new_repr_23(builtin::array_new<u8>(24)), 0, global:resource_method_instance.wado::$const_obj_0, 0, 23);
         builtin::array_set<u8>(new_repr_23, 23, 10);
-        drop("core:rt/cm_stream_write_raw_all_u8$specialized1$sroa[data.repr]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
+        drop("core:rt/cm_stream_write_raw_all_u8$specialized1$sroa[data.repr]"(block {
         }; $sroa_$pattern_temp_0_1_14_18, new_repr_23));
-        if ref.is_null(ref.null eq) == 0 {
-        } else {
+        block {
             "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_18);
-        }
-        if ref.is_null(ref.null eq) == 0 {
-        } else {
+        };
+        block {
             "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13_17);
-        }
+        };
     }
     if ref.is_null(result) == 0 {
         if ref.test "core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>::Ok"(result) {
@@ -415,7 +408,7 @@ fn "core:rt/gc_array_to_memory$specialized0$specialized0$dae[src_start,len]"(arr
     }
     b51: block {
         l52: loop {
-            break_if b51 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(31);
+            break_if b51 (builtin::i64_extend_i32_s(i) + 3_i64) >= 31_i64;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
             i = i + 1;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
@@ -458,7 +451,7 @@ fn "core:rt/gc_array_to_memory$specialized1$specialized0$dae[src_start,len]"(arr
     }
     b58: block {
         l59: loop {
-            break_if b58 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(24);
+            break_if b58 (builtin::i64_extend_i32_s(i) + 3_i64) >= 24_i64;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
             i = i + 1;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));

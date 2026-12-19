@@ -766,7 +766,7 @@ fn "match_or_pattern.wado/$cm_export__$test_2_or_pattern_over_variant_cases__no_
     let $v_0: ref "match_or_pattern.wado//Shape";
     let $v_10: ref null "match_or_pattern.wado//Shape";
     let $v_7: bool;
-    if @unlikely(ref.test "match_or_pattern.wado//Shape::Circle"(local.tee $v_0(global:core:builtin::$shared$match_or_pattern.wado//Shape::Circle$0)) | ref.test "match_or_pattern.wado//Shape::Square"($v_0) == 0) {
+    if @unlikely((ref.test "match_or_pattern.wado//Shape::Circle"(local.tee $v_0(global:core:builtin::$shared$match_or_pattern.wado//Shape::Circle$0)) | ref.test "match_or_pattern.wado//Shape::Square"($v_0)) == 0) {
         cold_path;
         "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<match_or_pattern.wado/$tmpl$7420af6fd2add8d7,[match_or_pattern.wado/Shape]>"(struct.new "match_or_pattern.wado//$tmpl$7420af6fd2add8d7" { h0: $v_0, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_2_or_pattern_over_variant_cases__no_bindings at match_or_pattern.wado:165
 condition: is_round_or_square(Shape::Circle(1.0))
@@ -775,7 +775,7 @@ condition: is_round_or_square(Shape::Circle(1.0))
 Shape::Circle(1.0): "), used: 170 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $mv_arg_1.used);
         unreachable;
     }
-    if @unlikely(ref.test "match_or_pattern.wado//Shape::Circle"(local.tee $v_0(global:core:builtin::$shared$match_or_pattern.wado//Shape::Square$1)) | ref.test "match_or_pattern.wado//Shape::Square"($v_0) == 0) {
+    if @unlikely((ref.test "match_or_pattern.wado//Shape::Circle"(local.tee $v_0(global:core:builtin::$shared$match_or_pattern.wado//Shape::Square$1)) | ref.test "match_or_pattern.wado//Shape::Square"($v_0)) == 0) {
         cold_path;
         "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<match_or_pattern.wado/$tmpl$7420af6fd2add8d7,[match_or_pattern.wado/Shape]>"(struct.new "match_or_pattern.wado//$tmpl$7420af6fd2add8d7" { h0: $v_0, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_2_or_pattern_over_variant_cases__no_bindings at match_or_pattern.wado:166
 condition: is_round_or_square(Shape::Square(2.0))
@@ -1816,16 +1816,14 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($mv$message$used + 1)), 0, $mv$message$repr, 0, $mv$message$used);
     builtin::array_set<u8>(new_repr, $mv$message$used, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         $mv$message$used = $mv$message$used + 1;
         "core:rt/cm_stream_write_raw_all_u8"(tx, new_repr, $mv$message$used);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"(tx);
-    }
+    };
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
@@ -1834,14 +1832,12 @@ fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
     let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(block {
     }; $sroa_$pattern_temp_0_0_9);
     "core:rt/write_string_to_stream$dae[add_newline]"($sroa_$pattern_temp_0_1_10, $mv$message$repr, $mv$message$used);
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_9);
-    }
+    };
 }
 
 fn "core:rt/panic"($mv$message$repr, $mv$message$used) {

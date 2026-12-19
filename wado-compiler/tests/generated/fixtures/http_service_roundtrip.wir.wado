@@ -695,8 +695,7 @@ fn "http_service_roundtrip.wado/$cm_binding__wasi:http/types@0.3.0#[method]reque
     let $local_6: ref "core:prelude/string.wado//String";
     let arr_12: ref Array<u8>;
     $outptr = "mem/realloc"(0, 0, 4, 12);
-    "wasi/$wasi:http/types@0.3.0#[method]request.get-method"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    "wasi/$wasi:http/types@0.3.0#[method]request.get-method"(block {
     }; self, $outptr);
     $vresult = (if local.tee self(builtin::load_u8($outptr)) == 0 -> ref "wasi:http/types.wado//Method" {
         global:core:builtin::$shared$wasi:http/types.wado//Method$0;
@@ -736,8 +735,7 @@ fn "http_service_roundtrip.wado/$cm_binding__wasi:http/types@0.3.0#[method]reque
     let $lifted_string: ref "core:prelude/string.wado//String";
     let arr_12: ref Array<u8>;
     $outptr = "mem/realloc"(0, 0, 4, 12);
-    "wasi/$wasi:http/types@0.3.0#[method]request.get-path-with-query"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    "wasi/$wasi:http/types@0.3.0#[method]request.get-path-with-query"(block {
     }; self, $outptr);
     self = builtin::load_u8($outptr);
     $option_result = ref.null none;
@@ -755,8 +753,7 @@ fn "http_service_roundtrip.wado/$cm_binding__wasi:http/types@0.3.0#[method]reque
 }
 
 fn "http_service_roundtrip.wado/$cm_binding__wasi:http/types@0.3.0#[method]request.get-headers"(self) with Request {
-    return "wasi/$wasi:http/types@0.3.0#[method]request.get-headers"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    return "wasi/$wasi:http/types@0.3.0#[method]request.get-headers"(block {
     }; self);
 }
 
@@ -765,12 +762,10 @@ fn "http_service_roundtrip.wado/$cm_binding__wasi:http/types@0.3.0#[static]reque
     let $lifted_result_3: ref null "core:prelude//$Resource";
     let $lifted_result_4: ref null "core:prelude//$Resource";
     $outptr = "mem/realloc"(0, 0, 4, 8);
-    if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }
-    if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }
+    block {
+    };
+    block {
+    };
     "wasi/$wasi:http/types@0.3.0#[static]request.consume-body"(this, res, $outptr);
     $lifted_result_3 = struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr), backing: ref.null eq };
     $lifted_result_4 = struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr + 4), backing: ref.null eq };
@@ -798,12 +793,10 @@ fn "http_service_roundtrip.wado/$cm_binding__wasi:http/types@0.3.0#[static]respo
     } else {
     }
     $outptr = "mem/realloc"(0, 0, 4, 8);
-    if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }
-    if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }
+    block {
+    };
+    block {
+    };
     "wasi/$wasi:http/types@0.3.0#[static]response.new"(headers, $contents_disc, $contents_inner_0, trailers, $outptr);
     $local_6 = struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr), backing: ref.null eq };
     $lifted_result_9 = struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr + 4), backing: ref.null eq };
@@ -866,10 +859,9 @@ fn "http_service_roundtrip.wado/$cm_task_entry__handle"(request) with Request, R
     });
     tags = "http_service_roundtrip.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.get$specialized0"(local.tee $temp_18("http_service_roundtrip.wado/$cm_binding__wasi:http/types@0.3.0#[method]request.get-headers"(request)), global:http_service_roundtrip.wado::$const_obj_3);
     if ($temp_18 == 0) == 0 {
-        if ref.is_null(ref.null eq) == 0 {
-        } else {
+        block {
             "wasi/resource-drop:wasi:http/types.wado#Fields"($temp_18);
-        }
+        };
     }
     $temp_18 = builtin::i32_wrap_i64(local.tee $cm_pair_200("wasi/future-new:transmission-wasi:http/types.wado#ErrorCode"()));
     $sroa_$pattern_temp_0_1_254 = builtin::i32_wrap_i64($cm_pair_200 >> 32_i64);
@@ -909,8 +901,7 @@ fn "http_service_roundtrip.wado/$cm_task_entry__handle"(request) with Request, R
         request_body.backing = ref.null eq;
         "wasi/stream-drop-readable"(request);
     }
-    drop("http_service_roundtrip.wado/$cm_future_write_core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    drop("http_service_roundtrip.wado/$cm_future_write_core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>"(block {
     }; $sroa_$pattern_temp_0_1_254, global:http_service_roundtrip.wado::$const_obj_2));
     if @unlikely(ref.is_null("http_service_roundtrip.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.append$specialized0"(local.tee request("http_service_roundtrip.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields"()), global:http_service_roundtrip.wado::$const_obj_1, $temp_18 = tags.used; if @unlikely(0 >= $temp_18) {
         cold_path;
@@ -971,12 +962,10 @@ condition: response.set_status_code(202) matches { Ok(_) }
         };
         "core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_all"($temp_18, out, $mv$scalar$advance);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"($temp_18);
-    }
-    drop("http_service_roundtrip.wado/$cm_future_write_core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    };
+    drop("http_service_roundtrip.wado/$cm_future_write_core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>"(block {
     }; $mv$scalar$code, global:http_service_roundtrip.wado::$const_obj_0));
     if ref.is_null(_sent) == 0 {
         if ref.is_null(_sent.backing) == 0 {
@@ -1601,8 +1590,7 @@ fn "http_service_roundtrip.wado/$cm_binding__wasi:http/types@0.3.0#[method]field
     ptr_19 = builtin::i32_wrap_i64(local.tee $name_packed(builtin::i64_extend_i32_u(ptr_19) | 21474836480_i64));
     $name_owned_1 = builtin::i32_wrap_i64($name_packed >> 32_i64);
     $outptr = "mem/realloc"(0, 0, 4, 8);
-    "wasi/$wasi:http/types@0.3.0#[method]fields.get"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    "wasi/$wasi:http/types@0.3.0#[method]fields.get"(block {
     }; self, ptr_19, $name_owned_1, $outptr);
     if $name_owned_1 > 0 {
         drop("mem/realloc"(ptr_19, $name_owned_1, 1, 0));
@@ -1661,8 +1649,7 @@ fn "http_service_roundtrip.wado/$cm_binding__wasi:http/types@0.3.0#[method]field
     $value_owned_0 = builtin::i32_wrap_i64($value_packed);
     $value_owned_1 = builtin::i32_wrap_i64($value_packed >> 32_i64);
     $outptr = "mem/realloc"(0, 0, 4, 20);
-    "wasi/$wasi:http/types@0.3.0#[method]fields.append"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    "wasi/$wasi:http/types@0.3.0#[method]fields.append"(block {
     }; self, ptr_26, ptr_37, $value_owned_0, $value_owned_1, $outptr);
     if ptr_37 > 0 {
         drop("mem/realloc"(ptr_26, ptr_37, 1, 0));
@@ -1996,16 +1983,14 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($mv$message$used + 1)), 0, $mv$message$repr, 0, $mv$message$used);
     builtin::array_set<u8>(new_repr, $mv$message$used, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         $mv$message$used = $mv$message$used + 1;
         "core:rt/cm_stream_write_raw_all_u8"(tx, new_repr, $mv$message$used);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"(tx);
-    }
+    };
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
@@ -2014,14 +1999,12 @@ fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
     let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(block {
     }; $sroa_$pattern_temp_0_0_9);
     "core:rt/write_string_to_stream$dae[add_newline]"($sroa_$pattern_temp_0_1_10, $mv$message$repr, $mv$message$used);
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_9);
-    }
+    };
 }
 
 fn "core:rt/panic"($mv$message$repr, $mv$message$used) {
@@ -2332,7 +2315,7 @@ fn "core:rt/gc_array_to_memory$specialized0$dae[src_start]$specialized0$dae[len]
     }
     b296: block {
         l297: loop {
-            break_if b296 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(5);
+            break_if b296 (builtin::i64_extend_i32_s(i) + 3_i64) >= 5_i64;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
             i = i + 1;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
@@ -2375,7 +2358,7 @@ fn "core:rt/gc_array_to_memory$specialized0$dae[src_start]$specialized1$dae[len]
     }
     b303: block {
         l304: loop {
-            break_if b303 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(10);
+            break_if b303 (builtin::i64_extend_i32_s(i) + 3_i64) >= 10_i64;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
             i = i + 1;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
@@ -2708,9 +2691,8 @@ fn "core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_al
         return 0;
     }
     pending = struct.new "core:prelude/list.wado//List<u8>" { repr: builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>($mv$data$used)), 0, $mv$data$repr, 0, $mv$data$used); $array_clone_dst_2, used: $mv$data$used };
-    if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }
+    block {
+    };
     block {
         l341: loop {
             $mv$data$used = pending.used;
@@ -2729,7 +2711,7 @@ fn "core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_al
                 }
             }
             packed = $mv$data$used - local.tee $mv$data$used(pending.used);
-            if (ptr_21 != 0) | (packed <= 0) | ($mv$data$used == 0) {
+            if ((ptr_21 != 0) | (packed <= 0)) | ($mv$data$used == 0) {
                 return ptr_21;
             }
             continue l341;

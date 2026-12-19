@@ -493,7 +493,7 @@ fn "impl_from_pinning_nested_pair_args.wado/$cm_export__$test_0_each_receiver_re
         $licm_repr_64 = $v_2.repr;
         b14: block {
             l15: loop {
-                break_if b14 (builtin::i64_extend_i32_s(i_45) + 3_i64) >= builtin::i64_extend_i32_s(0);
+                break_if b14 (builtin::i64_extend_i32_s(i_45) + 3_i64) >= 0_i64;
                 if builtin::array_get_value<u8>($licm_repr_64, i_45) != builtin::array_get_value<u8>(global:impl_from_pinning_nested_pair_args.wado::$const_obj_0, i_45) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_7: 0;
                 }
@@ -579,7 +579,7 @@ p.a.1: "), used: 8 }, s6: struct.new "core:prelude/string.wado//String" { repr: 
         $licm_repr_64 = $v_2.repr;
         b30: block {
             l31: loop {
-                break_if b30 (builtin::i64_extend_i32_s(i_45) + 3_i64) >= builtin::i64_extend_i32_s(0);
+                break_if b30 (builtin::i64_extend_i32_s(i_45) + 3_i64) >= 0_i64;
                 if builtin::array_get_value<u8>($licm_repr_64, i_45) != builtin::array_get_value<u8>(global:impl_from_pinning_nested_pair_args.wado::$const_obj_0, i_45) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_9: 0;
                 }
@@ -1004,16 +1004,14 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($mv$message$used + 1)), 0, $mv$message$repr, 0, $mv$message$used);
     builtin::array_set<u8>(new_repr, $mv$message$used, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         $mv$message$used = $mv$message$used + 1;
         "core:rt/cm_stream_write_raw_all_u8"(tx, new_repr, $mv$message$used);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"(tx);
-    }
+    };
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
@@ -1022,14 +1020,12 @@ fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
     let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(block {
     }; $sroa_$pattern_temp_0_0_9);
     "core:rt/write_string_to_stream$dae[add_newline]"($sroa_$pattern_temp_0_1_10, $mv$message$repr, $mv$message$used);
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_9);
-    }
+    };
 }
 
 fn "core:rt/panic"($mv$message$repr, $mv$message$used) {

@@ -418,25 +418,21 @@ fn "dae_write_only_param_keeps_slot.wado/run"() with Stdout {
     builtin::array_copy<u8>(local.tee $load_42(builtin::array_new<u8>(local.tee is_negative_123(out_61.used) + 1)), 0, out_61.repr, 0, is_negative_123);
     builtin::array_set<u8>($load_42, is_negative_123, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         is_negative_123 = is_negative_123 + 1;
         "core:rt/cm_stream_write_raw_all_u8"($load_41, $load_42, is_negative_123);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"($load_41);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    };
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($cm_handle_4);
-    }
+    };
 }
 
 fn "dae_write_only_param_keeps_slot.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    return block {
     }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 

@@ -266,20 +266,17 @@ fn "effect_handler_nested_same.wado/run"() with Stdout {
     builtin::array_copy<u8>(local.tee $sroa_out_repr_866(builtin::array_new<u8>($sroa_out_used_867 + 1)), 0, $mv_arg_1.repr, 0, $sroa_out_used_867);
     builtin::array_set<u8>($sroa_out_repr_866, $sroa_out_used_867, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         $local_2_20 = $sroa_out_used_867 + 1;
         "core:rt/cm_stream_write_raw_all_u8"($local_2_17, $sroa_out_repr_866, $local_2_20);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"($local_2_17);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    };
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($local_2_14);
-    }
+    };
     global:effect_handler_nested_same.wado::$effect_effect_handler_nested_same.wado/Counter = $local_0_12;
     $local_2_14 = $inline__effect_dispatch__effect_handler_nested_same_wado_Counter__next_4: block -> i32 {
         if @likely(ref.is_null(local.tee $local_0_12(global:effect_handler_nested_same.wado::$effect_effect_handler_nested_same.wado/Counter)) == 0) {
@@ -322,26 +319,22 @@ fn "effect_handler_nested_same.wado/run"() with Stdout {
     builtin::array_copy<u8>(local.tee new_repr_176(builtin::array_new<u8>($local_2_17 + 1)), 0, $sroa_out_repr_866, 0, $local_2_17);
     builtin::array_set<u8>(new_repr_176, $local_2_17, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         $local_2_17 = $local_2_17 + 1;
         "core:rt/cm_stream_write_raw_all_u8"($local_2_20, new_repr_176, $local_2_17);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"($local_2_20);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    };
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($local_2_14);
-    }
+    };
     global:effect_handler_nested_same.wado::$effect_effect_handler_nested_same.wado/Counter = $save_effect_handler_nested_same.wado/Counter_10;
 }
 
 fn "effect_handler_nested_same.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    return block {
     }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
@@ -492,16 +485,14 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($mv$message$used + 1)), 0, $mv$message$repr, 0, $mv$message$used);
     builtin::array_set<u8>(new_repr, $mv$message$used, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         $mv$message$used = $mv$message$used + 1;
         "core:rt/cm_stream_write_raw_all_u8"(tx, new_repr, $mv$message$used);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"(tx);
-    }
+    };
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
@@ -510,14 +501,12 @@ fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
     let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(block {
     }; $sroa_$pattern_temp_0_0_9);
     "core:rt/write_string_to_stream$dae[add_newline]"($sroa_$pattern_temp_0_1_10, $mv$message$repr, $mv$message$used);
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_9);
-    }
+    };
 }
 
 fn "core:rt/panic"($mv$message$repr, $mv$message$used) {

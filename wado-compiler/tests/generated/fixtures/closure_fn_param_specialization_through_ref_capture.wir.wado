@@ -67,8 +67,7 @@ import fn wasi/task-return from "wasi/task-return";
 global global:closure_fn_param_specialization_through_ref_capture.wado::$const_obj_0: ref Array<i64> = array.new_fixed<i64>(5_i64, 6_i64, 7_i64);
 
 fn "closure_fn_param_specialization_through_ref_capture.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    return block {
     }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
@@ -208,20 +207,17 @@ fn "closure_fn_param_specialization_through_ref_capture.wado/$cm_export__run"() 
     builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(local.tee current(out_25.used) + 1)), 0, out_25.repr, 0, current);
     builtin::array_set<u8>(arr, current, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         current = current + 1;
         "core:rt/cm_stream_write_raw_all_u8"($licm_arith_35, arr, current);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"($licm_arith_35);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    };
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$iter_0_next_28);
-    }
+    };
     "wasi/task-return"(0);
 }
 

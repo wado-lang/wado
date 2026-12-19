@@ -884,10 +884,9 @@ lending: "), used: 30 }, s2: struct.new "core:prelude/string.wado//String" { rep
     tx_606 = $local_2_510.1;
     handle_535 = "effect_handler_stream_started_copy.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(rx_605);
     "core:rt/write_string_to_stream$dae[add_newline]"(tx_606, $mv_arg_2.repr, $mv_arg_2.used);
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(handle_535);
-    }
+    };
     multivalue_bind [$mv_repr_19, handle_535] = "core:prelude/async.wado/core:prelude/async.wado/Stream<u8>::read_to_end_in$dae[expected,per_copy]"(rx_1);
     $load_65 = struct.new "core:prelude/list.wado//List<u8>" { repr: $mv_repr_19, used: handle_535 };
     local.tee $mv_arg_2(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(21), used: 0 }).used = 5;
@@ -913,10 +912,9 @@ lending: "), used: 30 }, s2: struct.new "core:prelude/string.wado//String" { rep
     tx_606 = $local_2_510.1;
     handle_535 = "effect_handler_stream_started_copy.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(rx_605);
     "core:rt/write_string_to_stream$dae[add_newline]"(tx_606, $mv_arg_2.repr, $mv_arg_2.used);
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(handle_535);
-    }
+    };
     $inline__effect_dispatch__core_prelude_async_wado_Stream_u8___drop_68: block {
         rx_605 = rx_1;
         rx_1 = ref.null none;
@@ -985,10 +983,9 @@ lending: "), used: 30 }, s2: struct.new "core:prelude/string.wado//String" { rep
     tx_606 = $local_2_510.1;
     handle_535 = "effect_handler_stream_started_copy.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(rx_605);
     "core:rt/write_string_to_stream$dae[add_newline]"(tx_606, $mv_arg_2.repr, $mv_arg_2.used);
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(handle_535);
-    }
+    };
     handle_535 = "core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_all"(tx_2, struct.new "core:prelude/list.wado//List<u8>" { repr: array.new_fixed<u8>(10, 11), used: 2 });
     $mv_repr_19 = builtin::array_new<u8>(26);
     $sroa_slot_19 = 10;
@@ -1022,10 +1019,9 @@ lending: "), used: 30 }, s2: struct.new "core:prelude/string.wado//String" { rep
     tx_606 = $local_2_510.1;
     handle_535 = "effect_handler_stream_started_copy.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(rx_605);
     "core:rt/write_string_to_stream$dae[add_newline]"(tx_606, $mv_repr_19, $sroa_slot_19);
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(handle_535);
-    }
+    };
     $inline__effect_dispatch__core_prelude_async_wado_StreamWritable_u8___drop_180: block {
         rx_605 = tx_2;
         tx_2 = ref.null none;
@@ -1114,10 +1110,9 @@ lending: "), used: 30 }, s2: struct.new "core:prelude/string.wado//String" { rep
     tx_2 = $local_2_510.1;
     handle_535 = "effect_handler_stream_started_copy.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(rx_1);
     "core:rt/write_string_to_stream$dae[add_newline]"(tx_2, $mv_arg_2.repr, $mv_arg_2.used);
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(handle_535);
-    }
+    };
 }
 
 fn "effect_handler_stream_started_copy.wado/$effect_dispatch__core:prelude/async.wado/Stream<u8>__new"() {
@@ -1608,10 +1603,9 @@ fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
         unreachable;
     }; rx.value);
     "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$message$used);
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(written);
-    }
+    };
 }
 
 fn "core:rt/panic"($mv$message$repr, $mv$message$used) {
@@ -2546,7 +2540,7 @@ fn "core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_al
                 }
             }
             $load_8 = self_7 - local.tee self_7(data.used);
-            if ($mv$$drop_spill_3$result != 0) | ($load_8 <= 0) | (self_7 == 0) {
+            if (($mv$$drop_spill_3$result != 0) | ($load_8 <= 0)) | (self_7 == 0) {
                 return $mv$$drop_spill_3$result;
             }
             data = struct.new "core:prelude/list.wado//List<u8>" { repr: $array_clone_src_1 = data.repr; builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>(self_7)), 0, $array_clone_src_1, 0, self_7); $array_clone_dst_2, used: self_7 };

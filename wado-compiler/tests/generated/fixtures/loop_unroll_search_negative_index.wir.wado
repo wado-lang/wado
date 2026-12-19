@@ -69,8 +69,7 @@ import fn wasi/task-return from "wasi/task-return";
 global global:loop_unroll_search_negative_index.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(115, 101, 97, 114, 99, 104, 105, 110, 103);
 
 fn "loop_unroll_search_negative_index.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    return block {
     }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
@@ -90,22 +89,19 @@ fn "loop_unroll_search_negative_index.wado/$cm_export__run"() {
     $sroa_$pattern_temp_0_0_13_24 = "loop_unroll_search_negative_index.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_24);
     builtin::array_copy<u8>(local.tee new_repr_30(builtin::array_new<u8>(10)), 0, global:loop_unroll_search_negative_index.wado::$const_obj_0, 0, 9);
     builtin::array_set<u8>(new_repr_30, 9, 10);
-    "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(block {
     }; $sroa_$pattern_temp_0_1_14_25, new_repr_30);
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_25);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    };
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13_24);
-    }
+    };
     $sroa_$pattern_temp_0_0_13_24 = black_box(-1);
     $sroa_$pattern_temp_0_1_14_25 = 0;
     b4: block {
         l5: loop {
-            break_if b4 (builtin::i64_extend_i32_s($sroa_$pattern_temp_0_1_14_25) + 3_i64) >= builtin::i64_extend_i32_s(8);
+            break_if b4 (builtin::i64_extend_i32_s($sroa_$pattern_temp_0_1_14_25) + 3_i64) >= 8_i64;
             break_if b4 ((builtin::i64_extend_i32_s($sroa_$pattern_temp_0_0_13_24) + builtin::i64_extend_i32_s($sroa_$pattern_temp_0_1_14_25)) + 3_i64) >=u builtin::i64_extend_i32_u(builtin::array_len(a));
             break_if b4 (((builtin::array_get_value<u8>(a, $sroa_$pattern_temp_0_0_13_24 + $sroa_$pattern_temp_0_1_14_25) == 7) | (builtin::array_get_value<u8>(a, $sroa_$pattern_temp_0_0_13_24 + ($sroa_$pattern_temp_0_1_14_25 + 1)) == 7)) | (builtin::array_get_value<u8>(a, $sroa_$pattern_temp_0_0_13_24 + ($sroa_$pattern_temp_0_1_14_25 + 2)) == 7)) | (builtin::array_get_value<u8>(a, $sroa_$pattern_temp_0_0_13_24 + ($sroa_$pattern_temp_0_1_14_25 + 3)) == 7);
             $sroa_$pattern_temp_0_1_14_25 = $sroa_$pattern_temp_0_1_14_25 + 4;
@@ -232,20 +228,17 @@ fn "loop_unroll_search_negative_index.wado/$cm_export__run"() {
     builtin::array_copy<u8>(local.tee a(builtin::array_new<u8>(local.tee start_228(out_58.used) + 1)), 0, out_58.repr, 0, start_228);
     builtin::array_set<u8>(a, start_228, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         start_228 = start_228 + 1;
         "core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_14_25, a, start_228);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_25);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    };
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13_24);
-    }
+    };
     "wasi/task-return"(0);
 }
 
@@ -424,7 +417,7 @@ fn "core:rt/gc_array_to_memory$specialized0$dae[src_start,len]"(arr, ptr) {
     }
     b63: block {
         l64: loop {
-            break_if b63 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(10);
+            break_if b63 (builtin::i64_extend_i32_s(i) + 3_i64) >= 10_i64;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
             i = i + 1;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));

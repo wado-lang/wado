@@ -1106,8 +1106,7 @@ fn "inline_rescan_call_tree_bounded.wado/f13"(x) {
 }
 
 fn "inline_rescan_call_tree_bounded.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    return block {
     }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
@@ -1282,20 +1281,17 @@ fn "inline_rescan_call_tree_bounded.wado/$cm_export__run"() {
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(a_43 + 1)), 0, $sroa_out_repr_717, 0, a_43);
     builtin::array_set<u8>(new_repr, a_43, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         a_43 = a_43 + 1;
         "core:rt/cm_stream_write_raw_all_u8"(x_50, new_repr, a_43);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"(x_50);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    };
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(x_0);
-    }
+    };
     "wasi/task-return"(0);
 }
 

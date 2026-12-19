@@ -71,8 +71,7 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 global global:core:builtin::$shared$core:prelude/option.wado//Result<(),wasi:cli/types.wado/ErrorCode>$0: ref "core:prelude/option.wado//Result<(),wasi:cli/types.wado/ErrorCode>" = struct.new "core:prelude/option.wado//Result<(),wasi:cli/types.wado/ErrorCode>" { 0 };
 
 fn "opt_ctor_forward_slice.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"(data) with Stderr {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    return block {
     }, , "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(data);
 }
 
@@ -85,15 +84,12 @@ fn "opt_ctor_forward_slice.wado/$cm_export__run"() {
     tx = builtin::i32_wrap_i64($cm_pair_8 >> 32_i64);
     $sroa_$pattern_temp_0_0_16 = "opt_ctor_forward_slice.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_16);
     elements = array.new_fixed<u8>(72, 101, 108, 108, black_box(111));
-    "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(block {
     }; tx, elements, 5);
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"(tx);
-    }
-    drop("opt_ctor_forward_slice.wado/$cm_future_read_core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    };
+    drop("opt_ctor_forward_slice.wado/$cm_future_read_core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>"(block {
     }; $sroa_$pattern_temp_0_0_16));
     "wasi/task-return"(0);
 }

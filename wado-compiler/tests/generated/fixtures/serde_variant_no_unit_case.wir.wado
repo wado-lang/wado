@@ -1221,16 +1221,14 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($mv$message$used + 1)), 0, $mv$message$repr, 0, $mv$message$used);
     builtin::array_set<u8>(new_repr, $mv$message$used, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         $mv$message$used = $mv$message$used + 1;
         "core:rt/cm_stream_write_raw_all_u8"(tx, new_repr, $mv$message$used);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"(tx);
-    }
+    };
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
@@ -1239,14 +1237,12 @@ fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
     let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(block {
     }; $sroa_$pattern_temp_0_0_9);
     "core:rt/write_string_to_stream$dae[add_newline]"($sroa_$pattern_temp_0_1_10, $mv$message$repr, $mv$message$used);
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_9);
-    }
+    };
 }
 
 fn "core:rt/panic"($mv$message$repr, $mv$message$used) {
@@ -1605,8 +1601,7 @@ fn "core:json/core:json/read_number_text<i32>$sroa[return]"(text, offset) {
         if 0 >= (local.tee text(de.input).end - local.tee $load_2(text.start)) {
             break $inline_core_json_JsonDeserializer__peek_5: -1;
         }
-        builtin::array_get_value<u8>(text.repr, $load_2);
-        break $inline_core_json_JsonDeserializer__peek_5;
+        break $inline_core_json_JsonDeserializer__peek_5: builtin::array_get_value<u8>(text.repr, $load_2);
     }) != 45 {
         if ((48 <= $load_2) & ($load_2 <= 57)) == 0 {
             return 0, global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$0, ref.null none;
@@ -1619,7 +1614,7 @@ fn "core:json/core:json/read_number_text<i32>$sroa[return]"(text, offset) {
         break $inline_i32_core_serde_Deserialize__deserialize_core_json_JsonDeserializer__sroa_return__8: multivalue_bind [$load_2, $mv$$vr_9$1, $mv$$vr_9$2] = "core:json/core:json/JsonDeserializer::parse_i32_with_lead$sroa[return]"(de, $load_2);
     };
     if $load_2 == 0 {
-        return 0, (if de.pos == local.tee text(de.input).end - text.start -> ref "core:prelude/option.wado//Option<i32>" {
+        return 0, (if de.pos == (local.tee text(de.input).end - text.start) -> ref "core:prelude/option.wado//Option<i32>" {
             struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: $mv$$vr_9$1 };
         } else {
             global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$0;
@@ -2296,7 +2291,7 @@ fn "core:json/core:json/JsonDeserializer::scan_number_into"(self, lead, out) {
     inexact = 0;
     if lead == 48 {
         if local.tee pos(pos + 1) < len {
-            if @unlikely(builtin::array_get_value<u8>(input.repr, $load_2 + pos) - 48 <=u 9) {
+            if @unlikely((builtin::array_get_value<u8>(input.repr, $load_2 + pos) - 48) <=u 9) {
                 cold_path;
                 self.pos = int_start;
                 return struct.new "core:serde//DeserializeError" { kind: 6, message: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("leading zero in number"), used: 22 }, offset: builtin::i64_extend_i32_s(int_start), path: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } };
@@ -2324,7 +2319,7 @@ fn "core:json/core:json/JsonDeserializer::scan_number_into"(self, lead, out) {
             l291: loop {
                 cap = $load_2 + pos;
                 break_if b290 (if pos < len -> i32 {
-                    builtin::array_get_value<u8>($load_9, cap) - 48 <=u 9;
+                    (builtin::array_get_value<u8>($load_9, cap) - 48) <=u 9;
                 } else {
                     0;
                 }) == 0;
@@ -2383,7 +2378,7 @@ fn "core:json/core:json/JsonDeserializer::scan_number_into"(self, lead, out) {
                     l307: loop {
                         lead = $load_2 + pos;
                         break_if b306 (if pos < len -> i32 {
-                            builtin::array_get_value<u8>($load_9, lead) - 48 <=u 9;
+                            (builtin::array_get_value<u8>($load_9, lead) - 48) <=u 9;
                         } else {
                             0;
                         }) == 0;
@@ -3095,7 +3090,7 @@ fn "core:serde/serde_variant_no_unit_case.wado/NoUnit^core:serde/Deserialize::de
         $licm_repr_233 = name_99.repr;
         b416: block {
             l417: loop {
-                break_if b416 (builtin::i64_extend_i32_s(lead_95) + 3_i64) >= builtin::i64_extend_i32_s(1);
+                break_if b416 (builtin::i64_extend_i32_s(lead_95) + 3_i64) >= 1_i64;
                 if builtin::array_get_value<u8>($licm_repr_232, lead_95) != builtin::array_get_value<u8>($licm_repr_233, lead_95) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_9: 0;
                 }
@@ -3175,7 +3170,7 @@ fn "core:serde/serde_variant_no_unit_case.wado/NoUnit^core:serde/Deserialize::de
         $licm_repr_233 = name_99.repr;
         b432: block {
             l433: loop {
-                break_if b432 (builtin::i64_extend_i32_s(lead_95) + 3_i64) >= builtin::i64_extend_i32_s(1);
+                break_if b432 (builtin::i64_extend_i32_s(lead_95) + 3_i64) >= 1_i64;
                 if builtin::array_get_value<u8>($licm_repr_232, lead_95) != builtin::array_get_value<u8>($licm_repr_233, lead_95) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_29: 0;
                 }

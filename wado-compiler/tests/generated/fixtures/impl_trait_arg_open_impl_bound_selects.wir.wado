@@ -397,7 +397,7 @@ fn "impl_trait_arg_open_impl_bound_selects.wado/$test_0"() {
         $licm_repr_104 = $v_2.repr;
         b1: block {
             l2: loop {
-                break_if b1 (builtin::i64_extend_i32_s(i_53) + 3_i64) >= builtin::i64_extend_i32_s(1);
+                break_if b1 (builtin::i64_extend_i32_s(i_53) + 3_i64) >= 1_i64;
                 if builtin::array_get_value<u8>($licm_repr_104, i_53) != builtin::array_get_value<u8>(global:impl_trait_arg_open_impl_bound_selects.wado::$const_obj_4, i_53) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: 0;
                 }
@@ -456,7 +456,7 @@ x.put(OnlyB {}) == \"b\": "), used: 25 }, s4: struct.new "core:prelude/string.wa
         $licm_repr_104 = $v_2.repr;
         b12: block {
             l13: loop {
-                break_if b12 (builtin::i64_extend_i32_s(i_53) + 3_i64) >= builtin::i64_extend_i32_s(3);
+                break_if b12 (builtin::i64_extend_i32_s(i_53) + 3_i64) >= 3_i64;
                 if builtin::array_get_value<u8>($licm_repr_104, i_53) != builtin::array_get_value<u8>(global:impl_trait_arg_open_impl_bound_selects.wado::$const_obj_2, i_53) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_12: 0;
                 }
@@ -515,7 +515,7 @@ x[OnlyB {}] == \"[b]\": "), used: 23 }, s4: struct.new "core:prelude/string.wado
         $licm_repr_104 = $v_2.repr;
         b23: block {
             l24: loop {
-                break_if b23 (builtin::i64_extend_i32_s(i_53) + 3_i64) >= builtin::i64_extend_i32_s(4);
+                break_if b23 (builtin::i64_extend_i32_s(i_53) + 3_i64) >= 4_i64;
                 if builtin::array_get_value<u8>($licm_repr_104, i_53) != builtin::array_get_value<u8>(global:impl_trait_arg_open_impl_bound_selects.wado::$const_obj_0, i_53) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_19: 0;
                 }
@@ -918,16 +918,14 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($mv$message$used + 1)), 0, $mv$message$repr, 0, $mv$message$used);
     builtin::array_set<u8>(new_repr, $mv$message$used, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         $mv$message$used = $mv$message$used + 1;
         "core:rt/cm_stream_write_raw_all_u8"(tx, new_repr, $mv$message$used);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"(tx);
-    }
+    };
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
@@ -936,14 +934,12 @@ fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
     let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(block {
     }; $sroa_$pattern_temp_0_0_9);
     "core:rt/write_string_to_stream$dae[add_newline]"($sroa_$pattern_temp_0_1_10, $mv$message$repr, $mv$message$used);
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_9);
-    }
+    };
 }
 
 fn "core:rt/panic"($mv$message$repr, $mv$message$used) {

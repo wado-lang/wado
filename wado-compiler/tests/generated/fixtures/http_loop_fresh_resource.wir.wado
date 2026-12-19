@@ -349,12 +349,10 @@ fn "http_loop_fresh_resource.wado/$cm_binding__wasi:http/types@0.3.0#[static]res
     } else {
     }
     $outptr = "mem/realloc"(0, 0, 4, 8);
-    if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }
-    if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }
+    block {
+    };
+    block {
+    };
     "wasi/$wasi:http/types@0.3.0#[static]response.new"(headers, $contents_disc, $contents_inner_0, trailers, $outptr);
     $local_6 = struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr), backing: ref.null eq };
     $lifted_result_9 = struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr + 4), backing: ref.null eq };
@@ -379,10 +377,9 @@ fn "http_loop_fresh_resource.wado/$cm_task_entry__handle"(request) with Response
             break_if b4 i >= 3;
             drop("http_loop_fresh_resource.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.append$specialized0"(local.tee scratch("http_loop_fresh_resource.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields"()), global:http_loop_fresh_resource.wado::$const_obj_1, global:http_loop_fresh_resource.wado::$const_obj_2));
             if (scratch == 0) == 0 {
-                if ref.is_null(ref.null eq) == 0 {
-                } else {
+                block {
                     "wasi/resource-drop:wasi:http/types.wado#Fields"(scratch);
-                }
+                };
             }
             i = i + 1;
             continue l5;
@@ -397,8 +394,7 @@ fn "http_loop_fresh_resource.wado/$cm_task_entry__handle"(request) with Response
     }
     i = response.value;
     "wasi/task-return:handle"(0, i, 0, 0_i64, 0, 0, 0, 0);
-    drop("http_loop_fresh_resource.wado/$cm_future_write_core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    drop("http_loop_fresh_resource.wado/$cm_future_write_core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>"(block {
     }; scratch, global:http_loop_fresh_resource.wado::$const_obj_0));
     if ref.is_null(_tx_future) == 0 {
         if ref.is_null(_tx_future.backing) == 0 {
@@ -410,10 +406,9 @@ fn "http_loop_fresh_resource.wado/$cm_task_entry__handle"(request) with Response
         }
     }
     if (request == 0) == 0 {
-        if ref.is_null(ref.null eq) == 0 {
-        } else {
+        block {
             "wasi/resource-drop:wasi:http/types.wado#Request"(request);
-        }
+        };
     }
 }
 
@@ -734,8 +729,7 @@ fn "http_loop_fresh_resource.wado/$cm_binding__wasi:http/types@0.3.0#[method]fie
     $value_owned_0 = builtin::i32_wrap_i64($value_packed);
     $value_owned_1 = builtin::i32_wrap_i64($value_packed >> 32_i64);
     $outptr = "mem/realloc"(0, 0, 4, 20);
-    "wasi/$wasi:http/types@0.3.0#[method]fields.append"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    "wasi/$wasi:http/types@0.3.0#[method]fields.append"(block {
     }; self, ptr_26, $name_owned_1, $value_owned_0, $value_owned_1, $outptr);
     if $name_owned_1 > 0 {
         drop("mem/realloc"(ptr_26, $name_owned_1, 1, 0));
@@ -874,7 +868,7 @@ fn "core:rt/gc_array_to_memory$dae[src_start]$specialized0$dae[len]"(arr, ptr) {
     }
     b108: block {
         l109: loop {
-            break_if b108 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(1);
+            break_if b108 (builtin::i64_extend_i32_s(i) + 3_i64) >= 1_i64;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
             i = i + 1;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));

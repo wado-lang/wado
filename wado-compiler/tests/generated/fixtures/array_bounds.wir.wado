@@ -520,7 +520,7 @@ fn "array_bounds.wado/$test_6_a______loop_guard_over_a_list_of__limit___1_"() {
     i_4 = 0;
     b2: block {
         l3: loop {
-            break_if b2 (builtin::i64_extend_i32_s(i_4) + 3_i64) > builtin::i64_extend_i32_s(10);
+            break_if b2 (builtin::i64_extend_i32_s(i_4) + 3_i64) > 10_i64;
             i_2 = i_2 + builtin::array_get_value<i32>(repr, i_4);
             i_4 = i_4 + 1;
             i_2 = i_2 + builtin::array_get_value<i32>(repr, i_4);
@@ -745,36 +745,33 @@ fn "array_bounds.wado/$cm_export__$test_6_a______loop_guard_over_a_list_of__limi
 }
 
 fn "array_bounds.wado/$cm_export__$test_7_loop_versioned_elimination_at_its_boundaries"() {
-    let i_10: i32;
+    let sum_39: i32;
     let item_48: i32;
     let $sroa_$iter_0_index_67: i32;
     let item_62: i32;
     let $load_0: ref Array<i32>;
     let xs_0: ref "core:prelude/list.wado//List<i32>";
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    xs_0 = struct.new "core:prelude/list.wado//List<i32>" { repr: builtin::array_new<i32>(4), used: 4 };
-    i_10 = 0;
-    $load_0 = xs_0.repr;
-    if i_10 <= -1 {
-        builtin::array_fill<i32>($load_0, i_10, 1, 0 - i_10);
-    }
-    i_10 = 0;
+    $load_0 = local.tee xs_0(struct.new "core:prelude/list.wado//List<i32>" { repr: builtin::array_new<i32>(4), used: 4 }).repr;
+    block {
+    };
+    sum_39 = 0;
     $sroa_$iter_0_index_67 = 0;
     b33: block {
         l34: loop {
-            break_if b33 (builtin::i64_extend_i32_s($sroa_$iter_0_index_67) + 3_i64) >= builtin::i64_extend_i32_s(4);
+            break_if b33 (builtin::i64_extend_i32_s($sroa_$iter_0_index_67) + 3_i64) >= 4_i64;
             item_48 = builtin::array_get_value<i32>($load_0, $sroa_$iter_0_index_67);
             $sroa_$iter_0_index_67 = $sroa_$iter_0_index_67 + 1;
-            i_10 = i_10 + item_48;
+            sum_39 = sum_39 + item_48;
             item_48 = builtin::array_get_value<i32>($load_0, $sroa_$iter_0_index_67);
             $sroa_$iter_0_index_67 = $sroa_$iter_0_index_67 + 1;
-            i_10 = i_10 + item_48;
+            sum_39 = sum_39 + item_48;
             item_48 = builtin::array_get_value<i32>($load_0, $sroa_$iter_0_index_67);
             $sroa_$iter_0_index_67 = $sroa_$iter_0_index_67 + 1;
-            i_10 = i_10 + item_48;
+            sum_39 = sum_39 + item_48;
             item_48 = builtin::array_get_value<i32>($load_0, $sroa_$iter_0_index_67);
             $sroa_$iter_0_index_67 = $sroa_$iter_0_index_67 + 1;
-            i_10 = i_10 + item_48;
+            sum_39 = sum_39 + item_48;
             continue l34;
         };
     };
@@ -783,13 +780,13 @@ fn "array_bounds.wado/$cm_export__$test_7_loop_versioned_elimination_at_its_boun
             break_if b35 $sroa_$iter_0_index_67 >= 4;
             item_48 = builtin::array_get_value<i32>($load_0, $sroa_$iter_0_index_67);
             $sroa_$iter_0_index_67 = $sroa_$iter_0_index_67 + 1;
-            i_10 = i_10 + item_48;
+            sum_39 = sum_39 + item_48;
             continue l36;
         };
     };
-    if @unlikely((i_10 == 0) == 0) {
+    if @unlikely((sum_39 == 0) == 0) {
         cold_path;
-        "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<array_bounds.wado/$tmpl$bf35c06f94276816,[core:prelude/list.wado/List<i32>,i32]>"(struct.new "array_bounds.wado//$tmpl$bf35c06f94276816" { h0: xs_0, h1: i_10, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_7_loop_versioned_elimination_at_its_boundaries at array_bounds.wado:124
+        "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<array_bounds.wado/$tmpl$bf35c06f94276816,[core:prelude/list.wado/List<i32>,i32]>"(struct.new "array_bounds.wado//$tmpl$bf35c06f94276816" { h0: xs_0, h1: sum_39, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_7_loop_versioned_elimination_at_its_boundaries at array_bounds.wado:124
 condition: total(&xs) == 0
 xs: "), used: 129 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_7_loop_versioned_elimination_at_its_boundaries at array_bounds.wado:124
 condition: total(&xs) == 0
@@ -798,28 +795,28 @@ total(&xs): "), used: 13 }, r1: struct.new "core:prelude/string.wado//String" { 
 total(&xs): "), used: 13 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $mv_arg_1.used);
         unreachable;
     }
-    i_10 = 0;
+    sum_39 = 0;
     $sroa_$iter_0_index_67 = xs_0.used;
     if 3 < $sroa_$iter_0_index_67 {
-        if i_10 <= 3 {
-            builtin::array_fill<i32>($load_0, i_10, 1, 4 - i_10);
+        if sum_39 <= 3 {
+            builtin::array_fill<i32>($load_0, sum_39, 1, 4 - sum_39);
         }
     } else {
         b40: block {
             l41: loop {
-                break_if b40 i_10 > 3;
-                if @unlikely(i_10 >= $sroa_$iter_0_index_67) {
+                break_if b40 sum_39 > 3;
+                if @unlikely(sum_39 >= $sroa_$iter_0_index_67) {
                     cold_path;
-                    "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"(i_10, $sroa_$iter_0_index_67);
+                    "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"(sum_39, $sroa_$iter_0_index_67);
                     unreachable;
                 }
-                builtin::array_set<i32>($load_0, i_10, 1);
-                i_10 = i_10 + 1;
+                builtin::array_set<i32>($load_0, sum_39, 1);
+                sum_39 = sum_39 + 1;
                 continue l41;
             };
         };
     }
-    i_10 = 0;
+    sum_39 = 0;
     $sroa_$iter_0_index_67 = xs_0.used;
     $load_0 = xs_0.repr;
     item_48 = 0;
@@ -828,16 +825,16 @@ total(&xs): "), used: 13 }, s2: struct.new "core:prelude/string.wado//String" { 
             break_if b43 (builtin::i64_extend_i32_s(item_48) + 3_i64) >= builtin::i64_extend_i32_s($sroa_$iter_0_index_67);
             item_62 = builtin::array_get_value<i32>($load_0, item_48);
             item_48 = item_48 + 1;
-            i_10 = i_10 + item_62;
+            sum_39 = sum_39 + item_62;
             item_62 = builtin::array_get_value<i32>($load_0, item_48);
             item_48 = item_48 + 1;
-            i_10 = i_10 + item_62;
+            sum_39 = sum_39 + item_62;
             item_62 = builtin::array_get_value<i32>($load_0, item_48);
             item_48 = item_48 + 1;
-            i_10 = i_10 + item_62;
+            sum_39 = sum_39 + item_62;
             item_62 = builtin::array_get_value<i32>($load_0, item_48);
             item_48 = item_48 + 1;
-            i_10 = i_10 + item_62;
+            sum_39 = sum_39 + item_62;
             continue l44;
         };
     };
@@ -846,13 +843,13 @@ total(&xs): "), used: 13 }, s2: struct.new "core:prelude/string.wado//String" { 
             break_if b45 item_48 >= $sroa_$iter_0_index_67;
             item_62 = builtin::array_get_value<i32>($load_0, item_48);
             item_48 = item_48 + 1;
-            i_10 = i_10 + item_62;
+            sum_39 = sum_39 + item_62;
             continue l46;
         };
     };
-    if @unlikely(i_10 != 4) {
+    if @unlikely(sum_39 != 4) {
         cold_path;
-        "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<array_bounds.wado/$tmpl$bf35c06f94276816,[core:prelude/list.wado/List<i32>,i32]>"(struct.new "array_bounds.wado//$tmpl$bf35c06f94276816" { h0: xs_0, h1: i_10, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_7_loop_versioned_elimination_at_its_boundaries at array_bounds.wado:126
+        "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<array_bounds.wado/$tmpl$bf35c06f94276816,[core:prelude/list.wado/List<i32>,i32]>"(struct.new "array_bounds.wado//$tmpl$bf35c06f94276816" { h0: xs_0, h1: sum_39, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_7_loop_versioned_elimination_at_its_boundaries at array_bounds.wado:126
 condition: total(&xs) == 4
 xs: "), used: 129 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_7_loop_versioned_elimination_at_its_boundaries at array_bounds.wado:126
 condition: total(&xs) == 4
@@ -1352,16 +1349,14 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($mv$message$used + 1)), 0, $mv$message$repr, 0, $mv$message$used);
     builtin::array_set<u8>(new_repr, $mv$message$used, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         $mv$message$used = $mv$message$used + 1;
         "core:rt/cm_stream_write_raw_all_u8"(tx, new_repr, $mv$message$used);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"(tx);
-    }
+    };
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
@@ -1370,14 +1365,12 @@ fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
     let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(block {
     }; $sroa_$pattern_temp_0_0_9);
     "core:rt/write_string_to_stream$dae[add_newline]"($sroa_$pattern_temp_0_1_10, $mv$message$repr, $mv$message$used);
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_9);
-    }
+    };
 }
 
 fn "core:rt/panic"($mv$message$repr, $mv$message$used) {

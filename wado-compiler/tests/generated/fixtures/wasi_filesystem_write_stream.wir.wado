@@ -929,14 +929,12 @@ fn "wasi_filesystem_write_stream.wado/run"() with Stdout, Stderr, Preopens {
 ");
             "core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_all$specialized0"($mv$$local_11_200$0, $mv_field_23, 15);
         });
-        if ref.is_null(ref.null eq) == 0 {
-        } else {
+        block {
             "wasi/stream-drop-writable"($mv$$local_11_200$0);
-        }
-        if ref.is_null(ref.null eq) == 0 {
-        } else {
+        };
+        block {
             "wasi/future-drop-readable:transmission-wasi:filesystem/types.wado#ErrorCode"($load_0);
-        }
+        };
         file_rx = local.tee $local_39("wasi_filesystem_write_stream.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.read-via-stream"(subtask_52, 0_i64)).0;
         read_done = $local_39.1;
         $load_0 = builtin::i32_wrap_i64(local.tee $cm_pair_30("wasi/stream-new"()));
@@ -982,14 +980,12 @@ fn "wasi_filesystem_write_stream.wado/run"() with Stdout, Stderr, Preopens {
             file_rx.backing = ref.null eq;
             "wasi/stream-drop-readable"($mv$$local_11_200$1);
         }
-        if ref.is_null(ref.null eq) == 0 {
-        } else {
+        block {
             "wasi/stream-drop-writable"($mv$$local_11_200$0);
-        }
-        if ref.is_null(ref.null eq) == 0 {
-        } else {
+        };
+        block {
             "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($load_0);
-        }
+        };
         if ref.is_null(read_done.backing) == 0 {
         } else {
             $load_0 = read_done.value;
@@ -1204,8 +1200,7 @@ fn "wasi_filesystem_write_stream.wado/$drop$core:prelude/list.wado/List<[wasi:fi
 }
 
 fn "wasi_filesystem_write_stream.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    return block {
     }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
@@ -1274,8 +1269,7 @@ fn "wasi_filesystem_write_stream.wado/$cm_binding__wasi:filesystem/types@0.3.0#[
     let $cm_handle_2: i32;
     return if @unlikely(ref.is_null(self.backing) == 0) {
         unreachable;
-    }, $cm_handle_2 = self.value, if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    }, $cm_handle_2 = self.value, block {
     }, , "wasi/$wasi:filesystem/types@0.3.0#[method]descriptor.write-via-stream"($cm_handle_2, data, offset);
 }
 
@@ -2033,16 +2027,14 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($mv$message$used + 1)), 0, $mv$message$repr, 0, $mv$message$used);
     builtin::array_set<u8>(new_repr, $mv$message$used, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         $mv$message$used = $mv$message$used + 1;
         "core:rt/cm_stream_write_raw_all_u8"(tx, new_repr, $mv$message$used);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"(tx);
-    }
+    };
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
@@ -2051,14 +2043,12 @@ fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
     let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(block {
     }; $sroa_$pattern_temp_0_0_9);
     "core:rt/write_string_to_stream$dae[add_newline]"($sroa_$pattern_temp_0_1_10, $mv$message$repr, $mv$message$used);
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_9);
-    }
+    };
 }
 
 fn "core:rt/panic"($mv$message$repr, $mv$message$used) {
@@ -2402,7 +2392,7 @@ fn "core:rt/gc_array_to_memory$specialized0$dae[src_start]$specialized0$dae[len]
     }
     b322: block {
         l323: loop {
-            break_if b322 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(15);
+            break_if b322 (builtin::i64_extend_i32_s(i) + 3_i64) >= 15_i64;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
             i = i + 1;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
@@ -2573,9 +2563,8 @@ fn "core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_al
         return 0;
     }
     pending = struct.new "core:prelude/list.wado//List<u8>" { repr: builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>($mv$data$used)), 0, $mv$data$repr, 0, $mv$data$used); $array_clone_dst_2, used: $mv$data$used };
-    if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }
+    block {
+    };
     block {
         l343: loop {
             $mv$data$used = pending.used;
@@ -2594,7 +2583,7 @@ fn "core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_al
                 }
             }
             packed = $mv$data$used - local.tee $mv$data$used(pending.used);
-            if (ptr_21 != 0) | (packed <= 0) | ($mv$data$used == 0) {
+            if ((ptr_21 != 0) | (packed <= 0)) | ($mv$data$used == 0) {
                 return ptr_21;
             }
             continue l343;
@@ -3485,9 +3474,8 @@ fn "core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_al
     let started: ref null "core:prelude/async.wado//StartedWrite<u8>";
     let $array_clone_dst_2: ref Array<u8>;
     pending = struct.new "core:prelude/list.wado//List<u8>" { repr: builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>(15)), 0, $mv$data$repr, 0, 15); $array_clone_dst_2, used: 15 };
-    if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }
+    block {
+    };
     block {
         l483: loop {
             $load_2 = pending.used;
@@ -3506,7 +3494,7 @@ fn "core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_al
                 }
             }
             packed = $load_2 - local.tee $load_2(pending.used);
-            if (ptr_21 != 0) | (packed <= 0) | ($load_2 == 0) {
+            if ((ptr_21 != 0) | (packed <= 0)) | ($load_2 == 0) {
                 return ptr_21;
             }
             continue l483;

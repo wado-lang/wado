@@ -305,8 +305,7 @@ fn "http_request_authority.wado/$cm_binding__wasi:http/types@0.3.0#[method]reque
     let $lifted_string: ref "core:prelude/string.wado//String";
     let arr_12: ref Array<u8>;
     $outptr = "mem/realloc"(0, 0, 4, 12);
-    "wasi/$wasi:http/types@0.3.0#[method]request.get-authority"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    "wasi/$wasi:http/types@0.3.0#[method]request.get-authority"(block {
     }; self, $outptr);
     self = builtin::load_u8($outptr);
     $option_result = ref.null none;
@@ -343,12 +342,10 @@ fn "http_request_authority.wado/$cm_binding__wasi:http/types@0.3.0#[static]respo
     } else {
     }
     $outptr = "mem/realloc"(0, 0, 4, 8);
-    if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }
-    if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }
+    block {
+    };
+    block {
+    };
     "wasi/$wasi:http/types@0.3.0#[static]response.new"(headers, $contents_disc, $contents_inner_0, trailers, $outptr);
     $local_6 = struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr), backing: ref.null eq };
     $lifted_result_9 = struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr + 4), backing: ref.null eq };
@@ -373,8 +370,7 @@ fn "http_request_authority.wado/$cm_export__handle"($p_0) {
     }
     $sroa_$pattern_temp_0_0_185 = response.value;
     "wasi/task-return:handle"(0, $sroa_$pattern_temp_0_0_185, 0, 0_i64, 0, 0, 0, 0);
-    drop("http_request_authority.wado/$cm_future_write_core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    drop("http_request_authority.wado/$cm_future_write_core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>"(block {
     }; $sroa_$pattern_temp_0_1_186, global:http_request_authority.wado::$const_obj_0));
     if ref.is_null(_tx_future) == 0 {
         if ref.is_null(_tx_future.backing) == 0 {
@@ -386,10 +382,9 @@ fn "http_request_authority.wado/$cm_export__handle"($p_0) {
         }
     }
     if ($p_0 == 0) == 0 {
-        if ref.is_null(ref.null eq) == 0 {
-        } else {
+        block {
             "wasi/resource-drop:wasi:http/types.wado#Request"($p_0);
-        }
+        };
     }
 }
 

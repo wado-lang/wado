@@ -80,8 +80,7 @@ global global:serde_serialize_option.wado::$const_obj_2: ref Array<u8> = array.n
 global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$0: ref "core:prelude/option.wado//Option<i32>::Some" = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 42 };
 
 fn "serde_serialize_option.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    return block {
     }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
@@ -252,20 +251,17 @@ fn "serde_serialize_option.wado/$cm_export__run"() {
     builtin::array_copy<u8>(local.tee $sroa_$sroa_ser_buf_79_repr_1709(builtin::array_new<u8>(self_6 + 1)), 0, $sroa_out_repr_1697, 0, self_6);
     builtin::array_set<u8>($sroa_$sroa_ser_buf_79_repr_1709, self_6, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         self_6 = self_6 + 1;
         "core:rt/cm_stream_write_raw_all_u8"($sroa_out_used_1698, $sroa_$sroa_ser_buf_79_repr_1709, self_6);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"($sroa_out_used_1698);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    };
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$sroa_ser_buf_79_used_1710);
-    }
+    };
     $sroa_$sroa_ser_buf_79_repr_1709 = builtin::array_new<u8>(0);
     if @unlikely(4 > builtin::array_len($sroa_$sroa_ser_buf_79_repr_1709)) {
         cold_path;
@@ -291,20 +287,17 @@ fn "serde_serialize_option.wado/$cm_export__run"() {
     builtin::array_copy<u8>(local.tee $sroa_$sroa_ser_buf_79_repr_1709(builtin::array_new<u8>($sroa_$sroa_ser_buf_79_used_1710 + 1)), 0, $sroa_out_repr_1697, 0, $sroa_$sroa_ser_buf_79_used_1710);
     builtin::array_set<u8>($sroa_$sroa_ser_buf_79_repr_1709, $sroa_$sroa_ser_buf_79_used_1710, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         $sroa_$sroa_ser_buf_79_used_1710 = $sroa_$sroa_ser_buf_79_used_1710 + 1;
         "core:rt/cm_stream_write_raw_all_u8"($sroa_out_used_1698, $sroa_$sroa_ser_buf_79_repr_1709, $sroa_$sroa_ser_buf_79_used_1710);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"($sroa_out_used_1698);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    };
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(self_6);
-    }
+    };
     "wasi/task-return"(0);
 }
 

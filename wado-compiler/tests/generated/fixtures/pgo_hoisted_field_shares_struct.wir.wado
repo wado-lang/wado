@@ -915,16 +915,14 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($mv$message$used + 1)), 0, $mv$message$repr, 0, $mv$message$used);
     builtin::array_set<u8>(new_repr, $mv$message$used, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         $mv$message$used = $mv$message$used + 1;
         "core:rt/cm_stream_write_raw_all_u8"(tx, new_repr, $mv$message$used);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"(tx);
-    }
+    };
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
@@ -933,14 +931,12 @@ fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
     let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(block {
     }; $sroa_$pattern_temp_0_0_9);
     "core:rt/write_string_to_stream$dae[add_newline]"($sroa_$pattern_temp_0_1_10, $mv$message$repr, $mv$message$used);
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_9);
-    }
+    };
 }
 
 fn "core:rt/panic"($mv$message$repr, $mv$message$used) {
@@ -1310,7 +1306,7 @@ fn "core:digest/core:digest/Sha256::process"($mv$self$h, $mv$self$buffer) {
     if 63 < $licm_used_507 {
         b124: block {
             l125: loop {
-                break_if b124 (builtin::i64_extend_i32_s(t_2) + 3_i64) >= builtin::i64_extend_i32_s(16);
+                break_if b124 (builtin::i64_extend_i32_s(t_2) + 3_i64) >= 16_i64;
                 j = t_2 * 4;
                 j = (((builtin::array_get_value<u8>($licm_repr_508, j) << 24) | ($contract_arg_0 = j + 1; builtin::array_get_value<u8>($licm_repr_508, $contract_arg_0) << 16)) | ($contract_arg_0 = j + 2; builtin::array_get_value<u8>($licm_repr_508, $contract_arg_0) << 8)) | j = j + 3; builtin::array_get_value<u8>($licm_repr_508, j);
                 builtin::array_set<u32>(repr, t_2, j);
@@ -1340,7 +1336,7 @@ fn "core:digest/core:digest/Sha256::process"($mv$self$h, $mv$self$buffer) {
     } else if $licm_used_507 >= 64 {
         b129: block {
             l130: loop {
-                break_if b129 (builtin::i64_extend_i32_s(t_2) + 3_i64) >= builtin::i64_extend_i32_s(16);
+                break_if b129 (builtin::i64_extend_i32_s(t_2) + 3_i64) >= 16_i64;
                 j = t_2 * 4;
                 j = (((builtin::array_get_value<u8>($licm_repr_508, j) << 24) | ($contract_arg_0 = j + 1; builtin::array_get_value<u8>($licm_repr_508, $contract_arg_0) << 16)) | ($contract_arg_0 = j + 2; builtin::array_get_value<u8>($licm_repr_508, $contract_arg_0) << 8)) | j = j + 3; builtin::array_get_value<u8>($licm_repr_508, j);
                 builtin::array_set<u32>(repr, t_2, j);
@@ -1385,17 +1381,17 @@ fn "core:digest/core:digest/Sha256::process"($mv$self$h, $mv$self$buffer) {
     t_2 = 16;
     b136: block {
         l137: loop {
-            break_if b136 (builtin::i64_extend_i32_s(t_2) + 1_i64) >= builtin::i64_extend_i32_s(64);
+            break_if b136 (builtin::i64_extend_i32_s(t_2) + 1_i64) >= 64_i64;
             $licm_used_507 = t_2 - 15;
-            $licm_used_507 = (local.tee $licm_used_507(builtin::array_get_value<u32>(repr, $licm_used_507)) rotr 7 ^ $licm_used_507 rotr 18) ^ ($licm_used_507 >>u 3);
+            $licm_used_507 = ((local.tee $licm_used_507(builtin::array_get_value<u32>(repr, $licm_used_507)) rotr 7) ^ ($licm_used_507 rotr 18)) ^ ($licm_used_507 >>u 3);
             j = t_2 - 2;
-            j = (local.tee j(builtin::array_get_value<u32>(repr, j)) rotr 17 ^ j rotr 19) ^ (j >>u 10);
+            j = ((local.tee j(builtin::array_get_value<u32>(repr, j)) rotr 17) ^ (j rotr 19)) ^ (j >>u 10);
             $licm_used_507 = ((builtin::array_get_value<u32>(repr, t_2 - 16) + $licm_used_507) + builtin::array_get_value<u32>(repr, t_2 - 7)) + j;
             builtin::array_set<u32>(repr, t_2, $licm_used_507);
             $licm_used_507 = local.tee t_2(t_2 + 1) - 15;
-            $licm_used_507 = (local.tee $licm_used_507(builtin::array_get_value<u32>(repr, $licm_used_507)) rotr 7 ^ $licm_used_507 rotr 18) ^ ($licm_used_507 >>u 3);
+            $licm_used_507 = ((local.tee $licm_used_507(builtin::array_get_value<u32>(repr, $licm_used_507)) rotr 7) ^ ($licm_used_507 rotr 18)) ^ ($licm_used_507 >>u 3);
             j = t_2 - 2;
-            j = (local.tee j(builtin::array_get_value<u32>(repr, j)) rotr 17 ^ j rotr 19) ^ (j >>u 10);
+            j = ((local.tee j(builtin::array_get_value<u32>(repr, j)) rotr 17) ^ (j rotr 19)) ^ (j >>u 10);
             $licm_used_507 = ((builtin::array_get_value<u32>(repr, t_2 - 16) + $licm_used_507) + builtin::array_get_value<u32>(repr, t_2 - 7)) + j;
             builtin::array_set<u32>(repr, t_2, $licm_used_507);
             t_2 = t_2 + 1;
@@ -1406,9 +1402,9 @@ fn "core:digest/core:digest/Sha256::process"($mv$self$h, $mv$self$buffer) {
         l139: loop {
             break_if b138 t_2 >= 64;
             $licm_used_507 = t_2 - 15;
-            $licm_used_507 = (local.tee $licm_used_507(builtin::array_get_value<u32>(repr, $licm_used_507)) rotr 7 ^ $licm_used_507 rotr 18) ^ ($licm_used_507 >>u 3);
+            $licm_used_507 = ((local.tee $licm_used_507(builtin::array_get_value<u32>(repr, $licm_used_507)) rotr 7) ^ ($licm_used_507 rotr 18)) ^ ($licm_used_507 >>u 3);
             j = t_2 - 2;
-            j = (local.tee j(builtin::array_get_value<u32>(repr, j)) rotr 17 ^ j rotr 19) ^ (j >>u 10);
+            j = ((local.tee j(builtin::array_get_value<u32>(repr, j)) rotr 17) ^ (j rotr 19)) ^ (j >>u 10);
             $licm_used_507 = ((builtin::array_get_value<u32>(repr, t_2 - 16) + $licm_used_507) + builtin::array_get_value<u32>(repr, t_2 - 7)) + j;
             builtin::array_set<u32>(repr, t_2, $licm_used_507);
             t_2 = t_2 + 1;
@@ -1432,7 +1428,7 @@ fn "core:digest/core:digest/Sha256::process"($mv$self$h, $mv$self$buffer) {
     t_15 = 0;
     b141: block {
         l142: loop {
-            break_if b141 (builtin::i64_extend_i32_s(t_15) + 1_i64) >= builtin::i64_extend_i32_s(64);
+            break_if b141 (builtin::i64_extend_i32_s(t_15) + 1_i64) >= 64_i64;
             t1 = (((hh + (((e rotr 6) ^ (e rotr 11)) ^ (e rotr 25))) + ((e & f) ^ ((e ^ -1) & g))) + builtin::array_get_value<u32>(global:core:digest::K.repr, t_15)) + builtin::array_get_value<u32>(repr, t_15);
             t2 = (((j rotr 2) ^ (j rotr 13)) ^ (j rotr 22)) + (((j & $contract_arg_0) ^ (j & c)) ^ ($contract_arg_0 & c));
             hh = g;

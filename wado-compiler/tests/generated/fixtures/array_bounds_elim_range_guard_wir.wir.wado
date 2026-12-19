@@ -85,8 +85,7 @@ fn "array_bounds_elim_range_guard_wir.wado/at_or_zero"($mv$xs$repr, $mv$xs$used,
 }
 
 fn "array_bounds_elim_range_guard_wir.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    return block {
     }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
@@ -202,20 +201,17 @@ fn "array_bounds_elim_range_guard_wir.wado/$cm_export__run"() {
     builtin::array_copy<u8>(local.tee $sroa_out_repr_1397(builtin::array_new<u8>($sroa_out_used_1398 + 1)), 0, $sroa_write_back_1400.repr, 0, $sroa_out_used_1398);
     builtin::array_set<u8>($sroa_out_repr_1397, $sroa_out_used_1398, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         $arg_spill_6 = $sroa_out_used_1398 + 1;
         "core:rt/cm_stream_write_raw_all_u8"($arg_spill_4, $sroa_out_repr_1397, $arg_spill_6);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"($arg_spill_4);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    };
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($arg_spill_2);
-    }
+    };
     "wasi/task-return"(0);
 }
 

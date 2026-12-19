@@ -272,7 +272,8 @@ fn optimize_scoped(
         // The folds again, over what phase 5 left after the first run: a handle
         // `unbox_handles` unboxed reads its backing as a `ref.null`, which
         // decides the null tests on it once `cleanup` drops the handle's read.
-        wir_pass(scope, "run_peephole_post_cleanup", module, profiler, |m| {
+        // One name for both runs, so skipping the pass skips the folds.
+        wir_pass(scope, "run_peephole", module, profiler, |m| {
             run_peephole_everywhere(m, exec);
         });
         // Drop data segments `register_literal_data` registered speculatively

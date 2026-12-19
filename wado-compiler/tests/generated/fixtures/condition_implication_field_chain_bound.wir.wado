@@ -67,8 +67,7 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 import fn wasi/task-return from "wasi/task-return";
 
 fn "condition_implication_field_chain_bound.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    return block {
     }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
@@ -191,20 +190,17 @@ fn "condition_implication_field_chain_bound.wado/$cm_export__run"() {
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($sroa_out_used_359 + 1)), 0, $sroa_out_repr_358, 0, $sroa_out_used_359);
     builtin::array_set<u8>(new_repr, $sroa_out_used_359, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         $sroa_out_used_359 = $sroa_out_used_359 + 1;
         "core:rt/cm_stream_write_raw_all_u8"(is_negative_87, new_repr, $sroa_out_used_359);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"(is_negative_87);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    };
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(r);
-    }
+    };
     "wasi/task-return"(0);
 }
 
@@ -215,7 +211,7 @@ fn "condition_implication_field_chain_bound.wado/loop_guard_field_chain_bound$sr
     n = 0;
     b29: block {
         l30: loop {
-            break_if b29 (builtin::i64_extend_i32_s(n) + 3_i64) >= builtin::i64_extend_i32_s(4);
+            break_if b29 (builtin::i64_extend_i32_s(n) + 3_i64) >= 4_i64;
             sum = sum + builtin::array_get_value<u16>(src, n);
             n = n + 1;
             sum = sum + builtin::array_get_value<u16>(src, n);

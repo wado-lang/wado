@@ -71,8 +71,7 @@ import fn wasi/task-return from "wasi/task-return";
 global global:spec_effects_trait_head_open.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(116, 105, 99, 107);
 
 fn "spec_effects_trait_head_open.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    return block {
     }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
@@ -83,13 +82,10 @@ fn "spec_effects_trait_head_open.wado/$cm_export__run"() {
     let new_repr_44: ref Array<u8>;
     let new_repr_58: ref Array<u8>;
     let $cm_pair_7_32: i64;
-    multivalue_bind [new_repr_44, $sroa_$pattern_temp_0_0_13_38] = "core:prelude/string.wado/core:prelude/string.wado/String::format<spec_effects_trait_head_open.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"($sroa_$pattern_temp_0_0_13_38 = builtin::i32_wrap_i64(local.tee $cm_pair_7_32("wasi/stream-new"())); $sroa_$pattern_temp_0_1_14_39 = builtin::i32_wrap_i64($cm_pair_7_32 >> 32_i64); $sroa_$pattern_temp_0_0_13_38 = "spec_effects_trait_head_open.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_38); builtin::array_copy<u8>(local.tee new_repr_44(builtin::array_new<u8>(5)), 0, global:spec_effects_trait_head_open.wado::$const_obj_0, 0, 4); builtin::array_set<u8>(new_repr_44, 4, 10); drop("core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }; $sroa_$pattern_temp_0_1_14_39, new_repr_44)); if ref.is_null(ref.null eq) == 0 {
-    } else {
+    multivalue_bind [new_repr_44, $sroa_$pattern_temp_0_0_13_38] = "core:prelude/string.wado/core:prelude/string.wado/String::format<spec_effects_trait_head_open.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"($sroa_$pattern_temp_0_0_13_38 = builtin::i32_wrap_i64(local.tee $cm_pair_7_32("wasi/stream-new"())); $sroa_$pattern_temp_0_1_14_39 = builtin::i32_wrap_i64($cm_pair_7_32 >> 32_i64); $sroa_$pattern_temp_0_0_13_38 = "spec_effects_trait_head_open.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_38); builtin::array_copy<u8>(local.tee new_repr_44(builtin::array_new<u8>(5)), 0, global:spec_effects_trait_head_open.wado::$const_obj_0, 0, 4); builtin::array_set<u8>(new_repr_44, 4, 10); drop("core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]"(block {
+    }; $sroa_$pattern_temp_0_1_14_39, new_repr_44)); block {
         "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_39);
-    }; if ref.is_null(ref.null eq) == 0 {
-    } else {
+    }; block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13_38);
     }; 1);
     $sroa_$pattern_temp_0_1_14_39 = builtin::i32_wrap_i64(local.tee $cm_pair_7_32("wasi/stream-new"()));
@@ -98,20 +94,17 @@ fn "spec_effects_trait_head_open.wado/$cm_export__run"() {
     builtin::array_copy<u8>(local.tee new_repr_58(builtin::array_new<u8>($sroa_$pattern_temp_0_0_13_38 + 1)), 0, new_repr_44, 0, $sroa_$pattern_temp_0_0_13_38);
     builtin::array_set<u8>(new_repr_58, $sroa_$pattern_temp_0_0_13_38, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         $sroa_$pattern_temp_0_0_13_38 = $sroa_$pattern_temp_0_0_13_38 + 1;
         "core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_14_24, new_repr_58, $sroa_$pattern_temp_0_0_13_38);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_24);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    };
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_1_14_39);
-    }
+    };
     "wasi/task-return"(0);
 }
 
@@ -290,7 +283,7 @@ fn "core:rt/gc_array_to_memory$specialized0$dae[src_start,len]"(arr, ptr) {
     }
     b33: block {
         l34: loop {
-            break_if b33 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(5);
+            break_if b33 (builtin::i64_extend_i32_s(i) + 3_i64) >= 5_i64;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
             i = i + 1;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));

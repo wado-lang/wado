@@ -171,25 +171,21 @@ fn "param_specialize_cold_call_binds_field.wado/run"() with Stdout {
     builtin::array_copy<u8>(local.tee $mv$other_18$repr(builtin::array_new<u8>(local.tee new_used(out_0.used) + 1)), 0, out_0.repr, 0, new_used);
     builtin::array_set<u8>($mv$other_18$repr, new_used, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         new_used = new_used + 1;
         "core:rt/cm_stream_write_raw_all_u8"(item, $mv$other_18$repr, new_used);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"(item);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    };
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$iter_0_index_70);
-    }
+    };
 }
 
 fn "param_specialize_cold_call_binds_field.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    return block {
     }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 

@@ -998,16 +998,14 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($mv$message$used + 1)), 0, $mv$message$repr, 0, $mv$message$used);
     builtin::array_set<u8>(new_repr, $mv$message$used, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         $mv$message$used = $mv$message$used + 1;
         "core:rt/cm_stream_write_raw_all_u8"(tx, new_repr, $mv$message$used);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"(tx);
-    }
+    };
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
@@ -1016,14 +1014,12 @@ fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
     let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(block {
     }; $sroa_$pattern_temp_0_0_9);
     "core:rt/write_string_to_stream$dae[add_newline]"($sroa_$pattern_temp_0_1_10, $mv$message$repr, $mv$message$used);
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_9);
-    }
+    };
 }
 
 fn "core:rt/panic"($mv$message$repr, $mv$message$used) {
@@ -1211,53 +1207,45 @@ fn "sub/wir_xmodule_return_parser.wado/tree_build_node"($mv$events$repr, $mv$eve
                     }
                     builtin::array_set<ref "sub/wir_xmodule_return_parser.wado//CstChild">($sroa_children_repr_72, $load_0, value_43);
                     $load_0 = $load_0 + 1;
-                } else {
-                    if ref.test "sub/wir_xmodule_return_parser.wado//BuildEvent::Tok"($match_24) {
-                        $load_5 = ref.cast "sub/wir_xmodule_return_parser.wado//BuildEvent::Tok"($match_24).payload_0;
-                        value_43 = struct.new "sub/wir_xmodule_return_parser.wado//CstChild::Token" { discriminant: 0, payload_0: $load_5 };
-                        if @unlikely($load_0 >= builtin::array_len($sroa_children_repr_72)) {
-                            cold_path;
-                            "core:prelude/list.wado/core:prelude/list.wado/List<sub/wir_xmodule_return_parser.wado/CstChild>::grow"(local.tee $sroa_write_back_74(struct.new "core:prelude/list.wado//List<sub/wir_xmodule_return_parser.wado/CstChild>" { repr: $sroa_children_repr_72, used: $load_0 }));
-                            $sroa_children_repr_72 = $sroa_write_back_74.repr;
-                        }
-                        builtin::array_set<ref "sub/wir_xmodule_return_parser.wado//CstChild">($sroa_children_repr_72, $load_0, value_43);
-                        $load_0 = $load_0 + 1;
-                        pos.value = pos.value + 1;
-                    } else {
-                        if ref.test "sub/wir_xmodule_return_parser.wado//BuildEvent::Miss"($match_24) {
-                            $load_5 = ref.cast "sub/wir_xmodule_return_parser.wado//BuildEvent::Miss"($match_24).payload_0;
-                            value_43 = struct.new "sub/wir_xmodule_return_parser.wado//CstChild::Missing" { discriminant: 1, payload_0: $load_5 };
-                            if @unlikely($load_0 >= builtin::array_len($sroa_children_repr_72)) {
-                                cold_path;
-                                "core:prelude/list.wado/core:prelude/list.wado/List<sub/wir_xmodule_return_parser.wado/CstChild>::grow"(local.tee $sroa_write_back_74(struct.new "core:prelude/list.wado//List<sub/wir_xmodule_return_parser.wado/CstChild>" { repr: $sroa_children_repr_72, used: $load_0 }));
-                                $sroa_children_repr_72 = $sroa_write_back_74.repr;
-                            }
-                            builtin::array_set<ref "sub/wir_xmodule_return_parser.wado//CstChild">($sroa_children_repr_72, $load_0, value_43);
-                            $load_0 = $load_0 + 1;
-                            flags = (flags | 2) | 1;
-                            pos.value = pos.value + 1;
-                        } else {
-                            if ref.test "sub/wir_xmodule_return_parser.wado//BuildEvent::Skip"($match_24) {
-                                $load_5 = ref.cast "sub/wir_xmodule_return_parser.wado//BuildEvent::Skip"($match_24).payload_0;
-                                value_43 = struct.new "sub/wir_xmodule_return_parser.wado//CstChild::Skipped" { discriminant: 2, payload_0: $load_5 };
-                                if @unlikely($load_0 >= builtin::array_len($sroa_children_repr_72)) {
-                                    cold_path;
-                                    "core:prelude/list.wado/core:prelude/list.wado/List<sub/wir_xmodule_return_parser.wado/CstChild>::grow"(local.tee $sroa_write_back_74(struct.new "core:prelude/list.wado//List<sub/wir_xmodule_return_parser.wado/CstChild>" { repr: $sroa_children_repr_72, used: $load_0 }));
-                                    $sroa_children_repr_72 = $sroa_write_back_74.repr;
-                                }
-                                builtin::array_set<ref "sub/wir_xmodule_return_parser.wado//CstChild">($sroa_children_repr_72, $load_0, value_43);
-                                $load_0 = $load_0 + 1;
-                                flags = flags | 1;
-                                pos.value = pos.value + 1;
-                            } else {
-                                if ref.test "sub/wir_xmodule_return_parser.wado//BuildEvent::SetAlt"($match_24) {
-                                    drop(ref.cast "sub/wir_xmodule_return_parser.wado//BuildEvent::SetAlt"($match_24).payload_0);
-                                    pos.value = $load_5 + 1;
-                                } else {
-                                }
-                            }
-                        }
+                } else if ref.test "sub/wir_xmodule_return_parser.wado//BuildEvent::Tok"($match_24) {
+                    $load_5 = ref.cast "sub/wir_xmodule_return_parser.wado//BuildEvent::Tok"($match_24).payload_0;
+                    value_43 = struct.new "sub/wir_xmodule_return_parser.wado//CstChild::Token" { discriminant: 0, payload_0: $load_5 };
+                    if @unlikely($load_0 >= builtin::array_len($sroa_children_repr_72)) {
+                        cold_path;
+                        "core:prelude/list.wado/core:prelude/list.wado/List<sub/wir_xmodule_return_parser.wado/CstChild>::grow"(local.tee $sroa_write_back_74(struct.new "core:prelude/list.wado//List<sub/wir_xmodule_return_parser.wado/CstChild>" { repr: $sroa_children_repr_72, used: $load_0 }));
+                        $sroa_children_repr_72 = $sroa_write_back_74.repr;
                     }
+                    builtin::array_set<ref "sub/wir_xmodule_return_parser.wado//CstChild">($sroa_children_repr_72, $load_0, value_43);
+                    $load_0 = $load_0 + 1;
+                    pos.value = pos.value + 1;
+                } else if ref.test "sub/wir_xmodule_return_parser.wado//BuildEvent::Miss"($match_24) {
+                    $load_5 = ref.cast "sub/wir_xmodule_return_parser.wado//BuildEvent::Miss"($match_24).payload_0;
+                    value_43 = struct.new "sub/wir_xmodule_return_parser.wado//CstChild::Missing" { discriminant: 1, payload_0: $load_5 };
+                    if @unlikely($load_0 >= builtin::array_len($sroa_children_repr_72)) {
+                        cold_path;
+                        "core:prelude/list.wado/core:prelude/list.wado/List<sub/wir_xmodule_return_parser.wado/CstChild>::grow"(local.tee $sroa_write_back_74(struct.new "core:prelude/list.wado//List<sub/wir_xmodule_return_parser.wado/CstChild>" { repr: $sroa_children_repr_72, used: $load_0 }));
+                        $sroa_children_repr_72 = $sroa_write_back_74.repr;
+                    }
+                    builtin::array_set<ref "sub/wir_xmodule_return_parser.wado//CstChild">($sroa_children_repr_72, $load_0, value_43);
+                    $load_0 = $load_0 + 1;
+                    flags = (flags | 2) | 1;
+                    pos.value = pos.value + 1;
+                } else if ref.test "sub/wir_xmodule_return_parser.wado//BuildEvent::Skip"($match_24) {
+                    $load_5 = ref.cast "sub/wir_xmodule_return_parser.wado//BuildEvent::Skip"($match_24).payload_0;
+                    value_43 = struct.new "sub/wir_xmodule_return_parser.wado//CstChild::Skipped" { discriminant: 2, payload_0: $load_5 };
+                    if @unlikely($load_0 >= builtin::array_len($sroa_children_repr_72)) {
+                        cold_path;
+                        "core:prelude/list.wado/core:prelude/list.wado/List<sub/wir_xmodule_return_parser.wado/CstChild>::grow"(local.tee $sroa_write_back_74(struct.new "core:prelude/list.wado//List<sub/wir_xmodule_return_parser.wado/CstChild>" { repr: $sroa_children_repr_72, used: $load_0 }));
+                        $sroa_children_repr_72 = $sroa_write_back_74.repr;
+                    }
+                    builtin::array_set<ref "sub/wir_xmodule_return_parser.wado//CstChild">($sroa_children_repr_72, $load_0, value_43);
+                    $load_0 = $load_0 + 1;
+                    flags = flags | 1;
+                    pos.value = pos.value + 1;
+                } else if ref.test "sub/wir_xmodule_return_parser.wado//BuildEvent::SetAlt"($match_24) {
+                    drop(ref.cast "sub/wir_xmodule_return_parser.wado//BuildEvent::SetAlt"($match_24).payload_0);
+                    pos.value = $load_5 + 1;
+                } else {
                 }
                 continue l94;
             };

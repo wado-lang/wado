@@ -1386,7 +1386,7 @@ fn "range_pattern_constant_bounds.wado/$cm_export__$test_2_a_char__a_newtype__a_
     let $v_14: ref "core:prelude/int128.wado//i128";
     let $v_22: ref "core:prelude//$Cell<i32>";
     $v_0 = black_box(113);
-    if @unlikely((97 <=u $v_0) & ($v_0 <=u 122) == 0) {
+    if @unlikely(((97 <=u $v_0) & ($v_0 <=u 122)) == 0) {
         cold_path;
         "range_pattern_constant_bounds.wado/$test_2_a_char__a_newtype__a_wide_integer__a_reference_and_a_payload$cold3"($v_0);
         unreachable;
@@ -1398,7 +1398,7 @@ fn "range_pattern_constant_bounds.wado/$cm_export__$test_2_a_char__a_newtype__a_
         unreachable;
     }
     $v_7 = black_box(1);
-    if @unlikely(((0 > $v_7) == 0) & ($v_7 < 1.5) == 0) {
+    if @unlikely((((0 > $v_7) == 0) & ($v_7 < 1.5)) == 0) {
         cold_path;
         "range_pattern_constant_bounds.wado/$test_2_a_char__a_newtype__a_wide_integer__a_reference_and_a_payload$cold1"($v_7);
         unreachable;
@@ -1430,7 +1430,7 @@ wide(builtin::black_box(-101 as i128)): "), used: 41 }, s2: struct.new "core:pre
         unreachable;
     }
     $v_4 = local.tee $v_22(struct.new "core:prelude//$Cell<i32>" { value: local.tee $v_0(black_box(15)) }).value;
-    if @unlikely((10 <= $v_4) & ($v_4 < 20) == 0) {
+    if @unlikely(((10 <= $v_4) & ($v_4 < 20)) == 0) {
         cold_path;
         "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<range_pattern_constant_bounds.wado/$tmpl$2f69a7b13b6dcd1f,[i32,&i32]>"(struct.new "range_pattern_constant_bounds.wado//$tmpl$2f69a7b13b6dcd1f" { h0: $v_0, h1: $v_22, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_2_a_char__a_newtype__a_wide_integer__a_reference_and_a_payload at range_pattern_constant_bounds.wado:102
 condition: by_ref(&builtin::black_box(15))
@@ -2678,16 +2678,14 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($mv$message$used + 1)), 0, $mv$message$repr, 0, $mv$message$used);
     builtin::array_set<u8>(new_repr, $mv$message$used, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         $mv$message$used = $mv$message$used + 1;
         "core:rt/cm_stream_write_raw_all_u8"(tx, new_repr, $mv$message$used);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"(tx);
-    }
+    };
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
@@ -2696,14 +2694,12 @@ fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
     let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(block {
     }; $sroa_$pattern_temp_0_0_9);
     "core:rt/write_string_to_stream$dae[add_newline]"($sroa_$pattern_temp_0_1_10, $mv$message$repr, $mv$message$used);
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_9);
-    }
+    };
 }
 
 fn "core:rt/panic"($mv$message$repr, $mv$message$used) {

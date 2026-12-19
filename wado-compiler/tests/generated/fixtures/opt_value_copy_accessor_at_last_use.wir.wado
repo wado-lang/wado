@@ -71,8 +71,7 @@ import fn wasi/task-return from "wasi/task-return";
 global global:opt_value_copy_accessor_at_last_use.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(32);
 
 fn "opt_value_copy_accessor_at_last_use.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    return block {
     }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
@@ -136,20 +135,17 @@ fn "opt_value_copy_accessor_at_last_use.wado/$cm_export__run"() {
     builtin::array_copy<u8>(local.tee new_repr_51(builtin::array_new<u8>($sroa_out_used_978 + 1)), 0, $sroa_out_repr_977, 0, $sroa_out_used_978);
     builtin::array_set<u8>(new_repr_51, $sroa_out_used_978, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         $sroa_out_used_978 = $sroa_out_used_978 + 1;
         "core:rt/cm_stream_write_raw_all_u8"(is_negative_452, new_repr_51, $sroa_out_used_978);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"(is_negative_452);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    };
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(value_6);
-    }
+    };
     repr_3 = builtin::array_new<i32>(2);
     value_6 = black_box(7);
     builtin::array_set<i32>(repr_3, 0, value_6);
@@ -185,20 +181,17 @@ fn "opt_value_copy_accessor_at_last_use.wado/$cm_export__run"() {
     builtin::array_copy<u8>(local.tee new_repr_51(builtin::array_new<u8>($sroa_out_used_978 + 1)), 0, $sroa_out_repr_977, 0, $sroa_out_used_978);
     builtin::array_set<u8>(new_repr_51, $sroa_out_used_978, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         $sroa_out_used_978 = $sroa_out_used_978 + 1;
         "core:rt/cm_stream_write_raw_all_u8"(is_negative_452, new_repr_51, $sroa_out_used_978);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"(is_negative_452);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    };
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(value_6);
-    }
+    };
     "wasi/task-return"(0);
 }
 

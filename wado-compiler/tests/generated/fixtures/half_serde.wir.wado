@@ -1024,8 +1024,7 @@ global global:core:builtin::$shared$core:prelude/option.wado//Option<f16>$1: ref
 global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$2: ref "core:prelude/option.wado//Option<i32>" = struct.new "core:prelude/option.wado//Option<i32>" { 0 };
 
 fn "half_serde.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    return block {
     }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
@@ -1121,20 +1120,17 @@ fn "half_serde.wado/$cm_export__run"() {
     builtin::array_copy<u8>(local.tee $load_1(builtin::array_new<u8>(local.tee self_150(buf_22.used) + 1)), 0, buf_22.repr, 0, self_150);
     builtin::array_set<u8>($load_1, self_150, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         self_150 = self_150 + 1;
         "core:rt/cm_stream_write_raw_all_u8"(start_935, $load_1, self_150);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"(start_935);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    };
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(new_used_934);
-    }
+    };
     if @unlikely(local.tee new_used_934(local.tee v_64($thread_$inline_core_json_from_string_half_serde_wado_Weights__core_prelude_string_wado_String__17: block -> ref "half_serde.wado//Weights" {
         new_used_934 = buf_22.used;
         multivalue_bind [new_used_934, $mv$$vr_6$1, $mv$$vr_6$2] = "core:serde/half_serde.wado/Weights^core:serde/Deserialize::deserialize<core:json/JsonDeserializer>$sroa[return]$specialized0"(local.tee de_61(struct.new "core:json//JsonDeserializer" { input: struct.new "core:prelude/slice.wado//Slice<u8>" { repr: buf_22.repr, start: 0, end: new_used_934 }, pos: 0, depth: 0, max_depth: 100, first_entry: 0, scratch: struct.new "core:json//ScannedNumber" { neg: 0, digits: 0_i64, int_digits: 0, frac_digits: 0, frac_lead_zeros: 0, exp: 0_i64, inexact: 0, mantissa_start: 0, mantissa_end: 0 } }));
@@ -1287,7 +1283,7 @@ back.name: "), used: 90 }, s1: struct.new "core:prelude/string.wado//String" { r
         } else {
             unreachable;
         });
-        if @unlikely(local.tee new_used_934(de_107.pos) < local.tee self_117(de_107.input).end - self_117.start) {
+        if @unlikely(local.tee new_used_934(de_107.pos) < (local.tee self_117(de_107.input).end - self_117.start)) {
             cold_path;
             multivalue_bind [new_used_934, buf_22, $cm_pair_7, $local_14_647] = "core:serde/core:serde/DeserializeError::trailing"(builtin::i64_extend_i32_s(new_used_934));
             $qm_e_63 = struct.new "core:serde//DeserializeError" { kind: new_used_934, message: buf_22, offset: $cm_pair_7, path: $local_14_647 };
@@ -2818,16 +2814,14 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($mv$message$used + 1)), 0, $mv$message$repr, 0, $mv$message$used);
     builtin::array_set<u8>(new_repr, $mv$message$used, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         $mv$message$used = $mv$message$used + 1;
         "core:rt/cm_stream_write_raw_all_u8"(tx, new_repr, $mv$message$used);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"(tx);
-    }
+    };
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
@@ -2836,14 +2830,12 @@ fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
     let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(block {
     }; $sroa_$pattern_temp_0_0_9);
     "core:rt/write_string_to_stream$dae[add_newline]"($sroa_$pattern_temp_0_1_10, $mv$message$repr, $mv$message$used);
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_9);
-    }
+    };
 }
 
 fn "core:rt/panic"($mv$message$repr, $mv$message$used) {
@@ -4071,8 +4063,7 @@ fn "core:json/core:json/read_number_text<bf16>$sroa[return]$specialized0"($mv$te
         if 0 >= local.tee $load_0(de.input).end {
             break $inline_core_json_JsonDeserializer__peek_5: -1;
         }
-        builtin::array_get_value<u8>($load_0.repr, 0);
-        break $inline_core_json_JsonDeserializer__peek_5;
+        break $inline_core_json_JsonDeserializer__peek_5: builtin::array_get_value<u8>($load_0.repr, 0);
     }) != 45 {
         if ((48 <= $mv$text$end) & ($mv$text$end <= 57)) == 0 {
             return 0, global:core:builtin::$shared$core:prelude/option.wado//Option<bf16>$0, ref.null none;
@@ -4101,7 +4092,7 @@ fn "core:json/core:json/read_number_text<bf16>$sroa[return]$specialized0"($mv$te
         break $inline_core_json_JsonDeserializer_core_serde_Deserializer__deserialize_bf16_sroa_return__0;
     };
     if $sroa_slot_29 == 0 {
-        return 0, (if de.pos == local.tee $load_0(de.input).end - $load_0.start -> ref "core:prelude/option.wado//Option<bf16>" {
+        return 0, (if de.pos == (local.tee $load_0(de.input).end - $load_0.start) -> ref "core:prelude/option.wado//Option<bf16>" {
             struct.new "core:prelude/option.wado//Option<bf16>::Some" { discriminant: 1, payload_0: $mv$$sroa_agg_32$1 };
         } else {
             global:core:builtin::$shared$core:prelude/option.wado//Option<bf16>$0;
@@ -4132,8 +4123,7 @@ fn "core:json/core:json/read_number_text<f16>$sroa[return]$specialized0"($mv$tex
         if 0 >= local.tee $load_0(de.input).end {
             break $inline_core_json_JsonDeserializer__peek_5: -1;
         }
-        builtin::array_get_value<u8>($load_0.repr, 0);
-        break $inline_core_json_JsonDeserializer__peek_5;
+        break $inline_core_json_JsonDeserializer__peek_5: builtin::array_get_value<u8>($load_0.repr, 0);
     }) != 45 {
         if ((48 <= $mv$text$end) & ($mv$text$end <= 57)) == 0 {
             return 0, global:core:builtin::$shared$core:prelude/option.wado//Option<f16>$1, ref.null none;
@@ -4162,7 +4152,7 @@ fn "core:json/core:json/read_number_text<f16>$sroa[return]$specialized0"($mv$tex
         break $inline_core_json_JsonDeserializer_core_serde_Deserializer__deserialize_f16_sroa_return__0;
     };
     if $sroa_slot_29 == 0 {
-        return 0, (if de.pos == local.tee $load_0(de.input).end - $load_0.start -> ref "core:prelude/option.wado//Option<f16>" {
+        return 0, (if de.pos == (local.tee $load_0(de.input).end - $load_0.start) -> ref "core:prelude/option.wado//Option<f16>" {
             struct.new "core:prelude/option.wado//Option<f16>::Some" { discriminant: 1, payload_0: $mv$$sroa_agg_32$1 };
         } else {
             global:core:builtin::$shared$core:prelude/option.wado//Option<f16>$1;
@@ -5247,7 +5237,7 @@ fn "core:json/core:json/JsonDeserializer::scan_number_into"(self, lead, out) {
     inexact = 0;
     if lead == 48 {
         if local.tee pos(pos + 1) < len {
-            if @unlikely(builtin::array_get_value<u8>(input.repr, $load_2 + pos) - 48 <=u 9) {
+            if @unlikely((builtin::array_get_value<u8>(input.repr, $load_2 + pos) - 48) <=u 9) {
                 cold_path;
                 self.pos = int_start;
                 return struct.new "core:serde//DeserializeError" { kind: 6, message: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("leading zero in number"), used: 22 }, offset: builtin::i64_extend_i32_s(int_start), path: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } };
@@ -5275,7 +5265,7 @@ fn "core:json/core:json/JsonDeserializer::scan_number_into"(self, lead, out) {
             l644: loop {
                 cap = $load_2 + pos;
                 break_if b643 (if pos < len -> i32 {
-                    builtin::array_get_value<u8>($load_9, cap) - 48 <=u 9;
+                    (builtin::array_get_value<u8>($load_9, cap) - 48) <=u 9;
                 } else {
                     0;
                 }) == 0;
@@ -5338,7 +5328,7 @@ fn "core:json/core:json/JsonDeserializer::scan_number_into"(self, lead, out) {
                     l660: loop {
                         lead = $load_2 + pos;
                         break_if b659 (if pos < len -> i32 {
-                            builtin::array_get_value<u8>($load_9, lead) - 48 <=u 9;
+                            (builtin::array_get_value<u8>($load_9, lead) - 48) <=u 9;
                         } else {
                             0;
                         }) == 0;
@@ -5675,7 +5665,7 @@ fn "core:prelude/half.wado/bf16::from_f64"(v) {
     return $inline_bf16__from_f32_0: block -> u16 {
         bits_3 = builtin::i32_reinterpret_f32(local.tee near($inline_round_to_odd_f32_0: block -> f32 {
             bits_3 = builtin::i32_reinterpret_f32(local.tee near(builtin::f32_demote_f64(v)));
-            if (local.tee $float_cmp_1(builtin::f64_promote_f32(near)) == v) | (($float_cmp_1 != $float_cmp_1) & (v != v)) | ((bits_3 & 1) == 1) {
+            if ((local.tee $float_cmp_1(builtin::f64_promote_f32(near)) == v) | (($float_cmp_1 != $float_cmp_1) & (v != v))) | ((bits_3 & 1) == 1) {
                 break $inline_round_to_odd_f32_0: near;
             }
             $float_cmp_1 = builtin::f64_abs(builtin::f64_promote_f32(near));
@@ -7235,7 +7225,7 @@ fn "core:cbor/core:cbor/CborDeserializer::read_float<bf16>$sroa[return]"(self) {
                     }); $inline_bf16__from_f64_1: block -> u16 {
                         $av_226 = builtin::i32_reinterpret_f32(local.tee v_206($inline_bf16__from_f64_1__$inline_round_to_odd_f32_0: block -> f32 {
                             $av_226 = builtin::i32_reinterpret_f32(local.tee v_206(builtin::f32_demote_f64(val_124)));
-                            if (local.tee $float_cmp_1(builtin::f64_promote_f32(v_206)) == val_124) | (($float_cmp_1 != $float_cmp_1) & (val_124 != val_124)) | (($av_226 & 1) == 1) {
+                            if ((local.tee $float_cmp_1(builtin::f64_promote_f32(v_206)) == val_124) | (($float_cmp_1 != $float_cmp_1) & (val_124 != val_124))) | (($av_226 & 1) == 1) {
                                 break $inline_bf16__from_f64_1__$inline_round_to_odd_f32_0: v_206;
                             }
                             $float_cmp_1 = builtin::f64_abs(builtin::f64_promote_f32(v_206));
@@ -7373,7 +7363,7 @@ fn "core:cbor/core:cbor/CborDeserializer::read_float<f16>$sroa[return]"(self) {
                 unreachable;
             })); "core:prelude/half.wado/f16::from_f32"($inline_round_to_odd_f32_8: block -> f32 {
                 $av_236 = builtin::i32_reinterpret_f32(local.tee near_43(builtin::f32_demote_f64(v_36)));
-                if (local.tee $float_cmp_9(builtin::f64_promote_f32(near_43)) == v_36) | (($float_cmp_9 != $float_cmp_9) & (v_36 != v_36)) | (($av_236 & 1) == 1) {
+                if ((local.tee $float_cmp_9(builtin::f64_promote_f32(near_43)) == v_36) | (($float_cmp_9 != $float_cmp_9) & (v_36 != v_36))) | (($av_236 & 1) == 1) {
                     break $inline_round_to_odd_f32_8: near_43;
                 }
                 $float_cmp_9 = builtin::f64_abs(builtin::f64_promote_f32(near_43));
@@ -7394,7 +7384,7 @@ fn "core:cbor/core:cbor/CborDeserializer::read_float<f16>$sroa[return]"(self) {
                 unreachable;
             })))); "core:prelude/half.wado/f16::from_f32"($inline_round_to_odd_f32_18: block -> f32 {
                 $av_236 = builtin::i32_reinterpret_f32(local.tee near_43(builtin::f32_demote_f64(v_36)));
-                if (local.tee $float_cmp_9(builtin::f64_promote_f32(near_43)) == v_36) | (($float_cmp_9 != $float_cmp_9) & (v_36 != v_36)) | (($av_236 & 1) == 1) {
+                if ((local.tee $float_cmp_9(builtin::f64_promote_f32(near_43)) == v_36) | (($float_cmp_9 != $float_cmp_9) & (v_36 != v_36))) | (($av_236 & 1) == 1) {
                     break $inline_round_to_odd_f32_18: near_43;
                 }
                 $float_cmp_9 = builtin::f64_abs(builtin::f64_promote_f32(near_43));
@@ -7434,7 +7424,7 @@ fn "core:cbor/core:cbor/CborDeserializer::read_float<f16>$sroa[return]"(self) {
                 break $inline_decode_half_1: v_36;
             }; "core:prelude/half.wado/f16::from_f32"($inline_round_to_odd_f32_28: block -> f32 {
                 $av_236 = builtin::i32_reinterpret_f32(local.tee near_43(builtin::f32_demote_f64(v_36)));
-                if (local.tee $float_cmp_9(builtin::f64_promote_f32(near_43)) == v_36) | (($float_cmp_9 != $float_cmp_9) & (v_36 != v_36)) | (($av_236 & 1) == 1) {
+                if ((local.tee $float_cmp_9(builtin::f64_promote_f32(near_43)) == v_36) | (($float_cmp_9 != $float_cmp_9) & (v_36 != v_36))) | (($av_236 & 1) == 1) {
                     break $inline_round_to_odd_f32_28: near_43;
                 }
                 $float_cmp_9 = builtin::f64_abs(builtin::f64_promote_f32(near_43));
@@ -7564,7 +7554,7 @@ fn "core:cbor/core:cbor/CborDeserializer::read_float<f16>$sroa[return]"(self) {
                         };
                     }); "core:prelude/half.wado/f16::from_f32"($inline_round_to_odd_f32_54: block -> f32 {
                         $av_236 = builtin::i32_reinterpret_f32(local.tee near_43(builtin::f32_demote_f64(v_36)));
-                        if (local.tee $float_cmp_9(builtin::f64_promote_f32(near_43)) == v_36) | (($float_cmp_9 != $float_cmp_9) & (v_36 != v_36)) | (($av_236 & 1) == 1) {
+                        if ((local.tee $float_cmp_9(builtin::f64_promote_f32(near_43)) == v_36) | (($float_cmp_9 != $float_cmp_9) & (v_36 != v_36))) | (($av_236 & 1) == 1) {
                             break $inline_round_to_odd_f32_54: near_43;
                         }
                         $float_cmp_9 = builtin::f64_abs(builtin::f64_promote_f32(near_43));

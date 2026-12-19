@@ -80,7 +80,7 @@ fn "affine_comparison_chain_temporaries_drop_in_reverse.wado/run"() {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     let $sroa_out_repr_645: ref Array<u8>;
     let $sroa_slot_623: ref null Array<u8>;
-    chained = 0 == 0;
+    chained = 1;
     "core:rt/log_stdout"(local.tee $mv_arg_1(global:affine_comparison_chain_temporaries_drop_in_reverse.wado::$const_obj_6).repr, $mv_arg_1.used);
     "core:rt/log_stdout"(local.tee $mv_arg_1(global:affine_comparison_chain_temporaries_drop_in_reverse.wado::$const_obj_5).repr, $mv_arg_1.used);
     "core:rt/log_stdout"(local.tee $mv_arg_1(global:affine_comparison_chain_temporaries_drop_in_reverse.wado::$const_obj_4).repr, $mv_arg_1.used);
@@ -112,7 +112,7 @@ fn "affine_comparison_chain_temporaries_drop_in_reverse.wado/run"() {
         break $inline_core_prelude_string_wado_String__format_affine_comparison_chain_temporaries_drop_in_reverse_wado__tmpl_82976a53828ad9fe__bool___specialized0_specialized0_sroa_t_h0__0__$inline_core_prelude_string_wado_String__internal_push_view_36;
     };
     "core:rt/log_stdout"($sroa_out_repr_645, $sroa_out_used_646);
-    chained = 0 == 0;
+    chained = 1;
     "core:rt/log_stdout"(local.tee $mv_arg_1(global:affine_comparison_chain_temporaries_drop_in_reverse.wado::$const_obj_2).repr, $mv_arg_1.used);
     "core:rt/log_stdout"(local.tee $mv_arg_1(global:affine_comparison_chain_temporaries_drop_in_reverse.wado::$const_obj_1).repr, $mv_arg_1.used);
     $sroa_out_repr_645 = builtin::array_new<u8>(23);
@@ -211,26 +211,22 @@ fn "core:rt/log_stdout"($mv$message$repr, $mv$message$used) {
     let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_24 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_25 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_24 = "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    $sroa_$pattern_temp_0_0_24 = "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(block {
     }; $sroa_$pattern_temp_0_0_24);
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($mv$message$used + 1)), 0, $mv$message$repr, 0, $mv$message$used);
     builtin::array_set<u8>(new_repr, $mv$message$used, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         $mv$message$used = $mv$message$used + 1;
         "core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_25, new_repr, $mv$message$used);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_25);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    };
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_24);
-    }
+    };
 }
 
 fn "core:rt/unreachable"() {

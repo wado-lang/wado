@@ -104,8 +104,7 @@ global global:core:prelude/array.wado::$const_obj_32: ref Array<u8> = array.new_
 global global:core:prelude/array.wado::$const_obj_33: ref Array<u8> = array.new_fixed<u8>(44, 32);
 
 fn "reflect_member_read_copies.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    return block {
     }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
@@ -143,20 +142,17 @@ fn "reflect_member_read_copies.wado/$cm_export__run"() {
     builtin::array_copy<u8>(local.tee new_repr_70(builtin::array_new<u8>(local.tee self_72(out_310.used) + 1)), 0, out_310.repr, 0, self_72);
     builtin::array_set<u8>(new_repr_70, self_72, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         self_72 = self_72 + 1;
         "core:rt/cm_stream_write_raw_all_u8"($array_clone_len_3, new_repr_70, self_72);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"($array_clone_len_3);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    };
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($load_1);
-    }
+    };
     $array_clone_src_1 = local.tee $sroa_h_xs_46(black_box(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, 2), used: 2 })).repr;
     builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>(local.tee $array_clone_len_3(local.tee $load_1($sroa_h_xs_46.used)))), 0, $array_clone_src_1, 0, $array_clone_len_3);
     if @unlikely($load_1 >= builtin::array_len($array_clone_dst_2)) {
@@ -178,20 +174,17 @@ fn "reflect_member_read_copies.wado/$cm_export__run"() {
     builtin::array_copy<u8>(local.tee new_repr_70(builtin::array_new<u8>(local.tee self_72(out_310.used) + 1)), 0, out_310.repr, 0, self_72);
     builtin::array_set<u8>(new_repr_70, self_72, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         self_72 = self_72 + 1;
         "core:rt/cm_stream_write_raw_all_u8"($array_clone_len_3, new_repr_70, self_72);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"($array_clone_len_3);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    };
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($load_1);
-    }
+    };
     $array_clone_src_1 = local.tee $sroa_h_xs_46(ref.as_non_null(local.tee $sroa_w_1_863(black_box(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, 2), used: 2 })))).repr;
     builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>(local.tee $array_clone_len_3(local.tee $load_1($sroa_h_xs_46.used)))), 0, $array_clone_src_1, 0, $array_clone_len_3);
     if @unlikely($load_1 >= builtin::array_len($array_clone_dst_2)) {
@@ -224,20 +217,17 @@ fn "reflect_member_read_copies.wado/$cm_export__run"() {
     builtin::array_copy<u8>(local.tee new_repr_70(builtin::array_new<u8>(local.tee self_72(out_310.used) + 1)), 0, out_310.repr, 0, self_72);
     builtin::array_set<u8>(new_repr_70, self_72, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         self_72 = self_72 + 1;
         "core:rt/cm_stream_write_raw_all_u8"($array_clone_len_3, new_repr_70, self_72);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"($array_clone_len_3);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    };
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($load_1);
-    }
+    };
     "wasi/task-return"(0);
 }
 

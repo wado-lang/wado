@@ -80,8 +80,7 @@ global global:async_export_called_directly.wado::$const_obj_1: ref Array<u8> = a
 global global:core:builtin::$shared$core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Ok$0: ref "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Ok" = struct.new "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Ok" { discriminant: 0, payload_0: 1 };
 
 fn "async_export_called_directly.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    return block {
     }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
@@ -121,17 +120,14 @@ fn "async_export_called_directly.wado/$cm_export__run"() {
         pos = "async_export_called_directly.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(pos);
         builtin::array_copy<u8>(local.tee new_repr_126(builtin::array_new<u8>(10)), 0, $sroa_out_repr_369, 0, 9);
         builtin::array_set<u8>(new_repr_126, 9, 10);
-        drop("core:rt/cm_stream_write_raw_all_u8$specialized1$sroa[data.repr]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
+        drop("core:rt/cm_stream_write_raw_all_u8$specialized1$sroa[data.repr]"(block {
         }; pair, new_repr_126));
-        if ref.is_null(ref.null eq) == 0 {
-        } else {
+        block {
             "wasi/stream-drop-writable"(pair);
-        }
-        if ref.is_null(ref.null eq) == 0 {
-        } else {
+        };
+        block {
             "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(pos);
-        }
+        };
         if @likely(ref.is_null(local.tee $match_scrut_0(global:core:builtin::$shared$core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Ok$0)) == 0) {
             break $inline_deliver_2: ref.as_non_null($match_scrut_0);
         } else {
@@ -144,17 +140,14 @@ fn "async_export_called_directly.wado/$cm_export__run"() {
     pos = "async_export_called_directly.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(pos);
     builtin::array_copy<u8>(local.tee $sroa_out_repr_369(builtin::array_new<u8>(5)), 0, global:async_export_called_directly.wado::$const_obj_0, 0, 4);
     builtin::array_set<u8>($sroa_out_repr_369, 4, 10);
-    "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(block {
     }; pair, $sroa_out_repr_369);
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"(pair);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    };
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(pos);
-    }
+    };
     "wasi/task-return"(0);
 }
 
@@ -179,7 +172,7 @@ fn "core:rt/gc_array_to_memory$dae[src_start,len]"(arr, ptr) {
     }
     b14: block {
         l15: loop {
-            break_if b14 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(10);
+            break_if b14 (builtin::i64_extend_i32_s(i) + 3_i64) >= 10_i64;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
             i = i + 1;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
@@ -273,7 +266,7 @@ fn "core:rt/gc_array_to_memory$specialized0$dae[src_start,len]"(arr, ptr) {
     }
     b28: block {
         l29: loop {
-            break_if b28 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(5);
+            break_if b28 (builtin::i64_extend_i32_s(i) + 3_i64) >= 5_i64;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
             i = i + 1;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));

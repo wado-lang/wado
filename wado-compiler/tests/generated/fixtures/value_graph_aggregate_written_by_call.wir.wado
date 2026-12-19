@@ -121,8 +121,7 @@ fn "value_graph_aggregate_written_by_call.wado/count"(n) {
 }
 
 fn "value_graph_aggregate_written_by_call.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    return block {
     }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
@@ -223,20 +222,17 @@ fn "value_graph_aggregate_written_by_call.wado/$cm_export__run"() {
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($sroa_items_used_50 + 1)), 0, $sroa_out_repr_993, 0, $sroa_items_used_50);
     builtin::array_set<u8>(new_repr, $sroa_items_used_50, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         $sroa_items_used_50 = $sroa_items_used_50 + 1;
         "core:rt/cm_stream_write_raw_all_u8"(n_6, new_repr, $sroa_items_used_50);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"(n_6);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    };
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($mv$$pattern_temp_0$1);
-    }
+    };
     "wasi/task-return"(0);
 }
 

@@ -69,8 +69,7 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 import fn wasi/task-return from "wasi/task-return";
 
 fn "opt_licm_hoist_cast.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    return block {
     }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
@@ -100,20 +99,17 @@ fn "opt_licm_hoist_cast.wado/$cm_export__run"() {
     builtin::array_copy<u8>(local.tee new_repr_35(builtin::array_new<u8>(n_0 + 1)), 0, $mv$message_16$repr, 0, n_0);
     builtin::array_set<u8>(new_repr_35, n_0, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         n_0 = n_0 + 1;
         "core:rt/cm_stream_write_raw_all_u8"(s_3, new_repr_35, n_0);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"(s_3);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    };
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(i_2);
-    }
+    };
     multivalue_bind [$mv$message_16$repr, n_0] = "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_licm_hoist_cast.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(n_0 = black_box(2); x_1 = black_box(1000000000000000000000000000000); i_2 = 0; s_3 = 0; $licm_arith_12 = builtin::i32_trunc_sat_f64_s(x_1); b7: block {
         l8: loop {
             break_if b7 i_2 >= n_0;
@@ -128,20 +124,17 @@ fn "opt_licm_hoist_cast.wado/$cm_export__run"() {
     builtin::array_copy<u8>(local.tee new_repr_35(builtin::array_new<u8>(n_0 + 1)), 0, $mv$message_16$repr, 0, n_0);
     builtin::array_set<u8>(new_repr_35, n_0, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         n_0 = n_0 + 1;
         "core:rt/cm_stream_write_raw_all_u8"(s_3, new_repr_35, n_0);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"(s_3);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    };
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(i_2);
-    }
+    };
     n_0 = black_box(1);
     $cm_pair_7_23 = black_box(-1_i64);
     s_10 = 0_i64;
@@ -188,20 +181,17 @@ fn "opt_licm_hoist_cast.wado/$cm_export__run"() {
     builtin::array_copy<u8>(local.tee $mv$message_16$repr(builtin::array_new<u8>(local.tee s_3(out_94.used) + 1)), 0, out_94.repr, 0, s_3);
     builtin::array_set<u8>($mv$message_16$repr, s_3, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         s_3 = s_3 + 1;
         "core:rt/cm_stream_write_raw_all_u8"(i_2, $mv$message_16$repr, s_3);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"(i_2);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    };
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(n_0);
-    }
+    };
     "wasi/task-return"(0);
 }
 

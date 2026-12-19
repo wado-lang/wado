@@ -984,7 +984,7 @@ fn "spec_expressions_numeric_casts.wado/$cm_export__$test_3_half_precision_casts
     $v_4 = builtin::f64_promote_f32(builtin::f32_reinterpret_i32(2143289344));
     if @unlikely((((local.tee $v_1("core:prelude/half.wado/f16::from_f32"($inline_round_to_odd_f32_30: block -> f32 {
         $v_1 = builtin::i32_reinterpret_f32(local.tee $v_13(builtin::f32_demote_f64($v_4)));
-        if (local.tee $float_cmp_1(builtin::f64_promote_f32($v_13)) == $v_4) | (($float_cmp_1 != $float_cmp_1) & ($v_4 != $v_4)) | (($v_1 & 1) == 1) {
+        if ((local.tee $float_cmp_1(builtin::f64_promote_f32($v_13)) == $v_4) | (($float_cmp_1 != $float_cmp_1) & ($v_4 != $v_4))) | (($v_1 & 1) == 1) {
             break $inline_round_to_odd_f32_30: $v_13;
         }
         $float_cmp_1 = builtin::f64_abs(builtin::f64_promote_f32($v_13));
@@ -1049,7 +1049,7 @@ fn "spec_expressions_numeric_casts.wado/$cm_export__$test_4_wide_integers_take_t
     value_71 = builtin::f64_reinterpret_i64(5183643171103440896_i64);
     if @unlikely(local.tee near("core:prelude/half.wado/f32^core:prelude/traits.wado/From<f16>::from"(local.tee bits_62("core:prelude/half.wado/f16::from_f32"($inline_round_to_odd_f32_14: block -> f32 {
         bits_62 = builtin::i32_reinterpret_f32(local.tee near(builtin::f32_demote_f64(value_71)));
-        if (local.tee value_87(builtin::f64_promote_f32(near)) == value_71) | ((value_87 != value_87) & (value_71 != value_71)) | ((bits_62 & 1) == 1) {
+        if ((local.tee value_87(builtin::f64_promote_f32(near)) == value_71) | ((value_87 != value_87) & (value_71 != value_71))) | ((bits_62 & 1) == 1) {
             break $inline_round_to_odd_f32_14: near;
         }
         value_87 = builtin::f64_abs(builtin::f64_promote_f32(near));
@@ -2193,16 +2193,14 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($mv$message$used + 1)), 0, $mv$message$repr, 0, $mv$message$used);
     builtin::array_set<u8>(new_repr, $mv$message$used, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         $mv$message$used = $mv$message$used + 1;
         "core:rt/cm_stream_write_raw_all_u8"(tx, new_repr, $mv$message$used);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"(tx);
-    }
+    };
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
@@ -2211,14 +2209,12 @@ fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
     let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(block {
     }; $sroa_$pattern_temp_0_0_9);
     "core:rt/write_string_to_stream$dae[add_newline]"($sroa_$pattern_temp_0_1_10, $mv$message$repr, $mv$message$used);
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_9);
-    }
+    };
 }
 
 fn "core:rt/panic"($mv$message$repr, $mv$message$used) {
@@ -2745,7 +2741,7 @@ fn "core:prelude/half.wado/bf16::from_f64"(v) {
     return $inline_bf16__from_f32_0: block -> u16 {
         bits_3 = builtin::i32_reinterpret_f32(local.tee near($inline_round_to_odd_f32_0: block -> f32 {
             bits_3 = builtin::i32_reinterpret_f32(local.tee near(builtin::f32_demote_f64(v)));
-            if (local.tee $float_cmp_1(builtin::f64_promote_f32(near)) == v) | (($float_cmp_1 != $float_cmp_1) & (v != v)) | ((bits_3 & 1) == 1) {
+            if ((local.tee $float_cmp_1(builtin::f64_promote_f32(near)) == v) | (($float_cmp_1 != $float_cmp_1) & (v != v))) | ((bits_3 & 1) == 1) {
                 break $inline_round_to_odd_f32_0: near;
             }
             $float_cmp_1 = builtin::f64_abs(builtin::f64_promote_f32(near));

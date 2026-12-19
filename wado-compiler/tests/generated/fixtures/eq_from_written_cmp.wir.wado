@@ -1452,7 +1452,7 @@ fn "eq_from_written_cmp.wado/$cm_export__$test_0_a_struct_takes____from_cmp"() {
     let $v_9: ref null "eq_from_written_cmp.wado//Entry";
     a_0 = struct.new "eq_from_written_cmp.wado//Entry" { key: 1, hits: 0 };
     b_1 = struct.new "eq_from_written_cmp.wado//Entry" { key: 1, hits: 9 };
-    $v_6 = local.tee $v_5(1 == 0) == 0;
+    $v_6 = local.tee $v_5(0) == 0;
     $v_8_seen = 0;
     $v_9_seen = 0;
     $v_10_seen = 0;
@@ -1627,7 +1627,7 @@ fn "eq_from_written_cmp.wado/$cm_export__$test_3_a_generic_struct_takes____from_
         $licm_repr_34 = $licm_rank_32.repr;
         b91: block {
             l92: loop {
-                break_if b91 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(1);
+                break_if b91 (builtin::i64_extend_i32_s(i) + 3_i64) >= 1_i64;
                 x = builtin::array_get_value<u8>($licm_repr_33, i);
                 y = builtin::array_get_value<u8>($licm_repr_34, i);
                 if x <u y {
@@ -1703,7 +1703,7 @@ fn "eq_from_written_cmp.wado/$cm_export__$test_4_an_eq_at_another_rhs_leaves____
     let a_0: ref "eq_from_written_cmp.wado//Label";
     let $v_3: bool;
     a_0 = struct.new "eq_from_written_cmp.wado//Label" { text: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(120), used: 1 }, order: 1 };
-    if @unlikely(local.tee $v_3(0 == 0) == 0) {
+    if @unlikely(local.tee $v_3(1) == 0) {
         cold_path;
         $v_2_text = "core:prelude/string.wado/core:prelude/string.wado/String::format<eq_from_written_cmp.wado/$tmpl$fbe6efa50e6bdaef,[eq_from_written_cmp.wado/Label]>"(struct.new "eq_from_written_cmp.wado//$tmpl$fbe6efa50e6bdaef" { h0: a_0, s0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, s1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } });
         $v_3_text = "core:prelude/string.wado/core:prelude/string.wado/String::format<eq_from_written_cmp.wado/$tmpl$ce9bda9252f81986,[bool]>"(struct.new "eq_from_written_cmp.wado//$tmpl$ce9bda9252f81986" { h0: $v_3, s0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, s1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } });
@@ -1808,7 +1808,7 @@ fn "eq_from_written_cmp.wado/$cm_export__$test_8_a_newtype_takes____from_its_own
     a_0 = struct.new "eq_from_written_cmp.wado//Entry" { key: 1, hits: 5 };
     b_1 = struct.new "eq_from_written_cmp.wado//Entry" { key: 2, hits: 5 };
     c = struct.new "eq_from_written_cmp.wado//Entry" { key: 1, hits: 9 };
-    $v_9 = 0 == 0;
+    $v_9 = 1;
     $v_11_seen = 0;
     $v_12_seen = 0;
     $v_13_seen = 0;
@@ -3000,16 +3000,14 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($mv$message$used + 1)), 0, $mv$message$repr, 0, $mv$message$used);
     builtin::array_set<u8>(new_repr, $mv$message$used, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         $mv$message$used = $mv$message$used + 1;
         "core:rt/cm_stream_write_raw_all_u8"(tx, new_repr, $mv$message$used);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"(tx);
-    }
+    };
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
@@ -3018,14 +3016,12 @@ fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
     let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    $sroa_$pattern_temp_0_0_9 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(block {
     }; $sroa_$pattern_temp_0_0_9);
     "core:rt/write_string_to_stream$dae[add_newline]"($sroa_$pattern_temp_0_1_10, $mv$message$repr, $mv$message$used);
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_9);
-    }
+    };
 }
 
 fn "core:rt/panic"($mv$message$repr, $mv$message$used) {

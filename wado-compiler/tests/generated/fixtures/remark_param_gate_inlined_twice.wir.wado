@@ -127,8 +127,7 @@ fn "remark_param_gate_inlined_twice.wado/other"() {
 }
 
 fn "remark_param_gate_inlined_twice.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    return block {
     }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
@@ -302,20 +301,17 @@ fn "remark_param_gate_inlined_twice.wado/$cm_export__run"() {
     builtin::array_copy<u8>(local.tee $array_clone_src_1(builtin::array_new<u8>(local.tee start_309(v_363.used) + 1)), 0, v_363.repr, 0, start_309);
     builtin::array_set<u8>($array_clone_src_1, start_309, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         start_309 = start_309 + 1;
         "core:rt/cm_stream_write_raw_all_u8"($array_clone_len_3, $array_clone_src_1, start_309);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"($array_clone_len_3);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    };
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($load_1);
-    }
+    };
     "wasi/task-return"(0);
 }
 

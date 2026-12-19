@@ -62,8 +62,7 @@ import fn wasi/task-return from "wasi/task-return";
 global global:resource_host_drop_explicit.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(111, 107);
 
 fn "resource_host_drop_explicit.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    return block {
     }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
@@ -77,26 +76,22 @@ fn "resource_host_drop_explicit.wado/$cm_export__run"() {
     let new_repr: ref Array<u8>;
     let $cm_pair_7: i64;
     f = "resource_host_drop_explicit.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields"();
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/resource-drop:wasi:http/types.wado#Fields"(f);
-    }
+    };
     f = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     f = "resource_host_drop_explicit.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(f);
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(3)), 0, global:resource_host_drop_explicit.wado::$const_obj_0, 0, 2);
     builtin::array_set<u8>(new_repr, 2, 10);
-    "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(block {
     }; $sroa_$pattern_temp_0_1_14, new_repr);
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    };
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(f);
-    }
+    };
     "wasi/task-return"(0);
 }
 
@@ -121,7 +116,7 @@ fn "core:rt/gc_array_to_memory$dae[src_start,len]"(arr, ptr) {
     }
     b8: block {
         l9: loop {
-            break_if b8 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(3);
+            break_if b8 (builtin::i64_extend_i32_s(i) + 3_i64) >= 3_i64;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
             i = i + 1;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));

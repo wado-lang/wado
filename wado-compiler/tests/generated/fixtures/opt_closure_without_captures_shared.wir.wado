@@ -86,8 +86,7 @@ global global:core:builtin::$shared$canonical//CanonicalClosure_0$0: ref "canoni
 global global:core:builtin::$shared$canonical//CanonicalClosure_0$1: ref "canonical//CanonicalClosure_0" = struct.new "canonical//CanonicalClosure_0" { env: struct.new "opt_closure_without_captures_shared.wado//$Closure_1" {}, func: ref.as_non_null(ref.func "closure/opt_closure_without_captures_shared.wado/$closure_wrapper_1") };
 
 fn "opt_closure_without_captures_shared.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    return block {
     }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
@@ -183,20 +182,17 @@ fn "opt_closure_without_captures_shared.wado/$cm_export__run"() {
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($sroa_out_used_978 + 1)), 0, $sroa_out_repr_977, 0, $sroa_out_used_978);
     builtin::array_set<u8>(new_repr, $sroa_out_used_978, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         $sroa_out_used_978 = $sroa_out_used_978 + 1;
         "core:rt/cm_stream_write_raw_all_u8"($sroa_t_h1_958, new_repr, $sroa_out_used_978);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"($sroa_t_h1_958);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    };
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_t_h0_957);
-    }
+    };
     "wasi/task-return"(0);
 }
 

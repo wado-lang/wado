@@ -129,8 +129,7 @@ fn "opt_value_copy_ref_returning_builtin_call.wado/build$dae[n]"() {
 }
 
 fn "opt_value_copy_ref_returning_builtin_call.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
+    return block {
     }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
@@ -150,20 +149,17 @@ fn "opt_value_copy_ref_returning_builtin_call.wado/$cm_export__run"() {
     builtin::array_copy<u8>(local.tee $mv_repr_1(builtin::array_new<u8>(local.tee self_29(global:opt_value_copy_ref_returning_builtin_call.wado::$const_obj_0.used) + 1)), 0, global:opt_value_copy_ref_returning_builtin_call.wado::$const_obj_0.repr, 0, self_29);
     builtin::array_set<u8>($mv_repr_1, self_29, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
+        block {
+        };
         self_29 = self_29 + 1;
         "core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_14, $mv_repr_1, self_29);
     });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    block {
         "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
+    };
+    block {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($mv_used_2);
-    }
+    };
     "wasi/task-return"(0);
 }
 
