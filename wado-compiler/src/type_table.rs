@@ -6918,19 +6918,23 @@ impl TypeTable {
 
     /// The two spellings a mismatch message prints.
     ///
-    /// Equal renderings mean two declarations of one name — the only case a
-    /// reader cannot settle from the message — and only then is each qualified.
-    /// Every other mismatch keeps the short form it prints today.
+    /// Renderings equal once their references are peeled mean two declarations
+    /// of one name — the only case a reader cannot settle from the message, as
+    /// in `Point` beside another module's `&Point` — and only then is each
+    /// qualified. Every other mismatch keeps the short form.
     #[must_use]
     pub fn names_for_mismatch(&self, expected: TypeId, found: TypeId) -> (String, String) {
         let (a, b) = (self.name(expected), self.name(found));
-        if a != b {
+        let (pe, pf) = (self.peel_refs(expected), self.peel_refs(found));
+        if self.name(pe) != self.name(pf) {
             return (a, b);
         }
-        let (qa, qb) = (self.canonical_name(expected), self.canonical_name(found));
         // Two renderings that stay equal even qualified are the same type, or
         // two shapes no module names. Neither is helped by the longer form.
-        if qa == qb { (a, b) } else { (qa, qb) }
+        if self.canonical_name(pe) == self.canonical_name(pf) {
+            return (a, b);
+        }
+        (self.canonical_name(expected), self.canonical_name(found))
     }
 
     /// The declared name of `def`, qualified by its module when `qualified`.

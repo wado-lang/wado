@@ -54,9 +54,8 @@ statements, not the proofs.
   transcription the RFC disagrees with fails to build. The theorem names the
   definition the decoder reads, not a copy, and pins every entry: coverage
   alone let two rows trade ranges.
-- Run `#print axioms` on each new theorem. `bv_decide` adds `_native` axioms,
-  which trust the compiled certificate checker. Say so where the README lists
-  the theorem.
+- A proof uses no `sorry`, `native_decide` or `bv_decide`: each adds an axiom
+  beyond Lean's standard three, which `check-axioms` refuses.
 
 ## Speed of compiled code
 
@@ -95,5 +94,3 @@ statements, not the proofs.
 - `rw` fails with "motive is not type correct" when an index's bound proof
   depends on the value it rewrites. Take the value as a variable with an
   equation before obtaining the fact that depends on it.
-- Lean 4.36 deprecates `if_neg` and `if_false`. Write
-  `simp only [h, ↓reduceIte]`.

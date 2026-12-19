@@ -43,7 +43,7 @@ use {
     SoftmaxLane,
     elementwise_op,
 } from "./core.wado";
-use { is_computed, kind_of_number } from "./element.wado";
+use { kind_of_number } from "./element.wado";
 use {
     Checked,
     InferError,
@@ -60,6 +60,7 @@ use {
 } from "./infer.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Condition, Poly } from "./poly.wado";
+use { Binary } from "./runtime/hlo.wado";
 use { ElementKind, from_end, spatial_extents } from "./runtime/tensor.wado";
 use { Geometry, ints, window_over } from "./window.wado";
 
@@ -117,6 +118,16 @@ internal fn decomposed(
     }
     let rank = || rank_in(scope, &node.inputs[0]);
     let to = match node.op {
+        // Only `BitShift`'s function body writes one, over int64 and with an
+        // amount below 64, so a right shift extends the sign of each.
+        _::BitShift => {
+            let shift = match attr_read(node, node.string_attr("direction"))? {
+                "LEFT" => Binary::ShiftLeft,
+                "RIGHT" => Binary::ShiftRightArithmetic,
+                _ => unreachable(),
+            };
+            return aligned(node, origin, scope, typed(ComputedOp::Binary(shift), [node.inputs[0], node.inputs[1]]));
+        },
         _::ReduceSum => {
             return Result::Ok([of_first(ComputedOp::Reduce(reduction(node, Reducer::Sum, rank(), scope)?))]);
         },
@@ -234,22 +245,12 @@ internal fn decomposed(
         },
         _::Cast => {
             let to = int_attr(node, "to")?;
-            let read = kind_of_number(to);
-            if !read matches { Some(e) && is_computed(e) } {
+            let Some(read) = kind_of_number(to) else {
                 return Result::Err(refusal(node, `\`to\` is element type ${to}, which no kernel holds`));
-            }
-            read.unwrap();
+            };
+            read;
         },
-        _::CastLike => {
-            let p = known_element(node, 1, scope)?;
-            if !is_computed(p) {
-                return Result::Err(refusal(
-                    node,
-                    `operand ${node.inputs[1]} is ${p}, which CastLike does not convert to`,
-                ));
-            }
-            p;
-        },
+        _::CastLike => known_element(node, 1, scope)?,
         _::Identity => known_element(node, 0, scope)?,
         _::Where => {
             return Result::Ok([typed(ComputedOp::Select, node.inputs)]);
@@ -841,7 +842,7 @@ fn required_operands(op: OnnxOp) -> Option<i32> {
         _::Identity | _::Cast | _::Shape | _::Reshape | _::Unsqueeze | _::Squeeze | _::Flatten | _::Concat | _::Slice | _::ConstantOfShape | _::Transpose | _::Softmax | _::Split | _::MaxPool | _::ArgMax | _::ReduceMean | _::ReduceSum => Option::Some(
             1,
         ),
-        _::Gather | _::MatMul | _::Gemm | _::Conv | _::Expand | _::CastLike => Option::Some(2),
+        _::Gather | _::MatMul | _::Gemm | _::Conv | _::Expand | _::CastLike | _::BitShift => Option::Some(2),
         _::If => Option::Some(1),
         _::Range | _::Where => Option::Some(3),
         _ => null,

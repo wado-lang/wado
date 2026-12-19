@@ -39,7 +39,8 @@ pub enum PathPatternError {
     EmptyComponent,
     /// `**` with other text in its component, such as `a**` or `**b`.
     DoubleStarInComponent(String),
-    /// `..`, which no path a pattern is matched against holds.
+    /// `..`, which steps out of what a pattern names rather than naming
+    /// anything in it.
     ParentComponent,
     /// An unescaped `?` or `[`, which POSIX would read as a wildcard.
     Reserved(char),
@@ -92,12 +93,10 @@ impl PathPattern {
         Ok(Self { components })
     }
 
-    /// Whether `path` matches the whole pattern. A `.` component of the path is
-    /// skipped, and an absolute path's root is an empty first component, which
-    /// only `**` matches.
+    /// Whether `path` matches the whole pattern.
     #[must_use]
-    pub fn matches(&self, path: &Path) -> bool {
-        path_names(path).is_some_and(|names| match_components(&self.components, &names))
+    pub fn matches(&self, path: &PathNames<'_>) -> bool {
+        match_components(&self.components, &path.names)
     }
 
     /// The pattern matching exactly the path `names` spells, a `*` in a name
@@ -124,20 +123,52 @@ impl PathPattern {
     }
 }
 
-/// `path` as the components a pattern is matched against, or `None` where one
-/// is not UTF-8 and so matches nothing.
-fn path_names(path: &Path) -> Option<Vec<&str>> {
-    let mut names: Vec<&str> = Vec::new();
-    for component in path.components() {
-        match component {
-            Component::CurDir => {}
-            Component::RootDir => names.push(""),
-            Component::ParentDir => names.push(".."),
-            Component::Prefix(prefix) => names.push(prefix.as_os_str().to_str()?),
-            Component::Normal(name) => names.push(name.to_str()?),
+/// The names a path spells, which is what a pattern is matched against. A `.`
+/// component is dropped, and an absolute path's root is an empty first name,
+/// which only `**` matches. A path holding `..` spells no names: where a `..`
+/// leads depends on the filesystem, so whoever trusts the path resolves it
+/// there, and whoever does not refuses it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PathNames<'a> {
+    names: Vec<&'a str>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PathNamesError {
+    ParentComponent,
+    NotUtf8,
+}
+
+impl fmt::Display for PathNamesError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            PathNamesError::ParentComponent => {
+                write!(f, "a path matched against a pattern must not hold `..`")
+            }
+            PathNamesError::NotUtf8 => {
+                write!(f, "a path matched against a pattern must be UTF-8")
+            }
         }
     }
-    Some(names)
+}
+
+impl std::error::Error for PathNamesError {}
+
+impl<'a> PathNames<'a> {
+    pub fn parse(path: &'a Path) -> Result<Self, PathNamesError> {
+        let utf8 = |name: &'a std::ffi::OsStr| name.to_str().ok_or(PathNamesError::NotUtf8);
+        let mut names: Vec<&str> = Vec::new();
+        for component in path.components() {
+            match component {
+                Component::CurDir => {}
+                Component::RootDir => names.push(""),
+                Component::ParentDir => return Err(PathNamesError::ParentComponent),
+                Component::Prefix(prefix) => names.push(utf8(prefix.as_os_str())?),
+                Component::Normal(name) => names.push(utf8(name)?),
+            }
+        }
+        Ok(Self { names })
+    }
 }
 
 fn parse_component(component: &str) -> Result<PatternComponent, PathPatternError> {
@@ -240,13 +271,14 @@ mod tests {
     fn matches(pattern: &str, path: &str) -> bool {
         PathPattern::parse(pattern)
             .expect("the pattern must parse")
-            .matches(Path::new(path))
+            .matches(&PathNames::parse(Path::new(path)).expect("the path must spell names"))
     }
 
     #[derive(serde::Deserialize)]
     struct SharedCases {
         matches: Vec<MatchCase>,
         malformed: Vec<String>,
+        not_names: Vec<String>,
     }
 
     #[derive(serde::Deserialize)]
@@ -275,6 +307,13 @@ mod tests {
             assert!(
                 PathPattern::parse(&pattern).is_err(),
                 "{pattern:?} is malformed"
+            );
+        }
+        for path in cases.not_names {
+            assert_eq!(
+                PathNames::parse(Path::new(&path)),
+                Err(PathNamesError::ParentComponent),
+                "{path:?} spells no names"
             );
         }
     }
@@ -391,15 +430,16 @@ mod tests {
 
     #[test]
     fn a_literal_pattern_names_one_path_whatever_it_holds() {
+        let names = |path: &'static str| PathNames::parse(Path::new(path)).unwrap();
         let starred = PathPattern::literal(&["a*", "b.wado"]);
-        assert!(starred.matches(Path::new("a*/b.wado")));
-        assert!(!starred.matches(Path::new("ax/b.wado")));
+        assert!(starred.matches(&names("a*/b.wado")));
+        assert!(!starred.matches(&names("ax/b.wado")));
         let base = PathPattern::parse("**/x.wado")
             .unwrap()
             .under(&["src", "g4"]);
-        assert!(base.matches(Path::new("src/g4/x.wado")));
-        assert!(base.matches(Path::new("src/g4/deep/x.wado")));
-        assert!(!base.matches(Path::new("src/x.wado")));
+        assert!(base.matches(&names("src/g4/x.wado")));
+        assert!(base.matches(&names("src/g4/deep/x.wado")));
+        assert!(!base.matches(&names("src/x.wado")));
     }
 
     #[test]

@@ -494,7 +494,4 @@ theorem slow_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
       simp only [hvr, bind, ReaderT.bind, StateT.bind, Except.bind]
       exact ⟨_, _, rfl, rfl, ⟨rfl, rfl, rfl⟩, hm⟩
 
-/-- info: 'TranslatedInflateCodes.slow_pass' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms slow_pass
-
 end TranslatedInflateCodes

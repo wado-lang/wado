@@ -154,9 +154,6 @@ theorem decompress_raw_eq (input : Bytes) (data : ByteArray) (hr : Rep input dat
     (raw_none data) (raw_empty_fails input data mx F (by omega)) _ (raw_first input data hr mx F 0 hF)
     (fun _ _ _ _ _ => cont_single rfl (by omega))
 
-/-- info: 'TranslatedInflateRaw.decompress_raw_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms decompress_raw_eq
-
 /-- `decode` of a raw DEFLATE stream, run from a fresh instance after `init`,
 returns what `Zlib.decode .raw` does, as `Decodes` says, and no header. -/
 theorem decode_raw_eq (input : Bytes) (data : ByteArray) (hr : Rep input data) (mx F : Nat) (hmx : mx < 2 ^ 31)
@@ -167,8 +164,5 @@ theorem decode_raw_eq (input : Bytes) (data : ByteArray) (hr : Rep input data) (
   decode_of input data hr .Raw (rawAt data 0) _ mx F (peakOf (rawAt data 0) data) hmx hmem hF
     (decode_spec .raw data) (fun ⟨out, t⟩ hz => by show _ ≤ peakOf _ data; rw [hz]; exact Nat.le_refl _)
     (raw_none data) (raw_empty_fails input data mx F (by omega)) _ (raw_first input data hr mx F 0 hF)
-
-/-- info: 'TranslatedInflateRaw.decode_raw_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms decode_raw_eq
 
 end TranslatedInflateRaw

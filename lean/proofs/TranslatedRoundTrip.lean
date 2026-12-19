@@ -143,25 +143,10 @@ theorem round_trip_gzip (input : «core:prelude/list.wado/List<u8>») (x : List 
         «core:zlib/core:zlib/decode<&core:prelude/bytes.wado/ByteList>» out .Gzip (Int32.ofNat mx))) default F =
       .ok (r, mem') ∧
       ReadsBack x (fun h => ∃ w', h = .Some w' ∧ HeaderAgrees w' (specOf w os e n c)) r := by
-  obtain ⟨out, m1, ec, ⟨D, hfill, hDs, hD, hgz⟩, hm⟩ :=
+  obtain ⟨out, m1, ec, ⟨D, hfill, hDs, hD, -, hgz⟩, hm⟩ :=
     compress_gzip_ok input x hin hx k hk strategy F (by omega) w os e n c hos hos8 he hn hc he16 hn0 hc0 hsz
   obtain ⟨r, m2, er, d, rfl, hout, hrest, w', hw', hall⟩ := round_trip_of ec (.inr hm) hfill hx .Gzip _ hD
     (gzip_none D) mx hxm hmx hF _ (gzip_first out D hfill.rep mx F 0 _ (Nat.le_refl _) (by omega) (by omega))
   exact ⟨_, m2, er, d, rfl, hout, hrest, w', hw', hall _ _ hgz⟩
-
-/-- info: 'TranslatedRoundTrip.decode_left' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms decode_left
-
-/-- info: 'TranslatedRoundTrip.round_trip_raw' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms round_trip_raw
-
-/-- info: 'TranslatedRoundTrip.round_trip_zlib' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms round_trip_zlib
-
-/-- info: 'TranslatedRoundTrip.holds_of_agrees' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in #print axioms holds_of_agrees
-
-/-- info: 'TranslatedRoundTrip.round_trip_gzip' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms round_trip_gzip
 
 end TranslatedRoundTrip

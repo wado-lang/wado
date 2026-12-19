@@ -249,10 +249,4 @@ theorem write_tokens_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (tl : Transl
       (by omega) H _ _ fun w' hw' => ⟨((), w'), ?_, Yields.pure _ _ _⟩
     simpa [blockData, tb] using hw'
 
-/-- info: 'TranslatedWriteTokens.write_tokens_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms write_tokens_ok
-
-/-- info: 'TranslatedWriteTokens.write_match_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms write_match_ok
-
 end TranslatedWriteTokens

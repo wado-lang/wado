@@ -474,9 +474,6 @@ theorem lsbBits_msbBits (c n : Nat) : lsbBits (bitsVal (msbBits c n)) n = msbBit
   have := lsbBits_bitsVal (msbBits c n)
   rwa [msbBits_length] at this
 
-/-- info: 'Zlib.BlockWrite.lsbBits_msbBits' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms lsbBits_msbBits
-
 theorem drop_bytesBits (data : List UInt8) (i : Nat) : (bytesBits data).drop (8 * i) = bytesBits (data.drop i) := by
   induction data generalizing i with
   | nil => simp [bytesBits]
@@ -918,20 +915,5 @@ theorem inflate_explains (x : List UInt8) (bs : List Block) (hne : bs ≠ []) (h
     (hx : Lz77.Explains x 0 (bs.flatMap Block.tokens)) :
     inflateAt (packBits (stream 0 bs)) 0 = .ok (bytesOf x, (stream 0 bs).length) :=
   inflate_stream bs hne hok x (Lz77.expand_of_explains x _ hx)
-
-/-- info: 'Zlib.BlockWrite.codes_runs' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms codes_runs
-
-/-- info: 'Zlib.BlockWrite.stored_runs' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms stored_runs
-
-/-- info: 'Zlib.BlockWrite.dynamicTables_reads' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms dynamicTables_reads
-
-/-- info: 'Zlib.BlockWrite.inflate_stream' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms inflate_stream
-
-/-- info: 'Zlib.BlockWrite.inflate_explains' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms inflate_explains
 
 end Zlib.BlockWrite

@@ -527,9 +527,6 @@ theorem zlib_at_reaches (inp : Bytes) (data : ByteArray) (hr : Rep inp data) (li
         ↓reduceIte, not_true, not_false_eq_true, and_true, and_false] at hh ⊢ <;>
       exact ⟨_, mem, rfl, fun r h => absurd h (hz r), _, hO'⟩
 
-/-- info: 'TranslatedInflateZlib.zlib_at_reaches' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms zlib_at_reaches
-
 theorem zlib_at_short (inp : Bytes) (data : ByteArray) (hr : Rep inp data) (linear : Lin) (o : Output) (mem : Mem)
     (F : Nat) (h6 : data.size < 6) :
     «core:zlib/zlib_at» (sliceOf inp) linear 0 o mem F = .ok ((.Err .DataTooShort, o), mem) := by
@@ -966,9 +963,6 @@ theorem decompress_of (input : Bytes) (data : ByteArray) (hr : Rep input data) (
     obtain ⟨d2, d1⟩ := drops (.Err e : ListRes) mem3 F P B p data.size hH3 hoP (Or.inl hp3) (fun _ => hpP)
     exact exists_split (.Err e) (by rw [hb1]; close_drops d2 d1) (hexceeds e hE)
 
-/-- info: 'TranslatedInflateZlib.decompress_of' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms decompress_of
-
 theorem decode_spec (fmt : Format) (data : ByteArray) :
     Zlib.decode fmt data = match decodeAt fmt data 0 with
       | .ok (out, t) => .ok (out, data.extract t data.size)
@@ -1110,15 +1104,6 @@ theorem decode_from {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (start 
   exact decode_started input data hr fmt M S mx F L hmx hF hS hL (fun h0 => absurd h0 (by omega))
     (fun h0 => absurd h0 (by omega)) Q hreach start (fr + data.size) fr1 hst (by omega) hmem
 
-/-- info: 'TranslatedInflateZlib.decode_started' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms decode_started
-
-/-- info: 'TranslatedInflateZlib.decode_of' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms decode_of
-
-/-- info: 'TranslatedInflateZlib.decode_from' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms decode_from
-
 theorem zlib_short (input : Bytes) (data : ByteArray) (hr : Rep input data) (lin : Lin) (o : Output) (mem : Mem)
     (F : Nat) (h6 : data.size < 6) :
     «core:zlib/decode_at» (sliceOf input) lin 0 .Zlib o mem F = .ok ((.Err .DataTooShort, o), mem) := by
@@ -1174,9 +1159,6 @@ theorem decompress_eq (input : Bytes) (data : ByteArray) (hr : Rep input data) (
     (fun h0 r hz => by have := zlibAt_bounds data r.1 r.2 hz; omega) (zlib_empty input data hr mx F)
     _ (zlib_first input data hr mx F 0 hF) (fun _ _ _ _ _ => cont_single rfl (by omega))
 
-/-- info: 'TranslatedInflateZlib.decompress_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms decompress_eq
-
 /-- `decode` of a zlib stream, run from a fresh instance after `init`, returns
 what `Zlib.decode .zlib` does, as `Decodes` says, and no header. -/
 theorem decode_zlib_eq (input : Bytes) (data : ByteArray) (hr : Rep input data) (mx F : Nat) (hmx : mx < 2 ^ 31)
@@ -1187,8 +1169,5 @@ theorem decode_zlib_eq (input : Bytes) (data : ByteArray) (hr : Rep input data) 
     (fun ⟨out, t⟩ hz => by show _ ≤ peakOf _ data; rw [hz]; exact Nat.le_refl _)
     (fun h0 r hz => by have := zlibAt_bounds data r.1 r.2 hz; omega) (zlib_empty input data hr mx F)
     _ (zlib_first input data hr mx F 0 hF)
-
-/-- info: 'TranslatedInflateZlib.decode_zlib_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms decode_zlib_eq
 
 end TranslatedInflateZlib

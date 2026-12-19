@@ -44,12 +44,6 @@ pub trait Named with () {
     fn stored(&self) -> String;
 }
 
-/// Whether a kernel computes a tensor of `kind`, as a `Cast` does. A u8 holds
-/// only a quantized operator's packed weights and zero points.
-pub fn is_computed(kind: ElementKind) -> bool {
-    return !kind matches { _::U8 };
-}
-
 /// Whether a gather's indices may be of `kind`, as ONNX's `Tind` admits.
 pub fn is_index(kind: ElementKind) -> bool {
     return kind matches { _::I64 | _::I32 };

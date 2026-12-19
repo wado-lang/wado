@@ -220,7 +220,4 @@ theorem table_decodes (ct : Nat) (la : Array UInt16) (lo n R0 ts : Nat) (wa0 : A
     rw [hLs] at this
     exact this
 
-/-- info: 'TranslatedInflateTableHuffman.table_decodes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms table_decodes
-
 end TranslatedInflateTableHuffman

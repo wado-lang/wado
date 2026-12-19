@@ -2478,12 +2478,12 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     continue;
                 }
                 // The header's own reference site says which trait declares
-                // these bindings; a block naming a trait that reaches no
-                // declaration registers nothing.
+                // these bindings; a block whose trait position names no trait
+                // registers nothing.
                 let Some(trait_key) = impl_block
                     .trait_type
                     .as_ref()
-                    .and_then(|t| resolutions.head_decl(t))
+                    .and_then(|t| resolutions.impl_trait_decl(t))
                 else {
                     continue;
                 };

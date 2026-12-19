@@ -376,17 +376,4 @@ theorem literal_full (o : «core:zlib/Output») (c F mx : Nat) (H : Mem → Prop
   simp only [«core:zlib/core:zlib/Output::literal», hl, hm, beq_self_eq_true, ↓reduceIte]
   exact Yields.pure _ _ _
 
-/-- info: 'TranslatedInflateOutput.literal_runs' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms literal_runs
-/-- info: 'TranslatedInflateOutput.literal_full' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms literal_full
-/-- info: 'TranslatedInflateOutput.copyFwd_runs' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms copyFwd_runs
-/-- info: 'TranslatedInflateOutput.copy_match_runs' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms copy_match_runs
-/-- info: 'TranslatedInflateOutput.copy_match_far' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms copy_match_far
-/-- info: 'TranslatedInflateOutput.copy_match_full' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms copy_match_full
-
 end TranslatedInflateOutput

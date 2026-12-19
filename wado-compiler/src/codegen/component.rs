@@ -241,7 +241,9 @@ pub fn build_component(
             .map(str::to_string)
             .expect("trailers future needs the interface declaring `Fields` in the plan");
         let defining_error_code = error_code_def(project, &types_fq).unwrap_or_else(|| {
-            panic!("trailers future needs the `error-code` of `{types_fq}`, which declares none")
+            unreachable!(
+                "trailers future needs the `error-code` of `{types_fq}`, which declares none"
+            )
         });
         let (t, defining_ft) = build_future_intrinsic_types(
             &mut builder,
@@ -512,7 +514,7 @@ fn export_provided_types(
         }
         let site = registry
             .declared_type(interface, name)
-            .unwrap_or_else(|| panic!("`{interface}` provides `{name}`, which it declares"));
+            .unwrap_or_else(|| unreachable!("`{interface}` provides `{name}`, which it declares"));
         type_gen.ast_type_to_cm(&mut sink, &site, registry, resource_exports);
     }
 }
@@ -539,7 +541,7 @@ fn alias_provided_types(
             "`{interface}` provides `{cm_name}`, so its instance exports it"
         );
         let def = cm_decl_def(project, interface, name)
-            .unwrap_or_else(|| panic!("`{interface}` provides `{name}`, which it declares"));
+            .unwrap_or_else(|| unreachable!("`{interface}` provides `{name}`, which it declares"));
         // `alias_own_error_code` may have bound an `error-code` already.
         if ctx.has_decl_type(def) {
             continue;
@@ -683,7 +685,7 @@ fn embed_imported_wasm_modules(
 ) {
     for (namespace, used_exports) in imported_wasm_uses {
         let asset = wasm_assets.get(namespace).unwrap_or_else(|| {
-            panic!(
+            unreachable!(
                 "wasm asset for namespace {namespace:?} is referenced via #[canonical(...)] but \
                  was not registered via `use ... from \"<path>\" with {{ type: \"wat\"|\"wasm\" }}`",
             )
@@ -702,7 +704,8 @@ fn embed_imported_wasm_modules(
                 strip_custom_sections: strip_names,
             },
         )
-        .unwrap_or_else(|e| panic!("failed to process wasm asset {namespace:?}: {e}"));
+        // The loader refused every asset `wado_wasm_embed::check` refuses.
+        .unwrap_or_else(|e| unreachable!("failed to process wasm asset {namespace:?}: {e}"));
 
         let module = builder.core_module_raw(Some(&module_label), &embedded);
         let env_exports = [("memory", ExportKind::Memory, ctx.memory_idx())];
@@ -1021,7 +1024,7 @@ fn intern_cm_type(
     let resolved = match key {
         CmTypeKey::Leaf(_) => unreachable!("Leaf handled above"),
         CmTypeKey::Primitive(_) => {
-            panic!("CmTypeKey::Primitive has no defined-type slot; use intern_cm_valtype")
+            unreachable!("CmTypeKey::Primitive has no defined-type slot; use intern_cm_valtype")
         }
         CmTypeKey::Own(inner) => ResolvedCmType::Own(intern_cm_type(builder, ctx, inner, None)),
         CmTypeKey::Option(inner) => ResolvedCmType::Option(intern_cm_valtype(builder, ctx, inner)),
@@ -1226,7 +1229,7 @@ fn decl_export<'a>(project: &'a NirPackage, decl: &CmDecl) -> (&'a str, &'a str)
         .cm_interface_registry
         .declared_cm_type(decl)
         .unwrap_or_else(|| {
-            panic!(
+            unreachable!(
                 "`{}` is declared by no imported CM interface",
                 decl.name_suffix()
             )
@@ -1484,7 +1487,9 @@ fn task_return_export<'a>(
             .world_exports
             .iter()
             .find(|e| e.name == key)
-            .unwrap_or_else(|| panic!("`task.return` keyed by `{key}`, which is no world export")),
+            .unwrap_or_else(|| {
+                unreachable!("`task.return` keyed by `{key}`, which is no world export")
+            }),
     )
 }
 
@@ -1587,7 +1592,7 @@ fn resolve_future_type(
         CmFuturePayload::Transmission(ref decl) => *transmission_future_types
             .get(&decl.def())
             .unwrap_or_else(|| {
-                panic!(
+                unreachable!(
                     "no transmission future type is registered for `{}`",
                     decl.name_suffix()
                 )
@@ -1597,9 +1602,9 @@ fn resolve_future_type(
             .find(|(s, _)| *s == scalar)
             .map(|(_, idx)| *idx)
             .expect("scalar future type not registered"),
-        CmFuturePayload::Value(ref t) => *value_future_types
-            .get(t)
-            .unwrap_or_else(|| panic!("value future type not registered for: {}", t.name_suffix())),
+        CmFuturePayload::Value(ref t) => *value_future_types.get(t).unwrap_or_else(|| {
+            unreachable!("value future type not registered for: {}", t.name_suffix())
+        }),
     }
 }
 
@@ -1617,7 +1622,7 @@ fn cm_export_type_to_idx(
 ) -> u32 {
     match ty {
         CmExportType::Unit => result_unit_type,
-        CmExportType::Primitive(primitive) => panic!(
+        CmExportType::Primitive(primitive) => unreachable!(
             "primitive CM export type `{primitive:?}` has no defined-type index; \
              use cm_export_type_to_valtype for primitive boundary types"
         ),
@@ -1654,7 +1659,7 @@ fn cm_export_type_to_idx(
                 err: arm(err),
             };
             ctx.intern_lookup(&key)
-                .unwrap_or_else(|| panic!("handler-result type not interned: {key:?}"))
+                .unwrap_or_else(|| unreachable!("handler-result type not interned: {key:?}"))
         }
     }
 }
@@ -1883,7 +1888,7 @@ fn generate_cm_imports(
     let interface = |fq: &str| {
         interfaces
             .get(fq)
-            .unwrap_or_else(|| panic!("`{fq}` is planned, but not registered"))
+            .unwrap_or_else(|| unreachable!("`{fq}` is planned, but not registered"))
     };
     // The plan lists the imports in the order they are emitted. A composed
     // dependency's interface is imported as the host's, and
@@ -2134,7 +2139,7 @@ fn cm_decl_type_idx(
 /// What every consumer of an outer type says when it finds none. Only the
 /// validator would otherwise report a signature reaching an unaliased type.
 fn unaliased(subject: &str) -> ! {
-    panic!("{subject} is reached, but no imported interface aliased it into outer scope")
+    unreachable!("{subject} is reached, but no imported interface aliased it into outer scope")
 }
 
 /// The `own<r>` handle over the resource type at `resource`, interned by the
@@ -2717,7 +2722,7 @@ fn compose_dependency_components(
         Err(ComposeFailure::Provider(mismatch)) => Err(mismatch),
         // Pure transform over valid components: a failure is a compiler bug.
         Err(ComposeFailure::Internal(e)) => {
-            panic!("failed to compose CM component dependencies: {e:?}")
+            unreachable!("failed to compose CM component dependencies: {e:?}")
         }
     }
 }

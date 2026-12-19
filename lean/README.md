@@ -36,7 +36,8 @@ the RFCs are the standard instead:
   `Translated/Deflate.lean`, so a proof of a function covers the one its
   callers call.
 - `checks/` runs the translations of `harness/` and compares them with what
-  the Wado tests assert.
+  the Wado tests assert. `checks/axioms/` holds what `check-axioms` must flag,
+  for its own test.
 - `proofs/` proves the translated `core:zlib` does what `Zlib/` says.
   `TranslatedRoundTrip.lean` puts the directories below together.
   - `runtime/`: what `core:zlib` runs on: `core:allocator`, `String`,
@@ -47,7 +48,8 @@ the RFCs are the standard instead:
   - `deflate/`: `compress`, in each format.
 
 A file under `checks/` or `proofs/` is the module of its own name, which
-`lakefile.toml` lists in its directory's library.
+`lakefile.toml` lists in its directory's library, except those of
+`checks/axioms/`, which no library holds.
 `ReservedWords.lean` prints the words Lean reads as tokens.
 
 ### Running
@@ -90,10 +92,12 @@ definition it reads, as [REVIEW.md](./REVIEW.md) says. A statement about a
 translated function also rests on `Wado/Prelude.lean` and on `wado lean`
 translating as [AGENTS.md](./AGENTS.md#rules) requires. Each proof
 uses only Lean's standard axioms (`propext`, `Classical.choice` and
-`Quot.sound`) unless its entry says otherwise. `#print axioms` under
-`#guard_msgs` pins them for most theorems in their own file, and for every one
-the round trip uses through `round_trip_raw`, `round_trip_zlib` and
-`round_trip_gzip`.
+`Quot.sound`). `mise run lean-translate` ends with `check-axioms`
+(`CheckAxioms.lean`), which fails on any declaration that depends on another
+axiom, as `sorry` and `native_decide` do. It reads every module outside Lean's
+toolchain that the libraries the task builds import, those included.
+`mise run -C lean check-axioms-test` checks it against the modules under
+`checks/axioms/`.
 
 - The transcription of RFC 1951. `lengthRows_cover` and `distanceRows_cover`:
   the tables of section 3.2.5 cover lengths 3 to 258 and distances 1 to 32768,
@@ -103,7 +107,7 @@ the round trip uses through `round_trip_raw`, `round_trip_zlib` and
   with the two above fixes every row. `Canonical.rfc_example`,
   `Canonical.fixed_lit_codes` and `Canonical.fixed_dist_codes`: the code
   assignment reproduces the example of section 3.2.2, and the decoder's fixed
-  codes are those section 3.2.6 lists. These use no axioms beyond `propext`.
+  codes are those section 3.2.6 lists.
 - `Lz77.expand_of_explains`: tokens whose back-references are genuine expand to
   the input they explain. A back-reference is genuine when it reaches no further
   back than the start and copies bytes equal to the ones it replaces.
@@ -163,7 +167,9 @@ the round trip uses through `round_trip_raw`, `round_trip_zlib` and
 - `crc32_eq_spec`: the table-driven CRC-32 the oracle runs equals the
   bit-at-a-time definition. `crcBit8_split` proves the step that makes a table
   possible: the eight bit steps of a byte split into those of its low byte and
-  a shift, since `crcBit_xor` makes each step linear over XOR.
+  a shift, since `crcBit_xor` makes each step linear over XOR. Known answers
+  check both definitions against zlib, which no proof here can: a CRC-32 or
+  Adler-32 that misread its RFC would still prove equal to its translation.
 - `TranslatedAdler32.adler32_eq`: the translated SIMD `adler32` returns
   `Zlib.adler32` of its bytes and leaves memory as it was. Decompression's
   checksum check calls it, and so does compression. The theorem takes a
@@ -210,10 +216,10 @@ the round trip uses through `round_trip_raw`, `round_trip_zlib` and
   length fits the root, the model's table, after the main loop's last pass,
   holds, for any bits, the entry of the code they start with. A short code's
   entry is in the root table. A long code's root entry points to a sub-table,
-  which holds the code's entry. How the decoder reads the entries is open
-  work. `Codes.enough_lens` and `Codes.enough_dists` bound the entries used by
-  852 and 598 under roots of 9 and 6 bits, the `ENOUGH_LENS` and
-  `ENOUGH_DISTS` of `core:zlib`.
+  which holds the code's entry. `TranslatedInflateDecode.decode_yields`, below,
+  states how the decoder reads the entries. `Codes.enough_lens` and
+  `Codes.enough_dists` bound the entries used by 852 and 598 under roots of 9
+  and 6 bits, the `ENOUGH_LENS` and `ENOUGH_DISTS` of `core:zlib`.
   `TranslatedInflateTableRun.pass_runs`: one pass of `passBody`, the
   translated loop body, moves its locals and the table in linear memory as
   `step` does. `TranslatedInflateTableLoop.main_loop_runs`: the whole loop
@@ -236,7 +242,7 @@ the round trip uses through `round_trip_raw`, `round_trip_zlib` and
   `Huffman.decode` of `Huffman.ofLengths` return the symbol.
   `TranslatedInflateTableMain.tables_rows` pins every entry of the base and
   extra-bits tables `symEnt` reads to section 3.2.5's rows, `lengthRows` and
-  `distanceRows`. It uses no axiom.
+  `distanceRows`.
 - `TranslatedInflateTableEdge`: what `inflate_table` does with lengths that
   form no complete code, and what the spec does with them.
   `inflate_table_empty`: with no lengths, both entries of a one-bit root table
@@ -625,14 +631,17 @@ the round trip uses through `round_trip_raw`, `round_trip_zlib` and
   header `gzip_header_bytes_reads_back` takes whose optional fields hold under
   `2^26` bytes, returns one gzip member below `2^28 - 2^24` bytes that `gzipAt`
   reads back, whole, into the input and from which `gzipHeader` reads that
-  header back (`specOf`), and leaves such a heap.
+  header back (`specOf`), and leaves such a heap. The member starts with
+  `headerBytes` of that header, so FHCRC's CRC16, which `gzipHeader` skips as
+  RFC 1952 lets a decompressor, is the one section 2.3.1 defines.
 - `TranslatedCompress.compress_raw_ok`, `compress_zlib_ok` and
   `compress_gzip_ok`: run after `init` from a fresh instance, `compress`, at a
   level from 0 to 9 and any strategy, over an input below `2^26` bytes and with
   fuel past `2^28`, returns one stream of that format that `decodeAt` reads
   back, whole, into the input, and leaves a `RoomyHeap`, or for raw the fresh
   instance as it was. For gzip, under a header as `gzip_compress_ok` takes it,
-  `gzipHeader` reads that header back. `deflate_raw_ok` states the raw format's
+  the stream starts with `headerBytes` of that header, and `gzipHeader` reads
+  it back. `deflate_raw_ok` states the raw format's
   blocks under the conditions `zlib_compress_ok` takes, and leaves `mem0` as it
   was or a `RoomyHeap`.
 - `TranslatedRoundTrip.round_trip_raw`, `round_trip_zlib` and

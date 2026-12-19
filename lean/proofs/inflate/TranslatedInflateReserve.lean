@@ -213,13 +213,4 @@ theorem reserve_grows {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem 
     · rw [hbl]
       simp [hq, hqP]
 
-/-- info: 'TranslatedInflateReserve.grown_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms grown_ok
-
-/-- info: 'TranslatedInflateReserve.lengthen_grows' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms lengthen_grows
-
-/-- info: 'TranslatedInflateReserve.reserve_grows' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms reserve_grows
-
 end TranslatedInflateReserve

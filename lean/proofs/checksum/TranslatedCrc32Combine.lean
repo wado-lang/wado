@@ -364,16 +364,4 @@ theorem crc32_combine_eq (x y : ByteArray) (hy : y.size < 2 ^ 31) (mem : Mem) (F
     rfl
   · exact combine_yields _ _ y.size F (by omega) hy hF (fun _ => True) mem trivial
 
-/-- info: 'TranslatedCrc32Combine.crc32_combine_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms crc32_combine_eq
-
-/-- info: 'TranslatedCrc32Combine.crc32_append' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms crc32_append
-
-/-- info: 'TranslatedCrc32Combine.times_yields' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms times_yields
-
-/-- info: 'TranslatedCrc32Combine.square_yields' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms square_yields
-
 end TranslatedCrc32Combine
