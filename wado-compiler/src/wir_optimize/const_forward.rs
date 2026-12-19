@@ -162,37 +162,16 @@ fn yielded_by_branches_in(
     before: Option<&WirInstr>,
     out: &mut IndexSet<WirLocalId>,
 ) {
-    let targets_label = match instr {
-        WirInstr::Br { depth: d } | WirInstr::BrIf { depth: d, .. } => *d == depth,
-        WirInstr::BrTable {
-            targets, default, ..
-        } => targets
-            .iter()
-            .chain(std::iter::once(default))
-            .any(|d| *d == depth),
-        _ => false,
-    };
-    if targets_label && let Some(value) = before {
+    if instr.branch_depths().any(|d| d == depth)
+        && let Some(value) = before
+    {
         yielded_locals(value, out);
     }
     match instr {
-        WirInstr::Block { body, .. } | WirInstr::Loop { body, .. } => {
-            yielded_by_branches(body, depth + 1, None, out);
-        }
-        WirInstr::If {
-            condition,
-            then_body,
-            else_body,
-            ..
-        } => {
-            yielded_by_branches_in(condition, depth, None, out);
-            yielded_by_branches(then_body, depth + 1, None, out);
-            if let Some(eb) = else_body {
-                yielded_by_branches(eb, depth + 1, None, out);
-            }
-        }
         WirInstr::Seq(body) => yielded_by_branches(body, depth, before, out),
-        _ => instr.for_each_child(&mut |child| yielded_by_branches_in(child, depth, None, out)),
+        _ => instr.for_each_labeled_body(&mut |body, opened| {
+            yielded_by_branches(body, depth + opened, None, out);
+        }),
     }
 }
 
@@ -791,7 +770,7 @@ fn skip_trailing_unreachable(body: &[WirInstr]) -> &[WirInstr] {
 /// trailing `Unreachable` is ignored — codegen appends one after a `Br` so the
 /// validator accepts the typed block with a dead fallthrough.
 fn block_result_value(body: &[WirInstr]) -> Option<&WirInstr> {
-    if count_br_depth_zero(body) != 1 {
+    if count_exits(body) != 1 {
         return None;
     }
     fn value_then_br(instrs: &[WirInstr]) -> Option<&WirInstr> {
@@ -843,65 +822,16 @@ fn extract_seq_result_struct_new(body: &[WirInstr]) -> Option<(WirTypeId, Vec<Wi
     None
 }
 
-/// Count the number of `Br { depth: 0 }` instructions in a block body,
-/// adjusting depth when entering nested blocks/loops.
-fn count_br_depth_zero(body: &[WirInstr]) -> usize {
+/// How many branches in a block's body leave it: each `br` and `br_if` to it,
+/// and each `br_table` entry.
+fn count_exits(body: &[WirInstr]) -> usize {
     let mut count = 0;
     for instr in body {
-        count_br_depth_zero_in_instr(instr, 0, &mut count);
+        instr.walk_labeled(0, &mut |node, labels| {
+            count += node.branch_depths().filter(|&d| d == labels).count();
+        });
     }
     count
-}
-
-fn count_br_depth_zero_in_instr(instr: &WirInstr, nesting: u32, count: &mut usize) {
-    match instr {
-        WirInstr::Br { depth } => {
-            if *depth == nesting {
-                *count += 1;
-            }
-        }
-        WirInstr::Block { body, .. } => {
-            for child in body {
-                count_br_depth_zero_in_instr(child, nesting + 1, count);
-            }
-        }
-        WirInstr::Loop { body, .. } => {
-            // Loop `Br { depth: 0 }` targets the loop itself (continue),
-            // not the outer block. Increment nesting so those don't count.
-            for child in body {
-                count_br_depth_zero_in_instr(child, nesting + 1, count);
-            }
-        }
-        WirInstr::If {
-            condition,
-            then_body,
-            else_body,
-            ..
-        } => {
-            // Condition is evaluated outside the if label scope
-            count_br_depth_zero_in_instr(condition, nesting, count);
-            // If body creates a Wasm label: Br { depth: 0 } inside targets
-            // the if, not the enclosing block. Increment nesting.
-            for child in then_body {
-                count_br_depth_zero_in_instr(child, nesting + 1, count);
-            }
-            if let Some(eb) = else_body {
-                for child in eb {
-                    count_br_depth_zero_in_instr(child, nesting + 1, count);
-                }
-            }
-        }
-        WirInstr::Seq(body) => {
-            for child in body {
-                count_br_depth_zero_in_instr(child, nesting, count);
-            }
-        }
-        _ => {
-            instr.for_each_child(&mut |child| {
-                count_br_depth_zero_in_instr(child, nesting, count);
-            });
-        }
-    }
 }
 
 /// Copy all known field values from one local to another.
@@ -957,6 +887,21 @@ mod tests {
             local: id(name),
             result_ty: WirType::non_null_ref(test_type_id()),
         }
+    }
+
+    /// A `br_if` to the block is a second exit, whose value may differ.
+    #[test]
+    fn a_block_a_br_if_also_leaves_hands_out_no_one_value() {
+        let body = [
+            local_get("a"),
+            WirInstr::BrIf {
+                depth: 0,
+                condition: Box::new(local_get("c")),
+            },
+            local_get("b"),
+            WirInstr::Br { depth: 0 },
+        ];
+        assert!(block_result_value(&body).is_none());
     }
 
     fn test_type_id() -> WirTypeId {

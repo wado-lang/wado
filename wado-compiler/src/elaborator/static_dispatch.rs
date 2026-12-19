@@ -520,10 +520,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 name: &qualified,
                 span: call.span,
                 type_args: &written,
-                self_binding: Some(SelfBinding {
-                    type_id: type_param_type_id,
-                    declaring_trait: trait_decl,
-                }),
+                self_binding: Some(SelfBinding::of_static(type_param_type_id, trait_decl)),
                 impl_args: &[],
             };
             let (mut args, inst) = match pretyped_args {

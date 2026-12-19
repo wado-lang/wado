@@ -1,0 +1,31 @@
+// A declared bound's pin may name the trait's own parameter, read at the
+// impl's argument: `impl Seq<i32>` asks `It: Base<Out = i32>`, and `W`'s
+// `Out` is `String`.
+
+trait Base with () {
+    type Out;
+}
+
+trait Seq<T> with () {
+    type It: Base<Out = T>;
+}
+
+struct W {
+}
+
+impl Base for W {
+    type Out = String;
+}
+
+struct S {
+}
+
+impl Seq<i32> for S {
+    type It = W;
+}
+
+test "a declared bound's pin is read at the impl's trait arguments" {
+}
+
+__DATA__
+{"compile_error": "type 'W' does not satisfy the associated type 'Base::Out = i32': it is 'String'"}

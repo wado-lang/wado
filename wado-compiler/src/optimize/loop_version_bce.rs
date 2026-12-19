@@ -2064,10 +2064,15 @@ fn try_fill_idiom(
         }
     };
 
+    // What `i` holds where the fill replaces the loop: the constant it enters
+    // at, written out so the guard and the fill fold, or else a read of it.
+    let entry = induction_entry(engine, binds, fill.block, loop_stmt, fill.loop_body, var)
+        .map_or(BoundKey::Local(var), BoundKey::Const);
+    let entry_read = |engine: &mut Engine| bound_read(engine, var, entry, span);
     let upper_for_len = upper(engine);
-    let i_read = local_read(engine, var, span);
+    let i_read = entry_read(engine);
     let count = alloc_binary(engine, upper_for_len, NirBinaryOp::Sub, i_read, ty, span);
-    let offset = local_read(engine, var, span);
+    let offset = entry_read(engine);
     let fill_call = engine.alloc_expr(
         ExprKind::call(
             fill_id,
@@ -2122,7 +2127,7 @@ fn try_fill_idiom(
     body_stmts.push(alloc_local_set(engine, var, i_final, span));
 
     // `if i CMP H { ... }` preserves the zero-iteration case.
-    let i_read2 = local_read(engine, var, span);
+    let i_read2 = entry_read(engine);
     let h_read2 = bound_read(engine, var, h, span);
     let op = if guard_le {
         NirBinaryOp::LtEq
