@@ -212,7 +212,7 @@ Shipped:
   (`remarks::collect_needless_unchecked_remarks`,
   `remark_unchecked_redundant.wado`). `lower::contract_checks` spans each
   report a marked call's copy calls as that call, so the walk tells whose
-  check survives. The marker then removes nothing a guard has not.
+  check survives.
 
 Next:
 
@@ -221,6 +221,18 @@ Next:
 - [ ] Classify each survivor's actionability (read-only copy → suggest `&`;
   removable escape → suggest restructuring; otherwise explain why the cost is
   required) so a suggestion is offered only when a fix would actually help.
+- [ ] A needless `unchecked` judged on the facts a shipping build has. Under
+  `-f contract-checks` every marked call is checked, so the optimizer may
+  remove one marked call's check with a fact another marked call's check
+  established, which a shipping build skips. The remark then calls a marker
+  needless where it removes a check: `unchecked xs[i] + unchecked xs[i + 1]`
+  under `if i + 1 < xs.len()` reports the second, whose lower bound only the
+  first's check gives. Each fact the optimizer derives from a contract check
+  records the call it came from, and a marked call's check counts as removed
+  only where the facts that removed it come from its own check, an unmarked
+  call's, or the code's guards. Finished when `remark_unchecked_redundant.wado`
+  holds that pair with no remark on either, beside its loop case, which keeps
+  its own.
 
 Trade-offs and boundaries:
 
