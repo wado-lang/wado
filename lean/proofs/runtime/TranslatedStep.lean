@@ -171,10 +171,10 @@ attribute [wado_step] «core:zlib/GZIP_MAGIC1» «core:zlib/GZIP_MAGIC2» «core
 /-- info: 'TranslatedStep.grown_capacity' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms grown_capacity
 
-/-- info: 'TranslatedStep.i64_clamp_unchecked' depends on axioms: [propext, Quot.sound] -/
+/-- info: 'TranslatedStep.i64_clamp_unchecked' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms i64_clamp_unchecked
 
-/-- info: 'TranslatedStep.grownSize_doubles' depends on axioms: [propext, Quot.sound] -/
+/-- info: 'TranslatedStep.grownSize_doubles' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms grownSize_doubles
 
 end TranslatedStep

@@ -220,10 +220,10 @@ its five extra bits reach 32 values for the 31 lengths 227 to 257, and the 32nd,
 258, belongs to code 285. -/
 theorem lengthRows_tight : lengthRows.zipIdx.all (fun (r, i) => (i == 27) != r.tight) := by decide
 
-/-- info: 'Zlib.lengthRows_cover' depends on axioms: [propext] -/
+/-- info: 'Zlib.lengthRows_cover' depends on axioms: [propext, Classical.choice] -/
 #guard_msgs in #print axioms lengthRows_cover
 
-/-- info: 'Zlib.distanceRows_cover' depends on axioms: [propext] -/
+/-- info: 'Zlib.distanceRows_cover' depends on axioms: [propext, Classical.choice] -/
 #guard_msgs in #print axioms distanceRows_cover
 
 /-- info: 'Zlib.distanceRows_tight' does not depend on any axioms -/
