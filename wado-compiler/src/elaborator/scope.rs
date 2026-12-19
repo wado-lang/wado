@@ -1008,7 +1008,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     }
 
     /// [`Self::with_type_params_bound`] for the parameters `declared` writes,
-    /// each standing for its type in `space` and carrying the traits it
+    /// the first of them each standing for its type in `space`, which may
+    /// stop short of a parameter the call has no argument for, and carrying
+    /// the traits it
     /// declares, read with `Self` the `self_binding`: a callee's `I: Src<Item
     /// = J::Item>` read at a call projects `J::Item` off what `J` stands for
     /// through the `Src` `J` declares. The pins are left off: they are the
