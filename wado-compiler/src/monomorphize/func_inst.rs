@@ -1109,7 +1109,12 @@ impl Monomorphizer {
         type_table: &mut TypeTable,
     ) -> Option<TirFunction> {
         let mangled_name = self.lookup_function_instantiation(key)?.clone();
-        let substitution = instance_substitution(generic, key, type_table);
+        let substitution = instance_substitution(generic, key, type_table).unwrap_or_else(|| {
+            panic!(
+                "instance `{mangled_name}` leaves an impl parameter unbound: {:?}",
+                key.impl_type_args
+            )
+        });
 
         let param_key_by_binder: IndexMap<FqTypeName, TypeParamId> = generic
             .impl_type_params
@@ -4455,12 +4460,14 @@ fn trait_method_to_binary_op(item: Option<CompilerItem>, method_name: &str) -> O
     }
 }
 
-/// What the instance `key` of `generic` binds each of its type parameters to.
+/// What the instance `key` of `generic` binds each of its type parameters to;
+/// `None` where its impl arguments leave one open, as a call in a template
+/// body may.
 pub(super) fn instance_substitution(
     generic: &TirFunction,
     key: &InstantiationKey,
     type_table: &mut TypeTable,
-) -> TypeArgMap {
+) -> Option<TypeArgMap> {
     let mut substitution = TypeArgMap::default();
 
     // Read the shape off the declaration, never off `key`:
@@ -4518,20 +4525,13 @@ pub(super) fn instance_substitution(
             substitution.insert(id, arg);
         }
     }
-    for param in &generic.impl_type_params {
-        assert!(
-            substitution.contains_key(&param.id),
-            "an instance of `{}` leaves impl parameter `{}` ({:?}) unbound: {:?}",
-            generic.name,
-            param.name,
-            param.id,
-            key.impl_type_args,
-        );
+    if (generic.impl_type_params.iter()).any(|param| !substitution.contains_key(&param.id)) {
+        return None;
     }
 
     let own = generic.type_params.iter().map(|param| param.id);
     substitution.extend(own.zip(key.method_type_args.iter().copied()));
-    substitution
+    Some(substitution)
 }
 
 /// The kind an instance of a generic function of `kind` takes. A default's

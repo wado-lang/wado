@@ -100,25 +100,31 @@ fn brought_by_authored(flat: &FlatPackage, instantiated: &Instantiated) -> Vec<A
             (stream.write_builtin(), interface)
         })
         .collect();
-    let borrowed: Vec<_> = (flat.functions.iter().chain(instantiated.templates()))
-        .map(|f| f.borrow())
+    // Two blocks' templates may share a name, so a template is keyed by the
+    // identity a call records.
+    let borrowed: Vec<_> = (flat.functions.iter())
+        .map(|f| (Node::Function(function_key(&f.borrow())), f.borrow()))
+        .chain((instantiated.templates()).map(|(id, f)| (Node::Template(id.clone()), f.borrow())))
         .collect();
-    let functions: IndexMap<FreeFunctionName, &TirFunction> = borrowed
+    let functions: IndexMap<Node, &TirFunction> = borrowed
         .iter()
-        .map(|func| (function_key(func), &**func))
+        .map(|(node, func)| (node.clone(), &**func))
         .collect();
-    let templates: IndexMap<TemplateId, &FreeFunctionName> = (functions.iter())
-        .filter_map(|(key, func)| Some((func.template_id()?, key)))
+    let templates: IndexMap<TemplateId, &Node> = (functions.keys())
+        .filter_map(|node| match node {
+            Node::Function(_) => Some((functions[node].template_id()?, node)),
+            Node::Template(id) => Some((id.clone(), node)),
+        })
         .collect();
     // A call in a template names the template it selects, under a name no
     // function carries; a bound dispatch names neither, and brings in nothing.
     let resolve = |callee: Callee| {
-        (functions.get_key_value(&callee.key).map(|(key, _)| key))
+        (functions.get_key_value(&Node::Function(callee.key)).map(|(key, _)| key))
             .or_else(|| templates.get(callee.template.as_ref()?).copied())
     };
     let type_table = flat.type_table.borrow();
-    let mut own: IndexMap<&FreeFunctionName, IndexSet<String>> = IndexMap::default();
-    let mut calls: IndexMap<&FreeFunctionName, Vec<&FreeFunctionName>> = IndexMap::default();
+    let mut own: Brought = IndexMap::default();
+    let mut calls: IndexMap<&Node, Vec<&Node>> = IndexMap::default();
     for (key, func) in &functions {
         let mut imports = IndexSet::default();
         if let Some(stream) = DeclarationLookup::from(*func)
@@ -144,7 +150,7 @@ fn brought_by_authored(flat: &FlatPackage, instantiated: &Instantiated) -> Vec<A
         }
         own.insert(key, imports);
     }
-    let roles: IndexMap<&FreeFunctionName, Role> = (functions.iter())
+    let roles: IndexMap<&Node, Role> = (functions.iter())
         .map(|(key, func)| (key, Role::of(func, instantiated, &templates)))
         .collect();
     let reach = Reach {
@@ -170,7 +176,14 @@ fn brought_by_authored(flat: &FlatPackage, instantiated: &Instantiated) -> Vec<A
         .collect()
 }
 
-type Brought<'a> = IndexMap<&'a FreeFunctionName, IndexSet<String>>;
+/// A function of the package, or a template, which has left it.
+#[derive(Clone, PartialEq, Eq, Hash)]
+enum Node {
+    Function(FreeFunctionName),
+    Template(TemplateId),
+}
+
+type Brought<'a> = IndexMap<&'a Node, IndexSet<String>>;
 
 /// How a function's imports reach a report.
 #[derive(Clone, Copy)]
@@ -179,7 +192,7 @@ enum Role<'a> {
     Judged(AuthoredKind),
     /// An instance of the template named: it hands its caller what the type
     /// arguments the caller wrote select, beyond what the template brings in.
-    Instance(&'a FreeFunctionName),
+    Instance(&'a Node),
     /// What the author did not write: it hands its caller all it brings in.
     Other,
 }
@@ -188,7 +201,7 @@ impl<'a> Role<'a> {
     fn of(
         func: &TirFunction,
         instantiated: &Instantiated,
-        templates: &IndexMap<TemplateId, &'a FreeFunctionName>,
+        templates: &IndexMap<TemplateId, &'a Node>,
     ) -> Self {
         if !func.module_source.is_program() {
             return Self::Other;
@@ -197,7 +210,7 @@ impl<'a> Role<'a> {
             return Self::Instance(
                 templates
                     .get(template)
-                    .expect("an instance's template stays in the package"),
+                    .expect("an instance's template is registered"),
             );
         }
         if func.def_id.is_some() {
@@ -213,13 +226,13 @@ impl<'a> Role<'a> {
 /// Every function's own imports and the functions it calls.
 struct Reach<'a> {
     own: Brought<'a>,
-    calls: IndexMap<&'a FreeFunctionName, Vec<&'a FreeFunctionName>>,
-    roles: IndexMap<&'a FreeFunctionName, Role<'a>>,
+    calls: IndexMap<&'a Node, Vec<&'a Node>>,
+    roles: IndexMap<&'a Node, Role<'a>>,
 }
 
 impl<'a> Reach<'a> {
     /// What `key` brings in itself and is handed by what it calls.
-    fn gather(&self, key: &FreeFunctionName, handed: &Brought<'a>) -> IndexSet<String> {
+    fn gather(&self, key: &Node, handed: &Brought<'a>) -> IndexSet<String> {
         let from_callees = (self.calls.get(key).into_iter().flatten())
             .filter_map(|callee| handed.get(callee))
             .flatten();
@@ -235,15 +248,14 @@ impl<'a> Reach<'a> {
     /// What each function hands its caller, to a fixed point. Without `alone`,
     /// what a template brings in alone, an instance hands nothing on.
     fn settle(&self, alone: Option<&Brought<'a>>) -> Brought<'a> {
-        let mut callers: IndexMap<&FreeFunctionName, Vec<&'a FreeFunctionName>> =
-            IndexMap::default();
+        let mut callers: IndexMap<&Node, Vec<&'a Node>> = IndexMap::default();
         for (caller, callees) in &self.calls {
             for callee in callees {
                 callers.entry(*callee).or_default().push(*caller);
             }
         }
         let mut handed: Brought<'a> = IndexMap::default();
-        let mut work: Vec<&'a FreeFunctionName> = self.own.keys().copied().collect();
+        let mut work: Vec<&'a Node> = self.own.keys().copied().collect();
         while let Some(key) = work.pop() {
             let hands = match (self.roles[key], alone) {
                 (Role::Judged(_), _) | (Role::Instance(_), None) => continue,

@@ -82,10 +82,6 @@ impl Templates {
         self.by_id.get(id)
     }
 
-    fn functions(&self) -> impl Iterator<Item = &Rc<RefCell<TirFunction>>> {
-        self.by_id.values()
-    }
-
     /// The templates with a body, which a transitive scan may instantiate.
     fn with_bodies(&self) -> Self {
         Self {
@@ -337,8 +333,9 @@ pub(crate) struct Instantiated {
 }
 
 impl Instantiated {
-    pub(crate) fn templates(&self) -> impl Iterator<Item = &Rc<RefCell<TirFunction>>> {
-        self.templates.functions()
+    /// Each template, under the identity a call selecting it records.
+    pub(crate) fn templates(&self) -> impl Iterator<Item = (&TemplateId, &Rc<RefCell<TirFunction>>)> {
+        self.templates.by_id.iter()
     }
 
     /// The template `func` is an instance of; `None` where monomorphization

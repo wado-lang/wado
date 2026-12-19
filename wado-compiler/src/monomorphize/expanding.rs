@@ -69,7 +69,8 @@ impl TirRefVisitor for StepWriter<'_, '_> {
                 .and_then(|id| self.templates.get(id))
                 .expect("an instance names a registered template")
                 .borrow();
-            for (to, arg) in instance_substitution(&callee, &key, self.type_table) {
+            let substitution = instance_substitution(&callee, &key, self.type_table);
+            for (to, arg) in substitution.into_iter().flatten() {
                 self.steps.write(self.writer, self.type_table, to, arg);
             }
         }
