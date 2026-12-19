@@ -62,7 +62,10 @@ struct StepWriter<'a, 't> {
 
 impl TirRefVisitor for StepWriter<'_, '_> {
     fn visit_expr(&mut self, expr: &TirExpr) {
-        if let Some(key) = self.mono.call_instance(expr, self.templates, self.type_table) {
+        if let Some(key) = self
+            .mono
+            .call_instance(expr, self.templates, self.type_table)
+        {
             let callee = key
                 .template
                 .as_ref()

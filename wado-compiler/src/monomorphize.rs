@@ -302,9 +302,10 @@ pub fn monomorphize(
         }
     }
     drop(type_table);
-    session.monomorphizer.expanding = session
-        .monomorphizer
-        .expanding_templates(&session.generic_functions, &mut flat.type_table.borrow_mut());
+    session.monomorphizer.expanding = session.monomorphizer.expanding_templates(
+        &session.generic_functions,
+        &mut flat.type_table.borrow_mut(),
+    );
     if session.monomorphizer.expanding.is_empty() {
         session.run(flat);
     }
@@ -334,7 +335,9 @@ pub(crate) struct Instantiated {
 
 impl Instantiated {
     /// Each template, under the identity a call selecting it records.
-    pub(crate) fn templates(&self) -> impl Iterator<Item = (&TemplateId, &Rc<RefCell<TirFunction>>)> {
+    pub(crate) fn templates(
+        &self,
+    ) -> impl Iterator<Item = (&TemplateId, &Rc<RefCell<TirFunction>>)> {
         self.templates.by_id.iter()
     }
 

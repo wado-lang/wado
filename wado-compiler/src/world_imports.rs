@@ -119,8 +119,10 @@ fn brought_by_authored(flat: &FlatPackage, instantiated: &Instantiated) -> Vec<A
     // A call in a template names the template it selects, under a name no
     // function carries; a bound dispatch names neither, and brings in nothing.
     let resolve = |callee: Callee| {
-        (functions.get_key_value(&Node::Function(callee.key)).map(|(key, _)| key))
-            .or_else(|| templates.get(callee.template.as_ref()?).copied())
+        (functions
+            .get_key_value(&Node::Function(callee.key))
+            .map(|(key, _)| key))
+        .or_else(|| templates.get(callee.template.as_ref()?).copied())
     };
     let type_table = flat.type_table.borrow();
     let mut own: Brought = IndexMap::default();
@@ -153,11 +155,7 @@ fn brought_by_authored(flat: &FlatPackage, instantiated: &Instantiated) -> Vec<A
     let roles: IndexMap<&Node, Role> = (functions.iter())
         .map(|(key, func)| (key, Role::of(func, instantiated, &templates)))
         .collect();
-    let reach = Reach {
-        own,
-        calls,
-        roles,
-    };
+    let reach = Reach { own, calls, roles };
     // A template's body holds no instance, so what it brings in alone is
     // settled before any instance hands anything on.
     let alone = reach.gather_all(&reach.settle(None));
