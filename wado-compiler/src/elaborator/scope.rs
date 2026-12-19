@@ -1007,6 +1007,33 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         body(&mut scope)
     }
 
+    /// [`Self::with_type_params_bound`] for the parameters `declared` writes,
+    /// each standing for its type in `space` and carrying the traits it
+    /// declares, read with `Self` the `self_binding`: a callee's `I: Src<Item
+    /// = J::Item>` read at a call projects `J::Item` off what `J` stands for
+    /// through the `Src` `J` declares. The pins are left off: they are the
+    /// equalities the call links, not facts in force where it reads them.
+    pub(super) fn with_declared_params_bound<R>(
+        &mut self,
+        declared: &[ast::GenericParam],
+        space: &[(ParamRef, TypeId)],
+        self_binding: Option<SelfBinding>,
+        body: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        assert_eq!(declared.len(), space.len(), "every slot is declared");
+        let mut scope = self.enter_inherited_type_param_scope();
+        let base = scope.annotate_ctx.trait_ctx.type_params.len() as u32;
+        for (slot, (decl, (param, type_id))) in declared.iter().zip(space).enumerate() {
+            let binder = BinderInScope::standing_for(base + slot as u32, *type_id, param);
+            let mut bounds = ScopedBound::pin_declared(decl, self_binding);
+            for bound in &mut bounds {
+                bound.bound.assoc_types.clear();
+            }
+            scope.bind_param(&param.name, binder, bounds);
+        }
+        body(&mut scope)
+    }
+
     /// Run `body` collecting into `collection` the numeric literals it meets
     /// at one of the collection's variables, and answer them with its result.
     pub(super) fn collecting_pending_literals<R>(

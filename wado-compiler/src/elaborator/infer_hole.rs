@@ -1482,7 +1482,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) {
         assert_eq!(names.len(), args.len(), "every slot is named");
         assert_eq!(owners.len(), args.len(), "every slot is declared");
-        let space: ParamSpace = names.iter().cloned().zip(args.iter().copied()).collect();
+        let space: Vec<(ParamRef, TypeId)> = names.iter().cloned().zip(args.iter().copied()).collect();
         for (param, &owner) in owners.iter().zip(args) {
             for bound in &param.bounds {
                 if bound.assoc_types.is_empty() {
@@ -1493,16 +1493,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     continue;
                 };
                 let written = (!bound.type_args.is_empty()).then(|| {
-                    self.with_type_params_bound(&space, |e| {
+                    self.with_declared_params_bound(owners, &space, self_binding, |e| {
                         e.under_self_binding(self_binding, |e| e.written_bound_args(bound))
                     })
                 });
                 for assoc in &bound.assoc_types {
                     let target = match assoc_target_slot(assoc, names, &self.tysys.resolutions) {
                         Some(slot) => args[slot],
-                        None => match self.with_type_params_bound(&space, |e| {
-                            e.equality_requirement(&assoc.ty, self_binding)
-                        }) {
+                        None => match self.with_declared_params_bound(
+                            owners,
+                            &space,
+                            self_binding,
+                            |e| e.equality_requirement(&assoc.ty, self_binding),
+                        ) {
                             Some(required) => required,
                             None => continue,
                         },
