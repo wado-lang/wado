@@ -134,7 +134,8 @@ internal fn decomposed(
                 _::ReduceMean => Reducer::Mean,
                 _::ReduceMax => Reducer::Max,
                 _::ReduceMin => Reducer::Min,
-                _ => Reducer::Prod,
+                _::ReduceProd => Reducer::Prod,
+                _ => unreachable(),
             };
             return Result::Ok([of_first(ComputedOp::Reduce(reduction(node, reducer, rank(), scope)?))]);
         },

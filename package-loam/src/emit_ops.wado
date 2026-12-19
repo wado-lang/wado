@@ -697,7 +697,7 @@ fn built_reduction(
         _::Mean => `reduce_mean::<${BACKEND_PARAM}, ${types}>(backend, ${a}, ${r.axes}, &${symbols.scalar_value(
             &r.count(&x),
         )?})`,
-        _ => `backend.reduce::<${types}>(${a}, Binary::${op}, ${f32_literal(init)}, ${r.axes})`,
+        _::Sum | _::Max | _::Min | _::Prod => `backend.reduce::<${types}>(${a}, Binary::${op}, ${f32_literal(init)}, ${r.axes})`,
     };
     if !r.keep || r.axes.is_empty() {
         return Result::Ok(call);
