@@ -342,7 +342,7 @@ fn bind_monomorphized<H: CompilerHost>(
         // the scan matches, which a fresh instance still carries.
         let validated =
             synthesis::cm_binding::reject_unresolvable_payloads_monomorphized(flat, unbound)
-                .map_err(|message| bail_with(logger, Code::UnsupportedFeature, message))?;
+                .map_err(|error| bail_with_synthesis(logger, vec![error]))?;
         synthesis::effect_dispatch::rewrite_resource_calls_monomorphized(flat, unbound);
         synthesis::cm_binding::rewrite_async_primitives_monomorphized(flat, &validated, unbound);
         let bound = flat.functions.len();
