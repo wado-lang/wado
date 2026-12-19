@@ -1,0 +1,58 @@
+// `Self` in a clause an impl owes is the target as written: on `impl … for &A`
+// it is `&A`, not the `A` behind it. A supertrait clause, its pin, and a
+// declared bound's pin each read it so, and so does a call naming `&A` for a
+// parameter bounded by the subtrait.
+
+trait Base with () {
+    type Out;
+}
+
+trait Holder with () {
+    type Item: Base<Out = Self>;
+}
+
+trait Pinned: Base<Out = Self> with () {
+}
+
+trait Pick<X> with () {
+}
+
+trait Sub: Pick<Self> with () {
+}
+
+struct A {
+}
+
+struct B {
+}
+
+impl Base for B {
+    type Out = &A;
+}
+
+impl Holder for &A {
+    type Item = B;
+}
+
+impl Base for &A {
+    type Out = &A;
+}
+
+impl Pinned for &A {
+}
+
+impl Pick<&A> for &A {
+}
+
+impl Sub for &A {
+}
+
+fn needs_sub<T: Sub>(t: T) -> T {
+    return t;
+}
+
+test "a clause reads Self as a reference target" {
+    let a = A {};
+    let r = needs_sub(&a);
+    assert r == &a;
+}

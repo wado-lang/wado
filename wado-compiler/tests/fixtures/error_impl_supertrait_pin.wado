@@ -1,0 +1,28 @@
+// A supertrait clause's pin is owed by every impl of the subtrait, as its
+// arguments are. `Scalar: Mul<Output = Self>` asks `Cm`'s `Mul` to bind
+// `Output` to `Cm`, and it binds `i32`.
+
+struct Cm {
+    v: i32,
+}
+
+impl Mul for Cm {
+    type Output = i32;
+
+    fn mul(&self, rhs: &Cm) -> i32 {
+        return self.v * rhs.v;
+    }
+}
+
+trait Scalar: Mul<Output = Self> with () {
+}
+
+impl Scalar for Cm {
+}
+
+test "a supertrait's pin is checked at the subtrait's impl" {
+    assert (Cm { v: 3 } * Cm { v: 4 }) == 12;
+}
+
+__DATA__
+{"compile_error": "type 'Cm' does not satisfy the associated type 'Mul::Output = Cm': it is 'i32'"}

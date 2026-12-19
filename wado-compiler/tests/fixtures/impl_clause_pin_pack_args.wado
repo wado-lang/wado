@@ -1,0 +1,55 @@
+// A declared bound's `Self::Elem` is this impl's own, at its arguments as
+// written flat: `Holder<i32, bool>` is not `Holder<[i32, bool]>`, and the bare
+// `Holder` is not `Holder<i32>`, so each impl's pin reads its own `Elem`.
+
+trait Base with () {
+    type Out;
+}
+
+trait Holder<..X> with () {
+    type Elem;
+    type It: Base<Out = Self::Elem>;
+}
+
+struct B {
+}
+
+impl Base for B {
+    type Out = i32;
+}
+
+struct C {
+}
+
+impl Base for C {
+    type Out = String;
+}
+
+struct S {
+}
+
+impl Holder<i32, bool> for S {
+    type Elem = i32;
+    type It = B;
+}
+
+impl Holder<[i32, bool]> for S {
+    type Elem = String;
+    type It = C;
+}
+
+struct T {
+}
+
+impl Holder for T {
+    type Elem = String;
+    type It = C;
+}
+
+impl Holder<i32> for T {
+    type Elem = i32;
+    type It = B;
+}
+
+test "each impl of a variadic trait reads its own Self::Elem" {
+}
