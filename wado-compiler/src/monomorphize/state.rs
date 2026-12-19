@@ -18,7 +18,7 @@ use crate::tir::{
     TypeArgMap, TypeId, TypeParamId,
 };
 use crate::token::Span;
-use crate::type_table::{AnonStructId, ReceiverAssocTypes, TypeTable};
+use crate::type_table::{AnonStructId, TypeTable};
 
 /// Tracks struct monomorphization state
 pub(super) struct StructInstState {
@@ -42,11 +42,10 @@ pub(super) struct StructInstState {
     /// index, whose origin's methods are yet to be instantiated.
     pub pending_shapes: Vec<(AnonStructId, usize)>,
     /// Each open shape by the receiver its synthesized methods name, and the
-    /// methods and associated types each substitution from it instantiates.
-    /// Kept across runs: a run drops the open shapes and their methods.
+    /// methods each substitution from it instantiates. Kept across runs: a run
+    /// drops the open shapes and their methods.
     pub open_shape_heads: IndexMap<FqTypeName, AnonStructId>,
     pub shape_methods: IndexMap<AnonStructId, Vec<Rc<RefCell<TirFunction>>>>,
-    pub shape_assoc_types: IndexMap<AnonStructId, ReceiverAssocTypes>,
 }
 
 /// Tracks function monomorphization state
@@ -197,7 +196,6 @@ impl Monomorphizer {
                 pending_shapes: Vec::new(),
                 open_shape_heads: IndexMap::default(),
                 shape_methods: IndexMap::default(),
-                shape_assoc_types: IndexMap::default(),
             },
             functions: FuncInstState {
                 instantiated: IndexMap::default(),

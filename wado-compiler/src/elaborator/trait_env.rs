@@ -2716,22 +2716,6 @@ pub(super) fn trait_args_answer(
     })
 }
 
-/// How many of `trait_type`'s written arguments say something its declared
-/// defaults do not. One rule behind both an impl's name and the identity its
-/// associated types register under, so the two cannot disagree.
-pub(super) fn non_default_arg_count(
-    ast_args: &[ast::Type],
-    target: &ast::Type,
-    defaults: &DeclaredDefaults,
-    resolutions: &Resolutions,
-) -> usize {
-    let written: Vec<name::FqTypeName> = ast_args
-        .iter()
-        .map(|arg| written_type_arg(arg, resolutions))
-        .collect();
-    defaults.non_default_count(&written, Some(&written_type_arg(target, resolutions)))
-}
-
 /// Written trait arguments with `Self` read as the impl's own target, so
 /// `impl Add<Self> for Feet` says `Add<Feet>` wherever an impl head is read.
 pub(super) fn args_at_impl_target(

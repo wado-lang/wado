@@ -1970,9 +1970,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if !has_fillable {
             return false;
         }
-        if let Some(trait_) = declaring.declaring_trait {
-            self.register_assoc_types_for_concrete_type_and_trait(declaring.type_id, trait_);
-        }
         let defaults = self.resolve_method_type_param_defaults(
             method_type_params,
             declaring,

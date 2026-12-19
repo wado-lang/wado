@@ -17,7 +17,7 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::tir::{TraitRef, TypeId, TypeParamId};
 use crate::trait_solver::param_runs;
-use crate::type_table::TypeTable;
+use crate::type_table::{DeclaredBound, DeclaredParam, TypeTable};
 
 use super::coercion::PendingLiterals;
 use super::sem::decls::PendingBounds;
@@ -957,7 +957,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         let mut scope = self.enter_impl_params_scope(impl_block);
         if impl_block.trait_type.is_some() && !impl_block.is_synthesize_request {
             let trait_name = scope.impl_block_trait_name(impl_block);
-            scope.register_impl_assoc_types(impl_block, trait_name.as_ref());
+            scope.bind_impl_self(impl_block, trait_name.as_ref());
         }
         scope
     }
@@ -1307,8 +1307,44 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             slotted.push((tp.name.clone(), type_id));
         }
         self.record_fn_bounds(params);
+        self.record_declared_params(params);
         self.check_bound_trait_args(owed);
         slotted
+    }
+
+    /// Record what each of `params` is declared to be bounded by, read in
+    /// this frame once every parameter a bound may name is bound: what a
+    /// question asked in no frame, such as the type table's, knows of it.
+    fn record_declared_params(&mut self, params: &[ast::GenericParam]) {
+        for param in params.iter().filter(|p| p.is_real_type_param()) {
+            let binder = self.annotate_ctx.trait_ctx.type_params[&param.name];
+            let id = RefCell::borrow(&self.tysys.type_table)
+                .type_param_id(binder.type_id)
+                .expect("the frame binds each parameter it declares to its slot");
+            let bounds = (param.real_bounds().iter())
+                .filter_map(|bound| self.declared_bound(bound))
+                .collect();
+            let declared = DeclaredParam {
+                bounds,
+                affine: binder.is_affine,
+            };
+            self.tysys.type_table.borrow_mut().declare_param(id, declared);
+        }
+    }
+
+    /// `bound` resolved in this frame: the trait at the arguments it writes,
+    /// and what it pins each associated type to. `None` for a bound naming no
+    /// trait, which is reported where it is written.
+    fn declared_bound(&mut self, bound: &ast::TraitBound) -> Option<DeclaredBound> {
+        let decl = self.tysys.bound_written(bound)?.canonical()?;
+        let args = (bound.type_args.iter()).map(|arg| self.resolve_type(arg)).collect();
+        let pins = (bound.assoc_types.iter())
+            .map(|pin| (pin.name.clone(), self.resolve_type(&pin.ty)))
+            .collect();
+        Some(DeclaredBound {
+            trait_: TraitRef::new(decl, args),
+            pins,
+        })
     }
 
     /// What `Self` means at this frame: the type it stands for and the trait

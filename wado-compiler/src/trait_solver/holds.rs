@@ -1,6 +1,8 @@
 //! Does this type satisfy this trait? Every other question is asked on top of
 //! this one, and every step it takes is through an impl's bounds.
 
+use super::candidates::{bound_candidates, bound_candidates_at_any_args, generality};
+use super::rank::{Selection, rank};
 use super::program::{
     AssocId, DerivationRequest, Env, ImplDef, ImplId, ImplOrigin, ParamBound, Pin, Program,
     RefRule, Said, SolverType, Source, TraitDeclId, TypeDeclId, Var,
@@ -18,8 +20,7 @@ pub struct Holds {
     inherited: Inherited,
 }
 
-/// How the members of a [`Holds`] read at the type asked of, as
-/// `TypeTable::inherited_by` reads them.
+/// How the members of a [`Holds`] read at the type asked of.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 enum Inherited {
     /// The asked type's own impl answered.
@@ -173,15 +174,7 @@ pub fn holds_with_args(
     trait_: TraitDeclId,
     args: &[SolverType],
 ) -> Verdict {
-    Query {
-        program,
-        env,
-        asking: Vec::new(),
-        member_next: false,
-        at_itself: None,
-        following: Vec::new(),
-    }
-    .holds(ty, trait_, args)
+    Query::new(program, env).holds(ty, trait_, args)
 }
 
 /// What the bounds in force on the parameter at `index` pin `trait_`'s
@@ -214,14 +207,7 @@ pub fn assoc_is(
     assoc: AssocId,
     expected: &SolverType,
 ) -> Option<Result<(), SolverType>> {
-    let mut query = Query {
-        program,
-        env,
-        asking: Vec::new(),
-        member_next: false,
-        at_itself: None,
-        following: Vec::new(),
-    };
+    let mut query = Query::new(program, env);
     let Verdict::Holds(held) = query.holds(ty, trait_, args) else {
         return None;
     };
@@ -231,6 +217,74 @@ pub fn assoc_is(
     } else {
         Err(actual)
     })
+}
+
+/// What `ty`'s `trait_` at `args` binds `assoc` to, a family's member at
+/// `family_args`, normalized, and the impl the order selects to bind it,
+/// where an impl does. No arguments read the trait at its defaults, or where
+/// none reaches the receiver there, at the arguments of the one impl that
+/// does. `None` where the trait does not hold, where the order selects no one
+/// impl, where the answer has no member to read, or where it reads as a
+/// projection off a type no impl answers it for: members naming each other.
+pub fn member(
+    program: &Program,
+    env: &Env,
+    ty: &SolverType,
+    trait_: TraitDeclId,
+    args: &[SolverType],
+    assoc: AssocId,
+    family_args: &[SolverType],
+) -> Option<(SolverType, Option<ImplId>)> {
+    // An open question is the order's to settle once its variables are known,
+    // which `holds` says by answering it as unknown.
+    let open = ty.is_open() || args.iter().any(SolverType::is_open);
+    let mut candidates = match open {
+        true => Vec::new(),
+        false => bound_candidates(program, env, ty, trait_, args),
+    };
+    if candidates.is_empty() && args.is_empty() && !open {
+        candidates = bound_candidates_at_any_args(program, env, ty, trait_);
+    }
+    // No impl answers a parameter's bound or a declaration's fact, which
+    // `holds` reads on its own.
+    let selected = match rank(&candidates) {
+        Selection::One(at) => Some(candidates.swap_remove(at)),
+        Selection::None => None,
+        Selection::AmbiguousTraits(_)
+        | Selection::AmbiguousBlankets(_)
+        | Selection::Overloaded(_)
+        | Selection::Duplicated(_)
+        | Selection::Undecided(_) => return None,
+    };
+    let chosen_args;
+    let args = match &selected {
+        Some(chosen) if args.is_empty() => {
+            chosen_args = program.written_args(trait_, &chosen.trait_args)?;
+            &chosen_args[..]
+        }
+        _ => args,
+    };
+    let mut query = Query::new(program, env);
+    let Verdict::Holds(held) = query.holds(ty, trait_, args) else {
+        return None;
+    };
+    let member = query.normalized(&held.assoc_at(assoc, family_args)?);
+    (!names_unanswered(&member)).then(|| (member, selected.map(|chosen| chosen.impl_)))
+}
+
+/// Whether `ty` holds a projection off a type naming no parameter or
+/// variable: normalizing left it standing, so no impl answers it.
+fn names_unanswered(ty: &SolverType) -> bool {
+    match ty {
+        SolverType::Projection { base, args, .. } => {
+            !(base.mentions(&|_| true) || base.is_open()) || args.iter().any(names_unanswered)
+        }
+        SolverType::Decl(_, inner) | SolverType::Tuple(inner) => inner.iter().any(names_unanswered),
+        SolverType::Ref { inner, .. } => names_unanswered(inner),
+        SolverType::Param(_) | SolverType::Pack(_) | SolverType::OpenRow(_) | SolverType::Var(_) => {
+            false
+        }
+    }
 }
 
 /// `requests` with every body they owe in turn: a structural body calls its
@@ -340,7 +394,18 @@ struct Query<'a> {
     following: Vec<SolverType>,
 }
 
-impl Query<'_> {
+impl<'a> Query<'a> {
+    fn new(program: &'a Program, env: &'a Env) -> Self {
+        Query {
+            program,
+            env,
+            asking: Vec::new(),
+            member_next: false,
+            at_itself: None,
+            following: Vec::new(),
+        }
+    }
+
     fn holds(&mut self, ty: &SolverType, trait_: TraitDeclId, args: &[SolverType]) -> Verdict {
         self.holds_at(ty, trait_, args, None)
     }
@@ -571,9 +636,14 @@ impl Query<'_> {
         // impl of `trait_` beside it, and where that is missing the subtrait's
         // impl is the error, not this answer.
         // The first impl not refuted answers, and one not yet known leaves which
-        // impl answers, and so what it binds, unknown.
+        // impl answers, and so what it binds, unknown. They are tried least
+        // general first, as rank 2 orders them, so what the answer binds is
+        // what the impl selection picks binds: `impl Out for &Plain` before
+        // `impl<T: Tagged> Out for &T`.
+        let mut impls: Vec<(ImplId, &ImplDef)> = program.impls_for(trait_, ty).collect();
+        impls.sort_by_key(|(_, def)| generality(&def.target));
         let mut answer = Verdict::Fails;
-        for (id, def) in program.impls_for(trait_, ty) {
+        for (id, def) in impls {
             if subject.is_some() && program.not_inherited.contains(&id) {
                 continue;
             }
@@ -1250,12 +1320,21 @@ impl Query<'_> {
                     return read;
                 }
                 let args: Vec<SolverType> = args.iter().map(|a| self.normalized(a)).collect();
+                // Members naming each other (`type A = Self::B; type B =
+                // Self::A`) state nothing for the one being followed.
                 let member = match self.holds(&base, *trait_, &[]) {
-                    Verdict::Holds(held) => held.assoc_at(*assoc, &args),
-                    Verdict::Fails | Verdict::Unknown => None,
+                    Verdict::Holds(held) if !self.following.contains(ty) => {
+                        held.assoc_at(*assoc, &args)
+                    }
+                    Verdict::Holds(_) | Verdict::Fails | Verdict::Unknown => None,
                 };
                 match member {
-                    Some(ty) => self.normalized(&ty),
+                    Some(member) => {
+                        self.following.push(ty.clone());
+                        let read = self.normalized(&member);
+                        self.following.pop();
+                        read
+                    }
                     None => SolverType::Projection {
                         base: Box::new(base),
                         trait_: *trait_,
@@ -1560,14 +1639,7 @@ pub fn impl_binding(
     ty: &SolverType,
     asked: &[Option<SolverType>],
 ) -> Option<ImplBinding> {
-    let mut query = Query {
-        program,
-        env,
-        asking: Vec::new(),
-        member_next: false,
-        at_itself: None,
-        following: Vec::new(),
-    };
+    let mut query = Query::new(program, env);
     let TargetMatch {
         mut bindings,
         mut deferred,
@@ -1620,12 +1692,8 @@ pub(super) fn impl_applies(
     asked: &[Option<SolverType>],
 ) -> Verdict<Vec<SolverType>> {
     Query {
-        program,
-        env,
-        asking: Vec::new(),
-        member_next: false,
         at_itself: Some(ty.clone()),
-        following: Vec::new(),
+        ..Query::new(program, env)
     }
     .impl_answers(id, def, ty, asked, OpenArguments::OwedByTheCall)
     .map(|answer| answer.trait_args)
@@ -1680,14 +1748,7 @@ fn may_be_literal(program: &Program, ty: &SolverType) -> bool {
 /// of the source's parameters.
 #[must_use]
 pub(super) fn admits(program: &Program, env: &Env, source: &Source, ty: &SolverType) -> bool {
-    let mut query = Query {
-        program,
-        env,
-        asking: Vec::new(),
-        member_next: false,
-        at_itself: None,
-        following: Vec::new(),
-    };
+    let mut query = Query::new(program, env);
     let mut bindings: Vec<Option<Binding>> = vec![None; source.params];
     let mut deferred = Vec::new();
     let mut unifier = Unifier::standalone();
@@ -2482,7 +2543,9 @@ fn fits_fn_bounds(
 
 #[cfg(test)]
 mod tests {
-    use super::super::program::{ArgDefault, Fact, FnBound, ParamDef, Pin, TraitDef, TypeDef};
+    use super::super::program::{
+        ArgDefault, CLAUSE_SELF, Fact, FnBound, ParamDef, Pin, TraitDef, TypeDef,
+    };
     use super::super::testing::{Builder, concrete, decl, generic, holds, holds_with_args, ref_to};
     use super::holds as verdict_of;
     use super::*;
@@ -2905,6 +2968,31 @@ mod tests {
         assert_eq!(ask(SUB, &[decl(I32)]), Some(Holds::default()));
         assert_eq!(ask(BASE, &[decl(I32)]), Some(Holds::default()));
         assert_eq!(ask(BASE, &[decl(POINT)]), None);
+    }
+
+    /// A clause writing `Self` writes the bounded type: `trait Top: Base<Self>`
+    /// and `T: Top` answer `Base<T>`, and nothing else.
+    #[test]
+    fn a_clause_writing_self_answers_at_the_bounded_type() {
+        let p = Builder::default()
+            .supertrait_args(
+                ALPHA,
+                ParamBound {
+                    trait_: BASE,
+                    args: vec![SolverType::Param(CLAUSE_SELF)],
+                },
+            )
+            .build();
+        let bound = Env {
+            param_bounds: vec![vec![ParamBound::bare(ALPHA)]],
+            param_assoc: Vec::new(),
+            param_fn_bounds: Vec::new(),
+        };
+        let ask = |args: &[SolverType]| {
+            holds_with_args(&p, &bound, &SolverType::Param(0), BASE, args)
+        };
+        assert_eq!(ask(&[SolverType::Param(0)]), Some(Holds::default()));
+        assert_eq!(ask(&[decl(POINT)]), None);
     }
 
     /// A parameter the bound leaves at a `Self` default is the bounded type
@@ -3694,6 +3782,26 @@ mod tests {
         let binding = impl_binding(&p, &Env::default(), p.impl_def(ImplId(0)), &decl(CM), &[])
             .expect("the blanket reaches `Cm`");
         assert_eq!(binding.params, vec![Some(decl(CM)), Some(decl(AREA))]);
+    }
+
+    /// `impl Mul for Cm { type Output = <Cm as Mul>::Output; }`: the member
+    /// names itself, so reading it states nothing.
+    #[test]
+    fn a_member_naming_itself_states_nothing() {
+        const MUL: TraitDeclId = TraitDeclId(9);
+        const OUTPUT: AssocId = AssocId(0);
+        const CM: TypeDeclId = TypeDeclId(10);
+        let mut p = Builder::default().concrete(MUL, decl(CM)).build();
+        let itself = SolverType::Projection {
+            base: Box::new(decl(CM)),
+            trait_: MUL,
+            assoc: OUTPUT,
+            args: Vec::new(),
+        };
+        p.assoc_bindings
+            .insert(ImplId(0), vec![(OUTPUT, itself.clone())]);
+        let read = member(&p, &Env::default(), &decl(CM), MUL, &[], OUTPUT, &[]);
+        assert_eq!(read, None);
     }
 
     /// `impl<F: fn()> Beta for List<F>` asked at `List<?v>`: whether `?v` fits

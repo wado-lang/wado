@@ -5048,7 +5048,7 @@ impl<'a> Reify<'a> {
                 .hole_types();
             (
                 func,
-                vec![template_ty, tt.template_holes_tuple(&hole_types)],
+                vec![template_ty, tt.make_tuple_of_steps(&hole_types)],
             )
         };
         let call = TirExpr::new(

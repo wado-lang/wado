@@ -1053,14 +1053,8 @@ impl Monomorphizer {
     ) -> Vec<TirFunction> {
         let ShapeSubstitution { origin, params } =
             type_table.shape_substitution(shape, index).clone();
-        let written = type_table.make_struct(StructDef::Anon(origin));
         let concrete = type_table.make_struct(StructDef::Anon(shape));
-        let assoc_types = self
-            .structs
-            .shape_assoc_types
-            .entry(origin)
-            .or_insert_with(|| type_table.assoc_types_of(written));
-        type_table.instantiate_assoc_types(assoc_types, concrete, &params);
+        type_table.answer_members_of(concrete);
         let Some(methods) = self.structs.shape_methods.get(&origin).cloned() else {
             return Vec::new();
         };
@@ -2719,11 +2713,12 @@ impl Monomorphizer {
                 .map(|arg| Self::type_at_instance(arg, bound, type_table))
                 .collect()
         });
-        type_table.resolve_assoc_type_qualified(
+        type_table.answer_projection(
             base_id,
             &owning_trait,
             trait_args.as_deref(),
             projected.assoc,
+            &[],
         )
     }
 

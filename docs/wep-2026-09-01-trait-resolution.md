@@ -653,12 +653,15 @@ parameter unbound. The type table matches no impl target against a receiver for
 any of these questions.
 
 An associated type of a concrete type (`<List<i32> as IntoIterator>::Item`) is
-answered the same way. The type table records what each impl binds it to
-(`AssocAnswers`), and asks the solver which of those impls reach the instance
-and what their parameters are there. A signature names one before the
-declarations it would need are resolved (`Self::Item` in `impl W<K>`), so the
-table holds a solver built over the impl headers alone, which lower from their
-source, until the declaration passes end and the full one replaces it.
+answered the same way. The solver selects the impl and normalizes what it binds
+the type to (`member`), and the type table records no binding of its own. A
+type parameter declared outside the asking frame is known by the bounds its
+declaration writes. The table keeps the answers about a type no inference
+changes, for lowering, which cannot intern a type (`member_answers`). A
+signature names one before the declarations it would need are resolved
+(`Self::Item` in `impl W<K>`), so the table holds a solver built over the impl
+headers alone, which lower from their source, until the declaration passes end
+and the full one replaces it.
 
 ### One resolution for every call form
 
@@ -772,20 +775,13 @@ is asked instead, and the call is refused as a by-value `self` read out past a
 `&mut` (`self_by_value_through_double_mut_reference.wado`); `(*rr).take(2)`
 names the reference that iterates.
 
-What such a blanket binds an associated type to is kept by the type table
-under the trait and the reference kind
-(`register_ref_blanket_assoc_type_def`), since no declaration keys it. A
-projection off a reference reads it before the referent settles, so
-`<&mut I as Iterator>::Item` is `I::Item` inside a generic body. An impl
-written for the reference itself is asked first, and a blanket answers at the
-trait arguments it wrote, defaults filled
-(`assoc_type_of_reference_own_impl_outranks_blanket.wado`).
-
-The type table checks no bound, so blankets that differ only in their bounds
-answer nothing there. The elaborator registers the binding for each reference
-it meets, from the blanket whose bounds the referent keeps
-(`register_assoc_types_for_concrete_type_and_trait`), and the type table reads
-that registration first (`assoc_type_of_reference_blanket_by_bound.wado`).
+What such a blanket binds an associated type to is the solver's answer, as any
+impl's is. A projection off a reference normalizes before the referent
+settles, so `<&mut I as Iterator>::Item` is `I::Item` inside a generic body. An
+impl written for the reference itself outranks the blanket
+(`assoc_type_of_reference_own_impl_outranks_blanket.wado`), and blankets that
+differ only in their bounds are told apart by the bounds the referent keeps
+(`assoc_type_of_reference_blanket_by_bound.wado`).
 
 A call through a reference blanket is named by its pointee
 (`ref_blanket_instance`), and its instance is keyed by every parameter, as a

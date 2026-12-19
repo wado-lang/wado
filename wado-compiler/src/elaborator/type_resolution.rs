@@ -19,9 +19,7 @@ use super::types::{ParamSlot, TypeError, TypeLookup, forward_type_param_defaults
 use crate::ast;
 use crate::ast::{GenericType, NamedType, NamespacedGenericType, TraitBound};
 use crate::defs::{DefId, DefKind};
-use crate::elaborator::trait_env::{
-    ViaClause, non_default_arg_count, written_arg_nodes, written_type_arg,
-};
+use crate::elaborator::trait_env::{ViaClause, written_arg_nodes, written_type_arg};
 use crate::name::{FqTypeName, namespace_member_alias, namespaced_name};
 use crate::tir::TraitRef;
 use crate::trait_solver::args_per_param;
@@ -177,29 +175,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             assoc_name,
             &self.tysys.resolutions,
         )
-    }
-
-    /// The identity an impl header names: the trait, plus the arguments it
-    /// writes beyond the declared defaults — `impl Add<Cm> for Cm` is the bare
-    /// instantiation a bound reaches, `impl Add<Inch> for Cm` keys its own.
-    pub(super) fn impl_trait_ref(
-        &mut self,
-        trait_type: &ast::Type,
-        target: &ast::Type,
-        trait_decl: DefId,
-    ) -> TraitRef {
-        let Some(header) = self.tysys.trait_env.decl_header_of(&trait_decl) else {
-            return TraitRef::bare(trait_decl);
-        };
-        let written = written_arg_nodes(trait_type);
-        let kept =
-            non_default_arg_count(written, target, &header.defaults, &self.tysys.resolutions);
-        let args = written
-            .iter()
-            .take(kept)
-            .map(|arg| self.resolve_type(arg))
-            .collect();
-        TraitRef::new(trait_decl, args)
     }
 
     /// Report `T::Output` where two of `T`'s bounds declare `Output`, and say
@@ -475,17 +450,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     let mut table = self.tysys.type_table.borrow_mut();
                     declared
                         .and_then(|trait_key| {
-                            let family = table.resolve_trait_assoc_type_of_instance(
+                            let family = table.answer_projection(
                                 self_type,
                                 &trait_key,
                                 None,
                                 &namespaced.name,
+                                &[],
                             )?;
                             Some((trait_key, family))
                         })
-                        .or_else(|| {
-                            table.resolve_generic_assoc_type_of_owner(self_type, &namespaced.name)
-                        })
+                        .or_else(|| table.member_by_name(self_type, &namespaced.name))
                 };
                 if let Some((owner, family)) = found {
                     return Some(AssocTarget::Family {
@@ -585,7 +559,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.tysys
             .type_table
             .borrow_mut()
-            .resolve_assoc_type_of_owner(base, assoc)
+            .member_by_name(base, assoc)
     }
 
     /// The associated type `namespaced` names, projected off the type its

@@ -356,7 +356,7 @@ fn linked_chain(program: &Program, receiver: &SolverType) -> Vec<(SolverType, u3
 
 /// How much of the general case a target covers: rank 2's question, read off
 /// the target alone.
-fn generality(target: &SolverType) -> Generality {
+pub(super) fn generality(target: &SolverType) -> Generality {
     match target {
         SolverType::Param(_) | SolverType::Pack(_) => Generality::Any,
         SolverType::Decl(..)

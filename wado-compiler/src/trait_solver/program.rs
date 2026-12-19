@@ -337,6 +337,37 @@ impl SolverType {
         })
     }
 
+    /// `self` with each parameter and pack moved to the position `at` gives
+    /// it, each keeping its kind; `None` where `at` gives one none.
+    #[must_use]
+    pub fn renumbered(&self, at: &dyn Fn(u32) -> Option<u32>) -> Option<Self> {
+        let each = |inner: &[Self]| -> Option<Vec<Self>> {
+            inner.iter().map(|t| t.renumbered(at)).collect()
+        };
+        Some(match self {
+            Self::Param(index) => Self::Param(at(*index)?),
+            Self::Pack(index) => Self::Pack(at(*index)?),
+            Self::OpenRow(_) | Self::Var(_) => self.clone(),
+            Self::Decl(head, inner) => Self::Decl(*head, each(inner)?),
+            Self::Tuple(inner) => Self::Tuple(each(inner)?),
+            Self::Ref { is_mut, inner } => Self::Ref {
+                is_mut: *is_mut,
+                inner: Box::new(inner.renumbered(at)?),
+            },
+            Self::Projection {
+                base,
+                trait_,
+                assoc,
+                args,
+            } => Self::Projection {
+                base: Box::new(base.renumbered(at)?),
+                trait_: *trait_,
+                assoc: *assoc,
+                args: each(args)?,
+            },
+        })
+    }
+
     /// `self` with each occurrence of `from` replaced by `to`.
     #[must_use]
     pub fn replaced(&self, from: &Self, to: &Self) -> Self {
@@ -1133,6 +1164,27 @@ impl Program {
             .collect()
     }
 
+    /// `per_param`, one argument per parameter of `trait_`, as a use writes
+    /// them: its pack's tuple spliced into the run it takes. `None` where the
+    /// pack's argument is no tuple.
+    #[must_use]
+    pub fn written_args(
+        &self,
+        trait_: TraitDeclId,
+        per_param: &[SolverType],
+    ) -> Option<Vec<SolverType>> {
+        let pack = self.traits.get(&trait_).and_then(|def| def.pack);
+        let mut written = Vec::with_capacity(per_param.len());
+        for (at, arg) in per_param.iter().enumerate() {
+            match (pack == Some(at), arg) {
+                (true, SolverType::Tuple(run)) => written.extend(run.iter().cloned()),
+                (true, _) => return None,
+                (false, _) => written.push(arg.clone()),
+            }
+        }
+        Some(written)
+    }
+
     /// What `args`, written for `trait_`, say for each of its parameters, as
     /// [`args_per_param`] reads them. With no trait declaring a pack, each
     /// argument is its own parameter's.
@@ -1165,7 +1217,7 @@ impl Program {
     /// clause that reaches it. Two edges to one trait writing different
     /// arguments are two answers, so the walk carries on past the first rather
     /// than deciding on it.
-    pub(super) fn args_reaching(
+    pub fn args_reaching(
         &self,
         bound: &ParamBound,
         wanted: TraitDeclId,
@@ -1209,9 +1261,9 @@ impl Program {
     }
 
     /// `clause`, written in `sub`'s space, at `args`, what a bound on `subject`
-    /// writes for each of `sub`'s parameters. `None` where the clause names a
-    /// parameter that bound neither writes nor defaults: the edge then answers
-    /// nothing rather than a guess.
+    /// writes for each of `sub`'s parameters, and [`CLAUSE_SELF`] is
+    /// `subject`. `None` where the clause names a parameter that bound neither
+    /// writes nor defaults: the edge then answers nothing rather than a guess.
     pub(super) fn clause_at(
         &self,
         clause: &ParamBound,
@@ -1220,7 +1272,10 @@ impl Program {
         subject: &SolverType,
     ) -> Option<ParamBound> {
         let args = self.filled(sub, args.to_vec(), subject);
-        let arg = |i: u32| args.get(i as usize)?.clone();
+        let arg = |i: u32| match i {
+            CLAUSE_SELF => Some(subject.clone()),
+            at => args.get(at as usize)?.clone(),
+        };
         Some(ParamBound {
             trait_: clause.trait_,
             args: clause
@@ -1231,6 +1286,10 @@ impl Program {
         })
     }
 }
+
+/// The parameter a supertrait clause writes `Self` as (`trait Stacked:
+/// Base<Self>`): the bounded type, whatever the trait's own parameters are.
+pub const CLAUSE_SELF: u32 = u32::MAX;
 
 /// What the `written` arguments of a use say for each of a declaration's
 /// `params` parameters. A pack at `pack` takes the run of every argument past
