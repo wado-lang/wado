@@ -259,6 +259,9 @@ pub fn member(
     let chosen_args;
     let args = match &selected {
         Some(chosen) if args.is_empty() => {
+            if chosen.names_open_args() {
+                return None;
+            }
             chosen_args = program.written_args(trait_, &chosen.trait_args)?;
             &chosen_args[..]
         }
@@ -3801,6 +3804,33 @@ mod tests {
         p.assoc_bindings
             .insert(ImplId(0), vec![(OUTPUT, itself.clone())]);
         let read = member(&p, &Env::default(), &decl(CM), MUL, &[], OUTPUT, &[]);
+        assert_eq!(read, None);
+    }
+
+    /// `impl<T> Mix<T> for Point { type Out = T; }` asked `Point: Mix` with no
+    /// arguments: the impl answers at every argument list, so none is the one
+    /// a bare bound names, and its `T` is no parameter of the asker's.
+    #[test]
+    fn a_member_asked_bare_of_an_impl_open_in_its_arguments_states_nothing() {
+        const MIX: TraitDeclId = TraitDeclId(9);
+        const OUT: AssocId = AssocId(0);
+        let mut p = Builder::default()
+            .impl_(generic(
+                1,
+                ImplDef {
+                    trait_args: vec![SolverType::Param(0)],
+                    ..concrete(MIX, decl(POINT))
+                },
+            ))
+            .build();
+        p.assoc_bindings
+            .insert(ImplId(0), vec![(OUT, SolverType::Param(0))]);
+        let asker = Env {
+            param_bounds: vec![Vec::new()],
+            param_assoc: vec![Vec::new()],
+            param_fn_bounds: vec![None],
+        };
+        let read = member(&p, &asker, &decl(POINT), MIX, &[], OUT, &[]);
         assert_eq!(read, None);
     }
 

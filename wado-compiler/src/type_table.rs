@@ -141,12 +141,12 @@ pub struct TypeTable {
     /// The solver, once elaboration builds it: what picks the impl answering
     /// an associated type, as it picks every impl.
     solver: Option<Arc<SolverBridge>>,
-    /// What [`Self::solver`] answered each associated-type question about a
-    /// type no inference can change: by the trait asked, or by name alone
+    /// What [`Self::solver`] answered each associated-type question it could,
+    /// as [`Self::answer`] keeps them: by the trait asked, or by name alone
     /// (`None`). Decides nothing of its own, is cleared with each solver and
     /// pruned with the types, but it is what lowering, which cannot intern,
     /// reads.
-    member_answers: IndexMap<MemberQuestion, Option<(DefId, TypeId)>>,
+    member_answers: IndexMap<MemberQuestion, (DefId, TypeId)>,
     /// Whether erasure maps a cell to the `&mut T` it is stored as, which
     /// [`Self::erase_cells`] turns on.
     cells_erased: bool,
@@ -1952,10 +1952,8 @@ impl TypeTable {
         // What lowering reads of a surviving type's associated types, which it
         // cannot intern ([`Self::answered_member`]).
         let mut answered: IndexMap<TypeId, Vec<TypeId>> = IndexMap::default();
-        for (question, answer) in &self.member_answers {
-            if let Some((_, answer)) = answer {
-                answered.entry(question.base).or_default().push(*answer);
-            }
+        for (question, &(_, answer)) in &self.member_answers {
+            answered.entry(question.base).or_default().push(answer);
         }
         let mut effective_keep: IndexSet<TypeId> = keep.clone();
         let mut queue: Vec<TypeId> = keep.iter().copied().collect();
@@ -4282,27 +4280,30 @@ impl TypeTable {
         })
     }
 
-    /// `ask`'s answer to `question`, from [`Self::member_answers`] where a
-    /// question no inference can change was asked before. Nothing answers
-    /// before any impl is lowered.
+    /// `ask`'s answer to `question`, from [`Self::member_answers`] where it was
+    /// found before. Only an answer nothing later can change is kept: one
+    /// found, about types naming no parameter and nothing undecided. A miss
+    /// may be an impl whose header is still being resolved, and a parameter's
+    /// answer reads the frame it is declared in. Nothing answers before any
+    /// impl is lowered.
     fn answer(
         &mut self,
         question: MemberQuestion,
         ask: impl FnOnce(&mut Self, &SolverBridge) -> Option<(DefId, TypeId)>,
     ) -> Option<(DefId, TypeId)> {
         if let Some(&answer) = self.member_answers.get(&question) {
-            return answer;
+            return Some(answer);
         }
         let solver = self.solver.clone()?;
-        let answer = ask(self, &solver);
-        let settled = (std::iter::once(&question.base))
+        let answer = ask(self, &solver)?;
+        let lasting = (std::iter::once(&question.base))
             .chain(question.trait_args.iter().flatten())
             .chain(&question.args)
-            .all(|&ty| !self.contains_undecided(ty));
-        if settled {
+            .all(|&ty| !self.contains_undecided(ty) && !self.contains_type_param(ty));
+        if lasting {
             self.member_answers.insert(question, answer);
         }
-        answer
+        Some(answer)
     }
 
     /// What [`Self::member_by_name`] answered for `base`'s `assoc_name`, for
@@ -4314,9 +4315,7 @@ impl TypeTable {
         let question = MemberQuestion::by_name(base, assoc_name);
         self.member_answers
             .get(&question)
-            .copied()
-            .flatten()
-            .map(|(_, answer)| answer)
+            .map(|&(_, answer)| answer)
     }
 
     /// Ask [`Self::member_by_name`] of every associated type a trait with an

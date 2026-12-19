@@ -3283,7 +3283,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
             // A trait's bound reads `Self` as the type the reference is to.
             let resolve = |e: &mut Self| {
-                e.with_type_params_bound(&site, |e| {
+                e.with_declared_params_bound(params, &site, implementing, |e| {
                     e.resolve_type(&ast::Type::Function(Box::new(sig.clone())))
                 })
             };
@@ -3396,7 +3396,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     // A constraint may name another of the declaration's
                     // parameters, `N: ReflectNewtype<Base = B>`, which means
                     // what the call binds `B` to.
-                    self.with_type_params_bound(&site, |e| {
+                    self.with_declared_params_bound(params, &site, self_binding, |e| {
                         e.enforce_assoc_type_bounds(subject, bound, self_binding, span);
                     });
                 }
@@ -3423,8 +3423,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 // call's own answers in scope — `U: Uses<P::Inner>` asks what
                 // the argument for `P` binds `Inner` to.
                 let bounds = ScopedBound::pin_declared(param, self_binding);
-                let root_args =
-                    self.with_type_params_bound(&site, |e| e.trait_args_of_bound(&bounds, root));
+                let root_args = self.with_declared_params_bound(params, &site, self_binding, |e| {
+                    e.trait_args_of_bound(&bounds, root)
+                });
                 let pick = vec![true; bound.type_args.len()];
                 for &subject in &subjects {
                     // `Self` in the clause, or in a default the chain fills, is

@@ -75,30 +75,15 @@ struct Noted {
     /// Each part, as the solver says it, with the type it was lowered from.
     parts: IndexMap<SolverType, TypeId>,
     /// The types met lowering as another one does: two anonymous shapes of one
-    /// field-type list.
+    /// field-type list. Any other two types lowering alike differ only where
+    /// the solver does not look, a pack and one of its elements or two
+    /// closures apart in their effect variables, and the part reads back as the
+    /// first one met. Asking one as a variable would leave a bound such as
+    /// `F: fn()` unchecked on it.
     alike: IndexSet<TypeId>,
-    /// The parts lowered from two types where neither is a shape, under
-    /// [`Collisions::Unread`]. An answer naming one reads back as neither.
-    twice: IndexSet<SolverType>,
     /// The variable each of `alike` is asked as instead, so each reads back as
     /// itself.
     stand_ins: IndexMap<TypeId, Var>,
-    collisions: Collisions,
-}
-
-/// What an ask makes of two types lowering alike where neither is a shape:
-/// a pack and one of its elements, or two closures apart in their effect
-/// variables alone. Two shapes are always [`Collisions::StandIn`].
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-enum Collisions {
-    /// Each is asked as a variable standing for it, so a match binding the
-    /// variable reads back as the type itself.
-    #[default]
-    StandIn,
-    /// Each is asked as it lowers, and an answer naming the part reads back as
-    /// neither. A question a bound decides cannot be asked of a variable: the
-    /// closure meeting `F: fn(i32) -> bool` would leave it open.
-    Unread,
 }
 
 /// Why the lowering states nothing about a type, most telling first: a type
@@ -763,15 +748,8 @@ impl Lowering {
         let lowered = self.lower_shape(table, id, param, variables, Some(noted))?;
         let mut noted = noted.borrow_mut();
         match noted.parts.get(&lowered) {
-            Some(&other)
-                if other != id
-                    && (noted.collisions == Collisions::StandIn
-                        || self.is_shape_head(&lowered)) =>
-            {
+            Some(&other) if other != id && self.is_shape_head(&lowered) => {
                 noted.alike.extend([other, id]);
-            }
-            Some(&other) if other != id => {
-                noted.twice.insert(lowered.clone());
             }
             Some(_) => {}
             None => {
@@ -3483,7 +3461,7 @@ impl SolverBridge {
                 trait_args,
             } => trait_args.to_vec(),
         };
-        let lowered = self.lower_ask(table, frame, &positions, Collisions::StandIn);
+        let lowered = self.lower_ask(table, frame, &positions);
         let (asked, trait_args) = match ask {
             ImplAsk::Positions(_) => (
                 self.lowering.asked_at_positions(
@@ -3538,16 +3516,13 @@ impl SolverBridge {
     /// environment of every binder they name. The asking frame's binders keep
     /// their positions, and any other binder a position names is placed past
     /// them, where it is first met, known by what its declaration states.
-    /// `collisions` says what two types lowering alike are asked as.
     fn lower_ask(
         &self,
         table: &TypeTable,
         frame: Option<&FrameEnv>,
         positions: &[TypeId],
-        collisions: Collisions,
     ) -> LoweredAsk {
         let ask = LoweredAsk::default();
-        ask.noted.borrow_mut().collisions = collisions;
         let in_frame = frame.map_or(&[][..], |frame| frame.binders.as_slice());
         let frame_place = place_binder(in_frame, table);
         let past = u32::try_from(in_frame.len()).expect("fewer than 2^32 binders");
@@ -3590,10 +3565,7 @@ impl SolverBridge {
             if alike.is_empty() {
                 break;
             }
-            let mut noted = ask.noted.borrow_mut();
-            noted.parts.clear();
-            noted.twice.clear();
-            drop(noted);
+            ask.noted.borrow_mut().parts.clear();
             ask.unknowns.borrow_mut().clear();
             for id in alike {
                 let var = ask.unknown(Some(id));
@@ -3740,6 +3712,23 @@ impl SolverBridge {
         assoc: &str,
         family_args: &[TypeId],
     ) -> Option<TypeId> {
+        match self.member_reading(table, receiver, trait_, trait_args, assoc, family_args) {
+            Member::Answered(answer) => Some(answer),
+            Member::NotHeld | Member::Unreadable => None,
+        }
+    }
+
+    /// [`Self::member_at`], telling a trait that answers nothing from an
+    /// answer that cannot be read yet or back.
+    fn member_reading(
+        &self,
+        table: &mut TypeTable,
+        receiver: TypeId,
+        trait_: DefId,
+        trait_args: Option<&[TypeId]>,
+        assoc: &str,
+        family_args: &[TypeId],
+    ) -> Member {
         // No arguments for a family ask for the family itself, over its own
         // parameters.
         let own_params;
@@ -3750,40 +3739,47 @@ impl SolverBridge {
             }
             given => given,
         };
-        let trait_ = self.lowering.known_trait(trait_)?;
+        let Some(trait_) = self.lowering.known_trait(trait_) else {
+            return Member::NotHeld;
+        };
         let written = trait_args.unwrap_or_default();
         let positions: Vec<TypeId> = (std::iter::once(receiver))
             .chain(written.iter().copied())
             .chain(family_args.iter().copied())
             .collect();
-        let ask = self.lower_ask(table, None, &positions, Collisions::Unread);
+        let ask = self.lower_ask(table, None, &positions);
         let (ty, rest) = ask
             .positions
             .split_first()
             .expect("the receiver is a position");
         // Arguments left unwritten ask for the trait's defaults.
         let (written, family) = rest.split_at(written.len());
-        let (trait_, args, assoc) = self.declaring_trait(trait_, written.to_vec(), assoc, ty)?;
-        let (answer, chosen) = member(&self.program, &ask.env, ty, trait_, &args, assoc, family)?;
+        let Some((trait_, args, assoc)) = self.declaring_trait(trait_, written.to_vec(), assoc, ty)
+        else {
+            return Member::NotHeld;
+        };
+        let Some((answer, chosen)) =
+            member(&self.program, &ask.env, ty, trait_, &args, assoc, family)
+        else {
+            return Member::NotHeld;
+        };
         if let Some(block) = chosen.and_then(|chosen| self.impl_def_of(chosen))
             && !table.impl_header_resolved(block)
         {
-            return None;
+            return Member::Unreadable;
         }
         let unknowns = ask.unknowns.into_inner();
-        (self.lowering).raise(
-            &self.program,
-            &answer,
-            &ask.noted.into_inner(),
-            &unknowns,
-            table,
-        )
+        let noted = ask.noted.into_inner();
+        match (self.lowering).raise(&self.program, &answer, &noted, &unknowns, table) {
+            Some(answer) => Member::Answered(answer),
+            None => Member::Unreadable,
+        }
     }
 
     /// The name of every associated type a trait declares where an impl or a
     /// fact of the trait may answer `receiver`.
     pub(crate) fn assoc_names_reaching(&self, table: &TypeTable, receiver: TypeId) -> Vec<String> {
-        let ask = self.lower_ask(table, None, &[receiver], Collisions::Unread);
+        let ask = self.lower_ask(table, None, &[receiver]);
         let ty = &ask.positions[0];
         let mut traits: IndexSet<TraitDeclId> = (self.program.trait_impls_for(ty))
             .filter_map(|(_, def)| def.trait_)
@@ -3804,7 +3800,8 @@ impl SolverBridge {
 
     /// What `receiver` binds the associated type named `assoc` to, at each
     /// trait's defaults, and the trait answering: an answer only where every
-    /// trait declaring the name that `receiver` implements agrees.
+    /// trait declaring the name that `receiver` implements agrees. One whose
+    /// answer cannot be read is no agreement.
     pub(crate) fn member_by_name(
         &self,
         table: &mut TypeTable,
@@ -3815,15 +3812,17 @@ impl SolverBridge {
             .filter(|(_, name)| name == assoc)
             .map(|&(trait_, _)| self.lowering.trait_def_of(trait_))
             .collect();
-        let mut answers = (declaring.into_iter()).filter_map(|trait_| {
-            Some((
-                trait_,
-                self.member_at(table, receiver, trait_, None, assoc, &[])?,
-            ))
-        });
-        let (owner, first) = answers.next()?;
-        answers
-            .all(|(_, answer)| answer == first)
+        let mut answers: Vec<(DefId, TypeId)> = Vec::new();
+        for trait_ in declaring {
+            match self.member_reading(table, receiver, trait_, None, assoc, &[]) {
+                Member::Answered(answer) => answers.push((trait_, answer)),
+                Member::NotHeld => {}
+                Member::Unreadable => return None,
+            }
+        }
+        let &(owner, first) = answers.first()?;
+        (answers.iter())
+            .all(|&(_, answer)| answer == first)
             .then_some((owner, first))
     }
 
@@ -3841,10 +3840,12 @@ impl SolverBridge {
         if let Some(id) = self.lowering.known_assoc(trait_, assoc) {
             return Some((trait_, args, id));
         }
+        // Two supertraits declaring the name are a coin toss the bound never
+        // made, whichever was declared first.
         let asked = ParamBound { trait_, args };
-        (self.lowering.assocs.keys())
+        let reached: Vec<(TraitDeclId, Vec<SolverType>, AssocId)> = (self.lowering.assocs.keys())
             .filter(|(_, name)| name == assoc)
-            .find_map(|&(declaring, _)| {
+            .filter_map(|&(declaring, _)| {
                 let [args] = &self.program.args_reaching(&asked, declaring, ty)[..] else {
                     return None;
                 };
@@ -3854,6 +3855,9 @@ impl SolverBridge {
                     self.lowering.known_assoc(declaring, assoc)?,
                 ))
             })
+            .collect();
+        let [one] = <[_; 1]>::try_from(reached).ok()?;
+        Some(one)
     }
 
     /// Whether the written impl block `block` reaches the receiver `ask`
@@ -4012,9 +4016,6 @@ impl Lowering {
         unknowns: &[Var],
         table: &mut TypeTable,
     ) -> Option<TypeId> {
-        if noted.twice.contains(answer) {
-            return None;
-        }
         if let Some(&read) = noted.parts.get(answer) {
             return Some(read);
         }
@@ -4260,6 +4261,16 @@ impl LoweredAsk {
         }
         var
     }
+}
+
+/// What one trait answers of a receiver's associated type.
+enum Member {
+    /// The trait does not hold, or binds nothing one impl answers.
+    NotHeld,
+    Answered(TypeId),
+    /// An impl answers, but not yet (its header is being resolved) or in no
+    /// type the lowering builds back.
+    Unreadable,
 }
 
 /// The solver's match of one impl block at one receiver, before its answers

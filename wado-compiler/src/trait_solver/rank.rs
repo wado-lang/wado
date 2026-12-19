@@ -47,6 +47,16 @@ pub struct Candidate {
     pub settles_nothing: bool,
 }
 
+impl Candidate {
+    /// Whether its trait arguments are answered only once the variables
+    /// settle: one not [`Self::known`] reports them as the impl wrote them,
+    /// over its own parameters, which name no argument list yet.
+    #[must_use]
+    pub fn names_open_args(&self) -> bool {
+        (self.trait_args.iter()).any(|arg| arg.is_open() || arg.mentions(&|_| true))
+    }
+}
+
 /// What the order says about a candidate set. Every variant but [`Self::One`]
 /// names the candidates it is about, so the caller can report them.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -156,13 +166,9 @@ pub fn rank_open(candidates: &[Candidate]) -> Selection {
             undecided
         };
     }
-    // An argument list an impl answers at only once the variables settle, one
-    // naming the impl's own parameters, names no overload set yet.
-    let open = |arg: &SolverType| arg.is_open() || arg.mentions(&|_| true);
-    if unknown
-        .iter()
-        .any(|&i| candidates[i].trait_args.iter().any(open))
-    {
+    // An argument list an impl answers at only once the variables settle
+    // names no overload set yet.
+    if unknown.iter().any(|&i| candidates[i].names_open_args()) {
         return undecided;
     }
     let ranked = |extra: Option<usize>| {

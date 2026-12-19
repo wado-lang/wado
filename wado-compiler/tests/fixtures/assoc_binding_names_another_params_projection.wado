@@ -37,3 +37,28 @@ test "a pin naming another parameter's projection reads at the call" {
 test "two bounds pinning each other's read at the call" {
     assert reads(A {}, B {}) == 3;
 }
+
+trait Push with () {
+    type Item;
+}
+
+struct P {}
+
+impl Src for P {
+    type Item = i32;
+    fn get(&self) -> i32 { return 5; }
+}
+
+impl Push for P {
+    type Item = String;
+}
+
+// `J` stands for a parameter bounded by two traits declaring `Item`; the
+// callee's `J::Item` is the `Src` one `J` declares.
+fn forwards<T: Src<Item = i32> + Push<Item = String>>(t: T) -> i32 {
+    return first(A {}, t);
+}
+
+test "a parameter standing for one bounded twice projects through its own bound" {
+    assert forwards(P {}) == 3;
+}

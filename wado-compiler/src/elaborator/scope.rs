@@ -1020,7 +1020,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         self_binding: Option<SelfBinding>,
         body: impl FnOnce(&mut Self) -> R,
     ) -> R {
-        assert_eq!(declared.len(), space.len(), "every slot is declared");
+        assert!(space.len() <= declared.len(), "every slot is declared");
         let mut scope = self.enter_inherited_type_param_scope();
         let base = scope.annotate_ctx.trait_ctx.type_params.len() as u32;
         for (slot, (decl, (param, type_id))) in declared.iter().zip(space).enumerate() {
