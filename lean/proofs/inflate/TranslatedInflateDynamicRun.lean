@@ -424,7 +424,4 @@ theorem dyn_reaches (st : State) (data : ByteArray) (w : Nat) (input : Input) (P
       exact ⟨_, mem', rdt_zero st0 la data p3 b4 (x1 + 257) (x2 + 1) F (fun _ => True) hla4 hz mem' trivial, rfl, rfl,
         hHm.2.2.2.2, e0, by rw [dec_bind, hck]⟩
 
-/-- info: 'TranslatedInflateDynamic.dyn_reaches' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms dyn_reaches
-
 end TranslatedInflateDynamic

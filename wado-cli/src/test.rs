@@ -437,6 +437,7 @@ fn resolve_paths(
     let mut resolved = IndexSet::default();
     let mut markdown = IndexSet::default();
     for path in paths {
+        let path = discover::resolve_spelling(&path)?;
         let p = Path::new(&path);
         if p.is_dir() {
             let (files, docs) =
@@ -444,18 +445,15 @@ fn resolve_paths(
             resolved.extend(files.iter().map(|f| discover::display_path(f)));
             markdown.extend(docs.iter().map(|f| discover::display_path(f)));
         } else {
-            // Canonicalize so explicit args and discovered paths match
-            // filters/excludes against the same shape. `--exclude` applies
-            // to explicit args too — the flag is documented as "drop files
-            // whose path matches".
-            let canonical = discover::display_path(p);
-            if excludes.matches_str(&canonical) {
+            // `--exclude` applies to explicit args too: the flag is documented
+            // as "drop files whose path matches".
+            if excludes.matches_path(p) {
                 continue;
             }
             if p.extension().is_some_and(|ext| ext == "md") {
-                markdown.insert(canonical);
+                markdown.insert(path);
             } else {
-                resolved.insert(canonical);
+                resolved.insert(path);
             }
         }
     }
@@ -653,7 +651,10 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
             .collect::<Result<_, _>>()?;
         for run in &mut package_runs {
             for list in [&mut run.paths, &mut run.markdown] {
-                list.retain(|p| patterns.iter().any(|pat| pat.matches(Path::new(p))));
+                list.retain(|path| {
+                    discover::spelled_names(Path::new(path))
+                        .is_some_and(|names| patterns.iter().any(|pat| pat.matches(&names)))
+                });
             }
         }
     }

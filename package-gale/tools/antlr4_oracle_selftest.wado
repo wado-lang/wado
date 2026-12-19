@@ -9,6 +9,7 @@
 //! ```
 
 use { env, println, eprint, eprintln, exit, Stdout, Stderr, Environment, Exit } from "core:cli";
+use { Command } from "wasi:cli";
 use fs from "core:fs";
 use { Preopens } from "core:fs";
 use { Process } from "core:process";
@@ -275,7 +276,7 @@ ID : [a-z]+ {this.f(getText());} ;
     return Ok(());
 }
 
-export fn run() with (Stdout, Stderr, Environment, Preopens, Exit, Process, SystemClock, Random) {
+export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit, Process, SystemClock, Random) {
     let jar = jar_or_exit(Some(env("ANTLR4_VERSION").unwrap_or(PINNED_VERSION)));
     if let Err(message) = write_fixtures() {
         eprintln(`selftest: ${message}`);

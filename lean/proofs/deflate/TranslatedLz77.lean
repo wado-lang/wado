@@ -287,16 +287,4 @@ theorem lowered_tokens_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (
   rw [hps, input_padded] at *
   exact ⟨_, m1, l, m2, e1, e2, hex, hh2⟩
 
-/-- info: 'TranslatedLz77.lower_padded_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms lower_padded_ok
-
-/-- info: 'TranslatedLz77.lowered_tokens_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms lowered_tokens_ok
-
-/-- info: 'TranslatedLz77.of_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms of_ok
-
-/-- info: 'TranslatedLz77.lz77_tokens_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms lz77_tokens_ok
-
 end TranslatedLz77

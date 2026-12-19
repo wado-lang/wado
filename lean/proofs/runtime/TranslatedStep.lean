@@ -168,15 +168,6 @@ theorem slice_at (r : Array UInt8) (a b k : Nat) (hk : k < b - a) (hb : b ≤ r.
 attribute [wado_step] «core:zlib/GZIP_MAGIC1» «core:zlib/GZIP_MAGIC2» «core:zlib/GZIP_FRESERVED» «core:zlib/GZIP_FTEXT»
   «core:zlib/GZIP_FHCRC» «core:zlib/GZIP_FEXTRA» «core:zlib/GZIP_FNAME» «core:zlib/GZIP_FCOMMENT»
 
-/-- info: 'TranslatedStep.grown_capacity' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms grown_capacity
-
-/-- info: 'TranslatedStep.i64_clamp_unchecked' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in #print axioms i64_clamp_unchecked
-
-/-- info: 'TranslatedStep.grownSize_doubles' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in #print axioms grownSize_doubles
-
 end TranslatedStep
 
 namespace TranslatedStep

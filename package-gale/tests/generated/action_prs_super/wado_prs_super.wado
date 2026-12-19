@@ -1476,6 +1476,12 @@ impl<T: AtnKey + Eq> AtnKeyLists<T> {
 
 type AtnKeyMap = HashMap<i64, i32>;
 
+enum AtnMergeReach {
+    Anywhere,
+    ThisWalk,
+    Nowhere,
+}
+
 type AtnEdge = i64;
 
 global ATN_EDGE_RET_BIAS: i32 = 8;
@@ -1514,22 +1520,27 @@ impl AtnEdge {
 }
 
 fn atn_merge_edges(
-    edges: &List<AtnEdge>,
-    sa: i32,
-    na: i32,
-    sb: i32,
-    nb: i32,
+    nodes: &AtnKeyLists<AtnEdge>,
+    a: i32,
+    b: i32,
     merged: &mut List<AtnEdge>,
+    mut below_a: fn mut(i32) -> i32,
+    mut below_b: fn mut(i32) -> i32,
     mut merge_below: fn mut(i32, i32) -> i32,
 ) {
+    let edges = &nodes.keys;
+    let sa = nodes.start[a];
+    let na = nodes.len[a];
+    let sb = nodes.start[b];
+    let nb = nodes.len[b];
     let mut i = sa;
     let mut j = sb;
     while i < sa + na || j < sb + nb {
         if j >= sb + nb || i < sa + na && edges[i].label() < edges[j].label() {
-            merged.push(edges[i]);
+            merged.push(edges[i].above(below_a(edges[i].parent())));
             i += 1;
         } else if i >= sa + na || edges[j].label() < edges[i].label() {
-            merged.push(edges[j]);
+            merged.push(edges[j].above(below_b(edges[j].parent())));
             j += 1;
         } else {
             let below = merge_below(edges[i].parent(), edges[j].parent());
@@ -1644,15 +1655,7 @@ impl RealStacks {
             return cached;
         }
         let from = self.pending_edges.len();
-        atn_merge_edges(
-            &self.nodes.keys,
-            self.nodes.start[a],
-            self.nodes.len[a],
-            self.nodes.start[b],
-            self.nodes.len[b],
-            &mut self.pending_edges,
-            |x, y| self.merge(x, y),
-        );
+        atn_merge_edges(&self.nodes, a, b, &mut self.pending_edges, |x| x, |y| y, |x, y| self.merge(x, y));
         let id = self.nodes.intern_moved(&mut self.pending_edges, from);
         self.merge_cache[ck] = id;
         return id;
@@ -1696,6 +1699,7 @@ struct CtxArena {
     merge_cache: AtnKeyMap,
     walk_merge_cache: AtnKeyMap,
     rebased: AtnKeyMap,
+    rebased_merges: HashMap<[i64, i64], i32>,
     question_index: AtnKeyMap,
     question_first: List<i32>,
     question_second: List<i32>,
@@ -1765,6 +1769,7 @@ impl CtxArena {
             merge_cache: AtnKeyMap::new(),
             walk_merge_cache: AtnKeyMap::new(),
             rebased: AtnKeyMap::new(),
+            rebased_merges: HashMap::new(),
             question_index: AtnKeyMap::new(),
             question_first: [],
             question_second: [],
@@ -2223,27 +2228,30 @@ impl CtxArena {
             self.slot_merges += 1;
             return cached_for_walk;
         }
-        let summary_merges_before = self.summary_merges;
-        let slot_merges_before = self.slot_merges;
+        let reads = self.merge_reads();
         let from = self.pending_edges.len();
-        atn_merge_edges(
-            &self.nodes.keys,
-            self.nodes.start[a],
-            self.nodes.len[a],
-            self.nodes.start[b],
-            self.nodes.len[b],
-            &mut self.pending_edges,
-            |x, y| self.merge(x, y),
-        );
+        atn_merge_edges(&self.nodes, a, b, &mut self.pending_edges, |x| x, |y| y, |x, y| self.merge(x, y));
         let id = self.intern_pending(from);
-        if self.summary_merges == summary_merges_before {
-            if self.slot_merges == slot_merges_before {
-                self.merge_cache[ck] = id;
-            } else {
-                self.walk_merge_cache[ck] = id;
-            }
+        match self.merge_reach(reads) {
+            _::Anywhere => self.merge_cache[ck] = id,
+            _::ThisWalk => self.walk_merge_cache[ck] = id,
+            _::Nowhere => (),
         }
         return id;
+    }
+
+    fn merge_reads(&self) -> [i32, i32] {
+        return [self.summary_merges, self.slot_merges];
+    }
+
+    fn merge_reach(&self, before: [i32, i32]) -> AtnMergeReach {
+        if self.summary_merges != before.0 {
+            return _::Nowhere;
+        }
+        if self.slot_merges != before.1 {
+            return _::ThisWalk;
+        }
+        return _::Anywhere;
     }
 
     fn descends(&self, node: i32) -> bool {
@@ -2285,17 +2293,24 @@ impl CtxArena {
         if let Some(known) = self.rebased.get(key) {
             return known;
         }
+        self.assert_rebasable(node);
         let from = self.pending_edges.len();
         let s = self.nodes.start[node];
         for let mut e = s; e < s + self.nodes.len[node]; e += 1 {
             let edge = self.nodes.keys[e];
-            assert edge.ret() != CTX_SUMMARY_RETURN, "a stack merged with the summary bottom reads below it, so nothing rebases it";
             let below = self.rebase(edge.parent(), base);
             self.pending_edges.push(edge.above(below));
         }
         let rebased = self.intern_pending(from);
         self.rebased[key] = rebased;
         return rebased;
+    }
+
+    fn assert_rebasable(&self, node: i32) {
+        let s = self.nodes.start[node];
+        for let mut e = s; e < s + self.nodes.len[node]; e += 1 {
+            assert self.nodes.keys[e].ret() != CTX_SUMMARY_RETURN, "a stack merged with the summary bottom reads below it, so nothing rebases it";
+        }
     }
 
     fn defer_rebase(&mut self, node: i32, base: i32) -> i32 {
@@ -2343,9 +2358,56 @@ impl CtxArena {
                 self.read_below_summary = read_below_summary;
             }
         }
+        if a >= ATN_DEFERRED && b >= ATN_DEFERRED {
+            let da = a - ATN_DEFERRED;
+            let db = b - ATN_DEFERRED;
+            if self.deferred_real[da] < 0 && self.deferred_real[db] < 0 {
+                return self.merge_rebased(
+                    self.deferred_node[da],
+                    self.deferred_base[da],
+                    self.deferred_node[db],
+                    self.deferred_base[db],
+                );
+            }
+        }
         let ra = self.resolve(a);
         let rb = self.resolve(b);
         return self.merge(ra, rb);
+    }
+
+    fn merge_rebased(&mut self, x: i32, bx: i32, y: i32, by: i32) -> i32 {
+        if x <= CTX_SUMMARY || y <= CTX_SUMMARY || x == y && bx == by {
+            let rx = self.rebase(x, bx);
+            let ry = self.rebase(y, by);
+            return self.merge(rx, ry);
+        }
+        let kx = atn_node_pair_key(x, bx);
+        let ky = atn_node_pair_key(y, by);
+        if let Some(rx) = self.rebased.get(kx) && let Some(ry) = self.rebased.get(ky) {
+            return self.merge(rx, ry);
+        }
+        let mk = if kx < ky { [kx, ky] } else { [ky, kx] };
+        if let Some(known) = self.rebased_merges.get(mk) {
+            return known;
+        }
+        self.assert_rebasable(x);
+        self.assert_rebasable(y);
+        let reads = self.merge_reads();
+        let from = self.pending_edges.len();
+        atn_merge_edges(
+            &self.nodes,
+            x,
+            y,
+            &mut self.pending_edges,
+            |p| self.rebase(p, bx),
+            |q| self.rebase(q, by),
+            |p, q| self.merge_rebased(p, bx, q, by),
+        );
+        let id = self.intern_pending(from);
+        if self.merge_reach(reads) matches { _::Anywhere } {
+            self.rebased_merges[mk] = id;
+        }
+        return id;
     }
 
     fn cut(&mut self, node: i32, base: i32) -> i32 {

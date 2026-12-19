@@ -12,6 +12,7 @@
 //! ```
 
 use { args, eprintln, Stderr, Environment } from "core:cli";
+use { Command } from "wasi:cli";
 use fs from "core:fs";
 use { Preopens } from "core:fs";
 use { Client } from "wasi:http";
@@ -57,7 +58,7 @@ struct Confirmed {
     runs: List<ConfirmedRun>,
 }
 
-export fn run() with (Stderr, Environment, Preopens, Client, MonotonicClock) {
+export(Command::run) fn run() with (Stderr, Environment, Preopens, Client, MonotonicClock) {
     let arguments = args();
     assert arguments.len() == 2, "usage: confirm.wado <reviews.json> <out.json>";
     let mut credential = Credential::from_env().unwrap();

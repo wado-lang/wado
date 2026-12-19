@@ -1,0 +1,14 @@
+// A generator's `generate` crosses through the world its own compile
+// synthesizes. The generator world itself declares no export, so no function
+// can provide one.
+use { Generator } from "core:kiln/worlds.wado";
+
+export(Generator::generate) fn make() -> i32 {
+    return 1;
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": ":6:8: analysis error: world `core:kiln/generator` has no export `generate` for `fn make` to provide"
+}

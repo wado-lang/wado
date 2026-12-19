@@ -444,9 +444,9 @@ type "functype//core:prelude/numeric.wado/u32::fmt_decimal$sroa[self.value]" = f
 
 type "functype//core:prelude/numeric.wado/i64::fmt_decimal$sroa[self.value]" = fn(i64, ref null "core:prelude/format.wado//Formatter");  // TypeId(133)
 
-type "functype//core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]" = fn(ref "core:prelude/string.wado//StrSlice", ref "core:prelude/string.wado//String");  // TypeId(134)
+type "functype//core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]" = fn(bool, ref null "core:prelude/format.wado//Formatter");  // TypeId(134)
 
-type "functype//core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]" = fn(bool, ref null "core:prelude/format.wado//Formatter");  // TypeId(135)
+type "functype//core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]" = fn(ref "core:prelude/string.wado//StrSlice", ref "core:prelude/string.wado//String");  // TypeId(135)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$specialized0$dae[alt_prefix]" = fn(ref null "core:prelude/format.wado//Formatter", bool, i32) -> i32;  // TypeId(136)
 
@@ -521,9 +521,9 @@ global global:core:prelude/format.wado::$const_obj_58: ref Array<u8> = array.new
 global global:core:prelude/format.wado::$const_obj_59: ref Array<u8> = array.new_fixed<u8>(92, 117, 123);
 global global:default_arg_callee_type_param.wado::$const_obj_60: ref Array<u8> = array.new_fixed<u8>(124, 105, 51, 50, 124, 32, 45, 62, 32, 105, 51, 50);
 global global:default_arg_callee_type_param.wado::$const_obj_61: ref Array<u8> = array.new_fixed<u8>(124, 120, 58, 32, 105, 51, 50, 124, 32, 40, 120, 32, 43, 32, 49, 41);
-global global:core:prelude/numeric.wado::$const_obj_113: ref Array<u8> = array.new_fixed<u8>(46, 48);
-global global:core:prelude/numeric.wado::$const_obj_114: ref Array<u8> = array.new_fixed<u8>(78, 97, 78);
-global global:core:prelude/numeric.wado::$const_obj_115: ref Array<u8> = array.new_fixed<u8>(48, 46, 48);
+global global:core:prelude/numeric.wado::$const_obj_114: ref Array<u8> = array.new_fixed<u8>(46, 48);
+global global:core:prelude/numeric.wado::$const_obj_115: ref Array<u8> = array.new_fixed<u8>(78, 97, 78);
+global global:core:prelude/numeric.wado::$const_obj_116: ref Array<u8> = array.new_fixed<u8>(48, 46, 48);
 global global:core:prelude/string.wado::$const_obj_122: ref Array<u8> = array.new_fixed<u8>(124);
 global global:core:builtin::$shared$canonical//CanonicalClosure_0$0: ref "canonical//CanonicalClosure_0" = struct.new "canonical//CanonicalClosure_0" { env: struct.new "default_arg_callee_type_param.wado//$Closure_1" {}, inspect: ref.as_non_null(ref.func "closure/default_arg_callee_type_param.wado/$closure_inspect_wrapper_0"), func: ref.as_non_null(ref.func "closure/default_arg_callee_type_param.wado/$closure_wrapper_0") };
 
@@ -4749,6 +4749,16 @@ fn "core:prelude/numeric.wado/i64::fmt_decimal$sroa[self.value]"(self, f) {
     "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, is_negative, self, digit_count);
 }
 
+fn "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(self, f) {
+    let text: ref "core:prelude/string.wado//String";
+    text = (if self -> ref "core:prelude/string.wado//String" {
+        struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(116, 114, 117, 101), used: 4 };
+    } else {
+        struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("false"), used: 5 };
+    });
+    "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/String>"(f, text.repr, text.used);
+}
+
 fn "core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]"(self, out) {
     let n_8: i32;
     let new_used: i32;
@@ -4763,16 +4773,6 @@ fn "core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/str
         out.used = new_used;
         builtin::array_copy<u8>(out.repr, start_14, self.repr, self.start, n_8);
     };
-}
-
-fn "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(self, f) {
-    let text: ref "core:prelude/string.wado//String";
-    text = (if self -> ref "core:prelude/string.wado//String" {
-        struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(116, 114, 117, 101), used: 4 };
-    } else {
-        struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("false"), used: 5 };
-    });
-    "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/String>"(f, text.repr, text.used);
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$specialized0$dae[alt_prefix]"(self, is_negative, digit_count) {
@@ -5013,7 +5013,7 @@ fn "core:prelude/numeric.wado/f64::inspect_into$sroa[self.value]$specialized0$sr
             }
             $sroa_slot_303 = f.used;
             f.used = $sroa_slot_302;
-            builtin::array_copy<u8>(f.repr, $sroa_slot_303, global:core:prelude/numeric.wado::$const_obj_114, 0, 3);
+            builtin::array_copy<u8>(f.repr, $sroa_slot_303, global:core:prelude/numeric.wado::$const_obj_115, 0, 3);
         } else {
             $sroa_slot_302 = f.used;
             if $sroa_slot_304 == 2 {
@@ -5054,7 +5054,7 @@ fn "core:prelude/numeric.wado/f64::inspect_into$sroa[self.value]$specialized0$sr
                 }
                 $sroa_slot_303 = f.used;
                 f.used = $sroa_slot_302;
-                builtin::array_copy<u8>(f.repr, $sroa_slot_303, global:core:prelude/numeric.wado::$const_obj_115, 0, 3);
+                builtin::array_copy<u8>(f.repr, $sroa_slot_303, global:core:prelude/numeric.wado::$const_obj_116, 0, 3);
             }
         }
         return;
@@ -5086,7 +5086,7 @@ fn "core:prelude/numeric.wado/f64::inspect_into$sroa[self.value]$specialized0$sr
         }
         $sroa_slot_303 = f.used;
         f.used = $sroa_slot_302;
-        builtin::array_copy<u8>(f.repr, $sroa_slot_303, global:core:prelude/numeric.wado::$const_obj_113, 0, 2);
+        builtin::array_copy<u8>(f.repr, $sroa_slot_303, global:core:prelude/numeric.wado::$const_obj_114, 0, 2);
     } else {
         "core:prelude/fpfmt.wado/write_decimal"(f, bits_220, $sroa_slot_302, $sroa_slot_304);
     }

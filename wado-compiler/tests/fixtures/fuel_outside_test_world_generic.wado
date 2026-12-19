@@ -1,0 +1,15 @@
+// A generic function is judged as its template is written, whether or not
+// anything instantiates it: one that reaches `core:fuel` is rejected outside
+// the test world.
+use { measure, FuelHost } from "core:fuel";
+
+fn stamp<T>(x: T) -> T with FuelHost {
+    let _ = measure("one", || 1);
+    return x;
+}
+
+export fn run() {
+}
+
+__DATA__
+{"compile_error": ":6:1: analysis error: this function reaches `core:fuel/fuel-host@0.1.0`, which a component of the `wasi:cli/command` world cannot import", "compile_error_codes": ["WORLD_IMPORT"]}

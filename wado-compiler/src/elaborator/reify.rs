@@ -1777,7 +1777,7 @@ impl<'a> Reify<'a> {
 
         // The impl header names the trait at a site of its own, which the walk
         // answered for in the module that wrote the header.
-        let Some(trait_decl) = self.tysys.resolutions.head_decl(trait_ast) else {
+        let Some(trait_decl) = self.tysys.resolutions.impl_trait_decl(trait_ast) else {
             return Vec::new();
         };
         let Some(trait_sig) =

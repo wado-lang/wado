@@ -10,7 +10,7 @@ use crate::ast::{
 use crate::compiler_host::CompilerHost;
 use crate::cut_memo::CutWalk;
 use crate::module_source::ModuleSource;
-use crate::name::{FqTraitName, UNIT_TYPE_NAME, mangle_generic_name, split_local_method};
+use crate::name::{FqTraitName, mangle_generic_name, split_local_method};
 use crate::tir::{
     EffectRef, InstancePattern, REFLECT_NEWTYPE_BASE, ResolvedType, RowClosing, TirLiteralPattern,
     TirStruct, TypeArgMap, TypeId,
@@ -27,7 +27,8 @@ use super::pending_selection::{PendingOp, PendingOperator, Undecided};
 use super::solver_bridge::ImplAsk;
 use super::synth::{ArgClass, KeyedAccess};
 use super::typecheck::{
-    MeetRules, Meetings, SlotFrame, TypeCheckResult, admits_condition, check_assignable, meetings,
+    Dereference, MeetRules, Meetings, SlotFrame, TypeCheckResult, admits_condition,
+    check_assignable, meetings,
 };
 use super::types::TypeLookup;
 use super::types::{CallableKind, FunctionContext, TypeError, VarRef, scoped_writes};
@@ -761,16 +762,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if admits_condition(type_id) {
             return type_id;
         }
-        let (expected, found) = self
-            .tysys
-            .type_table
-            .borrow()
-            .names_for_mismatch(TypeTable::BOOL, type_id);
-        let _ = self.emit(TypeError::TypeMismatch {
-            expected,
-            found,
-            span: expr.span(),
-        });
+        let _ = self.emit(self.tysys.mismatch(TypeTable::BOOL, type_id, expr.span()));
         TypeTable::BOOL
     }
 
@@ -2804,26 +2796,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 (Some(agreed), _) => (agreed, Some(true)),
                 (None, None) => {
                     if then_type != TypeTable::UNIT {
-                        let type_name = self.tysys.type_table.borrow().name(then_type);
-                        let _ = self.emit(TypeError::TypeMismatch {
-                            expected: UNIT_TYPE_NAME.to_string(),
-                            found: type_name,
-                            span: if_expr.then_block.span,
-                        });
+                        let mismatch = self.tysys.mismatch(
+                            TypeTable::UNIT,
+                            then_type,
+                            if_expr.then_block.span,
+                        );
+                        let _ = self.emit(mismatch);
                     }
                     (TypeTable::UNIT, None)
                 }
                 (None, Some(else_block)) => {
-                    let (then_name, else_name) = self
-                        .tysys
-                        .type_table
-                        .borrow()
-                        .names_for_mismatch(then_type, else_type);
-                    let _ = self.emit(TypeError::TypeMismatch {
-                        expected: then_name,
-                        found: else_name,
-                        span: else_block.span,
-                    });
+                    let _ = self.emit(self.tysys.mismatch(then_type, else_type, else_block.span));
                     (then_type, None)
                 }
             }
@@ -2868,16 +2851,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     pub(super) fn check_branch_type(&mut self, actual: TypeId, expected: TypeId, span: Span) {
         let result = self.assignable(actual, expected, span);
         if matches!(result, TypeCheckResult::Incompatible) {
-            let (expected_name, found_name) = self
-                .tysys
-                .type_table
-                .borrow()
-                .names_for_mismatch(expected, actual);
-            let _ = self.emit(TypeError::TypeMismatch {
-                expected: expected_name,
-                found: found_name,
-                span,
-            });
+            let _ = self.emit(self.tysys.mismatch(expected, actual, span));
         }
     }
 
@@ -2891,6 +2865,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let _ = self.emit(TypeError::TypeMismatch {
                 expected,
                 found: "null".to_string(),
+                dereference: Dereference::UNKNOWN,
                 span,
             });
         }
@@ -5209,11 +5184,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         )
                 };
                 if disagrees {
-                    let _ = self.emit(TypeError::TypeMismatch {
-                        expected: self.tysys.type_table.borrow().name(first),
-                        found: self.tysys.type_table.borrow().name(value),
-                        span: struct_field.span,
-                    });
+                    let _ = self.emit(self.tysys.mismatch(first, value, struct_field.span));
                 }
             }
             self.equate(struct_field.type_id, expected_field_type);
@@ -6131,6 +6102,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     found: format!(
                         "{end_name} (range `{op_str}` requires both operands to have the same type)"
                     ),
+                    dereference: Dereference::UNKNOWN,
                     span: range.span,
                 });
                 return TypeTable::ERROR;

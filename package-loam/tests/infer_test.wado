@@ -1883,6 +1883,21 @@ test "Dropout's mask is computed from opset 10 on alone" {
     assert refused(source) == "Y = Dropout: its mask is computed from opset 10 on alone";
 }
 
+test "a bitwise operator over floats is refused" {
+    let not = `<ir_version: 8, opset_import: ["" : 18]> g (float[2] X) => (float[2] Y) {
+        Y = BitwiseNot(X)
+    }`;
+    assert refused(not) == "Y = BitwiseNot: operand X is f32, and BitwiseNot reads an integer's bits";
+    let and = `<ir_version: 8, opset_import: ["" : 18]> g (float[2] X) => (float[2] Y) {
+        Y = BitwiseAnd(X, X)
+    }`;
+    assert refused(and) == "Y = BitwiseAnd: operand X is f32, and BitwiseAnd computes in an integer or a bool";
+    let shift = `<ir_version: 8, opset_import: ["" : 11]> g (float[2] X) => (float[2] Y) {
+        Y = BitShift<direction = "LEFT">(X, X)
+    }`;
+    assert refused(shift) == "Y = BitShift: operand X is f32, and BitShift reads an integer's bits";
+}
+
 test "an integer Mod the build knows folds into the shape it computes" {
     let source = `<ir_version: 8, opset_import: ["" : 13]> g (float[6] X) => (float[2, 3] Y) <int64[1] A = {-4}, int64[1] B = {3}, int64[1] C = {3}> {
         M = Mod(A, B)

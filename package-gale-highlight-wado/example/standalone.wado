@@ -13,6 +13,7 @@
 //! then open `demo.html` in a browser.
 
 use { print, Stdout } from "core:cli";
+use { Command } from "wasi:cli";
 use { highlight } from "../src/lib.wado";
 use { stylesheet, default_theme } from "wado-lang:gale";
 
@@ -51,7 +52,7 @@ export fn run() with Stdout {
 }
 ";
 
-export fn run() with Stdout {
+export(Command::run) fn run() with Stdout {
     let theme = default_theme();
     let css = `${PAGE_CSS}${stylesheet(&theme)}`;
     print(`<!doctype html>

@@ -1125,16 +1125,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             for expr in &literals {
                 let ty = self.resolve_expr(expr, ctx, Some(answer));
                 if !yields_to_return && ty != answer && !is_arg(expr) {
-                    let (expected, found) = self
-                        .tysys
-                        .type_table
-                        .borrow()
-                        .names_for_mismatch(answer, ty);
-                    let _ = self.emit(TypeError::TypeMismatch {
-                        expected,
-                        found,
-                        span: expr.span(),
-                    });
+                    let _ = self.emit(self.tysys.mismatch(answer, ty, expr.span()));
                 }
                 settled.insert(expr.id(), ty);
             }
@@ -1390,16 +1381,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if check_assignable(built, base, &self.tysys.type_table.borrow())
             == TypeCheckResult::Incompatible
         {
-            let (expected, found) = self
-                .tysys
-                .type_table
-                .borrow()
-                .names_for_mismatch(target_type, built);
-            let _ = self.emit(TypeError::TypeMismatch {
-                expected,
-                found,
-                span: expr.span(),
-            });
+            let _ = self.emit(self.tysys.mismatch(target_type, built, expr.span()));
         }
         let coerced = self.instantiate_from_base(target_type, base, built);
         self.record_coercion(expr.id(), CoercionKind::CompositeNewtype, coerced);

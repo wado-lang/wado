@@ -26,7 +26,7 @@ use { Experts, Picked, Pool, ProjectionPools, Routing, mixture_of_experts } from
 use { Budget, ExpertBytes, ExpertCounts, ExpertLayout, HeldExperts, StoredExperts } from "./held_experts.wado";
 use { HashMap } from "core:collections";
 use { HostWeight, stored_bytes } from "./weight.wado";
-use { Attention, ElementKind, Float, Tensor, element_count } from "./tensor.wado";
+use { Attention, Element, ElementKind, Float, Tensor, element_count } from "./tensor.wado";
 use { noise } from "../../example/webgpu/compare.wado";
 
 pub struct A {
@@ -183,8 +183,7 @@ pub fn elementwise<affine G: Graph>(
         let computed = g.unary(op, &within);
         all = g.concatenate(&all, &computed, 0);
     }
-    let computed = g.unary(Unary::Acosh, &g.unary(Unary::Exponential, x));
-    all = g.concatenate(&all, &computed, 0);
+    all = g.concatenate(&all, &g.unary(Unary::Acosh, &g.unary(Unary::Exponential, x)), 0);
     for let op of [
         Binary::Add, Binary::Divide, Binary::Maximum, Binary::Minimum, Binary::Multiply, Binary::Power,
         Binary::Remainder, Binary::Subtract,
@@ -211,22 +210,48 @@ pub fn elementwise<affine G: Graph>(
     // Integers, none of the divisors zero.
     let whole_product: G::Tensor<i64, [A]> = g.convert(&g.binary(Binary::Multiply, x, y));
     let remainders = g.binary(Binary::Remainder, &whole_product, &g.binary(Binary::Add, &whole_x, &whole_y));
-    let from_remainders: G::Tensor<f32, [A]> = g.convert(&remainders);
-    all = g.concatenate(&all, &from_remainders, 0);
+    appended(g, &mut all, &remainders);
+    // Bits: `whole_y` holds a negative, and the u8s their high bit, as
+    // [127, 170, 255, 42] and [21, 127, 255, 170].
+    let bytes_y: G::Tensor<u8, [A]> = g.convert(&g.binary(Binary::Multiply, &g.unary(Unary::Abs, y), &filled(g, 85.0)));
+    let bytes_x: G::Tensor<u8, [A]> = g.convert(&g.binary(Binary::Multiply, x, &filled(g, 85.0)));
+    let words_x: G::Tensor<i32, [A]> = g.convert(&whole_x);
+    let words_y: G::Tensor<i32, [A]> = g.convert(&whole_y);
+    for let op of [Binary::And, Binary::Or, Binary::Xor] as List<Binary> {
+        appended(g, &mut all, &g.binary(op, &whole_x, &whole_y));
+        appended(g, &mut all, &g.binary(op, &words_x, &words_y));
+        appended(g, &mut all, &g.binary(op, &bytes_x, &bytes_y));
+    }
+    // Shifts by [0, 1, 3, 2], and a u8 shifted past its width wrapping to it.
+    let widened: G::Tensor<i64, [A]> = g.convert(&bytes_y);
+    for let op of [Binary::ShiftLeft, Binary::ShiftRightArithmetic] as List<Binary> {
+        appended(g, &mut all, &g.binary(op, &whole_y, &whole_x));
+        let wrapped: G::Tensor<u8, [A]> = g.convert(&g.binary(op, &widened, &whole_x));
+        appended(g, &mut all, &wrapped);
+    }
+    // Truths, each of them on a device too.
+    let above = g.compare(Comparison::Gt, x, y);
+    let below = g.compare(Comparison::Lt, &whole_x, &whole_y);
+    for let op of [Binary::And, Binary::Or, Binary::Xor] as List<Binary> {
+        appended(g, &mut all, &g.binary(op, &above, &below));
+    }
     for let direction of [
         Comparison::Eq, Comparison::Ne, Comparison::Ge, Comparison::Gt, Comparison::Le, Comparison::Lt,
     ] as List<Comparison> {
         let floats = g.compare(direction, x, y);
         let integers = g.compare(direction, &whole_x, &whole_y);
         let bools = g.compare(direction, &floats, &integers);
-        let from_floats: G::Tensor<f32, [A]> = g.convert(&floats);
-        let from_integers: G::Tensor<f32, [A]> = g.convert(&integers);
-        let from_bools: G::Tensor<f32, [A]> = g.convert(&bools);
-        all = g.concatenate(&all, &from_floats, 0);
-        all = g.concatenate(&all, &from_integers, 0);
-        all = g.concatenate(&all, &from_bools, 0);
+        appended(g, &mut all, &floats);
+        appended(g, &mut all, &integers);
+        appended(g, &mut all, &bools);
     }
     return all;
+}
+
+/// `all` with `t`'s elements, as f32s, after its own.
+fn appended<affine G: Graph, E: Element>(g: &mut G, all: &mut G::Tensor<f32, [A]>, t: &G::Tensor<E, [A]>) with _ {
+    let converted: G::Tensor<f32, [A]> = g.convert(t);
+    *all = g.concatenate(all, &converted, 0);
 }
 
 /// `edges` stored in the half `E`, and over `x` stored in it a product, a sum

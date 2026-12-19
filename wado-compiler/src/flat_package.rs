@@ -23,6 +23,7 @@ use crate::tir::{
     TirVariantDecl, TypeId,
 };
 use crate::tir_visitor::TirMutVisitor;
+use crate::token::Span;
 use crate::type_table::TypeTable;
 use crate::wir_build::component_plan::ComponentPlan;
 use crate::world_registry::{self, WorldRegistry};
@@ -86,6 +87,10 @@ pub struct FlatPackage {
     pub demanded_imports_section: Option<Vec<u8>>,
     /// Fine-grained codegen feature flags from the CLI's `-f <flag>` option.
     pub codegen_flags: CodegenFlags,
+    /// The calls `unchecked` marks that `-f contract-checks` checks, by span.
+    /// After `lower::contract_checks`, only those whose copy reports a failed
+    /// clause, each such report spanned as its call.
+    pub marked_calls: IndexSet<Span>,
     /// The price the applied profile sets on each call site, for the inliner.
     pub heat_map: HeatMap,
     /// When true, skip Wasm validation after code generation.

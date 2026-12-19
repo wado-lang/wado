@@ -39,9 +39,8 @@ pub fn unused_import_diagnostics(sem: &Semantics, lints: Lints) -> Vec<Diagnosti
             module: src,
             used: resolutions.used_imports_in(src).chain(admitting).collect(),
         };
-        for item in &module.items {
-            if let Item::Use(decl) = item
-                && !decl.visibility.reaches_beyond_file()
+        for decl in module.use_decls() {
+            if !decl.visibility.reaches_beyond_file()
                 && !attrs_allow(&decl.attrs, lint::UNUSED_IMPORTS)
             {
                 out.extend(
@@ -175,7 +174,7 @@ fn implemented_trait(sem: &Semantics, resolutions: &Resolutions, block: DefId) -
         .items
         .iter()
         .find_map(|item| match item {
-            Item::Impl(b) if b.id == id => resolutions.head_decl(b.trait_type.as_ref()?),
+            Item::Impl(b) if b.id == id => resolutions.impl_trait_decl(b.trait_type.as_ref()?),
             _ => None,
         })
 }

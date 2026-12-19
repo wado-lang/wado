@@ -273,10 +273,7 @@ impl BoundSelf {
     pub(super) fn at(self, bounded: TypeId) -> Option<SelfBinding> {
         match self {
             Self::Frame(binding) => binding,
-            Self::Bounded { writer } => Some(SelfBinding {
-                type_id: bounded,
-                declaring_trait: Some(writer),
-            }),
+            Self::Bounded { writer } => Some(SelfBinding::of_static(bounded, Some(writer))),
         }
     }
 }
@@ -296,6 +293,15 @@ impl AssocBindings {
     pub(super) fn clear(&mut self) {
         self.resolved.clear();
         self.pending = None;
+    }
+
+    /// Whether the impl binds `name`, resolved or not yet.
+    pub(super) fn binds(&self, name: &str) -> bool {
+        self.resolved.contains_key(name)
+            || self
+                .pending
+                .as_ref()
+                .is_some_and(|pending| pending.bindings.iter().any(|b| b.name == name))
     }
 }
 
@@ -1067,9 +1073,29 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     pub(super) fn set_self_binding(&mut self, binding: SelfBinding) {
         self.annotate_ctx.trait_ctx.assoc_type_bindings.clear();
         self.annotate_ctx.trait_ctx.self_trait = binding.declaring_trait;
-        self.annotate_ctx.trait_ctx.self_trait_args = Vec::new();
+        self.annotate_ctx.trait_ctx.self_trait_args = binding
+            .trait_args_in(&(*self.tysys.type_table).borrow())
+            .unwrap_or_default();
         self.annotate_ctx.trait_ctx.self_type = Some(binding.type_id);
         self.annotate_ctx.trait_ctx.abstract_selections = None;
+    }
+
+    /// Make the frame's `Self` stand at `trait_ref`'s arguments, flat with the
+    /// defaults filled, as an impl's are keyed: the instance an impl or its
+    /// default body is walked on.
+    pub(super) fn stand_at_trait_args(&mut self, trait_ref: &TraitRef) {
+        let self_type = self
+            .annotate_ctx
+            .trait_ctx
+            .self_type
+            .expect("an impl frame binds Self before its trait's arguments");
+        let mut table = self.tysys.type_table.borrow_mut();
+        let filled = table
+            .trait_frame(trait_ref.decl)
+            .map(std::sync::Arc::clone)
+            .and_then(|frame| table.fill_trait_args(&frame, self_type, &trait_ref.args));
+        drop(table);
+        self.annotate_ctx.trait_ctx.self_trait_args = filled.unwrap_or_default();
     }
 
     /// [`Self::set_self_binding`] for the duration of `body`, restoring the
@@ -1081,6 +1107,16 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     ) -> R {
         let saved = self.annotate_ctx.take_self_frame();
         self.set_self_binding(binding);
+        // `Self` bound again to the instance the frame stood on, an impl
+        // reading a clause it owes, keeps what that impl binds.
+        let trait_ctx = &mut self.annotate_ctx.trait_ctx;
+        if binding.trait_args.is_some()
+            && saved.self_type == trait_ctx.self_type
+            && saved.self_trait == trait_ctx.self_trait
+            && saved.self_trait_args == trait_ctx.self_trait_args
+        {
+            trait_ctx.assoc_type_bindings = saved.assoc_type_bindings.clone();
+        }
         let mut bound = DropGuard::new(self, |e| e.annotate_ctx.restore_self_frame(saved));
         body(&mut bound)
     }
@@ -1294,10 +1330,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// declaration projects `Self::Assoc` off its receiver, under the trait the
     /// frame implements.
     pub(super) fn self_binding_on(&self, type_id: TypeId) -> SelfBinding {
-        SelfBinding {
-            type_id,
-            declaring_trait: self.annotate_ctx.trait_ctx.self_trait,
-        }
+        SelfBinding::of_static(type_id, self.annotate_ctx.trait_ctx.self_trait)
     }
 
     /// What `Self` means inside an `impl` block: its target, under the trait
@@ -1307,10 +1340,11 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         impl_type: &ast::Type,
         trait_type: Option<&ast::Type>,
     ) -> SelfBinding {
-        SelfBinding {
-            type_id: self.resolve_type(impl_type),
-            declaring_trait: trait_type.and_then(|t| self.impl_trait_decl(t)),
-        }
+        let type_id = self.resolve_type(impl_type);
+        SelfBinding::of_static(
+            type_id,
+            trait_type.and_then(|t| self.tysys.resolutions.impl_trait_decl(t)),
+        )
     }
 
     /// Bind `name` to `binder` and to what it is bounded by, in one step.

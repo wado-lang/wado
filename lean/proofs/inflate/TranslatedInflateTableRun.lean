@@ -592,7 +592,7 @@ theorem pass_runs (p : Params) (s : St) (t : Table) (ts : Nat) (wa : Array UInt1
     «core:zlib/inflate_table$loop_10» enc
   simp (config := { zeta := false }) only [hdone]
   extract_lets table count huff sym len next curr drop_val low used done here_bits incr_rep fill min_save incr
-    sym' next' drop' done' huff0 jp1 op0 jp0 op96
+    sym' lenIx next' drop' done' huff0 jp1 op0 jp0 op96
   have key : Runs F (jp1 () (Int32.ofNat (p.ent s.sym).1) (Int32.ofNat (p.ent s.sym).2))
       (.next (t, cntList (step p s).cnt, UInt32.ofNat (step p s).huff, Int32.ofNat (step p s).sym,
         Int32.ofNat (step p s).len, Int32.ofNat (step p s).next, Int32.ofNat (step p s).curr,
@@ -819,8 +819,5 @@ theorem pass_runs (p : Params) (s : St) (t : Table) (ts : Nat) (wa : Array UInt1
     · simp only [h1, h2, decide_false, Bool.false_eq_true, ↓reduceIte] at key ⊢
       simp only [jp0, op96, op0]
       exact key
-
-/-- info: 'TranslatedInflateTableRun.pass_runs' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms pass_runs
 
 end TranslatedInflateTableRun

@@ -16,6 +16,7 @@ use crate::elaborator::reify::ReifyAssertCaptureContext;
 use crate::elaborator::sem::decls::ModuleDecls;
 use crate::elaborator::trait_env::TraitEnv;
 use crate::elaborator::trait_query::BoundUnmet;
+use crate::elaborator::typecheck::Dereference;
 use crate::elaborator::tysys::TypeSystem;
 use crate::hashmap;
 use crate::missing_trait_message;
@@ -504,6 +505,9 @@ pub enum ComponentLocalResource {
     Hostless(String),
 }
 
+/// What a diagnostic adds where a reference stands where its value is meant.
+pub(super) const DEREFERENCE_HINT: &str = "dereference the reference (`*r`) to use its value";
+
 /// Errors from the type resolution phase
 #[derive(Debug, Clone)]
 pub enum TypeError {
@@ -511,6 +515,7 @@ pub enum TypeError {
     TypeMismatch {
         expected: String,
         found: String,
+        dereference: Dereference,
         span: Span,
     },
 
@@ -1854,12 +1859,16 @@ impl TypeError {
             TypeError::TypeMismatch {
                 expected,
                 found,
+                dereference,
                 span,
-            } => (
-                Code::TypeMismatch,
-                format!("type mismatch: expected '{expected}', found '{found}'"),
-                *span,
-            ),
+            } => {
+                let mut message = format!("type mismatch: expected '{expected}', found '{found}'");
+                if dereference.admitted() {
+                    message.push_str(": ");
+                    message.push_str(DEREFERENCE_HINT);
+                }
+                (Code::TypeMismatch, message, *span)
+            }
             TypeError::TagParamNotTemplate { param, span } => (
                 Code::TypeMismatch,
                 format!("a template tag's parameter must be bound by `ReflectTemplate`, not `{param}`"),

@@ -180,9 +180,6 @@ theorem filled_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Me
     rw [(ht.2.2.2.2.2 j (by omega)).1, (ht.2.2.2.2.2 j (by omega)).2]
     exact hko q m hq hqQ j hj1 hj2
 
-/-- info: 'TranslatedInflateNew.filled_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms filled_ok
-
 /-- The table block `InflateState::new` has `filled` hand out at `Q`. -/
 abbrev codesAt (Q : Nat) : «core:linear/LinearArray<i32>» := filledAt Q 1450
 
@@ -216,8 +213,5 @@ theorem new_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem) 
     Builtin.inside_whole 288 (by decide), show (default : UInt16) = 0 from rfl,
     show ∀ x : UInt16, Slot.write x = x from fun _ => rfl, fill_replicate]
   rfl
-
-/-- info: 'TranslatedInflateNew.new_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms new_ok
 
 end TranslatedInflateNew

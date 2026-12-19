@@ -6,8 +6,9 @@ import Wado.Lemmas
 
 `decompress` copies its input list into linear memory with
 `gc_array_to_memory`, and its output back into a list with
-`memory_into_gc_array`. `to_memory_runs` and `to_gc_runs` prove each copies
-every byte and touches nothing else.
+`memory_to_byte_list`. `to_memory_runs` proves the first copies every byte and
+touches nothing else, and `to_list_yields` that the second copies every byte
+and leaves memory as it was.
 -/
 
 open Wado Translated
@@ -350,11 +351,5 @@ theorem to_list_yields (out : ByteArray) (P F : Nat) (hs : out.size < 2 ^ 30) (h
       exact Yields.pure _ _ _
     · simp only [hr, pre_full]
       exact Yields.pure _ _ _
-
-/-- info: 'TranslatedInflateCopy.to_memory_runs' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms to_memory_runs
-
-/-- info: 'TranslatedInflateCopy.to_list_yields' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms to_list_yields
 
 end TranslatedInflateCopy

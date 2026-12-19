@@ -9,6 +9,7 @@
 //! and how many inputs and outputs it takes, `-1` for no bound.
 
 use { args, eprintln, exit, Environment, Exit, Stderr } from "core:cli";
+use { Command } from "wasi:cli";
 use fs from "core:fs";
 use { Preopens } from "core:fs";
 use { CodeWriter, ModuleSpec, wado } from "wado-lang:wadopoet";
@@ -439,7 +440,7 @@ fn rewritten(forms: &mut List<Form>, op: String, name: String, rewrite: fn(&mut 
     assert taken, `${op} declares no ${name} to rewrite`;
 }
 
-export fn run() with (Stderr, Exit, Environment, Preopens) {
+export(Command::run) fn run() with (Stderr, Exit, Environment, Preopens) {
     let given = args();
     if given.len() < 3 {
         eprintln("usage: onnx_schema <documentation.md>... <onnx_op.wado> <schema_forms.wado>");

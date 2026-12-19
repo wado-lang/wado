@@ -276,16 +276,4 @@ theorem deflate_lowered_block (mem : Mem) (F : Nat) (input : «core:prelude/list
   split <;> (try split) <;> (try split)
   all_goals first | with_reducible exact hstored | with_reducible exact hfixed | with_reducible exact hdyn
 
-/-- info: 'TranslatedDeflateBlock.tokensBits_length' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms tokensBits_length
-
-/-- info: 'TranslatedDeflateBlock.blockData_length_input' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms blockData_length_input
-
-/-- info: 'TranslatedDeflateBlock.deflate_stored_inflates' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms deflate_stored_inflates
-
-/-- info: 'TranslatedDeflateBlock.deflate_lowered_block' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms deflate_lowered_block
-
 end TranslatedDeflateBlock

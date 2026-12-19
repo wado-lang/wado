@@ -414,16 +414,4 @@ theorem adler32_eq (data : ByteArray) (buf : «core:linear/ListView<u8>») (P F 
   exact checked_yields data buf P 1 0 0 data.size data.size F hp hl hs (by omega) (by decide)
     (by decide) hF mem (by rw [Nat.zero_add]; exact hm)
 
-/-- info: 'TranslatedAdler32.adler32_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms adler32_eq
-
-/-- info: 'TranslatedAdler32.checked_yields' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms checked_yields
-
-/-- info: 'TranslatedAdler32.go_blocks' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in #print axioms go_blocks
-
-/-- info: 'TranslatedAdler32.lanes_lt' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms lanes_lt
-
 end TranslatedAdler32

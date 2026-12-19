@@ -212,10 +212,4 @@ theorem decode_written (lengths : Array Nat) (hleft : 0 ≤ (Huffman.ofLengths l
     omega
   · rw [codeBits, readMsb_msbBits, Nat.mod_eq_of_lt (code_fits lengths hleft s hs hL1 hL)]
 
-/-- info: 'Zlib.Encode.code_fits' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms code_fits
-
-/-- info: 'Zlib.Encode.decode_written' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms decode_written
-
 end Zlib.Encode

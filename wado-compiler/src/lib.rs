@@ -106,7 +106,7 @@ use crate::module_path::entry_dir_of;
 use crate::resolve::Shadowed;
 use crate::token::widen;
 use crate::wit_consume::module_host_leaf_imports;
-use crate::world_registry::{TEST_WORLD, WorldExportInfo, WorldInfo};
+use crate::world_registry::{DEFAULT_WORLD, TEST_WORLD, WorldExportInfo, WorldInfo};
 pub use stdlib_snapshot::prelude_names;
 pub use stdlib_snapshot::prewarm as prewarm_stdlib_snapshot;
 pub mod niri;
@@ -136,6 +136,8 @@ pub mod wir_visitor;
 pub mod wit_bundle;
 pub mod wit_consume;
 pub mod wit_emit;
+mod world_conformance;
+mod world_imports;
 pub mod world_registry;
 
 pub use analyze::Analyzer;
@@ -185,9 +187,11 @@ pub use parser::{ParseError, ParseErrorKind, Parser};
 use self_by_value::self_by_value_diagnostics;
 use self_comparison::self_comparison_diagnostics;
 use synthesis::SynthesisError;
+use synthesis::cm_binding::validate_boundary_signatures;
 pub use token::Span;
 pub use trace::{TraceSink, set_sink as set_trace_sink};
 use wasm_module_calls::calls_out_of_wasm_modules;
+use world_conformance::JudgedEntry;
 
 /// Build the diagnostic message for an unresolved `Type^Trait::method` call —
 /// `Type` does not implement `Trait` (see the WIR-build trait-bound check).
@@ -245,6 +249,8 @@ pub(crate) fn missing_trait_message(type_name: &str, trait_name: &str, is_displa
 }
 
 use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::iter::once;
 use std::rc::Rc;
 
 use crate::hashmap::{IndexMap, IndexSet};
@@ -313,16 +319,17 @@ pub(crate) fn bail_with<H: CompilerHost>(
     Bail
 }
 
-/// Bail where monomorphization refused an instance, reporting why.
+/// Bail where monomorphization refused a template or an instance, reporting why.
 fn refuse_instances<H: CompilerHost>(
-    refusal: Option<(ModuleSource, Diagnostic)>,
+    refusals: impl IntoIterator<Item = (ModuleSource, Diagnostic)>,
     logger: &Logger<'_, H>,
 ) -> Result<(), Bail> {
-    let Some((module, diagnostic)) = refusal else {
-        return Ok(());
-    };
-    let _ = logger.error_in(&module, diagnostic);
-    Err(Bail)
+    let mut refused = false;
+    for (module, diagnostic) in refusals {
+        let _ = logger.error_in(&module, diagnostic);
+        refused = true;
+    }
+    if refused { Err(Bail) } else { Ok(()) }
 }
 
 /// Bind the `#[cm]` calls a generic body holds, now that `mono` made their
@@ -741,8 +748,10 @@ pub fn use_declaration(binding: &str, specifier: &str) -> String {
 pub struct PackageSources {
     pub root: String,
     pub members: Vec<String>,
-    /// The members the manifest declares: the `lib` entry and each world's.
-    pub entries: Vec<String>,
+    /// The worlds the package gives a member: the manifest's, to the `lib`
+    /// entry and each world's, and `core:kiln/generator` to a generator a
+    /// clause names by path.
+    pub given_worlds: BTreeMap<String, Vec<String>>,
 }
 
 impl PackageSources {
@@ -758,21 +767,45 @@ impl PackageSources {
             .collect()
     }
 
-    /// What `load`, this package's, makes its members: the entries, and what
-    /// they reach by `use`.
+    /// What `load`, this package's, makes its members: the entries, those given
+    /// a world and those naming their own, and what they reach by `use`.
     fn scope(&self, load: &loader::LoadResult) -> PackageScope {
         let imports =
             |source: &ModuleSource| load.imports.get(source).map_or(&[][..], Vec::as_slice);
         let members = imports(&load.entry_module_source);
         assert_eq!(members.len(), self.members.len(), "one module per member");
-        let entries: IndexSet<ModuleSource> = (members.iter().zip(&self.members))
-            .filter(|(_, path)| self.entries.contains(path))
-            .map(|(source, _)| source.clone())
+        let given: IndexMap<ModuleSource, Vec<String>> = (members.iter().zip(&self.members))
+            .filter_map(|(source, path)| {
+                Some((source.clone(), self.given_worlds.get(path)?.clone()))
+            })
             .collect();
-        let production = reach(entries.iter(), |source| imports(source).iter().collect());
+        let entries: IndexSet<ModuleSource> = members
+            .iter()
+            .filter(|source| given.contains_key(*source) || load.modules[*source].names_its_world())
+            .cloned()
+            .collect();
+        let next = |source: &ModuleSource| imports(source).iter().collect();
+        let production = reach(entries.iter(), next);
+        let mut judged_apart: IndexMap<ModuleSource, IndexSet<String>> = IndexMap::default();
+        for (member, worlds) in &given {
+            for source in reach(once(member), next) {
+                judged_apart
+                    .entry(source)
+                    .or_default()
+                    .extend(worlds.iter().cloned());
+            }
+        }
+        let judged_here = (entries.iter())
+            .filter(|entry| !given.contains_key(*entry))
+            .map(|entry| (entry.clone(), reach(once(entry), next)))
+            .collect();
         PackageScope {
+            members: members.to_vec(),
+            given,
             entries,
             production,
+            judged_apart,
+            judged_here,
         }
     }
 
@@ -807,9 +840,9 @@ impl PackageSources {
 
 /// Compile every member of `package` as one program, under `options`. Its
 /// entries' `pub` items are roots, what they reach is production code, and the
-/// rest of the members are its tests. Each entry's own compile judges the
-/// production code, so there this compile reports only the unused lints, which
-/// no single entry can decide.
+/// rest of the members are its tests. An entry given a world has a compile of
+/// its own, which judges what it reaches, so there this compile reports only
+/// the unused lints, which no single entry can decide.
 pub async fn compile_package<H: CompilerHost>(
     host: &H,
     package: PackageSources,
@@ -1052,9 +1085,6 @@ fn undeclared_effect_diagnostics(sem: &semantics::Semantics, lints: Lints) -> Ve
 // TODO(kiln-abi-v3): derive from the generator package's own namespace/name so the
 // published component's WIT carries a package-specific identity.
 const KILN_GENERATOR_IMPL_FQ: &str = "kiln:generator/generator@0.1.0";
-
-/// The packages only `wado test` supplies.
-const TEST_WORLD_ONLY_PACKAGES: &[&str] = &["core:fuel"];
 
 #[derive(Default)]
 struct LibSurface {
@@ -1661,10 +1691,8 @@ fn provider_directives<H: CompilerHost>(
     let entry_source = load_result.entry_module_source.clone();
     let mut jobs: Vec<(ModuleSource, UseDecl, String, DiagnosticSpan)> = Vec::new();
     for (src, module) in &load_result.modules {
-        for item in &module.items {
-            if let Item::Use(use_decl) = item
-                && let Some((path, span)) =
-                    use_decl.attributes.as_ref().and_then(|a| a.provider_path())
+        for use_decl in module.use_decls() {
+            if let Some((path, span)) = use_decl.attributes.as_ref().and_then(|a| a.provider_path())
             {
                 let at = DiagnosticSpan::from_span(&span, Some(&src.source_path()));
                 jobs.push((src.clone(), use_decl.clone(), path.to_string(), at));
@@ -1920,22 +1948,8 @@ fn build_after_load<H: CompilerHost>(
     let entry_ast = load_result.entry_ast.clone();
     let mut load_result = load_result;
 
-    // === Phase 1a: Kiln generator import-refusal ===
-    // Runs before analysis so `wasi:*` imports in a generator package
-    // surface as a clean `KilnGeneratorForbiddenImport` rather than getting
-    // lost inside effect/type errors further downstream.
-    let rejected = kiln::import_check::check_loaded(
-        options.target_world.as_deref(),
-        &load_result.entry_module_source,
-        &load_result.modules,
-        logger,
-    );
-    if rejected > 0 {
-        return Err(Bail);
-    }
-
-    // === Phase 1b: Kiln `Request<T>` adapter rewrite ===
-    kiln::import_check::inject_kiln_request_adapter(
+    // === Phase 1a: Kiln `Request<T>` adapter rewrite ===
+    kiln::request_adapter::inject_kiln_request_adapter(
         options.target_world.as_deref(),
         &load_result.entry_module_source,
         &mut load_result.modules,
@@ -1966,7 +1980,8 @@ fn build_after_load<H: CompilerHost>(
     let liveness_scope = match &options.package {
         Some(package) => {
             let scope = package.scope(&load_result);
-            logger.defer_to_other_compiles(scope.production.iter().map(ModuleSource::source_path));
+            logger
+                .defer_to_other_compiles(scope.judged_apart.keys().map(ModuleSource::source_path));
             LivenessScope::Package(Box::new(scope))
         }
         None => LivenessScope::Compilation,
@@ -2047,6 +2062,41 @@ fn build_after_load<H: CompilerHost>(
         _ => false,
     };
 
+    // === Phase 6a: World conformance ===
+    let entries: Vec<JudgedEntry> = match &liveness_scope {
+        LivenessScope::Package(package) => (package.judged_here.iter())
+            .map(|(source, reach)| JudgedEntry {
+                source: source.clone(),
+                given: Vec::new(),
+                reach: reach.clone(),
+            })
+            .collect(),
+        LivenessScope::Compilation => {
+            let world = (options.lib_world.as_deref())
+                .or(options.target_world.as_deref())
+                .unwrap_or(DEFAULT_WORLD);
+            vec![JudgedEntry {
+                source: sem.entry_module_source.clone(),
+                given: (world != TEST_WORLD)
+                    .then(|| world.to_string())
+                    .into_iter()
+                    .collect(),
+                reach: sem.tir_modules.keys().cloned().collect(),
+            }]
+        }
+    };
+    // Conformance flattens signature types, which only a representable one
+    // survives.
+    let conforms = match validate_boundary_signatures(&sem.tir_modules) {
+        Ok(()) => world_conformance::check_world_conformance(&sem, &entries, logger),
+        Err(error) => {
+            bail_with_synthesis(logger, vec![error]);
+            false
+        }
+    };
+
+    let import_bounds = world_conformance::import_bounds(&sem, &entries);
+
     // === Phase 6b: Effect, Purity and Move Checks ===
     let exported_host_interfaces = check_effects_and_moves(
         &mut sem,
@@ -2059,6 +2109,9 @@ fn build_after_load<H: CompilerHost>(
         options.lints,
         logger,
     )?;
+    if !conforms {
+        return Err(Bail);
+    }
 
     // === Phase 6c: Kiln `Options` descriptor extraction ===
     // An `Options` no descriptor describes fails here: no options table could
@@ -2428,8 +2481,8 @@ fn build_after_load<H: CompilerHost>(
     // Apply options to package (must be before synthesis)
     let mut package = package;
     package.export_mappings = export_mappings;
-    if let Some(world) = options.target_world {
-        package.target_world = world;
+    if let Some(world) = &options.target_world {
+        package.target_world.clone_from(world);
     }
     // The synthesized world is carried owned on the package (the static
     // registry cannot hold a per-package world). `--lib` also overrides the
@@ -2556,25 +2609,43 @@ fn build_after_load<H: CompilerHost>(
     }
 
     // === Phase 9: Monomorphize (FlatPackage → FlatPackage) ===
-    {
+    let instantiated = {
         let _span = logger.span("monomorphize");
-        lower::contract_checks::check_marked_calls(&flat);
-        let mut mono = monomorphize(&mut flat, &options.lean_roots);
+        lower::contract_checks::check_marked_calls(&mut flat);
+        let judged_whole = (import_bounds.iter())
+            .map(|bound| bound.entry.clone())
+            .collect();
+        let mut mono = monomorphize(&mut flat, &options.lean_roots, judged_whole);
         refuse_instances(mono.expanding_recursion(), logger)?;
         #[cfg(debug_assertions)]
         link::assert_no_stub_shadowing(&flat.functions, "monomorphize");
         bind_monomorphized(&mut flat, &mut mono, logger)?;
         refuse_instances(mono.outranked_disagreement(&flat), logger)?;
-        mono.finish(&mut flat);
+        let instantiated = mono.finish(&mut flat);
         synthesis::traits::synthesize_monomorphized_fn_inspect_stubs(&mut flat);
         // Once every instance of `entry_index` names the entry type it was
         // reached at, through a generic caller or not.
         synthesis::worker_entries::synthesize_worker_entries(&mut flat);
-    }
+        instantiated
+    };
 
     // The last of monomorphization: each instance's literal patterns, judged
     // before erasure would let a newtype instance pass as its base.
     lower_instance_patterns(&flat, logger)?;
+    let alone = IndexMap::default();
+    let judged_apart = match &liveness_scope {
+        LivenessScope::Package(package) => &package.judged_apart,
+        LivenessScope::Compilation => &alone,
+    };
+    if !world_imports::check_world_imports(
+        &flat,
+        &instantiated,
+        &import_bounds,
+        judged_apart,
+        logger,
+    ) {
+        return Err(Bail);
+    }
     for diag in stale_reference::stale_reference_diagnostics(&flat, &stale_reference_scope) {
         logger.warn_at(diag.code, diag.message, diag.span.unwrap());
     }
@@ -2615,6 +2686,7 @@ fn build_after_load<H: CompilerHost>(
 
     lower::check(&mut flat, logger, logger)?;
     let prelower_reached = prelower_reach::before_lower(&mut flat);
+    let marked_calls = std::mem::take(&mut flat.marked_calls);
 
     // === Phase 10: Lower (FlatPackage → NirPackage) ===
     let mut nir = {
@@ -2678,6 +2750,11 @@ fn build_after_load<H: CompilerHost>(
             })
             .chain(remarks::collect_param_gate_remarks(&nir, &entry))
             .chain(remarks::collect_const_region_remarks(&nir, &entry))
+            .chain(remarks::collect_needless_unchecked_remarks(
+                &nir,
+                &entry,
+                &marked_calls,
+            ))
             .chain(
                 nir.specialization_cap
                     .as_ref()
@@ -2734,15 +2811,6 @@ fn build_after_load<H: CompilerHost>(
             .map(|v| (v.span, v.message())),
     )?;
 
-    // The Kiln guarantee on the imports actually planned, which is the first
-    // point a transitive `core:*` dependency on WASI is visible. Before
-    // codegen, so a generator that cannot instantiate never reaches bytes.
-    if kiln::import_check::check_cm_imports(nir.generator_world(), &wir_package.import_plan, logger)
-        > 0
-    {
-        return Err(Bail);
-    }
-
     for (message, span) in unportable.warnings(|package| {
         wir_package
             .import_plan
@@ -2750,27 +2818,6 @@ fn build_after_load<H: CompilerHost>(
             .any(|entry| entry.package() == package)
     }) {
         logger.warn_at(compiler_host::Code::UnportableImport, message, span);
-    }
-
-    // A component of any other world reaching a test-world-only package would
-    // build and then fail to instantiate wherever it runs.
-    if !nir.is_test_world()
-        && let Some(entry) = wir_package
-            .import_plan
-            .iter()
-            .find(|entry| TEST_WORLD_ONLY_PACKAGES.contains(&entry.package()))
-    {
-        let package = entry.package();
-        report_without_span(
-            logger,
-            compiler_host::Code::TestWorldOnlyImport,
-            format!(
-                "this program imports `{}`, but `{package}` runs only under `wado test`; \
-                 a program for the `{}` world cannot reach it",
-                entry.fq, nir.target_world,
-            ),
-        );
-        return Err(Bail);
     }
 
     // === Phase 13: Optimize WIR ===

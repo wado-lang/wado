@@ -120,6 +120,14 @@ pub(crate) fn segment_base(data: &wasmparser::Data<'_>) -> Option<SegmentBase> {
     reader.is_end_then_eof().then_some(base)
 }
 
+/// Whether [`embed`] takes `wasm`, whatever [`Embed`] it is given: a caller
+/// that checks an asset when it arrives can then embed it without an error.
+/// `wasm` must be a valid core module, as for [`embed`].
+pub fn check(wasm: &[u8]) -> Result<(), Error> {
+    let asset = Asset::collect(wasm)?;
+    reach::check_map(&asset)
+}
+
 /// Embed `wasm`, keeping only what `opts` asks for.
 ///
 /// `wasm` must be a valid core module: indices are taken at face value, so an

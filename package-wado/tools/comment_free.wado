@@ -5,6 +5,7 @@
 use { parse, TokenKind } from "../src/lib.wado";
 use { collect_paths } from "wado-lang:gale";
 use { args, eprintln, exit, Stderr, Environment, Exit } from "core:cli";
+use { Command } from "wasi:cli";
 use fs from "core:fs";
 use { Preopens } from "core:fs";
 
@@ -33,7 +34,7 @@ fn line_at(source: &String, offset: i32) -> i32 {
     return line;
 }
 
-export fn run() with (Stderr, Environment, Preopens, Exit) {
+export(Command::run) fn run() with (Stderr, Environment, Preopens, Exit) {
     let mut found = 0;
     for let path of collect_paths(&args(), [".wado"], []) {
         let source = fs::read_to_string(&path).unwrap();
