@@ -234,6 +234,7 @@
 - [A Keyword Names a Member](./wep-2026-12-11-keyword-member-names.md)
 - [Markdown Examples Quote Tested Files](./wep-2026-12-16-markdown-examples.md)
 - [Variance Inferred from Where a Parameter Appears](./wep-2026-12-17-variance-inference.md)
+- [A Reference Is Read Only Where the Syntax Shows It](./wep-2026-12-19-reference-reads.md)
 
 ## Standard Library
 
