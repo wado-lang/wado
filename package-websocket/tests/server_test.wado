@@ -428,6 +428,26 @@ fn oversized(port: u16) -> Result<String, String> with (TcpSocket, Stream, Strea
     return Ok(status);
 }
 
+/// Sends a handshake and closes this side with it, and says what the server
+/// answered: RFC 9112 §9.6, a half-close "does not delimit a request message,
+/// nor does it imply that the client is no longer interested in a response".
+fn half_closed(port: u16) -> Result<String, String> with (TcpSocket, Stream, StreamWritable) {
+    let mut peer = connect(port);
+    peer.send(handshake("/half"));
+    peer.close_side();
+    let status = peer.read_head();
+    done(port);
+    return Ok(status);
+}
+
+test "a request head the client half-closes behind is answered" {
+    let mut server = listen(loopback(0)).unwrap();
+    let worker = spawn_typed(half_closed).unwrap();
+    let reply = worker.request(&port_of(&server));
+    assert echo_until_done(&mut server) == ["connecting /half", "closed 1006 false"];
+    assert reply.wait().unwrap() == "HTTP/1.1 101 Switching Protocols";
+}
+
 test "a request head past the limit is refused" {
     let mut server = listen(loopback(0)).unwrap();
     let worker = spawn_typed(oversized).unwrap();

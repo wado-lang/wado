@@ -424,8 +424,10 @@ impl Server {
             Head(head) => {
                 head.reader.push(&bytes);
                 match head.reader.next() {
-                    // A client gone before its answer is never offered.
-                    Ok(Some(request)) && !ended => {
+                    // RFC 9112 §9.6: a half-close "does not delimit a request
+                    // message, nor does it imply that the client is no longer
+                    // interested in a response".
+                    Ok(Some(request)) => {
                         let rest = head.reader.rest();
                         let id = self.clients[at].id;
                         self.clients[at].stage = Stage::Deciding([request, rest]);
