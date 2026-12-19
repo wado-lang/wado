@@ -1,0 +1,22 @@
+// A projection's declared bound is read at the arguments its trait is reached
+// at: under `H: Holder<i32>`, `It: Conv<U>` says `H::It: Conv<i32>`, which does
+// not satisfy `Conv<String>`.
+
+trait Conv<T> with () { }
+
+trait Holder<U> with () {
+    type It: Conv<U>;
+}
+
+fn need<X: Conv<String>>() -> i32 {
+    return 1;
+}
+
+fn via<H: Holder<i32>>() -> i32 {
+    return need::<H::It>();
+}
+
+test { }
+
+__DATA__
+{ "compile_error": "does not implement trait 'Conv<String>'" }

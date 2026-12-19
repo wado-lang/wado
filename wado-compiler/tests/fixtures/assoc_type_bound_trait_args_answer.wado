@@ -1,0 +1,114 @@
+// A projection satisfies its declared bound at the arguments its trait is
+// reached at: the trait's own parameters, `Self`, and a generic associated
+// type's own parameters each read as what the projection writes there.
+
+trait Conv<T> with () {
+    fn conv(&self, t: T) -> i32;
+}
+
+fn need<T, X: Conv<T>>(x: &X, t: T) -> i32 {
+    return x.conv(t);
+}
+
+struct Len {}
+
+impl Conv<String> for Len {
+    fn conv(&self, t: String) -> i32 {
+        return t.len();
+    }
+}
+
+impl Conv<i32> for Len {
+    fn conv(&self, t: i32) -> i32 {
+        return t;
+    }
+}
+
+impl Conv<Box> for Len {
+    fn conv(&self, t: Box) -> i32 {
+        return t.n;
+    }
+}
+
+// The trait's own parameter.
+trait Holder<U> with () {
+    type It: Conv<U>;
+
+    fn it(&self) -> Self::It;
+}
+
+struct Box {
+    n: i32,
+}
+
+impl Holder<i32> for Box {
+    type It = Len;
+
+    fn it(&self) -> Len {
+        return Len {};
+    }
+}
+
+fn via_param<H: Holder<i32>>(h: &H) -> i32 {
+    return need::<i32, H::It>(&h.it(), 7);
+}
+
+// `Self`, the projection's base.
+trait Selfish with () {
+    type It: Conv<Self>;
+
+    fn it(&self) -> Self::It;
+}
+
+impl Selfish for Box {
+    type It = Len;
+
+    fn it(&self) -> Len {
+        return Len {};
+    }
+}
+
+fn via_self<H: Selfish>(h: &H) -> i32 {
+    return need::<H, H::It>(&h.it(), *h);
+}
+
+// A generic associated type's own parameter.
+trait Store with () {
+    type Buf<E>: Conv<E>;
+
+    fn buf<E>(&self) -> Self::Buf<E>;
+}
+
+struct Any {}
+
+impl<E> Conv<E> for Any {
+    fn conv(&self, _t: E) -> i32 {
+        return 3;
+    }
+}
+
+struct Lens {}
+
+impl Store for Lens {
+    type Buf<E> = Any;
+
+    fn buf<E>(&self) -> Any {
+        return Any {};
+    }
+}
+
+fn via_family<S: Store>(s: &S) -> i32 {
+    return need::<String, S::Buf<String>>(&s.buf::<String>(), "abcd");
+}
+
+test "a projection's bound reads the trait's parameter" {
+    assert via_param(&Box { n: 1 }) == 7;
+}
+
+test "a projection's bound reads Self" {
+    assert via_self(&Box { n: 5 }) == 5;
+}
+
+test "a projection's bound reads the family's parameter" {
+    assert via_family(&Lens {}) == 3;
+}

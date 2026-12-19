@@ -1,0 +1,22 @@
+// A projection's declared bound naming `Self` is read at the projection's
+// base: `It: Conv<Self>` says `H::It: Conv<H>`, which does not satisfy
+// `Conv<String>`.
+
+trait Conv<T> with () { }
+
+trait Holder with () {
+    type It: Conv<Self>;
+}
+
+fn need<X: Conv<String>>() -> i32 {
+    return 1;
+}
+
+fn via<H: Holder>() -> i32 {
+    return need::<H::It>();
+}
+
+test { }
+
+__DATA__
+{ "compile_error": "does not implement trait 'Conv<String>'" }
