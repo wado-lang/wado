@@ -900,6 +900,17 @@ test "a listed name the spelling would read as a root is yielded as an error" {
     assert e.kind matches { Io(_::NotPermitted) } && e.path == "C:core-fs-test";
 }
 
+test "a walk yields a listed name the spelling would read as a root as an error" {
+    let root = fs::root().unwrap();
+    root.open_at(PathFlags::none(), "C:core-fs-walk", OpenFlags::Create, DescriptorFlags::Write).wait().unwrap();
+    let found: List<Result<fs::WalkEntry, FsError>> = fs::walk_dir("", |_| false).unwrap().collect();
+    root.unlink_file_at("C:core-fs-walk").wait().unwrap();
+    // Other tests make names at the preopen concurrently, so only this one counts.
+    assert found
+        .into_iter()
+        .any(|r| r matches { Err(e) && e.kind matches { Io(_::NotPermitted) } && e.path == "C:core-fs-walk" });
+}
+
 test "a glob reports no error for a listed name its pattern cannot select" {
     let dir = scratch("glob-unrelated");
     fs::write(`${dir}/a.txt`, &"").unwrap();
