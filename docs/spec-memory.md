@@ -439,18 +439,27 @@ storage and no `&mut` outlives the rules of one by coming out of a cell.
 What a cell implements follows from its being a reference whose copies are one
 object:
 
-| Trait                       | A `Shared<T>`                                             |
-| --------------------------- | --------------------------------------------------------- |
-| `Eq`                        | where `T` is: `==` compares what the cells hold           |
-| `Ord`                       | not implemented, as for a reference                       |
-| `Hash`                      | not implemented, as for a reference                       |
-| `Default`                   | where `T` is, as `Shared::new(T::default())`              |
-| `Inspect`                   | `${c:?}` writes what the cell holds, as `Shared(…)`       |
-| `Serialize` / `Deserialize` | not implemented: two holders of one cell would become two |
+| Trait                       | A `Shared<T>`                                                  |
+| --------------------------- | -------------------------------------------------------------- |
+| `Eq`                        | where `T` is: `==` compares what the cells hold                |
+| `Ord`                       | where `T` is, as for a reference: `<` compares what each holds |
+| `Hash`                      | not implemented, as for a reference                            |
+| `Default`                   | where `T` is, as `Shared::new(T::default())`                   |
+| `Inspect`                   | `${c:?}` writes what the cell holds, as `Shared(…)`            |
+| `Serialize` / `Deserialize` | not implemented: two holders of one cell would become two      |
+
+A pair of cells has every operator what they hold has, as a pair of references
+does (see [Arithmetic Operator Traits](./spec-standard-traits.md#arithmetic-operator-traits)).
+A cell paired with a value has none: `*c == 1` compares what `c` holds with
+`1`, and `c == 1` is an error.
+
+> Not yet implemented: a cell has no `Ord` and no operator but `==` and `!=`.
 
 `ref_eq(a, b)` asks whether two cells are one. A struct holding a cell derives
-`Eq` over what its cells hold, and derives none of `Ord`, `Hash`, `Serialize`
+`Eq` and `Ord` over what its cells hold, and derives none of `Hash`, `Serialize`
 and `Deserialize`. A type that wants one of them writes it. A write to a cell
+changes where a key holding it sorts, as a write through any reference key does
+(see [Ord](./spec-standard-traits.md#ord---ordering)). A write to a cell
 changes a hash written over what it holds, so a key holding a cell is not
 written while a map holds it: a lookup would then miss an entry the map still
 has.

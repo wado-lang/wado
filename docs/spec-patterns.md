@@ -41,10 +41,17 @@ keyword, or a string literal (`P { true: t, "x": a }`). A shorthand field binds
 a variable of the field's name, so that name must be one a variable can take:
 `P { true }` is an error.
 
-A string-literal pattern tests the scrutinee with `==` against a `String`, so
-any type implementing `Eq<String>` matches one: a `String`, a `StrSlice`, or a
-newtype over either. A type parameter bounded by
-[`AsStrSlice`](./spec-standard-traits.md#asstrslice) matches as well.
+A string-literal pattern is a literal at the scrutinee's type, as in an
+expression: it is converted by the
+[literal rule](./spec-literals.md#implicit-conversion) and tested with the
+scrutinee type's `Eq`. A `String`, a `StrSlice`, a newtype over either, and any
+type with a `From<String>` and an `Eq` match one. A type parameter bounded only
+by [`AsStrSlice`](./spec-standard-traits.md#asstrslice) does not; match
+`s.as_str_slice()` instead.
+
+> Not yet implemented: the pattern tests the scrutinee with `==` against a
+> `String`, so a type matches one through `Eq<String>`, and a type parameter
+> bounded by `AsStrSlice` matches through that trait's `Eq<String>` supertrait.
 
 A literal with an exponent and no decimal point is the integer of its value, as
 it is where an integer is expected, so `1e3` matches `1000`.

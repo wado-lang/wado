@@ -239,8 +239,8 @@ blanket impls. They are ranked:
    (`impl<T> Tag for Box<T>`), then a value blanket
    (`impl<T: Bound> Tr for T`). A blanket names no type at all, only a
    condition the receiver meets. At one argument list, an impl writing the
-   trait's arguments (`impl Eq<String> for Tag`) comes before one writing a
-   parameter there (`impl<R> Eq<R> for Tag`). See
+   trait's arguments (`impl Pick<String> for Tag`) comes before one writing a
+   parameter there (`impl<K> Pick<K> for Tag`). See
    [Specific Impls Win](#specific-impls-win).
 
 A candidate's level is the level it is selected at. An impl whose target is the
@@ -930,9 +930,9 @@ parameter with no default is left open by a bound that writes nothing there:
 So a call through it cannot leave out a default that reads `K`.
 `T: Pick<String>` names it, and holds only for `impl Pick<String>`.
 
-A bound that writes an argument asks for that argument. `T: Eq<String>` reaches
-`impl Eq<String> for StrSlice`. On a `String` receiver it reaches
-`impl Eq for String`, whose `Rhs` is the restated `Self`.
+A bound that writes an argument asks for that argument. `T: Add<Inch>` reaches
+`impl Add<Inch> for Cm`. On an `Inch` receiver it reaches `impl Add for Inch`,
+whose `Rhs` is the restated `Self`.
 
 Two bounds on one trait are two obligations, each asking for what it writes.
 Under `trait Pick<K = i32>`, `T: Pick + Pick<String>` asks for `impl Pick<i32>`
@@ -956,7 +956,7 @@ does not answer `U: Conv` when `Conv` declares `X = String`.
 
 A bound already in scope supplies a bare request whatever it writes, and a
 supertrait does the same. `T: Conv<i32>` supplies `Conv`, and
-`AsStrSlice: Eq<String>` supplies `Eq`. Nothing is chosen at such a request. The
+`trait Gauge: Measure<i32>` supplies `Measure`. Nothing is chosen at such a request. The
 bound is already fixed, and the question is only whether the trait is among what
 the parameter carries.
 
@@ -974,8 +974,8 @@ associated-type constraint nested under one
 spelling.
 
 These rules hold wherever a bound is written: on a type parameter, on a
-supertrait (`trait AsStrSlice: Eq<String>`), or on an associated type
-(`type Item: Eq<String>`). A bound's arguments are spelled where it is written.
+supertrait (`trait Gauge: Measure<i32>`), or on an associated type
+(`type Item: Measure<i32>`). A bound's arguments are spelled where it is written.
 So the supertrait clause of `trait Gauge<X>: Measure<X>` names the trait's own
 parameter, and supplies `Measure<i32>` under `T: Gauge<i32>`. A position the
 clause leaves out takes the declared default there too, so `trait A<T>: B<T>`
@@ -1178,6 +1178,10 @@ test {
     assert same(t, "x") && same(t, Name { s: "x" });
 }
 ```
+
+> Not yet implemented: the example states the rule through `Eq` at an argument,
+> which [`Eq`](./spec-standard-traits.md#eq---equality) no longer takes. Its
+> fixture moves to a trait that keeps one.
 
 Two impls that both leave the argument to the call cover the same function
 wherever both bounds hold, and nothing ranks them, so a call reaching both
@@ -1497,11 +1501,14 @@ and no written `Eq` gets its `Eq` from `cmp`, not from its members:
 `a == b` is `a.cmp(&b) == Ordering::Equal`. A type with a written `Eq` derives
 no `Ord`, so a use that needs one is a compile error until `cmp` is written
 too. A newtype writing `eq` alone inherits no `Ord` from its base either, and a
-newtype over it none from it. Only an impl naming `Eq<Self>` counts here, and
-one leaving the argument open (`impl<R: Show> Eq<R> for Tag`) names it, as
-[One Trait at Two Argument Lists](#one-trait-at-two-argument-lists) says. An
-`Eq<Rhs>` for another type has no `Ord` to agree with, and leaves `Eq<Self>` to
-derive as if it were not written.
+newtype over it none from it.
+
+> Not yet implemented: `Eq` still takes an argument (see
+> [Eq](./spec-standard-traits.md#eq---equality)). Only an impl naming
+> `Eq<Self>` counts here, and one leaving the argument open
+> (`impl<R: Show> Eq<R> for Tag`) names it. An `Eq<Rhs>` for another type
+> leaves `Eq<Self>` to derive as if it were not written.
+
 [Ord - Ordering](./spec-standard-traits.md#ord---ordering) says what holds when
 both are written.
 

@@ -73,19 +73,32 @@ A reference paired with a value has no operator. `&x == 1` and `v + 1` for
 The prelude's blanket impls are the only operator impls a reference type has.
 An impl of an operator trait for `&T`, `&mut T` or `Shared<T>` written anywhere
 else is an error, since it would give a reference an operator its referent does
-not answer. `impl Eq<Tag> for &Item` is one; the impl goes on `Item`, and the
-caller writes `*r == tag`.
+not answer. `impl Add<Tag> for &Item` is one; the impl goes on `Item`, and the
+caller writes `*r + tag`.
 
 An ordered collection keyed by a reference reads its keys through the
 reference. Nothing stops a write to a key the collection holds, and such a write
 misorders the collection. This holds for a `&T` key and a `Shared<T>` key
 alike.
 
-### `==` does not span two types
+### A relation compares one type
 
-The impls and the supertrait listed in [Context](#context) are removed. The
-standard library's `==` then compares two values of one type, for `String` as
-for every other type.
+The binary operators split in two by what they mean:
+
+- A relation (`==`, `!=`, `<`, `<=`, `>`, `>=`) is a relation on one type.
+  `Eq` is an equivalence and `Ord` a total order, and neither survives two
+  types: `a == b` and `b == a` would be two impls, and no rule makes three types
+  transitive. `Eq` takes no type parameter, as `Ord` already does, so `==`
+  compares two values of one type everywhere.
+- An operation (`+`, `-`, `*`, `/`, `%`, `&`, `|`, `^`, `<<`, `>>`) may give
+  its operands different roles: a shift amount, a scalar, a displacement. Its
+  trait keeps `Rhs`, and the impl names the result in `Output`. Nothing
+  converts implicitly, so only a pair a type's author wrote is accepted.
+
+The impls and the supertrait listed in [Context](#context) are removed, and
+with them every cross-type `Eq` a user wrote. A user type that compared with a
+`String` converts instead: `impl From<String> for Tag` lets a string literal
+reach it, and `tag == Tag::from(s)` compares with a variable.
 
 | Expression                        | Under this WEP                          |
 | --------------------------------- | --------------------------------------- |
@@ -150,28 +163,28 @@ takes a view or a reference, as `HashMap::get_str` does.
 
 ## Roadmap
 
+The specification states every rule above, each unbuilt one under a
+`> Not yet implemented` note. An item is done when the notes it names are gone.
+
 1. Operators on reference pairs. Every operator the referent has is defined for
    `&T`, `&mut T` and `Shared<T>`, and a fixture states each one answering as
    the referent does. An operator impl for a reference type outside the
    prelude is an error, which `ref_equality_through_ref_impl.wado` and
-   `ref_impl_per_pointee.wado` state after their rewrite. `spec-memory.md`
-   states that a cell is `Ord` where `T` is, and `spec-standard-traits.md` the
-   ordered-key precondition.
+   `ref_impl_per_pointee.wado` state after their rewrite. The notes go from
+   `spec-standard-traits.md` (`Ord`, Arithmetic Operator Traits) and
+   `spec-memory.md` (Shared Cells).
 2. `impl From<String> for StrSlice`, string-literal patterns through the literal
    rule, and the removal of the cross-type impls and the `AsStrSlice: Eq<String>`
    supertrait. Every use in the standard library and the packages is rewritten,
    and so is every fixture that relied on them: `match_string_literal_text.wado`
    and `match_string_literal_impl_module.wado` give `Tag` a `From<String>` to
-   keep matching a string-literal pattern.
-   The specification states the new rule in `spec-standard-traits.md` (`Eq`,
-   `AsStrSlice`), `spec-patterns.md` and `spec-traits.md`, and the cheatsheet
-   follows.
-3. The diagnostic for an argument with one `&` too many, stated by a fixture.
-
-## Known gaps
-
-- `Eq` keeps its `Rhs` parameter, so a type that is not a reference may still
-  write `impl Eq<String> for Tag` and compare with another type. This WEP
-  removes the standard library's cross-type `Eq` impls and every operator impl
-  on a reference type outside the prelude. It does not decide whether `==` may
-  span two types that are not references. `Ord` already compares one type only.
+   keep matching a string-literal pattern. The notes go from `spec-literals.md`
+   (Implicit Conversion), `spec-patterns.md` and `spec-standard-traits.md`
+   (`Eq`, `AsStrSlice`).
+3. `Eq` without `Rhs`. A written argument to `Eq` is an error, and so is a
+   bound writing one. About thirty fixtures use `Eq<String>`, `Eq<Tag>` or
+   `Eq<R>` to state how a trait's arguments select an impl. They state the same
+   rules on a trait of their own that keeps an argument, and the example
+   `spec-traits.md` quotes from `impl_trait_arg_specific_wins.wado` follows.
+   The notes go from `spec-standard-traits.md` (`Eq`) and `spec-traits.md`.
+4. The diagnostic for an argument with one `&` too many, stated by a fixture.
