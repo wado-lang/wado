@@ -141,8 +141,8 @@ affine variant Pending {
     Accept(ReadCopy<TcpSocket>),
     Read(ReadCopy<u8>),
     Write(WriteCopy<u8>),
-    /// The earliest client deadline, or one a sooner one replaced. When one
-    /// fires, every client past its own is dropped.
+    /// A timer for one of `Server::timers`. When one fires, every client past
+    /// its deadline is dropped.
     Deadline(AsyncCall<()>),
 }
 
@@ -165,9 +165,13 @@ pub affine struct Server {
     serials: i32,
     /// The client `pull` took an event from last.
     turn: i32,
-    /// The earliest mark a timer in `pending` wakes `next` at, none once it
-    /// has fired.
-    timer: Option<Mark>,
+    /// The marks of the timers in `pending`, soonest first. One is added only
+    /// for a mark sooner than each of them, and every deadline is a fixed
+    /// timeout from when it is set, so there is at most one per timeout. They
+    /// fire in this order; where two are ready at once and the later is
+    /// taken first, the mark left is the later one, which still only delays
+    /// the next timer's addition until the earlier is taken too.
+    timers: List<Mark>,
 }
 
 /// Listens on `address` for `ws://` connections. Port 0 lets the host pick
@@ -196,7 +200,7 @@ pub fn listen(
         limits,
         serials: 0,
         turn: 0,
-        timer: null,
+        timers: [],
     };
     server.accept_from(accepted);
     return Ok(server);
@@ -278,6 +282,7 @@ impl Server {
                 },
                 Deadline(call) => {
                     call.wait();
+                    let _ = self.timers.remove(0);
                     self.expire();
                 },
             }
@@ -634,14 +639,12 @@ impl Server {
         return mark;
     }
 
-    /// Has `next` wake at `mark`. The set holds a timer for the earliest mark
-    /// only, so the timers it holds do not grow with the clients that came
-    /// and went.
+    /// Has `next` wake by `mark`, where no timer already does.
     fn wake_at(&mut self, mark: Mark) with MonotonicClock {
-        if self.timer matches { Some(timer) && timer <= mark } {
+        if !self.timers.is_empty() && self.timers[0] <= mark {
             return;
         }
-        self.timer = Option::Some(mark);
+        self.timers.insert(0, mark);
         self.pending.insert(Pending::Deadline(MonotonicClock::wait_until(mark)));
     }
 
@@ -651,9 +654,6 @@ impl Server {
     /// closed abnormally if it was not yet.
     fn expire(&mut self) with (Stream, MonotonicClock) {
         let now = MonotonicClock::now();
-        if self.timer matches { Some(timer) && timer <= now } {
-            self.timer = null;
-        }
         let mut next: Option<Mark> = null;
         for let mut at = self.clients.len() - 1; at >= 0; at -= 1 {
             let Some(deadline) = self.clients[at].stage.deadline() else {

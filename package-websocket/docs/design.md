@@ -96,9 +96,11 @@ or failed. An open client whose read ends is closing from then on.
   connection. A client past it is dropped, and reported closed abnormally if
   it was not yet.
 
-The deadlines are read from `wasi:clocks`' monotonic clock. Only the earliest is
-a timer in the same waitable set as the reads and writes; when it fires, the
-clients past their deadlines are dropped and the next earliest is set.
+The deadlines are read from `wasi:clocks`' monotonic clock. A timer in the
+same waitable set as the reads and writes wakes the server by the earliest. A
+timer is added only for a deadline sooner than every pending one, so there is
+at most one per timeout. When one fires, the clients past their deadlines are
+dropped.
 
 ## A Client Belongs to Its Server
 
