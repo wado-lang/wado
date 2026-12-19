@@ -245,8 +245,8 @@ impl<'a> Reach<'a> {
     ) -> IndexSet<String> {
         let template_own = template.map(|template| &self.own[template]);
         let template_calls = template.and_then(|template| self.calls.get(template));
-        let own = (self.own[key].iter())
-            .filter(|fq| template_own.is_none_or(|own| !own.contains(*fq)));
+        let own =
+            (self.own[key].iter()).filter(|fq| template_own.is_none_or(|own| !own.contains(*fq)));
         let from_callees = (self.calls.get(key).into_iter().flatten())
             .filter(|callee| template_calls.is_none_or(|calls| !calls.contains(*callee)))
             .filter_map(|callee| handed.get(callee))

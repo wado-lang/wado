@@ -126,9 +126,9 @@ type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::pre
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(49)
 
-type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = fn(i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(50)
+type "functype//opt_promote_fields_mut_self_receiver.wado/opt_promote_fields_mut_self_receiver.wado/Acc::sum_twice$sroa[self.step]" = fn(i32) -> i32;  // TypeId(50)
 
-type "functype//opt_promote_fields_mut_self_receiver.wado/opt_promote_fields_mut_self_receiver.wado/Acc::sum_twice$sroa[self.step]" = fn(i32) -> i32;  // TypeId(51)
+type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = fn(i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(51)
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(52)
 
@@ -673,6 +673,10 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     };
 }
 
+fn "opt_promote_fields_mut_self_receiver.wado/opt_promote_fields_mut_self_receiver.wado/Acc::sum_twice$sroa[self.step]"(self) {
+    return self + self;
+}
+
 fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
     let x: i64;
     let is_negative: bool;
@@ -680,10 +684,6 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
     self = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(x = builtin::i64_extend_i32_s(self); select i64(x < 0_i64, 0_i64 - x, x)));
     is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, is_negative, global:core:prelude/numeric.wado::$const_obj_0, self);
     "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, is_negative, x, self);
-}
-
-fn "opt_promote_fields_mut_self_receiver.wado/opt_promote_fields_mut_self_receiver.wado/Acc::sum_twice$sroa[self.step]"(self) {
-    return self + self;
 }
 
 export fn "opt_promote_fields_mut_self_receiver.wado/$cm_export__run" as "run"

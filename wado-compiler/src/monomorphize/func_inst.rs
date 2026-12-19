@@ -185,19 +185,18 @@ impl TirRefVisitor for InstantiationCollector<'_> {
         if let Some(key) = self
             .mono
             .call_instance(expr, self.generic_functions, self.type_table)
+            && (self.template.is_none() || is_closed(&key, self.type_table))
         {
-            if self.template.is_none() || is_closed(&key, self.type_table) {
-                let mangled = self
-                    .mono
-                    .instance_name(&key, self.generic_functions, self.type_table);
-                if let Some(template) = self.template {
-                    (self.mono.functions.closed_selections)
-                        .entry(template.clone())
-                        .or_default()
-                        .insert((key.module_source.clone(), mangled.clone()));
-                }
-                self.mono.try_queue_function(key, mangled, self.type_table);
+            let mangled = self
+                .mono
+                .instance_name(&key, self.generic_functions, self.type_table);
+            if let Some(template) = self.template {
+                (self.mono.functions.closed_selections)
+                    .entry(template.clone())
+                    .or_default()
+                    .insert((key.module_source.clone(), mangled.clone()));
             }
+            self.mono.try_queue_function(key, mangled, self.type_table);
         }
         self.walk_expr(expr);
     }
