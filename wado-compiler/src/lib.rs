@@ -2624,7 +2624,7 @@ fn build_after_load<H: CompilerHost>(
     // === Phase 9: Monomorphize (FlatPackage → FlatPackage) ===
     {
         let _span = logger.span("monomorphize");
-        lower::contract_checks::check_marked_calls(&flat);
+        lower::contract_checks::check_marked_calls(&mut flat);
         let judged_whole = (import_bounds.iter())
             .map(|bound| bound.entry.clone())
             .collect();
@@ -2692,6 +2692,7 @@ fn build_after_load<H: CompilerHost>(
 
     lower::check(&mut flat, logger, logger)?;
     let prelower_reached = prelower_reach::before_lower(&mut flat);
+    let marked_calls = std::mem::take(&mut flat.marked_calls);
 
     // === Phase 10: Lower (FlatPackage → NirPackage) ===
     let mut nir = {
@@ -2755,6 +2756,11 @@ fn build_after_load<H: CompilerHost>(
             })
             .chain(remarks::collect_param_gate_remarks(&nir, &entry))
             .chain(remarks::collect_const_region_remarks(&nir, &entry))
+            .chain(remarks::collect_needless_unchecked_remarks(
+                &nir,
+                &entry,
+                &marked_calls,
+            ))
             .chain(
                 nir.specialization_cap
                     .as_ref()

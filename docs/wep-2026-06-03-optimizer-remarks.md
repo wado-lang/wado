@@ -207,6 +207,12 @@ Shipped:
 - [x] Surviving value-copy remarks with why + where, plus the survives / elided
   fixture pair at `-O2` (`remark_list_copy.wado`,
   `remark_scalarized_struct_copy.wado`).
+- [x] A needless `unchecked`: under `-f contract-checks`, a marked call whose
+  contract check the optimizer removed, while the call's own code survives
+  (`remarks::collect_needless_unchecked_remarks`,
+  `remark_unchecked_redundant.wado`). `lower::contract_checks` spans each
+  report a marked call's copy calls as that call, so the walk tells whose
+  check survives. The marker then removes nothing a guard has not.
 
 Next:
 
