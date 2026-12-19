@@ -181,6 +181,8 @@ pub affine struct Server<affine W: Waitable = Nothing> {
     /// sooner than each of them, and every deadline is a fixed timeout from
     /// when it is set, so there is at most one per timeout.
     timers: List<Mark>,
+    /// How many of the program's waitables are in `pending`.
+    programs: i32,
 }
 
 /// Listens on `address` for `ws://` connections. Port 0 lets the host pick
@@ -210,6 +212,7 @@ pub fn listen<affine W: Waitable = Nothing>(
         serials: 0,
         turn: 0,
         timers: [],
+        programs: 0,
     };
     server.accept_from(accepted);
     return Ok(server);
@@ -233,12 +236,14 @@ impl<affine W: Waitable> Server<W> {
     /// client only after waiting on something of its own hands it over here,
     /// and the other clients are served meanwhile.
     pub fn wait_for(&mut self, waitable: W) {
+        self.programs += 1;
         self.pending.insert(Pending::Program(waitable));
     }
 
     /// Waits for what a client does next, or for a waitable of the program's
     /// to be ready. None once there is nothing left to wait for: the listener
-    /// failed, and every client is gone.
+    /// failed, every client is gone, and every waitable of the program's was
+    /// returned.
     ///
     /// What the protocol answers on its own, a Pong or the echo of a Close, is
     /// queued before the events of the read that called for it are returned,
@@ -255,7 +260,7 @@ impl<affine W: Waitable> Server<W> {
             if self.pull() {
                 continue;
             }
-            if self.clients.is_empty() && self.acceptor matches { _::Failed } {
+            if self.clients.is_empty() && self.programs == 0 && self.acceptor matches { _::Failed } {
                 return null;
             }
             // Only a `Connecting` client waits on nothing of the server's.
@@ -306,6 +311,7 @@ impl<affine W: Waitable> Server<W> {
                     self.expire();
                 },
                 Program(waitable) => {
+                    self.programs -= 1;
                     return Option::Some(ServerEvent::Ready(waitable));
                 },
             }
@@ -756,8 +762,8 @@ impl<affine W: Waitable> Server<W> {
         return -1;
     }
 
-    /// Where the client a read or write in flight was for is: `remove` cancels
-    /// those of the client it removes.
+    /// Where the client is that a read or write in flight is for. It is there,
+    /// since `remove` cancels those of the client it removes.
     fn client(&self, id: &ClientId) -> i32 {
         let at = self.position(|client| client.id == *id);
         assert at >= 0;
