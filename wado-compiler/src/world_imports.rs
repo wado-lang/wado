@@ -129,8 +129,9 @@ fn brought_by_authored(flat: &FlatPackage) -> Vec<Authored> {
         }
         own.insert(key, imports);
     }
-    let authored_key =
-        |key: &FreeFunctionName| (functions.get(key)).is_some_and(|f| AuthoredKind::of(f).is_some());
+    let authored_key = |key: &FreeFunctionName| {
+        (functions.get(key)).is_some_and(|f| AuthoredKind::of(f).is_some())
+    };
     // What each function the author did not write brings in, through what
     // it calls, up to the first function the author wrote.
     let mut through = own.clone();
