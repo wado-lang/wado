@@ -277,6 +277,7 @@ mod tests {
     #[derive(serde::Deserialize)]
     struct SharedCases {
         matches: Vec<MatchCase>,
+        rooted_matches: Vec<MatchCase>,
         malformed: Vec<String>,
         not_names: Vec<String>,
     }
@@ -294,7 +295,7 @@ mod tests {
             "../../wado-compiler/lib/core/fs/path_pattern_cases.json"
         ))
         .expect("the shared cases must parse");
-        for case in cases.matches {
+        for case in cases.matches.into_iter().chain(cases.rooted_matches) {
             assert_eq!(
                 matches(&case.pattern, &case.path),
                 case.matches,
