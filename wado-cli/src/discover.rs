@@ -8,7 +8,7 @@ use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use wado_compiler::hashmap::{IndexMap, IndexSet};
-use wado_lsp::host::discovery::Disk;
+use wado_lsp::host::discovery::{Disk, relative_path};
 use wado_manifest::Manifest;
 use wado_path_pattern::{PathNames, PathNamesError, PathPattern, PathPatternError};
 
@@ -477,10 +477,11 @@ pub fn display_path(p: &Path) -> String {
     let stripped = normalised.trim_prefix("./");
     // Shell completion appends the separator to a directory argument, and a
     // path joined from one already ending in it arrives with several. The root
-    // is the one path a separator belongs to.
+    // is the one path a separator belongs to. The working directory is `.`,
+    // which an emptied spelling would no longer name.
     let trimmed = stripped.trim_end_matches('/');
     if trimmed.is_empty() {
-        return stripped.to_string();
+        return if stripped.is_empty() { "." } else { "/" }.to_string();
     }
     trimmed.to_string()
 }
@@ -502,7 +503,9 @@ pub fn spelled_names(path: &Path) -> Option<PathNames<'_>> {
 /// reads: matching, compiling and finding its package. A path free of `..` is
 /// kept as spelled. Where a `..` leads depends on the filesystem, so a path
 /// holding one is resolved there, then spelled from the working directory
-/// where it lies under it, or absolute where it does not.
+/// where it lies under it, or absolute where it does not, without the verbatim
+/// prefix Windows resolves to. A resolved name that is not UTF-8 is an error:
+/// no spelling of it reads back as the same file.
 #[expect(
     clippy::disallowed_methods,
     reason = "folding `..` as text is wrong past a symbolic link"
@@ -519,9 +522,17 @@ pub fn resolve_spelling(arg: &str) -> Result<String, CliExit> {
     let cwd = std::env::current_dir()
         .and_then(fs::canonicalize)
         .map_err(cannot)?;
-    Ok(display_path(
-        resolved.strip_prefix(&cwd).unwrap_or(&resolved),
-    ))
+    if resolved.to_str().is_none() {
+        return Err(CliExit::error(format!(
+            "cannot resolve '{arg}': it leads to a name that is not UTF-8"
+        )));
+    }
+    let base = if resolved.starts_with(&cwd) {
+        cwd.as_path()
+    } else {
+        Path::new("")
+    };
+    Ok(relative_path(base, &resolved))
 }
 
 /// Keep only the files under `dir`, dropping the packages left with none, and
@@ -1397,12 +1408,35 @@ mod tests {
         assert_eq!(resolve_spelling("src/a.wado").unwrap(), "src/a.wado");
     }
 
+    // The working directory is `.` however it is spelled: an empty spelling
+    // reads back as no directory at all.
+    #[test]
+    fn the_working_directory_is_spelled_as_a_dot() {
+        assert_eq!(resolve_spelling("./").unwrap(), ".");
+        assert_eq!(resolve_spelling("src/..").unwrap(), ".");
+    }
+
+    // A name that is not UTF-8 has no spelling the later steps read back.
+    #[cfg(unix)]
+    #[test]
+    fn a_parent_step_that_reaches_a_name_not_in_utf8_is_an_error() {
+        use std::os::unix::ffi::OsStrExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let bad = tmp.path().join(std::ffi::OsStr::from_bytes(b"bad\xff"));
+        fs::create_dir_all(bad.join("sub")).unwrap();
+        touch(&bad.join("f.wado"));
+        std::os::unix::fs::symlink(bad.join("sub"), tmp.path().join("link")).unwrap();
+        let spelled = display_path(&tmp.path().join("link/../f.wado"));
+        assert!(resolve_spelling(&spelled).is_err());
+    }
+
     #[test]
     fn a_trailing_separator_leaves_the_same_display_path() {
         assert_eq!(display_path(Path::new("pkg/tests/")), "pkg/tests");
         assert_eq!(display_path(Path::new("./pkg/tests/")), "pkg/tests");
         assert_eq!(display_path(Path::new("pkg/tests//")), "pkg/tests");
         assert_eq!(display_path(Path::new("/")), "/");
+        assert_eq!(display_path(Path::new("./")), ".");
     }
 
     fn retained(files: &[&str], dir: &str) -> Vec<String> {
