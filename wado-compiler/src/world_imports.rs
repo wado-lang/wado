@@ -169,7 +169,15 @@ fn brought_by_authored(flat: &FlatPackage, instantiated: &Instantiated) -> Vec<A
         })
         .collect();
     let roles: IndexMap<&Node, Role> = (functions.iter())
-        .map(|(key, func)| (key, Role::of(func, instance_of.contains_key(key))))
+        .map(|(key, func)| {
+            let role = match key {
+                Node::Template(id) if !instantiated.reached(id) => Role::Other,
+                Node::Template(_) | Node::Function(_) => {
+                    Role::of(func, instance_of.contains_key(key))
+                }
+            };
+            (key, role)
+        })
         .collect();
     let reach = Reach {
         own,
@@ -208,7 +216,8 @@ enum Role {
     /// An instance of a template of the program: it hands its caller what the
     /// type arguments the caller wrote select, which the template does not.
     Instance,
-    /// What the author did not write: it hands its caller all it brings in.
+    /// What the author did not write, or a template no root reaches: it hands
+    /// its caller all it brings in.
     Other,
 }
 

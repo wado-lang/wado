@@ -1,5 +1,5 @@
-//! Generic functions whose instances would never end, judged on the templates
-//! as written, whether or not anything instantiates them.
+//! Generic functions whose instances would never end, judged on the reached
+//! templates as written, whether or not anything instantiates them.
 
 use crate::elaborator::ExpandingSteps;
 use crate::tir::{TemplateId, TirExpr};
@@ -11,15 +11,17 @@ use super::func_inst::instance_substitution;
 use super::state::{ExpandingTemplate, Monomorphizer};
 
 impl Monomorphizer {
-    /// The templates refused by [`ExpandingSteps`] over the type arguments
-    /// each call in a template body gives its callee's parameters.
+    /// The reached templates refused by [`ExpandingSteps`] over the type
+    /// arguments each call in a template body gives its callee's parameters.
     pub(super) fn expanding_templates(
         &self,
         templates: &Templates,
         type_table: &mut TypeTable,
     ) -> Vec<ExpandingTemplate> {
         let mut steps = ExpandingSteps::default();
-        for (id, func_rc) in &templates.by_id {
+        let reached = (templates.by_id.iter())
+            .filter(|(id, _)| self.functions.reached_templates.contains(*id));
+        for (id, func_rc) in reached {
             let func = func_rc.borrow();
             let Some(body) = &func.body else {
                 continue;

@@ -62,6 +62,9 @@ pub(super) struct FuncInstState {
     /// is made whether or not anything instantiates the template, so what it
     /// brings in is judged at the template as written.
     pub closed_selections: IndexMap<TemplateId, IndexSet<(ModuleSource, String)>>,
+    /// The templates a root reaches, by a call naming one or by an instance
+    /// of one: what the checks that judge a generic body as written judge.
+    pub reached_templates: IndexSet<TemplateId>,
     /// Work queue of pending function instantiations, each a key of
     /// [`Self::instantiated`].
     pub pending: Vec<InstantiationKey>,
@@ -209,6 +212,7 @@ impl Monomorphizer {
                 instantiated: IndexMap::default(),
                 instantiated_homes: IndexMap::default(),
                 closed_selections: IndexMap::default(),
+                reached_templates: IndexSet::default(),
                 pending: Vec::new(),
                 trait_env,
                 templates: Rc::new(Templates::default()),

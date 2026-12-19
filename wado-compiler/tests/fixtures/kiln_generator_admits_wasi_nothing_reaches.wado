@@ -1,0 +1,11 @@
+// A generic function of an imported module is judged only once something the
+// generator reaches calls it, as a non-generic one is.
+
+use { hello } from "./sub/kiln/value.schema"
+    with {
+        generator: { module: "./sub/kiln/uncalled_generic_fs_generator.wado" },
+    };
+
+test {
+    assert hello() == 7;
+}

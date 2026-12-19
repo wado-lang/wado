@@ -715,23 +715,7 @@ impl Monomorphizer {
     ) {
         let mut type_table = module.type_table.borrow_mut();
         for func_rc in unrewritten.functions(module) {
-            let func = func_rc.borrow();
-            let Some(body) = &func.body else {
-                continue;
-            };
-            // A template's open calls are scanned once it is instantiated, in
-            // Phase 9; its closed ones now, whether or not anything does.
-            let template = func.is_template().then(|| {
-                func.template_id()
-                    .expect("a template has an identity a call selects")
-            });
-            InstantiationCollector {
-                mono: self,
-                generic_functions,
-                type_table: &mut type_table,
-                template: template.as_ref(),
-            }
-            .visit_block(body);
+            self.collect_sites_in(&func_rc.borrow(), generic_functions, &mut type_table);
         }
         let mut collector = InstantiationCollector {
             mono: self,
@@ -743,6 +727,34 @@ impl Monomorphizer {
         for global in unrewritten.globals(module) {
             collector.visit_expr(global.init.slot_expr());
         }
+    }
+
+    /// Queue what the reached `func` instantiates. A template's open calls are
+    /// scanned once it is instantiated; its closed ones now, whether or not
+    /// anything does.
+    pub(super) fn collect_sites_in(
+        &mut self,
+        func: &TirFunction,
+        generic_functions: &Templates,
+        type_table: &mut TypeTable,
+    ) {
+        let template = func.is_template().then(|| {
+            func.template_id()
+                .expect("a template has an identity a call selects")
+        });
+        if let Some(id) = &template {
+            self.functions.reached_templates.insert(id.clone());
+        }
+        let Some(body) = &func.body else {
+            return;
+        };
+        InstantiationCollector {
+            mono: self,
+            generic_functions,
+            type_table,
+            template: template.as_ref(),
+        }
+        .visit_block(body);
     }
 
     /// The template a call of `info` on the concrete `receiver` instantiates: a
