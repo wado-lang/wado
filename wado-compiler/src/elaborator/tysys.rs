@@ -1019,8 +1019,10 @@ impl<K: Clone + Eq + Hash> ExpandingSteps<K> {
         to: (K, TypeParamId),
         arg: TypeId,
     ) {
-        let mut params = Vec::new();
-        type_params_in(table, arg, &mut params);
+        // A projection (`K::Child`) is not counted: an impl settles what it
+        // names, so it need not be larger than `K`.
+        let mut params = IndexSet::default();
+        table.type_params_matched_in(arg, &mut params);
         for from in params {
             let from_node = (writer.clone(), from);
             self.steps.entry(from_node).or_default().push(to.clone());
@@ -1050,18 +1052,6 @@ fn for_each_application(table: &TypeTable, ty: TypeId, visit: &mut dyn FnMut(Def
     }
     for part in parts {
         for_each_application(table, part, visit);
-    }
-}
-
-/// The type parameters `ty` is built over, at any depth. A projection
-/// (`K::Child`) is not: an impl settles what it names, so it need not be
-/// larger than `K`, unlike what [`TypeTable::type_params_in`] counts.
-fn type_params_in(table: &TypeTable, ty: TypeId, params: &mut Vec<TypeParamId>) {
-    if let ResolvedType::TypeParam { id, .. } = table.get(ty) {
-        params.push(*id);
-    }
-    for part in constituents(table, ty).1 {
-        type_params_in(table, part, params);
     }
 }
 
