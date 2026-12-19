@@ -314,26 +314,67 @@ impl Drop for OpenQuestion<'_> {
     }
 }
 
-/// What a bound's `Self::Assoc` projects off at a call: the receiver, and the
-/// trait whose declaration wrote the constraint.
+/// What a bound's `Self::Assoc` projects off at a call: the receiver, the
+/// trait whose declaration wrote the constraint, and the arguments that trait
+/// stands at, as one interned tuple, where something settles them.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct SelfBinding {
     pub(super) type_id: TypeId,
     pub(super) declaring_trait: Option<DefId>,
+    pub(super) trait_args: Option<TypeId>,
 }
 
 impl SelfBinding {
-    /// A static call's: its target as written, which no receiver adjustment
-    /// reads through, so an `impl … for &A` answers there with `Self = &A`.
+    /// `target` as written, at arguments nothing settles. A static call's
+    /// target is one: no receiver adjustment reads through it, so an
+    /// `impl … for &A` answers there with `Self = &A`.
     pub(super) fn of_static(target: TypeId, declaring_trait: Option<DefId>) -> Self {
         Self {
             type_id: target,
             declaring_trait,
+            trait_args: None,
         }
+    }
+
+    /// The arguments `declaring_trait` stands at, one per parameter.
+    pub(super) fn trait_args_in(&self, table: &TypeTable) -> Option<Vec<TypeId>> {
+        table.as_tuple(self.trait_args?)
     }
 }
 
 impl TypeSystem {
+    /// [`SelfBinding`] for a clause `writer` wrote, which `subject` owes with
+    /// `writer`'s parameters standing as `space` says: `Self` is the subject
+    /// as written, `&A` on `impl … for &A`, and `Self::X` what its impl of
+    /// `writer` there binds, wherever it implements `writer` at other
+    /// arguments too.
+    pub(super) fn clause_self_binding(
+        &self,
+        subject: TypeId,
+        writer: DefId,
+        space: &ParamSpace,
+    ) -> SelfBinding {
+        // Flat, as an impl's arguments are keyed: a pack's tuple is its run.
+        let params = self.trait_env.trait_type_params(writer);
+        let mut table = self.type_table.borrow_mut();
+        let args = space
+            .iter()
+            .zip(params.iter())
+            .flat_map(|((_, arg), param)| {
+                if param.is_pack {
+                    table.elem_types_or_self(*arg)
+                } else {
+                    vec![*arg]
+                }
+            })
+            .collect();
+        SelfBinding {
+            type_id: subject,
+            declaring_trait: Some(writer),
+            trait_args: Some(table.make_tuple(args)),
+        }
+    }
+
     /// [`SelfBinding`] for a call on `receiver`, read past its references to
     /// the type an `impl` block targets.
     pub(super) fn base_self_binding(
@@ -341,10 +382,7 @@ impl TypeSystem {
         receiver: TypeId,
         declaring_trait: Option<DefId>,
     ) -> SelfBinding {
-        SelfBinding {
-            type_id: self.get_base_type(receiver),
-            declaring_trait,
-        }
+        SelfBinding::of_static(self.get_base_type(receiver), declaring_trait)
     }
 }
 
@@ -444,9 +482,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// Enforce a trait's associated-type bounds (`type X: Bound`) against an
     /// impl's bindings (`type X = Concrete`), skipping still-parametric
-    /// bindings. Only the bound's trait is checked, not its associated-type
-    /// equality constraints (`Iterator<Item = Self::Item>`). An affine binding
-    /// needs `affine type X`, parametric or not.
+    /// bindings, pins included (`type X: Iterator<Item = i32>`). An affine
+    /// binding needs `affine type X`, parametric or not.
     pub(super) fn enforce_impl_assoc_type_bounds(&mut self, impl_block: &ast::ImplBlock) {
         let Some(impl_site) = self.impl_family_site(impl_block) else {
             return;
@@ -494,6 +531,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.with_assoc_params(*owner, &decl.name, &decl.type_params, Some(site), |scope| {
                 let owed = scope.bounds_at(*owner, &decl.name, site, &sig.params);
                 scope.enforce_trait_refs(type_id, &owed, &binding.name, binding.span);
+                // A header whose arguments name no type is reported as such.
+                let Some(args) = &site.trait_args else {
+                    return;
+                };
+                scope.in_clause_space(*owner, args, &[], site.base, |e, self_binding| {
+                    for bound in &decl.bounds {
+                        e.enforce_assoc_type_bounds(
+                            type_id,
+                            bound,
+                            Some(self_binding),
+                            binding.span,
+                        );
+                    }
+                });
             });
         }
     }
@@ -592,28 +643,31 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .tysys
                 .bound_written(&bound)
                 .unwrap_or_else(|| FqTraitName::declared(self.tysys.resolutions.defs(), decl));
-            // Resolved in the space the clause was written in, which the chain
-            // from this impl's own arguments reaches: `X::Item` under `X = Feed`
-            // is what `impl Src for Feed` binds it to. A spelling carries none
-            // of that. A default the impl leaves to its trait reads `Self` as
-            // the target: `Add<Rhs = Self>` at `impl Add for P` is `Add<P>`.
-            let space = self.inherited_space(trait_decl, &arg_ids, &via, self_type);
             let pick = vec![true; bound.type_args.len()];
-            let binding = self
-                .tysys
-                .base_self_binding(self_type, Some(clause_writer(trait_decl, &via)));
-            let supertrait_trait = self.with_type_params_bound(&space, |e| {
-                e.with_self_binding(binding, |e| {
-                    e.trait_named_with_resolved_args(named, &bound, &pick)
-                })
-            });
-            let supertrait = self.tysys.resolutions.defs().name(decl).to_string();
-            if self
-                .tysys
-                .type_implements_trait(&self.annotate_ctx, self_type, &supertrait_trait)
-            {
+            let implements =
+                self.in_clause_space(trait_decl, &arg_ids, &via, self_type, |e, binding| {
+                    let supertrait_trait = e.trait_named_with_resolved_args(named, &bound, &pick);
+                    let implements = e.tysys.type_implements_trait(
+                        &e.annotate_ctx,
+                        self_type,
+                        &supertrait_trait,
+                    );
+                    // The clause's pins are owed as its arguments are:
+                    // `Mul<Output = Self>` asks `Output` to be the target.
+                    if implements {
+                        e.enforce_assoc_type_bounds(
+                            self_type,
+                            &bound,
+                            Some(binding),
+                            impl_block.span,
+                        );
+                    }
+                    implements
+                });
+            if implements {
                 continue;
             }
+            let supertrait = self.tysys.resolutions.defs().name(decl).to_string();
             let type_name = self.tysys.type_id_to_string(self_type);
             let reason = self.tysys.trait_unimpl_reason_chain(
                 &self.annotate_ctx,
@@ -630,6 +684,29 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 span: impl_block.span,
             });
         }
+    }
+
+    /// Run `body` where a clause an impl owes is read: `root`'s parameters at
+    /// `args`, each step of `via` resolved in turn, and `Self` the `subject` as
+    /// the trait writing the clause sees it. A spelling carries none of that:
+    /// `X::Item` under `X = Feed` is what `impl Src for Feed` binds it to, and
+    /// a default left to the trait reads `Self` as the target (`Add<Rhs =
+    /// Self>` at `impl Add for P` is `Add<P>`).
+    fn in_clause_space<R>(
+        &mut self,
+        root: DefId,
+        args: &[TypeId],
+        via: &[ViaClause],
+        subject: TypeId,
+        body: impl FnOnce(&mut Self, SelfBinding) -> R,
+    ) -> R {
+        let space = self.inherited_space(root, args, via, subject);
+        let binding = self
+            .tysys
+            .clause_self_binding(subject, clause_writer(root, via), &space);
+        self.with_type_params_bound(&space, |e| {
+            e.with_self_binding(binding, |e| body(e, binding))
+        })
     }
 
     /// Require each method an impl writes for its trait to take and return
@@ -3431,10 +3508,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     // `Self` in the clause, or in a default the chain fills, is
                     // the subject: `Make<Self::Base>` asks the subject's own
                     // `Base`, as its impl answers it.
-                    let binding = self
-                        .tysys
-                        .base_self_binding(subject, Some(clause_writer(root, &via)));
                     let space = self.inherited_space(root, &root_args, &via, subject);
+                    let binding =
+                        self.tysys
+                            .clause_self_binding(subject, clause_writer(root, &via), &space);
                     self.with_type_params_bound(&space, |e| {
                         let inherited = e.tysys.bound_written(&bound).map(|trait_| {
                             e.with_self_binding(binding, |e| {
@@ -3532,10 +3609,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 subject,
             } => {
                 let params = self.trait_ref_params(trait_, written);
-                let implementing = SelfBinding {
-                    type_id: subject,
-                    declaring_trait: Some(trait_),
-                };
+                let implementing = SelfBinding::of_static(subject, Some(trait_));
                 self.enforce_fn_bounds(&params, &type_args, Some(implementing), span);
                 self.enforce_type_arg_bounds(
                     &params,
@@ -3983,10 +4057,36 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// supertrait's impl binds it. A receiver that is this frame's parameter
     /// declares it through its bounds.
     fn self_declares(&self, binding: SelfBinding, assoc: &str) -> bool {
+        // The frame is the impl the binding stands on, which binds it itself.
+        let trait_ctx = &self.annotate_ctx.trait_ctx;
+        if trait_ctx.self_type == Some(binding.type_id)
+            && trait_ctx.self_trait == binding.declaring_trait
+            && trait_ctx.assoc_type_bindings.binds(assoc)
+        {
+            return true;
+        }
         let mut table = self.tysys.type_table.borrow_mut();
+<<<<<<< HEAD
         let answered = binding.declaring_trait.is_some_and(|trait_| {
+||||||| 1df3b9a9f32
+        let registered = binding.declaring_trait.is_some_and(|trait_| {
+=======
+        let trait_args = binding.trait_args_in(&table);
+        let registered = binding.declaring_trait.is_some_and(|trait_| {
+>>>>>>> origin/main
             table
+<<<<<<< HEAD
                 .answer_projection(binding.type_id, &trait_, None, assoc, &[])
+||||||| 1df3b9a9f32
+                .resolve_trait_assoc_type_of_instance(binding.type_id, &trait_, None, assoc)
+=======
+                .resolve_trait_assoc_type_of_instance(
+                    binding.type_id,
+                    &trait_,
+                    trait_args.as_deref(),
+                    assoc,
+                )
+>>>>>>> origin/main
                 .is_some()
         }) || table.member_by_name(binding.type_id, assoc).is_some();
         drop(table);
@@ -3996,6 +4096,616 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .is_some()
     }
 
+<<<<<<< HEAD
+||||||| 1df3b9a9f32
+    /// Whether `type_arg` satisfies `trait_name`, registering its associated
+    /// types when it does. Asking is what records an on-demand derivation
+    /// request, so callers that do not report the answer still ask.
+    pub(super) fn check_and_register_bound(
+        &mut self,
+        type_arg: TypeId,
+        trait_: &FqTraitName,
+    ) -> bool {
+        if !self
+            .tysys
+            .type_implements_trait(&self.annotate_ctx, type_arg, trait_)
+        {
+            return false;
+        }
+        let Some(decl) = trait_.canonical() else {
+            return true;
+        };
+        self.register_assoc_types_for_concrete_type_and_trait(type_arg, decl);
+        true
+    }
+
+    /// Register associated type resolutions for a concrete type instantiating a trait.
+    /// For example, when `List<u8>` implements `IntoIterator`, registers:
+    /// - (List<u8>, "Item") → u8
+    /// - (List<u8>, "Iter") → `ListIter`<u8>
+    ///
+    /// This enables the monomorphizer to resolve `I::Iter` → `ListIter<u8>` when `I = List<u8>`.
+    pub(super) fn register_assoc_types_for_concrete_type_and_trait(
+        &mut self,
+        concrete_type_id: TypeId,
+        trait_: DefId,
+    ) {
+        // A reference is keyed by its referent's head, under its own kind.
+        let reference = {
+            let tt = self.tysys.type_table.borrow();
+            tt.ref_kind(concrete_type_id)
+                .zip(tt.ref_pointee(concrete_type_id))
+        };
+        let referent = reference.map(|(_, referent)| referent);
+        // A newtype inherits its immediate base's impls, so the chain answers a
+        // link at a time and the nearest link carrying one wins. Registration
+        // (below) still uses concrete_type_id so the monomorphizer can resolve
+        // e.g. `MyBytes::Iter` when `MyBytes` is a newtype over `List<u8>`.
+        let links: Vec<(FqTypeName, Vec<TypeId>)> = {
+            let tt = self.tysys.type_table.borrow();
+            let list_name = tt.compiler_struct_fq_name(CompilerItem::List);
+            std::iter::successors(Some(referent.unwrap_or(concrete_type_id)), |&link| {
+                tt.link_below(link)
+            })
+            .filter_map(|link| {
+                if let Some((_, type_args)) = tt.instance_parts(link) {
+                    return Some((tt.fq_type_name(link).head_only(), type_args.to_vec()));
+                }
+                match tt.get(link) {
+                    // Primitives (`i32`, `f64`, `bool`, ...) can implement traits
+                    // with associated types just like structs. Without this arm,
+                    // a generic call like `parse_range::<i32>(...)` would skip
+                    // the `i32::Err = ParseIntError` registration and leave
+                    // `T::Err` unresolved at the caller's binding site.
+                    ResolvedType::Struct { .. } | ResolvedType::Primitive(_) => {
+                        Some((tt.fq_type_name(link), vec![]))
+                    }
+                    ResolvedType::Newtype { .. } => Some((
+                        tt.fq_type_name(link).head_only(),
+                        tt.declared_type_args(link).unwrap_or_default(),
+                    )),
+                    ResolvedType::BuiltinArray(elem) => Some((list_name.clone(), vec![*elem])),
+                    _ => None,
+                }
+            })
+            .collect()
+        };
+
+        // Collect matching impl block info (avoids borrow conflicts during resolution)
+        struct ImplInfo {
+            def: DefId,
+            /// Each declared parameter and its slot, so the instantiation binds
+            /// it by what the target puts there. `None` for a parameter that
+            /// fills no slot.
+            type_params: Vec<(ast::GenericParam, Option<u32>)>,
+            assoc_types: Vec<ast::AssociatedTypeBinding>,
+            /// The trait this block implements, as its own header names it —
+            /// the key the registration must use.
+            trait_key: DefId,
+            /// The written trait reference and the impl's target, so the
+            /// registration can name the instantiation the block implements.
+            trait_type: ast::Type,
+            target: ast::Type,
+        }
+        let trait_env = self.tysys.trait_env.clone();
+        let mut concrete_type_args = vec![];
+        let mut impl_infos: Vec<ImplInfo> = vec![];
+        for (type_name, link_args) in links {
+            let receiver = match reference {
+                Some((kind, _)) => Receiver::RefTo(kind, type_name),
+                None => Receiver::Type(type_name),
+            };
+            concrete_type_args = link_args;
+            let mut result = vec![];
+            {
+                let entries = trait_env.entries_by_receiver_vec(&receiver);
+                for entry in entries {
+                    let header = &trait_env.impl_headers[&entry];
+                    if header.trait_def() == Some(trait_) && !header.associated_types.is_empty() {
+                        // The receiver is keyed by head, so every impl on
+                        // `List<_>` answers here, including ones implementing
+                        // an instantiation this one contradicts.
+                        if !self.tysys.impl_reaches(
+                            &self.annotate_ctx,
+                            entry,
+                            Some(&concrete_type_args),
+                        ) {
+                            continue;
+                        }
+                        let slots = ImplParamSlots::of(&header.ty, &header.type_params);
+                        let type_params: Vec<(ast::GenericParam, Option<u32>)> = header
+                            .type_params
+                            .iter()
+                            .map(|param| (param.clone(), slots.of_name(&param.name)))
+                            .collect();
+                        let Some(trait_key) = header.trait_def() else {
+                            continue;
+                        };
+                        let Some(trait_type) = header.trait_ty().cloned() else {
+                            continue;
+                        };
+                        result.push(ImplInfo {
+                            def: entry,
+                            type_params,
+                            assoc_types: header.associated_types.clone(),
+                            trait_key,
+                            trait_type,
+                            target: header.ty.clone(),
+                        });
+                    }
+                }
+            }
+            impl_infos = result;
+            if !impl_infos.is_empty() {
+                break;
+            }
+        }
+        let answered_by_own_impl = !impl_infos.is_empty();
+
+        for info in impl_infos {
+            let mut scope = self.enter_inherited_type_param_scope();
+
+            // `Self` in `type Output = Self;` is the type being registered for,
+            // not whatever the enclosing frame was implementing — and the trait
+            // it projects `Self::Assoc` off is the one this block implements.
+            let implementing = SelfBinding {
+                type_id: concrete_type_id,
+                declaring_trait: Some(info.trait_key),
+            };
+            scope.set_self_binding(implementing);
+
+            // `impl<T> IntoIterator for List<T>` registering for `List<u8>`
+            // binds `T` to `u8`, and `impl<T> Tr for Wrap<Option<T>>` for
+            // `Wrap<Option<S>>` binds `T` to `S`: the target, matched at any
+            // depth, says what each slot holds.
+            let slots = scope
+                .tysys
+                .impl_slots(&scope.annotate_ctx, info.def, &concrete_type_args);
+            for (param, slot) in &info.type_params {
+                let Some(slot) = *slot else {
+                    continue;
+                };
+                let id = TypeParamId {
+                    owner: info.def,
+                    index: slot,
+                };
+                let Some(&arg) = slots.get(&id) else {
+                    continue;
+                };
+                let bounds = ScopedBound::pin_declared(param, Some(implementing));
+                let param_ref = ParamRef::declared(param, &scope.tysys.resolutions);
+                let binder = BinderInScope::standing_for(slot, arg, &param_ref);
+                scope.bind_param(&param.name, binder, bounds);
+            }
+
+            let trait_ref = scope.impl_trait_ref(&info.trait_type, &info.target, info.trait_key);
+            scope.register_assoc_types(concrete_type_id, &trait_ref, &info.assoc_types);
+        }
+        // An impl written for a reference answers it alone, as it does in
+        // dispatch.
+        if referent.is_some() && answered_by_own_impl {
+            return;
+        }
+
+        // Also check blanket impls: `impl<I: Trait> OtherTrait for I`, which
+        // applies to `StrUtf8ByteIter`, and `impl<I: Trait> OtherTrait for &I`,
+        // which applies to a reference whose referent keeps the bounds.
+        struct BlanketImplInfo {
+            blanket_param: ParamRef,
+            blanket_param_bounds: Vec<ast::TraitBound>,
+            assoc_types: Vec<ast::AssociatedTypeBinding>,
+            /// The trait this blanket implements, as its own header names it.
+            trait_key: DefId,
+            trait_type: ast::Type,
+            target: ast::Type,
+        }
+        let (blanket_receiver, blanket_subject) = match reference {
+            Some((kind, referent)) => (
+                BlanketReceiver::Ref {
+                    is_mut: kind == RefKind::Mut,
+                },
+                referent,
+            ),
+            None => (BlanketReceiver::Value, concrete_type_id),
+        };
+        let blanket_infos: Vec<BlanketImplInfo> = {
+            let mut result = vec![];
+            for blanket in trait_env.blanket_impls.get(&trait_).into_iter().flatten() {
+                let header = &trait_env.impl_headers[&blanket.def];
+                if header.associated_types.is_empty() || blanket.receiver != blanket_receiver {
+                    continue;
+                }
+                // A value blanket with no bound reaches every type, and is
+                // answered where its parameter is bound.
+                let Some(blanket_param) = header.type_params.iter().find(|tp| {
+                    tp.name == blanket.param && (reference.is_some() || !tp.bounds.is_empty())
+                }) else {
+                    continue;
+                };
+                let bounds_ok = blanket_param.bounds.iter().all(|bound| {
+                    self.tysys.bound_written(bound).is_some_and(|trait_| {
+                        self.tysys.type_implements_trait(
+                            &self.annotate_ctx,
+                            blanket_subject,
+                            &trait_,
+                        )
+                    })
+                });
+                if !bounds_ok {
+                    continue;
+                }
+                let (Some(trait_key), Some(trait_type)) = (header.trait_def(), header.trait_ty())
+                else {
+                    continue;
+                };
+                result.push(BlanketImplInfo {
+                    blanket_param: ParamRef::of(blanket.def, &blanket_param.name),
+                    blanket_param_bounds: blanket_param.bounds.clone(),
+                    assoc_types: header.associated_types.clone(),
+                    trait_key,
+                    trait_type: trait_type.clone(),
+                    target: header.ty.clone(),
+                });
+            }
+            result
+        };
+        // A reference no blanket reaches answers through what it points to.
+        if let Some(referent) = referent
+            && blanket_infos.is_empty()
+        {
+            return self.register_assoc_types_for_concrete_type_and_trait(referent, trait_);
+        }
+
+        for info in blanket_infos {
+            let mut scope = self.enter_inherited_type_param_scope();
+
+            // `Self` is the type registered for, and the blanket's parameter
+            // the type its bounds were checked on: the same type, or what a
+            // reference points to.
+            let implementing = SelfBinding {
+                type_id: concrete_type_id,
+                declaring_trait: Some(info.trait_key),
+            };
+            scope.set_self_binding(implementing);
+            scope.bind_param(
+                &info.blanket_param.name,
+                BinderInScope::standing_for(0, blanket_subject, &info.blanket_param),
+                ScopedBound::pin_all(&info.blanket_param_bounds, Some(implementing)),
+            );
+
+            let trait_ref = scope.impl_trait_ref(&info.trait_type, &info.target, info.trait_key);
+            scope.register_assoc_types(concrete_type_id, &trait_ref, &info.assoc_types);
+        }
+    }
+
+    /// Record each of `bindings` that resolves to a concrete type as `concrete`'s
+    /// associated type under `trait_ref`.
+    fn register_assoc_types(
+        &mut self,
+        concrete: TypeId,
+        trait_ref: &TraitRef,
+        bindings: &[ast::AssociatedTypeBinding],
+    ) {
+        let impl_site = (
+            trait_ref.decl,
+            self.family_site(trait_ref.decl, concrete, &trait_ref.args),
+        );
+        for binding in bindings {
+            let resolved_id = self.resolve_assoc_binding(Some(&impl_site), binding);
+            let mut table = self.tysys.type_table.borrow_mut();
+            if table.binding_is_concrete(resolved_id) {
+                table.register_assoc_type_resolution(
+                    concrete,
+                    trait_ref.clone(),
+                    binding.name.clone(),
+                    resolved_id,
+                );
+            }
+        }
+    }
+
+=======
+    /// Whether `type_arg` satisfies `trait_name`, registering its associated
+    /// types when it does. Asking is what records an on-demand derivation
+    /// request, so callers that do not report the answer still ask.
+    pub(super) fn check_and_register_bound(
+        &mut self,
+        type_arg: TypeId,
+        trait_: &FqTraitName,
+    ) -> bool {
+        if !self
+            .tysys
+            .type_implements_trait(&self.annotate_ctx, type_arg, trait_)
+        {
+            return false;
+        }
+        let Some(decl) = trait_.canonical() else {
+            return true;
+        };
+        self.register_assoc_types_for_concrete_type_and_trait(type_arg, decl);
+        true
+    }
+
+    /// Register associated type resolutions for a concrete type instantiating a trait.
+    /// For example, when `List<u8>` implements `IntoIterator`, registers:
+    /// - (List<u8>, "Item") → u8
+    /// - (List<u8>, "Iter") → `ListIter`<u8>
+    ///
+    /// This enables the monomorphizer to resolve `I::Iter` → `ListIter<u8>` when `I = List<u8>`.
+    pub(super) fn register_assoc_types_for_concrete_type_and_trait(
+        &mut self,
+        concrete_type_id: TypeId,
+        trait_: DefId,
+    ) {
+        // A reference is keyed by its referent's head, under its own kind.
+        let reference = {
+            let tt = self.tysys.type_table.borrow();
+            tt.ref_kind(concrete_type_id)
+                .zip(tt.ref_pointee(concrete_type_id))
+        };
+        let referent = reference.map(|(_, referent)| referent);
+        // A newtype inherits its immediate base's impls, so the chain answers a
+        // link at a time and the nearest link carrying one wins. Registration
+        // (below) still uses concrete_type_id so the monomorphizer can resolve
+        // e.g. `MyBytes::Iter` when `MyBytes` is a newtype over `List<u8>`.
+        let links: Vec<(FqTypeName, Vec<TypeId>)> = {
+            let tt = self.tysys.type_table.borrow();
+            let list_name = tt.compiler_struct_fq_name(CompilerItem::List);
+            std::iter::successors(Some(referent.unwrap_or(concrete_type_id)), |&link| {
+                tt.link_below(link)
+            })
+            .filter_map(|link| {
+                if let Some((_, type_args)) = tt.instance_parts(link) {
+                    return Some((tt.fq_type_name(link).head_only(), type_args.to_vec()));
+                }
+                match tt.get(link) {
+                    // Primitives (`i32`, `f64`, `bool`, ...) can implement traits
+                    // with associated types just like structs. Without this arm,
+                    // a generic call like `parse_range::<i32>(...)` would skip
+                    // the `i32::Err = ParseIntError` registration and leave
+                    // `T::Err` unresolved at the caller's binding site.
+                    ResolvedType::Struct { .. } | ResolvedType::Primitive(_) => {
+                        Some((tt.fq_type_name(link), vec![]))
+                    }
+                    ResolvedType::Newtype { .. } => Some((
+                        tt.fq_type_name(link).head_only(),
+                        tt.declared_type_args(link).unwrap_or_default(),
+                    )),
+                    ResolvedType::BuiltinArray(elem) => Some((list_name.clone(), vec![*elem])),
+                    _ => None,
+                }
+            })
+            .collect()
+        };
+
+        // Collect matching impl block info (avoids borrow conflicts during resolution)
+        struct ImplInfo {
+            def: DefId,
+            /// Each declared parameter and its slot, so the instantiation binds
+            /// it by what the target puts there. `None` for a parameter that
+            /// fills no slot.
+            type_params: Vec<(ast::GenericParam, Option<u32>)>,
+            assoc_types: Vec<ast::AssociatedTypeBinding>,
+            /// The trait this block implements, as its own header names it —
+            /// the key the registration must use.
+            trait_key: DefId,
+            /// The written trait reference and the impl's target, so the
+            /// registration can name the instantiation the block implements.
+            trait_type: ast::Type,
+            target: ast::Type,
+        }
+        let trait_env = self.tysys.trait_env.clone();
+        let mut concrete_type_args = vec![];
+        let mut impl_infos: Vec<ImplInfo> = vec![];
+        for (type_name, link_args) in links {
+            let receiver = match reference {
+                Some((kind, _)) => Receiver::RefTo(kind, type_name),
+                None => Receiver::Type(type_name),
+            };
+            concrete_type_args = link_args;
+            let mut result = vec![];
+            {
+                let entries = trait_env.entries_by_receiver_vec(&receiver);
+                for entry in entries {
+                    let header = &trait_env.impl_headers[&entry];
+                    if header.trait_def() == Some(trait_) && !header.associated_types.is_empty() {
+                        // The receiver is keyed by head, so every impl on
+                        // `List<_>` answers here, including ones implementing
+                        // an instantiation this one contradicts.
+                        if !self.tysys.impl_reaches(
+                            &self.annotate_ctx,
+                            entry,
+                            Some(&concrete_type_args),
+                        ) {
+                            continue;
+                        }
+                        let slots = ImplParamSlots::of(&header.ty, &header.type_params);
+                        let type_params: Vec<(ast::GenericParam, Option<u32>)> = header
+                            .type_params
+                            .iter()
+                            .map(|param| (param.clone(), slots.of_name(&param.name)))
+                            .collect();
+                        let Some(trait_key) = header.trait_def() else {
+                            continue;
+                        };
+                        let Some(trait_type) = header.trait_ty().cloned() else {
+                            continue;
+                        };
+                        result.push(ImplInfo {
+                            def: entry,
+                            type_params,
+                            assoc_types: header.associated_types.clone(),
+                            trait_key,
+                            trait_type,
+                            target: header.ty.clone(),
+                        });
+                    }
+                }
+            }
+            impl_infos = result;
+            if !impl_infos.is_empty() {
+                break;
+            }
+        }
+        let answered_by_own_impl = !impl_infos.is_empty();
+
+        for info in impl_infos {
+            let mut scope = self.enter_inherited_type_param_scope();
+
+            // `Self` in `type Output = Self;` is the type being registered for,
+            // not whatever the enclosing frame was implementing — and the trait
+            // it projects `Self::Assoc` off is the one this block implements.
+            let implementing = SelfBinding::of_static(concrete_type_id, Some(info.trait_key));
+            scope.set_self_binding(implementing);
+
+            // `impl<T> IntoIterator for List<T>` registering for `List<u8>`
+            // binds `T` to `u8`, and `impl<T> Tr for Wrap<Option<T>>` for
+            // `Wrap<Option<S>>` binds `T` to `S`: the target, matched at any
+            // depth, says what each slot holds.
+            let slots = scope
+                .tysys
+                .impl_slots(&scope.annotate_ctx, info.def, &concrete_type_args);
+            for (param, slot) in &info.type_params {
+                let Some(slot) = *slot else {
+                    continue;
+                };
+                let id = TypeParamId {
+                    owner: info.def,
+                    index: slot,
+                };
+                let Some(&arg) = slots.get(&id) else {
+                    continue;
+                };
+                let bounds = ScopedBound::pin_declared(param, Some(implementing));
+                let param_ref = ParamRef::declared(param, &scope.tysys.resolutions);
+                let binder = BinderInScope::standing_for(slot, arg, &param_ref);
+                scope.bind_param(&param.name, binder, bounds);
+            }
+
+            let trait_ref = scope.impl_trait_ref(&info.trait_type, &info.target, info.trait_key);
+            scope.register_assoc_types(concrete_type_id, &trait_ref, &info.assoc_types);
+        }
+        // An impl written for a reference answers it alone, as it does in
+        // dispatch.
+        if referent.is_some() && answered_by_own_impl {
+            return;
+        }
+
+        // Also check blanket impls: `impl<I: Trait> OtherTrait for I`, which
+        // applies to `StrUtf8ByteIter`, and `impl<I: Trait> OtherTrait for &I`,
+        // which applies to a reference whose referent keeps the bounds.
+        struct BlanketImplInfo {
+            blanket_param: ParamRef,
+            blanket_param_bounds: Vec<ast::TraitBound>,
+            assoc_types: Vec<ast::AssociatedTypeBinding>,
+            /// The trait this blanket implements, as its own header names it.
+            trait_key: DefId,
+            trait_type: ast::Type,
+            target: ast::Type,
+        }
+        let (blanket_receiver, blanket_subject) = match reference {
+            Some((kind, referent)) => (
+                BlanketReceiver::Ref {
+                    is_mut: kind == RefKind::Mut,
+                },
+                referent,
+            ),
+            None => (BlanketReceiver::Value, concrete_type_id),
+        };
+        let blanket_infos: Vec<BlanketImplInfo> = {
+            let mut result = vec![];
+            for blanket in trait_env.blanket_impls.get(&trait_).into_iter().flatten() {
+                let header = &trait_env.impl_headers[&blanket.def];
+                if header.associated_types.is_empty() || blanket.receiver != blanket_receiver {
+                    continue;
+                }
+                // A value blanket with no bound reaches every type, and is
+                // answered where its parameter is bound.
+                let Some(blanket_param) = header.type_params.iter().find(|tp| {
+                    tp.name == blanket.param && (reference.is_some() || !tp.bounds.is_empty())
+                }) else {
+                    continue;
+                };
+                let bounds_ok = blanket_param.bounds.iter().all(|bound| {
+                    self.tysys.bound_written(bound).is_some_and(|trait_| {
+                        self.tysys.type_implements_trait(
+                            &self.annotate_ctx,
+                            blanket_subject,
+                            &trait_,
+                        )
+                    })
+                });
+                if !bounds_ok {
+                    continue;
+                }
+                let (Some(trait_key), Some(trait_type)) = (header.trait_def(), header.trait_ty())
+                else {
+                    continue;
+                };
+                result.push(BlanketImplInfo {
+                    blanket_param: ParamRef::of(blanket.def, &blanket_param.name),
+                    blanket_param_bounds: blanket_param.bounds.clone(),
+                    assoc_types: header.associated_types.clone(),
+                    trait_key,
+                    trait_type: trait_type.clone(),
+                    target: header.ty.clone(),
+                });
+            }
+            result
+        };
+        // A reference no blanket reaches answers through what it points to.
+        if let Some(referent) = referent
+            && blanket_infos.is_empty()
+        {
+            return self.register_assoc_types_for_concrete_type_and_trait(referent, trait_);
+        }
+
+        for info in blanket_infos {
+            let mut scope = self.enter_inherited_type_param_scope();
+
+            // `Self` is the type registered for, and the blanket's parameter
+            // the type its bounds were checked on: the same type, or what a
+            // reference points to.
+            let implementing = SelfBinding::of_static(concrete_type_id, Some(info.trait_key));
+            scope.set_self_binding(implementing);
+            scope.bind_param(
+                &info.blanket_param.name,
+                BinderInScope::standing_for(0, blanket_subject, &info.blanket_param),
+                ScopedBound::pin_all(&info.blanket_param_bounds, Some(implementing)),
+            );
+
+            let trait_ref = scope.impl_trait_ref(&info.trait_type, &info.target, info.trait_key);
+            scope.register_assoc_types(concrete_type_id, &trait_ref, &info.assoc_types);
+        }
+    }
+
+    /// Record each of `bindings` that resolves to a concrete type as `concrete`'s
+    /// associated type under `trait_ref`.
+    fn register_assoc_types(
+        &mut self,
+        concrete: TypeId,
+        trait_ref: &TraitRef,
+        bindings: &[ast::AssociatedTypeBinding],
+    ) {
+        let impl_site = (
+            trait_ref.decl,
+            self.family_site(trait_ref.decl, concrete, &trait_ref.args),
+        );
+        for binding in bindings {
+            let resolved_id = self.resolve_assoc_binding(Some(&impl_site), binding);
+            let mut table = self.tysys.type_table.borrow_mut();
+            if table.binding_is_concrete(resolved_id) {
+                table.register_assoc_type_resolution(
+                    concrete,
+                    trait_ref.clone(),
+                    binding.name.clone(),
+                    resolved_id,
+                );
+            }
+        }
+    }
+
+>>>>>>> origin/main
     /// Whether the right operand is a value of the receiver's own type, and no
     /// impl written for the receiver answers `trait_` at its defaults, so that
     /// only a derived impl can answer the pair.

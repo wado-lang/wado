@@ -323,10 +323,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .trait_env
             .assoc_type_decl(&owning_trait, &assoc_name)
             .expect("a projection's trait declares its associated type");
-        let written_self = Some(SelfBinding {
-            type_id: param_id,
-            declaring_trait: Some(owning_trait),
-        });
+        let written_self = Some(SelfBinding::of_static(param_id, Some(owning_trait)));
         let mut space = declaring.space.clone();
         let resolutions = &self.tysys.resolutions;
         space.extend(
@@ -1023,10 +1020,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 name: method_name,
                 span,
                 type_args: &type_args,
-                self_binding: Some(SelfBinding {
-                    type_id: self.tysys.get_base_type(receiver),
-                    declaring_trait: trait_name.as_ref().and_then(FqTraitName::canonical),
-                }),
+                self_binding: Some(self.tysys.base_self_binding(
+                    receiver,
+                    trait_name.as_ref().and_then(FqTraitName::canonical),
+                )),
                 impl_args: &impl_args,
             },
             expected_at_base.map(|expected| ExpectedReturn {
@@ -1063,10 +1060,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .make_ref_of(kind, base_type_id),
             None => base_type_id,
         };
-        let self_binding = SelfBinding {
-            type_id: self_type,
-            declaring_trait: trait_name.as_ref().and_then(FqTraitName::canonical),
-        };
+        let self_binding = SelfBinding::of_static(
+            self_type,
+            trait_name.as_ref().and_then(FqTraitName::canonical),
+        );
         // Solved only where the call leaves a default out. `Iterator::collect`
         // would otherwise resolve `= List<Self::Item>` here, before the call's
         // own inference settles the receiver.

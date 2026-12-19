@@ -56,6 +56,14 @@ pub(super) struct FuncInstState {
     /// Each queued instance's `(module, mangled name)` to its template: two keys
     /// can name one body, never two templates.
     pub instantiated_homes: IndexMap<(ModuleSource, String), TemplateId>,
+    /// Each template's calls whose type arguments are closed, as the
+    /// `(module, mangled name)` of the instance each selects. Such an instance
+    /// is made whether or not anything instantiates the template, so what it
+    /// brings in is judged at the template as written.
+    pub closed_selections: IndexMap<TemplateId, IndexSet<(ModuleSource, String)>>,
+    /// The templates a root reaches, by a call naming one or by an instance
+    /// of one: what the checks that judge a generic body as written judge.
+    pub reached_templates: IndexSet<TemplateId>,
     /// Work queue of pending function instantiations, each a key of
     /// [`Self::instantiated`].
     pub pending: Vec<InstantiationKey>,
@@ -142,10 +150,11 @@ pub(super) struct Monomorphizer {
     /// Template local slots an unrolled copy already holds; shared, since a
     /// nested unroll competes for the same slots. Cleared per instantiation.
     pub unrolled_local_claims: RefCell<IndexSet<u32>>,
-    /// The first template asked for at type arguments nested past
-    /// [`MAX_INSTANCE_TYPE_DEPTH`] or grown past [`MAX_INSTANCE_TYPE_SIZE`],
-    /// which is left uninstantiated.
-    pub expanding: Option<ExpandingTemplate>,
+    /// The templates whose instances never end: those the templates' calls
+    /// refuse as written, else the first asked for at type arguments nested
+    /// past [`MAX_INSTANCE_TYPE_DEPTH`] or grown past
+    /// [`MAX_INSTANCE_TYPE_SIZE`], which is left uninstantiated.
+    pub expanding: Vec<ExpandingTemplate>,
     /// The module of the function whose body is being substituted, where a
     /// diagnostic on that body lands.
     pub instantiating_module: Option<ModuleSource>,
@@ -200,6 +209,8 @@ impl Monomorphizer {
             functions: FuncInstState {
                 instantiated: IndexMap::default(),
                 instantiated_homes: IndexMap::default(),
+                closed_selections: IndexMap::default(),
+                reached_templates: IndexSet::default(),
                 pending: Vec::new(),
                 trait_env,
                 templates: Rc::new(Templates::default()),
@@ -212,7 +223,7 @@ impl Monomorphizer {
             current_param_substitution_key: IndexMap::default(),
             pack_splice_bindings: RefCell::new(IndexMap::default()),
             unrolled_local_claims: RefCell::new(IndexSet::default()),
-            expanding: None,
+            expanding: Vec::new(),
             instantiating_module: None,
             outranked_calls: RefCell::new(Vec::new()),
         }
@@ -333,14 +344,14 @@ impl Monomorphizer {
         // Named but never queued: the calls still rewrite onto the name, and
         // the pipeline bails before anything reads the missing body.
         if Self::nests_past_bound(&key, type_table) {
-            if self.expanding.is_none() {
+            if self.expanding.is_empty() {
                 let func = self
                     .functions
                     .templates
                     .get(&template)
                     .expect("a queued instance's template is registered")
                     .borrow();
-                self.expanding = Some(ExpandingTemplate {
+                self.expanding.push(ExpandingTemplate {
                     module_source: func.module_source.clone(),
                     name: func.name.clone(),
                     span: func.span,

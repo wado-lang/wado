@@ -130,6 +130,7 @@ pub fn translate(
         coverage_section,
         demanded_imports_section,
         codegen_flags,
+        marked_calls: _,
         heat_map,
         skip_validation,
         target_world,

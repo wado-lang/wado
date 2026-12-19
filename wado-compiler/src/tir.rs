@@ -3834,6 +3834,15 @@ impl TirFunction {
             || !self.impl_effect_params.is_empty()
     }
 
+    /// The identity a call of this template records; `None` where this
+    /// function is emitted as written.
+    pub fn as_template(&self) -> Option<TemplateId> {
+        self.is_template().then(|| {
+            self.template_id()
+                .unwrap_or_else(|| panic!("`{}` is an instance, not a template", self.name))
+        })
+    }
+
     /// The identity a call of this function records: its declaration and block,
     /// or the name synthesis gave it. `None` for an instance.
     pub fn template_id(&self) -> Option<TemplateId> {

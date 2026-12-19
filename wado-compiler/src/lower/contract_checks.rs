@@ -36,13 +36,14 @@ use crate::tir::{
 };
 use crate::tir_place::hoist_place;
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, remap_locals};
+use crate::token::Span;
 use crate::type_table::TypeTable;
 
 /// Under `-f contract-checks`, point every call `unchecked` marks back at its
-/// checked function, so that it is checked as an unmarked call is. Runs ahead
-/// of monomorphization, which then instantiates the checked function the call
-/// reaches.
-pub fn check_marked_calls(flat: &FlatPackage) {
+/// checked function, so that it is checked as an unmarked call is, and record
+/// it in `flat.marked_calls`. Runs ahead of monomorphization, which then
+/// instantiates the checked function the call reaches.
+pub fn check_marked_calls(flat: &mut FlatPackage) {
     if !flat.codegen_flags.contract_checks {
         return;
     }
@@ -50,18 +51,23 @@ pub fn check_marked_calls(flat: &FlatPackage) {
         let mut func = func_rc.borrow_mut();
         let own = func.def_id;
         if let Some(body) = func.body.as_mut() {
-            MarkedCalls { own }.visit_block(body);
+            MarkedCalls {
+                own,
+                marked: &mut flat.marked_calls,
+            }
+            .visit_block(body);
         }
     }
 }
 
-struct MarkedCalls {
+struct MarkedCalls<'a> {
     /// The declaration the function holding the calls was reified from: its
     /// own call to its twin is the split, not a mark.
     own: Option<DefId>,
+    marked: &'a mut IndexSet<Span>,
 }
 
-impl TirMutVisitor for MarkedCalls {
+impl TirMutVisitor for MarkedCalls<'_> {
     fn visit_expr(&mut self, expr: &mut TirExpr) {
         if let TirExprKind::Call { func, .. } = &mut expr.kind {
             // A call through a bound learns its template from its method name
@@ -75,6 +81,7 @@ impl TirMutVisitor for MarkedCalls {
             };
             if marked {
                 func.retarget_to_checked();
+                self.marked.insert(expr.span);
             }
         }
         self.walk_expr(expr);
@@ -83,8 +90,10 @@ impl TirMutVisitor for MarkedCalls {
 
 /// Copy each function's `contract` clauses to every call naming it.
 pub fn lower(flat: &mut FlatPackage) {
-    share_reports(flat);
+    let reports = share_reports(flat);
     let contracts = collect_contracts(flat);
+    let marked = std::mem::take(&mut flat.marked_calls);
+    let mut reporting = IndexSet::default();
     let type_table = flat.type_table.borrow();
     let items = type_table.compiler_items();
     for func_rc in &flat.functions {
@@ -102,11 +111,16 @@ pub fn lower(flat: &mut FlatPackage) {
             expanding: Vec::new(),
             bound: 0,
             declared: Vec::new(),
+            reports: &reports,
+            marked: &marked,
+            reporting: &mut reporting,
         };
         expander.visit_block(&mut body);
         Unwrap.visit_block(&mut body);
         func.body = Some(body);
     }
+    drop(type_table);
+    flat.marked_calls = reporting;
 }
 
 /// What a call to a function writing `contract` clauses copies.
@@ -192,9 +206,11 @@ fn copied_clauses(body: &TirBlock) -> usize {
 /// effect and writes only the values it creates, and takes the locals that
 /// reads, so a call passes those alone and no container the message leaves
 /// out escapes into it.
-fn share_reports(flat: &mut FlatPackage) {
+///
+/// Returns each report, by module and name.
+fn share_reports(flat: &mut FlatPackage) -> IndexSet<(ModuleSource, String)> {
     if flat.codegen_flags.bare_asserts {
-        return;
+        return IndexSet::default();
     }
     let assert_failed = {
         let type_table = flat.type_table.borrow();
@@ -221,11 +237,16 @@ fn share_reports(flat: &mut FlatPackage) {
         }
         func.body = Some(body);
     }
+    let names = reports
+        .iter()
+        .map(|report| (report.module_source.clone(), report.name.clone()))
+        .collect();
     flat.functions.extend(
         reports
             .into_iter()
             .map(|report| Rc::new(RefCell::new(report))),
     );
+    names
 }
 
 /// Rewrite each clause's check, `let $cond = …; if !$cond { … }` whose
@@ -658,6 +679,13 @@ struct Expander<'a> {
     /// The declarations of the locals [`Self::bind`] assigns in place, which
     /// go ahead of the statement being expanded.
     declared: Vec<TirStmt>,
+    /// Every `F$contract_report{k}`, by module and name.
+    reports: &'a IndexSet<(ModuleSource, String)>,
+    /// The spans of the calls `unchecked` marks, under `-f contract-checks`.
+    marked: &'a IndexSet<Span>,
+    /// The marked calls whose copy calls a report, which then takes the
+    /// call's span, so a remark can tell whether any of it survives.
+    reporting: &'a mut IndexSet<Span>,
 }
 
 impl TirMutVisitor for Expander<'_> {
@@ -786,9 +814,22 @@ impl Expander<'_> {
             unreachable!("built as a block above");
         };
 
+        let mut copied = TirBlock::new(copied, span);
+        // Ahead of the calls the clauses make, which their own expansion
+        // spans: a report here is this call's alone.
+        if self.marked.contains(&span) {
+            let mut retag = RetagReports {
+                reports: self.reports,
+                span,
+                found: false,
+            };
+            retag.visit_block(&mut copied);
+            if retag.found {
+                self.reporting.insert(span);
+            }
+        }
         let outer_site = self.site.replace(site);
         self.expanding.push(key);
-        let mut copied = TirBlock::new(copied, span);
         self.visit_block(&mut copied);
         self.expanding.pop();
         self.site = outer_site;
@@ -1052,6 +1093,28 @@ impl TirMutVisitor for Substitute<'_> {
             }
             _ => self.walk_expr(expr),
         }
+    }
+}
+
+/// Span each report call in a marked call's copy as that call, so the remark
+/// on a needless `unchecked` finds which of them survive optimization.
+struct RetagReports<'a> {
+    reports: &'a IndexSet<(ModuleSource, String)>,
+    span: Span,
+    found: bool,
+}
+
+impl TirMutVisitor for RetagReports<'_> {
+    fn visit_expr(&mut self, expr: &mut TirExpr) {
+        if let TirExprKind::Call { func, .. } = &expr.kind
+            && self
+                .reports
+                .contains(&(func.module_source.clone(), func.name.clone()))
+        {
+            expr.span = self.span;
+            self.found = true;
+        }
+        self.walk_expr(expr);
     }
 }
 
