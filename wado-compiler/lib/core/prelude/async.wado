@@ -353,16 +353,6 @@ pub affine struct ReadCopy<affine T> {
 }
 
 impl<affine T> ReadCopy<T> {
-    /// The identity of the end the copy reads from, which tells copies apart
-    /// whether or not they have settled. The end itself stays the copy's, so
-    /// nothing can cancel the copy behind it.
-    pub fn end_id(&self) -> ResourceId {
-        let Some([end, _]) = &self.copy else {
-            unreachable();
-        };
-        return ResourceId::of(end);
-    }
-
     /// The end and what the copy moved. Waits for a copy that has not settled,
     /// so a copy never inserted into a set finishes as well.
     pub fn finish(self) -> [Stream<T>, StreamChunk<T>] with Stream {
@@ -518,14 +508,6 @@ pub affine struct WriteCopy<affine T> {
 }
 
 impl<affine T> WriteCopy<T> {
-    /// The identity of the end the copy writes to, as `ReadCopy::end_id`.
-    pub fn end_id(&self) -> ResourceId {
-        let Some([end, _]) = &self.copy else {
-            unreachable();
-        };
-        return ResourceId::of(end);
-    }
-
     /// The end and what the copy left of its data. Waits for a copy that has
     /// not settled, so a copy never inserted into a set finishes as well.
     pub fn finish(self) -> [StreamWritable<T>, StreamWrite<T>] {
@@ -694,12 +676,19 @@ internal fn cm_await_copy(handle: i32) -> i32 {
 /// What a `WaitableSet` waits on: a value the host reports events for by its
 /// handle. It is sealed, so a set holds only what it can account for: the
 /// standard library implements it on the calls, and a variant whose cases each
-/// hold one derives it with `impl Waitable for V;`. A bare stream or future end
-/// is none, since no copy on it is in flight: a copy started on one,
-/// `ReadCopy`, `WriteCopy` or `FutureReadCopy`, is one.
+/// hold one derives it with `impl Waitable for V;`. A tuple whose first element
+/// is one is one too, so a case can carry data beside its member. A bare
+/// stream or future end is none, since no copy on it is in flight: a copy
+/// started on one, `ReadCopy`, `WriteCopy` or `FutureReadCopy`, is one.
 #[compiler_item("waitable")]
 pub affine trait Waitable with () {
     fn wait_on(&self) -> WaitOn;
+}
+
+impl<affine W: Waitable, affine ..D> Waitable for [W, ..D] {
+    fn wait_on(&self) -> WaitOn {
+        return self.0.wait_on();
+    }
 }
 
 /// How a `WaitableSet` learns that a `Waitable` is ready.

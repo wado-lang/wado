@@ -1181,9 +1181,10 @@ Types that can be incremented by one step (for range iteration).
 What a `WaitableSet` waits on: a value the host reports events for by its
 handle. It is sealed, so a set holds only what it can account for: the
 standard library implements it on the calls, and a variant whose cases each
-hold one derives it with `impl Waitable for V;`. A bare stream or future end
-is none, since no copy on it is in flight: a copy started on one,
-`ReadCopy`, `WriteCopy` or `FutureReadCopy`, is one.
+hold one derives it with `impl Waitable for V;`. A tuple whose first element
+is one is one too, so a case can carry data beside its member. A bare
+stream or future end is none, since no copy on it is in flight: a copy
+started on one, `ReadCopy`, `WriteCopy` or `FutureReadCopy`, is one.
 
 #### `fn wait_on(&self) -> WaitOn`
 
@@ -6180,12 +6181,6 @@ Dropping one in flight cancels it, and drops what it had copied.
 
 _Fields are private._
 
-#### `pub fn end_id(&self) -> ResourceId`
-
-The identity of the end the copy reads from, which tells copies apart
-whether or not they have settled. The end itself stays the copy's, so
-nothing can cancel the copy behind it.
-
 #### `pub fn finish(self) -> [Stream<T>, StreamChunk<T>] with Stream`
 
 The end and what the copy moved. Waits for a copy that has not settled,
@@ -6224,10 +6219,6 @@ One copy started on a writable end, holding the end until it is finished.
 Dropping one in flight cancels it.
 
 _Fields are private._
-
-#### `pub fn end_id(&self) -> ResourceId`
-
-The identity of the end the copy writes to, as `ReadCopy::end_id`.
 
 #### `pub fn finish(self) -> [StreamWritable<T>, StreamWrite<T>]`
 

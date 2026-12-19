@@ -249,7 +249,9 @@ copies (`ReadCopy`, `WriteCopy`, `FutureReadCopy`), since a hand-written
 end is no member: no copy on it is in flight, so the host has no event to
 report for it. A set waiting on two kinds takes a variant over them, which
 derives the trait with the marker `impl Waitable for V;`. Each case holds one
-member, or none for one that is ready without the host:
+member, or none for one that is ready without the host. A tuple whose first
+element is a member is a member too, waited on as that element, so a case can
+carry data beside its member and the set hands both back:
 
 <!-- {"fixture":"waitable_set_variant_members.wado"} -->
 
@@ -279,8 +281,26 @@ fn first_ready() -> String with MonotonicClock {
     return `${name} first, ${set.len()} left`;
 }
 
+// A member may carry data after it, in a tuple: the set hands it back with
+// the member.
+affine variant Tagged {
+    Timer([AsyncCall<()>, String]),
+}
+
+impl Waitable for Tagged;
+
+fn first_tag() -> String with MonotonicClock {
+    let mut set = WaitableSet::<Tagged>::new();
+    set.insert(Tagged::Timer([MonotonicClock::wait_for(60_000_000_000), "long"]));
+    set.insert(Tagged::Timer([MonotonicClock::wait_for(0), "short"]));
+    let Timer([call, tag]) = set.wait().member;
+    call.wait();
+    return tag;
+}
+
 export fn run() with (Stdout, MonotonicClock) {
     assert first_ready() == "short first, 1 left";
+    assert first_tag() == "short";
     println("set dropped");
 }
 ```
