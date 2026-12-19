@@ -483,8 +483,9 @@ pub const MAX_INLINE_THRESHOLD: usize = 1 << 15;
 /// the level decides".
 #[derive(Debug, Clone, Default)]
 pub struct OptOverrides {
-    /// Passes to skip, named as `WADO_LIST_PASSES` lists them. A test names the
-    /// pass whose work it checks, and shows that the check fails without it.
+    /// Passes to skip, named as `WADO_LIST_PASSES` lists them, or one run of a
+    /// pass as `WADO_SKIP_PASS` names it. A test names the pass whose work it
+    /// checks, and shows that the check fails without it.
     pub skip_passes: Vec<String>,
     pub inline_threshold: Option<usize>,
     /// The threshold at a call site a profile measured hot.
