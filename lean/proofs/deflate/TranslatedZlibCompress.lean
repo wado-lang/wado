@@ -5,7 +5,7 @@ open Wado Translated Zlib Encode BlockWrite TranslatedStep TranslatedAllocator T
   TranslatedGzip TranslatedGzipWrite TranslatedDeflateBlock TranslatedDeflateLowered TranslatedLz77 TranslatedZlibWrap
 
 /-!
-# `zlib_compress` and `gzip_compress` write what `decompress` reads back
+# `zlib_compress` and `gzip_compress` write a stream the spec's `decodeAt` reads back whole
 -/
 
 namespace TranslatedZlibCompress

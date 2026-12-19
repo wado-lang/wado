@@ -1176,8 +1176,8 @@ theorem Codes.cover {p : Params} {m : Nat} (h : Codes p m) (hfull : seqCode p.l 
 
 /-- The finished table holds, at the root index of each bit string's first `R`
 bits, the entry of the code the string starts with, or for a code longer than
-the root a pointer to the sub-table entry that holds it. How the decoder reads
-these entries is not stated here. -/
+the root a pointer to the sub-table entry that holds it.
+`TranslatedInflateDecode.decode_yields` states how the decoder reads them. -/
 theorem run_decode {p : Params} {m : Nat} (h : Codes p m) (hfull : seqCode p.l (m - 1) + 1 = 2 ^ p.M)
     (hR0 : p.l 0 ≤ p.R) (hR32 : p.R < 32) (cnt : Nat → Nat)
     (hcnt : ∀ k, 1 ≤ k → cnt k = rem p.l m 0 k) (b : Nat) :
