@@ -397,8 +397,13 @@ impl TypeSystem {
                 return false;
             }
         };
-        !self
-            .type_table
+        !self.primitive_carries(type_id, item)
+    }
+
+    /// Whether the primitive `type_id` bottoms out in, if any, has the
+    /// compiler-supplied operator of `item`.
+    fn primitive_carries(&self, type_id: TypeId, item: CompilerItem) -> bool {
+        self.type_table
             .borrow()
             .primitive_head(type_id)
             .is_some_and(|prim| primitive_has_operator(prim.as_str(), item))
@@ -489,12 +494,7 @@ impl TypeSystem {
             return false;
         }
         op.is_comparison()
-            || operator_compiler_item(&op).is_some_and(|item| {
-                self.type_table
-                    .borrow()
-                    .primitive_head(type_id)
-                    .is_some_and(|prim| primitive_has_operator(prim.as_str(), item))
-            })
+            || operator_compiler_item(&op).is_some_and(|item| self.primitive_carries(type_id, item))
     }
 
     /// The one method an operator trait declares.
