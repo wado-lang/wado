@@ -3094,7 +3094,7 @@ impl DeflateStream {
         contract !self.is_finished()
     {
         self.finished = true;
-        let result = compress(&self.buffer, self.format, self.level, self.strategy, &self.gzip_header);
+        let result = unchecked compress(&self.buffer, self.format, self.level, self.strategy, &self.gzip_header);
         self.total_in += self.buffer.len();
         self.total_out += result.len();
         return result;
@@ -3106,7 +3106,7 @@ impl DeflateStream {
         contract !self.is_finished()
     {
         self.finished = true;
-        let result = compress(input, self.format, self.level, self.strategy, &self.gzip_header);
+        let result = unchecked compress(input, self.format, self.level, self.strategy, &self.gzip_header);
         self.total_in += input.len();
         self.total_out += result.len();
         return result;
