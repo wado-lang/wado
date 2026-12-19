@@ -1,5 +1,11 @@
-// Let binding with type annotation does not auto-dereference.
-// Use explicit dereference (*ref) instead.
+// A reference does not dereference where its value is expected; the mismatch
+// says to write `*r` only where `*r` would be accepted there.
+use other from "./sub/reference_hint_point.wado";
+
+struct Point {
+    x: i32,
+}
+
 export fn run() {
     let val = 42;
     let r = &val;
@@ -12,11 +18,29 @@ fn give(r: &String) -> String {
     return r;
 }
 
+fn take(m: &mut i32) {}
+
+// `*r` is a `&i32` here: reading through a `&` grants no writing.
+fn pass(r: &&mut i32) {
+    take(r);
+}
+
+// `*p` is the other module's `Point`.
+fn local(p: &other::Point) -> Point {
+    return p;
+}
+
 __DATA__
 {
     "compile_error": "type mismatch: expected 'i32', found '&i32': dereference the reference (`*r`) to use its value",
     "compile_errors_contains": [
         "type mismatch: expected 'i32', found '&mut i32': dereference the reference (`*r`) to use its value",
-        "type mismatch: expected 'String', found '&String': dereference the reference (`*r`) to use its value"
+        "type mismatch: expected 'String', found '&String': dereference the reference (`*r`) to use its value",
+        "expected '&mut i32', found '&&mut i32'",
+        "expected 'typecheck_auto_deref_let_binding.wado#Point', found '&sub/reference_hint_point.wado#Point'"
+    ],
+    "compile_errors_not_contains": [
+        "found '&&mut i32': dereference",
+        "Point': dereference"
     ]
 }

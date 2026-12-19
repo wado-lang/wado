@@ -796,11 +796,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let actual = self.apply_infer_holes(actual);
         let expected = self.apply_infer_holes(expected);
         if let Err(payload) = self.tysys.typecheck(actual, expected) {
-            let _ = self.emit(TypeError::TypeMismatch {
-                expected: payload.expected,
-                found: payload.found,
-                span,
-            });
+            let _ = self.emit(payload.at(span));
         }
     }
 }

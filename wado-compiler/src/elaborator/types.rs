@@ -16,6 +16,7 @@ use crate::elaborator::reify::ReifyAssertCaptureContext;
 use crate::elaborator::sem::decls::ModuleDecls;
 use crate::elaborator::trait_env::TraitEnv;
 use crate::elaborator::trait_query::BoundUnmet;
+use crate::elaborator::typecheck::Dereference;
 use crate::elaborator::tysys::TypeSystem;
 use crate::hashmap;
 use crate::missing_trait_message;
@@ -513,6 +514,7 @@ pub enum TypeError {
     TypeMismatch {
         expected: String,
         found: String,
+        dereference: Dereference,
         span: Span,
     },
 
@@ -1844,13 +1846,11 @@ impl TypeError {
             TypeError::TypeMismatch {
                 expected,
                 found,
+                dereference,
                 span,
             } => {
-                // A reference where its referent is expected: the names are
-                // the ones the user reads, so the hint judges what they say.
-                let referent = found.strip_prefix("&mut ").or(found.strip_prefix('&'));
                 let mut message = format!("type mismatch: expected '{expected}', found '{found}'");
-                if referent == Some(expected.as_str()) {
+                if dereference.admitted() {
                     message.push_str(": ");
                     message.push_str(DEREFERENCE_HINT);
                 }

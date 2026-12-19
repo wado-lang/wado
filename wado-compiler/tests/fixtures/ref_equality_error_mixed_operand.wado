@@ -18,6 +18,25 @@ fn ordered(v: &i32) -> bool {
     return v > 0;
 }
 
+// The note says to write `*r` only where the values would then meet.
+fn remainder(a: &f64, b: f64) -> f64 {
+    return a % b;
+}
+
+fn remainder_of_pair(a: &f64, b: &f64) -> f64 {
+    return a % b;
+}
+
+fn same_name(p: &other::Point, q: Point) -> bool {
+    return p == q;
+}
+
+use other from "./sub/reference_hint_point.wado";
+
+struct Point {
+    x: i32,
+}
+
 export fn run() {
     let n = 1;
     let _ = add_literal(&n) + add_value(&n, 2) + literal_first(&n);
@@ -26,11 +45,17 @@ export fn run() {
 
 __DATA__
 {
-    "compile_error": "operator `+` cannot be applied to types `&i32` and `i32`",
+    "compile_error": "operator `+` cannot be applied to types `&i32` and `i32`: dereference the reference (`*r`) to use its value",
     "compile_errors_contains": [
-        "operator `+` cannot be applied to types `i32` and `&i32`",
-        "operator `>` cannot be applied to types `&i32` and `i32`",
-        "dereference the reference (`*r`) to use its value"
+        "operator `+` cannot be applied to types `i32` and `&i32`: dereference the reference (`*r`) to use its value",
+        "operator `>` cannot be applied to types `&i32` and `i32`: dereference the reference (`*r`) to use its value",
+        "operator `%` cannot be applied to types `&f64` and `f64`",
+        "operator `%` cannot be applied to type `&f64`",
+        "operator `==` cannot be applied to types `&sub/reference_hint_point.wado#Point` and `ref_equality_error_mixed_operand.wado#Point`"
     ],
-    "compile_errors_not_contains": ["type mismatch"]
+    "compile_errors_not_contains": [
+        "type mismatch",
+        "f64`: dereference",
+        "Point`: dereference"
+    ]
 }
