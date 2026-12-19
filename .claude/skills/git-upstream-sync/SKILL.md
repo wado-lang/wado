@@ -26,7 +26,7 @@ if git ls-remote --exit-code --heads origin "$b" > /dev/null; then
 fi
 git fetch origin main
 git -c merge.conflictstyle=zdiff3 merge origin/main
-git submodule update --init
+git submodule update --init --recommend-shallow
 ```
 
 ### 2. If conflicts exist, commit them as-is
