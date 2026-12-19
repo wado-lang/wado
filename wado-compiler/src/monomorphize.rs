@@ -5,6 +5,7 @@
 
 mod call_instance;
 mod call_rewrite;
+mod expanding;
 mod func_inst;
 mod instance_patterns;
 mod never_dispatch;
@@ -81,7 +82,7 @@ impl Templates {
         self.by_id.get(id)
     }
 
-    pub(crate) fn functions(&self) -> impl Iterator<Item = &Rc<RefCell<TirFunction>>> {
+    fn functions(&self) -> impl Iterator<Item = &Rc<RefCell<TirFunction>>> {
         self.by_id.values()
     }
 
@@ -305,7 +306,12 @@ pub fn monomorphize(
         }
     }
     drop(type_table);
-    session.run(flat);
+    session.monomorphizer.expanding = session
+        .monomorphizer
+        .expanding_templates(&session.generic_functions, &mut flat.type_table.borrow_mut());
+    if session.monomorphizer.expanding.is_empty() {
+        session.run(flat);
+    }
     session
 }
 
@@ -321,6 +327,25 @@ fn generic_structs_in(structs: &[TirStruct]) -> impl Iterator<Item = (DefId, Tir
                 .unwrap_or_else(|| panic!("generic struct `{}` declares nothing", s.name));
             (def, s.clone())
         })
+}
+
+/// The templates, which have left the package, and the template each instance
+/// in it was made of.
+pub(crate) struct Instantiated {
+    templates: Templates,
+    homes: IndexMap<(ModuleSource, String), TemplateId>,
+}
+
+impl Instantiated {
+    pub(crate) fn templates(&self) -> impl Iterator<Item = &Rc<RefCell<TirFunction>>> {
+        self.templates.functions()
+    }
+
+    /// The template `func` is an instance of; `None` where monomorphization
+    /// did not make it.
+    pub(crate) fn template_of(&self, func: &TirFunction) -> Option<&TemplateId> {
+        (self.homes).get(&(func.module_source.clone(), func.name.clone()))
+    }
 }
 
 /// One resumable monomorphization. A run consumes the templates it instantiates
@@ -351,9 +376,9 @@ impl Monomorphization {
     }
 
     /// Drop what no run reached, and record the drop for the assert in
-    /// `lower`'s `Interner::resolve`. The templates, which have left `flat`,
-    /// come back for the checks that judge a generic body as written.
-    pub(crate) fn finish(self, flat: &mut FlatPackage) -> Templates {
+    /// `lower`'s `Interner::resolve`. The templates come back for the checks
+    /// that judge a generic body as written.
+    pub(crate) fn finish(self, flat: &mut FlatPackage) -> Instantiated {
         let pool = self.monomorphizer.pool.by_key;
         compiler_trace!(
             "prelower_reach",
@@ -361,18 +386,24 @@ impl Monomorphization {
             pool.len()
         );
         flat.pruned.extend(pool.into_keys().map(FunctionId::from));
-        self.generic_functions
+        Instantiated {
+            templates: self.generic_functions,
+            homes: self.monomorphizer.functions.instantiated_homes,
+        }
     }
 
-    /// The error refusing a template whose instances never end, with the
-    /// module declaring it.
-    pub fn expanding_recursion(&self) -> Option<(ModuleSource, Diagnostic)> {
-        let template = self.monomorphizer.expanding.as_ref()?;
-        let error = TypeError::ExpandingRecursion {
-            name: template.name.clone(),
-            span: template.span,
-        };
-        Some((template.module_source.clone(), error.into()))
+    /// The errors refusing the templates whose instances never end, each with
+    /// the module declaring it.
+    pub fn expanding_recursion(&self) -> Vec<(ModuleSource, Diagnostic)> {
+        (self.monomorphizer.expanding.iter())
+            .map(|template| {
+                let error = TypeError::ExpandingRecursion {
+                    name: template.name.clone(),
+                    span: template.span,
+                };
+                (template.module_source.clone(), error.into())
+            })
+            .collect()
     }
 
     /// The error refusing the first call whose outranking impl gives it other

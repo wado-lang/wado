@@ -3840,33 +3840,15 @@ impl TirFunction {
         if self.monomorph_info.is_some() {
             return None;
         }
-        Some(self.identity())
-    }
-
-    /// The template an instance was made of, by the declaration both carry.
-    /// `None` for anything but an instance of a declaration: a synthesized
-    /// template's identity is its name, which an instance's mangles.
-    pub fn instantiated_template(&self) -> Option<TemplateId> {
-        self.monomorph_info.as_ref()?;
-        match self.identity() {
-            TemplateId::Synthesized { .. } => None,
-            identity @ (TemplateId::Declared { .. }
-            | TemplateId::Unchecked { .. }
-            | TemplateId::Operation { .. }
-            | TemplateId::Default { .. }) => Some(identity),
-        }
-    }
-
-    fn identity(&self) -> TemplateId {
         match self.kind {
             FunctionKind::UncheckedTwin { of } => {
-                return TemplateId::Unchecked {
+                return Some(TemplateId::Unchecked {
                     def: of,
                     block: self.impl_origin,
-                };
+                });
             }
             FunctionKind::DefaultHolder { of, index } => {
-                return TemplateId::Default { of, index };
+                return Some(TemplateId::Default { of, index });
             }
             FunctionKind::Regular
             | FunctionKind::ValueCopy { .. }
@@ -3874,7 +3856,7 @@ impl TirFunction {
             | FunctionKind::TraitDefault { .. }
             | FunctionKind::FnCanonicalDispatch { .. } => {}
         }
-        match self.def_id {
+        Some(match self.def_id {
             Some(def) => TemplateId::Declared {
                 def,
                 block: self.impl_origin,
@@ -3883,7 +3865,7 @@ impl TirFunction {
                 module: self.module_source.clone(),
                 name: self.name.clone(),
             },
-        }
+        })
     }
 
     /// Returns the copied type if this is a synthesized value-copy function.

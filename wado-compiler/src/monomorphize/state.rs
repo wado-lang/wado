@@ -143,10 +143,11 @@ pub(super) struct Monomorphizer {
     /// Template local slots an unrolled copy already holds; shared, since a
     /// nested unroll competes for the same slots. Cleared per instantiation.
     pub unrolled_local_claims: RefCell<IndexSet<u32>>,
-    /// The first template asked for at type arguments nested past
-    /// [`MAX_INSTANCE_TYPE_DEPTH`] or grown past [`MAX_INSTANCE_TYPE_SIZE`],
-    /// which is left uninstantiated.
-    pub expanding: Option<ExpandingTemplate>,
+    /// The templates whose instances never end: those the templates' calls
+    /// refuse as written, else the first asked for at type arguments nested
+    /// past [`MAX_INSTANCE_TYPE_DEPTH`] or grown past
+    /// [`MAX_INSTANCE_TYPE_SIZE`], which is left uninstantiated.
+    pub expanding: Vec<ExpandingTemplate>,
     /// The module of the function whose body is being substituted, where a
     /// diagnostic on that body lands.
     pub instantiating_module: Option<ModuleSource>,
@@ -214,7 +215,7 @@ impl Monomorphizer {
             current_param_substitution_key: IndexMap::default(),
             pack_splice_bindings: RefCell::new(IndexMap::default()),
             unrolled_local_claims: RefCell::new(IndexSet::default()),
-            expanding: None,
+            expanding: Vec::new(),
             instantiating_module: None,
             outranked_calls: RefCell::new(Vec::new()),
         }
@@ -335,14 +336,14 @@ impl Monomorphizer {
         // Named but never queued: the calls still rewrite onto the name, and
         // the pipeline bails before anything reads the missing body.
         if Self::nests_past_bound(&key, type_table) {
-            if self.expanding.is_none() {
+            if self.expanding.is_empty() {
                 let func = self
                     .functions
                     .templates
                     .get(&template)
                     .expect("a queued instance's template is registered")
                     .borrow();
-                self.expanding = Some(ExpandingTemplate {
+                self.expanding.push(ExpandingTemplate {
                     module_source: func.module_source.clone(),
                     name: func.name.clone(),
                     span: func.span,

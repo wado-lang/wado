@@ -16,7 +16,7 @@ use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::logger::Logger;
 use crate::module_source::ModuleSource;
-use crate::monomorphize::Templates;
+use crate::monomorphize::Instantiated;
 use crate::name::{FreeFunctionName, global_init_target};
 use crate::nir_package::AmbientStream;
 use crate::prelower_reach::{Callee, callees, function_key};
@@ -31,12 +31,12 @@ use crate::world_conformance::ImportBound;
 /// function against it. False once one is reported.
 pub(crate) fn check_world_imports<H: CompilerHost>(
     flat: &FlatPackage,
-    templates: &Templates,
+    instantiated: &Instantiated,
     bounds: &[ImportBound],
     judged_apart: &IndexMap<ModuleSource, IndexSet<String>>,
     logger: &Logger<'_, H>,
 ) -> bool {
-    let authored = brought_by_authored(flat, templates);
+    let authored = brought_by_authored(flat, instantiated);
     // A declaration's `unchecked` twin is reported at the declaration too.
     let mut reported: IndexSet<(&ModuleSource, Span, &str, &str)> = IndexSet::default();
     let _judged_here = logger.judged_here();
@@ -84,7 +84,7 @@ struct Authored {
 
 /// Every function of `flat` and every template the author wrote, with what it
 /// brings in.
-fn brought_by_authored(flat: &FlatPackage, templates: &Templates) -> Vec<Authored> {
+fn brought_by_authored(flat: &FlatPackage, instantiated: &Instantiated) -> Vec<Authored> {
     let registry = &flat.cm_interface_registry;
     // A world function of a dependency component is under no interface.
     let interface_of = |identifier: &str| {
@@ -100,7 +100,7 @@ fn brought_by_authored(flat: &FlatPackage, templates: &Templates) -> Vec<Authore
             (stream.write_builtin(), interface)
         })
         .collect();
-    let borrowed: Vec<_> = (flat.functions.iter().chain(templates.functions()))
+    let borrowed: Vec<_> = (flat.functions.iter().chain(instantiated.templates()))
         .map(|f| f.borrow())
         .collect();
     let functions: IndexMap<FreeFunctionName, &TirFunction> = borrowed
@@ -145,7 +145,7 @@ fn brought_by_authored(flat: &FlatPackage, templates: &Templates) -> Vec<Authore
         own.insert(key, imports);
     }
     let roles: IndexMap<&FreeFunctionName, Role> = (functions.iter())
-        .map(|(key, func)| (key, Role::of(func, &templates)))
+        .map(|(key, func)| (key, Role::of(func, instantiated, &templates)))
         .collect();
     let reach = Reach {
         own,
@@ -185,14 +185,18 @@ enum Role<'a> {
 }
 
 impl<'a> Role<'a> {
-    fn of(func: &TirFunction, templates: &IndexMap<TemplateId, &'a FreeFunctionName>) -> Self {
+    fn of(
+        func: &TirFunction,
+        instantiated: &Instantiated,
+        templates: &IndexMap<TemplateId, &'a FreeFunctionName>,
+    ) -> Self {
         if !func.module_source.is_program() {
             return Self::Other;
         }
-        if let Some(template) = func.instantiated_template() {
+        if let Some(template) = instantiated.template_of(func) {
             return Self::Instance(
                 templates
-                    .get(&template)
+                    .get(template)
                     .expect("an instance's template stays in the package"),
             );
         }

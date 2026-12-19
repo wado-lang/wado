@@ -5,6 +5,7 @@
 //! sharing a recursion stack across module walks would leak frames between them.
 
 use std::cell::RefCell;
+use std::hash::Hash;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -953,12 +954,8 @@ impl TypeSystem {
     /// The struct and variant declarations whose instances name ever larger
     /// instances of themselves, as `Nested<T>` holding a `Nested<List<T>>`
     /// does. Every instance is a type of its own, so a program using one would
-    /// need infinitely many.
-    ///
-    /// The rule is ECMA-335's for expanding generic types (§ II.9.2). A type
-    /// parameter steps to the parameter whose argument it appears in. The step
-    /// expands where the argument holds the parameter without being it, and a
-    /// declaration is refused where it writes an expanding step on a cycle.
+    /// need infinitely many. A member's type argument is a step of
+    /// [`ExpandingSteps`].
     pub(crate) fn expanding_decls(&self) -> IndexSet<DefId> {
         let table = self.type_table.borrow();
         let members =
@@ -969,8 +966,7 @@ impl TypeSystem {
                 .chain(self.data.variant_cases.iter().map(|(def, info)| {
                     (*def, info.cases.iter().map(|case| case.payload).collect())
                 }));
-        let mut steps: IndexMap<TypeParamId, Vec<TypeParamId>> = IndexMap::default();
-        let mut expanding: Vec<(TypeParamId, TypeParamId)> = Vec::new();
+        let mut steps = ExpandingSteps::default();
         for (def, member_types) in members {
             let member_types: Vec<TypeId> = member_types;
             for ty in member_types {
@@ -980,23 +976,55 @@ impl TypeSystem {
                             owner: head,
                             index: position as u32,
                         };
-                        let mut params = Vec::new();
-                        type_params_in(&table, arg, &mut params);
-                        for from in params {
-                            assert_eq!(from.owner, def, "a member names its own parameters");
-                            steps.entry(from).or_default().push(to);
-                            if table.type_param_id(arg) != Some(from) {
-                                expanding.push((from, to));
-                            }
-                        }
+                        steps.write(def, &table, to, arg);
                     }
                 });
             }
         }
-        expanding
+        steps.refused()
+    }
+}
+
+/// What the type arguments a set of declarations write make of their type
+/// parameters, judged by ECMA-335's rule for expanding generic types
+/// (§ II.9.2). A type parameter steps to the parameter whose argument it
+/// appears in. The step expands where the argument holds the parameter without
+/// being it, and a declaration writing an expanding step on a cycle is refused:
+/// each instance of it needs a larger one, so they never end.
+pub(crate) struct ExpandingSteps<W> {
+    steps: IndexMap<TypeParamId, Vec<TypeParamId>>,
+    expanding: Vec<(W, TypeParamId, TypeParamId)>,
+}
+
+impl<W> Default for ExpandingSteps<W> {
+    fn default() -> Self {
+        Self {
+            steps: IndexMap::default(),
+            expanding: Vec::new(),
+        }
+    }
+}
+
+impl<W: Clone + Eq + Hash> ExpandingSteps<W> {
+    /// Record that `writer` gives the parameter `to` the argument `arg`.
+    pub(crate) fn write(&mut self, writer: W, table: &TypeTable, to: TypeParamId, arg: TypeId) {
+        let mut params = Vec::new();
+        type_params_in(table, arg, &mut params);
+        for from in params {
+            self.steps.entry(from).or_default().push(to);
+            if table.type_param_id(arg) != Some(from) {
+                self.expanding.push((writer.clone(), from, to));
+            }
+        }
+    }
+
+    /// The writers of an expanding step on a cycle.
+    pub(crate) fn refused(self) -> IndexSet<W> {
+        let steps = &self.steps;
+        self.expanding
             .into_iter()
-            .filter(|&(from, to)| reaches(&steps, to, from))
-            .map(|(from, _)| from.owner)
+            .filter(|(_, from, to)| reaches(steps, *to, *from))
+            .map(|(writer, _, _)| writer)
             .collect()
     }
 }

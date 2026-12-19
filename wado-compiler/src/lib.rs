@@ -319,16 +319,17 @@ pub(crate) fn bail_with<H: CompilerHost>(
     Bail
 }
 
-/// Bail where monomorphization refused an instance, reporting why.
+/// Bail where monomorphization refused a template or an instance, reporting why.
 fn refuse_instances<H: CompilerHost>(
-    refusal: Option<(ModuleSource, Diagnostic)>,
+    refusals: impl IntoIterator<Item = (ModuleSource, Diagnostic)>,
     logger: &Logger<'_, H>,
 ) -> Result<(), Bail> {
-    let Some((module, diagnostic)) = refusal else {
-        return Ok(());
-    };
-    let _ = logger.error_in(&module, diagnostic);
-    Err(Bail)
+    let mut refused = false;
+    for (module, diagnostic) in refusals {
+        let _ = logger.error_in(&module, diagnostic);
+        refused = true;
+    }
+    if refused { Err(Bail) } else { Ok(()) }
 }
 
 /// Bind the `#[cm]` calls a generic body holds, now that `mono` made their
@@ -2608,7 +2609,7 @@ fn build_after_load<H: CompilerHost>(
     }
 
     // === Phase 9: Monomorphize (FlatPackage → FlatPackage) ===
-    let templates = {
+    let instantiated = {
         let _span = logger.span("monomorphize");
         lower::contract_checks::check_marked_calls(&flat);
         let judged_whole = (import_bounds.iter())
@@ -2620,12 +2621,12 @@ fn build_after_load<H: CompilerHost>(
         link::assert_no_stub_shadowing(&flat.functions, "monomorphize");
         bind_monomorphized(&mut flat, &mut mono, logger)?;
         refuse_instances(mono.outranked_disagreement(&flat), logger)?;
-        let templates = mono.finish(&mut flat);
+        let instantiated = mono.finish(&mut flat);
         synthesis::traits::synthesize_monomorphized_fn_inspect_stubs(&mut flat);
         // Once every instance of `entry_index` names the entry type it was
         // reached at, through a generic caller or not.
         synthesis::worker_entries::synthesize_worker_entries(&mut flat);
-        templates
+        instantiated
     };
 
     // The last of monomorphization: each instance's literal patterns, judged
@@ -2638,7 +2639,7 @@ fn build_after_load<H: CompilerHost>(
     };
     if !world_imports::check_world_imports(
         &flat,
-        &templates,
+        &instantiated,
         &import_bounds,
         judged_apart,
         logger,

@@ -1,0 +1,78 @@
+//! Generic functions whose instances would never end, judged on the templates
+//! as written, whether or not anything instantiates them.
+
+use crate::elaborator::ExpandingSteps;
+use crate::tir::{TemplateId, TirExpr};
+use crate::tir_visitor::TirRefVisitor;
+use crate::type_table::TypeTable;
+
+use super::Templates;
+use super::func_inst::instance_substitution;
+use super::state::{ExpandingTemplate, Monomorphizer};
+
+impl Monomorphizer {
+    /// The templates refused by [`ExpandingSteps`] over the type arguments
+    /// each call in a template body gives its callee's parameters.
+    pub(super) fn expanding_templates(
+        &self,
+        templates: &Templates,
+        type_table: &mut TypeTable,
+    ) -> Vec<ExpandingTemplate> {
+        let mut steps = ExpandingSteps::default();
+        for (id, func_rc) in &templates.by_id {
+            let func = func_rc.borrow();
+            let Some(body) = &func.body else {
+                continue;
+            };
+            StepWriter {
+                mono: self,
+                templates,
+                type_table,
+                writer: id,
+                steps: &mut steps,
+            }
+            .visit_block(body);
+        }
+        steps
+            .refused()
+            .into_iter()
+            .map(|id| {
+                let func = templates
+                    .get(id)
+                    .expect("a writer is a registered template")
+                    .borrow();
+                ExpandingTemplate {
+                    module_source: func.module_source.clone(),
+                    name: func.name.clone(),
+                    span: func.span,
+                }
+            })
+            .collect()
+    }
+}
+
+/// Records the steps the calls in one template's body write.
+struct StepWriter<'a, 't> {
+    mono: &'a Monomorphizer,
+    templates: &'t Templates,
+    type_table: &'a mut TypeTable,
+    writer: &'t TemplateId,
+    steps: &'a mut ExpandingSteps<&'t TemplateId>,
+}
+
+impl TirRefVisitor for StepWriter<'_, '_> {
+    fn visit_expr(&mut self, expr: &TirExpr) {
+        if let Some(key) = self.mono.call_instance(expr, self.templates, self.type_table) {
+            let callee = key
+                .template
+                .as_ref()
+                .and_then(|id| self.templates.get(id))
+                .expect("an instance names a registered template")
+                .borrow();
+            for (to, arg) in instance_substitution(&callee, &key, self.type_table) {
+                self.steps.write(self.writer, self.type_table, to, arg);
+            }
+        }
+        self.walk_expr(expr);
+    }
+}
