@@ -486,8 +486,7 @@ impl TypeSystem {
             check_assignable(left, right, &tt) == TypeCheckResult::Compatible
                 && check_assignable(right, left, &tt) == TypeCheckResult::Compatible
         };
-        (one_type && self.binop_is_native(op, left))
-            .then(|| DEREFERENCE_HINT.to_string())
+        (one_type && self.binop_is_native(op, left)).then(|| DEREFERENCE_HINT.to_string())
     }
 
     /// Whether a Wasm instruction carries `op` on two operands of `type_id`.
