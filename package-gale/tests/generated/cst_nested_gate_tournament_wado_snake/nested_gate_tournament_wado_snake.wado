@@ -2520,17 +2520,24 @@ impl CtxArena {
         if let Some(known) = self.rebased.get(key) {
             return known;
         }
+        self.assert_rebasable(node);
         let from = self.pending_edges.len();
         let s = self.nodes.start[node];
         for let mut e = s; e < s + self.nodes.len[node]; e += 1 {
             let edge = self.nodes.keys[e];
-            assert edge.ret() != CTX_SUMMARY_RETURN, "a stack merged with the summary bottom reads below it, so nothing rebases it";
             let below = self.rebase(edge.parent(), base);
             self.pending_edges.push(edge.above(below));
         }
         let rebased = self.intern_pending(from);
         self.rebased[key] = rebased;
         return rebased;
+    }
+
+    fn assert_rebasable(&self, node: i32) {
+        let s = self.nodes.start[node];
+        for let mut e = s; e < s + self.nodes.len[node]; e += 1 {
+            assert self.nodes.keys[e].ret() != CTX_SUMMARY_RETURN, "a stack merged with the summary bottom reads below it, so nothing rebases it";
+        }
     }
 
     fn defer_rebase(&mut self, node: i32, base: i32) -> i32 {
@@ -2610,6 +2617,8 @@ impl CtxArena {
         if let Some(known) = self.rebased_merges.get(mk) {
             return known;
         }
+        self.assert_rebasable(x);
+        self.assert_rebasable(y);
         let reads = self.merge_reads();
         let from = self.pending_edges.len();
         atn_merge_edges(
