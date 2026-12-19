@@ -608,12 +608,9 @@ pub struct PathPattern {
 
 variant PatternComponent {
     AnyDepth,
-    Segment(List<SegmentPiece>),
-}
-
-variant SegmentPiece {
-    Char(char),
-    Star,
+    /// The literal text between the `*`s of one component, so a component
+    /// without `*` is one run.
+    Segment(List<String>),
 }
 
 /// Why a path pattern is malformed.
@@ -709,9 +706,9 @@ impl PathPattern {
                     _::AnyDepth => {
                         next[i] = true;
                     },
-                    Segment(pieces) => {
+                    Segment(runs) => {
                         // The root's empty name is for `**` alone.
-                        if !name.is_empty() && match_segment(&pieces, &name) {
+                        if !name.is_empty() && match_segment(&runs, &name) {
                             next[i + 1] = true;
                         }
                     },
@@ -745,13 +742,21 @@ fn parse_component(component: &String) -> Result<PatternComponent, PathPatternEr
     if *component == ".." {
         return Result::Err(PathPatternError::ParentComponent);
     }
-    let mut pieces: List<SegmentPiece> = [];
+    let mut runs: List<String> = [];
+    let mut run = "";
     let mut chars = component.chars();
     while let Some(c) = chars.next() {
-        let piece = match c {
-            '*' => SegmentPiece::Star,
+        match c {
+            '*' => {
+                // Only `**` leaves an empty run between two `*`s.
+                if run.is_empty() && !runs.is_empty() {
+                    return Result::Err(PathPatternError::DoubleStarInComponent(*component));
+                }
+                runs.push(run);
+                run = "";
+            },
             '\\' => match chars.next() {
-                Some(escaped) && escaped matches { '*' | '?' | '[' | '\\' } => SegmentPiece::Char(escaped),
+                Some(escaped) && escaped matches { '*' | '?' | '[' | '\\' } => run.push(escaped),
                 _ => {
                     return Result::Err(PathPatternError::InvalidEscape(*component));
                 },
@@ -759,14 +764,11 @@ fn parse_component(component: &String) -> Result<PatternComponent, PathPatternEr
             '?' | '[' => {
                 return Result::Err(PathPatternError::Reserved(c));
             },
-            _ => SegmentPiece::Char(c),
-        };
-        if piece matches { _::Star } && pieces.len() > 0 && pieces[pieces.len() - 1] matches { _::Star } {
-            return Result::Err(PathPatternError::DoubleStarInComponent(*component));
+            _ => run.push(c),
         }
-        pieces.push(piece);
     }
-    return Result::Ok(PatternComponent::Segment(pieces));
+    runs.push(run);
+    return Result::Ok(PatternComponent::Segment(runs));
 }
 
 /// `path` as the names a pattern is matched against: `.` and empty components
@@ -807,35 +809,25 @@ fn named_components<S: AsStrSlice>(path: S) -> List<StrSlice> {
     return names;
 }
 
-/// Whether `name` matches `pieces` whole. Only the latest `*` is retried, which
-/// is enough because a `*` matches anything: retrying an earlier one cannot
-/// reach a state the latest does not.
-fn match_segment(pieces: &List<SegmentPiece>, name: &StrSlice) -> bool {
-    let chars: List<char> = name.chars().collect();
-    let mut p = 0;
-    let mut n = 0;
-    let mut retry: Option<[i32, i32]> = null;
-    while n < chars.len() {
-        if p < pieces.len() && pieces[p] matches { _::Star } {
-            retry = Option::Some([p, n]);
-            p += 1;
-        } else if p < pieces.len() && pieces[p] matches { Char(c) && c == chars[n] } {
-            p += 1;
-            n += 1;
-        } else {
-            let Some([star, from]) = retry else {
-                return false;
-            };
-            retry = Option::Some([star, from + 1]);
-            p = star + 1;
-            n = from + 1;
-        }
+/// Whether `name` matches the component whose text between `*`s is `runs`.
+/// The first run is a prefix and the last a suffix; each run between takes its
+/// earliest place after the one before, since a later place leaves the `*`s
+/// around it less to match and never more.
+fn match_segment(runs: &List<String>, name: &StrSlice) -> bool {
+    let last = runs.len() - 1;
+    if last == 0 {
+        return *name == runs[0];
     }
-    while p < pieces.len() {
-        if !pieces[p] matches { _::Star } {
+    let end = name.len() - runs[last].len();
+    if end < runs[0].len() || !name.starts_with(&runs[0]) || !name.ends_with(&runs[last]) {
+        return false;
+    }
+    let mut at = runs[0].len();
+    for let i of 1..<last {
+        let Some(found) = name.slice(at, end).find(&runs[i]) else {
             return false;
-        }
-        p += 1;
+        };
+        at += found + runs[i].len();
     }
     return true;
 }
