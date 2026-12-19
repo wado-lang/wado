@@ -146,7 +146,7 @@ internal fn ensure_jar(pinned: Option<String>) -> Result<Jar, String> with (Proc
             },
         },
     };
-    let path = fs::join(CACHE_DIR, `antlr-${version}-complete.jar`);
+    let path = `${CACHE_DIR}/antlr-${version}-complete.jar`;
     if !fs::exists(&path) {
         let url = `https://www.antlr.org/download/antlr-${version}-complete.jar`;
         eprintln(`oracle: downloading ${url} → ${path}`);
@@ -198,7 +198,7 @@ struct MavenDoc {
 }
 
 fn resolve_latest_version() -> Result<String, String> with (Process, Preopens, SystemClock) {
-    let cache = fs::join(CACHE_DIR, "antlr4-latest-version");
+    let cache = `${CACHE_DIR}/antlr4-latest-version`;
     if let Ok(meta) = fs::metadata(&cache)
         && let Some(modified) = meta.modified
         && SystemClock::now().seconds - modified.seconds < LATEST_VERSION_TTL_SECONDS
@@ -360,7 +360,7 @@ fn declared_grammar_name(path: String, text: &String) -> String {
             return name;
         }
     }
-    return fs::file_stem(path).unwrap().to_string();
+    return fs::Path::parse(path).unwrap().file_stem().unwrap().to_string();
 }
 
 /// The `superClass` an `options` block names: the generated recognizer
@@ -595,7 +595,7 @@ internal struct Recognizer {
 
 impl Recognizer {
     internal fn new(jar: &Jar, request: &Request) -> Recognizer with Random {
-        return Recognizer { jar: *jar, request: *request, work: fs::join(WORK_ROOT, token_hex(8)) };
+        return Recognizer { jar: *jar, request: *request, work: `${WORK_ROOT}/${token_hex(8)}` };
     }
 }
 
@@ -633,7 +633,7 @@ internal fn compile(recognizer: &Recognizer) -> Option<Ran> with (Process, Preop
     }
     sources.push(request.grammar);
     for let g of &sources {
-        let path = fs::join(work, `${g.name}.g4`);
+        let path = `${*work}/${g.name}.g4`;
         if let Err(e) = fs::write(&path, &g.text) {
             return Some(failed(`oracle: ${e}\n`));
         }
@@ -646,7 +646,8 @@ internal fn compile(recognizer: &Recognizer) -> Option<Ran> with (Process, Preop
                 return Some(failed(`oracle: ${e}\n`));
             },
         };
-        if let Err(e) = fs::write(fs::join(work, fs::file_name(src).unwrap()), &bytes) {
+        let name = fs::Path::parse(src).unwrap().file_name().unwrap();
+        if let Err(e) = fs::write(`${*work}/${name}`, &bytes) {
             return Some(failed(`oracle: ${e}\n`));
         }
     }
@@ -658,7 +659,7 @@ internal fn compile(recognizer: &Recognizer) -> Option<Ran> with (Process, Preop
                 return Some(failed(message));
             },
         };
-        if let Err(e) = fs::write(fs::join(work, `${super_class}.java`), &stub) {
+        if let Err(e) = fs::write(`${*work}/${super_class}.java`, &stub) {
             return Some(failed(`oracle: ${e}\n`));
         }
     }
@@ -684,7 +685,7 @@ internal fn compile(recognizer: &Recognizer) -> Option<Ran> with (Process, Preop
         Ok(entries) => entries
             .into_iter()
             .filter(|e| e.name.ends_with(".java"))
-            .map(|e| fs::join(work, e.name))
+            .map(|e| `${*work}/${e.name}`)
             .collect(),
         Err(e) => {
             return Some(failed(`oracle: ${e}\n`));
@@ -702,7 +703,7 @@ internal fn parse<T: AsByteSlice>(recognizer: &Recognizer, input: &T) -> Ran wit
     let jar = &recognizer.jar;
     let request = &recognizer.request;
     let work = &recognizer.work;
-    let input_path = fs::join(work, "input.txt");
+    let input_path = `${*work}/input.txt`;
     if let Err(e) = fs::write(&input_path, input) {
         return failed(`oracle: ${e}\n`);
     }
@@ -793,7 +794,7 @@ fn probe_report<F: fn(List<String>) -> Result<Output, String> with Process>(
     work: &String,
     testrig: F,
 ) -> Ran with (Process, Preopens) {
-    let reached = fs::join(work, "reached.txt");
+    let reached = `${*work}/reached.txt`;
     let nothing = "";
     if let Err(e) = fs::write(&reached, &nothing) {
         return failed(`oracle: ${e}\n`);
