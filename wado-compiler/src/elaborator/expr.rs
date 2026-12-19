@@ -738,7 +738,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .borrow_mut()
                 .close_effect_rows_read_since(reads, &closing);
         }
-        self.record_expression_type(ast_id, type_id);
+        // A literal converted through `From` keeps its own type; the
+        // conversion's call is what has `type_id`.
+        let own_type = self
+            .sem
+            .types
+            .literal_conversions
+            .get(&ast_id)
+            .map_or(type_id, |call| call.from_type);
+        self.record_expression_type(ast_id, own_type);
         if matches!(
             expr,
             Expr::Call(_)
@@ -3411,7 +3419,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             ast::Pattern::Error(_) => return None,
             ast::Pattern::Wildcard => Pat::Wild,
             ast::Pattern::Ident { .. } | ast::Pattern::MutIdent { .. } => Pat::Wild,
-            ast::Pattern::Literal(lit) => return self.exh_literal(lit, scrutinee_type),
+            ast::Pattern::Literal { value, .. } => return self.exh_literal(value, scrutinee_type),
             ast::Pattern::Variant {
                 variant_name,
                 variant_qualifier,
@@ -3616,9 +3624,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Literal::Number(..) | Literal::Byte(_) | Literal::Char(_) | Literal::Bool(_) => {
                 util::literal_pattern(lit).ok()?
             }
-            Literal::String(..) => {
-                return (!self.string_pattern_mismatch(scrutinee_type)).then_some(Pat::Opaque);
-            }
+            // Text is unbounded, so a string literal covers no case outright.
+            Literal::String(..) => return Some(Pat::Opaque),
             // `null` is the `None` case where the scrutinee has one.
             Literal::Null => {
                 let none = self
@@ -5729,10 +5736,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Record the facts for `target_type::from(value)` off the
-    /// `impl From<from_type> for target_type`, under the `?` that converts
-    /// through it, so reify rebuilds the `Call` without re-walking impl blocks
-    /// or re-mangling.
-    fn resolve_from_call(
+    /// `impl From<from_type> for target_type`, under the `?` or the
+    /// string-literal pattern that converts through it, so reify rebuilds the
+    /// `Call` without re-walking impl blocks or re-mangling.
+    pub(super) fn resolve_from_call(
         &mut self,
         target_type: TypeId,
         from_type: TypeId,

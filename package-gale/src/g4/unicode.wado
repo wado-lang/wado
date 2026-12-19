@@ -181,7 +181,7 @@ fn push_found_ranges(found: Option<List<CharRange>>, ranges: &mut List<CharRange
 /// and `Space` are POSIX names too, but each is a UCD alias the binary
 /// properties already answer with the same set.
 fn posix_property_ranges<S: AsStrSlice>(key: S) -> Option<List<CharRange>> {
-    return match key {
+    return match key.as_str_slice() {
         "cntrl" => Option::Some(scalar_ranges(GeneralCategoryGroup::Control)),
         "digit" => Option::Some(scalar_ranges(GeneralCategoryGroup::DecimalNumber)),
         "alnum" => Option::Some(scalar_ranges(BinaryProperty::Alnum)),
@@ -198,7 +198,7 @@ fn posix_property_ranges<S: AsStrSlice>(key: S) -> Option<List<CharRange>> {
 /// and `Emoji_Presentation`, and pinned character-by-character.
 fn emoji_presentation_ranges<S: AsStrSlice>(value: S) -> Option<List<CharRange>> {
     let emoji = scalar_ranges(BinaryProperty::Emoji);
-    return match value {
+    return match value.as_str_slice() {
         // Colourful by default.
         "emojidefault" => Option::Some(intersect_char_ranges(&emoji, &scalar_ranges(BinaryProperty::EmojiPresentation))),
         // Emoji-capable, but drawn as text unless asked otherwise.

@@ -2047,6 +2047,14 @@ impl AsStrSlice for StrSlice {
     }
 }
 
+/// A view of the whole string, copying nothing. A string literal reaches a
+/// `StrSlice` through it, as any literal reaches its target through `From`.
+impl From<String> for StrSlice {
+    fn from(value: String) -> StrSlice {
+        return value.as_str_slice();
+    }
+}
+
 impl Eq for StrSlice {
     pub fn eq(&self, other: &Self) -> bool {
         return seq_eq(self.repr, self.start, self.end, other.repr, other.start, other.end);

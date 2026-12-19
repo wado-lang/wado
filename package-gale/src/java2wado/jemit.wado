@@ -202,7 +202,7 @@ fn api_name(call: ApiCall) -> String {
 /// The generated lexer's method a Java lexer command calls, or `None` for a
 /// name that is not one. Each latches what the token's commit applies.
 internal fn lexer_command<S: AsStrSlice>(java_name: S) -> Option<String> {
-    return match java_name {
+    return match java_name.as_str_slice() {
         "skip" => Option::Some("skip"),
         "more" => Option::Some("more"),
         "setType" => Option::Some("set_type"),
@@ -642,7 +642,7 @@ fn attr_kind_type<S: AsStrSlice>(
 
 /// The kind type a lexer command's argument is, where Java passes an `int`.
 fn command_kind_type<S: AsStrSlice>(cmd: S) -> Option<String> {
-    return match cmd {
+    return match cmd.as_str_slice() {
         "set_type" => Some("TokenKind"),
         "push_mode" | "set_mode" => Some("LexerMode"),
         _ => null,
@@ -1418,7 +1418,7 @@ fn declares_string<S: AsStrSlice>(decls: &List<AttrDecl>, name: S) -> bool {
 
 /// The recognizer and `Object` methods returning a `String` on any receiver.
 fn is_string_api<S: AsStrSlice>(name: S) -> bool {
-    return name matches { "getText" | "toString" };
+    return name.as_str_slice() matches { "getText" | "toString" };
 }
 
 /// A left-associative `+` chain: its leftmost operand, then each `+` from the

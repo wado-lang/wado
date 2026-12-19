@@ -209,14 +209,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             (left, right)
         } else if right_is_literal && !left_is_literal {
             let left = self.resolve_expr(left_ast, ctx, expected_type);
-            let coerce_type = if self.literal_takes_operand_type(left) {
-                Some(left)
-            } else {
-                // Struct type: the literal has no type yet, so its class is
-                // what selects among several `Add<Rhs>` impls.
-                let rhs_class = self.synthesize_arg_class(right_ast, ctx);
-                self.find_operator_rhs_type(left, &op, Some(&rhs_class), right_ast.span())
-            };
+            let coerce_type = self.literal_rhs_type(left, op, right_ast, ctx);
             let right = self.resolve_expr(right_ast, ctx, coerce_type);
             (left, right)
         } else if left_is_literal && right_is_literal {
@@ -265,6 +258,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let right = self.resolve_expr(right_ast, ctx, right_expected);
             (left, right)
         }
+    }
+
+    /// The type a literal right operand of `left OP literal` takes: `left`'s
+    /// own where a literal reaches it directly, else the operand type of the
+    /// impl the literal's class selects among several `Add<Rhs>` impls.
+    fn literal_rhs_type(
+        &mut self,
+        left: TypeId,
+        op: BinaryOp,
+        right_ast: &ast::Expr,
+        ctx: &mut FunctionContext,
+    ) -> Option<TypeId> {
+        if self.literal_takes_operand_type(left) {
+            return Some(left);
+        }
+        let rhs_class = self.synthesize_arg_class(right_ast, ctx);
+        self.find_operator_rhs_type(left, &op, Some(&rhs_class), right_ast.span())
     }
 
     /// Whether a literal beside an operand of type `operand` takes that type:
@@ -2105,7 +2115,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
 
         let read_type = self.resolve_expr(&compound.target, ctx, None);
-        let rhs_type = self.resolve_expr(&compound.value, ctx, Some(read_type));
+        // A literal right operand takes the operand type of the impl `OP`
+        // dispatches to, as in `a OP literal`, not the receiver's.
+        let rhs_expected = if is_literal_arithmetic(&compound.value) {
+            self.literal_rhs_type(read_type, op, &compound.value, ctx)
+        } else {
+            Some(read_type)
+        };
+        let rhs_type = self.resolve_expr(&compound.value, ctx, rhs_expected);
         // When the operands are
         // operator-overloaded (non-primitive, e.g. `u128 /= u128`),
         // `resolve_binary_op` dispatches the combined value through the

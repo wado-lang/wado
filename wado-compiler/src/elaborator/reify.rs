@@ -74,7 +74,7 @@ use crate::elaborator::unchecked::Contracts;
 use crate::elaborator::util::{
     BoundValue, bound_value, constant_pattern_site, float_limit_pattern, literal_pattern,
     lower_instance_pattern, parse_i128_literal, parse_u128_literal, range_bound, range_pattern,
-    settles_literal_patterns,
+    settles_literal_patterns, string_pattern_target,
 };
 use crate::escape::{
     bytes_value, lowered_template_segment, string_value, unescape_byte, unescape_char,
@@ -2687,7 +2687,7 @@ impl<'a> Reify<'a> {
             ast::Pattern::Typed { .. } => {
                 unreachable!("the parser keeps a `let`'s top-level ascription in `LetStmt::ty`")
             }
-            ast::Pattern::Literal(_)
+            ast::Pattern::Literal { .. }
             | ast::Pattern::Or(_)
             | ast::Pattern::Range { .. }
             | ast::Pattern::Equal { .. } => {
@@ -2727,6 +2727,10 @@ impl<'a> Reify<'a> {
             }
         }
 
+        if let Some(call) = self.ann_literal_conversions(expr.id()) {
+            let value = self.reify_unmoved(expr, ctx, Some(call.from_type));
+            return build_literal_from_call(value, &call, expr.span());
+        }
         let conversion = self.ann_list_view_conversions(expr.id());
         let tir = self.reify_unmoved(
             expr,
@@ -7109,7 +7113,7 @@ impl<'a> Reify<'a> {
         let elements = tuple_lit
             .elements
             .iter()
-            .map(|element| self.reify_literal_element(element, facts.element_type, ctx))
+            .map(|element| self.reify_expr(element, ctx, Some(facts.element_type)))
             .collect();
         let array = TirExpr::new(
             TirExprKind::ArrayLiteral { elements },
@@ -7232,24 +7236,6 @@ impl<'a> Reify<'a> {
         cast(folded)
     }
 
-    /// Reify one literal element, converting it into its slot's type through
-    /// the `From` annotate recorded (WEP 2026-08-24). Without a recorded
-    /// conversion the element already has the slot's type.
-    fn reify_literal_element(
-        &mut self,
-        element: &ast::Expr,
-        slot_type: tir::TypeId,
-        ctx: &mut FunctionContext,
-    ) -> TirExpr {
-        let conversion = self.ann_literal_conversions(element.id());
-        let expected = conversion.as_ref().map_or(slot_type, |c| c.from_type);
-        let value = self.reify_expr(element, ctx, Some(expected));
-        match conversion {
-            Some(call) => build_literal_from_call(value, &call, element.span()),
-            None => value,
-        }
-    }
-
     /// One `[key, value]` pair of a key-value literal.
     fn reify_kv_pair(
         &mut self,
@@ -7263,7 +7249,7 @@ impl<'a> Reify<'a> {
             string_type,
             field.name_span,
         );
-        let value = self.reify_literal_element(&field.value, facts.value_type, ctx);
+        let value = self.reify_expr(&field.value, ctx, Some(facts.value_type));
         TirExpr::new(
             TirExprKind::TupleLiteral {
                 elements: vec![key, value],
@@ -9810,13 +9796,41 @@ impl<'a> Reify<'a> {
                     type_id: scrutinee_type,
                 }
             }
-            ast::Pattern::Literal(lit) => {
+            ast::Pattern::Literal {
+                id,
+                value: lit,
+                span,
+            } => {
                 // Mirrors `Elaborator::resolve_if_pattern_inner`'s literal arm:
                 // string literals decode their escapes, and `null` on a
                 // variant scrutinee with a `None` case lowers to that case.
                 let tir_lit = match lit {
                     ast::Literal::String(raw, quote) => {
-                        TirLiteralPattern::String(string_value(raw, *quote).unwrap_or_default())
+                        let text = string_value(raw, *quote).unwrap_or_default();
+                        // Converted to the scrutinee's type, the literal is a
+                        // constant its `Eq` tests.
+                        if let Some(facts) = self.ann_from_call_facts(*id) {
+                            let (target, string_type) = {
+                                let mut type_table = self.tysys.type_table.borrow_mut();
+                                (
+                                    string_pattern_target(&type_table, scrutinee_type)
+                                        .expect("annotate converts only where a target is known"),
+                                    type_table.make_compiler_struct(CompilerItem::String),
+                                )
+                            };
+                            let literal =
+                                TirExpr::new(TirExprKind::StringLiteral(text), string_type, *span);
+                            let constant = TirPattern::ConstantValue {
+                                expr: Box::new(self.reify_from_call(target, literal, *span, facts)),
+                            };
+                            return self.compare_constant_by_eq(
+                                pattern,
+                                constant,
+                                scrutinee_type,
+                                ctx,
+                            );
+                        }
+                        TirLiteralPattern::String(text)
                     }
                     ast::Literal::Null => {
                         if self.scrutinee_has_variant_case(scrutinee_type, "None") {

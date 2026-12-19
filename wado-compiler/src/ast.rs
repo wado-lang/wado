@@ -1249,7 +1249,9 @@ pub fn walk_pattern<'ast, V: AstVisitor<'ast>>(v: &mut V, pat: &'ast Pattern) {
             }
             other => unreachable!("the parser makes an `==` operand a path, not {other:?}"),
         },
-        Pattern::Literal(_) | Pattern::Wildcard | Pattern::Error(_) => {}
+        // A literal converted through `From` dispatches at its own id.
+        Pattern::Literal { id, span, .. } => v.visit_id(*id, *span),
+        Pattern::Wildcard | Pattern::Error(_) => {}
     }
 }
 
@@ -4347,7 +4349,13 @@ pub enum Pattern {
         name: String,
         span: Span,
     },
-    Literal(Literal),
+    /// Literal pattern: `42`, `"text"`, `null`. `id` keys what a literal that
+    /// reaches the scrutinee's type through `From` dispatches to.
+    Literal {
+        id: AstId,
+        value: Literal,
+        span: Span,
+    },
     Wildcard,
     Tuple(Vec<Pattern>, /* has_rest */ bool),
     /// Variant pattern: `Some(x)` or `None`
@@ -4435,7 +4443,7 @@ impl Pattern {
                 span: *span,
                 is_mut: true,
             }),
-            Pattern::Literal(_)
+            Pattern::Literal { .. }
             | Pattern::Wildcard
             | Pattern::Tuple(..)
             | Pattern::Variant { .. }

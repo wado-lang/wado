@@ -461,7 +461,7 @@ fn parse_method<S: AsStrSlice, S1: AsStrSlice>(
 /// The value Java gives a field of Wado type `ty` that declares no initializer,
 /// or null for a reference type, whose default is `null`.
 fn java_field_default<S: AsStrSlice>(ty: S) -> Option<String> {
-    return match ty {
+    return match ty.as_str_slice() {
         "i8" | "i16" | "i32" | "i64" => Option::Some("0"),
         "bool" => Option::Some("false"),
         "String" => null,

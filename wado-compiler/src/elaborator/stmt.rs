@@ -34,7 +34,6 @@ use crate::elaborator::sem::types::{
     BodyFacts, DesugarKind, ForOfIndexWalk, ForOfIteratorInfo, ForOfStart, InPlaceWalk,
     OperatorDispatch,
 };
-use crate::elaborator::synth::ArgClass;
 use crate::elaborator::trait_env::written_type_source;
 use crate::elaborator::trait_query::assoc_const_owner;
 use crate::elaborator::types::{GenericNewtypeInfo, ImplMemberKind, ParamSlot, StructFieldInfo};
@@ -763,7 +762,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // refutable outright (or a parser-recovery placeholder). Never flag.
             Pattern::Tuple(..)
             | Pattern::Struct { .. }
-            | Pattern::Literal(_)
+            | Pattern::Literal { .. }
             | Pattern::Variant { .. }
             | Pattern::Or(_)
             | Pattern::Range { .. }
@@ -1745,14 +1744,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let index = self.bind_local(ctx, *id, name, *name_span, is_mut, binding_type);
                 vec![(name.clone(), index, binding_type)]
             }
-            Pattern::Literal(lit) => {
-                match lit {
+            Pattern::Literal { value, .. } => {
+                match value {
                     Literal::Null => {
                         // If the scrutinee is a variant type with a `None` case,
                         // `null` lowers to a `None` variant pattern (no binding).
                         let _ = self.try_null_as_none_pattern(scrutinee_type);
                     }
-                    _ => self.resolve_literal_pattern(lit, scrutinee_type, ctx, span, site),
+                    Literal::String(..) => {
+                        self.resolve_string_pattern(pattern, scrutinee_type, ctx, span);
+                    }
+                    _ => self.resolve_literal_pattern(value, scrutinee_type, ctx, span, site),
                 }
                 Vec::new()
             }
@@ -2349,49 +2351,46 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         util::settles_literal_patterns(&self.tysys.type_table.borrow(), scrutinee_type)
     }
 
-    /// Whether a string-literal pattern names no value of the settled
-    /// `scrutinee_type`. The arm tests the scrutinee with `==`, so any type
-    /// answering `Eq<String>` matches one the way a `String` does.
-    pub(super) fn string_pattern_mismatch(&mut self, scrutinee_type: TypeId) -> bool {
-        if !self.settles_literal_patterns(scrutinee_type) {
-            return false;
-        }
-        let is_string = {
-            let type_table = self.tysys.type_table.borrow();
-            type_table.is_string(type_table.representation_head(scrutinee_type))
+    /// A string-literal pattern `written` on `scrutinee_type`. A type other
+    /// than a `String` converts the literal through its `From<String>`, and
+    /// tests it with its `Eq`, both recorded at the pattern for reify.
+    fn resolve_string_pattern(
+        &mut self,
+        written: &Pattern,
+        scrutinee_type: TypeId,
+        ctx: &mut FunctionContext,
+        span: Span,
+    ) {
+        let target = util::string_pattern_target(&self.tysys.type_table.borrow(), scrutinee_type);
+        let Some(target) = target else {
+            return;
         };
-        !is_string && !self.compares_with_string_literal(scrutinee_type)
-    }
-
-    /// Whether `scrutinee == "…"` resolves, which is what a string-literal
-    /// pattern lowers to.
-    fn compares_with_string_literal(&mut self, scrutinee: TypeId) -> bool {
-        let Some(eq_trait) = self.tysys.compiler_trait_def(CompilerItem::Eq) else {
-            return false;
-        };
-        let (written, method) = {
+        let string = self.get_string_struct_type();
+        let (from_string, eq) = {
             let type_table = self.tysys.type_table.borrow();
             (
-                type_table.name(scrutinee),
                 type_table
-                    .compiler_items()
-                    .trait_method_name(CompilerItem::Eq)
-                    .to_string(),
+                    .compiler_trait_fq(CompilerItem::From)
+                    .with_args(vec![type_table.fq_type_name(string)]),
+                type_table.compiler_trait_fq(CompilerItem::Eq),
             )
         };
-        // A newtype inherits its base's `Eq`, which is where the impl is.
-        self.tysys
-            .trait_impl_base_lookups(&written, scrutinee, eq_trait)
-            .into_iter()
-            .any(|(_, receiver)| {
-                self.find_arithmetic_trait_impl(
-                    receiver,
-                    eq_trait,
-                    &method,
-                    Some(&ArgClass::StrLit),
-                )
-                .is_some()
-            })
+        let holds = [&from_string, &eq].into_iter().all(|trait_| {
+            self.tysys
+                .type_implements_trait(&self.annotate_ctx, target, trait_)
+        });
+        if !holds {
+            self.emit_pattern_literal_error(
+                util::PatternLiteralError::Mismatch("String".to_string()),
+                scrutinee_type,
+                span,
+            );
+            return;
+        }
+        let (id, _) = util::constant_pattern_site(written);
+        self.resolve_from_call(target, string, &from_string, id);
+        self.resolve_binary_op(target, BinaryOp::Eq, target, span, span, Some(id));
+        ctx.add_local(constant_pattern_local_name(), scrutinee_type, false, None);
     }
 
     /// Report a literal pattern that names no value of `scrutinee_type`: one
@@ -2405,16 +2404,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         span: Span,
         site: Span,
     ) {
-        if let Literal::String(..) = lit {
-            if self.string_pattern_mismatch(scrutinee_type) {
-                self.emit_pattern_literal_error(
-                    util::PatternLiteralError::Mismatch("String".to_string()),
-                    scrutinee_type,
-                    span,
-                );
-            }
-            return;
-        }
         match util::literal_pattern(lit) {
             Ok(pattern) => self.resolve_instance_pattern(&pattern, scrutinee_type, ctx, span, site),
             Err(Some(message)) => {
@@ -3662,8 +3651,11 @@ impl TypeSystem {
 /// Why a pattern that tests its value can fail, read off its shape alone.
 fn refutable_shape(pattern: &Pattern) -> Option<String> {
     match pattern {
-        Pattern::Literal(ast::Literal::Null) => Some("`null` may not match".to_string()),
-        Pattern::Literal(_) => Some("literal patterns may not match".to_string()),
+        Pattern::Literal {
+            value: ast::Literal::Null,
+            ..
+        } => Some("`null` may not match".to_string()),
+        Pattern::Literal { .. } => Some("literal patterns may not match".to_string()),
         Pattern::Variant { .. } => Some(format!(
             "`{}` may not match",
             unparse_pattern_source(pattern)
@@ -3691,7 +3683,7 @@ fn shape_checked_subpatterns(pattern: &Pattern) -> Option<Vec<&Pattern>> {
         Pattern::Ident { .. }
         | Pattern::MutIdent { .. }
         | Pattern::Wildcard
-        | Pattern::Literal(_)
+        | Pattern::Literal { .. }
         | Pattern::Range { .. }
         | Pattern::Equal { .. }
         | Pattern::Or(_)
@@ -3734,7 +3726,7 @@ pub(super) fn collect_ast_pattern_binding_ids(
         }
         Pattern::Typed { pattern, .. } => collect_ast_pattern_binding_ids(pattern, out),
         Pattern::Wildcard
-        | Pattern::Literal(_)
+        | Pattern::Literal { .. }
         | Pattern::Range { .. }
         | Pattern::Equal { .. }
         | Pattern::Error(_) => {}

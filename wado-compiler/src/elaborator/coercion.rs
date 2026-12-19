@@ -1323,7 +1323,32 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.report_if_not_a_map_target(target_type, expr.span());
         }
 
+        // A scalar literal its own typing cannot reach converts through the
+        // target's `From` at the type it has without one (WEP 2026-08-24).
+        if let Expr::Literal(lit) = expr
+            && let Some(literal_type) = self.scalar_literal_type(&lit.value)
+            && literal_type != target_type
+            && self.record_literal_conversion(expr, literal_type, target_type)
+        {
+            self.resolve_expr(expr, ctx, Some(literal_type));
+            return Some(target_type);
+        }
+
         None
+    }
+
+    /// The type a scalar literal has where no target retypes it, or `None` for
+    /// a literal that is not one of the scalars `From` converts.
+    fn scalar_literal_type(&self, literal: &Literal) -> Option<TypeId> {
+        match literal {
+            Literal::Number(repr) if defaults_to_float(repr) => Some(TypeTable::F64),
+            Literal::Number(_) => Some(TypeTable::I32),
+            Literal::String(..) => Some(self.get_string_struct_type()),
+            Literal::Byte(_) => Some(TypeTable::U8),
+            Literal::Char(_) => Some(TypeTable::CHAR),
+            Literal::Bool(_) => Some(TypeTable::BOOL),
+            _ => None,
+        }
     }
 
     /// Report an object literal written against a type that builds from no pair

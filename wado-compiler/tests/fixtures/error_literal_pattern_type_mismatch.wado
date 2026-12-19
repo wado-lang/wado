@@ -1,8 +1,8 @@
 // A string pattern on an `i32` reached codegen unchecked and panicked in WIR
-// build. Text answering `Eq<String>` is a match; `match_string_literal_text`
-// pins that side.
+// build. A type with a `From<String>` and an `Eq` matches one;
+// `match_string_literal_text` pins that side.
 
-test "a string pattern needs a scrutinee that compares with a String" {
+test "a string pattern needs a scrutinee a string literal converts to" {
     let n = 3;
     let k = match n {
         "---" => 1,

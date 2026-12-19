@@ -454,7 +454,7 @@ variant LexerAttr {
 }
 
 fn lexer_attr<S: AsStrSlice>(name: S) -> LexerAttr {
-    return match name {
+    return match name.as_str_slice() {
         "text" => LexerAttr::Window(lexer_matched_text_expr()),
         "pos" => LexerAttr::Window(lexer_cursor_column_expr()),
         "index" => LexerAttr::Window("pos"),
@@ -835,5 +835,5 @@ internal fn wado_type_default<S: AsStrSlice>(type_text: S) -> Option<String> {
 }
 
 fn is_numeric_type<S: AsStrSlice>(t: S) -> bool {
-    return t matches { "i8" | "i16" | "i32" | "i64" | "u8" | "u16" | "u32" | "u64" | "f32" | "f64" | "usize" | "isize" };
+    return t.as_str_slice() matches { "i8" | "i16" | "i32" | "i64" | "u8" | "u16" | "u32" | "u64" | "f32" | "f64" | "usize" | "isize" };
 }

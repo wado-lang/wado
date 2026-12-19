@@ -1,0 +1,51 @@
+// A scalar literal converts through its target's `From` wherever it meets one,
+// not only as an element of a sequence or key-value literal.
+
+use { Value } from "core:value";
+
+struct Tag { name: String }
+
+impl From<String> for Tag {
+    fn from(value: String) -> Tag {
+        return Tag { name: value };
+    }
+}
+
+struct Count { n: i32 }
+
+impl From<i32> for Count {
+    fn from(value: i32) -> Count {
+        return Count { n: value };
+    }
+}
+
+fn name_of(t: Tag) -> String {
+    return t.name;
+}
+
+fn tagged() -> Tag {
+    return "returned";
+}
+
+struct Holder { tag: Tag }
+
+test "a string literal converts at a binding, an argument, a return and a field" {
+    let t: Tag = "bound";
+    assert t.name == "bound";
+    assert name_of("passed") == "passed";
+    assert tagged().name == "returned";
+    let h = Holder { tag: "field" };
+    assert h.tag.name == "field";
+}
+
+test "a number converts at the type it has without a target" {
+    let c: Count = 7;
+    assert c.n == 7;
+    let v: Value = 1.5;
+    assert v matches { Float(f) && f == 1.5 };
+}
+
+test "a literal at its own type converts through nothing" {
+    let s: String = "plain";
+    assert s == "plain";
+}

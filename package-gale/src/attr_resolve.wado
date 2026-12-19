@@ -261,7 +261,7 @@ internal fn is_token_type(r: &ResolvedAttr) -> bool {
 }
 
 fn is_token_member<S: AsStrSlice>(m: S) -> bool {
-    return m matches { "text" | "type" | "line" | "pos" | "index" | "channel" | "int" };
+    return m.as_str_slice() matches { "text" | "type" | "line" | "pos" | "index" | "channel" | "int" };
 }
 
 fn is_rule_member<S: AsStrSlice, S1: AsStrSlice>(m: S, rule_name: S1, rules: &List<RuleAttrs>) -> bool {
@@ -283,7 +283,7 @@ fn is_rule_member<S: AsStrSlice, S1: AsStrSlice>(m: S, rule_name: S1, rules: &Li
 /// The CST pseudo-members every rule reference exposes (`.text` / `.ctx` /
 /// `.start` / `.stop`), independent of its declared `returns`.
 internal fn is_rule_pseudo_member<S: AsStrSlice>(name: S) -> bool {
-    return name matches { "text" | "ctx" | "start" | "stop" };
+    return name.as_str_slice() matches { "text" | "ctx" | "start" | "stop" };
 }
 
 fn is_parser_special<S: AsStrSlice>(name: S) -> bool {

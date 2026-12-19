@@ -1,0 +1,17 @@
+// A type parameter bounded only by `AsStrSlice` has no `From<String>`, so a
+// string literal does not reach it: the body matches `s.as_str_slice()`, which
+// shows the read.
+
+fn kind<S: AsStrSlice>(s: S) -> i32 {
+    return match s {
+        "cntrl" => 1,
+        _ => 0,
+    };
+}
+
+test "a string pattern on a type parameter bounded by AsStrSlice" {
+    assert kind("cntrl") == 1;
+}
+
+__DATA__
+{"compile_error": "pattern mismatch: expected 'String', found 'S'"}

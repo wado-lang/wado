@@ -49,10 +49,6 @@ type with a `From<String>` and an `Eq` match one. A type parameter bounded only
 by [`AsStrSlice`](./spec-standard-traits.md#asstrslice) does not; match
 `s.as_str_slice()` instead.
 
-> Not yet implemented: the pattern tests the scrutinee with `==` against a
-> `String`, so a type matches one through `Eq<String>`, and a type parameter
-> bounded by `AsStrSlice` matches through that trait's `Eq<String>` supertrait.
-
 A literal with an exponent and no decimal point is the integer of its value, as
 it is where an integer is expected, so `1e3` matches `1000`.
 
@@ -121,7 +117,7 @@ test "a negative literal matches each signed width" {
 
 ```wado
 fn kind<S: AsStrSlice>(s: S) -> i32 {
-    return match s { "cntrl" => 1, "digit" => 2, _ => 0 };
+    return match s.as_str_slice() { "cntrl" => 1, "digit" => 2, _ => 0 };
 }
 
 test {

@@ -21,7 +21,7 @@ use crate::tir::{
     hold_hole, impl_args_in_slot_order, impl_slot_end, transpose_tuple_expr,
 };
 use crate::tir_place::{Step, base_through, step};
-use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
+use crate::tir_visitor::{TirMutVisitor, TirOptVisitor, TirRefVisitor};
 use crate::type_table::{AnonStructId, TypeTable};
 
 use super::call_instance::{named_at_trait_args, open_slots};
@@ -1510,7 +1510,13 @@ impl Monomorphizer {
                 );
             }
             TirStmtKind::LetDestructure { pattern, value, .. } => {
-                self.substitute_types_in_pattern(pattern, substitution, type_table);
+                self.substitute_types_in_arm_pattern(
+                    pattern,
+                    substitution,
+                    type_table,
+                    local_count,
+                    locals,
+                );
                 self.substitute_types_in_expr(value, substitution, type_table, local_count, locals);
             }
             TirStmtKind::TaskReturn { .. } => {
@@ -1520,6 +1526,33 @@ impl Monomorphizer {
                 unreachable!("VariadicForOf should be expanded in substitute_types_in_block")
             }
         }
+    }
+
+    /// Substitute type parameters in `pattern`: its own types, and the
+    /// expressions a constant or a narrowing test holds, which call through a
+    /// bound as any expression of the body does.
+    fn substitute_types_in_arm_pattern(
+        &self,
+        pattern: &mut TirPattern,
+        substitution: &TypeArgMap,
+        type_table: &mut TypeTable,
+        local_count: &mut u32,
+        locals: &mut Vec<TirLocal>,
+    ) {
+        self.substitute_types_in_pattern(pattern, substitution, type_table);
+        /// Hands each expression a pattern holds to `substitute`, without
+        /// descending into it: the substitution walks it whole.
+        struct PatternExprs<F>(F);
+        impl<F: FnMut(&mut TirExpr)> TirOptVisitor for PatternExprs<F> {
+            fn visit_expr(&mut self, expr: &mut TirExpr) -> bool {
+                (self.0)(expr);
+                false
+            }
+        }
+        PatternExprs(|expr: &mut TirExpr| {
+            self.substitute_types_in_expr(expr, substitution, type_table, local_count, locals);
+        })
+        .visit_pattern(pattern);
     }
 
     /// `T::from(x)` at an instance where `T` and `x`'s type convert with no
@@ -2326,7 +2359,13 @@ impl Monomorphizer {
                     locals,
                 );
                 for arm in arms {
-                    self.substitute_types_in_pattern(&mut arm.pattern, substitution, type_table);
+                    self.substitute_types_in_arm_pattern(
+                        &mut arm.pattern,
+                        substitution,
+                        type_table,
+                        local_count,
+                        locals,
+                    );
                     if let Some(guard) = &mut arm.guard {
                         self.substitute_types_in_expr(
                             guard,
