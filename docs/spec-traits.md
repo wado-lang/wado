@@ -1018,7 +1018,9 @@ test {
 ```
 
 A bound may pin an associated type (`T: Mul<Output = T>`). The impl that answers
-it must bind that type as the pin says.
+it must bind that type as the pin says, wherever the bound is written: a
+supertrait clause's pin is owed by every impl of the subtrait, and an associated
+type's declared bound by every impl's binding of it.
 
 ### Naming an Associated Type Under Several Bounds
 

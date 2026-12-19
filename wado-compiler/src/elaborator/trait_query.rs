@@ -444,9 +444,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// Enforce a trait's associated-type bounds (`type X: Bound`) against an
     /// impl's bindings (`type X = Concrete`), skipping still-parametric
-    /// bindings. Only the bound's trait is checked, not its associated-type
-    /// equality constraints (`Iterator<Item = Self::Item>`). An affine binding
-    /// needs `affine type X`, parametric or not.
+    /// bindings, pins included (`type X: Iterator<Item = i32>`). An affine
+    /// binding needs `affine type X`, parametric or not.
     pub(super) fn enforce_impl_assoc_type_bounds(&mut self, impl_block: &ast::ImplBlock) {
         let Some(impl_site) = self.impl_family_site(impl_block) else {
             return;
@@ -494,6 +493,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.with_assoc_params(*owner, &decl.name, &decl.type_params, Some(site), |scope| {
                 let owed = scope.bounds_at(*owner, &decl.name, site, &sig.params);
                 scope.enforce_trait_refs(type_id, &owed, &binding.name, binding.span);
+                for bound in &decl.bounds {
+                    scope.enforce_assoc_type_bounds(type_id, bound, None, binding.span);
+                }
             });
         }
     }
@@ -612,6 +614,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .tysys
                 .type_implements_trait(&self.annotate_ctx, self_type, &supertrait_trait)
             {
+                // The clause's pins are owed as its arguments are, read in the
+                // same space: `Mul<Output = Self>` asks `Output` to be the target.
+                self.with_type_params_bound(&space, |e| {
+                    e.enforce_assoc_type_bounds(self_type, &bound, Some(binding), impl_block.span);
+                });
                 continue;
             }
             let type_name = self.tysys.type_id_to_string(self_type);
