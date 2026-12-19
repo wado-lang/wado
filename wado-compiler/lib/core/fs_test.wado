@@ -905,6 +905,16 @@ test "a listed name the spelling would read as a root is yielded as an error" {
     assert e.kind matches { Io(_::NotPermitted) } && e.path == "C:core-fs-test";
 }
 
+test "a glob reports no error for a listed name its pattern cannot select" {
+    let dir = scratch("glob-unrelated");
+    fs::write(`${dir}/a.txt`, &"").unwrap();
+    let root = fs::root().unwrap();
+    root.open_at(PathFlags::none(), "C:core-fs-unrelated", OpenFlags::Create, DescriptorFlags::Write).wait().unwrap();
+    let found: List<Result<fs::WalkEntry, FsError>> = fs::glob(`${dir}/*.txt`).unwrap().collect();
+    root.unlink_file_at("C:core-fs-unrelated").wait().unwrap();
+    assert found.len() == 1 && found[0] matches { Ok(e) && e.path == `${dir}/a.txt` };
+}
+
 test "parent drops the last name, and the preopen has none" {
     assert Path::parse("a/b/c").unwrap().parent().unwrap() == "a/b";
     assert Path::parse("a").unwrap().parent().unwrap() == ".";
