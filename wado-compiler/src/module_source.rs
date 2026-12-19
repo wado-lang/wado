@@ -423,7 +423,8 @@ impl ModuleSourceInterner {
                 let Some(package) = &dir.package else {
                     // The modules in no package share the scope a package
                     // would give them, rooted where their names are.
-                    let path = from_root(&self.build_root, &join_dir(&dir.path, file_name(&file)));
+                    let path =
+                        spelled_from(&self.build_root, &join_dir(&dir.path, file_name(&file)));
                     return (!path.starts_with("../")).then_some(path);
                 };
                 let path = join_dir(&package.dir, file_name(&file));
@@ -467,8 +468,10 @@ impl ModuleSourceInterner {
                     }),
                 ..
             }) => packaged_module_name(coordinate, &join_dir(dir, file)),
-            Some(ModuleDir { path: dir, .. }) => from_root(&self.build_root, &join_dir(dir, file)),
-            None => from_root(&self.build_root, path),
+            Some(ModuleDir { path: dir, .. }) => {
+                spelled_from(&self.build_root, &join_dir(dir, file))
+            }
+            None => spelled_from(&self.build_root, path),
         };
         self.intern(&name)
     }
@@ -1563,15 +1566,7 @@ fn file_name(path: &str) -> &str {
 
 /// `file` in the directory `dir`, both relative paths the host spelled.
 fn join_dir(dir: &str, file: &str) -> String {
-    if dir.is_empty() {
-        return file.to_string();
-    }
     spelling::join(dir, file).expect("the host spells paths that fold")
-}
-
-/// `path` spelled from `root`, both relative to the host's base.
-fn from_root(root: &str, path: &str) -> String {
-    spelled_from(root, path)
 }
 
 /// The file a Kiln redirect's `uri` names, as the host reads it: a `kiln:` URI

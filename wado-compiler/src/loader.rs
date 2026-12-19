@@ -2807,7 +2807,7 @@ mod resolve_include_path_tests {
 
     #[test]
     fn a_module_on_a_drive_keeps_dir_prefix() {
-        let resolved = resolve(Some("./main.wado"), "C:/cache/pkg/lib.wado", "./data.txt");
+        let resolved = resolve(Some("main.wado"), "C:/cache/pkg/lib.wado", "./data.txt");
         assert_eq!(resolved, "C:/cache/pkg/data.txt");
     }
 
@@ -2816,7 +2816,7 @@ mod resolve_include_path_tests {
         // An imported module sitting beside the entry uses the dir-prefixed
         // form so that `base_path.join(...)` lands in the importer's
         // directory, not at base_path's root.
-        let entry = "./main.wado";
+        let entry = "main.wado";
         let import = "sub/helper.wado";
         let resolved = resolve(Some(entry), import, "./data.txt");
         assert_eq!(resolved, "sub/data.txt");
@@ -2824,7 +2824,7 @@ mod resolve_include_path_tests {
 
     #[test]
     fn import_at_base_root_stays_at_base_root() {
-        let entry = "./main.wado";
+        let entry = "main.wado";
         let import = "helper.wado";
         let resolved = resolve(Some(entry), import, "./data.txt");
         assert_eq!(resolved, "data.txt");
@@ -2832,7 +2832,7 @@ mod resolve_include_path_tests {
 
     #[test]
     fn parent_relative_import_keeps_dir_prefix() {
-        let entry = "./main.wado";
+        let entry = "main.wado";
         let import = "../sibling/helper.wado";
         let resolved = resolve(Some(entry), import, "./data.txt");
         assert_eq!(resolved, "../sibling/data.txt");
@@ -2840,7 +2840,7 @@ mod resolve_include_path_tests {
 
     #[test]
     fn import_from_the_parent_dir_keeps_its_dir() {
-        let entry = "./main.wado";
+        let entry = "main.wado";
         let import = "../helper.wado";
         let resolved = resolve(Some(entry), import, "../data.txt");
         assert_eq!(resolved, "../../data.txt");

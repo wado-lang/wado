@@ -111,11 +111,12 @@ fn windows_text(text: &str) -> String {
     text
 }
 
-/// `path` read from the directory `base`, folded. A rooted `path` names itself.
+/// `path` read from the directory `base`, folded. A rooted `path` names itself,
+/// and an empty `base` is `.`, as `fold` spells it.
 pub fn join(base: &str, path: &str) -> Result<String, SpellingError> {
     match split_root(path)? {
-        (Some(_), _) => fold(path),
-        (None, _) => fold(&format!("{base}/{path}")),
+        (None, _) if !base.is_empty() => fold(&format!("{base}/{path}")),
+        _ => fold(path),
     }
 }
 
@@ -226,6 +227,8 @@ mod tests {
         for (base, path, joined) in [
             ("pkgs/a", "../b", Some("pkgs/b")),
             (".", "./a", Some("a")),
+            ("", "./a", Some("a")),
+            ("", "..", Some("..")),
             ("a", "../../b", Some("../b")),
             ("/repo/app", "../b", Some("/repo/b")),
             ("/repo", "/other/x", Some("/other/x")),

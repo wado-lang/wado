@@ -5,7 +5,7 @@ use indexmap::IndexMap;
 
 use wado_path_pattern::spelling;
 
-use crate::manifest::{Manifest, join_path};
+use crate::manifest::Manifest;
 use crate::version::Version;
 
 /// Information about a registry package at a specific version.
@@ -233,7 +233,7 @@ impl Default for InMemoryDependencyProvider {
 /// for the root itself). `None` when it climbs out of the repository or the
 /// spelling refuses it.
 fn repository_join(directory: &str, path: &str) -> Option<String> {
-    let joined = join_path(directory, path).ok()?;
+    let joined = spelling::join(directory, path).ok()?;
     if joined == "." {
         return Some(String::new());
     }

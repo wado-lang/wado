@@ -26,12 +26,11 @@ use pubgrub::{
 use crate::dependency::{git_lock_id, git_package_version, registry_lock_id};
 use crate::lockfile::{LockedGit, LockedPackage, LockedSource};
 use crate::manifest::{
-    Dependency, DependencySource, DevDependencies, GitPin, Manifest, Package, join_path,
-    registry_url,
+    Dependency, DependencySource, DevDependencies, GitPin, Manifest, Package, registry_url,
 };
 use crate::provider::{DependencyProvider, ProviderError, RegistryPackageInfo};
 use crate::version::{Version, VersionSpecifier};
-use wado_path_pattern::spelling::SpellingError;
+use wado_path_pattern::spelling::{self, SpellingError};
 
 #[derive(Debug, Clone)]
 pub enum ResolveError {
@@ -641,7 +640,7 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
         match base {
             Base::Local(dir) => {
                 let dep_path =
-                    join_path(dir, path).map_err(|reason| ResolveError::InvalidPath {
+                    spelling::join(dir, path).map_err(|reason| ResolveError::InvalidPath {
                         dep: key.to_string(),
                         path: path.to_string(),
                         reason,

@@ -1117,20 +1117,6 @@ pub fn check_git_directory(dep_name: &str, directory: &str) -> Result<(), Manife
     Ok(())
 }
 
-/// `path` read from the directory `base` (`""` for the declaring manifest's
-/// own), folded by its spelling ([`spelling::join`]). A rooted `path` names
-/// itself.
-///
-/// # Errors
-/// The spelling's refusal of the joined path.
-pub(crate) fn join_path(base: &str, path: &str) -> Result<String, SpellingError> {
-    if base.is_empty() {
-        spelling::fold(path)
-    } else {
-        spelling::join(base, path)
-    }
-}
-
 // `package` is the resolved identity: the `package` field, or the key itself
 // for an open coordinate.
 fn build_registry_source(
@@ -1164,29 +1150,6 @@ fn build_registry_source(
 mod tests {
     use super::*;
     use std::assert_matches;
-
-    // A path is read from its manifest's directory by its spelling, the same
-    // on every host.
-    #[test]
-    fn a_path_joins_onto_its_manifest_by_its_spelling() {
-        let cases = [
-            ("pkgs/a", "../b", Some("pkgs/b")),
-            ("", "a/./b/../c", Some("a/c")),
-            ("", ".", Some(".")),
-            ("a", "../../b", Some("../b")),
-            ("/repo", "/other/x", Some("/other/x")),
-            ("C:/repo", "D:/x/../y", Some("D:/y")),
-            ("x", r"..\b", Some(r"x/..\b")),
-            ("", "C:shared", None),
-        ];
-        for (base, path, folded) in cases {
-            assert_eq!(
-                join_path(base, path).ok().as_deref(),
-                folded,
-                "{base:?} + {path:?}"
-            );
-        }
-    }
 
     #[test]
     fn a_path_dependency_the_spelling_refuses_is_an_error() {
