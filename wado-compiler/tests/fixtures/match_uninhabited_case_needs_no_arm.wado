@@ -35,6 +35,28 @@ fn absurd(e: &Empty) -> i32 {
     return match e {};
 }
 
+// A match with no arm never completes, so it ends the body, and its value is
+// `!` where nothing expects a type.
+fn absurd_statement(e: &Empty) -> i32 {
+    match e {}
+}
+
+fn absurd_untyped(e: Empty) -> i32 {
+    let x = match e {};
+    return x;
+}
+
+// Through a reference, and through a generic's argument.
+variant Wrap<T> { It(T) }
+
+fn absurd_struct(s: &Stuck) -> i32 {
+    return match s {};
+}
+
+fn absurd_instance(w: &Wrap<!>) -> i32 {
+    return match w {};
+}
+
 fn node_is_inhabited(r: Result<i32, Node>) -> i32 {
     return match r { Ok(v) => v, Err(_) => 0 };
 }
@@ -55,8 +77,11 @@ test "Ok covers a Result whose error has no value" {
 
 test "a variant with no cases needs no arm" {
     let f: fn(&Empty) -> i32 = absurd;
-    let fs: List<fn(&Empty) -> i32> = [f];
-    assert fs.len() == 1;
+    let fs: List<fn(&Empty) -> i32> = [f, absurd_statement];
+    let g: fn(Empty) -> i32 = absurd_untyped;
+    let h: fn(&Stuck) -> i32 = absurd_struct;
+    let k: fn(&Wrap<!>) -> i32 = absurd_instance;
+    assert fs.len() == 2;
 }
 
 __DATA__

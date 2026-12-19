@@ -3293,13 +3293,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         .map(|(t, _)| *t)
                         .find(|&t| t != TypeTable::NEVER)
                 })
-                .unwrap_or_else(|| {
-                    // All arms return `never` — the match itself is `never`.
-                    arm_bodies
-                        .first()
-                        .map(|(t, _)| *t)
-                        .unwrap_or(TypeTable::UNIT)
-                })
+                // Every arm is `never`, or there is none: then the scrutinee
+                // has no value. Either way the match never completes.
+                .unwrap_or(TypeTable::NEVER)
         });
 
         // Whichever order the arms are written in: the first-arm pick above
@@ -3558,7 +3554,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     fn is_uninhabited_within(&self, ty: TypeId, walk: &mut CutWalk<TypeId>) -> bool {
         let (head, elems) = {
             let tt = self.tysys.type_table.borrow();
-            let head = tt.representation_head(ty);
+            // A reference holds a value of its referent.
+            let head = tt.representation_head(tt.peel_refs(ty));
             if tt.is_never(head) {
                 return true;
             }
