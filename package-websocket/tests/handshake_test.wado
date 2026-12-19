@@ -1,0 +1,399 @@
+use { accept_key, reject, Refusal, Request, RequestReader } from "../src/lib.wado";
+
+global SAMPLE: String = "GET /chat HTTP/1.1\r\nHost: server.example.com\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nOrigin: http://example.com\r\nSec-WebSocket-Protocol: chat, superchat\r\nSec-WebSocket-Version: 13\r\n\r\n";
+
+global ACCEPTED: String = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n";
+
+fn read(head: String) -> Result<Option<Request>, Refusal> {
+    let mut reader = RequestReader::new(8192);
+    reader.push(&head.bytes().collect::<ByteList>());
+    return reader.next();
+}
+
+fn request(head: String) -> Request {
+    let Ok(Some(req)) = read(head) else {
+        panic(`refused: ${head:?}`);
+    };
+    return req;
+}
+
+/// The status a head is refused with, or 0 where it is accepted.
+fn status(head: String) -> i32 {
+    return match read(head) {
+        Ok(Some(_)) => 0,
+        Ok(null) => -1,
+        Err(refusal) => refusal.status,
+    };
+}
+
+/// SAMPLE with its field line `name: …` replaced by `line`, or removed where
+/// `line` is empty.
+fn with_field(name: String, line: String) -> String {
+    let mut out = "";
+    for let l of SAMPLE.split("\r\n") {
+        if l.starts_with(`${name}:`) {
+            if !line.is_empty() {
+                out.push_str(`${line}\r\n`);
+            }
+        } else {
+            out.push_str(`${l}\r\n`);
+        }
+    }
+    return out.trim_suffix("\r\n").to_string();
+}
+
+/// SAMPLE with `line` added as its first field line.
+fn with_line(line: String) -> String {
+    return SAMPLE.replace("Host:", `${line}\r\nHost:`);
+}
+
+fn text(bytes: ByteList) -> String {
+    return String::from_utf8(bytes);
+}
+
+test "the accept key of RFC 6455 §4.2.2's example" {
+    assert accept_key("dGhlIHNhbXBsZSBub25jZQ==") == "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=";
+}
+
+// RFC 6455 §4.2.2 ¶5, RFC 9110 §7.8.
+
+test "the handshake of RFC 6455 §1.2 is answered with a 101" {
+    let req = request(SAMPLE);
+    assert req.target == "/chat";
+    assert req.host == "server.example.com";
+    assert req.protocols() == ["chat", "superchat"] as List<String>;
+    assert text(req.accept(Option::Some("chat"))) == `${ACCEPTED}Sec-WebSocket-Protocol: chat\r\n\r\n`;
+    assert text(req.accept(null)) == `${ACCEPTED}\r\n`;
+}
+
+// RFC 9110 §5.3, RFC 9112 §2.2.
+
+test "a head split at any byte is read once its end arrives, and what follows it is kept" {
+    let bytes: ByteList = `${SAMPLE}\u{81}`.bytes().collect();
+    for let split of 0..<SAMPLE.len() {
+        let mut reader = RequestReader::new(8192);
+        reader.push(&(bytes.slice(0, split).to_list() as ByteList));
+        assert reader.next() matches { Ok(null) };
+        reader.push(&(bytes.slice(split, bytes.len()).to_list() as ByteList));
+        assert reader.next() matches { Ok(Some(req)) && req.target == "/chat" };
+        assert reader.rest() == [0xC2, 0x81] as ByteList;
+    }
+}
+
+// RFC 9112 §2.2: "a server … SHOULD ignore at least one empty line (CRLF)
+// received prior to the request-line"; "a recipient MAY recognize a single LF
+// as a line terminator".
+
+test "empty lines before the request line are ignored, and a bare LF ends a line" {
+    assert status(`\r\n\r\n${SAMPLE}`) == 0;
+    assert status(SAMPLE.replace("\r\n", "\n")) == 0;
+}
+
+// RFC 9112 §2.2: a bare CR "MUST consider that element to be invalid".
+
+test "a bare CR is malformed" {
+    assert status(SAMPLE.replace("/chat", "/ch\rat")) == 400;
+    assert status(with_line("X-Note: a\rb")) == 400;
+}
+
+// RFC 9112 §2.2 (whitespace before the first field), §5.2 (obs-fold).
+
+test "a field line that starts with whitespace is malformed" {
+    assert status(SAMPLE.replace("HTTP/1.1\r\n", "HTTP/1.1\r\n X-Note: a\r\n")) == 400;
+    assert status(with_line("X-Note: a\r\n\tb")) == 400;
+}
+
+// RFC 9112 §5.1, RFC 9110 §5.1 (field-name = token).
+
+test "a field name that is no token, or is followed by whitespace, is malformed" {
+    for let line of ["X-Note : v", "X-Note\t: v", "X Note: v", "X@Note: v", ": v", "X-Note v"] as List<String> {
+        assert status(with_line(line)) == 400, line;
+    }
+}
+
+// RFC 9110 §5.5.
+
+test "a field value is trimmed of whitespace, and refuses a control but keeps obs-text" {
+    let req = request(with_line("X-Note: \t a\tb \u{e9} \t"));
+    assert req.field("x-note") matches { Some(v) && v.text() matches { Ok("a\tb \u{e9}") } };
+    for let line of ["X-Note: a\u{0}b", "X-Note: a\u{1}b", "X-Note: a\u{7f}b"] as List<String> {
+        assert status(with_line(line)) == 400, line;
+    }
+}
+
+// RFC 9110 §5.2, §5.6.1.
+
+test "a field repeated is one value, its lines joined by commas" {
+    let req = request(with_line("X-Note: a\r\nX-Note: b, c"));
+    assert req.field("X-NOTE") matches { Some(v) && v.text() matches { Ok("a, b, c") } };
+    assert req.field("x-absent") matches { null };
+}
+
+// RFC 9110 §5.5: "A recipient SHOULD treat … obs-text as opaque data".
+
+test "a field value is bytes, with a text view" {
+    let mut head: ByteList = "GET /chat HTTP/1.1\r\nX-Note: ".bytes().collect();
+    head.push(0xFF);
+    head.extend(&SAMPLE.trim_prefix("GET /chat HTTP/1.1").bytes().collect::<ByteList>());
+    let mut reader = RequestReader::new(8192);
+    reader.push(&head);
+    let Ok(Some(req)) = reader.next() else {
+        unreachable();
+    };
+    let Some(value) = req.field("x-note") else {
+        unreachable();
+    };
+    assert value as ByteList == [0xFF] as ByteList;
+    assert value.text() matches { Err(_) };
+    assert req.field("origin") matches { Some(o) && o.text() matches { Ok("http://example.com") } };
+}
+
+// RFC 9110 §5.1: "Other recipients SHOULD ignore unrecognized header … fields".
+
+test "an unknown field is ignored" {
+    assert status(with_line("X-Anything: whatever")) == 0;
+}
+
+// RFC 9112 §3: a method "longer than any that it implements SHOULD respond with
+// a 501"; RFC 9110 §15.5.6: a 405 "MUST generate an Allow header field".
+
+test "a method other than GET is refused" {
+    assert status(SAMPLE.replace("GET ", "POST ")) == 501;
+    assert status(SAMPLE.replace("GET ", "PUT ")) == 405;
+    assert status(SAMPLE.replace("GET ", "get ")) == 405;
+    let Err(refusal) = read(SAMPLE.replace("GET ", "PUT ")) else {
+        unreachable();
+    };
+    assert text(refusal.response()).contains("\r\nAllow: GET\r\n");
+}
+
+// RFC 9112 §3, §3.2.
+
+test "a request line that breaks its grammar is malformed" {
+    for let line of [
+        "GET  /chat HTTP/1.1", "GET /chat  HTTP/1.1", "GET /chat", "GET /c hat HTTP/1.1", "GET /chat#x HTTP/1.1",
+        "GET /ch\u{e9}t HTTP/1.1", "GET chat HTTP/1.1", "GET * HTTP/1.1", "GET server.example.com:80 HTTP/1.1",
+        "GET /chat http/1.1", "GET /chat HTTP/1.1 ", "GET /chat HTTP/11", "G(T /chat HTTP/1.1",
+    ] as List<String> {
+        assert status(SAMPLE.replace("GET /chat HTTP/1.1", line)) == 400, line;
+    }
+}
+
+// RFC 6455 §4.2.1 ¶1: "An HTTP/1.1 or higher GET request"; RFC 9110 §7.8: "A
+// server that receives an Upgrade header field in an HTTP/1.0 request MUST
+// ignore that Upgrade field".
+
+test "a request below HTTP/1.1 is not an upgrade, and one above HTTP/1 is not served" {
+    assert status(SAMPLE.replace("HTTP/1.1", "HTTP/1.0")) == 426;
+    assert status(SAMPLE.replace("HTTP/1.1", "HTTP/1.2")) == 0;
+    assert status(SAMPLE.replace("HTTP/1.1", "HTTP/2.0")) == 505;
+}
+
+// RFC 9112 §3: a request-target too long "MUST respond with a 414"; RFC 9110
+// §5.4: fields too large "MUST respond with an appropriate 4xx".
+
+test "a head past the limit is refused, by its target where that is what is long" {
+    let long = "a".repeat(300);
+    assert limited(SAMPLE.replace("/chat", `/${long}`)) == 414;
+    assert limited(`${long} /chat HTTP/1.1\r\n`) == 501;
+    assert limited(with_line(`X-Note: ${long}`)) == 431;
+    assert limited("\r\n".repeat(200)) == 400;
+}
+
+/// The status a head is refused with by a reader that takes 256 bytes.
+fn limited(head: String) -> i32 {
+    let mut reader = RequestReader::new(256);
+    reader.push(&head.bytes().collect::<ByteList>());
+    let Err(refusal) = reader.next() else {
+        return 0;
+    };
+    return refusal.status;
+}
+
+// RFC 9112 §3.2.
+
+test "a Host that is missing, repeated or invalid is refused" {
+    assert status(with_field("Host", "")) == 400;
+    assert status(with_line("Host: server.example.com")) == 400;
+    for let host of ["", ":80", "a b", "user@server", "server/x", "[::1", "server:8o", "\u{e9}.example"] as List<String> {
+        assert status(with_field("Host", `Host: ${host}`)) == 400, host;
+    }
+    assert request(with_field("Host", "Host: [::1]:8080")).host == "[::1]:8080";
+    assert request(with_field("Host", "Host: 127.0.0.1:80")).host == "127.0.0.1:80";
+}
+
+// RFC 9112 §3.2.2: an origin server "MUST ignore the received Host header field
+// … and instead use the host information of the request-target", and "MUST
+// accept the absolute-form".
+
+test "an absolute-form target names the host and the resource" {
+    let req = request(SAMPLE.replace("/chat", "http://other.example:8080/chat?room=1"));
+    assert req.host == "other.example:8080";
+    assert req.target == "/chat?room=1";
+    assert request(SAMPLE.replace("/chat", "ws://other.example")).target == "/";
+    assert status(SAMPLE.replace("/chat", "http://user@other.example/chat")) == 400;
+    // RFC 9110 §4.2.1: a recipient of an "http" URI with an empty host
+    // identifier "MUST reject it as invalid".
+    assert status(SAMPLE.replace("/chat", "http://:80/chat")) == 400;
+}
+
+// RFC 9112 §6.3, and RFC 6455 §4.2.1: the handshake describes no content.
+
+test "a request that carries or frames content is refused" {
+    assert status(with_line("Content-Length: 0")) == 0;
+    assert status(with_line("Content-Length: 0, 0")) == 0;
+    for let line of [
+        "Content-Length: 5", "Content-Length: x", "Content-Length: 0, 1", "Content-Length:", "Content-Length: ,",
+        "Transfer-Encoding: chunked",
+    ] as List<String> {
+        assert status(with_line(line)) == 400, line;
+    }
+}
+
+// RFC 6455 §4.2.1 ¶3–4, RFC 9110 §7.6.1, §7.8.
+
+test "Upgrade and Connection are token lists, matched case-insensitively" {
+    assert status(with_field("Upgrade", "Upgrade: h2c, WebSocket")) == 0;
+    assert status(with_field("Connection", "Connection: keep-alive, upgrade")) == 0;
+    assert status(with_field("Connection", "Connection: keep-alive\r\nConnection: UPGRADE")) == 0;
+}
+
+// RFC 9110 §7.8: a 426 "MUST send an Upgrade header field", and "A sender of
+// Upgrade MUST also send an "Upgrade" connection option".
+
+test "a request that does not ask to upgrade to websocket is told to" {
+    for let head of [
+        with_field("Upgrade", ""),
+        with_field("Upgrade", "Upgrade: h2c"),
+        with_field("Upgrade", "Upgrade: websocket/13"),
+        with_field("Connection", ""),
+        with_field("Connection", "Connection: keep-alive"),
+    ] as List<String> {
+        let Err(refusal) = read(head) else {
+            panic(head);
+        };
+        assert refusal.status == 426;
+        let response = text(refusal.response());
+        assert response.contains("\r\nUpgrade: websocket\r\n");
+        assert response.contains("\r\nConnection: Upgrade, close\r\n");
+    }
+}
+
+// RFC 6455 §4.2.1 ¶5, §4.3, §11.3.1.
+
+test "a Sec-WebSocket-Key that is missing, repeated or not 16 bytes of base64 is refused" {
+    assert status(with_field("Sec-WebSocket-Key", "")) == 400;
+    assert status(with_line("Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==")) == 400;
+    for let key of [
+        "dGhlIHNhbXBsZSBub25jZQ", "dGhlIHNhbXBsZSBub25jZQ=", "dGhlIHNhbXBsZSBub25jZSE=", "dGhlIHNhbXBsZSBub25j-Q==",
+        "dGhlIHNhbXBsZSBub25jZQ==dGhl", "",
+    ] as List<String> {
+        assert status(with_field("Sec-WebSocket-Key", `Sec-WebSocket-Key: ${key}`)) == 400, key;
+    }
+}
+
+// RFC 6455 §4.2.2 /version/, §4.3, §4.4, §11.3.5.
+
+test "a Sec-WebSocket-Version other than 13 is refused with the version served" {
+    for let [line, expected] of [
+        ["Sec-WebSocket-Version: 8", 426],
+        ["Sec-WebSocket-Version: 255", 426],
+        ["Sec-WebSocket-Version: 013", 400],
+        ["Sec-WebSocket-Version: 256", 400],
+        ["Sec-WebSocket-Version: 13, 8", 400],
+        ["Sec-WebSocket-Version: 13\r\nSec-WebSocket-Version: 13", 400],
+        ["", 400],
+    ] as List<[String, i32]> {
+        let Err(refusal) = read(with_field("Sec-WebSocket-Version", line)) else {
+            panic(line);
+        };
+        assert refusal.status == expected, line;
+        assert text(refusal.response()).contains("\r\nSec-WebSocket-Version: 13\r\n"), line;
+    }
+}
+
+// RFC 6455 §4.3 (`1#token`), RFC 9110 §5.6.1.2.
+
+test "Sec-WebSocket-Protocol is a token list, split across lines or not" {
+    assert request(with_field("Sec-WebSocket-Protocol", "Sec-WebSocket-Protocol: a\r\nSec-WebSocket-Protocol: , b,,")).protocols() == [
+        "a", "b",
+    ] as List<String>;
+    assert request(with_field("Sec-WebSocket-Protocol", "")).protocols() == [] as List<String>;
+    for let value of [",", "a b", "a;b", "\"a\""] as List<String> {
+        assert status(with_field("Sec-WebSocket-Protocol", `Sec-WebSocket-Protocol: ${value}`)) == 400, value;
+    }
+}
+
+// RFC 6455 §4.2.2 /subprotocol/: "The value chosen MUST be derived from the
+// client's handshake".
+
+test "only a subprotocol the client offered may be chosen" {
+    let req = request(SAMPLE);
+    assert req.offers(&Option::Some("superchat"));
+    assert !req.offers(&Option::Some("other"));
+    assert req.offers(&null);
+}
+
+#[expect_trap]
+test "accepting with a subprotocol the client did not offer breaks the contract" {
+    request(SAMPLE).accept(Option::Some("other"));
+}
+
+// RFC 6455 §9.1: a value that "does not conform to the ABNF … MUST immediately
+// _Fail the WebSocket Connection_", read with RFC 2616's "implied *LWS rule";
+// §4.2.2 /extensions/.
+
+test "Sec-WebSocket-Extensions is checked against its grammar, and none is accepted" {
+    for let value of [
+        "permessage-deflate", "permessage-deflate; client_max_window_bits", "a; b=1, c; d=\"2\"", "a; b=\"x\\y\"",
+        "a ; b = 1 ,, c",
+    ] as List<String> {
+        let req = request(with_line(`Sec-WebSocket-Extensions: ${value}`));
+        assert !text(req.accept(null)).contains("Sec-WebSocket-Extensions"), value;
+    }
+    for let value of ["", ",", "a;", "a; b=", "a b", "a; b=\"x y\"", "a; b=\"x", "a=1", "a; b=1=2"] as List<String> {
+        assert status(with_line(`Sec-WebSocket-Extensions: ${value}`)) == 400, value;
+    }
+}
+
+// RFC 9110 §7.8: with "100-continue", the server "MUST send a 100 (Continue)
+// response before sending a 101"; §10.1.1 allows a 417 for any other
+// expectation.
+
+test "an expectation of 100-continue is met before the 101, and another refused" {
+    let req = request(with_line("Expect: 100-Continue"));
+    assert text(req.accept(null)) == `HTTP/1.1 100 Continue\r\n\r\n${ACCEPTED}\r\n`;
+    assert status(with_line("Expect: something")) == 417;
+    // `Expect = #expectation` may list nothing, which expects nothing.
+    assert text(request(with_line("Expect:")).accept(null)) == `${ACCEPTED}\r\n`;
+}
+
+// RFC 6455 §4.2.2 /origin/ and /resource name/, §10.2: the program decides.
+
+test "a refusal the program chooses closes the connection" {
+    assert text(reject(403)) == "HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
+    assert text(reject(404)) == "HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
+    assert text(reject(499)) == "HTTP/1.1 499 \r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
+}
+
+// RFC 9110 §15.5.6: "The origin server MUST generate an Allow header field in a
+// 405 response"; §15.5.22: "The server MUST send an Upgrade header field in a
+// 426 response".
+
+test "a refusal the program chooses carries the fields its status calls for" {
+    assert text(reject(405)) == "HTTP/1.1 405 Method Not Allowed\r\nAllow: GET\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
+    assert text(reject(426)) == "HTTP/1.1 426 Upgrade Required\r\nUpgrade: websocket\r\nConnection: Upgrade, close\r\nContent-Length: 0\r\n\r\n";
+}
+
+// RFC 9110 §15.5.2: "The server generating a 401 response MUST send a
+// WWW-Authenticate header field", whose challenge only the program knows.
+
+#[expect_trap]
+test "refusing with 401, whose challenge the refusal cannot write, breaks the contract" {
+    reject(401);
+}
+
+#[expect_trap]
+test "refusing with a status that is no error breaks the contract" {
+    reject(200);
+}

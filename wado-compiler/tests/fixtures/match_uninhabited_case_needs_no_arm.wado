@@ -1,6 +1,7 @@
 // A case whose payload has no value holds no value either, so a match need
 // not cover it: `None` alone covers an `Option<!>`, `Ok` alone a `Result<T, !>`.
 // A payload holding a `!` anywhere has no value, nor does one holding itself.
+// A scrutinee with no value, such as a variant with no cases, needs no arm.
 
 type Void = !;
 struct Stuck { never: Void, flag: bool }
@@ -28,6 +29,12 @@ fn ok_only_through_empty_variant(r: Result<i32, Gone>) -> i32 {
     return match r { Ok(v) => v };
 }
 
+variant Empty {}
+
+fn absurd(e: &Empty) -> i32 {
+    return match e {};
+}
+
 fn node_is_inhabited(r: Result<i32, Node>) -> i32 {
     return match r { Ok(v) => v, Err(_) => 0 };
 }
@@ -44,6 +51,12 @@ test "Ok covers a Result whose error has no value" {
     assert ok_only_through_self(Ok(6)) == 6;
     assert ok_only_through_empty_variant(Ok(7)) == 7;
     assert node_is_inhabited(Err(Node { next: null })) == 0;
+}
+
+test "a variant with no cases needs no arm" {
+    let f: fn(&Empty) -> i32 = absurd;
+    let fs: List<fn(&Empty) -> i32> = [f];
+    assert fs.len() == 1;
 }
 
 __DATA__

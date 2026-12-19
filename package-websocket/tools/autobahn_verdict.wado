@@ -1,0 +1,39 @@
+//! Reads the `index.json` Autobahn's `fuzzingclient` wrote, and fails on any
+//! case it did not judge `OK` or `INFORMATIONAL`.
+
+use { args, println, eprintln, exit, Environment, Exit, Stdout, Stderr } from "core:cli";
+use { HashMap } from "core:collections";
+use { from_string } from "core:json";
+use fs from "core:fs";
+use { Preopens } from "core:fs";
+
+#[wire(name_policy = "camelCase")]
+struct Case {
+    behavior: String,
+    behavior_close: String,
+}
+
+fn passes(verdict: &String) -> bool {
+    return verdict == "OK" || verdict == "INFORMATIONAL";
+}
+
+export fn run() with (Stdout, Stderr, Environment, Exit, Preopens) {
+    let path = args().get(0).unwrap_or("build/autobahn/reports/index.json");
+    let text = fs::read_to_string(&path).unwrap();
+    let agents = from_string::<HashMap<String, HashMap<String, Case>>>(&text).unwrap();
+    let mut cases = 0;
+    let mut failed = 0;
+    for let [agent, results] of agents.entries() {
+        for let [id, case] of results.entries() {
+            cases += 1;
+            if !passes(&case.behavior) || !passes(&case.behavior_close) {
+                failed += 1;
+                eprintln(`${agent} ${id}: ${case.behavior}, close ${case.behavior_close}`);
+            }
+        }
+    }
+    println(`${cases} cases, ${failed} failed`);
+    if cases == 0 || failed > 0 {
+        exit(1);
+    }
+}

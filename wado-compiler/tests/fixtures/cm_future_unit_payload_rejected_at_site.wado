@@ -1,0 +1,13 @@
+// An unlowerable future payload is reported at the call that names it.
+
+test {
+    let [rx, tx] = Future::<()>::new();
+    rx.drop();
+    tx.drop();
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": ":4:20: analysis error: `()` has no Component Model representation as a `future` payload"
+}

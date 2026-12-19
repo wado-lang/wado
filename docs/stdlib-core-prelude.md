@@ -1181,9 +1181,10 @@ Types that can be incremented by one step (for range iteration).
 What a `WaitableSet` waits on: a value the host reports events for by its
 handle. It is sealed, so a set holds only what it can account for: the
 standard library implements it on the calls, and a variant whose cases each
-hold one derives it with `impl Waitable for V;`. A bare stream or future end
-is none, since no copy on it is in flight: a copy started on one,
-`ReadCopy`, `WriteCopy` or `FutureReadCopy`, is one.
+hold one derives it with `impl Waitable for V;`. A tuple whose first element
+is one is one too, so a case can carry data beside its member. A bare
+stream or future end is none, since no copy on it is in flight: a copy
+started on one, `ReadCopy`, `WriteCopy` or `FutureReadCopy`, is one.
 
 #### `fn wait_on(&self) -> WaitOn`
 

@@ -3369,7 +3369,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .map(|(_, pattern)| pattern)
             .collect();
         let missing = exhaustiveness::uncovered(&guardless);
-        if missing.is_empty() {
+        if missing.is_empty() || self.is_uninhabited(scrutinee_type) {
             return;
         }
         let message = if matches!(missing.as_slice(), [Witness::Wild]) {

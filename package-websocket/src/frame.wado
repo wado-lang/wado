@@ -1,0 +1,322 @@
+//! The base framing protocol (RFC 6455 §5.2): a frame's bytes, written and
+//! read back.
+
+/// A frame's opcode (RFC 6455 §5.2). The reserved values `0x3`-`0x7` and
+/// `0xB`-`0xF` have no case: no extension defines them, so a frame carrying
+/// one fails the connection.
+pub enum Opcode {
+    Continuation,
+    Text,
+    Binary,
+    Close,
+    Ping,
+    Pong,
+}
+
+impl Opcode {
+    /// The opcode the low four bits of a frame's first byte name, or None for
+    /// a reserved one.
+    pub fn from_bits(bits: u8) -> Option<Opcode> {
+        return match bits {
+            0x0 => Option::Some(Opcode::Continuation),
+            0x1 => Option::Some(Opcode::Text),
+            0x2 => Option::Some(Opcode::Binary),
+            0x8 => Option::Some(Opcode::Close),
+            0x9 => Option::Some(Opcode::Ping),
+            0xA => Option::Some(Opcode::Pong),
+            _ => null,
+        };
+    }
+
+    pub fn bits(&self) -> u8 {
+        return match self {
+            _::Continuation => 0x0,
+            _::Text => 0x1,
+            _::Binary => 0x2,
+            _::Close => 0x8,
+            _::Ping => 0x9,
+            _::Pong => 0xA,
+        };
+    }
+
+    /// Whether a frame of this opcode is a control frame (§5.5): the most
+    /// significant bit of the opcode is set.
+    pub fn is_control(&self) -> bool {
+        return self.bits() & 0x8 != 0;
+    }
+}
+
+/// One frame, its payload unmasked.
+pub struct Frame {
+    /// Whether this is the final fragment of its message.
+    pub fin: bool,
+    pub opcode: Opcode,
+    pub payload: ByteList,
+}
+
+/// The largest payload a control frame may carry (§5.5).
+pub global MAX_CONTROL_PAYLOAD: i32 = 125;
+
+impl Frame {
+    /// The frame's bytes, unmasked, as a server sends it (§5.1).
+    pub fn encode(&self) -> ByteList {
+        let mut out = self.header(false);
+        out.extend(&self.payload);
+        return out;
+    }
+
+    /// The frame's bytes masked with `key`, as a client sends it (§5.3). The
+    /// key must come from a strong source of entropy, fresh for each frame.
+    pub fn encode_masked(&self, key: u32) -> ByteList {
+        let mut out = self.header(true);
+        let mut mask: ByteList = [];
+        mask.push_be(key);
+        out.extend(&mask);
+        let start = out.len();
+        out.extend(&self.payload);
+        apply_mask(&mut out, start, &mask);
+        return out;
+    }
+
+    /// The bytes before the masking key: the first byte, then the payload
+    /// length in the fewest bytes that hold it (§5.2).
+    fn header(&self, masked: bool) -> ByteList {
+        let len = self.payload.len();
+        let mut out = ByteList::with_capacity(14 + len);
+        out.push((if self.fin { 0x80 } else { 0x00 }) as u8 | self.opcode.bits());
+        let mask_bit: u8 = if masked { 0x80 } else { 0x00 };
+        if len < 126 {
+            out.push(mask_bit | len as u8);
+        } else if len <= 0xFFFF {
+            out.push(mask_bit | 126);
+            out.push_be(len as u16);
+        } else {
+            out.push(mask_bit | 127);
+            out.push_be(len as u64);
+        }
+        return out;
+    }
+}
+
+/// XORs `bytes[start..]` with `mask`, octet `i` with mask octet `i % 4`
+/// (§5.3). Masking and unmasking are the same step.
+fn apply_mask(bytes: &mut ByteList, start: i32, mask: &ByteList) {
+    for let mut i = start; i < bytes.len(); i += 1 {
+        bytes[i] = bytes[i] ^ mask[(i - start) % 4];
+    }
+}
+
+/// Which end of the connection sent the frames a `FrameDecoder` reads. A client
+/// masks every frame it sends, and a server none (§5.1).
+pub enum Sender {
+    Client,
+    Server,
+}
+
+/// Why a frame could not be read. Each fails the connection (§7.1.7).
+pub variant FrameError {
+    /// A reserved bit is set, and no extension defines it (§5.2).
+    ReservedBits,
+    /// The opcode is one of the reserved values (§5.2).
+    ReservedOpcode(u8),
+    /// A client frame is unmasked, or a server frame masked (§5.1).
+    Masking,
+    /// The payload length is not written in the fewest bytes, or its 64-bit
+    /// form sets the most significant bit (§5.2).
+    Length,
+    /// A control frame is fragmented, or carries more than
+    /// `MAX_CONTROL_PAYLOAD` bytes (§5.5).
+    Control,
+    /// The payload is longer than the decoder's limit (§10.4).
+    TooLarge,
+}
+
+impl Display for FrameError {
+    fn fmt(&self, f: &mut Formatter) {
+        match self {
+            _::ReservedBits => f.write_str("a reserved bit is set"),
+            ReservedOpcode(bits) => f.write_str(`opcode ${bits:#x} is reserved`),
+            _::Masking => f.write_str("the frame's masking is wrong for its sender"),
+            _::Length => f.write_str("the payload length is not in its shortest form"),
+            _::Control => f.write_str("a control frame is fragmented or longer than 125 bytes"),
+            _::TooLarge => f.write_str("the payload is larger than the limit"),
+        }
+    }
+}
+
+impl Error for FrameError {
+}
+
+/// A frame's header, read from a `FrameDecoder`'s buffer.
+struct Header {
+    fin: bool,
+    opcode: Opcode,
+    /// Where the masking key is in the buffer, for a masked frame.
+    mask: Option<i32>,
+    /// The header's length in bytes, the masking key included.
+    size: i32,
+    /// The payload's length in bytes.
+    len: i32,
+}
+
+/// Reads frames out of bytes as they arrive, however the transport splits
+/// them.
+pub struct FrameDecoder {
+    sender: Sender,
+    max_payload: i32,
+    buffer: ByteList,
+    /// Where the next frame starts in `buffer`.
+    at: i32,
+}
+
+impl FrameDecoder {
+    /// A decoder of the frames `sender` sends, refusing a payload longer
+    /// than `max_payload` bytes.
+    pub fn new(sender: Sender, max_payload: i32) -> FrameDecoder
+        contract max_payload >= MAX_CONTROL_PAYLOAD
+    {
+        return FrameDecoder { sender, max_payload, buffer: [], at: 0 };
+    }
+
+    /// Appends bytes the transport delivered.
+    pub fn push(&mut self, bytes: &ByteList) {
+        if self.at == self.buffer.len() {
+            self.buffer.clear();
+            self.at = 0;
+        } else if self.at > self.buffer.len() / 2 {
+            self.buffer = self.buffer.slice(self.at, self.buffer.len()).to_list() as ByteList;
+            self.at = 0;
+        }
+        self.buffer.extend(bytes);
+    }
+
+    /// The next whole frame, or None until more bytes arrive. After an error
+    /// the decoder is left where the bad frame starts.
+    pub fn next(&mut self) -> Result<Option<Frame>, FrameError> {
+        let Some(header) = self.header()? else {
+            return Ok(null);
+        };
+        if self.buffer.len() - self.at - header.size < header.len {
+            return Ok(null);
+        }
+        let frame = self.payload_from(&header, 0, header.len);
+        self.at += header.size + header.len;
+        return Ok(Option::Some(frame));
+    }
+
+    /// The opcode and payload length of the frame whose header has arrived
+    /// but not all of its payload, read without its payload. None where no
+    /// such frame is next, as for `partial`.
+    pub fn arriving(&self) -> Option<[Opcode, i32]> {
+        let Some([header, _]) = self.incomplete() else {
+            return null;
+        };
+        return Option::Some([header.opcode, header.len]);
+    }
+
+    /// The frame whose header has arrived but not all of its payload, with
+    /// the payload bytes from `from` on that have, unmasked. None where no
+    /// such frame is next: a whole frame, a frame breaking the rules, or less
+    /// than a header.
+    pub fn partial(&self, from: i32) -> Option<Frame>
+        contract from >= 0
+    {
+        let Some([header, arrived]) = self.incomplete() else {
+            return null;
+        };
+        return Option::Some(self.payload_from(&header, i32::min(from, arrived), arrived));
+    }
+
+    /// The header of a next frame whose payload has not all arrived, and how
+    /// much of it has.
+    fn incomplete(&self) -> Option<[Header, i32]> {
+        let Ok(Some(header)) = self.header() else {
+            return null;
+        };
+        let arrived = self.buffer.len() - self.at - header.size;
+        if arrived >= header.len {
+            return null;
+        }
+        return Option::Some([header, arrived]);
+    }
+
+    /// The header of the next frame, or None until all of it arrives.
+    fn header(&self) -> Result<Option<Header>, FrameError> {
+        let available = self.buffer.len() - self.at;
+        if available < 2 {
+            return Ok(null);
+        }
+        let first = self.buffer[self.at];
+        let second = self.buffer[self.at + 1];
+        if first & 0x70 != 0 {
+            return Err(FrameError::ReservedBits);
+        }
+        let Some(opcode) = Opcode::from_bits(first & 0x0F) else {
+            return Err(FrameError::ReservedOpcode(first & 0x0F));
+        };
+        let fin = first & 0x80 != 0;
+        let masked = second & 0x80 != 0;
+        if masked != (self.sender == Sender::Client) {
+            return Err(FrameError::Masking);
+        }
+        let mut size = 2;
+        let mut len = (second & 0x7F) as u64;
+        if len == 126 {
+            size += 2;
+            if available < size {
+                return Ok(null);
+            }
+            len = self.read_be(2, 2);
+            if len < 126 {
+                return Err(FrameError::Length);
+            }
+        } else if len == 127 {
+            size += 8;
+            if available < size {
+                return Ok(null);
+            }
+            len = self.read_be(2, 8);
+            if len >> 63 != 0 || len <= 0xFFFF {
+                return Err(FrameError::Length);
+            }
+        }
+        if opcode.is_control() && (!fin || len > MAX_CONTROL_PAYLOAD as u64) {
+            return Err(FrameError::Control);
+        }
+        // Compared wide: the length may not fit an i32.
+        if len > self.max_payload as u64 {
+            return Err(FrameError::TooLarge);
+        }
+        let mask = if masked { Option::Some(self.at + size) } else { null };
+        if masked {
+            size += 4;
+            if available < size {
+                return Ok(null);
+            }
+        }
+        return Ok(Option::Some(Header { fin, opcode, mask, size, len: len as i32 }));
+    }
+
+    /// The frame `header` heads, with its payload bytes `from` to `to`
+    /// unmasked.
+    fn payload_from(&self, header: &Header, from: i32, to: i32) -> Frame {
+        let start = self.at + header.size;
+        let mut payload = self.buffer.slice(start + from, start + to).to_list() as ByteList;
+        if let Some(key) = header.mask {
+            let mask = self.buffer.slice(key, key + 4).to_list() as ByteList;
+            for let mut i = 0; i < payload.len(); i += 1 {
+                payload[i] = payload[i] ^ mask[(from + i) % 4];
+            }
+        }
+        return Frame { fin: header.fin, opcode: header.opcode, payload };
+    }
+
+    /// The `count`-byte big-endian number `offset` bytes into the frame.
+    fn read_be(&self, offset: i32, count: i32) -> u64 {
+        let mut value: u64 = 0;
+        for let mut i = 0; i < count; i += 1 {
+            value = value << 8 | self.buffer[self.at + offset + i] as u64;
+        }
+        return value;
+    }
+}
