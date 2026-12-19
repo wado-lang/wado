@@ -907,10 +907,12 @@ fn param_field_use(
 ) -> FieldUse {
     let aliases = param_aliases(body, idx);
     let alias_lets: IndexSet<StmtId> = aliases.iter().map(|&(_, s)| s).collect();
+    let interior = interior_bindings(body);
     let root = NodeRef::Block(body.root());
     let scope = UseScope {
         candidates,
         alias_lets: &alias_lets,
+        interior: &interior,
     };
     // An alias handed on whole would need the callee's position rewritten
     // through it, which the call-site rewrite does not do, so it forwards to
@@ -918,6 +920,7 @@ fn param_field_use(
     let alias_scope = UseScope {
         candidates: &IndexMap::default(),
         alias_lets: &alias_lets,
+        interior: &interior,
     };
     aliases
         .iter()
@@ -979,6 +982,32 @@ fn param_and_aliases(body: &Body, idx: u32) -> Vec<u32> {
 struct UseScope<'a> {
     candidates: &'a IndexMap<(FnKey, usize), SroaInfo>,
     alias_lets: &'a IndexSet<StmtId>,
+    interior: &'a IndexMap<u32, u32>,
+}
+
+impl UseScope<'_> {
+    /// The local a write to `place` lands in: its root, or the local whose
+    /// field the root holds where an [`Body::interior_binding`] binds it.
+    fn written_root(&self, body: &Body, place: ExprId) -> Option<u32> {
+        let mut root = place_root_local(body, place)?;
+        while let Some(&holder) = self.interior.get(&root) {
+            root = holder;
+        }
+        Some(root)
+    }
+}
+
+/// Each [`Body::interior_binding`] in `body`, by the local it binds.
+fn interior_bindings(body: &Body) -> IndexMap<u32, u32> {
+    let mut interior = IndexMap::default();
+    body.for_each_reachable_node(|node| {
+        if let NodeRef::Stmt(s) = node
+            && let Some((local, root)) = body.interior_binding(s)
+        {
+            interior.insert(local, root);
+        }
+    });
+    interior
 }
 
 fn check_node(body: &Body, node: NodeRef, idx: u32, scope: &UseScope<'_>) -> FieldUse {
@@ -1021,7 +1050,7 @@ fn check_expr(body: &Body, id: ExprId, idx: u32, scope: &UseScope<'_>) -> FieldU
         }
         ExprKind::Assign { target, value } => {
             let (target, value) = (*target, *value);
-            if place_root_local(body, target) == Some(idx) {
+            if scope.written_root(body, target) == Some(idx) {
                 return FieldUse::Invalid;
             }
             check_expr(body, target, idx, scope).meet(check_operand(body, value, idx, scope))

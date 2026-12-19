@@ -952,6 +952,25 @@ impl Body {
         }
     }
 
+    /// The local `s` binds to a field without the value copy, and the local the
+    /// field's chain starts from: the binding names the object in that field,
+    /// so a write through it is a write to the field.
+    pub fn interior_binding(&self, s: StmtId) -> Option<(u32, u32)> {
+        let StmtKind::Let {
+            local_index,
+            value: Some(Operand::Expr(value)),
+            skip_value_copy: true,
+            ..
+        } = self.stmts[s].kind
+        else {
+            return None;
+        };
+        if !matches!(self.exprs[value].kind, ExprKind::FieldAccess { .. }) {
+            return None;
+        }
+        Some((local_index, self.field_chain_root(value)?))
+    }
+
     /// The storage a `&` reference names, where that is storage a `&` alone
     /// reaches: a literal, or a global. `&G.repr` answers the `G` as much as
     /// `&G` does. Whether *that* global holds one value is the caller's

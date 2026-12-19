@@ -278,14 +278,10 @@ impl Scan<'_, '_> {
                 local_index,
                 value: Some(Operand::Expr(value)),
                 type_id,
-                skip_value_copy,
                 ..
             } if self.one_version.contains(&local_index) => {
                 if let Some(v) = self.nonconstant_value(value) {
-                    let aliases = skip_value_copy
-                        && matches!(self.body().exprs[value].kind, ExprKind::FieldAccess { .. })
-                        && self.body().field_chain_root(value).is_some();
-                    let holder = if aliases {
+                    let holder = if self.body().interior_binding(stmt).is_some() {
                         Holder::Alias(local_index)
                     } else {
                         Holder::Local(local_index)

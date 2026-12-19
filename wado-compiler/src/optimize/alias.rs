@@ -1250,37 +1250,33 @@ fn collect_aliased_node(body: &Body, node: NodeRef, type_table: &TypeTable, out:
             _ => None,
         }
     };
-    // A copy of a value with no reference in it shares nothing with its source.
+    // A copy of a value with no reference in it shares nothing with its source:
+    // a local, or a field of one, whose root then shares with the copy.
     let shared_local = |id: ExprId| -> Option<u32> {
-        local(id).filter(|_| holds_reference(type_table, body.exprs[id].type_id))
+        body.field_chain_root(id)
+            .filter(|_| holds_reference(type_table, body.exprs[id].type_id))
     };
     match node {
         NodeRef::Stmt(s) => match &body.stmts[s].kind {
-            // `let dst = src` (Local→Local copy) → both share storage.
+            // `let dst = src` (a copy of a place) → both share storage.
             StmtKind::Let {
                 local_index,
                 value,
-                skip_value_copy,
                 type_id,
                 ..
             } => {
-                let value = value.and_then(Operand::as_expr);
-                if let Some(src) = value.and_then(shared_local) {
+                if let Some(src) = value.and_then(Operand::as_expr).and_then(shared_local) {
                     out.insert(*local_index);
                     out.insert(src);
                 }
-                // A binding that skips the copy names the object its place
-                // holds, so a write through it is a write to that place.
-                if *skip_value_copy
-                    && needs_value_copy(*type_id, type_table)
-                    && let Some(place) = value
-                    && let Some(root) = body.field_chain_root(place)
+                if needs_value_copy(*type_id, type_table)
+                    && let Some((local, root)) = body.interior_binding(s)
                 {
-                    out.insert(*local_index);
+                    out.insert(local);
                     out.insert(root);
                 }
             }
-            // `dst = src` (Assign Local→Local) — same aliasing.
+            // `dst = src` — same aliasing.
             StmtKind::Expr(Operand::Expr(expr)) => {
                 if let ExprKind::Assign { target, value } = &body.exprs[*expr].kind
                     && let Some(dst) = local(*target)
