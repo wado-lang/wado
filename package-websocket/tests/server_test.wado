@@ -10,7 +10,7 @@ fn loopback(port: u16) -> IpSocketAddress {
     });
 }
 
-fn port_of(server: &Server) -> u16 with TcpSocket {
+fn port_of<affine W: Waitable>(server: &Server<W>) -> u16 with TcpSocket {
     let IpSocketAddress::Ipv4(address) = server.local_address().unwrap() else {
         unreachable();
     };
@@ -496,6 +496,65 @@ test "a client past the most the server holds waits until one leaves" {
     let reply = worker.request(&port_of(&server));
     assert echo_until_done(&mut server) == ["connecting /a", "closed 1000 true", "connecting /b", "closed 1000 true"];
     assert reply.wait().unwrap() == "HTTP/1.1 101 Switching Protocols";
+}
+
+test "a client answered only once the program's own wait ends leaves the others served meanwhile" {
+    let mut server = listen::<FutureReadCopy<u32>>(loopback(0)).unwrap();
+    let mut slow = connect(port_of(&server));
+    slow.send(handshake("/slow"));
+    let Some(Connecting([slow_id, _])) = server.next() else {
+        unreachable();
+    };
+    // The host refuses a future within one component a payload other than a
+    // number.
+    let [decided, decide] = Future::<u32>::new();
+    server.wait_for(decided.start_read());
+    let mut decide = Option::Some(decide);
+    let worker = spawn_typed(client).unwrap();
+    let reply = worker.request(&port_of(&server));
+    // The program decides on `/slow` once `/chat` has closed.
+    let mut events: List<String> = [];
+    let mut finished = 0;
+    while finished < 2 {
+        match server.next().unwrap() {
+            Connecting([id, request]) => {
+                server.accept(&id, null);
+                if request.target == "/done" {
+                    finished += 1;
+                } else {
+                    events.push(`connecting ${request.target}`);
+                }
+            },
+            Message([id, Text(text)]) => {
+                events.push(`text ${text}`);
+                server.send_text(&id, `echo ${text}`).unwrap();
+            },
+            Closed([_, closure]) => {
+                events.push(`closed ${closure.code} ${closure.clean}`);
+                let _ = decide.take().unwrap().write(1);
+            },
+            Ready(read) => {
+                assert read.finish() matches { Some(1) };
+                server.accept(&slow_id, null);
+                events.push("ready");
+                finished += 1;
+            },
+            _ => unreachable(),
+        }
+    }
+    assert events == ["connecting /chat", "text hello", "closed 1000 true", "ready"];
+    assert reply.wait().unwrap() == CHAT;
+    assert slow.read_head() == "HTTP/1.1 101 Switching Protocols";
+}
+
+#[expect_trap]
+test "waiting while every client waits for an answer and the program hands over nothing breaks the contract" {
+    // The head's timer, left in the set, fires first.
+    let mut server = listen(loopback(0), Limits { max_clients: 1, handshake_timeout: 50_000_000 }).unwrap();
+    let peer = connect(port_of(&server));
+    peer.send(handshake("/chat"));
+    assert server.next() matches { Some(Connecting(_)) };
+    let _ = server.next();
 }
 
 /// Opens `/chat` expecting `100-continue`, and says both status lines.

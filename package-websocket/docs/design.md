@@ -46,6 +46,15 @@ the next. The server needs no callbacks and no concurrency from its user. A
 `Connecting` client is not read until the program accepts or rejects it, so a
 program can decide on its own time.
 
+A program that must wait to decide, on a lookup or a timer, hands that waitable
+to `Server::wait_for`. The server waits on it in the same set as the clients,
+and `next` returns it in a `Ready` event once it is ready, so the other clients
+are served meanwhile. The waitable's type is the server's type parameter, which
+defaults to `Nothing`, a type with no value, so a program that hands over none
+writes no arm for `Ready`. A `next` with nothing to wait on but the program,
+every client waiting for an answer and no waitable handed over, can never
+return: it is a broken contract, and traps.
+
 A `Connection` is pulled the same way: `push` hands it bytes, and `next` reads
 only as far as the next event. What the program sends in answer to a message
 is therefore queued before a frame after it is read, and a later frame that

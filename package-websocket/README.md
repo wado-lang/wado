@@ -47,7 +47,10 @@ export fn run() with (Stdout, TcpSocket, MonotonicClock) {
 ```
 
 `Server::reject` refuses a handshake with an HTTP status instead, and
-`Limits` bounds what each client may cost.
+`Limits` bounds what each client may cost. A program that waits on something of
+its own before answering, such as a lookup, hands it to `Server::wait_for`:
+`next` returns it in a `Ready` event once it is ready, and serves the other
+clients meanwhile.
 
 ## Protocol Conformance
 

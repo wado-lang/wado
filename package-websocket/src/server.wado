@@ -29,8 +29,14 @@ pub struct ClientId {
     serial: i32,
 }
 
-/// What a client did.
-pub variant ServerEvent {
+/// The waitable of a program that hands the server none of its own: no value
+/// of it exists.
+pub variant Nothing {}
+
+impl Waitable for Nothing;
+
+/// What a client did, or which of the program's own waitables is ready.
+pub variant ServerEvent<affine W: Waitable = Nothing> {
     /// A client asks to open a WebSocket connection. Answer it with
     /// `Server::accept` or `Server::reject`; until then nothing more is read
     /// from it.
@@ -39,6 +45,9 @@ pub variant ServerEvent {
     Pong([ClientId, ByteList]),
     /// The connection closed. Its id names no client from then on.
     Closed([ClientId, Closure]),
+    /// A waitable the program handed `Server::wait_for` is ready, and back in
+    /// its hands to finish.
+    Ready(W),
 }
 
 /// Where a client's connection stands. A client leaves the server once both
@@ -137,30 +146,34 @@ affine variant Acceptor {
     Failed,
 }
 
-affine variant Pending {
+affine variant Pending<affine W: Waitable> {
     Accept(ReadCopy<TcpSocket>),
     Read(ReadCopy<u8>),
     Write(WriteCopy<u8>),
     /// A timer for one of `Server::timers`. When one fires, every client past
     /// its deadline is dropped.
     Deadline(AsyncCall<()>),
+    /// One the program handed `Server::wait_for`.
+    Program(W),
 }
 
-impl Waitable for Pending;
+impl<affine W: Waitable> Waitable for Pending<W>;
 
 /// A WebSocket server listening on one address. Serve it by calling `next`
-/// in a loop, and answer each event as it comes.
-pub affine struct Server {
+/// in a loop, and answer each event as it comes. `W` is what the program
+/// waits on beside the clients, such as the lookup that decides whether to
+/// accept one.
+pub affine struct Server<affine W: Waitable = Nothing> {
     serial: i32,
     listener: TcpSocket,
     acceptor: Acceptor,
-    pending: WaitableSet<Pending>,
+    pending: WaitableSet<Pending<W>>,
     clients: List<Client>,
     /// What happened, oldest first, and below it in `ready` what `next`
     /// returns before any of it, newest first: popping from the end keeps
     /// taking the oldest event constant-time.
-    events: List<ServerEvent>,
-    ready: List<ServerEvent>,
+    events: List<ServerEvent<W>>,
+    ready: List<ServerEvent<W>>,
     limits: Limits,
     serials: i32,
     /// The client `pull` took an event from last.
@@ -176,10 +189,10 @@ pub affine struct Server {
 
 /// Listens on `address` for `ws://` connections. Port 0 lets the host pick
 /// one, which `Server::local_address` names.
-pub fn listen(
+pub fn listen<affine W: Waitable = Nothing>(
     address: IpSocketAddress,
     limits: Limits = Limits {},
-) -> Result<Server, ErrorCode> with (TcpSocket, Stream)
+) -> Result<Server<W>, ErrorCode> with (TcpSocket, Stream)
     contract limits.max_head > 0
     contract limits.max_frame >= MAX_CONTROL_PAYLOAD
     contract limits.max_backlog >= 0
@@ -193,7 +206,7 @@ pub fn listen(
         serial: SERVERS,
         listener,
         acceptor: Acceptor::Accepting,
-        pending: WaitableSet::<Pending>::new(),
+        pending: WaitableSet::<Pending<W>>::new(),
         clients: [],
         events: [],
         ready: [],
@@ -213,19 +226,28 @@ fn family_of(address: &IpSocketAddress) -> IpAddressFamily {
     };
 }
 
-impl Server {
+impl<affine W: Waitable> Server<W> {
     /// The address the server listens on.
     pub fn local_address(&self) -> Result<IpSocketAddress, ErrorCode> with TcpSocket {
         return self.listener.get_local_address();
     }
 
-    /// Waits for what a client does next. None once there is nothing left to
-    /// wait for: the listener failed, and every client is gone.
+    /// Has `next` wait on `waitable` beside the clients, and return it in a
+    /// `Ready` event once it is ready. A program that answers a `Connecting`
+    /// client only after waiting on something of its own hands it over here,
+    /// and the other clients are served meanwhile.
+    pub fn wait_for(&mut self, waitable: W) {
+        self.pending.insert(Pending::Program(waitable));
+    }
+
+    /// Waits for what a client does next, or for a waitable of the program's
+    /// to be ready. None once there is nothing left to wait for: the listener
+    /// failed, and every client is gone.
     ///
     /// What the protocol answers on its own, a Pong or the echo of a Close, is
     /// queued before the events of the read that called for it are returned,
     /// but written only as later calls let the writes progress.
-    pub fn next(&mut self) -> Option<ServerEvent> with (TcpSocket, Stream, StreamWritable, MonotonicClock) {
+    pub fn next(&mut self) -> Option<ServerEvent<W>> with (TcpSocket, Stream, StreamWritable, MonotonicClock) {
         loop {
             if self.ready.is_empty() {
                 self.ready = builtin::replace(&mut self.events, []);
@@ -240,6 +262,9 @@ impl Server {
             if self.clients.is_empty() && self.acceptor matches { _::Failed } {
                 return null;
             }
+            // Only a `Connecting` client waits on nothing of the server's.
+            assert !self.pending.is_empty(),
+                "a `Connecting` client is answered, or the program hands `wait_for` what it waits on first";
             match self.pending.wait().member {
                 Accept(copy) => {
                     let [accepted, chunk] = copy.finish();
@@ -285,6 +310,7 @@ impl Server {
                     let _ = self.timers.remove(0);
                     self.expire();
                 },
+                Program(waitable) => return Option::Some(ServerEvent::Ready(waitable)),
             }
         }
     }
@@ -723,7 +749,7 @@ impl Server {
     }
 
     /// Drops the members of the waitable set `unwanted` picks.
-    fn cancel(&mut self, unwanted: fn(&Pending) -> bool) {
+    fn cancel(&mut self, unwanted: fn(&Pending<W>) -> bool) {
         for let member of self.pending.drain() {
             if unwanted(&member) {
                 builtin::drop(member);
