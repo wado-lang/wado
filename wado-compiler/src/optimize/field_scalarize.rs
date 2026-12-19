@@ -27,7 +27,7 @@ use crate::tir::{ResolvedType, TypeId};
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
-const MIN_ACCESS_COUNT: usize = 3;
+const MIN_ACCESS_COUNT: usize = 2;
 
 /// What a field's scalar is minted under, narrowed by the field name.
 const SCALAR: &str = "hfs";
