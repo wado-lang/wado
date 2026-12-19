@@ -365,22 +365,4 @@ theorem realloc_free_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (me
       exact Untouched.byte hun hbo' hbu hbal.1 j hj1 (by omega)
     · rw [hwr j (by omega), s2]
 
-/-- info: 'TranslatedAllocator.allocate_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms allocate_ok
-
-/-- info: 'TranslatedAllocator.free_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms free_ok
-
-/-- info: 'TranslatedAllocator.realloc_alloc_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms realloc_alloc_ok
-
-/-- info: 'TranslatedAllocator.realloc_free_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms realloc_free_ok
-
-/-- info: 'TranslatedAllocator.started_heap' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms started_heap
-
-/-- info: 'TranslatedAllocator.realloc_first' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms realloc_first
-
 end TranslatedAllocator

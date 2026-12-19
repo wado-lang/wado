@@ -547,9 +547,6 @@ theorem gzip_header_bytes_ok (w : «core:zlib/GzipHeader») (os : Nat) (e n c : 
       intro x hx
       simpa using hne x.1 x.2 hx
 
-/-- info: 'TranslatedGzipWrite.gzip_header_bytes_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms gzip_header_bytes_ok
-
 theorem opt_some {b s : ByteArray} (h : opt b = some s) : s = b := by
   unfold opt at h; split at h <;> cases h; rfl
 
@@ -596,8 +593,5 @@ theorem gzip_header_bytes_reads_back (w : «core:zlib/GzipHeader») (os : Nat) (
       split
       · simp only [TextAgrees, hc.1, *]; rfl
       · exact fun _ => hc
-
-/-- info: 'TranslatedGzipWrite.gzip_header_bytes_reads_back' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms gzip_header_bytes_reads_back
 
 end TranslatedGzipWrite

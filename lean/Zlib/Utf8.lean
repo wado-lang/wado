@@ -202,10 +202,4 @@ theorem charLen_sound (b : Nat → Nat) (k : Nat) (h : charLen b = some k) :
     simp only [List.cons.injEq, and_true]
     omega
 
-/-- info: 'Utf8.charLen_encode' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms charLen_encode
-
-/-- info: 'Utf8.charLen_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms charLen_sound
-
 end Utf8

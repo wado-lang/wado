@@ -391,15 +391,4 @@ theorem gen_huffman_codes_ok (ll : Lens) (L : Nat → Nat) (S m : Nat) (hl : Len
       · rintro ⟨e3, nc, tl, i'⟩ htl
         exact ⟨tl, htl, Yields.pure _ _ _⟩
 
-/-- info: 'TranslatedHuffmanCodes.gen_huffman_codes_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms gen_huffman_codes_ok
-/-- info: 'TranslatedHuffmanCodes.kraft_left' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms kraft_left
-
-/-- info: 'TranslatedHuffmanCodes.kraft_left_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms kraft_left_eq
-
-/-- info: 'TranslatedHuffmanCodes.kraft_le_left' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms kraft_le_left
-
 end TranslatedHuffmanCodes

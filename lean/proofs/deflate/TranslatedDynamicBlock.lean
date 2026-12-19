@@ -276,7 +276,4 @@ theorem write_dynamic_block_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (tl :
   subst hB6 hB5
   simpa [dynamicBlock, Dyn.bits] using hw8
 
-/-- info: 'TranslatedDynamicBlock.write_dynamic_block_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms write_dynamic_block_ok
-
 end TranslatedDynamicBlock

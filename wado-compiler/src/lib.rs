@@ -319,16 +319,17 @@ pub(crate) fn bail_with<H: CompilerHost>(
     Bail
 }
 
-/// Bail where monomorphization refused an instance, reporting why.
+/// Bail where monomorphization refused a template or an instance, reporting why.
 fn refuse_instances<H: CompilerHost>(
-    refusal: Option<(ModuleSource, Diagnostic)>,
+    refusals: impl IntoIterator<Item = (ModuleSource, Diagnostic)>,
     logger: &Logger<'_, H>,
 ) -> Result<(), Bail> {
-    let Some((module, diagnostic)) = refusal else {
-        return Ok(());
-    };
-    let _ = logger.error_in(&module, diagnostic);
-    Err(Bail)
+    let mut refused = false;
+    for (module, diagnostic) in refusals {
+        let _ = logger.error_in(&module, diagnostic);
+        refused = true;
+    }
+    if refused { Err(Bail) } else { Ok(()) }
 }
 
 /// Bind the `#[cm]` calls a generic body holds, now that `mono` made their
@@ -1947,22 +1948,8 @@ fn build_after_load<H: CompilerHost>(
     let entry_ast = load_result.entry_ast.clone();
     let mut load_result = load_result;
 
-    // === Phase 1a: Kiln generator import-refusal ===
-    // Runs before analysis so `wasi:*` imports in a generator package
-    // surface as a clean `KilnGeneratorForbiddenImport` rather than getting
-    // lost inside effect/type errors further downstream.
-    let rejected = kiln::import_check::check_loaded(
-        options.target_world.as_deref(),
-        &load_result.entry_module_source,
-        &load_result.modules,
-        logger,
-    );
-    if rejected > 0 {
-        return Err(Bail);
-    }
-
-    // === Phase 1b: Kiln `Request<T>` adapter rewrite ===
-    kiln::import_check::inject_kiln_request_adapter(
+    // === Phase 1a: Kiln `Request<T>` adapter rewrite ===
+    kiln::request_adapter::inject_kiln_request_adapter(
         options.target_world.as_deref(),
         &load_result.entry_module_source,
         &mut load_result.modules,
@@ -2622,9 +2609,9 @@ fn build_after_load<H: CompilerHost>(
     }
 
     // === Phase 9: Monomorphize (FlatPackage → FlatPackage) ===
-    {
+    let instantiated = {
         let _span = logger.span("monomorphize");
-        lower::contract_checks::check_marked_calls(&flat);
+        lower::contract_checks::check_marked_calls(&mut flat);
         let judged_whole = (import_bounds.iter())
             .map(|bound| bound.entry.clone())
             .collect();
@@ -2634,12 +2621,13 @@ fn build_after_load<H: CompilerHost>(
         link::assert_no_stub_shadowing(&flat.functions, "monomorphize");
         bind_monomorphized(&mut flat, &mut mono, logger)?;
         refuse_instances(mono.outranked_disagreement(&flat), logger)?;
-        mono.finish(&mut flat);
+        let instantiated = mono.finish(&mut flat);
         synthesis::traits::synthesize_monomorphized_fn_inspect_stubs(&mut flat);
         // Once every instance of `entry_index` names the entry type it was
         // reached at, through a generic caller or not.
         synthesis::worker_entries::synthesize_worker_entries(&mut flat);
-    }
+        instantiated
+    };
 
     // The last of monomorphization: each instance's literal patterns, judged
     // before erasure would let a newtype instance pass as its base.
@@ -2649,7 +2637,13 @@ fn build_after_load<H: CompilerHost>(
         LivenessScope::Package(package) => &package.judged_apart,
         LivenessScope::Compilation => &alone,
     };
-    if !world_imports::check_world_imports(&flat, &import_bounds, judged_apart, logger) {
+    if !world_imports::check_world_imports(
+        &flat,
+        &instantiated,
+        &import_bounds,
+        judged_apart,
+        logger,
+    ) {
         return Err(Bail);
     }
     for diag in stale_reference::stale_reference_diagnostics(&flat, &stale_reference_scope) {
@@ -2692,6 +2686,7 @@ fn build_after_load<H: CompilerHost>(
 
     lower::check(&mut flat, logger, logger)?;
     let prelower_reached = prelower_reach::before_lower(&mut flat);
+    let marked_calls = std::mem::take(&mut flat.marked_calls);
 
     // === Phase 10: Lower (FlatPackage → NirPackage) ===
     let mut nir = {
@@ -2755,6 +2750,11 @@ fn build_after_load<H: CompilerHost>(
             })
             .chain(remarks::collect_param_gate_remarks(&nir, &entry))
             .chain(remarks::collect_const_region_remarks(&nir, &entry))
+            .chain(remarks::collect_needless_unchecked_remarks(
+                &nir,
+                &entry,
+                &marked_calls,
+            ))
             .chain(
                 nir.specialization_cap
                     .as_ref()

@@ -82,8 +82,9 @@ and the host decides whether it can instantiate the component.
 Two worlds bound those imports. A component of `core:kiln/generator` may import
 only what that world imports, apart from interfaces outside the `wasi` and
 `core` namespaces. `core:fuel` is imported only by a component of the test
-world. A function an entry reaches that brings in an interface its world cannot
-import is an error (`WORLD_IMPORT`), reported on that function.
+world. A function or global initializer that the entry module holds or reaches,
+and that brings in an interface its world cannot import, is an error
+(`WORLD_IMPORT`), reported on that function or global.
 
 The manifest declares worlds in two places:
 

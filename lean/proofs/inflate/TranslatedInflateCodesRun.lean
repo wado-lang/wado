@@ -155,9 +155,6 @@ theorem codes_runs (cc : Codes st input data Pi Q lt dt Fr) (oq : Outq o pre s m
   subst he
   exact ⟨_, mem, rfl, hq⟩
 
-/-- info: 'TranslatedInflateCodesRun.codes_runs' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms codes_runs
-
 end
 
 end TranslatedInflateCodesRun

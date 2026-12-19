@@ -5,6 +5,7 @@
 //! sharing a recursion stack across module walks would leak frames between them.
 
 use std::cell::RefCell;
+use std::hash::Hash;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -953,12 +954,8 @@ impl TypeSystem {
     /// The struct and variant declarations whose instances name ever larger
     /// instances of themselves, as `Nested<T>` holding a `Nested<List<T>>`
     /// does. Every instance is a type of its own, so a program using one would
-    /// need infinitely many.
-    ///
-    /// The rule is ECMA-335's for expanding generic types (§ II.9.2). A type
-    /// parameter steps to the parameter whose argument it appears in. The step
-    /// expands where the argument holds the parameter without being it, and a
-    /// declaration is refused where it writes an expanding step on a cycle.
+    /// need infinitely many. A member's type argument is a step of
+    /// [`ExpandingSteps`].
     pub(crate) fn expanding_decls(&self) -> IndexSet<DefId> {
         let table = self.type_table.borrow();
         let members =
@@ -969,8 +966,7 @@ impl TypeSystem {
                 .chain(self.data.variant_cases.iter().map(|(def, info)| {
                     (*def, info.cases.iter().map(|case| case.payload).collect())
                 }));
-        let mut steps: IndexMap<TypeParamId, Vec<TypeParamId>> = IndexMap::default();
-        let mut expanding: Vec<(TypeParamId, TypeParamId)> = Vec::new();
+        let mut steps = ExpandingSteps::default();
         for (def, member_types) in members {
             let member_types: Vec<TypeId> = member_types;
             for ty in member_types {
@@ -980,23 +976,69 @@ impl TypeSystem {
                             owner: head,
                             index: position as u32,
                         };
-                        let mut params = Vec::new();
-                        type_params_in(&table, arg, &mut params);
-                        for from in params {
-                            assert_eq!(from.owner, def, "a member names its own parameters");
-                            steps.entry(from).or_default().push(to);
-                            if table.type_param_id(arg) != Some(from) {
-                                expanding.push((from, to));
-                            }
-                        }
+                        steps.write(def, &table, (head, to), arg);
                     }
                 });
             }
         }
-        expanding
+        steps.refused()
+    }
+}
+
+/// What the type arguments a set of declarations write make of their type
+/// parameters, judged by ECMA-335's rule for expanding generic types
+/// (§ II.9.2). A type parameter steps to the parameter whose argument it
+/// appears in. The step expands where the argument holds the parameter without
+/// being it, and a declaration writing an expanding step on a cycle is refused:
+/// each instance of it needs a larger one, so they never end.
+///
+/// A parameter is a node of the declaration `K` instantiated with it: a type,
+/// or a function template, whose impl block's parameters each of the block's
+/// methods instantiates apart.
+pub(crate) struct ExpandingSteps<K> {
+    steps: IndexMap<(K, TypeParamId), Vec<(K, TypeParamId)>>,
+    expanding: Vec<(K, TypeParamId, (K, TypeParamId))>,
+}
+
+impl<K> Default for ExpandingSteps<K> {
+    fn default() -> Self {
+        Self {
+            steps: IndexMap::default(),
+            expanding: Vec::new(),
+        }
+    }
+}
+
+impl<K: Clone + Eq + Hash> ExpandingSteps<K> {
+    /// Record that `writer` gives the parameter `to` the argument `arg`, which
+    /// it writes over its own parameters.
+    pub(crate) fn write(
+        &mut self,
+        writer: K,
+        table: &TypeTable,
+        to: (K, TypeParamId),
+        arg: TypeId,
+    ) {
+        // A projection (`K::Child`) is not counted: an impl settles what it
+        // names, so it need not be larger than `K`.
+        let mut params = IndexSet::default();
+        table.type_params_matched_in(arg, &mut params);
+        for from in params {
+            let from_node = (writer.clone(), from);
+            self.steps.entry(from_node).or_default().push(to.clone());
+            if table.whole_type_param(arg) != Some(from) {
+                self.expanding.push((writer.clone(), from, to.clone()));
+            }
+        }
+    }
+
+    /// The writers of an expanding step on a cycle.
+    pub(crate) fn refused(self) -> IndexSet<K> {
+        let steps = &self.steps;
+        self.expanding
             .into_iter()
-            .filter(|&(from, to)| reaches(&steps, to, from))
-            .map(|(from, _)| from.owner)
+            .filter(|(writer, from, to)| reaches(steps, to.clone(), &(writer.clone(), *from)))
+            .map(|(writer, _, _)| writer)
             .collect()
     }
 }
@@ -1010,18 +1052,6 @@ fn for_each_application(table: &TypeTable, ty: TypeId, visit: &mut dyn FnMut(Def
     }
     for part in parts {
         for_each_application(table, part, visit);
-    }
-}
-
-/// The type parameters `ty` is built over, at any depth. A projection
-/// (`K::Child`) is not: an impl settles what it names, so it need not be
-/// larger than `K`, unlike what [`TypeTable::type_params_in`] counts.
-fn type_params_in(table: &TypeTable, ty: TypeId, params: &mut Vec<TypeParamId>) {
-    if let ResolvedType::TypeParam { id, .. } = table.get(ty) {
-        params.push(*id);
-    }
-    for part in constituents(table, ty).1 {
-        type_params_in(table, part, params);
     }
 }
 
@@ -1118,19 +1148,15 @@ fn constituents(table: &TypeTable, ty: TypeId) -> (Option<DefId>, Vec<TypeId>) {
 }
 
 /// Whether `steps` lead from `from` to `to`.
-fn reaches(
-    steps: &IndexMap<TypeParamId, Vec<TypeParamId>>,
-    from: TypeParamId,
-    to: TypeParamId,
-) -> bool {
+fn reaches<N: Clone + Eq + Hash>(steps: &IndexMap<N, Vec<N>>, from: N, to: &N) -> bool {
     let mut seen = IndexSet::default();
     let mut pending = vec![from];
     while let Some(at) = pending.pop() {
-        if at == to {
+        if at == *to {
             return true;
         }
-        if seen.insert(at) {
-            pending.extend(steps.get(&at).into_iter().flatten().copied());
+        if seen.insert(at.clone()) {
+            pending.extend(steps.get(&at).into_iter().flatten().cloned());
         }
     }
     false

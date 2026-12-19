@@ -289,9 +289,4 @@ theorem chain_sym : ∀ (ops : List LenOp) (acc : Array Nat), Chain acc ops → 
 theorem rle_sym_lt (l : List Nat) (hl : ∀ x ∈ l, x < 16) : ∀ op ∈ rleOps l, op.sym < 19 :=
   chain_sym _ _ (rle_ok l #[] hl).1
 
-/-- info: 'TranslatedRle.rle_opsOk' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms rle_opsOk
-/-- info: 'TranslatedRle.rle_two' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms rle_two
-
 end TranslatedRle

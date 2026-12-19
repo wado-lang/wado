@@ -1,0 +1,13 @@
+// What `uncalled_generic_fs_generator.wado` imports: a pure helper it calls,
+// and a generic reading the filesystem that nothing calls.
+
+use fs from "core:fs";
+use { FsError, Preopens } from "core:fs";
+
+pub fn answer() -> i32 {
+    return 7;
+}
+
+pub fn load<S: AsStrSlice>(path: S) -> Result<ByteList, FsError> with Preopens {
+    return fs::read(path);
+}

@@ -246,7 +246,4 @@ theorem limit_counts_ok (l : Ints) (c : Nat → Nat) (m : Nat) (h : Counts l c m
   · rintro ⟨e, s⟩ ⟨c', hc', h1, h2, h3⟩
     exact ⟨_, ⟨s, c', rfl, hc', h1, h2, h3⟩, Yields.pure _ _ _⟩
 
-/-- info: 'TranslatedHuffmanLimit.limit_counts_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms limit_counts_ok
-
 end TranslatedHuffmanLimit

@@ -269,8 +269,6 @@ pub enum Code {
     GeneratorOptionsInvalid,
     /// Generator cache is stale and host cannot re-run generators (consume-only mode).
     KilnStaleCache,
-    /// A Kiln generator package imports an interface the sandbox forbids.
-    KilnGeneratorForbiddenImport,
     /// A generator's `probe` takes a parameter no host supplies, or answers
     /// something other than an extent.
     KilnProbeSignature,
@@ -440,7 +438,6 @@ impl std::fmt::Display for Code {
             Code::GeneratorOptionsUnsupported => "GENERATOR_OPTIONS_UNSUPPORTED",
             Code::GeneratorOptionsInvalid => "GENERATOR_OPTIONS_INVALID",
             Code::KilnStaleCache => "KILN_STALE_CACHE",
-            Code::KilnGeneratorForbiddenImport => "KILN_GENERATOR_FORBIDDEN_IMPORT",
             Code::KilnProbeSignature => "KILN_PROBE_SIGNATURE",
             Code::WorldImport => "WORLD_IMPORT",
             Code::MemberWorld => "MEMBER_WORLD",

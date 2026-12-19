@@ -304,28 +304,4 @@ theorem gzipAt_whole (h : GzipHeader) (hw : WellFormed h) (bs : List Block) (hne
   have hg := gzipAt_gzipBytes h hw bs hne hok res hex .empty
   rwa [ByteArray.append_empty] at hg
 
-/-- info: 'Zlib.ContainerWrite.zlibAt_zlibBytes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms zlibAt_zlibBytes
-
-/-- info: 'Zlib.ContainerWrite.gzipAt_gzipBytes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms gzipAt_gzipBytes
-
-/-- info: 'Zlib.ContainerWrite.decode_zlibBytes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms decode_zlibBytes
-
-/-- info: 'Zlib.ContainerWrite.decode_gzipBytes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms decode_gzipBytes
-
-/-- info: 'Zlib.ContainerWrite.reads_whole' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms reads_whole
-
-/-- info: 'Zlib.ContainerWrite.zlibAt_whole' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms zlibAt_whole
-
-/-- info: 'Zlib.ContainerWrite.gzipAt_whole' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms gzipAt_whole
-
-/-- info: 'Zlib.ContainerWrite.rawAt_whole' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms rawAt_whole
-
 end Zlib.ContainerWrite

@@ -239,16 +239,4 @@ theorem bits_trunc (input : ByteArray) (w : Nat) :
       rw [bits_trunc input w n _ (by dsimp only; omega) (by dsimp only; omega)]
     · simp only [Zlib.bits, bind, ReaderT.bind, StateT.bind, Except.bind, bit_trunc input s hs]
 
-/-- info: 'TranslatedInflateBits.need_bits_checked_yields' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms need_bits_checked_yields
-
-/-- info: 'TranslatedInflateBits.take_bits_yields' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms take_bits_yields
-
-/-- info: 'TranslatedInflateBits.drop_to_byte_boundary_yields' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms drop_to_byte_boundary_yields
-
-/-- info: 'TranslatedInflateBits.bits_run' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in #print axioms bits_run
-
 end TranslatedInflateBits

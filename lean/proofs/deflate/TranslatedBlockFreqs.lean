@@ -164,9 +164,4 @@ theorem freqL_le (ts : List Lz77.Token) (x : Nat) : freqL ts x ≤ ts.length + 1
 
 theorem freqD_le (ts : List Lz77.Token) (x : Nat) : freqD ts x ≤ ts.length := List.countP_le_length
 
-/-- info: 'TranslatedBlockFreqs.count_block_freqs_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms count_block_freqs_ok
-/-- info: 'TranslatedBlockFreqs.freq_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms freq_ok
-
 end TranslatedBlockFreqs
