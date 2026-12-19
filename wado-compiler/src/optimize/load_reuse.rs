@@ -260,14 +260,26 @@ impl Scan<'_, '_> {
             && held.type_id == type_id
             && held.cold_calls == self.cold_calls
             && (!self.copied(type_id)
-                || matches!(self.holders[held.holder], Holder::Read { .. } | Holder::Alias(_)))
+                || matches!(
+                    self.holders[held.holder],
+                    Holder::Read { .. } | Holder::Alias(_)
+                ))
         {
             self.uses.push((e, held.holder));
             return;
         }
         let (block, stmt, cold_calls) = self.at.expect("an expression lies in a statement");
         if self.pinnable(e, value, stmt) {
-            self.hold(value, type_id, cold_calls, Holder::Read { block, stmt, read: e });
+            self.hold(
+                value,
+                type_id,
+                cold_calls,
+                Holder::Read {
+                    block,
+                    stmt,
+                    read: e,
+                },
+            );
         }
     }
 

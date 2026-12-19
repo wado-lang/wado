@@ -1365,7 +1365,8 @@ impl<'a> Builder<'a> {
                         ..
                     } => {
                         let (root, recv_v, bare_local, holder) = field_place.expect("field target");
-                        let slot = FieldSlot::of(self.type_table, self.operand_type(recv), field_index);
+                        let slot =
+                            FieldSlot::of(self.type_table, self.operand_type(recv), field_index);
                         // A non-aliased bare-`Local` root takes the precise
                         // per-slot bump — a write to `a.f` leaves every other
                         // object's `f` untouched. An aliased root, or a deeper
@@ -2912,11 +2913,15 @@ mod tests {
     fn a_field_bump_leaves_another_types_field_at_the_index() {
         let (written, other) = (slot(TypeTable::I32, 1), slot(TypeTable::I64, 1));
         let mut heap = HeapState::new();
-        let read = |heap: &HeapState, root, field| heap.version_of(root, field, false, Holder::Frame);
+        let read =
+            |heap: &HeapState, root, field| heap.version_of(root, field, false, Holder::Frame);
         let before = [read(&heap, Some(0), other), read(&heap, None, other)];
         heap.bump_field_global(written);
         heap.bump_slot(0, written);
-        assert_eq!([read(&heap, Some(0), other), read(&heap, None, other)], before);
+        assert_eq!(
+            [read(&heap, Some(0), other), read(&heap, None, other)],
+            before
+        );
     }
 
     /// A call writing behind a reference moves a read through one to an object
@@ -2925,7 +2930,8 @@ mod tests {
     fn a_reference_bump_reaches_only_reads_of_the_written_type() {
         let (written, other) = (TypeTable::I32, TypeTable::I64);
         let mut heap = HeapState::new();
-        let read = |heap: &HeapState, holder| heap.version_of(Some(0), slot(written, 0), false, holder);
+        let read =
+            |heap: &HeapState, holder| heap.version_of(Some(0), slot(written, 0), false, holder);
         let before = [
             read(&heap, Holder::Foreign(Some(written))),
             read(&heap, Holder::Foreign(Some(other))),

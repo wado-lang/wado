@@ -21,9 +21,7 @@ use crate::nir_arena::{
 };
 use crate::nir_package::NirPackage;
 use crate::nir_value_graph::builder::{AliasSets, FieldFacts, ParamField};
-use crate::nir_value_graph::{
-    HeapVersion, ValueId, ValueKind, ValuePool, builder, constant_kind,
-};
+use crate::nir_value_graph::{HeapVersion, ValueId, ValueKind, ValuePool, builder, constant_kind};
 use crate::niri::CtfeBuiltinMap;
 use crate::optimize::arena_query::operand_local;
 use crate::parallel::Executor;

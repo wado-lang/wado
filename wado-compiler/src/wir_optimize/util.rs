@@ -1,10 +1,9 @@
 //! Shared utility functions for WIR optimization passes.
 
 use crate::hashmap::{IndexMap, IndexSet};
-use crate::rarity::Rarity;
 use crate::wir::{
-    PerDefinedFunc, WirExportDesc, WirFieldPlace, WirFunction, WirInstr, WirLocalId, WirLocals,
-    WirPackage, WirType, WirTypeId,
+    WirExportDesc, WirFieldPlace, WirFunction, WirInstr, WirLocalId, WirLocals, WirPackage,
+    WirType, WirTypeId,
 };
 
 use super::nullability::Nullability;
@@ -90,8 +89,7 @@ fn collect_ref_funcs_instr(instr: &WirInstr, pinned: &mut IndexSet<u32>) {
 }
 
 /// The state a subtree reads or writes: locals, struct fields by place, the
-/// rest of the heap as one region, and a call as any of it unless
-/// `CalleeWrites` knows its callee.
+/// rest of the heap as one region, and a call as any of it.
 #[derive(Default)]
 pub(super) struct Footprint {
     locals: IndexSet<WirLocalId>,
@@ -109,21 +107,14 @@ impl Footprint {
     }
 
     pub(super) fn writes(instr: &WirInstr) -> Self {
-        Self::writes_all(std::slice::from_ref(instr), None)
+        Self::writes_all(std::slice::from_ref(instr))
     }
 
-    /// What `body` writes, with a direct call off a cold path to a function
-    /// `callees` knows writing only the fields it names.
-    pub(super) fn writes_all(body: &[WirInstr], callees: Option<&CalleeWrites>) -> Self {
+    pub(super) fn writes_all(body: &[WirInstr]) -> Self {
         let mut footprint = Self::default();
-        footprint.add_writes_all(body, callees);
-        footprint
-    }
-
-    /// What `instr` itself writes, its operands left out.
-    pub(super) fn writes_of_node(instr: &WirInstr, callees: Option<&CalleeWrites>) -> Self {
-        let mut footprint = Self::default();
-        footprint.add_node_writes(instr, callees);
+        for instr in body {
+            footprint.add_writes(instr);
+        }
         footprint
     }
 
@@ -137,19 +128,6 @@ impl Footprint {
 
     pub(super) fn has_local(&self, local: WirLocalId) -> bool {
         self.locals.contains(&local)
-    }
-
-    pub(super) fn locals(&self) -> impl Iterator<Item = WirLocalId> + '_ {
-        self.locals.iter().copied()
-    }
-
-    /// The fields reached, or `None` where a call may reach any.
-    pub(super) fn fields(&self) -> Option<impl Iterator<Item = WirFieldPlace> + '_> {
-        (!self.call).then(|| self.fields.iter().copied())
-    }
-
-    pub(super) fn may_write_arrays(&self) -> bool {
-        self.heap || self.call
     }
 
     pub(super) fn touches_heap(&self) -> bool {
@@ -183,39 +161,8 @@ impl Footprint {
         instr.for_each_child(&mut |child| self.add_reads(child));
     }
 
-    fn add_writes_all(&mut self, body: &[WirInstr], callees: Option<&CalleeWrites>) {
-        for instr in body {
-            self.add_writes(instr, callees);
-        }
-    }
-
-    fn add_writes(&mut self, instr: &WirInstr, callees: Option<&CalleeWrites>) {
-        self.add_node_writes(instr, callees);
-        if let WirInstr::If {
-            condition,
-            then_body,
-            else_body,
-            ..
-        } = instr
-        {
-            self.add_writes(condition, callees);
-            for arm in std::iter::once(then_body).chain(else_body) {
-                self.add_writes_all(arm, arm_callees(arm, callees));
-            }
-            return;
-        }
-        instr.for_each_child(&mut |child| self.add_writes(child, callees));
-    }
-
-    fn add_node_writes(&mut self, instr: &WirInstr, callees: Option<&CalleeWrites>) {
+    fn add_writes(&mut self, instr: &WirInstr) {
         self.locals.extend(instr.local_writes());
-        if let WirInstr::Call { func_id, .. } = instr
-            && let Some(fields) = callees.and_then(|c| c.of(func_id.index()))
-        {
-            self.fields.extend(fields.iter().copied());
-            self.heap = true;
-            return;
-        }
         match instr {
             WirInstr::StructSet { type_id, field, .. } => {
                 self.fields.insert(WirFieldPlace::new(type_id, *field));
@@ -235,124 +182,8 @@ impl Footprint {
             WirInstr::Call { .. } | WirInstr::CallRef { .. } => self.call = true,
             _ => {}
         }
+        instr.for_each_child(&mut |child| self.add_writes(child));
     }
-}
-
-/// The `CalleeWrites` an arm consults: none in one marked rarely run. Keeping a
-/// load live across a call there takes a callee-saved register, saved and
-/// restored on every entry, to spare one reload. That measured slower
-/// (`.claude/skills/wado-performance/trade-offs.md`).
-pub(super) fn arm_callees<'c>(
-    arm: &[WirInstr],
-    callees: Option<&'c CalleeWrites>,
-) -> Option<&'c CalleeWrites> {
-    callees.filter(|_| !WirInstr::is_rare(arm, Rarity::Cold))
-}
-
-/// The struct fields each defined function may write, its callees' writes
-/// included. A function reaching an import or an indirect call has none: what
-/// it writes is unknown.
-pub(super) struct CalleeWrites {
-    fields: PerDefinedFunc<Option<IndexSet<WirFieldPlace>>>,
-}
-
-impl CalleeWrites {
-    pub(super) fn of_module(module: &WirPackage) -> Self {
-        let mut fields: Vec<Option<IndexSet<WirFieldPlace>>> =
-            Vec::with_capacity(module.functions.len());
-        let mut callees: Vec<Vec<usize>> = Vec::with_capacity(module.functions.len());
-        for func in &module.functions {
-            let mut own = Some(IndexSet::default());
-            let mut calls = Vec::new();
-            for instr in &func.body {
-                direct_writes(module, instr, &mut own, &mut calls);
-            }
-            fields.push(own);
-            callees.push(calls);
-        }
-        let mut callers: Vec<Vec<usize>> = vec![Vec::new(); fields.len()];
-        for (f, calls) in callees.iter_mut().enumerate() {
-            calls.sort_unstable();
-            calls.dedup();
-            calls.retain(|&c| c != f);
-            for &c in calls.iter() {
-                callers[c].push(f);
-            }
-        }
-        let mut pending: Vec<usize> = (0..fields.len()).collect();
-        let mut queued = vec![true; fields.len()];
-        while let Some(f) = pending.pop() {
-            queued[f] = false;
-            if !absorb_callee_writes(&mut fields, f, &callees[f]) {
-                continue;
-            }
-            for &caller in &callers[f] {
-                if !queued[caller] {
-                    queued[caller] = true;
-                    pending.push(caller);
-                }
-            }
-        }
-        Self {
-            fields: PerDefinedFunc::new(module, fields),
-        }
-    }
-
-    /// The fields the function `index` names may write, or `None` if unknown.
-    fn of(&self, index: u32) -> Option<&IndexSet<WirFieldPlace>> {
-        self.fields.get(index)?.as_ref()
-    }
-}
-
-/// Extend what `f` writes by what each of `calls` writes, and say whether that
-/// changed it.
-fn absorb_callee_writes(
-    fields: &mut [Option<IndexSet<WirFieldPlace>>],
-    f: usize,
-    calls: &[usize],
-) -> bool {
-    let mut changed = false;
-    for &c in calls {
-        let Some(own) = &fields[f] else {
-            return changed;
-        };
-        let Some(written) = &fields[c] else {
-            fields[f] = None;
-            return true;
-        };
-        let missing: Vec<WirFieldPlace> = written
-            .iter()
-            .filter(|place| !own.contains(*place))
-            .copied()
-            .collect();
-        if !missing.is_empty() {
-            fields[f].as_mut().expect("bound above").extend(missing);
-            changed = true;
-        }
-    }
-    changed
-}
-
-fn direct_writes(
-    module: &WirPackage,
-    instr: &WirInstr,
-    own: &mut Option<IndexSet<WirFieldPlace>>,
-    calls: &mut Vec<usize>,
-) {
-    match instr {
-        WirInstr::StructSet { type_id, field, .. } => {
-            if let Some(own) = own {
-                own.insert(WirFieldPlace::new(type_id, *field));
-            }
-        }
-        WirInstr::Call { func_id, .. } => match module.defined_func_position(func_id.index()) {
-            Some(position) => calls.push(position),
-            None => *own = None,
-        },
-        WirInstr::CallRef { .. } => *own = None,
-        _ => {}
-    }
-    instr.for_each_child(&mut |child| direct_writes(module, child, own, calls));
 }
 
 /// True if no node in `instr`'s sub-tree is observable. Pure loads

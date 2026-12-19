@@ -14,8 +14,8 @@ use cranelift_entity::SecondaryMap;
 
 use crate::compiler_item::CompilerItem;
 use crate::graph::DisjointSets;
-use crate::lower::plan::value_copy::needs_value_copy;
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::lower::plan::value_copy::needs_value_copy;
 use crate::nir::{FuncId, NirLocal, NirUnaryOp, StructFieldTypes};
 use crate::nir_arena::{
     ArenaCallArg, Body, ExprId, ExprKind, LocalSet, NodeRef, Operand, PatId, PatKind, StmtKind,

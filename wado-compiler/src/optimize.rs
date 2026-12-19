@@ -45,13 +45,13 @@ mod labeled_block_fusion;
 mod let_block_flatten;
 mod licm;
 mod load_reuse;
-mod overwritten_stores;
 mod loop_version_bce;
 mod match_to_bitset;
 mod match_to_switch;
 mod mod_ref;
 pub(crate) mod multi_value_param;
 pub(crate) mod multi_value_return;
+mod overwritten_stores;
 mod param_specialize;
 mod peephole;
 mod range_comparison;
@@ -1105,9 +1105,11 @@ fn run_optimization_passes(
             });
             // After `load_reuse`, which leaves a store's value to the reads it
             // fed, so no read is left between it and the next store.
-            gated!("nir/overwritten_stores", GatedPass::OverwrittenStores, |p, g| {
-                overwritten_stores::elide_overwritten_stores(p, g, &mut heap_effects)
-            });
+            gated!(
+                "nir/overwritten_stores",
+                GatedPass::OverwrittenStores,
+                |p, g| { overwritten_stores::elide_overwritten_stores(p, g, &mut heap_effects) }
+            );
             // Trivial-block / dead-statement pruning moved into the pre-inline
             // `nir/peephole` run above; the post-loop runs keep their own engine
             // sessions (`prune_constant_branches`).
