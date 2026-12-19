@@ -1,7 +1,7 @@
 //! Does this type satisfy this trait? Every other question is asked on top of
 //! this one, and every step it takes is through an impl's bounds.
 
-use super::candidates::{bound_candidates, bound_candidates_at_any_args, generality};
+use super::candidates::{bound_candidates, bound_candidates_at_any_args, precedence};
 use super::program::{
     AssocId, DerivationRequest, Env, ImplDef, ImplId, ImplOrigin, ParamBound, Pin, Program,
     RefRule, Said, SolverType, Source, TraitDeclId, TypeDeclId, Var,
@@ -219,13 +219,24 @@ pub fn assoc_is(
     })
 }
 
+/// What a receiver's trait answers of one of its associated types.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum MemberRead {
+    /// The trait does not hold: no impl, bound or fact reaches the receiver.
+    NotHeld,
+    /// The member, normalized, and the impl the order selects to bind it,
+    /// where an impl does.
+    Answered(SolverType, Option<ImplId>),
+    /// The trait holds, or may, but no one answer is the question's: the
+    /// order selects no one impl, the question is open, the answer has no
+    /// member to read, or reads as a projection no impl answers (members
+    /// naming each other).
+    NoOneAnswer,
+}
+
 /// What `ty`'s `trait_` at `args` binds `assoc` to, a family's member at
-/// `family_args`, normalized, and the impl the order selects to bind it,
-/// where an impl does. No arguments read the trait at its defaults, or where
-/// none reaches the receiver there, at the arguments of the one impl that
-/// does. `None` where the trait does not hold, where the order selects no one
-/// impl, where the answer has no member to read, or where it reads as a
-/// projection off a type no impl answers it for: members naming each other.
+/// `family_args`. No arguments read the trait at its defaults, or where none
+/// reaches the receiver there, at the arguments of the one impl that does.
 pub fn member(
     program: &Program,
     env: &Env,
@@ -234,7 +245,7 @@ pub fn member(
     args: &[SolverType],
     assoc: AssocId,
     family_args: &[SolverType],
-) -> Option<(SolverType, Option<ImplId>)> {
+) -> MemberRead {
     // An open question is the order's to settle once its variables are known,
     // which `holds` says by answering it as unknown.
     let open = ty.is_open() || args.iter().any(SolverType::is_open);
@@ -255,25 +266,38 @@ pub fn member(
         | Selection::AmbiguousBlankets(_)
         | Selection::Overloaded(_)
         | Selection::Duplicated(_)
-        | Selection::Undecided(_) => return None,
+        | Selection::Undecided(_) => return MemberRead::NoOneAnswer,
     };
     let chosen_args;
     let args = match &selected {
         Some(chosen) if args.is_empty() => {
-            if chosen.names_open_args() {
-                return None;
-            }
-            chosen_args = program.written_args(trait_, &chosen.trait_args)?;
+            let written = if chosen.names_open_args() {
+                None
+            } else {
+                program.written_args(trait_, &chosen.trait_args)
+            };
+            let Some(written) = written else {
+                return MemberRead::NoOneAnswer;
+            };
+            chosen_args = written;
             &chosen_args[..]
         }
         _ => args,
     };
     let mut query = Query::new(program, env);
-    let Verdict::Holds(held) = query.holds(ty, trait_, args) else {
-        return None;
+    let held = match query.holds(ty, trait_, args) {
+        Verdict::Holds(held) => held,
+        Verdict::Fails => return MemberRead::NotHeld,
+        Verdict::Unknown => return MemberRead::NoOneAnswer,
     };
-    let member = query.normalized(&held.assoc_at(assoc, family_args)?);
-    (!names_unanswered(&member)).then(|| (member, selected.map(|chosen| chosen.impl_)))
+    let Some(member) = held.assoc_at(assoc, family_args) else {
+        return MemberRead::NoOneAnswer;
+    };
+    let member = query.normalized(&member);
+    if names_unanswered(&member) {
+        return MemberRead::NoOneAnswer;
+    }
+    MemberRead::Answered(member, selected.map(|chosen| chosen.impl_))
 }
 
 /// Whether `ty` holds a projection off a type naming no parameter or
@@ -641,12 +665,12 @@ impl<'a> Query<'a> {
         // impl of `trait_` beside it, and where that is missing the subtrait's
         // impl is the error, not this answer.
         // The first impl not refuted answers, and one not yet known leaves which
-        // impl answers, and so what it binds, unknown. They are tried least
-        // general first, as rank 2 orders them, so what the answer binds is
-        // what the impl selection picks binds: `impl Out for &Plain` before
+        // impl answers, and so what it binds, unknown. They are tried in the
+        // order `rank` prefers them, so what the answer binds is what the impl
+        // selection picks binds: `impl Out for &Plain` before
         // `impl<T: Tagged> Out for &T`.
         let mut impls: Vec<(ImplId, &ImplDef)> = program.impls_for(trait_, ty).collect();
-        impls.sort_by_key(|(_, def)| generality(&def.target));
+        impls.sort_by_key(|(_, def)| precedence(def));
         let mut answer = Verdict::Fails;
         for (id, def) in impls {
             if subject.is_some() && program.not_inherited.contains(&id) {
@@ -3804,7 +3828,69 @@ mod tests {
         };
         p.assoc_bindings.insert(ImplId(0), vec![(OUTPUT, itself)]);
         let read = member(&p, &Env::default(), &decl(CM), MUL, &[], OUTPUT, &[]);
-        assert_eq!(read, None);
+        assert_eq!(read, MemberRead::NoOneAnswer);
+    }
+
+    /// `impl<R> Out<R> for Tag { type Item = R; }` written before `impl
+    /// Out<String> for Tag { type Item = i32; }`, asked at `String`: the order
+    /// selects the impl writing `String`, and its binding is the answer.
+    #[test]
+    fn a_member_reads_the_impl_the_order_selects() {
+        const OUT: TraitDeclId = TraitDeclId(9);
+        const ITEM: AssocId = AssocId(0);
+        const TAG: TypeDeclId = TypeDeclId(10);
+        const STRING: TypeDeclId = TypeDeclId(11);
+        const I32: TypeDeclId = TypeDeclId(12);
+        let mut p = Builder::default()
+            .impl_(generic(
+                1,
+                ImplDef {
+                    trait_args: vec![SolverType::Param(0)],
+                    ..concrete(OUT, decl(TAG))
+                },
+            ))
+            .impl_(ImplDef {
+                trait_args: vec![decl(STRING)],
+                ..concrete(OUT, decl(TAG))
+            })
+            .build();
+        p.assoc_bindings
+            .insert(ImplId(0), vec![(ITEM, SolverType::Param(0))]);
+        p.assoc_bindings.insert(ImplId(1), vec![(ITEM, decl(I32))]);
+        let read = member(
+            &p,
+            &Env::default(),
+            &decl(TAG),
+            OUT,
+            &[decl(STRING)],
+            ITEM,
+            &[],
+        );
+        assert_eq!(read, MemberRead::Answered(decl(I32), Some(ImplId(1))));
+    }
+
+    /// `impl Mix<Point> for X` and `impl Mix<X> for X` asked `X: Mix` bare:
+    /// the trait holds at two argument lists, so no one answer is the bound's,
+    /// which is not the trait being absent.
+    #[test]
+    fn a_member_asked_bare_of_two_argument_lists_has_no_one_answer() {
+        const MIX: TraitDeclId = TraitDeclId(9);
+        const OUT: AssocId = AssocId(0);
+        const X: TypeDeclId = TypeDeclId(10);
+        let mut p = Builder::default()
+            .impl_(ImplDef {
+                trait_args: vec![decl(POINT)],
+                ..concrete(MIX, decl(X))
+            })
+            .impl_(ImplDef {
+                trait_args: vec![decl(X)],
+                ..concrete(MIX, decl(X))
+            })
+            .build();
+        p.assoc_bindings.insert(ImplId(0), vec![(OUT, decl(POINT))]);
+        p.assoc_bindings.insert(ImplId(1), vec![(OUT, decl(X))]);
+        let read = member(&p, &Env::default(), &decl(X), MIX, &[], OUT, &[]);
+        assert_eq!(read, MemberRead::NoOneAnswer);
     }
 
     /// `impl<T> Mix<T> for Point { type Out = T; }` asked `Point: Mix` with no
@@ -3831,7 +3917,7 @@ mod tests {
             param_fn_bounds: vec![None],
         };
         let read = member(&p, &asker, &decl(POINT), MIX, &[], OUT, &[]);
-        assert_eq!(read, None);
+        assert_eq!(read, MemberRead::NoOneAnswer);
     }
 
     /// `impl<F: fn()> Beta for List<F>` asked at `List<?v>`: whether `?v` fits

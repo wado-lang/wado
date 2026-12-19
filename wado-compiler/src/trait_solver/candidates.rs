@@ -7,7 +7,7 @@ use super::holds::{
     peels_to_never, settles_nothing, withheld_at, written_only_at,
 };
 use super::program::{
-    Env, ImplId, ImplOrigin, MethodId, ModuleId, Program, SolverType, TraitDeclId,
+    Env, ImplDef, ImplId, ImplOrigin, MethodId, ModuleId, Program, SolverType, TraitDeclId,
 };
 use super::rank::{Candidate, Generality};
 
@@ -229,17 +229,19 @@ fn collect(
                     Verdict::Unknown => (def.trait_args.clone(), false),
                     Verdict::Fails => continue,
                 };
+            let Precedence {
+                is_variadic,
+                generality,
+                opens_trait_args,
+            } = precedence(def);
             let candidate = Candidate {
                 impl_,
                 trait_,
                 trait_args,
                 depth,
-                generality: generality(&def.target),
-                opens_trait_args: def
-                    .trait_args
-                    .iter()
-                    .any(|arg| arg.mentions(&|p| !def.target.binds(&|q| q == p))),
-                is_variadic: is_variadic(&def.target),
+                generality,
+                opens_trait_args,
+                is_variadic,
                 known: applies_everywhere && !maybe_withheld.contains(&trait_),
                 settles_nothing: applies_everywhere || settles_nothing(program, def, ty),
             };
@@ -354,9 +356,29 @@ fn linked_chain(program: &Program, receiver: &SolverType) -> Vec<(SolverType, u3
     chain
 }
 
+/// What `rank` reads off an impl's own declaration, in the order it reads
+/// them: of two impls of one trait for one type, the lesser is preferred.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct Precedence {
+    is_variadic: bool,
+    generality: Generality,
+    opens_trait_args: bool,
+}
+
+pub(super) fn precedence(def: &ImplDef) -> Precedence {
+    Precedence {
+        is_variadic: is_variadic(&def.target),
+        generality: generality(&def.target),
+        opens_trait_args: def
+            .trait_args
+            .iter()
+            .any(|arg| arg.mentions(&|p| !def.target.binds(&|q| q == p))),
+    }
+}
+
 /// How much of the general case a target covers: rank 2's question, read off
 /// the target alone.
-pub(super) fn generality(target: &SolverType) -> Generality {
+fn generality(target: &SolverType) -> Generality {
     match target {
         SolverType::Param(_) | SolverType::Pack(_) => Generality::Any,
         SolverType::Decl(..)

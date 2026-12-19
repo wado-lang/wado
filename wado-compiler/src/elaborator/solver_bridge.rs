@@ -20,9 +20,9 @@ use crate::tir::{
 };
 use crate::trait_solver::{
     ArgDefault, AssocEquality, AssocId, CLAUSE_SELF, Candidate, Candidates, Declaration, Env, Fact,
-    FnBound, ImplBinding, ImplDef, ImplId, ImplOrigin, MethodId, ModuleId, ModuleScope, ParamBound,
-    ParamDef, Pin, Program, RefRule, Said, Selection, SolverType, Source, TraitDeclId, TypeDeclId,
-    TypeDef, Var, Verdict, answering_link, assoc_is, bound_candidates,
+    FnBound, ImplBinding, ImplDef, ImplId, ImplOrigin, MemberRead, MethodId, ModuleId, ModuleScope,
+    ParamBound, ParamDef, Pin, Program, RefRule, Said, Selection, SolverType, Source, TraitDeclId,
+    TypeDeclId, TypeDef, Var, Verdict, answering_link, assoc_is, bound_candidates,
     bound_candidates_at_any_args, candidates, cmp_giving_eq, comparison_row, derive,
     derive_alongside, holds_with_args, impl_binding, instance_candidates, mark_rejected, member,
     owed, pair_comparisons, rank, rank_open, sourced, written_comparison, written_over,
@@ -3759,11 +3759,12 @@ impl SolverBridge {
         else {
             return Member::NotHeld;
         };
-        let Some((answer, chosen)) =
-            member(&self.program, &ask.env, ty, trait_, &args, assoc, family)
-        else {
-            return Member::NotHeld;
-        };
+        let (answer, chosen) =
+            match member(&self.program, &ask.env, ty, trait_, &args, assoc, family) {
+                MemberRead::NotHeld => return Member::NotHeld,
+                MemberRead::NoOneAnswer => return Member::Unreadable,
+                MemberRead::Answered(answer, chosen) => (answer, chosen),
+            };
         if let Some(block) = chosen.and_then(|chosen| self.impl_def_of(chosen))
             && !table.impl_header_resolved(block)
         {
