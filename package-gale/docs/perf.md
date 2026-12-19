@@ -340,6 +340,10 @@ one is usually never read.
   records the pair, and `resolve` rebases it where something reads the stack:
   a move, a finished alternative, a cover test, a jump. Two deferred stacks on
   one base merge without resolving.
+- Two unresolved deferred stacks on different bases merge in one walk
+  (`merge_rebased`): an edge on both sides merges its parents the same way,
+  and an edge on one side only rebases its parent. Neither rebased copy is
+  built whole.
 - A same or cover question about a slot (`answer`) walks the arena node beside
   the real stack it is matched against, and interns nothing. Interning the
   node's real stack instead builds every open node down to its slot afresh in
@@ -356,6 +360,11 @@ figure is one run of
 | Before                   | 19.85G |
 | Rebase where read        | 19.20G |
 | Questions walk the arena | 18.36G |
+| Merge before rebasing    | 17.73G |
+
+The last arm's wall time depends on the GC heap more than on the code: at the
+default 256 MiB initial heap the copying collector grows too late and collects
+46 times where the arm before it collects 9 (#3128).
 
 ### A parse that reads end of input lets the DFA past a group (landed, 2026-12)
 
@@ -1267,6 +1276,32 @@ current cost.
 Truncating the key at a fixed depth does not rescue it. Of 20,000 misses, a key
 cut at 16 frames leaves 11,907 distinct, and one cut at 32 leaves 16,300: many
 closures pop 16 to 24 frames.
+
+### Merges kept unevaluated until read — NO-GO (2026-12)
+
+When two deferred contexts on different bases meet, `merge_deferred` rebases
+both and merges the results, although the merge is often never read. Keeping
+the merge as an unevaluated expression, interned by its operands and resolved
+in `state_of`, cuts the work but loses overall:
+
+| arm                          |  fuel | wall time | GC pauses |
+| ---------------------------- | ----: | --------: | --------: |
+| main                         | 18.6G |     4.1 s |     0.3 s |
+| merges and rebases interned  | 20.1G |     6.3 s |     2.2 s |
+| merges interned, rebases not | 20.6G |         — |         — |
+
+Fuel is one run of
+`wado run -O2 --report-fuel package-gale-dart/tools/corpus_check.wado -- --tree-hash --paths-from <list>`
+over 150 Flutter SDK files, every tree identical to main's. Wall time is the
+best of three cached runs without `--tree-hash`, and the GC pauses come from
+`--gc-log`.
+
+`CfgSet::add` fell from 32% to 18% of the run and `merge_deferred` from 26% to
+8%. The intern map took their place: `defer` and its `HashMap` inserts cost
+about 15%. A seed now holds a symbolic context, so every deferred entry stays
+live as long as the DFA does. The live set grows enough that collections rise
+from 9 to 72, a cost neither fuel nor the guest profile sees. Without interning
+the rebases, equal merges get distinct ids, and seeds stop matching.
 
 ### Measured non-levers
 
