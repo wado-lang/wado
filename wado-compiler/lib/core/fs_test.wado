@@ -262,18 +262,11 @@ test "directory entries carry their type" {
 }
 
 test "the empty path and \".\" both name the preopen" {
-    let mut here: List<String> = [];
-    for let entry of fs::read_dir("").unwrap() {
-        here.push(entry.name);
-    }
-    let mut dot: List<String> = [];
-    for let entry of fs::read_dir(".").unwrap() {
-        dot.push(entry.name);
-    }
-    here.sort();
-    dot.sort();
-    assert here == dot;
-    assert !here.is_empty();
+    // Other tests create and remove names at the preopen while this one runs,
+    // so it looks only for the directory `scratch` keeps there.
+    scratch("preopen-names");
+    assert fs::read_dir("").unwrap().into_iter().any(|e| e.name == "target");
+    assert fs::read_dir(".").unwrap().into_iter().any(|e| e.name == "target");
 }
 
 test "remove_file removes it" {
@@ -899,7 +892,9 @@ test "a listed name the spelling would read as a root is yielded as an error" {
     // the descriptor, since no `Path` names it.
     let root = fs::root().unwrap();
     root.open_at(PathFlags::none(), "C:core-fs-test", OpenFlags::Create, DescriptorFlags::Write).wait().unwrap();
-    let first = fs::glob("C:*").unwrap().next().unwrap();
+    // The pattern selects this test's name alone, since others make names at
+    // the preopen concurrently.
+    let first = fs::glob("C:core-fs-test*").unwrap().next().unwrap();
     root.unlink_file_at("C:core-fs-test").wait().unwrap();
     let e = first.unwrap_err();
     assert e.kind matches { Io(_::NotPermitted) } && e.path == "C:core-fs-test";
