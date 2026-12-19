@@ -264,6 +264,14 @@ pub fn elementwise<affine G: Graph>(
     return all;
 }
 
+/// `elementwise` recorded, over parameters of `elementwise_inputs`' extents.
+pub fn elementwise_pass(r: &mut Recorder) -> Recorded {
+    let [x, y] = elementwise_inputs();
+    let rx = r.parameter::<f32, [A]>(x.extents);
+    let ry = r.parameter::<f32, [A]>(y.extents);
+    return r.finished([elementwise(r, &rx, &ry).id]);
+}
+
 /// `all` with `t` folded by `op` from `init` after its own.
 fn folded<affine G: Graph, E: Element>(
     g: &mut G,

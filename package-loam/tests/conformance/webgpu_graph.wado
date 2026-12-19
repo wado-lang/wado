@@ -113,11 +113,7 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
     let every = cases::elementwise(&mut gpu, &gpu.upload(&ex), &gpu.upload(&ey));
     println(`elementwise ${apart(&mut gpu, &every, &cases::elementwise(cpu, &cpu.upload(&ex), &cpu.upload(&ey)))}`);
     // Compiled, each fold is a row kernel of the plan.
-    let every_program = cases::compiled_from(&mut gpu, |r| {
-        let rx = r.parameter::<f32, [cases::A]>(ex.extents);
-        let ry = r.parameter::<f32, [cases::A]>(ey.extents);
-        return r.finished([cases::elementwise(r, &rx, &ry).id]);
-    }, &[], &[]);
+    let every_program = cases::compiled_from(&mut gpu, cases::elementwise_pass, &[], &[]);
     let [held_ex, held_ey] = [
         gpu.upload(&ex),
         gpu.upload(&ey),
