@@ -45,6 +45,7 @@ mod labeled_block_fusion;
 mod let_block_flatten;
 mod licm;
 mod load_reuse;
+mod overwritten_stores;
 mod loop_version_bce;
 mod match_to_bitset;
 mod match_to_switch;
@@ -1101,6 +1102,11 @@ fn run_optimization_passes(
             // is left to reuse is a value only a local can carry.
             gated!("nir/load_reuse", GatedPass::LoadReuse, |p, g| {
                 load_reuse::reuse_loads(p, g, &mut heap_effects)
+            });
+            // After `load_reuse`, which leaves a store's value to the reads it
+            // fed, so no read is left between it and the next store.
+            gated!("nir/overwritten_stores", GatedPass::OverwrittenStores, |p, g| {
+                overwritten_stores::elide_overwritten_stores(p, g, &mut heap_effects)
             });
             // Trivial-block / dead-statement pruning moved into the pre-inline
             // `nir/peephole` run above; the post-loop runs keep their own engine

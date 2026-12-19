@@ -47,6 +47,7 @@ gated_passes! {
     CopyProp,
     ConstFold,
     LoadReuse,
+    OverwrittenStores,
     Sroa,
     Licm,
     ContainerSroa,

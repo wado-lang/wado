@@ -1675,7 +1675,9 @@ fn fuse_local_tee(
     only: Option<&IndexSet<WirLocalId>>,
 ) -> bool {
     let mut changed = false;
-    for i in 0..instrs.len() {
+    // Last first: a set fused into the instruction after it leaves that
+    // instruction next to the set before, `$a = x; $b = y; f($a, $b)` too.
+    for i in (0..instrs.len()).rev() {
         let &WirInstr::LocalSet { local, .. } = &instrs[i] else {
             continue;
         };

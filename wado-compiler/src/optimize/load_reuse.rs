@@ -234,6 +234,7 @@ impl Scan<'_, '_> {
         if let Some(held) = self.avail.top(value)
             && held.type_id == type_id
             && held.cold_calls == self.cold_calls
+            && (!self.copied(type_id) || matches!(self.holders[held.holder], Holder::Read { .. }))
         {
             self.uses.push((e, held.holder));
             return;
@@ -323,19 +324,31 @@ impl Scan<'_, '_> {
     }
 
     /// The value of `e` where it is a read this pass may replace: a field of a
-    /// chain of fields over a local, read as a value, of a type no copy
-    /// separates from the slot, so a second read and the first are one value.
-    /// A constant is `store_load_forward`'s.
+    /// chain of fields over a local, so a second read and the first are one
+    /// value. It is read as a value of a type no copy separates from the slot,
+    /// or as the object a further field read reaches into, which a `let` that
+    /// skips the copy names as the slot does. A constant is
+    /// `store_load_forward`'s.
     fn reusable_read(&self, e: ExprId) -> Option<ValueId> {
         let body = self.body();
         if !matches!(body.exprs[e].kind, ExprKind::FieldAccess { .. })
             || chain_root(body, e).is_none()
-            || is_place_read(self.engine, e)
-            || needs_value_copy(body.exprs[e].type_id, self.engine.type_table())
         {
             return None;
         }
-        self.nonconstant_value(e)
+        let read = if is_place_read(self.engine, e) {
+            reaches_field_read(self.engine, e)
+        } else {
+            !self.copied(body.exprs[e].type_id)
+        };
+        read.then(|| self.nonconstant_value(e)).flatten()
+    }
+
+    /// Whether a `let` or a store of a `ty` value holds a copy of it, which a
+    /// write through the slot it came from leaves as it was. Only the read it
+    /// pins, bound without the copy, names the slot's object.
+    fn copied(&self, ty: TypeId) -> bool {
+        needs_value_copy(ty, self.engine.type_table())
     }
 
     /// Whether the read `e` of `value` may be pinned in a `let` ahead of
@@ -405,18 +418,36 @@ fn chain_root(body: &Body, mut e: ExprId) -> Option<u32> {
     }
 }
 
+/// Whether `e` is read only to reach into it: the receiver of a chain of field
+/// reads that ends in a read of a value.
+fn reaches_field_read(engine: &Engine, mut e: ExprId) -> bool {
+    let mut through = false;
+    while let Some(NodeRef::Expr(parent)) = engine.parent_of(NodeRef::Expr(e))
+        && let ExprKind::FieldAccess {
+            expr: Operand::Expr(receiver),
+            ..
+        } = engine.body.exprs[parent].kind
+        && receiver == e
+    {
+        e = parent;
+        through = true;
+    }
+    through && !is_place_read(engine, e)
+}
+
 /// Bind each holder a read takes from, and point the reads at it.
+/// Holders bind in the order the scan found them, so a read pinned inside
+/// another's chain (`self.input` in `self.input.start`) is bound ahead of it.
 fn apply(engine: &mut Engine, holders: &[Holder], uses: &[(ExprId, usize)]) -> bool {
-    let mut bound: IndexMap<usize, u32> = IndexMap::default();
+    let mut taken: Vec<usize> = uses.iter().map(|&(_, holder)| holder).collect();
+    taken.sort_unstable();
+    taken.dedup();
+    let bound: IndexMap<usize, u32> = taken
+        .into_iter()
+        .map(|holder| (holder, bind(engine, holders[holder])))
+        .collect();
     for &(read, holder) in uses {
-        let local = match bound.get(&holder) {
-            Some(&local) => local,
-            None => {
-                let local = bind(engine, holders[holder]);
-                bound.insert(holder, local);
-                local
-            }
-        };
+        let local = bound[&holder];
         let ty = engine.body.exprs[read].type_id;
         let span = engine.body.exprs[read].span;
         let name = engine.local_name(local);
