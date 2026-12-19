@@ -2508,6 +2508,19 @@ impl TypeTable {
         }
     }
 
+    /// The parameter `id` is whole: a type parameter or pack, or a tuple
+    /// spreading one pack and nothing else (`[..T]`), which is the pack.
+    #[must_use]
+    pub fn whole_type_param(&self, id: TypeId) -> Option<TypeParamId> {
+        match self.get(id) {
+            ResolvedType::Tuple(elems) => match elems.as_slice() {
+                [only] if self.is_type_pack(*only) => self.type_param_id(*only),
+                _ => None,
+            },
+            _ => self.type_param_id(id),
+        }
+    }
+
     /// The slot a substitution fills `id` under: a parameter's or a pack's
     /// own, and a pack element's walk slot, which unrolling its walk fills.
     pub fn substitution_slot(&self, id: TypeId) -> Option<TypeParamId> {

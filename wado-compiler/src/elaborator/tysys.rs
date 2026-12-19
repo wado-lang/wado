@@ -1026,7 +1026,7 @@ impl<K: Clone + Eq + Hash> ExpandingSteps<K> {
         for from in params {
             let from_node = (writer.clone(), from);
             self.steps.entry(from_node).or_default().push(to.clone());
-            if table.type_param_id(arg) != Some(from) {
+            if table.whole_type_param(arg) != Some(from) {
                 self.expanding.push((writer.clone(), from, to.clone()));
             }
         }

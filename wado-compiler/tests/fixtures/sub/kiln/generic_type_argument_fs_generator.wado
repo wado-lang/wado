@@ -1,9 +1,12 @@
 // A Kiln generator whose generic `walk` writes `Glob` as a type argument of its
 // own: the `Iterator` impl it selects reads the filesystem, so `walk` is
-// refused as written, whatever instantiates it.
+// refused as written, whatever instantiates it. `load` reads the filesystem
+// through a generic of `core:fs`, and is refused once, as written, not again
+// at `generate`, which instantiates it.
 
 use { Request, Response, Error } from "core:kiln";
-use { Glob, Preopens } from "core:fs";
+use fs from "core:fs";
+use { FsError, Glob, Preopens } from "core:fs";
 
 fn drain<I: Iterator>(mut it: I) with _ {
     while let Some(_) = it.next() {}
@@ -14,6 +17,11 @@ fn walk<T>(found: Glob, t: T) -> T with Preopens {
     return t;
 }
 
-export fn generate(req: Request) -> Result<Response, Error> {
+fn load<S: AsStrSlice>(path: S) -> Result<ByteList, FsError> with Preopens {
+    return fs::read(path);
+}
+
+export fn generate(req: Request) -> Result<Response, Error> with Preopens {
+    let _ = load("value.bin");
     return Result::Ok(Response { files: [] });
 }

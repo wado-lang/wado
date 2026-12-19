@@ -190,13 +190,18 @@ impl TirRefVisitor for InstantiationCollector<'_> {
                 let mangled = self
                     .mono
                     .instance_name(&key, self.generic_functions, self.type_table);
-                if let Some(template) = self.template {
+                let selection = self.template.map(|template| (template, key.clone()));
+                self.mono.try_queue_function(key, mangled, self.type_table);
+                if let Some((template, key)) = selection {
+                    // An equal key queued earlier named the instance.
+                    let name = (self.mono.lookup_function_instantiation(&key))
+                        .expect("a queued instance is named")
+                        .clone();
                     (self.mono.functions.closed_selections)
                         .entry(template.clone())
                         .or_default()
-                        .insert((key.module_source.clone(), mangled.clone()));
+                        .insert((key.module_source, name));
                 }
-                self.mono.try_queue_function(key, mangled, self.type_table);
             }
         }
         self.walk_expr(expr);

@@ -157,10 +157,21 @@ fn brought_by_authored(flat: &FlatPackage, instantiated: &Instantiated) -> Vec<A
         }
         own.insert(key, imports);
     }
-    let roles: IndexMap<&Node, Role> = (functions.iter())
-        .map(|(key, func)| (key, Role::of(func, instantiated, &templates)))
+    let instance_of: IndexMap<&Node, &Node> = (functions.iter())
+        .filter_map(|(key, func)| {
+            let template = instantiated.template_of(func)?;
+            Some((key, *templates.get(template).expect("an instance's template is registered")))
+        })
         .collect();
-    let reach = Reach { own, calls, roles };
+    let roles: IndexMap<&Node, Role> = (functions.iter())
+        .map(|(key, func)| (key, Role::of(func, instance_of.contains_key(key))))
+        .collect();
+    let reach = Reach {
+        own,
+        calls,
+        roles,
+        instance_of,
+    };
     let handed = reach.settle();
     (functions.iter())
         .filter_map(|(key, func)| match reach.roles[key] {
@@ -170,7 +181,7 @@ fn brought_by_authored(flat: &FlatPackage, instantiated: &Instantiated) -> Vec<A
                 span: func.span,
                 brought: reach.gather(key, &handed),
             }),
-            Role::Instance(_) | Role::Other => None,
+            Role::Instance | Role::Other => None,
         })
         .collect()
 }
@@ -186,31 +197,23 @@ type Brought<'a> = IndexMap<&'a Node, IndexSet<String>>;
 
 /// How a function's imports reach a report.
 #[derive(Clone, Copy)]
-enum Role<'a> {
+enum Role {
     /// What the author wrote, judged as written and reported where it is.
     Judged(AuthoredKind),
-    /// An instance of the template named: it hands its caller what the type
-    /// arguments the caller wrote select, which the template does not call.
-    Instance(&'a Node),
+    /// An instance of a template of the program: it hands its caller what the
+    /// type arguments the caller wrote select, which the template does not.
+    Instance,
     /// What the author did not write: it hands its caller all it brings in.
     Other,
 }
 
-impl<'a> Role<'a> {
-    fn of(
-        func: &TirFunction,
-        instantiated: &Instantiated,
-        templates: &IndexMap<TemplateId, &'a Node>,
-    ) -> Self {
+impl Role {
+    fn of(func: &TirFunction, instance: bool) -> Self {
         if !func.module_source.is_program() {
             return Self::Other;
         }
-        if let Some(template) = instantiated.template_of(func) {
-            return Self::Instance(
-                templates
-                    .get(template)
-                    .expect("an instance's template is registered"),
-            );
+        if instance {
+            return Self::Instance;
         }
         if func.def_id.is_some() {
             return Self::Judged(AuthoredKind::Function);
@@ -226,32 +229,49 @@ impl<'a> Role<'a> {
 struct Reach<'a> {
     own: Brought<'a>,
     calls: IndexMap<&'a Node, IndexSet<&'a Node>>,
-    roles: IndexMap<&'a Node, Role<'a>>,
+    roles: IndexMap<&'a Node, Role>,
+    /// The template each instance was made of.
+    instance_of: IndexMap<&'a Node, &'a Node>,
 }
 
 impl<'a> Reach<'a> {
     /// What `key` brings in itself and is handed by what it calls.
     fn gather(&self, key: &Node, handed: &Brought<'a>) -> IndexSet<String> {
-        self.gather_beyond(key, None, handed)
-    }
-
-    /// What `key` brings in and is handed beyond what `template` brings in
-    /// itself and calls.
-    fn gather_beyond(
-        &self,
-        key: &Node,
-        template: Option<&Node>,
-        handed: &Brought<'a>,
-    ) -> IndexSet<String> {
-        let template_own = template.map(|template| &self.own[template]);
-        let template_calls = template.and_then(|template| self.calls.get(template));
-        let own = (self.own[key].iter())
-            .filter(|fq| template_own.is_none_or(|own| !own.contains(*fq)));
         let from_callees = (self.calls.get(key).into_iter().flatten())
-            .filter(|callee| template_calls.is_none_or(|calls| !calls.contains(*callee)))
             .filter_map(|callee| handed.get(callee))
             .flatten();
-        own.chain(from_callees).cloned().collect()
+        self.own[key].iter().chain(from_callees).cloned().collect()
+    }
+
+    /// What the instance `key` brings in and is handed beyond what its
+    /// template brings in itself and is handed. A call the template makes
+    /// selects a template, where the instance's selects an instance of it;
+    /// that instance hands beyond what the template it was made of hands.
+    fn gather_beyond_template(&self, key: &Node, handed: &Brought<'a>) -> IndexSet<String> {
+        let template = self.instance_of[key];
+        let template_calls = self.calls.get(template);
+        let made_in_template = |node: &Node| template_calls.is_some_and(|calls| calls.contains(node));
+        let mut brought: IndexSet<String> = (self.own[key].iter())
+            .filter(|fq| !self.own[template].contains(*fq))
+            .cloned()
+            .collect();
+        for callee in self.calls.get(key).into_iter().flatten() {
+            if made_in_template(callee) {
+                continue;
+            }
+            let Some(hands) = handed.get(callee) else {
+                continue;
+            };
+            let generic = (self.instance_of.get(callee))
+                .filter(|of| made_in_template(of))
+                .and_then(|of| handed.get(of));
+            brought.extend(
+                (hands.iter())
+                    .filter(|fq| generic.is_none_or(|generic| !generic.contains(*fq)))
+                    .cloned(),
+            );
+        }
+        brought
     }
 
     /// What each function hands its caller, to a fixed point.
@@ -262,6 +282,11 @@ impl<'a> Reach<'a> {
                 callers.entry(*callee).or_default().push(*caller);
             }
         }
+        // A caller of an instance reads what the instance's template hands.
+        for (instance, template) in &self.instance_of {
+            let of_instance = callers.get(*instance).cloned().unwrap_or_default();
+            callers.entry(*template).or_default().extend(of_instance);
+        }
         let mut handed: Brought<'a> = IndexMap::default();
         let mut work: Vec<&'a Node> = self.own.keys().copied().collect();
         while let Some(key) = work.pop() {
@@ -271,9 +296,9 @@ impl<'a> Reach<'a> {
                 // What the template brings in is reported where the template
                 // is judged, closed selections included; an instance hands on
                 // only what its own type arguments select.
-                Role::Instance(template) => match self.roles[template] {
-                    Role::Judged(_) => self.gather_beyond(key, Some(template), &handed),
-                    Role::Instance(_) | Role::Other => self.gather(key, &handed),
+                Role::Instance => match self.roles[self.instance_of[key]] {
+                    Role::Judged(_) => self.gather_beyond_template(key, &handed),
+                    Role::Instance | Role::Other => self.gather(key, &handed),
                 },
             };
             if handed.get(key) != Some(&hands) {
