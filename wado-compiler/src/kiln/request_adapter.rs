@@ -1,11 +1,10 @@
-//! The Kiln generator's wire adapter: the author's `fn generate(req:
-//! Request<T>)` stood behind the export the `core:kiln/generator` world calls.
-use crate::ast::Visibility;
+//! The Kiln generator's wire adapter: the export the `core:kiln/generator`
+//! world calls, which calls the author's `fn generate(req: Request<T>)`.
 use crate::ast::{
     AttrArg, Attribute, Block, CallExpr, EffectHandlerBinding, EffectName, Expr, ExprStmt,
     Function, GenericType, IdentExpr, Item, LetStmt, Module, NamedType, Param, Pattern,
     ReturnKeyword, ReturnStmt, SelfKind, Stmt, StrLit, StructLiteralExpr, StructLiteralField, Type,
-    UnaryExpr, UnaryOp, UseDecl, UseItem, WithHandlerExpr,
+    UnaryExpr, UnaryOp, UseDecl, UseItem, Visibility, WithHandlerExpr,
 };
 use crate::attribute::COVERAGE;
 use crate::component_model::{CmInterfaceRegistry, SourceInterfaceBatch};

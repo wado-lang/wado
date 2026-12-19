@@ -1947,7 +1947,7 @@ fn build_after_load<H: CompilerHost>(
     let entry_ast = load_result.entry_ast.clone();
     let mut load_result = load_result;
 
-    // === Phase 1b: Kiln `Request<T>` adapter rewrite ===
+    // === Phase 1a: Kiln `Request<T>` adapter rewrite ===
     kiln::request_adapter::inject_kiln_request_adapter(
         options.target_world.as_deref(),
         &load_result.entry_module_source,
