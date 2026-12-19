@@ -356,6 +356,19 @@ mod tests {
         assert_matches!(stmts.as_slice(), [store, WirInstr::Nop] if is_store_of(store, "x"));
     }
 
+    /// An allocation of a run-time length traps on a negative one, so a
+    /// dropped one stays whole.
+    #[test]
+    fn dropped_allocation_of_runtime_length_stays() {
+        let alloc = WirInstr::ArrayNewDefault {
+            type_id: WirTypeId::new(0, Arc::from("bytes")),
+            len: Box::new(call()),
+        };
+        let mut body = vec![WirInstr::Drop(Box::new(alloc))];
+        elide(&mut body);
+        assert_matches!(&body[0], WirInstr::Drop(v) if matches!(**v, WirInstr::ArrayNewDefault { .. }));
+    }
+
     /// A tee of a local nothing else reads becomes the value it stores.
     #[test]
     fn unread_tee_becomes_its_value() {

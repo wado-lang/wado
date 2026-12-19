@@ -294,6 +294,10 @@ pub(super) fn own_traps(instr: &WirInstr) -> OwnTraps {
             nullable: false, ..
         } => OwnTraps::new(&[0], true),
         WirInstr::ArrayCopy { .. } => OwnTraps::new(&[0, 2], true),
+        // A negative length reads as one past every heap's limit.
+        WirInstr::ArrayNew { len, .. } | WirInstr::ArrayNewDefault { len, .. } => {
+            OwnTraps::new(&[], !matches!(**len, WirInstr::I32Const(n) if n >= 0))
+        }
         // The function reference is evaluated after every argument.
         WirInstr::CallRef { args, .. } => OwnTraps::new(&[args.len()], false),
         // `array.new_data` is absent although Wasm traps when offset + len
