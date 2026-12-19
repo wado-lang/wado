@@ -462,7 +462,12 @@ ${tail(String::from_utf8_lossy(out.stdout))}</stdout>` });
     internal fn package_manifests(&self, paths: &List<String>) -> List<String> with Preopens {
         let mut out: List<String> = [];
         for let path of paths {
-            let mut dir = fs::Path::parse(path).unwrap().parent();
+            // A changed name that reads as a drive, such as `C:x`, has no
+            // directory a manifest could sit in.
+            let Ok(changed) = fs::Path::parse(path) else {
+                continue;
+            };
+            let mut dir = changed.parent();
             while let Some(d) = dir && !d.is_preopen() {
                 let manifest = `${d}/Cargo.toml`;
                 if fs::exists(`${self.root}/${manifest}`) {

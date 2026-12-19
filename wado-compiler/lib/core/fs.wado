@@ -432,6 +432,10 @@ impl Path {
             }
             kept.push(name);
         }
+        // Judged again after folding: `./C:a` and `x/../C:a` fold to `C:a`.
+        if !kept.is_empty() && reads_as_drive(&kept[0]) {
+            return Result::Err(failure(path, ErrorCode::NotPermitted));
+        }
         let mut out = preopen_path();
         for let name of kept {
             out = out.below(name);
@@ -550,10 +554,12 @@ fn preopen_path() -> Path {
 /// Whether `path` starts at a root rather than below the preopen: `/`, or a
 /// drive such as `C:`.
 fn is_rooted(path: &StrSlice) -> bool {
-    if path.starts_with("/") {
-        return true;
-    }
-    return path.len() >= 2 && (path.byte_at(0) as char).is_ascii_alphabetic() && path.byte_at(1) == b':';
+    return path.starts_with("/") || reads_as_drive(path);
+}
+
+/// Whether `name` starts as a drive does: one ASCII letter, then `:`.
+fn reads_as_drive(name: &StrSlice) -> bool {
+    return name.len() >= 2 && (name.byte_at(0) as char).is_ascii_alphabetic() && name.byte_at(1) == b':';
 }
 
 /// What the host knows about what `path` names, without opening it. The answer

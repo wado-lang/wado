@@ -53,6 +53,11 @@ pub fn fold(path: &str) -> Result<String, SpellingError> {
             name => names.push(name),
         }
     }
+    // Judged again after folding: `./C:a` folds to `C:a`, and `a/../C:/x` to
+    // what reads as the root `C:/x`.
+    if root.is_none() && names.first().is_some_and(|first| reads_as_drive(first)) {
+        return Err(SpellingError::DriveRelative);
+    }
     let body = names.join("/");
     Ok(match root {
         Some(root) => format!("{root}/{body}"),
@@ -79,14 +84,19 @@ fn split_root(path: &str) -> Result<(Option<&str>, &str), SpellingError> {
     if let Some(rest) = path.strip_prefix('/') {
         return Ok((Some(""), rest));
     }
-    let bytes = path.as_bytes();
-    if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
-        return match bytes.get(2) {
+    if reads_as_drive(path) {
+        return match path.as_bytes().get(2) {
             Some(b'/') => Ok((Some(&path[..2]), &path[3..])),
             Some(_) | None => Err(SpellingError::DriveRelative),
         };
     }
     Ok((None, path))
+}
+
+/// Whether `name` starts as a drive does: one ASCII letter, then `:`.
+fn reads_as_drive(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':'
 }
 
 #[cfg(test)]

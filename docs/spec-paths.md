@@ -40,8 +40,8 @@ These spellings are refused:
 - A drive with no `/` after its `:`, such as `C:` or `C:a`. It names a
   directory relative to the drive's current one, which only the host knows.
 - A share with no share name, such as `//server`.
-- A first component holding a `:` after one ASCII letter, such as `a:b`. It
-  starts as a drive does.
+- A path whose first component, once folded, holds a `:` after one ASCII
+  letter, such as `a:b` or `x/../C:a`. It starts as a drive does.
 
 ## Host Paths
 
@@ -81,4 +81,6 @@ path relative to another under a different root.
 | `C:/a/../b`   | refused   | `C:/b`         |
 | `//srv/share` | refused   | `//srv/share/` |
 | `C:a`         | refused   | refused        |
+| `x/../C:a`    | refused   | refused        |
+| `a/C:b`       | `a/C:b`   | `a/C:b`        |
 | `//srv`       | refused   | refused        |
