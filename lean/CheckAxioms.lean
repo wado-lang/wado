@@ -97,16 +97,24 @@ def violations (env : Environment) (module : Name) : CheckM (Array String) := do
       found := found.push s!"{module}: {c} depends on {extra.qsort Name.lt}"
   return found
 
+/-- Whether `path` lies in `dir`. -/
+def isWithin (dir path : System.FilePath) : Bool :=
+  dir.components.isPrefixOf path.components
+
+#guard isWithin "/opt/lean/lib/lean" "/opt/lean/lib/lean/Init.olean"
+#guard !isWithin "/opt/lean/lib/lean" "/opt/lean/lib/lean-project/Bad.olean"
+#guard !isWithin "/opt/lean/lib/lean" "/opt/lean/lib"
+
 /--
 The child's part: imports `root`, and checks every module its environment
 holds that is not the toolchain's, nor among those `skipped`. Prints
 `checked <module>` for each, then the violations.
 -/
 def checkWithin (root : Name) (skipped : List Name) : IO Unit := do
-  let toolchain := ((← findSysroot) / "lib" / "lean").toString
+  let toolchain := (← findSysroot) / "lib" / "lean"
   let env ← importModules #[{ module := root }] {}
   let held ← env.header.moduleNames.filterM fun m => do
-    return !skipped.contains m && !(← findOLean m).toString.startsWith toolchain
+    return !skipped.contains m && !isWithin toolchain (← findOLean m)
   for module in held do
     IO.println s!"checked {module}"
   for line in ← (held.flatMapM (violations env)).run' {} do
