@@ -105,3 +105,58 @@ test "an instance dispatches on the newtype the member names" {
     assert tag_of_out(m) == 3;
     assert tag_of_out(B { v: 0 }) == 1;
 }
+
+// A question naming the base asks for the base's own answer: `N: Rated<B>`
+// reads `B`'s `type Score = B`, while `N: Rated` reads it at `N`.
+
+trait Rated<Rhs = Self> with () {
+    type Score;
+    fn score(&self) -> Self::Score;
+}
+
+impl Rated for B {
+    type Score = B;
+    fn score(&self) -> B { return *self; }
+}
+
+fn score_at_base<T: Rated<B, Score = B>>(t: T) -> B {
+    return t.score();
+}
+
+fn score_at_self<T: Rated<Score = T>>(t: T) -> T {
+    return t.score();
+}
+
+test "a question naming the base keeps the base's answer" {
+    let n: N = { v: 4 };
+    assert score_at_base(n).v == 4;
+    let s: N = score_at_self(n);
+    assert (s as B).v == 4;
+}
+
+// On a chain, only the link the impl is declared on becomes the receiver: an
+// answer naming a middle link keeps it, as an inherited method's return does.
+
+trait Pick with () {
+    type P;
+    fn pick(&self) -> Self::P;
+}
+
+impl Pick for B {
+    type P = N;
+    fn pick(&self) -> N { return *self as N; }
+}
+
+fn pick_of<T: Pick>(t: T) -> T::P {
+    return t.pick();
+}
+
+type Top = N;
+
+test "an answer naming a middle link keeps it" {
+    let t: Top = { v: 5 };
+    let direct: N = t.pick();
+    let through: N = pick_of(t);
+    assert (direct as B).v == 5;
+    assert (through as B).v == 5;
+}

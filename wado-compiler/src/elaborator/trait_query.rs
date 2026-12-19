@@ -4103,9 +4103,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let trait_env = self.tysys.trait_env.clone();
         let mut concrete_type_args = vec![];
         let mut impl_infos: Vec<ImplInfo> = vec![];
-        let mut climbed: &[TypeId] = &[];
+        let mut inherited = None;
         for (at, type_name, link_args) in links {
-            climbed = &chain[..=at];
+            inherited = (at > 0).then(|| (chain[0], chain[at]));
             let receiver = match reference {
                 Some((kind, _)) => Receiver::RefTo(kind, type_name),
                 None => Receiver::Type(type_name),
@@ -4194,7 +4194,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
 
             let trait_ref = scope.impl_trait_ref(&info.trait_type, &info.target, info.trait_key);
-            scope.register_assoc_types(concrete_type_id, &trait_ref, &info.assoc_types, climbed);
+            scope.register_assoc_types(concrete_type_id, &trait_ref, &info.assoc_types, inherited);
         }
         // An impl written for a reference answers it alone, as it does in
         // dispatch.
@@ -4289,20 +4289,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             );
 
             let trait_ref = scope.impl_trait_ref(&info.trait_type, &info.target, info.trait_key);
-            scope.register_assoc_types(concrete_type_id, &trait_ref, &info.assoc_types, &[]);
+            scope.register_assoc_types(concrete_type_id, &trait_ref, &info.assoc_types, None);
         }
     }
 
     /// Record each of `bindings` that resolves to a concrete type as `concrete`'s
-    /// associated type under `trait_ref`, as [`TypeTable::inherited_by`] reads
-    /// it where the impl is a base's `concrete` reached up the newtype links
-    /// `climbed`.
+    /// associated type under `trait_ref`. Where the impl is on a newtype's
+    /// link, `inherited` names the newtype and the link, and the answer is
+    /// stored as the impl wrote it, for [`TypeTable::inherited_by`] to read at
+    /// each question.
     fn register_assoc_types(
         &mut self,
         concrete: TypeId,
         trait_ref: &TraitRef,
         bindings: &[ast::AssociatedTypeBinding],
-        climbed: &[TypeId],
+        inherited: Option<(TypeId, TypeId)>,
     ) {
         let impl_site = (
             trait_ref.decl,
@@ -4311,14 +4312,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         for binding in bindings {
             let resolved_id = self.resolve_assoc_binding(Some(&impl_site), binding);
             let mut table = self.tysys.type_table.borrow_mut();
-            let resolved_id = table.inherited_by(resolved_id, climbed, Some(&trait_ref.args));
-            if table.binding_is_concrete(resolved_id) {
-                table.register_assoc_type_resolution(
+            if !table.binding_is_concrete(resolved_id) {
+                continue;
+            }
+            let (trait_ref, name) = (trait_ref.clone(), binding.name.clone());
+            match inherited {
+                Some(inherited) => table.register_inherited_assoc_type_resolution(
                     concrete,
-                    trait_ref.clone(),
-                    binding.name.clone(),
+                    inherited,
+                    trait_ref,
+                    name,
                     resolved_id,
-                );
+                ),
+                None => table.register_assoc_type_resolution(concrete, trait_ref, name, resolved_id),
             }
         }
     }
