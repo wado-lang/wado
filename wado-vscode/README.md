@@ -23,8 +23,8 @@ Runtime shape:
 
 ### Prerequisites
 
-- `mise` (installs Rust toolchains + the `wasm32-wasip1` target and Node 26;
-  its tasks that run `npm install` also install the npm 12 `engines` asks for)
+- `mise` (installs Rust toolchains + the `wasm32-wasip1` target, Node 26, and
+  the npm 12 `engines` asks for)
 
 ### First-time setup
 

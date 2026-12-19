@@ -12,6 +12,10 @@ min_version = "2026.12.11"
 # Node 26 (V8 14.6) ships stable JSPI, so `WebAssembly.Suspending` works. The
 # Claude Code hooks are TypeScript it runs.
 node = "26"
+# Node 26 bundles npm 11, and the package.json files whose `.npmrc` sets
+# `engine-strict` require 12. A plain `npm install` there must find it, and a
+# task's `tools` reaches only that task.
+npm = "12"
 
 [settings]
 auto_install = true
@@ -28,8 +32,6 @@ _.path = ["tools/bin", "vendor/wasmtime/target/release"]
 # only where `[process] read` in ~/.config/wado/config.toml names mise's
 # installs (~/.local/share/mise/installs). `mise ls-remote java` gives the name.
 java = "temurin-25.0.5.1+2.0.LTS"
-# Node 26 bundles npm 11, and the package.json files require 12.
-npm = "12"
 
 [tasks.on-task-started]
 description = "Install project development tools"
@@ -768,7 +770,6 @@ mise run -C wasm-size clean
 
 [tasks.install-wado-vscode-dev]
 description = "Install wado-vscode extension for development"
-tools = { npm = "{{vars.npm}}" }
 run = """
 #!/usr/bin/env bash
 set -xe -o pipefail
@@ -787,7 +788,6 @@ run = "rm -f ~/.vscode/extensions/wado-lang.wado-0.0.1"
 
 [tasks.test-wado-vscode]
 description = "Run wado-vscode tests"
-tools = { npm = "{{vars.npm}}" }
 run = "cd wado-vscode && npm install && npm run test:unit && npm run test"
 
 [tasks.build-wado-lsp-wasm-rust]
@@ -805,7 +805,6 @@ cp target/wasm32-wasip1/release/wado-lsp.wasm wado-vscode/out/wado_lsp.wasm
 
 [tasks.build-wado-lsp-wasm]
 description = "Build wado-lsp wasm + wado-vscode TS into wado-vscode/out/"
-tools = { npm = "{{vars.npm}}" }
 run = """
 #!/usr/bin/env bash
 set -xe -o pipefail
@@ -818,7 +817,6 @@ mise run build-wado-lsp-wasm-rust
 
 [tasks.watch-wado-lsp-wasm]
 description = "Watch wado-lsp + wado-vscode TS; keep wado-vscode/out/ continuously fresh"
-tools = { npm = "{{vars.npm}}" }
 run = """
 #!/usr/bin/env bash
 set -e -o pipefail
@@ -951,7 +949,6 @@ cp vendor/wasmtime/crates/wasi/src/p3/wit/deps/filesystem.wit vendor/wasmtime/cr
 
 [tasks.webidl-deps]
 description = "Install @webref/idl for the WebIDL snapshot (tools/webidl)"
-tools = { npm = "{{vars.npm}}" }
 run = "cd tools/webidl && npm install"
 
 [tasks.update-webidl-snapshot]
@@ -1252,7 +1249,6 @@ run = "tools/dev-bin.sh wado-dev-tools const-regions"
 
 [tasks.jco-deps]
 description = "Install the released jco for the vendor-free pipeline (tools/jco)"
-tools = { npm = "{{vars.npm}}" }
 run = "cd tools/jco && npm install"
 
 [tasks.jco-transpile-released]
@@ -1336,7 +1332,6 @@ run = "cloudflare-worker/build.sh"
 
 [tasks.cloudflare-dev]
 description = "Serve the Cloudflare Worker locally (run cloudflare-build first)"
-tools = { npm = "{{vars.npm}}" }
 run = """
 #!/usr/bin/env bash
 set -e -o pipefail
