@@ -160,7 +160,12 @@ fn brought_by_authored(flat: &FlatPackage, instantiated: &Instantiated) -> Vec<A
     let instance_of: IndexMap<&Node, &Node> = (functions.iter())
         .filter_map(|(key, func)| {
             let template = instantiated.template_of(func)?;
-            Some((key, *templates.get(template).expect("an instance's template is registered")))
+            Some((
+                key,
+                *templates
+                    .get(template)
+                    .expect("an instance's template is registered"),
+            ))
         })
         .collect();
     let roles: IndexMap<&Node, Role> = (functions.iter())
@@ -250,7 +255,8 @@ impl<'a> Reach<'a> {
     fn gather_beyond_template(&self, key: &Node, handed: &Brought<'a>) -> IndexSet<String> {
         let template = self.instance_of[key];
         let template_calls = self.calls.get(template);
-        let made_in_template = |node: &Node| template_calls.is_some_and(|calls| calls.contains(node));
+        let made_in_template =
+            |node: &Node| template_calls.is_some_and(|calls| calls.contains(node));
         let mut brought: IndexSet<String> = (self.own[key].iter())
             .filter(|fq| !self.own[template].contains(*fq))
             .cloned()
