@@ -1152,147 +1152,12 @@ impl Monomorphizer {
         type_table: &mut TypeTable,
     ) -> Option<TirFunction> {
         let mangled_name = self.lookup_function_instantiation(key)?.clone();
-<<<<<<< HEAD
-
-        let mut substitution = TypeArgMap::default();
-
-        // Read the shape off the declaration, never off `key`:
-        // `InstantiationKey` leaves `method_info` out of its equality and hash,
-        // so two keys differing only there share one entry.
-        let receiver = generic.method_info.as_ref().map(|info| &info.receiver);
-        let one_arg_per_param = receiver.is_some_and(Receiver::is_declared_type);
-        let keyed_by_positions = one_arg_per_param || receiver.is_some_and(Receiver::is_function);
-        // A declared or function target's key is its positions, read
-        // structurally: a slot nested in one (`T` in `Pair<List<T>, i32>`) is
-        // no key position. A block whose trait reference sets a slot is keyed
-        // by every slot.
-        if keyed_by_positions
-            && !generic.impl_type_params.is_empty()
-            && let Some(block) = generic.impl_origin
-            && !type_table.impl_trait_sets_params(block)
-        {
-            substitution =
-                type_table
-                    .solver()
-                    .impl_slots(type_table, None, block, &key.impl_type_args);
-        } else {
-            // A key in slot order holds one argument per parameter, a pack's
-            // run as one tuple, and none for a pack whose run is empty: the
-            // receiver places no slot of `impl<..T> Tr<[..T]> for Host`. Any
-            // other is the impl's arguments written flat, a pack taking the run
-            // its neighbours leave over and a projected pack answered whole, at
-            // one position. Positions are indices.
-            let pack = (generic.impl_type_params.iter())
-                .find(|p| p.is_pack && !p.projected)
-                .map(|p| p.id.index as usize);
-            let per_param = args_per_param(
-                &key.impl_type_args,
-                generic.impl_type_params.len(),
-                pack.filter(|_| !one_arg_per_param),
-                |run| type_table.make_tuple(run),
-            );
-            for param in &generic.impl_type_params {
-                let at = param.id.index as usize;
-                let arg = match per_param.get(at) {
-                    Some(&Some(arg)) => arg,
-                    _ if pack == Some(at) => type_table.make_tuple(Vec::new()),
-                    _ => continue,
-                };
-                substitution.insert(param.id, arg);
-            }
-        }
-        for param in &generic.impl_type_params {
-            assert!(
-                substitution.contains_key(&param.id),
-                "instance `{mangled_name}` leaves impl parameter `{}` ({:?}) unbound: {:?}",
-                param.name,
-                param.id,
-                key.impl_type_args,
-            );
-        }
-
-        let own = generic.type_params.iter().map(|param| param.id);
-        substitution.extend(own.zip(key.method_type_args.iter().copied()));
-||||||| 1df3b9a9f32
-
-        let mut substitution = TypeArgMap::default();
-
-        // Read the shape off the declaration, never off `key`:
-        // `InstantiationKey` leaves `method_info` out of its equality and hash,
-        // so two keys differing only there share one entry.
-        let receiver = generic.method_info.as_ref().map(|info| &info.receiver);
-        let one_arg_per_param = receiver.is_some_and(Receiver::is_declared_type);
-        let keyed_by_positions = one_arg_per_param || receiver.is_some_and(Receiver::is_function);
-        // A declared or function target's key is its positions, read
-        // structurally: a slot nested in one (`T` in `Pair<List<T>, i32>`) is
-        // no key position. A block whose trait reference sets a slot is keyed
-        // by every slot.
-        if keyed_by_positions
-            && !generic.impl_type_params.is_empty()
-            && let Some(block) = generic.impl_origin
-            && !type_table.impl_trait_sets_params(block)
-        {
-            substitution =
-                type_table
-                    .solver()
-                    .impl_slots(type_table, None, block, &key.impl_type_args);
-        }
-        let non_pack_impl_params_count = generic
-            .impl_type_params
-            .iter()
-            .filter(|p| !p.is_pack)
-            .count();
-        for param in &generic.impl_type_params {
-            let id = param.id;
-            if substitution.contains_key(&id) {
-                continue;
-            }
-            if param.is_pack && !param.projected {
-                let before = id.index as usize;
-                let pack_type = if one_arg_per_param {
-                    key.impl_type_args
-                        .get(before)
-                        .copied()
-                        .unwrap_or_else(|| type_table.make_tuple(vec![]))
-                } else {
-                    let pack_args_count = key
-                        .impl_type_args
-                        .len()
-                        .saturating_sub(non_pack_impl_params_count);
-                    let pack_args: Vec<TypeId> = key
-                        .impl_type_args
-                        .iter()
-                        .skip(before)
-                        .take(pack_args_count)
-                        .copied()
-                        .collect();
-                    type_table.make_tuple(pack_args)
-                };
-                substitution.insert(id, pack_type);
-            } else if let Some(&arg) = key.impl_type_args.get(id.index as usize) {
-                substitution.insert(id, arg);
-            }
-        }
-        for param in &generic.impl_type_params {
-            assert!(
-                substitution.contains_key(&param.id),
-                "instance `{mangled_name}` leaves impl parameter `{}` ({:?}) unbound: {:?}",
-                param.name,
-                param.id,
-                key.impl_type_args,
-            );
-        }
-
-        let own = generic.type_params.iter().map(|param| param.id);
-        substitution.extend(own.zip(key.method_type_args.iter().copied()));
-=======
         let substitution = instance_substitution(generic, key, type_table).unwrap_or_else(|| {
             panic!(
                 "instance `{mangled_name}` leaves an impl parameter unbound: {:?}",
                 key.impl_type_args
             )
         });
->>>>>>> origin/main
 
         let param_key_by_binder: IndexMap<FqTypeName, TypeParamId> = generic
             .impl_type_params
@@ -4671,41 +4536,30 @@ pub(super) fn instance_substitution(
         substitution = type_table
             .solver()
             .impl_slots(type_table, None, block, &key.impl_type_args);
-    }
-    let non_pack_impl_params_count = generic
-        .impl_type_params
-        .iter()
-        .filter(|p| !p.is_pack)
-        .count();
-    for param in &generic.impl_type_params {
-        let id = param.id;
-        if substitution.contains_key(&id) {
-            continue;
-        }
-        if param.is_pack && !param.projected {
-            let before = id.index as usize;
-            let pack_type = if one_arg_per_param {
-                key.impl_type_args
-                    .get(before)
-                    .copied()
-                    .unwrap_or_else(|| type_table.make_tuple(vec![]))
-            } else {
-                let pack_args_count = key
-                    .impl_type_args
-                    .len()
-                    .saturating_sub(non_pack_impl_params_count);
-                let pack_args: Vec<TypeId> = key
-                    .impl_type_args
-                    .iter()
-                    .skip(before)
-                    .take(pack_args_count)
-                    .copied()
-                    .collect();
-                type_table.make_tuple(pack_args)
+    } else {
+        // A key in slot order holds one argument per parameter, a pack's run
+        // as one tuple, and none for a pack whose run is empty: the receiver
+        // places no slot of `impl<..T> Tr<[..T]> for Host`. Any other is the
+        // impl's arguments written flat, a pack taking the run its neighbours
+        // leave over and a projected pack answered whole, at one position.
+        // Positions are indices.
+        let pack = (generic.impl_type_params.iter())
+            .find(|p| p.is_pack && !p.projected)
+            .map(|p| p.id.index as usize);
+        let per_param = args_per_param(
+            &key.impl_type_args,
+            generic.impl_type_params.len(),
+            pack.filter(|_| !one_arg_per_param),
+            |run| type_table.make_tuple(run),
+        );
+        for param in &generic.impl_type_params {
+            let at = param.id.index as usize;
+            let arg = match per_param.get(at) {
+                Some(&Some(arg)) => arg,
+                _ if pack == Some(at) => type_table.make_tuple(Vec::new()),
+                _ => continue,
             };
-            substitution.insert(id, pack_type);
-        } else if let Some(&arg) = key.impl_type_args.get(id.index as usize) {
-            substitution.insert(id, arg);
+            substitution.insert(param.id, arg);
         }
     }
     if (generic.impl_type_params.iter()).any(|param| !substitution.contains_key(&param.id)) {
