@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797632427789,
+  "lastUpdate": 1797640915404,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -96241,6 +96241,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/02de46d7f9316a8cbf56254f9fcaa32d190b7b3c"
         },
         "date": 1797632427264,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3512,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7693,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25831,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346981,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0877ccb2d868c351ddfdb5abe015c1a15eebc9b1",
+          "message": "Merge pull request #3127 from wado-lang/claude/lean-fix-20261219\n\nfix(lean): prove inflate_table's pass again after the index hoist",
+          "timestamp": "2026-12-19T09:05:45+09:00",
+          "tree_id": "6719522b71b0e5e00f2d63c0feafe0b93273a611",
+          "url": "https://github.com/wado-lang/wado/commit/0877ccb2d868c351ddfdb5abe015c1a15eebc9b1"
+        },
+        "date": 1797640914530,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
