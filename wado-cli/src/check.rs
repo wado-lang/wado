@@ -560,7 +560,6 @@ fn is_kiln_diagnostic(code: &Code) -> bool {
     matches!(
         code,
         Code::KilnStaleCache
-            | Code::KilnGeneratorForbiddenImport
             | Code::KilnNoGeneratedModule
             | Code::KilnGeneratedModified
             | Code::KilnHeaderMismatch

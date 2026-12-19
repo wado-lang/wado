@@ -6743,7 +6743,7 @@ impl TypeTable {
     /// The parameters matching `id` against a type binds: those
     /// [`Self::type_params_in`] finds outside any projection, which names no
     /// type to match until its base is bound.
-    fn type_params_matched_in(&self, id: TypeId, params: &mut IndexSet<TypeParamId>) {
+    pub(crate) fn type_params_matched_in(&self, id: TypeId, params: &mut IndexSet<TypeParamId>) {
         if self.is_projection(id) {
             return;
         }

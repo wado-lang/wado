@@ -1,5 +1,5 @@
 // The generator world imports only part of `wasi:random`, so a generator
-// naming the rest is refused at that name.
+// calling the rest is refused at the function that calls it.
 
 use { hello } from "./sub/kiln/value.schema"
     with {
@@ -11,4 +11,4 @@ test {
 }
 
 __DATA__
-{"compile_error": "random_generator.wado:5:7: error: kiln generator `entry module` imports `wasi:random`: the generator world does not import `Random`"}
+{"compile_error": "random_generator.wado:7:8: error: this function reaches `wasi:random/random@0.3.0`, which a component of the `core:kiln/generator` world cannot import"}
