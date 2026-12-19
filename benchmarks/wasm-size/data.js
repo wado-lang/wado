@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797680665700,
+  "lastUpdate": 1797691965816,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -96725,6 +96725,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/1df3b9a9f327f3ca2c1e3732a6955bda945bfe8d"
         },
         "date": 1797680665226,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3512,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7693,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25831,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346981,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "80fd0ee78be605a93a29a22f9a6776108a31db15",
+          "message": "Merge pull request #3143 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(zlib): refuse a compression level outside 0 to 9 where it enters",
+          "timestamp": "2026-12-19T23:35:04+09:00",
+          "tree_id": "854a893d87ce4d6ce955c030ce6cde64459bdf9c",
+          "url": "https://github.com/wado-lang/wado/commit/80fd0ee78be605a93a29a22f9a6776108a31db15"
+        },
+        "date": 1797691965332,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
