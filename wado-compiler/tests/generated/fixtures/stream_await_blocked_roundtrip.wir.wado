@@ -2057,9 +2057,9 @@ fn "core:prelude/async.wado/core:prelude/async.wado/StartedRead<u8>::settle$dae[
         arr_17 = builtin::array_new<u8>(count_3);
         i = 0;
         $licm_arith_7 = count_3 - 8;
-        b264: block {
-            l265: loop {
-                break_if b264 i > $licm_arith_7;
+        b246: block {
+            l247: loop {
+                break_if b246 i > $licm_arith_7;
                 w = builtin::load_i64(ptr_9 + i);
                 builtin::array_set<u8>(arr_17, i, builtin::i32_wrap_i64(w));
                 builtin::array_set<u8>(arr_17, i + 1, builtin::i32_wrap_i64(w >> 8_i64));
@@ -2070,15 +2070,15 @@ fn "core:prelude/async.wado/core:prelude/async.wado/StartedRead<u8>::settle$dae[
                 builtin::array_set<u8>(arr_17, i + 6, builtin::i32_wrap_i64(w >> 48_i64));
                 builtin::array_set<u8>(arr_17, i + 7, builtin::i32_wrap_i64(w >> 56_i64));
                 i = i + 8;
-                continue l265;
+                continue l247;
             };
         };
-        b266: block {
-            l267: loop {
-                break_if b266 i >= count_3;
+        b248: block {
+            l249: loop {
+                break_if b248 i >= count_3;
                 builtin::array_set<u8>(arr_17, i, builtin::load_u8(ptr_9 + i));
                 i = i + 1;
-                continue l267;
+                continue l249;
             };
         };
         struct.new "core:prelude/list.wado//List<u8>" { repr: arr_17, used: count_3 };
@@ -2137,152 +2137,6 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelud
     return $mv_arg_1;
 }
 
-<<<<<<< HEAD
-fn "core:prelude/async.wado/core:prelude/async.wado/StartedRead<u8>::settle$dae[end]"(self) with Stream {
-    let i: i32;
-    let packed_2: i32;
-    let count_3: i32;
-    let ptr_9: i32;
-    let $licm_arith_7: i32;
-    let arr_17: ref Array<u8>;
-    let self_19: ref null "core:prelude/async.wado//CopyBuffer";
-    let w: i64;
-    let $drop_spill_7: ref "core:prelude/async.wado//StreamChunk<u8>";
-    $drop_spill_7 = struct.new "core:prelude/async.wado//StreamChunk<u8>" { items: (if local.tee count_3(local.tee packed_2(local.tee self_19(self.buffer).packed = "core:prelude/async.wado/settled_copy"(self_19.handle, self_19.packed); self_19.packed) >>u 4) == 0 -> ref "core:prelude/list.wado//List<u8>" {
-        self.items;
-    } else {
-        ptr_9 = self.buffer.ptr;
-        arr_17 = builtin::array_new<u8>(count_3);
-        i = 0;
-        $licm_arith_7 = count_3 - 8;
-        b246: block {
-            l247: loop {
-                break_if b246 i > $licm_arith_7;
-                w = builtin::load_i64(ptr_9 + i);
-                builtin::array_set<u8>(arr_17, i, builtin::i32_wrap_i64(w));
-                builtin::array_set<u8>(arr_17, i + 1, builtin::i32_wrap_i64(w >> 8_i64));
-                builtin::array_set<u8>(arr_17, i + 2, builtin::i32_wrap_i64(w >> 16_i64));
-                builtin::array_set<u8>(arr_17, i + 3, builtin::i32_wrap_i64(w >> 24_i64));
-                builtin::array_set<u8>(arr_17, i + 4, builtin::i32_wrap_i64(w >> 32_i64));
-                builtin::array_set<u8>(arr_17, i + 5, builtin::i32_wrap_i64(w >> 40_i64));
-                builtin::array_set<u8>(arr_17, i + 6, builtin::i32_wrap_i64(w >> 48_i64));
-                builtin::array_set<u8>(arr_17, i + 7, builtin::i32_wrap_i64(w >> 56_i64));
-                i = i + 8;
-                continue l247;
-            };
-        };
-        b248: block {
-            l249: loop {
-                break_if b248 i >= count_3;
-                builtin::array_set<u8>(arr_17, i, builtin::load_u8(ptr_9 + i));
-                i = i + 1;
-                continue l249;
-            };
-        };
-        struct.new "core:prelude/list.wado//List<u8>" { repr: arr_17, used: count_3 };
-    }), result: (if local.tee packed_2(packed_2 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
-        0;
-    } else if packed_2 == 1 -> "core:prelude/async.wado//enum:CopyResult" {
-        1;
-    } else if @likely(packed_2 == 2) -> "core:prelude/async.wado//enum:CopyResult" {
-        2;
-    } else {
-        "core:rt/unreachable"();
-        unreachable;
-    }) };
-    if ref.is_null(self) == 0 {
-        if ref.is_null(local.tee self_19(self.buffer)) == 0 {
-            drop("core:prelude/async.wado/settled_copy"(self_19.handle, self_19.packed));
-            if local.tee packed_2(self_19.size) > 0 {
-                drop("mem/realloc"(self_19.ptr, packed_2, self_19.align, 0));
-            }
-        }
-        self.buffer = ref.null none;
-    }
-    return $drop_spill_7;
-}
-
-fn "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(self) {
-    let new_repr: ref Array<u8>;
-    let $load_0: ref Array<u8>;
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(local.tee $load_0(self.repr))))), 0, $load_0, 0, self.used);
-    self.repr = new_repr;
-}
-
-||||||| 80fd0ee78be
-fn "core:prelude/async.wado/core:prelude/async.wado/StartedRead<u8>::settle$dae[end]"(self) with Stream {
-    let i: i32;
-    let packed_2: i32;
-    let count_3: i32;
-    let ptr_9: i32;
-    let $licm_arith_7: i32;
-    let arr_17: ref Array<u8>;
-    let self_19: ref null "core:prelude/async.wado//CopyBuffer";
-    let w: i64;
-    let $drop_spill_7: ref "core:prelude/async.wado//StreamChunk<u8>";
-    $drop_spill_7 = struct.new "core:prelude/async.wado//StreamChunk<u8>" { items: (if local.tee count_3(local.tee packed_2(local.tee self_19(self.buffer).packed = "core:prelude/async.wado/settled_copy"(self_19.handle, self_19.packed); self_19.packed) >>u 4) == 0 -> ref "core:prelude/list.wado//List<u8>" {
-        self.items;
-    } else {
-        ptr_9 = self.buffer.ptr;
-        arr_17 = builtin::array_new<u8>(count_3);
-        i = 0;
-        $licm_arith_7 = count_3 - 8;
-        b270: block {
-            l271: loop {
-                break_if b270 i > $licm_arith_7;
-                w = builtin::load_i64(ptr_9 + i);
-                builtin::array_set<u8>(arr_17, i, builtin::i32_wrap_i64(w));
-                builtin::array_set<u8>(arr_17, i + 1, builtin::i32_wrap_i64(w >> 8_i64));
-                builtin::array_set<u8>(arr_17, i + 2, builtin::i32_wrap_i64(w >> 16_i64));
-                builtin::array_set<u8>(arr_17, i + 3, builtin::i32_wrap_i64(w >> 24_i64));
-                builtin::array_set<u8>(arr_17, i + 4, builtin::i32_wrap_i64(w >> 32_i64));
-                builtin::array_set<u8>(arr_17, i + 5, builtin::i32_wrap_i64(w >> 40_i64));
-                builtin::array_set<u8>(arr_17, i + 6, builtin::i32_wrap_i64(w >> 48_i64));
-                builtin::array_set<u8>(arr_17, i + 7, builtin::i32_wrap_i64(w >> 56_i64));
-                i = i + 8;
-                continue l271;
-            };
-        };
-        b272: block {
-            l273: loop {
-                break_if b272 i >= count_3;
-                builtin::array_set<u8>(arr_17, i, builtin::load_u8(ptr_9 + i));
-                i = i + 1;
-                continue l273;
-            };
-        };
-        struct.new "core:prelude/list.wado//List<u8>" { repr: arr_17, used: count_3 };
-    }), result: (if local.tee packed_2(packed_2 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
-        0;
-    } else if packed_2 == 1 -> "core:prelude/async.wado//enum:CopyResult" {
-        1;
-    } else if @likely(packed_2 == 2) -> "core:prelude/async.wado//enum:CopyResult" {
-        2;
-    } else {
-        "core:rt/unreachable"();
-        unreachable;
-    }) };
-    if ref.is_null(self) == 0 {
-        if ref.is_null(local.tee self_19(self.buffer)) == 0 {
-            drop("core:prelude/async.wado/settled_copy"(self_19.handle, self_19.packed));
-            if local.tee packed_2(self_19.size) > 0 {
-                drop("mem/realloc"(self_19.ptr, packed_2, self_19.align, 0));
-            }
-        }
-        self.buffer = ref.null none;
-    }
-    return $drop_spill_7;
-}
-
-fn "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(self) {
-    let new_repr: ref Array<u8>;
-    let $load_0: ref Array<u8>;
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(local.tee $load_0(self.repr))))), 0, $load_0, 0, self.used);
-    self.repr = new_repr;
-}
-
-=======
->>>>>>> origin/main
 fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2503>>::from"(elements) {
     let used: i32;
     used = builtin::array_len(elements);

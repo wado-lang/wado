@@ -1343,68 +1343,6 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     };
 }
 
-<<<<<<< HEAD
-fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
-    let is_negative: bool;
-    let tens: i32;
-    let pair: i32;
-    let x: i64;
-    let q: u64;
-    let arr: ref Array<u8>;
-    is_negative = self < 0;
-    self = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(x = builtin::i64_extend_i32_s(self); select i64(x < 0_i64, 0_i64 - x, x)));
-    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$specialized0$dae[alt_prefix]"(f, is_negative, self);
-    arr = f.buf.repr;
-    self = is_negative + self;
-    b146: block {
-        l147: loop {
-            break_if b146 (self - is_negative) < 2;
-            q = x /u 100_i64;
-            tens = local.tee pair(builtin::i32_wrap_i64(x - (q * 100_i64))) / 10;
-            builtin::array_set<u8>(arr, self - 1, (48 + pair) - (tens * 10));
-            builtin::array_set<u8>(arr, self - 2, 48 + tens);
-            self = self - 2;
-            x = q;
-            continue l147;
-        };
-    };
-    if self > is_negative {
-        builtin::array_set<u8>(arr, is_negative, 48 + builtin::i32_wrap_i64(x %u 10_i64));
-    }
-}
-
-||||||| 80fd0ee78be
-fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
-    let is_negative: bool;
-    let tens: i32;
-    let pair: i32;
-    let x: i64;
-    let q: u64;
-    let arr: ref Array<u8>;
-    is_negative = self < 0;
-    self = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(x = builtin::i64_extend_i32_s(self); select i64(x < 0_i64, 0_i64 - x, x)));
-    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$specialized0$dae[alt_prefix]"(f, is_negative, self);
-    arr = f.buf.repr;
-    self = is_negative + self;
-    b165: block {
-        l166: loop {
-            break_if b165 (self - is_negative) < 2;
-            q = x /u 100_i64;
-            tens = local.tee pair(builtin::i32_wrap_i64(x - (q * 100_i64))) / 10;
-            builtin::array_set<u8>(arr, self - 1, (48 + pair) - (tens * 10));
-            builtin::array_set<u8>(arr, self - 2, 48 + tens);
-            self = self - 2;
-            x = q;
-            continue l166;
-        };
-    };
-    if self > is_negative {
-        builtin::array_set<u8>(arr, is_negative, 48 + builtin::i32_wrap_i64(x %u 10_i64));
-    }
-}
-
-=======
->>>>>>> origin/main
 fn "core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]"(self, out) {
     let n_8: i32;
     let new_used: i32;
@@ -1433,16 +1371,16 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
     is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$specialized0$dae[alt_prefix]"(f, is_negative, self);
     arr = f.buf.repr;
     self = is_negative + self;
-    b166: block {
-        l167: loop {
-            break_if b166 (self - is_negative) < 2;
+    b147: block {
+        l148: loop {
+            break_if b147 (self - is_negative) < 2;
             q = x /u 100_i64;
             tens = local.tee pair(builtin::i32_wrap_i64(x - (q * 100_i64))) / 10;
             builtin::array_set<u8>(arr, self - 1, (48 + pair) - (tens * 10));
             builtin::array_set<u8>(arr, self - 2, 48 + tens);
             self = self - 2;
             x = q;
-            continue l167;
+            continue l148;
         };
     };
     if self > is_negative {
