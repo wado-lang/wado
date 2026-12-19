@@ -271,6 +271,11 @@ impl OwnTraps {
     pub(super) fn on_null(&self) -> impl Iterator<Item = usize> {
         self.on_null.into_iter().flatten()
     }
+
+    /// Whether it cannot trap at all.
+    pub(super) fn never(&self) -> bool {
+        !self.otherwise && self.on_null().next().is_none()
+    }
 }
 
 /// How `instr` itself traps.

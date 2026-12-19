@@ -14,7 +14,7 @@ use crate::wir_visitor::WirMutVisitor;
 
 use super::liveness::dead_stores;
 use super::nullability::Nullability;
-use super::util::{count_local_gets, is_side_effect_free, may_trap_in};
+use super::util::{count_local_gets, is_root_observable, is_side_effect_free, may_trap_in, own_traps};
 
 pub(super) fn elide_dead_stores(module: &mut WirPackage, exec: &Executor) {
     exec.for_each_mut(&mut module.functions, |func| {
@@ -153,7 +153,19 @@ impl WirMutVisitor for ElideWriteOnly<'_> {
             self.visit_instr(instr);
             return;
         }
-        // A dropped allocation or conversion keeps only what its operands do:
+        // A dropped tee is the store alone.
+        if let WirInstr::Drop(value) = instr
+            && let WirInstr::LocalTee { local, value } = value.as_mut()
+        {
+            *instr = WirInstr::LocalSet {
+                local: *local,
+                value: std::mem::replace(value, Box::new(WirInstr::Nop)),
+            };
+            self.changed = true;
+            self.visit_instr(instr);
+            return;
+        }
+        // A dropped operation keeps only what its operands do:
         // `drop(struct.new { call(), x })` is `drop(call()); drop(x)`. A
         // discarded `stream.new` / `future.new` pair is this shape.
         if let WirInstr::Drop(value) = instr
@@ -177,17 +189,21 @@ impl WirMutVisitor for ElideWriteOnly<'_> {
 }
 
 /// The operands of `value`, in evaluation order, where `value` itself neither
-/// traps nor has an effect, so discarding it leaves only theirs.
+/// traps nor has an effect and evaluates each of them once, so discarding it
+/// leaves only theirs.
 fn discarded_operands(value: &mut WirInstr) -> Option<Vec<WirInstr>> {
-    match value {
-        WirInstr::StructNew { fields, .. } => Some(std::mem::take(fields)),
-        WirInstr::I32WrapI64(operand)
-        | WirInstr::I64ExtendI32S(operand)
-        | WirInstr::I64ExtendI32U(operand) => {
-            Some(vec![std::mem::replace(operand.as_mut(), WirInstr::Nop)])
-        }
-        _ => None,
+    let operator = !matches!(
+        value,
+        WirInstr::Block { .. } | WirInstr::Loop { .. } | WirInstr::If { .. } | WirInstr::Seq(_)
+    );
+    if !operator || is_root_observable(value) || !own_traps(value).never() {
+        return None;
     }
+    let mut operands = Vec::new();
+    value.for_each_child_mut(&mut |operand| {
+        operands.push(std::mem::replace(operand, WirInstr::Nop));
+    });
+    Some(operands)
 }
 
 #[cfg(test)]
@@ -308,6 +324,36 @@ mod tests {
             [WirInstr::Seq(call), WirInstr::Nop]
                 if matches!(call.as_slice(), [WirInstr::Drop(c)] if matches!(**c, WirInstr::Call { .. }))
         );
+    }
+
+    /// A dropped tee is a store: `drop(local.tee x(call())); return x` keeps
+    /// the store and loses the drop.
+    #[test]
+    fn dropped_tee_is_a_store() {
+        let tee = WirInstr::LocalTee {
+            local: local("x"),
+            value: Box::new(call()),
+        };
+        let mut body = vec![WirInstr::Drop(Box::new(tee)), ret("x")];
+        elide(&mut body);
+        assert!(is_store_of(&body[0], "x"), "got {:?}", body[0]);
+    }
+
+    /// A dropped operation that neither traps nor has an effect keeps only its
+    /// operands: `drop(local.tee x(call()) + 9)` stores `x` and adds nothing.
+    #[test]
+    fn dropped_arithmetic_keeps_only_its_operands() {
+        let tee = WirInstr::LocalTee {
+            local: local("x"),
+            value: Box::new(call()),
+        };
+        let sum = WirInstr::I32Add(Box::new(tee), Box::new(WirInstr::I32Const(9)));
+        let mut body = vec![WirInstr::Drop(Box::new(sum)), ret("x")];
+        elide(&mut body);
+        let WirInstr::Seq(stmts) = &body[0] else {
+            panic!("expected the operands' drops, got {:?}", body[0]);
+        };
+        assert_matches!(stmts.as_slice(), [store, WirInstr::Nop] if is_store_of(store, "x"));
     }
 
     /// A tee of a local nothing else reads becomes the value it stores.
