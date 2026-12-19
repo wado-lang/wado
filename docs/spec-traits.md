@@ -956,9 +956,9 @@ does not answer `U: Conv` when `Conv` declares `X = String`.
 
 A bound already in scope supplies a bare request whatever it writes, and a
 supertrait does the same. `T: Conv<i32>` supplies `Conv`, and
-`trait Gauge: Measure<i32>` supplies `Measure`. Nothing is chosen at such a request. The
-bound is already fixed, and the question is only whether the trait is among what
-the parameter carries.
+`trait Gauge: Measure<i32>` supplies `Measure`. Nothing is chosen at such a
+request. The bound is already fixed, and the question is only whether the trait
+is among what the parameter carries.
 
 An impl writing `Self` as a trait argument says its own target, so
 `impl Add<Self> for Feet` and `impl Add<Feet> for Feet` are one impl.
@@ -1179,9 +1179,8 @@ test {
 }
 ```
 
-> Not yet implemented: the example states the rule through `Eq` at an argument,
-> which [`Eq`](./spec-standard-traits.md#eq---equality) no longer takes. Its
-> fixture moves to a trait that keeps one.
+> Not yet implemented: [`Eq`](./spec-standard-traits.md#eq---equality) still
+> takes an argument, and the example states the rule through it.
 
 Two impls that both leave the argument to the call cover the same function
 wherever both bounds hold, and nothing ranks them, so a call reaching both

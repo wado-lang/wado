@@ -87,8 +87,8 @@ The binary operators split in two by what they mean:
 
 - A relation (`==`, `!=`, `<`, `<=`, `>`, `>=`) is a relation on one type.
   `Eq` is an equivalence and `Ord` a total order, and neither survives two
-  types: `a == b` and `b == a` would be two impls, and no rule makes three types
-  transitive. `Eq` takes no type parameter, as `Ord` already does, so `==`
+  types: `a == b` and `b == a` would be two impls that nothing ties together.
+  `Eq` takes no type parameter, as `Ord` already does, so `==`
   compares two values of one type everywhere.
 - An operation (`+`, `-`, `*`, `/`, `%`, `&`, `|`, `^`, `<<`, `>>`) may give
   its operands different roles: a shift amount, a scalar, a displacement. Its
@@ -130,8 +130,8 @@ outside this WEP.
 
 A string-literal pattern is a literal at the scrutinee's type, as in an
 expression. It matches through the scrutinee type's `Eq` against the literal
-converted by the literal rule. A `String`, a `StrSlice` and a newtype over
-either match one.
+converted by the literal rule. A `String`, a `StrSlice`, a newtype over either,
+and any type with a `From<String>` and an `Eq` match one.
 
 A type parameter bounded only by `AsStrSlice` no longer compares with a literal
 or matches a string-literal pattern. Its body writes `s.as_str_slice() == "x"`

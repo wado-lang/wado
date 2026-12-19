@@ -444,9 +444,6 @@ references point to one place, call `ref_eq` (see
 A reference compared with a value is an error: nothing dereferences it, so
 `r == t` for `r: &String` is written `*r == t`.
 
-> Not yet implemented: `impl<T: AsStrSlice> Eq<String> for &T` still answers
-> `r == t`.
-
 ### Ordering Enum
 
 <!-- {"source": "wado-compiler/lib/core/prelude/traits.wado"} -->
@@ -496,8 +493,7 @@ A type may write both, so that `==` can answer faster than `cmp`, as a length
 check does for a `String`. Nothing proves or checks that such a pair agrees.
 
 A reference is `Ord` where its referent is: `&a < &b` answers `a < b`, for
-`&T`, `&mut T` and [`Shared<T>`](./spec-memory.md#shared-cells) alike. A
-reference compared with a value is an error, as for `==`.
+`&T`, `&mut T` and [`Shared<T>`](./spec-memory.md#shared-cells) alike.
 
 > Not yet implemented: no reference type is `Ord`, so `&a < &b` is an error.
 

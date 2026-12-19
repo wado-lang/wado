@@ -448,7 +448,7 @@ object:
 | `Inspect`                   | `${c:?}` writes what the cell holds, as `Shared(…)`            |
 | `Serialize` / `Deserialize` | not implemented: two holders of one cell would become two      |
 
-A pair of cells has every operator what they hold has, as a pair of references
+A pair of cells has the operators of what they hold, as a pair of references
 does (see [Arithmetic Operator Traits](./spec-standard-traits.md#arithmetic-operator-traits)).
 A cell paired with a value has none: `*c == 1` compares what `c` holds with
 `1`, and `c == 1` is an error.
