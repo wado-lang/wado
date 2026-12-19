@@ -3229,10 +3229,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             );
         }
 
-        if let Some(trait_decl) = abstract_selections
-            .is_some()
-            .then(|| trait_name.and_then(FqTraitName::canonical))
-            .flatten()
+        if abstract_selections.is_some()
+            && let Some(trait_decl) = trait_name.and_then(FqTraitName::canonical)
         {
             let written = scope
                 .tysys
