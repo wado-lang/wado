@@ -704,7 +704,7 @@ fn embed_imported_wasm_modules(
                 strip_custom_sections: strip_names,
             },
         )
-        // `parse_wasm_module_exports` rejects every asset embedding refuses.
+        // The loader refused every asset `wado_wasm_embed::check` refuses.
         .unwrap_or_else(|e| unreachable!("failed to process wasm asset {namespace:?}: {e}"));
 
         let module = builder.core_module_raw(Some(&module_label), &embedded);

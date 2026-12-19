@@ -43,6 +43,14 @@ pub(crate) enum Keep {
     Ranges(Vec<DataRange>),
 }
 
+/// The refusals of [`live`] that no [`Embed`] changes: those of the map.
+pub(crate) fn check_map(asset: &Asset<'_>) -> Result<(), Error> {
+    match &asset.data_refs {
+        Some(refs) => resolve_map(asset, refs).map(drop),
+        None => Ok(()),
+    }
+}
+
 pub(crate) fn live(asset: &Asset<'_>, opts: &Embed<'_>) -> Result<Live, Error> {
     let keep_export = opts.keep_export;
     let (data_refs, pointers) = match &asset.data_refs {

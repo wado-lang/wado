@@ -1,0 +1,13 @@
+// A `wado.dataref` map the asset cannot answer for would prune data a
+// function still reads, so the asset is rejected when it is loaded.
+
+use { f } from "./sub/wasm_import_bad_dataref.wat" with { type: "wat" };
+
+export fn run() {
+    f();
+}
+
+__DATA__
+{
+    "compile_error": ":4:16: analysis error: wasm import error in sub/wasm_import_bad_dataref.wat: invalid `wado.dataref` section: function `f` reads 0..64 of segment 0, which is 4 bytes"
+}
