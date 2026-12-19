@@ -186,10 +186,7 @@ impl TirRefVisitor for InstantiationCollector<'_> {
             .mono
             .call_instance(expr, self.generic_functions, self.type_table)
         {
-            let closed = (key.impl_type_args.iter())
-                .chain(&key.method_type_args)
-                .all(|&arg| self.type_table.is_concrete(arg));
-            if self.template.is_none() || closed {
+            if self.template.is_none() || is_closed(&key, self.type_table) {
                 let mangled = self
                     .mono
                     .instance_name(&key, self.generic_functions, self.type_table);
@@ -204,6 +201,19 @@ impl TirRefVisitor for InstantiationCollector<'_> {
         }
         self.walk_expr(expr);
     }
+}
+
+/// Whether `key` names one instance whatever its caller's parameters are: no
+/// type or effect parameter in any of its arguments.
+fn is_closed(key: &InstantiationKey, type_table: &TypeTable) -> bool {
+    let types = key.impl_type_args.iter().chain(&key.method_type_args);
+    types.clone().all(|&arg| type_table.is_concrete(arg))
+        && types.clone().all(|&arg| {
+            let mut effects = IndexSet::default();
+            type_table.effect_params_in(arg, &mut effects);
+            effects.is_empty()
+        })
+        && (key.effect_args.iter().flatten()).all(|effect| effect.as_param().is_none())
 }
 
 struct LocalIndexRewriter {
