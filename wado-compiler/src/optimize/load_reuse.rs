@@ -82,6 +82,7 @@ fn reuse_in(
         scratch: &scratch,
         values: &values,
         entry_version: &walk.stmt_entry_version,
+        stored: &walk.stored,
         one_version: &one_version,
         markers,
         cold,
@@ -157,6 +158,7 @@ struct Scan<'a, 'e> {
     scratch: &'a ValuePool,
     values: &'a IndexMap<ExprId, ValueId>,
     entry_version: &'a IndexMap<StmtId, HeapVersion>,
+    stored: &'a IndexMap<ExprId, ValueId>,
     one_version: &'a IndexSet<u32>,
     markers: MarkerBuiltins,
     cold: &'a IndexSet<ExprId>,
@@ -251,30 +253,21 @@ impl Scan<'_, '_> {
                 else {
                     return;
                 };
-                let ExprKind::FieldAccess {
-                    expr: Operand::Expr(receiver),
-                    ..
-                } = self.body().exprs[target].kind
-                else {
+                let Some(root) = chain_root(self.body(), target) else {
                     return;
                 };
-                let ExprKind::Local { index: root, .. } = self.body().exprs[receiver].kind else {
+                let Some(&v) = self.stored.get(&e) else {
                     return;
                 };
-                let Some(v) = self.nonconstant_value(value) else {
+                if self.scratch.kind(v).is_operand_constant() {
                     return;
-                };
+                }
                 let type_id = self.body().exprs[value].type_id;
                 let holder = match self.body().exprs[value].kind {
                     ExprKind::Local { index, .. } if self.one_version.contains(&index) => {
                         Holder::Local(index)
                     }
-                    // Bound ahead of the assignment, the value is computed
-                    // before the place is: only the receiver's local can tell.
-                    _ if !ModRef::of_expr(self.body(), value)
-                        .local_writes
-                        .contains(&root) =>
-                    {
+                    _ if self.place_survives_hoist(target, root, value) => {
                         Holder::Stored { block, stmt, value }
                     }
                     _ => return,
@@ -283,6 +276,21 @@ impl Scan<'_, '_> {
             }
             _ => {}
         }
+    }
+
+    /// Whether `value`, bound ahead of the assignment to `target`, leaves the
+    /// place naming what it named: the place is evaluated first, so only a
+    /// write in `value` to the root, or to a field the place loads, can tell.
+    fn place_survives_hoist(&self, target: ExprId, root: u32, value: ExprId) -> bool {
+        let effects = ModRef::of_expr(self.body(), value);
+        let deep = !matches!(
+            self.body().exprs[target].kind,
+            ExprKind::FieldAccess {
+                expr: Operand::Expr(receiver),
+                ..
+            } if matches!(self.body().exprs[receiver].kind, ExprKind::Local { .. })
+        );
+        !effects.local_writes.contains(&root) && !(deep && (effects.heap.writes || effects.calls))
     }
 
     fn hold(&mut self, value: ValueId, type_id: TypeId, cold_calls: u32, holder: Holder) {
@@ -343,8 +351,13 @@ impl Scan<'_, '_> {
             && !ModRef::of_expr_typed(self.body(), e, Some(self.engine.type_table())).may_trap
     }
 
+    /// A cold call that may return: one that does not leaves nothing live.
     fn is_cold_call(&self, e: ExprId) -> bool {
         self.cold.contains(&e)
+            && !self
+                .engine
+                .type_table()
+                .is_never(self.body().exprs[e].type_id)
             && match self.body().exprs[e].kind {
                 ExprKind::Call { func_id, .. } => self.markers.mark(func_id).is_none(),
                 ExprKind::IndirectCall { .. } | ExprKind::CmRawCall { .. } => true,

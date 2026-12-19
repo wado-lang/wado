@@ -396,18 +396,22 @@ pub(crate) fn walk_scoped(
     }
     let values = b.value_of.iter().map(|(&e, &v)| (e, v)).collect();
     let stmt_entry_version = std::mem::take(&mut b.stmt_entry_version);
+    let stored = std::mem::take(&mut b.stored);
     *scratch = b.pool;
     ScopedWalk {
         values,
         stmt_entry_version,
+        stored,
     }
 }
 
-/// What a [`walk_scoped`] pass observed: each expression's scratch value, and
-/// the version counter as each statement began.
+/// What a [`walk_scoped`] pass observed: each expression's scratch value, the
+/// version counter as each statement began, and the value each field
+/// assignment stored.
 pub(crate) struct ScopedWalk {
     pub values: Vec<(ExprId, ValueId)>,
     pub stmt_entry_version: IndexMap<StmtId, HeapVersion>,
+    pub stored: IndexMap<ExprId, ValueId>,
 }
 
 /// Whether `id`'s value is a context-free constant safe to freeze into an
@@ -596,6 +600,10 @@ struct Builder<'a> {
     /// The parameter and field path each value read along a
     /// [`ParamField`]'s path was read through.
     param_paths: IndexMap<ValueId, (u32, Vec<u32>)>,
+    /// Each assignment to a field and the value it stored, a fresh opaque
+    /// where the stored expression has none: what a later read of the slot
+    /// sees until something writes it.
+    stored: IndexMap<ExprId, ValueId>,
 }
 
 impl<'a> Builder<'a> {
@@ -604,6 +612,7 @@ impl<'a> Builder<'a> {
             body,
             pool,
             value_of: IndexMap::default(),
+            stored: IndexMap::default(),
             block_writes: IndexMap::default(),
             fresh_invalidations: IndexSet::default(),
             rebump: Vec::new(),
@@ -1362,14 +1371,15 @@ impl<'a> Builder<'a> {
                             }
                             _ => self.heap_state.bump_field_global(field_index),
                         }
-                        // Seed forwarding for a bare-`Local` receiver: a later
-                        // `recv.f` read at the same version forwards `v`.
+                        // Seed forwarding: a later `recv.f` read computes the
+                        // version this store's place does, and so forwards `v`
+                        // until a write bumps it.
                         if let Some(rv) = recv_v
                             && root.is_some()
-                            && bare_local
                         {
                             let ver = self.guarded_version_of(rv, root, field_index, holder);
                             self.field_store.insert((rv, field_index, ver), v);
+                            self.stored.insert(expr, v);
                         }
                     }
                     _ => {
