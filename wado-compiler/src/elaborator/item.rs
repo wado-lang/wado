@@ -1429,6 +1429,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 if let Some(SelfBinding {
                     type_id,
                     declaring_trait: Some(owner),
+                    ..
                 }) = self_binding
                     && type_id == binder.type_id
                 {
@@ -2082,6 +2083,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         let declaring = SelfBinding {
             type_id: self_slot,
             declaring_trait: Some(trait_def),
+            trait_args: None,
         };
         scope.set_self_binding(declaring);
         let is_affine = scope
@@ -2485,6 +2487,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             scope.set_self_binding(SelfBinding {
                 type_id,
                 declaring_trait: None,
+                trait_args: None,
             });
         }
         (scope, self_type)
@@ -2958,6 +2961,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         let binding = SelfBinding {
             type_id: resource,
             declaring_trait: None,
+            trait_args: None,
         };
         self.as_body(Some(BodyKey::Own(func.id)), |this| {
             this.resolve_function_with_self(func, Some(binding));

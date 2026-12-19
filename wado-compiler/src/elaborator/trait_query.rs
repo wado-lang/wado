@@ -314,12 +314,14 @@ impl Drop for OpenQuestion<'_> {
     }
 }
 
-/// What a bound's `Self::Assoc` projects off at a call: the receiver, and the
-/// trait whose declaration wrote the constraint.
+/// What a bound's `Self::Assoc` projects off at a call: the receiver, the
+/// trait whose declaration wrote the constraint, and the arguments that trait
+/// stands at, as one interned tuple, where something settles them.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct SelfBinding {
     pub(super) type_id: TypeId,
     pub(super) declaring_trait: Option<DefId>,
+    pub(super) trait_args: Option<TypeId>,
 }
 
 impl SelfBinding {
@@ -329,11 +331,36 @@ impl SelfBinding {
         Self {
             type_id: target,
             declaring_trait,
+            trait_args: None,
         }
+    }
+
+    /// The arguments `declaring_trait` stands at, one per parameter.
+    pub(super) fn trait_args_in(&self, table: &TypeTable) -> Option<Vec<TypeId>> {
+        table.as_tuple(self.trait_args?)
     }
 }
 
 impl TypeSystem {
+    /// [`SelfBinding`] for a clause `writer` wrote, which `subject` owes with
+    /// `writer`'s parameters standing as `space` says: `Self` is the subject
+    /// as written, `&A` on `impl … for &A`, and `Self::X` what its impl of
+    /// `writer` there binds, wherever it implements `writer` at other
+    /// arguments too.
+    pub(super) fn clause_self_binding(
+        &self,
+        subject: TypeId,
+        writer: DefId,
+        space: &ParamSpace,
+    ) -> SelfBinding {
+        let args = space.iter().map(|(_, arg)| *arg).collect();
+        SelfBinding {
+            type_id: subject,
+            declaring_trait: Some(writer),
+            trait_args: Some(self.type_table.borrow_mut().make_tuple(args)),
+        }
+    }
+
     /// [`SelfBinding`] for a call on `receiver`, read past its references to
     /// the type an `impl` block targets.
     pub(super) fn base_self_binding(
@@ -341,10 +368,7 @@ impl TypeSystem {
         receiver: TypeId,
         declaring_trait: Option<DefId>,
     ) -> SelfBinding {
-        SelfBinding {
-            type_id: self.get_base_type(receiver),
-            declaring_trait,
-        }
+        SelfBinding::of_static(self.get_base_type(receiver), declaring_trait)
     }
 }
 
@@ -665,7 +689,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let space = self.inherited_space(root, args, via, subject);
         let binding = self
             .tysys
-            .base_self_binding(subject, Some(clause_writer(root, via)));
+            .clause_self_binding(subject, clause_writer(root, via), &space);
         self.with_type_params_bound(&space, |e| {
             e.with_self_binding(binding, |e| body(e, binding))
         })
@@ -3469,10 +3493,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     // `Self` in the clause, or in a default the chain fills, is
                     // the subject: `Make<Self::Base>` asks the subject's own
                     // `Base`, as its impl answers it.
-                    let binding = self
-                        .tysys
-                        .base_self_binding(subject, Some(clause_writer(root, &via)));
                     let space = self.inherited_space(root, &root_args, &via, subject);
+                    let binding =
+                        self.tysys
+                            .clause_self_binding(subject, clause_writer(root, &via), &space);
                     self.with_type_params_bound(&space, |e| {
                         let inherited = e.tysys.bound_written(&bound).map(|trait_| {
                             e.with_self_binding(binding, |e| {
@@ -3571,6 +3595,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let implementing = SelfBinding {
                     type_id: subject,
                     declaring_trait: Some(trait_),
+                    trait_args: None,
                 };
                 self.enforce_fn_bounds(&params, &type_args, Some(implementing), span);
                 self.enforce_type_arg_bounds(
@@ -4020,9 +4045,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// parameter declares it through its bounds.
     fn self_declares(&self, binding: SelfBinding, assoc: &str) -> bool {
         let mut table = self.tysys.type_table.borrow_mut();
+        let trait_args = binding.trait_args_in(&table);
         let registered = binding.declaring_trait.is_some_and(|trait_| {
             table
-                .resolve_trait_assoc_type_of_instance(binding.type_id, &trait_, None, assoc)
+                .resolve_trait_assoc_type_of_instance(
+                    binding.type_id,
+                    &trait_,
+                    trait_args.as_deref(),
+                    assoc,
+                )
                 .is_some()
         }) || table
             .resolve_assoc_type_of_instance(binding.type_id, assoc)
@@ -4187,6 +4218,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let implementing = SelfBinding {
                 type_id: concrete_type_id,
                 declaring_trait: Some(info.trait_key),
+                trait_args: None,
             };
             scope.set_self_binding(implementing);
 
@@ -4301,6 +4333,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let implementing = SelfBinding {
                 type_id: concrete_type_id,
                 declaring_trait: Some(info.trait_key),
+                trait_args: None,
             };
             scope.set_self_binding(implementing);
             scope.bind_param(

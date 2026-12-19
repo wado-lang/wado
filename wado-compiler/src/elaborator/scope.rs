@@ -276,6 +276,7 @@ impl BoundSelf {
             Self::Bounded { writer } => Some(SelfBinding {
                 type_id: bounded,
                 declaring_trait: Some(writer),
+                trait_args: None,
             }),
         }
     }
@@ -1067,7 +1068,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     pub(super) fn set_self_binding(&mut self, binding: SelfBinding) {
         self.annotate_ctx.trait_ctx.assoc_type_bindings.clear();
         self.annotate_ctx.trait_ctx.self_trait = binding.declaring_trait;
-        self.annotate_ctx.trait_ctx.self_trait_args = Vec::new();
+        self.annotate_ctx.trait_ctx.self_trait_args = binding
+            .trait_args_in(&(*self.tysys.type_table).borrow())
+            .unwrap_or_default();
         self.annotate_ctx.trait_ctx.self_type = Some(binding.type_id);
         self.annotate_ctx.trait_ctx.abstract_selections = None;
     }
@@ -1297,6 +1300,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         SelfBinding {
             type_id,
             declaring_trait: self.annotate_ctx.trait_ctx.self_trait,
+            trait_args: None,
         }
     }
 
@@ -1310,6 +1314,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         SelfBinding {
             type_id: self.resolve_type(impl_type),
             declaring_trait: trait_type.and_then(|t| self.tysys.resolutions.impl_trait_decl(t)),
+            trait_args: None,
         }
     }
 

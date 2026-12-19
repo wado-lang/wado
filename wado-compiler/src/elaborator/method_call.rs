@@ -326,6 +326,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let written_self = Some(SelfBinding {
             type_id: param_id,
             declaring_trait: Some(owning_trait),
+            trait_args: None,
         });
         let mut space = declaring.space.clone();
         let resolutions = &self.tysys.resolutions;
@@ -1026,6 +1027,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 self_binding: Some(SelfBinding {
                     type_id: self.tysys.get_base_type(receiver),
                     declaring_trait: trait_name.as_ref().and_then(FqTraitName::canonical),
+                    trait_args: None,
                 }),
                 impl_args: &impl_args,
             },
@@ -1066,6 +1068,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let self_binding = SelfBinding {
             type_id: self_type,
             declaring_trait: trait_name.as_ref().and_then(FqTraitName::canonical),
+            trait_args: None,
         };
         // Solved only where the call leaves a default out. `Iterator::collect`
         // would otherwise resolve `= List<Self::Item>` here, before the

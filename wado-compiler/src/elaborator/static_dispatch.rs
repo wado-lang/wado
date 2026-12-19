@@ -523,6 +523,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 self_binding: Some(SelfBinding {
                     type_id: type_param_type_id,
                     declaring_trait: trait_decl,
+                    trait_args: None,
                 }),
                 impl_args: &[],
             };

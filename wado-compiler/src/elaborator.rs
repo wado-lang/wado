@@ -2055,6 +2055,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         self.set_self_binding(SelfBinding {
             type_id: target_type_id,
             declaring_trait,
+            trait_args: None,
         });
         // The header names one instantiation whatever it binds, so the
         // arguments are resolved once rather than per associated type.
