@@ -61,9 +61,9 @@ use crate::elaborator::method_lookup::adjusted_receiver_type;
 use crate::elaborator::sem::types::{
     BodyFacts, CoercionKind, DeclaredAttrs, DefaultHolderSig, DefaultSite, DesugarKind,
     ForOfIndexWalk, ForOfIteratorInfo, FromCallFacts, ImplFacts, InPlaceWalk, IndirectCallee,
-    KeyValueCoercionFacts, ListViewConversion, LiteralCallee, LiteralFromCall, MethodDispatch,
-    MethodNames, OperatorDispatch, SequenceCoercionFacts, StaticMethodDispatch, dispatched_on_cell,
-    impl_self_layers, site_params, with_body_facts,
+    KeyValueCoercionFacts, ListViewConversion, LiteralCallee, LiteralConversion, LiteralFromCall,
+    MethodDispatch, MethodNames, OperatorDispatch, SequenceCoercionFacts, StaticMethodDispatch,
+    dispatched_on_cell, impl_self_layers, site_params, with_body_facts,
 };
 use crate::elaborator::stmt::{
     RefBinding, collect_pattern_bindings_with_index, remap_pattern_local,
@@ -383,6 +383,12 @@ fn cast_to_newtype(built: TirExpr, newtype_cast_to: Option<tir::TypeId>, span: S
         Some(target_type) => reinterpret(built, target_type, span),
         None => built,
     }
+}
+
+/// A scalar literal's `value` converted as `conversion` records.
+fn convert_literal(value: TirExpr, conversion: LiteralConversion, span: Span) -> TirExpr {
+    let built = build_literal_from_call(value, &conversion.call, span);
+    cast_to_newtype(built, conversion.newtype_cast_to, span)
 }
 
 /// `Output::from([[k0, v0], …])` over one run of a key-value literal's explicit
@@ -2727,9 +2733,9 @@ impl<'a> Reify<'a> {
             }
         }
 
-        if let Some(call) = self.ann_literal_conversions(expr.id()) {
-            let value = self.reify_unmoved(expr, ctx, Some(call.from_type));
-            return build_literal_from_call(value, &call, expr.span());
+        if let Some(conversion) = self.ann_literal_conversions(expr.id()) {
+            let value = self.reify_unmoved(expr, ctx, Some(conversion.call.from_type));
+            return convert_literal(value, conversion, expr.span());
         }
         let conversion = self.ann_list_view_conversions(expr.id());
         let tir = self.reify_unmoved(
@@ -9809,19 +9815,25 @@ impl<'a> Reify<'a> {
                         let text = string_value(raw, *quote).unwrap_or_default();
                         // Converted to the scrutinee's type, the literal is a
                         // constant its `Eq` tests.
-                        if let Some(facts) = self.ann_from_call_facts(*id) {
-                            let (target, string_type) = {
-                                let mut type_table = self.tysys.type_table.borrow_mut();
-                                (
-                                    string_pattern_target(&type_table, scrutinee_type)
-                                        .expect("annotate converts only where a target is known"),
-                                    type_table.make_compiler_struct(CompilerItem::String),
-                                )
-                            };
+                        let target =
+                            string_pattern_target(&self.tysys.type_table.borrow(), scrutinee_type);
+                        if let Some(target) = target {
+                            let string_type = self
+                                .tysys
+                                .type_table
+                                .borrow_mut()
+                                .make_compiler_struct(CompilerItem::String);
                             let literal =
                                 TirExpr::new(TirExprKind::StringLiteral(text), string_type, *span);
+                            let value = if let Some(facts) = self.ann_from_call_facts(*id) {
+                                self.reify_from_call(target, literal, *span, facts)
+                            } else if let Some(conversion) = self.ann_literal_conversions(*id) {
+                                convert_literal(literal, conversion, *span)
+                            } else {
+                                reinterpret(literal, target, *span)
+                            };
                             let constant = TirPattern::ConstantValue {
-                                expr: Box::new(self.reify_from_call(target, literal, *span, facts)),
+                                expr: Box::new(value),
                             };
                             return self.compare_constant_by_eq(
                                 pattern,

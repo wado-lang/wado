@@ -200,7 +200,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         if left_is_literal && !right_is_literal {
             let right = self.resolve_expr(right_ast, ctx, expected_type);
-            let coerce_type = if self.literal_takes_operand_type(right) {
+            let coerce_type = if self.literal_takes_operand_type(op, right) {
                 Some(right)
             } else {
                 self.find_operator_self_type(right, &op)
@@ -261,8 +261,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// The type a literal right operand of `left OP literal` takes: `left`'s
-    /// own where a literal reaches it directly, else the operand type of the
-    /// impl the literal's class selects among several `Add<Rhs>` impls.
+    /// own where [`Self::literal_takes_operand_type`] says so, else the
+    /// operand type of the impl the literal's class selects among several
+    /// `Add<Rhs>` impls.
     fn literal_rhs_type(
         &mut self,
         left: TypeId,
@@ -270,7 +271,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         right_ast: &ast::Expr,
         ctx: &mut FunctionContext,
     ) -> Option<TypeId> {
-        if self.literal_takes_operand_type(left) {
+        if self.literal_takes_operand_type(op, left) {
             return Some(left);
         }
         let rhs_class = self.synthesize_arg_class(right_ast, ctx);
@@ -278,10 +279,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Whether a literal beside an operand of type `operand` takes that type:
-    /// a primitive's, or the variable a pending call is still to answer, which
-    /// the literal then waits at too.
-    fn literal_takes_operand_type(&self, operand: TypeId) -> bool {
-        is_primitive_literal_target(&self.tysys.type_table.borrow(), operand)
+    /// under a comparison, as `Eq` and `Ord` compare one type; a primitive's;
+    /// or the variable a pending call is still to answer, which the literal
+    /// then waits at too.
+    fn literal_takes_operand_type(&self, op: BinaryOp, operand: TypeId) -> bool {
+        op.is_comparison()
+            || is_primitive_literal_target(&self.tysys.type_table.borrow(), operand)
             || self.is_open_pending_var(operand)
     }
 }

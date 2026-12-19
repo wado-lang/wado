@@ -15,7 +15,8 @@ use crate::compiler_item::CompilerItem;
 use crate::defs::DefId;
 use crate::elaborator::float_literal::{FloatFormat, float_literal_bits};
 use crate::elaborator::sem::types::{
-    CoercionKind, KeyValueCoercionFacts, LiteralCallee, LiteralFromCall, SequenceCoercionFacts,
+    CoercionKind, KeyValueCoercionFacts, LiteralCallee, LiteralConversion, LiteralFromCall,
+    SequenceCoercionFacts,
 };
 use crate::elaborator::typecheck::{TypeCheckResult, check_assignable};
 use crate::elaborator::types::FromArrayInfo;
@@ -1325,8 +1326,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         // A scalar literal its own typing cannot reach converts through the
         // target's `From` at the type it has without one (WEP 2026-08-24).
-        if let Expr::Literal(lit) = expr
-            && let Some(literal_type) = self.scalar_literal_type(&lit.value)
+        if let Some(literal_type) = self.scalar_literal_type_of(expr)
             && literal_type != target_type
             && self.record_literal_conversion(expr, literal_type, target_type)
         {
@@ -1338,8 +1338,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// The type a scalar literal has where no target retypes it, or `None` for
-    /// a literal that is not one of the scalars `From` converts.
-    fn scalar_literal_type(&self, literal: &Literal) -> Option<TypeId> {
+    /// an expression that is not one of the scalars `From` converts. A negated
+    /// number is one: it is a literal for the conversion as for its typing.
+    fn scalar_literal_type_of(&self, expr: &Expr) -> Option<TypeId> {
+        let literal = match expr {
+            Expr::Literal(lit) => &lit.value,
+            Expr::Unary(unary) if unary.op == UnaryOp::Neg => match &unary.expr {
+                Expr::Literal(lit) if matches!(lit.value, Literal::Number(_)) => &lit.value,
+                _ => return None,
+            },
+            _ => return None,
+        };
         match literal {
             Literal::Number(repr) if defaults_to_float(repr) => Some(TypeTable::F64),
             Literal::Number(_) => Some(TypeTable::I32),
@@ -1652,15 +1661,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 several => Some(Err(several.len())),
             }
         };
-        // A newtype is built through the first link of its chain that takes the
-        // literal, and cast back.
-        let mut link = target_type;
-        let found = loop {
-            if let Some(found) = resolve(self, link) {
-                break found;
-            }
-            link = self.tysys.type_table.borrow().get_newtype_base(link)?;
-        };
+        let (found, link) = self.first_link_taking(target_type, resolve)?;
         match found {
             Ok(info) => Some((info, link, link != target_type)),
             Err(count) => {
@@ -1672,6 +1673,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 });
                 None
             }
+        }
+    }
+
+    /// What `takes` answers at the first link of `target`'s newtype chain it
+    /// answers for, with that link. A literal reaches a newtype through the
+    /// first link that takes it, and is cast back.
+    fn first_link_taking<T>(
+        &mut self,
+        target: TypeId,
+        mut takes: impl FnMut(&mut Self, TypeId) -> Option<T>,
+    ) -> Option<(T, TypeId)> {
+        let mut link = target;
+        loop {
+            if let Some(found) = takes(self, link) {
+                return Some((found, link));
+            }
+            link = self.tysys.type_table.borrow().get_newtype_base(link)?;
         }
     }
 
@@ -1723,20 +1741,32 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         found_type: TypeId,
         slot_type: TypeId,
     ) -> bool {
-        if !is_literal_expr(element) {
-            return false;
-        }
-        if !self.tysys.is_literal_target(slot_type) {
-            return false;
-        }
+        is_literal_expr(element)
+            && self.record_literal_conversion_at(element.id(), found_type, slot_type)
+    }
+
+    /// Record at `id` the `From` a literal of `found_type` converts through to
+    /// reach `slot_type`: at the first link of its newtype chain that has one,
+    /// the result cast back. `true` once one is recorded.
+    pub(super) fn record_literal_conversion_at(
+        &mut self,
+        id: AstId,
+        found_type: TypeId,
+        slot_type: TypeId,
+    ) -> bool {
         let Some(from_def) = self.tysys.compiler_trait_def(CompilerItem::From) else {
             return false;
         };
-        let found = self
-            .find_arithmetic_trait_impls(slot_type, from_def, "from", None)
-            .into_iter()
-            .find(|info| info.rhs_type == Some(found_type));
-        let Some(info) = found else {
+        let found = self.first_link_taking(slot_type, |elaborator, link| {
+            if !elaborator.tysys.is_literal_target(link) {
+                return None;
+            }
+            elaborator
+                .find_arithmetic_trait_impls(link, from_def, "from", None)
+                .into_iter()
+                .find(|info| info.rhs_type == Some(found_type))
+        });
+        let Some((info, link)) = found else {
             return false;
         };
         let call = self.literal_from_call(
@@ -1747,12 +1777,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 impl_module_source: info.impl_module_source.clone(),
                 trait_name: info.trait_name,
             },
-            slot_type,
+            link,
         );
-        self.sem
-            .types
-            .literal_conversions
-            .insert(element.id(), call);
+        self.sem.types.literal_conversions.insert(
+            id,
+            LiteralConversion {
+                call,
+                newtype_cast_to: (link != slot_type).then_some(slot_type),
+            },
+        );
         true
     }
 

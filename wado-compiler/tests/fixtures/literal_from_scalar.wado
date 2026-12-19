@@ -45,6 +45,44 @@ test "a number converts at the type it has without a target" {
     assert v matches { Float(f) && f == 1.5 };
 }
 
+fn count_of(c: Count) -> i32 {
+    return c.n;
+}
+
+test "a negated number is a literal too" {
+    let c: Count = -7;
+    assert c.n == -7;
+    assert count_of(-3) == -3;
+    let v: Value = -1.5;
+    assert v matches { Float(f) && f == -1.5 };
+}
+
+test "a literal operand of a comparison converts to the other operand's type" {
+    let c: Count = 7;
+    assert c == 7;
+    assert 7 == c;
+    assert c != -7;
+    let t: Tag = "bound";
+    assert t == "bound";
+    assert "bound" == t;
+}
+
+type View = StrSlice;
+type Tally = Count;
+
+fn view_len(v: View) -> i32 {
+    return v.len();
+}
+
+test "a newtype takes a literal its base converts, and is cast back" {
+    let v: View = "abc";
+    assert view_len("abcd") == 4;
+    assert v == "abc";
+    assert "abc" == v;
+    let t: Tally = 3;
+    assert (t as Count).n == 3;
+}
+
 test "a literal at its own type converts through nothing" {
     let s: String = "plain";
     assert s == "plain";

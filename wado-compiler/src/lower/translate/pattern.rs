@@ -1424,7 +1424,7 @@ impl<'a> PatternLowerer<'a> {
     }
 
     /// Build the `String^Eq::eq(&self, &other)` call a string-literal pattern
-    /// on a `String`, or a newtype over one, tests with.
+    /// on a `String` tests with.
     fn text_eq_call(&self, receiver: TirExpr, other: TirExpr, span: Span) -> TirExpr {
         let method_info = self.text_eq.method_info.clone();
         // `translate` adjusts the receiver for the method's self-kind; only the

@@ -1,0 +1,16 @@
+// A string-literal pattern compares with the scrutinee type's own `Eq`, as
+// `==` does, so a newtype's `Eq` decides both alike.
+type Folded = String;
+
+impl Eq for Folded {
+    fn eq(&self, other: &Folded) -> bool {
+        return (*self as String).to_ascii_lowercase() == (*other as String).to_ascii_lowercase();
+    }
+}
+
+test {
+    let n: Folded = "ABC";
+    assert n == "abc";
+    assert n matches { "abc" };
+    assert match n { "x" => false, "Abc" => true, _ => false };
+}

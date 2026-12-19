@@ -2099,8 +2099,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         for kv in facts.key_value_coercions.values_mut() {
             sub_key_value_coercion(tt, kv, subst);
         }
-        for call in facts.literal_conversions.values_mut() {
-            sub_literal_from_call(tt, call, subst);
+        for conversion in facts.literal_conversions.values_mut() {
+            sub_literal_from_call(tt, &mut conversion.call, subst);
+            if let Some(cast) = &mut conversion.newtype_cast_to {
+                *cast = sub(tt, *cast, subst);
+            }
         }
         for site in facts.default_sites.values_mut() {
             if let Some(self_type) = &mut site.self_type {

@@ -2352,8 +2352,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// A string-literal pattern `written` on `scrutinee_type`. A type other
-    /// than a `String` converts the literal through its `From<String>`, and
-    /// tests it with its `Eq`, both recorded at the pattern for reify.
+    /// than a `String` converts the literal as a literal converts anywhere,
+    /// a type parameter through its `From<String>` bound, and tests it with
+    /// its own `Eq`, all recorded at the pattern for reify.
     fn resolve_string_pattern(
         &mut self,
         written: &Pattern,
@@ -2365,21 +2366,30 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let Some(target) = target else {
             return;
         };
+        let (id, _) = util::constant_pattern_site(written);
         let string = self.get_string_struct_type();
-        let (from_string, eq) = {
+        let (from_string, eq, is_param, over_string) = {
             let type_table = self.tysys.type_table.borrow();
             (
                 type_table
                     .compiler_trait_fq(CompilerItem::From)
                     .with_args(vec![type_table.fq_type_name(string)]),
                 type_table.compiler_trait_fq(CompilerItem::Eq),
+                matches!(type_table.get(target), ResolvedType::TypeParam { .. }),
+                type_table.converts_without_impl(target, string),
             )
         };
-        let holds = [&from_string, &eq].into_iter().all(|trait_| {
+        let converts = if is_param {
             self.tysys
-                .type_implements_trait(&self.annotate_ctx, target, trait_)
-        });
-        if !holds {
+                .type_implements_trait(&self.annotate_ctx, target, &from_string)
+        } else {
+            self.record_literal_conversion_at(id, string, target) || over_string
+        };
+        if !converts
+            || !self
+                .tysys
+                .type_implements_trait(&self.annotate_ctx, target, &eq)
+        {
             self.emit_pattern_literal_error(
                 util::PatternLiteralError::Mismatch("String".to_string()),
                 scrutinee_type,
@@ -2387,8 +2397,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             );
             return;
         }
-        let (id, _) = util::constant_pattern_site(written);
-        self.resolve_from_call(target, string, &from_string, id);
+        if is_param {
+            self.resolve_from_call(target, string, &from_string, id);
+        }
         self.resolve_binary_op(target, BinaryOp::Eq, target, span, span, Some(id));
         ctx.add_local(constant_pattern_local_name(), scrutinee_type, false, None);
     }
