@@ -328,6 +328,13 @@ fn apply_in_instr(instr: &mut WirInstr, subst: &IndexMap<WirLocalId, CopySource>
     }
 }
 
+/// Run [`run_peephole`] over every function.
+pub(super) fn run_peephole_everywhere(module: &mut WirPackage, exec: &Executor) {
+    exec.for_each_mut(&mut module.functions, |func| {
+        run_peephole(&mut func.body, &Nullability::new(&func.locals));
+    });
+}
+
 /// Run the peephole rewrites over one function body to a fixed point. Each
 /// sub-pass is a whole-tree post-order sweep, and the sequence loops until
 /// nothing changes: folding a `RefTest` to a constant hands the next sub-pass a
