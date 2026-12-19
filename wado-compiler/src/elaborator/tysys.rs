@@ -976,7 +976,7 @@ impl TypeSystem {
                             owner: head,
                             index: position as u32,
                         };
-                        steps.write(def, &table, to, arg);
+                        steps.write(def, &table, (head, to), arg);
                     }
                 });
             }
@@ -991,12 +991,16 @@ impl TypeSystem {
 /// appears in. The step expands where the argument holds the parameter without
 /// being it, and a declaration writing an expanding step on a cycle is refused:
 /// each instance of it needs a larger one, so they never end.
-pub(crate) struct ExpandingSteps<W> {
-    steps: IndexMap<TypeParamId, Vec<TypeParamId>>,
-    expanding: Vec<(W, TypeParamId, TypeParamId)>,
+///
+/// A parameter is a node of the declaration `K` instantiated with it: a type,
+/// or a function template, whose impl block's parameters each of the block's
+/// methods instantiates apart.
+pub(crate) struct ExpandingSteps<K> {
+    steps: IndexMap<(K, TypeParamId), Vec<(K, TypeParamId)>>,
+    expanding: Vec<(K, TypeParamId, (K, TypeParamId))>,
 }
 
-impl<W> Default for ExpandingSteps<W> {
+impl<K> Default for ExpandingSteps<K> {
     fn default() -> Self {
         Self {
             steps: IndexMap::default(),
@@ -1005,25 +1009,33 @@ impl<W> Default for ExpandingSteps<W> {
     }
 }
 
-impl<W: Clone + Eq + Hash> ExpandingSteps<W> {
-    /// Record that `writer` gives the parameter `to` the argument `arg`.
-    pub(crate) fn write(&mut self, writer: W, table: &TypeTable, to: TypeParamId, arg: TypeId) {
+impl<K: Clone + Eq + Hash> ExpandingSteps<K> {
+    /// Record that `writer` gives the parameter `to` the argument `arg`, which
+    /// it writes over its own parameters.
+    pub(crate) fn write(
+        &mut self,
+        writer: K,
+        table: &TypeTable,
+        to: (K, TypeParamId),
+        arg: TypeId,
+    ) {
         let mut params = Vec::new();
         type_params_in(table, arg, &mut params);
         for from in params {
-            self.steps.entry(from).or_default().push(to);
+            let from_node = (writer.clone(), from);
+            self.steps.entry(from_node).or_default().push(to.clone());
             if table.type_param_id(arg) != Some(from) {
-                self.expanding.push((writer.clone(), from, to));
+                self.expanding.push((writer.clone(), from, to.clone()));
             }
         }
     }
 
     /// The writers of an expanding step on a cycle.
-    pub(crate) fn refused(self) -> IndexSet<W> {
+    pub(crate) fn refused(self) -> IndexSet<K> {
         let steps = &self.steps;
         self.expanding
             .into_iter()
-            .filter(|(_, from, to)| reaches(steps, *to, *from))
+            .filter(|(writer, from, to)| reaches(steps, to.clone(), &(writer.clone(), *from)))
             .map(|(writer, _, _)| writer)
             .collect()
     }
@@ -1146,19 +1158,15 @@ fn constituents(table: &TypeTable, ty: TypeId) -> (Option<DefId>, Vec<TypeId>) {
 }
 
 /// Whether `steps` lead from `from` to `to`.
-fn reaches(
-    steps: &IndexMap<TypeParamId, Vec<TypeParamId>>,
-    from: TypeParamId,
-    to: TypeParamId,
-) -> bool {
+fn reaches<N: Clone + Eq + Hash>(steps: &IndexMap<N, Vec<N>>, from: N, to: &N) -> bool {
     let mut seen = IndexSet::default();
     let mut pending = vec![from];
     while let Some(at) = pending.pop() {
-        if at == to {
+        if at == *to {
             return true;
         }
-        if seen.insert(at) {
-            pending.extend(steps.get(&at).into_iter().flatten().copied());
+        if seen.insert(at.clone()) {
+            pending.extend(steps.get(&at).into_iter().flatten().cloned());
         }
     }
     false

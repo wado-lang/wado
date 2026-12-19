@@ -260,7 +260,11 @@ impl<'a> Reach<'a> {
                 (Role::Other, _) => self.gather(key, &handed),
                 (Role::Instance(template), Some(alone)) => {
                     let mut gathered = self.gather(key, &handed);
-                    gathered.retain(|fq| !alone[template].contains(fq));
+                    // What the template brings in is reported only where the
+                    // template is judged.
+                    if let Role::Judged(_) = self.roles[template] {
+                        gathered.retain(|fq| !alone[template].contains(fq));
+                    }
                     gathered
                 }
             };

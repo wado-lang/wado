@@ -386,9 +386,12 @@ impl Monomorphization {
             pool.len()
         );
         flat.pruned.extend(pool.into_keys().map(FunctionId::from));
+        // The last run's templates, which hold those later runs found as well
+        // as the first's.
+        let functions = self.monomorphizer.functions;
         Instantiated {
-            templates: self.generic_functions,
-            homes: self.monomorphizer.functions.instantiated_homes,
+            templates: Rc::unwrap_or_clone(functions.templates),
+            homes: functions.instantiated_homes,
         }
     }
 

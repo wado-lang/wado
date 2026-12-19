@@ -66,15 +66,15 @@ impl TirRefVisitor for StepWriter<'_, '_> {
             .mono
             .call_instance(expr, self.templates, self.type_table)
         {
-            let callee = key
+            let (callee_id, callee) = key
                 .template
                 .as_ref()
-                .and_then(|id| self.templates.get(id))
-                .expect("an instance names a registered template")
-                .borrow();
+                .and_then(|id| self.templates.by_id.get_key_value(id))
+                .expect("an instance names a registered template");
+            let callee = callee.borrow();
             let substitution = instance_substitution(&callee, &key, self.type_table);
             for (to, arg) in substitution.into_iter().flatten() {
-                self.steps.write(self.writer, self.type_table, to, arg);
+                (self.steps).write(self.writer, self.type_table, (callee_id, to), arg);
             }
         }
         self.walk_expr(expr);
