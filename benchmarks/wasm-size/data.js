@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797700206012,
+  "lastUpdate": 1797709779759,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -96877,6 +96877,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 346981,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "20ae747b01b06467ecf40960b3827ee0864db0dc",
+          "message": "Merge pull request #3145 from wado-lang/claude/benchmark-20261219\n\nperf(optimizer): fold the constants the late WIR passes leave",
+          "timestamp": "2026-12-20T04:26:46+09:00",
+          "tree_id": "608a537f2999c07aeab2dd56589e7ffece621868",
+          "url": "https://github.com/wado-lang/wado/commit/20ae747b01b06467ecf40960b3827ee0864db0dc"
+        },
+        "date": 1797709778763,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3467,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7646,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25699,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346203,
             "unit": "bytes"
           }
         ]
