@@ -1332,12 +1332,15 @@ fn structural_loop_guard(
         GuardStrategy::SameOffset => below_type_max(engine, var),
         GuardStrategy::LeLocal(_) => None,
     };
+    // A guard on a snapshot of the counter floors what the counter entered the
+    // iteration with, which the snapshot holds.
+    let counter = snapshot_source(engine, head, var).unwrap_or(var);
     let floor = (goff == 0
         && (alone
             || matches!(strategy, GuardStrategy::LeLocal(gbl)
                 if !modifies_any_root(engine, NodeRef::Block(loop_body), &[gbl])))
-        && !modified_outside_guard_block(engine, loop_body, head, var))
-    .then(|| induction_floor(engine, binds, parent, loop_stmt, head, var))
+        && !modified_outside_guard_block(engine, loop_body, head, counter))
+    .then(|| induction_floor(engine, binds, parent, loop_stmt, head, counter))
     .flatten()
     .map(|lo| Floor { var, lo, alone, hi });
     // A `let c = var` under the guard holds what the guard proved of `var` for
@@ -3012,6 +3015,14 @@ pub(super) fn induction_step(
 fn is_snapshot_before_write(engine: &Engine, block: BlockId, copy: u32, var: u32) -> bool {
     sole_unconditional_write(engine, block, copy, first_write(engine, block, var))
         .is_some_and(|value| operand_local(engine.body, value) == Some(var))
+}
+
+/// The counter `var` snapshots in `head`: `let var = counter` ahead of the
+/// first write to `counter`, as a read of the counter reused for the loop's
+/// guard binds.
+fn snapshot_source(engine: &Engine, head: BlockId, var: u32) -> Option<u32> {
+    let counter = operand_local(engine.body, immutable_let_value(engine, var)?)?;
+    is_snapshot_before_write(engine, head, var, counter).then_some(counter)
 }
 
 /// The first of `block`'s statements that writes `var`.
