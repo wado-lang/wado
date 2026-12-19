@@ -57,6 +57,11 @@ pub(super) struct FuncInstState {
     /// Each queued instance's `(module, mangled name)` to its template: two keys
     /// can name one body, never two templates.
     pub instantiated_homes: IndexMap<(ModuleSource, String), TemplateId>,
+    /// Each template's calls whose type arguments are closed, as the
+    /// `(module, mangled name)` of the instance each selects. Such an instance
+    /// is made whether or not anything instantiates the template, so what it
+    /// brings in is judged at the template as written.
+    pub closed_selections: IndexMap<TemplateId, IndexSet<(ModuleSource, String)>>,
     /// Work queue of pending function instantiations, each a key of
     /// [`Self::instantiated`].
     pub pending: Vec<InstantiationKey>,
@@ -203,6 +208,7 @@ impl Monomorphizer {
             functions: FuncInstState {
                 instantiated: IndexMap::default(),
                 instantiated_homes: IndexMap::default(),
+                closed_selections: IndexMap::default(),
                 pending: Vec::new(),
                 trait_env,
                 templates: Rc::new(Templates::default()),

@@ -126,7 +126,7 @@ fn brought_by_authored(flat: &FlatPackage, instantiated: &Instantiated) -> Vec<A
     };
     let type_table = flat.type_table.borrow();
     let mut own: Brought = IndexMap::default();
-    let mut calls: IndexMap<&Node, Vec<&Node>> = IndexMap::default();
+    let mut calls: IndexMap<&Node, IndexSet<&Node>> = IndexMap::default();
     for (key, func) in &functions {
         let mut imports = IndexSet::default();
         if let Some(stream) = DeclarationLookup::from(*func)
@@ -143,12 +143,17 @@ fn brought_by_authored(flat: &FlatPackage, instantiated: &Instantiated) -> Vec<A
                     .iter()
                     .filter_map(|identifier| interface_of(identifier)),
             );
-            calls.insert(
-                key,
-                (callees(body, &type_table).into_iter())
-                    .filter_map(resolve)
-                    .collect(),
-            );
+            let mut called: IndexSet<&Node> = (callees(body, &type_table).into_iter())
+                .filter_map(resolve)
+                .collect();
+            if let Node::Template(id) = key {
+                called.extend(instantiated.closed_selections(id).map(|name| {
+                    (functions.get_key_value(&Node::Function(name)))
+                        .expect("a closed selection is instantiated")
+                        .0
+                }));
+            }
+            calls.insert(key, called);
         }
         own.insert(key, imports);
     }
@@ -156,18 +161,14 @@ fn brought_by_authored(flat: &FlatPackage, instantiated: &Instantiated) -> Vec<A
         .map(|(key, func)| (key, Role::of(func, instantiated, &templates)))
         .collect();
     let reach = Reach { own, calls, roles };
-    // A template's body holds no instance, so what it brings in alone is
-    // settled before any instance hands anything on.
-    let alone = reach.gather_all(&reach.settle(None));
-    let handed = reach.settle(Some(&alone));
-    let judged = reach.gather_all(&handed);
+    let handed = reach.settle();
     (functions.iter())
         .filter_map(|(key, func)| match reach.roles[key] {
             Role::Judged(kind) => Some(Authored {
                 kind,
                 module: func.module_source.clone(),
                 span: func.span,
-                brought: judged[key].clone(),
+                brought: reach.gather(key, &handed),
             }),
             Role::Instance(_) | Role::Other => None,
         })
@@ -189,7 +190,7 @@ enum Role<'a> {
     /// What the author wrote, judged as written and reported where it is.
     Judged(AuthoredKind),
     /// An instance of the template named: it hands its caller what the type
-    /// arguments the caller wrote select, beyond what the template brings in.
+    /// arguments the caller wrote select, which the template does not call.
     Instance(&'a Node),
     /// What the author did not write: it hands its caller all it brings in.
     Other,
@@ -224,28 +225,37 @@ impl<'a> Role<'a> {
 /// Every function's own imports and the functions it calls.
 struct Reach<'a> {
     own: Brought<'a>,
-    calls: IndexMap<&'a Node, Vec<&'a Node>>,
+    calls: IndexMap<&'a Node, IndexSet<&'a Node>>,
     roles: IndexMap<&'a Node, Role<'a>>,
 }
 
 impl<'a> Reach<'a> {
     /// What `key` brings in itself and is handed by what it calls.
     fn gather(&self, key: &Node, handed: &Brought<'a>) -> IndexSet<String> {
+        self.gather_beyond(key, None, handed)
+    }
+
+    /// What `key` brings in and is handed beyond what `template` brings in
+    /// itself and calls.
+    fn gather_beyond(
+        &self,
+        key: &Node,
+        template: Option<&Node>,
+        handed: &Brought<'a>,
+    ) -> IndexSet<String> {
+        let template_own = template.map(|template| &self.own[template]);
+        let template_calls = template.and_then(|template| self.calls.get(template));
+        let own = (self.own[key].iter())
+            .filter(|fq| template_own.is_none_or(|own| !own.contains(*fq)));
         let from_callees = (self.calls.get(key).into_iter().flatten())
+            .filter(|callee| template_calls.is_none_or(|calls| !calls.contains(*callee)))
             .filter_map(|callee| handed.get(callee))
             .flatten();
-        self.own[key].iter().chain(from_callees).cloned().collect()
+        own.chain(from_callees).cloned().collect()
     }
 
-    fn gather_all(&self, handed: &Brought<'a>) -> Brought<'a> {
-        (self.own.keys())
-            .map(|key| (*key, self.gather(key, handed)))
-            .collect()
-    }
-
-    /// What each function hands its caller, to a fixed point. Without `alone`,
-    /// what a template brings in alone, an instance hands nothing on.
-    fn settle(&self, alone: Option<&Brought<'a>>) -> Brought<'a> {
+    /// What each function hands its caller, to a fixed point.
+    fn settle(&self) -> Brought<'a> {
         let mut callers: IndexMap<&Node, Vec<&'a Node>> = IndexMap::default();
         for (caller, callees) in &self.calls {
             for callee in callees {
@@ -255,18 +265,16 @@ impl<'a> Reach<'a> {
         let mut handed: Brought<'a> = IndexMap::default();
         let mut work: Vec<&'a Node> = self.own.keys().copied().collect();
         while let Some(key) = work.pop() {
-            let hands = match (self.roles[key], alone) {
-                (Role::Judged(_), _) | (Role::Instance(_), None) => continue,
-                (Role::Other, _) => self.gather(key, &handed),
-                (Role::Instance(template), Some(alone)) => {
-                    let mut gathered = self.gather(key, &handed);
-                    // What the template brings in is reported only where the
-                    // template is judged.
-                    if let Role::Judged(_) = self.roles[template] {
-                        gathered.retain(|fq| !alone[template].contains(fq));
-                    }
-                    gathered
-                }
+            let hands = match self.roles[key] {
+                Role::Judged(_) => continue,
+                Role::Other => self.gather(key, &handed),
+                // What the template brings in is reported where the template
+                // is judged, closed selections included; an instance hands on
+                // only what its own type arguments select.
+                Role::Instance(template) => match self.roles[template] {
+                    Role::Judged(_) => self.gather_beyond(key, Some(template), &handed),
+                    Role::Instance(_) | Role::Other => self.gather(key, &handed),
+                },
             };
             if handed.get(key) != Some(&hands) {
                 handed.insert(key, hands);

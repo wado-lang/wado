@@ -1,0 +1,19 @@
+// A Kiln generator whose generic `walk` writes `Glob` as a type argument of its
+// own: the `Iterator` impl it selects reads the filesystem, so `walk` is
+// refused as written, whatever instantiates it.
+
+use { Request, Response, Error } from "core:kiln";
+use { Glob, Preopens } from "core:fs";
+
+fn drain<I: Iterator>(mut it: I) with _ {
+    while let Some(_) = it.next() {}
+}
+
+fn walk<T>(found: Glob, t: T) -> T with Preopens {
+    drain(found);
+    return t;
+}
+
+export fn generate(req: Request) -> Result<Response, Error> {
+    return Result::Ok(Response { files: [] });
+}

@@ -174,6 +174,10 @@ pub(super) struct InstantiationCollector<'a> {
     pub mono: &'a mut Monomorphizer,
     pub generic_functions: &'a Templates,
     pub type_table: &'a mut TypeTable,
+    /// The template whose body is walked, which queues only the calls its
+    /// type arguments close and records each as one of its
+    /// [`closed_selections`](super::state::FuncInstState::closed_selections).
+    pub template: Option<&'a TemplateId>,
 }
 
 impl TirRefVisitor for InstantiationCollector<'_> {
@@ -182,10 +186,21 @@ impl TirRefVisitor for InstantiationCollector<'_> {
             .mono
             .call_instance(expr, self.generic_functions, self.type_table)
         {
-            let mangled = self
-                .mono
-                .instance_name(&key, self.generic_functions, self.type_table);
-            self.mono.try_queue_function(key, mangled, self.type_table);
+            let closed = (key.impl_type_args.iter())
+                .chain(&key.method_type_args)
+                .all(|&arg| self.type_table.is_concrete(arg));
+            if self.template.is_none() || closed {
+                let mangled = self
+                    .mono
+                    .instance_name(&key, self.generic_functions, self.type_table);
+                if let Some(template) = self.template {
+                    (self.mono.functions.closed_selections)
+                        .entry(template.clone())
+                        .or_default()
+                        .insert((key.module_source.clone(), mangled.clone()));
+                }
+                self.mono.try_queue_function(key, mangled, self.type_table);
+            }
         }
         self.walk_expr(expr);
     }
@@ -685,21 +700,31 @@ impl Monomorphizer {
         unrewritten: Unrewritten,
     ) {
         let mut type_table = module.type_table.borrow_mut();
+        for func_rc in unrewritten.functions(module) {
+            let func = func_rc.borrow();
+            let Some(body) = &func.body else {
+                continue;
+            };
+            // A template's open calls are scanned once it is instantiated, in
+            // Phase 9; its closed ones now, whether or not anything does.
+            let template = func.is_template().then(|| {
+                func.template_id()
+                    .expect("a template has an identity a call selects")
+            });
+            InstantiationCollector {
+                mono: self,
+                generic_functions,
+                type_table: &mut type_table,
+                template: template.as_ref(),
+            }
+            .visit_block(body);
+        }
         let mut collector = InstantiationCollector {
             mono: self,
             generic_functions,
             type_table: &mut type_table,
+            template: None,
         };
-        for func_rc in unrewritten.functions(module) {
-            let func = func_rc.borrow();
-            // A template's body is scanned once instantiated, in Phase 9.
-            if func.is_template() {
-                continue;
-            }
-            if let Some(body) = &func.body {
-                collector.visit_block(body);
-            }
-        }
 
         for global in unrewritten.globals(module) {
             collector.visit_expr(global.init.slot_expr());

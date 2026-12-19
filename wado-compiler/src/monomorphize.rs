@@ -331,9 +331,20 @@ fn generic_structs_in(structs: &[TirStruct]) -> impl Iterator<Item = (DefId, Tir
 pub(crate) struct Instantiated {
     templates: Templates,
     homes: IndexMap<(ModuleSource, String), TemplateId>,
+    closed_selections: IndexMap<TemplateId, IndexSet<(ModuleSource, String)>>,
 }
 
 impl Instantiated {
+    /// The instances `template`'s calls select with closed type arguments,
+    /// made whether or not anything instantiates the template.
+    pub(crate) fn closed_selections(
+        &self,
+        template: &TemplateId,
+    ) -> impl Iterator<Item = FreeFunctionName> + '_ {
+        (self.closed_selections.get(template).into_iter().flatten())
+            .map(|(module, name)| FreeFunctionName::from_module_source(module, name))
+    }
+
     /// Each template, under the identity a call selecting it records.
     pub(crate) fn templates(
         &self,
@@ -392,6 +403,7 @@ impl Monomorphization {
         Instantiated {
             templates: Rc::unwrap_or_clone(functions.templates),
             homes: functions.instantiated_homes,
+            closed_selections: functions.closed_selections,
         }
     }
 
@@ -603,6 +615,7 @@ impl Monomorphizer {
                 mono: self,
                 generic_functions,
                 type_table: &mut type_table,
+                template: None,
             }
             .visit_block(body);
         }
@@ -948,6 +961,7 @@ impl Monomorphizer {
                         mono: self,
                         generic_functions: &scannable_generic_functions,
                         type_table: &mut type_table,
+                        template: None,
                     };
                     collector.visit_block(body);
                 }

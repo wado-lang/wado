@@ -41,8 +41,9 @@ at its declaration.
   instance, so a generic body never instantiated escapes it:
   `outranked_disagreement`, a `#[cm]` call's payload, a literal pattern over a
   newtype, `stale_reference`, and a detached `&mut` written back. So does an
-  import an impl the author did not write brings in where the function writing
-  the type argument that selects it is generic and nothing instantiates it.
+  import an impl the author did not write brings in where the type argument
+  that selects it is built over the parameters of the generic function writing
+  it, and nothing instantiates that function.
 - Expanding recursion whose cycle passes through a dispatch on a bound is found
   only once an instance asks for a type argument past a fixed size, so it
   escapes where nothing instantiates the functions on that cycle.
