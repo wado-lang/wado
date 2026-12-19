@@ -106,6 +106,51 @@ test "an instance dispatches on the newtype the member names" {
     assert tag_of_out(B { v: 0 }) == 1;
 }
 
+// The impl's parameters are solved before the base is replaced, so an answer
+// that only the solve made the base names the newtype too.
+
+struct Boxed<T> { v: T }
+
+impl<T> Out for Boxed<T> {
+    type O = Boxed<T>;
+    fn out(&self) -> Boxed<T> { return *self; }
+}
+
+type Bi = Boxed<i32>;
+
+test "an answer the solve made the base names the newtype" {
+    let n: Bi = { v: 3 };
+    let pinned: Bi = out_is_self(n);
+    assert (pinned as Boxed<i32>).v == 3;
+}
+
+// Through a reference, the base is replaced inside it: `&N` reads `&B`'s
+// `type O = &B` as `&N`.
+
+struct R { v: i32 }
+
+trait RefOut with () {
+    type O;
+    fn ref_out(self) -> Self::O;
+}
+
+impl RefOut for &R {
+    type O = &R;
+    fn ref_out(self) -> &R { return self; }
+}
+
+type Rn = R;
+
+fn ref_out_is_self<T: RefOut<O = T>>(t: T) -> T {
+    return t.ref_out();
+}
+
+test "an answer through a reference keeps the reference" {
+    let n: Rn = { v: 8 };
+    let back: &Rn = ref_out_is_self(&n);
+    assert back.v == 8;
+}
+
 // A question naming the base asks for the base's own answer: `N: Rated<B>`
 // reads `B`'s `type Score = B`, while `N: Rated` reads it at `N`.
 

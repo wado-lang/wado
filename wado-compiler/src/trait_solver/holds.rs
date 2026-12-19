@@ -43,10 +43,13 @@ impl Holds {
     /// left unbound.
     fn assoc_at(&self, assoc: AssocId, args: &[SolverType]) -> Option<SolverType> {
         let (_, member) = self.assoc.iter().find(|(a, _)| *a == assoc)?;
-        match &self.inherited {
-            Inherited::Across { link, receiver } => member.replaced(link, receiver).at(args),
-            Inherited::Own | Inherited::Kept => member.at(args),
-        }
+        // The link is replaced once the match is substituted, so a member
+        // that only the substitution made the link names the receiver too.
+        let member = member.at(args)?;
+        Some(match &self.inherited {
+            Inherited::Across { link, receiver } => member.replaced(link, receiver),
+            Inherited::Own | Inherited::Kept => member,
+        })
     }
 
     /// The answer `base` gave to `trait_args`, as the newtype over it
@@ -90,15 +93,6 @@ struct Member {
 }
 
 impl Member {
-    fn replaced(&self, from: &SolverType, to: &SolverType) -> Self {
-        Self {
-            binding: self.binding.replaced(from, to),
-            matched: (self.matched.iter())
-                .map(|matched| matched.as_ref().map(|ty| ty.replaced(from, to)))
-                .collect(),
-        }
-    }
-
     fn at(&self, args: &[SolverType]) -> Option<SolverType> {
         let own = self.matched.len();
         self.binding
@@ -402,6 +396,10 @@ struct Open {
     through_member: bool,
 }
 
+/// How many questions may be open under one: no program written to terminate
+/// nests its bounds this deep. Past it a bound is unmet.
+const MAX_QUESTION_DEPTH: usize = 64;
+
 /// One question and the questions open under it.
 struct Query<'a> {
     program: &'a Program,
@@ -439,6 +437,13 @@ impl<'a> Query<'a> {
         self.holds_at(ty, trait_, args, None)
     }
 
+    /// Whether the questions open under this one reach [`MAX_QUESTION_DEPTH`].
+    /// A bound whose question grows at each step never repeats one, so
+    /// nothing else stops it.
+    fn too_deep(&self) -> bool {
+        self.asking.len() + self.following.len() >= MAX_QUESTION_DEPTH
+    }
+
     /// [`Self::holds`] carrying the type the question was first asked at: a
     /// newtype inherits its base's impl with itself put in for `Self`.
     fn holds_at(
@@ -449,6 +454,9 @@ impl<'a> Query<'a> {
         subject: Option<&SolverType>,
     ) -> Verdict {
         let through_member = std::mem::take(&mut self.member_next);
+        if self.too_deep() {
+            return Verdict::Fails;
+        }
         // Keyed by the arguments too: the same trait asked at two
         // instantiations is two questions, and only one of them may hold.
         if let Some(at) = self
@@ -557,7 +565,7 @@ impl<'a> Query<'a> {
                 if self.at_itself.as_ref() == Some(ty) {
                     return Verdict::Fails;
                 }
-                let Some((newtype, base)) = newtype_base_through_ref(program, ty) else {
+                let Some((newtype, base, asked)) = newtype_base_through_ref(program, ty) else {
                     return Verdict::Fails;
                 };
                 if program.hash == Some(trait_) {
@@ -567,7 +575,7 @@ impl<'a> Query<'a> {
                         Verdict::Fails => {}
                     }
                 }
-                self.holds_at(&base, trait_, args, subject.or(Some(ty)))
+                self.holds_at(&asked, trait_, args, subject.or(Some(ty)))
                     .map(|held| held.inherited_by(&base, newtype, args))
             })
             .or_else(|| match pointee {
@@ -1323,6 +1331,21 @@ impl<'a> Query<'a> {
         Some(self.normalized(&unifier.resolve(&bound)))
     }
 
+    /// `read`, what `projection` states, normalized while `projection` is
+    /// followed. `None` where it is already followed, since an equality or
+    /// member leading back to it states nothing for it
+    /// (`I: Src<Item = I::Item>`, or `type A = Self::B; type B = Self::A`),
+    /// and past [`MAX_QUESTION_DEPTH`].
+    fn followed(&mut self, projection: &SolverType, read: &SolverType) -> Option<SolverType> {
+        if self.following.contains(projection) || self.too_deep() {
+            return None;
+        }
+        self.following.push(projection.clone());
+        let read = self.normalized(read);
+        self.following.pop();
+        Some(read)
+    }
+
     /// `ty` with each projection an impl answers replaced by what that impl
     /// binds: `<Ints as Src>::Item` is `i32` under `impl Src for Ints`, and a
     /// family's member is its binding at the projection's arguments. A
@@ -1341,29 +1364,17 @@ impl<'a> Query<'a> {
                 let base = self.normalized(base);
                 if let SolverType::Param(index) = base
                     && let Some(stated) = stated_pin(self.env, index, *trait_, *assoc, |_| true)
-                    && !self.following.contains(ty)
+                    && let Some(read) = self.followed(ty, &stated)
                 {
-                    self.following.push(ty.clone());
-                    let read = self.normalized(&stated);
-                    self.following.pop();
                     return read;
                 }
                 let args: Vec<SolverType> = args.iter().map(|a| self.normalized(a)).collect();
-                // Members naming each other (`type A = Self::B; type B =
-                // Self::A`) state nothing for the one being followed.
                 let member = match self.holds(&base, *trait_, &[]) {
-                    Verdict::Holds(held) if !self.following.contains(ty) => {
-                        held.assoc_at(*assoc, &args)
-                    }
-                    Verdict::Holds(_) | Verdict::Fails | Verdict::Unknown => None,
+                    Verdict::Holds(held) => held.assoc_at(*assoc, &args),
+                    Verdict::Fails | Verdict::Unknown => None,
                 };
-                match member {
-                    Some(member) => {
-                        self.following.push(ty.clone());
-                        let read = self.normalized(&member);
-                        self.following.pop();
-                        read
-                    }
+                match member.and_then(|member| self.followed(ty, &member)) {
+                    Some(read) => read,
                     None => SolverType::Projection {
                         base: Box::new(base),
                         trait_: *trait_,
@@ -1852,22 +1863,26 @@ pub(super) fn newtype_base(program: &Program, ty: &SolverType) -> Option<SolverT
     )
 }
 
-/// The newtype `ty` is or refers to, with [`newtype_base`] in its place: `&N`
-/// inherits what `&Base` implements as `N` inherits `Base`'s, and withholds
-/// what `N` withholds.
+/// The newtype `ty` is or refers to, its [`newtype_base`], and `ty` with the
+/// base in the newtype's place: `&N` inherits what `&Base` implements as `N`
+/// inherits `Base`'s, and withholds what `N` withholds.
 fn newtype_base_through_ref<'t>(
     program: &Program,
     ty: &'t SolverType,
-) -> Option<(&'t SolverType, SolverType)> {
+) -> Option<(&'t SolverType, SolverType, SolverType)> {
     match ty {
-        SolverType::Ref { is_mut, inner } => Some((
-            &**inner,
-            SolverType::Ref {
+        SolverType::Ref { is_mut, inner } => {
+            let base = newtype_base(program, inner)?;
+            let asked = SolverType::Ref {
                 is_mut: *is_mut,
-                inner: Box::new(newtype_base(program, inner)?),
-            },
-        )),
-        _ => Some((ty, newtype_base(program, ty)?)),
+                inner: Box::new(base.clone()),
+            };
+            Some((&**inner, base, asked))
+        }
+        _ => {
+            let base = newtype_base(program, ty)?;
+            Some((ty, base.clone(), base))
+        }
     }
 }
 
