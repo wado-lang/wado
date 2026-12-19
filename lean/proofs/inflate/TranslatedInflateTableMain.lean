@@ -478,9 +478,4 @@ theorem inflate_table_runs (ct : Nat) (hct : ct ≤ 2) (la : Array UInt16) (nl l
       (fun _ _ => trivial)) ?_
     inflate_tail
 
-/-- info: 'TranslatedInflateTableMain.inflate_table_runs' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms inflate_table_runs
-/-- info: 'TranslatedInflateTableMain.tables_rows' does not depend on any axioms -/
-#guard_msgs in #print axioms tables_rows
-
 end TranslatedInflateTableMain

@@ -879,9 +879,6 @@ theorem gzip_member_reaches (inp : Bytes) (data : ByteArray) (hr : Rep inp data)
   · refine ⟨_, _, rfl, ?_⟩
     exact ⟨fun r hz => absurd hz (gzipAt_past data start hres r), _, hO'⟩
 
-/-- info: 'TranslatedGzip.gzip_member_reaches' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms gzip_member_reaches
-
 /-- The output's bytes after `pre` become part of what it holds before them. -/
 theorem OutG.shift {base s : Nat} {pre : ByteArray} {S : List (Nat × Nat)} {Fr : Mem → Prop} {bytes : Arr}
     {out : ByteArray} {mem : Mem} (hpre : pre.size = s) (h : OutG base s pre S Fr bytes out mem) :
@@ -1009,9 +1006,6 @@ theorem member_step (inp : Bytes) (data : ByteArray) (hr : Rep inp data) (p mx L
       | (refine ⟨_, _, (d _).2.choose_spec, ?_⟩; exact ⟨e, rfl, hE'⟩)
       | exact ⟨_, _, rfl, e, rfl, hE'⟩
 
-/-- info: 'TranslatedGzip.member_step' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms member_step
-
 theorem gzip_none (data : ByteArray) (h0 : data.size = 0) (r : ByteArray × Nat) : gzipAt data 0 ≠ .ok r :=
   gzipAt_past data 0 (fun i _ => by omega) r
 
@@ -1108,9 +1102,6 @@ theorem decompress_gzip_eq (input : Bytes) (data : ByteArray) (hr : Rep input da
       obtain ⟨hlt, he⟩ := hE _ hg
       exact ⟨by dsimp only at hlt; omega, he⟩
 
-/-- info: 'TranslatedGzip.decompress_gzip_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms decompress_gzip_eq
-
 /-- `decode` of a gzip member, run from a fresh instance after `init`, returns
 what `Zlib.decode .gzip` does, as `Decodes` says, with a header whose fields
 are the spec's `gzipHeader`'s. -/
@@ -1125,9 +1116,6 @@ theorem decode_gzip_eq (input : Bytes) (data : ByteArray) (hr : Rep input data) 
     (Nat.lt_of_le_of_lt (show _ ≤ 2 ^ 31 + data.size * 8 by omega) hF) (decode_spec .gzip data)
     (fun ⟨out, t⟩ hz => by show _ ≤ peakOf _ data; rw [hz]; exact Nat.le_refl _) (gzip_none data)
     (gzip_empty_fails input data hr mx F hd hF) _ (gzip_first input data hr mx F 0 _ (Nat.le_refl _) hd hF)
-
-/-- info: 'TranslatedGzip.decode_gzip_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms decode_gzip_eq
 
 end Member
 

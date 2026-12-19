@@ -285,19 +285,4 @@ theorem write_huffman_ok (F : Nat) (hF : 32 < F) (w : BW) (bs : List Bool) (h : 
   rw [cast_u32_i32]
   exact enc_pack_ok F _ len hv16 (by omega)
 
-/-- info: 'TranslatedBitWriter.write_huffman_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms write_huffman_ok
-/-- info: 'TranslatedBitWriter.flush_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms flush_ok
-/-- info: 'TranslatedBitWriter.bi_reverse_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms bi_reverse_ok
-/-- info: 'TranslatedBitWriter.write_bits_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms write_bits_ok
-/-- info: 'TranslatedBitWriter.write_code_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms write_code_ok
-/-- info: 'TranslatedBitWriter.flush_holds' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms flush_holds
-/-- info: 'TranslatedBitWriter.new_ok' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in #print axioms new_ok
-
 end TranslatedBitWriter

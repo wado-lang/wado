@@ -94,5 +94,3 @@ statements, not the proofs.
 - `rw` fails with "motive is not type correct" when an index's bound proof
   depends on the value it rewrites. Take the value as a variable with an
   equation before obtaining the fact that depends on it.
-- Lean 4.36 deprecates `if_neg` and `if_false`. Write
-  `simp only [h, ↓reduceIte]`.
