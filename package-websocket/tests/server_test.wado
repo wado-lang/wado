@@ -515,11 +515,15 @@ test "a client answered only once the program's own wait ends leaves the others 
     // The program decides on `/slow` once `/chat` has closed.
     let mut events: List<String> = [];
     let mut finished = 0;
+    // The worker drops `/done` once it is answered, which may close it before
+    // `Ready` comes.
+    let mut done_id: Option<ClientId> = null;
     while finished < 2 {
         match server.next().unwrap() {
             Connecting([id, request]) => {
                 server.accept(&id, null);
                 if request.target == "/done" {
+                    done_id = Option::Some(id);
                     finished += 1;
                 } else {
                     events.push(`connecting ${request.target}`);
@@ -528,6 +532,8 @@ test "a client answered only once the program's own wait ends leaves the others 
             Message([id, Text(text)]) => {
                 events.push(`text ${text}`);
                 server.send_text(&id, `echo ${text}`).unwrap();
+            },
+            Closed([id, _]) && done_id == Option::Some(id) => {
             },
             Closed([_, closure]) => {
                 events.push(`closed ${closure.code} ${closure.clean}`);
