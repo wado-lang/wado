@@ -1482,7 +1482,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) {
         assert_eq!(names.len(), args.len(), "every slot is named");
         assert_eq!(owners.len(), args.len(), "every slot is declared");
-        let space: Vec<(ParamRef, TypeId)> = names.iter().cloned().zip(args.iter().copied()).collect();
+        let space: Vec<(ParamRef, TypeId)> =
+            names.iter().cloned().zip(args.iter().copied()).collect();
         for (param, &owner) in owners.iter().zip(args) {
             for bound in &param.bounds {
                 if bound.assoc_types.is_empty() {

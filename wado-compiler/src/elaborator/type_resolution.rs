@@ -1347,19 +1347,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // Src<Item = I::Item>`) lead back here: the re-entrant ask states
         // nothing, and the projection stays abstract.
         let key = (of.base(), assoc.to_string());
-        self.unless_on_walk(|scope| &mut scope.assoc_binding_stack, key, |e| {
-            let mut out = Vec::new();
-            for (bound, space) in e.bound_closure_of(of).unwrap_or_default() {
-                for binding in bound.assoc_types.iter().filter(|b| b.name == assoc) {
-                    let ty = binding.ty.clone();
-                    let resolved = e.in_bound_frame(&bound, &space, |e| e.resolve_type(&ty));
-                    if resolved != TypeTable::UNKNOWN {
-                        out.push(resolved);
+        self.unless_on_walk(
+            |scope| &mut scope.assoc_binding_stack,
+            key,
+            |e| {
+                let mut out = Vec::new();
+                for (bound, space) in e.bound_closure_of(of).unwrap_or_default() {
+                    for binding in bound.assoc_types.iter().filter(|b| b.name == assoc) {
+                        let ty = binding.ty.clone();
+                        let resolved = e.in_bound_frame(&bound, &space, |e| e.resolve_type(&ty));
+                        if resolved != TypeTable::UNKNOWN {
+                            out.push(resolved);
+                        }
                     }
                 }
-            }
-            Some(out)
-        })
+                Some(out)
+            },
+        )
         .unwrap_or_default()
     }
 
