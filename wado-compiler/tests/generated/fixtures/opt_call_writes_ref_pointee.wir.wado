@@ -73,11 +73,11 @@ type "functype//opt_call_writes_ref_pointee.wado/$initialize_modules$cold0" = fn
 
 type "functype//opt_call_writes_ref_pointee.wado/via_value_holder$sroa[m.p]" = fn(ref "opt_call_writes_ref_pointee.wado//P", ref "opt_call_writes_ref_pointee.wado//P", bool) -> i32;  // TypeId(29)
 
-type "functype//opt_call_writes_ref_pointee.wado/write_through_value$sroa[m.p]" = fn(ref "opt_call_writes_ref_pointee.wado//P");  // TypeId(30)
+type "functype//opt_call_writes_ref_pointee.wado/across_opaque$sroa[r.x]" = fn(i32, bool) -> i32;  // TypeId(30)
 
 type "functype//opt_call_writes_ref_pointee.wado/via_mut_holder$sroa[m.p]" = fn(ref "opt_call_writes_ref_pointee.wado//P", ref "opt_call_writes_ref_pointee.wado//P", bool) -> i32;  // TypeId(31)
 
-type "functype//opt_call_writes_ref_pointee.wado/across_opaque$sroa[r.x]" = fn(i32, bool) -> i32;  // TypeId(32)
+type "functype//opt_call_writes_ref_pointee.wado/write_through_value$sroa[m.p]" = fn(ref "opt_call_writes_ref_pointee.wado//P");  // TypeId(32)
 
 type "functype//opt_call_writes_ref_pointee.wado/write_through$sroa[m.p]" = fn(ref "opt_call_writes_ref_pointee.wado//P");  // TypeId(33)
 
@@ -653,8 +653,14 @@ fn "opt_call_writes_ref_pointee.wado/via_value_holder$sroa[m.p]"(r, m, c) {
     return s + r.x;
 }
 
-fn "opt_call_writes_ref_pointee.wado/write_through_value$sroa[m.p]"(m) {
-    m.x = m.x + 1;
+fn "opt_call_writes_ref_pointee.wado/across_opaque$sroa[r.x]"(r, c) {
+    let s: i32;
+    s = 0;
+    if c {
+        s = r * 100;
+    }
+    "wasi/waitable-set-drop"("wasi/waitable-set-new"());
+    return s + r;
 }
 
 fn "opt_call_writes_ref_pointee.wado/via_mut_holder$sroa[m.p]"(r, m, c) {
@@ -667,14 +673,8 @@ fn "opt_call_writes_ref_pointee.wado/via_mut_holder$sroa[m.p]"(r, m, c) {
     return s + r.x;
 }
 
-fn "opt_call_writes_ref_pointee.wado/across_opaque$sroa[r.x]"(r, c) {
-    let s: i32;
-    s = 0;
-    if c {
-        s = r * 100;
-    }
-    "wasi/waitable-set-drop"("wasi/waitable-set-new"());
-    return s + r;
+fn "opt_call_writes_ref_pointee.wado/write_through_value$sroa[m.p]"(m) {
+    m.x = m.x + 1;
 }
 
 fn "opt_call_writes_ref_pointee.wado/write_through$sroa[m.p]"(m) {

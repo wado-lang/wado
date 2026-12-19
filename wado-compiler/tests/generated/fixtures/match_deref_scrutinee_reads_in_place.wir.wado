@@ -94,9 +94,9 @@ type "functype//match_deref_scrutinee_reads_in_place.wado/$cm_export__run" = fn(
 
 type "functype//match_deref_scrutinee_reads_in_place.wado/run$cold0" = fn(i32);  // TypeId(25)
 
-type "functype//match_deref_scrutinee_reads_in_place.wado/walk$sroa[rule.value]" = fn(ref "match_deref_scrutinee_reads_in_place.wado//Rule") -> i32;  // TypeId(26)
+type "functype//match_deref_scrutinee_reads_in_place.wado/$hole_fmt$match_deref_scrutinee_reads_in_place.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]" = fn(i32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(26)
 
-type "functype//match_deref_scrutinee_reads_in_place.wado/$hole_fmt$match_deref_scrutinee_reads_in_place.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]" = fn(i32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(27)
+type "functype//match_deref_scrutinee_reads_in_place.wado/walk$sroa[rule.value]" = fn(ref "match_deref_scrutinee_reads_in_place.wado//Rule") -> i32;  // TypeId(27)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(28)
 
@@ -213,19 +213,19 @@ n: "), used: 93 }, s1: struct.new "core:prelude/string.wado//String" { repr: arr
     unreachable;
 }
 
-fn "match_deref_scrutinee_reads_in_place.wado/walk$sroa[rule.value]"(rule) {
-    if ref.test "match_deref_scrutinee_reads_in_place.wado//Rule::S"(rule) {
-        return ref.cast "match_deref_scrutinee_reads_in_place.wado//Rule::S"(rule).payload_0.ids.used;
-    } else {
-        return ref.cast "match_deref_scrutinee_reads_in_place.wado//Rule::M"(rule).payload_0.alts.used;
-    }
-}
-
 fn "match_deref_scrutinee_reads_in_place.wado/$hole_fmt$match_deref_scrutinee_reads_in_place.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]"(t, index, f) {
     if @likely(index == 0) {
         "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(t, f);
     } else {
         unreachable;
+    }
+}
+
+fn "match_deref_scrutinee_reads_in_place.wado/walk$sroa[rule.value]"(rule) {
+    if ref.test "match_deref_scrutinee_reads_in_place.wado//Rule::S"(rule) {
+        return ref.cast "match_deref_scrutinee_reads_in_place.wado//Rule::S"(rule).payload_0.ids.used;
+    } else {
+        return ref.cast "match_deref_scrutinee_reads_in_place.wado//Rule::M"(rule).payload_0.alts.used;
     }
 }
 

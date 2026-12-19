@@ -210,9 +210,9 @@ type "functype//core:prelude/traits.wado/core:prelude/option.wado/Result<[i64,i6
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<opt_sroa_variant_return_embedded_err_return.wado/$tmpl$e00efdd92d831fc8,[core:prelude/option.wado/Result<[i64,i64],core:prelude/string.wado/String>]>" = fn(ref "opt_sroa_variant_return_embedded_err_return.wado//$tmpl$e00efdd92d831fc8") -> ref "core:prelude/string.wado//String";  // TypeId(75)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/format.wado/$tmpl$47518b5dd822a983,[i32]>" = fn(ref "core:prelude/format.wado//$tmpl$47518b5dd822a983") -> ref "core:prelude/string.wado//String";  // TypeId(76)
+type "functype//core:prelude/tuple.wado/[i64,i64]^core:prelude/traits.wado/Inspect::inspect" = fn(i64, i64, ref null "core:prelude/format.wado//Formatter");  // TypeId(76)
 
-type "functype//core:prelude/tuple.wado/[i64,i64]^core:prelude/traits.wado/Inspect::inspect" = fn(i64, i64, ref null "core:prelude/format.wado//Formatter");  // TypeId(77)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/format.wado/$tmpl$47518b5dd822a983,[i32]>" = fn(ref "core:prelude/format.wado//$tmpl$47518b5dd822a983") -> ref "core:prelude/string.wado//String";  // TypeId(77)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>" = fn(ref null "core:prelude/format.wado//Formatter", bool, ref "core:prelude/string.wado//String", i32) -> i32;  // TypeId(78)
 
@@ -1044,6 +1044,19 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_sroa_va
     return $mv_arg_1;
 }
 
+fn "core:prelude/tuple.wado/[i64,i64]^core:prelude/traits.wado/Inspect::inspect"($mv$self$0, $mv$self$1, f) {
+    let $load_1: ref "core:prelude/string.wado//String";
+    if f.alternate {
+        "core:prelude/tuple.wado/core:prelude/tuple.wado/inspect_tuple_alternate<[i64,i64]>"($mv$self$0, $mv$self$1, f);
+        return;
+    }
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized2"(local.tee $load_1(f.buf), global:core:prelude/tuple.wado::$const_obj_21);
+    "core:prelude/numeric.wado/i64::fmt_decimal$sroa[self.value]"($mv$self$0, f);
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"($load_1, global:core:prelude/tuple.wado::$const_obj_20);
+    "core:prelude/numeric.wado/i64::fmt_decimal$sroa[self.value]"($mv$self$1, f);
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized2"($load_1, global:core:prelude/tuple.wado::$const_obj_19);
+}
+
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/format.wado/$tmpl$47518b5dd822a983,[i32]>"(t) {
     let self_9: ref "core:prelude/string.wado//StrSlice";
     let $mv_arg_1: ref "core:prelude/string.wado//String";
@@ -1061,19 +1074,6 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelud
     self_9 = "core:prelude/format.wado/core:prelude/format.wado/$tmpl$47518b5dd822a983^core:prelude/reflect.wado/ReflectTemplate::tail"(t);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"($mv_arg_1, self_9.repr, self_9.start, self_9.end);
     return $mv_arg_1;
-}
-
-fn "core:prelude/tuple.wado/[i64,i64]^core:prelude/traits.wado/Inspect::inspect"($mv$self$0, $mv$self$1, f) {
-    let $load_1: ref "core:prelude/string.wado//String";
-    if f.alternate {
-        "core:prelude/tuple.wado/core:prelude/tuple.wado/inspect_tuple_alternate<[i64,i64]>"($mv$self$0, $mv$self$1, f);
-        return;
-    }
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized2"(local.tee $load_1(f.buf), global:core:prelude/tuple.wado::$const_obj_21);
-    "core:prelude/numeric.wado/i64::fmt_decimal$sroa[self.value]"($mv$self$0, f);
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"($load_1, global:core:prelude/tuple.wado::$const_obj_20);
-    "core:prelude/numeric.wado/i64::fmt_decimal$sroa[self.value]"($mv$self$1, f);
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized2"($load_1, global:core:prelude/tuple.wado::$const_obj_19);
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(self, is_negative, alt_prefix, digit_count) {
