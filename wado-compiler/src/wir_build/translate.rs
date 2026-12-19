@@ -3850,7 +3850,11 @@ fn return_every_exit(instrs: &mut [WirInstr], target_depth: u32, tail: Tail) -> 
             // A body a label opens ends where the instruction does; any other
             // child is an operand.
             other => other.for_each_labeled_body_mut(&mut |body, opened| {
-                let tail = if opened == 0 { Tail::IsOperand } else { inherited };
+                let tail = if opened == 0 {
+                    Tail::IsOperand
+                } else {
+                    inherited
+                };
                 return_every_exit(body, target_depth + opened, tail);
             }),
         }
