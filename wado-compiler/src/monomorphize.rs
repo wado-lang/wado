@@ -81,6 +81,10 @@ impl Templates {
         self.by_id.get(id)
     }
 
+    pub(crate) fn functions(&self) -> impl Iterator<Item = &Rc<RefCell<TirFunction>>> {
+        self.by_id.values()
+    }
+
     /// The templates with a body, which a transitive scan may instantiate.
     fn with_bodies(&self) -> Self {
         Self {
@@ -347,8 +351,9 @@ impl Monomorphization {
     }
 
     /// Drop what no run reached, and record the drop for the assert in
-    /// `lower`'s `Interner::resolve`.
-    pub fn finish(self, flat: &mut FlatPackage) {
+    /// `lower`'s `Interner::resolve`. The templates, which have left `flat`,
+    /// come back for the checks that judge a generic body as written.
+    pub(crate) fn finish(self, flat: &mut FlatPackage) -> Templates {
         let pool = self.monomorphizer.pool.by_key;
         compiler_trace!(
             "prelower_reach",
@@ -356,6 +361,7 @@ impl Monomorphization {
             pool.len()
         );
         flat.pruned.extend(pool.into_keys().map(FunctionId::from));
+        self.generic_functions
     }
 
     /// The error refusing a template whose instances never end, with the

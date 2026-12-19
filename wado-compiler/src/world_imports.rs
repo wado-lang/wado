@@ -1,12 +1,14 @@
 //! What an entry may import: every CM interface a function of its program
 //! brings in is one each world the entry targets can import.
 //!
-//! Judged over the monomorphized TIR, before any optimization, where every
-//! call names the instance it runs: a bound dispatch names the impl its type
-//! argument selects, and installing a handler builds closures calling the
-//! handler's methods. A function reaches what it calls, transitively, through
-//! the functions the author did not write. One the author wrote is judged on
-//! its own, so each interface is reported where it first comes in.
+//! Judged after monomorphization, before any optimization, over the instances
+//! and the templates they were made of: installing a handler builds closures
+//! calling the handler's methods. A function reaches what it calls,
+//! transitively, through the functions the author did not write. One the author
+//! wrote, generic or not, is judged on its own as written, so each interface is
+//! reported where it first comes in. A template's bound dispatch brings in
+//! nothing; in an instance, where it names the impl a type argument selects,
+//! what it brings in beyond the template is handed to the instance's caller.
 
 use crate::canonical::CmCallTarget;
 use crate::compiler_host::{Code, CompilerHost, Diagnostic, DiagnosticSpan, Severity};
@@ -14,10 +16,11 @@ use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::logger::Logger;
 use crate::module_source::ModuleSource;
+use crate::monomorphize::Templates;
 use crate::name::{FreeFunctionName, global_init_target};
 use crate::nir_package::AmbientStream;
-use crate::prelower_reach::{callees, function_key};
-use crate::tir::{DeclarationLookup, TirExpr, TirExprKind, TirFunction};
+use crate::prelower_reach::{Callee, callees, function_key};
+use crate::tir::{DeclarationLookup, TemplateId, TirExpr, TirExprKind, TirFunction};
 use crate::tir_visitor::TirRefVisitor;
 use crate::token::Span;
 use crate::world_conformance::ImportBound;
@@ -28,12 +31,13 @@ use crate::world_conformance::ImportBound;
 /// function against it. False once one is reported.
 pub(crate) fn check_world_imports<H: CompilerHost>(
     flat: &FlatPackage,
+    templates: &Templates,
     bounds: &[ImportBound],
     judged_apart: &IndexMap<ModuleSource, IndexSet<String>>,
     logger: &Logger<'_, H>,
 ) -> bool {
-    let authored = brought_by_authored(flat);
-    // An instance of a generic function is reported at its declaration once.
+    let authored = brought_by_authored(flat, templates);
+    // A declaration's `unchecked` twin is reported at the declaration too.
     let mut reported: IndexSet<(&ModuleSource, Span, &str, &str)> = IndexSet::default();
     let _judged_here = logger.judged_here();
     for bound in bounds {
@@ -78,8 +82,9 @@ struct Authored {
     brought: IndexSet<String>,
 }
 
-/// Every function of `flat` the author wrote, with what it brings in.
-fn brought_by_authored(flat: &FlatPackage) -> Vec<Authored> {
+/// Every function of `flat` and every template the author wrote, with what it
+/// brings in.
+fn brought_by_authored(flat: &FlatPackage, templates: &Templates) -> Vec<Authored> {
     let registry = &flat.cm_interface_registry;
     // A world function of a dependency component is under no interface.
     let interface_of = |identifier: &str| {
@@ -95,14 +100,25 @@ fn brought_by_authored(flat: &FlatPackage) -> Vec<Authored> {
             (stream.write_builtin(), interface)
         })
         .collect();
-    let borrowed: Vec<_> = flat.functions.iter().map(|f| f.borrow()).collect();
+    let borrowed: Vec<_> = (flat.functions.iter().chain(templates.functions()))
+        .map(|f| f.borrow())
+        .collect();
     let functions: IndexMap<FreeFunctionName, &TirFunction> = borrowed
         .iter()
         .map(|func| (function_key(func), &**func))
         .collect();
+    let templates: IndexMap<TemplateId, &FreeFunctionName> = (functions.iter())
+        .filter_map(|(key, func)| Some((func.template_id()?, key)))
+        .collect();
+    // A call in a template names the template it selects, under a name no
+    // function carries; a bound dispatch names neither, and brings in nothing.
+    let resolve = |callee: Callee| {
+        (functions.get_key_value(&callee.key).map(|(key, _)| key))
+            .or_else(|| templates.get(callee.template.as_ref()?).copied())
+    };
     let type_table = flat.type_table.borrow();
     let mut own: IndexMap<&FreeFunctionName, IndexSet<String>> = IndexMap::default();
-    let mut calls: IndexMap<&FreeFunctionName, Vec<FreeFunctionName>> = IndexMap::default();
+    let mut calls: IndexMap<&FreeFunctionName, Vec<&FreeFunctionName>> = IndexMap::default();
     for (key, func) in &functions {
         let mut imports = IndexSet::default();
         if let Some(stream) = DeclarationLookup::from(*func)
@@ -121,77 +137,138 @@ fn brought_by_authored(flat: &FlatPackage) -> Vec<Authored> {
             );
             calls.insert(
                 key,
-                callees(body, &type_table)
-                    .into_iter()
-                    .map(|c| c.key)
+                (callees(body, &type_table).into_iter())
+                    .filter_map(resolve)
                     .collect(),
             );
         }
         own.insert(key, imports);
     }
-    let authored_key = |key: &FreeFunctionName| {
-        (functions.get(key)).is_some_and(|f| AuthoredKind::of(f).is_some())
+    let roles: IndexMap<&FreeFunctionName, Role> = (functions.iter())
+        .map(|(key, func)| (key, Role::of(func, &templates)))
+        .collect();
+    let reach = Reach {
+        own,
+        calls,
+        roles,
     };
-    // What each function the author did not write brings in, through what
-    // it calls, up to the first function the author wrote.
-    let mut through = own.clone();
-    let mut callers: IndexMap<&FreeFunctionName, Vec<&FreeFunctionName>> = IndexMap::default();
-    for (caller, callees) in &calls {
-        if authored_key(caller) {
-            continue;
-        }
-        for callee in callees.iter().filter(|callee| !authored_key(callee)) {
-            callers.entry(callee).or_default().push(caller);
-        }
-    }
-    let mut work: Vec<&FreeFunctionName> = through.keys().copied().collect();
-    while let Some(callee) = work.pop() {
-        let brought = through[callee].clone();
-        for caller in callers.get(callee).into_iter().flatten() {
-            let caller_brings = through.entry(caller).or_default();
-            let before = caller_brings.len();
-            caller_brings.extend(brought.iter().cloned());
-            if caller_brings.len() != before {
-                work.push(caller);
-            }
-        }
-    }
+    // A template's body holds no instance, so what it brings in alone is
+    // settled before any instance hands anything on.
+    let alone = reach.gather_all(&reach.settle(None));
+    let handed = reach.settle(Some(&alone));
+    let judged = reach.gather_all(&handed);
     (functions.iter())
-        .filter_map(|(key, func)| Some((key, func, AuthoredKind::of(func)?)))
-        .map(|(key, func, kind)| {
-            let reached = (calls.get(key).into_iter().flatten())
-                .filter(|callee| !authored_key(callee))
-                .filter_map(|callee| through.get(callee))
-                .flatten();
-            Authored {
+        .filter_map(|(key, func)| match reach.roles[key] {
+            Role::Judged(kind) => Some(Authored {
                 kind,
                 module: func.module_source.clone(),
                 span: func.span,
-                brought: own[key].iter().chain(reached).cloned().collect(),
-            }
+                brought: judged[key].clone(),
+            }),
+            Role::Instance(_) | Role::Other => None,
         })
         .collect()
 }
 
+type Brought<'a> = IndexMap<&'a FreeFunctionName, IndexSet<String>>;
+
+/// How a function's imports reach a report.
+#[derive(Clone, Copy)]
+enum Role<'a> {
+    /// What the author wrote, judged as written and reported where it is.
+    Judged(AuthoredKind),
+    /// An instance of the template named: it hands its caller what the type
+    /// arguments the caller wrote select, beyond what the template brings in.
+    Instance(&'a FreeFunctionName),
+    /// What the author did not write: it hands its caller all it brings in.
+    Other,
+}
+
+impl<'a> Role<'a> {
+    fn of(func: &TirFunction, templates: &IndexMap<TemplateId, &'a FreeFunctionName>) -> Self {
+        if !func.module_source.is_program() {
+            return Self::Other;
+        }
+        if let Some(template) = func.instantiated_template() {
+            return Self::Instance(
+                templates
+                    .get(&template)
+                    .expect("an instance's template stays in the package"),
+            );
+        }
+        if func.def_id.is_some() {
+            return Self::Judged(AuthoredKind::Function);
+        }
+        match global_init_target(&func.name) {
+            Some(_) => Self::Judged(AuthoredKind::Initializer),
+            None => Self::Other,
+        }
+    }
+}
+
+/// Every function's own imports and the functions it calls.
+struct Reach<'a> {
+    own: Brought<'a>,
+    calls: IndexMap<&'a FreeFunctionName, Vec<&'a FreeFunctionName>>,
+    roles: IndexMap<&'a FreeFunctionName, Role<'a>>,
+}
+
+impl<'a> Reach<'a> {
+    /// What `key` brings in itself and is handed by what it calls.
+    fn gather(&self, key: &FreeFunctionName, handed: &Brought<'a>) -> IndexSet<String> {
+        let from_callees = (self.calls.get(key).into_iter().flatten())
+            .filter_map(|callee| handed.get(callee))
+            .flatten();
+        self.own[key].iter().chain(from_callees).cloned().collect()
+    }
+
+    fn gather_all(&self, handed: &Brought<'a>) -> Brought<'a> {
+        (self.own.keys())
+            .map(|key| (*key, self.gather(key, handed)))
+            .collect()
+    }
+
+    /// What each function hands its caller, to a fixed point. Without `alone`,
+    /// what a template brings in alone, an instance hands nothing on.
+    fn settle(&self, alone: Option<&Brought<'a>>) -> Brought<'a> {
+        let mut callers: IndexMap<&FreeFunctionName, Vec<&'a FreeFunctionName>> =
+            IndexMap::default();
+        for (caller, callees) in &self.calls {
+            for callee in callees {
+                callers.entry(*callee).or_default().push(*caller);
+            }
+        }
+        let mut handed: Brought<'a> = IndexMap::default();
+        let mut work: Vec<&'a FreeFunctionName> = self.own.keys().copied().collect();
+        while let Some(key) = work.pop() {
+            let hands = match (self.roles[key], alone) {
+                (Role::Judged(_), _) | (Role::Instance(_), None) => continue,
+                (Role::Other, _) => self.gather(key, &handed),
+                (Role::Instance(template), Some(alone)) => {
+                    let mut gathered = self.gather(key, &handed);
+                    gathered.retain(|fq| !alone[template].contains(fq));
+                    gathered
+                }
+            };
+            if handed.get(key) != Some(&hands) {
+                handed.insert(key, hands);
+                work.extend(callers.get(key).into_iter().flatten());
+            }
+        }
+        handed
+    }
+}
+
 /// What the author wrote that a function holds.
+#[derive(Clone, Copy)]
 enum AuthoredKind {
-    /// A declaration, or an instance of one.
+    /// A declaration, generic or not.
     Function,
     /// A global's initializer, judged whether or not anything reads it.
     Initializer,
 }
 
 impl AuthoredKind {
-    fn of(func: &TirFunction) -> Option<Self> {
-        if !func.module_source.is_program() || func.is_template() {
-            return None;
-        }
-        if func.def_id.is_some() {
-            return Some(Self::Function);
-        }
-        global_init_target(&func.name).map(|_| Self::Initializer)
-    }
-
     fn noun(&self) -> &'static str {
         match self {
             Self::Function => "function",

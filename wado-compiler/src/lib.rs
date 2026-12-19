@@ -2608,7 +2608,7 @@ fn build_after_load<H: CompilerHost>(
     }
 
     // === Phase 9: Monomorphize (FlatPackage → FlatPackage) ===
-    {
+    let templates = {
         let _span = logger.span("monomorphize");
         lower::contract_checks::check_marked_calls(&flat);
         let judged_whole = (import_bounds.iter())
@@ -2620,12 +2620,13 @@ fn build_after_load<H: CompilerHost>(
         link::assert_no_stub_shadowing(&flat.functions, "monomorphize");
         bind_monomorphized(&mut flat, &mut mono, logger)?;
         refuse_instances(mono.outranked_disagreement(&flat), logger)?;
-        mono.finish(&mut flat);
+        let templates = mono.finish(&mut flat);
         synthesis::traits::synthesize_monomorphized_fn_inspect_stubs(&mut flat);
         // Once every instance of `entry_index` names the entry type it was
         // reached at, through a generic caller or not.
         synthesis::worker_entries::synthesize_worker_entries(&mut flat);
-    }
+        templates
+    };
 
     // The last of monomorphization: each instance's literal patterns, judged
     // before erasure would let a newtype instance pass as its base.
@@ -2635,7 +2636,13 @@ fn build_after_load<H: CompilerHost>(
         LivenessScope::Package(package) => &package.judged_apart,
         LivenessScope::Compilation => &alone,
     };
-    if !world_imports::check_world_imports(&flat, &import_bounds, judged_apart, logger) {
+    if !world_imports::check_world_imports(
+        &flat,
+        &templates,
+        &import_bounds,
+        judged_apart,
+        logger,
+    ) {
         return Err(Bail);
     }
     for diag in stale_reference::stale_reference_diagnostics(&flat, &stale_reference_scope) {
