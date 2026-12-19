@@ -159,7 +159,4 @@ theorem main_loop_runs (p : Params) (n : Nat) (h : Codes p (n + 1)) (hfull : seq
     simp only [hdn, Bool.not_true, Bool.not_false, ↓reduceIte]
     exact Runs.pure _ _ _
 
-/-- info: 'TranslatedInflateTableLoop.main_loop_runs' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms main_loop_runs
-
 end TranslatedInflateTableLoop

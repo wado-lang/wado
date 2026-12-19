@@ -21,6 +21,16 @@ fn accepts_ref_mut<T: RefMut>(x: &mut T) -> i32 {
     return 1;
 }
 
+// `RefMut: Ref`, so a parameter bounded by `RefMut` alone answers `Ref`.
+fn ref_mut_answers_ref<T: RefMut>(x: &mut T) -> i32 {
+    return accepts_ref(x) + accepts_ref_mut(x);
+}
+
+test "RefMut implies Ref" {
+    let mut p = Point { x: 1, y: 2 };
+    assert ref_mut_answers_ref(&mut p) == 2;
+}
+
 test "Ref and RefMut hold for reference-identity types" {
     let mut p = Point { x: 1, y: 2 };
     let mut s: String = "hi";

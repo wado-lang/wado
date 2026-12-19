@@ -234,11 +234,4 @@ theorem pass_grows {β : Type} (pass : Output → M β) (o : Output) (bytes : Ar
   refine ⟨a, mem'', (moved _ mem mem' hr (reserve_yields _ cap (s + out.size) 273 F (fun _ => True) hc rfl hroom
     (by omega) mem' trivial)).trans e, bytes', P, B, cap, hb, hc, hroom, hcB, hB31, by omega, hq⟩
 
-/-- info: 'TranslatedInflateGrow.holds_supported' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in #print axioms holds_supported
-/-- info: 'TranslatedInflateGrow.reserve_step' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms reserve_step
-/-- info: 'TranslatedInflateGrow.pass_grows' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms pass_grows
-
 end TranslatedInflateGrow

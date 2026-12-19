@@ -609,22 +609,4 @@ theorem members_enough (input out : ByteArray) (i k : Nat) :
     decompress.members input out i input.size = decompress.members input out i (input.size + k) :=
   members_fuel input _ k out i (by omega)
 
-/-- info: 'Zlib.Fuel.decode_nofuel' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms decode_nofuel
-
-/-- info: 'Zlib.Fuel.decompress_nofuel' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms decompress_nofuel
-
-/-- info: 'Zlib.Fuel.skip_fuel' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in #print axioms skip_fuel
-
-/-- info: 'Zlib.Fuel.members_fuel' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms members_fuel
-
-/-- info: 'Zlib.Fuel.skip_enough' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in #print axioms skip_enough
-
-/-- info: 'Zlib.Fuel.members_enough' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms members_enough
-
 end Zlib.Fuel

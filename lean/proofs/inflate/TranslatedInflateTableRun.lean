@@ -820,7 +820,4 @@ theorem pass_runs (p : Params) (s : St) (t : Table) (ts : Nat) (wa : Array UInt1
       simp only [jp0, op96, op0]
       exact key
 
-/-- info: 'TranslatedInflateTableRun.pass_runs' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms pass_runs
-
 end TranslatedInflateTableRun

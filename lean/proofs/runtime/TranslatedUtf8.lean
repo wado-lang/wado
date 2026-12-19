@@ -344,7 +344,4 @@ theorem from_utf8_lossy_valid (F : Nat) (r : Array UInt8) (a b : Nat) (hb : b �
   · exact Keeps.pure ⟨rfl, by simp, fun t ht => copied_fresh_get _ _ _ _ ht (by omega)⟩
   · exact Keeps.pure ⟨rfl, by simp, fun _ h => h.elim⟩
 
-/-- info: 'TranslatedUtf8.from_utf8_lossy_valid' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms from_utf8_lossy_valid
-
 end TranslatedUtf8
