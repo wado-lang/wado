@@ -809,9 +809,10 @@ pub(super) fn takes_range_patterns(type_table: &TypeTable, scrutinee: TypeId) ->
 
 /// The float format of `scrutinee`, read through references and newtypes.
 fn float_format(scrutinee: TypeId, type_table: &TypeTable) -> Option<FloatFormat> {
-    type_table
-        .primitive_head(type_table.peel_refs(scrutinee))
-        .and_then(FloatFormat::of)
+    match type_table.get(type_table.matched_type(scrutinee)) {
+        ResolvedType::Primitive(p) => FloatFormat::of(*p),
+        _ => None,
+    }
 }
 
 /// The bits an integer literal names in `format`: its value, as an integer
@@ -901,7 +902,7 @@ fn limit_bits(owner: PrimitiveType, name: &str) -> (FloatFormat, u64) {
 /// head cannot: an unresolved type is reported where it is unresolved, and a
 /// type parameter is judged per instance, as `TirPattern::PerInstance`.
 pub(super) fn settles_literal_patterns(type_table: &TypeTable, scrutinee: TypeId) -> bool {
-    let head = type_table.held_type(scrutinee);
+    let head = type_table.matched_type(scrutinee);
     match type_table.get(head) {
         ResolvedType::Struct { type_args, .. } | ResolvedType::Variant { type_args, .. }
             if !type_args.is_empty() =>
@@ -977,14 +978,14 @@ fn pattern_literal_mismatch(
     scrutinee: TypeId,
     type_table: &TypeTable,
 ) -> Option<String> {
-    let head = type_table.held_type(scrutinee);
+    let scrutinee = type_table.peel_refs(scrutinee);
+    let head = type_table.matched_type(scrutinee);
     let expected = match lit {
         PatternLiteral::Int {
             owner: Some(owner), ..
         } => {
             let owner_type = TypeTable::primitive_type_id(*owner);
-            return (owner_type != type_table.peel_refs(scrutinee))
-                .then(|| owner.as_str().to_string());
+            return (owner_type != scrutinee).then(|| owner.as_str().to_string());
         }
         PatternLiteral::Int { .. }
             if !type_table.is_integer(head) && !type_table.is_wide_int(head) =>

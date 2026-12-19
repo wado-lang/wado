@@ -6223,6 +6223,15 @@ impl TypeTable {
         matches!(self.get(held), ResolvedType::Function { .. }).then_some(held)
     }
 
+    /// What a pattern on a value of `ty` matches against: its references
+    /// peeled, as match ergonomics peels them, then its newtypes. A pattern
+    /// does not read through a newtype whose base is a reference, as
+    /// [`Self::held_type`] does.
+    #[must_use]
+    pub fn matched_type(&self, ty: TypeId) -> TypeId {
+        self.representation_head(self.peel_refs(ty))
+    }
+
     /// What a value of `ty` holds, read through every reference and every
     /// newtype until neither is left: a newtype's base may be a reference
     /// (`type H = &T`).

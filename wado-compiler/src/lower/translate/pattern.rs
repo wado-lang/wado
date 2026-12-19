@@ -1452,7 +1452,7 @@ impl<'a> PatternLowerer<'a> {
         span: Span,
     ) -> TirExpr {
         // A newtype's `Eq` is the base's, so the call names the base.
-        let scrutinee = type_table.held_type(receiver.type_id);
+        let scrutinee = type_table.matched_type(receiver.type_id);
         let receiver_name = type_table.fq_base_type_name(scrutinee);
         // `String` writes no argument, its `Rhs` being the restated `Self`.
         let trait_name = if receiver_name == self.text_eq.string_name {
