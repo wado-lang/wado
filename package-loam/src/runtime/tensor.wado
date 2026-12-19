@@ -1030,6 +1030,10 @@ pub enum RowOp {
     Sum,
     /// Folded from negative infinity by `ieee754_max`.
     Max,
+    /// Folded from infinity by `ieee754_min`.
+    Min,
+    /// Multiplied from 1.0, in the row's order.
+    Prod,
 }
 
 /// A float element narrower than the f32 an [`Expr`] computes in.
@@ -1203,8 +1207,8 @@ impl Expr {
 
     /// The one value a reducing row kernel writes for a row of no elements,
     /// `operands[k]` the value per row operand `k` holds there, or `None` for
-    /// an operand along the row. A fold of nothing is its start, 0.0 for a
-    /// sum and negative infinity for a maximum.
+    /// an operand along the row. A fold of nothing is its start, as
+    /// [`RowOp`] gives it.
     pub fn over_empty_row(&self, operands: &List<Option<f32>>) -> f32 {
         let mut values: List<Option<f32>> = [];
         for let step of self.steps {
@@ -1380,6 +1384,20 @@ fn folded(op: RowOp, v: &Slice<f32>, n: i32) -> f32 {
                 max = f32::ieee754_max(max, value_at(v, j));
             }
             max;
+        },
+        _::Min => {
+            let mut min = f32::INFINITY;
+            for let j of 0..<n {
+                min = f32::ieee754_min(min, value_at(v, j));
+            }
+            min;
+        },
+        _::Prod => {
+            let mut product: f32 = 1.0;
+            for let j of 0..<n {
+                product *= value_at(v, j);
+            }
+            product;
         },
     };
 }

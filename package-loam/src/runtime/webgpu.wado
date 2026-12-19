@@ -6183,6 +6183,8 @@ fn fold_combine(kind: RowOp) -> [String, String] {
     return match kind {
         _::Sum => ["0.0", "acc + v"],
         _::Max => ["non_finite(0xff800000u)", "max(acc, v)"],
+        _::Min => ["non_finite(0x7f800000u)", "min(acc, v)"],
+        _::Prod => ["1.0", "acc * v"],
     };
 }
 

@@ -112,6 +112,25 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
     let [ex, ey] = cases::elementwise_inputs();
     let every = cases::elementwise(&mut gpu, &gpu.upload(&ex), &gpu.upload(&ey));
     println(`elementwise ${apart(&mut gpu, &every, &cases::elementwise(cpu, &cpu.upload(&ex), &cpu.upload(&ey)))}`);
+    // Compiled, each fold is a row kernel of the plan.
+    let every_program = cases::compiled_from(&mut gpu, |r| {
+        let rx = r.parameter::<f32, [cases::A]>(ex.extents);
+        let ry = r.parameter::<f32, [cases::A]>(ey.extents);
+        return r.finished([cases::elementwise(r, &rx, &ry).id]);
+    }, &[], &[]);
+    let [held_ex, held_ey] = [
+        gpu.upload(&ex),
+        gpu.upload(&ey),
+    ];
+    let compiled_every = gpu.executed(&every_program, &[
+        Any::F32(gpu.relabeled::<f32, [cases::A], Untyped>(&held_ex)),
+        Any::F32(gpu.relabeled::<f32, [cases::A], Untyped>(&held_ey)),
+    ], &[]);
+    println(`compiled elementwise ${apart(
+        &mut gpu,
+        &typed::<WebGpuBackend, f32, [cases::A]>(&gpu, &compiled_every[0]),
+        &cases::elementwise(cpu, &cpu.upload(&ex), &cpu.upload(&ey)),
+    )}`);
 
     // A profile times every dispatch, and changes nothing computed.
     let mut timed = WebGpuBackend::new().unwrap();

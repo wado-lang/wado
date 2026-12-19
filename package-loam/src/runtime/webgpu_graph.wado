@@ -74,6 +74,7 @@ use {
     Pair,
     Plan,
     binary_op,
+    row_op,
     compared_op,
     planned,
     replanned,
@@ -606,11 +607,7 @@ impl Graph for WebGpuBackend {
         if !E::is_float() {
             return hosted(self.cpu.reduce(&self.on_cpu(x), op, init, dims));
         }
-        let fold = match op {
-            _::Add && init.to_bits() == 0 => Option::Some(operand(0).row_sum(null)),
-            _::Maximum && init == f32::NEG_INFINITY => Option::Some(operand(0).row(RowOp::Max)),
-            _ => null,
-        };
+        let fold = row_op(op, init).map(|kind: RowOp| operand(0).row(kind));
         let view = self.device_view(x);
         if let Some(e) = fold && let Some(kept) = self.reduced(&view, &dims, &e.stored_as(E::kind())) {
             return Placed::Device(self.reshaped(&kept, &reduced_extents(&view.extents, &dims)));
