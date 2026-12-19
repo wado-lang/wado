@@ -24,7 +24,7 @@ test "every Kiln record names a grammar that exists" {
         records += 1;
         let record = from_string::<Record>(fs::read_to_string(&path).unwrap()).unwrap();
         if !fs::exists(&record.primary.path) {
-            orphans.push(path);
+            orphans.push(path.to_string());
         }
     }
     assert records > 100;

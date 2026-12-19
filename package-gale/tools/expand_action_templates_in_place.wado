@@ -44,10 +44,10 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit)
         if !category.type matches { _::Directory } {
             continue;
         }
-        let dir = fs::join(&GRAMMARS_ROOT, &category.name);
+        let dir = `${GRAMMARS_ROOT}/${category.name}`;
         for let name of grammar_names(&dir) {
             total += 1;
-            let path = fs::join(&dir, &name);
+            let path = `${dir}/${name}`;
             let text = match fs::read_to_string(&path) {
                 Ok(s) => s,
                 Err(e) => {

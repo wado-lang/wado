@@ -114,7 +114,7 @@ impl Cache {
         if !self.changed {
             return Result::Ok(());
         }
-        if let Some(dir) = fs::parent(path) && !dir.is_empty() {
+        if let Some(dir) = fs::Path::parse(path).map_err(|e| `${e}`)?.parent() {
             fs::create_dir_all(dir).map_err(|e| `${e}`)?;
         }
         let stored = Stored { extractor: self.extractor, entries: self.entries };

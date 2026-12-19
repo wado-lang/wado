@@ -431,9 +431,6 @@ fn "resource_store_in_loop.wado/$cm_binding__wasi:http/types@0.3.0#[static]respo
     $cm_handle_2 = headers.value;
     headers.value = 0;
     headers.backing = ref.null eq;
-    if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }
     "wasi/$wasi:http/types@0.3.0#[static]response.new"($cm_handle_2, $contents_disc, $contents_inner_0, trailers, $outptr);
     headers = struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr), backing: ref.null eq };
     $local_6 = struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr + 4), backing: ref.null eq };
@@ -488,9 +485,7 @@ fn "resource_store_in_loop.wado/$cm_export__handle"($p_0) {
     }
     $cm_handle_2 = held_189.value;
     "wasi/task-return:handle"(0, $cm_handle_2, 0, 0_i64, 0, 0, 0, 0);
-    drop("resource_store_in_loop.wado/$cm_future_write_core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }; $sroa_$pattern_temp_0_1_183, global:resource_store_in_loop.wado::$const_obj_0));
+    drop("resource_store_in_loop.wado/$cm_future_write_core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>"($sroa_$pattern_temp_0_1_183, global:resource_store_in_loop.wado::$const_obj_0));
     if ref.is_null(_sent) == 0 {
         if ref.is_null(_sent.backing) == 0 {
         } else {
@@ -501,10 +496,7 @@ fn "resource_store_in_loop.wado/$cm_export__handle"($p_0) {
         }
     }
     if ($p_0 == 0) == 0 {
-        if ref.is_null(ref.null eq) == 0 {
-        } else {
-            "wasi/resource-drop:wasi:http/types.wado#Request"($p_0);
-        }
+        "wasi/resource-drop:wasi:http/types.wado#Request"($p_0);
     }
 }
 
@@ -820,9 +812,9 @@ fn "resource_store_in_loop.wado/stored_before_some_exits$specialized0$dae[n]"() 
         }
     }
     $cm_handle_2 = 0;
-    b104: block {
-        l105: loop {
-            break_if b104 $cm_handle_2 == 0;
+    b101: block {
+        l102: loop {
+            break_if b101 $cm_handle_2 == 0;
             $moved_3 = "resource_store_in_loop.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields"();
             if ref.is_null(held) {
                 held = $moved_3;
@@ -839,9 +831,9 @@ fn "resource_store_in_loop.wado/stored_before_some_exits$specialized0$dae[n]"() 
                 $moved_3.value = 0;
                 $moved_3.backing = ref.null eq;
             }
-            break_if b104 $cm_handle_2 == 1;
+            break_if b101 $cm_handle_2 == 1;
             $cm_handle_2 = $cm_handle_2 + 1;
-            continue l105;
+            continue l102;
         };
     };
     if ref.is_null(held) == 0 {
@@ -872,9 +864,9 @@ fn "resource_store_in_loop.wado/stored_before_some_exits$specialized1$dae[n]"() 
         }
     }
     $cm_handle_2 = 0;
-    b112: block {
-        l113: loop {
-            break_if b112 $cm_handle_2 == 3;
+    b109: block {
+        l110: loop {
+            break_if b109 $cm_handle_2 == 3;
             $moved_3 = "resource_store_in_loop.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields"();
             if ref.is_null(held) {
                 held = $moved_3;
@@ -891,9 +883,9 @@ fn "resource_store_in_loop.wado/stored_before_some_exits$specialized1$dae[n]"() 
                 $moved_3.value = 0;
                 $moved_3.backing = ref.null eq;
             }
-            break_if b112 $cm_handle_2 == 1;
+            break_if b109 $cm_handle_2 == 1;
             $cm_handle_2 = $cm_handle_2 + 1;
-            continue l113;
+            continue l110;
         };
     };
     if ref.is_null(held) == 0 {
@@ -914,13 +906,13 @@ fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
     let w: i64;
     i = 0;
     $licm_arith_9 = len - 16;
-    b118: block {
-        l119: loop {
-            break_if b118 i > $licm_arith_9;
+    b115: block {
+        l116: loop {
+            break_if b115 i > $licm_arith_9;
             v = i8x16.replace_lane(15, i8x16.replace_lane(14, i8x16.replace_lane(13, i8x16.replace_lane(12, i8x16.replace_lane(11, i8x16.replace_lane(10, i8x16.replace_lane(9, i8x16.replace_lane(8, i8x16.replace_lane(7, i8x16.replace_lane(6, i8x16.replace_lane(5, i8x16.replace_lane(4, i8x16.replace_lane(3, i8x16.replace_lane(2, i8x16.replace_lane(1, i8x16.splat(builtin::array_get_value<u8>(arr, i)), builtin::array_get_value<u8>(arr, i + 1)), builtin::array_get_value<u8>(arr, i + 2)), builtin::array_get_value<u8>(arr, i + 3)), builtin::array_get_value<u8>(arr, i + 4)), builtin::array_get_value<u8>(arr, i + 5)), builtin::array_get_value<u8>(arr, i + 6)), builtin::array_get_value<u8>(arr, i + 7)), builtin::array_get_value<u8>(arr, i + 8)), builtin::array_get_value<u8>(arr, i + 9)), builtin::array_get_value<u8>(arr, i + 10)), builtin::array_get_value<u8>(arr, i + 11)), builtin::array_get_value<u8>(arr, i + 12)), builtin::array_get_value<u8>(arr, i + 13)), builtin::array_get_value<u8>(arr, i + 14)), builtin::array_get_value<u8>(arr, i + 15));
             builtin::store_v128(ptr + i, v);
             i = i + 16;
-            continue l119;
+            continue l116;
         };
     };
     if i <= (len - 8) {
@@ -928,9 +920,9 @@ fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
         builtin::store_i64(ptr + i, w);
         i = i + 8;
     }
-    b121: block {
-        l122: loop {
-            break_if b121 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
+    b118: block {
+        l119: loop {
+            break_if b118 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
             i = i + 1;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
@@ -939,15 +931,15 @@ fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
             i = i + 1;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
             i = i + 1;
-            continue l122;
+            continue l119;
         };
     };
-    b123: block {
-        l124: loop {
-            break_if b123 i >= len;
+    b120: block {
+        l121: loop {
+            break_if b120 i >= len;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
             i = i + 1;
-            continue l124;
+            continue l121;
         };
     };
 }
