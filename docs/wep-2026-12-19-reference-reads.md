@@ -44,10 +44,21 @@ cannot be copied implicitly in any case.
 
 ### The rule
 
-A reference is read as its referent only where the syntax shows the read: `*r`,
-and the postfix forms that name a part of the referent, `r.field`, `r.method()`
-and `r[i]`. Nothing else reads through a reference, and no expression converts
-implicitly except a literal (see [Literals](#a-string-literal-is-a-strslice-where-one-is-expected)).
+A reference is read as its referent only where the syntax shows the read. No
+expression converts implicitly except a literal (see
+[Literals](#a-string-literal-is-a-strslice-where-one-is-expected)). Every form
+that reaches through a reference today falls under one of these:
+
+| Form                                                    | Why it fits the rule                                                 |
+| ------------------------------------------------------- | -------------------------------------------------------------------- |
+| `*r`                                                    | the read itself                                                      |
+| `r.field`, `r.method()`, `r[i]`                         | the postfix names a part of the referent                             |
+| a pattern over a reference scrutinee (match ergonomics) | the pattern is the read, and its bindings are references             |
+| `for let x of r`                                        | the loop is the read, through the reference's `IntoIterator`         |
+| `&mut T` or `Shared<T>` where a `&T` is expected        | a reference becomes a reference with fewer rights, and reads nothing |
+
+All of these are kept. Anything else that reaches the referent without `*` is an
+error.
 
 ### Operators
 
@@ -59,10 +70,22 @@ carry no operators.
 A reference paired with a value has no operator. `&x == 1` and `v + 1` for
 `v: &i32` are errors, and the diagnostic tells the user to write `*v`.
 
+The prelude's blanket impls are the only operator impls a reference type has.
+An impl of an operator trait for `&T`, `&mut T` or `Shared<T>` written anywhere
+else is an error, since it would give a reference an operator its referent does
+not answer. `impl Eq<Tag> for &Item` is one; the impl goes on `Item`, and the
+caller writes `*r == tag`.
+
+An ordered collection keyed by a reference reads its keys through the
+reference. Nothing stops a write to a key the collection holds, and such a write
+misorders the collection. This holds for a `&T` key and a `Shared<T>` key
+alike.
+
 ### `==` does not span two types
 
-The impls and the supertrait listed in [Context](#context) are removed. `==`
-compares two values of one type, for `String` as for every other type.
+The impls and the supertrait listed in [Context](#context) are removed. The
+standard library's `==` then compares two values of one type, for `String` as
+for every other type.
 
 | Expression                        | Under this WEP                          |
 | --------------------------------- | --------------------------------------- |
@@ -109,12 +132,10 @@ its referent has, so a cell is `Ord` where `T` is, and `c < d` compares what the
 two hold. A cell paired with a value has no operator: `c == 1` is an error, and
 `*c == 1` is written instead.
 
-This replaces the rule of
-[Writable References](./wep-2026-11-27-writable-references.md) that a cell is
-not `Ord` because a reference is not. Its reason for leaving out `Hash` holds
-for `Ord` as well: a write to a cell changes what a `TreeMap` ordered it by, so
-a key holding a cell is not written while a map holds it. `Hash` is not an
-operator, and a cell stays without it.
+[Writable References](./wep-2026-11-27-writable-references.md) made a cell
+neither `Ord` nor `Hash` "as a reference is neither". That reason is parity with
+references, and it still holds: a reference is now `Ord` where its referent is,
+so a cell is too. A reference is still not `Hash`, so a cell stays without it.
 
 ### Arguments
 
@@ -131,11 +152,26 @@ takes a view or a reference, as `HashMap::get_str` does.
 
 1. Operators on reference pairs. Every operator the referent has is defined for
    `&T`, `&mut T` and `Shared<T>`, and a fixture states each one answering as
-   the referent does. `spec-memory.md` states that a cell is `Ord` where `T` is.
+   the referent does. An operator impl for a reference type outside the
+   prelude is an error, which `ref_equality_through_ref_impl.wado` and
+   `ref_impl_per_pointee.wado` state after their rewrite. `spec-memory.md`
+   states that a cell is `Ord` where `T` is, and `spec-standard-traits.md` the
+   ordered-key precondition.
 2. `impl From<String> for StrSlice`, string-literal patterns through the literal
    rule, and the removal of the cross-type impls and the `AsStrSlice: Eq<String>`
-   supertrait. Every use in the standard library and the packages is rewritten.
+   supertrait. Every use in the standard library and the packages is rewritten,
+   and so is every fixture that relied on them: `match_string_literal_text.wado`
+   and `match_string_literal_impl_module.wado` give `Tag` a `From<String>` to
+   keep matching a string-literal pattern.
    The specification states the new rule in `spec-standard-traits.md` (`Eq`,
    `AsStrSlice`), `spec-patterns.md` and `spec-traits.md`, and the cheatsheet
    follows.
 3. The diagnostic for an argument with one `&` too many, stated by a fixture.
+
+## Known gaps
+
+- `Eq` keeps its `Rhs` parameter, so a type that is not a reference may still
+  write `impl Eq<String> for Tag` and compare with another type. This WEP
+  removes the standard library's cross-type `Eq` impls and every operator impl
+  on a reference type outside the prelude. It does not decide whether `==` may
+  span two types that are not references. `Ord` already compares one type only.
