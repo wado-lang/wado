@@ -484,21 +484,14 @@ impl Query<'_> {
             }
         }
         // A projection satisfies what its trait declares of the associated
-        // type, by the declaration alone.
-        if let SolverType::Projection {
-            trait_: of, assoc, ..
-        } = ty
-            && program
-                .traits
-                .get(of)
-                .and_then(|def| def.assoc_bounds.get(assoc))
-                .is_some_and(|bounds| {
-                    bounds
-                        .iter()
-                        .any(|&bound| program.bound_reaches(bound, trait_, ty))
-                })
-        {
-            return Verdict::Holds(Holds::default());
+        // type, by the declaration alone, at the arguments it reaches the
+        // trait at.
+        if let SolverType::Projection { .. } = ty {
+            match self.declared_of(ty, trait_, args) {
+                Verdict::Holds(()) => return Verdict::Holds(Holds::default()),
+                Verdict::Unknown => *may_hold = true,
+                Verdict::Fails => {}
+            }
         }
         if let Some(head) = fact_head(program, ty)
             && let Some(fact) = program.facts.get(&(head, trait_))
@@ -850,6 +843,80 @@ impl Query<'_> {
         true
     }
 
+    /// Whether what `projection`'s trait declares of its associated type
+    /// answers `trait_` at `args`. Reached at the instance its base's bounds
+    /// name, it holds only where each instance they name answers.
+    fn declared_of(
+        &mut self,
+        projection: &SolverType,
+        trait_: TraitDeclId,
+        args: &[SolverType],
+    ) -> Verdict<()> {
+        let SolverType::Projection {
+            base,
+            trait_: of,
+            trait_args,
+            assoc,
+            args: own,
+        } = projection
+        else {
+            unreachable!("only a projection declares bounds of its own");
+        };
+        let program = self.program;
+        let instances = match trait_args {
+            Some(at) => vec![at.iter().cloned().map(Some).collect()],
+            None => self.instances_named(base, *of),
+        };
+        let mut answer = Verdict::Holds(());
+        for instance in instances {
+            let bounds = program.assoc_bounds_at(*of, *assoc, &instance, base, own);
+            let answered = any_of(bounds.iter().map(|bound| {
+                let bound = ParamBound {
+                    trait_: bound.trait_,
+                    args: bound.args.iter().map(|arg| self.normalized(arg)).collect(),
+                };
+                bound_answers(program, projection, &bound, trait_, args)
+            }));
+            match answered {
+                Verdict::Holds(()) => {}
+                Verdict::Unknown => answer = Verdict::Unknown,
+                Verdict::Fails => return Verdict::Fails,
+            }
+        }
+        answer
+    }
+
+    /// The instances of `trait_` the bounds in force on `base` reach it at,
+    /// one argument per its parameter; its defaults where none reaches it.
+    fn instances_named(
+        &self,
+        base: &SolverType,
+        trait_: TraitDeclId,
+    ) -> Vec<Vec<Option<SolverType>>> {
+        let program = self.program;
+        let mut instances = Vec::new();
+        if let SolverType::Param(index) = base {
+            for bound in self
+                .env
+                .param_bounds
+                .get(*index as usize)
+                .into_iter()
+                .flatten()
+            {
+                for written in program.args_reaching(bound, trait_, base) {
+                    let instance = program.args_at(trait_, &written, base);
+                    if !instances.contains(&instance) {
+                        instances.push(instance);
+                    }
+                }
+            }
+        }
+        if instances.is_empty() {
+            instances.push(program.args_at(trait_, &[], base));
+        }
+        instances
+    }
+
     /// What `answer`, `subject`'s `trait_` at `args`, binds `assoc` to: the
     /// impl's member, or for a parameter what the bounds in force at those
     /// arguments pin, the projection itself where they pin none. `None` where
@@ -884,6 +951,7 @@ impl Query<'_> {
                 None => SolverType::Projection {
                     base: Box::new(subject.clone()),
                     trait_,
+                    trait_args: program.args_at(trait_, args, subject).into_iter().collect(),
                     assoc,
                     args: Vec::new(),
                 },
@@ -980,6 +1048,7 @@ impl Query<'_> {
                     let projection = SolverType::Projection {
                         base: Box::new(SolverType::Param(index as u32)),
                         trait_: pin.trait_,
+                        trait_args: None,
                         assoc: pin.assoc,
                         args: Vec::new(),
                     };
@@ -1185,20 +1254,36 @@ impl Query<'_> {
     /// binds: `<Ints as Src>::Item` is `i32` under `impl Src for Ints`, and a
     /// family's member is its binding at the projection's arguments. A
     /// projection off a parameter is what the parameter's bounds state for
-    /// it, and stays as written where they state nothing, or disagree: a
-    /// projection names no trait arguments, so it cannot pick between
+    /// it at the arguments the projection reaches the trait at, and stays as
+    /// written where they state nothing, or disagree: one reached at the
+    /// instance its base's bounds name cannot pick between
     /// `C: Conv<i32, Out = A> + Conv<String, Out = B>`.
     fn normalized(&mut self, ty: &SolverType) -> SolverType {
         match ty {
             SolverType::Projection {
                 base,
                 trait_,
+                trait_args,
                 assoc,
                 args,
             } => {
                 let base = self.normalized(base);
+                let trait_args: Option<Vec<SolverType>> = trait_args
+                    .as_ref()
+                    .map(|at| at.iter().map(|a| self.normalized(a)).collect());
+                let program = self.program;
+                let at = |written: &[SolverType]| {
+                    trait_args.as_ref().is_none_or(|at| {
+                        let said = program.args_at(*trait_, written, &base);
+                        said.len() == at.len()
+                            && said
+                                .iter()
+                                .zip(at)
+                                .all(|(said, at)| said.as_ref() == Some(at))
+                    })
+                };
                 if let SolverType::Param(index) = base
-                    && let Some(stated) = stated_pin(self.env, index, *trait_, *assoc, |_| true)
+                    && let Some(stated) = stated_pin(self.env, index, *trait_, *assoc, at)
                     && !self.following.contains(ty)
                 {
                     self.following.push(ty.clone());
@@ -1207,7 +1292,10 @@ impl Query<'_> {
                     return read;
                 }
                 let args: Vec<SolverType> = args.iter().map(|a| self.normalized(a)).collect();
-                let member = match self.holds(&base, *trait_, &[]) {
+                let written = trait_args
+                    .as_ref()
+                    .map_or_else(Vec::new, |at| program.written_args(*trait_, at));
+                let member = match self.holds(&base, *trait_, &written) {
                     Verdict::Holds(held) => held.assoc_at(*assoc, &args),
                     Verdict::Fails | Verdict::Unknown => None,
                 };
@@ -1216,6 +1304,7 @@ impl Query<'_> {
                     None => SolverType::Projection {
                         base: Box::new(base),
                         trait_: *trait_,
+                        trait_args,
                         assoc: *assoc,
                         args,
                     },
@@ -1924,7 +2013,9 @@ enum Through {
 }
 
 /// The base and arguments of `a` and of `b`, paired, where both project one
-/// associated type at as many arguments; `None` otherwise.
+/// associated type at as many arguments; `None` otherwise. The trait's
+/// arguments pair where both spell them: one reached at the instance its
+/// base's bounds name is the other's instance.
 fn projection_parts<'t>(
     a: &'t SolverType,
     b: &'t SolverType,
@@ -1933,12 +2024,14 @@ fn projection_parts<'t>(
         SolverType::Projection {
             base,
             trait_,
+            trait_args,
             assoc,
             args,
         },
         SolverType::Projection {
             base: b_base,
             trait_: b_trait,
+            trait_args: b_trait_args,
             assoc: b_assoc,
             args: b_args,
         },
@@ -1946,10 +2039,17 @@ fn projection_parts<'t>(
     else {
         return None;
     };
+    let at: &[SolverType] = match (trait_args, b_trait_args) {
+        (Some(at), Some(b_at)) if at.len() != b_at.len() => return None,
+        (Some(at), Some(_)) => at,
+        (None, _) | (_, None) => &[],
+    };
+    let b_at = b_trait_args.as_deref().unwrap_or_default();
     (trait_ == b_trait && assoc == b_assoc && args.len() == b_args.len()).then(|| {
         [(&**base, &**b_base)]
             .into_iter()
             .chain(args.iter().zip(b_args))
+            .chain(at.iter().zip(b_at))
             .collect()
     })
 }
@@ -1963,8 +2063,15 @@ fn params_past(ty: &SolverType) -> u32 {
             inner.iter().map(params_past).max().unwrap_or(0)
         }
         SolverType::Ref { inner, .. } => params_past(inner),
-        SolverType::Projection { base, args, .. } => args
+        SolverType::Projection {
+            base,
+            trait_args,
+            args,
+            ..
+        } => trait_args
             .iter()
+            .flatten()
+            .chain(args)
             .map(params_past)
             .fold(params_past(base), u32::max),
     }
@@ -2102,7 +2209,7 @@ impl Unifier {
                 SolverType::open_row_meets(written, row)
             }
             (SolverType::Projection { .. }, _) | (_, SolverType::Projection { .. }) => {
-                if a == b {
+                if a.agrees(&b) {
                     return true;
                 }
                 if a.is_open() || b.is_open() {
