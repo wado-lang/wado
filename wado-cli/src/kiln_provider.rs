@@ -611,13 +611,9 @@ fn spelled_from(base: &Path, path: String) -> String {
     if is_remote(&path) {
         return path;
     }
-    let base = normalize_path(base);
     // `join` replaces on an absolute path, so this lands both kinds on the
-    // same footing. Normalized first: diffing components that still carry
-    // `.`/`..` yields nonsense like `.././foo.wado`, which resolves to nothing
-    // and quietly makes every later run a miss.
-    let target = normalize_path(&base.join(&path));
-    relative_path(&base, &target)
+    // same footing.
+    relative_path(base, &base.join(&path))
 }
 
 /// The digest the lock `host` reads URLs through pins all of `url` to. A

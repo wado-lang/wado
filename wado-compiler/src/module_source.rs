@@ -11,10 +11,11 @@ use crate::compiler_host::{
 use crate::hashmap;
 use crate::intern::{InternedStr, StringInterner};
 use crate::loader::{LoadError, strip_kiln_scheme};
-use crate::module_path::{canonicalize_entry_point, is_package_namespace, module_parent_dir};
+use crate::module_path::{
+    canonicalize_entry_point, is_package_namespace, module_parent_dir, spelled_from,
+};
 use crate::name::{DeclaredHead, effect_namespace, packaged_module_name};
 use crate::parallel::lock;
-use crate::path::{normalize, relative_path};
 use crate::primitive::PrimitiveType;
 use crate::remote::is_remote;
 use crate::stdlib::{ALL_CORE_WASM_ASSETS, BINDING_MODULE_PATHS, CORE_MODULE_PATHS};
@@ -22,6 +23,7 @@ use crate::token::Span;
 use std::fmt;
 use std::sync::{Arc, LazyLock, Mutex};
 use unicode_normalization::UnicodeNormalization;
+use wado_path_pattern::spelling;
 
 /// Sentinel `Arc<str>` for `ModuleSource::default()` placeholders.
 /// Distinct identity from any real interned core name (no real module
@@ -965,7 +967,7 @@ pub enum ModuleSource {
     },
     /// A module read from a file the entry reaches by a path.
     Local {
-        /// The file, relative to the host's base (e.g., "./geometry.wado").
+        /// The file, folded and relative to the host's base (e.g., "geometry.wado").
         path: InternedStr,
         /// The module's name, as [`ModuleSourceInterner`] makes it. Not part
         /// of identity, which is `path`; the two answer for each other.
@@ -1471,7 +1473,7 @@ impl ModuleSource {
     ///
     /// Examples:
     /// - `ModuleSource::prelude().qualify_name("Option")` → `"core:prelude//Option"`
-    /// - `interner.local("./geometry.wado").qualify_name("Point")` → `"geometry.wado//Point"`
+    /// - `interner.local("geometry.wado").qualify_name("Point")` → `"geometry.wado//Point"`
     /// - `interner.entry_point("main.wado").qualify_name("Foo")` → `"main.wado//Foo"`
     #[must_use]
     pub fn qualify_name(&self, name: &str) -> String {
@@ -1559,25 +1561,17 @@ fn file_name(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
 
-/// `file` in the directory `dir`, both relative paths, with no leading `./`.
+/// `file` in the directory `dir`, both relative paths the host spelled.
 fn join_dir(dir: &str, file: &str) -> String {
     if dir.is_empty() {
         return file.to_string();
     }
-    without_dot(normalize(&format!("{dir}/{file}")))
+    spelling::join(dir, file).expect("the host spells paths that fold")
 }
 
-/// `path` spelled from `root`, both relative to the host's base, with no
-/// leading `./`.
+/// `path` spelled from `root`, both relative to the host's base.
 fn from_root(root: &str, path: &str) -> String {
-    without_dot(relative_path(root, path))
-}
-
-fn without_dot(path: String) -> String {
-    match path.strip_prefix("./") {
-        Some(inside) => inside.to_string(),
-        None => path,
-    }
+    spelled_from(root, path)
 }
 
 /// The file a Kiln redirect's `uri` names, as the host reads it: a `kiln:` URI
@@ -1808,7 +1802,7 @@ mod tests {
 
     impl PackageHost for Tree {
         fn module_dir(&self, path: &str) -> ModuleDir {
-            let dir = normalize(&format!("{}/{}", self.base, module_parent_dir(path)));
+            let dir = spelling::join(self.base, module_parent_dir(path)).unwrap();
             let packages = [
                 ("app", Some("acme:app@0.1.0")),
                 ("dep", Some("acme:dep@0.2.0")),
@@ -1829,7 +1823,7 @@ mod tests {
             });
             ModuleDir {
                 package,
-                path: without_dot(relative_path(self.base, &dir)),
+                path: spelled_from(self.base, &dir),
             }
         }
 
@@ -1861,7 +1855,7 @@ mod tests {
         }
         let mut interner = ModuleSourceInterner::new();
         interner.set_dependencies(index);
-        interner.bound_packages("./main.wado", host);
+        interner.bound_packages("main.wado", host);
         interner
     }
 
@@ -1875,7 +1869,7 @@ mod tests {
                 ("lib:fork", "../../fork/src/lib.wado"),
             ],
         );
-        let entry = interner.entry_point("./main.wado");
+        let entry = interner.entry_point("main.wado");
         let dep = interner.resolve_dependency(&entry, "acme:dep").unwrap();
         let fork = interner.resolve_dependency(&entry, "lib:fork").unwrap();
         assert_eq!(interner.claim(&dep, &host), Ok(()));
@@ -1900,7 +1894,7 @@ mod tests {
                 ("lib:fork", "../../fork/src/lib.wado"),
             ],
         );
-        let entry = interner.entry_point("./main.wado");
+        let entry = interner.entry_point("main.wado");
         let fork = interner.resolve_dependency(&entry, "lib:fork").unwrap();
         assert_eq!(interner.claim(&fork, &host), Ok(()));
         let dep = interner.resolve_dependency(&entry, "acme:dep").unwrap();
@@ -1911,7 +1905,7 @@ mod tests {
     fn a_checkout_reached_by_a_path_claims_its_package_too() {
         let host = Tree { base: "app/src" };
         let mut interner = interner_with(&host, &[("acme:dep", "../../dep/src/lib.wado")]);
-        let entry = interner.entry_point("./main.wado");
+        let entry = interner.entry_point("main.wado");
         let dep = interner.resolve_dependency(&entry, "acme:dep").unwrap();
         assert_eq!(interner.claim(&dep, &host), Ok(()));
         let fork = interner.place("../../fork/src/lib.wado", &host);
@@ -1928,7 +1922,7 @@ mod tests {
                 ("lib:dep3", "../../next/src/lib.wado"),
             ],
         );
-        let entry = interner.entry_point("./main.wado");
+        let entry = interner.entry_point("main.wado");
         for key in ["lib:dep2", "lib:dep3"] {
             let source = interner.resolve_dependency(&entry, key).unwrap();
             assert_eq!(interner.claim(&source, &host), Ok(()), "{key}");
@@ -1939,7 +1933,7 @@ mod tests {
     fn a_module_is_named_where_it_lies_and_read_where_it_was_reached() {
         let host = Tree { base: "app/src" };
         let mut interner = ModuleSourceInterner::new();
-        interner.bound_packages("./main.wado", &host);
+        interner.bound_packages("main.wado", &host);
         let entry = interner.entry_point("/abs/app/src/main.wado");
         assert_eq!(entry.to_string(), "acme:app@0.1.0/src/main.wado");
         assert_eq!(entry.source_path(), "/abs/app/src/main.wado");
@@ -1967,7 +1961,7 @@ mod tests {
     fn a_program_in_no_package_names_its_modules_from_its_own_directory() {
         let host = Tree { base: "loose" };
         let mut interner = ModuleSourceInterner::new();
-        interner.bound_packages("./main.wado", &host);
+        interner.bound_packages("main.wado", &host);
         assert_eq!(interner.entry_point("main.wado").to_string(), "main.wado");
         let named = |interner: &mut ModuleSourceInterner, path: &str| {
             interner.place(path, &host).to_string()
@@ -2047,9 +2041,9 @@ mod tests {
 
     #[test]
     fn a_local_module_outside_the_package_root_is_another_package() {
-        let root_of = |path: &str| match path.rsplit_once('/').map(|(dir, _)| dir) {
-            Some(".") => Some("/app".to_string()),
-            Some("../other") => Some("/other".to_string()),
+        let root_of = |path: &str| match path.rsplit_once('/').map_or("", |(dir, _)| dir) {
+            "" => Some("/app".to_string()),
+            "../other" => Some("/other".to_string()),
             _ => None,
         };
         let root = TestPackages {
@@ -2072,13 +2066,13 @@ mod tests {
             indexes: [("/other".to_string(), other)].into_iter().collect(),
         };
         let mut interner = ModuleSourceInterner::new();
-        interner.bound_packages("./main.wado", &root);
-        let a = interner.place("./a.wado", &counting);
+        interner.bound_packages("main.wado", &root);
+        let a = interner.place("a.wado", &counting);
         let o = interner.place("../other/o.wado", &counting);
         let p = interner.place("../other/p.wado", &counting);
         let s = interner.place("../loose/s.wado", &counting);
         let t = interner.place("../loose/t.wado", &counting);
-        assert_eq!(interner.place("./a.wado", &counting), a);
+        assert_eq!(interner.place("a.wado", &counting), a);
         // The entry's own directory was asked when its packages were bounded;
         // `/other`'s lib's directory, when `/other` was indexed.
         assert_eq!(asked.get(), 3, "once per directory");
@@ -2119,7 +2113,7 @@ mod tests {
             };
             index.packages.insert(lib.to_string(), package);
             interner.set_dependencies(index);
-            interner.bound_packages("./main.wado", &root);
+            interner.bound_packages("main.wado", &root);
             interner
         };
         let manifest = DependencyManifest {
@@ -2165,7 +2159,7 @@ mod tests {
             .collect(),
         };
         let mut interner = ModuleSourceInterner::new();
-        interner.bound_packages("./main.wado", &host);
+        interner.bound_packages("main.wado", &host);
         let x = interner.place("../b/x.wado", &host);
         interner.place("../a/y.wado", &host);
         let z = interner.place("../b/sub/z.wado", &host);

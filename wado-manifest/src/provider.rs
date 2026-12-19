@@ -3,7 +3,9 @@ use std::future::Future;
 
 use indexmap::IndexMap;
 
-use crate::manifest::{Manifest, is_absolute, join_path};
+use wado_path_pattern::spelling;
+
+use crate::manifest::{Manifest, join_path};
 use crate::version::Version;
 
 /// Information about a registry package at a specific version.
@@ -228,10 +230,15 @@ impl Default for InMemoryDependencyProvider {
 }
 
 /// `path` from `directory` of a repository, as a directory from its root (`""`
-/// for the root itself). `None` when it climbs out of the repository.
+/// for the root itself). `None` when it climbs out of the repository or the
+/// spelling refuses it.
 fn repository_join(directory: &str, path: &str) -> Option<String> {
-    let joined = join_path(directory, path);
-    (joined != ".." && !joined.starts_with("../") && !is_absolute(&joined)).then_some(joined)
+    let joined = join_path(directory, path).ok()?;
+    if joined == "." {
+        return Some(String::new());
+    }
+    (joined != ".." && !joined.starts_with("../") && !spelling::is_rooted(&joined))
+        .then_some(joined)
 }
 
 // Inner map key combining a commit SHA with an optional subdirectory, so a

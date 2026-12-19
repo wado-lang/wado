@@ -9,9 +9,12 @@ use sha2::{Digest, Sha256};
 use crate::ast::{AttrEntry, AttrObject, AttrValue, ImportAttributes, Module, UseDecl, attr_value};
 use crate::compiler_host::{Code, Diagnostic, Severity};
 use crate::hashmap::IndexMap;
-use crate::module_path::{is_package_namespace, resolve_module_path, split_exported_file};
-use crate::path::{is_cwd_relative, normalize, relative_path};
+use crate::module_path::{
+    is_package_namespace, resolve_module_path, spelled_from, split_exported_file,
+};
+use crate::path::is_cwd_relative;
 use crate::remote::{Integrity, is_remote, pin_of, url_fault};
+use wado_path_pattern::spelling::{self, SpellingError};
 
 use super::cache::{encode_written_options, hex_digest};
 use super::invocation::{
@@ -74,7 +77,7 @@ impl InvocationIndex {
     /// responsible for keeping the set of recorded invocations conflict-free
     /// (see [`collect_inline_invocations`]).
     pub fn insert(&mut self, decl_file: &str, from: &str, entry_uri: &str) {
-        let from = InvocationPath::normalize(from).as_str().to_string();
+        let from = InvocationPath::literal(from).0;
         self.entries
             .insert((decl_file.to_string(), from), entry_uri.to_string());
     }
@@ -97,7 +100,7 @@ impl InvocationIndex {
     /// matches.
     #[must_use]
     pub fn redirect(&self, decl_file: &str, from: &str) -> Option<&str> {
-        let from = InvocationPath::normalize(from).as_str().to_string();
+        let from = InvocationPath::literal(from).0;
         self.entries
             .get(&(decl_file.to_string(), from))
             .map(String::as_str)
@@ -421,8 +424,8 @@ fn lower_inline(
 
     // The literal source string keys the loader redirect (frame-independent);
     // `from` is the same path resolved relative to the declaring file.
-    let source = InvocationPath::normalize(&use_decl.source);
     let from = resolve_source(clause, &use_decl.source, "from", &mut located, &mut errors);
+    let source = InvocationPath::literal(&use_decl.source);
     let integrity = lower_pin(
         attrs
             .entries
@@ -659,7 +662,7 @@ fn resolve_source(
                     use_decl,
                     format!("kiln: `{field}`: {reason}"),
                 ));
-                InvocationPath::normalize(raw)
+                InvocationPath(raw.to_string())
             }
         };
     }
@@ -671,10 +674,11 @@ fn resolve_source(
                 format!("kiln: `{field}` {reason}, got `{raw}`"),
             ));
         }
-        return InvocationPath::normalize(raw);
+        return InvocationPath(raw.to_string());
     }
     if is_remote(module_path) && is_cwd_relative(raw) {
-        return InvocationPath::normalize(&resolve_module_path(module_path, raw));
+        let resolved = resolve_module_path(module_path, raw).expect("a URL base joins as a URL");
+        return InvocationPath(resolved);
     }
     let local = resolve_or_reject(module_path, raw, manifest_root, field, use_decl, errors);
     let named = clause.named(&local);
@@ -693,8 +697,10 @@ impl Clause<'_> {
             return path.clone();
         }
         assert!(!manifest_dir.is_empty(), "a package root needs its anchor");
-        let anchored = |path: &str| normalize(&format!("{manifest_dir}/{path}"));
-        InvocationPath::normalize(&relative_path(&anchored(root), &anchored(path.as_str())))
+        let anchored = |path: &str| {
+            spelling::join(manifest_dir, path).expect("both spellings were checked where read")
+        };
+        InvocationPath(spelled_from(&anchored(root), &anchored(path.as_str())))
     }
 }
 
@@ -723,13 +729,20 @@ fn lower_pin(
 /// the provider/pipeline can read it as `manifest_root.join(path)`. Callers
 /// must ensure `raw` is `./`/`../`-prefixed (the `module` form gates on the
 /// prefix; `from`/`inputs`/`output_dir` go through [`resolve_or_reject`]).
-fn resolve_decl_relative(module_path: &str, raw: &str, manifest_root: &str) -> InvocationPath {
-    from_manifest_root(manifest_root, &resolve_module_path(module_path, raw))
+fn resolve_decl_relative(
+    module_path: &str,
+    raw: &str,
+    manifest_root: &str,
+) -> Result<InvocationPath, SpellingError> {
+    Ok(from_manifest_root(
+        manifest_root,
+        &resolve_module_path(module_path, raw)?,
+    ))
 }
 
 /// `path`, spelled as a module's key is, re-anchored to the manifest root.
 fn from_manifest_root(manifest_root: &str, path: &str) -> InvocationPath {
-    InvocationPath::normalize(&relative_path(manifest_root, path))
+    InvocationPath(spelled_from(manifest_root, path))
 }
 
 /// Resolve a `from` / `inputs` / `output_dir` path, enforcing the Wado path
@@ -746,15 +759,16 @@ fn resolve_or_reject(
     use_decl: &UseDecl,
     errors: &mut Vec<Diagnostic>,
 ) -> InvocationPath {
-    if is_cwd_relative(raw) {
-        return resolve_decl_relative(module_path, raw, manifest_root);
-    }
-    errors.push(use_error(
-        module_path,
-        use_decl,
-        format!("kiln: `{field}` must be a relative path starting with `./` or `../`, got `{raw}`"),
-    ));
-    InvocationPath::normalize(raw)
+    let message = if is_cwd_relative(raw) {
+        match resolve_decl_relative(module_path, raw, manifest_root) {
+            Ok(path) => return path,
+            Err(reason) => format!("kiln: `{field}`: `{raw}`: {reason}"),
+        }
+    } else {
+        format!("kiln: `{field}` must be a relative path starting with `./` or `../`, got `{raw}`")
+    };
+    errors.push(use_error(module_path, use_decl, message));
+    InvocationPath(raw.to_string())
 }
 
 /// Read an optional string field (`version` / `registry`) from the inline
@@ -816,11 +830,17 @@ fn lower_module_specifier(
             ));
             return None;
         }
-        return Some(GeneratorModule::LocalPath(resolve_decl_relative(
-            module_path,
-            spec,
-            manifest_root,
-        )));
+        return match resolve_decl_relative(module_path, spec, manifest_root) {
+            Ok(path) => Some(GeneratorModule::LocalPath(path)),
+            Err(reason) => {
+                errors.push(use_error(
+                    module_path,
+                    use_decl,
+                    format!("kiln: `generator.module`: `{spec}`: {reason}"),
+                ));
+                None
+            }
+        };
     }
     // A `[build-dependencies]` specifier: an open coordinate (`ns:name[@ver]`)
     // or a `lib:nickname` indirection, which the host resolves against
@@ -2016,8 +2036,13 @@ mod tests {
 
     #[test]
     fn resolve_decl_relative_keeps_an_absolute_declaring_module_absolute() {
-        let p = resolve_decl_relative("/home/u/dep/main.wado", "./x.g4", "a/b");
+        let p = resolve_decl_relative("/home/u/dep/main.wado", "./x.g4", "a/b").unwrap();
         assert_eq!(p.as_str(), "/home/u/dep/x.g4");
+    }
+
+    #[test]
+    fn resolve_decl_relative_refuses_a_drive_relative_spelling() {
+        assert!(resolve_decl_relative("main.wado", "./C:x.g4", ".").is_err());
     }
 
     #[test]
@@ -2052,7 +2077,8 @@ mod tests {
             ("main.wado", "./schema.g4", "./", "schema.g4"),
         ];
         for (module, raw, root, expected) in cases {
-            assert_eq!(resolve_decl_relative(module, raw, root).as_str(), expected);
+            let path = resolve_decl_relative(module, raw, root).unwrap();
+            assert_eq!(path.as_str(), expected);
         }
     }
 

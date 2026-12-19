@@ -8,10 +8,10 @@ use crate::hashmap::IndexMap;
 use crate::kiln::cache::{encode_options_canonical, encode_written_options};
 use crate::kiln::inline::default_output_dir;
 use crate::kiln::options_check::CanonicalOptions;
-use crate::path;
 use crate::remote::{Integrity, is_remote};
 use crate::token::Span;
 use std::fmt;
+use wado_path_pattern::spelling::{self, SpellingError};
 
 /// The `core:kiln/generator` world FQ name: what a generator package declares
 /// in `[world]`, and the target world its source is analyzed under.
@@ -41,30 +41,41 @@ pub fn spec_key(spec: &str) -> &str {
     parse_spec(spec).key
 }
 
-/// A forward-slash, NFC-normalized file path relative to the manifest root, or
-/// absolute where no relative spelling reaches it: a file in a module whose own
-/// identity is absolute.
+/// A folded, NFC-normalized file path relative to the manifest root, or
+/// rooted where no relative spelling reaches it: a file in a module whose own
+/// identity is rooted.
 ///
 /// Wrapped to keep cache-key hashing consistent regardless of where the path
-/// was typed (manifest vs. inline) or how the OS separates path components.
+/// was typed (manifest vs. inline).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct InvocationPath(pub String);
 
 impl InvocationPath {
-    /// Normalize a raw manifest / source path lexically, as [`path::normalize`]
-    /// does, minus its `./` prefix: an absolute root stays. Full NFC
-    /// normalization happens in [`crate::kiln::cache`] at cache-key time. A URL
-    /// is kept as written: its `//` and its trailing `/` are the server's.
+    /// `raw` folded by its spelling ([`spelling::fold`]), refused where the
+    /// spelling is. Full NFC normalization happens in [`crate::kiln::cache`] at
+    /// cache-key time. A URL is kept as written: its `//` and its trailing `/`
+    /// are the server's.
+    pub fn parse(raw: &str) -> Result<Self, SpellingError> {
+        if is_remote(raw) {
+            return Ok(Self(raw.to_string()));
+        }
+        spelling::fold(raw).map(Self)
+    }
+
+    /// The literal a `use` wrote, as the key its redirect is found by: folded
+    /// where it folds, and as written where it does not. Whether a relative
+    /// literal folds alone says nothing of the path it names joined onto its
+    /// module (`./C:x` folds onto `dir/m.wado`), so it is not refused here.
+    #[must_use]
+    pub fn literal(raw: &str) -> Self {
+        Self::parse(raw).unwrap_or_else(|_| Self(raw.to_string()))
+    }
+
+    /// [`Self::parse`] on a spelling the caller knows folds: one the compiler
+    /// built, or one already read where a refusal is reported.
     #[must_use]
     pub fn normalize(raw: &str) -> Self {
-        if is_remote(raw) {
-            return Self(raw.to_string());
-        }
-        let normalized = path::normalize(raw);
-        match normalized.strip_prefix("./") {
-            Some(rest) => Self(rest.to_string()),
-            None => Self(normalized),
-        }
+        Self::parse(raw).expect("the spelling was checked where it was read")
     }
 
     #[must_use]
@@ -396,43 +407,18 @@ mod tests {
     }
 
     #[test]
-    fn normalize_strips_dot_slash() {
+    fn a_path_folds_by_its_spelling() {
         assert_eq!(InvocationPath::normalize("./foo/bar").as_str(), "foo/bar");
-    }
-
-    #[test]
-    fn normalize_collapses_backslashes() {
         assert_eq!(
-            InvocationPath::normalize("foo\\bar\\baz").as_str(),
-            "foo/bar/baz"
-        );
-    }
-
-    #[test]
-    fn normalize_trims_trailing_slash() {
-        assert_eq!(InvocationPath::normalize("foo/bar/").as_str(), "foo/bar");
-    }
-
-    #[test]
-    fn normalize_collapses_empty_segments() {
-        assert_eq!(InvocationPath::normalize("foo//bar").as_str(), "foo/bar");
-    }
-
-    #[test]
-    fn normalize_keeps_an_absolute_root() {
-        assert_eq!(
-            InvocationPath::normalize("/home/u/pkg/src/generator.wado").as_str(),
-            "/home/u/pkg/src/generator.wado"
-        );
-        assert_eq!(
-            InvocationPath::normalize("C:\\pkg\\g.wado").as_str(),
+            InvocationPath::normalize("C:/pkg/./g.wado").as_str(),
             "C:/pkg/g.wado"
         );
+        assert!(InvocationPath::parse("./C:g.wado").is_err());
     }
 
     #[test]
-    fn normalize_keeps_a_url_as_written() {
-        let url = "https://huggingface.co/o/m/resolve/0123/model.onnx";
+    fn a_url_is_kept_as_written() {
+        let url = "https://huggingface.co/o/m/resolve/0123//model.onnx/";
         assert_eq!(InvocationPath::normalize(url).as_str(), url);
     }
 

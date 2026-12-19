@@ -1096,10 +1096,12 @@ impl Semantics {
         &self,
         notation: &SymbolNotation,
     ) -> Result<Definition, SymbolResolveError> {
-        let module = self.resolve_notation_module(&notation.module);
-        if !self.modules.contains_key(&module) {
+        let Some(module) = self
+            .resolve_notation_module(&notation.module)
+            .filter(|module| self.modules.contains_key(module))
+        else {
             return Err(SymbolResolveError::ModuleNotLoaded);
-        }
+        };
         let Some(receiver) = &notation.receiver else {
             let symbol = self
                 .symbols
@@ -1221,22 +1223,28 @@ impl Semantics {
 
     /// Resolve the module half of a symbol notation to a [`ModuleSource`],
     /// anchored at the entry module (relative paths from its directory;
-    /// `core:` / `wasi:` location-independent).
+    /// `core:` / `wasi:` location-independent). `None` where the spelling is
+    /// refused.
     #[must_use]
-    pub fn resolve_notation_module(&self, module_spec: &str) -> ModuleSource {
+    pub fn resolve_notation_module(&self, module_spec: &str) -> Option<ModuleSource> {
         self.resolve_module_from(&self.entry_module_source, module_spec)
     }
 
     /// The module `module_spec` names when a `use` in `from` without a
-    /// generator imports it.
+    /// generator imports it. `None` where the spelling is refused.
     #[must_use]
-    pub fn resolve_module_from(&self, from: &ModuleSource, module_spec: &str) -> ModuleSource {
+    pub fn resolve_module_from(
+        &self,
+        from: &ModuleSource,
+        module_spec: &str,
+    ) -> Option<ModuleSource> {
         resolve_import_with_entry(
             &mut self.interner.borrow_mut(),
             from,
             module_spec,
             Some(&self.entry_module_source),
         )
+        .ok()
     }
 
     /// The module `use_decl`, a `use` in `from`, imports, as the loader
@@ -2540,7 +2548,7 @@ mod tests {
         // The entry module is emitted whole, so the dead function lives in
         // another.
         let host = InMemoryCompilerHost::with_files(&[(
-            "./lib.wado",
+            "lib.wado",
             "fn helper(n: i32) -> i32 { return n; }
              fn dead(n: i32) -> i32 contract n > 0 { return helper(n); }
              pub fn live() {}",

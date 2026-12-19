@@ -30,7 +30,7 @@ use crate::module_source::{
 use crate::name::wado_identifier;
 use crate::parallel::lock;
 use crate::parser::Parser;
-use crate::path::{is_absolute, is_cwd_relative, normalize};
+use crate::path::is_cwd_relative;
 use crate::reach::written_paths;
 use crate::remote::{
     Integrity, PinnedBy, check_digest, is_remote, next_in_pin_order, pin_of, url_fault,
@@ -38,6 +38,7 @@ use crate::remote::{
 use crate::token::{Span, widen};
 use crate::wit_consume::{ComponentBindings, ExportedInterface, build_bindings};
 use crate::{bind, demanded_imports, hashmap, parser, stdlib};
+use wado_path_pattern::spelling::{self, SpellingError};
 
 /// Error that can occur during module loading
 #[derive(Debug, Clone)]
@@ -89,6 +90,8 @@ pub enum LoadError {
     ExcludedDevDependency { name: String, manifest: String },
     /// Invalid module path format (e.g., "foo.wado" without "./" prefix)
     InvalidModulePath { path: String },
+    /// A path whose spelling no host reads the same way, for `reason`.
+    RefusedSpelling { path: String, reason: SpellingError },
     /// A URL naming no file Wado fetches, for `reason`.
     InvalidRemoteUrl { url: String, reason: &'static str },
     /// A `with { integrity }` value that pins nothing.
@@ -242,6 +245,9 @@ impl std::fmt::Display for LoadError {
             }
             LoadError::InvalidRemoteUrl { url, reason } => {
                 write!(f, "invalid module path '{url}': {reason}")
+            }
+            LoadError::RefusedSpelling { path, reason } => {
+                write!(f, "invalid module path '{path}': {reason}")
             }
             LoadError::RemoteIntegrity(error) => error.fmt(f),
             LoadError::InvalidIntegrity { message } => f.write_str(message),
@@ -448,6 +454,7 @@ impl LoadError {
             | LoadError::UndeclaredDependency { .. }
             | LoadError::ExcludedDevDependency { .. }
             | LoadError::InvalidModulePath { .. }
+            | LoadError::RefusedSpelling { .. }
             | LoadError::InvalidIncludePath { .. }
             | LoadError::InvalidRemoteUrl { .. }
             | LoadError::DependencyUnresolved { .. }
@@ -613,7 +620,8 @@ impl WasmAsset {
 }
 
 /// The module `use_decl` imports from `from`, a Wasm asset where its `with`
-/// says so. `None` for a malformed asset path, which analysis reports.
+/// says so. `None` for a malformed asset path, which analysis reports, or for a
+/// path whose spelling is refused, which loading reported.
 pub fn resolve_use_decl_source(
     interner: &mut ModuleSourceInterner,
     from: &ModuleSource,
@@ -626,13 +634,7 @@ pub fn resolve_use_decl_source(
             .ok()
             .map(|path| interner.wasm(&path, kind));
     }
-    Some(resolve_import_with_invocations(
-        interner,
-        from,
-        use_decl,
-        entry,
-        invocations,
-    ))
+    resolve_import_with_invocations(interner, from, use_decl, entry, invocations).ok()
 }
 
 /// Whether `bytes` is a CM component (vs a core module), per the preamble encoding.
@@ -695,8 +697,8 @@ pub struct LoadResult {
 
 use crate::compiler_host::LogLevel;
 
-/// Build a `kiln:` URI from a filesystem path, normalizing and percent-encoding
-/// it so the result is valid even for URI-unsafe paths (e.g. spaces);
+/// Build a `kiln:` URI from a rooted spelling, folding and percent-encoding it
+/// so the result is valid even for URI-unsafe paths (e.g. spaces);
 /// `strip_kiln_scheme` reverses it losslessly. The single producer — the CLI
 /// and LSP both call it, so their redirect URIs match.
 ///
@@ -708,8 +710,13 @@ pub fn path_to_kiln_uri(path: &str) -> String {
         EString,
         encoder::{Data, Path},
     };
+    assert!(
+        spelling::is_rooted(path),
+        "a redirect names a rooted spelling: {path}"
+    );
     // Encode per segment so `/` stays a separator.
-    let encoded = normalize(path)
+    let encoded = spelling::fold(path)
+        .expect("a host path's spelling folds")
         .split('/')
         .map(|segment| {
             let mut e = EString::<Path>::new();
@@ -718,12 +725,14 @@ pub fn path_to_kiln_uri(path: &str) -> String {
         })
         .collect::<Vec<_>>()
         .join("/");
-    if encoded.starts_with('/') {
+    if encoded.starts_with("//") {
+        // An empty authority first, or the share's server would read as one.
+        format!("kiln://{encoded}")
+    } else if encoded.starts_with('/') {
         format!("kiln:{encoded}")
     } else {
         // A drive path is rooted under `/`, as a `file:` URI roots it, and
-        // `strip_kiln_scheme` drops that `/` again. A relative input keeps the
-        // URI valid, and the loader then fails to find the file.
+        // `strip_kiln_scheme` drops that `/` again.
         format!("kiln:/{encoded}")
     }
 }
@@ -739,7 +748,7 @@ pub(crate) fn strip_kiln_scheme(uri: &str) -> Option<String> {
     }
     let path = parsed.path().decode().to_string_lossy().into_owned();
     Some(match path.strip_prefix('/') {
-        Some(drive_path) if is_absolute(drive_path) && !drive_path.starts_with('/') => {
+        Some(drive_path) if spelling::is_rooted(drive_path) && !drive_path.starts_with('/') => {
             drive_path.to_string()
         }
         _ => path,
@@ -767,7 +776,7 @@ pub fn wasm_asset_kind_from_attrs(attrs: Option<&ImportAttributes>) -> Option<Wa
 /// Resolve a file a module names by a relative path (a wasm asset, a reach
 /// path) against the module's directory, as the host addresses it:
 /// `./libm.wat` from `core:prelude/x.wado` gives `core:prelude/libm.wat`, from
-/// `./sub/entry.wado` gives `./sub/libm.wat`. A URL comes back as written, and
+/// `sub/entry.wado` gives `sub/libm.wat`. A URL comes back as written, and
 /// any other path not starting `./` or `../` is an error — an absolute
 /// namespace-qualified target is unsupported from user code, and the stdlib
 /// does not need one, its prelude importing siblings via `./`.
@@ -784,6 +793,10 @@ pub fn resolve_relative_file(
             path: import_source.to_string(),
         });
     }
+    let refused = |reason| LoadError::RefusedSpelling {
+        path: import_source.to_string(),
+        reason,
+    };
     match from {
         ModuleSource::Core { name } => Ok(format!(
             "core:{}",
@@ -797,14 +810,16 @@ pub fn resolve_relative_file(
             join_namespace_relative_path(interface, import_source)
         )),
         ModuleSource::Local { path, .. } => {
-            Ok(resolve_local_identity(entry_dir, Some(path), import_source))
+            resolve_local_identity(entry_dir, Some(path), import_source).map_err(refused)
         }
-        ModuleSource::Dependency { path, .. } => Ok(resolve_module_path(path, import_source)),
-        ModuleSource::Remote { url, .. } => Ok(resolve_module_path(url, import_source)),
+        ModuleSource::Dependency { path: base, .. }
+        | ModuleSource::Remote { url: base, .. }
+        | ModuleSource::Redirected { uri: base, .. } => {
+            resolve_module_path(base, import_source).map_err(refused)
+        }
         ModuleSource::EntryPoint { .. } => {
-            Ok(resolve_local_identity(entry_dir, None, import_source))
+            resolve_local_identity(entry_dir, None, import_source).map_err(refused)
         }
-        ModuleSource::Redirected { uri, .. } => Ok(resolve_module_path(uri, import_source)),
         ModuleSource::Wasm { .. } => Err(LoadError::InvalidModulePath {
             path: import_source.to_string(),
         }),
@@ -1407,10 +1422,12 @@ mod tests {
     }
 
     #[test]
-    fn kiln_uri_round_trips_a_drive_path() {
+    fn kiln_uri_round_trips_every_root() {
         for (path, back) in [
+            ("/a/My Project/gen.wado", "/a/My Project/gen.wado"),
             ("D:/a/My Project/gen.wado", "D:/a/My Project/gen.wado"),
-            (r"\\?\D:\a\gen.wado", "D:/a/gen.wado"),
+            ("D:/a/./b/../gen.wado", "D:/a/gen.wado"),
+            ("//srv/share/gen.wado", "//srv/share/gen.wado"),
         ] {
             let uri = path_to_kiln_uri(path);
             assert!(
@@ -2446,7 +2463,11 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
             use_decl,
             self.entry_module_source.as_ref(),
             &self.invocations,
-        );
+        )
+        .map_err(|reason| LoadError::RefusedSpelling {
+            path: import_source.to_string(),
+            reason,
+        })?;
         let ModuleSource::Local { path, .. } = &resolved else {
             return Ok(resolved);
         };
@@ -2704,6 +2725,13 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
                     .get(ms_str)
                     .map_or(ms_str.as_str(), String::as_str);
                 resolve_include_path_impl(entry_module_source.as_deref(), module_path, include_path)
+                    .map_err(|reason| {
+                        LoadError::RefusedSpelling {
+                            path: include_path.clone(),
+                            reason,
+                        }
+                        .at_path(at.clone())
+                    })?
             } else {
                 return Err(LoadError::InvalidIncludePath {
                     path: include_path.clone(),
@@ -2722,40 +2750,20 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
 }
 
 /// Resolve an include path relative to its containing module, returning what
-/// `CompilerHost::load_source` should join onto `base_path`. Whether to keep the
-/// module's directory as a prefix is [`dir_prefix_to_keep`]'s decision: a
-/// cwd-relative entry already encodes what the host's join re-introduces, while
-/// a `./`-rooted import needs the prefix to stay inside its own directory.
+/// `CompilerHost::load_source` joins onto `base_path`, which is the entry's
+/// directory. A relative entry is named from the working directory, so its
+/// includes are read from `base_path` itself; every other module is named from
+/// `base_path`, or rooted, and its includes are read beside it.
 fn resolve_include_path_impl(
     entry_module_source: Option<&str>,
     module_source_str: &str,
     include_path: &str,
-) -> String {
+) -> Result<String, SpellingError> {
     assert!(is_cwd_relative(include_path), "an include path is relative");
-    if is_remote(module_source_str) {
-        return resolve_module_path(module_source_str, include_path);
+    if entry_module_source == Some(module_source_str) && !spelling::is_rooted(module_source_str) {
+        return spelling::fold(include_path);
     }
-    let stripped = include_path.trim_prefix("./");
-    if let Some(dir) = dir_prefix_to_keep(entry_module_source, module_source_str) {
-        format!("{dir}/{stripped}")
-    } else {
-        stripped.to_string()
-    }
-}
-
-/// The directory an include path keeps as its prefix: an absolute or `./`/`../`
-/// module's, except a cwd-relative entry's, which `base_path.join` already adds.
-fn dir_prefix_to_keep<'a>(
-    entry_module_source: Option<&str>,
-    module_source_str: &'a str,
-) -> Option<&'a str> {
-    let is_entry = entry_module_source.is_some_and(|e| e == module_source_str);
-    if is_entry && is_cwd_relative(module_source_str) {
-        return None;
-    }
-    let dir_end = module_source_str.rfind('/')?;
-    let dir = &module_source_str[..dir_end];
-    (is_absolute(module_source_str) || is_cwd_relative(module_source_str)).then_some(dir)
+    resolve_module_path(module_source_str, include_path)
 }
 
 #[cfg(test)]
@@ -2763,7 +2771,7 @@ mod resolve_include_path_tests {
     use super::resolve_include_path_impl;
 
     fn resolve(entry: Option<&str>, module: &str, include: &str) -> String {
-        resolve_include_path_impl(entry, module, include)
+        resolve_include_path_impl(entry, module, include).expect("the include folds")
     }
 
     #[test]
@@ -2809,17 +2817,17 @@ mod resolve_include_path_tests {
         // form so that `base_path.join(...)` lands in the importer's
         // directory, not at base_path's root.
         let entry = "./main.wado";
-        let import = "./sub/helper.wado";
+        let import = "sub/helper.wado";
         let resolved = resolve(Some(entry), import, "./data.txt");
-        assert_eq!(resolved, "./sub/data.txt");
+        assert_eq!(resolved, "sub/data.txt");
     }
 
     #[test]
     fn import_at_base_root_stays_at_base_root() {
         let entry = "./main.wado";
-        let import = "./helper.wado";
+        let import = "helper.wado";
         let resolved = resolve(Some(entry), import, "./data.txt");
-        assert_eq!(resolved, "./data.txt");
+        assert_eq!(resolved, "data.txt");
     }
 
     #[test]

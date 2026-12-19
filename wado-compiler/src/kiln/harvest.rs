@@ -9,18 +9,20 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::kiln::inline::{
     ExportedInput, InvocationIndex, collect_inline_invocations, disagreeing, disagreement,
 };
-use crate::kiln::invocation::{ClausePackage, Invocation, InvocationPath};
+use crate::kiln::invocation::{ClausePackage, Invocation};
 use crate::loader::{refuses_generated, resolve_relative_file, wasm_asset_kind_from_attrs};
 use crate::module_path::{
     canonicalize_entry_point, decl_file_of, resolve_import_with_entry, resolve_module_path,
+    spelled_from,
 };
 use crate::module_source::{
     ModuleSource, ModuleSourceInterner, PackageHost, PackageId, is_bundled_specifier,
 };
 use crate::name::packaged_module_name;
 use crate::parse;
-use crate::path::{is_absolute, is_cwd_relative, normalize, relative_path};
+use crate::path::is_cwd_relative;
 use crate::remote::{Integrity, is_remote, next_in_pin_order, pin_of};
+use wado_path_pattern::spelling;
 
 /// Why the walk's `load` gave no text for a module.
 pub enum Unloaded {
@@ -206,12 +208,11 @@ impl Harvest {
         } else {
             format!("{}/{file}", package.dir)
         };
-        let root = normalize(key)
+        let root = key
             .strip_suffix(&inside)
             .expect("a module's key ends in its path inside its package")
-            .trim_end_matches('/')
-            .to_string();
-        let root = InvocationPath::normalize(&relative_path(manifest_root, &root)).0;
+            .trim_end_matches('/');
+        let root = spelled_from(manifest_root, root);
         let name = package.coordinate.unwrap_or_else(|| root.clone());
         (root, name)
     }
@@ -391,7 +392,11 @@ where
                 });
             }
             let import = use_decl.source.as_str();
-            let child = resolve_import_with_entry(&mut interner, &source, import, Some(&entry));
+            // A refused spelling is the compile's to report.
+            let Ok(child) = resolve_import_with_entry(&mut interner, &source, import, Some(&entry))
+            else {
+                continue;
+            };
             let (child, child_key) = match child {
                 // A remote module is keyed by its URL, which is also how a
                 // clause path relative to it is spelled.
@@ -404,8 +409,10 @@ where
                 }
                 ModuleSource::Local { path, .. } if is_cwd_relative(import) => {
                     let path = path.to_string();
-                    let placed = interner.place(&path, host);
-                    (placed, resolve_module_path(&key, import))
+                    let Ok(child_key) = resolve_module_path(&key, import) else {
+                        continue;
+                    };
+                    (interner.place(&path, host), child_key)
                 }
                 ModuleSource::Dependency { ref path, .. } => {
                     let child_key = key_of(entry_key, path);
@@ -523,16 +530,15 @@ fn remote_files_of(source: &ModuleSource, module: &Module) -> Vec<(String, Remot
 }
 
 /// The key of the module the loader names `identity`, a path relative to the
-/// entry's directory: the same path, spelled from the walk's root. An absolute
+/// entry's directory: the same path, spelled from the walk's root. A rooted
 /// identity, a package on another drive, has no such spelling and is its own key.
 fn key_of(entry_key: &str, identity: &str) -> String {
-    if is_absolute(identity) {
-        normalize(identity)
-    } else if is_cwd_relative(identity) {
-        resolve_module_path(entry_key, identity)
+    let key = if spelling::is_rooted(identity) {
+        spelling::fold(identity)
     } else {
         resolve_module_path(entry_key, &format!("./{identity}"))
-    }
+    };
+    key.expect("a loader identity and the entry's key fold")
 }
 
 /// The imports of `module` that are Wado source: those with neither `generator`
@@ -695,8 +701,8 @@ mod tests {
     fn walks_past_the_entry_into_imported_modules() {
         // Keyed the way the loader reads them: entry-dir-relative identities.
         let sources: &[(&str, &str)] = &[
-            ("./lib.wado", "use { b } from \"./deep/util.wado\";\n"),
-            ("./deep/util.wado", "pub fn b() {}\n"),
+            ("lib.wado", "use { b } from \"./deep/util.wado\";\n"),
+            ("deep/util.wado", "pub fn b() {}\n"),
         ];
         let harvest = block_on(walk(
             "src/main.wado",
@@ -714,16 +720,16 @@ mod tests {
         // loader names a local module by (`Loader::resolve_import`).
         assert_eq!(
             harvest.identities.get("src/deep/util.wado").unwrap(),
-            "./deep/util.wado",
+            "deep/util.wado",
         );
     }
 
     #[test]
     fn walks_into_source_whatever_its_extension_and_not_into_a_schema_or_asset() {
         let sources: &[(&str, &str)] = &[
-            ("./helpers.g4", "pub fn h() {}\n"),
-            ("./Calc.g4", "grammar Calc;\n"),
-            ("./m.wasm", "\0asm"),
+            ("helpers.g4", "pub fn h() {}\n"),
+            ("Calc.g4", "grammar Calc;\n"),
+            ("m.wasm", "\0asm"),
         ];
         let harvest = block_on(walk(
             "src/main.wado",
@@ -819,7 +825,7 @@ mod tests {
 
     #[test]
     fn a_cycle_terminates() {
-        let sources: &[(&str, &str)] = &[("./b.wado", "use { y } from \"./a.wado\";\n")];
+        let sources: &[(&str, &str)] = &[("b.wado", "use { y } from \"./a.wado\";\n")];
         let harvest = block_on(walk(
             "src/a.wado",
             "src/a.wado",
@@ -845,7 +851,7 @@ mod tests {
         let mut identities = IndexMap::default();
         identities.insert(
             "/abs/example/eval.wado".to_string(),
-            "./eval.wado".to_string(),
+            "eval.wado".to_string(),
         );
 
         let conflicts = remap_decl_files(&mut idx, &identities);
@@ -857,7 +863,7 @@ mod tests {
             "the harvest-key decl_file must no longer redirect"
         );
         assert_eq!(
-            idx.redirect("./eval.wado", "./Arith.g4"),
+            idx.redirect("eval.wado", "./Arith.g4"),
             Some("kiln:file:///g/arith.wado"),
             "the loader identity must redirect to the same URI"
         );
@@ -872,8 +878,8 @@ mod tests {
         idx.insert("/abs/b.wado", "./G.g4", "kiln:file:///g/from_b.wado");
 
         let mut identities = IndexMap::default();
-        identities.insert("/abs/a.wado".to_string(), "./shared.wado".to_string());
-        identities.insert("/abs/b.wado".to_string(), "./shared.wado".to_string());
+        identities.insert("/abs/a.wado".to_string(), "shared.wado".to_string());
+        identities.insert("/abs/b.wado".to_string(), "shared.wado".to_string());
 
         let conflicts = remap_decl_files(&mut idx, &identities);
         assert_eq!(conflicts.len(), 1, "the collision must be reported");
@@ -881,7 +887,7 @@ mod tests {
         assert_eq!(conflicts[0].severity, Severity::Error);
         // The first redirect survives; the conflicting second is dropped.
         assert_eq!(
-            idx.redirect("./shared.wado", "./G.g4"),
+            idx.redirect("shared.wado", "./G.g4"),
             Some("kiln:file:///g/from_a.wado"),
         );
     }
@@ -894,13 +900,13 @@ mod tests {
         idx.insert("/abs/b.wado", "./G.g4", "kiln:file:///g/shared.wado");
 
         let mut identities = IndexMap::default();
-        identities.insert("/abs/a.wado".to_string(), "./shared.wado".to_string());
-        identities.insert("/abs/b.wado".to_string(), "./shared.wado".to_string());
+        identities.insert("/abs/a.wado".to_string(), "shared.wado".to_string());
+        identities.insert("/abs/b.wado".to_string(), "shared.wado".to_string());
 
         let conflicts = remap_decl_files(&mut idx, &identities);
         assert!(conflicts.is_empty(), "identical target is not a conflict");
         assert_eq!(
-            idx.redirect("./shared.wado", "./G.g4"),
+            idx.redirect("shared.wado", "./G.g4"),
             Some("kiln:file:///g/shared.wado"),
         );
     }
@@ -987,15 +993,15 @@ mod tests {
         let pin = Integrity::of(b"pub fn r() {}\n");
         let sources = [
             (
-                "./a.wado".to_string(),
+                "a.wado".to_string(),
                 format!("use {{ r }} from \"{url}\";\n"),
             ),
             (
-                "./b.wado".to_string(),
+                "b.wado".to_string(),
                 "use { c } from \"./c.wado\";\n".to_string(),
             ),
             (
-                "./c.wado".to_string(),
+                "c.wado".to_string(),
                 format!("use {{ r }} from \"{url}\" with {{ integrity: \"{pin}\" }};\n"),
             ),
             (url.to_string(), "pub fn r() {}\n".to_string()),
@@ -1022,8 +1028,8 @@ mod tests {
     #[test]
     fn a_settled_module_is_neither_read_nor_walked() {
         let sources: &[(&str, &str)] = &[
-            ("./shared.wado", "use { b } from \"./deep.wado\";\n"),
-            ("./deep.wado", "pub fn b() {}\n"),
+            ("shared.wado", "use { b } from \"./deep.wado\";\n"),
+            ("deep.wado", "pub fn b() {}\n"),
         ];
         let settled: IndexSet<String> = ["src/shared.wado".to_string()].into_iter().collect();
         let harvest = block_on(walk(

@@ -23,6 +23,7 @@ use crate::kiln::options_check::CanonicalOptions;
 use crate::module_path::module_parent_dir;
 use crate::remote::{Integrity, PinMismatch, PinnedBy, held_to_use, is_remote};
 use crate::token::{Span, widen};
+use wado_path_pattern::spelling;
 
 /// Log level for filtering diagnostics and log messages
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
@@ -1297,19 +1298,20 @@ impl InMemoryCompilerHost {
     pub fn with_files(files: &[(&str, &str)]) -> Self {
         let mut host = Self::new();
         for (path, source) in files {
-            host.add_source(*path, *source);
+            host.add_source(path, *source);
         }
         host
     }
 
-    /// Add a source file (text)
-    pub fn add_source(&mut self, path: impl Into<String>, source: impl Into<String>) {
-        self.sources.insert(path.into(), source.into().into_bytes());
+    /// Add a source file (text), served at `path`'s spelling.
+    pub fn add_source(&mut self, path: &str, source: impl Into<String>) {
+        self.add_bytes(path, source.into().into_bytes());
     }
 
-    /// Add a binary file
-    pub fn add_bytes(&mut self, path: impl Into<String>, bytes: Vec<u8>) {
-        self.sources.insert(path.into(), bytes);
+    /// Add a binary file, served at `path`'s spelling.
+    pub fn add_bytes(&mut self, path: &str, bytes: Vec<u8>) {
+        let key = spelling::fold(path).expect("a host serves a path that folds");
+        self.sources.insert(key, bytes);
     }
 
     /// Get all collected diagnostics
@@ -1334,8 +1336,9 @@ impl InMemoryCompilerHost {
 
 impl CompilerHost for InMemoryCompilerHost {
     async fn load_source(&self, path: &str) -> Result<Vec<u8>, SourceError> {
-        self.sources
-            .get(path)
+        spelling::fold(path)
+            .ok()
+            .and_then(|key| self.sources.get(&key))
             .cloned()
             .ok_or_else(|| SourceError::NotFound {
                 path: path.to_string(),

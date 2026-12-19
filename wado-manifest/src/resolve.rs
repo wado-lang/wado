@@ -31,6 +31,7 @@ use crate::manifest::{
 };
 use crate::provider::{DependencyProvider, ProviderError, RegistryPackageInfo};
 use crate::version::{Version, VersionSpecifier};
+use wado_path_pattern::spelling::SpellingError;
 
 #[derive(Debug, Clone)]
 pub enum ResolveError {
@@ -64,6 +65,13 @@ pub enum ResolveError {
     /// package graph is acyclic.
     PathCycle {
         chain: Vec<String>,
+    },
+    /// A path dependency that folds alone but names no path once joined onto
+    /// its declarer's directory, such as `../C:x` from `a`.
+    InvalidPath {
+        dep: String,
+        path: String,
+        reason: SpellingError,
     },
     /// Two directories declare one package: one package is one directory.
     PackageClaimedTwice {
@@ -116,6 +124,9 @@ impl fmt::Display for ResolveError {
                 "cyclic dependency detected: {}",
                 chain.join(" depends on ")
             ),
+            ResolveError::InvalidPath { dep, path, reason } => {
+                write!(f, "dependency {dep:?}: `path` {path:?}: {reason}")
+            }
             ResolveError::PackageClaimedTwice {
                 package,
                 first,
@@ -157,6 +168,7 @@ impl ResolveError {
             | ResolveError::InvalidRequirement { .. }
             | ResolveError::UnsupportedSource { .. }
             | ResolveError::PathCycle { .. }
+            | ResolveError::InvalidPath { .. }
             | ResolveError::PackageClaimedTwice { .. } => true,
             ResolveError::DigestMoved { .. } => false,
             ResolveError::NoSolution { .. } | ResolveError::GitPinConflict { .. } => {
@@ -573,7 +585,7 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                     }
                     DependencySource::Path { path, .. } => {
                         let Some((m, dep_base, directory)) =
-                            self.path_manifest(&base, path).await?
+                            self.path_manifest(&base, key, path).await?
                         else {
                             continue;
                         };
@@ -616,18 +628,24 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
         }
     }
 
-    /// The manifest a path dependency on `path` names from `base`, the base
-    /// its own path dependencies are relative to, and the directory it is
-    /// read from, however the path spells it. `None` where it has no
+    /// The manifest the path dependency `key` on `path` names from `base`,
+    /// the base its own path dependencies are relative to, and the directory
+    /// it is read from, however the path spells it. `None` where it has no
     /// dependencies to resolve.
     async fn path_manifest(
         &self,
         base: &Base,
+        key: &str,
         path: &str,
     ) -> Result<Option<(Manifest, Base, String)>, ResolveError> {
         match base {
             Base::Local(dir) => {
-                let dep_path = join_path(dir, path);
+                let dep_path =
+                    join_path(dir, path).map_err(|reason| ResolveError::InvalidPath {
+                        dep: key.to_string(),
+                        path: path.to_string(),
+                        reason,
+                    })?;
                 let (directory, m) = self
                     .provider
                     .load_path_manifest(&dep_path)
@@ -1876,6 +1894,26 @@ default = "https://wa.dev"
                 .await
                 .unwrap();
             assert_eq!(locked[0].id, "registry+https://wa.dev/ns:dep");
+        });
+    }
+
+    #[test]
+    fn a_path_the_spelling_refuses_once_joined_is_an_error() {
+        block_on(async {
+            // `../C:x` folds alone, and from `a` joins to the drive-relative `C:x`.
+            let a: Manifest =
+                "[package]\nnamespace = \"acme\"\nname = \"a\"\nversion = \"0.1.0\"\n\n\
+                 [dependencies]\n\"lib:x\" = { path = \"../C:x\" }\n"
+                    .parse()
+                    .unwrap();
+            let mut provider = InMemoryDependencyProvider::new();
+            provider.add_path_manifest("a", a);
+            match resolve(&root(r#""lib:a" = { path = "a" }"#), &provider).await {
+                Err(ResolveError::InvalidPath { dep, path, .. }) => {
+                    assert_eq!([dep.as_str(), path.as_str()], ["lib:x", "../C:x"]);
+                }
+                other => panic!("{other:?}"),
+            }
         });
     }
 

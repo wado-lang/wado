@@ -2321,7 +2321,7 @@ mod kiln_dir_module_tests {
         );
         assert_eq!(
             identities.get(&inv.decl_site().module).map(String::as_str),
-            Some("./eval.wado"),
+            Some("eval.wado"),
             "harvest key must map to the loader identity"
         );
         // The entry is keyed from the package root and maps to the name the
@@ -2364,7 +2364,7 @@ mod kiln_dir_module_tests {
         let parser_key = &invs[0].decl_site().module;
         assert_eq!(
             identities.get(parser_key).map(String::as_str),
-            Some("./gen/parser.wado"),
+            Some("gen/parser.wado"),
             "escape-reentry must canonicalize to the direct spelling",
         );
 
@@ -2373,7 +2373,7 @@ mod kiln_dir_module_tests {
         let conflicts = wado_compiler::kiln::remap_decl_files(&mut idx, &identities);
         assert!(conflicts.is_empty());
         assert_eq!(
-            idx.redirect("./gen/parser.wado", "./G.g4"),
+            idx.redirect("gen/parser.wado", "./G.g4"),
             Some("kiln:file:///g/parser.wado"),
         );
 
@@ -2407,7 +2407,7 @@ mod kiln_dir_module_tests {
             "the entry maps to its loader name only",
         );
         assert!(
-            !identities.values().any(|v| v == "./main.wado"),
+            !identities.values().any(|v| v == "main.wado"),
             "a back-reference must not introduce a relative entry identity: {identities:?}",
         );
 
@@ -2446,7 +2446,7 @@ mod kiln_dir_module_tests {
         let foo_key = &invs[0].decl_site().module;
         assert_eq!(
             identities.get(foo_key).map(String::as_str),
-            Some("./a/foo.wado"),
+            Some("a/foo.wado"),
             "diamond must collapse to one canonical loader identity",
         );
 
@@ -2455,7 +2455,7 @@ mod kiln_dir_module_tests {
         let conflicts = wado_compiler::kiln::remap_decl_files(&mut idx, &identities);
         assert!(conflicts.is_empty());
         assert_eq!(
-            idx.redirect("./a/foo.wado", "./G.g4"),
+            idx.redirect("a/foo.wado", "./G.g4"),
             Some("kiln:file:///g/foo.wado"),
         );
 

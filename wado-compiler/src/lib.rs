@@ -813,6 +813,7 @@ impl PackageSources {
     /// The identity the package's load gives `member`.
     pub fn member_identity(&self, member: &str) -> String {
         module_path::resolve_local_identity(&self.root, None, &format!("./{member}"))
+            .expect("the package's load reported a member it cannot name")
     }
 
     /// Fold `index`, what a Kiln pipeline run with `member` as its entry
@@ -833,6 +834,7 @@ impl PackageSources {
                 member_identity.clone()
             } else {
                 module_path::resolve_local_identity(&self.root, Some(&member_identity), decl)
+                    .expect("a pipeline run names modules its load named")
             };
             into.insert(&decl, from, uri);
         }

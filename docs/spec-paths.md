@@ -51,6 +51,8 @@ operating system returns, becomes a spelling where it enters. On Windows:
 - `\` separates components.
 - `\\?\C:\x` is spelled `C:/x`.
 - `\\?\UNC\server\share\x` is spelled `//server/share/x`.
+- A drive's letter is spelled in upper case, since `c:\` and `C:\` are one
+  drive.
 - A drive-relative path is made absolute against the drive's current directory.
 
 On any other host, the path is its own spelling.

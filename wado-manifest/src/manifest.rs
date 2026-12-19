@@ -6,6 +6,7 @@ use std::str::FromStr;
 use indexmap::IndexMap;
 use serde::Deserialize;
 use unicode_normalization::UnicodeNormalization;
+use wado_path_pattern::spelling::{self, SpellingError};
 
 use crate::dependency::key_coordinate;
 use crate::validate;
@@ -441,6 +442,12 @@ pub enum ManifestError {
     GitDirectoryOutsideRepository { dep_name: String, directory: String },
     /// A git dependency's `directory` separates with `\`.
     GitDirectoryBackslash { dep_name: String, directory: String },
+    /// A path dependency's `path` is a spelling no host reads the same way.
+    InvalidPath {
+        dep_name: String,
+        path: String,
+        reason: SpellingError,
+    },
     /// Bare version without prefix.
     BareVersion { dep_name: String, version: String },
     /// Invalid version string.
@@ -520,6 +527,11 @@ impl fmt::Display for ManifestError {
                     "dependency {dep_name:?}: `directory` {directory:?} must separate with `/`"
                 )
             }
+            ManifestError::InvalidPath {
+                dep_name,
+                path,
+                reason,
+            } => write!(f, "dependency {dep_name:?}: `path` {path:?}: {reason}"),
             ManifestError::BareVersion { dep_name, version } => {
                 write!(
                     f,
@@ -1014,10 +1026,19 @@ fn convert_dep(name: &str, raw: RawDependency) -> Result<Dependency, ManifestErr
         None
     };
     let source = match (raw.path, remote) {
-        (Some(path), publish_source) => DependencySource::Path {
-            path,
-            publish_source: publish_source.map(Box::new),
-        },
+        (Some(path), publish_source) => {
+            if let Err(reason) = spelling::fold(&path) {
+                return Err(ManifestError::InvalidPath {
+                    dep_name: name.to_string(),
+                    path,
+                    reason,
+                });
+            }
+            DependencySource::Path {
+                path,
+                publish_source: publish_source.map(Box::new),
+            }
+        }
         (None, Some(source)) => source,
         (None, None) => {
             return Err(conflict(
@@ -1087,7 +1108,7 @@ pub fn check_git_directory(dep_name: &str, directory: &str) -> Result<(), Manife
             directory: directory.to_string(),
         });
     }
-    if is_absolute(directory) || directory.split('/').any(|segment| segment == "..") {
+    if spelling::is_rooted(directory) || directory.split('/').any(|segment| segment == "..") {
         return Err(ManifestError::GitDirectoryOutsideRepository {
             dep_name: dep_name.to_string(),
             directory: directory.to_string(),
@@ -1096,85 +1117,18 @@ pub fn check_git_directory(dep_name: &str, directory: &str) -> Result<(), Manife
     Ok(())
 }
 
-/// Whether `path` names a place on its own, a POSIX root or a Windows drive
-/// or share, rather than one relative to the manifest declaring it.
-pub(crate) fn is_absolute(path: &str) -> bool {
-    split_root(path).is_some()
-}
-
-/// What separates two segments of a path as the host OS reads one: Windows
-/// takes `\` as well, and elsewhere it is a byte of a name.
-const SEPARATORS: &[char] = if cfg!(windows) { &['/', '\\'] } else { &['/'] };
-
-/// The root `path` starts at, spelled with `/`, and the rest of it: `/` for a
-/// POSIX root, `C:/` for a drive, `//server/share/` for a Windows share, and
-/// `C:` for a drive's current directory. `None` for a relative path.
-fn split_root(path: &str) -> Option<(String, &str)> {
-    if cfg!(windows)
-        && let Some(share) = path
-            .strip_prefix(SEPARATORS)
-            .and_then(|rest| rest.strip_prefix(SEPARATORS))
-    {
-        let mut parts = share.splitn(3, SEPARATORS);
-        let server = parts.next().unwrap_or_default();
-        let name = parts.next().unwrap_or_default();
-        return Some((
-            format!("//{server}/{name}/"),
-            parts.next().unwrap_or_default(),
-        ));
-    }
-    if let Some(rest) = path.strip_prefix(SEPARATORS) {
-        return Some(("/".to_string(), rest));
-    }
-    let mut chars = path.chars();
-    if cfg!(windows)
-        && chars.next().is_some_and(|c| c.is_ascii_alphabetic())
-        && chars.next() == Some(':')
-    {
-        let (drive, rest) = path.split_at(2);
-        return Some(match rest.strip_prefix(SEPARATORS) {
-            Some(rest) => (format!("{drive}/"), rest),
-            None => (drive.to_string(), rest),
-        });
-    }
-    None
-}
-
-/// `path` joined onto the directory `base` (`""` for none), with `.` and each
-/// `name/..` folded out by text. An absolute `path` names itself. No separator
-/// is added after a `base` that ends in one, or after a bare drive, whose
-/// `C:shared` is under the drive's current directory.
-pub(crate) fn join_path(base: &str, path: &str) -> String {
-    if base.is_empty() || is_absolute(path) {
-        return fold_path(path);
-    }
-    let bare_drive = split_root(base).is_some_and(|(root, rest)| root == base && rest.is_empty());
-    let separator = if base.ends_with(SEPARATORS) || bare_drive {
-        ""
+/// `path` read from the directory `base` (`""` for the declaring manifest's
+/// own), folded by its spelling ([`spelling::join`]). A rooted `path` names
+/// itself.
+///
+/// # Errors
+/// The spelling's refusal of the joined path.
+pub(crate) fn join_path(base: &str, path: &str) -> Result<String, SpellingError> {
+    if base.is_empty() {
+        spelling::fold(path)
     } else {
-        "/"
-    };
-    fold_path(&format!("{base}{separator}{path}"))
-}
-
-/// `path` with `.` and each `name/..` folded out by text, `/` between its
-/// segments. A `..` at a root stays there; one above a drive's current
-/// directory is kept, since what it names is not in the text.
-fn fold_path(path: &str) -> String {
-    let (root, rest) = split_root(path).unwrap_or((String::new(), path));
-    let at_root = root.ends_with('/');
-    let mut segments: Vec<&str> = Vec::new();
-    for segment in rest.split(SEPARATORS) {
-        match segment {
-            "" | "." => {}
-            ".." if segments.last().is_some_and(|last| *last != "..") => {
-                segments.pop();
-            }
-            ".." if at_root => {}
-            _ => segments.push(segment),
-        }
+        spelling::join(base, path)
     }
-    format!("{root}{}", segments.join("/"))
 }
 
 // `package` is the resolved identity: the `package` field, or the key itself
@@ -1211,59 +1165,42 @@ mod tests {
     use super::*;
     use std::assert_matches;
 
-    // A path folds as the OS reads `base/path`, and no `..` climbs past a root.
+    // A path is read from its manifest's directory by its spelling, the same
+    // on every host.
     #[test]
-    fn a_path_joins_and_folds_as_the_os_reads_it() {
+    fn a_path_joins_onto_its_manifest_by_its_spelling() {
         let cases = [
-            ("pkgs/a", "../b", "pkgs/b"),
-            ("", "a/./b/../c", "a/c"),
-            ("a", "../../b", "../b"),
-            ("/repo/app", "../b", "/repo/b"),
-            ("/a", "../../x", "/x"),
-            ("/repo", "/other/x", "/other/x"),
-            ("/", "x", "/x"),
+            ("pkgs/a", "../b", Some("pkgs/b")),
+            ("", "a/./b/../c", Some("a/c")),
+            ("", ".", Some(".")),
+            ("a", "../../b", Some("../b")),
+            ("/repo", "/other/x", Some("/other/x")),
+            ("C:/repo", "D:/x/../y", Some("D:/y")),
+            ("x", r"..\b", Some(r"x/..\b")),
+            ("", "C:shared", None),
         ];
         for (base, path, folded) in cases {
-            assert_eq!(join_path(base, path), folded, "{base:?} + {path:?}");
-        }
-        assert!(is_absolute("/x"));
-        assert!(!is_absolute("x/y"));
-    }
-
-    // Elsewhere `\` and `:` are bytes of a name, as the host reads them.
-    #[cfg(not(windows))]
-    #[test]
-    fn a_backslash_and_a_drive_are_names_off_windows() {
-        assert_eq!(join_path("x", r"..\b"), r"x/..\b");
-        assert_eq!(join_path("x", "C:/../b"), "x/b");
-        for path in [r"\x", "C:/x", r"\\srv\share"] {
-            assert!(!is_absolute(path), "{path:?}");
+            assert_eq!(
+                join_path(base, path).ok().as_deref(),
+                folded,
+                "{base:?} + {path:?}"
+            );
         }
     }
 
-    // Windows reads `\` as a separator, and a drive or a share as a root.
-    #[cfg(windows)]
     #[test]
-    fn a_windows_path_joins_and_folds_as_windows_reads_it() {
-        let cases = [
-            (r"C:\repo\app", "../b", "C:/repo/b"),
-            ("C:/a", "../../x", "C:/x"),
-            (r"C:\repo", r"D:\x\..\y", "D:/y"),
-            (r"\\srv\share\a", "../../x", "//srv/share/x"),
-            (r"\repo\app", r"..\b", "/repo/b"),
-            (r"C:\repo", "C:shared", "C:shared"),
-            (r"C:\repo", r"C:..\x\.\y", "C:../x/y"),
-            ("C:", "shared", "C:shared"),
-            ("C:/", "x", "C:/x"),
-            ("/", "x", "/x"),
-            (r"\", "x", "/x"),
-        ];
-        for (base, path, folded) in cases {
-            assert_eq!(join_path(base, path), folded, "{base:?} + {path:?}");
-        }
-        for path in [r"\x", r"C:\x", r"\\srv\share"] {
-            assert!(is_absolute(path), "{path:?}");
-        }
+    fn a_path_dependency_the_spelling_refuses_is_an_error() {
+        let toml = r#"
+[package]
+namespace = "acme"
+name = "app"
+version = "0.1.0"
+
+[dependencies]
+"lib:shared" = { path = "C:shared" }
+"#;
+        let err = toml.parse::<Manifest>().unwrap_err();
+        assert_matches!(err, ManifestError::InvalidPath { .. });
     }
 
     #[test]

@@ -439,7 +439,8 @@ impl Engine {
             Ok(def) => Ok((snapshot, def)),
             Err(SymbolResolveError::ModuleNotLoaded) => Err(SymbolQueryError::ModuleNotFound),
             Err(SymbolResolveError::SymbolNotFound) => {
-                let module = snapshot.sem.resolve_notation_module(&notation.module);
+                let module = (snapshot.sem.resolve_notation_module(&notation.module))
+                    .expect("the notation's module resolved, or it would not be loaded");
                 let available = match &notation.receiver {
                     Some(receiver) => {
                         snapshot

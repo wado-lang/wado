@@ -66,7 +66,7 @@ use crate::elaborator::{
 };
 use crate::hashmap;
 use crate::kiln::InvocationIndex;
-use crate::module_path::resolve_import_with_invocations;
+use crate::module_path::resolve_loaded_import;
 use crate::name::{
     NEVER_TYPE_NAME, RefKind, UNIT_TYPE_NAME, contract_holder_name, namespace_member_alias,
     split_namespace_member,
@@ -1737,7 +1737,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                             }
                         }
                         UseItem::Namespace { name: ns, .. } => {
-                            let source = resolve_import_with_invocations(
+                            let source = resolve_loaded_import(
                                 &mut state.interner.borrow_mut(),
                                 module_source,
                                 use_decl,
@@ -2234,7 +2234,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     ) -> IndexMap<String, (ModuleSource, String, TypeId, bool)> {
         let mut imported = IndexMap::default();
         for use_decl in module.use_decls() {
-            let source = resolve_import_with_invocations(
+            let source = resolve_loaded_import(
                 &mut state.interner.borrow_mut(),
                 module_source,
                 use_decl,
