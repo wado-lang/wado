@@ -1436,7 +1436,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         impl_block: &ast::ImplBlock,
     ) -> Option<(DefId, FamilySite)> {
         let trait_type = impl_block.trait_type.as_ref()?;
-        let owner = self.impl_trait_decl(trait_type)?;
+        let owner = self.tysys.resolutions.impl_trait_decl(trait_type)?;
         let base = self.resolve_type(&impl_block.ty);
         let written: Vec<TypeId> = written_arg_nodes(trait_type)
             .iter()

@@ -883,6 +883,34 @@ fn unwrap_ref(type_id: TypeId, type_table: &TypeTable) -> (TypeId, bool) {
 pub(crate) struct TypeMismatchPayload {
     pub(crate) expected: String,
     pub(crate) found: String,
+    pub(crate) dereference: Dereference,
+}
+
+impl TypeMismatchPayload {
+    /// The mismatch, reported at `span`.
+    pub(crate) fn at(self, span: Span) -> TypeError {
+        TypeError::TypeMismatch {
+            expected: self.expected,
+            found: self.found,
+            dereference: self.dereference,
+            span,
+        }
+    }
+}
+
+/// Whether a mismatch says to write `*r`. Only [`TypeSystem::dereference`]
+/// answers yes, from the two types, so a site holding only their names can
+/// never claim it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Dereference(bool);
+
+impl Dereference {
+    /// No hint: the site does not hold the types the answer needs.
+    pub(crate) const UNKNOWN: Self = Self(false);
+
+    pub(crate) fn admitted(self) -> bool {
+        self.0
+    }
 }
 
 impl TypeSystem {
@@ -909,10 +937,50 @@ impl TypeSystem {
                 Ok(())
             }
             TypeCheckResult::Incompatible => {
-                let (expected, found) = type_table.names_for_mismatch(expected, actual);
-                Err(TypeMismatchPayload { expected, found })
+                drop(type_table);
+                Err(self.mismatch_payload(expected, actual))
             }
             TypeCheckResult::Compatible | TypeCheckResult::Deferred => Ok(()),
+        }
+    }
+
+    /// What a mismatch of a `found` where an `expected` is due reports.
+    pub(crate) fn mismatch_payload(&self, expected: TypeId, found: TypeId) -> TypeMismatchPayload {
+        let dereference = self.dereference(found, expected);
+        let (expected, found) = self.type_table.borrow().names_for_mismatch(expected, found);
+        TypeMismatchPayload {
+            expected,
+            found,
+            dereference,
+        }
+    }
+
+    /// [`TypeError::TypeMismatch`] of a `found` where an `expected` is due.
+    pub(crate) fn mismatch(&self, expected: TypeId, found: TypeId, span: Span) -> TypeError {
+        self.mismatch_payload(expected, found).at(span)
+    }
+
+    /// Whether `*r`, for an `r` of type `found`, is admitted where `expected`
+    /// is due.
+    fn dereference(&self, found: TypeId, expected: TypeId) -> Dereference {
+        Dereference(self.dereferenced(found).is_some_and(|value| {
+            check_assignable(value, expected, &self.type_table.borrow())
+                == TypeCheckResult::Compatible
+        }))
+    }
+
+    /// The type `*r` has for an `r` of type `reference`: what a `&mut` or a
+    /// cell refers to, or what a `&` refers to as a holder of the `&` sees it;
+    /// `None` where `*` does not apply.
+    pub(crate) fn dereferenced(&self, reference: TypeId) -> Option<TypeId> {
+        let outer = {
+            let tt = self.type_table.borrow();
+            tt.get(tt.representation_head(reference)).clone()
+        };
+        match outer {
+            ResolvedType::MutRef(referent) | ResolvedType::Shared(referent) => Some(referent),
+            ResolvedType::Ref(referent) => Some(self.shared_view(referent)),
+            _ => None,
         }
     }
 }
@@ -970,11 +1038,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         settles: Settles,
     ) {
         self.typecheck_worded(actual, expected, span, frame, settles, move |payload| {
-            TypeError::TypeMismatch {
-                expected: payload.expected,
-                found: payload.found,
-                span,
-            }
+            payload.at(span)
         });
     }
 
@@ -987,7 +1051,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             site.span(),
             SlotFrame::Callee,
             site.settles(),
-            move |payload| site.mismatch(payload.expected, payload.found),
+            move |payload| site.mismatch(payload),
         );
         if let ArgSite::Written { value, .. } = site {
             self.record_widening(value, actual, expected);
@@ -1030,11 +1094,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.record_row_flows(actual, expected, span, SlotFrame::Own);
         }
         if result == TypeCheckResult::Deferred {
-            self.defer_check(actual, expected, move |payload| TypeError::TypeMismatch {
-                expected: payload.expected,
-                found: payload.found,
-                span,
-            });
+            self.defer_check(actual, expected, move |payload| payload.at(span));
         }
         result
     }
@@ -1144,12 +1204,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         {
             return;
         }
-        let (expected_name, found_name) = (table.name(expected), table.name(actual));
         drop(table);
-        let _ = self.emit(TypeError::TypeMismatch {
-            expected: expected_name,
-            found: found_name,
-            span,
-        });
+        let _ = self.emit(self.tysys.mismatch(expected, actual, span));
     }
 }
