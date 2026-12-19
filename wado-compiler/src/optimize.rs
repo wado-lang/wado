@@ -363,6 +363,14 @@ fn shape_for_wir(
     run_pass("nir/entry_guarded_hoist", project, profiler, |p| {
         entry_guarded_hoist::hoist_entry_guarded_reads(p, exec, &mut heap_effects)
     });
+    // Again after the passes since the loop, which copy and hoist reads: a
+    // versioned loop's two arms, a hoisted bound, a scalar's shadow init.
+    run_bounded_fixpoint("nir/load_reuse", project, profiler, exec, |p, g| {
+        load_reuse::reuse_loads(p, g, &mut heap_effects)
+    });
+    run_bounded_fixpoint("nir/overwritten_stores", project, profiler, exec, |p, g| {
+        overwritten_stores::elide_overwritten_stores(p, g, &mut heap_effects)
+    });
     // After every bounds-check eliminator, which read the signed halves.
     run_pass("nir/unsigned_range_check", project, profiler, |p| {
         unsigned_range_check::fuse_unsigned_range_checks(p, exec)

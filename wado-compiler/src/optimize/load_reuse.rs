@@ -369,9 +369,9 @@ impl Scan<'_, '_> {
     /// The value of `e` where it is a read this pass may replace: a field of a
     /// chain of fields over a local, so a second read and the first are one
     /// value. It is read as a value of a type no copy separates from the slot,
-    /// or as the object a further field read reaches into, which a `let` that
-    /// skips the copy names as the slot does. A constant is
-    /// `store_load_forward`'s.
+    /// as the object a further field read reaches into, or as what a `let`
+    /// that skips the copy binds; such a `let` names the slot's object, as a
+    /// pinned read does. A constant is `store_load_forward`'s.
     fn reusable_read(&self, e: ExprId) -> Option<ValueId> {
         let body = self.body();
         if !matches!(body.exprs[e].kind, ExprKind::FieldAccess { .. })
@@ -382,9 +382,16 @@ impl Scan<'_, '_> {
         let read = if is_place_read(self.engine, e) {
             reaches_field_read(self.engine, e)
         } else {
-            !self.copied(body.exprs[e].type_id)
+            !self.copied(body.exprs[e].type_id) || self.bound_without_copy(e)
         };
         read.then(|| self.nonconstant_value(e)).flatten()
+    }
+
+    fn bound_without_copy(&self, e: ExprId) -> bool {
+        matches!(
+            self.engine.parent_of(NodeRef::Expr(e)),
+            Some(NodeRef::Stmt(s)) if self.body().interior_binding(s).is_some()
+        )
     }
 
     /// Whether a `let` or a store of a `ty` value holds a copy of it, which a
