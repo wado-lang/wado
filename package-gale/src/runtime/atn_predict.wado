@@ -346,16 +346,19 @@ impl AtnEdge {
 }
 
 fn atn_merge_edges(
-    edges: &List<AtnEdge>,
-    sa: i32,
-    na: i32,
-    sb: i32,
-    nb: i32,
+    nodes: &AtnKeyLists<AtnEdge>,
+    a: i32,
+    b: i32,
     merged: &mut List<AtnEdge>,
     mut below_a: fn mut(i32) -> i32,
     mut below_b: fn mut(i32) -> i32,
     mut merge_below: fn mut(i32, i32) -> i32,
 ) {
+    let edges = &nodes.keys;
+    let sa = nodes.start[a];
+    let na = nodes.len[a];
+    let sb = nodes.start[b];
+    let nb = nodes.len[b];
     let mut i = sa;
     let mut j = sb;
     while i < sa + na || j < sb + nb {
@@ -478,17 +481,7 @@ impl RealStacks {
             return cached;
         }
         let from = self.pending_edges.len();
-        atn_merge_edges(
-            &self.nodes.keys,
-            self.nodes.start[a],
-            self.nodes.len[a],
-            self.nodes.start[b],
-            self.nodes.len[b],
-            &mut self.pending_edges,
-            |x| x,
-            |y| y,
-            |x, y| self.merge(x, y),
-        );
+        atn_merge_edges(&self.nodes, a, b, &mut self.pending_edges, |x| x, |y| y, |x, y| self.merge(x, y));
         let id = self.nodes.intern_moved(&mut self.pending_edges, from);
         self.merge_cache[ck] = id;
         return id;
@@ -1063,17 +1056,7 @@ impl CtxArena {
         }
         let reads = self.merge_reads();
         let from = self.pending_edges.len();
-        atn_merge_edges(
-            &self.nodes.keys,
-            self.nodes.start[a],
-            self.nodes.len[a],
-            self.nodes.start[b],
-            self.nodes.len[b],
-            &mut self.pending_edges,
-            |x| x,
-            |y| y,
-            |x, y| self.merge(x, y),
-        );
+        atn_merge_edges(&self.nodes, a, b, &mut self.pending_edges, |x| x, |y| y, |x, y| self.merge(x, y));
         let id = self.intern_pending(from);
         match self.merge_reach(reads) {
             _::Anywhere => self.merge_cache[ck] = id,
@@ -1230,11 +1213,9 @@ impl CtxArena {
         let reads = self.merge_reads();
         let from = self.pending_edges.len();
         atn_merge_edges(
-            &self.nodes.keys,
-            self.nodes.start[x],
-            self.nodes.len[x],
-            self.nodes.start[y],
-            self.nodes.len[y],
+            &self.nodes,
+            x,
+            y,
             &mut self.pending_edges,
             |p| self.rebase(p, bx),
             |q| self.rebase(q, by),
