@@ -14,7 +14,7 @@ the blocks `S`.
 namespace TranslatedInflateGrow
 
 open Wado Translated TranslatedAllocator TranslatedInflateBits TranslatedInflateOutput TranslatedInflateCodes
-  TranslatedInflateReserve
+  TranslatedInflateReserve TranslatedLinear
 
 /-- `o` with the array `bytes`, `n` bytes long. -/
 def outWith (o : Output) (bytes : Arr) (n : Nat) : Output := { o with bytes := bytes, len := Int32.ofNat n }

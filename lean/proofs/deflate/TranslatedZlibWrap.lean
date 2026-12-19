@@ -5,7 +5,7 @@ import Zlib.ContainerWrite
 # `zlib_wrap` puts the zlib header and a big-endian checksum around its input
 -/
 
-open Wado Translated Zlib TranslatedInflateZlib TranslatedStep TranslatedGzip TranslatedGzipWrite
+open Wado Translated Zlib TranslatedLinear TranslatedStep TranslatedGzipWrite
 open Zlib.ContainerWrite (be32 ZlibHeaderOk)
 
 namespace TranslatedZlibWrap

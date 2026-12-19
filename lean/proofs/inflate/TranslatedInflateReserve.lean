@@ -1,5 +1,4 @@
-import TranslatedAllocatorRealloc
-import TranslatedStep
+import TranslatedLinear
 
 /-!
 # `Output::reserve` grows the output's block, keeping what it holds
@@ -12,19 +11,9 @@ throughout, and every other block handed out keeps its bytes.
 
 namespace TranslatedInflateReserve
 
-open Wado Translated TranslatedAllocator
+open Wado Translated TranslatedAllocator TranslatedLinear
 
 export TranslatedStep (grownSize grownSize_bounds)
-
-/-- An array's block: one handed out, or none, at address 0 with 0 bytes. -/
-def Owns (mem : Mem) (P B : Nat) : Prop := (P, B) ∈ mem.blocks ∨ (P = 0 ∧ B = 0)
-
-theorem Owns.bound {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} {mem : Mem} {P B : Nat}
-    (h : Heap bs bins fr mem) (ho : Owns mem P B) : P + B ≤ mem.bytes.size ∧ P + B < 2 ^ 32 := by
-  have := h.hsz
-  rcases ho with ho | ⟨rfl, rfl⟩
-  · have := h.block ho; omega
-  · have := h.hfr; have := h.core.tiles.le; omega
 
 theorem grown_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem) (F P B cap more : Nat)
     (h : Heap bs bins fr mem) (hown : Owns mem P B) (hcap : cap ≤ B) (hB : B < 2 ^ 31)

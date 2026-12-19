@@ -41,11 +41,15 @@ the RFCs are the standard instead:
 - `proofs/` proves the translated `core:zlib` does what `Zlib/` says.
   `TranslatedRoundTrip.lean` puts the directories below together.
   - `runtime/`: what `core:zlib` runs on: `core:allocator`, `String`,
-    `ListView`, the copies between GC arrays and linear memory, and the
-    `wado_step` lemmas over the prelude's arrays.
+    `ListView`, byte lists and `core:linear`'s arrays, the copies between GC
+    arrays and linear memory, and the `wado_step` lemmas over the prelude's
+    arrays.
   - `checksum/`: `adler32`, `crc32` and their `combine`.
   - `inflate/`: `decompress` and `decode`, in each format.
   - `deflate/`: `compress`, in each format.
+
+  `inflate/` and `deflate/` build on `runtime/` and `checksum/` alone; neither
+  imports the other.
 
 A file under `checks/` or `proofs/` is the module of its own name, which
 `lakefile.toml` lists in its directory's library, except those of
@@ -420,7 +424,7 @@ toolchain that the libraries the task builds import, those included.
   and ends where `gzipHeaderEnd` does, or with both past the input, and that
   where `gzipHeader` reads a header, the fields it returns agree with it
   (`HeaderRes`).
-- `TranslatedGzipWrite.gzip_header_bytes_reads_back`: the translated
+- `TranslatedRoundTrip.gzip_header_bytes_reads_back`: the translated
   `gzip_header_bytes` returns bytes from which `gzipHeader`, followed by
   anything, reads back the `GzipHeader` it was given (`specOf`, whose optional
   fields hold Wado's bytes, and `HeaderAgrees`), and ends where those bytes

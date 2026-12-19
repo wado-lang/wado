@@ -162,7 +162,7 @@ def Inflates (out : «core:prelude/list.wado/List<u8>») (x : List UInt8) : Prop
     (∀ b ∈ bs, b.Ok 32768) ∧ Lz77.expand (bs.flatMap Block.tokens) = some x
 
 theorem deflate_stored_inflates (input : «core:prelude/list.wado/List<u8>») (x : List UInt8)
-    (hin : TranslatedInflateZlib.Rep input (bytesOf x)) (hx : x.length < 2 ^ 27 - 2 ^ 15) (F : Nat)
+    (hin : TranslatedLinear.Rep input (bytesOf x)) (hx : x.length < 2 ^ 27 - 2 ^ 15) (F : Nat)
     (hF : x.length / 65535 + 3 < F) (H : Mem → Prop) :
     ∃ b, Inflates b x ∧ Yields F («core:zlib/deflate_stored» input) b H := by
   obtain ⟨out, hyo, hfo⟩ := deflate_stored_ok input x hin (by omega) F hF H
@@ -177,7 +177,7 @@ theorem deflate_stored_inflates (input : «core:prelude/list.wado/List<u8>») (x
 
 open TranslatedTokens (pack) in
 theorem deflate_lowered_block (mem : Mem) (F : Nat) (input : «core:prelude/list.wado/List<u8>») (x : List UInt8)
-    (hin : TranslatedInflateZlib.Rep input (bytesOf x)) (hx0 : x ≠ []) (hx : x.length < 2 ^ 26)
+    (hin : TranslatedLinear.Rep input (bytesOf x)) (hx0 : x ≠ []) (hx : x.length < 2 ^ 26)
     (lowered : «core:linear/LinearArray<u8>») (level strategy : Int32) (h0 : level ≠ 0) (h4 : strategy ≠ 4)
     (config : TranslatedTokens.Config) (hcfg : ∀ H, Yields F («core:zlib/get_deflate_config» level) config H)
     (tl : TranslatedTokens.Ints) (ts : List Lz77.Token) (mem2 : Mem)
