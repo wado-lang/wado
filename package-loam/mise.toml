@@ -1,0 +1,20 @@
+# uv is installed only here, not at the root, so a `mise install` elsewhere
+# does not fetch it. The root's `loam-onnx-node` runs this file's task.
+
+[settings]
+lockfile = true
+
+[tools]
+uv = "0.14.0"
+
+[tasks.onnx-node]
+description = "Write ONNX's backend node tests into build/onnx, each answered by onnxruntime"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+out=build/onnx
+rm -rf "$out"
+mkdir -p "$out"
+uv run --no-project --with onnx==1.23.2 --with onnxruntime==1.32.0 \
+  oracle/onnx_node.py "$out"
+"""

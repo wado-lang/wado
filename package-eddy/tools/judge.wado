@@ -11,6 +11,7 @@
 //! ```
 
 use { args, eprintln, Stderr, Environment } from "core:cli";
+use { Command } from "wasi:cli";
 use fs from "core:fs";
 use { Preopens } from "core:fs";
 use { Process } from "core:process";
@@ -58,7 +59,7 @@ ${culprit_diff}
 </culprit_diff>`);
 }
 
-export fn run() with (Stderr, Environment, Preopens, Process, Client, MonotonicClock) {
+export(Command::run) fn run() with (Stderr, Environment, Preopens, Process, Client, MonotonicClock) {
     let arguments = args();
     assert arguments.len() == 3, "usage: judge.wado <szz.json> <min-share> <out.json>";
     let mut credential = Credential::from_env().unwrap();

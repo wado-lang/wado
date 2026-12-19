@@ -721,6 +721,14 @@ impl Resolutions {
         head_site(ty).and_then(|site| self.declared(site))
     }
 
+    /// The trait an `impl` header's trait position names: `None` where it names
+    /// nothing, or a declaration that is no trait, `interface` or resource.
+    #[must_use]
+    pub fn impl_trait_decl(&self, trait_type: &ast::Type) -> Option<DefId> {
+        self.head_decl(trait_type)
+            .filter(|def| self.defs().kind(*def).is_trait_like())
+    }
+
     /// [`Self::head_decl`] for a type that may have been synthesised.
     #[must_use]
     pub fn head_decl_if_walked(&self, ty: &ast::Type) -> Option<DefId> {
@@ -2024,8 +2032,7 @@ mod tests {
             .unwrap();
 
         let mut sites = Vec::new();
-        for item in &modules[&entry].items {
-            let Item::Function(f) = item else { continue };
+        for f in modules[&entry].functions() {
             let named = |ty: &Type| head_site(ty).map(|s| (f.name.clone(), r.get(s)));
             sites.extend(f.params.iter().filter_map(|p| named(&p.ty)));
             if let Some(body) = &f.body {

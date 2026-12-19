@@ -788,12 +788,12 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
         scope.check_impl_params_constrained(impl_block);
 
         // The header's own site answers: `check_impl_trait_resolves` rejects a
-        // header whose trait reaches no declaration, so a well-formed block has
-        // an identity here and an erroneous one contributes none.
+        // header whose trait position names no trait, so a well-formed block
+        // has an identity here and an erroneous one contributes none.
         let trait_decl = impl_block
             .trait_type
             .as_ref()
-            .and_then(|t| scope.tysys.resolutions.head_decl(t));
+            .and_then(|t| scope.tysys.resolutions.impl_trait_decl(t));
         if let (Some(trait_), Some(trait_type)) = (trait_decl, &impl_block.trait_type) {
             scope.check_trait_ref_arg_bounds(trait_, &trait_type_args, target, trait_type.span());
         }
@@ -948,7 +948,7 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
     /// Require that an `impl` header's trait position names a trait, an
     /// `interface` or a resource, at the header's own reference site.
     fn check_impl_trait_resolves(&self, impl_block: &ast::ImplBlock, trait_type: &Type) {
-        if self.impl_trait_decl(trait_type).is_some() {
+        if self.tysys.resolutions.impl_trait_decl(trait_type).is_some() {
             return;
         }
         let _ = self.emit(TypeError::UnknownTraitImpl {

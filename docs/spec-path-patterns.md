@@ -37,6 +37,19 @@ A `.` component is skipped, in a pattern and in a path alike, so
 `./packages/*` is `packages/*`. The root of an absolute path is an empty first
 component, which only a leading `**` matches.
 
+## Paths Holding `..`
+
+A path holding a `..` component is not matched: it spells no names a pattern
+could take. Where a `..` leads depends on the filesystem, since resolving it by
+text is wrong where the step before it is a symbolic link, and a pattern reads
+text alone. So `src/**` never takes `src/../secret`.
+
+Whoever has such a path decides what it is before it is matched. A path from a
+source that is not trusted is refused. One the user named, as an argument to
+`wado`, is resolved by the filesystem and used where it leads, matched and read
+alike: from the working directory where it lies under it, as an absolute path
+where it does not.
+
 ## Reserved Characters and Escapes
 
 `?`, `[` and `\` are reserved. An unescaped `?` or `[` is an error, so a glob
@@ -55,10 +68,18 @@ A pattern is malformed, and an error where it is read, when it:
 - is empty, or only `.` components,
 - has an empty component (`a//b`, a leading or a trailing `/`),
 - has an unescaped `**` inside a longer component (`a**`),
-- has a `..` component, which no path it is matched against holds,
+- has a `..` component,
 - has an unescaped `?` or `[`, or
 - has a `\` that is last in its component or precedes a character other than
   `*`, `?`, `[` and `\`.
+
+## Cost
+
+Matching a path takes time at most proportional to the path's length times the
+pattern's, whatever either holds: no pattern makes a match backtrack
+exponentially. A walk that matches each entry it reaches, as `glob` does,
+spends that on the entry's own name, not on the path above it, so for a given
+pattern a whole walk is linear in the tree it lists.
 
 ## Relation to POSIX
 

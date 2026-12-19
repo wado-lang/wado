@@ -18,6 +18,7 @@ use { args, env, eprint, eprintln, exit, Stdout, Stderr, Environment, Exit } fro
 use fs from "core:fs";
 use { Preopens } from "core:fs";
 use { Command, ExitStatus, Process } from "core:process";
+use { Command as CliCommand } from "wasi:cli";
 use { Random } from "wasi:random";
 use { SystemClock } from "wasi:clocks";
 use { jar_or_exit, parse_request, run_request, TREE_CAPTURE_LIMIT } from "./antlr4_oracle.wado";
@@ -62,7 +63,7 @@ fn write_or_exit(path: String, text: &String) with (Preopens, Stderr, Exit) {
     }
 }
 
-export fn run() with (Stdout, Stderr, Environment, Preopens, Exit, Process, SystemClock, Random) {
+export(CliCommand::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit, Process, SystemClock, Random) {
     let arguments = args();
     let input = if arguments.is_empty() { `${PACKAGE}/benchmark/input.ts` } else { arguments[0] };
     let source = match fs::read_to_string(&input) {

@@ -14,6 +14,7 @@ use { verified } from "../src/verified.wado";
 use { wado } from "wado-lang:wadopoet";
 use { eval, EvalHost } from "core:eval";
 use { args, eprintln, exit, Environment, Exit, Stderr } from "core:cli";
+use { Command } from "wasi:cli";
 use { Level, set_log_level } from "core:log";
 use fs from "core:fs";
 use { Preopens } from "core:fs";
@@ -98,7 +99,7 @@ fn reported(
     return if out.status matches { Exited(0) } { Some(out.stdout) } else { null };
 }
 
-export fn run() with (Stderr, Environment, Exit, Preopens, EvalHost) {
+export(Command::run) fn run() with (Stderr, Environment, Exit, Preopens, EvalHost) {
     let argv = args();
     if argv.len() != 2 {
         eprintln("usage: reduce_grammar.wado <input.rs> <out-dir>");

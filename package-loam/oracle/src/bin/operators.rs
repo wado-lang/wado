@@ -789,20 +789,13 @@ struct Values {
 /// differ, rounded once. A zero takes `B`'s sign: "If `x` is `±0` and `y` is
 /// nonzero, `±0` with the sign of `y` is returned."
 fn floor_mod_exact(_: &Spec, given: &Named) -> Values {
-    let operand = |name: &str| {
-        let (_, t) = given
-            .iter()
-            .find(|(n, _)| n == name)
-            .expect("the case feeds A and B");
-        t
-    };
-    let [a, b] = [operand("A"), operand("B")];
-    assert_eq!(a.dims, b.dims, "the case broadcasts nothing");
-    let values = |t: &T| t.values.clone().expect("every operand is valued");
-    let data = values(a)
+    let [a, b] = paired(given);
+    let data = a
+        .values
         .iter()
-        .zip(values(b))
-        .map(|(&x, y)| {
+        .flatten()
+        .zip(b.values.iter().flatten())
+        .map(|(&x, &y)| {
             let [x, y] = [x as f32, y as f32];
             let r = x % y;
             let floored = if r == 0.0 {
@@ -813,6 +806,88 @@ fn floor_mod_exact(_: &Spec, given: &Named) -> Values {
                 r
             };
             f64::from(floored)
+        })
+        .collect();
+    Values {
+        dims: a.dims.clone(),
+        data,
+    }
+}
+
+/// The operands `A` and `B` `given` names, valued and of one shape.
+fn paired(given: &Named) -> [&T; 2] {
+    let operand = |name: &str| {
+        let (_, t) = given
+            .iter()
+            .find(|(n, _)| n == name)
+            .expect("the case feeds A and B");
+        assert!(t.values.is_some(), "every operand is valued");
+        t
+    };
+    let [a, b] = [operand("A"), operand("B")];
+    assert_eq!(a.dims, b.dims, "the case broadcasts nothing");
+    [a, b]
+}
+
+/// `BitShift` at opset 28, which onnxruntime does not run, over `A` and `B`
+/// cast to the type the case shifts in and the result cast back to int64. "For
+/// a signed T the right shift is an arithmetic shift (sign-extending)", and "If
+/// Y is negative, or is greater than or equal to the number of bits of T, then
+/// the result is whatever the sign bit extension alone produces: -1 for a right
+/// shift on a negative X, where the fill is a sign bit of 1, and 0 in every
+/// other case."
+fn shift_exact(c: &Spec, given: &Named) -> Values {
+    let attr = |n: &Node, name: &str| {
+        n.attrs
+            .iter()
+            .find(|(a, _)| a == name)
+            .map(|(_, v)| v.clone())
+            .expect("the node carries the attribute")
+    };
+    let shift = c
+        .nodes
+        .iter()
+        .find(|n| n.op == "BitShift")
+        .expect("the case shifts");
+    let Attr::Str(direction) = attr(shift, "direction") else {
+        panic!("direction is a string")
+    };
+    let cast = c
+        .nodes
+        .iter()
+        .find(|n| n.op == "Cast" && n.outputs[0] == shift.inputs[0])
+        .expect("the case casts X to the type it shifts");
+    let Attr::Int(ty) = attr(cast, "to") else {
+        panic!("to is an int")
+    };
+    // Each value as the cast to the shifted type leaves it.
+    let wrap = |v: i64| match ty as i32 {
+        UINT8 => i64::from(v as u8),
+        INT32 => i64::from(v as i32),
+        INT64 => v,
+        other => panic!("no shift of element type {other}"),
+    };
+    let bits = match ty as i32 {
+        UINT8 => 8,
+        INT32 => 32,
+        _ => 64,
+    };
+    let [a, b] = paired(given);
+    let data = a
+        .values
+        .iter()
+        .flatten()
+        .zip(b.values.iter().flatten())
+        .map(|(&x, &y)| {
+            let [x, y] = [wrap(x as i64), wrap(y as i64)];
+            let z = if !(0..bits).contains(&y) {
+                if direction == "RIGHT" && x < 0 { -1 } else { 0 }
+            } else if direction == "LEFT" {
+                wrap(x << y)
+            } else {
+                x >> y
+            };
+            z as f64
         })
         .collect();
     Values {
@@ -2455,14 +2530,6 @@ fn cases() -> Vec<(String, Spec)> {
         "OrAtAxis",
         at_axis("Or", signs(), ["P", "Q"], zeros(&[2, 3, 4])),
     );
-    // A logical operator over `P` broadcast against `Q`.
-    for op in ["And", "Or", "Xor"] {
-        let mut nodes = signs();
-        nodes.push(node(op, &["P", "Q"], &["M"], &[]));
-        let mut spec = Spec::new(&[("A", float(&[2, 3])), ("B", float(&[3]))], floated(nodes));
-        spec.inits = zeros(&[2, 3]);
-        add(&format!("{op}Broadcast"), spec);
-    }
     add(
         "Not",
         Spec::new(
@@ -2474,6 +2541,96 @@ fn cases() -> Vec<(String, Spec)> {
         )
         .inits(&[("ZA", floats(&[2, 3], &[0.0; 6]))]),
     );
+    // A logical operator over `P` broadcast against `Q`.
+    for (name, op) in [("AndBroadcast", "And"), ("OrBroadcast", "Or"), ("XorBroadcast", "Xor"), ("EqualBools", "Equal")] {
+        let mut nodes = signs();
+        nodes.push(node(op, &["P", "Q"], &["M"], &[]));
+        let mut spec = Spec::new(&[("A", float(&[2, 3])), ("B", float(&[3]))], floated(nodes));
+        spec.inits = zeros(&[2, 3]);
+        add(name, spec);
+    }
+    // `op` over the int64s `A` and `B` cast to `ty`, its result cast back.
+    let in_type = |op: &str, ty: i32, a: &[f64], b: Option<&[f64]>, attrs: &[(&str, Attr)]| {
+        let dims = [a.len() as i64];
+        let mut inputs = vec![("A", int64(&dims, a))];
+        let mut nodes = vec![node("Cast", &["A"], &["XA"], &[to(ty)])];
+        let mut operands = vec!["XA"];
+        if let Some(b) = b {
+            inputs.push(("B", int64(&dims, b)));
+            nodes.push(node("Cast", &["B"], &["XB"], &[to(ty)]));
+            operands.push("XB");
+        }
+        nodes.push(node(op, &operands, &["Z"], attrs));
+        nodes.push(node("Cast", &["Z"], &["Y"], &[to(INT64)]));
+        Spec::new(&inputs, nodes).out(INT64).opset(18)
+    };
+    // Every bit apart and together, and each type's extremes.
+    let bits_u8: [&[f64]; 2] = [
+        &[0.0, 1.0, 85.0, 170.0, 255.0, 15.0, 240.0, 128.0],
+        &[255.0, 0.0, 170.0, 85.0, 255.0, 51.0, 60.0, 1.0],
+    ];
+    let bits_i32: [&[f64]; 2] = [
+        &[0.0, -1.0, 5.0, -6.0, -2_147_483_648.0, 2_147_483_647.0, 12345.0, -98765.0],
+        &[-1.0, 3.0, -3.0, 7.0, -1.0, 1.0, -256.0, 4096.0],
+    ];
+    let bits_i64: [&[f64]; 2] = [
+        &[0.0, -1.0, 1_099_511_627_779.0, -1_125_899_906_842_624.0, 5.0, -6.0, 12345.0, -98765.0],
+        &[-1.0, 1_099_511_627_776.0, -3.0, 4_294_967_296.0, -1.0, 1.0, -256.0, 4096.0],
+    ];
+    for (suffix, ty, [a, b]) in [("Uint8", UINT8, bits_u8), ("Int32", INT32, bits_i32), ("Int64", INT64, bits_i64)] {
+        for op in ["BitwiseAnd", "BitwiseOr", "BitwiseXor"] {
+            add(&format!("{op}{suffix}"), in_type(op, ty, a, Some(b), &[]));
+        }
+        add(&format!("BitwiseNot{suffix}"), in_type("BitwiseNot", ty, a, None, &[]));
+        add(&format!("EqualBits{suffix}"), in_type("Equal", ty, a, Some(b), &[]));
+    }
+    // Opset 11 shifts only unsigned types, and leaves an amount past the width
+    // open.
+    for direction in ["LEFT", "RIGHT"] {
+        let name = format!("BitShift{}Uint8", &direction[..1]);
+        add(
+            &name,
+            in_type(
+                "BitShift",
+                UINT8,
+                &[1.0, 255.0, 128.0, 37.0, 200.0, 3.0, 255.0, 255.0],
+                Some(&[0.0, 1.0, 7.0, 3.0, 2.0, 5.0, 8.0, 9.0]),
+                &[("direction", s(direction))],
+            )
+            .opset(11),
+        );
+    }
+    // Opset 28 shifts signed types too, and defines every amount.
+    let shifted: [(&str, i32, &[f64], &[f64]); 3] = [
+        (
+            "Uint8",
+            UINT8,
+            &[1.0, 255.0, 128.0, 37.0, 200.0, 3.0, 255.0, 255.0],
+            &[0.0, 1.0, 7.0, 3.0, 8.0, 9.0, 200.0, 2.0],
+        ),
+        (
+            "Int32",
+            INT32,
+            &[1.0, -1.0, -128.0, 5.0, -7.0, 1000.0, -1000.0, 3.0],
+            &[0.0, 1.0, 31.0, -1.0, 40.0, 31.0, 32.0, 2.0],
+        ),
+        (
+            "Int64",
+            INT64,
+            &[1.0, -1.0, -128.0, 5.0, -7.0, 1000.0, -1000.0, 3.0],
+            &[0.0, 1.0, 63.0, -1.0, 64.0, 40.0, 100.0, 2.0],
+        ),
+    ];
+    for direction in ["LEFT", "RIGHT"] {
+        for (suffix, ty, a, b) in shifted {
+            add(
+                &format!("BitShift{}{suffix}Opset28", &direction[..1]),
+                in_type("BitShift", ty, a, Some(b), &[("direction", s(direction))])
+                    .opset(28)
+                    .exact(shift_exact),
+            );
+        }
+    }
     let tested = |op: &str, attrs: &[(&str, Attr)]| {
         Spec::new(
             &[("A", floats(&[6], &odd))],

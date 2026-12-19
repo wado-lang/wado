@@ -10,7 +10,7 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use wado_path_pattern::{PathPattern, path_outside};
+use wado_path_pattern::{PathNames, PathPattern, path_outside};
 
 use crate::ast::{AstId, AttrArg, InnerAttribute, Item, Module, PathScope, StrLit, Visibility};
 use crate::attribute::INTERNAL;
@@ -35,11 +35,17 @@ pub struct PathSet {
     written: String,
 }
 
+/// The names of `path`, a module's path in its package, which names it from
+/// the package's root and so holds no `..`.
+pub fn package_names(path: &str) -> PathNames<'_> {
+    PathNames::parse(Path::new(path))
+        .unwrap_or_else(|e| unreachable!("the package path {path:?} spells names: {e}"))
+}
+
 impl PathSet {
     fn matches(&self, path: &str) -> bool {
-        self.patterns
-            .iter()
-            .any(|pattern| pattern.matches(Path::new(path)))
+        let names = package_names(path);
+        self.patterns.iter().any(|pattern| pattern.matches(&names))
     }
 
     #[must_use]
@@ -561,12 +567,12 @@ mod tests {
     #[test]
     fn a_path_starts_from_its_file_s_directory() {
         let p = resolve_path("src/lower.wado", "./g4/**").unwrap();
-        assert!(p.matches(Path::new("src/g4/a.wado")));
-        assert!(!p.matches(Path::new("g4/a.wado")));
+        assert!(p.matches(&package_names("src/g4/a.wado")));
+        assert!(!p.matches(&package_names("g4/a.wado")));
         let up = resolve_path("src/emit/x.wado", "../ir.wado").unwrap();
-        assert!(up.matches(Path::new("src/ir.wado")));
+        assert!(up.matches(&package_names("src/ir.wado")));
         let tests = resolve_path("src/ir.wado", "../tests/**").unwrap();
-        assert!(tests.matches(Path::new("tests/a/b_test.wado")));
+        assert!(tests.matches(&package_names("tests/a/b_test.wado")));
     }
 
     /// `a.wado`, `src/b.wado` and `src/c.wado` of one package, and the sets

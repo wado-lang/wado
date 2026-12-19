@@ -9,6 +9,7 @@
 //! ```
 
 use { args, eprintln, Stderr, Environment } from "core:cli";
+use { Command } from "wasi:cli";
 use fs from "core:fs";
 use { Preopens } from "core:fs";
 use { Process } from "core:process";
@@ -172,7 +173,7 @@ fn census(m: &Merge, commit_pr: &HashMap<String, i32>, pr_sha: &HashMap<i32, Str
     return FixResult { pr: m.num, sha: m.sha, date: m.date, title: m.title, adds_test, old_lines, blamed: ranked };
 }
 
-export fn run() with (Stderr, Environment, Preopens, Process) {
+export(Command::run) fn run() with (Stderr, Environment, Preopens, Process) {
     let arguments = args();
     assert arguments.len() == 1, "usage: szz.wado <out.json>";
     let merges = merged_prs();

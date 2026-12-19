@@ -2,6 +2,7 @@
 // put in blocks nested to each depth, timed per kilobyte.
 
 use { println, Stdout } from "core:cli";
+use { Command } from "wasi:cli";
 use { MonotonicClock } from "wasi:clocks";
 use { parse_rust } from "../src/lib.wado";
 
@@ -16,7 +17,7 @@ fn nested(depth: i32, statements: i32) -> String {
     return `fn main() {\n${body}}\n`;
 }
 
-export fn run() with (Stdout, MonotonicClock) {
+export(Command::run) fn run() with (Stdout, MonotonicClock) {
     parse_rust(&nested(1, 10));
     for let depth of [0, 1, 2, 4, 8, 16] as List<i32> {
         let source = nested(depth, 2000);

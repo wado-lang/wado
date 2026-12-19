@@ -143,7 +143,7 @@ theorem round_trip_gzip (input : «core:prelude/list.wado/List<u8>») (x : List 
         «core:zlib/core:zlib/decode<&core:prelude/bytes.wado/ByteList>» out .Gzip (Int32.ofNat mx))) default F =
       .ok (r, mem') ∧
       ReadsBack x (fun h => ∃ w', h = .Some w' ∧ HeaderAgrees w' (specOf w os e n c)) r := by
-  obtain ⟨out, m1, ec, ⟨D, hfill, hDs, hD, hgz⟩, hm⟩ :=
+  obtain ⟨out, m1, ec, ⟨D, hfill, hDs, hD, -, hgz⟩, hm⟩ :=
     compress_gzip_ok input x hin hx k hk strategy F (by omega) w os e n c hos hos8 he hn hc he16 hn0 hc0 hsz
   obtain ⟨r, m2, er, d, rfl, hout, hrest, w', hw', hall⟩ := round_trip_of ec (.inr hm) hfill hx .Gzip _ hD
     (gzip_none D) mx hxm hmx hF _ (gzip_first out D hfill.rep mx F 0 _ (Nat.le_refl _) (by omega) (by omega))

@@ -1071,9 +1071,10 @@ qualified name without its `@version`, with `:` and `/` written as `-`:
 A file argument builds that file alone, as `wado compile` does, and `-o` names
 the output.
 
-`wado check` with no file checks what `wado build` would build. Given a file, it
-checks that file alone, for the world whose `[world]` entry names it, or else
-for the library world, which asks for no entry point. `--world` selects another
+`wado check` with no file checks each member that is given a world
+([A Member's World](./spec-worlds.md#a-members-world)), each for its own
+worlds. Given a file, it checks that file alone, for its worlds, or else for
+the library world, which asks for no entry point. `--world` selects another
 world either way.
 
 ### The Dependency Cache

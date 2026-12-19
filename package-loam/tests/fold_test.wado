@@ -16,6 +16,7 @@ use { slice_cuts } from "../src/infer.wado";
 use { ComputedOp, CoreNode, elementwise_op } from "../src/core.wado";
 use { Attr, Elements, Known, Node, Origin, Stored } from "../src/graph.wado";
 use { ElementKind } from "../src/runtime/tensor.wado";
+use { Binary } from "../src/runtime/hlo.wado";
 use { OnnxOp } from "../src/onnx_op.wado";
 use { Condition, Poly } from "../src/poly.wado";
 use { Axis, Shape } from "../src/shape.wado";
@@ -261,6 +262,49 @@ test "an ill-typed comparison or selection is left to the check that names it" {
     assert folding(elementwise(_::Less, ["B", "M"]), &k).unwrap() matches { null };
     assert folding(typed(ComputedOp::Select, _::Where, ["M", "M", "M"]), &k).unwrap() matches { null };
     assert folding(typed(ComputedOp::Select, _::Where, ["B", "M", "X"]), &k).unwrap() matches { null };
+}
+
+test "bits and truths the build knows fold, and a symbol's bits stop the build" {
+    let k = knowns([
+        ["M", ints([2], [-7, 12])],
+        ["T", ints([2], [10, 2])],
+        [
+            "B",
+            Known {
+                extents: [2],
+                elements: Elements::Bools([true, false]),
+            },
+        ],
+        [
+            "C",
+            Known {
+                extents: [1],
+                elements: Elements::Bools([true]),
+            },
+        ],
+        ["X", floats([2], [1.0, 2.0])],
+        [
+            "S",
+            Known {
+                extents: [1],
+                elements: Elements::integers([Poly::symbol(&"N")]),
+            },
+        ],
+    ]);
+    assert folded(elementwise(_::BitwiseAnd, ["M", "T"]), k) == ints([2], [8, 0]);
+    assert folded(elementwise(_::BitwiseOr, ["M", "T"]), k) == ints([2], [-5, 14]);
+    assert folded(elementwise(_::BitwiseXor, ["M", "T"]), k) == ints([2], [-13, 14]);
+    assert folded(typed(ComputedOp::Binary(Binary::ShiftLeft), _::BitShift, ["M", "T"]), k) == ints([2], [-7168, 48]);
+    assert folded(typed(ComputedOp::Binary(Binary::ShiftRightArithmetic), _::BitShift, ["M", "T"]), k) == ints([2], [
+        -1, 3,
+    ]);
+    assert folded(elementwise(_::Xor, ["B", "C"]), k).elements == Elements::Bools([false, true]);
+    assert folded(elementwise(_::Equal, ["B", "C"]), k).elements == Elements::Bools([true, false]);
+    assert folding(elementwise(_::BitwiseAnd, ["S", "T"]), &k).unwrap_err() == "And of N and 10 is not evaluated where a symbol stands for either";
+    // A float's bits are left to the check that refuses them.
+    assert folding(elementwise(_::BitwiseAnd, ["X", "X"]), &k).unwrap() matches { null };
+    // The build holds no u8, so the run converts to one.
+    assert folding(typed(ComputedOp::Convert(ElementKind::U8), _::Cast, ["M"]), &k).unwrap() matches { null };
 }
 
 test "operands whose broadcast no list holds are refused, not folded" {

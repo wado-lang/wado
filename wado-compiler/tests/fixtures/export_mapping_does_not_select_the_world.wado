@@ -1,0 +1,16 @@
+// A compile targets the world its caller names, here `wasi:cli/command`.
+// `export(World::name)` naming another world does not select that one, so the
+// command's `run` is still required.
+use { Service, Request, Response, ErrorCode, Headers, Trailers } from "wasi:http";
+
+export(Service::handle) async fn serve(request: Request) -> Result<Response, ErrorCode> with Response {
+    let [trailers, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
+    let [response, _sent] = Response::new(Headers::new(), null, trailers);
+    task return Result::<Response, ErrorCode>::Ok(response);
+    trailers_tx.write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+}
+
+__DATA__
+{
+    "compile_error": ":1:1: analysis error: function `run` is required as a world entry point but is not defined"
+}

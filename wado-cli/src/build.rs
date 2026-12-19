@@ -281,6 +281,15 @@ pub struct BuildTarget {
     pub target_world: Option<String>,
 }
 
+impl BuildTarget {
+    /// The world it builds for, the library world or a hosted one.
+    pub fn world(&self) -> &str {
+        (self.lib_world.as_deref())
+            .or(self.target_world.as_deref())
+            .expect("a build target names exactly one world")
+    }
+}
+
 /// Every world the package declares: the library world (`[package].lib`) plus
 /// each `[world]` entry. Unlike publish, `build` builds all of them regardless
 /// of a world's `publish = false` — opting out of publishing does not opt out
@@ -506,8 +515,7 @@ pub async fn build_for_driver(
 ) -> Result<Vec<u8>, CliExit> {
     let target_world = kind.world_fq().expect("a driver runs a hosted world");
     let flags = CompileFlags {
-        // The compiler picks the cli/command world by default.
-        target_world: (kind != EntryPointKind::Command).then(|| target_world.to_owned()),
+        target_world: Some(target_world.to_owned()),
         knobs,
         wado_host: Some(wado_host),
         ..CompileFlags::default()
@@ -552,17 +560,18 @@ pub async fn build_tool(
     owner: BuildOwner,
     package: EntryPackage,
 ) -> Result<Vec<u8>, CliExit> {
+    let target_world = EntryPointKind::Command
+        .world_fq()
+        .expect("a command is a hosted world");
     let flags = CompileFlags {
         knobs,
+        target_world: Some(target_world.to_owned()),
         wado_host: Some(WadoHost::Toolchain),
         dev_dependencies: dev,
         owner: Some(owner),
         package,
         ..CompileFlags::default()
     };
-    let target_world = EntryPointKind::Command
-        .world_fq()
-        .expect("a command is a hosted world");
     Box::pin(build_in_memory(entry, &flags, target_world)).await
 }
 

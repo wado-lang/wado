@@ -12,12 +12,13 @@
 //! ```
 
 use { println, eprintln, args, Stdout, Stderr, Environment } from "core:cli";
+use { Command } from "wasi:cli";
 use fs from "core:fs";
 use { Preopens } from "core:fs";
 use { to_string } from "core:json";
 use { parse_typescript, to_string_tree, Dialect } from "../src/lib.wado";
 
-export fn run() with (Stdout, Stderr, Environment, Preopens) {
+export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens) {
     let mut terminals_too = false;
     for let arg of args() {
         if arg == "--terminals" {

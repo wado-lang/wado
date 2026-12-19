@@ -5,7 +5,7 @@ open Wado Translated Zlib Encode BlockWrite TranslatedStep TranslatedAllocator T
   TranslatedZlibCompress
 
 /-!
-# `compress`, from a fresh instance, writes what `decompress` reads back
+# `compress`, from a fresh instance, writes a stream the spec's `decodeAt` reads back whole
 
 Each `compress_*_ok` runs `init` and then `compress` from a fresh instance, as
 an export of the Wasm build does, at every level from 0 to 9 and any strategy,
@@ -94,6 +94,7 @@ theorem compress_gzip_ok (input : «core:prelude/list.wado/List<u8>») (x : List
     (hsz : e.size + n.size + c.size < 2 ^ 26) :
     ∃ out mem', (init *> «core:zlib/compress» input .Gzip (Int32.ofNat k) strategy w) default F = .ok (out, mem') ∧
       (∃ D, Filled out D ∧ D.size < 2 ^ 28 - 2 ^ 24 ∧ decodeAt .gzip D 0 = .ok (bytesOf x, D.size) ∧
+        (∃ rest, D = headerBytes (specOf w os e n c) ++ rest) ∧
         Zlib.gzipHeader D 0 = .ok (specOf w os e n c, (headerBytes (specOf w os e n c)).size)) ∧
       RoomyHeap mem' := by
   obtain ⟨out, mem', ec, hD, hm⟩ :=

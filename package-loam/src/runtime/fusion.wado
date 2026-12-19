@@ -1087,16 +1087,22 @@ fn unary_at(e: &mut Expr, op: Unary, x: i32) -> i32 {
     return e.shared(Step::Unary([u, x]));
 }
 
+/// `op` over what a device holds: a float, or a bool as 1.0 and 0.0, which is
+/// the only element of its bitwise ones a device holds.
 pub fn binary_op(op: Binary) -> BinaryOp {
     return match op {
         _::Add => BinaryOp::Add,
+        _::And => BinaryOp::Mul,
         _::Divide => BinaryOp::Div,
         _::Maximum => BinaryOp::Maximum,
         _::Minimum => BinaryOp::Minimum,
         _::Multiply => BinaryOp::Mul,
+        _::Or => BinaryOp::Maximum,
         _::Power => BinaryOp::Pow,
         _::Remainder => BinaryOp::Rem,
         _::Subtract => BinaryOp::Sub,
+        _::Xor => BinaryOp::Ne,
+        _::ShiftLeft | _::ShiftRightArithmetic => unreachable(),
     };
 }
 

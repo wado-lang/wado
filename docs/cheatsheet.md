@@ -1750,6 +1750,9 @@ export(Command::run) fn main() with Stdout {
 }
 ```
 
+In a package, a module that `wado.toml` does not map to a world, such as a tool
+or a script, names its world this way. See [the spec](./spec-worlds.md#a-members-world).
+
 `handle(request)` is the entry point for `wasi:http/service`. It must be `async` because HTTP handlers use the Component Model async calling convention:
 
 ```wado
@@ -1980,7 +1983,7 @@ for let found of fs::walk_dir(".", |e| fs::file_name(&e.path).unwrap() != ".git"
 // A path pattern, as `wado.toml` and `--filter` read one; `glob` enters only
 // the directories a match may lie under
 let tests = fs::PathPattern::parse("src/**/*_test.wado")?;   // `?`, `[` reserved; `\*` is a `*`
-tests.matches("src/a/b_test.wado");                      // true, no I/O
+tests.matches(&fs::PathNames::parse("src/a/b_test.wado")?);  // true, no I/O; `..` is an Err
 for let found of fs::glob(&tests)? { println(`${found?.path}`); }
 for let found of fs::glob("docs/*.md")? { ... }          // text: InvalidPattern if malformed
 

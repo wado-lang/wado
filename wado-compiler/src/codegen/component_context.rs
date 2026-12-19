@@ -167,7 +167,7 @@ impl ComponentModelContext {
         *self
             .instance_names
             .get(name)
-            .unwrap_or_else(|| panic!("unknown component instance: {name}"))
+            .unwrap_or_else(|| unreachable!("unknown component instance: {name}"))
     }
 
     /// Check whether a component instance is registered under `name`.
@@ -200,7 +200,7 @@ impl ComponentModelContext {
         *self
             .core_func_names
             .get(name)
-            .unwrap_or_else(|| panic!("unknown core function: {name}"))
+            .unwrap_or_else(|| unreachable!("unknown core function: {name}"))
     }
 
     /// Check if a core function exists
@@ -232,7 +232,7 @@ impl ComponentModelContext {
         *self
             .comp_func_names
             .get(name)
-            .unwrap_or_else(|| panic!("unknown component function: {name}"))
+            .unwrap_or_else(|| unreachable!("unknown component function: {name}"))
     }
 
     /// Check if a component-level function exists
@@ -248,7 +248,7 @@ fn bind_once<K: Hash + Eq + Debug, V: Debug>(map: &mut IndexMap<K, V>, key: K, v
         Entry::Vacant(slot) => {
             slot.insert(value);
         }
-        Entry::Occupied(bound) => panic!(
+        Entry::Occupied(bound) => unreachable!(
             "`{:?}` is bound to {:?} already, not to {value:?}",
             bound.key(),
             bound.get()

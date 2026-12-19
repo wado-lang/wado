@@ -7,6 +7,7 @@
 use { reduce, ReduceTree } from "wado-lang:gale";
 use { verified, NodeKind } from "../src/verified.wado";
 use { args, eprintln, exit, println, Environment, Exit, Stderr, Stdout } from "core:cli";
+use { Command } from "wasi:cli";
 use fs from "core:fs";
 use { Preopens } from "core:fs";
 
@@ -18,7 +19,7 @@ fn tree_of(source: &String) -> ReduceTree<NodeKind> {
     return tree;
 }
 
-export fn run() with (Stdout, Stderr, Environment, Exit, Preopens) {
+export(Command::run) fn run() with (Stdout, Stderr, Environment, Exit, Preopens) {
     let argv = args();
     if argv.len() != 1 {
         eprintln("usage: reduce.wado <file.rs>");
