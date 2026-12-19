@@ -209,10 +209,17 @@ Shipped:
   `remark_scalarized_struct_copy.wado`).
 - [x] A needless `unchecked`: under `-f contract-checks`, a marked call whose
   contract check the optimizer removed, while the call's own code survives
-  (`remarks::collect_needless_unchecked_remarks`,
-  `remark_unchecked_redundant.wado`). `lower::contract_checks` spans each
-  report a marked call's copy calls as that call, so the walk tells whose
-  check survives.
+  (`remarks::needless_unchecked_calls`, `remark_unchecked_redundant.wado`).
+  `lower::contract_checks` spans each report a marked call's copy calls as that
+  call, so the walk tells whose check survives.
+- [x] A needless `unchecked` judged on the facts a shipping build has. Under
+  `-f contract-checks` the optimizer may remove one marked call's check with a
+  fact another marked call's check established, which a shipping build skips:
+  `unchecked xs[i] + unchecked xs[i + 1]` under `if i + 1 < xs.len()` removes
+  the second's lower bound with the first's check. So the compile is run again
+  with only the calls it found checked, the other marked calls left unchecked
+  as a shipping build leaves them, until the set holds (`lib::Reverify`). Only
+  a compile that logs remarks and finds a candidate pays for it.
 
 Next:
 
@@ -221,18 +228,6 @@ Next:
 - [ ] Classify each survivor's actionability (read-only copy → suggest `&`;
   removable escape → suggest restructuring; otherwise explain why the cost is
   required) so a suggestion is offered only when a fix would actually help.
-- [ ] A needless `unchecked` judged on the facts a shipping build has. Under
-  `-f contract-checks` every marked call is checked, so the optimizer may
-  remove one marked call's check with a fact another marked call's check
-  established, which a shipping build skips. The remark then calls a marker
-  needless where it removes a check: `unchecked xs[i] + unchecked xs[i + 1]`
-  under `if i + 1 < xs.len()` reports the second, whose lower bound only the
-  first's check gives. Each fact the optimizer derives from a contract check
-  records the call it came from, and a marked call's check counts as removed
-  only where the facts that removed it come from its own check, an unmarked
-  call's, or the code's guards. Finished when `remark_unchecked_redundant.wado`
-  holds that pair with no remark on either, beside its loop case, which keeps
-  its own.
 
 Trade-offs and boundaries:
 
@@ -254,3 +249,7 @@ Trade-offs and boundaries:
 - The _Actionable_ test asks every remark for a clear source change, but the
   Decision gates a remark on why and where alone, so a survivor no source change
   removes is still reported. Which of the two rules holds is open.
+- Two marked calls whose checks the optimizer removes only with each other's
+  facts stay checked together in every compile `lib::Reverify` runs, so both
+  get the needless-`unchecked` remark, while a shipping build without either
+  marker keeps one of the two checks.

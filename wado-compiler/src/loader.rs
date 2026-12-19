@@ -649,6 +649,7 @@ fn is_wasm_component(bytes: &[u8]) -> bool {
 }
 
 /// Result of loading all modules
+#[derive(Clone)]
 pub struct LoadResult {
     /// All loaded modules (module source -> parsed + bound AST)
     pub modules: IndexMap<ModuleSource, Module>,
