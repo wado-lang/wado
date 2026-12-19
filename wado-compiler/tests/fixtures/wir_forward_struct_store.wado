@@ -94,10 +94,8 @@ __DATA__
     "stdout": "6 6\n[1, 4, 5, 6]\n30\n78\n0 1\n9\n",
     "wir_pass": {"O2": ["nir/load_reuse", "nir/overwritten_stores"]},
     "wir_expect:O2": [
-        "$load_2 = (c.used + 1) + 2;",
-        "c.used = local.tee $load_2($load_2 + 3);",
-        "return $load_2;",
-        "required = required + 1;",
+        "c.used = local.tee $load_{l}(((c.used + 1) + 2) + 3);\n    return $load_{l};",
+        "local.tee required(required + 1), 6);\n    xs.used = required + 1;",
         "o.inner.inner = x;\n    return x;"
     ]
 }
