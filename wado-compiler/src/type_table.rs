@@ -4582,7 +4582,11 @@ impl TypeTable {
         assoc_name: &str,
     ) -> Option<TypeId> {
         let (answer, climbed) = self.assoc_type_up_the_chain(concrete_id, assoc_name)?;
-        assert_eq!(climbed, [concrete_id], "newtypes are erased before lowering");
+        assert_eq!(
+            climbed,
+            [concrete_id],
+            "newtypes are erased before lowering"
+        );
         Some(answer)
     }
 
