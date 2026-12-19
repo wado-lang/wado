@@ -10,7 +10,7 @@ use crate::compiler_item::CompilerItem;
 use crate::coverage::ProbeSite;
 use crate::hashmap::IndexSet;
 use crate::synthesis::common::{marker_stmt, rt_call};
-use crate::tir::{TirBlock, TirExpr, TirExprKind, TirStmt, TirStmtKind};
+use crate::tir::{TirBlock, TirExpr, TirExprKind, TirStmt, TirStmtKind, hoist_block};
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
@@ -91,7 +91,7 @@ impl Reify<'_> {
     /// `expr` run after what reify puts at `site` on `id`: a block gains it
     /// as its first statements, and any other expression is wrapped in one.
     pub(super) fn probe_expr(&mut self, site: ProbeSite, id: AstId, expr: TirExpr) -> TirExpr {
-        let mut head = self.site_stmts(site, id, expr.span);
+        let head = self.site_stmts(site, id, expr.span);
         if head.is_empty() {
             return expr;
         }
@@ -100,12 +100,7 @@ impl Reify<'_> {
                 block.stmts.splice(0..0, head);
                 TirExpr::new(TirExprKind::Block(block), expr.type_id, expr.span)
             }
-            kind => {
-                let (type_id, span) = (expr.type_id, expr.span);
-                let inner = TirExpr::new(kind, type_id, span);
-                head.push(TirStmt::new(TirStmtKind::Expr(inner), span));
-                TirExpr::new(TirExprKind::Block(TirBlock::new(head, span)), type_id, span)
-            }
+            kind => hoist_block(TirExpr::new(kind, expr.type_id, expr.span), head),
         }
     }
 

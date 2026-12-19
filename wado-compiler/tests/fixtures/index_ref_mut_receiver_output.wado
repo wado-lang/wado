@@ -1,0 +1,91 @@
+// A `&mut self` receiver reached through a subscript takes `IndexRefMut`, so
+// the method writes the element in place rather than a copy `IndexValue`
+// hands out. The indexing traits a container implements at one key share one
+// `Output`, so the method is the same either way.
+
+struct Tally {
+    n: i32,
+}
+
+struct Kept {
+    child: Tally,
+}
+
+impl Tally {
+    fn bump(&mut self) -> i32 {
+        self.n += 100;
+        return self.n;
+    }
+}
+
+struct Store {
+    kept: Kept,
+}
+
+impl IndexValue<i32> for Store {
+    type Output = Kept;
+
+    fn index_value(&self, _index: i32) -> Kept {
+        return self.kept;
+    }
+}
+
+impl IndexRefMut<i32> for Store {
+    type Output = Kept;
+
+    fn index_ref_mut(&mut self, _index: i32) -> &mut Kept {
+        return &mut self.kept;
+    }
+}
+
+test "a field of the element is written in place" {
+    let mut s = Store { kept: Kept { child: Tally { n: 0 } } };
+    assert s[0].child.bump() == 100;
+    assert s.kept.child.n == 100;
+}
+
+struct Vault {
+    kept: Kept,
+}
+
+impl IndexRefMut<i32> for Vault {
+    type Output = Kept;
+
+    fn index_ref_mut(&mut self, _index: i32) -> &mut Kept {
+        return &mut self.kept;
+    }
+}
+
+test "a container with only IndexRefMut serves a written receiver" {
+    let mut v = Vault { kept: Kept { child: Tally { n: 0 } } };
+    assert v[0].child.bump() == 100;
+    assert v.kept.child.n == 100;
+}
+
+fn bump_through<C: IndexRefMut<i32, Output = Kept>>(c: &mut C) -> i32 {
+    return c[0].child.bump();
+}
+
+test "a bound declaring only IndexRefMut serves a written receiver" {
+    let mut v = Vault { kept: Kept { child: Tally { n: 0 } } };
+    assert bump_through(&mut v) == 100;
+    assert v.kept.child.n == 100;
+}
+
+struct Ledger {
+    tally: Tally,
+}
+
+impl IndexRefMut<i64> for Ledger {
+    type Output = Tally;
+
+    fn index_ref_mut(&mut self, _index: i64) -> &mut Tally {
+        return &mut self.tally;
+    }
+}
+
+test "a literal key takes the type IndexRefMut's key has" {
+    let mut l = Ledger { tally: Tally { n: 0 } };
+    assert l[0].bump() == 100;
+    assert l.tally.n == 100;
+}

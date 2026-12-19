@@ -20,7 +20,7 @@ use crate::tir::{
     AssocTypeSig, TirEffectOp, TirParam, TraitFrame, TraitRef, TypeId, impl_slot_end,
 };
 use crate::token::Span;
-use crate::type_table::{ImplProjection, TypeTable};
+use crate::type_table::TypeTable;
 
 use super::held_mut_ref::Holder;
 use super::infer_hole::InferHoleTable;
@@ -462,8 +462,8 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
     }
 
     /// A declaration's parameters for the TIR: those taking a slot, which an
-    /// instance and an impl over it take one argument for. An effect or
-    /// `fn`-bound one takes none.
+    /// instance and an impl over it take one argument for. An effect one takes
+    /// none.
     ///
     /// Resolved in this frame, where a default naming a sibling (`<A, B = A>`)
     /// reaches it and the frame binds each parameter; once the frame is torn
@@ -537,12 +537,6 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
             let Some(slot) = slots.of_name(name) else {
                 continue;
             };
-            let decl = impl_declared_params.iter().find(|p| &p.name == name);
-            // `<F: fn(...)>` is its signature, which `bind_fn_bound_params`
-            // binds once the bounds it may project off are in force.
-            if decl.is_some_and(|p| !p.is_real_type_param()) {
-                continue;
-            }
             params.push(self.bind_target_param(
                 impl_def,
                 name,
@@ -744,7 +738,6 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
                 Some(param),
             ));
         }
-        self.bind_fn_bound_params(impl_declared_params);
 
         // After the impl's own parameters, which `Maker<Container<U>>` names,
         // and before the trait's, whose bounds pin the `Self` they mean.
@@ -753,6 +746,7 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
         if let Some(trait_t) = trait_type {
             self.bind_trait_type_params_from_impl(trait_t, implementing);
         }
+        self.record_fn_bounds(impl_declared_params);
         impl_type_params
     }
 
@@ -833,16 +827,15 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
         // The block's name-level facts. Answered here because this is the only
         // phase standing in the block's own frame.
         let target_fq = scope.impl_receiver_name(impl_block);
-        let projections = scope.impl_projections(impl_block);
+        let pinned = scope.impl_pinned_types(impl_block);
         scope.tysys.type_table.borrow_mut().record_impl_target(
             impl_def,
             target,
             target_type_args,
-            projections,
+            &pinned,
             trait_type_args.clone(),
         );
         let sig = ImplSig {
-            def: impl_def,
             trait_type_args,
             associated_types,
             target_fq,
@@ -881,37 +874,30 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
         });
     }
 
-    /// Every `P: Trait<Assoc = …>` bound on the block's parameters that names
-    /// another of them, which a use site then reads off `P`'s argument.
-    fn impl_projections(&mut self, impl_block: &ast::ImplBlock) -> Vec<ImplProjection> {
+    /// What each `P: Trait<Assoc = …>` bound on the block's parameters pins
+    /// an associated type to, where that names another of them: a use site
+    /// reads it off `P`'s argument.
+    fn impl_pinned_types(&mut self, impl_block: &ast::ImplBlock) -> Vec<TypeId> {
         let slots = ImplParamSlots::of(&impl_block.ty, &impl_block.type_params);
-        let owner = self.tysys.def_at(impl_block.id);
-        let mut projections = Vec::new();
+        let mut pinned = Vec::new();
         for param in &impl_block.type_params {
-            let Some(index) = slots.of_name(&param.name) else {
+            if slots.of_name(&param.name).is_none() {
                 continue;
-            };
-            let source = TypeParamId { owner, index };
+            }
             for bound in &param.bounds {
-                let Some(trait_) = self.tysys.resolutions.bound_decl(bound) else {
+                if self.tysys.resolutions.bound_decl(bound).is_none() {
                     continue;
-                };
+                }
                 for assoc in &bound.assoc_types {
                     let mut named = Vec::new();
                     assoc.ty.mentioned_names(&mut named);
-                    if !named.iter().any(|n| slots.of_name(n).is_some()) {
-                        continue;
+                    if named.iter().any(|n| slots.of_name(n).is_some()) {
+                        pinned.push(self.resolve_type(&assoc.ty));
                     }
-                    projections.push(ImplProjection {
-                        source,
-                        trait_,
-                        assoc: assoc.name.clone(),
-                        pattern: self.resolve_type(&assoc.ty),
-                    });
                 }
             }
         }
-        projections
+        pinned
     }
 
     /// Require the impl's target and trait reference to name, between them, every
@@ -1018,9 +1004,8 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
             })
             .collect();
 
-        // Only the parameters taking a slot reach the inference cache: an
-        // `fn`-bound one is its concrete signature, no generic. The method
-        // owns them, so they number from 0 whatever frame walks its body: a
+        // Only the parameters taking a slot reach the inference cache. The
+        // method owns them, so they number from 0 whatever frame walks its body: a
         // trait's default body is walked under every impl inheriting it.
         let method_type_params = self.register_generic_params(method_def, &func.type_params, 0);
         MethodFrame {
@@ -1159,10 +1144,12 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     .iter()
                     .map(|param| param.default.as_ref().map(|ty| scope.resolve_type(ty)))
                     .collect();
+                let pack = type_params.iter().position(|param| param.is_pack);
                 let frame = Arc::new(TraitFrame {
                     self_param,
                     params,
                     defaults,
+                    pack,
                 });
                 scope
                     .tysys
@@ -1537,6 +1524,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
 
     /// Walk a function's body, with its parameters bound, and check how it ends.
     fn walk_fn_body(&mut self, func: &Function, return_type: TypeId, ctx: &mut FunctionContext) {
+        self.infer_holes.frame = Some(self.annotate_ctx.trait_ctx.clone());
         let affine_params = self.annotate_ctx.trait_ctx.affine_params();
         self.sem
             .types
@@ -2371,11 +2359,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             }
             let method_def = method_scope.tysys.def_at(method.id);
             method_scope.register_generic_params(method_def, &method.type_params, 0);
-            // Only slot-consuming parameters. A `fn`-bound one registers as
-            // its bound's function type, so admitting it here put a
-            // `Function` where a slot belongs — and made a trait's signature
-            // count its parameters differently from an impl's, which counts
-            // them by the same rule below.
+            // Only slot-consuming parameters, counted as an impl's are below.
             let method_slots: Vec<(String, TypeId)> = method
                 .type_params
                 .iter()
@@ -3443,10 +3427,10 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
 
 impl TypeSystem {
     /// Whether `impl_ty` is a concrete instantiation (`impl List<u8>`, `impl Tag for
-    /// [i32, i32]`): every target argument pins a position (`arg_pins`), a
-    /// parameter of `type_params` an `fn` bound fixes among them. A parameter
-    /// the target never names (`S` in `impl<S> From<S> for Bx<i32>`) leaves
-    /// the block generic, one instance per argument the trait reference takes.
+    /// [i32, i32]`): every target argument pins a position (`arg_pins`). A
+    /// parameter the target never names (`S` in `impl<S> From<S> for
+    /// Bx<i32>`) leaves the block generic, one instance per argument the trait
+    /// reference takes.
     pub(super) fn impl_is_concrete_instantiation(
         &self,
         impl_ty: &ast::Type,
@@ -3456,10 +3440,10 @@ impl TypeSystem {
             return false;
         };
         !args.is_empty()
-            && args.iter().all(|a| self.arg_pins(a, type_params))
+            && args.iter().all(|a| self.arg_pins(a))
             && type_params
                 .iter()
-                .filter(|param| param.fills_impl_slot())
+                .filter(|param| param.is_real_type_param())
                 .all(|param| args.iter().any(|a| a.mentions(&param.name)))
     }
 }

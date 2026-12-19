@@ -18,14 +18,16 @@ use super::infer::unify;
 use super::pending_selection::{
     ElementHome, PendingSelection, SelectedDispatch, Undecided, Waiting,
 };
-use super::scope::{ParamRef, ScopeParams};
+use super::scope::{ParamRef, ScopeParams, TraitContext};
 use super::sem::BodyKey;
 use super::solver_bridge::{BoundImpls, Commitment};
 use super::synth::ArgClass;
 use super::trait_query::{SelfBinding, spelled_at};
 use super::type_resolution::ParamSpace;
+use super::typecheck::{SlotFrame, TypeCheckResult, check_assignable};
 use super::types::TypeError;
 use super::tysys::TypeSystem;
+use super::util;
 use crate::ast::{AssocTypeBound, AstId, AstIdSpace, GenericParam};
 use crate::elaborator::sem::TypeAnnotations;
 use crate::elaborator::sem::types::{
@@ -81,6 +83,11 @@ pub(crate) struct InferHoleTable {
     /// with the class of those literals: a bound's one impl may choose a
     /// type the class admits first.
     pub(super) defaulting_literals: Vec<(TypeId, ArgClass)>,
+    /// The frame of the body being walked, where a variable's answer names
+    /// what it names. A bound on that answer is asked here: a method lookup
+    /// inside the body stands in a frame of its own, and the body ends past
+    /// its frame.
+    pub(super) frame: Option<TraitContext>,
 }
 
 /// A question a variable left undecided. Asked again whenever a variable
@@ -94,6 +101,14 @@ pub(super) enum Obligation {
         var: TypeId,
         param: String,
         bound: DeclaredBound,
+        span: Span,
+    },
+    /// `var`'s answer is a function type fitting under the closure type
+    /// `bound` its slot declared (`<F: fn mut(i32) -> U>`): its parameters and
+    /// return meet the bound's, and it is a `fn mut` only where the bound is.
+    FnBound {
+        var: TypeId,
+        bound: TypeId,
         span: Span,
     },
     /// `ty`, which a slot not declared `affine` was given, answers no affine
@@ -194,6 +209,7 @@ impl InferHoleTable {
             .map(|o| match o {
                 Obligation::Pending(waiting) => waiting,
                 Obligation::Bound { .. }
+                | Obligation::FnBound { .. }
                 | Obligation::Copyable { .. }
                 | Obligation::Projection(_)
                 | Obligation::Selection(_)
@@ -281,8 +297,6 @@ pub(crate) enum BoundRows<'r> {
     Unbound,
     /// Every bound, at what the call binds the parameters to.
     All(&'r EffectRows),
-    /// Only the bounds [`Self::Unbound`] left out.
-    Left(&'r EffectRows),
 }
 
 /// Whether a row in `ty` names an effect parameter.
@@ -512,13 +526,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         rows: BoundRows<'_>,
     ) -> Vec<DeclaredBound> {
         // A variable stays named, for the re-check to read its answer; a
-        // parameter is the frame's, and only that frame spells it.
+        // parameter is the body's, whose frame the re-check is asked in.
         let at_impl: Vec<(FqTypeName, FqTypeName)> = {
             let tt = self.tysys.type_table.borrow();
             let resolutions = &self.tysys.resolutions;
             impl_args
                 .iter()
-                .filter(|&&(_, arg)| !tt.contains_rigid_param(arg) && !tt.contains_unknown(arg))
+                .filter(|&&(_, arg)| !tt.contains_unknown(arg))
                 .map(|(param, arg)| (param.binder(resolutions), tt.fq_type_name(*arg)))
                 .collect()
         };
@@ -532,8 +546,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let bound_at = match rows {
                     BoundRows::Unbound if names => return None,
                     BoundRows::Unbound => None,
-                    BoundRows::Left(_) if !names => return None,
-                    BoundRows::All(at) | BoundRows::Left(at) => Some(at),
+                    BoundRows::All(at) => Some(at),
                 };
                 let trait_ = match bound_at {
                     Some(at) => TypeTable::trait_at_rows(&trait_, at),
@@ -608,11 +621,106 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     self.holds_class_of(link.target, var) && !self.holds_class_of(link.owner, var)
                 }
                 Obligation::Bound { .. }
+                | Obligation::FnBound { .. }
                 | Obligation::Copyable { .. }
                 | Obligation::Selection(_)
                 | Obligation::Check(_)
                 | Obligation::Pending(_) => false,
             })
+    }
+
+    /// The closure type bounding the slot `ty` stands for, while `ty` is the
+    /// open variable of a `<F: fn(...)>` slot: what an argument for it is
+    /// checked against, so a closure literal takes its parameter types from
+    /// the bound and keeps its own `fn` or `fn mut`.
+    pub(super) fn open_fn_bound(&self, ty: TypeId) -> Option<TypeId> {
+        let open = self.apply_infer_holes(ty);
+        if !self.infer_holes.vars.is_unanswered(open) {
+            return None;
+        }
+        let bound = self
+            .infer_holes
+            .obligations
+            .borrow()
+            .iter()
+            .find_map(|o| match o {
+                Obligation::FnBound { var, bound, .. } if self.holds_class_of(*var, open) => {
+                    Some(*bound)
+                }
+                Obligation::Bound { .. }
+                | Obligation::FnBound { .. }
+                | Obligation::Copyable { .. }
+                | Obligation::Projection(_)
+                | Obligation::Selection(_)
+                | Obligation::Check(_)
+                | Obligation::Pending(_) => None,
+            })?;
+        Some(self.apply_infer_holes(bound))
+    }
+
+    /// Require of `var`'s answer that it fit under the closure type `bound`.
+    pub(super) fn attach_fn_bound(&mut self, var: TypeId, bound: TypeId, span: Span) {
+        self.infer_holes
+            .require(Obligation::FnBound { var, bound, span });
+        self.run_obligations();
+    }
+
+    /// Fit the settled `answer` under the closure type `bound`, equating the
+    /// parts the two leave open: whether it is assignable to the bound, or
+    /// `Deferred` while a part names an open variable.
+    fn fits_fn_bound(&mut self, answer: TypeId, bound: TypeId) -> TypeCheckResult {
+        let pairs = self
+            .tysys
+            .type_table
+            .borrow()
+            .fn_parts_paired(answer, bound);
+        let Some(pairs) = pairs else {
+            return TypeCheckResult::Incompatible;
+        };
+        for (actual, expected) in pairs {
+            self.equate(actual, expected);
+        }
+        let answer = self.apply_infer_holes(answer);
+        let bound = self.apply_infer_holes(bound);
+        if !self.is_settled(answer) || !self.is_settled(bound) {
+            return TypeCheckResult::Deferred;
+        }
+        let tt = self.tysys.type_table.borrow();
+        // Settled types that still defer name `error` or `unknown`, whose
+        // report already stands: only an open variable waits.
+        match check_assignable(tt.callable_head(answer), bound, &tt) {
+            TypeCheckResult::Incompatible => TypeCheckResult::Incompatible,
+            TypeCheckResult::Compatible | TypeCheckResult::Deferred => TypeCheckResult::Compatible,
+        }
+    }
+
+    /// [`Self::fits_fn_bound`], reporting at `span` an `answer` that does not
+    /// fit.
+    pub(super) fn check_fn_bound(
+        &mut self,
+        answer: TypeId,
+        bound: TypeId,
+        span: Span,
+    ) -> TypeCheckResult {
+        let fit = self.fits_fn_bound(answer, bound);
+        match fit {
+            TypeCheckResult::Incompatible => {
+                let _ = self.emit(TypeError::TypeMismatch {
+                    expected: self.tysys.type_id_to_string(bound),
+                    found: self.tysys.type_id_to_string(answer),
+                    span,
+                });
+            }
+            // A row the fit left to a variable is the effect check's to bound
+            // by the bound's row, as for any argument meeting a callee's slot:
+            // the bound's own effect parameters are the argument's to settle.
+            TypeCheckResult::Compatible => {
+                let callable = self.tysys.type_table.borrow().callable_head(answer);
+                self.record_row_flows(callable, bound, span, SlotFrame::Callee);
+            }
+            TypeCheckResult::Deferred => {}
+        }
+        fit
     }
 
     /// Whether `ty` is a `_` the source wrote for a whole slot, still open.
@@ -744,26 +852,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.run_obligations();
     }
 
-    /// Check `param`'s bounds against what `type_arg`, which still names
-    /// variables, becomes once they are solved: at finalize, through a fresh
-    /// variable chained to it. `type_arg`'s own variables keep the bounds of
-    /// the slots they stand for.
-    pub(super) fn defer_bounds_to_answer(
-        &mut self,
-        param: &GenericParam,
-        type_arg: TypeId,
-        self_binding: Option<SelfBinding>,
-        impl_args: &[(ParamRef, TypeId)],
-        rows: BoundRows<'_>,
-        span: Span,
-    ) {
-        let bounds = self.declared_bounds(param, self_binding, impl_args, rows);
-        self.defer_declared_bounds(param, type_arg, bounds, span);
-    }
-
-    /// [`Self::defer_bounds_to_answer`] for `bounds` already declared. A
-    /// settled `type_arg` defers them too where their own arguments name
-    /// variables still to be answered (`T: Pick<U>` with `U` awaiting `1.5`).
+    /// Check `bounds`, declared for `param`, against what `type_arg` becomes
+    /// once its variables are solved: at finalize, through a fresh variable
+    /// chained to it. A settled `type_arg` defers them too where their own
+    /// arguments name variables still to be answered (`T: Pick<U>` with `U`
+    /// awaiting `1.5`).
     pub(super) fn defer_declared_bounds(
         &mut self,
         param: &GenericParam,
@@ -1451,6 +1544,54 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         queue.extend(queued);
     }
 
+    /// `ask` run in [`InferHoleTable::frame`], where one is recorded.
+    fn in_body_frame<R>(&mut self, ask: impl FnOnce(&mut Self) -> R) -> R {
+        let Some(frame) = self.infer_holes.frame.take() else {
+            return ask(self);
+        };
+        let (answer, frame) = util::replaced(self, |e| &mut e.annotate_ctx.trait_ctx, frame, ask);
+        self.infer_holes.frame = Some(frame);
+        answer
+    }
+
+    /// [`Obligation::Bound`] asked: `bound` back where a variable it reads is
+    /// still open.
+    fn ask_bound(
+        &mut self,
+        var: TypeId,
+        param: &str,
+        bound: DeclaredBound,
+        span: Span,
+    ) -> Option<DeclaredBound> {
+        let Some(bound) = self.settled_bound(var, &bound) else {
+            self.settle_bound_args_by_sole_impl(var, &bound);
+            return Some(bound);
+        };
+        let class = self
+            .infer_holes
+            .vars
+            .root_of(var)
+            .expect("a bound is required of a variable minted here");
+        if !self
+            .infer_holes
+            .decided_bounds
+            .insert((class, bound.trait_.clone()))
+        {
+            return None;
+        }
+        let solution = self.apply_infer_holes(var);
+        for subject in self.tysys.bound_subjects(bound.each_element, solution) {
+            self.enforce_single_bound_args(
+                subject,
+                &bound.written,
+                Some(&bound.trait_),
+                param,
+                span,
+            );
+        }
+        None
+    }
+
     /// `obligation` asked at what its variables settled to so far: `None`
     /// where it held or was reported, itself where a variable it reads is
     /// still open.
@@ -1461,43 +1602,27 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 param,
                 bound,
                 span,
-            } => {
-                let Some(bound) = self.settled_bound(var, &bound) else {
-                    self.settle_bound_args_by_sole_impl(var, &bound);
-                    return Some(Obligation::Bound {
-                        var,
-                        param,
-                        bound,
-                        span,
-                    });
-                };
-                let class = self
-                    .infer_holes
-                    .vars
-                    .root_of(var)
-                    .expect("a bound is required of a variable minted here");
-                if !self
-                    .infer_holes
-                    .decided_bounds
-                    .insert((class, bound.trait_.clone()))
-                {
+            } => self
+                .in_body_frame(|this| this.ask_bound(var, &param, bound, span))
+                .map(|bound| Obligation::Bound {
+                    var,
+                    param,
+                    bound,
+                    span,
+                }),
+            Obligation::FnBound { var, bound, span } => {
+                let answer = self.apply_infer_holes(var);
+                if self.infer_holes.vars.is_unanswered(answer) {
+                    return Some(Obligation::FnBound { var, bound, span });
+                }
+                if answer == TypeTable::ERROR {
                     return None;
                 }
-                let solution = self.apply_infer_holes(var);
-                // A still-parametric answer (a forwarded parameter) is checked
-                // where its owner is monomorphized.
-                if !self.tysys.type_table.borrow().contains_type_param(solution) {
-                    for subject in self.tysys.bound_subjects(bound.each_element, solution) {
-                        self.enforce_single_bound_args(
-                            subject,
-                            &bound.written,
-                            Some(&bound.trait_),
-                            &param,
-                            span,
-                        );
-                    }
+                let bound = self.apply_infer_holes(bound);
+                match self.check_fn_bound(answer, bound, span) {
+                    TypeCheckResult::Deferred => Some(Obligation::FnBound { var, bound, span }),
+                    TypeCheckResult::Compatible | TypeCheckResult::Incompatible => None,
                 }
-                None
             }
             Obligation::Copyable {
                 ty,
@@ -1547,7 +1672,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Whether every variable `ty` names is answered. An anonymous shape keeps
     /// naming its variables until the sweep rewrites it in place, so naming
     /// none is too strong.
-    fn is_settled(&self, ty: TypeId) -> bool {
+    pub(super) fn is_settled(&self, ty: TypeId) -> bool {
         self.tysys
             .type_table
             .borrow()
@@ -1609,8 +1734,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .map(Some)
                     .collect()
             } else if let ([], &BoundImpls::One(block)) = (&in_force[..], &impls) {
+                let slots = self
+                    .tysys
+                    .impl_receiver_slots(&self.annotate_ctx, block, subject);
                 let mut table = self.tysys.type_table.borrow_mut();
-                let slots = table.impl_receiver_slots(block, subject);
                 table
                     .impl_trait_args(block)
                     .to_vec()
@@ -1800,7 +1927,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 Obligation::Selection(commitment) => Some(commitment),
                 // An owner closed behind a report has no projection to give.
                 Obligation::Projection(_) => None,
-                Obligation::Bound { .. } | Obligation::Copyable { .. } | Obligation::Check(_) => {
+                Obligation::Bound { .. }
+                | Obligation::FnBound { .. }
+                | Obligation::Copyable { .. }
+                | Obligation::Check(_) => {
                     unreachable!("a settled variable decides a bound or a check")
                 }
                 Obligation::Pending(_) => {
@@ -1808,14 +1938,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 }
             })
             .collect();
-        let Some(solver) = self.tysys.solver.as_ref() else {
+        let Some(bridge) = self.tysys.built_solver() else {
             assert!(commitments.is_empty(), "a commitment comes from the solver");
             return;
         };
         if self.logger.has_errors() {
             return;
         }
-        let bridge = solver.borrow();
         let solution = |var: InferVarId| subst.get(&var).copied().unwrap_or(TypeTable::ERROR);
         for commitment in &commitments {
             bridge.check_commitment(&self.tysys, commitment, &solution);

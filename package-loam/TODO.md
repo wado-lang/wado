@@ -23,9 +23,9 @@ beside the roadmap and holds no item up.
    others in half. So is how a decoder's token check treats two logits the
    tolerance cannot tell apart. Finished when `design.md` states the tolerance
    and every oracle holds Loam to it.
-2. Several outputs per node. Only `Split`, `If` and `GroupQueryAttention`
-   produce more than one. Stage 0 gives only those three a shape per output.
-   `TopK`, `Dropout`'s mask, `MaxPool`'s indices, `LayerNormalization`'s mean
+2. Several outputs per node. Only `Split`, `If`, `GroupQueryAttention` and
+   `Dropout` produce more than one. Stage 0 gives only those four a shape per
+   output. `TopK`, `MaxPool`'s indices, `LayerNormalization`'s mean
    and inverse deviation, and the recurrent operators name several. Finished
    when a node of any operator produces each output its definition gives.
 3. Every element type. A tensor is held in `f32`, `f16`, `bf16`, `u8`,
@@ -46,8 +46,8 @@ beside the roadmap and holds no item up.
    holds Loam to the specification and says why.
    - Bitwise and logic: `BitwiseAnd`, `BitwiseOr`, `BitwiseXor`,
      `BitwiseNot`, `BitShift`, and `Equal` over `bool`, which it refuses.
-   - Elementwise arithmetic: `Floor`, `Ceil`, `Round`, `Mod`, the
-     trigonometric and hyperbolic functions, `Dropout` and `Size`.
+   - Elementwise arithmetic: `Dropout`'s mask at opsets 7 to 9, of the data's
+     type, which it refuses.
    - Reductions and scans: `ReduceMax`, `ReduceMin`, `ReduceProd`,
      `ReduceLogSumExp`, `ArgMin`, `CumSum`, `CumProd`, `LogCumSumExp`,
      `LogSoftmax` and `Hardmax`.

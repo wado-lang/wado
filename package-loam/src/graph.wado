@@ -722,8 +722,9 @@ internal fn function_cut(node: &Node, kept: &HashSet<String>, opset: Option<i64>
         ..*node,
         outputs: node.outputs.into_iter().map(|o| if kept.contains(o) { o } else { "" }).collect(),
     };
-    // Which operands a body reads does not depend on their elements.
-    let Ok(Some(body)) = function_body(&cut, opset, &HashMap::new()) else {
+    // Which operands a body reads depends on neither their elements nor their
+    // values. A body that needs a value refuses without one, and stays uncut.
+    let Ok(Some(body)) = function_body(&cut, opset, &HashMap::new(), &HashMap::new()) else {
         return null;
     };
     return Option::Some([cut, undefined_reads(&body, &mut HashSet::new())]);
@@ -790,11 +791,12 @@ fn defaults_kept(node: &Node, opset: Option<i64>, attrs: List<Attr>) -> List<Att
 
 /// The operators the analyses read, which a function body is written in.
 global CORE: List<OnnxOp> = [
-    _::Abs, _::Add, _::ArgMax, _::Cast, _::CastLike, _::Concat, _::Constant, _::ConstantOfShape, _::Conv, _::Div,
-    _::Equal, _::Erf, _::Exp, _::Expand, _::Flatten, _::Gather, _::Gemm, _::Greater, _::GreaterOrEqual, _::Identity,
-    _::If, _::Less, _::LessOrEqual, _::Log, _::MatMul, _::Max, _::MaxPool, _::Min, _::Mul, _::Neg, _::Pow, _::Range,
-    _::ReduceMean, _::ReduceSum, _::Relu, _::Reshape, _::Shape, _::Sigmoid, _::Slice, _::Softmax, _::Split, _::Sqrt,
-    _::Squeeze, _::Sub, _::Tanh, _::Transpose, _::Unsqueeze, _::Where, _::ComMicrosoftGroupQueryAttention,
+    _::Abs, _::Acos, _::Acosh, _::Add, _::ArgMax, _::Asin, _::Asinh, _::Atan, _::Atanh, _::Cast, _::CastLike, _::Ceil,
+    _::Concat, _::Constant, _::ConstantOfShape, _::Conv, _::Cos, _::Cosh, _::Div, _::Equal, _::Erf, _::Exp, _::Expand,
+    _::Flatten, _::Floor, _::Gather, _::Gemm, _::Greater, _::GreaterOrEqual, _::Identity, _::If, _::Less, _::LessOrEqual,
+    _::Log, _::MatMul, _::Max, _::MaxPool, _::Min, _::Mod, _::Mul, _::Neg, _::Pow, _::Range, _::ReduceMean, _::ReduceSum,
+    _::Relu, _::Reshape, _::Round, _::Shape, _::Sigmoid, _::Sin, _::Sinh, _::Slice, _::Softmax, _::Split, _::Sqrt,
+    _::Squeeze, _::Sub, _::Tan, _::Tanh, _::Transpose, _::Unsqueeze, _::Where, _::ComMicrosoftGroupQueryAttention,
     _::ComMicrosoftMatMulNBits, _::ComMicrosoftGatherBlockQuantized, _::ComMicrosoftQMoE,
 ];
 
@@ -820,6 +822,9 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::Max, needed: 1, stretched: [], write: pairwise },
     Function { op: _::Min, needed: 1, stretched: [], write: pairwise },
     Function { op: _::Clip, needed: 1, stretched: [], write: clip },
+    Function { op: _::Mod, needed: 2, stretched: [], write: modulo },
+    Function { op: _::Dropout, needed: 1, stretched: [], write: dropout },
+    Function { op: _::Size, needed: 1, stretched: [], write: size },
     Function { op: _::Sum, needed: 1, stretched: [], write: summed },
     Function { op: _::Mean, needed: 1, stretched: [], write: summed },
     Function {
@@ -943,7 +948,8 @@ fn counted(n: i32, noun: String) -> String {
 /// becomes is fused as written ones are, so an operator gains no kernel of its
 /// own by being one. The body's tensors are named after the node's output.
 /// `elements` holds the element of each operand stage 0 has read, since a
-/// definition may compute in another than its operand's.
+/// definition may compute in another than its operand's, and `known` the value
+/// of each the build folded, since one may choose what the body is.
 ///
 /// - `Gelu` is ONNX's function (opset 20): `0.5 x (1 + erf(x / √2))`, or with
 ///   `approximate = "tanh"`, `0.5 x (1 + tanh(√(2/π) (x + 0.044715 x³)))`.
@@ -961,6 +967,7 @@ internal fn function_body(
     node: &Node,
     opset: Option<i64>,
     elements: &HashMap<String, ElementKind>,
+    known: &HashMap<String, Known>,
 ) -> Result<Option<List<Node>>, String> {
     let packed_attention = node.op == OnnxOp::ComMicrosoftGroupQueryAttention && !node.has_operand(1);
     let function = function_of(node.op);
@@ -972,6 +979,7 @@ internal fn function_body(
         node: *node,
         since: operator_form(node.op, opset).unwrap().since,
         elements: node.inputs.into_iter().map(|i| elements.get(i)).collect(),
+        known: node.inputs.into_iter().map(|i| known.get(i)).collect(),
     };
     let nodes = match function {
         Some(f) => body_written(&mut decomposed, f.needed, f.write)?,
@@ -994,6 +1002,8 @@ internal struct Decomposed {
     since: i64,
     /// Each operand's element, where it has one.
     elements: List<Option<ElementKind>> = [],
+    /// Each operand's value, where the build folded it.
+    known: List<Option<Known>> = [],
     read: List<String> = [],
 }
 
@@ -1403,10 +1413,16 @@ fn activation(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<()
             ], []);
         },
         // "If input > 0, output 1. if input < 0, output -1. if input == 0,
-        // output 0." A NaN, which is none of these, comes out as itself, as
-        // onnxruntime gives it.
+        // output 0." A NaN, which is none of these, comes out as itself, and
+        // -0 as 0, as onnxruntime gives each.
         _::Sign => {
-            let below = body.below_zero(&x, &body.constant(-1.0));
+            let zero = body.constant(0.0);
+            let zeroed = body.node(_::Where, [body.binary(_::Equal, &x, &zero), zero, x], []);
+            let below = body.node(_::Where, [
+                body.binary(_::Less, &x, &zero),
+                body.constant(-1.0),
+                zeroed,
+            ], []);
             body.node(_::Where, [
                 body.binary(_::Greater, &x, &body.constant(0.0)),
                 body.constant(1.0),
@@ -1416,6 +1432,109 @@ fn activation(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<()
         _ => unreachable(),
     };
     body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
+    return Result::Ok(());
+}
+
+/// `Mod`, a float in f32 and an integer in i64, from C's `fmod`, which the
+/// node's own operator with `fmod = 1` computes: "If `fmod` is `1`, the output
+/// is calculated as `A - trunc(A / B) * B`." With `fmod = 0`, "the output is
+/// calculated as `A - floor(A / B) * B`. The result has the same sign as `B`":
+/// the truncated remainder plus `B` where the two signs differ, and a zero
+/// signed as `B`, as "If `x` is `±0` and `y` is nonzero, `±0` with the sign of
+/// `y` is returned."
+fn modulo(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let floored = match decomposed.int_attr("fmod")? {
+        0 => true,
+        1 => false,
+        other => {
+            return Result::Err(`${node.site()}: fmod ${other} is neither 0 nor 1`);
+        },
+    };
+    let x = body.widened(decomposed, 0);
+    let divisor = body.cast(node.inputs[1]);
+    let mut y = body.node(_::Mod, [x, divisor], [
+        Attr {
+            name: "fmod",
+            values: ["1"],
+            is_list: false,
+        },
+    ]);
+    if floored {
+        let zero = body.constant(0.0);
+        let differs = body.node(_::Where, [
+            body.binary(_::Less, &y, &zero),
+            body.binary(_::Greater, &divisor, &zero),
+            body.binary(_::Less, &divisor, &zero),
+        ], []);
+        let nonzero = body.negated(&body.binary(_::Equal, &y, &zero));
+        y = body.node(_::Where, [
+            body.node(_::Where, [nonzero, differs, body.truth(false)], []),
+            body.binary(_::Add, &y, &divisor),
+            y,
+        ], []);
+        if !body.computes_integers() {
+            let signed_zero = body.node(_::Where, [
+                body.binary(_::Less, &divisor, &zero),
+                body.unary(_::Neg, &zero),
+                zero,
+            ], []);
+            y = body.node(_::Where, [nonzero, y, signed_zero], []);
+        }
+    }
+    body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
+    return Result::Ok(());
+}
+
+/// `Size`, "the total number of elements of the input tensor", as the one
+/// extent of the data flattened, a scalar.
+fn size(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let flat = body.binary(_::Reshape, &node.inputs[0], &body.ints([-1]));
+    body.output(body.binary(_::Reshape, &body.unary(_::Shape, &flat), &body.ints([])), &node);
+    return Result::Ok(());
+}
+
+/// `Dropout` in inference, which copies the data, its mask all ones: "If it is
+/// false, ratio is ignored and the operation mimics inference mode where nothing
+/// will be dropped from the input data and if mask is requested as output it
+/// will contain all ones." Training draws random numbers, so it is refused: a
+/// `training_mode` the build does not fold to false, or before opset 7 an
+/// `is_test` of 0, where "the output Y will either be a random dropout, or a
+/// simple copy of the input". Before opset 10 the mask is of the data's type,
+/// and before opset 7 "If is_test is nonzero, this output is not filled", so a
+/// mask is computed from opset 10 on alone.
+fn dropout(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    if decomposed.since < 7 && decomposed.int_attr("is_test")? == 0 {
+        return Result::Err(`${node.site()}: is_test is 0, so it trains, which draws random numbers`);
+    }
+    if decomposed.since < 12 {
+        decomposed.float_attr("ratio")?;
+    } else {
+        // A seed only draws the numbers training reads.
+        decomposed.attr("seed");
+    }
+    if node.has_operand(2)
+        && !decomposed.known[2] matches { Some(k) && k.elements matches { Bools(v) && !v.contains(&true) } } {
+        return Result::Err(
+            `${node.site()}: training_mode is not known false at build time, and training draws random numbers`,
+        );
+    }
+    let wants_mask = node.outputs.len() > 1 && node.outputs[1] != "";
+    if wants_mask && decomposed.since < 10 {
+        return Result::Err(`${node.site()}: its mask is computed from opset 10 on alone`);
+    }
+    let x = node.inputs[0];
+    if node.outputs[0] != "" {
+        body.output(x, &node);
+    }
+    if wants_mask {
+        body.output_to(_::Expand, [
+            body.truth(true),
+            body.unary(_::Shape, &x),
+        ], node.outputs[1]);
+    }
     return Result::Ok(());
 }
 

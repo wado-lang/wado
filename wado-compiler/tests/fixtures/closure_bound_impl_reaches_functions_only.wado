@@ -1,0 +1,64 @@
+// An impl over a closure-bound parameter reaches only the function types that
+// fit under the bound: every other instance of its head keeps what it derives,
+// and a blanket over one is bounded by it (issue #3074).
+
+struct H<F> { f: F }
+
+impl<F: fn(i32) -> i32> Eq for H<F> {
+    fn eq(&self, other: &Self) -> bool { return (self.f)(1) == (other.f)(1); }
+}
+
+trait Twice with () { fn twice(&self) -> i32; }
+
+impl<F: fn(i32) -> i32> Twice for F {
+    fn twice(&self) -> i32 { return self(1) + self(1); }
+}
+
+test "an instance the impl misses derives" {
+    assert H { f: 1 } == H { f: 1 };
+    assert H { f: 1 } != H { f: 2 };
+}
+
+test "the impl answers a function instance" {
+    let g: fn(i32) -> i32 = |x| x;
+    let k: fn(i32) -> i32 = |x| x * 0 + 1;
+    assert H { f: g } == H { f: k };
+}
+
+struct Ranked<F> { f: F }
+
+impl<F: fn() -> i32> Eq for Ranked<F> {
+    fn eq(&self, other: &Self) -> bool { return (self.f)() == (other.f)(); }
+}
+
+impl<F: fn() -> i32> Ord for Ranked<F> {
+    fn cmp(&self, other: &Self) -> Ordering { return (self.f)().cmp(&(other.f)()); }
+}
+
+// A generic body asks which comparison `Ranked<F>` reads, `F` bounded alike.
+fn before<F: fn() -> i32>(a: Ranked<F>, b: Ranked<F>) -> bool { return a < b; }
+
+trait Arity with () { fn arity(&self) -> i32; }
+
+// Two impls apart only in their closure bounds are two impls.
+impl<F: fn()> Arity for H<F> { fn arity(&self) -> i32 { return 0; } }
+impl<F: fn(i32)> Arity for H<F> { fn arity(&self) -> i32 { return 1; } }
+
+test "a blanket over a closure-bound parameter" {
+    let g: fn(i32) -> i32 = |x| x + 1;
+    assert g.twice() == 4;
+}
+
+test "a written comparison over a closure-bound parameter" {
+    let one: fn() -> i32 = || 1;
+    let two: fn() -> i32 = || 2;
+    assert before(Ranked { f: one }, Ranked { f: two });
+    assert !before(Ranked { f: two }, Ranked { f: one });
+}
+
+test "impls apart in their closure bounds" {
+    let none: fn() = || {};
+    let one: fn(i32) = |x| {};
+    assert H { f: none }.arity() == 0;
+    assert H { f: one }.arity() == 1;
+}

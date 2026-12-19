@@ -524,7 +524,7 @@ test {
 ```
 
 An effect parameter sits beside type parameters in the list (`<T, effect E>`).
-Where several function-typed arguments name the same `E`, it resolves to the
+It stands for a row of effects, not a type, so it takes no bound. Where several function-typed arguments name the same `E`, it resolves to the
 union of their effects. A function may declare several effect parameters. Each
 resolves on its own from the arguments that name it, so a function can keep the
 effects of two closures apart.

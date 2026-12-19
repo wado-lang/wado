@@ -1,0 +1,18 @@
+// A slot only the trait argument fills, on an impl written for a reference,
+// dispatched through a bound: `T = &Wrap<i32>` meets `&Wrap<A>` as the
+// reference it is, and `U` is the bound's `bool`.
+
+struct Wrap<A> { a: A }
+
+trait Show<U> with () { fn show(&self, u: U) -> i32; }
+
+impl<A, U> Show<U> for &Wrap<A> {
+    fn show(&self, u: U) -> i32 { return 7; }
+}
+
+fn call<T: Show<bool>>(t: T) -> i32 { return t.show(true); }
+
+test {
+    let w = Wrap { a: 1 };
+    assert call(&w) == 7;
+}

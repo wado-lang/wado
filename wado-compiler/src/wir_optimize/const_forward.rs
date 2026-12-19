@@ -16,13 +16,11 @@ pub(super) fn forward_struct_field_constants(module: &mut WirPackage, exec: &Exe
     let retained = RetainedParams::of(module);
     let types = &module.types;
     exec.for_each_mut(&mut module.functions, |func| {
-        let Some(body) = func.body.take() else {
-            return;
-        };
+        let body = &mut func.body;
         // Locals connected by plain local-to-local copies share one GC object;
         // mutations and aliasing must apply to the whole group.
-        let copy_groups = collect_copy_groups(&body);
-        let mut aliased = collect_aliased_locals(&body, &retained);
+        let copy_groups = collect_copy_groups(body);
+        let mut aliased = collect_aliased_locals(body, &retained);
         widen_aliased_across_copy_groups(&mut aliased, &copy_groups);
         // Locals assigned exactly once. `local_const` folds a `LocalGet` to its
         // bound constant, which is only sound for single-assignment locals: a
@@ -31,14 +29,12 @@ pub(super) fn forward_struct_field_constants(module: &mut WirPackage, exec: &Exe
         // does not observe — would otherwise leave a later read folding to a
         // stale value. (The `local_const` docstring already assumed single
         // assignment; this enforces it.)
-        let single_assigned = single_assigned_locals(&body);
-        let mut body = body;
+        let single_assigned = single_assigned_locals(body);
         let mut changed = true;
         while changed {
             let mut known = FieldKnowledge::new(types, &aliased, &single_assigned, &copy_groups);
-            changed = forward_fields_in_body(&mut body, &mut known);
+            changed = forward_fields_in_body(body, &mut known);
         }
-        func.body = Some(body);
     });
 }
 

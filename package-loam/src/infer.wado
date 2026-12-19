@@ -663,7 +663,7 @@ fn unspell_unbound<N>(graph: &Graph<N>, shapes: &mut HashMap<String, Shape>) {
 /// `node`'s core operations, each checked as it is written: its function's
 /// body where its operator is a function, and its own otherwise.
 fn checked_node(node: &Node, scope: &mut Checked, opset: Option<i64>) -> Result<List<CoreNode<CoreOp>>, InferError> {
-    let body = function_body(node, opset, &scope.elements).map_err(|e| InferError::Decomposition(e))?;
+    let body = function_body(node, opset, &scope.elements, &scope.known).map_err(|e| InferError::Decomposition(e))?;
     let stretched = match &body {
         Some(written) => stretched_operands(node, written),
         null => [] as List<i32>,

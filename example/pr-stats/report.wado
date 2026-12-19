@@ -1,0 +1,178 @@
+// Aggregate the pull requests fetch.wado saved: how many were opened (or
+// merged) each month and each year, split by the Conventional Commits type of
+// the title (`feat`, `fix(scope)!: ...` and so on). It prints Markdown tables.
+//
+// A title with no type counts under `-`. Types past the `--top` most frequent
+// share the `other` column.
+//
+// Usage:
+//   wado run example/pr-stats/report.wado prs.json
+//   wado run example/pr-stats/report.wado prs.json --merged --top 6
+
+use { println, Stdout, Environment } from "core:cli";
+use { Preopens } from "core:fs";
+use fs from "core:fs";
+use { from_bytes } from "core:json";
+use { from_env } from "core:args";
+use { HashMap, TreeMap } from "core:collections";
+use { PrRecord } from "./record.wado";
+
+struct Options {
+    #[wire(positional)]
+    input: String = "prs.json",
+
+    // Count merged pull requests by the month they merged in, rather than
+    // every pull request by the month it opened in.
+
+    merged: bool = false,
+    top: u16 = 8,
+}
+
+global NO_TYPE: String = "-";
+
+// The Conventional Commits type of a title, lowercased. The prefix before the
+// first `: ` must be `type`, `type(scope)`, or either followed by `!`, where
+// the type is a word of letters and hyphens and the scope a non-empty text
+// with no parenthesis. A title whose prefix is anything else has none.
+
+fn conventional_type(title: &String) -> String {
+    let Some([head, _]) = title.split_once(": ") else {
+        return NO_TYPE;
+    };
+    let mut ty = head.to_string();
+    if ty.ends_with("!") {
+        ty = ty.substr_bytes(0, ty.len() - 1);
+    }
+    if ty.ends_with(")") && let Some(paren) = ty.find("(") {
+        let scope = ty.substr_bytes(paren + 1, ty.len() - 1);
+        if scope.is_empty() || scope.contains("(") || scope.contains(")") {
+            return NO_TYPE;
+        }
+        ty = ty.substr_bytes(0, paren);
+    }
+    if ty.is_empty() {
+        return NO_TYPE;
+    }
+    for let c of ty.chars() {
+        if !(c.is_ascii_lowercase() || c.is_ascii_uppercase() || c == '-') {
+            return NO_TYPE;
+        }
+    }
+    return ty.to_ascii_lowercase();
+}
+
+// The counts of one period: its total, and each type's.
+
+struct Tally {
+    total: i32 = 0,
+    by_type: HashMap<String, i32> = HashMap::new(),
+}
+
+impl Tally {
+    fn add(&mut self, ty: &String) {
+        self.total += 1;
+        self.by_type.update(*ty, 0, |n| *n += 1);
+    }
+
+    fn count(&self, ty: &String) -> i32 {
+        return self.by_type.get(*ty).unwrap_or(0);
+    }
+}
+
+// The types that get a column of their own, most frequent first.
+
+fn columns(all: &Tally, top: i32) -> List<String> {
+    let mut cols: List<String> = [];
+    for let ty of all.by_type.keys() {
+        cols.push(*ty);
+    }
+    cols.sort_by(|a, b| {
+        let [na, nb] = [
+            all.count(a),
+            all.count(b),
+        ];
+        return if na != nb { nb.cmp(&na) } else { a.cmp(b) };
+    });
+    cols.truncate(top);
+    return cols;
+}
+
+fn print_table(label: String, periods: &TreeMap<String, Tally>, all: &Tally, cols: &List<String>) with Stdout {
+    let mut header = `| ${label} | total |`;
+    let mut rule = "| --- | ---: |";
+    for let ty of cols {
+        header.push_str(` ${ty} |`);
+        rule.push_str(" ---: |");
+    }
+    header.push_str(" other |");
+    rule.push_str(" ---: |");
+    println(header);
+    println(rule);
+    for let [period, tally] of periods.entries() {
+        println(row(*period, tally, cols));
+    }
+    println(row("all", all, cols));
+}
+
+fn row(period: String, tally: &Tally, cols: &List<String>) -> String {
+    let mut line = `| ${period} | ${tally.total} |`;
+    let mut listed = 0;
+    for let ty of cols {
+        let n = tally.count(ty);
+        listed += n;
+        line.push_str(` ${n} |`);
+    }
+    line.push_str(` ${tally.total - listed} |`);
+    return line;
+}
+
+export fn run() with (Stdout, Environment, Preopens) {
+    let opts = from_env::<Options>().unwrap();
+    let records = from_bytes::<List<PrRecord>>(fs::read(opts.input).unwrap()).unwrap();
+
+    let mut months = TreeMap::<String, Tally>::new();
+    let mut years = TreeMap::<String, Tally>::new();
+    let mut all = Tally {};
+    for let pr of records {
+        let at = if opts.merged {
+            let Some(merged_at) = pr.merged_at else {
+                continue;
+            };
+            merged_at;
+        } else {
+            pr.created_at;
+        };
+        let ty = conventional_type(&pr.title);
+        months.update(at.substr_bytes(0, 7), Tally {}, |t| t.add(&ty));
+        years.update(at.substr_bytes(0, 4), Tally {}, |t| t.add(&ty));
+        all.add(&ty);
+    }
+
+    let cols = columns(&all, opts.top as i32);
+    let what = if opts.merged { "merged" } else { "opened" };
+    println(`## Pull requests ${what} per month`);
+    println("");
+    print_table("month", &months, &all, &cols);
+    println("");
+    println(`## Pull requests ${what} per year`);
+    println("");
+    print_table("year", &years, &all, &cols);
+}
+
+test "conventional_type" {
+    assert conventional_type(&"feat: add x") == "feat";
+    assert conventional_type(&"fix(compiler): y") == "fix";
+    assert conventional_type(&"refactor!: z") == "refactor";
+    assert conventional_type(&"Feat(a)!: w") == "feat";
+    assert conventional_type(&"Add a: thing") == NO_TYPE;
+    assert conventional_type(&"no colon") == NO_TYPE;
+    assert conventional_type(&": empty") == NO_TYPE;
+    assert conventional_type(&"feat(a)!: x") == "feat";
+    assert conventional_type(&"fix(scope) extra: text") == NO_TYPE;
+    assert conventional_type(&"fix(scope: text") == NO_TYPE;
+    assert conventional_type(&"feat:no space") == NO_TYPE;
+    assert conventional_type(&"fix(a) extra(b): text") == NO_TYPE;
+    assert conventional_type(&"fix(a)(b): x") == NO_TYPE;
+    assert conventional_type(&"fix(a)b): x") == NO_TYPE;
+    assert conventional_type(&"fix(): x") == NO_TYPE;
+}

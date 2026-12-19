@@ -203,9 +203,7 @@ fn optimize_scoped(
         });
         wir_pass(scope, "run_peephole", module, profiler, |m| {
             exec.for_each_mut(&mut m.functions, |func| {
-                if let Some(body) = &mut func.body {
-                    run_peephole(body, &nullability::Nullability::new(&func.locals));
-                }
+                run_peephole(&mut func.body, &nullability::Nullability::new(&func.locals));
             });
         });
         wir_pass(scope, "flatten_seq_assignments", module, profiler, |m| {

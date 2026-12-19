@@ -80,19 +80,19 @@ import fn wasi/task-return from "wasi/task-return";
 global global:core:prelude/string.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(32);
 
 fn "opt_licm_nested_ref_chain.wado/drain"(cur) {
-    let $hfs_pos_3: i32;
-    let $licm_limit_2: i32;
+    let $hfs_pos_5: i32;
+    let $licm_limit_4: i32;
     let $load_0: ref "opt_licm_nested_ref_chain.wado//Inner";
-    $licm_limit_2 = local.tee $load_0(cur.inner).limit;
-    $hfs_pos_3 = $load_0.pos;
+    $licm_limit_4 = local.tee $load_0(cur.inner).limit;
+    $hfs_pos_5 = $load_0.pos;
     b0: block {
         l1: loop {
-            if $hfs_pos_3 >= $licm_limit_2 {
-                $load_0.pos = $hfs_pos_3;
+            if $hfs_pos_5 >= $licm_limit_4 {
+                $load_0.pos = $hfs_pos_5;
                 break b0;
             }
-            $load_0.acc = $load_0.acc + $hfs_pos_3;
-            $hfs_pos_3 = $hfs_pos_3 + 1;
+            $load_0.acc = $load_0.acc + $hfs_pos_5;
+            $hfs_pos_5 = $hfs_pos_5 + 1;
             cur.started = 1;
             continue l1;
         };

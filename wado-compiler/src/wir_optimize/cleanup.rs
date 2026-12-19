@@ -17,9 +17,7 @@ use super::util::{for_each_null_trapping_operand, is_side_effect_free, own_traps
 pub(super) fn cleanup(module: &mut WirPackage, exec: &Executor) {
     let nonnull_calls = nonnull_result_functions(module);
     exec.for_each_mut(&mut module.functions, |func| {
-        if let Some(body) = &mut func.body {
-            clean_body(body, &func.locals, &nonnull_calls);
-        }
+        clean_body(&mut func.body, &func.locals, &nonnull_calls);
     });
 }
 

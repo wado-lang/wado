@@ -1,0 +1,470 @@
+// The indexing traits a type implements at one key name one element type:
+// an impl whose `Output` differs from another's at that key is refused.
+
+struct Shown {
+    n: i32,
+}
+
+struct Kept {
+    n: i32,
+}
+
+struct Store {
+    shown: Shown,
+    kept: Kept,
+}
+
+impl IndexValue<i32> for Store {
+    type Output = Shown;
+
+    fn index_value(&self, _index: i32) -> Shown {
+        return self.shown;
+    }
+}
+
+impl IndexRefMut<i32> for Store {
+    type Output = Kept;
+
+    fn index_ref_mut(&mut self, _index: i32) -> &mut Kept {
+        return &mut self.kept;
+    }
+}
+
+// A reference to the element is another type than the element.
+struct Lent {
+    shown: Shown,
+}
+
+impl IndexValue<i32> for Lent {
+    type Output = Shown;
+
+    fn index_value(&self, _index: i32) -> Shown {
+        return self.shown;
+    }
+}
+
+impl IndexRef<i32> for Lent {
+    type Output = &Shown;
+
+    fn index_ref(&self, _index: i32) -> &&Shown {
+        return &&self.shown;
+    }
+}
+
+// A newtype's own impl and the one it inherits from its base serve one
+// subscript, so they share one `Output` too.
+struct Kiosk {
+    kept: Kept,
+}
+
+impl IndexRefMut<i32> for Kiosk {
+    type Output = Kept;
+
+    fn index_ref_mut(&mut self, _index: i32) -> &mut Kept {
+        return &mut self.kept;
+    }
+}
+
+type Booth = Kiosk;
+
+impl IndexValue<i32> for Booth {
+    type Output = Shown;
+
+    fn index_value(&self, _index: i32) -> Shown {
+        return Shown { n: 0 };
+    }
+}
+
+// An impl at one instance overlaps a generic one: both serve `Crate<i32>`.
+struct Crate<T> {
+    shown: Shown,
+    kept: Kept,
+    t: T,
+}
+
+impl IndexValue<i32> for Crate<i32> {
+    type Output = Shown;
+
+    fn index_value(&self, _index: i32) -> Shown {
+        return self.shown;
+    }
+}
+
+impl<T> IndexRefMut<i32> for Crate<T> {
+    type Output = Kept;
+
+    fn index_ref_mut(&mut self, _index: i32) -> &mut Kept {
+        return &mut self.kept;
+    }
+}
+
+// Two generic impls overlap where neither instantiates the other: both serve
+// `Bin<i32>` at an `i32` key.
+struct Bin<T> {
+    t: T,
+}
+
+impl<K> IndexValue<K> for Bin<i32> {
+    type Output = i32;
+
+    fn index_value(&self, _index: K) -> i32 {
+        return self.t;
+    }
+}
+
+impl<T> IndexAssign<i32> for Bin<T> {
+    type Output = String;
+
+    fn index_assign(&mut self, _index: i32, _value: String) {}
+}
+
+// Impls whose bounds no one target meets serve no subscript together, so
+// their outputs may differ: `Bag<String>` is not `Small`.
+trait Small {}
+
+impl Small for i32 {}
+
+struct Bag<T> {
+    t: T,
+    n: i32,
+}
+
+impl<T: Small> IndexValue<i32> for Bag<T> {
+    type Output = T;
+
+    fn index_value(&self, _index: i32) -> T {
+        return self.t;
+    }
+}
+
+impl IndexAssign<i32> for Bag<String> {
+    type Output = i32;
+
+    fn index_assign(&mut self, _index: i32, value: i32) {
+        self.n = value;
+    }
+}
+
+// A newtype's own impl shadows an inherited one only at the keys it covers:
+// at a `String` key, `Stall` reads through its own `IndexValue<K>` and writes
+// through the `IndexAssign<String>` it inherits from `Counter`.
+struct Counter {
+    n: i32,
+}
+
+impl IndexAssign<String> for Counter {
+    type Output = String;
+
+    fn index_assign(&mut self, _index: String, _value: String) {}
+}
+
+type Stall = Counter;
+
+impl<K> IndexValue<K> for Stall {
+    type Output = i32;
+
+    fn index_value(&self, _index: K) -> i32 {
+        return self.n;
+    }
+}
+
+impl IndexAssign<i32> for Stall {
+    type Output = i32;
+
+    fn index_assign(&mut self, _index: i32, value: i32) {
+        self.n = value;
+    }
+}
+
+// Outputs projected from the target's parameter are one type wherever the
+// targets are one.
+trait Source {
+    type Item;
+}
+
+struct Spring<T> {
+    t: T,
+}
+
+impl<T: Source> IndexValue<i32> for Spring<T> {
+    type Output = T::Item;
+
+    fn index_value(&self, _index: i32) -> T::Item {
+        panic("unread");
+    }
+}
+
+impl<U: Source> IndexAssign<i32> for Spring<U> {
+    type Output = U::Item;
+
+    fn index_assign(&mut self, _index: i32, _value: U::Item) {}
+}
+
+// A projected `Output` is answered where the heads meet: at `Well<Rain>`,
+// `T::Item` is `Rain::Item`, which is `i32`.
+struct Rain {}
+
+impl Source for Rain {
+    type Item = i32;
+}
+
+struct Well<T> {
+    t: T,
+}
+
+impl<T: Source> IndexValue<i32> for Well<T> {
+    type Output = T::Item;
+
+    fn index_value(&self, _index: i32) -> T::Item {
+        panic("unread");
+    }
+}
+
+impl IndexAssign<i32> for Well<Rain> {
+    type Output = i32;
+
+    fn index_assign(&mut self, _index: i32, _value: i32) {}
+}
+
+// A newtype's own impl on one instance leaves the inherited one answering the
+// rest: `Ward<String>` writes through `Cell<T>`'s `IndexAssign`.
+struct Cell<T> {
+    held: T,
+}
+
+type Ward<T> = Cell<T>;
+
+impl<T> IndexValue<i32> for Cell<T> {
+    type Output = String;
+
+    fn index_value(&self, _index: i32) -> String {
+        return "";
+    }
+}
+
+impl<T> IndexAssign<i32> for Cell<T> {
+    type Output = String;
+
+    fn index_assign(&mut self, _index: i32, _value: String) {}
+}
+
+impl<T> IndexValue<i32> for Ward<T> {
+    type Output = i32;
+
+    fn index_value(&self, index: i32) -> i32 {
+        return index;
+    }
+}
+
+impl IndexAssign<i32> for Ward<i32> {
+    type Output = i32;
+
+    fn index_assign(&mut self, _index: i32, _value: i32) {}
+}
+
+// An inherited impl on one instance meets an own impl only there, and the own
+// impl at that instance shadows it: `Pot<T>` agrees.
+struct Jar<T> {
+    held: T,
+}
+
+type Pot<T> = Jar<T>;
+
+impl IndexAssign<i32> for Jar<i32> {
+    type Output = String;
+
+    fn index_assign(&mut self, _index: i32, _value: String) {}
+}
+
+impl<T> IndexValue<i32> for Pot<T> {
+    type Output = i32;
+
+    fn index_value(&self, index: i32) -> i32 {
+        return index;
+    }
+}
+
+impl IndexAssign<i32> for Pot<i32> {
+    type Output = i32;
+
+    fn index_assign(&mut self, _index: i32, _value: i32) {}
+}
+
+// Likewise at a key: an inherited impl open in its key meets the own impls at
+// `i32` alone, where the own `IndexAssign` shadows it.
+struct Shelf {}
+
+type Ledge = Shelf;
+
+impl<K> IndexAssign<K> for Shelf {
+    type Output = String;
+
+    fn index_assign(&mut self, _index: K, _value: String) {}
+}
+
+impl IndexValue<i32> for Ledge {
+    type Output = i32;
+
+    fn index_value(&self, index: i32) -> i32 {
+        return index;
+    }
+}
+
+impl IndexAssign<i32> for Ledge {
+    type Output = i32;
+
+    fn index_assign(&mut self, _index: i32, _value: i32) {}
+}
+
+// Two impls meet only at `Sack<String>`, where the read's bound fails, so no
+// subscript reaches both.
+trait Petite {}
+
+impl Petite for i32 {}
+
+struct Sack<T> {
+    held: T,
+}
+
+impl<T: Petite> IndexValue<T> for Sack<T> {
+    type Output = i32;
+
+    fn index_value(&self, _index: T) -> i32 {
+        return 0;
+    }
+}
+
+impl<U> IndexAssign<String> for Sack<U> {
+    type Output = String;
+
+    fn index_assign(&mut self, _index: String, _value: String) {}
+}
+
+// Likewise where the bound is on a parameter only the key names.
+struct Crib {}
+
+impl<K: Petite> IndexValue<K> for Crib {
+    type Output = i32;
+
+    fn index_value(&self, _index: K) -> i32 {
+        return 0;
+    }
+}
+
+impl IndexAssign<String> for Crib {
+    type Output = String;
+
+    fn index_assign(&mut self, _index: String, _value: String) {}
+}
+
+// Likewise on a newtype's own parameter.
+struct Basket<T> {
+    held: T,
+}
+
+type Tote<T> = Basket<T>;
+
+impl<T: Petite> IndexValue<i32> for Tote<T> {
+    type Output = T;
+
+    fn index_value(&self, _index: i32) -> T {
+        panic("unread");
+    }
+}
+
+impl IndexAssign<i32> for Tote<String> {
+    type Output = i32;
+
+    fn index_assign(&mut self, _index: i32, _value: i32) {}
+}
+
+// An own impl whose bound fails at the inherited impl's key leaves the
+// inherited one answering there.
+struct Hall {}
+
+type Hut = Hall;
+
+impl IndexAssign<String> for Hall {
+    type Output = String;
+
+    fn index_assign(&mut self, _index: String, _value: String) {}
+}
+
+impl IndexValue<String> for Hut {
+    type Output = i32;
+
+    fn index_value(&self, _index: String) -> i32 {
+        return 0;
+    }
+}
+
+impl<K: Petite> IndexAssign<K> for Hut {
+    type Output = i32;
+
+    fn index_assign(&mut self, _index: K, _value: i32) {}
+}
+
+// Targets that meet only in a type containing itself never meet.
+struct Twin<A, B> {
+    a: A,
+    b: B,
+}
+
+impl<T: Source> IndexValue<i32> for Twin<T, T::Item> {
+    type Output = T;
+
+    fn index_value(&self, _index: i32) -> T {
+        panic("unread");
+    }
+}
+
+impl<U: Source> IndexAssign<i32> for Twin<U::Item, U> {
+    type Output = U;
+
+    fn index_assign(&mut self, _index: i32, _value: U) {}
+}
+
+// A projection in a target meets the type it answers there: `Duo<T, T::Item>`
+// is `Duo<Rain, i32>` and never `Duo<Rain, String>`.
+struct Duo<A, B> {
+    a: A,
+    b: B,
+}
+
+impl<T: Source> IndexValue<i32> for Duo<T, T::Item> {
+    type Output = T;
+
+    fn index_value(&self, _index: i32) -> T {
+        panic("unread");
+    }
+}
+
+impl IndexAssign<i32> for Duo<Rain, i32> {
+    type Output = String;
+
+    fn index_assign(&mut self, _index: i32, _value: String) {}
+}
+
+impl IndexAssign<i32> for Duo<Rain, String> {
+    type Output = bool;
+
+    fn index_assign(&mut self, _index: i32, _value: bool) {}
+}
+
+export fn run() {}
+
+__DATA__
+{
+    "compile_error": ":25:1: analysis error: `IndexRefMut<i32>` for 'Store' names `Output = Kept`, but `IndexValue<i32>` names `Output = Shown`: the indexing traits a type implements at one key share one `Output`",
+    "compile_errors_contains": [
+        "`IndexRef<i32>` for 'Lent' names `Output = &Shown`, but `IndexValue<i32>` names `Output = Shown`",
+        "`IndexValue<i32>` for 'Booth' names `Output = Shown`, but `IndexRefMut<i32>` names `Output = Kept`",
+        "`IndexRefMut<i32>` for 'Crate<T>' names `Output = Kept`, but `IndexValue<i32>` names `Output = Shown`",
+        "`IndexAssign<i32>` for 'Bin<T>' names `Output = String`, but `IndexValue<K>` names `Output = i32`",
+        "`IndexValue<K>` for 'Stall' names `Output = i32`, but `IndexAssign<String>` names `Output = String`",
+        "`IndexValue<i32>` for 'Ward<T>' names `Output = i32`, but `IndexAssign<i32>` names `Output = String`",
+        "`IndexValue<String>` for 'Hut' names `Output = i32`, but `IndexAssign<String>` names `Output = String`",
+        "`IndexAssign<i32>` for 'Duo<Rain, i32>' names `Output = String`, but `IndexValue<i32>` names `Output = T`"
+    ],
+    "compile_errors_not_contains": ["'Bag", "'Spring", "'Pot", "'Jar", "'Ledge", "'Shelf", "'Sack", "'Crib", "'Tote", "'Basket", "'Twin", "'Well", "'Duo<Rain, String>"]
+}

@@ -501,7 +501,8 @@ fn register_single_function(
     let wir_func = WirFunction {
         name: WirName { fq },
         type_id,
-        body: None, // Filled later by translate phase
+        // `translate_function_bodies` fills it in before WIR build returns.
+        body: Vec::new(),
         locals,
         meta: WirMeta {
             module_source: Some(module_source.clone()),

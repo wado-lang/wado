@@ -38,12 +38,8 @@ pub(super) fn promote_const_global_inits(module: &mut WirPackage) {
     // may be inlined into a nested guard block), folding into a per-global
     // consensus.
     let mut state: IndexMap<usize, Consensus> = IndexMap::default();
-    for func in &module.functions {
-        if let Some(body) = &func.body {
-            for instr in body {
-                collect_assignments(instr, &candidate_idx, &mut state);
-            }
-        }
+    for instr in module.functions.iter().flat_map(|func| &func.body) {
+        collect_assignments(instr, &candidate_idx, &mut state);
     }
 
     // Promote globals whose every assignment is constant; collect their
@@ -67,16 +63,14 @@ pub(super) fn promote_const_global_inits(module: &mut WirPackage) {
     }
 
     for func in &mut module.functions {
-        if let Some(body) = &mut func.body {
-            // Reads of every local across the whole function, so dropping a
-            // promoted set's `Seq` value never discards a binding read elsewhere.
-            let mut read_counts: IndexMap<WirLocalId, u32> = IndexMap::default();
-            for instr in body.iter() {
-                count_local_gets(instr, &mut read_counts);
-            }
-            for instr in body.iter_mut() {
-                nop_promoted_assignments(instr, &promoted, &read_counts);
-            }
+        // Reads of every local across the whole function, so dropping a
+        // promoted set's `Seq` value never discards a binding read elsewhere.
+        let mut read_counts: IndexMap<WirLocalId, u32> = IndexMap::default();
+        for instr in &func.body {
+            count_local_gets(instr, &mut read_counts);
+        }
+        for instr in &mut func.body {
+            nop_promoted_assignments(instr, &promoted, &read_counts);
         }
     }
 }
