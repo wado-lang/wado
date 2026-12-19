@@ -1552,10 +1552,10 @@ fn static_ref_type(instr: &WirInstr) -> Option<(WirTypeId, bool)> {
 }
 
 /// Eliminate a `ref.cast` / `ref.test` made redundant by the WIR static type,
-/// and fold a `ref.is_null` of a `ref.null` to `1`. A
-/// cast to a type the operand already has is the identity, collapsing to the
-/// operand or to `ref.as_non_null` over a nullable source; a test that cannot
-/// fail folds to `1`, if dropping the operand is observably safe. Only exact
+/// and fold a `ref.is_null` of a `ref.null` to `1`. A cast to a type the
+/// operand already has is the identity, collapsing to the operand or to
+/// `ref.as_non_null` over a nullable source; a test that cannot fail folds to
+/// `1`, if dropping the operand is observably safe. Only exact
 /// `type_id` matches count — supertype narrowing is left alone.
 fn try_simplify_ref_op(instr: &mut WirInstr, null: &Nullability) -> bool {
     match instr {
@@ -1645,8 +1645,8 @@ pub(super) fn fuse_remaining_local_tees(module: &mut WirPackage, exec: &Executor
 }
 
 /// Fold the comparisons a forwarded or dropped local left: an `eqz(comparison)`,
-/// as a `!cond` over a CSE'd condition does once the condition lands in it, and
-/// a 64-bit comparison of a local that held a widened 32-bit value, and a
+/// as a `!cond` over a CSE'd condition does once the condition lands in it; a
+/// 64-bit comparison of a local that held a widened 32-bit value; and a
 /// constant a later pass widened, as the unroller does a constant bound.
 pub(super) fn fold_forwarded_comparisons(module: &mut WirPackage, exec: &Executor) {
     exec.for_each_mut(&mut module.functions, |func| {

@@ -2066,11 +2066,9 @@ fn try_fill_idiom(
 
     // What `i` holds where the fill replaces the loop: the constant it enters
     // at, written out so the guard and the fill fold, or else a read of it.
-    let entry = induction_entry(engine, binds, fill.block, loop_stmt, fill.loop_body, var);
-    let entry_read = |engine: &mut Engine| match entry {
-        Some(c) => engine.const_operand(ValueKind::Int(c as u64, ty), ty),
-        None => local_read(engine, var, span),
-    };
+    let entry = induction_entry(engine, binds, fill.block, loop_stmt, fill.loop_body, var)
+        .map_or(BoundKey::Local(var), BoundKey::Const);
+    let entry_read = |engine: &mut Engine| bound_read(engine, var, entry, span);
     let upper_for_len = upper(engine);
     let i_read = entry_read(engine);
     let count = alloc_binary(engine, upper_for_len, NirBinaryOp::Sub, i_read, ty, span);

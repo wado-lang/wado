@@ -2155,38 +2155,19 @@ impl WirInstr {
     /// Whether a branch in `self` whose depth `hits` the label `labels` levels
     /// out, or a `return` where `returns`, can run.
     fn branches(&self, labels: u32, returns: bool, hits: &impl Fn(u32, u32) -> bool) -> bool {
-        let under = |body: &[Self]| body.iter().any(|i| i.branches(labels + 1, returns, hits));
-        match self {
-            Self::Return { .. } if returns => true,
-            Self::Br { depth } => hits(*depth, labels),
-            Self::BrIf { depth, condition } => {
-                hits(*depth, labels) || condition.branches(labels, returns, hits)
-            }
+        let own = match self {
+            Self::Return { .. } => returns,
+            Self::Br { depth } | Self::BrIf { depth, .. } => hits(*depth, labels),
             Self::BrTable {
-                index,
-                targets,
-                default,
-            } => {
-                targets.iter().chain([default]).any(|&d| hits(d, labels))
-                    || index.branches(labels, returns, hits)
-            }
-            Self::If {
-                condition,
-                then_body,
-                else_body,
-                ..
-            } => {
-                condition.branches(labels, returns, hits)
-                    || under(then_body)
-                    || else_body.as_deref().is_some_and(under)
-            }
-            Self::Block { body, .. } | Self::Loop { body, .. } => under(body),
-            other => {
-                let mut found = false;
-                other.for_each_child(&mut |c| found = found || c.branches(labels, returns, hits));
-                found
-            }
-        }
+                targets, default, ..
+            } => targets.iter().chain([default]).any(|&d| hits(d, labels)),
+            _ => false,
+        };
+        let mut found = own;
+        self.for_each_labeled_child(&mut |child, opened| {
+            found = found || child.branches(labels + opened, returns, hits);
+        });
+        found
     }
 
     /// Returns true if this instruction always diverges (all execution paths
@@ -2457,6 +2438,36 @@ impl WirInstr {
             _ => false,
         }
     }
+}
+
+/// The children of `$node` with the labels `$node` opens over each, the rest
+/// through `$each` (`for_each_child` or `for_each_child_mut`).
+macro_rules! visit_labeled_children {
+    ($node:expr, $f:expr, $each:ident) => {{
+        let f = $f;
+        match $node {
+            Self::If {
+                condition,
+                then_body,
+                else_body,
+                ..
+            } => {
+                f(condition, 0);
+                for child in then_body {
+                    f(child, 1);
+                }
+                for child in else_body.into_iter().flatten() {
+                    f(child, 1);
+                }
+            }
+            Self::Block { body, .. } | Self::Loop { body, .. } => {
+                for child in body {
+                    f(child, 1);
+                }
+            }
+            other => other.$each(&mut |child| f(child, 0)),
+        }
+    }};
 }
 
 /// The body of `WirInstr::for_each_child` and `for_each_child_mut`: one match whose
@@ -3059,6 +3070,42 @@ impl WirInstr {
     /// [`Self::for_each_child`], mutably.
     pub fn for_each_child_mut(&mut self, f: &mut impl FnMut(&mut WirInstr)) {
         visit_children!(self, f);
+    }
+
+    /// [`Self::for_each_child`], each child with the labels it sits under that
+    /// `self` opens: 1 in the body of a `block`, a `loop` or an `if`, 0
+    /// anywhere else, an `if`'s condition included. The one place a branch's
+    /// depth is counted.
+    pub fn for_each_labeled_child(&self, f: &mut impl FnMut(&WirInstr, u32)) {
+        visit_labeled_children!(self, f, for_each_child);
+    }
+
+    /// [`Self::for_each_labeled_child`], mutably.
+    pub fn for_each_labeled_child_mut(&mut self, f: &mut impl FnMut(&mut WirInstr, u32)) {
+        visit_labeled_children!(self, f, for_each_child_mut);
+    }
+
+    /// Lower by one every branch in `body` that leaves past the label of the
+    /// block `body` is taken out of, which no branch in it targets.
+    pub(crate) fn lower_branches_past(body: &mut [WirInstr]) {
+        fn lower(instr: &mut WirInstr, labels: u32) {
+            let past = |depth: &mut u32| {
+                if *depth > labels {
+                    *depth -= 1;
+                }
+            };
+            match instr {
+                WirInstr::Br { depth } | WirInstr::BrIf { depth, .. } => past(depth),
+                WirInstr::BrTable {
+                    targets, default, ..
+                } => targets.iter_mut().chain([default]).for_each(past),
+                _ => {}
+            }
+            instr.for_each_labeled_child_mut(&mut |child, opened| lower(child, labels + opened));
+        }
+        for instr in body {
+            lower(instr, 0);
+        }
     }
 
     /// Visit every value type this node itself carries (non-recursive): what a
