@@ -88,6 +88,7 @@ fn reuse_in(
         markers,
         cold,
         cold_calls: 0,
+        pending: IndexMap::default(),
         at: None,
         avail: Avail::default(),
         holders: Vec::new(),
@@ -103,6 +104,9 @@ fn reuse_in(
 enum Holder {
     /// A local bound once, holding it for every read its binding dominates.
     Local(u32),
+    /// A local bound once to a field read without the copy, naming the
+    /// object the slot names, as a pinned read does.
+    Alias(u32),
     /// The value `stmt`, an assignment to a field, stores: `value`.
     Stored {
         block: BlockId,
@@ -167,6 +171,8 @@ struct Scan<'a, 'e> {
     /// its own on entry, since a later iteration runs them before an earlier
     /// read's next one.
     cold_calls: u32,
+    /// The cold calls each label's `break`s carry past the block they leave.
+    pending: IndexMap<String, u32>,
     /// The statement being scanned, in its block, and the cold calls passed
     /// before it began.
     at: Option<(BlockId, StmtId, u32)>,
@@ -189,15 +195,23 @@ impl Scan<'_, '_> {
             self.stmt(block, stmt);
         }
         self.avail.truncate(mark);
-        // A block that returns or traps carries no value past its end, so the
-        // cold calls in it keep nothing live. A `continue` reaches the loop
-        // head, which counted them on entry; a `break` reaches code after.
-        if let Some(&last) = stmts.last()
-            && !matches!(self.body().stmts[last].kind, StmtKind::Break { .. })
-            && stmt_diverges(self.body(), last, self.engine.type_table())
-        {
-            self.cold_calls = entry_cold_calls;
+        // A block that diverges carries its cold calls only where it lands. A
+        // return or a trap lands nowhere, and a loop counted on entry those a
+        // `continue` or a plain `break` carries; a labeled block counts those
+        // a `break` to it carries once the scan leaves it.
+        let Some(&last) = stmts.last() else {
+            return;
+        };
+        if !stmt_diverges(self.body(), last, self.engine.type_table()) {
+            return;
         }
+        if let StmtKind::Break {
+            label: Some(label), ..
+        } = &self.body().stmts[last].kind
+        {
+            *self.pending.entry(label.clone()).or_default() += self.cold_calls - entry_cold_calls;
+        }
+        self.cold_calls = entry_cold_calls;
     }
 
     fn stmt(&mut self, block: BlockId, stmt: StmtId) {
@@ -206,8 +220,16 @@ impl Scan<'_, '_> {
             self.cold_calls += self.cold_calls_under(NodeRef::Block(body));
         }
         self.children(NodeRef::Stmt(stmt));
+        if let StmtKind::LabeledBlock { label, .. } = &self.body().stmts[stmt].kind {
+            self.land_breaks(&label.clone());
+        }
         self.at = outer;
         self.hold_after(block, stmt);
+    }
+
+    /// Count the cold calls the `break`s to `label` carried past its block.
+    fn land_breaks(&mut self, label: &str) {
+        self.cold_calls += self.pending.swap_remove(label).unwrap_or(0);
     }
 
     fn children(&mut self, node: NodeRef) {
@@ -224,6 +246,9 @@ impl Scan<'_, '_> {
 
     fn expr(&mut self, e: ExprId) {
         self.children(NodeRef::Expr(e));
+        if let ExprKind::LabeledBlock { label, .. } = &self.body().exprs[e].kind {
+            self.land_breaks(&label.clone());
+        }
         if self.is_cold_call(e) {
             self.cold_calls += 1;
         }
@@ -234,7 +259,8 @@ impl Scan<'_, '_> {
         if let Some(held) = self.avail.top(value)
             && held.type_id == type_id
             && held.cold_calls == self.cold_calls
-            && (!self.copied(type_id) || matches!(self.holders[held.holder], Holder::Read { .. }))
+            && (!self.copied(type_id)
+                || matches!(self.holders[held.holder], Holder::Read { .. } | Holder::Alias(_)))
         {
             self.uses.push((e, held.holder));
             return;
@@ -252,10 +278,19 @@ impl Scan<'_, '_> {
                 local_index,
                 value: Some(Operand::Expr(value)),
                 type_id,
+                skip_value_copy,
                 ..
             } if self.one_version.contains(&local_index) => {
                 if let Some(v) = self.nonconstant_value(value) {
-                    self.hold(v, type_id, self.cold_calls, Holder::Local(local_index));
+                    let aliases = skip_value_copy
+                        && matches!(self.body().exprs[value].kind, ExprKind::FieldAccess { .. })
+                        && chain_root(self.body(), value).is_some();
+                    let holder = if aliases {
+                        Holder::Alias(local_index)
+                    } else {
+                        Holder::Local(local_index)
+                    };
+                    self.hold(v, type_id, self.cold_calls, holder);
                 }
             }
             StmtKind::Expr(Operand::Expr(e)) => {
@@ -419,7 +454,8 @@ fn chain_root(body: &Body, mut e: ExprId) -> Option<u32> {
 }
 
 /// Whether `e` is read only to reach into it: the receiver of a chain of field
-/// reads that ends in a read of a value.
+/// reads that ends in a read of a value, or in the field an assignment writes,
+/// which the binding's object holds as the slot's does.
 fn reaches_field_read(engine: &Engine, mut e: ExprId) -> bool {
     let mut through = false;
     while let Some(NodeRef::Expr(parent)) = engine.parent_of(NodeRef::Expr(e))
@@ -432,7 +468,12 @@ fn reaches_field_read(engine: &Engine, mut e: ExprId) -> bool {
         e = parent;
         through = true;
     }
-    through && !is_place_read(engine, e)
+    let assigned = matches!(
+        engine.parent_of(NodeRef::Expr(e)),
+        Some(NodeRef::Expr(parent))
+            if matches!(engine.body.exprs[parent].kind, ExprKind::Assign { target, .. } if target == e)
+    );
+    through && (assigned || !is_place_read(engine, e))
 }
 
 /// Bind each holder a read takes from, and point the reads at it.
@@ -462,7 +503,7 @@ fn apply(engine: &mut Engine, holders: &[Holder], uses: &[(ExprId, usize)]) -> b
 /// inside it that another holder or use names stays the one in the tree.
 fn bind(engine: &mut Engine, holder: Holder) -> u32 {
     let (block, stmt, source) = match holder {
-        Holder::Local(local) => return local,
+        Holder::Local(local) | Holder::Alias(local) => return local,
         Holder::Stored { block, stmt, value } => (block, stmt, value),
         Holder::Read { block, stmt, read } => (block, stmt, read),
     };
