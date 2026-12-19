@@ -354,11 +354,24 @@ impl TypeSystem {
         writer: DefId,
         space: &ParamSpace,
     ) -> SelfBinding {
-        let args = space.iter().map(|(_, arg)| *arg).collect();
+        // Flat, as an impl's arguments are keyed: a pack's tuple is its run.
+        let params = self.trait_env.trait_type_params(writer);
+        let mut table = self.type_table.borrow_mut();
+        let args = space
+            .iter()
+            .zip(params.iter())
+            .flat_map(|((_, arg), param)| {
+                if param.is_pack {
+                    table.elem_types_or_self(*arg)
+                } else {
+                    vec![*arg]
+                }
+            })
+            .collect();
         SelfBinding {
             type_id: subject,
             declaring_trait: Some(writer),
-            trait_args: Some(self.type_table.borrow_mut().make_tuple(args)),
+            trait_args: Some(table.make_tuple(args)),
         }
     }
 
@@ -4041,6 +4054,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// supertrait's impl registered it. A receiver that is this frame's
     /// parameter declares it through its bounds.
     fn self_declares(&self, binding: SelfBinding, assoc: &str) -> bool {
+        // The frame is the impl the binding stands on, which binds it itself.
+        let trait_ctx = &self.annotate_ctx.trait_ctx;
+        if trait_ctx.self_type == Some(binding.type_id)
+            && trait_ctx.self_trait == binding.declaring_trait
+            && trait_ctx.assoc_type_bindings.binds(assoc)
+        {
+            return true;
+        }
         let mut table = self.tysys.type_table.borrow_mut();
         let trait_args = binding.trait_args_in(&table);
         let registered = binding.declaring_trait.is_some_and(|trait_| {

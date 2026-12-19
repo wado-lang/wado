@@ -2060,6 +2060,11 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             .as_ref()
             .zip(trait_name.and_then(FqTraitName::canonical))
             .map(|(written, trait_key)| self.impl_trait_ref(written, &impl_block.ty, trait_key));
+        // The instance `Self` stands on is this impl's: a clause it owes,
+        // read at those arguments, reads its bindings.
+        if let Some(trait_ref) = &impl_trait_ref {
+            self.stand_at_trait_args(trait_ref);
+        }
         // A slot only the trait reference names (`T` in `impl<T> Tr<T> for
         // Host`) leaves the header generic over a concrete target.
         let is_concrete = {

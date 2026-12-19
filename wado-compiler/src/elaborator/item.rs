@@ -3229,14 +3229,18 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             );
         }
 
-        if abstract_selections.is_some() {
+        if let Some(trait_decl) = abstract_selections
+            .is_some()
+            .then(|| trait_name.and_then(FqTraitName::canonical))
+            .flatten()
+        {
             let written = scope
                 .tysys
                 .signatures
                 .impl_sig(impl_def)
                 .trait_type_args
                 .clone();
-            scope.annotate_ctx.trait_ctx.self_trait_args = written;
+            scope.stand_at_trait_args(&TraitRef::new(trait_decl, written));
         }
         scope.annotate_ctx.trait_ctx.abstract_selections = abstract_selections;
 
