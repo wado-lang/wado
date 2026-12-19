@@ -8,9 +8,9 @@ use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use wado_compiler::hashmap::{IndexMap, IndexSet};
-use wado_lsp::host::discovery::Disk;
+use wado_lsp::host::discovery::{Disk, relative_path};
 use wado_manifest::Manifest;
-use wado_path_pattern::{PathPattern, PathPatternError};
+use wado_path_pattern::{PathNames, PathNamesError, PathPattern, PathPatternError};
 
 use crate::args::CliExit;
 use crate::git;
@@ -74,14 +74,14 @@ impl<R: GlobRole> GlobSet<R> {
         })
     }
 
-    /// True when `path` (relative to the matching root) matches any pattern.
-    pub fn matches(&self, path: &Path) -> bool {
+    /// True when `path` matches any pattern.
+    pub fn matches(&self, path: &PathNames<'_>) -> bool {
         self.patterns.iter().any(|p| p.matches(path))
     }
 
-    /// Convenience for already-rendered path strings.
-    pub fn matches_str(&self, path: &str) -> bool {
-        self.matches(Path::new(path))
+    /// True when `path`, as [`spelled_names`] reads it, matches any pattern.
+    pub fn matches_path(&self, path: &Path) -> bool {
+        spelled_names(path).is_some_and(|names| self.matches(&names))
     }
 
     /// True when no patterns were compiled. Asked of the include layer: with
@@ -264,8 +264,8 @@ fn walk_dir(
         // what include patterns this package declares.
         let mut excluded_descend = false;
         if let Ok(rel) = path.strip_prefix(walk.root)
-            && walk.excludes.matches(rel)
-            && !walk.includes.matches(rel)
+            && walk.excludes.matches_path(rel)
+            && !walk.includes.matches_path(rel)
         {
             if is_dir && !walk.includes.is_empty() {
                 excluded_descend = true;
@@ -477,12 +477,62 @@ pub fn display_path(p: &Path) -> String {
     let stripped = normalised.trim_prefix("./");
     // Shell completion appends the separator to a directory argument, and a
     // path joined from one already ending in it arrives with several. The root
-    // is the one path a separator belongs to.
+    // is the one path a separator belongs to. The working directory is `.`,
+    // which an emptied spelling would no longer name.
     let trimmed = stripped.trim_end_matches('/');
     if trimmed.is_empty() {
-        return stripped.to_string();
+        return if stripped.is_empty() { "." } else { "/" }.to_string();
     }
     trimmed.to_string()
+}
+
+/// The names `path` spells, or `None` where one is not UTF-8, which no pattern
+/// matches. `path` holds no `..`: a walk reached it by names, or
+/// [`resolve_spelling`] spelled it.
+pub fn spelled_names(path: &Path) -> Option<PathNames<'_>> {
+    match PathNames::parse(path) {
+        Ok(names) => Some(names),
+        Err(PathNamesError::NotUtf8) => None,
+        Err(PathNamesError::ParentComponent) => {
+            unreachable!("{} is spelled free of `..`", path.display())
+        }
+    }
+}
+
+/// The one spelling of `arg`, a path the user named, that every later step
+/// reads: matching, compiling and finding its package. A path free of `..` is
+/// kept as spelled. Where a `..` leads depends on the filesystem, so a path
+/// holding one is resolved there, then spelled from the working directory
+/// where it lies under it, or absolute where it does not, without the verbatim
+/// prefix Windows resolves to. A resolved name that is not UTF-8 is an error:
+/// no spelling of it reads back as the same file.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "folding `..` as text is wrong past a symbolic link"
+)]
+pub fn resolve_spelling(arg: &str) -> Result<String, CliExit> {
+    let spelled = Path::new(arg);
+    match PathNames::parse(spelled) {
+        Ok(_) => return Ok(display_path(spelled)),
+        Err(PathNamesError::ParentComponent) => {}
+        Err(PathNamesError::NotUtf8) => unreachable!("a `str` is UTF-8"),
+    }
+    let cannot = |e: io::Error| CliExit::error(format!("cannot resolve '{arg}': {e}"));
+    let resolved = spelled.canonicalize().map_err(cannot)?;
+    let cwd = std::env::current_dir()
+        .and_then(fs::canonicalize)
+        .map_err(cannot)?;
+    if resolved.to_str().is_none() {
+        return Err(CliExit::error(format!(
+            "cannot resolve '{arg}': it leads to a name that is not UTF-8"
+        )));
+    }
+    let base = if resolved.starts_with(&cwd) {
+        cwd.as_path()
+    } else {
+        Path::new("")
+    };
+    Ok(relative_path(base, &resolved))
 }
 
 /// Keep only the files under `dir`, dropping the packages left with none, and
@@ -1330,9 +1380,54 @@ mod tests {
         touch(&root.join("sub/skip.wado"));
 
         let (excludes, _) = section_filters(&root.join("sub")).unwrap();
-        assert!(!excludes.matches_str("skip.wado"));
+        assert!(!excludes.matches_path(Path::new("skip.wado")));
         let (excludes, _) = section_filters(root).unwrap();
-        assert!(excludes.matches_str("skip.wado"));
+        assert!(excludes.matches_path(Path::new("skip.wado")));
+    }
+
+    // Past a symbolic link, `link/..` is not where text folding puts it, so
+    // the one spelling every later step reads is where the filesystem leads.
+    #[cfg(unix)]
+    #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the expected spelling is where the temporary directory really is"
+    )]
+    fn a_spelling_with_a_parent_step_is_spelled_where_it_leads() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(tmp.path()).unwrap();
+        touch(&root.join("f.wado"));
+        touch(&root.join("real/f.wado"));
+        fs::create_dir_all(root.join("real/sub")).unwrap();
+        std::os::unix::fs::symlink(root.join("real/sub"), root.join("link")).unwrap();
+        let spelled = display_path(&root.join("link/../f.wado"));
+        assert_eq!(
+            resolve_spelling(&spelled).unwrap(),
+            display_path(&root.join("real/f.wado"))
+        );
+        assert_eq!(resolve_spelling("src/a.wado").unwrap(), "src/a.wado");
+    }
+
+    // The working directory is `.` however it is spelled: an empty spelling
+    // reads back as no directory at all.
+    #[test]
+    fn the_working_directory_is_spelled_as_a_dot() {
+        assert_eq!(resolve_spelling("./").unwrap(), ".");
+        assert_eq!(resolve_spelling("src/..").unwrap(), ".");
+    }
+
+    // A name that is not UTF-8 has no spelling the later steps read back.
+    #[cfg(unix)]
+    #[test]
+    fn a_parent_step_that_reaches_a_name_not_in_utf8_is_an_error() {
+        use std::os::unix::ffi::OsStrExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let bad = tmp.path().join(std::ffi::OsStr::from_bytes(b"bad\xff"));
+        fs::create_dir_all(bad.join("sub")).unwrap();
+        touch(&bad.join("f.wado"));
+        std::os::unix::fs::symlink(bad.join("sub"), tmp.path().join("link")).unwrap();
+        let spelled = display_path(&tmp.path().join("link/../f.wado"));
+        assert!(resolve_spelling(&spelled).is_err());
     }
 
     #[test]
@@ -1341,6 +1436,7 @@ mod tests {
         assert_eq!(display_path(Path::new("./pkg/tests/")), "pkg/tests");
         assert_eq!(display_path(Path::new("pkg/tests//")), "pkg/tests");
         assert_eq!(display_path(Path::new("/")), "/");
+        assert_eq!(display_path(Path::new("./")), ".");
     }
 
     fn retained(files: &[&str], dir: &str) -> Vec<String> {

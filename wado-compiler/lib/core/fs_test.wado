@@ -1,5 +1,5 @@
 use fs from "core:fs";
-use { ErrorCode, Preopens, Descriptor, FileRange, FsError, PathPattern } from "core:fs";
+use { ErrorCode, Preopens, Descriptor, FileRange, FsError, PathNames, PathPattern } from "core:fs";
 use { from_string } from "core:json";
 
 // `wado test` preopens the package root, so each test owns a directory
@@ -420,9 +420,34 @@ test "a walk skips the subtree it is told not to enter" {
     assert names[2] == `${dir}/skip`;
 }
 
+test "a walk yields a symlink to a directory without entering it" {
+    let dir = scratch("walk-symlink");
+    fs::create_dir_all(`${dir}/real`).unwrap();
+    fs::write(`${dir}/real/leaf.txt`, &"leaf").unwrap();
+    fs::root().unwrap().symlink_at("real", `${dir}/link`).wait().unwrap();
+    fs::root().unwrap().symlink_at(".", `${dir}/real/loop`).wait().unwrap();
+
+    let mut names: List<String> = [];
+    for let entry of fs::walk_dir(&dir).unwrap() {
+        let entry = entry.unwrap();
+        let name = fs::file_name(&entry.path).unwrap();
+        if name == "link" || name == "loop" {
+            assert entry.type matches { _::Other };
+        }
+        names.push(entry.path);
+    }
+    names.sort();
+    assert names.len() == 4;
+    assert names[0] == `${dir}/link`;
+    assert names[1] == `${dir}/real`;
+    assert names[2] == `${dir}/real/leaf.txt`;
+    assert names[3] == `${dir}/real/loop`;
+}
+
 struct SharedPathPatternCases {
     matches: List<PathPatternCase>,
     malformed: List<String>,
+    not_names: List<String>,
 }
 
 struct PathPatternCase {
@@ -435,11 +460,19 @@ test "a path pattern agrees with the toolchain's on the shared cases" {
     let cases = from_string::<SharedPathPatternCases>(#include_str("./fs/path_pattern_cases.json")).unwrap();
     for let case of cases.matches {
         let pattern = PathPattern::parse(&case.pattern).unwrap();
-        assert pattern.matches(&case.path) == case.matches, `${case.pattern} on ${case.path}`;
+        let path = PathNames::parse(&case.path).unwrap();
+        assert pattern.matches(&path) == case.matches, `${case.pattern} on ${case.path}`;
     }
     for let pattern of cases.malformed {
         assert PathPattern::parse(&pattern).is_err(), `${pattern:?} is malformed`;
     }
+    for let path of cases.not_names {
+        assert PathNames::parse(&path).unwrap_err() matches { _::ParentComponent }, `${path:?} spells no names`;
+    }
+}
+
+test "a path holding `..` says why it spells no names" {
+    assert `${PathNames::parse("a/../b").unwrap_err()}` == "a path matched against a pattern must not hold `..`";
 }
 
 test "a malformed path pattern says what is wrong with it" {
@@ -451,13 +484,21 @@ test "a malformed path pattern says what is wrong with it" {
     assert `${PathPattern::parse("a\\.b").unwrap_err()}` == "a `\\` must precede `*`, `?`, `[` or `\\`, in `a\\.b`";
 }
 
+fn may_hold(pattern: String, names: List<String>) -> bool {
+    let pattern = PathPattern::parse(pattern).unwrap();
+    let mut at = pattern.start();
+    for let name of names {
+        at = pattern.step(&at, &name.as_str_slice());
+    }
+    return pattern.may_hold(&at);
+}
+
 test "a path pattern enters only a directory that may hold a match" {
-    let pattern = PathPattern::parse("src/**/*_test.wado").unwrap();
-    assert pattern.may_hold("src");
-    assert pattern.may_hold("src/a/b");
-    assert !pattern.may_hold("lib");
-    assert !PathPattern::parse("src/*.wado").unwrap().may_hold("src/a");
-    assert PathPattern::parse("*/x").unwrap().may_hold("a");
+    assert may_hold("src/**/*_test.wado", ["src"]);
+    assert may_hold("src/**/*_test.wado", ["src", "a", "b"]);
+    assert !may_hold("src/**/*_test.wado", ["lib"]);
+    assert !may_hold("src/*.wado", ["src", "a"]);
+    assert may_hold("*/x", ["a"]);
 }
 
 test "glob yields every entry the pattern matches, and nothing else" {
