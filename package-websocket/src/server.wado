@@ -122,10 +122,6 @@ affine variant Outlet {
 affine struct Client {
     id: ClientId,
     socket: TcpSocket,
-    /// The identities of the receive and send streams, to find the client a
-    /// finished read or write belongs to.
-    reader: ResourceId,
-    sender: ResourceId,
     inlet: Inlet,
     outlet: Outlet,
     /// What is queued for the client, written up to `sent`. A client that
@@ -149,11 +145,13 @@ affine variant Acceptor {
 
 affine variant Pending<affine W: Waitable> {
     Accept(ReadCopy<TcpSocket>),
-    Read(ReadCopy<u8>),
-    Write(WriteCopy<u8>),
-    /// A timer for one of `Server::timers`. When one fires, every client past
-    /// its deadline is dropped.
-    Deadline(AsyncCall<()>),
+    /// A read from the client.
+    Read([ReadCopy<u8>, ClientId]),
+    /// A write to the client.
+    Write([WriteCopy<u8>, ClientId]),
+    /// A timer for the mark, one of `Server::timers`. When one fires, every
+    /// client past its deadline is dropped.
+    Deadline([AsyncCall<()>, Mark]),
     /// One the program handed `Server::wait_for`.
     Program(W),
 }
@@ -179,12 +177,9 @@ pub affine struct Server<affine W: Waitable = Nothing> {
     serials: i32,
     /// The client `pull` took an event from last.
     turn: i32,
-    /// The marks of the timers in `pending`, soonest first. One is added only
-    /// for a mark sooner than each of them, and every deadline is a fixed
-    /// timeout from when it is set, so there is at most one per timeout. They
-    /// fire in this order; where two are ready at once and the later is
-    /// taken first, the mark left is the later one, which still only delays
-    /// the next timer's addition until the earlier is taken too.
+    /// The marks of the timers in `pending`. One is added only for a mark
+    /// sooner than each of them, and every deadline is a fixed timeout from
+    /// when it is set, so there is at most one per timeout.
     timers: List<Mark>,
 }
 
@@ -278,17 +273,17 @@ impl<affine W: Waitable> Server<W> {
                         self.acceptor = Acceptor::Failed;
                     }
                 },
-                Read(copy) => {
+                Read([copy, id]) => {
                     let [end, chunk] = copy.finish();
-                    let at = self.client_reading(ResourceId::of(&end));
+                    let at = self.client(&id);
                     let ended = chunk.result != CopyResult::Completed;
                     self.clients[at].inlet = if ended { Inlet::Ended } else { Inlet::Paused(end) };
                     self.on_read(at, chunk.items as ByteList, ended);
                     self.retire(at);
                 },
-                Write(copy) => {
+                Write([copy, id]) => {
                     let [end, written] = copy.finish();
-                    let at = self.client_sending(ResourceId::of(&end));
+                    let at = self.client(&id);
                     if written.result == CopyResult::Completed {
                         let Writing(offered) = builtin::replace(&mut self.clients[at].outlet, Outlet::Idle(end)) else {
                             unreachable();
@@ -305,9 +300,9 @@ impl<affine W: Waitable> Server<W> {
                     }
                     self.retire(at);
                 },
-                Deadline(call) => {
+                Deadline([call, mark]) => {
                     call.wait();
-                    let _ = self.timers.remove(0);
+                    let _ = self.timers.remove(self.timers.position(|timer| timer == mark).unwrap());
                     self.expire();
                 },
                 Program(waitable) => {
@@ -429,14 +424,10 @@ impl<affine W: Waitable> Server<W> {
         let [sent, writer] = Stream::<u8>::new();
         let _sent_end = socket.send(sent);
         self.serials += 1;
-        let reader = ResourceId::of(&received);
-        let sender = ResourceId::of(&writer);
         let deadline = self.deadline(self.limits.handshake_timeout);
         self.clients.push(Client {
             id: ClientId { server: self.serial, serial: self.serials },
             socket,
-            reader,
-            sender,
             inlet: Inlet::Paused(received),
             outlet: Outlet::Idle(writer),
             outbox: [],
@@ -584,8 +575,8 @@ impl<affine W: Waitable> Server<W> {
         client.sent = 0;
         // Dropping the write in flight, or the idle stream, sends the FIN
         // behind what the host already took.
-        let sender = client.sender;
-        self.cancel(|member| member matches { Write(copy) && copy.end_id() == sender });
+        let id = client.id;
+        self.cancel(|member| member matches { Write([_, owner]) && *owner == id });
         builtin::drop(builtin::replace(&mut self.clients[at].outlet, Outlet::Shut));
         return false;
     }
@@ -611,7 +602,7 @@ impl<affine W: Waitable> Server<W> {
             let end = i32::min(client.outbox.len(), client.sent + WRITE_CHUNK);
             client.outlet = Outlet::Writing(end - client.sent);
             let bytes = client.outbox.slice(client.sent, end).to_list();
-            self.pending.insert(Pending::Write(writer.start_write(bytes)));
+            self.pending.insert(Pending::Write([writer.start_write(bytes), client.id]));
         } else if client.stage matches { Closing(_) } {
             writer.drop();
             self.settle(at);
@@ -659,7 +650,7 @@ impl<affine W: Waitable> Server<W> {
         let Paused(end) = builtin::replace(&mut self.clients[at].inlet, Inlet::Reading) else {
             unreachable();
         };
-        self.pending.insert(Pending::Read(end.start_read(READ_CHUNK)));
+        self.pending.insert(Pending::Read([end.start_read(READ_CHUNK), self.clients[at].id]));
     }
 
     /// The mark `timeout` from now, which `next` wakes at.
@@ -671,11 +662,11 @@ impl<affine W: Waitable> Server<W> {
 
     /// Has `next` wake by `mark`, where no timer already does.
     fn wake_at(&mut self, mark: Mark) with MonotonicClock {
-        if !self.timers.is_empty() && self.timers[0] <= mark {
+        if self.timers.position(|timer| timer <= mark) matches { Some(_) } {
             return;
         }
-        self.timers.insert(0, mark);
-        self.pending.insert(Pending::Deadline(MonotonicClock::wait_until(mark)));
+        self.timers.push(mark);
+        self.pending.insert(Pending::Deadline([MonotonicClock::wait_until(mark), mark]));
     }
 
     /// Drops every client past its deadline, and has `next` wake at the next
@@ -732,14 +723,9 @@ impl<affine W: Waitable> Server<W> {
     /// Drops the client and the read and write in flight for it, and makes
     /// room for the next one.
     fn remove(&mut self, at: i32) with Stream {
-        let reader = self.clients[at].reader;
-        let sender = self.clients[at].sender;
+        let id = self.clients[at].id;
         if self.clients[at].inlet matches { _::Reading } || self.clients[at].outlet matches { Writing(_) } {
-            self.cancel(|member| match member {
-                Read(copy) => copy.end_id() == reader,
-                Write(copy) => copy.end_id() == sender,
-                _ => false,
-            });
+            self.cancel(|member| member matches { Read([_, owner]) | Write([_, owner]) && *owner == id });
         }
         builtin::drop(self.clients.remove(at));
         if self.acceptor matches { Full(_) } {
@@ -770,15 +756,10 @@ impl<affine W: Waitable> Server<W> {
         return -1;
     }
 
-    fn client_reading(&self, reader: ResourceId) -> i32 {
-        let at = self.position(|client| client.reader == reader);
-        assert at >= 0;
-        return at;
-    }
-
-    /// Where the client is: one is removed only once no write to it is left.
-    fn client_sending(&self, sender: ResourceId) -> i32 {
-        let at = self.position(|client| client.sender == sender);
+    /// Where the client a read or write in flight was for is: `remove` cancels
+    /// those of the client it removes.
+    fn client(&self, id: &ClientId) -> i32 {
+        let at = self.position(|client| client.id == *id);
         assert at >= 0;
         return at;
     }
