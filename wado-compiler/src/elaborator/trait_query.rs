@@ -493,9 +493,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.with_assoc_params(*owner, &decl.name, &decl.type_params, Some(site), |scope| {
                 let owed = scope.bounds_at(*owner, &decl.name, site, &sig.params);
                 scope.enforce_trait_refs(type_id, &owed, &binding.name, binding.span);
-                for bound in &decl.bounds {
-                    scope.enforce_assoc_type_bounds(type_id, bound, None, binding.span);
-                }
+                // A header whose arguments name no type is reported as such.
+                let Some(args) = &site.trait_args else {
+                    return;
+                };
+                scope.in_clause_space(*owner, args, &[], site.base, |e, self_binding| {
+                    for bound in &decl.bounds {
+                        e.enforce_assoc_type_bounds(
+                            type_id,
+                            bound,
+                            Some(self_binding),
+                            binding.span,
+                        );
+                    }
+                });
             });
         }
     }
@@ -594,33 +605,31 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .tysys
                 .bound_written(&bound)
                 .unwrap_or_else(|| FqTraitName::declared(self.tysys.resolutions.defs(), decl));
-            // Resolved in the space the clause was written in, which the chain
-            // from this impl's own arguments reaches: `X::Item` under `X = Feed`
-            // is what `impl Src for Feed` binds it to. A spelling carries none
-            // of that. A default the impl leaves to its trait reads `Self` as
-            // the target: `Add<Rhs = Self>` at `impl Add for P` is `Add<P>`.
-            let space = self.inherited_space(trait_decl, &arg_ids, &via, self_type);
             let pick = vec![true; bound.type_args.len()];
-            let binding = self
-                .tysys
-                .base_self_binding(self_type, Some(clause_writer(trait_decl, &via)));
-            let supertrait_trait = self.with_type_params_bound(&space, |e| {
-                e.with_self_binding(binding, |e| {
-                    e.trait_named_with_resolved_args(named, &bound, &pick)
-                })
-            });
-            let supertrait = self.tysys.resolutions.defs().name(decl).to_string();
-            if self
-                .tysys
-                .type_implements_trait(&self.annotate_ctx, self_type, &supertrait_trait)
-            {
-                // The clause's pins are owed as its arguments are, read in the
-                // same space: `Mul<Output = Self>` asks `Output` to be the target.
-                self.with_type_params_bound(&space, |e| {
-                    e.enforce_assoc_type_bounds(self_type, &bound, Some(binding), impl_block.span);
+            let implements =
+                self.in_clause_space(trait_decl, &arg_ids, &via, self_type, |e, binding| {
+                    let supertrait_trait = e.trait_named_with_resolved_args(named, &bound, &pick);
+                    let implements = e.tysys.type_implements_trait(
+                        &e.annotate_ctx,
+                        self_type,
+                        &supertrait_trait,
+                    );
+                    // The clause's pins are owed as its arguments are:
+                    // `Mul<Output = Self>` asks `Output` to be the target.
+                    if implements {
+                        e.enforce_assoc_type_bounds(
+                            self_type,
+                            &bound,
+                            Some(binding),
+                            impl_block.span,
+                        );
+                    }
+                    implements
                 });
+            if implements {
                 continue;
             }
+            let supertrait = self.tysys.resolutions.defs().name(decl).to_string();
             let type_name = self.tysys.type_id_to_string(self_type);
             let reason = self.tysys.trait_unimpl_reason_chain(
                 &self.annotate_ctx,
@@ -637,6 +646,29 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 span: impl_block.span,
             });
         }
+    }
+
+    /// Run `body` where a clause an impl owes is read: `root`'s parameters at
+    /// `args`, each step of `via` resolved in turn, and `Self` the `subject` as
+    /// the trait writing the clause sees it. A spelling carries none of that:
+    /// `X::Item` under `X = Feed` is what `impl Src for Feed` binds it to, and
+    /// a default left to the trait reads `Self` as the target (`Add<Rhs =
+    /// Self>` at `impl Add for P` is `Add<P>`).
+    fn in_clause_space<R>(
+        &mut self,
+        root: DefId,
+        args: &[TypeId],
+        via: &[ViaClause],
+        subject: TypeId,
+        body: impl FnOnce(&mut Self, SelfBinding) -> R,
+    ) -> R {
+        let space = self.inherited_space(root, args, via, subject);
+        let binding = self
+            .tysys
+            .base_self_binding(subject, Some(clause_writer(root, via)));
+        self.with_type_params_bound(&space, |e| {
+            e.with_self_binding(binding, |e| body(e, binding))
+        })
     }
 
     /// Require each method an impl writes for its trait to take and return
