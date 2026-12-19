@@ -271,7 +271,12 @@ struct core:prelude/async.wado//StartedRead<u8> {  // TypeId(33)
     mut items: ref "core:prelude/list.wado//List<u8>",
 }
 
-struct core:prelude/option.wado//$tmpl$93525f41a1d8cb13 {  // TypeId(34)
+struct core:prelude/list.wado//List<core:prelude/string.wado/StrSlice> {  // TypeId(34)
+    mut repr: ref "Array<core:prelude/string.wado/StrSlice>",
+    mut used: i32,
+}
+
+struct core:prelude/option.wado//$tmpl$93525f41a1d8cb13 {  // TypeId(35)
     mut h0: ref "core:prelude/string.wado//String",
     mut h1: ref "core:fs//FsError",
     mut s0: ref "core:prelude/string.wado//String",
@@ -282,34 +287,29 @@ struct core:prelude/option.wado//$tmpl$93525f41a1d8cb13 {  // TypeId(34)
     mut r2: ref "core:prelude/string.wado//String",
 }
 
-struct core:prelude/async.wado//Ready<core:prelude/async.wado/Subtask> {  // TypeId(35)
+struct core:prelude/async.wado//Ready<core:prelude/async.wado/Subtask> {  // TypeId(36)
     mut member: ref null "core:prelude//$Resource",
 }
 
-struct core:prelude/async.wado//WaitableSet<core:prelude/async.wado/Subtask> {  // TypeId(36)
+struct core:prelude/async.wado//WaitableSet<core:prelude/async.wado/Subtask> {  // TypeId(37)
     mut raw: ref null "core:prelude//$Resource",
     mut members: ref null "core:prelude/list.wado//List<core:prelude/async.wado/Subtask>",
     mut ready: ref null "core:prelude/list.wado//List<core:prelude/async.wado/Ready<core:prelude/async.wado/Subtask>>",
 }
 
-struct core:prelude/list.wado//List<core:prelude/async.wado/Ready<core:prelude/async.wado/Subtask>> {  // TypeId(37)
+struct core:prelude/list.wado//List<core:prelude/async.wado/Ready<core:prelude/async.wado/Subtask>> {  // TypeId(38)
     mut repr: ref null "Array<core:prelude/async.wado/Ready<core:prelude/async.wado/Subtask>>",
     mut used: i32,
 }
 
-struct core:prelude/list.wado//List<core:prelude/async.wado/Subtask> {  // TypeId(38)
+struct core:prelude/list.wado//List<core:prelude/async.wado/Subtask> {  // TypeId(39)
     mut repr: ref null "Array<core:prelude/async.wado/Subtask>",
     mut used: i32,
 }
 
-struct core:prelude/async.wado//StreamChunk<u8> {  // TypeId(39)
+struct core:prelude/async.wado//StreamChunk<u8> {  // TypeId(40)
     mut items: ref "core:prelude/list.wado//List<u8>",
     mut result: "core:prelude/async.wado//enum:CopyResult",
-}
-
-struct core:prelude/list.wado//List<core:prelude/string.wado/StrSlice> {  // TypeId(40)
-    mut repr: ref "Array<core:prelude/string.wado/StrSlice>",
-    mut used: i32,
 }
 
 struct spec_worlds_command_files.wado//$Closure_2 {}  // TypeId(41)
@@ -4630,7 +4630,7 @@ fn "core:fs/core:fs/split_last<core:prelude/string.wado/String>"($mv$path$repr, 
             j_241 = $mv$path$used - $load_1;
             if @unlikely(((0 <= pos_237) & (pos_237 <= j_241)) == 0) {
                 cold_path;
-                "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$contract_report0"(0, pos_237, j_241, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:fs:991"), used: 11 });
+                "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$contract_report0"(0, pos_237, j_241, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:fs:1004"), used: 12 });
                 unreachable;
             }
             if @unlikely($inline_core_prelude_string_wado_StrSlice__is_char_boundary_12: block -> bool {
@@ -4645,7 +4645,7 @@ fn "core:fs/core:fs/split_last<core:prelude/string.wado/String>"($mv$path$repr, 
                 break $inline_core_prelude_string_wado_StrSlice__is_char_boundary_12: (builtin::array_get_value<u8>($mv$path$repr, $load_1 + pos_237) & 192) != 128;
             } == 0) {
                 cold_path;
-                "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$contract_report1"(1, view, pos_237, 0, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:fs:991"), used: 11 });
+                "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$contract_report1"(1, view, pos_237, 0, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:fs:1004"), used: 12 });
                 unreachable;
             }
             view = struct.new "core:prelude/string.wado//StrSlice" { repr: view.repr, start: $load_1, end: $load_1 + pos_237 };
@@ -4770,13 +4770,13 @@ fn "core:fs/core:fs/split_last<core:prelude/string.wado/String>"($mv$path$repr, 
         };
         return struct.new "tuple//[core:prelude/string.wado/StrSlice, core:prelude/string.wado/StrSlice]" { 0: $mv$path$used = $mv$path$used - $load_1; if @unlikely(0 > $mv$path$used) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$contract_report0"(0, 0, $mv$path$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:fs:997"), used: 11 });
+            "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$contract_report0"(0, 0, $mv$path$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:fs:1010"), used: 12 });
             unreachable;
         }; struct.new "core:prelude/string.wado//StrSlice" { repr: $mv$path$repr, start: $load_1, end: $load_1 }, 1: view };
     };
     return struct.new "tuple//[core:prelude/string.wado/StrSlice, core:prelude/string.wado/StrSlice]" { 0: j_241 = local.tee $load_1(view.end) - local.tee pos_237(view.start); if @unlikely(((0 <= $mv$path$used) & ($mv$path$used <= j_241)) == 0) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$contract_report0"(0, $mv$path$used, j_241, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:fs:1000"), used: 12 });
+        "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$contract_report0"(0, $mv$path$used, j_241, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:fs:1013"), used: 12 });
         unreachable;
     }; if @unlikely($inline_core_prelude_string_wado_StrSlice__is_char_boundary_39: block -> bool {
         $mv$path$repr = view.repr;
@@ -4790,11 +4790,11 @@ fn "core:fs/core:fs/split_last<core:prelude/string.wado/String>"($mv$path$repr, 
         break $inline_core_prelude_string_wado_StrSlice__is_char_boundary_39: (builtin::array_get_value<u8>($mv$path$repr, pos_237 + $mv$path$used) & 192) != 128;
     } == 0) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$contract_report1"(1, view, $mv$path$used, 0, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:fs:1000"), used: 12 });
+        "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$contract_report1"(1, view, $mv$path$used, 0, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:fs:1013"), used: 12 });
         unreachable;
     }; struct.new "core:prelude/string.wado//StrSlice" { repr: ref.as_non_null(local.tee $mv$path$repr(view.repr)), start: pos_237, end: pos_237 + $mv$path$used }, 1: $mv$path$used = $mv$path$used + 1; j_241 = $load_1 - pos_237; j_315 = $load_1 - pos_237; if @unlikely((((0 <= $mv$path$used) & ($mv$path$used <= j_241)) & (j_241 <= j_315)) == 0) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$contract_report0"($mv$path$used, j_241, j_315, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:fs:1001"), used: 12 });
+        "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$contract_report0"($mv$path$used, j_241, j_315, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:fs:1014"), used: 12 });
         unreachable;
     }; if @unlikely((if local.tee j_315($inline_core_prelude_string_wado_StrSlice__is_char_boundary_47: block -> bool {
         j_315 = $load_1 - pos_237;
@@ -4820,7 +4820,7 @@ fn "core:fs/core:fs/split_last<core:prelude/string.wado/String>"($mv$path$repr, 
         0;
     }) == 0) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$contract_report1"(j_315, view, j_241, $mv$path$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:fs:1001"), used: 12 });
+        "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$contract_report1"(j_315, view, j_241, $mv$path$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:fs:1014"), used: 12 });
         unreachable;
     }; struct.new "core:prelude/string.wado//StrSlice" { repr: $mv$path$repr, start: pos_237 + $mv$path$used, end: pos_237 + j_241 } };
 }
@@ -5106,7 +5106,7 @@ fn "core:fs/core:fs/named_components<core:prelude/string.wado/String>"($mv$path$
             $v_9_14 = $fused_$inline_core_prelude_string_wado_StrSlice__find_core_prelude_string_wado_String__sroa_return__specialized0_0: block -> i32 {
                 if @unlikely(start_3 >u $mv$path$used) {
                     cold_path;
-                    "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$contract_report0"(start_3, $mv$path$used, $mv$path$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:fs:852"), used: 11 });
+                    "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$contract_report0"(start_3, $mv$path$used, $mv$path$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:fs:865"), used: 11 });
                     unreachable;
                 }
                 if @unlikely(local.tee $v_9_14($inline_core_prelude_string_wado_StrSlice__is_char_boundary_8: block -> bool {
@@ -5119,7 +5119,7 @@ fn "core:fs/core:fs/named_components<core:prelude/string.wado/String>"($mv$path$
                     break $inline_core_prelude_string_wado_StrSlice__is_char_boundary_8: (builtin::array_get_value<u8>($mv$path$repr, start_3) & 192) != 128;
                 }) == 0) {
                     cold_path;
-                    "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$contract_report1"($v_9_14, struct.new "core:prelude/string.wado//StrSlice" { repr: $mv$path$repr, start: 0, end: $mv$path$used }, $mv$path$used, start_3, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:fs:852"), used: 11 });
+                    "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$contract_report1"($v_9_14, struct.new "core:prelude/string.wado//StrSlice" { repr: $mv$path$repr, start: 0, end: $mv$path$used }, $mv$path$used, start_3, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:fs:865"), used: 11 });
                     unreachable;
                 }
                 $v_9_14 = start_3;
@@ -5173,7 +5173,7 @@ fn "core:fs/core:fs/named_components<core:prelude/string.wado/String>"($mv$path$
             };
             if @unlikely((($cse_138 & (start_3 <= $v_9_14)) & ($v_9_14 <= $mv$path$used)) == 0) {
                 cold_path;
-                "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$contract_report0"(start_3, $v_9_14, $mv$path$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:fs:856"), used: 11 });
+                "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$contract_report0"(start_3, $v_9_14, $mv$path$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:fs:869"), used: 11 });
                 unreachable;
             }
             if @unlikely((if local.tee $cse_138($inline_core_prelude_string_wado_StrSlice__is_char_boundary_21: block -> bool {
@@ -5198,7 +5198,7 @@ fn "core:fs/core:fs/named_components<core:prelude/string.wado/String>"($mv$path$
                 0;
             }) == 0) {
                 cold_path;
-                "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$contract_report1"($cse_138, struct.new "core:prelude/string.wado//StrSlice" { repr: $mv$path$repr, start: 0, end: $mv$path$used }, $v_9_14, start_3, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:fs:856"), used: 11 });
+                "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$contract_report1"($cse_138, struct.new "core:prelude/string.wado//StrSlice" { repr: $mv$path$repr, start: 0, end: $mv$path$used }, $v_9_14, start_3, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:fs:869"), used: 11 });
                 unreachable;
             }
             name = struct.new "core:prelude/string.wado//StrSlice" { repr: $mv$path$repr, start: start_3, end: $v_9_14 };
