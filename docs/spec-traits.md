@@ -1163,24 +1163,21 @@ the trait through an operator, a method or a bound:
 <!-- {"fixture":"impl_trait_arg_specific_wins.wado"} -->
 
 ```wado
-impl Eq<String> for Tag { fn eq(&self, other: &String) -> bool { return self.name == *other; } }      // specific — wins for String
-impl<R: Text> Eq<R> for Tag { fn eq(&self, other: &R) -> bool { return self.name == other.text(); } } // general
+impl Add<String> for Tag { type Output = String; fn add(&self, rhs: &String) -> String { return `${self.name}:${*rhs}`; } }      // specific — wins for String
+impl<R: Text> Add<R> for Tag { type Output = String; fn add(&self, rhs: &R) -> String { return `${self.name}~${rhs.text()}`; } } // general
 
-fn same<A: Eq<U>, U>(a: A, u: U) -> bool {
-    return a == u;
+fn joined<A: Add<U, Output = String>, U>(a: A, u: U) -> String {
+    return a + u;
 }
 
 test {
     let t = Tag { name: "x" };
-    let s: String = "x";
-    assert t == "x" && t == Name { s: "x" } && t != Name { s: "y" };
-    assert t.eq(&s) && !t.eq(&Name { s: "y" });
-    assert same(t, "x") && same(t, Name { s: "x" });
+    let s: String = "y";
+    assert t + "y" == "x:y" && t + Name { s: "y" } == "x~y";
+    assert t.add(&s) == "x:y" && t.add(&Name { s: "y" }) == "x~y";
+    assert joined(t, "y") == "x:y" && joined(t, Name { s: "y" }) == "x~y";
 }
 ```
-
-> Not yet implemented: [`Eq`](./spec-standard-traits.md#eq---equality) still
-> takes an argument, and the example states the rule through it.
 
 Two impls that both leave the argument to the call cover the same function
 wherever both bounds hold, and nothing ranks them, so a call reaching both
@@ -1501,12 +1498,6 @@ and no written `Eq` gets its `Eq` from `cmp`, not from its members:
 no `Ord`, so a use that needs one is a compile error until `cmp` is written
 too. A newtype writing `eq` alone inherits no `Ord` from its base either, and a
 newtype over it none from it.
-
-> Not yet implemented: `Eq` still takes an argument (see
-> [Eq](./spec-standard-traits.md#eq---equality)). Only an impl naming
-> `Eq<Self>` counts here, and one leaving the argument open
-> (`impl<R: Show> Eq<R> for Tag`) names it. An `Eq<Rhs>` for another type
-> leaves `Eq<Self>` to derive as if it were not written.
 
 [Ord - Ordering](./spec-standard-traits.md#ord---ordering) says what holds when
 both are written.

@@ -169,8 +169,7 @@ The specification states every rule above, each unbuilt one under a
 1. Operators on reference pairs. Every operator the referent has is defined for
    `&T`, `&mut T` and `Shared<T>`, and a fixture states each one answering as
    the referent does. An operator impl for a reference type outside the
-   prelude is an error, which `ref_equality_through_ref_impl.wado` and
-   `ref_impl_per_pointee.wado` state after their rewrite. The notes go from
+   prelude is an error, which a fixture states. The notes go from
    `spec-standard-traits.md` (`Ord`, Arithmetic Operator Traits) and
    `spec-memory.md` (Shared Cells).
 2. `impl From<String> for StrSlice`, string-literal patterns through the literal

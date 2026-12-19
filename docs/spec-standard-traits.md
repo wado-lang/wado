@@ -417,10 +417,6 @@ The prelude defines traits for comparison operators:
 - `a == b` desugars to `Eq::eq(&a, &b)`
 - `a != b` desugars to `!Eq::eq(&a, &b)`
 
-> Not yet implemented: `Eq` is declared `Eq<Rhs = Self>`, and an impl or a bound
-> may write another argument, so `==` still spans two types where an impl says
-> so.
-
 `Eq` is an equivalence: `a == a` holds, `a == b` is `b == a`, and `a == b` with
 `b == c` gives `a == c`. A derived impl holds this when its members' impls do.
 Nothing checks a written one.

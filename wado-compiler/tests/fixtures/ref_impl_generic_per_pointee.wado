@@ -1,5 +1,9 @@
 // Two generic impls of one trait for references to different types are two
 // templates, each answering for its own pointee, directly and through a bound.
+trait Holds<T> with () {
+    fn holds(&self, v: &T) -> bool;
+}
+
 struct Holder<T> {
     v: T,
 }
@@ -8,32 +12,20 @@ struct Boxed<T> {
     v: T,
 }
 
-impl<T: Eq> Eq<T> for &Holder<T> {
-    fn eq(&self, other: &T) -> bool {
-        return self.v == *other;
+impl<T: Eq> Holds<T> for &Holder<T> {
+    fn holds(&self, v: &T) -> bool {
+        return self.v == *v;
     }
 }
 
-impl<T: Eq> Eq<T> for &Boxed<T> {
-    fn eq(&self, other: &T) -> bool {
-        return self.v != *other;
+impl<T: Eq> Holds<T> for &Boxed<T> {
+    fn holds(&self, v: &T) -> bool {
+        return self.v != *v;
     }
 }
 
-fn matches_op<S: Eq<i32>>(s: S, t: i32) -> bool {
-    return s == t;
-}
-
-fn matches_call<S: Eq<i32>>(s: S, t: i32) -> bool {
-    return s.eq(&t);
-}
-
-test "an operator reaches the template for its pointee" {
-    let h = Holder { v: 7 };
-    let b = Boxed { v: 7 };
-    assert &h == 7;
-    assert &b != 7;
-    assert &b == 8;
+fn holds_through<S: Holds<i32>>(s: S, t: i32) -> bool {
+    return s.holds(&t);
 }
 
 test "a method call reaches the template for its pointee" {
@@ -41,15 +33,14 @@ test "a method call reaches the template for its pointee" {
     let b = Boxed { v: 7 };
     let seven: i32 = 7;
     let r = &h;
-    assert r.eq(&seven);
-    assert !(&b).eq(&seven);
+    assert r.holds(&seven);
+    assert !(&b).holds(&seven);
 }
 
 test "a generic body reaches the template for its pointee" {
     let h = Holder { v: 7 };
     let b = Boxed { v: 7 };
-    assert matches_op(&h, 7);
-    assert !matches_op(&b, 7);
-    assert matches_call(&h, 7);
-    assert matches_call(&b, 8);
+    assert holds_through(&h, 7);
+    assert !holds_through(&b, 7);
+    assert holds_through(&b, 8);
 }
