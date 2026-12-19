@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797699323487,
+  "lastUpdate": 1797700206012,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -96813,6 +96813,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/dbfc8b4427ee57533ecb8bfbccca99abd8e8d234"
         },
         "date": 1797699322697,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3512,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7693,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25831,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346981,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "19b679cbe32d3858eb69129f7d956347e61662fe",
+          "message": "Merge pull request #3144 from wado-lang/gfx/intelligent-pasteur-jgmwdk\n\nfix(elaborator): an impl owes the pins of a supertrait clause and of a declared bound",
+          "timestamp": "2026-12-20T01:53:46+09:00",
+          "tree_id": "d585257d273baaa927f955d65957e08e85ae3971",
+          "url": "https://github.com/wado-lang/wado/commit/19b679cbe32d3858eb69129f7d956347e61662fe"
+        },
+        "date": 1797700204967,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
