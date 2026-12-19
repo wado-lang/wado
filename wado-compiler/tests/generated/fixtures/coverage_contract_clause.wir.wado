@@ -69,8 +69,7 @@ fn "core:rt/coverage_probe$dae[id]"() {
     let len: i32;
     let count: i64;
     let grown: ref Array<i64>;
-    len = builtin::array_len(global:core:rt::COVERAGE_COUNTS);
-    if 0 < len {
+    if 0 < local.tee len(builtin::array_len(global:core:rt::COVERAGE_COUNTS)) {
         if local.tee count(builtin::array_get_value<i64>(global:core:rt::COVERAGE_COUNTS, 0)) != 0_i64 {
             builtin::array_set<i64>(global:core:rt::COVERAGE_COUNTS, 0, count + 1_i64);
             return;

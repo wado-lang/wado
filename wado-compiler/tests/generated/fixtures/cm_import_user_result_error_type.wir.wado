@@ -146,8 +146,7 @@ fn "core:rt/memory_into_gc_array$dae[at]"(arr, ptr, len) {
     b5: block {
         l6: loop {
             break_if b5 i > $licm_arith_7;
-            w = builtin::load_i64(ptr + i);
-            builtin::array_set<u8>(arr, i, builtin::i32_wrap_i64(w));
+            builtin::array_set<u8>(arr, i, builtin::i32_wrap_i64(local.tee w(builtin::load_i64(ptr + i))));
             builtin::array_set<u8>(arr, i + 1, builtin::i32_wrap_i64(w >> 8_i64));
             builtin::array_set<u8>(arr, i + 2, builtin::i32_wrap_i64(w >> 16_i64));
             builtin::array_set<u8>(arr, i + 3, builtin::i32_wrap_i64(w >> 24_i64));

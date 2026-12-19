@@ -36,8 +36,7 @@ import fn wasi/task-return from "wasi/task-return";
 fn "value_copy_two_readers_of_one_place.wado/$cm_export__$test_0_two_reads_of_one_place"() {
     let $sroa_b_repr_16: ref Array<i32>;
     let $sroa_write_back_18: ref "core:prelude/list.wado//List<i32>";
-    $sroa_b_repr_16 = array.new_fixed<i32>(1, 2);
-    if @unlikely(2 >= builtin::array_len($sroa_b_repr_16)) {
+    if @unlikely(2 >= builtin::array_len(local.tee $sroa_b_repr_16(array.new_fixed<i32>(1, 2)))) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_18(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_b_repr_16, used: 2 }));
         $sroa_b_repr_16 = $sroa_write_back_18.repr;
@@ -49,8 +48,7 @@ fn "value_copy_two_readers_of_one_place.wado/$cm_export__$test_0_two_reads_of_on
 fn "value_copy_two_readers_of_one_place.wado/$cm_export__$test_1_a_whole_local_move_alongside_a_place_move"() {
     let $sroa_b_repr_17: ref Array<i32>;
     let $sroa_write_back_19: ref "core:prelude/list.wado//List<i32>";
-    $sroa_b_repr_17 = array.new_fixed<i32>(1, 2);
-    if @unlikely(2 >= builtin::array_len($sroa_b_repr_17)) {
+    if @unlikely(2 >= builtin::array_len(local.tee $sroa_b_repr_17(array.new_fixed<i32>(1, 2)))) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_19(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_b_repr_17, used: 2 }));
         $sroa_b_repr_17 = $sroa_write_back_19.repr;
@@ -62,8 +60,7 @@ fn "value_copy_two_readers_of_one_place.wado/$cm_export__$test_1_a_whole_local_m
 fn "value_copy_two_readers_of_one_place.wado/$cm_export__$test_2_the_mutation_arrives_through_a__mut_argument"() {
     let $sroa_z_repr_17: ref Array<i32>;
     let $sroa_write_back_19: ref "core:prelude/list.wado//List<i32>";
-    $sroa_z_repr_17 = array.new_fixed<i32>(1, 2);
-    if @unlikely(2 >= builtin::array_len($sroa_z_repr_17)) {
+    if @unlikely(2 >= builtin::array_len(local.tee $sroa_z_repr_17(array.new_fixed<i32>(1, 2)))) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_19(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_z_repr_17, used: 2 }));
         $sroa_z_repr_17 = $sroa_write_back_19.repr;
@@ -84,8 +81,7 @@ fn "core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(capacity) {
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(self) {
     let new_repr: ref Array<i32>;
-    let $load_0: ref Array<i32>;
-    builtin::array_copy<i32>(local.tee new_repr(builtin::array_new<i32>("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(local.tee $load_0(self.repr))))), 0, $load_0, 0, self.used);
+    builtin::array_copy<i32>(local.tee new_repr(builtin::array_new<i32>("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(self.repr)))), 0, self.repr, 0, self.used);
     self.repr = new_repr;
 }
 

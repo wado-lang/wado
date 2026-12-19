@@ -26,8 +26,7 @@ import fn wasi/task-return from "wasi/task-return";
 fn "value_copy_field_let_run_each_move.wado/$cm_export__run"() {
     let $sroa_$sroa_again_xs_79_repr_83: ref Array<i32>;
     let $sroa_write_back_85: ref "core:prelude/list.wado//List<i32>";
-    $sroa_$sroa_again_xs_79_repr_83 = array.new_fixed<i32>(1);
-    builtin::array_copy<i32>(builtin::array_new<i32>(1), 0, $sroa_$sroa_again_xs_79_repr_83, 0, 1);
+    builtin::array_copy<i32>(builtin::array_new<i32>(1), 0, local.tee $sroa_$sroa_again_xs_79_repr_83(array.new_fixed<i32>(1)), 0, 1);
     builtin::array_copy<i32>(builtin::array_new<i32>(1), 0, $sroa_$sroa_again_xs_79_repr_83, 0, 1);
     if @unlikely(1 >= builtin::array_len($sroa_$sroa_again_xs_79_repr_83)) {
         cold_path;
@@ -45,8 +44,7 @@ fn "core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(capacity) {
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(self) {
     let new_repr: ref Array<i32>;
-    let $load_0: ref Array<i32>;
-    builtin::array_copy<i32>(local.tee new_repr(builtin::array_new<i32>("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(local.tee $load_0(self.repr))))), 0, $load_0, 0, self.used);
+    builtin::array_copy<i32>(local.tee new_repr(builtin::array_new<i32>("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(self.repr)))), 0, self.repr, 0, self.used);
     self.repr = new_repr;
 }
 
