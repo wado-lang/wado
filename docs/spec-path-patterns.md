@@ -34,13 +34,14 @@ A match is case-sensitive, and a name starting with `.` is not special: `*`
 matches `.git`.
 
 A `.` component is skipped, in a pattern and in a path alike, so
-`./packages/*` is `packages/*`. The root of an absolute path is an empty first
-component, which only a leading `**` matches.
+`./packages/*` is `packages/*`.
 
-A path with a `..` component matches no pattern, `**` included. A match reads
-the names a path spells, not the place it resolves to, so `src/**` must not
-take `src/../secret`; resolving `..` by text is wrong where the step before it
-is a symbolic link.
+The root of an absolute path and each leading `..` lie outside what a pattern
+names, so each is an empty component, which only `**` matches: `**/b` matches
+`../b`, and `*/b` does not. A path with a `..` after a name matches no
+pattern, `**` included. A match reads the names a path spells, not the place it
+resolves to, so `src/**` must not take `src/../secret`; resolving `..` by text
+is wrong where the step before it is a symbolic link.
 
 ## Reserved Characters and Escapes
 
@@ -60,7 +61,7 @@ A pattern is malformed, and an error where it is read, when it:
 - is empty, or only `.` components,
 - has an empty component (`a//b`, a leading or a trailing `/`),
 - has an unescaped `**` inside a longer component (`a**`),
-- has a `..` component, which no path it matches holds,
+- has a `..` component, which matches no name,
 - has an unescaped `?` or `[`, or
 - has a `\` that is last in its component or precedes a character other than
   `*`, `?`, `[` and `\`.

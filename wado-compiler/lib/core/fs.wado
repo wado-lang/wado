@@ -655,7 +655,8 @@ pub variant PathPatternError {
     EmptyComponent,
     /// `**` with other text in its component, such as `a**`.
     DoubleStarInComponent(String),
-    /// `..`, which no path a pattern matches holds.
+    /// `..`, which steps out of what a pattern names rather than naming
+    /// anything in it.
     ParentComponent,
     /// An unescaped `?` or `[`.
     Reserved(char),
@@ -702,8 +703,9 @@ impl PathPattern {
     }
 
     /// Whether `path` matches the whole pattern. A `.` component of the path is
-    /// skipped, an absolute path's root is an empty first component, which
-    /// only `**` matches, and a path with a `..` component matches nothing.
+    /// skipped. An absolute path's root and each leading `..` are an empty
+    /// component, which only `**` matches, and a `..` after a name matches
+    /// nothing.
     pub fn matches<S: AsStrSlice>(&self, path: S) -> bool {
         let Some(names) = path_names(path) else {
             return false;
@@ -737,7 +739,7 @@ impl PathPattern {
                     next[i] = true;
                 },
                 Segment(runs) => {
-                    // The root's empty name is for `**` alone.
+                    // The empty name outside the pattern is for `**` alone.
                     if !name.is_empty() && match_segment(&runs, name) {
                         next[i + 1] = true;
                     }
@@ -815,19 +817,26 @@ fn parse_component(component: &String) -> Result<PatternComponent, PathPatternEr
     return Result::Ok(PatternComponent::Segment(runs));
 }
 
-/// `path` as the names a pattern is matched against: `.` and empty components
-/// dropped, and an absolute path's root kept as an empty first name. A path
-/// with a `..` component has none, so it matches nothing.
+/// `path` as the names a pattern is matched against, `.` and empty components
+/// dropped. The root and each leading `..` lie outside what a pattern names,
+/// so each is an empty name, which only `**` matches. A path with a `..`
+/// after a name has none, so it matches nothing.
 fn path_names<S: AsStrSlice>(path: S) -> Option<List<StrSlice>> {
+    let outside = path.as_str_slice().slice(0, 0);
     let mut names: List<StrSlice> = [];
     if path.starts_with("/") {
-        names.push(path.as_str_slice().slice(0, 0));
+        names.push(outside);
     }
+    let mut named = false;
     for let name of named_components(path) {
-        if name == ".." {
+        if name != ".." {
+            named = true;
+            names.push(name);
+        } else if named {
             return null;
+        } else {
+            names.push(outside);
         }
-        names.push(name);
     }
     return Option::Some(names);
 }

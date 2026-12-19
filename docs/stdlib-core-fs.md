@@ -335,8 +335,9 @@ in a path.
 #### `pub fn matches<S: AsStrSlice>(&self, path: S) -> bool`
 
 Whether `path` matches the whole pattern. A `.` component of the path is
-skipped, an absolute path's root is an empty first component, which
-only `**` matches, and a path with a `..` component matches nothing.
+skipped. An absolute path's root and each leading `..` are an empty
+component, which only `**` matches, and a `..` after a name matches
+nothing.
 
 #### `impl IntoPathPattern for PathPattern`
 
@@ -409,7 +410,8 @@ Why a path pattern is malformed.
 
 #### `ParentComponent`
 
-`..`, which no path a pattern matches holds.
+`..`, which steps out of what a pattern names rather than naming
+anything in it.
 
 #### `Reserved(char)`
 

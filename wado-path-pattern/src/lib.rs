@@ -39,7 +39,8 @@ pub enum PathPatternError {
     EmptyComponent,
     /// `**` with other text in its component, such as `a**` or `**b`.
     DoubleStarInComponent(String),
-    /// `..`, which no path a pattern matches holds.
+    /// `..`, which steps out of what a pattern names rather than naming
+    /// anything in it.
     ParentComponent,
     /// An unescaped `?` or `[`, which POSIX would read as a wildcard.
     Reserved(char),
@@ -93,8 +94,9 @@ impl PathPattern {
     }
 
     /// Whether `path` matches the whole pattern. A `.` component of the path is
-    /// skipped, an absolute path's root is an empty first component, which
-    /// only `**` matches, and a path with a `..` component matches nothing.
+    /// skipped. An absolute path's root and each leading `..` are an empty
+    /// component, which only `**` matches, and a `..` after a name matches
+    /// nothing.
     #[must_use]
     pub fn matches(&self, path: &Path) -> bool {
         path_names(path).is_some_and(|names| match_components(&self.components, &names))
@@ -125,16 +127,23 @@ impl PathPattern {
 }
 
 /// `path` as the components a pattern is matched against, or `None` where one
-/// is `..` or is not UTF-8, and so the path matches nothing.
+/// is not UTF-8, or is a `..` after a name, and so the path matches nothing.
+/// The root and each leading `..` lie outside what a pattern names, so each
+/// is an empty name, which only `**` matches.
 fn path_names(path: &Path) -> Option<Vec<&str>> {
     let mut names: Vec<&str> = Vec::new();
+    let mut named = false;
     for component in path.components() {
         match component {
             Component::CurDir => {}
             Component::RootDir => names.push(""),
-            Component::ParentDir => return None,
+            Component::ParentDir if named => return None,
+            Component::ParentDir => names.push(""),
             Component::Prefix(prefix) => names.push(prefix.as_os_str().to_str()?),
-            Component::Normal(name) => names.push(name.to_str()?),
+            Component::Normal(name) => {
+                named = true;
+                names.push(name.to_str()?);
+            }
         }
     }
     Some(names)
