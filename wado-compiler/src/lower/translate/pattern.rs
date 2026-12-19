@@ -371,6 +371,21 @@ impl<'a> PatternLowerer<'a> {
         )
     }
 
+    /// What a tuple, struct or case pattern reads: [`Self::pattern_base`]
+    /// dereferenced to the value of its [`TypeTable::matched_type`], with that
+    /// type.
+    fn matched_base(
+        &mut self,
+        value: TirExpr,
+        span: Span,
+        out: &mut Vec<TirStmt>,
+        type_table: &TypeTable,
+    ) -> (TirExpr, TypeId) {
+        let base = self.pattern_base(value, span, out, type_table);
+        let base_type = base.type_id;
+        deref_through_refs(base, base_type, type_table, span)
+    }
+
     /// The fields of the struct a struct pattern reads.
     fn struct_fields_of(&self, type_id: TypeId, type_table: &TypeTable) -> Vec<TirField> {
         let (def, type_args) = type_table
@@ -1105,8 +1120,7 @@ impl<'a> PatternLowerer<'a> {
             } => {
                 let case_index = *case_index;
                 let mut stmts = Vec::new();
-                let base = self.pattern_base(value, span, &mut stmts, type_table);
-                let (variant_expr, _) = deref_through_refs(base, pattern_type, type_table, span);
+                let (variant_expr, _) = self.matched_base(value, span, &mut stmts, type_table);
 
                 let variant_test = TirExpr::new(
                     TirExprKind::VariantTest {
@@ -1164,10 +1178,9 @@ impl<'a> PatternLowerer<'a> {
             }
             TirPattern::Tuple(sub_patterns, _) => {
                 let mut stmts = Vec::new();
-                let base = self.pattern_base(value, span, &mut stmts, type_table);
-                let (tuple, tuple_type) = deref_through_refs(base, pattern_type, type_table, span);
+                let (tuple, tuple_type) = self.matched_base(value, span, &mut stmts, type_table);
                 let elem_types = type_table
-                    .as_tuple(tuple_type)
+                    .tuple_representation(tuple_type)
                     .expect("a tuple pattern reads a tuple");
 
                 // Fold right: innermost check's continuation is the user continuation,
@@ -1197,8 +1210,7 @@ impl<'a> PatternLowerer<'a> {
             }
             TirPattern::Struct { fields, .. } => {
                 let mut stmts = Vec::new();
-                let base = self.pattern_base(value, span, &mut stmts, type_table);
-                let (read, struct_type) = deref_through_refs(base, pattern_type, type_table, span);
+                let (read, struct_type) = self.matched_base(value, span, &mut stmts, type_table);
                 let struct_fields = self.struct_fields_of(struct_type, type_table);
 
                 let mut current = continuation;
@@ -1847,9 +1859,7 @@ impl<'a> PatternLowerer<'a> {
     ) {
         // SROA / DCE elide a temp + struct.new that does not escape, so
         // projecting each element does not force a heap allocation.
-        let base = self.pattern_base(value, span, out, type_table);
-        let base_type = base.type_id;
-        let (base, matched) = deref_through_refs(base, base_type, type_table, span);
+        let (base, matched) = self.matched_base(value, span, out, type_table);
         let elem_types = type_table
             .tuple_representation(matched)
             .expect("a tuple pattern reads a tuple");
@@ -1878,9 +1888,7 @@ impl<'a> PatternLowerer<'a> {
         out: &mut Vec<TirStmt>,
         type_table: &TypeTable,
     ) {
-        let base = self.pattern_base(value, span, out, type_table);
-        let base_type = base.type_id;
-        let (base, matched) = deref_through_refs(base, base_type, type_table, span);
+        let (base, matched) = self.matched_base(value, span, out, type_table);
         let struct_fields = self.struct_fields_of(matched, type_table);
 
         for field in fields {
