@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797674602100,
+  "lastUpdate": 1797680665700,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -96681,6 +96681,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/7f339ca83f89f39bd095fe5d493a64b6c8533043"
         },
         "date": 1797674600805,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3512,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7693,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25831,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346981,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1df3b9a9f327f3ca2c1e3732a6955bda945bfe8d",
+          "message": "Merge pull request #3142 from wado-lang/ccr-07f8fec4-kubm6k\n\nchore(lean): build the proofs on Lean 4.37.1, with one axiom check",
+          "timestamp": "2026-12-19T20:30:14+09:00",
+          "tree_id": "f5bb30e6fc273f87768c1c621fe917f3c1db6667",
+          "url": "https://github.com/wado-lang/wado/commit/1df3b9a9f327f3ca2c1e3732a6955bda945bfe8d"
+        },
+        "date": 1797680665226,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
