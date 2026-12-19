@@ -2696,7 +2696,7 @@ mod tests {
     }
 
     /// An impl leaving the argument open answers a bare bound at the default
-    /// it binds: `impl<R: Alpha> Eq<R> for Point` answers `Point: Eq` where
+    /// it binds: `impl<R: Alpha> Add<R> for Point` answers `Point: Add` where
     /// `Point: Alpha`.
     #[test]
     fn an_open_impl_answers_a_bare_bound_at_the_default() {
@@ -2941,7 +2941,7 @@ mod tests {
     }
 
     /// A clause writing no argument says the supertrait's declared defaults, so
-    /// `T: Ord` does not answer `Eq<i32>`.
+    /// `T: Gauge` over `trait Gauge: Add` does not answer `Add<i32>`.
     #[test]
     fn a_bare_supertrait_clause_does_not_answer_a_written_argument() {
         let mut p = Builder::default().supertrait(SUB, BASE).build();

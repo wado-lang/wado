@@ -1197,7 +1197,7 @@ impl Program {
     }
 
     /// What a bound on `subject` writing `written` says for each of `trait_`'s
-    /// parameters, defaults included: `T: Eq` says `Eq<T>`. `None` where
+    /// parameters, defaults included: `T: Add` says `Add<T>`. `None` where
     /// neither spells one.
     pub(super) fn args_at(
         &self,

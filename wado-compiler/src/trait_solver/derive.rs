@@ -682,8 +682,9 @@ mod tests {
         assert_eq!(d, vec![]);
     }
 
-    /// `impl Eq<i32> for Point` answers another argument than a derived impl
-    /// would, so `Point` still derives `Eq<Self>`.
+    /// For a derivable trait taking `Rhs = Self`, `impl Tr<i32> for Point`
+    /// answers another argument than a derived impl would, so `Point` still
+    /// derives `Tr<Self>`.
     #[test]
     fn an_impl_at_another_argument_leaves_the_defaults_to_derive() {
         let mut p = prelude();
@@ -696,7 +697,7 @@ mod tests {
         assert_eq!(targets(&d), vec![decl(POINT)]);
     }
 
-    /// `impl<R> Eq<R> for Point` answers `Eq<Point>` too, so nothing is
+    /// `impl<R> Tr<R> for Point` answers `Tr<Point>` too, so nothing is
     /// derived beside it.
     #[test]
     fn an_impl_leaving_the_argument_open_blocks_derivation() {

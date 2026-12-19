@@ -1820,10 +1820,9 @@ impl TypeSystem {
     }
 
     /// The link of `type_id`'s newtype chain, itself included, that leaves it
-    /// no `Ord`: the first writing `eq` at `Self` alone, below every link
-    /// writing an `Ord`. No member derives an `Ord` then, and no base lends one
-    /// (spec-traits.md §Derivation Policy). An `Eq` at another `Rhs` is no
-    /// `==` between two values, so the walk passes it. A primitive's `Ord` is
+    /// no `Ord`: the first writing `eq` alone, below every link writing an
+    /// `Ord`. No member derives an `Ord` then, and no base lends one
+    /// (spec-traits.md §Derivation Policy). A primitive's `Ord` is
     /// the compiler's, so one writing `eq` (`v128`) still has it.
     pub(super) fn ord_withheld_by(&self, type_id: TypeId) -> Option<TypeId> {
         let ord = self.compiler_trait_def(CompilerItem::Ord)?;
