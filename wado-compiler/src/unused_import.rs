@@ -39,9 +39,8 @@ pub fn unused_import_diagnostics(sem: &Semantics, lints: Lints) -> Vec<Diagnosti
             module: src,
             used: resolutions.used_imports_in(src).chain(admitting).collect(),
         };
-        for item in &module.items {
-            if let Item::Use(decl) = item
-                && !decl.visibility.reaches_beyond_file()
+        for decl in module.use_decls() {
+            if !decl.visibility.reaches_beyond_file()
                 && !attrs_allow(&decl.attrs, lint::UNUSED_IMPORTS)
             {
                 out.extend(

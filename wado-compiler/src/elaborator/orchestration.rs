@@ -1636,6 +1636,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             transpositions: Rc::clone(&state.transpositions),
             effect_decls: state.effect_decls.clone(),
             body_faults: BodyFaults::default(),
+            lost_writes: IndexSet::default(),
         }
     }
 
@@ -1716,45 +1717,41 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 .unwrap_or_default();
             // Imported function names (namespace type members already in scope).
             let mut imported_functions = IndexSet::default();
-            for item in &module.items {
-                if let Item::Use(use_decl) = item {
-                    for use_item in &use_decl.items {
-                        match use_item {
-                            UseItem::Simple { name, alias, .. } => {
-                                // Add both original name and alias (if any)
-                                imported_functions.insert(name.clone());
-                                if let Some(a) = alias {
+            for use_decl in module.use_decls() {
+                for use_item in &use_decl.items {
+                    match use_item {
+                        UseItem::Simple { name, alias, .. } => {
+                            // Add both original name and alias (if any)
+                            imported_functions.insert(name.clone());
+                            if let Some(a) = alias {
+                                imported_functions.insert(a.clone());
+                            }
+                        }
+                        UseItem::InterfaceFunctions { functions, .. } => {
+                            // Effect functions are imported by their function name
+                            for func_item in functions {
+                                imported_functions.insert(func_item.name.clone());
+                                if let Some(a) = &func_item.alias {
                                     imported_functions.insert(a.clone());
                                 }
                             }
-                            UseItem::InterfaceFunctions { functions, .. } => {
-                                // Effect functions are imported by their function name
-                                for func_item in functions {
-                                    imported_functions.insert(func_item.name.clone());
-                                    if let Some(a) = &func_item.alias {
-                                        imported_functions.insert(a.clone());
-                                    }
+                        }
+                        UseItem::Namespace { name: ns, .. } => {
+                            let source = resolve_import_with_invocations(
+                                &mut state.interner.borrow_mut(),
+                                module_source,
+                                use_decl,
+                                Some(&entry_module_source),
+                                &state.invocations,
+                            );
+                            for (name, sym) in symbols.reachable_members(module_source, &source) {
+                                if matches!(sym.kind, SymbolKind::Function(_)) {
+                                    imported_functions.insert(namespace_member_alias(ns, &name));
                                 }
                             }
-                            UseItem::Namespace { name: ns, .. } => {
-                                let source = resolve_import_with_invocations(
-                                    &mut state.interner.borrow_mut(),
-                                    module_source,
-                                    use_decl,
-                                    Some(&entry_module_source),
-                                    &state.invocations,
-                                );
-                                for (name, sym) in symbols.reachable_members(module_source, &source)
-                                {
-                                    if matches!(sym.kind, SymbolKind::Function(_)) {
-                                        imported_functions
-                                            .insert(namespace_member_alias(ns, &name));
-                                    }
-                                }
-                            }
-                            UseItem::Wildcard => {
-                                // Wildcard import: no individual function names to collect
-                            }
+                        }
+                        UseItem::Wildcard => {
+                            // Wildcard import: no individual function names to collect
                         }
                     }
                 }
@@ -1876,7 +1873,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         for (module_source, violation) in inherent_impl_overlaps(
             state.tysys.resolutions.defs(),
             &state.tysys.trait_env.impl_headers,
-            &state.tysys.type_table.borrow(),
+            &mut state.tysys.type_table.borrow_mut(),
         ) {
             let _ = logger.error_in(&module_source, violation);
         }
@@ -2236,10 +2233,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         symbols: &SymbolTable,
     ) -> IndexMap<String, (ModuleSource, String, TypeId, bool)> {
         let mut imported = IndexMap::default();
-        for item in &module.items {
-            let Item::Use(use_decl) = item else {
-                continue;
-            };
+        for use_decl in module.use_decls() {
             let source = resolve_import_with_invocations(
                 &mut state.interner.borrow_mut(),
                 module_source,

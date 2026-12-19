@@ -45,6 +45,7 @@ use crate::name::{
 };
 use crate::primitive::PrimitiveType;
 use crate::resolve::Resolutions;
+use crate::source_place::Write;
 use crate::symbol_notation::render;
 use crate::tir::StructDef;
 use crate::{hashmap, tir};
@@ -3274,9 +3275,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let walk = if matches!(iterable, ast::Expr::Ident(_)) {
             InPlaceWalk::EachTurn
         } else if self.borrows_in_place(iterable_type) {
-            if let ast::Expr::Index(index) = iterable {
-                self.resolve_mut_ref_element(index, ctx);
-            }
+            self.resolve_written(Write::Lend(iterable), ctx);
+            self.refuse_unscoped_elements(iterable, ctx);
             InPlaceWalk::Held
         } else {
             if reaches_element(iterable) {

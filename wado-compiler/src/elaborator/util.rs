@@ -1088,6 +1088,12 @@ pub(super) fn integer_digits(repr: &str) -> Option<&str> {
     (!defaults_to_float(repr)).then_some(repr)
 }
 
+/// The element a subscript literal names: its value, whatever radix or digit
+/// separators spell it.
+pub(crate) fn literal_subscript(repr: &str) -> Option<usize> {
+    usize::try_from(parse_u128_literal(integer_digits(repr)?).ok()?).ok()
+}
+
 /// The parameter whose trait bounds a type carries, where it carries any: a
 /// type parameter or pack itself, and a pack's element its pack, since a pack's
 /// bound holds of each member (WEP 2026-03-14).

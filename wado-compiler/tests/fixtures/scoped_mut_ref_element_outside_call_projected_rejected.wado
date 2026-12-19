@@ -1,0 +1,47 @@
+// A `&mut` to a part of an element the container hands out as a copy has no
+// point to be stored back at outside the call that takes it, as a `&mut` to the
+// whole element has none.
+
+struct Tally {
+    n: i32,
+}
+
+struct Shelf {
+    tally: Tally,
+}
+
+struct Shelves {
+    n: i32,
+}
+
+impl IndexValue<i32> for Shelves {
+    type Output = Shelf;
+
+    fn index_value(&self, _index: i32) -> Shelf {
+        return Shelf { tally: Tally { n: self.n } };
+    }
+}
+
+impl IndexAssign<i32> for Shelves {
+    type Output = Shelf;
+
+    fn index_assign(&mut self, _index: i32, value: Shelf) {
+        self.n = value.tally.n;
+    }
+}
+
+fn hold(shelves: &mut Shelves) {
+    let tally = &mut shelves[0].tally;
+    tally.n = 2;
+}
+
+test "unreachable" {
+    let mut shelves = Shelves { n: 1 };
+    hold(&mut shelves);
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": ":34:22: analysis error: a `&mut` to an element the container hands out as a copy lasts for one call"
+}

@@ -8,8 +8,9 @@ it.
 
 ```wado
 use { Dom, SurfaceDom } from "wado-lang:web";
+use { Command } from "wasi:cli";
 
-export fn run() with Dom {
+export(Command::run) fn run() with Dom {
     let doc = Dom::document();
     let el = doc.create_element("div");
     el.set_id("app");

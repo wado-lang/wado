@@ -1,5 +1,5 @@
 // A generator reaching WASI through a `core:*` module names no `wasi:` import,
-// so the planned imports are what refuse it.
+// so what its `generate` reaches is what refuses it.
 
 use { hello } from "./sub/kiln/value.schema"
     with {
@@ -11,4 +11,4 @@ test {
 }
 
 __DATA__
-{"compile_error": "error: kiln generator imports `wasi:filesystem/"}
+{"compile_error": "fs_reading_generator.wado:8:8: error: this function reaches `wasi:filesystem/preopens@0.3.0`, which a component of the `core:kiln/generator` world cannot import"}

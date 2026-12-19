@@ -67,7 +67,35 @@ enum LiteralKey {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum KeyedAccess {
     Read,
+    /// `c[i] = v`, which writes the element whole.
     Write,
+    /// A subscript a write passes through, or a method call's receiver, read
+    /// or written as the method says.
+    Either,
+}
+
+impl KeyedAccess {
+    /// The indexing traits whose impls serve the access, each with its method:
+    /// `IndexValue` and `IndexRef` for a read, `IndexAssign` and `IndexRefMut`
+    /// for a whole-element write, and all four otherwise.
+    pub(super) fn serving(self) -> &'static [(CompilerItem, &'static str)] {
+        match self {
+            Self::Read => &[
+                (CompilerItem::IndexValue, "index_value"),
+                (CompilerItem::IndexRef, "index_ref"),
+            ],
+            Self::Write => &[
+                (CompilerItem::IndexAssign, "index_assign"),
+                (CompilerItem::IndexRefMut, "index_ref_mut"),
+            ],
+            Self::Either => &[
+                (CompilerItem::IndexValue, "index_value"),
+                (CompilerItem::IndexRef, "index_ref"),
+                (CompilerItem::IndexAssign, "index_assign"),
+                (CompilerItem::IndexRefMut, "index_ref_mut"),
+            ],
+        }
+    }
 }
 
 /// Why synthesis produced no type. A closed set: the judgement matches on every
@@ -1078,7 +1106,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// The type a subscript key on `container` really elaborates to. A numeric
     /// literal takes the key type of the one impl serving `access` that admits
     /// it, as a literal argument takes its parameter's, and its default type
-    /// otherwise; [`Self::report_ambiguous_literal_key`] reports several.
+    /// otherwise; [`Self::index_key_type_at`] reports several.
     /// `resolve_index` and synthesis both read the key here, so they answer
     /// for the same impl.
     pub(super) fn index_key_type(
@@ -1103,18 +1131,40 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) -> Option<TypeId> {
         let (key_type, ambiguous) = self.index_key(container, key, access);
         if let Some(candidates) = ambiguous {
-            let _ = self.emit(TypeError::AmbiguousTraitArguments {
-                method: candidates[0].method.to_string(),
-                traits: candidates
-                    .iter()
-                    .map(|c| c.trait_name.to_display())
-                    .collect(),
-                arguments: self.tysys.describe_arg_classes(std::slice::from_ref(key)),
-                form: OverloadedCallForm::Receiver,
-                span,
-            });
+            self.report_ambiguous_literal_key(&candidates, key, span);
         }
         key_type
+    }
+
+    /// Report the numeric literal subscript `key` at `span` where the indexing
+    /// methods `candidates` admit it at different keys.
+    pub(super) fn refuse_ambiguous_literal_key(
+        &self,
+        candidates: Vec<KeyCandidate>,
+        key: &ArgClass,
+        span: Span,
+    ) {
+        if let LiteralKey::Ambiguous(candidates) = self.settle_literal_key(candidates, key) {
+            self.report_ambiguous_literal_key(&candidates, key, span);
+        }
+    }
+
+    fn report_ambiguous_literal_key(
+        &self,
+        candidates: &[KeyCandidate],
+        key: &ArgClass,
+        span: Span,
+    ) {
+        let _ = self.emit(TypeError::AmbiguousTraitArguments {
+            method: candidates[0].method.to_string(),
+            traits: candidates
+                .iter()
+                .map(|c| c.trait_name.to_display())
+                .collect(),
+            arguments: self.tysys.describe_arg_classes(std::slice::from_ref(key)),
+            form: OverloadedCallForm::Receiver,
+            span,
+        });
     }
 
     /// The key type, and the impls a numeric literal key cannot choose among.
@@ -1154,14 +1204,28 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if !self.tysys.has_struct_head(base) {
             return LiteralKey::Unsettled;
         }
-        let lookup_type = self.tysys.newtype_base_lookup(base);
-        let Some((mut candidates, _)) =
-            self.index_lookup_or_newtype_base(base, lookup_type, |s, t| {
-                Some(s.index_key_candidates(t, access)).filter(|c| !c.is_empty())
-            })
-        else {
-            return LiteralKey::Unsettled;
-        };
+        let mut candidates = self.index_key_candidates(base, access);
+        // A newtype dispatches each trait at each key to its own impl, else to
+        // the one it inherits.
+        let inherited_from = self.tysys.newtype_base_lookup(base);
+        if inherited_from != base {
+            let inherited: Vec<KeyCandidate> = self
+                .index_key_candidates(inherited_from, access)
+                .into_iter()
+                .filter(|c| {
+                    !candidates.iter().any(|own| {
+                        own.method == c.method && (own.key.is_none() || own.key == c.key)
+                    })
+                })
+                .collect();
+            candidates.extend(inherited);
+        }
+        self.settle_literal_key(candidates, key)
+    }
+
+    /// The key the numeric literal `key` takes among the indexing methods
+    /// `candidates`.
+    fn settle_literal_key(&self, mut candidates: Vec<KeyCandidate>, key: &ArgClass) -> LiteralKey {
         candidates.retain(|c| c.key.is_none_or(|k| self.class_admits(k, key)));
         match candidates.as_slice() {
             [] => LiteralKey::Unsettled,

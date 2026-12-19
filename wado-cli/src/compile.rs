@@ -13,7 +13,7 @@ use wado_compiler::codegen_flags::Pgo;
 use wado_compiler::kiln::{DeclaringModule, PackageUse, PackageUseSite};
 use wado_compiler::pgo::{self, Profile};
 use wado_compiler::remote::is_remote;
-use wado_compiler::world_registry::TEST_WORLD;
+use wado_compiler::world_registry::{DEFAULT_WORLD, TEST_WORLD};
 use wado_compiler::{
     CodegenFlags, CompilerHost as _, Diagnostic, LogLevel, Logger, Severity, wit_bundle,
 };
@@ -131,14 +131,13 @@ impl CompileOptions {
         }
     }
 
-    /// The Component Model world FQ this build targets: the `--lib` world, then
-    /// `--world`, then the CLI default. Single source of truth for the WIT
-    /// embed and the default output path.
+    /// The Component Model world FQ this build targets: the `--lib` world, else
+    /// the target world.
     fn target_world_fq(&self) -> &str {
         self.lib_world
             .as_deref()
             .or(self.target_world.as_deref())
-            .unwrap_or(DEFAULT_WORLD)
+            .expect("a compile names its world")
     }
 
     #[must_use]
@@ -153,9 +152,6 @@ impl CompileOptions {
     }
 }
 
-/// The world `wado compile` targets when neither `--world` nor `--lib` is given.
-const DEFAULT_WORLD: &str = "wasi:cli/command";
-
 /// The build-output directory at the manifest root, shared with kiln's
 /// `build/kiln/...` layout (see `kiln_provider`).
 const BUILD_DIR: &str = "build";
@@ -163,9 +159,9 @@ const BUILD_DIR: &str = "build";
 /// What one compile needs beyond the shared [`CompileKnobs`]: which world it
 /// targets and what the caller wants retained from the result.
 ///
-/// `target_world` stays `Option` so each subcommand can pin its own default
-/// (`run` → cli/command, `serve` → http/service, `test` → test) while letting
-/// `compile` accept `--world`.
+/// Each subcommand names the world it builds (`run` → cli/command, `serve` →
+/// http/service, `test` → test, `compile` → `--world`): exactly one of
+/// `target_world` and `lib_world` is `Some`, and the compiler infers none.
 #[derive(Clone, Debug, Default)]
 pub struct CompileFlags {
     pub knobs: CompileKnobs,
@@ -360,7 +356,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<CompileOptions, CliExit>
         host,
         graph,
         embed,
-        target_world,
+        target_world: Some(target_world.unwrap_or_else(|| DEFAULT_WORLD.to_string())),
         lib_world: None,
         manifest_driven: false,
         wado_host: None,

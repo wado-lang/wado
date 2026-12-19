@@ -39,26 +39,19 @@ pub(super) fn namespace_imports_of(
     invocations: &InvocationIndex,
 ) -> NamespaceImports {
     let mut out = NamespaceImports::default();
-    for item in &module.items {
-        if let Item::Use(use_decl) = item {
-            let mut namespaces = use_decl.items.iter().filter_map(|use_item| match use_item {
-                ast::UseItem::Namespace { name: ns, .. } => Some(ns),
-                ast::UseItem::Simple { .. }
-                | ast::UseItem::InterfaceFunctions { .. }
-                | ast::UseItem::Wildcard => None,
-            });
-            if let Some(first) = namespaces.next()
-                && let Some(source) = resolve_use_decl_source(
-                    interner,
-                    from_module,
-                    use_decl,
-                    entry_module,
-                    invocations,
-                )
-            {
-                for ns in std::iter::once(first).chain(namespaces) {
-                    out.insert(ns.clone(), source.clone());
-                }
+    for use_decl in module.use_decls() {
+        let mut namespaces = use_decl.items.iter().filter_map(|use_item| match use_item {
+            ast::UseItem::Namespace { name: ns, .. } => Some(ns),
+            ast::UseItem::Simple { .. }
+            | ast::UseItem::InterfaceFunctions { .. }
+            | ast::UseItem::Wildcard => None,
+        });
+        if let Some(first) = namespaces.next()
+            && let Some(source) =
+                resolve_use_decl_source(interner, from_module, use_decl, entry_module, invocations)
+        {
+            for ns in std::iter::once(first).chain(namespaces) {
+                out.insert(ns.clone(), source.clone());
             }
         }
     }
@@ -2557,7 +2550,7 @@ fn check_variadic_impl_targets(
 pub(super) fn inherent_impl_overlaps(
     defs: &DefTable,
     impl_headers: &IndexMap<DefId, ImplHeader>,
-    type_table: &TypeTable,
+    type_table: &mut TypeTable,
 ) -> Vec<(ModuleSource, TypeError)> {
     let mut by_target: IndexMap<name::Receiver, Vec<(&ImplHeader, TypeId)>> = IndexMap::default();
     for (def, header) in impl_headers {

@@ -1,0 +1,43 @@
+// A field of an affine struct held in a list is a place, as the element is
+// (WEP: Affine Types): `list[i].f.take()` empties the field, `&mut list[i].f`
+// reaches it, and a write through either lands in the element.
+
+use { println, log_stdout, Stdout } from "core:cli";
+
+affine struct Tok {
+    n: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+        log_stdout(`drop ${self.n}`);
+    }
+}
+
+affine struct Slot {
+    tok: Option<Tok>,
+    count: i32,
+}
+
+fn bump(count: &mut i32) {
+    *count += 1;
+}
+
+fn take_first(slots: &mut List<Slot>) -> Option<Tok> {
+    return slots[0].tok.take();
+}
+
+export fn run() with Stdout {
+    let mut slots: List<Slot> = [Slot { tok: Option::Some(Tok { n: 1 }), count: 0 }, Slot { tok: Option::Some(Tok { n: 2 }), count: 0 }];
+    let t = take_first(&mut slots);
+    println(`took ${t.unwrap().n}, left ${slots[0].tok matches { null }}`);
+    let old = builtin::replace(&mut slots[1].tok, Option::Some(Tok { n: 3 }));
+    println(`replaced ${old.unwrap().n}`);
+    bump(&mut slots[1].count);
+    slots[1].count += 1;
+    println(`count ${slots[1].count}`);
+    println("end");
+}
+
+__DATA__
+{"stdout": "took 1, left true\ndrop 1\nreplaced 2\ndrop 2\ncount 2\nend\ndrop 3\n"}

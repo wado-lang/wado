@@ -15,8 +15,9 @@ use crate::ast::{
 use crate::component_model::CmInterfaceRegistry;
 use crate::defs::DefId;
 use crate::kiln::GENERATOR_WORLD_FQ;
-use crate::module_source::ModuleSource;
+use crate::module_source::{CmNamespace, ModuleSource};
 use crate::tir::TirFunction;
+use crate::token::Span;
 
 /// Well-known world name for the test world.
 ///
@@ -25,6 +26,12 @@ use crate::tir::TirFunction;
 /// that is not registered in the `WorldRegistry` (its exports are derived
 /// dynamically from the entry module's `TirTest` declarations).
 pub const TEST_WORLD: &str = "test";
+
+/// The world a program targets when nothing selects one.
+pub const DEFAULT_WORLD: &str = "wasi:cli/command";
+
+/// The packages only the test world's host supplies.
+const TEST_WORLD_ONLY_PACKAGES: &[&str] = &["core:fuel"];
 
 /// An operation of a guest effect a dependency component imports, which the
 /// program answers through its handler: the program's component nests the
@@ -212,6 +219,8 @@ pub struct ExportMapping {
     pub function: DefId,
     /// That function's name, for diagnostics.
     pub function_name: String,
+    /// The `World::name` written in the `export(…)`.
+    pub span: Span,
 }
 
 /// The interface a worker runs. A component that takes a worker's entry
@@ -437,6 +446,23 @@ impl WorldRegistry {
 
     pub fn is_generator_world(&self, world: &str) -> bool {
         self.generator_world(world).is_some()
+    }
+
+    /// Whether a component of `world` may import the CM interface `fq`. The
+    /// test world's host supplies every interface. A generator's supplies the
+    /// standard interfaces its world imports, and a component nests whatever
+    /// else. Any other host supplies every interface but those of a package
+    /// only the test world's host does.
+    pub fn admits_import(&self, world: &str, fq: &str) -> bool {
+        if world == TEST_WORLD {
+            return true;
+        }
+        if let Some(generator) = self.generator_world(world) {
+            return CmNamespace::split_specifier(fq).is_none()
+                || generator.imports_cm_interface(fq);
+        }
+        let package = fq.split_once('/').map_or(fq, |(package, _)| package);
+        !TEST_WORLD_ONLY_PACKAGES.contains(&package)
     }
 
     /// Get the number of registered worlds

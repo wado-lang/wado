@@ -35,7 +35,7 @@ use crate::tir::{
     TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirMatchArm, TirPattern, TirStmt,
     TirStmtKind, TirUnaryOp, TypeId, field_access,
 };
-use crate::tir_place::{Step, field_root, step_mut};
+use crate::tir_place::{Step, field_root, hoist_place, mut_ref_detaches, slots_mut, step_mut};
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
 use crate::token::Span;
 use crate::type_table::{TypeMemo, TypeTable};
@@ -98,6 +98,8 @@ struct Cx<'a> {
     /// parameters precede its body locals and are not listed.
     locals: &'a mut Vec<TirLocal>,
     local_base: u32,
+    /// Whether each slot below `local_base`, a closure's parameter, is `mut`.
+    params_mut: Vec<bool>,
     /// The function's local count, kept in step; a closure keeps none.
     local_count: Option<&'a mut u32>,
     /// The affine locals each open scope declared, outermost first.
@@ -672,6 +674,7 @@ fn build_drop_glue(
         affine_types,
         locals: &mut locals,
         local_base: 0,
+        params_mut: Vec::new(),
         local_count: Some(&mut local_count),
         scopes: Vec::new(),
         owners: Vec::new(),
@@ -746,6 +749,7 @@ fn elaborate_function(func: &mut TirFunction, affine_types: AffineTypes, glue: &
         affine_types,
         locals,
         local_base: 0,
+        params_mut: Vec::new(),
         local_count: Some(local_count),
         scopes: Vec::new(),
         owners: Vec::new(),
@@ -1885,6 +1889,15 @@ fn elab_moving_builtin(expr: &mut TirExpr, builtin: MovingBuiltin, cx: &mut Cx) 
         unreachable!("a builtin is called");
     };
     let name = func.intrinsic().expect("a builtin").to_string();
+    if let MovingBuiltin::Replace = builtin {
+        let detached = detached_projection(&args[0].expr, &cx.affine_types.tt.borrow()).cloned();
+        if let Some(place) = detached
+            && !cx.carries_affine(place.type_id)
+        {
+            *expr = replace_projection(place, args[1].expr.clone(), span, cx);
+            return;
+        }
+    }
     let mut stmts = Vec::new();
     let args: Vec<TirExpr> = std::mem::take(args)
         .into_vec()
@@ -1955,6 +1968,68 @@ fn elab_moving_builtin(expr: &mut TirExpr, builtin: MovingBuiltin, cx: &mut Cx) 
         type_id,
         span,
     );
+}
+
+/// The field `reference` is a detached `&mut` of, if it is one: a copy of the
+/// field, which a call argument stores back once the call returns. Bound to a
+/// local, it would have no such point.
+fn detached_projection<'e>(reference: &'e TirExpr, tt: &TypeTable) -> Option<&'e TirExpr> {
+    let TirExprKind::Unary {
+        op: TirUnaryOp::MutRef,
+        expr: place,
+    } = &reference.kind
+    else {
+        return None;
+    };
+    (matches!(
+        place.kind,
+        TirExprKind::FieldAccess { .. } | TirExprKind::Index { .. }
+    ) && mut_ref_detaches(tt, place))
+    .then_some(place)
+}
+
+/// `replace(&mut place, value)` as the copy in and out a call argument is:
+/// the place read, `value` evaluated, then stored to the place. The place is
+/// spelled twice, so its steps are hoisted first.
+fn replace_projection(mut place: TirExpr, value: TirExpr, span: Span, cx: &mut Cx) -> TirExpr {
+    let type_id = place.type_id;
+    let mut stmts = Vec::new();
+    let type_table = cx.affine_types.tt;
+    let slots_mut = slots_mut(&cx.params_mut, cx.locals);
+    hoist_place(
+        &type_table.borrow(),
+        &slots_mut,
+        &mut place,
+        &mut |step, storage| {
+            let step_type = step.type_id;
+            let (local, name) = cx.alloc_local(step_type, "place");
+            stmts.push(TirStmt::new(
+                TirStmtKind::Let {
+                    name: name.clone(),
+                    local_index: local,
+                    is_mut: false,
+                    type_id: step_type,
+                    value: Some(step.take()),
+                    storage,
+                },
+                synth_span(),
+            ));
+            *step = local_ref(local, &name, step_type);
+        },
+    );
+    let (old, old_name) = cx.alloc_local(type_id, "replaced");
+    let (new, new_name) = cx.alloc_local(type_id, "arg");
+    stmts.extend([
+        let_stmt(&old_name, old, type_id, place.clone()),
+        let_stmt(&new_name, new, type_id, value),
+        expr_stmt(assign(place, local_ref(new, &new_name, type_id))),
+        expr_stmt(local_ref(old, &old_name, type_id)),
+    ]);
+    TirExpr::new(
+        TirExprKind::Block(TirBlock::new(stmts, span)),
+        type_id,
+        span,
+    )
 }
 
 /// `array_get_value(array, index)`: the slot's value, which stays in it.
@@ -2137,6 +2212,7 @@ fn elab_closure(
         affine_types: cx.affine_types,
         locals: body_locals,
         local_base: params.len() as u32,
+        params_mut: params.iter().map(|param| param.is_mut).collect(),
         local_count: None,
         scopes: Vec::new(),
         owners: Vec::new(),

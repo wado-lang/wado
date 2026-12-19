@@ -2,6 +2,7 @@
 // site's stylesheet.
 
 use { Stdout } from "core:cli";
+use { Command } from "wasi:cli";
 use { MonotonicClock } from "wasi:clocks";
 use { Benchmark } from "core:benchmark";
 use css3 from "../../tests/grammars/css3Lexer.g4"
@@ -25,7 +26,7 @@ test "input parses" {
     parse_input();
 }
 
-export fn run() with (Stdout, MonotonicClock) {
+export(Command::run) fn run() with (Stdout, MonotonicClock) {
     let mut b = Benchmark { name: "gale-parse (CSS)", input_size: Option::Some(INPUT.len()) };
     b.run("", || parse_input());
 }

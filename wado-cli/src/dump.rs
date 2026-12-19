@@ -2,6 +2,7 @@ use std::fmt::Write as FmtWrite;
 use std::path::Path;
 
 use lexopt::Arg::Value;
+use wado_compiler::world_registry::DEFAULT_WORLD;
 use wado_lsp::host::discovery::Disk;
 
 use crate::args::{self, CliExit};
@@ -29,8 +30,8 @@ pub struct DumpOptions {
     pub knobs: CompileKnobs,
     pub host: HostKnobs,
     pub graph: GraphKnobs,
-    /// `--world <name>`; `None` selects the default `wasi:cli/command`.
-    pub target_world: Option<String>,
+    /// `--world <name>`, `wasi:cli/command` when not given.
+    pub target_world: String,
 }
 
 #[derive(Clone, Copy)]
@@ -351,7 +352,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<DumpOptions, CliExit> {
         knobs,
         host,
         graph,
-        target_world,
+        target_world: target_world.unwrap_or_else(|| DEFAULT_WORLD.to_string()),
     })
 }
 
@@ -383,9 +384,9 @@ async fn run_single(opts: &DumpOptions, input: &str) -> Result<(), CliExit> {
 
     let knobs = &opts.knobs;
     let profile =
-        entry_profile(path, knobs, opts.target_world.as_deref(), &host).map_err(CliExit::error)?;
+        entry_profile(path, knobs, Some(&opts.target_world), &host).map_err(CliExit::error)?;
     let options = wado_compiler::CompilerOptions {
-        target_world: opts.target_world.clone(),
+        target_world: Some(opts.target_world.clone()),
         profile,
         invocations,
         ..knobs.compiler_options()

@@ -1934,48 +1934,48 @@ fn "core:zlib/build_crc_table"() {
 }
 
 fn "core:zlib/inflate_table"(codetype, $mv$lens$repr, $mv$lens$used, lens_offset, codes_count, $mv$table$block, $mv$table$len, table_start, bits_in, work) {
-    let value_184: u16;
+    let value_185: u16;
     let $contract_arg_0: i32;
     let clen_20: i32;
-    let value_264: u16;
-    let $cse_486: i32;
-    let $cse_468: i32;
+    let value_265: u16;
+    let $cse_487: i32;
+    let $cse_469: i32;
     let sym_14: i32;
     let work_sym: i32;
-    let $cse_492: bool;
-    let $cse_487: i32;
+    let $cse_499: bool;
+    let $cse_488: i32;
     let low: u32;
     let here_op: i32;
     let used_36: i32;
-    let $licm_used_474: i32;
+    let $licm_used_475: i32;
     let done: bool;
     let idx: i32;
-    let $licm_ptr_484: i32;
-    let $licm_arith_472: u32;
-    let $licm_used_476: i32;
-    let $licm_used_478: i32;
+    let $licm_ptr_485: i32;
+    let $licm_arith_473: u32;
+    let $licm_used_477: i32;
+    let $licm_used_479: i32;
     let mask: u32;
-    let $licm_arith_485: i32;
-    let repr_171: ref Array<u16>;
-    let repr_174: ref Array<u16>;
-    let $licm_repr_467: ref Array<u16>;
-    let $licm_repr_479: ref Array<u16>;
+    let $licm_arith_486: i32;
+    let repr_172: ref Array<u16>;
+    let repr_175: ref Array<u16>;
+    let $licm_repr_468: ref Array<u16>;
+    let $licm_repr_480: ref Array<u16>;
     let base_table: ref null "core:prelude/list.wado//List<u16>";
     let extra_table: ref null "core:prelude/list.wado//List<u16>";
-    repr_171 = builtin::array_new<u16>(16);
-    repr_174 = builtin::array_new<u16>(16);
+    repr_172 = builtin::array_new<u16>(16);
+    repr_175 = builtin::array_new<u16>(16);
     sym_14 = 0;
     if ($mv$lens$used >= 0) & ((lens_offset >= 0) & (codes_count <= ($mv$lens$used - lens_offset))) {
         b154: block {
             l155: loop {
                 break_if b154 sym_14 >= codes_count;
                 $contract_arg_0 = lens_offset + sym_14;
-                value_184 = if @unlikely(local.tee $contract_arg_0(builtin::array_get_value<u16>($mv$lens$repr, $contract_arg_0)) >= 16) {
+                value_185 = if @unlikely(local.tee $contract_arg_0(builtin::array_get_value<u16>($mv$lens$repr, $contract_arg_0)) >= 16) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($contract_arg_0, 16, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:531"), used: 13 });
                     unreachable;
-                }; builtin::array_get_value<u16>(repr_171, $contract_arg_0) + 1;
-                builtin::array_set<u16>(repr_171, $contract_arg_0, value_184);
+                }; builtin::array_get_value<u16>(repr_172, $contract_arg_0) + 1;
+                builtin::array_set<u16>(repr_172, $contract_arg_0, value_185);
                 sym_14 = sym_14 + 1;
                 continue l155;
             };
@@ -1989,12 +1989,12 @@ fn "core:zlib/inflate_table"(codetype, $mv$lens$repr, $mv$lens$used, lens_offset
             l160: loop {
                 break_if b159 sym_14 >= codes_count;
                 $contract_arg_0 = lens_offset + sym_14;
-                value_184 = if @unlikely(local.tee $contract_arg_0(builtin::array_get_value<u16>($mv$lens$repr, $contract_arg_0)) >= 16) {
+                value_185 = if @unlikely(local.tee $contract_arg_0(builtin::array_get_value<u16>($mv$lens$repr, $contract_arg_0)) >= 16) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($contract_arg_0, 16, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:531"), used: 13 });
                     unreachable;
-                }; builtin::array_get_value<u16>(repr_171, $contract_arg_0) + 1;
-                builtin::array_set<u16>(repr_171, $contract_arg_0, value_184);
+                }; builtin::array_get_value<u16>(repr_172, $contract_arg_0) + 1;
+                builtin::array_set<u16>(repr_172, $contract_arg_0, value_185);
                 sym_14 = sym_14 + 1;
                 continue l160;
             };
@@ -2008,12 +2008,12 @@ fn "core:zlib/inflate_table"(codetype, $mv$lens$repr, $mv$lens$used, lens_offset
                     "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($contract_arg_0, $mv$lens$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:530"), used: 13 });
                     unreachable;
                 }
-                value_184 = if @unlikely(local.tee $contract_arg_0(builtin::array_get_value<u16>($mv$lens$repr, $contract_arg_0)) >= 16) {
+                value_185 = if @unlikely(local.tee $contract_arg_0(builtin::array_get_value<u16>($mv$lens$repr, $contract_arg_0)) >= 16) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($contract_arg_0, 16, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:531"), used: 13 });
                     unreachable;
-                }; builtin::array_get_value<u16>(repr_171, $contract_arg_0) + 1;
-                builtin::array_set<u16>(repr_171, $contract_arg_0, value_184);
+                }; builtin::array_get_value<u16>(repr_172, $contract_arg_0) + 1;
+                builtin::array_set<u16>(repr_172, $contract_arg_0, value_185);
                 sym_14 = sym_14 + 1;
                 continue l163;
             };
@@ -2027,7 +2027,7 @@ fn "core:zlib/inflate_table"(codetype, $mv$lens$repr, $mv$lens$used, lens_offset
                 cold_path;
                 "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(sym_14, 16, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:538"), used: 13 });
                 unreachable;
-            }; builtin::array_get_value<u16>(repr_171, sym_14) != 0;
+            }; builtin::array_get_value<u16>(repr_172, sym_14) != 0;
             sym_14 = sym_14 - 1;
             continue l167;
         };
@@ -2051,7 +2051,7 @@ fn "core:zlib/inflate_table"(codetype, $mv$lens$repr, $mv$lens$used, lens_offset
         b173: block {
             l174: loop {
                 break_if b173 $contract_arg_0 >= sym_14;
-                break_if b173 builtin::array_get_value<u16>(repr_171, $contract_arg_0) != 0;
+                break_if b173 builtin::array_get_value<u16>(repr_172, $contract_arg_0) != 0;
                 $contract_arg_0 = $contract_arg_0 + 1;
                 continue l174;
             };
@@ -2064,34 +2064,34 @@ fn "core:zlib/inflate_table"(codetype, $mv$lens$repr, $mv$lens$used, lens_offset
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($contract_arg_0, 16, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:555"), used: 13 });
                     unreachable;
-                }; builtin::array_get_value<u16>(repr_171, $contract_arg_0) != 0;
+                }; builtin::array_get_value<u16>(repr_172, $contract_arg_0) != 0;
                 $contract_arg_0 = $contract_arg_0 + 1;
                 continue l176;
             };
         };
     }
     bits_in = select i32(bits_in > $contract_arg_0, bits_in, $contract_arg_0);
-    value_184 = 1;
+    value_185 = 1;
     clen_20 = 1;
     b178: block {
         l179: loop {
             break_if b178 (builtin::i64_extend_i32_s(clen_20) + 3_i64) > builtin::i64_extend_i32_s(15);
-            if @unlikely(local.tee value_184((value_184 << 1) - builtin::array_get_value<u16>(repr_171, clen_20)) < 0) {
+            if @unlikely(local.tee value_185((value_185 << 1) - builtin::array_get_value<u16>(repr_172, clen_20)) < 0) {
                 cold_path;
                 return -1, 0, 0;
             }
             clen_20 = clen_20 + 1;
-            if @unlikely(local.tee value_184((value_184 << 1) - builtin::array_get_value<u16>(repr_171, clen_20)) < 0) {
+            if @unlikely(local.tee value_185((value_185 << 1) - builtin::array_get_value<u16>(repr_172, clen_20)) < 0) {
                 cold_path;
                 return -1, 0, 0;
             }
             clen_20 = clen_20 + 1;
-            if @unlikely(local.tee value_184((value_184 << 1) - builtin::array_get_value<u16>(repr_171, clen_20)) < 0) {
+            if @unlikely(local.tee value_185((value_185 << 1) - builtin::array_get_value<u16>(repr_172, clen_20)) < 0) {
                 cold_path;
                 return -1, 0, 0;
             }
             clen_20 = clen_20 + 1;
-            if @unlikely(local.tee value_184((value_184 << 1) - builtin::array_get_value<u16>(repr_171, clen_20)) < 0) {
+            if @unlikely(local.tee value_185((value_185 << 1) - builtin::array_get_value<u16>(repr_172, clen_20)) < 0) {
                 cold_path;
                 return -1, 0, 0;
             }
@@ -2102,7 +2102,7 @@ fn "core:zlib/inflate_table"(codetype, $mv$lens$repr, $mv$lens$used, lens_offset
     b184: block {
         l185: loop {
             break_if b184 clen_20 > 15;
-            if @unlikely(local.tee value_184((value_184 << 1) - builtin::array_get_value<u16>(repr_171, clen_20)) < 0) {
+            if @unlikely(local.tee value_185((value_185 << 1) - builtin::array_get_value<u16>(repr_172, clen_20)) < 0) {
                 cold_path;
                 return -1, 0, 0;
             }
@@ -2110,77 +2110,77 @@ fn "core:zlib/inflate_table"(codetype, $mv$lens$repr, $mv$lens$used, lens_offset
             continue l185;
         };
     };
-    if value_184 > 0 {
+    if value_185 > 0 {
         if @unlikely((codetype != 2) | (sym_14 != 1)) {
             cold_path;
             return -1, 0, 0;
         }
     }
-    builtin::array_set<u16>(repr_174, 1, 0);
-    value_184 = 1;
+    builtin::array_set<u16>(repr_175, 1, 0);
+    value_185 = 1;
     b189: block {
         l190: loop {
-            break_if b189 (builtin::i64_extend_i32_s(value_184) + 3_i64) >= builtin::i64_extend_i32_s(15);
-            clen_20 = value_184 + 1;
-            value_264 = builtin::array_get_value<u16>(repr_174, value_184) + builtin::array_get_value<u16>(repr_171, value_184);
-            builtin::array_set<u16>(repr_174, clen_20, value_264);
-            clen_20 = local.tee value_184(value_184 + 1) + 1;
-            value_264 = builtin::array_get_value<u16>(repr_174, value_184) + builtin::array_get_value<u16>(repr_171, value_184);
-            builtin::array_set<u16>(repr_174, clen_20, value_264);
-            clen_20 = local.tee value_184(value_184 + 1) + 1;
-            value_264 = builtin::array_get_value<u16>(repr_174, value_184) + builtin::array_get_value<u16>(repr_171, value_184);
-            builtin::array_set<u16>(repr_174, clen_20, value_264);
-            clen_20 = local.tee value_184(value_184 + 1) + 1;
-            value_264 = builtin::array_get_value<u16>(repr_174, value_184) + builtin::array_get_value<u16>(repr_171, value_184);
-            builtin::array_set<u16>(repr_174, clen_20, value_264);
-            value_184 = value_184 + 1;
+            break_if b189 (builtin::i64_extend_i32_s(value_185) + 3_i64) >= builtin::i64_extend_i32_s(15);
+            clen_20 = value_185 + 1;
+            value_265 = builtin::array_get_value<u16>(repr_175, value_185) + builtin::array_get_value<u16>(repr_172, value_185);
+            builtin::array_set<u16>(repr_175, clen_20, value_265);
+            clen_20 = local.tee value_185(value_185 + 1) + 1;
+            value_265 = builtin::array_get_value<u16>(repr_175, value_185) + builtin::array_get_value<u16>(repr_172, value_185);
+            builtin::array_set<u16>(repr_175, clen_20, value_265);
+            clen_20 = local.tee value_185(value_185 + 1) + 1;
+            value_265 = builtin::array_get_value<u16>(repr_175, value_185) + builtin::array_get_value<u16>(repr_172, value_185);
+            builtin::array_set<u16>(repr_175, clen_20, value_265);
+            clen_20 = local.tee value_185(value_185 + 1) + 1;
+            value_265 = builtin::array_get_value<u16>(repr_175, value_185) + builtin::array_get_value<u16>(repr_172, value_185);
+            builtin::array_set<u16>(repr_175, clen_20, value_265);
+            value_185 = value_185 + 1;
             continue l190;
         };
     };
     b191: block {
         l192: loop {
-            break_if b191 value_184 >= 15;
-            clen_20 = value_184 + 1;
-            value_264 = builtin::array_get_value<u16>(repr_174, value_184) + builtin::array_get_value<u16>(repr_171, value_184);
-            builtin::array_set<u16>(repr_174, clen_20, value_264);
-            value_184 = value_184 + 1;
+            break_if b191 value_185 >= 15;
+            clen_20 = value_185 + 1;
+            value_265 = builtin::array_get_value<u16>(repr_175, value_185) + builtin::array_get_value<u16>(repr_172, value_185);
+            builtin::array_set<u16>(repr_175, clen_20, value_265);
+            value_185 = value_185 + 1;
             continue l192;
         };
     };
-    value_184 = 0;
+    value_185 = 0;
     clen_20 = work.used;
-    $licm_repr_467 = work.repr;
+    $licm_repr_468 = work.repr;
     if ($mv$lens$used >= 0) & ((lens_offset >= 0) & (codes_count <= ($mv$lens$used - lens_offset))) {
         b194: block {
             l195: loop {
-                break_if b194 value_184 >= codes_count;
-                value_264 = lens_offset + value_184;
-                $cse_492 = local.tee $cse_468(local.tee value_264(builtin::array_get_value<u16>($mv$lens$repr, value_264))) >= 16;
-                if value_264 != 0 {
-                    if @unlikely($cse_492) {
+                break_if b194 value_185 >= codes_count;
+                value_265 = lens_offset + value_185;
+                $cse_499 = local.tee $cse_469(local.tee value_265(builtin::array_get_value<u16>($mv$lens$repr, value_265))) >= 16;
+                if value_265 != 0 {
+                    if @unlikely($cse_499) {
                         cold_path;
-                        "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($cse_468, 16, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:592"), used: 13 });
+                        "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($cse_469, 16, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:592"), used: 13 });
                         unreachable;
                     }
-                    if @unlikely(local.tee value_264(builtin::array_get_value<u16>(repr_174, $cse_468)) >= clen_20) {
+                    if @unlikely(local.tee value_265(builtin::array_get_value<u16>(repr_175, $cse_469)) >= clen_20) {
                         cold_path;
-                        "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"(value_264, clen_20);
+                        "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"(value_265, clen_20);
                         unreachable;
                     }
-                    builtin::array_set<u16>($licm_repr_467, value_264, value_184);
-                    value_264 = if @unlikely($cse_492) {
+                    builtin::array_set<u16>($licm_repr_468, value_265, value_185);
+                    value_265 = if @unlikely($cse_499) {
                         cold_path;
-                        "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($cse_468, 16, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:594"), used: 13 });
+                        "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($cse_469, 16, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:594"), used: 13 });
                         unreachable;
-                    }; builtin::array_get_value<u16>(repr_174, $cse_468) + 1;
-                    if @unlikely($cse_492) {
+                    }; builtin::array_get_value<u16>(repr_175, $cse_469) + 1;
+                    if @unlikely($cse_499) {
                         cold_path;
-                        "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"($cse_468, 16);
+                        "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"($cse_469, 16);
                         unreachable;
                     }
-                    builtin::array_set<u16>(repr_174, $cse_468, value_264);
+                    builtin::array_set<u16>(repr_175, $cse_469, value_265);
                 }
-                value_184 = value_184 + 1;
+                value_185 = value_185 + 1;
                 continue l195;
             };
         };
@@ -2191,72 +2191,72 @@ fn "core:zlib/inflate_table"(codetype, $mv$lens$repr, $mv$lens$used, lens_offset
     }) {
         b203: block {
             l204: loop {
-                break_if b203 value_184 >= codes_count;
-                value_264 = lens_offset + value_184;
-                $cse_492 = local.tee $cse_468(local.tee value_264(builtin::array_get_value<u16>($mv$lens$repr, value_264))) >= 16;
-                if value_264 != 0 {
-                    if @unlikely($cse_492) {
+                break_if b203 value_185 >= codes_count;
+                value_265 = lens_offset + value_185;
+                $cse_499 = local.tee $cse_469(local.tee value_265(builtin::array_get_value<u16>($mv$lens$repr, value_265))) >= 16;
+                if value_265 != 0 {
+                    if @unlikely($cse_499) {
                         cold_path;
-                        "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($cse_468, 16, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:592"), used: 13 });
+                        "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($cse_469, 16, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:592"), used: 13 });
                         unreachable;
                     }
-                    if @unlikely(local.tee value_264(builtin::array_get_value<u16>(repr_174, $cse_468)) >= clen_20) {
+                    if @unlikely(local.tee value_265(builtin::array_get_value<u16>(repr_175, $cse_469)) >= clen_20) {
                         cold_path;
-                        "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"(value_264, clen_20);
+                        "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"(value_265, clen_20);
                         unreachable;
                     }
-                    builtin::array_set<u16>($licm_repr_467, value_264, value_184);
-                    value_264 = if @unlikely($cse_492) {
+                    builtin::array_set<u16>($licm_repr_468, value_265, value_185);
+                    value_265 = if @unlikely($cse_499) {
                         cold_path;
-                        "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($cse_468, 16, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:594"), used: 13 });
+                        "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($cse_469, 16, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:594"), used: 13 });
                         unreachable;
-                    }; builtin::array_get_value<u16>(repr_174, $cse_468) + 1;
-                    if @unlikely($cse_492) {
+                    }; builtin::array_get_value<u16>(repr_175, $cse_469) + 1;
+                    if @unlikely($cse_499) {
                         cold_path;
-                        "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"($cse_468, 16);
+                        "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"($cse_469, 16);
                         unreachable;
                     }
-                    builtin::array_set<u16>(repr_174, $cse_468, value_264);
+                    builtin::array_set<u16>(repr_175, $cse_469, value_265);
                 }
-                value_184 = value_184 + 1;
+                value_185 = value_185 + 1;
                 continue l204;
             };
         };
     } else {
         b210: block {
             l211: loop {
-                break_if b210 value_184 >= codes_count;
-                if @unlikely(local.tee value_264(lens_offset + value_184) >=u $mv$lens$used) {
+                break_if b210 value_185 >= codes_count;
+                if @unlikely(local.tee value_265(lens_offset + value_185) >=u $mv$lens$used) {
                     cold_path;
-                    "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(value_264, $mv$lens$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:590"), used: 13 });
+                    "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(value_265, $mv$lens$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:590"), used: 13 });
                     unreachable;
                 }
-                $cse_492 = local.tee $cse_468(local.tee value_264(builtin::array_get_value<u16>($mv$lens$repr, value_264))) >= 16;
-                if value_264 != 0 {
-                    if @unlikely($cse_492) {
+                $cse_499 = local.tee $cse_469(local.tee value_265(builtin::array_get_value<u16>($mv$lens$repr, value_265))) >= 16;
+                if value_265 != 0 {
+                    if @unlikely($cse_499) {
                         cold_path;
-                        "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($cse_468, 16, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:592"), used: 13 });
+                        "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($cse_469, 16, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:592"), used: 13 });
                         unreachable;
                     }
-                    if @unlikely(local.tee value_264(builtin::array_get_value<u16>(repr_174, $cse_468)) >= clen_20) {
+                    if @unlikely(local.tee value_265(builtin::array_get_value<u16>(repr_175, $cse_469)) >= clen_20) {
                         cold_path;
-                        "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"(value_264, clen_20);
+                        "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"(value_265, clen_20);
                         unreachable;
                     }
-                    builtin::array_set<u16>($licm_repr_467, value_264, value_184);
-                    value_264 = if @unlikely($cse_492) {
+                    builtin::array_set<u16>($licm_repr_468, value_265, value_185);
+                    value_265 = if @unlikely($cse_499) {
                         cold_path;
-                        "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($cse_468, 16, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:594"), used: 13 });
+                        "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($cse_469, 16, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:594"), used: 13 });
                         unreachable;
-                    }; builtin::array_get_value<u16>(repr_174, $cse_468) + 1;
-                    if @unlikely($cse_492) {
+                    }; builtin::array_get_value<u16>(repr_175, $cse_469) + 1;
+                    if @unlikely($cse_499) {
                         cold_path;
-                        "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"($cse_468, 16);
+                        "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"($cse_469, 16);
                         unreachable;
                     }
-                    builtin::array_set<u16>(repr_174, $cse_468, value_264);
+                    builtin::array_set<u16>(repr_175, $cse_469, value_265);
                 }
-                value_184 = value_184 + 1;
+                value_185 = value_185 + 1;
                 continue l211;
             };
         };
@@ -2274,11 +2274,11 @@ fn "core:zlib/inflate_table"(codetype, $mv$lens$repr, $mv$lens$used, lens_offset
         extra_table = global:core:zlib::$const_obj_1;
         codes_count = 0;
     }
-    value_184 = 0;
+    value_185 = 0;
     clen_20 = 0;
-    value_264 = table_start;
-    $cse_468 = bits_in;
-    $cse_492 = 0;
+    value_265 = table_start;
+    $cse_469 = bits_in;
+    $cse_499 = 0;
     low = -1;
     mask = local.tee used_36(1 << bits_in) - 1;
     codetype = (if codetype == 1 -> i32 {
@@ -2292,83 +2292,83 @@ fn "core:zlib/inflate_table"(codetype, $mv$lens$repr, $mv$lens$used, lens_offset
         unreachable;
     }
     done = 0;
-    $licm_used_474 = work.used;
-    repr_174 = work.repr;
-    $licm_used_476 = extra_table.used;
-    $licm_repr_467 = extra_table.repr;
-    $licm_used_478 = base_table.used;
-    $licm_repr_479 = base_table.repr;
-    $licm_ptr_484 = $mv$table$block.ptr;
-    $licm_arith_485 = (bits_in & 255) << 8;
-    if (if (builtin::i64_extend_i32_s(codes_count) + builtin::i64_extend_i32_s($licm_used_476)) >= 2147483648_i64 -> i32 {
-        (builtin::i64_extend_i32_s(codes_count) + builtin::i64_extend_i32_s($licm_used_478)) >= 2147483648_i64;
+    $licm_used_475 = work.used;
+    repr_175 = work.repr;
+    $licm_used_477 = extra_table.used;
+    $licm_repr_468 = extra_table.repr;
+    $licm_used_479 = base_table.used;
+    $licm_repr_480 = base_table.repr;
+    $licm_ptr_485 = $mv$table$block.ptr;
+    $licm_arith_486 = (bits_in & 255) << 8;
+    if (if (builtin::i64_extend_i32_s(codes_count) + builtin::i64_extend_i32_s($licm_used_477)) >= 2147483648_i64 -> i32 {
+        (builtin::i64_extend_i32_s(codes_count) + builtin::i64_extend_i32_s($licm_used_479)) >= 2147483648_i64;
     } else {
         0;
     }) {
         b224: block {
             l225: loop {
                 break_if b224 (done == 0) == 0;
-                $cse_486 = $contract_arg_0 - $cse_492;
-                $cse_487 = local.tee work_sym(if @unlikely(clen_20 >=u $licm_used_474) {
+                $cse_487 = $contract_arg_0 - $cse_499;
+                $cse_488 = local.tee work_sym(if @unlikely(clen_20 >=u $licm_used_475) {
                     cold_path;
-                    "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(clen_20, $licm_used_474, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:644"), used: 13 });
+                    "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(clen_20, $licm_used_475, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:644"), used: 13 });
                     unreachable;
-                }; builtin::array_get_value<u16>(repr_174, clen_20)) - codes_count;
+                }; builtin::array_get_value<u16>(repr_175, clen_20)) - codes_count;
                 if (work_sym + 1) < codes_count {
                     here_op = 0;
                 } else if work_sym >= codes_count {
-                    here_op = builtin::array_get_value<u16>($licm_repr_467, $cse_487);
-                    work_sym = builtin::array_get_value<u16>($licm_repr_479, $cse_487);
+                    here_op = builtin::array_get_value<u16>($licm_repr_468, $cse_488);
+                    work_sym = builtin::array_get_value<u16>($licm_repr_480, $cse_488);
                 } else {
                     here_op = 96;
                     work_sym = 0;
                 }
-                work_sym = ((here_op & 255) | (($cse_486 & 255) << 8)) | (work_sym << 16);
-                $cse_486 = 1 << $cse_486;
-                here_op = local.tee $cse_487(1 << $cse_468);
-                $licm_arith_472 = value_184 >>u $cse_492;
+                work_sym = ((here_op & 255) | (($cse_487 & 255) << 8)) | (work_sym << 16);
+                $cse_487 = 1 << $cse_487;
+                here_op = local.tee $cse_488(1 << $cse_469);
+                $licm_arith_473 = value_185 >>u $cse_499;
                 b229: block {
                     l230: loop {
-                        $cse_487 = $cse_487 - $cse_486;
-                        if @unlikely(local.tee idx(value_264 + ($licm_arith_472 + $cse_487)) >=u $mv$table$len) {
+                        $cse_488 = $cse_488 - $cse_487;
+                        if @unlikely(local.tee idx(value_265 + ($licm_arith_473 + $cse_488)) >=u $mv$table$len) {
                             cold_path;
                             "core:linear/core:linear/LinearArray<i32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$contract_report0"(idx, $mv$table$len, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:665"), used: 13 });
                             unreachable;
                         }
-                        builtin::store_i32($licm_ptr_484 + (idx * 4), work_sym);
-                        break_if b229 $cse_487 == 0;
+                        builtin::store_i32($licm_ptr_485 + (idx * 4), work_sym);
+                        break_if b229 $cse_488 == 0;
                         continue l230;
                     };
                 };
-                $cse_486 = 1 << ($contract_arg_0 - 1);
+                $cse_487 = 1 << ($contract_arg_0 - 1);
                 b232: block {
                     l233: loop {
-                        break_if b232 (value_184 & $cse_486) == 0;
-                        $cse_486 = $cse_486 >>u 1;
+                        break_if b232 (value_185 & $cse_487) == 0;
+                        $cse_487 = $cse_487 >>u 1;
                         continue l233;
                     };
                 };
-                if $cse_486 != 0 {
-                    value_184 = (value_184 & ($cse_486 - 1)) + $cse_486;
+                if $cse_487 != 0 {
+                    value_185 = (value_185 & ($cse_487 - 1)) + $cse_487;
                 } else {
-                    value_184 = 0;
+                    value_185 = 0;
                 }
                 clen_20 = clen_20 + 1;
-                $cse_486 = if @unlikely($contract_arg_0 >=u 16) {
+                $cse_487 = if @unlikely($contract_arg_0 >=u 16) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($contract_arg_0, 16, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:685"), used: 13 });
                     unreachable;
-                }; builtin::array_get_value<u16>(repr_171, $contract_arg_0) - 1;
-                builtin::array_set<u16>(repr_171, $contract_arg_0, $cse_486);
-                if builtin::array_get_value<u16>(repr_171, $contract_arg_0) == 0 {
+                }; builtin::array_get_value<u16>(repr_172, $contract_arg_0) - 1;
+                builtin::array_set<u16>(repr_172, $contract_arg_0, $cse_487);
+                if builtin::array_get_value<u16>(repr_172, $contract_arg_0) == 0 {
                     if $contract_arg_0 == sym_14 {
                         done = 1;
                     } else {
-                        if @unlikely(local.tee $contract_arg_0(lens_offset + if @unlikely(clen_20 >=u $licm_used_474) {
+                        if @unlikely(local.tee $contract_arg_0(lens_offset + if @unlikely(clen_20 >=u $licm_used_475) {
                             cold_path;
-                            "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(clen_20, $licm_used_474, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:690"), used: 13 });
+                            "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(clen_20, $licm_used_475, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:690"), used: 13 });
                             unreachable;
-                        }; builtin::array_get_value<u16>(repr_174, clen_20)) >=u $mv$lens$used) {
+                        }; builtin::array_get_value<u16>(repr_175, clen_20)) >=u $mv$lens$used) {
                             cold_path;
                             "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($contract_arg_0, $mv$lens$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:690"), used: 13 });
                             unreachable;
@@ -2376,41 +2376,41 @@ fn "core:zlib/inflate_table"(codetype, $mv$lens$repr, $mv$lens$used, lens_offset
                         $contract_arg_0 = builtin::array_get_value<u16>($mv$lens$repr, $contract_arg_0);
                     }
                 }
-                $cse_486 = value_184 & mask;
-                if ((done == 0) & ($contract_arg_0 > bits_in)) & ($cse_486 != low) {
-                    if $cse_492 == 0 {
-                        $cse_492 = bits_in;
+                $cse_487 = value_185 & mask;
+                if ((done == 0) & ($contract_arg_0 > bits_in)) & ($cse_487 != low) {
+                    if $cse_499 == 0 {
+                        $cse_499 = bits_in;
                     }
-                    value_264 = value_264 + here_op;
-                    $cse_468 = $contract_arg_0 - $cse_492;
-                    low = 1 << $cse_468;
+                    value_265 = value_265 + here_op;
+                    $cse_469 = $contract_arg_0 - $cse_499;
+                    low = 1 << $cse_469;
                     b242: block {
                         l243: loop {
-                            break_if b242 local.tee work_sym($cse_468 + $cse_492) >= sym_14;
+                            break_if b242 local.tee work_sym($cse_469 + $cse_499) >= sym_14;
                             break_if b242 local.tee low(low - if @unlikely(work_sym >=u 16) {
                                 cold_path;
                                 "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(work_sym, 16, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:706"), used: 13 });
                                 unreachable;
-                            }; builtin::array_get_value<u16>(repr_171, work_sym)) <= 0;
-                            $cse_468 = $cse_468 + 1;
+                            }; builtin::array_get_value<u16>(repr_172, work_sym)) <= 0;
+                            $cse_469 = $cse_469 + 1;
                             low = low << 1;
                             continue l243;
                         };
                     };
-                    if @unlikely(local.tee used_36(used_36 + (1 << $cse_468)) > codetype) {
+                    if @unlikely(local.tee used_36(used_36 + (1 << $cse_469)) > codetype) {
                         cold_path;
                         "core:zlib/inflate_table$cold0$dae[codetype,lens,lens_offset,codes_count,table,table_start,bits_in,work]"(used_36, codetype);
                         unreachable;
                     }
-                    low = $cse_486;
-                    $cse_486 = table_start + low;
-                    work_sym = (($cse_468 & 255) | $licm_arith_485) | ((value_264 - table_start) << 16);
-                    if @unlikely($cse_486 >=u $mv$table$len) {
+                    low = $cse_487;
+                    $cse_487 = table_start + low;
+                    work_sym = (($cse_469 & 255) | $licm_arith_486) | ((value_265 - table_start) << 16);
+                    if @unlikely($cse_487 >=u $mv$table$len) {
                         cold_path;
-                        "core:linear/core:linear/LinearArray<i32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$contract_report0"($cse_486, $mv$table$len, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:719"), used: 13 });
+                        "core:linear/core:linear/LinearArray<i32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$contract_report0"($cse_487, $mv$table$len, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:719"), used: 13 });
                         unreachable;
                     }
-                    builtin::store_i32($licm_ptr_484 + ($cse_486 * 4), work_sym);
+                    builtin::store_i32($licm_ptr_485 + ($cse_487 * 4), work_sym);
                 }
                 continue l225;
             };
@@ -2419,78 +2419,78 @@ fn "core:zlib/inflate_table"(codetype, $mv$lens$repr, $mv$lens$used, lens_offset
         b247: block {
             l248: loop {
                 break_if b247 (done == 0) == 0;
-                $cse_486 = $contract_arg_0 - $cse_492;
-                $cse_487 = local.tee work_sym(if @unlikely(clen_20 >=u $licm_used_474) {
+                $cse_487 = $contract_arg_0 - $cse_499;
+                $cse_488 = local.tee work_sym(if @unlikely(clen_20 >=u $licm_used_475) {
                     cold_path;
-                    "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(clen_20, $licm_used_474, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:644"), used: 13 });
+                    "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(clen_20, $licm_used_475, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:644"), used: 13 });
                     unreachable;
-                }; builtin::array_get_value<u16>(repr_174, clen_20)) - codes_count;
-                here_op = 0 <= $cse_487;
+                }; builtin::array_get_value<u16>(repr_175, clen_20)) - codes_count;
+                here_op = 0 <= $cse_488;
                 if (work_sym + 1) < codes_count {
                     here_op = 0;
                 } else if work_sym >= codes_count {
-                    if @unlikely((here_op & ($cse_487 < $licm_used_476)) == 0) {
+                    if @unlikely((here_op & ($cse_488 < $licm_used_477)) == 0) {
                         cold_path;
-                        "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($cse_487, $licm_used_476, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:649"), used: 13 });
+                        "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($cse_488, $licm_used_477, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:649"), used: 13 });
                         unreachable;
                     }
-                    here_op = builtin::array_get_value<u16>($licm_repr_467, $cse_487);
-                    if @unlikely($cse_487 >= $licm_used_478) {
+                    here_op = builtin::array_get_value<u16>($licm_repr_468, $cse_488);
+                    if @unlikely($cse_488 >= $licm_used_479) {
                         cold_path;
-                        "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($cse_487, $licm_used_478, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:650"), used: 13 });
+                        "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($cse_488, $licm_used_479, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:650"), used: 13 });
                         unreachable;
                     }
-                    work_sym = builtin::array_get_value<u16>($licm_repr_479, $cse_487);
+                    work_sym = builtin::array_get_value<u16>($licm_repr_480, $cse_488);
                 } else {
                     here_op = 96;
                     work_sym = 0;
                 }
-                work_sym = ((here_op & 255) | (($cse_486 & 255) << 8)) | (work_sym << 16);
-                $cse_486 = 1 << $cse_486;
-                here_op = local.tee $cse_487(1 << $cse_468);
-                $licm_arith_472 = value_184 >>u $cse_492;
+                work_sym = ((here_op & 255) | (($cse_487 & 255) << 8)) | (work_sym << 16);
+                $cse_487 = 1 << $cse_487;
+                here_op = local.tee $cse_488(1 << $cse_469);
+                $licm_arith_473 = value_185 >>u $cse_499;
                 b254: block {
                     l255: loop {
-                        $cse_487 = $cse_487 - $cse_486;
-                        if @unlikely(local.tee idx(value_264 + ($licm_arith_472 + $cse_487)) >=u $mv$table$len) {
+                        $cse_488 = $cse_488 - $cse_487;
+                        if @unlikely(local.tee idx(value_265 + ($licm_arith_473 + $cse_488)) >=u $mv$table$len) {
                             cold_path;
                             "core:linear/core:linear/LinearArray<i32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$contract_report0"(idx, $mv$table$len, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:665"), used: 13 });
                             unreachable;
                         }
-                        builtin::store_i32($licm_ptr_484 + (idx * 4), work_sym);
-                        break_if b254 $cse_487 == 0;
+                        builtin::store_i32($licm_ptr_485 + (idx * 4), work_sym);
+                        break_if b254 $cse_488 == 0;
                         continue l255;
                     };
                 };
-                $cse_486 = 1 << ($contract_arg_0 - 1);
+                $cse_487 = 1 << ($contract_arg_0 - 1);
                 b257: block {
                     l258: loop {
-                        break_if b257 (value_184 & $cse_486) == 0;
-                        $cse_486 = $cse_486 >>u 1;
+                        break_if b257 (value_185 & $cse_487) == 0;
+                        $cse_487 = $cse_487 >>u 1;
                         continue l258;
                     };
                 };
-                if $cse_486 != 0 {
-                    value_184 = (value_184 & ($cse_486 - 1)) + $cse_486;
+                if $cse_487 != 0 {
+                    value_185 = (value_185 & ($cse_487 - 1)) + $cse_487;
                 } else {
-                    value_184 = 0;
+                    value_185 = 0;
                 }
                 clen_20 = clen_20 + 1;
-                $cse_486 = if @unlikely($contract_arg_0 >=u 16) {
+                $cse_487 = if @unlikely($contract_arg_0 >=u 16) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($contract_arg_0, 16, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:685"), used: 13 });
                     unreachable;
-                }; builtin::array_get_value<u16>(repr_171, $contract_arg_0) - 1;
-                builtin::array_set<u16>(repr_171, $contract_arg_0, $cse_486);
-                if builtin::array_get_value<u16>(repr_171, $contract_arg_0) == 0 {
+                }; builtin::array_get_value<u16>(repr_172, $contract_arg_0) - 1;
+                builtin::array_set<u16>(repr_172, $contract_arg_0, $cse_487);
+                if builtin::array_get_value<u16>(repr_172, $contract_arg_0) == 0 {
                     if $contract_arg_0 == sym_14 {
                         done = 1;
                     } else {
-                        if @unlikely(local.tee $contract_arg_0(lens_offset + if @unlikely(clen_20 >=u $licm_used_474) {
+                        if @unlikely(local.tee $contract_arg_0(lens_offset + if @unlikely(clen_20 >=u $licm_used_475) {
                             cold_path;
-                            "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(clen_20, $licm_used_474, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:690"), used: 13 });
+                            "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(clen_20, $licm_used_475, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:690"), used: 13 });
                             unreachable;
-                        }; builtin::array_get_value<u16>(repr_174, clen_20)) >=u $mv$lens$used) {
+                        }; builtin::array_get_value<u16>(repr_175, clen_20)) >=u $mv$lens$used) {
                             cold_path;
                             "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($contract_arg_0, $mv$lens$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:690"), used: 13 });
                             unreachable;
@@ -2498,49 +2498,49 @@ fn "core:zlib/inflate_table"(codetype, $mv$lens$repr, $mv$lens$used, lens_offset
                         $contract_arg_0 = builtin::array_get_value<u16>($mv$lens$repr, $contract_arg_0);
                     }
                 }
-                $cse_486 = value_184 & mask;
-                if ((done == 0) & ($contract_arg_0 > bits_in)) & ($cse_486 != low) {
-                    if $cse_492 == 0 {
-                        $cse_492 = bits_in;
+                $cse_487 = value_185 & mask;
+                if ((done == 0) & ($contract_arg_0 > bits_in)) & ($cse_487 != low) {
+                    if $cse_499 == 0 {
+                        $cse_499 = bits_in;
                     }
-                    value_264 = value_264 + here_op;
-                    $cse_468 = $contract_arg_0 - $cse_492;
-                    low = 1 << $cse_468;
+                    value_265 = value_265 + here_op;
+                    $cse_469 = $contract_arg_0 - $cse_499;
+                    low = 1 << $cse_469;
                     b267: block {
                         l268: loop {
-                            break_if b267 local.tee work_sym($cse_468 + $cse_492) >= sym_14;
+                            break_if b267 local.tee work_sym($cse_469 + $cse_499) >= sym_14;
                             break_if b267 local.tee low(low - if @unlikely(work_sym >=u 16) {
                                 cold_path;
                                 "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(work_sym, 16, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:706"), used: 13 });
                                 unreachable;
-                            }; builtin::array_get_value<u16>(repr_171, work_sym)) <= 0;
-                            $cse_468 = $cse_468 + 1;
+                            }; builtin::array_get_value<u16>(repr_172, work_sym)) <= 0;
+                            $cse_469 = $cse_469 + 1;
                             low = low << 1;
                             continue l268;
                         };
                     };
-                    if @unlikely(local.tee used_36(used_36 + (1 << $cse_468)) > codetype) {
+                    if @unlikely(local.tee used_36(used_36 + (1 << $cse_469)) > codetype) {
                         cold_path;
                         "core:zlib/inflate_table$cold0$dae[codetype,lens,lens_offset,codes_count,table,table_start,bits_in,work]"(used_36, codetype);
                         unreachable;
                     }
-                    low = $cse_486;
-                    $cse_486 = table_start + low;
-                    work_sym = (($cse_468 & 255) | $licm_arith_485) | ((value_264 - table_start) << 16);
-                    if @unlikely($cse_486 >=u $mv$table$len) {
+                    low = $cse_487;
+                    $cse_487 = table_start + low;
+                    work_sym = (($cse_469 & 255) | $licm_arith_486) | ((value_265 - table_start) << 16);
+                    if @unlikely($cse_487 >=u $mv$table$len) {
                         cold_path;
-                        "core:linear/core:linear/LinearArray<i32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$contract_report0"($cse_486, $mv$table$len, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:719"), used: 13 });
+                        "core:linear/core:linear/LinearArray<i32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$contract_report0"($cse_487, $mv$table$len, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:719"), used: 13 });
                         unreachable;
                     }
-                    builtin::store_i32($licm_ptr_484 + ($cse_486 * 4), work_sym);
+                    builtin::store_i32($licm_ptr_485 + ($cse_487 * 4), work_sym);
                 }
                 continue l248;
             };
         };
     }
-    if value_184 != 0 {
-        codetype = value_264 + value_184;
-        $mv$lens$used = 64 | ((($contract_arg_0 - $cse_492) & 255) << 8);
+    if value_185 != 0 {
+        codetype = value_265 + value_185;
+        $mv$lens$used = 64 | ((($contract_arg_0 - $cse_499) & 255) << 8);
         if @unlikely(codetype >=u $mv$table$len) {
             cold_path;
             "core:linear/core:linear/LinearArray<i32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$contract_report0"(codetype, $mv$table$len, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:725"), used: 13 });
@@ -4325,12 +4325,12 @@ fn "core:zlib/sort_ranked"($mv$list$repr, $mv$list$used) {
 fn "core:zlib/limit_counts"($mv$count$repr, $mv$count$used, max_bits) {
     let bits_3: i32;
     let kraft: i32;
-    let $licm_arith_98: i32;
     let $licm_arith_99: i32;
-    let $licm_arith_110: bool;
-    $licm_arith_98 = 1 << max_bits;
-    $licm_arith_99 = max_bits - 1;
-    $licm_arith_110 = max_bits >=u $mv$count$used;
+    let $licm_arith_100: i32;
+    let $licm_arith_111: bool;
+    $licm_arith_99 = 1 << max_bits;
+    $licm_arith_100 = max_bits - 1;
+    $licm_arith_111 = max_bits >=u $mv$count$used;
     if (if max_bits >= 0 -> i32 {
         builtin::i64_extend_i32_s($mv$count$used) >= (builtin::i64_extend_i32_s(max_bits) + 1_i64);
     } else {
@@ -4387,8 +4387,8 @@ fn "core:zlib/limit_counts"($mv$count$repr, $mv$count$used, max_bits) {
                         };
                     };
                 }
-                break_if b566 kraft <= $licm_arith_98;
-                kraft = $licm_arith_99;
+                break_if b566 kraft <= $licm_arith_99;
+                kraft = $licm_arith_100;
                 b577: block {
                     l578: loop {
                         break_if b577 (if kraft > 0 -> i32 {
@@ -4465,8 +4465,8 @@ fn "core:zlib/limit_counts"($mv$count$repr, $mv$count$used, max_bits) {
                         };
                     };
                 }
-                break_if b583 kraft <= $licm_arith_98;
-                kraft = $licm_arith_99;
+                break_if b583 kraft <= $licm_arith_99;
+                kraft = $licm_arith_100;
                 b593: block {
                     l594: loop {
                         break_if b593 (if kraft > 0 -> i32 {
@@ -4496,7 +4496,7 @@ fn "core:zlib/limit_counts"($mv$count$repr, $mv$count$used, max_bits) {
                 kraft = kraft + 1;
                 bits_3 = builtin::array_get_value<i32>($mv$count$repr, kraft) + 2;
                 builtin::array_set<i32>($mv$count$repr, kraft, bits_3);
-                kraft = if @unlikely($licm_arith_110) {
+                kraft = if @unlikely($licm_arith_111) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(max_bits, $mv$count$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:1879"), used: 14 });
                     unreachable;

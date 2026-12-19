@@ -64,6 +64,7 @@ use {
 use fs from "core:fs";
 use { Preopens } from "core:fs";
 use { availability, Availability, Command, Output, Process } from "core:process";
+use { Command as CliCommand } from "wasi:cli";
 use { from_string } from "core:json";
 use { token_hex } from "core:secure_random";
 use { Random } from "wasi:random";
@@ -1012,7 +1013,7 @@ public abstract class ${super_class} extends ${super_type} {
     return Ok(out);
 }
 
-export fn run() with (Stdout, Stderr, Stdin, Environment, Preopens, Exit, Process, SystemClock, Random) {
+export(CliCommand::run) fn run() with (Stdout, Stderr, Stdin, Environment, Preopens, Exit, Process, SystemClock, Random) {
     let request = match parse_request(args()) {
         Ok(request) => request,
         Err(message) => {

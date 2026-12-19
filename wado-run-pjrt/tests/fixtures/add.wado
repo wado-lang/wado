@@ -1,4 +1,5 @@
 use { println, Stdout } from "core:cli";
+use { Command } from "wasi:cli";
 use { ElementType, PjrtHost } from "../../src/pjrt.wado";
 
 global MODULE: String = #"
@@ -18,7 +19,7 @@ fn floats(values: List<f32>) -> ByteList {
     return bytes;
 }
 
-export fn run() with (Stdout, PjrtHost) {
+export(Command::run) fn run() with (Stdout, PjrtHost) {
     println(PjrtHost::platform().unwrap());
     let executable = PjrtHost::compile(MODULE).unwrap();
     let a = PjrtHost::upload(ElementType::Float32, [2], floats([1.5, 2.0])).unwrap();

@@ -6,6 +6,7 @@
 //!     wado run -O2 --no-spectre-mitigation tools/cpu_expert_workers.wado -- 8
 
 use { args, println, Environment, Stdout } from "core:cli";
+use { Command } from "wasi:cli";
 use { LinearArray } from "core:linear";
 use { Responder } from "core:message";
 use { Worker } from "core:worker";
@@ -35,7 +36,7 @@ fn weight(kind: ElementKind, extents: List<i32>) -> HostWeight {
     return HostWeight::stored(kind, extents, bytes);
 }
 
-export fn run() with (Stdout, Environment, MonotonicClock, Worker, Responder) {
+export(Command::run) fn run() with (Stdout, Environment, MonotonicClock, Worker, Responder) {
     let workers = i32::from_str(&args()[0]).unwrap();
     let mut host = ExpertsOnHost::new();
     if workers > 0 {
