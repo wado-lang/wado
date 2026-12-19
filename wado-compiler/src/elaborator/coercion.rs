@@ -1750,11 +1750,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// asked before any impl is chosen. A type parameter answers by its
     /// bounds, so this admits at least what the recording converts.
     pub(super) fn literal_converts_to(&self, literal_type: TypeId, target: TypeId) -> bool {
-        let from = {
-            let tt = self.tysys.type_table.borrow();
-            tt.compiler_trait_fq(CompilerItem::From)
-                .with_args(vec![tt.fq_type_name(literal_type)])
-        };
+        let from = self.tysys.type_table.borrow().from_trait_fq(literal_type);
         let mut link = Some(target);
         while let Some(current) = link {
             if self

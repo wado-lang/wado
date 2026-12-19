@@ -2274,6 +2274,13 @@ impl TypeTable {
         self.compiler_items.trait_fq(item)
     }
 
+    /// `From<source>`, the trait a conversion from `source` asks for.
+    #[must_use]
+    pub fn from_trait_fq(&self, source: TypeId) -> FqTraitName {
+        self.compiler_trait_fq(CompilerItem::From)
+            .with_args(vec![self.fq_type_name(source)])
+    }
+
     pub fn compiler_variant_name(&self, item: CompilerItem) -> &str {
         self.compiler_items.variant_name(item)
     }

@@ -2379,9 +2379,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let (from_string, eq, is_param) = {
             let type_table = self.tysys.type_table.borrow();
             (
-                type_table
-                    .compiler_trait_fq(CompilerItem::From)
-                    .with_args(vec![type_table.fq_type_name(string)]),
+                type_table.from_trait_fq(string),
                 type_table.compiler_trait_fq(CompilerItem::Eq),
                 matches!(type_table.get(target), ResolvedType::TypeParam { .. }),
             )

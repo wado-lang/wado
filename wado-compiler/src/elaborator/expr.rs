@@ -5703,11 +5703,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 && !tt.mentions_error(inner_err_type)
         };
         if needs_impl {
-            let from = {
-                let tt = self.tysys.type_table.borrow();
-                tt.compiler_trait_fq(CompilerItem::From)
-                    .with_args(vec![tt.fq_type_name(inner_err_type)])
-            };
+            let from = self.tysys.type_table.borrow().from_trait_fq(inner_err_type);
             if self
                 .tysys
                 .type_implements_trait(&self.annotate_ctx, outer_err_type, &from)
