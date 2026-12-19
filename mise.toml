@@ -30,7 +30,6 @@ _.path = ["tools/bin", "vendor/wasmtime/target/release"]
 java = "temurin-25.0.5.1+2.0.LTS"
 # Node 26 bundles npm 11, and the package.json files require 12.
 npm = "12"
-uv = "0.14.0"
 
 [tasks.on-task-started]
 description = "Install project development tools"
@@ -917,16 +916,7 @@ run = "cargo run --quiet --manifest-path package-loam/oracle/Cargo.toml --bin se
 
 [tasks.loam-onnx-node]
 description = "Write ONNX's backend node tests into package-loam/build/onnx, each answered by onnxruntime"
-tools = { uv = "{{vars.uv}}" }
-run = """
-#!/usr/bin/env bash
-set -euo pipefail
-out=package-loam/build/onnx
-rm -rf "$out"
-mkdir -p "$out"
-uv run --no-project --with onnx==1.23.2 --with onnxruntime==1.32.0 \
-  package-loam/oracle/onnx_node.py "$out"
-"""
+run = "mise run -C package-loam onnx-node"
 
 [tasks.sync-proto-corpus]
 description = "Copy the .proto files Grog's tests name out of the vendor/protobuf and vendor/onnx submodules"

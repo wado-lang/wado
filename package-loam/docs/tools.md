@@ -75,7 +75,8 @@ case's expectations may move by a bit when onnxruntime or the crate moves.
 `mise run loam-onnx-node` writes ONNX's backend node tests into
 `build/onnx/node/`, one directory per case, holding a `model.onnx` and its
 `test_data_set_0/`. Writing them takes Python, so they are only a reference
-for choosing the operator cases: no test reads them, and nothing commits them. ONNX builds the cases in memory as its test run discovers
+for choosing the operator cases: no test reads them, and nothing commits them.
+uv fetches that Python, and the package's `mise.toml` installs uv. ONNX builds the cases in memory as its test run discovers
 them, so `oracle/onnx_node.py` takes them as a backend does, through ONNX's
 `Backend` interface, and runs each on onnxruntime on one thread. The outputs
 written are onnxruntime's. `build/onnx/node.txt` says for each case whether
