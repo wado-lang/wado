@@ -901,7 +901,7 @@ fn limit_bits(owner: PrimitiveType, name: &str) -> (FloatFormat, u64) {
 /// head cannot: an unresolved type is reported where it is unresolved, and a
 /// type parameter is judged per instance, as `TirPattern::PerInstance`.
 pub(super) fn settles_literal_patterns(type_table: &TypeTable, scrutinee: TypeId) -> bool {
-    let head = type_table.representation_head(type_table.peel_refs(scrutinee));
+    let head = type_table.held_type(scrutinee);
     match type_table.get(head) {
         ResolvedType::Struct { type_args, .. } | ResolvedType::Variant { type_args, .. }
             if !type_args.is_empty() =>
@@ -977,14 +977,14 @@ fn pattern_literal_mismatch(
     scrutinee: TypeId,
     type_table: &TypeTable,
 ) -> Option<String> {
-    let scrutinee = type_table.peel_refs(scrutinee);
-    let head = type_table.representation_head(scrutinee);
+    let head = type_table.held_type(scrutinee);
     let expected = match lit {
         PatternLiteral::Int {
             owner: Some(owner), ..
         } => {
             let owner_type = TypeTable::primitive_type_id(*owner);
-            return (owner_type != scrutinee).then(|| owner.as_str().to_string());
+            return (owner_type != type_table.peel_refs(scrutinee))
+                .then(|| owner.as_str().to_string());
         }
         PatternLiteral::Int { .. }
             if !type_table.is_integer(head) && !type_table.is_wide_int(head) =>

@@ -6834,10 +6834,7 @@ impl<'a> Reify<'a> {
         // read here. The expected fn type, peeled through newtypes so a closure
         // coerced to `type Reducer = fn(..)` sees the underlying signature,
         // feeds the return type only (Step 4).
-        let expected_fn_type = expected_type.map(|t| {
-            let table = self.tysys.type_table.borrow();
-            table.representation_head(table.peel_refs(t))
-        });
+        let expected_fn_type = expected_type.map(|t| self.tysys.type_table.borrow().held_type(t));
         for p in &closure.params {
             let type_id = self.ann_local_type(p.id).unwrap_or(TypeTable::UNKNOWN);
             closure_ctx.add_local_at(p.name.clone(), type_id, p.is_mut, Some(p.id), p.name_span);

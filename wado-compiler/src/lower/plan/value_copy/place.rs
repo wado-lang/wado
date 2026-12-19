@@ -743,8 +743,7 @@ impl PlaceRef {
 /// find it there.
 #[must_use]
 pub fn field_owner(base_type: TypeId, type_table: &TypeTable) -> TypeId {
-    let peeled = type_table.peel_refs(base_type);
-    type_table.peel_refs(type_table.representation_head(peeled))
+    type_table.held_type(base_type)
 }
 
 /// Whether this parameter hands the body storage the caller still reaches, to

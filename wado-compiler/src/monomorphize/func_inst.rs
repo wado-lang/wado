@@ -2981,8 +2981,7 @@ impl Monomorphizer {
         } else if needs_struct_type_args {
             // Resolve through newtypes so the receiver matches the TraitEnv key
             // for the template's home module (issue #1110).
-            let recv_inner = type_table.peel_refs(receiver_type_id);
-            let resolved_recv = type_table.representation_head(recv_inner);
+            let resolved_recv = type_table.held_type(receiver_type_id);
             let mut new_info = info.at_owner(&type_table.fq_type_name(resolved_recv));
             // For ref-type impls (e.g., impl IntoIterator for &List<T>), preserve
             // the ref receiver (`&` / `&mut`) so that the monomorphizer selects the

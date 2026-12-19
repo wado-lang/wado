@@ -3554,8 +3554,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     fn is_uninhabited_within(&self, ty: TypeId, walk: &mut CutWalk<TypeId>) -> bool {
         let (head, elems) = {
             let tt = self.tysys.type_table.borrow();
-            // A reference holds a value of its referent.
-            let head = tt.representation_head(tt.peel_refs(ty));
+            let head = tt.held_type(ty);
             if tt.is_never(head) {
                 return true;
             }
