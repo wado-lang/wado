@@ -353,13 +353,14 @@ pub affine struct ReadCopy<affine T> {
 }
 
 impl<affine T> ReadCopy<T> {
-    /// The end the copy reads from, which tells copies apart whether or not
-    /// they have settled.
-    pub fn end(&self) -> &Stream<T> {
+    /// The identity of the end the copy reads from, which tells copies apart
+    /// whether or not they have settled. The end itself stays the copy's, so
+    /// nothing can cancel the copy behind it.
+    pub fn end_id(&self) -> ResourceId {
         let Some([end, _]) = &self.copy else {
             unreachable();
         };
-        return end;
+        return ResourceId::of(end);
     }
 
     /// The end and what the copy moved. Waits for a copy that has not settled,
@@ -517,13 +518,12 @@ pub affine struct WriteCopy<affine T> {
 }
 
 impl<affine T> WriteCopy<T> {
-    /// The end the copy writes to, which tells copies apart whether or not
-    /// they have settled.
-    pub fn end(&self) -> &StreamWritable<T> {
+    /// The identity of the end the copy writes to, as `ReadCopy::end_id`.
+    pub fn end_id(&self) -> ResourceId {
         let Some([end, _]) = &self.copy else {
             unreachable();
         };
-        return end;
+        return ResourceId::of(end);
     }
 
     /// The end and what the copy left of its data. Waits for a copy that has

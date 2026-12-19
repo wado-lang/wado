@@ -6180,10 +6180,11 @@ Dropping one in flight cancels it, and drops what it had copied.
 
 _Fields are private._
 
-#### `pub fn end(&self) -> &Stream<T>`
+#### `pub fn end_id(&self) -> ResourceId`
 
-The end the copy reads from, which tells copies apart whether or not
-they have settled.
+The identity of the end the copy reads from, which tells copies apart
+whether or not they have settled. The end itself stays the copy's, so
+nothing can cancel the copy behind it.
 
 #### `pub fn finish(self) -> [Stream<T>, StreamChunk<T>] with Stream`
 
@@ -6224,10 +6225,9 @@ Dropping one in flight cancels it.
 
 _Fields are private._
 
-#### `pub fn end(&self) -> &StreamWritable<T>`
+#### `pub fn end_id(&self) -> ResourceId`
 
-The end the copy writes to, which tells copies apart whether or not
-they have settled.
+The identity of the end the copy writes to, as `ReadCopy::end_id`.
 
 #### `pub fn finish(self) -> [StreamWritable<T>, StreamWrite<T>]`
 

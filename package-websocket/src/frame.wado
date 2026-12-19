@@ -204,6 +204,16 @@ impl FrameDecoder {
         return Ok(Option::Some(frame));
     }
 
+    /// The opcode and payload length of the frame whose header has arrived
+    /// but not all of its payload, read without its payload. None where no
+    /// such frame is next, as for `partial`.
+    pub fn arriving(&self) -> Option<[Opcode, i32]> {
+        let Some([header, _]) = self.incomplete() else {
+            return null;
+        };
+        return Option::Some([header.opcode, header.len]);
+    }
+
     /// The frame whose header has arrived but not all of its payload, with
     /// the payload bytes from `from` on that have, unmasked. None where no
     /// such frame is next: a whole frame, a frame breaking the rules, or less
@@ -211,6 +221,15 @@ impl FrameDecoder {
     pub fn partial(&self, from: i32) -> Option<Frame>
         contract from >= 0
     {
+        let Some([header, arrived]) = self.incomplete() else {
+            return null;
+        };
+        return Option::Some(self.payload_from(&header, i32::min(from, arrived), arrived));
+    }
+
+    /// The header of a next frame whose payload has not all arrived, and how
+    /// much of it has.
+    fn incomplete(&self) -> Option<[Header, i32]> {
         let Ok(Some(header)) = self.header() else {
             return null;
         };
@@ -218,7 +237,7 @@ impl FrameDecoder {
         if arrived >= header.len {
             return null;
         }
-        return Option::Some(self.payload_from(&header, i32::min(from, arrived), arrived));
+        return Option::Some([header, arrived]);
     }
 
     /// The header of the next frame, or None until all of it arrives.

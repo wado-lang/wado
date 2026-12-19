@@ -586,7 +586,7 @@ the program accepts it.
   so a guest cannot run a client of such a service: the Docker CLI, which
   talks to its daemon through `/var/run/docker.sock`. Done when a guest can
   grant a child the UNIX sockets it names, and a child granted none is
-  refused them as it is now.
+  refused every one but those the system baseline opens.
 
 ## Known gaps
 

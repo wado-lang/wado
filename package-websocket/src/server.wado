@@ -56,6 +56,18 @@ variant Stage {
     Closing(Closing),
 }
 
+impl Stage {
+    /// The mark the client must move on by, where its stage has one.
+    fn deadline(&self) -> Option<Mark> {
+        return match self {
+            Head(head) => Option::Some(head.deadline),
+            Deciding(_) => null,
+            Open(open) => open.deadline,
+            Closing(closing) => Option::Some(closing.deadline),
+        };
+    }
+}
+
 struct Head {
     reader: RequestReader,
     deadline: Mark,
@@ -129,8 +141,8 @@ affine variant Pending {
     Accept(ReadCopy<TcpSocket>),
     Read(ReadCopy<u8>),
     Write(WriteCopy<u8>),
-    /// Some client's deadline. When one fires, every client past its own is
-    /// dropped.
+    /// The earliest client deadline, or one a sooner one replaced. When one
+    /// fires, every client past its own is dropped.
     Deadline(AsyncCall<()>),
 }
 
@@ -153,6 +165,9 @@ pub affine struct Server {
     serials: i32,
     /// The client `pull` took an event from last.
     turn: i32,
+    /// The earliest mark a timer in `pending` wakes `next` at, none once it
+    /// has fired.
+    timer: Option<Mark>,
 }
 
 /// Listens on `address` for `ws://` connections. Port 0 lets the host pick
@@ -181,6 +196,7 @@ pub fn listen(
         limits,
         serials: 0,
         turn: 0,
+        timer: null,
     };
     server.accept_from(accepted);
     return Ok(server);
@@ -472,7 +488,10 @@ impl Server {
             Some(Closed(closed)) => closure = Option::Some(closed),
             null => {
                 if !ended {
-                    let _ = self.flush(at, null);
+                    // A cutoff is an event, and `shut_down` reads on.
+                    if !self.flush(at, null) {
+                        return true;
+                    }
                     self.resume_read(at);
                     return false;
                 }
@@ -531,7 +550,7 @@ impl Server {
         // Dropping the write in flight, or the idle stream, sends the FIN
         // behind what the host already took.
         let sender = client.sender;
-        self.cancel(|member| member matches { Write(copy) && ResourceId::of(copy.end()) == sender });
+        self.cancel(|member| member matches { Write(copy) && copy.end_id() == sender });
         builtin::drop(builtin::replace(&mut self.clients[at].outlet, Outlet::Shut));
         return false;
     }
@@ -608,47 +627,74 @@ impl Server {
         self.pending.insert(Pending::Read(end.start_read(READ_CHUNK)));
     }
 
-    /// The mark `timeout` from now, which a deadline in the waitable set
-    /// wakes `next` at.
+    /// The mark `timeout` from now, which `next` wakes at.
     fn deadline(&mut self, timeout: Duration) -> Mark with MonotonicClock {
         let mark = MonotonicClock::now() + timeout as Mark;
-        self.pending.insert(Pending::Deadline(MonotonicClock::wait_until(mark)));
+        self.wake_at(mark);
         return mark;
     }
 
-    /// Drops every client past its deadline. A client still sending its head
-    /// gets no answer, and an open one that never answered this end's Close,
-    /// or a closing one, is reported closed abnormally if it was not yet.
+    /// Has `next` wake at `mark`. The set holds a timer for the earliest mark
+    /// only, so the timers it holds do not grow with the clients that came
+    /// and went.
+    fn wake_at(&mut self, mark: Mark) with MonotonicClock {
+        if self.timer matches { Some(timer) && timer <= mark } {
+            return;
+        }
+        self.timer = Option::Some(mark);
+        self.pending.insert(Pending::Deadline(MonotonicClock::wait_until(mark)));
+    }
+
+    /// Drops every client past its deadline, and has `next` wake at the next
+    /// one. A client still sending its head gets no answer, and an open one
+    /// that never answered this end's Close, or a closing one, is reported
+    /// closed abnormally if it was not yet.
     fn expire(&mut self) with (Stream, MonotonicClock) {
         let now = MonotonicClock::now();
+        if self.timer matches { Some(timer) && timer <= now } {
+            self.timer = null;
+        }
+        let mut next: Option<Mark> = null;
         for let mut at = self.clients.len() - 1; at >= 0; at -= 1 {
+            let Some(deadline) = self.clients[at].stage.deadline() else {
+                continue;
+            };
+            if deadline > now {
+                if !next matches { Some(mark) && mark <= deadline } {
+                    next = Option::Some(deadline);
+                }
+                continue;
+            }
             match &mut self.clients[at].stage {
-                Head(head) && head.deadline <= now => self.remove(at),
-                Open(open) && open.deadline matches { Some(deadline) && deadline <= now } => {
-                    self.report(at, Closure {
-                        code: ABNORMAL,
-                        reason: "the client did not answer the Close",
-                        clean: false,
-                    });
-                    self.remove(at);
+                Head(_) => {
                 },
-                Closing(closing) && closing.deadline <= now => {
+                Open(_) => self.report(at, Closure {
+                    code: ABNORMAL,
+                    reason: "the client did not answer the Close",
+                    clean: false,
+                }),
+                Closing(closing) => {
                     if let Some(mut closure) = closing.unreported.take() {
                         closure.clean = false;
                         self.report(at, closure);
                     }
-                    self.remove(at);
                 },
-                _ => {
-                },
+                Deciding(_) => unreachable(),
             }
+            self.remove(at);
+        }
+        if let Some(mark) = next {
+            self.wake_at(mark);
         }
     }
 
-    /// Removes the client once both sides of its TCP connection are closed.
+    /// Removes a closing client once both sides of its TCP connection are
+    /// closed. An open one is first read to its end, which reports it closed.
     fn retire(&mut self, at: i32) with Stream {
         let client = &self.clients[at];
-        if client.inlet matches { _::Ended } && client.outlet matches { _::Shut | _::Failed } {
+        if client.stage matches { Closing(_) }
+            && client.inlet matches { _::Ended }
+            && client.outlet matches { _::Shut | _::Failed } {
             self.remove(at);
         }
     }
@@ -660,8 +706,8 @@ impl Server {
         let sender = self.clients[at].sender;
         if self.clients[at].inlet matches { _::Reading } || self.clients[at].outlet matches { Writing(_) } {
             self.cancel(|member| match member {
-                Read(copy) => ResourceId::of(copy.end()) == reader,
-                Write(copy) => ResourceId::of(copy.end()) == sender,
+                Read(copy) => copy.end_id() == reader,
+                Write(copy) => copy.end_id() == sender,
                 _ => false,
             });
         }
@@ -714,8 +760,11 @@ impl Server {
         return at;
     }
 
-    /// Where the client `id` is while its connection is open, or -1.
+    /// Where the client `id` is while its connection is open and what is sent
+    /// can still reach it, or -1.
     fn open(&self, id: &ClientId) -> i32 {
-        return self.position(|client| client.id == *id && client.stage matches { Open(_) });
+        return self.position(
+            |client| client.id == *id && client.stage matches { Open(_) } && !client.outlet matches { _::Failed },
+        );
     }
 }

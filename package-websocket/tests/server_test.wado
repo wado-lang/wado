@@ -321,6 +321,41 @@ test "a client cut off by a send is read until it closes its side" {
     assert server.next() matches { Some(Connecting([_, request])) && request.target == "/next" };
 }
 
+test "a client cut off by the Pong that answers its Ping is reported cut off" {
+    let mut server = listen(loopback(0), Limits { max_backlog: 1 << 20 }).unwrap();
+    let [stalled, id] = accept_stalled(&mut server);
+    server.send_binary(&id, ByteList::filled(16 << 20, 0)).unwrap();
+    stalled.send(masked(Opcode::Ping, bytes("p")));
+    assert server.next() matches { Some(Closed([closed, closure])) && closed == id
+        && closure.code == 1008
+        && !closure.clean };
+}
+
+// Whether the failed write or the end of the read reaches the server first is
+// the host's to decide, so the race is run many times.
+
+test "a client gone while a write to it is in flight is reported closed" {
+    let mut server = listen(loopback(0)).unwrap();
+    for let _ of 0..<20 {
+        let [stalled, id] = accept_stalled(&mut server);
+        server.send_binary(&id, ByteList::filled(4 << 20, 0)).unwrap();
+        stalled.send(masked(Opcode::Text, bytes("last")));
+        builtin::drop(stalled);
+        let mut seen: List<String> = [];
+        while let Some(event) = server.next() {
+            match event {
+                Message([_, Text(text)]) => seen.push(text),
+                Closed([closed, closure]) => {
+                    assert closed == id && closure.code == 1006 && !closure.clean;
+                    break;
+                },
+                _ => unreachable(),
+            }
+        }
+        assert seen.len() <= 1;
+    }
+}
+
 test "a cutoff sends the FIN at once, even after a write that already settled" {
     let mut server = listen(loopback(0), Limits { max_backlog: 1 << 20 }).unwrap();
     let [mut stalled, id] = accept_stalled(&mut server);

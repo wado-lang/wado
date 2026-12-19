@@ -35,8 +35,9 @@ pub struct Request {
     pub target: String,
     /// The authority the request names (RFC 9112 §3.3).
     pub host: String,
-    /// The subprotocols the client offers, most preferred first.
-    pub protocols: List<String>,
+    /// The subprotocols the client offered, which `accept` holds its choice
+    /// to.
+    offered: List<String>,
     fields: List<Field>,
     key: String,
     /// Whether the client waits for a 100 (Continue) (RFC 9110 §10.1.1).
@@ -64,11 +65,16 @@ impl Request {
         return value;
     }
 
+    /// The subprotocols the client offers, most preferred first.
+    pub fn protocols(&self) -> List<String> {
+        return self.offered;
+    }
+
     /// Whether `protocol` is a subprotocol the server may answer with: one
     /// the client offered, or none (RFC 6455 §4.2.2 /subprotocol/).
     pub fn offers(&self, protocol: &Option<String>) -> bool {
         return match protocol {
-            Some(p) => self.protocols.contains_str(p),
+            Some(p) => self.offered.contains_str(p),
             null => true,
         };
     }
@@ -140,8 +146,11 @@ impl Error for Refusal {
 /// resource (/resource name/).
 pub fn reject(status: i32) -> ByteList
     contract status >= 400 && status < 600, "a refusal is a client or server error"
+    // RFC 9110 §15.5.2: "The server generating a 401 response MUST send a
+    // WWW-Authenticate header field", whose challenge only the program knows.
+    contract status != 401, "a 401 carries a challenge"
 {
-    return Refusal { status, reason: "", fields: "" }.response();
+    return refuse(status, "").response();
 }
 
 fn status_line(status: i32) -> String {
@@ -171,20 +180,24 @@ fn status_line(status: i32) -> String {
     return `HTTP/1.1 ${status} ${phrase}\r\n`;
 }
 
+/// The refusal with `status`, and the field lines the status calls for.
 fn refuse(status: i32, reason: String) -> Refusal {
-    return Refusal { status, reason, fields: "" };
-}
-
-/// RFC 9110 §7.8: a 426 "MUST send an Upgrade header field", and its sender
-/// "MUST also send an "Upgrade" connection option".
-fn upgrade_required(reason: String) -> Refusal {
-    return Refusal { status: 426, reason, fields: "Upgrade: websocket\r\nConnection: Upgrade, close\r\n" };
+    let fields = match status {
+        // RFC 9110 §15.5.6: "The origin server MUST generate an Allow header
+        // field in a 405 response".
+        405 => "Allow: GET\r\n",
+        // RFC 9110 §7.8: a 426 "MUST send an Upgrade header field", and "A
+        // sender of Upgrade MUST also send an "Upgrade" connection option".
+        426 => "Upgrade: websocket\r\nConnection: Upgrade, close\r\n",
+        _ => "",
+    };
+    return Refusal { status, reason, fields };
 }
 
 /// RFC 6455 §4.4: a refused version is answered with "all versions it is
 /// willing to use".
 fn version_refused(status: i32, reason: String) -> Refusal {
-    let mut refusal = if status == 426 { upgrade_required(reason) } else { refuse(status, reason) };
+    let mut refusal = refuse(status, reason);
     refusal.fields.push_str(`Sec-WebSocket-Version: ${VERSION}\r\n`);
     return refusal;
 }
@@ -196,6 +209,9 @@ pub struct RequestReader {
     buffer: ByteList,
     /// Where the line being scanned starts.
     line_start: i32,
+    /// The first byte no scan has examined, so a line that arrives in pieces
+    /// is scanned once.
+    scanned: i32,
     /// Where the request line starts, once the empty lines before it are
     /// passed (RFC 9112 §2.2); -1 until then.
     request_start: i32,
@@ -208,7 +224,7 @@ impl RequestReader {
     pub fn new(max_head: i32) -> RequestReader
         contract max_head > 0
     {
-        return RequestReader { max_head, buffer: [], line_start: 0, request_start: -1, end: -1 };
+        return RequestReader { max_head, buffer: [], line_start: 0, scanned: 0, request_start: -1, end: -1 };
     }
 
     /// Appends bytes the transport delivered.
@@ -241,7 +257,8 @@ impl RequestReader {
     /// Finds the end of the head from where the last scan stopped. A line
     /// ends at an LF, with or without a CR before it (RFC 9112 §2.2).
     fn scan(&mut self) {
-        let mut i = self.line_start;
+        let mut i = self.scanned;
+        self.scanned = self.buffer.len();
         while i < self.buffer.len() {
             if self.buffer[i] == b'\n' {
                 let mut line_end = i;
@@ -340,10 +357,10 @@ fn parse(head: &ByteList) -> Result<Request, Refusal> {
 
     // RFC 9110 §7.8: an HTTP/1.0 server "MUST ignore that Upgrade field".
     if http_1_0 {
-        return Err(upgrade_required("an HTTP/1.0 request cannot upgrade"));
+        return Err(refuse(426, "an HTTP/1.0 request cannot upgrade"));
     }
     if !list_has(&fields, "connection", "upgrade") || !list_has(&fields, "upgrade", "websocket") {
-        return Err(upgrade_required("the request does not ask to upgrade to websocket"));
+        return Err(refuse(426, "the request does not ask to upgrade to websocket"));
     }
 
     version(&fields)?;
@@ -351,9 +368,9 @@ fn parse(head: &ByteList) -> Result<Request, Refusal> {
     if !is_key(&key) {
         return Err(refuse(400, "Sec-WebSocket-Key is not 16 bytes of base64"));
     }
-    let protocols = protocols(&fields)?;
+    let offered = protocols(&fields)?;
     extensions(&fields)?;
-    return Ok(Request { target, host, protocols, fields, key, continues });
+    return Ok(Request { target, host, offered, fields, key, continues });
 }
 
 variant TargetForm {
@@ -395,7 +412,7 @@ fn request_line(line: &ByteList) -> Result<[TargetForm, bool], Refusal> {
         if method.len() > 3 {
             return Err(refuse(501, "the method is longer than any served"));
         }
-        return Err(Refusal { status: 405, reason: "the method is not GET", fields: "Allow: GET\r\n" });
+        return Err(refuse(405, "the method is not GET"));
     }
     return Ok([target_form(&target)?, v[7] == b'0']);
 }
@@ -536,9 +553,14 @@ fn content_framing(fields: &List<Field>) -> Result<(), Refusal> {
     if members(fields, "transfer-encoding") matches { Some(_) } {
         return Err(refuse(400, "the request carries content"));
     }
+    // RFC 9110 §8.6: `Content-Length = 1*DIGIT`, so a field listing no length
+    // is invalid.
     if let Some(lengths) = members(fields, "content-length") {
+        if lengths.is_empty() {
+            return Err(refuse(400, "Content-Length lists no length"));
+        }
         for let length of lengths {
-            if length.is_empty() || !is_digits(&length) || !i64::from_str(&length) matches { Ok(0) } {
+            if !is_digits(&length) || !i64::from_str(&length) matches { Ok(0) } {
                 return Err(refuse(400, "the request carries content"));
             }
         }
@@ -552,12 +574,13 @@ fn expectation(fields: &List<Field>) -> Result<bool, Refusal> {
     let Some(list) = members(fields, "expect") else {
         return Ok(false);
     };
-    for let member of list {
+    for let member of &list {
         if member.to_ascii_lowercase() != "100-continue" {
-            return Err(Refusal { status: 417, reason: "an expectation other than 100-continue", fields: "" });
+            return Err(refuse(417, "an expectation other than 100-continue"));
         }
     }
-    return Ok(true);
+    // `Expect = #expectation` may list nothing, which expects nothing.
+    return Ok(!list.is_empty());
 }
 
 /// RFC 6455 §4.3: `version = DIGIT | (NZDIGIT DIGIT) | ("1" DIGIT DIGIT) |
@@ -736,9 +759,11 @@ fn extension_items(value: &ByteList) -> Option<List<ExtensionItem>> {
     return Option::Some(items);
 }
 
-/// Whether `host` is `uri-host [ ":" port ]` (RFC 9110 §7.2) naming a host.
+/// Whether `host` is `uri-host [ ":" port ]` (RFC 9110 §7.2) naming a host. A
+/// recipient of an "http" URI with an empty host identifier "MUST reject it as
+/// invalid" (§4.2.1), and nothing precedes the host here.
 fn is_authority(host: &String) -> bool {
-    if host.is_empty() || !is_visible(host) {
+    if host.is_empty() || host.starts_with(":") || !is_visible(host) {
         return false;
     }
     for let c of host.bytes() {

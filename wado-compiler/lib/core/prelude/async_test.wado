@@ -96,15 +96,15 @@ test "a copy names its end, settled or not" {
     let write_id = ResourceId::of(&writer);
     let reading = reader.start_read(4);
     let writing = writer.start_write([3]);
-    assert ResourceId::of(reading.end()) == read_id;
-    assert ResourceId::of(writing.end()) == write_id;
+    assert reading.end_id() == read_id;
+    assert writing.end_id() == write_id;
     let mut set = WaitableSet::<WriteCopy<u8>>::new();
     set.insert(writing);
     let [rx, chunk] = reading.finish();
     assert chunk.items == [3];
     rx.drop();
     let settled = set.wait().member;
-    assert ResourceId::of(settled.end()) == write_id;
+    assert settled.end_id() == write_id;
     builtin::drop(settled);
 }
 

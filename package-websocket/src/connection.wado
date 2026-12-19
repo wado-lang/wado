@@ -231,7 +231,7 @@ impl Connection {
     /// Starts the closing handshake (§7.1.2) with `code` and `reason`. The
     /// connection is closed once the client's Close frame arrives.
     pub fn close<S: AsStrSlice>(&mut self, code: u16, reason: S) -> Result<(), SendError>
-        contract is_sendable_code(code) && code != MANDATORY_EXTENSION, "the close code must be one a server may send"
+        contract server_sends(code), "the close code must be one a server may send"
     {
         if self.state != State::Open {
             return Err(SendError::Closed);
@@ -280,28 +280,41 @@ impl Connection {
             _::Close => {
                 return Option::Some(self.on_close(frame.payload));
             },
-            _::Continuation => {
-                let Some(partial) = self.partial.take() else {
-                    return Option::Some(self.fail(PROTOCOL_ERROR, "a continuation frame continues no message"));
+            _::Continuation | _::Text | _::Binary => {
+                let kind = match self.admit(frame.opcode, frame.payload.len()) {
+                    Ok(kind) => kind,
+                    Err(failed) => {
+                        return Option::Some(failed);
+                    },
                 };
-                if frame.payload.len() > self.max_message - partial.data.len() {
-                    return Option::Some(self.fail(MESSAGE_TOO_BIG, "the message is larger than the limit"));
-                }
-                return self.add_fragment(partial, frame, checked);
-            },
-            _::Text | _::Binary => {
-                if self.partial matches { Some(_) } {
-                    return Option::Some(self.fail(PROTOCOL_ERROR, "a new message began before the last one ended"));
-                }
-                if frame.payload.len() > self.max_message {
-                    return Option::Some(self.fail(MESSAGE_TOO_BIG, "the message is larger than the limit"));
-                }
-                if checked == 0 {
+                if frame.opcode != Opcode::Continuation && checked == 0 {
                     self.text = Utf8Check { tail: [] };
                 }
-                return self.add_fragment(Partial { opcode: frame.opcode, data: [] }, frame, checked);
+                let partial = self.partial.take().unwrap_or(Partial { opcode: kind, data: [] });
+                return self.add_fragment(partial, frame, checked);
             },
         }
+    }
+
+    /// The opcode of the message a data frame of `opcode` with a `len`-byte
+    /// payload belongs to, or the failure the frame causes: a fragment out of
+    /// place (§5.4), or a message past `max_message` (§10.4).
+    fn admit(&mut self, opcode: Opcode, len: i32) -> Result<Opcode, Event> {
+        let mut kind = opcode;
+        let mut stored = 0;
+        if opcode == Opcode::Continuation {
+            let Some(partial) = &self.partial else {
+                return Err(self.fail(PROTOCOL_ERROR, "a continuation frame continues no message"));
+            };
+            kind = partial.opcode;
+            stored = partial.data.len();
+        } else if self.partial matches { Some(_) } {
+            return Err(self.fail(PROTOCOL_ERROR, "a new message began before the last one ended"));
+        }
+        if len > self.max_message - stored {
+            return Err(self.fail(MESSAGE_TOO_BIG, "the message is larger than the limit"));
+        }
+        return Ok(kind);
     }
 
     /// A fragment of `partial` arrived, its first `checked` bytes already
@@ -334,22 +347,31 @@ impl Connection {
         return Option::Some(Event::Message(message));
     }
 
-    /// Checks what has arrived of a text frame whose payload has not all
-    /// arrived, so text that cannot become UTF-8 fails the connection at the
-    /// bytes that show it (§8.1).
+    /// Checks a data frame whose payload has not all arrived: from its header,
+    /// that its message may grow by it, and from what has arrived of a text
+    /// frame, that it can become UTF-8, so the connection fails at the bytes
+    /// that show it (§8.1).
     fn check_arriving(&mut self) -> Option<Event> {
-        let Some(frame) = self.decoder.partial(self.arriving_checked) else {
+        let Some([opcode, len]) = self.decoder.arriving() else {
             return null;
         };
-        let is_text = match frame.opcode {
-            _::Text => self.partial matches { null },
-            _::Continuation => self.partial matches { Some(partial) && partial.opcode == Opcode::Text },
-            _ => false,
-        };
-        if !is_text {
+        if opcode.is_control() {
             return null;
         }
-        if frame.opcode == Opcode::Text && self.arriving_checked == 0 {
+        match self.admit(opcode, len) {
+            Ok(kind) && kind == Opcode::Text => {
+            },
+            Ok(_) => {
+                return null;
+            },
+            Err(failed) => {
+                return Option::Some(failed);
+            },
+        }
+        let Some(frame) = self.decoder.partial(self.arriving_checked) else {
+            unreachable();
+        };
+        if opcode == Opcode::Text && self.arriving_checked == 0 {
             self.text = Utf8Check { tail: [] };
         }
         self.arriving_checked += frame.payload.len();
@@ -378,7 +400,8 @@ impl Connection {
             reason = text;
         }
         if self.state == State::Open {
-            let echo = if code == NO_STATUS { [] as ByteList } else { close_payload(code, "") };
+            // A code a server never sends, 1005 or 1010, is echoed as none.
+            let echo = if server_sends(code) { close_payload(code, "") } else { [] as ByteList };
             self.queue(Opcode::Close, echo);
         }
         self.state = State::Closed;
@@ -406,6 +429,11 @@ fn close_payload<S: AsStrSlice>(code: u16, reason: S) -> ByteList {
     let fits = text.floor_char_boundary(MAX_CONTROL_PAYLOAD - 2);
     payload.extend(&text.slice(0, fits).bytes().collect::<ByteList>());
     return payload;
+}
+
+/// Whether a server may send `code`: 1010 "is not used by the server" (§7.4.1).
+fn server_sends(code: u16) -> bool {
+    return is_sendable_code(code) && code != MANDATORY_EXTENSION;
 }
 
 /// Whether a Close frame may carry `code`: one §7.4.1 defines for sending, one

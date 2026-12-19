@@ -93,6 +93,17 @@ test "a client's Close is echoed with its code" {
     assert connection.send_text("late") matches { Err(_::Closed) };
 }
 
+// RFC 6455 §7.4.1: 1010 "is not used by the server", so its echo carries no
+// code.
+
+test "a client's Close with 1010 is reported with it, and echoed without a code" {
+    let mut connection = Connection::new(Limits {});
+    let events = receive(&mut connection, &from_client(true, Opcode::Close, close_body(1010, "x")));
+    assert closed_with(&events, 1010, true);
+    let frames = sent(&mut connection);
+    assert frames.len() == 1 && frames[0].opcode == Opcode::Close && frames[0].payload.is_empty();
+}
+
 test "a Close without a body is echoed without one, and reports 1005" {
     let mut connection = Connection::new(Limits {});
     let events = receive(&mut connection, &from_client(true, Opcode::Close, []));
@@ -242,6 +253,20 @@ test "a frame or message past the limits fails with 1009" {
 
     let mut single = Connection::new(Limits { max_frame: 200, max_message: 150 });
     assert closed_with(&receive(&mut single, &from_client(true, Opcode::Binary, ByteList::filled(151, 0))), 1009, false);
+}
+
+test "a frame that would pass the message limit fails with 1009 once its header arrives" {
+    let limits = Limits { max_frame: 200, max_message: 150 };
+    for let opcode of [Opcode::Text, Opcode::Binary] as List<Opcode> {
+        let mut connection = Connection::new(limits);
+        let whole = from_client(true, opcode, ByteList::filled(151, b'a'));
+        assert closed_with(&receive(&mut connection, &(whole.slice(0, 10).to_list() as ByteList)), 1009, false);
+    }
+    let mut continued = Connection::new(limits);
+    let mut input = from_client(false, Opcode::Binary, ByteList::filled(100, 0));
+    let next = from_client(true, Opcode::Continuation, ByteList::filled(51, 0));
+    input.extend(&(next.slice(0, 10).to_list() as ByteList));
+    assert closed_with(&receive(&mut continued, &input), 1009, false);
 }
 
 test "bytes after the close are ignored" {
