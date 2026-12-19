@@ -49,9 +49,12 @@ pub enum SolverType {
     Projection {
         base: Box<SolverType>,
         trait_: TraitDeclId,
-        /// What the trait is reached at, one per its parameter: `X::It`
-        /// under `X: Holder<i32>` and under `X: Holder<String>` are two
-        /// types. `None` for the instance the bounds in force on `base` name.
+        /// What the trait is reached at, written as the type table writes
+        /// them: defaults filled, a pack's run spread out
+        /// ([`Program::filled_args`]), which [`Program::args_at`] reads one
+        /// per parameter. `X::It` under `X: Holder<i32>` and under
+        /// `X: Holder<String>` are two types. `None` for the instance the
+        /// bounds in force on `base` name.
         trait_args: Option<Vec<SolverType>>,
         assoc: AssocId,
         /// The associated type's own arguments (`i32` in `S::Buf<i32>`),
@@ -1325,9 +1328,10 @@ impl Program {
     }
 
     /// What `trait_` declares of `assoc` at a projection off `base` reaching
-    /// it at `trait_args`, one per its parameter, with `own` for the
-    /// associated type's own parameters. A bound naming a parameter neither
-    /// says nor defaults is left out: it answers nothing rather than a guess.
+    /// it at `trait_args`, one per its parameter as [`Self::args_at`] says
+    /// them, with `own` for the associated type's own parameters. A bound
+    /// naming a parameter those leave unsaid is left out: it answers nothing
+    /// rather than a guess.
     pub(super) fn assoc_bounds_at(
         &self,
         trait_: TraitDeclId,
@@ -1343,7 +1347,6 @@ impl Program {
             return Vec::new();
         };
         let arity = def.arg_defaults.len();
-        let trait_args = self.filled(trait_, trait_args.to_vec(), base);
         let arg = |i: u32| {
             let i = i as usize;
             match i.cmp(&arity) {
@@ -1358,19 +1361,30 @@ impl Program {
             .collect()
     }
 
-    /// The arguments a bound writes for `trait_` where `per_param` says one
-    /// per its parameter: the pack's tuple spread back into its run.
+    /// `written`, arguments of a bound on `subject` naming `trait_`, with each
+    /// default it leaves unwritten filled in: what a projection reaching the
+    /// trait through that bound carries, written flat as the type table writes
+    /// it, the pack's run spread out. `None` where a parameter has neither.
     #[must_use]
-    pub fn written_args(&self, trait_: TraitDeclId, per_param: &[SolverType]) -> Vec<SolverType> {
+    pub fn filled_args(
+        &self,
+        trait_: TraitDeclId,
+        written: &[SolverType],
+        subject: &SolverType,
+    ) -> Option<Vec<SolverType>> {
         let pack = self.traits.get(&trait_).and_then(|def| def.pack);
-        per_param
-            .iter()
+        let mut flat = Vec::new();
+        for (i, arg) in self
+            .args_at(trait_, written, subject)
+            .into_iter()
             .enumerate()
-            .flat_map(|(i, arg)| match arg {
-                SolverType::Tuple(run) if pack == Some(i) => run.clone(),
-                other => vec![other.clone()],
-            })
-            .collect()
+        {
+            match arg? {
+                SolverType::Tuple(run) if pack == Some(i) => flat.extend(run),
+                arg => flat.push(arg),
+            }
+        }
+        Some(flat)
     }
 
     /// `clause`, written in `sub`'s space, at `args`, what a bound on `subject`

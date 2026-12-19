@@ -101,6 +101,35 @@ fn via_family<S: Store>(s: &S) -> i32 {
     return need::<String, S::Buf<String>>(&s.buf::<String>(), "abcd");
 }
 
+// A trait's parameter pack, which its arguments spell as a run.
+trait Packed<..Q> with () {
+    type It: Conv<[..Q]>;
+
+    fn it(&self) -> Self::It;
+}
+
+impl Conv<[i32, bool]> for Len {
+    fn conv(&self, t: [i32, bool]) -> i32 {
+        return t.0;
+    }
+}
+
+impl Packed<i32, bool> for Box {
+    type It = Len;
+
+    fn it(&self) -> Len {
+        return Len {};
+    }
+}
+
+fn via_pack<H: Packed<i32, bool>>(h: &H) -> i32 {
+    return need::<[i32, bool], H::It>(&h.it(), [9, true]);
+}
+
+test "a projection's bound reads the trait's parameter pack" {
+    assert via_pack(&Box { n: 1 }) == 9;
+}
+
 test "a projection's bound reads the trait's parameter" {
     assert via_param(&Box { n: 1 }) == 7;
 }

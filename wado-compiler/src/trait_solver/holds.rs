@@ -154,6 +154,23 @@ fn stated_pin(
     stated.all(|other| other == first).then(|| first.clone())
 }
 
+/// Whether a pin a bound on `subject` writes at its arguments states the
+/// member of `trait_` at `args`: the bound's arguments answer for those.
+fn pinned_at<'a>(
+    program: &'a Program,
+    subject: &'a SolverType,
+    trait_: TraitDeclId,
+    args: &'a [SolverType],
+) -> impl Fn(&[SolverType]) -> bool + 'a {
+    move |written| {
+        let bound = ParamBound {
+            trait_,
+            args: written.to_vec(),
+        };
+        bound_answers(program, subject, &bound, trait_, args) == Verdict::Holds(())
+    }
+}
+
 /// Whether `ty`'s `trait_` at `args` binds `assoc` to `expected`, as a pin
 /// reads the member, and where not, the member it binds instead. `None`
 /// where the trait does not hold, which the bound reports itself, or where
@@ -875,9 +892,14 @@ impl Query<'_> {
         };
         let program = self.program;
         let instances = match trait_args {
-            Some(at) => vec![at.iter().cloned().map(Some).collect()],
+            Some(at) => vec![program.args_at(*of, at, base)],
             None => self.instances_named(base, *of),
         };
+        // No instance named is one the bounds leave unsaid, which answers
+        // nothing.
+        if instances.is_empty() {
+            return Verdict::Fails;
+        }
         let mut answer = Verdict::Holds(());
         for instance in instances {
             let bounds = program.assoc_bounds_at(*of, *assoc, &instance, base, own);
@@ -890,33 +912,33 @@ impl Query<'_> {
         answer
     }
 
-    /// The instances of `trait_` the bounds in force on `base` reach it at,
-    /// one argument per its parameter; its defaults where none reaches it.
+    /// The instances of `trait_` a projection off `base` names, one argument
+    /// per its parameter: off a parameter, those its bounds reach the trait
+    /// at, none where they reach it only through an edge they leave unsaid;
+    /// off anything else, the trait's defaults, as a bare bound asks.
     fn instances_named(
         &self,
         base: &SolverType,
         trait_: TraitDeclId,
     ) -> Vec<Vec<Option<SolverType>>> {
         let program = self.program;
+        let SolverType::Param(index) = base else {
+            return vec![program.args_at(trait_, &[], base)];
+        };
         let mut instances = Vec::new();
-        if let SolverType::Param(index) = base {
-            for bound in self
-                .env
-                .param_bounds
-                .get(*index as usize)
-                .into_iter()
-                .flatten()
-            {
-                for written in program.args_reaching(bound, trait_, base) {
-                    let instance = program.args_at(trait_, &written, base);
-                    if !instances.contains(&instance) {
-                        instances.push(instance);
-                    }
+        for bound in self
+            .env
+            .param_bounds
+            .get(*index as usize)
+            .into_iter()
+            .flatten()
+        {
+            for written in program.args_reaching(bound, trait_, base) {
+                let instance = program.args_at(trait_, &written, base);
+                if !instances.contains(&instance) {
+                    instances.push(instance);
                 }
             }
-        }
-        if instances.is_empty() {
-            instances.push(program.args_at(trait_, &[], base));
         }
         instances
     }
@@ -940,27 +962,17 @@ impl Query<'_> {
             return None;
         };
         let program = self.program;
-        let pinned_at = |written: &[SolverType]| {
-            let bound = ParamBound {
+        let pinned = pinned_at(program, subject, trait_, args);
+        Some(match stated_pin(self.env, *index, trait_, assoc, pinned) {
+            Some(pin) => self.normalized(&pin),
+            None => SolverType::Projection {
+                base: Box::new(subject.clone()),
                 trait_,
-                args: written.to_vec(),
-            };
-            bound_answers(program, subject, &bound, trait_, args) == Verdict::Holds(())
-        };
-        // Not normalized: the projection names no arguments, so it would
-        // read a pin stated at others.
-        Some(
-            match stated_pin(self.env, *index, trait_, assoc, pinned_at) {
-                Some(pin) => self.normalized(&pin),
-                None => SolverType::Projection {
-                    base: Box::new(subject.clone()),
-                    trait_,
-                    trait_args: program.args_at(trait_, args, subject).into_iter().collect(),
-                    assoc,
-                    args: Vec::new(),
-                },
+                trait_args: program.filled_args(trait_, args, subject),
+                assoc,
+                args: Vec::new(),
             },
-        )
+        })
     }
 
     /// `def`'s target matched against `ty`, then its trait arguments against
@@ -1272,22 +1284,15 @@ impl Query<'_> {
                 args,
             } => {
                 let base = self.normalized(base);
-                let trait_args: Option<Vec<SolverType>> = trait_args
-                    .as_ref()
-                    .map(|at| at.iter().map(|a| self.normalized(a)).collect());
                 let program = self.program;
-                let at = |written: &[SolverType]| {
-                    trait_args.as_ref().is_none_or(|at| {
-                        let said = program.args_at(*trait_, written, &base);
-                        said.len() == at.len()
-                            && said
-                                .iter()
-                                .zip(at)
-                                .all(|(said, at)| said.as_ref() == Some(at))
-                    })
+                // Read as written, in the space the pins are written in.
+                let pinned = |written: &[SolverType]| {
+                    trait_args
+                        .as_deref()
+                        .is_none_or(|at| pinned_at(program, &base, *trait_, at)(written))
                 };
                 if let SolverType::Param(index) = base
-                    && let Some(stated) = stated_pin(self.env, index, *trait_, *assoc, at)
+                    && let Some(stated) = stated_pin(self.env, index, *trait_, *assoc, pinned)
                     && !self.following.contains(ty)
                 {
                     self.following.push(ty.clone());
@@ -1295,14 +1300,15 @@ impl Query<'_> {
                     self.following.pop();
                     return read;
                 }
-                let args: Vec<SolverType> = args.iter().map(|a| self.normalized(a)).collect();
-                let written = trait_args
+                let trait_args: Option<Vec<SolverType>> = trait_args
                     .as_ref()
-                    .map_or_else(Vec::new, |at| program.written_args(*trait_, at));
-                let member = match self.holds(&base, *trait_, &written) {
-                    Verdict::Holds(held) => held.assoc_at(*assoc, &args),
-                    Verdict::Fails | Verdict::Unknown => None,
-                };
+                    .map(|at| at.iter().map(|a| self.normalized(a)).collect());
+                let args: Vec<SolverType> = args.iter().map(|a| self.normalized(a)).collect();
+                let member =
+                    match self.holds(&base, *trait_, trait_args.as_deref().unwrap_or_default()) {
+                        Verdict::Holds(held) => held.assoc_at(*assoc, &args),
+                        Verdict::Fails | Verdict::Unknown => None,
+                    };
                 match member {
                     Some(ty) => self.normalized(&ty),
                     None => SolverType::Projection {
