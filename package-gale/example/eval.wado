@@ -80,13 +80,13 @@ fn fold_binary(s: &arith::CstStore, node: i32, toks: &arith::TokenStream) -> Res
 }
 
 fn apply<S: AsStrSlice>(a: i64, op: S, b: i64) -> Result<i64, String> {
-    if op == "+" {
+    if op.as_str_slice() == "+" {
         return Result::Ok(a + b);
     }
-    if op == "-" {
+    if op.as_str_slice() == "-" {
         return Result::Ok(a - b);
     }
-    if op == "*" {
+    if op.as_str_slice() == "*" {
         return Result::Ok(a * b);
     }
     if b == 0 {

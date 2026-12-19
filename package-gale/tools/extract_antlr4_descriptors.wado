@@ -305,7 +305,7 @@ impl TriageMap {
 
     pub fn lookup<S: AsStrSlice>(&self, key: S) -> Triage {
         for let e of &self.entries {
-            if key == e.key {
+            if key.eq_str(&e.key) {
                 return e.triage;
             }
         }
@@ -2575,7 +2575,7 @@ fn assert_triage_skip<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice>(
     expected_reason: S2,
 ) {
     if let Skip(reason) = &lookup_for_axis(maps, axis, key) {
-        assert expected_reason == *reason;
+        assert expected_reason.as_str_slice() == reason.as_str_slice();
     } else {
         panic(`axis ${axis} key '${key}': expected Skip, got other`);
     }
@@ -2588,7 +2588,7 @@ fn assert_triage_todo<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice>(
     expected_reason: S2,
 ) {
     if let Todo(reason) = &lookup_for_axis(maps, axis, key) {
-        assert expected_reason == *reason;
+        assert expected_reason.as_str_slice() == reason.as_str_slice();
     } else {
         panic(`axis ${axis} key '${key}': expected Todo, got other`);
     }
