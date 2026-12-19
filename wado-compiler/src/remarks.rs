@@ -615,7 +615,7 @@ pub fn needless_unchecked_calls(
 }
 
 /// Report each call of `needless`, which [`needless_unchecked_calls`] found
-/// and a compile checking no other marked call confirmed: the marker removes
+/// and a compile checking only such calls confirmed: the marker removes
 /// nothing a build without `-f contract-checks` would not.
 pub fn needless_unchecked_remarks(needless: IndexMap<Span, ModuleSource>) -> Vec<Remark> {
     let mut sink = RemarkSink::default();

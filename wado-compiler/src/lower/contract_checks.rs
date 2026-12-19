@@ -43,7 +43,7 @@ use crate::type_table::TypeTable;
 /// checked function, so that it is checked as an unmarked call is, and record
 /// it in `flat.marked_calls`. Runs ahead of monomorphization, which then
 /// instantiates the checked function the call reaches. `only` narrows it to
-/// the calls a [`crate::Reverify`] compile names.
+/// the calls a compile `Reverify` runs names.
 pub fn check_marked_calls(flat: &mut FlatPackage, only: Option<&IndexSet<Span>>) {
     if !flat.codegen_flags.contract_checks {
         return;

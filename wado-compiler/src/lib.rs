@@ -2892,8 +2892,8 @@ impl<'m> CheckedMarks<'m> {
 
 /// What a compile under `-f contract-checks` keeps to compile its program
 /// again, to confirm which marked calls are needless where a build without the
-/// flag is concerned. There no other marked call is checked, so none lends a
-/// fact a check of its own would remove nothing without.
+/// flag is concerned. There only the calls still in question are checked, so
+/// a marked call already settled lends none of them a fact.
 struct Reverify {
     load_result: loader::LoadResult,
     dependencies: Option<Rc<semantics::Semantics>>,
@@ -2904,8 +2904,8 @@ struct Reverify {
 
 impl Reverify {
     /// Narrow `needless` to the marked calls whose check is removed with only
-    /// they checked, again until it holds: one removed by another's check is
-    /// dropped in the round that leaves the other out.
+    /// them checked, round after round until it holds: one removed by
+    /// another's check is dropped in the round that leaves the other out.
     fn confirm<H: CompilerHost>(
         self,
         mut needless: IndexMap<Span, ModuleSource>,
