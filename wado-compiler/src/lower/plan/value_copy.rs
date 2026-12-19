@@ -478,12 +478,12 @@ fn resolve_projection_in_env(
 ) -> Option<TypeId> {
     let concrete = resolve_param_in_env(param_id, env, type_table)?;
     let concrete = type_table.peel_refs(concrete);
-    if let Some(resolved) = type_table.resolve_assoc_type(concrete, assoc_name) {
+    if let Some(resolved) = type_table.resolve_assoc_type_erased(concrete, assoc_name) {
         return Some(resolved);
     }
     let base = type_table.representation_head(concrete);
     (base != concrete)
-        .then(|| type_table.resolve_assoc_type(base, assoc_name))
+        .then(|| type_table.resolve_assoc_type_erased(base, assoc_name))
         .flatten()
 }
 

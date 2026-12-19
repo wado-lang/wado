@@ -4281,12 +4281,13 @@ impl TypeTable {
         // A newtype inherits its immediate base's impls, a link at a time as
         // `inheriting` reads them, a generic impl among them: `ByteList`
         // answers `List<u8>`'s `AsSlice::Elem`.
-        let mut receiver = concrete;
-        loop {
+        let chain: Vec<TypeId> = self.newtype_chain(concrete).collect();
+        for receiver in chain {
+            let inherited = Some((concrete, receiver));
             if let Some(resolved) =
                 self.receiver_projection_family(receiver, owning_trait, trait_args, assoc_name)
             {
-                return Some(resolved);
+                return Some(self.inherited_by(resolved, inherited, trait_args));
             }
             // A scalar primitive's arithmetic is compiler-supplied, so nothing
             // registered its `Output`: it is the receiver itself, a newtype
@@ -4297,13 +4298,10 @@ impl TypeTable {
                 && self.is_scalar_primitive_like(receiver)
                 && trait_args.is_none_or(|args| args.iter().all(|&arg| arg == receiver))
             {
-                return Some(receiver);
+                return Some(self.inherited_by(receiver, inherited, trait_args));
             }
-            let ResolvedType::Newtype { base_type, .. } = self.get(receiver) else {
-                return None;
-            };
-            receiver = *base_type;
         }
+        None
     }
 
     /// [`Self::projection_family`] answered by an impl on `receiver` itself.
@@ -4349,7 +4347,40 @@ impl TypeTable {
         assoc_name: String,
         resolved_id: TypeId,
     ) {
-        let filled = self.filled_trait_args(&trait_ref, concrete_id);
+        self.register_assoc_answer(concrete_id, trait_ref, assoc_name, resolved_id, None);
+    }
+
+    /// Register for `concrete_id` the answer `resolved_id` that a newtype
+    /// inherits: `inherited` = `(newtype, link)`, the impl on the newtype
+    /// chain's `link` wrote it, and [`Self::inherited_by`] reads it at each
+    /// question.
+    pub fn register_inherited_assoc_type_resolution(
+        &mut self,
+        concrete_id: TypeId,
+        inherited: (TypeId, TypeId),
+        trait_ref: TraitRef,
+        assoc_name: String,
+        resolved_id: TypeId,
+    ) {
+        let inherited = Some(inherited);
+        self.register_assoc_answer(concrete_id, trait_ref, assoc_name, resolved_id, inherited);
+    }
+
+    fn register_assoc_answer(
+        &mut self,
+        concrete_id: TypeId,
+        trait_ref: TraitRef,
+        assoc_name: String,
+        resolved_id: TypeId,
+        inherited: Option<(TypeId, TypeId)>,
+    ) {
+        let entry = AssocAnswer {
+            filled: self.filled_trait_args(&trait_ref, concrete_id),
+            written: trait_ref.args,
+            answer: resolved_id,
+            impl_def: None,
+            inherited,
+        };
         self.assoc_type_resolutions
             .entry(AssocTypeKey {
                 receiver: self.instance_key(concrete_id),
@@ -4357,7 +4388,7 @@ impl TypeTable {
                 assoc_name,
             })
             .or_default()
-            .insert(trait_ref.args, filled, resolved_id, None);
+            .insert(entry);
     }
 
     /// Each associated type `receiver` answers: what synthesis registered for
@@ -4396,11 +4427,13 @@ impl TypeTable {
             let mut subst = |ty: TypeId| self.substitute_type_params(ty, substitution);
             let mut instantiated = AssocAnswers::default();
             for entry in answers.0.iter().cloned() {
-                let written = entry.written.into_iter().map(&mut subst).collect();
-                let filled = entry
-                    .filled
-                    .map(|args| args.into_iter().map(&mut subst).collect());
-                instantiated.insert(written, filled, subst(entry.answer), entry.impl_def);
+                instantiated.insert(AssocAnswer {
+                    written: entry.written.into_iter().map(&mut subst).collect(),
+                    filled: (entry.filled).map(|args| args.into_iter().map(&mut subst).collect()),
+                    answer: subst(entry.answer),
+                    impl_def: entry.impl_def,
+                    inherited: entry.inherited.map(|(r, l)| (subst(r), subst(l))),
+                });
             }
             self.assoc_type_resolutions.insert(key, instantiated);
         }
@@ -4465,21 +4498,11 @@ impl TypeTable {
     }
 
     /// Resolve `<concrete_id as trait_key>::assoc_name` for a caller that knows
-    /// which trait the projection came from. Writing no trait arguments, it
-    /// names the defaulted instantiation, else what the rest agree on.
-    pub fn resolve_assoc_type_of_trait(
-        &self,
-        concrete_id: TypeId,
-        trait_key: &DefId,
-        assoc_name: &str,
-    ) -> Option<TypeId> {
-        self.resolve_assoc_type_of_trait_at(concrete_id, trait_key, None, assoc_name)
-    }
-
-    /// [`Self::resolve_assoc_type_of_trait`] for a projection that knows the
-    /// arguments its trait is reached at, which pick the impl among several.
+    /// which trait the projection came from, at the arguments the trait is
+    /// reached at, which pick the impl among several. Writing none, it names the
+    /// defaulted instantiation, else what the rest agree on.
     pub fn resolve_assoc_type_of_trait_at(
-        &self,
+        &mut self,
         concrete_id: TypeId,
         trait_key: &DefId,
         trait_args: Option<&[TypeId]>,
@@ -4497,7 +4520,7 @@ impl TypeTable {
         {
             return Some(*base_type);
         }
-        self.inheriting(concrete_id, |receiver| {
+        let found = self.inheriting(concrete_id, |receiver| {
             self.assoc_type_resolutions
                 .get(&AssocTypeKey {
                     receiver: self.instance_key(receiver),
@@ -4505,25 +4528,56 @@ impl TypeTable {
                     assoc_name: assoc_name.to_string(),
                 })?
                 .at(trait_args)
-        })
-        .or_else(|| self.is_never(concrete_id).then_some(Self::NEVER))
+        });
+        match found {
+            Some(((answer, registered), climbed)) => {
+                let inherited = inherited_across(registered, climbed);
+                Some(self.inherited_by(answer, inherited, trait_args))
+            }
+            None => self.is_never(concrete_id).then_some(Self::NEVER),
+        }
     }
 
-    /// Answer a receiver-keyed lookup, falling back to what a newtype inherits.
-    /// A newtype inherits its *immediate* base's impls (WEP 2026-01-29), so the
-    /// chain answers a link at a time: a middle link carrying its own impl is
-    /// what a jump to the base would step over.
-    fn inheriting<T>(&self, receiver: TypeId, lookup: impl Fn(TypeId) -> Option<T>) -> Option<T> {
-        let mut current = receiver;
-        loop {
-            if let Some(found) = lookup(current) {
-                return Some(found);
-            }
-            let ResolvedType::Newtype { base_type, .. } = self.get(current) else {
-                return None;
-            };
-            current = *base_type;
+    /// Answer a receiver-keyed lookup, falling back to what a newtype inherits,
+    /// with the chain climbed to the link that answers. A newtype inherits its
+    /// *immediate* base's impls (WEP 2026-01-29), so the chain answers a link at
+    /// a time: a middle link carrying its own impl is what a jump to the base
+    /// would step over. [`Self::inherited_by`] reads the answer at `receiver`.
+    fn inheriting<T>(
+        &self,
+        receiver: TypeId,
+        lookup: impl Fn(TypeId) -> Option<T>,
+    ) -> Option<(T, (TypeId, TypeId))> {
+        (self.newtype_chain(receiver)).find_map(|link| Some((lookup(link)?, (receiver, link))))
+    }
+
+    /// `answer`, read off the impl of `link`, as `receiver` inherits it, for
+    /// `inherited` = `(receiver, link)`: the link the impl is declared on
+    /// becomes the receiver, and no other link is replaced, as in an inherited
+    /// method's signature. So `type N = B` reads `B`'s `type O = B` as `N`,
+    /// and an answer naming a middle link of a chain keeps it. A question
+    /// whose `trait_args` name the link asks for its own answer:
+    /// `Meters: Add<i32>` is `i32`'s, `Output = i32`. A chain through a link
+    /// that is no newtype (a flags type over `u32`) puts nothing in.
+    pub fn inherited_by(
+        &mut self,
+        answer: TypeId,
+        inherited: Option<(TypeId, TypeId)>,
+        trait_args: Option<&[TypeId]>,
+    ) -> TypeId {
+        let Some((receiver, link)) = inherited else {
+            return answer;
+        };
+        if receiver == link || !self.newtype_chain_reaches(receiver, link) {
+            return answer;
         }
+        let swap = IndexMap::from_iter([(link, receiver)]);
+        let names_link =
+            (trait_args.into_iter().flatten()).any(|&arg| self.replace_subterms(arg, &swap) != arg);
+        if names_link {
+            return answer;
+        }
+        self.replace_subterms(answer, &swap)
     }
 
     /// Resolve `assoc_name` on `concrete_id`, qualified by `owning_trait`,
@@ -4531,7 +4585,7 @@ impl TypeTable {
     // A projection built under a bound can name the trait that *declared* the
     // associated type while the impl registered it under a subtrait.
     pub fn resolve_assoc_type_qualified(
-        &self,
+        &mut self,
         concrete_id: TypeId,
         owning_trait: &DefId,
         trait_args: Option<&[TypeId]>,
@@ -4550,19 +4604,47 @@ impl TypeTable {
     ///
     /// Answers only when exactly one implemented trait declares the name;
     /// two make it a coin flip, so the caller must qualify with
-    /// [`Self::resolve_assoc_type_of_trait`] instead.
-    pub fn resolve_assoc_type(&self, concrete_id: TypeId, assoc_name: &str) -> Option<TypeId> {
-        self.inheriting(concrete_id, |receiver| {
-            let receiver = self.instance_key(receiver);
-            one_assoc_answer(
-                self.assoc_type_resolutions
-                    .iter()
-                    .filter(move |(key, _)| {
-                        key.receiver == receiver && key.assoc_name == assoc_name
-                    })
-                    .flat_map(|(_, answers)| answers.tagged()),
-            )
-        })
+    /// [`Self::resolve_assoc_type_of_trait_at`] instead.
+    pub fn resolve_assoc_type(&mut self, concrete_id: TypeId, assoc_name: &str) -> Option<TypeId> {
+        let (_, answer, inherited) = self.assoc_type_up_the_chain(concrete_id, assoc_name)?;
+        Some(self.inherited_by(answer, inherited, None))
+    }
+
+    /// [`Self::resolve_assoc_type`] once newtypes are erased, where no chain is
+    /// left to climb and so nothing to intern.
+    pub fn resolve_assoc_type_erased(
+        &self,
+        concrete_id: TypeId,
+        assoc_name: &str,
+    ) -> Option<TypeId> {
+        let (_, answer, inherited) = self.assoc_type_up_the_chain(concrete_id, assoc_name)?;
+        assert_eq!(inherited, None, "newtypes are erased before lowering");
+        Some(answer)
+    }
+
+    /// [`Self::resolve_assoc_type`]'s answer where it is found, with the trait
+    /// whose impl binds it and the receiver and link it is inherited across,
+    /// for [`Self::inherited_by`]. Traits agreeing on the answer agree on the
+    /// type, so any of them names its owner: the answer mentions the
+    /// parameters of one family at most.
+    fn assoc_type_up_the_chain(
+        &self,
+        concrete_id: TypeId,
+        assoc_name: &str,
+    ) -> Option<(DefId, TypeId, Option<(TypeId, TypeId)>)> {
+        let ((owner, answer, registered), climbed) = self.inheriting(concrete_id, |receiver| {
+            let receiver = &self.instance_key(receiver);
+            let entries = || {
+                (self.assoc_type_resolutions.iter()).filter(move |(key, _)| {
+                    key.receiver == *receiver && key.assoc_name == assoc_name
+                })
+            };
+            let answer = one_assoc_answer(entries().flat_map(|(_, answers)| answers.tagged()))?;
+            let (key, answers) =
+                entries().find(|(_, answers)| answers.tagged().any(|(_, a)| a == answer))?;
+            Some((key.trait_decl, answer, answers.inherited_of(answer)))
+        })?;
+        Some((owner, answer, inherited_across(registered, climbed)))
     }
 
     /// Register a generic associated type definition.
@@ -4590,7 +4672,12 @@ impl TypeTable {
                 assoc_name,
             })
             .or_default()
-            .insert(trait_ref.args, None, type_param_id, impl_def);
+            .insert(AssocAnswer {
+                written: trait_ref.args,
+                answer: type_param_id,
+                impl_def,
+                ..AssocAnswer::default()
+            });
     }
 
     /// Register what a blanket over a reference to `param` binds `assoc_name`
@@ -4665,6 +4752,7 @@ impl TypeTable {
                 filled,
                 answer,
                 impl_def: Some(def.impl_def),
+                inherited: None,
             });
         }
         let at_wanted: Vec<(bool, TypeId)> = answers
@@ -4967,25 +5055,12 @@ impl TypeTable {
         concrete_id: TypeId,
         assoc_name: &str,
     ) -> Option<(DefId, TypeId)> {
-        // Traits agreeing on the answer agree on the type, so any of them names
-        // its owner: the answer mentions the parameters of one family at most.
-        let resolved = self.inheriting(concrete_id, |receiver| {
-            let receiver = self.instance_key(receiver);
-            let candidates = self
-                .assoc_type_resolutions
-                .iter()
-                .filter(move |(key, _)| key.receiver == receiver && key.assoc_name == assoc_name)
-                .flat_map(|(key, answers)| {
-                    answers
-                        .tagged()
-                        .map(|(bare, answer)| (bare, (key.trait_decl, answer)))
-                });
-            let answer = one_assoc_answer(candidates.clone().map(|(bare, (_, a))| (bare, a)))?;
-            candidates
-                .map(|(_, candidate)| candidate)
-                .find(|&(_, a)| a == answer)
-        });
-        resolved.or_else(|| self.resolve_generic_assoc_type_of_owner(concrete_id, assoc_name))
+        if let Some((owner, answer, inherited)) =
+            self.assoc_type_up_the_chain(concrete_id, assoc_name)
+        {
+            return Some((owner, self.inherited_by(answer, inherited, None)));
+        }
+        self.resolve_generic_assoc_type_of_owner(concrete_id, assoc_name)
     }
 
     /// [`Self::resolve_generic_assoc_type_mono`] with the trait whose generic
@@ -8662,29 +8737,20 @@ pub struct ReceiverAssocTypes(Vec<(AssocTypeKey, AssocAnswers)>);
 /// filled, which a projection reached at full arguments compares. A generic
 /// impl's answer is written over the parameters of `impl_def`, whose target
 /// binds them at an instance; one with no impl block, a synthesized impl's, is
-/// written over the declaration's own parameters.
+/// written over the declaration's own parameters. An answer a newtype inherits
+/// is stored as its base's impl wrote it, with `inherited` naming the newtype
+/// and the link the impl is declared on, for [`TypeTable::inherited_by`].
 #[derive(Debug, Clone, Default)]
 struct AssocAnswer {
     written: Vec<TypeId>,
     filled: Option<Vec<TypeId>>,
     answer: TypeId,
     impl_def: Option<DefId>,
+    inherited: Option<(TypeId, TypeId)>,
 }
 
 impl AssocAnswers {
-    fn insert(
-        &mut self,
-        written: Vec<TypeId>,
-        filled: Option<Vec<TypeId>>,
-        answer: TypeId,
-        impl_def: Option<DefId>,
-    ) {
-        let entry = AssocAnswer {
-            written,
-            filled,
-            answer,
-            impl_def,
-        };
+    fn insert(&mut self, entry: AssocAnswer) {
         match self.0.iter_mut().find(|slot| slot.written == entry.written) {
             Some(slot) => *slot = entry,
             None => self.0.push(entry),
@@ -8710,20 +8776,21 @@ impl AssocAnswers {
 
     /// The answer of the impl reached at `trait_args`, where they are known
     /// and an impl's, defaults filled, are exactly them; else [`Self::bare`].
-    fn at(&self, trait_args: Option<&[TypeId]>) -> Option<TypeId> {
-        trait_args
+    /// Paired with the entry's `inherited`.
+    fn at(&self, trait_args: Option<&[TypeId]>) -> Option<(TypeId, Option<(TypeId, TypeId)>)> {
+        let entry = trait_args
             .and_then(|wanted| {
-                self.0
-                    .iter()
-                    .find(|entry| {
-                        entry
-                            .filled
-                            .as_deref()
-                            .is_some_and(|filled| filled == wanted)
-                    })
-                    .map(|entry| entry.answer)
+                (self.0.iter()).find(|entry| entry.filled.as_deref() == Some(wanted))
             })
-            .or_else(|| self.bare())
+            .or_else(|| self.bare_entry())?;
+        Some((entry.answer, entry.inherited))
+    }
+
+    /// The `inherited` of the entry that gives `answer`.
+    fn inherited_of(&self, answer: TypeId) -> Option<(TypeId, TypeId)> {
+        (self.0.iter())
+            .find(|entry| entry.answer == answer)
+            .and_then(|entry| entry.inherited)
     }
 
     /// Each answer paired with whether a bare bound names it, for a caller
@@ -8766,6 +8833,22 @@ fn cm_module_key(
             Some((name.to_string(), None, cm_name.as_str().to_string()))
         }
         _ => None,
+    }
+}
+
+/// The receiver an answer found by [`TypeTable::inheriting`] is read at, and
+/// the link whose impl wrote it: the entry's own `registered` link where the
+/// answer was registered under a newtype, else the link the climb `reached`.
+/// `None` where the receiver wrote it itself.
+fn inherited_across(
+    registered: Option<(TypeId, TypeId)>,
+    (receiver, reached): (TypeId, TypeId),
+) -> Option<(TypeId, TypeId)> {
+    match registered {
+        // Registered at the receiver itself, under the receiver it names.
+        Some(own) if reached == receiver => Some(own),
+        Some((_, link)) => Some((receiver, link)),
+        None => (receiver != reached).then_some((receiver, reached)),
     }
 }
 

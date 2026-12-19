@@ -856,6 +856,12 @@ the base satisfies (`fn max<T: Ord>(a: T, b: T)` takes two `Meters`). `for-of`
 iterates it as it iterates the base, by value and through `&`, and `collect()`
 builds it wherever it builds the base (`let b: ByteList = s.bytes().collect()`).
 
+An associated type it inherits is substituted as an inherited method's
+signature is: each occurrence of the base, the link the impl is declared on,
+becomes the newtype. Under `impl Out for B { type O = B; }`, `N::O` is `N`, the
+type `n.out()` returns. A trait reference that names the base asks for the
+base's own answer: `Meters: Add<i32>` has `Output = i32`.
+
 ### Newtype-Specific Methods
 
 <!-- {"fixture":"spec_types_newtype_methods.wado"} -->

@@ -1343,17 +1343,28 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// unanswered is dropped, so the projection stays abstract rather than
     /// standing at a type nothing named.
     fn frame_assoc_bindings_of(&mut self, of: BoundsOf, assoc: &str) -> Vec<TypeId> {
-        let mut out = Vec::new();
-        for (bound, space) in self.bound_closure_of(of).unwrap_or_default() {
-            for binding in bound.assoc_types.iter().filter(|b| b.name == assoc) {
-                let ty = binding.ty.clone();
-                let resolved = self.in_bound_frame(&bound, &space, |e| e.resolve_type(&ty));
-                if resolved != TypeTable::UNKNOWN {
-                    out.push(resolved);
+        // Two bounds pinning it to each other's (`I: Src<Item = J::Item>, J:
+        // Src<Item = I::Item>`) lead back here: the re-entrant ask states
+        // nothing, and the projection stays abstract.
+        let key = (of.base(), assoc.to_string());
+        self.unless_on_walk(
+            |scope| &mut scope.assoc_binding_stack,
+            key,
+            |e| {
+                let mut out = Vec::new();
+                for (bound, space) in e.bound_closure_of(of).unwrap_or_default() {
+                    for binding in bound.assoc_types.iter().filter(|b| b.name == assoc) {
+                        let ty = binding.ty.clone();
+                        let resolved = e.in_bound_frame(&bound, &space, |e| e.resolve_type(&ty));
+                        if resolved != TypeTable::UNKNOWN {
+                            out.push(resolved);
+                        }
+                    }
                 }
-            }
-        }
-        out
+                Some(out)
+            },
+        )
+        .unwrap_or_default()
     }
 
     /// Report `base::member` as a name that denotes no type.

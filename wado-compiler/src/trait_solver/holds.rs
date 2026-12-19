@@ -15,6 +15,25 @@ pub struct Holds {
     /// The associated types the answering impl binds; empty where no impl
     /// answered.
     assoc: Vec<(AssocId, Member)>,
+    inherited: Inherited,
+}
+
+/// How the members of a [`Holds`] read at the type asked of, as
+/// `TypeTable::inherited_by` reads them.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+enum Inherited {
+    /// The asked type's own impl answered.
+    #[default]
+    Own,
+    /// A newtype inherits the answer of the impl on `link`, a link of its
+    /// chain: each member names `receiver` where it named `link`, and no other
+    /// link is replaced.
+    Across {
+        link: SolverType,
+        receiver: SolverType,
+    },
+    /// The question named the link, so the link's own answer stands.
+    Kept,
 }
 
 impl Holds {
@@ -23,19 +42,38 @@ impl Holds {
     /// left unbound.
     fn assoc_at(&self, assoc: AssocId, args: &[SolverType]) -> Option<SolverType> {
         let (_, member) = self.assoc.iter().find(|(a, _)| *a == assoc)?;
-        member.at(args)
+        match &self.inherited {
+            Inherited::Across { link, receiver } => member.replaced(link, receiver).at(args),
+            Inherited::Own | Inherited::Kept => member.at(args),
+        }
     }
 
-    /// The answer `base` gave, as the newtype over it inherits it: each
-    /// member names `newtype` where it named `base`, so `Meters + Meters`
-    /// is a `Meters`.
-    fn inherited_by(mut self, base: &SolverType, newtype: &SolverType) -> Self {
-        for (_, member) in &mut self.assoc {
-            member.binding = member.binding.replaced(base, newtype);
-            for matched in member.matched.iter_mut().flatten() {
-                *matched = matched.replaced(base, newtype);
-            }
+    /// The answer `base` gave to `trait_args`, as the newtype over it
+    /// inherits it: `Meters + Meters` is a `Meters`, and `Meters: Add<i32>`,
+    /// whose question names the base, is `i32`'s.
+    fn inherited_by(
+        mut self,
+        base: &SolverType,
+        newtype: &SolverType,
+        trait_args: &[SolverType],
+    ) -> Self {
+        if self.assoc.is_empty() {
+            return self;
         }
+        let link = match self.inherited {
+            Inherited::Own => base.clone(),
+            Inherited::Across { link, .. } => link,
+            Inherited::Kept => return self,
+        };
+        let names_link = (trait_args.iter()).any(|arg| arg.replaced(&link, newtype) != *arg);
+        self.inherited = if names_link {
+            Inherited::Kept
+        } else {
+            Inherited::Across {
+                link,
+                receiver: newtype.clone(),
+            }
+        };
         self
     }
 }
@@ -51,6 +89,15 @@ struct Member {
 }
 
 impl Member {
+    fn replaced(&self, from: &SolverType, to: &SolverType) -> Self {
+        Self {
+            binding: self.binding.replaced(from, to),
+            matched: (self.matched.iter())
+                .map(|matched| matched.as_ref().map(|ty| ty.replaced(from, to)))
+                .collect(),
+        }
+    }
+
     fn at(&self, args: &[SolverType]) -> Option<SolverType> {
         let own = self.matched.len();
         self.binding
@@ -426,17 +473,8 @@ impl Query<'_> {
                         Verdict::Fails => {}
                     }
                 }
-                // A question naming the base asks for the base's own answer:
-                // `Meters: Add<i32>` binds `Output = i32`.
-                let names_base = args.iter().any(|arg| arg.replaced(&base, newtype) != *arg);
                 self.holds_at(&base, trait_, args, subject.or(Some(ty)))
-                    .map(|held| {
-                        if names_base {
-                            held
-                        } else {
-                            held.inherited_by(&base, newtype)
-                        }
-                    })
+                    .map(|held| held.inherited_by(&base, newtype, args))
             })
             .or_else(|| match pointee {
                 Some(inner) => self.holds(inner, trait_, args),
@@ -526,6 +564,7 @@ impl Query<'_> {
                         (*assoc, member)
                     })
                     .collect(),
+                inherited: Inherited::Own,
             });
         }
         // Only an impl of `trait_` itself answers. One of a subtrait owes an
@@ -798,7 +837,11 @@ impl Query<'_> {
             })
             .collect();
         Verdict::Holds(Answer {
-            holds: Holds { requests, assoc },
+            holds: Holds {
+                requests,
+                assoc,
+                inherited: Inherited::Own,
+            },
             trait_args: def
                 .trait_args
                 .iter()
@@ -1308,6 +1351,7 @@ fn never_holds(program: &Program, ty: &SolverType, trait_: TraitDeclId) -> Optio
     Some(Holds {
         requests: Vec::new(),
         assoc,
+        inherited: Inherited::Own,
     })
 }
 
