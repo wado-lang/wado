@@ -571,7 +571,12 @@ impl MentionIndex {
 /// nesting. Shared by the inliner (cold-cost) and labeled-block fusion
 /// (unlabeled-break capture guard).
 pub(super) fn block_contains_loop(body: &Body, block: BlockId) -> bool {
-    body.find_in_nodes_under(NodeRef::Block(block), |n| is_loop(body, n).then_some(()))
+    contains_loop(body, NodeRef::Block(block))
+}
+
+/// Whether `node` is or holds a `loop` statement.
+pub(super) fn contains_loop(body: &Body, node: NodeRef) -> bool {
+    body.find_in_nodes_under(node, |n| is_loop(body, n).then_some(()))
         .is_some()
 }
 
