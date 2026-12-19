@@ -146,4 +146,16 @@ theorem crc32_eq_spec (data : ByteArray) : crc32 data = crc32Spec data := by
 /-- info: 'Zlib.crcBit_xor' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms crcBit_xor
 
+/-! Known answers. The proofs tie the translations to these definitions, so a
+definition that misreads its RFC would pass them all; these do not. Each value
+is zlib's, run as a black box. `0xCBF43926` is also the check value the CRC
+catalogue publishes for CRC-32/ISO-HDLC, the CRC RFC 1952 cites. 5553 bytes of
+`0xFF` carry both of Adler-32's sums past 65521. -/
+
+#guard adler32 ByteArray.empty == 0x00000001
+#guard adler32 "Wikipedia".toUTF8 == 0x11E60398
+#guard adler32 ⟨.replicate 5553 0xFF⟩ == 0x8E299C8B
+#guard crc32Spec ByteArray.empty == 0
+#guard crc32Spec "123456789".toUTF8 == 0xCBF43926
+
 end Zlib
