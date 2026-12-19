@@ -509,12 +509,10 @@ impl Lowering {
                     .owning_trait
                     .and_then(|owning| self.known_trait(owning))
                     .ok_or(Unsaid::Unsayable)?;
-                let trait_args = match projected.trait_args {
-                    Some(at) => Some(said(
-                        at.iter().map(|arg| self.named_arg(table, arg, param)),
-                    )?),
-                    None => None,
-                };
+                let trait_args = projected
+                    .trait_args
+                    .map(|at| said(at.iter().map(|arg| self.named_arg(table, arg, param))))
+                    .transpose()?;
                 SolverType::Projection {
                     base: Box::new(self.named_arg(table, projected.base, param)?),
                     trait_,
@@ -921,10 +919,10 @@ impl Lowering {
                 let base = lower(*param_id)?;
                 let args = said(args.iter().map(|&a| lower(a)))?;
                 let trait_ = self.known_trait(*owning_trait).ok_or(Unsaid::Unsayable)?;
-                let trait_args = match trait_args {
-                    Some(at) => Some(said(at.iter().map(|&a| lower(a)))?),
-                    None => None,
-                };
+                let trait_args = trait_args
+                    .as_ref()
+                    .map(|at| said(at.iter().map(|&a| lower(a))))
+                    .transpose()?;
                 Ok(SolverType::Projection {
                     base: Box::new(base),
                     trait_,
@@ -3926,10 +3924,9 @@ impl Lowering {
                 };
                 let ((_, name), _) = self.assocs.get_index(assoc.0 as usize)?;
                 let args = raise_all(args, table)?;
-                let trait_args = match trait_args {
-                    Some(at) => Some(raise_all(at, table)?),
-                    None => None,
-                };
+                let trait_args = trait_args
+                    .as_ref()
+                    .map_or(Some(None), |at| raise_all(at, table).map(Some))?;
                 Some(table.make_assoc_type_projection(
                     base,
                     trait_def,

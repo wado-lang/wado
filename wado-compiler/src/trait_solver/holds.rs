@@ -463,21 +463,12 @@ impl Query<'_> {
             return Verdict::Holds(holds);
         }
         // A pack's bound holds of each element, so an element in a variadic
-        // body answers from the pack's slot. A bound reads a projection the
-        // program answers as what it binds: `U: Conv<Self::Item>` in
-        // `impl Ints` is `U: Conv<i32>`.
+        // body answers from the pack's slot.
         let env = self.env;
         if let SolverType::Param(index) | SolverType::Pack(index) = ty
             && let Some(bounds) = env.param_bounds.get(*index as usize)
         {
-            let answered = any_of(bounds.iter().map(|bound| {
-                let bound = ParamBound {
-                    trait_: bound.trait_,
-                    args: bound.args.iter().map(|arg| self.normalized(arg)).collect(),
-                };
-                bound_answers(program, ty, &bound, trait_, args)
-            }));
-            match answered {
+            match self.any_bound_answers(ty, bounds, trait_, args) {
                 Verdict::Holds(()) => return Verdict::Holds(Holds::default()),
                 Verdict::Unknown => *may_hold = true,
                 Verdict::Fails => {}
@@ -843,6 +834,26 @@ impl Query<'_> {
         true
     }
 
+    /// Whether one of `bounds` in force on `subject` answers `trait_` at
+    /// `args`. A bound reads a projection the program answers as what it
+    /// binds: `U: Conv<Self::Item>` in `impl Ints` is `U: Conv<i32>`.
+    fn any_bound_answers(
+        &mut self,
+        subject: &SolverType,
+        bounds: &[ParamBound],
+        trait_: TraitDeclId,
+        args: &[SolverType],
+    ) -> Verdict<()> {
+        let program = self.program;
+        any_of(bounds.iter().map(|bound| {
+            let bound = ParamBound {
+                trait_: bound.trait_,
+                args: bound.args.iter().map(|arg| self.normalized(arg)).collect(),
+            };
+            bound_answers(program, subject, &bound, trait_, args)
+        }))
+    }
+
     /// Whether what `projection`'s trait declares of its associated type
     /// answers `trait_` at `args`. Reached at the instance its base's bounds
     /// name, it holds only where each instance they name answers.
@@ -870,14 +881,7 @@ impl Query<'_> {
         let mut answer = Verdict::Holds(());
         for instance in instances {
             let bounds = program.assoc_bounds_at(*of, *assoc, &instance, base, own);
-            let answered = any_of(bounds.iter().map(|bound| {
-                let bound = ParamBound {
-                    trait_: bound.trait_,
-                    args: bound.args.iter().map(|arg| self.normalized(arg)).collect(),
-                };
-                bound_answers(program, projection, &bound, trait_, args)
-            }));
-            match answered {
+            match self.any_bound_answers(projection, &bounds, trait_, args) {
                 Verdict::Holds(()) => {}
                 Verdict::Unknown => answer = Verdict::Unknown,
                 Verdict::Fails => return Verdict::Fails,
@@ -2039,17 +2043,16 @@ fn projection_parts<'t>(
     else {
         return None;
     };
-    let at: &[SolverType] = match (trait_args, b_trait_args) {
+    let at: Vec<_> = match (trait_args, b_trait_args) {
         (Some(at), Some(b_at)) if at.len() != b_at.len() => return None,
-        (Some(at), Some(_)) => at,
-        (None, _) | (_, None) => &[],
+        (Some(at), Some(b_at)) => at.iter().zip(b_at).collect(),
+        (None, _) | (_, None) => Vec::new(),
     };
-    let b_at = b_trait_args.as_deref().unwrap_or_default();
     (trait_ == b_trait && assoc == b_assoc && args.len() == b_args.len()).then(|| {
         [(&**base, &**b_base)]
             .into_iter()
             .chain(args.iter().zip(b_args))
-            .chain(at.iter().zip(b_at))
+            .chain(at)
             .collect()
     })
 }

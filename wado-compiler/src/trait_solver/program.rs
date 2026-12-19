@@ -198,10 +198,9 @@ impl SolverType {
             } => Self::Projection {
                 base: Box::new(base.try_map_vars(var)?),
                 trait_: *trait_,
-                trait_args: match trait_args {
-                    Some(trait_args) => Some(each(trait_args, var)?),
-                    None => None,
-                },
+                trait_args: trait_args
+                    .as_deref()
+                    .map_or(Some(None), |at| each(at, var).map(Some))?,
                 assoc: *assoc,
                 args: each(args, var)?,
             },
@@ -435,10 +434,9 @@ impl SolverType {
             } => Self::Projection {
                 base: Box::new(base.map_params(arg)?),
                 trait_: *trait_,
-                trait_args: match trait_args {
-                    Some(trait_args) => Some(each(trait_args)?),
-                    None => None,
-                },
+                trait_args: trait_args
+                    .as_deref()
+                    .map_or(Some(None), |at| each(at).map(Some))?,
                 assoc: *assoc,
                 args: each(args)?,
             },
@@ -525,6 +523,20 @@ impl ParamBound {
             trait_,
             args: Vec::new(),
         }
+    }
+
+    /// `self` with each parameter and pack replaced as
+    /// [`SolverType::map_params`] replaces them.
+    #[must_use]
+    pub fn map_params(&self, arg: &dyn Fn(u32) -> Option<SolverType>) -> Option<Self> {
+        Some(Self {
+            trait_: self.trait_,
+            args: self
+                .args
+                .iter()
+                .map(|ty| ty.map_params(arg))
+                .collect::<Option<_>>()?,
+        })
     }
 }
 
@@ -1342,16 +1354,7 @@ impl Program {
         };
         bounds
             .iter()
-            .filter_map(|bound| {
-                Some(ParamBound {
-                    trait_: bound.trait_,
-                    args: bound
-                        .args
-                        .iter()
-                        .map(|ty| ty.map_params(&arg))
-                        .collect::<Option<_>>()?,
-                })
-            })
+            .filter_map(|bound| bound.map_params(&arg))
             .collect()
     }
 
@@ -1382,15 +1385,7 @@ impl Program {
         subject: &SolverType,
     ) -> Option<ParamBound> {
         let args = self.filled(sub, args.to_vec(), subject);
-        let arg = |i: u32| args.get(i as usize)?.clone();
-        Some(ParamBound {
-            trait_: clause.trait_,
-            args: clause
-                .args
-                .iter()
-                .map(|ty| ty.map_params(&arg))
-                .collect::<Option<_>>()?,
-        })
+        clause.map_params(&|i| args.get(i as usize)?.clone())
     }
 }
 
