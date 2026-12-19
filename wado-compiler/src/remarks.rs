@@ -13,6 +13,7 @@
 
 use cranelift_entity::EntityRef;
 
+use crate::ast::AstIdSpace;
 use crate::call_args::CallArgs;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::{ModuleSource, ParseModules};
@@ -569,6 +570,16 @@ pub fn collect_needless_unchecked_remarks(
     if marked.is_empty() {
         return Vec::new();
     }
+    // Lowering spans what a call becomes as the statement around it as often
+    // as the call itself, so a node starting on the call's line keeps the
+    // call where either span encloses the other.
+    let mut by_line: IndexMap<(AstIdSpace, u32), Vec<Span>> = IndexMap::default();
+    for call in marked {
+        by_line
+            .entry((call.space, call.line))
+            .or_default()
+            .push(*call);
+    }
     let mut alive: IndexMap<Span, ModuleSource> = IndexMap::default();
     let mut reported: IndexSet<Span> = IndexSet::default();
     entry.for_each(package, |func, body| {
@@ -584,13 +595,13 @@ pub fn collect_needless_unchecked_remarks(
             {
                 reported.insert(span);
             }
-            // Lowering spans what a call becomes as the statement around it
-            // as often as the call itself, so a node starting on the call's
-            // line and enclosing it keeps the call too.
-            let keeps = |call: &&Span| {
-                call.encloses(&span) || (span.encloses(call) && span.line == call.line)
+            let Some(calls) = by_line.get(&(span.space, span.line)) else {
+                return;
             };
-            for call in marked.iter().filter(keeps) {
+            for call in calls
+                .iter()
+                .filter(|call| call.encloses(&span) || span.encloses(call))
+            {
                 if !alive.contains_key(call)
                     && let Some(module) = entry.module_of(*call, &func.module_source)
                 {
