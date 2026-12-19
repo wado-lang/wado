@@ -242,9 +242,11 @@ Trade-offs and boundaries:
   marker's check absent and compares. The first threads provenance through
   every pass that reads a fact off a guard, and one pass that drops it brings
   back the wrong remark; the second costs a compile per marker. Neither is
-  pursued: a contract a type discharges needs no marker at all
-  ([WEP: Refined Types](./wep-2026-10-25-refined-types.md)), and that is where
-  the question is settled.
+  pursued. The direction taken instead is a contract a type discharges, which
+  needs no marker at all
+  ([WEP: Refined Types](./wep-2026-10-25-refined-types.md)). Whether a type
+  can state an index's bound against a list's length is open there: nothing
+  yet says whether a clause in a parameter's type may name another parameter.
 
 ## Known gaps
 
