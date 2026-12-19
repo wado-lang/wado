@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797651808779,
+  "lastUpdate": 1797653355736,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -96417,6 +96417,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/5a0867899144ccb925d49f4b879a9a18e0ddcd6f"
         },
         "date": 1797651808306,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3512,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7693,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25831,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346981,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1b4e277677690b0e4a55fcf092c84b40416ca90d",
+          "message": "Merge pull request #3129 from wado-lang/gfx/fervent-darwin-ehnlow\n\nfix(compiler): say to dereference a reference used as its value",
+          "timestamp": "2026-12-19T12:47:44+09:00",
+          "tree_id": "d74744140e085165b5be93d4fcdcc9168f671a36",
+          "url": "https://github.com/wado-lang/wado/commit/1b4e277677690b0e4a55fcf092c84b40416ca90d"
+        },
+        "date": 1797653354757,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
