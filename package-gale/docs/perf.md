@@ -360,7 +360,7 @@ figure is one run of
 | Before                   | 19.85G |
 | Rebase where read        | 19.20G |
 | Questions walk the arena | 18.36G |
-| Merge before rebasing    | 17.62G |
+| Merge before rebasing    | 17.73G |
 
 The last arm's wall time depends on the GC heap more than on the code: at the
 default 256 MiB initial heap the copying collector grows too late and collects
