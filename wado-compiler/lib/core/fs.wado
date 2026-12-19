@@ -661,8 +661,8 @@ impl<effect E, F: fn mut(&WalkEntry) -> bool with E> Iterator for Walk<F> {
             },
         };
         // A walk yields every entry, so a name it cannot spell is its error.
-        let entry = match here.path {
-            Ok(path) => WalkEntry { path, type: here.type },
+        let entry = match here.entry() {
+            Ok(entry) => entry,
             Err(e) => {
                 return Option::Some(Result::Err(e));
             },
@@ -691,6 +691,13 @@ struct Listed<S> {
     type: FileType,
     name: String,
     from: S,
+}
+
+impl<S> Listed<S> {
+    /// What a walk yields for this entry once it selects it.
+    fn entry(&self) -> Result<WalkEntry, FsError> {
+        return self.path.map(|path| WalkEntry { path, type: self.type });
+    }
 }
 
 impl<S> Frontier<S> {
@@ -1015,17 +1022,17 @@ impl Iterator for Glob {
             if !enters && !accepts {
                 continue;
             }
-            let path = match here.path {
-                Ok(path) => path,
+            let entry = match here.entry() {
+                Ok(entry) => entry,
                 Err(e) => {
                     return Option::Some(Result::Err(e));
                 },
             };
             if enters {
-                self.frontier.enter(&path, at);
+                self.frontier.enter(&entry.path, at);
             }
             if accepts {
-                return Option::Some(Result::Ok(WalkEntry { path, type: here.type }));
+                return Option::Some(Result::Ok(entry));
             }
         }
     }
