@@ -955,17 +955,23 @@ impl TypeSystem {
     /// instances of themselves, as `Nested<T>` holding a `Nested<List<T>>`
     /// does. Every instance is a type of its own, so a program using one would
     /// need infinitely many. A member's type argument is a step of
-    /// [`ExpandingSteps`].
-    pub(crate) fn expanding_decls(&self) -> IndexSet<DefId> {
+    /// [`ExpandingSteps`]. Only the declarations `among` admits are read: a
+    /// cycle runs through declarations that name one another, so one through
+    /// a block's local items stays among them.
+    pub(crate) fn expanding_decls(&self, among: impl Fn(DefId) -> bool) -> IndexSet<DefId> {
         let table = self.type_table.borrow();
-        let members =
-            self.data
-                .struct_fields
-                .iter()
-                .map(|(def, info)| (*def, info.fields.iter().map(|(_, ty, _)| *ty).collect()))
-                .chain(self.data.variant_cases.iter().map(|(def, info)| {
-                    (*def, info.cases.iter().map(|case| case.payload).collect())
-                }));
+        let members = self
+            .data
+            .struct_fields
+            .iter()
+            .map(|(def, info)| (*def, info.fields.iter().map(|(_, ty, _)| *ty).collect()))
+            .chain(
+                self.data
+                    .variant_cases
+                    .iter()
+                    .map(|(def, info)| (*def, info.cases.iter().map(|case| case.payload).collect())),
+            )
+            .filter(|(def, _)| among(*def));
         let mut steps = ExpandingSteps::default();
         for (def, member_types) in members {
             let member_types: Vec<TypeId> = member_types;

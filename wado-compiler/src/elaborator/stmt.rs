@@ -179,6 +179,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if !defs.is_empty() {
             Rc::make_mut(&mut self.tysys.data).publish(&self.sem.decls.local, &defs);
             self.sem.decls.fn_local_defs.extend(&defs);
+            let expanding = self.tysys.expanding_decls(|def| defs.contains(&def));
+            for item in &items {
+                let ast::Item::Struct(struct_decl) = item else {
+                    continue;
+                };
+                let def = self.tysys.def_at(struct_decl.id);
+                if expanding.contains(&def) {
+                    Rc::make_mut(&mut self.tysys.data).refuse_members(def);
+                    self.sem.decls.local.refuse_members(def);
+                    let _ = self.emit(TypeError::ExpandingRecursion {
+                        name: struct_decl.name.clone(),
+                        span: struct_decl.span,
+                    });
+                }
+            }
         }
         if self.tysys.solver_built {
             // Taken out of the table, which every clone of the type system

@@ -1780,7 +1780,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             Self::publish_impl_sigs(state, module_source);
         }
         Self::publish_data_decls(state, &sorted_sources);
-        let expanding = state.tysys.expanding_decls();
+        let expanding = state.tysys.expanding_decls(|_| true);
         for module_source in &sorted_sources {
             let Some(module) = modules.get(module_source) else {
                 continue;
