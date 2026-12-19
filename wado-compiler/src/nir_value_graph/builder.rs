@@ -31,9 +31,9 @@ use crate::{compiler_trace, tir};
 struct HeapState {
     /// Next fresh version to hand out.
     next: HeapVersion,
-    per_slot: IndexMap<(u32, u32), HeapVersion>,
+    per_slot: IndexMap<(u32, FieldSlot), HeapVersion>,
     per_local: IndexMap<u32, HeapVersion>,
-    field_global: IndexMap<u32, HeapVersion>,
+    field_global: IndexMap<FieldSlot, HeapVersion>,
     /// Version covering slots in none of the maps above.
     default_version: HeapVersion,
     /// The generation of the whole `mut_escaped` set, bumped as a unit. Maxed
@@ -46,6 +46,24 @@ struct HeapState {
     /// `reference_any`.
     reference_any: HeapVersion,
     reference_by_type: IndexMap<TypeId, HeapVersion>,
+}
+
+/// A field as the heap versions key it: by the type holding it as well as its
+/// index, so a write to `Cursor.pos` leaves `Span.end` at the same index alone.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+struct FieldSlot {
+    owner: TypeId,
+    index: u32,
+}
+
+impl FieldSlot {
+    /// The field `index` of an object a `receiver`-typed expression reaches.
+    fn of(type_table: &TypeTable, receiver: TypeId, index: u32) -> Self {
+        Self {
+            owner: field_owner(type_table, receiver),
+            index,
+        }
+    }
 }
 
 /// Whose storage a field read reaches: the frame's own, or a reference's
@@ -110,7 +128,7 @@ impl HeapState {
     fn version_of(
         &self,
         root: Option<u32>,
-        field: u32,
+        field: FieldSlot,
         root_escaped: bool,
         holder: Holder,
     ) -> HeapVersion {
@@ -171,7 +189,7 @@ impl HeapState {
         }
     }
 
-    fn bump_slot(&mut self, root: u32, field: u32) {
+    fn bump_slot(&mut self, root: u32, field: FieldSlot) {
         let v = self.fresh();
         self.per_slot.insert((root, field), v);
     }
@@ -181,7 +199,7 @@ impl HeapState {
         self.per_local.insert(root, v);
     }
 
-    fn bump_field_global(&mut self, field: u32) {
+    fn bump_field_global(&mut self, field: FieldSlot) {
         let v = self.fresh();
         self.field_global.insert(field, v);
     }
@@ -254,9 +272,9 @@ impl HeapState {
 
 #[derive(Clone, Debug)]
 pub(crate) struct HeapSnapshot {
-    per_slot: IndexMap<(u32, u32), HeapVersion>,
+    per_slot: IndexMap<(u32, FieldSlot), HeapVersion>,
     per_local: IndexMap<u32, HeapVersion>,
-    field_global: IndexMap<u32, HeapVersion>,
+    field_global: IndexMap<FieldSlot, HeapVersion>,
     default_version: HeapVersion,
     escaped_version: HeapVersion,
     reference_any: HeapVersion,
@@ -990,7 +1008,7 @@ impl<'a> Builder<'a> {
         &self,
         recv: ValueId,
         root: Option<u32>,
-        field: u32,
+        field: FieldSlot,
         holder: Holder,
     ) -> HeapVersion {
         let ver = self.heap_version_of(root, field, holder);
@@ -1008,7 +1026,7 @@ impl<'a> Builder<'a> {
         }
     }
 
-    fn heap_version_of(&self, root: Option<u32>, field: u32, holder: Holder) -> HeapVersion {
+    fn heap_version_of(&self, root: Option<u32>, field: FieldSlot, holder: Holder) -> HeapVersion {
         let escaped = root.is_some_and(|r| self.mut_escaped.contains(&r));
         self.heap_state.version_of(root, field, escaped, holder)
     }
@@ -1341,8 +1359,13 @@ impl<'a> Builder<'a> {
                             self.update_ref_target(index, ve);
                         }
                     }
-                    ExprKind::FieldAccess { field_index, .. } => {
+                    ExprKind::FieldAccess {
+                        expr: recv,
+                        field_index,
+                        ..
+                    } => {
                         let (root, recv_v, bare_local, holder) = field_place.expect("field target");
+                        let slot = FieldSlot::of(self.type_table, self.operand_type(recv), field_index);
                         // A non-aliased bare-`Local` root takes the precise
                         // per-slot bump — a write to `a.f` leaves every other
                         // object's `f` untouched. An aliased root, or a deeper
@@ -1364,12 +1387,12 @@ impl<'a> Builder<'a> {
                                     && !self.aliased.contains(&r)
                                     && seed.is_none_or(|s| !self.aliased.contains(&s)) =>
                             {
-                                self.heap_state.bump_slot(r, field_index);
+                                self.heap_state.bump_slot(r, slot);
                                 if let Some(s) = seed {
-                                    self.heap_state.bump_slot(s, field_index);
+                                    self.heap_state.bump_slot(s, slot);
                                 }
                             }
-                            _ => self.heap_state.bump_field_global(field_index),
+                            _ => self.heap_state.bump_field_global(slot),
                         }
                         // Seed forwarding: a later `recv.f` read computes the
                         // version this store's place does, and so forwards `v`
@@ -1377,7 +1400,7 @@ impl<'a> Builder<'a> {
                         if let Some(rv) = recv_v
                             && root.is_some()
                         {
-                            let ver = self.guarded_version_of(rv, root, field_index, holder);
+                            let ver = self.guarded_version_of(rv, root, slot, holder);
                             self.field_store.insert((rv, field_index, ver), v);
                             self.stored.insert(expr, v);
                         }
@@ -1519,7 +1542,8 @@ impl<'a> Builder<'a> {
                 {
                     return Some(built);
                 }
-                let heap_ver = self.guarded_version_of(recv, root, field_index, holder);
+                let slot = FieldSlot::of(self.type_table, self.operand_type(inner), field_index);
+                let heap_ver = self.guarded_version_of(recv, root, slot, holder);
                 // Store→load forwarding: a value stored to this exact
                 // `(receiver, field, version)` is the value this read sees.
                 if let Some(&stored) = self.field_store.get(&(recv, field_index, heap_ver)) {
@@ -1705,7 +1729,8 @@ impl<'a> Builder<'a> {
                 None => self.walked_value(field_value),
             };
             if let Some(fv) = fv {
-                let ver = self.heap_version_of(Some(root), field_index, Holder::Frame);
+                let slot = FieldSlot::of(self.type_table, owner, field_index);
+                let ver = self.heap_version_of(Some(root), slot, Holder::Frame);
                 self.field_store.insert((recv, field_index, ver), fv);
                 if self.is_immutable_field(owner, field_index) {
                     self.immutable_fields.insert((recv, field_index), fv);
@@ -1812,6 +1837,8 @@ impl<'a> Builder<'a> {
         // `dst` holds a copy of what `src` holds, so the same storage holds
         // its fields.
         let holder = self.holder_of(src_expr, Some(src_recv));
+        let owner = self.body.exprs[src_expr].type_id;
+        let slot = |field| FieldSlot::of(self.type_table, owner, field);
         // Collect the live (field, value) pairs first to release the borrow on
         // `field_store` before inserting.
         let live: Vec<(u32, ValueId)> = self
@@ -1819,12 +1846,12 @@ impl<'a> Builder<'a> {
             .iter()
             .filter_map(|(&(recv, field, ver), &stored)| {
                 (recv == src_recv
-                    && ver == self.guarded_version_of(src_recv, Some(src), field, holder))
+                    && ver == self.guarded_version_of(src_recv, Some(src), slot(field), holder))
                 .then_some((field, stored))
             })
             .collect();
         for (field, stored) in live {
-            let dst_ver = self.guarded_version_of(dst_recv, Some(dst_root), field, holder);
+            let dst_ver = self.guarded_version_of(dst_recv, Some(dst_root), slot(field), holder);
             self.field_store.insert((dst_recv, field, dst_ver), stored);
         }
     }
@@ -2344,7 +2371,8 @@ impl<'a> Builder<'a> {
     /// whole `mut_escaped` set through its shared version, exactly as the
     /// per-call [`Builder::bump_call_effects`] does. Untouched fields survive.
     fn apply_loop_heap_effects(&mut self, eff: &LoopHeapEffects) {
-        for &(local, field) in &eff.written_fields {
+        for &(local, receiver, field) in &eff.written_fields {
+            let field = FieldSlot::of(self.type_table, receiver, field);
             if self.aliased.contains(&local) {
                 self.heap_state.bump_field_global(field);
             } else {
@@ -2546,8 +2574,9 @@ pub fn field_owner(type_table: &TypeTable, ty: TypeId) -> TypeId {
 /// loop may mutate. Reassigned locals are handled separately by `walk_loop`'s `Opaque` reassignment.
 #[derive(Default)]
 struct LoopHeapEffects {
-    /// `local.field = …` (bare-`Local` receiver) targets.
-    written_fields: IndexSet<(u32, u32)>,
+    /// `local.field = …` (bare-`Local` receiver) targets, with the receiver's
+    /// type.
+    written_fields: IndexSet<(u32, TypeId, u32)>,
     /// `&mut local`, `&mut local.field`, a `&mut` call arg, or a method
     /// receiver — the callee may store through the reference.
     mut_referenced: IndexSet<u32>,
@@ -2648,9 +2677,10 @@ fn record_loop_heap_write(
                 expr: inner,
                 field_index,
                 ..
-            } => match inner.as_expr().map(|ie| &body.exprs[ie].kind) {
-                Some(ExprKind::Local { index, .. }) => {
-                    eff.written_fields.insert((*index, *field_index));
+            } => match inner.as_expr().map(|ie| (ie, &body.exprs[ie].kind)) {
+                Some((ie, ExprKind::Local { index, .. })) => {
+                    eff.written_fields
+                        .insert((*index, body.exprs[ie].type_id, *field_index));
                 }
                 // `(*p).f`, `a.b.f` — opaque receiver; aliased state may move.
                 _ => eff.write_anywhere(),
@@ -2670,9 +2700,10 @@ fn record_loop_heap_write(
                 expr: receiver,
                 field_index,
                 ..
-            }) => match receiver.as_expr().map(|re| &body.exprs[re].kind) {
-                Some(ExprKind::Local { index, .. }) => {
-                    eff.written_fields.insert((*index, *field_index));
+            }) => match receiver.as_expr().map(|re| (re, &body.exprs[re].kind)) {
+                Some((re, ExprKind::Local { index, .. })) => {
+                    eff.written_fields
+                        .insert((*index, body.exprs[re].type_id, *field_index));
                 }
                 _ => match root_local_of(body, *receiver) {
                     Some(root) => {
@@ -2863,21 +2894,40 @@ mod tests {
     fn unknown_root_read_sees_every_bump_of_its_field() {
         let mut heap = HeapState::new();
         let key = TypeTable::I32;
-        let bumps: [&dyn Fn(&mut HeapState); 5] = [
-            &|h| h.bump_slot(3, 0),
+        let field = slot(key, 0);
+        let bumps: [&dyn Fn(&mut HeapState); 6] = [
+            &|h| h.bump_slot(3, field),
+            &|h| h.bump_field_global(field),
             &|h| h.bump_local(5),
             &HeapState::bump_escaped,
             &|h| h.bump_references(None),
             &|h| h.bump_references(Some(&ObjectTypes::one(key))),
         ];
         for bump in bumps {
-            let before = heap.version_of(None, 0, false, Holder::Frame);
+            let before = heap.version_of(None, field, false, Holder::Frame);
             bump(&mut heap);
-            assert_ne!(heap.version_of(None, 0, false, Holder::Frame), before);
+            assert_ne!(heap.version_of(None, field, false, Holder::Frame), before);
         }
-        let before = heap.version_of(None, 0, false, Holder::Frame);
-        heap.bump_slot(3, 1);
-        assert_eq!(heap.version_of(None, 0, false, Holder::Frame), before);
+        let before = heap.version_of(None, field, false, Holder::Frame);
+        heap.bump_slot(3, slot(key, 1));
+        assert_eq!(heap.version_of(None, field, false, Holder::Frame), before);
+    }
+
+    fn slot(owner: TypeId, index: u32) -> FieldSlot {
+        FieldSlot { owner, index }
+    }
+
+    /// A write to one type's field leaves the field at that index of every
+    /// other type, through any root.
+    #[test]
+    fn a_field_bump_leaves_another_types_field_at_the_index() {
+        let (written, other) = (slot(TypeTable::I32, 1), slot(TypeTable::I64, 1));
+        let mut heap = HeapState::new();
+        let read = |heap: &HeapState, root, field| heap.version_of(root, field, false, Holder::Frame);
+        let before = [read(&heap, Some(0), other), read(&heap, None, other)];
+        heap.bump_field_global(written);
+        heap.bump_slot(0, written);
+        assert_eq!([read(&heap, Some(0), other), read(&heap, None, other)], before);
     }
 
     /// A call writing behind a reference moves a read through one to an object
@@ -2886,7 +2936,7 @@ mod tests {
     fn a_reference_bump_reaches_only_reads_of_the_written_type() {
         let (written, other) = (TypeTable::I32, TypeTable::I64);
         let mut heap = HeapState::new();
-        let read = |heap: &HeapState, holder| heap.version_of(Some(0), 0, false, holder);
+        let read = |heap: &HeapState, holder| heap.version_of(Some(0), slot(written, 0), false, holder);
         let before = [
             read(&heap, Holder::Foreign(Some(written))),
             read(&heap, Holder::Foreign(Some(other))),

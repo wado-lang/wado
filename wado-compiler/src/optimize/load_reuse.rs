@@ -20,7 +20,7 @@ use crate::nir_value_graph::{HeapVersion, ValueId, ValueKind, ValuePool};
 use crate::rarity::Rarity;
 use crate::tir::TypeId;
 
-use super::arena_query::{MarkerBuiltins, RareRuns, local_available_at};
+use super::arena_query::{MarkerBuiltins, RareRuns, local_available_at, stmt_diverges};
 use super::extract::is_place_read;
 use super::gate::{FunctionGate, GatedPass};
 use super::heap_effect::HeapEffectsCache;
@@ -183,10 +183,21 @@ impl Scan<'_, '_> {
 
     fn block(&mut self, block: BlockId) {
         let mark = self.avail.order.len();
-        for &stmt in &self.body().blocks[block].stmts.clone() {
+        let entry_cold_calls = self.cold_calls;
+        let stmts = self.body().blocks[block].stmts.clone();
+        for &stmt in &stmts {
             self.stmt(block, stmt);
         }
         self.avail.truncate(mark);
+        // A block that returns or traps carries no value past its end, so the
+        // cold calls in it keep nothing live. A `continue` reaches the loop
+        // head, which counted them on entry; a `break` reaches code after.
+        if let Some(&last) = stmts.last()
+            && !matches!(self.body().stmts[last].kind, StmtKind::Break { .. })
+            && stmt_diverges(self.body(), last, self.engine.type_table())
+        {
+            self.cold_calls = entry_cold_calls;
+        }
     }
 
     fn stmt(&mut self, block: BlockId, stmt: StmtId) {
