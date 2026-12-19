@@ -2,18 +2,16 @@
 # https://mise.jdx.dev/
 # Schema: https://mise.jdx.dev/schema/mise.json
 
-min_version = "2026.11.12"
+min_version = "2026.12.11"
 
+# Only what every session runs is here; a tool some tasks need is in their
+# `tools`, so neither `mise install` nor CI fetches it for the rest.
 [tools]
 # Rust is absent because mise reads rust-toolchain.toml.
 #
-# Node 26 (V8 14.6) ships stable JSPI, so `WebAssembly.Suspending` works.
+# Node 26 (V8 14.6) ships stable JSPI, so `WebAssembly.Suspending` works. The
+# Claude Code hooks are TypeScript it runs.
 node = "26"
-# Node 26 bundles npm 11, and the package.json files require 12.
-npm = "12"
-# `/distill` sweeps the branch for repeated shapes with it. A release of our own
-# needs no cooldown.
-"github:wado-lang/windrow" = { version = "latest", minimum_release_age = "0s" }
 
 [settings]
 auto_install = true
@@ -22,6 +20,17 @@ verbose = false
 
 [env]
 _.path = ["tools/bin", "vendor/wasmtime/target/release"]
+
+# The versions of the tools tasks take. mise re-resolves a task's `tools` on
+# every `mise install`, ignoring mise.lock, so one that must not move is exact.
+[vars]
+# The oracle tasks run the ANTLR4 jar. A child the guest spawns reaches Java
+# only where `[process] read` in ~/.config/wado/config.toml names mise's
+# installs (~/.local/share/mise/installs). `mise ls-remote java` gives the name.
+java = "temurin-25.0.5.1+2.0.LTS"
+# Node 26 bundles npm 11, and the package.json files require 12.
+npm = "12"
+uv = "0.14.0"
 
 [tasks.on-task-started]
 description = "Install project development tools"
@@ -92,6 +101,14 @@ mise run check-wadopoet-vocabulary
 mise run check-review-filters
 mise run check-minted-names
 """
+
+# `/distill` sweeps the branch for repeated shapes with it. A release of our own
+# needs no cooldown.
+[tasks.windrow]
+description = "Run Windrow, which reports code alike up to renamed names and changed literals"
+tools = { "github:wado-lang/windrow" = { version = "latest", minimum_release_age = "0s" } }
+quiet = true
+run = "windrow"
 
 [tasks.check-grammar]
 description = "Fail if Wado.g4 and the compiler's parser disagree on the stdlib + fixture corpus"
@@ -533,15 +550,6 @@ esac
 PATH="/usr/bin:$PATH" exec "$@"
 """
 
-# The oracle tasks run the ANTLR4 jar, so Java is installed for them alone. A
-# child the guest spawns reaches it only where `[process] read` in
-# ~/.config/wado/config.toml names mise's installs (~/.local/share/mise/installs).
-#
-# It is an exact version: mise re-resolves a task's `tools` on every
-# `mise install`, ignoring mise.lock. `mise ls-remote java` gives the name.
-[vars]
-java = "temurin-25.0.5.1+2.0.LTS"
-
 [tasks.oracle-gale]
 description = "Run the ANTLR4 jar on a grammar and the input on stdin (package-gale/tools/antlr4_oracle.wado)"
 tools = { java = "{{vars.java}}" }
@@ -761,6 +769,7 @@ mise run -C wasm-size clean
 
 [tasks.install-wado-vscode-dev]
 description = "Install wado-vscode extension for development"
+tools = { npm = "{{vars.npm}}" }
 run = """
 #!/usr/bin/env bash
 set -xe -o pipefail
@@ -779,6 +788,7 @@ run = "rm -f ~/.vscode/extensions/wado-lang.wado-0.0.1"
 
 [tasks.test-wado-vscode]
 description = "Run wado-vscode tests"
+tools = { npm = "{{vars.npm}}" }
 run = "cd wado-vscode && npm install && npm run test:unit && npm run test"
 
 [tasks.build-wado-lsp-wasm-rust]
@@ -796,6 +806,7 @@ cp target/wasm32-wasip1/release/wado-lsp.wasm wado-vscode/out/wado_lsp.wasm
 
 [tasks.build-wado-lsp-wasm]
 description = "Build wado-lsp wasm + wado-vscode TS into wado-vscode/out/"
+tools = { npm = "{{vars.npm}}" }
 run = """
 #!/usr/bin/env bash
 set -xe -o pipefail
@@ -808,6 +819,7 @@ mise run build-wado-lsp-wasm-rust
 
 [tasks.watch-wado-lsp-wasm]
 description = "Watch wado-lsp + wado-vscode TS; keep wado-vscode/out/ continuously fresh"
+tools = { npm = "{{vars.npm}}" }
 run = """
 #!/usr/bin/env bash
 set -e -o pipefail
@@ -905,7 +917,7 @@ run = "cargo run --quiet --manifest-path package-loam/oracle/Cargo.toml --bin se
 
 [tasks.loam-onnx-node]
 description = "Write ONNX's backend node tests into package-loam/build/onnx, each answered by onnxruntime"
-tools = { uv = "0.13.0" }
+tools = { uv = "{{vars.uv}}" }
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
@@ -949,6 +961,7 @@ cp vendor/wasmtime/crates/wasi/src/p3/wit/deps/filesystem.wit vendor/wasmtime/cr
 
 [tasks.webidl-deps]
 description = "Install @webref/idl for the WebIDL snapshot (tools/webidl)"
+tools = { npm = "{{vars.npm}}" }
 run = "cd tools/webidl && npm install"
 
 [tasks.update-webidl-snapshot]
@@ -1249,6 +1262,7 @@ run = "tools/dev-bin.sh wado-dev-tools const-regions"
 
 [tasks.jco-deps]
 description = "Install the released jco for the vendor-free pipeline (tools/jco)"
+tools = { npm = "{{vars.npm}}" }
 run = "cd tools/jco && npm install"
 
 [tasks.jco-transpile-released]
@@ -1325,7 +1339,6 @@ example/web-browser/build.sh
 tools/dev-bin.sh wado serve --addr 127.0.0.1:8089 --dir example/web-browser example/static_server.wado
 """
 
-
 [tasks.cloudflare-build]
 description = "Compile a Wado service and transpile it for the Cloudflare Worker"
 depends = ["jco-deps"]
@@ -1333,6 +1346,7 @@ run = "cloudflare-worker/build.sh"
 
 [tasks.cloudflare-dev]
 description = "Serve the Cloudflare Worker locally (run cloudflare-build first)"
+tools = { npm = "{{vars.npm}}" }
 run = """
 #!/usr/bin/env bash
 set -e -o pipefail
