@@ -1,11 +1,11 @@
 //! Cleanup and normalization pass for WIR.
 //!
 //! Removes nops, redundant `ref.as_non_null`, and dead code after an
-//! instruction that always diverges. Leaves unnarrowed what an instruction
+//! instruction that always diverges, and unwraps a block nothing branches to
+//! and a sequence of one instruction. Leaves unnarrowed what an instruction
 //! traps on when null, which turns a non-null read of a nullable slot into a
-//! nullable one. Called multiple
-//! times throughout the pipeline as an interpass utility rather than a
-//! standalone optimization.
+//! nullable one. Called multiple times throughout the pipeline as an interpass
+//! utility rather than a standalone optimization.
 
 use crate::hashmap::IndexSet;
 use crate::parallel::Executor;
@@ -84,7 +84,25 @@ impl CleanupVisitor<'_> {
 impl WirMutVisitor for CleanupVisitor<'_> {
     fn visit_body(&mut self, body: &mut Vec<WirInstr>) {
         self.walk_body(body);
-        body.retain(|i| !matches!(i, WirInstr::Nop));
+        // A block nothing branches to is its body, spliced in where it stood;
+        // its own `visit_body` already dropped its `Nop`s. `visit_instr`
+        // already took one producing a value to a `Seq`.
+        let mut kept = Vec::with_capacity(body.len());
+        for instr in std::mem::take(body) {
+            match instr {
+                WirInstr::Block {
+                    result: None,
+                    body: mut inner,
+                    ..
+                } if !inner.iter().any(|i| i.branches_to(0)) => {
+                    WirInstr::lower_branches_past(&mut inner);
+                    kept.append(&mut inner);
+                }
+                WirInstr::Nop => {}
+                other => kept.push(other),
+            }
+        }
+        *body = kept;
         if let Some(pos) = body.iter().position(WirInstr::always_diverges) {
             // Validation takes the end of a block or an `if` as reachable, so
             // past one that diverges an `unreachable` stays for the stack the
@@ -100,6 +118,25 @@ impl WirMutVisitor for CleanupVisitor<'_> {
 
     fn visit_instr(&mut self, instr: &mut WirInstr) {
         self.walk_instr(instr);
+        // A value block nothing branches to is the sequence of its body.
+        if let WirInstr::Block {
+            result: Some(_),
+            body,
+            ..
+        } = instr
+            && !body.iter().any(|i| i.branches_to(0))
+        {
+            let mut items = std::mem::take(body);
+            WirInstr::lower_branches_past(&mut items);
+            *instr = WirInstr::Seq(items);
+        }
+        // A sequence its `Nop`s left with one instruction is that instruction,
+        // the form every fold matches.
+        if let WirInstr::Seq(items) = instr
+            && let [_] = items.as_slice()
+        {
+            *instr = items.pop().expect("one item");
+        }
         if let WirInstr::RefAsNonNull(inner) = instr
             && self.is_nonnull(inner)
         {
@@ -359,6 +396,56 @@ mod tests {
         assert_matches!(
             body.as_slice(),
             [WirInstr::Block { .. }, WirInstr::Return { .. }]
+        );
+    }
+
+    /// A loop whose body holds `block { br_if <depth> }`: depth 0 targets the
+    /// block, depth 1 the loop.
+    fn loop_around_block(depth: u32) -> Vec<WirInstr> {
+        vec![WirInstr::Loop {
+            label: None,
+            body: vec![WirInstr::Block {
+                label: None,
+                result: None,
+                body: vec![WirInstr::BrIf {
+                    depth,
+                    condition: Box::new(effect()),
+                }],
+            }],
+        }]
+    }
+
+    #[test]
+    fn a_block_nothing_branches_to_is_spliced_and_branches_past_it_lowered() {
+        let mut body = loop_around_block(1);
+        clean(&mut body);
+        let [WirInstr::Loop { body: inner, .. }] = body.as_slice() else {
+            panic!("{body:?}");
+        };
+        assert_matches!(inner.as_slice(), [WirInstr::BrIf { depth: 0, .. }]);
+    }
+
+    #[test]
+    fn a_block_a_branch_targets_stays() {
+        let mut body = loop_around_block(0);
+        clean(&mut body);
+        let [WirInstr::Loop { body: inner, .. }] = body.as_slice() else {
+            panic!("{body:?}");
+        };
+        assert_matches!(inner.as_slice(), [WirInstr::Block { .. }]);
+    }
+
+    #[test]
+    fn a_value_block_nothing_branches_to_is_its_sequence() {
+        let mut body = vec![WirInstr::Drop(Box::new(WirInstr::Block {
+            label: None,
+            result: Some(WirType::I32),
+            body: vec![effect(), WirInstr::I32Const(7)],
+        }))];
+        clean(&mut body);
+        assert_matches!(
+            body.as_slice(),
+            [WirInstr::Drop(value)] if matches!(value.as_ref(), WirInstr::Seq(items) if items.len() == 2)
         );
     }
 }

@@ -481,10 +481,14 @@ Drop a field store the next store to the same field replaces before any read.
 ### `run_peephole`
 
 Instruction selection: `select`, rotates, fused sign extension, a branch a
-constant decides, and redundant casts and null checks dropped. A 64-bit
-comparison of two values widened from 32 bits the same way (sign-extended,
-zero-extended or promoted), or of one and a constant the widening reproduces,
-becomes the 32-bit comparison.
+constant decides, and redundant casts and null checks dropped. A conversion of
+a constant between `i32` and `i64` becomes the converted constant, and a null
+check of `ref.null` becomes `1`. A 64-bit comparison of two values widened from
+32 bits the same way (sign-extended, zero-extended or promoted), or of one and a
+constant the widening reproduces, becomes the 32-bit comparison.
+
+It runs once more after [`cleanup`](#cleanup), under the same name, on the
+constants the passes between them leave.
 
 ### `flatten_seq_assignments`
 
@@ -534,7 +538,9 @@ Merge identical immutable constant globals.
 ### `cleanup`
 
 Remove dead locals, no-ops, and dead code after a trap, a branch, or a block
-no path falls out of.
+no path falls out of. A block no branch targets gives way to its body: in a
+loop its statements join the loop's, and a block that yields a value becomes
+the sequence of its instructions.
 
 ### `prune_dead_data`
 
@@ -577,8 +583,9 @@ Remove a local the tee fusion left unread.
 
 ### `fold_forwarded_comparisons`
 
-Repeat three folds of `run_peephole` on what forwarding a local left: an
-integer `== 0` becomes an `eqz`, a 64-bit comparison of widened 32-bit values
+Repeat four folds of `run_peephole` on what forwarding a local left: a
+conversion of a constant becomes the constant, an integer `== 0` becomes an
+`eqz`, a 64-bit comparison of widened 32-bit values
 becomes the 32-bit one, and an `eqz` of an integer comparison, or of a float
 `eq` or `ne`, becomes the opposite comparison. An ordered float comparison keeps
 its `eqz`, since its opposite is not its negation once a NaN is involved.
