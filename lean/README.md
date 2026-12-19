@@ -44,7 +44,8 @@ the RFCs are the standard instead:
     `ListView`, byte lists and `core:linear`'s arrays, the copies between GC
     arrays and linear memory, and the `wado_step` lemmas over the prelude's
     arrays.
-  - `checksum/`: `adler32`, `crc32` and their `combine`.
+  - `checksum/`: `adler32`, `crc32` and their `combine`, and `core:zlib`'s
+    `init`, whose one initializer that computes builds the CRC table.
   - `inflate/`: `decompress` and `decode`, in each format.
   - `deflate/`: `compress`, in each format.
 

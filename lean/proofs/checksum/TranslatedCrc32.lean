@@ -134,8 +134,7 @@ theorem table_yields (F : Nat) (hF : 256 < F) (H : Mem → Prop) :
     exact Yields.pure _ _ _
   · exact Yields.pure _ _ _
 
-/-- `init` reads every global and writes nothing. Building the CRC table is
-the only work it does. -/
+/-- `init` returns and leaves memory as it was. -/
 theorem init_yields (F : Nat) (hF : 256 < F) : Yields F init () := by
   simp only [init, «core:zlib/ENOUGH», «core:zlib/$init$ENOUGH», «core:zlib/ENOUGH_LENS», «core:zlib/ENOUGH_DISTS»,
     «core:zlib/INFLATE_ORDER», «core:zlib/$init$INFLATE_ORDER», «core:zlib/CRC_TABLE», «core:zlib/$init$CRC_TABLE»,
