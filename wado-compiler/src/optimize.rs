@@ -44,6 +44,7 @@ mod known_case;
 mod labeled_block_fusion;
 mod let_block_flatten;
 mod licm;
+mod load_reuse;
 mod loop_version_bce;
 mod match_to_bitset;
 mod match_to_switch;
@@ -1096,6 +1097,11 @@ fn run_optimization_passes(
             // `field_forward`, which used to alternate one statement per round and
             // left `-O3` non-convergent. No `cse` pass: hash-consing already shares.
             gated!("nir/const_fold", GatedPass::ConstFold, fold_constants);
+            // After `const_fold`, which forwards the stored constants, so what
+            // is left to reuse is a value only a local can carry.
+            gated!("nir/load_reuse", GatedPass::LoadReuse, |p, g| {
+                load_reuse::reuse_loads(p, g, &mut heap_effects)
+            });
             // Trivial-block / dead-statement pruning moved into the pre-inline
             // `nir/peephole` run above; the post-loop runs keep their own engine
             // sessions (`prune_constant_branches`).

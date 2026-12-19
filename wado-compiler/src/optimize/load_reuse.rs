@@ -1,0 +1,450 @@
+//! Load reuse: a field read whose value an earlier point already holds reads
+//! that instead. The holder is a `let` of the same value, the value an earlier
+//! assignment stored to the field, or an earlier read of it, which a `let` then
+//! pins ahead of its statement. A scratch walk says which expressions see one
+//! value; the structured tree says which holder dominates the read.
+//!
+//! A value is not kept live across a call in a cold region: the register it
+//! takes is saved on every entry to the function, which the rare call does not
+//! repay. See `.claude/skills/wado-performance/trade-offs.md`.
+
+use cranelift_entity::EntityRef;
+
+use crate::hashmap::{IndexMap, IndexSet};
+use crate::nir::FuncParts;
+use crate::nir_arena::{BlockId, Body, ExprId, ExprKind, NodeRef, Operand, StmtId, StmtKind};
+use crate::nir_engine::Engine;
+use crate::nir_package::NirPackage;
+use crate::nir_value_graph::{HeapVersion, ValueId, ValueKind, ValuePool};
+use crate::rarity::Rarity;
+use crate::tir::TypeId;
+
+use super::arena_query::{MarkerBuiltins, RareRuns, local_available_at};
+use super::extract::is_place_read;
+use super::gate::{FunctionGate, GatedPass};
+use super::heap_effect::HeapEffectsCache;
+use super::mod_ref::ModRef;
+
+/// What the local pinning a reused load is called.
+const REUSED_LOAD: &str = "load";
+
+/// Reuse loads in the functions `gate` still holds.
+pub fn reuse_loads(
+    project: &mut NirPackage,
+    gate: &mut FunctionGate,
+    heap: &mut HeapEffectsCache,
+) -> bool {
+    let type_table = project.type_table.borrow();
+    let facts = gate.engine_facts(project, &type_table);
+    let effects = heap.effects(project, &type_table, gate.exec());
+    let markers = MarkerBuiltins::of(project);
+    let functions = &project.functions;
+    gate.run_gated_par(GatedPass::LoadReuse, functions.len(), |buffers, fid| {
+        let mut func = functions[fid.index()].borrow_mut();
+        if func.body.is_none() {
+            return false;
+        }
+        let id = func.id;
+        let address_taken = func.address_taken_locals.clone();
+        let FuncParts {
+            body,
+            locals,
+            params,
+            address_taken_locals,
+            ..
+        } = func.parts();
+        let body = body.expect("checked above");
+        let call_writes = effects.body_call_writes(body);
+        let cold = RareRuns::of(body, markers, Rarity::Cold).exprs(body);
+        let mut engine = facts.engine(id, body, buffers, locals, params, address_taken_locals);
+        engine.seed_params();
+        engine.set_call_writes(call_writes);
+        reuse_in(engine, address_taken, markers, &cold)
+    })
+}
+
+fn reuse_in(
+    mut engine: Engine,
+    mut unsafe_locals: IndexSet<u32>,
+    markers: MarkerBuiltins,
+    cold: &IndexSet<ExprId>,
+) -> bool {
+    let mut scratch = engine.body.values.clone();
+    let walk = engine.walk_body(&mut scratch);
+    let values: IndexMap<ExprId, ValueId> = walk.values.into_iter().collect();
+    unsafe_locals.extend(engine.body_address_taken().iter().copied());
+    let local_count = engine.locals().len() as u32;
+    let one_version: IndexSet<u32> = (0..local_count)
+        .filter(|&i| !unsafe_locals.contains(&i) && engine.local_has_one_version(i))
+        .collect();
+    let mut scan = Scan {
+        engine: &engine,
+        scratch: &scratch,
+        values: &values,
+        entry_version: &walk.stmt_entry_version,
+        one_version: &one_version,
+        markers,
+        cold,
+        cold_calls: 0,
+        at: None,
+        avail: Avail::default(),
+        holders: Vec::new(),
+        uses: Vec::new(),
+    };
+    scan.block(engine.body.root());
+    let Scan { holders, uses, .. } = scan;
+    apply(&mut engine, &holders, &uses)
+}
+
+/// What holds a value a later read can take.
+#[derive(Clone, Copy)]
+enum Holder {
+    /// A local bound once, holding it for every read its binding dominates.
+    Local(u32),
+    /// The value `stmt`, an assignment to a field, stores: `value`.
+    Stored {
+        block: BlockId,
+        stmt: StmtId,
+        value: ExprId,
+    },
+    /// The first read of it, pinned ahead of `stmt`.
+    Read {
+        block: BlockId,
+        stmt: StmtId,
+        read: ExprId,
+    },
+}
+
+/// The values held at the current point of the scan: one stack per value, and
+/// the order they were pushed in so a block's exit pops what it pushed.
+#[derive(Default)]
+struct Avail {
+    order: Vec<ValueId>,
+    by_value: IndexMap<ValueId, Vec<Held>>,
+}
+
+#[derive(Clone, Copy)]
+struct Held {
+    holder: usize,
+    type_id: TypeId,
+    /// The cold calls passed before the holder took the value.
+    cold_calls: u32,
+}
+
+impl Avail {
+    fn push(&mut self, value: ValueId, held: Held) {
+        self.order.push(value);
+        self.by_value.entry(value).or_default().push(held);
+    }
+
+    fn top(&self, value: ValueId) -> Option<Held> {
+        self.by_value.get(&value)?.last().copied()
+    }
+
+    fn truncate(&mut self, len: usize) {
+        while self.order.len() > len {
+            let value = self.order.pop().expect("longer than len");
+            self.by_value
+                .get_mut(&value)
+                .expect("pushed with its value")
+                .pop();
+        }
+    }
+}
+
+struct Scan<'a, 'e> {
+    engine: &'a Engine<'e>,
+    scratch: &'a ValuePool,
+    values: &'a IndexMap<ExprId, ValueId>,
+    entry_version: &'a IndexMap<StmtId, HeapVersion>,
+    one_version: &'a IndexSet<u32>,
+    markers: MarkerBuiltins,
+    cold: &'a IndexSet<ExprId>,
+    /// The cold calls the scan has passed, in evaluation order. A loop counts
+    /// its own on entry, since a later iteration runs them before an earlier
+    /// read's next one.
+    cold_calls: u32,
+    /// The statement being scanned, in its block, and the cold calls passed
+    /// before it began.
+    at: Option<(BlockId, StmtId, u32)>,
+    avail: Avail,
+    holders: Vec<Holder>,
+    /// Each read and the holder it takes its value from.
+    uses: Vec<(ExprId, usize)>,
+}
+
+impl Scan<'_, '_> {
+    fn body(&self) -> &Body {
+        self.engine.body
+    }
+
+    fn block(&mut self, block: BlockId) {
+        let mark = self.avail.order.len();
+        for &stmt in &self.body().blocks[block].stmts.clone() {
+            self.stmt(block, stmt);
+        }
+        self.avail.truncate(mark);
+    }
+
+    fn stmt(&mut self, block: BlockId, stmt: StmtId) {
+        let outer = self.at.replace((block, stmt, self.cold_calls));
+        if let StmtKind::Loop { body } = self.body().stmts[stmt].kind {
+            self.cold_calls += self.cold_calls_under(NodeRef::Block(body));
+        }
+        self.children(NodeRef::Stmt(stmt));
+        self.at = outer;
+        self.hold_after(block, stmt);
+    }
+
+    fn children(&mut self, node: NodeRef) {
+        let mut kids = Vec::new();
+        self.body().for_each_child(node, |c| kids.push(c));
+        for kid in kids {
+            match kid {
+                NodeRef::Expr(e) => self.expr(e),
+                NodeRef::Block(b) => self.block(b),
+                NodeRef::Stmt(_) | NodeRef::Pat(_) => self.children(kid),
+            }
+        }
+    }
+
+    fn expr(&mut self, e: ExprId) {
+        self.children(NodeRef::Expr(e));
+        if self.is_cold_call(e) {
+            self.cold_calls += 1;
+        }
+        let Some(value) = self.reusable_read(e) else {
+            return;
+        };
+        let type_id = self.body().exprs[e].type_id;
+        if let Some(held) = self.avail.top(value)
+            && held.type_id == type_id
+            && held.cold_calls == self.cold_calls
+        {
+            self.uses.push((e, held.holder));
+            return;
+        }
+        let (block, stmt, cold_calls) = self.at.expect("an expression lies in a statement");
+        if self.pinnable(e, value, stmt) {
+            self.hold(value, type_id, cold_calls, Holder::Read { block, stmt, read: e });
+        }
+    }
+
+    /// What `stmt` holds for the statements after it.
+    fn hold_after(&mut self, block: BlockId, stmt: StmtId) {
+        match self.body().stmts[stmt].kind {
+            StmtKind::Let {
+                local_index,
+                value: Some(Operand::Expr(value)),
+                type_id,
+                ..
+            } if self.one_version.contains(&local_index) => {
+                if let Some(v) = self.nonconstant_value(value) {
+                    self.hold(v, type_id, self.cold_calls, Holder::Local(local_index));
+                }
+            }
+            StmtKind::Expr(Operand::Expr(e)) => {
+                let ExprKind::Assign {
+                    target,
+                    value: Operand::Expr(value),
+                } = self.body().exprs[e].kind
+                else {
+                    return;
+                };
+                let ExprKind::FieldAccess {
+                    expr: Operand::Expr(receiver),
+                    ..
+                } = self.body().exprs[target].kind
+                else {
+                    return;
+                };
+                let ExprKind::Local { index: root, .. } = self.body().exprs[receiver].kind else {
+                    return;
+                };
+                let Some(v) = self.nonconstant_value(value) else {
+                    return;
+                };
+                let type_id = self.body().exprs[value].type_id;
+                let holder = match self.body().exprs[value].kind {
+                    ExprKind::Local { index, .. } if self.one_version.contains(&index) => {
+                        Holder::Local(index)
+                    }
+                    // Bound ahead of the assignment, the value is computed
+                    // before the place is: only the receiver's local can tell.
+                    _ if !ModRef::of_expr(self.body(), value)
+                        .local_writes
+                        .contains(&root) =>
+                    {
+                        Holder::Stored { block, stmt, value }
+                    }
+                    _ => return,
+                };
+                self.hold(v, type_id, self.cold_calls, holder);
+            }
+            _ => {}
+        }
+    }
+
+    fn hold(&mut self, value: ValueId, type_id: TypeId, cold_calls: u32, holder: Holder) {
+        self.holders.push(holder);
+        self.avail.push(
+            value,
+            Held {
+                holder: self.holders.len() - 1,
+                type_id,
+                cold_calls,
+            },
+        );
+    }
+
+    fn nonconstant_value(&self, e: ExprId) -> Option<ValueId> {
+        let v = *self.values.get(&e)?;
+        (!self.scratch.kind(v).is_operand_constant()).then_some(v)
+    }
+
+    /// The value of `e` where it is a read this pass may replace: a scalar
+    /// field of a chain of fields over a local, read as a value. A constant is
+    /// `store_load_forward`'s.
+    fn reusable_read(&self, e: ExprId) -> Option<ValueId> {
+        let body = self.body();
+        if !matches!(body.exprs[e].kind, ExprKind::FieldAccess { .. })
+            || chain_root(body, e).is_none()
+            || is_place_read(self.engine, e)
+            || !self
+                .engine
+                .type_table()
+                .is_primitive_like(body.exprs[e].type_id)
+        {
+            return None;
+        }
+        self.nonconstant_value(e)
+    }
+
+    /// Whether the read `e` of `value` may be pinned in a `let` ahead of
+    /// `stmt`: its root holds one value there, and no write earlier in `stmt`
+    /// reached any field the chain loads.
+    fn pinnable(&self, e: ExprId, value: ValueId, stmt: StmtId) -> bool {
+        let root = chain_root(self.body(), e).expect("a reusable read has a root");
+        let Some(&mark) = self.entry_version.get(&stmt) else {
+            return false;
+        };
+        let mut v = value;
+        loop {
+            match self.scratch.kind(v) {
+                ValueKind::FieldAccess {
+                    receiver, heap_ver, ..
+                } if *heap_ver < mark => v = *receiver,
+                ValueKind::Opaque(o) if self.scratch.opaque_local(*o) == Some(root) => break,
+                _ => return false,
+            }
+        }
+        self.one_version.contains(&root)
+            && local_available_at(self.engine, root, stmt)
+            && !ModRef::of_expr_typed(self.body(), e, Some(self.engine.type_table())).may_trap
+    }
+
+    fn is_cold_call(&self, e: ExprId) -> bool {
+        self.cold.contains(&e)
+            && match self.body().exprs[e].kind {
+                ExprKind::Call { func_id, .. } => self.markers.mark(func_id).is_none(),
+                ExprKind::IndirectCall { .. } | ExprKind::CmRawCall { .. } => true,
+                _ => false,
+            }
+    }
+
+    fn cold_calls_under(&self, node: NodeRef) -> u32 {
+        if self.cold.is_empty() {
+            return 0;
+        }
+        let mut n = 0;
+        self.body().for_each_node_under(node, |c| {
+            if let NodeRef::Expr(e) = c
+                && self.is_cold_call(e)
+            {
+                n += 1;
+            }
+        });
+        n
+    }
+}
+
+/// The local a chain of field reads over it starts from.
+fn chain_root(body: &Body, mut e: ExprId) -> Option<u32> {
+    loop {
+        match body.exprs[e].kind {
+            ExprKind::FieldAccess {
+                expr: Operand::Expr(inner),
+                ..
+            } => e = inner,
+            ExprKind::Local { index, .. } => return Some(index),
+            _ => return None,
+        }
+    }
+}
+
+/// Bind each holder a read takes from, and point the reads at it.
+fn apply(engine: &mut Engine, holders: &[Holder], uses: &[(ExprId, usize)]) -> bool {
+    let mut bound: IndexMap<usize, u32> = IndexMap::default();
+    for &(read, holder) in uses {
+        let local = match bound.get(&holder) {
+            Some(&local) => local,
+            None => {
+                let local = bind(engine, holders[holder]);
+                bound.insert(holder, local);
+                local
+            }
+        };
+        let ty = engine.body.exprs[read].type_id;
+        let span = engine.body.exprs[read].span;
+        let name = engine.local_name(local);
+        let get = engine.alloc_expr(ExprKind::Local { index: local, name }, ty, span);
+        engine.redirect_expr(read, Operand::Expr(get));
+    }
+    !uses.is_empty()
+}
+
+/// The local `holder` holds its value in, binding one where it has none. The
+/// expression moves into the binding rather than being copied, so a read
+/// inside it that another holder or use names stays the one in the tree.
+fn bind(engine: &mut Engine, holder: Holder) -> u32 {
+    let (block, stmt, source) = match holder {
+        Holder::Local(local) => return local,
+        Holder::Stored { block, stmt, value } => (block, stmt, value),
+        Holder::Read { block, stmt, read } => (block, stmt, read),
+    };
+    let ty = engine.body.exprs[source].type_id;
+    let span = engine.body.exprs[source].span;
+    let index = engine.alloc_minted_local(REUSED_LOAD, ty, false);
+    let name = engine.local_name(index);
+    let get = engine.alloc_expr(
+        ExprKind::Local {
+            index,
+            name: name.clone(),
+        },
+        ty,
+        span,
+    );
+    assert!(
+        engine.redirect_expr(source, Operand::Expr(get)),
+        "a held expression sits in an operand slot"
+    );
+    let bound = engine.alloc_stmt(
+        StmtKind::Let {
+            name,
+            local_index: index,
+            is_mut: false,
+            type_id: ty,
+            value: Some(Operand::Expr(source)),
+            skip_value_copy: true,
+        },
+        span,
+    );
+    let mut stmts = engine.body.blocks[block].stmts.clone();
+    let pos = stmts
+        .iter()
+        .position(|&s| s == stmt)
+        .expect("the holder's statement lies in its block");
+    stmts.insert(pos, bound);
+    engine.set_block_stmts(block, stmts);
+    index
+}

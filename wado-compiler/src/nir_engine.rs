@@ -21,7 +21,9 @@ use crate::nir_arena::{
 };
 use crate::nir_package::NirPackage;
 use crate::nir_value_graph::builder::{AliasSets, FieldFacts, ParamField};
-use crate::nir_value_graph::{HeapVersion, ValueId, ValueKind, builder, constant_kind};
+use crate::nir_value_graph::{
+    HeapVersion, ValueId, ValueKind, ValuePool, builder, constant_kind,
+};
 use crate::niri::CtfeBuiltinMap;
 use crate::optimize::arena_query::operand_local;
 use crate::parallel::Executor;
@@ -678,29 +680,8 @@ impl<'a> Engine<'a> {
     /// `canonical_local(i)`, sound only where `i` holds one value, at a version
     /// above `max_heap_version` so it cannot collide with an existing triple.
     pub fn scoped_field_values(&mut self) -> FieldValues {
-        let root = self.body.root();
         let mut scratch = self.body.values.clone();
-        let empty = IndexMap::default();
-        let scoped = builder::walk_scoped(
-            self.body,
-            root,
-            0,
-            seeded(&self.params, self.seeds_params),
-            &empty,
-            &self.alias,
-            self.type_table,
-            builder::CallFacts {
-                pure_builtin: self.pure_builtin_callees.unwrap_or(&NO_PURE_BUILTINS),
-                pure: &self.pure_calls,
-                receiver_immutable: &self.receiver_immutable_calls,
-                ctfe_builtins: self.ctfe_builtins.unwrap_or(&NO_CTFE_BUILTINS),
-                writes: &self.call_writes,
-                fields: self.field_facts,
-                param_fields: self.param_fields,
-            },
-            &mut scratch,
-            None,
-        );
+        let scoped = self.walk_body(&mut scratch);
         // Collected before any live-pool mutation: `local_has_one_version`
         // borrows the engine.
         let mut classes: Vec<(ExprId, ValueId, u32, u32)> = Vec::new();
@@ -769,6 +750,33 @@ impl<'a> Engine<'a> {
             found.reads.push((e, live));
         }
         found
+    }
+
+    /// A scratch walk of the whole body, its values living in `scratch`: which
+    /// expressions see one value, and the version counter at each statement's
+    /// entry. The ids mean nothing in the live pool.
+    pub(crate) fn walk_body(&self, scratch: &mut ValuePool) -> builder::ScopedWalk {
+        let empty = IndexMap::default();
+        builder::walk_scoped(
+            self.body,
+            self.body.root(),
+            0,
+            seeded(&self.params, self.seeds_params),
+            &empty,
+            &self.alias,
+            self.type_table,
+            builder::CallFacts {
+                pure_builtin: self.pure_builtin_callees.unwrap_or(&NO_PURE_BUILTINS),
+                pure: &self.pure_calls,
+                receiver_immutable: &self.receiver_immutable_calls,
+                ctfe_builtins: self.ctfe_builtins.unwrap_or(&NO_CTFE_BUILTINS),
+                writes: &self.call_writes,
+                fields: self.field_facts,
+                param_fields: self.param_fields,
+            },
+            scratch,
+            None,
+        )
     }
 
     /// Drop the session's `&local` address-taken scan so the next
