@@ -1,5 +1,5 @@
 use fs from "core:fs";
-use { ErrorCode, Preopens, Descriptor, FileRange, FsError, PathPattern } from "core:fs";
+use { ErrorCode, Preopens, Descriptor, FileRange, FsError, PathNames, PathPattern } from "core:fs";
 use { from_string } from "core:json";
 
 // `wado test` preopens the package root, so each test owns a directory
@@ -447,6 +447,7 @@ test "a walk yields a symlink to a directory without entering it" {
 struct SharedPathPatternCases {
     matches: List<PathPatternCase>,
     malformed: List<String>,
+    not_names: List<String>,
 }
 
 struct PathPatternCase {
@@ -459,11 +460,19 @@ test "a path pattern agrees with the toolchain's on the shared cases" {
     let cases = from_string::<SharedPathPatternCases>(#include_str("./fs/path_pattern_cases.json")).unwrap();
     for let case of cases.matches {
         let pattern = PathPattern::parse(&case.pattern).unwrap();
-        assert pattern.matches(&case.path) == case.matches, `${case.pattern} on ${case.path}`;
+        let path = PathNames::parse(&case.path).unwrap();
+        assert pattern.matches(&path) == case.matches, `${case.pattern} on ${case.path}`;
     }
     for let pattern of cases.malformed {
         assert PathPattern::parse(&pattern).is_err(), `${pattern:?} is malformed`;
     }
+    for let path of cases.not_names {
+        assert PathNames::parse(&path).unwrap_err() matches { _::ParentComponent }, `${path:?} spells no names`;
+    }
+}
+
+test "a path holding `..` says why it spells no names" {
+    assert `${PathNames::parse("a/../b").unwrap_err()}` == "a path matched against a pattern must not hold `..`";
 }
 
 test "a malformed path pattern says what is wrong with it" {

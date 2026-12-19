@@ -234,6 +234,7 @@
 - [A Keyword Names a Member](./wep-2026-12-11-keyword-member-names.md)
 - [Markdown Examples Quote Tested Files](./wep-2026-12-16-markdown-examples.md)
 - [Variance Inferred from Where a Parameter Appears](./wep-2026-12-17-variance-inference.md)
+- [Path Names — What a Path Pattern Is Matched Against](./wep-2026-12-19-path-names.md)
 
 ## Standard Library
 

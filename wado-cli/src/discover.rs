@@ -10,7 +10,7 @@ use std::rc::Rc;
 use wado_compiler::hashmap::{IndexMap, IndexSet};
 use wado_lsp::host::discovery::Disk;
 use wado_manifest::Manifest;
-use wado_path_pattern::{PathPattern, PathPatternError};
+use wado_path_pattern::{PathNames, PathNamesError, PathPattern, PathPatternError};
 
 use crate::args::CliExit;
 use crate::git;
@@ -74,14 +74,22 @@ impl<R: GlobRole> GlobSet<R> {
         })
     }
 
-    /// True when `path` (relative to the matching root) matches any pattern.
-    pub fn matches(&self, path: &Path) -> bool {
+    /// True when `path` matches any pattern.
+    pub fn matches(&self, path: &PathNames<'_>) -> bool {
         self.patterns.iter().any(|p| p.matches(path))
     }
 
-    /// Convenience for already-rendered path strings.
-    pub fn matches_str(&self, path: &str) -> bool {
-        self.matches(Path::new(path))
+    /// True when `path`, which a walk reached from the matching root and so
+    /// holds no `..`, matches any pattern. A name that is not UTF-8 matches
+    /// none.
+    pub fn matches_walked(&self, path: &Path) -> bool {
+        match PathNames::parse(path) {
+            Ok(names) => self.matches(&names),
+            Err(PathNamesError::NotUtf8) => false,
+            Err(PathNamesError::ParentComponent) => {
+                unreachable!("a walk reaches {} by names alone", path.display())
+            }
+        }
     }
 
     /// True when no patterns were compiled. Asked of the include layer: with
@@ -264,8 +272,8 @@ fn walk_dir(
         // what include patterns this package declares.
         let mut excluded_descend = false;
         if let Ok(rel) = path.strip_prefix(walk.root)
-            && walk.excludes.matches(rel)
-            && !walk.includes.matches(rel)
+            && walk.excludes.matches_walked(rel)
+            && !walk.includes.matches_walked(rel)
         {
             if is_dir && !walk.includes.is_empty() {
                 excluded_descend = true;
@@ -483,6 +491,31 @@ pub fn display_path(p: &Path) -> String {
         return stripped.to_string();
     }
     trimmed.to_string()
+}
+
+/// Whether `display`, a path as the user spelled it, `matches`. A path free of
+/// `..` is matched as spelled. Where a `..` leads depends on the filesystem, so
+/// a path holding one is resolved there, then spelled from the working
+/// directory where it lies under it, or absolute where it does not.
+pub fn spelling_matches(
+    display: &str,
+    matches: impl Fn(&PathNames<'_>) -> bool,
+) -> Result<bool, CliExit> {
+    let spelled = Path::new(display);
+    match PathNames::parse(spelled) {
+        Ok(names) => return Ok(matches(&names)),
+        Err(PathNamesError::ParentComponent) => {}
+        Err(PathNamesError::NotUtf8) => unreachable!("a `str` is UTF-8"),
+    }
+    let cannot = |e: io::Error| CliExit::error(format!("cannot resolve '{display}': {e}"));
+    let resolved = spelled.canonicalize().map_err(cannot)?;
+    let cwd = std::env::current_dir()
+        .and_then(fs::canonicalize)
+        .map_err(cannot)?;
+    let path = resolved.strip_prefix(&cwd).unwrap_or(&resolved);
+    let names =
+        PathNames::parse(path).map_err(|e| CliExit::error(format!("'{}': {e}", path.display())))?;
+    Ok(matches(&names))
 }
 
 /// Keep only the files under `dir`, dropping the packages left with none, and
@@ -1330,9 +1363,25 @@ mod tests {
         touch(&root.join("sub/skip.wado"));
 
         let (excludes, _) = section_filters(&root.join("sub")).unwrap();
-        assert!(!excludes.matches_str("skip.wado"));
+        assert!(!excludes.matches_walked(Path::new("skip.wado")));
         let (excludes, _) = section_filters(root).unwrap();
-        assert!(excludes.matches_str("skip.wado"));
+        assert!(excludes.matches_walked(Path::new("skip.wado")));
+    }
+
+    // `wado test pkg/../other --filter …` must keep the files a filter names,
+    // so the `..` is resolved where it leads rather than matching nothing.
+    #[test]
+    fn a_spelling_with_a_parent_step_matches_where_it_leads() {
+        let tmp = tempfile::tempdir().unwrap();
+        touch(&tmp.path().join("pkg/x_test.wado"));
+        fs::create_dir_all(tmp.path().join("other")).unwrap();
+        let spelled = display_path(&tmp.path().join("other/../pkg/x_test.wado"));
+        let tests = PathPattern::parse("**/pkg/*_test.wado").unwrap();
+        assert!(spelling_matches(&spelled, |names| tests.matches(names)).unwrap());
+        let other = PathPattern::parse("**/other/**").unwrap();
+        assert!(!spelling_matches(&spelled, |names| other.matches(names)).unwrap());
+        let plain = PathPattern::parse("src/*.wado").unwrap();
+        assert!(spelling_matches("src/a.wado", |names| plain.matches(names)).unwrap());
     }
 
     #[test]

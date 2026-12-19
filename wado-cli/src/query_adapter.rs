@@ -156,7 +156,7 @@ pub async fn run_scip(dir: &str, output: &str, excludes: &[String]) -> Result<()
         .into_iter()
         .flat_map(|pkg| pkg.files)
         .filter(|file| {
-            !excludes.matches(
+            !excludes.matches_walked(
                 file.strip_prefix(&root)
                     .expect("discovery stays under its root"),
             )

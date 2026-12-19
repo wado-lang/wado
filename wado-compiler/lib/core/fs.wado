@@ -702,16 +702,10 @@ impl PathPattern {
         return Result::Ok(PathPattern { components });
     }
 
-    /// Whether `path` matches the whole pattern. A `.` component of the path is
-    /// skipped. An absolute path's root and each leading `..` are an empty
-    /// component, which only `**` matches, and a `..` after a name matches
-    /// nothing.
-    pub fn matches<S: AsStrSlice>(&self, path: S) -> bool {
-        let Some(names) = path_names(path) else {
-            return false;
-        };
+    /// Whether `path` matches the whole pattern.
+    pub fn matches(&self, path: &PathNames) -> bool {
         let mut at = self.start();
-        for let name of names {
+        for let name of path.names {
             at = self.step(&at, &name);
         }
         return self.accepts(&at);
@@ -739,7 +733,7 @@ impl PathPattern {
                     next[i] = true;
                 },
                 Segment(runs) => {
-                    // The empty name outside the pattern is for `**` alone.
+                    // The root's empty name is for `**` alone.
                     if !name.is_empty() && match_segment(&runs, name) {
                         next[i + 1] = true;
                     }
@@ -817,28 +811,47 @@ fn parse_component(component: &String) -> Result<PatternComponent, PathPatternEr
     return Result::Ok(PatternComponent::Segment(runs));
 }
 
-/// `path` as the names a pattern is matched against, `.` and empty components
-/// dropped. The root and each leading `..` lie outside what a pattern names,
-/// so each is an empty name, which only `**` matches. A path with a `..`
-/// after a name has none, so it matches nothing.
-fn path_names<S: AsStrSlice>(path: S) -> Option<List<StrSlice>> {
-    let outside = path.as_str_slice().slice(0, 0);
-    let mut names: List<StrSlice> = [];
-    if path.starts_with("/") {
-        names.push(outside);
-    }
-    let mut named = false;
-    for let name of named_components(path) {
-        if name != ".." {
-            named = true;
-            names.push(name);
-        } else if named {
-            return null;
-        } else {
-            names.push(outside);
+/// The names a path spells, which is what a [`PathPattern`] is matched against.
+/// A `.` or empty component is dropped, and an absolute path's root is an
+/// empty first name, which only `**` matches. A path holding `..` spells no
+/// names: where a `..` leads depends on the filesystem, so whoever trusts the
+/// path resolves it there, and whoever does not refuses it.
+pub struct PathNames {
+    names: List<StrSlice>,
+}
+
+/// Why a path spells no names.
+pub variant PathNamesError {
+    /// A `..` component.
+    ParentComponent,
+}
+
+impl Display for PathNamesError {
+    fn fmt(&self, f: &mut Formatter) {
+        match *self {
+            _::ParentComponent => f.write_str("a path matched against a pattern must not hold `..`"),
         }
     }
-    return Option::Some(names);
+}
+
+impl Error for PathNamesError {
+}
+
+impl PathNames {
+    /// The names `path` spells.
+    pub fn parse<S: AsStrSlice>(path: S) -> Result<PathNames, PathNamesError> {
+        let mut names: List<StrSlice> = [];
+        if path.starts_with("/") {
+            names.push(path.as_str_slice().slice(0, 0));
+        }
+        for let name of named_components(path) {
+            if name == ".." {
+                return Result::Err(PathNamesError::ParentComponent);
+            }
+            names.push(name);
+        }
+        return Result::Ok(PathNames { names });
+    }
 }
 
 /// The components of `path` that move through the tree. An empty one (from

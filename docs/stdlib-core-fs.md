@@ -332,16 +332,27 @@ _Fields are private._
 `pattern` read as a path pattern. A `.` component is skipped, as it is
 in a path.
 
-#### `pub fn matches<S: AsStrSlice>(&self, path: S) -> bool`
+#### `pub fn matches(&self, path: &PathNames) -> bool`
 
-Whether `path` matches the whole pattern. A `.` component of the path is
-skipped. An absolute path's root and each leading `..` are an empty
-component, which only `**` matches, and a `..` after a name matches
-nothing.
+Whether `path` matches the whole pattern.
 
 #### `impl IntoPathPattern for PathPattern`
 
 ##### `fn into_path_pattern(self) -> Result<PathPattern, FsError>`
+
+### `pub struct PathNames`
+
+The names a path spells, which is what a [`PathPattern`] is matched against.
+A `.` or empty component is dropped, and an absolute path's root is an
+empty first name, which only `**` matches. A path holding `..` spells no
+names: where a `..` leads depends on the filesystem, so whoever trusts the
+path resolves it there, and whoever does not refuses it.
+
+_Fields are private._
+
+#### `pub fn parse<S: AsStrSlice>(path: S) -> Result<PathNames, PathNamesError>`
+
+The names `path` spells.
 
 ### `pub struct Glob`
 
@@ -423,5 +434,17 @@ A `\` that is last in its component, or precedes another character than
 `*`, `?`, `[` and `\`.
 
 #### `impl Display for PathPatternError`
+
+##### `fn fmt(&self, f: &mut Formatter)`
+
+### `pub variant PathNamesError`
+
+Why a path spells no names.
+
+#### `ParentComponent`
+
+A `..` component.
+
+#### `impl Display for PathNamesError`
 
 ##### `fn fmt(&self, f: &mut Formatter)`

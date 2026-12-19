@@ -449,7 +449,7 @@ fn resolve_paths(
             // to explicit args too — the flag is documented as "drop files
             // whose path matches".
             let canonical = discover::display_path(p);
-            if excludes.matches_str(&canonical) {
+            if discover::spelling_matches(&canonical, |names| excludes.matches(names))? {
                 continue;
             }
             if p.extension().is_some_and(|ext| ext == "md") {
@@ -653,7 +653,15 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
             .collect::<Result<_, _>>()?;
         for run in &mut package_runs {
             for list in [&mut run.paths, &mut run.markdown] {
-                list.retain(|p| patterns.iter().any(|pat| pat.matches(Path::new(p))));
+                let mut kept = Vec::new();
+                for path in list.drain(..) {
+                    if discover::spelling_matches(&path, |names| {
+                        patterns.iter().any(|pat| pat.matches(names))
+                    })? {
+                        kept.push(path);
+                    }
+                }
+                *list = kept;
             }
         }
     }
