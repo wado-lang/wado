@@ -120,12 +120,12 @@ Marker for reference-identity types: those whose value is a Wasm GC
 reference. Sealed and compiler-synthesized; user impls are rejected.
 See WEP 2026-01-20.
 
-### `pub trait RefMut with ()`
+### `pub trait RefMut: Ref with ()`
 
 Marker for in-place-mutable reference types: `Ref` minus the replace-on-assign
-ones (`variant`, `fn`). A `&mut` to one of these writes through to the stored
-value. Sealed and compiler-synthesized; user impls are rejected.
-See WEP 2026-01-20.
+ones (`variant`, `fn`), hence its supertrait. A `&mut` to one of these writes
+through to the stored value. Sealed and compiler-synthesized; user impls are
+rejected. See WEP 2026-01-20.
 
 ### `pub trait Resource with ()`
 
