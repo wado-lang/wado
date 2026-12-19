@@ -210,13 +210,12 @@ impl TirRefVisitor for InstantiationCollector<'_> {
 /// Whether `key` names one instance whatever its caller's parameters are: no
 /// type or effect parameter in any of its arguments.
 fn is_closed(key: &InstantiationKey, type_table: &TypeTable) -> bool {
-    let types = key.impl_type_args.iter().chain(&key.method_type_args);
-    types.clone().all(|&arg| type_table.is_concrete(arg))
-        && types.clone().all(|&arg| {
-            let mut effects = IndexSet::default();
-            type_table.effect_params_in(arg, &mut effects);
-            effects.is_empty()
-        })
+    let closed = |arg: TypeId| {
+        let mut effects = IndexSet::default();
+        type_table.effect_params_in(arg, &mut effects);
+        type_table.is_concrete(arg) && effects.is_empty()
+    };
+    (key.impl_type_args.iter().chain(&key.method_type_args)).all(|&arg| closed(arg))
         && (key.effect_args.iter().flatten()).all(|effect| effect.as_param().is_none())
 }
 
@@ -738,10 +737,7 @@ impl Monomorphizer {
         generic_functions: &Templates,
         type_table: &mut TypeTable,
     ) {
-        let template = func.is_template().then(|| {
-            func.template_id()
-                .expect("a template has an identity a call selects")
-        });
+        let template = func.as_template();
         if let Some(id) = &template {
             self.functions.reached_templates.insert(id.clone());
         }

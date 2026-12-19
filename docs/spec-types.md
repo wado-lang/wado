@@ -1343,7 +1343,7 @@ A generic function is refused the same way where it calls itself, directly or
 through other calls, at an argument built over its own parameter:
 `walk::<String>` would need `walk::<&String>`, which would need
 `walk::<&&String>`, without end. It is refused as written, whether or not
-anything calls it. Of functions calling each other, the one writing the larger
+anything instantiates it. Of functions calling each other, the one writing the larger
 argument is refused.
 
 <!-- {"fixture":"expanding_recursion_function_refused.wado"} -->

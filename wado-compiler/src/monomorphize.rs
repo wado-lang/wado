@@ -64,10 +64,8 @@ pub(crate) struct Templates {
 impl Templates {
     fn insert(&mut self, func_rc: &Rc<RefCell<TirFunction>>) {
         let func = func_rc.borrow();
-        assert!(func.is_template(), "`{}` instantiates nothing", func.name);
-        let id = func
-            .template_id()
-            .unwrap_or_else(|| panic!("`{}` is an instance, not a template", func.name));
+        let id =
+            (func.as_template()).unwrap_or_else(|| panic!("`{}` instantiates nothing", func.name));
         if let Some(prior) = self.by_id.insert(id.clone(), Rc::clone(func_rc)) {
             assert!(
                 Rc::ptr_eq(&prior, func_rc),
@@ -156,17 +154,15 @@ pub(crate) struct Pool {
 
 impl Pool {
     fn insert(&mut self, func_rc: Rc<RefCell<TirFunction>>) {
-        let func = func_rc.borrow();
-        if func.is_template() {
-            let id = func
-                .template_id()
-                .expect("a template has an identity a call selects");
-            drop(func);
-            self.templates.insert(id, func_rc);
-            return;
+        let template = func_rc.borrow().as_template();
+        match template {
+            Some(id) => {
+                self.templates.insert(id, func_rc);
+            }
+            None => {
+                self.insert_named(func_rc);
+            }
         }
-        drop(func);
-        self.insert_named(func_rc);
     }
 
     fn insert_named(&mut self, func_rc: Rc<RefCell<TirFunction>>) -> FreeFunctionName {
