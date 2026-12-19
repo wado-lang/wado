@@ -44,8 +44,6 @@ beside the roadmap and holds no item up.
    onnxruntime contradicts the specification, as
    [the README](./README.md#where-onnxruntime-and-onnx-differ) lists, the case
    holds Loam to the specification and says why.
-   - Bitwise and logic: `BitwiseAnd`, `BitwiseOr`, `BitwiseXor`,
-     `BitwiseNot`, `BitShift`, and `Equal` over `bool`, which it refuses.
    - Elementwise arithmetic: `Dropout`'s mask at opsets 7 to 9, of the data's
      type, which it refuses.
    - Reductions and scans: `ReduceMax`, `ReduceMin`, `ReduceProd`,
@@ -321,10 +319,10 @@ A norm runs apart from the product it feeds. The `q4f16` export's products
 are slower still: each weight rounds to f16 through an emulated conversion.
 
 A tensor is held in `f32`, `f16`, `bf16`, `u8`, `i64`, `i32` or `bool`, and
-every other element type stops the build naming it. So does a `CastLike`
-of a value computed at run, since it converts only a tensor the build knows.
-`i64` and `i32` compute `ReduceSum` and the binary arithmetic but `Pow`, and
-every other operator over them stops the build. Arithmetic in `double` and the
+every other element type stops the build naming it. `i64` and `i32` compute
+`ReduceSum`, the binary arithmetic but `Pow`, the comparisons and the bitwise
+operators, `u8` computes `Equal` and the bitwise operators, and every other
+operator over an integer stops the build. Arithmetic in `double` and the
 other integer types is a second instantiation of the same kernels. Wado has a
 primitive for nearly every ONNX element type, so what a step adds is kernels
 that compute in one, never the mapping.

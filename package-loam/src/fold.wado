@@ -6,7 +6,7 @@ use { Extent } from "./extent.wado";
 use { ComputedOp, CoreNode, Cut, Span } from "./core.wado";
 use { Named } from "./element.wado";
 use { AttrError, Elements, Known, Node, Stored, data_type } from "./graph.wado";
-use { Binary, Comparison, compared_f32, compared_i64 } from "./runtime/hlo.wado";
+use { Binary, Comparison, binary_i64, compared_f32, compared_i64 } from "./runtime/hlo.wado";
 use { Condition, Poly, owe } from "./poly.wado";
 use {
     broadcast_extents,
@@ -74,14 +74,17 @@ pub fn fold<Op>(
 }
 
 /// Whether the elements `op` reads agree as its definition requires: one element
-/// for both operands of an arithmetic or a comparison, and a bool condition and
-/// one element for both branches of a selection. Stage 0 checks that only after
-/// the fold, so a fold of operands that disagree is left to that check, which
-/// names the disagreement. `Pow`'s exponent may be of another type.
+/// for both operands of an arithmetic or a comparison, of those it computes in,
+/// and a bool condition and one element for both branches of a selection. Stage
+/// 0 checks that only after the fold, so a fold of operands that disagree is
+/// left to that check, which names the disagreement. `Pow`'s exponent may be of
+/// another type.
 fn elements_agree(op: &ComputedOp, operands: &List<Known>) -> bool {
+    if let Some(computes) = op.paired_in() {
+        let element = operands[0].element();
+        return computes.admits(element) && (op matches { Binary(_::Power) } || operands[1].element() == element);
+    }
     return match *op {
-        Binary(kind) && kind != Binary::Power => operands[0].element() == operands[1].element(),
-        Compare(_) => operands[0].element() == operands[1].element(),
         _::Select => operands[0].element() == ElementKind::Bool && operands[1].element() == operands[2].element(),
         _ => true,
     };
@@ -508,7 +511,9 @@ fn cast(x: &Known, to: i64) -> Result<Option<Known>, String> {
         });
     }
     // An integer would round to f32 and then to the half; the run rounds once.
-    if target matches { Some(_::Float16 | _::Bfloat16) } && !x.elements matches { Floats(_) } {
+    // The build holds no u8.
+    if target matches { Some(_::Float16 | _::Bfloat16) } && !x.elements matches { Floats(_) }
+        || target matches { Some(_::Uint8) } {
         return Result::Ok(null);
     }
     let count = x.len();
@@ -769,6 +774,13 @@ fn arithmetic<Op>(op: Binary, a: &Known, b: &Known, operation: &CoreNode<Op>) ->
             }
             Elements::Floats(out);
         },
+        [Bools(l), Bools(r)] => {
+            let mut out: List<bool> = [];
+            for let i of 0..<l.len() {
+                out.push(binary_i64(op, l[i] as i64, r[i] as i64) != 0);
+            }
+            Elements::Bools(out);
+        },
         _ => {
             let [Some(l), Some(r)] = [
                 integer_polys(&x),
@@ -822,8 +834,20 @@ fn poly_op(op: Binary, l: &Poly, r: &Poly, site: &String) -> Result<Poly, String
         _::Multiply => in_int64(l.try_mul(r), overflow),
         _::Divide | _::Remainder => division(op, l, r, site, overflow),
         _::Power => Result::Err(`${op} of integers is not evaluated`),
+        _::And | _::Or | _::Xor | _::ShiftLeft | _::ShiftRightArithmetic => bitwise(op, l, r),
         _::Maximum | _::Minimum => unreachable(),
     };
+}
+
+/// `op` of two numbers. A symbol's bits are not known.
+fn bitwise(op: Binary, l: &Poly, r: &Poly) -> Result<Poly, String> {
+    let [Some(a), Some(b)] = [
+        l.as_constant(),
+        r.as_constant(),
+    ] else {
+        return Result::Err(`${op} of ${*l} and ${*r} is not evaluated where a symbol stands for either`);
+    };
+    return Result::Ok(Poly::constant(binary_i64(op, a, b)));
 }
 
 /// The quotient `l / r`, or for `Remainder` what is left of `l` past it, `l - r
@@ -886,7 +910,7 @@ fn float_op(op: Binary, l: f32, r: f32) -> f32 {
         _::Divide => l / r,
         _::Power => f32::pow(l, r),
         _::Remainder => f32::fmod(l, r),
-        _::Maximum | _::Minimum => unreachable(),
+        _::Maximum | _::Minimum | _::And | _::Or | _::Xor | _::ShiftLeft | _::ShiftRightArithmetic => unreachable(),
     };
 }
 
