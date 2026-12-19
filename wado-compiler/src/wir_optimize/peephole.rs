@@ -1685,7 +1685,11 @@ fn fuse_local_tee(
         let Some(consumer) = util::next_non_nop(instrs, i + 1) else {
             continue;
         };
-        if !leftmost_leaf_is_local_get(&instrs[consumer], local, reach) {
+        let WirInstr::LocalSet { value, .. } = &instrs[i] else {
+            unreachable!("matched a local.set above");
+        };
+        let passes = Passable(Footprint::writes(value));
+        if !leftmost_leaf_is_local_get(&instrs[consumer], local, reach, &passes) {
             continue;
         }
         let value = match &mut instrs[i] {
@@ -1693,7 +1697,8 @@ fn fuse_local_tee(
             _ => unreachable!(),
         };
         let mut slot = Some(value);
-        let fused = fuse_into_leftmost_leaf(&mut instrs[consumer], local, &mut slot, reach);
+        let fused =
+            fuse_into_leftmost_leaf(&mut instrs[consumer], local, &mut slot, reach, &passes);
         debug_assert!(fused, "leftmost check and fuse must agree");
         instrs[i] = WirInstr::Nop;
         changed = true;
@@ -1701,9 +1706,32 @@ fn fuse_local_tee(
     changed
 }
 
-/// True if the first-evaluated leaf of `instr` is `local.get $local`. Mirrors
-/// the descent of [`fuse_into_leftmost_leaf`].
-fn leftmost_leaf_is_local_get(instr: &WirInstr, local: WirLocalId, reach: TeeReach) -> bool {
+/// What the set's value writes: a subtree that changes nothing, reads neither
+/// the local nor what the value writes, gives the same answer run before the
+/// value as after it, so the descent passes it.
+struct Passable(Footprint);
+
+impl Passable {
+    /// Whether the descent may pass `child` for a later sibling. An `if` runs
+    /// only one child after its condition, so none is passed `in_if`.
+    fn passes(&self, in_if: bool, child: &WirInstr, local: WirLocalId) -> bool {
+        if in_if || !is_side_effect_free(child) {
+            return false;
+        }
+        let reads = Footprint::reads(child);
+        !reads.has_local(local) && !self.0.overlaps(&reads)
+    }
+}
+
+/// True if the first-evaluated leaf of `instr`, past the reads `passes`
+/// allows, is `local.get $local`. Mirrors the descent of
+/// [`fuse_into_leftmost_leaf`].
+fn leftmost_leaf_is_local_get(
+    instr: &WirInstr,
+    local: WirLocalId,
+    reach: TeeReach,
+    passes: &Passable,
+) -> bool {
     if let WirInstr::LocalGet {
         local: got,
         result_ty,
@@ -1715,24 +1743,26 @@ fn leftmost_leaf_is_local_get(instr: &WirInstr, local: WirLocalId, reach: TeeRea
         return false;
     }
     let mut result = false;
-    let mut first = true;
+    let mut done = false;
+    let in_if = matches!(instr, WirInstr::If { .. });
     instr.for_each_child(&mut |child| {
-        if first {
-            first = false;
-            result = leftmost_leaf_is_local_get(child, local, reach);
+        if !done && !passes.passes(in_if, child, local) {
+            done = true;
+            result = leftmost_leaf_is_local_get(child, local, reach, passes);
         }
     });
     result
 }
 
-/// Replace the first-evaluated `local.get $local` leaf of `instr` with
-/// `local.tee $local (slot)`, taking the value out of `slot`. Returns whether
-/// the replacement happened.
+/// Replace the first-evaluated `local.get $local` leaf of `instr`, past the
+/// reads `passes` allows, with `local.tee $local (slot)`, taking the value out
+/// of `slot`. Returns whether the replacement happened.
 fn fuse_into_leftmost_leaf(
     instr: &mut WirInstr,
     local: WirLocalId,
     slot: &mut Option<Box<WirInstr>>,
     reach: TeeReach,
+    passes: &Passable,
 ) -> bool {
     if let WirInstr::LocalGet {
         local: got,
@@ -1752,11 +1782,12 @@ fn fuse_into_leftmost_leaf(
         return false;
     }
     let mut fused = false;
-    let mut first = true;
+    let mut done = false;
+    let in_if = matches!(instr, WirInstr::If { .. });
     instr.for_each_child_mut(&mut |child| {
-        if first {
-            first = false;
-            fused = fuse_into_leftmost_leaf(child, local, slot, reach);
+        if !done && !passes.passes(in_if, child, local) {
+            done = true;
+            fused = fuse_into_leftmost_leaf(child, local, slot, reach, passes);
         }
     });
     fused
