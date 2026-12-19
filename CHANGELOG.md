@@ -1,5 +1,26 @@
 # Changelog
 
+## [v0.0.56](https://github.com/wado-lang/wado/compare/v0.0.55...v0.0.56) - 2026-12-19
+
+- feat(loam): lower the remaining elementwise operators by @gfx in https://github.com/wado-lang/wado/pull/3122
+- refactor(wir): give every function a body and end it in unreachable only where reachable by @gfx in https://github.com/wado-lang/wado/pull/3123
+- fix: a closure-type bound is an upper bound, and every impl match is the solver's by @gfx in https://github.com/wado-lang/wado/pull/3105
+- feat(example): report pull requests per month and year by Conventional Commits type by @gfx in https://github.com/wado-lang/wado/pull/3125
+- fix(compiler): a list element's field and a variant's field are places by @gfx in https://github.com/wado-lang/wado/pull/3092
+- fix(lean): prove inflate_table's pass again after the index hoist by @gfx in https://github.com/wado-lang/wado/pull/3127
+- feat(compiler): every package member is checked against the world it is given by @gfx in https://github.com/wado-lang/wado/pull/3126
+- feat(loam): lower the bitwise and logic operators, over integers and bools by @gfx in https://github.com/wado-lang/wado/pull/3131
+- feat(lean): check every proof's axioms, pin the checksums, state FHCRC by @gfx in https://github.com/wado-lang/wado/pull/3132
+- perf(gale): merge deferred stacks without rebasing them first by @gfx in https://github.com/wado-lang/wado/pull/3133
+- refactor(codegen): state each impossible case as unreachable, and refuse an asset embedding cannot take at load by @gfx in https://github.com/wado-lang/wado/pull/3134
+- fix(compiler): say to dereference a reference used as its value by @gfx in https://github.com/wado-lang/wado/pull/3129
+- chore(mise): install each tool only where it is used, on the newest releases by @gfx in https://github.com/wado-lang/wado/pull/3135
+- docs(lean): make lean/'s docs claim what the proofs show by @gfx in https://github.com/wado-lang/wado/pull/3137
+- refactor(codegen): emit every operands-then-op instruction through one helper by @gfx in https://github.com/wado-lang/wado/pull/3138
+- feat(core:fs)!: path patterns match PathNames, which `..` cannot reach, in linear time by @gfx in https://github.com/wado-lang/wado/pull/3139
+- feat(prelude): RefMut answers Ref, and a WEP for associated type bounds by @gfx in https://github.com/wado-lang/wado/pull/3140
+- chore(lean): build the proofs on Lean 4.37.1, with one axiom check by @gfx in https://github.com/wado-lang/wado/pull/3142
+
 ## [v0.0.55](https://github.com/wado-lang/wado/compare/v0.0.54...v0.0.55) - 2026-12-18
 
 - fix(zlib): pick deflate's cheapest block encoding on inputs past 2^28 bytes by @gfx in https://github.com/wado-lang/wado/pull/3055
