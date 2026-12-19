@@ -88,7 +88,7 @@ impl Repo {
     }
 
     fn builds(&self) -> i32 with Preopens {
-        let Ok(log) = fs::read_to_string(fs::join(&self.dir, "log")) else {
+        let Ok(log) = fs::read_to_string(`${self.dir}/log`) else {
             return 0;
         };
         return log.lines().count();
@@ -104,7 +104,7 @@ impl Repo {
     }
 
     fn remove(&self, path: String) with Preopens {
-        fs::remove_file(fs::join(&self.dir, path)).unwrap();
+        fs::remove_file(`${self.dir}/${path}`).unwrap();
     }
 }
 
@@ -230,7 +230,7 @@ test "a failed build leaves the next run to cargo" {
     repo.during("exit 1");
     repo.sh("printf '#!/bin/sh\\necho \"$@\" >> \"$(dirname \"$0\")/../removed\"\\n' > bin/rm; chmod +x bin/rm");
     assert cmd`bash -euc ${RUN} bash ${repo.dir}`.output().unwrap().status != _::Exited(0);
-    let removed = fs::read_to_string(fs::join(&repo.dir, "removed")).unwrap();
+    let removed = fs::read_to_string(`${repo.dir}/removed`).unwrap();
     assert removed.contains("/target/debug/.dev-bin/app/s."), "the failed build's snapshot is removed";
     repo.remove("bin/rm");
     repo.remove("during");

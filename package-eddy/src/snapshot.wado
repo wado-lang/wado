@@ -38,7 +38,7 @@ impl Tree {
         let built: List<[String, String]> = if builds { tree.built(submodules) } else { [] };
         drop_other_submodules(&".", &tree.root, &submodules, &built);
         for let [path, recorded] of built {
-            assert fs::exists(fs::join(path, ".git")), `the submodule must be checked out: git submodule update --init ${path}`;
+            assert fs::exists(`${path}/.git`), `the submodule must be checked out: git submodule update --init ${path}`;
             if try_git(["-C", path, "cat-file", "-e", `${recorded}^{commit}`]) matches { null } {
                 git(["-C", path, "fetch", "--quiet", "--depth", "1", "origin", recorded]);
             }
@@ -93,7 +93,7 @@ test "a run holds the tree until it lets go" {
 /// `sha`. A tree an earlier review left, written to or
 /// interrupted, is reset rather than trusted.
 internal fn checkout_at(repo: &String, tree: &String, sha: &String) -> Worktree with (Process, Preopens) {
-    let root = fs::normalize(fs::join(repo, tree)).unwrap();
+    let root = fs::Path::parse(`${*repo}/${*tree}`).unwrap().to_string();
     // Either half may outlive the other when one is removed by hand: git's
     // record of the worktree, or its directory.
     let recorded = if fs::exists(&root) { worktree_git_dir(repo, &root) } else { null };
@@ -125,7 +125,7 @@ test "a submodule the tree does not keep is emptied" {
         full.extend(&args);
         return git(full);
     };
-    fs::write(fs::join(sub, "lib.rs"), &"").unwrap();
+    fs::write(`${sub}/lib.rs`, &"").unwrap();
     committed(sub, ["init", "--quiet"]);
     committed(sub, ["add", "."]);
     committed(sub, ["commit", "--quiet", "-m", "s"]);
@@ -137,8 +137,8 @@ test "a submodule the tree does not keep is emptied" {
 
     let tree = checkout_at(&repo, &"tree", &head);
     // As an earlier review left it: checked out, and written to.
-    let checkout = checkout_at(&fs::join(repo, "vendor/s"), &"../../tree/vendor/s", &recorded).root;
-    fs::write(fs::join(&checkout, "planted.rs"), &"").unwrap();
+    let checkout = checkout_at(&`${repo}/vendor/s`, &"../../tree/vendor/s", &recorded).root;
+    fs::write(`${checkout}/planted.rs`, &"").unwrap();
     let submodules = tree.submodules();
     assert submodules == [
         ["vendor/s", recorded],
@@ -146,7 +146,7 @@ test "a submodule the tree does not keep is emptied" {
 
     drop_other_submodules(&repo, &tree.root, &submodules, &[]);
     assert !fs::exists(&checkout);
-    assert worktree_git_dir(&fs::join(repo, "vendor/s"), &checkout) matches { null };
+    assert worktree_git_dir(&`${repo}/vendor/s`, &checkout) matches { null };
 }
 
 /// A worktree a reviewer writes into, and the git directory its repository
@@ -230,14 +230,14 @@ fn worktree_git_dir(repo: &String, root: &String) -> Option<String> with (Proces
         .collect();
     // git records a worktree by the absolute path of its `.git`, and only
     // `repo` can be asked for one: `root`'s is reached from where `repo` is.
-    let repo_path = fs::normalize(repo).unwrap();
-    let cwd = if repo_path == "" {
+    let repo_path = fs::Path::parse(repo).unwrap();
+    let cwd = if repo_path.is_preopen() {
         common[2];
     } else {
         common[2].strip_suffix(`/${repo_path}`).expect("the repository must be its own toplevel").to_string();
     };
-    let wanted = `${cwd}/${fs::normalize(root).unwrap()}/.git`;
-    let records = fs::join(fs::join(repo, &common[0]), "worktrees");
+    let wanted = `${cwd}/${fs::Path::parse(root).unwrap()}/.git`;
+    let records = `${*repo}/${common[0]}/worktrees`;
     let entries = match fs::read_dir(&records) {
         Ok(entries) => entries,
         Err(e) && e.kind matches { _::NotFound } => {
@@ -247,7 +247,7 @@ fn worktree_git_dir(repo: &String, root: &String) -> Option<String> with (Proces
     };
     for let entry of entries {
         // git takes a record without one for a worktree to prune.
-        let names = match fs::read_to_string(fs::join(fs::join(&records, &entry.name), "gitdir")) {
+        let names = match fs::read_to_string(`${records}/${entry.name}/gitdir`) {
             Ok(names) => names,
             Err(e) && e.kind matches { _::NotFound } => {
                 continue;
@@ -276,8 +276,8 @@ fn drop_other_submodules(
             continue;
         }
         fs::remove_dir_all(`${*root}/${path}`).unwrap();
-        let owner = fs::join(repo, &path);
-        if fs::exists(fs::join(&owner, ".git")) {
+        let owner = `${*repo}/${path}`;
+        if fs::exists(`${owner}/.git`) {
             git(["-C", owner, "worktree", "prune"]);
         }
     }
@@ -359,7 +359,9 @@ fn programs_in(dirs: &List<String>) -> List<String> with Process {
     // A link to nothing fails the run and is not a program: what `find`
     // printed is still the answer.
     let found = Command::new("find").args(args).output().unwrap().stdout;
-    return String::from_utf8_lossy(found).lines().map(|path| fs::file_name(path).unwrap().to_string()).collect();
+    // `find` prints each path under the directory it was given, which may be
+    // absolute, so the name is what follows the last `/`.
+    return String::from_utf8_lossy(found).lines().map(|path| path.rsplit_once("/").unwrap().1.to_string()).collect();
 }
 
 test "a directory's programs are the files in it that can be executed" {
@@ -385,7 +387,7 @@ pub fn reset_snapshot(repo: &String, root: &String, sha: &String) with (Process,
     let built = tree.built(submodules);
     drop_other_submodules(repo, root, &submodules, &built);
     for let [path, recorded] of built {
-        Worktree::of(&fs::join(repo, &path), &`${*root}/${path}`).reset(&recorded);
+        Worktree::of(&`${*repo}/${path}`, &`${*root}/${path}`).reset(&recorded);
     }
 }
 

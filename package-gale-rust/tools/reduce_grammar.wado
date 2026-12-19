@@ -22,6 +22,11 @@ use { Preopens } from "core:fs";
 global LEXER: String = "package-gale-rust/assets/grammar/RustLexer.g4";
 global PARSER: String = "package-gale-rust/assets/grammar/RustParser.g4";
 
+/// The last name of `LEXER` or `PARSER`.
+fn file_name(grammar: &String) -> String {
+    return fs::Path::parse(grammar).unwrap().file_name().unwrap().to_string();
+}
+
 /// What runs beside each candidate's parser: the grammar's base ports, the
 /// bases over them, and a `run` that prints the mismatch `input` meets.
 fn driver(input: &String) -> String {
@@ -88,7 +93,7 @@ fn reported(
         [PARSER, *parser],
     ];
     for let [path, text] of &grammars {
-        fs::write(fs::join(fs::join(out_dir, "candidate"), fs::file_name(path).unwrap()), text).unwrap();
+        fs::write(`${*out_dir}/candidate/${file_name(path)}`, text).unwrap();
     }
     let Ok(source) = generate_from_g4(&grammars, PredictionMode::Verify) else {
         return null;
@@ -122,12 +127,12 @@ export(Command::run) fn run() with (Stderr, Environment, Exit, Preopens, EvalHos
     // Each candidate warns as the whole grammar does.
     set_log_level(Level::Error);
     let beside = driver(&input);
-    if let Err(e) = fs::create_dir_all(fs::join(&argv[1], "candidate")) {
+    if let Err(e) = fs::create_dir_all(`${argv[1]}/candidate`) {
         eprintln(`error: ${e}`);
         exit(2);
     }
     // A run that stopped resumes from the grammars it last kept.
-    let reduced_path = |path: &String| fs::join(&argv[1], fs::file_name(path).unwrap());
+    let reduced_path = |path: &String| `${argv[1]}/${file_name(path)}`;
     let latest = |path: &String| if fs::exists(reduced_path(path)) { read(&reduced_path(path)) } else { read(path) };
     let mut lexer = latest(&LEXER);
     let mut parser = latest(&PARSER);
@@ -144,11 +149,7 @@ export(Command::run) fn run() with (Stderr, Environment, Exit, Preopens, EvalHos
         tests += 1;
         let [path, text] = if *shrunk == LEXER { [LEXER, *lexer] } else { [PARSER, *parser] };
         let kept = reported(lexer, parser, &beside, &argv[1]) == Some(expected);
-        eprintln(`test ${tests}: ${fs::file_name(&path).unwrap()} ${text.len()} bytes: ${if kept {
-            "kept";
-        } else {
-            "rejected";
-        }}`);
+        eprintln(`test ${tests}: ${file_name(&path)} ${text.len()} bytes: ${if kept { "kept" } else { "rejected" }}`);
         if kept {
             fs::write(reduced_path(&path), &text).unwrap();
         }

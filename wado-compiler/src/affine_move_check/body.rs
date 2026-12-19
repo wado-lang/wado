@@ -1,8 +1,8 @@
 //! The move check over the TIR reify emits: a body takes a place's affine
 //! value where a `Move` wraps the read, and only there (WEP: Affine Types).
 //! The walk follows the paths the TIR spells, and judges each declaration
-//! once: a function's body, a test's, its parameter defaults in their holder,
-//! and a trait's default body in the trait's copy.
+//! once: a function's body, a test's, a global's initializer, its parameter
+//! defaults in their holder, and a trait's default body in the trait's copy.
 
 use std::ptr;
 
@@ -11,7 +11,7 @@ use crate::defs::DefId;
 use crate::divergence::{tir_expr_always_exits, tir_stmt_always_exits};
 use crate::elaborator::sem::types::DestructuringFallback;
 use crate::hashmap::{IndexMap, IndexSet};
-use crate::name::{LocalMethodName, is_compiler_minted};
+use crate::name::{LocalMethodName, global_init_target, is_compiler_minted};
 use crate::semantics::{ParamDestination, Semantics};
 use crate::tir::{
     CaptureSource, FunctionKind, TirBlock, TirCapture, TirExpr, TirExprKind, TirFunction, TirLocal,
@@ -130,7 +130,8 @@ fn note_fallbacks(sem: &Semantics, out: &mut [AffineMoveError]) {
 }
 
 /// A body the check judges, of the declaration it names: a function's, a
-/// trait's default, a default's holder, or a test's (`None`).
+/// trait's default, a default's holder, or a test's or a global initializer's
+/// (`None`).
 #[derive(Clone, Copy)]
 struct Judged(Option<DefId>);
 
@@ -145,11 +146,9 @@ fn judged(
     match function.kind {
         FunctionKind::Regular => match function.def_id {
             Some(def) => (!trait_defaults.contains(&def)).then_some(Judged(Some(def))),
-            None => module
-                .tests
-                .iter()
-                .any(|test| test.function_name == function.name)
-                .then_some(Judged(None)),
+            None => (global_init_target(&function.name).is_some()
+                || (module.tests.iter()).any(|test| test.function_name == function.name))
+            .then_some(Judged(None)),
         },
         FunctionKind::TraitDefault { of } | FunctionKind::DefaultHolder { of, .. } => {
             Some(Judged(Some(of)))
