@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797640915404,
+  "lastUpdate": 1797642253572,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -96285,6 +96285,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/0877ccb2d868c351ddfdb5abe015c1a15eebc9b1"
         },
         "date": 1797640914530,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3512,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7693,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25831,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346981,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5448b4068977e1c4163692b251f337a6c9701092",
+          "message": "Merge pull request #3126 from wado-lang/claude/world-of-a-member-1797551971\n\nfeat(compiler): every package member is checked against the world it is given",
+          "timestamp": "2026-12-19T09:25:04+09:00",
+          "tree_id": "fe7da39e465584cd1dc7b850b8cd3125fde36483",
+          "url": "https://github.com/wado-lang/wado/commit/5448b4068977e1c4163692b251f337a6c9701092"
+        },
+        "date": 1797642253155,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
