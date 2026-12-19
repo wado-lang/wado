@@ -79,6 +79,28 @@ report against a `where` clause.
 The bound adds to `Assoc`'s declared bounds and never removes one. A subtrait
 narrows its supertrait's associated type this way, and does not redeclare it.
 
+### Affinity in an associated type bound
+
+An associated type bound reads the `affine` mark as a type parameter and an
+associated type declaration read it. An unmarked bound, `Trait<Assoc: A>`,
+requires `Assoc` to be not affine. A marked one, `Trait<affine Assoc: A>`,
+admits an affine `Assoc`. One rule then holds wherever a type is introduced or
+bounded: unmarked is not affine, and `affine` is affine or not.
+
+A bound that leaves `Assoc` out narrows nothing, so `Assoc` keeps what its
+declaration says.
+
+The cost is a mark on every bound that names an associated type declared
+affine, which a bound that only wants `A` writes as well. That is the trade
+taken: a reader learns one reading of the mark rather than a different one per
+position. Forgetting the mark is not silent either: the bound then requires a
+type that is not affine, and an impl binding an affine one is a compile error
+at that impl.
+
+`Copyable` stays `internal`. Under this rule an unmarked position already says
+"not affine", so a public `Copyable` would be a second way to write it, and a
+writer would have to choose between the two.
+
 ### The indexing traits on one element type
 
 A trait `Index<I>` names the element type a container holds at key `I`, and
@@ -89,22 +111,25 @@ and each bounds `Output` by what its access needs:
 pub affine trait Index<IndexType> with () {
     affine type Output;
 }
-pub affine trait IndexValue<IndexType>: Index<IndexType, Output: Copyable> with () {
-    fn index_value(&self, index: IndexType) -> Self::Output;
-}
 pub affine trait IndexAssign<IndexType>: Index<IndexType> with () {
     fn index_assign(&mut self, index: IndexType, value: Self::Output);
 }
-pub affine trait IndexRef<IndexType>: Index<IndexType, Output: Ref> with () {
+pub affine trait IndexRef<IndexType>: Index<IndexType, affine Output: Ref> with () {
     fn index_ref(&self, index: IndexType) -> &Self::Output;
 }
-pub affine trait IndexRefMut<IndexType>: IndexRef<IndexType, Output: RefMut> with () {
+pub affine trait IndexRefMut<IndexType>: IndexRef<IndexType, affine Output: RefMut> with () {
     fn index_ref_mut(&mut self, index: IndexType) -> &mut Self::Output;
 }
 ```
 
-`IndexValue`'s `Output: Copyable` says what its non-affine `type Output` says
-today: it hands out a copy, so the element must be copyable.
+`IndexAssign` leaves `Output` as `Index` declares it. `IndexRef` and
+`IndexRefMut` add a bound, and write `affine` to keep an affine element, since
+`List<affine T>` lends one by reference.
+
+`IndexValue` narrows `Output` to not affine and adds no trait. That keeps what
+its unmarked `type Output` says today: it hands out a copy, so the element must
+not be affine. How a bound names an associated type without naming a trait is
+not settled; see Known gaps.
 
 `IndexRefMut` sits under `IndexRef` because every element that can be lent by
 `&mut` can be lent by `&`. `RefMut: Ref` makes the narrowing consistent.
@@ -132,22 +157,28 @@ supertrait's associated type through a subtrait already compiles.
 ## Roadmap
 
 1. Associated type bounds: parsed, checked at the impl that answers the bound,
-   and implied in each of the three positions. Done when e2e fixtures state each
-   position, an impl that fails the bound, and a body that relies on the implied
-   bound. The rule moves into `docs/spec-traits.md`.
-2. `Index<I>` and the four subtraits in `core:prelude`, with an `Index` impl for
-   each container and key: `List`, `Array`, `Slice`, `HashMap`, `TreeMap`, and
-   `package-loam`'s `Values`. Done when `enforce_index_outputs_agree` is gone,
-   its fixtures report the supertrait obligation instead, and
+   and implied in each of the three positions, with the `affine` mark read as
+   above. Done when e2e fixtures state each position, an impl that fails the
+   bound, an unmarked bound refusing an affine type, and a body that relies on
+   the implied bound. The rule moves into `docs/spec-traits.md`, and the reading
+   of `affine` into `docs/spec-affine.md`.
+2. `Index<I>` in `core:prelude`, with `IndexAssign`, `IndexRef` and
+   `IndexRefMut` as its subtraits, and an `Index` impl for each container and
+   key: `List`, `Array`, `Slice`, `HashMap`, `TreeMap`, and `package-loam`'s
+   `Values`. `IndexValue` joins once the first known gap is closed. Done when
+   `enforce_index_outputs_agree` checks nothing the supertrait obligation
+   answers, its fixtures for those traits report the obligation instead, and
    `docs/spec-standard-traits.md` states the traits as above in place of the
    independence sentence.
 
 ## Known gaps
 
-- `Copyable` is `internal` to the prelude's package. `IndexValue`'s supertrait
-  clause can name it, but a user trait cannot narrow an associated type to the
-  copyable ones the same way. Whether an `affine` associated type narrowed by
-  `Copyable` is one rule with a non-affine one is not settled.
+- A bound has no spelling that names an associated type with no trait, so it
+  cannot narrow an affine one to not affine alone. `Trait<Assoc>` already reads
+  as a positional argument naming a type `Assoc`. `IndexValue`'s supertrait
+  clause needs that narrowing, so until it is spelled `IndexValue` keeps its own
+  unmarked `type Output`, and the rule that its `Output` agrees with the other
+  traits' stays a separate check for it.
 - A newtype inherits its base's indexing impls. How a newtype's own `IndexRef`
   meets its `Index` obligation, through its own `Index` impl or through the one
   it inherits, is not settled.
