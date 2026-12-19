@@ -38,6 +38,20 @@ fn local_index(local: WirLocalId) -> u32 {
     u32::try_from(local.index()).unwrap()
 }
 
+/// A GC type of the rec group. Wado emits no shared type and no descriptor.
+fn gc_subtype(is_final: bool, supertype_idxs: Vec<u32>, inner: CompositeInnerType) -> SubType {
+    SubType {
+        is_final,
+        supertype_idxs,
+        composite_type: CompositeType {
+            inner,
+            shared: false,
+            descriptor: None,
+            describes: None,
+        },
+    }
+}
+
 fn imported_memory_count(wir: &WirPackage) -> usize {
     wir.imports
         .iter()
@@ -242,10 +256,10 @@ impl<'a> WirEmitter<'a> {
                     self.build_variant_subtypes(v, wir_idx, &mut gc_subtypes);
                 }
                 WirTypeDef::Array(a) => {
-                    self.build_array_subtype(a, wir_idx, &mut gc_subtypes);
+                    self.build_array_subtype(a, &mut gc_subtypes);
                 }
                 WirTypeDef::Func(f) => {
-                    self.build_func_subtype(f, wir_idx, &mut gc_subtypes);
+                    self.build_func_subtype(f, &mut gc_subtypes);
                 }
                 WirTypeDef::Enum(_) | WirTypeDef::Flags(_) => {
                     unreachable!("an enum or flags type has no type section entry")
@@ -356,29 +370,23 @@ impl<'a> WirEmitter<'a> {
         gc_func_types
     }
 
-    fn emit_standalone_func_type(&mut self, types: &mut TypeSection, f: &WirFuncType) {
-        let params: Vec<ValType> = f
-            .params
-            .iter()
-            .map(|t| self.wir_type_to_val_type(t))
-            .collect();
-        let results: Vec<ValType> = f
-            .results
-            .iter()
-            .map(|t| self.wir_type_to_val_type(t))
-            .collect();
-        types.ty().function(params, results);
+    fn wasm_func_type(&self, f: &WirFuncType) -> wasm_encoder::FuncType {
+        let params = f.params.iter().map(|t| self.wir_type_to_val_type(t));
+        let results = f.results.iter().map(|t| self.wir_type_to_val_type(t));
+        wasm_encoder::FuncType::new(params, results)
+    }
+
+    fn emit_standalone_func_type(&self, types: &mut TypeSection, f: &WirFuncType) {
+        types.ty().func_type(&self.wasm_func_type(f));
     }
 
     fn build_struct_subtype(
-        &mut self,
+        &self,
         s: &WirStructType,
         wir_idx: u32,
         extended: &IndexSet<u32>,
         subtypes: &mut Vec<SubType>,
     ) {
-        debug_assert!(self.type_index_map.contains_key(&wir_idx));
-
         let fields: Vec<FieldType> = s
             .fields
             .iter()
@@ -388,136 +396,79 @@ impl<'a> WirEmitter<'a> {
             })
             .collect();
 
-        // Resolve the optional supertype to its already-emitted Wasm type
-        // index. Pre-pass `pre_assign_type_indices` ensures every WirTypeId
-        // is mapped before any struct uses it as a supertype.
+        // `pre_assign_type_indices` maps every type before any is emitted.
         let supertype_idxs = s
             .supertype
             .iter()
-            .map(|st_id| {
-                *self.type_index_map.get(&st_id.index()).unwrap_or_else(|| {
-                    panic!(
-                        "supertype WIR type id {} ({}) not pre-assigned in type_index_map",
-                        st_id.index(),
-                        st_id.fq()
-                    )
-                })
-            })
+            .map(|st_id| self.resolve_type_index(st_id.index()))
             .collect();
 
         // A cast to a final type is one compare in wasmtime, where a cast to
         // any other calls out on a mismatch.
-        subtypes.push(SubType {
-            is_final: !extended.contains(&wir_idx),
+        subtypes.push(gc_subtype(
+            !extended.contains(&wir_idx),
             supertype_idxs,
-            composite_type: CompositeType {
-                inner: CompositeInnerType::Struct(StructType {
-                    fields: fields.into_boxed_slice(),
-                }),
-                shared: false,
-                descriptor: None,
-                describes: None,
-            },
-        });
+            CompositeInnerType::Struct(StructType {
+                fields: fields.into_boxed_slice(),
+            }),
+        ));
     }
 
     fn build_variant_subtypes(
-        &mut self,
+        &self,
         v: &WirVariantType,
         wir_idx: u32,
         subtypes: &mut Vec<SubType>,
     ) {
-        let base_type_idx = self.type_index_map[&wir_idx];
+        let base_type_idx = self.resolve_type_index(wir_idx);
+        let tag = FieldType {
+            element_type: StorageType::Val(ValType::I32),
+            mutable: false,
+        };
 
-        // Base struct type (non-final, no supertype)
-        subtypes.push(SubType {
-            is_final: false,
-            supertype_idxs: Vec::new(),
-            composite_type: CompositeType {
-                inner: CompositeInnerType::Struct(StructType {
-                    fields: Box::new([FieldType {
-                        element_type: StorageType::Val(ValType::I32),
-                        mutable: false,
-                    }]),
-                }),
-                shared: false,
-                descriptor: None,
-                describes: None,
-            },
-        });
-
-        // Case subtypes
+        // The base holds the tag alone, and each case extends it.
+        subtypes.push(gc_subtype(
+            false,
+            Vec::new(),
+            CompositeInnerType::Struct(StructType {
+                fields: Box::new([tag]),
+            }),
+        ));
         for case in &v.cases {
-            let mut fields = vec![FieldType {
-                element_type: StorageType::Val(ValType::I32),
+            let payload = case.payload.iter().map(|ty| FieldType {
+                element_type: self.wir_type_to_storage_type(ty),
                 mutable: false,
-            }];
-            for payload_ty in &case.payload {
-                fields.push(FieldType {
-                    element_type: self.wir_type_to_storage_type(payload_ty),
-                    mutable: false,
-                });
-            }
-
-            subtypes.push(SubType {
-                is_final: true,
-                supertype_idxs: vec![base_type_idx],
-                composite_type: CompositeType {
-                    inner: CompositeInnerType::Struct(StructType {
-                        fields: fields.into_boxed_slice(),
-                    }),
-                    shared: false,
-                    descriptor: None,
-                    describes: None,
-                },
             });
+            subtypes.push(gc_subtype(
+                true,
+                vec![base_type_idx],
+                CompositeInnerType::Struct(StructType {
+                    fields: std::iter::once(tag).chain(payload).collect(),
+                }),
+            ));
         }
     }
 
-    fn build_array_subtype(&mut self, a: &WirArrayType, wir_idx: u32, subtypes: &mut Vec<SubType>) {
-        debug_assert!(self.type_index_map.contains_key(&wir_idx));
-
+    fn build_array_subtype(&self, a: &WirArrayType, subtypes: &mut Vec<SubType>) {
         // List element types must be nullable for `array.new_default` (defaultability).
         // We add `ref.as_non_null` after `array.get` for ref-type elements.
         let storage_type = self.wir_type_to_storage_type(&a.element_type.clone().as_nullable());
-        subtypes.push(SubType {
-            is_final: true,
-            supertype_idxs: Vec::new(),
-            composite_type: CompositeType {
-                inner: CompositeInnerType::Array(wasm_encoder::ArrayType(FieldType {
-                    element_type: storage_type,
-                    mutable: a.mutable,
-                })),
-                shared: false,
-                descriptor: None,
-                describes: None,
-            },
-        });
+        subtypes.push(gc_subtype(
+            true,
+            Vec::new(),
+            CompositeInnerType::Array(wasm_encoder::ArrayType(FieldType {
+                element_type: storage_type,
+                mutable: a.mutable,
+            })),
+        ));
     }
 
-    fn build_func_subtype(&mut self, f: &WirFuncType, wir_idx: u32, subtypes: &mut Vec<SubType>) {
-        debug_assert!(self.type_index_map.contains_key(&wir_idx));
-
-        let params: Vec<ValType> = f
-            .params
-            .iter()
-            .map(|t| self.wir_type_to_val_type(t))
-            .collect();
-        let results: Vec<ValType> = f
-            .results
-            .iter()
-            .map(|t| self.wir_type_to_val_type(t))
-            .collect();
-        subtypes.push(SubType {
-            is_final: true,
-            supertype_idxs: Vec::new(),
-            composite_type: CompositeType {
-                inner: CompositeInnerType::Func(wasm_encoder::FuncType::new(params, results)),
-                shared: false,
-                descriptor: None,
-                describes: None,
-            },
-        });
+    fn build_func_subtype(&self, f: &WirFuncType, subtypes: &mut Vec<SubType>) {
+        subtypes.push(gc_subtype(
+            true,
+            Vec::new(),
+            CompositeInnerType::Func(self.wasm_func_type(f)),
+        ));
     }
 
     // === Import Section ===
@@ -607,7 +558,7 @@ impl<'a> WirEmitter<'a> {
     }
 
     fn build_func_index_map(&mut self) {
-        debug_assert!(self.wir.defined_func_base >= self.func_index_offset);
+        assert!(self.wir.defined_func_base >= self.func_index_offset);
         // Import functions already have indices 0..import_func_count-1
         for i in 0..self.func_index_offset {
             self.func_index_map.insert(i, i);
@@ -631,7 +582,7 @@ impl<'a> WirEmitter<'a> {
     /// read returns a value the program never wrote.
     fn resolve_global(&self, name: &str) -> u32 {
         self.global_name_map.get(name).copied().unwrap_or_else(|| {
-            panic!(
+            unreachable!(
                 "[WIR emit] global '{name}' has no slot — an access to it outlived the \
                  declaration, so a pass dropped the global while leaving the access behind"
             )
@@ -1555,18 +1506,7 @@ impl<'a> WirEmitter<'a> {
                 then_body,
                 else_body,
             } => {
-                // Check for branch hint wrapper on the condition
-                let (actual_condition, hint) =
-                    if let WirInstr::BranchHint { likely, expr } = condition.as_ref() {
-                        (expr.as_ref(), Some(*likely))
-                    } else {
-                        (condition.as_ref(), None)
-                    };
-                self.emit_instr(f, actual_condition);
-                if let Some(likely) = hint {
-                    self.current_branch_hints
-                        .push((f.byte_len() as u32, likely));
-                }
+                self.emit_branch_condition(f, condition);
                 let bt = self.wir_type_to_block_type(result);
                 f.instruction(&Instruction::If(bt));
                 for instr in then_body {
@@ -1588,18 +1528,7 @@ impl<'a> WirEmitter<'a> {
                 f.instruction(&Instruction::Br(*depth));
             }
             WirInstr::BrIf { depth, condition } => {
-                // Check for branch hint wrapper on the condition, as for `If`.
-                let (actual_condition, hint) =
-                    if let WirInstr::BranchHint { likely, expr } = condition.as_ref() {
-                        (expr.as_ref(), Some(*likely))
-                    } else {
-                        (condition.as_ref(), None)
-                    };
-                self.emit_instr(f, actual_condition);
-                if let Some(likely) = hint {
-                    self.current_branch_hints
-                        .push((f.byte_len() as u32, likely));
-                }
+                self.emit_branch_condition(f, condition);
                 f.instruction(&Instruction::BrIf(*depth));
             }
             WirInstr::BrTable {
@@ -2071,7 +2000,7 @@ impl<'a> WirEmitter<'a> {
                     self.resolve_type_index(type_id.index()),
                 ));
             }
-            other => panic!(
+            other => unreachable!(
                 "non-const instruction in global initializer: {other:?}; \
                  a non-const init is an optimizer bug"
             ),
@@ -2085,7 +2014,7 @@ impl<'a> WirEmitter<'a> {
             .get(&wir_idx)
             .copied()
             .unwrap_or_else(|| {
-                panic!(
+                unreachable!(
                     "[WIR emit] in `{}`: WIR type {wir_idx} ({}) has no Wasm type index — either \
                      a pass dropped the type while leaving a use behind, or the use names a type \
                      kind that emits none (enum / flags)",
@@ -2113,12 +2042,10 @@ impl<'a> WirEmitter<'a> {
     /// only these narrow their `array.get` results back to non-null — a
     /// niche-optimized `Option<ref>` element is legitimately nullable.
     fn is_array_element_non_nullable_ref(&self, wir_type_idx: u32) -> bool {
-        let idx = wir_type_idx as usize;
-        idx < self.wir.types.len()
-            && matches!(
-                &self.wir.types[idx],
-                WirTypeDef::Array(arr) if arr.element_type.is_nonnull_ref()
-            )
+        matches!(
+            self.wir.types.get(wir_type_idx as usize),
+            Some(WirTypeDef::Array(arr)) if arr.element_type.is_nonnull_ref()
+        )
     }
 
     /// True when the array holds units. A unit has no Wasm value, yet each
@@ -2129,6 +2056,18 @@ impl<'a> WirEmitter<'a> {
             self.wir.types.get(wir_type_idx as usize),
             Some(WirTypeDef::Array(arr)) if matches!(arr.element_type, WirType::Unit)
         )
+    }
+
+    /// Emit the condition of an `if` or `br_if`. A hint around it is recorded
+    /// at the offset of the branch that follows.
+    fn emit_branch_condition(&mut self, f: &mut Function, condition: &WirInstr) {
+        let WirInstr::BranchHint { likely, expr } = condition else {
+            self.emit_instr(f, condition);
+            return;
+        };
+        self.emit_instr(f, expr);
+        self.current_branch_hints
+            .push((u32::try_from(f.byte_len()).unwrap(), *likely));
     }
 
     /// Emit `value` as an element of array type `wir_type_idx`.
@@ -2170,7 +2109,7 @@ impl<'a> WirEmitter<'a> {
             .get(&wir_func_idx)
             .copied()
             .unwrap_or_else(|| {
-                panic!(
+                unreachable!(
                     "[WIR emit] WIR function id {wir_func_idx} has no Wasm index — a pass dropped \
                      the function while leaving a reference to it behind"
                 )
