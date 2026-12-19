@@ -2064,7 +2064,7 @@ impl<'t, 's> Walker<'t, 's> {
         self.bind_pattern(pattern);
         // A tuple taken apart as it is built refers element by element.
         if let TirPattern::Tuple(elements, _) = pattern
-            && let TirExprKind::TupleLiteral { elements: values } = &value.kind
+            && let Some(values) = literal_fields(value)
             && values.len() == elements.len()
         {
             for (element, value) in elements.iter().zip(values) {
@@ -2284,7 +2284,7 @@ impl<'t, 's> Walker<'t, 's> {
                 }
                 self.bind_var(var);
                 if let Some(value) = value {
-                    if !is_mut && let TirExprKind::TupleLiteral { elements } = &value.kind {
+                    if !is_mut && let Some(elements) = literal_fields(value) {
                         let held = elements.iter().map(|element| self.owners_of(element));
                         self.shared.built_tuples.insert(var, held.collect());
                     }
@@ -2594,6 +2594,22 @@ fn forwarded_base(forwarded: &TirExpr) -> &TirExpr {
         unreachable!("a forwarded field is read off its base")
     };
     past_deref(base)
+}
+
+/// The elements of the tuple literal `value`, where each is one field of the
+/// tuple it builds. Until monomorphization a spread of a tuple holding a pack
+/// stands for several.
+fn literal_fields(value: &TirExpr) -> Option<&[TirExpr]> {
+    let TirExprKind::TupleLiteral { elements } = &value.kind else {
+        return None;
+    };
+    let one_each = elements.iter().all(|element| {
+        !matches!(
+            element.kind,
+            TirExprKind::TupleSpread { .. } | TirExprKind::TypePackExpansion { .. }
+        )
+    });
+    one_each.then_some(elements.as_slice())
 }
 
 /// Whether a value `pattern` matches stays whole: bound to one name, or dropped
