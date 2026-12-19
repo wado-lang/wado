@@ -648,21 +648,14 @@ fn unroll_factor<'a>(work: impl IntoIterator<Item = &'a WirInstr>) -> Option<usi
     let mut reads_array = false;
     let mut refused = false;
     for instr in work {
-        scan(instr, 0, &mut |node, nesting| {
+        instr.walk_labeled(0, &mut |node, nesting| {
             nodes += 1;
             reads_array |= matches!(node, WirInstr::ArrayGet { .. });
             refused |= match node {
                 WirInstr::Loop { .. } | WirInstr::Call { .. } | WirInstr::CallRef { .. } => true,
-                WirInstr::Br { depth } | WirInstr::BrIf { depth, .. } => {
-                    (nesting..nesting + 2).contains(depth)
-                }
-                WirInstr::BrTable {
-                    targets, default, ..
-                } => targets
-                    .iter()
-                    .chain(std::iter::once(default))
-                    .any(|depth| (nesting..nesting + 2).contains(depth)),
-                _ => false,
+                _ => node
+                    .branch_depths()
+                    .any(|depth| (nesting..nesting + 2).contains(&depth)),
             };
         });
     }
@@ -672,32 +665,6 @@ fn unroll_factor<'a>(work: impl IntoIterator<Item = &'a WirInstr>) -> Option<usi
     FACTORS
         .into_iter()
         .find(|factor| factor * nodes <= UNROLLED_NODES)
-}
-
-/// Visit `instr` and each node under it with the labels it sits inside of,
-/// counted from the loop body.
-fn scan(instr: &WirInstr, nesting: u32, f: &mut impl FnMut(&WirInstr, u32)) {
-    f(instr, nesting);
-    let inner = match instr {
-        WirInstr::Block { .. } | WirInstr::Loop { .. } => nesting + 1,
-        WirInstr::If { condition, .. } => {
-            scan(condition, nesting, f);
-            nesting + 1
-        }
-        _ => nesting,
-    };
-    match instr {
-        WirInstr::If {
-            then_body,
-            else_body,
-            ..
-        } => {
-            for child in then_body.iter().chain(else_body.iter().flatten()) {
-                scan(child, inner, f);
-            }
-        }
-        _ => instr.for_each_child(&mut |child| scan(child, inner, f)),
-    }
 }
 
 /// Whether `instr` computes from locals alone, writing nothing and trapping
