@@ -1717,19 +1717,22 @@ fn "sub/wir_xmodule_return_parser.wado/tokenize$specialized0"(input) {
     let $cse_250: bool;
     let $sroa_lexer_pos_241: i32;
     let cap: i32;
+    let first_char: char;
     let best_end: i32;
     let $licm_used_108: i32;
     let best_kind: i32;
-    let first_char: char;
     let $cse_110: i32;
     let $cse_251: bool;
+    let $cse_252: bool;
+    let $cse_253: bool;
+    let $cse_254: bool;
     let $licm_triv_kinds_107: ref "core:prelude/list.wado//List<i32>";
     let $licm_triv_starts_242: ref "core:prelude/list.wado//List<i32>";
     let $licm_triv_ends_243: ref "core:prelude/list.wado//List<i32>";
     let $licm_triv_chans_244: ref "core:prelude/list.wado//List<i32>";
-    let $licm_repr_109: ref Array<char>;
     let ts: ref "sub/wir_xmodule_return_parser.wado//TokenStream";
     let $sroa_lexer_chars_240: ref "core:prelude/list.wado//List<char>";
+    let $licm_repr_109: ref Array<char>;
     $sroa_lexer_chars_240 = "core:prelude/list.wado/core:prelude/list.wado/List<char>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/string.wado/StrCharIter>with()$specialized0"(struct.new "core:prelude/string.wado//StrCharIter" { repr: input.repr, used: 3, byte_index: 0 });
     $sroa_lexer_pos_241 = 0;
     ts = struct.new "sub/wir_xmodule_return_parser.wado//TokenStream" { kinds: struct.new "core:prelude/list.wado//List<i32>" { repr: builtin::array_new<i32>(local.tee cap(($sroa_lexer_chars_240.used / 4) + 1)), used: 0 }, starts: struct.new "core:prelude/list.wado//List<i32>" { repr: builtin::array_new<i32>(cap), used: 0 }, ends: struct.new "core:prelude/list.wado//List<i32>" { repr: builtin::array_new<i32>(cap), used: 0 }, triv_lo: struct.new "core:prelude/list.wado//List<i32>" { repr: builtin::array_new<i32>(cap), used: 0 }, triv_hi: struct.new "core:prelude/list.wado//List<i32>" { repr: builtin::array_new<i32>(cap), used: 0 }, chars: $sroa_lexer_chars_240, triv_kinds: struct.new "core:prelude/list.wado//List<i32>" { repr: builtin::array_new<i32>(cap), used: 0 }, triv_starts: struct.new "core:prelude/list.wado//List<i32>" { repr: builtin::array_new<i32>(cap), used: 0 }, triv_ends: struct.new "core:prelude/list.wado//List<i32>" { repr: builtin::array_new<i32>(cap), used: 0 }, triv_chans: struct.new "core:prelude/list.wado//List<i32>" { repr: builtin::array_new<i32>(cap), used: 0 }, flags: struct.new "core:prelude/list.wado//List<i32>" { repr: builtin::array_new<i32>(cap), used: 0 } };
@@ -1752,33 +1755,23 @@ fn "sub/wir_xmodule_return_parser.wado/tokenize$specialized0"(input) {
             }
             first_char = builtin::array_get_value<char>($licm_repr_109, $sroa_lexer_pos_241);
             $cse_110 = $sroa_lexer_pos_241 + 1;
-            if (((first_char == 9) | (first_char == 10)) | (first_char == 13)) | (first_char == 32) {
+            $cse_252 = first_char == 9;
+            $cse_253 = first_char == 10;
+            if select i32(select i32(select i32($cse_252, 1, $cse_253), 1, local.tee $cse_254(first_char == 13)), 1, first_char == 32) {
                 if local.tee $cse_250($inline_try_WS_0: block -> i32 {
                     if local.tee $cse_250($sroa_lexer_pos_241) >= $licm_used_108 {
                         break $inline_try_WS_0: -1;
                     }
-                    if (if (if (if if @unlikely(0 > $cse_250) {
+                    if select i32(select i32(select i32(if @unlikely(0 > $cse_250) {
                         cold_path;
                         "core:prelude/list.wado/core:prelude/list.wado/List<char>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($cse_250, $licm_used_108, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("sub/wir_xmodule_return_parser.wado:1110"), used: 39 });
                         unreachable;
-                    }; builtin::array_get_value<char>($licm_repr_109, $cse_250) == 32 -> i32 {
-                        1;
-                    } else {
-                        builtin::array_get_value<char>($licm_repr_109, $cse_250) == 9;
-                    }) -> i32 {
-                        1;
-                    } else {
-                        builtin::array_get_value<char>($licm_repr_109, $cse_250) == 13;
-                    }) -> i32 {
-                        1;
-                    } else {
-                        builtin::array_get_value<char>($licm_repr_109, $cse_250) == 10;
-                    }) == 0 {
+                    }; first_char == 32, 1, $cse_252), 1, $cse_254), 1, $cse_253) == 0 {
                         break $inline_try_WS_0: -1;
                     }
                     $cse_250 = $cse_250 + 1;
-                    b177: block {
-                        l178: loop {
+                    b174: block {
+                        l175: loop {
                             $inline_try_WS_0__rep_1: block {
                                 break_if $inline_try_WS_0__rep_1 $cse_250 >= $licm_used_108;
                                 break_if $inline_try_WS_0__rep_1 (if (if (if if @unlikely(0 > $cse_250) {
@@ -1799,9 +1792,9 @@ fn "sub/wir_xmodule_return_parser.wado/tokenize$specialized0"(input) {
                                     builtin::array_get_value<char>($licm_repr_109, $cse_250) == 10;
                                 }) == 0;
                                 $cse_250 = $cse_250 + 1;
-                                continue l178;
+                                continue l175;
                             };
-                            break b177;
+                            break b174;
                         };
                     };
                     break $inline_try_WS_0: $cse_250;
@@ -1818,7 +1811,7 @@ fn "sub/wir_xmodule_return_parser.wado/tokenize$specialized0"(input) {
                             cold_path;
                             "core:prelude/list.wado/core:prelude/list.wado/List<char>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($sroa_lexer_pos_241, $licm_used_108, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("sub/wir_xmodule_return_parser.wado:1128"), used: 39 });
                             unreachable;
-                        }; builtin::array_get_value<char>($licm_repr_109, $sroa_lexer_pos_241) != 40;
+                        }; first_char != 40;
                     }) {
                         break $inline_try_lit_lparen_21: -1;
                     }
@@ -1836,7 +1829,7 @@ fn "sub/wir_xmodule_return_parser.wado/tokenize$specialized0"(input) {
                             cold_path;
                             "core:prelude/list.wado/core:prelude/list.wado/List<char>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($sroa_lexer_pos_241, $licm_used_108, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("sub/wir_xmodule_return_parser.wado:1134"), used: 39 });
                             unreachable;
-                        }; builtin::array_get_value<char>($licm_repr_109, $sroa_lexer_pos_241) != 41;
+                        }; first_char != 41;
                     }) {
                         break $inline_try_lit_rparen_25: -1;
                     }
@@ -1954,8 +1947,8 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/i
     $licm_used_15 = self.used;
     $licm_repr_16 = self.repr;
     $hfs_byte_index_42 = self.byte_index;
-    b209: block {
-        l210: loop {
+    b206: block {
+        l207: loop {
             $inline_core_prelude_string_wado_StrCharIter_core_prelude_iter_wado_Iterator__next_sroa_return__0: block {
                 if $hfs_byte_index_42 >= $licm_used_15 {
                     $sroa_slot_13 = 0;
@@ -1998,9 +1991,9 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/i
             if $sroa_slot_13 == 1 {
                 n = n + 1;
             } else {
-                break b209: self.byte_index = $hfs_byte_index_42;
+                break b206: self.byte_index = $hfs_byte_index_42;
             }
-            continue l210;
+            continue l207;
         };
     };
     return n;
@@ -2209,9 +2202,9 @@ fn "sub/wir_xmodule_return_parser.wado/sub/wir_xmodule_return_parser.wado/Parser
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(kind, self_69, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("sub/wir_xmodule_return_parser.wado:337"), used: 38 });
         unreachable;
     }; s = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(local.tee kind(builtin::array_get_value<i32>(self.tokens.ends.repr, kind)) - index_6), used: 0 }; self_69 = local.tee self_255(self.tokens.chars).used; $licm_repr_48 = self_255.repr; $licm_repr_49 = s.repr; if (kind <= self_69) & (index_6 >= 0) {
-        b246: block {
-            l247: loop {
-                break_if b246 index_6 >= kind;
+        b243: block {
+            l244: loop {
+                break_if b243 index_6 >= kind;
                 $cse_83 = local.tee code_266(builtin::array_get_value<char>($licm_repr_48, index_6)) >>u 6;
                 $cse_84 = 128 | (code_266 & 63);
                 $cse_87 = code_266 >>u 12;
@@ -2259,13 +2252,13 @@ fn "sub/wir_xmodule_return_parser.wado/sub/wir_xmodule_return_parser.wado/Parser
                     };
                 };
                 index_6 = index_6 + 1;
-                continue l247;
+                continue l244;
             };
         };
     } else {
-        b254: block {
-            l255: loop {
-                break_if b254 index_6 >= kind;
+        b251: block {
+            l252: loop {
+                break_if b251 index_6 >= kind;
                 if @unlikely(index_6 >=u self_69) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<char>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(index_6, self_69, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("sub/wir_xmodule_return_parser.wado:330"), used: 38 });
@@ -2318,7 +2311,7 @@ fn "sub/wir_xmodule_return_parser.wado/sub/wir_xmodule_return_parser.wado/Parser
                     };
                 };
                 index_6 = index_6 + 1;
-                continue l255;
+                continue l252;
             };
         };
     }; local.tee out_35(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(49), used: 0 }).used = 9; builtin::array_copy<u8>(out_35.repr, 0, global:sub/wir_xmodule_return_parser.wado::$const_obj_2, 0, 9); kind = name.used; $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__2__$inline_core_prelude_string_wado_String__internal_push_string_2: block {
@@ -3031,11 +3024,11 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     $licm_repr_36 = self.repr;
     $licm_arith_37 = c <u 128;
     $hfs_used_39 = self.used;
-    b369: block {
-        l370: loop {
+    b366: block {
+        l367: loop {
             if i >= n {
                 self.used = $hfs_used_39;
-                break b369;
+                break b366;
             }
             $inline_core_prelude_string_wado_String__push_0: block {
                 if $licm_arith_37 {
@@ -3065,7 +3058,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
                 $hfs_used_39 = $hfs_used_39 + "core:prelude/string.wado/encode_char"($licm_repr_36, $hfs_used_39, c);
             };
             i = i + 1;
-            continue l370;
+            continue l367;
         };
     };
 }
@@ -3156,11 +3149,11 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<char>^core:prelude/iter.w
     $sroa_result_used_25 = 0;
     $licm_repr_28 = iter.repr;
     $hfs_byte_index_56 = iter.byte_index;
-    b380: block {
-        l381: loop {
+    b377: block {
+        l378: loop {
             if $hfs_byte_index_56 >= 3 {
                 iter.byte_index = $hfs_byte_index_56;
-                break b380;
+                break b377;
             }
             $cse_54 = $hfs_byte_index_56 + 1;
             $cse_55 = $hfs_byte_index_56 + 2;
@@ -3201,7 +3194,7 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<char>^core:prelude/iter.w
             }
             builtin::array_set<char>($sroa_result_repr_24, $sroa_result_used_25, b0);
             $sroa_result_used_25 = $sroa_result_used_25 + 1;
-            continue l381;
+            continue l378;
         };
     };
     return struct.new "core:prelude/list.wado//List<char>" { repr: $sroa_result_repr_24, used: $sroa_result_used_25 };

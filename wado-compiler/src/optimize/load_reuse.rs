@@ -17,8 +17,7 @@ use cranelift_entity::EntityRef;
 
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::lower::plan::value_copy::needs_value_copy;
-use crate::nir::NirUnaryOp;
-use crate::nir::{FuncId, FuncParts};
+use crate::nir::{FuncId, FuncParts, NirUnaryOp};
 use crate::nir_arena::{BlockId, Body, ExprId, ExprKind, NodeRef, Operand, StmtId, StmtKind};
 use crate::nir_engine::Engine;
 use crate::nir_package::NirPackage;

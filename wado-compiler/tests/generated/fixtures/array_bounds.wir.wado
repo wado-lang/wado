@@ -670,14 +670,15 @@ fn "array_bounds.wado/$cm_export__$test_2_write_then_read_at_a_constant_index"()
 }
 
 fn "array_bounds.wado/$cm_export__$test_3_a_repeated_index_is_checked_once"() {
-    let i: i32;
     let sum: i32;
+    let i: i32;
+    let a: i32;
     sum = 0;
     i = 0;
     b26: block {
         l27: loop {
             break_if b26 i >= 3;
-            sum = sum + (builtin::array_get_value<i32>(global:array_bounds.wado::$const_obj_3, i) + builtin::array_get_value<i32>(global:array_bounds.wado::$const_obj_3, i));
+            sum = sum + (local.tee a(builtin::array_get_value<i32>(global:array_bounds.wado::$const_obj_3, i)) + a);
             i = i + 1;
             continue l27;
         };
