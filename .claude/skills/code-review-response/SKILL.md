@@ -30,9 +30,10 @@ is posted.
    added. Remove every smell it added. Then weigh the whole branch the same
    way. A response that adds more smell than it removes is worse than none:
    revert it.
-6. Commit, invoke `/distill`, run the tests. The final report ends with this
-   sentence, and with no other: "Neither the branch nor the review response
-   added a smell."
+6. Commit, invoke `/distill`, run the tests. The final report ends with these
+   two sentences, and with no others: "Every place that decides what the rule
+   constrains now calls the one that decides it. Neither the branch nor the
+   review response added a smell."
 
 A finding that comes back means step 2's search missed: redo it from there.
 

@@ -23,6 +23,7 @@ use { args, env, eprint, eprintln, exit, Stdout, Stderr, Environment, Exit } fro
 use fs from "core:fs";
 use { Preopens } from "core:fs";
 use { Command, Process } from "core:process";
+use { Command as CliCommand } from "wasi:cli";
 use { Random } from "wasi:random";
 use { SystemClock } from "wasi:clocks";
 use {
@@ -234,7 +235,7 @@ ${tests}`;
     return Ok(());
 }
 
-export fn run() with (Stdout, Stderr, Environment, Preopens, Exit, Process, SystemClock, Random) {
+export(CliCommand::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit, Process, SystemClock, Random) {
     let arguments = args();
     let wanted = if arguments.is_empty() { "all" } else { arguments[0] };
     let mut chosen: List<Target> = [];

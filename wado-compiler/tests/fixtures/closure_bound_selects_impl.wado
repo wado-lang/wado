@@ -1,0 +1,51 @@
+// A closure bound is an upper bound: a function type fits under it where its
+// parameters and return agree and it performs no more. Impls kept apart by
+// their closure bounds are each selected by the function type held, through
+// a bound, a method call and a generic instance alike.
+
+trait Arity with () {
+    fn arity(&self) -> i32;
+}
+
+struct H<F> { f: F }
+
+impl<F: fn()> Arity for H<F> {
+    fn arity(&self) -> i32 { return 0; }
+}
+
+impl<F: fn(i32)> Arity for H<F> {
+    fn arity(&self) -> i32 { return 1; }
+}
+
+impl<F: fn(i32, i32) -> i32> Arity for H<F> {
+    fn arity(&self) -> i32 { return (self.f)(1, 1); }
+}
+
+fn arity_of<T: Arity>(t: &T) -> i32 { return t.arity(); }
+
+fn call_mut<F: fn mut(i32) -> i32>(mut f: F) -> i32 { return f(20); }
+
+fn zero() { }
+
+fn one(x: i32) { }
+
+fn add(a: i32, b: i32) -> i32 { return a + b; }
+
+test "a bound reaches the impl the held function fits" {
+    assert arity_of(&H { f: zero }) == 0;
+    assert arity_of(&H { f: one }) == 1;
+    assert arity_of(&H { f: add }) == 2;
+}
+
+test "a method call selects alike" {
+    assert H { f: zero }.arity() == 0;
+    assert H { f: |x: i32| { } }.arity() == 1;
+    assert H { f: |a: i32, b: i32| a * b + 1 }.arity() == 2;
+}
+
+test "a `fn` fits under a `fn mut` bound" {
+    let k = 1;
+    assert call_mut(|x| x + k) == 21;
+    let mut n = 0;
+    assert call_mut(|x| { n += x; return n; }) == 20;
+}

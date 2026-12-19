@@ -1,6 +1,7 @@
 //! Statement resolution (let, return, if, loop, break, continue, etc.).
 
 use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::ast::{
     self, AstId, AstVisitor, Block, BreakStmt, Condition, ConditionElement, Expr, ExprStmt,
@@ -44,6 +45,7 @@ use crate::name::{
 };
 use crate::primitive::PrimitiveType;
 use crate::resolve::Resolutions;
+use crate::source_place::Write;
 use crate::symbol_notation::render;
 use crate::tir::StructDef;
 use crate::{hashmap, tir};
@@ -178,10 +180,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Rc::make_mut(&mut self.tysys.data).publish(&self.sem.decls.local, &defs);
             self.sem.decls.fn_local_defs.extend(&defs);
         }
-        if let Some(solver) = &self.tysys.solver {
-            solver
+        if self.tysys.solver_built {
+            // Taken out of the table, which every clone of the type system
+            // shares, the solver extends in place rather than as a copy.
+            let mut solver = self
+                .tysys
+                .type_table
                 .borrow_mut()
-                .state_local(&self.tysys, &self.sem.decls.local, &defs);
+                .take_solver()
+                .expect("the table holds the built solver");
+            Arc::make_mut(&mut solver).state_local(&self.tysys, &self.sem.decls.local, &defs);
+            self.tysys.type_table.borrow_mut().set_solver(solver);
         }
         self.release_bounds(held);
         // A default is an expression over the whole block's types, so it waits
@@ -3266,9 +3275,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let walk = if matches!(iterable, ast::Expr::Ident(_)) {
             InPlaceWalk::EachTurn
         } else if self.borrows_in_place(iterable_type) {
-            if let ast::Expr::Index(index) = iterable {
-                self.resolve_mut_ref_element(index, ctx);
-            }
+            self.resolve_written(Write::Lend(iterable), ctx);
+            self.refuse_unscoped_elements(iterable, ctx);
             InPlaceWalk::Held
         } else {
             if reaches_element(iterable) {
@@ -3345,7 +3353,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                             &Receiver::RefTo(kind, name.head_only()),
                             trait_,
                         )
-                        .any(|entry| tt.impl_reaches_instance(entry, operand))
+                        .any(|entry| {
+                            self.tysys
+                                .impl_reaches_instance(&self.annotate_ctx, entry, operand)
+                        })
                 })
             })
     }

@@ -1,7 +1,7 @@
 //! The `unportable_import` lint: a component importing a module only a `wado`
 //! host links, built for a host that does not. See `docs/spec-diagnostics.md`.
 
-use crate::ast::{Item, attrs_allow, inner_attrs_allow, lint};
+use crate::ast::{attrs_allow, inner_attrs_allow, lint};
 use crate::attribute::WadoHost;
 use crate::compiler_host::DiagnosticSpan;
 use crate::hashmap::{IndexMap, IndexSet};
@@ -82,10 +82,7 @@ pub fn unportable_import_sites(
         if inner_attrs_allow(&module.inner_attributes, lint::UNPORTABLE_IMPORT) {
             continue;
         }
-        for item in &module.items {
-            let Item::Use(decl) = item else {
-                continue;
-            };
+        for decl in module.use_decls() {
             // A malformed asset path is analysis's to report.
             let Some(target) = sem.resolve_use(src, decl) else {
                 continue;
@@ -138,10 +135,8 @@ fn package_of(source: &ModuleSource) -> String {
 fn importers(sem: &Semantics) -> IndexMap<ModuleSource, Vec<&ModuleSource>> {
     let mut importers: IndexMap<ModuleSource, Vec<&ModuleSource>> = IndexMap::default();
     for (src, module) in &sem.modules {
-        for item in &module.items {
-            if let Item::Use(decl) = item
-                && let Some(target) = sem.resolve_use(src, decl)
-            {
+        for decl in module.use_decls() {
+            if let Some(target) = sem.resolve_use(src, decl) {
                 importers.entry(target).or_default().push(src);
             }
         }

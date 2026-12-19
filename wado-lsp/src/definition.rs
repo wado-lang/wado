@@ -9,7 +9,7 @@
 //! 5. Translate the resulting `AstId` into a [`DefinitionResult`].
 
 use serde::{Deserialize, Serialize};
-use wado_compiler::ast::{self, AstVisitor, Item, Literal, Module, UseItem};
+use wado_compiler::ast::{self, AstVisitor, Literal, Module, UseItem};
 use wado_compiler::module_path::resolve_import_with_entry;
 use wado_compiler::token::Span;
 
@@ -95,8 +95,7 @@ fn file_path_definition(ctx: &QueryContext, line: usize, col: usize) -> Option<D
 /// The file path at `(line, col)`: a `use` source string or namespace name,
 /// or an `#include_str` / `#include_bytes` argument.
 fn find_file_path_at_cursor(module: &Module, line: usize, col: usize) -> Option<String> {
-    for item in &module.items {
-        let Item::Use(use_decl) = item else { continue };
+    for use_decl in module.use_decls() {
         let names_module = |item: &UseItem| matches!(item, UseItem::Namespace { name_span, .. } if span_contains(name_span, line, col));
         if span_contains(&use_decl.source_span, line, col)
             || use_decl.items.iter().any(names_module)

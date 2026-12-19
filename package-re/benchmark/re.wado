@@ -6,6 +6,7 @@
 // each side's substring search.
 
 use { Stdout } from "core:cli";
+use { Command } from "wasi:cli";
 use { MonotonicClock } from "wasi:clocks";
 use { Benchmark } from "core:benchmark";
 use { measure } from "core:fuel";
@@ -129,7 +130,7 @@ test "fuel" {
     measure("re/lookbehind-captures", || sum_hours(&c.lookbehind_captures, &INPUT, 1));
 }
 
-export fn run() with (Stdout, MonotonicClock) {
+export(Command::run) fn run() with (Stdout, MonotonicClock) {
     let c = cases();
     check(&c);
     let mut b = Benchmark { name: "re", input_size: Option::Some(INPUT.len()) };

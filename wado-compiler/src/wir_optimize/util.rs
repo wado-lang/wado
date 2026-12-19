@@ -65,9 +65,7 @@ pub(super) fn collect_pinned_func_ids(module: &WirPackage) -> IndexSet<u32> {
 
     // RefFunc references in all function bodies
     for func in &module.functions {
-        if let Some(body) = &func.body {
-            collect_ref_funcs(body, &mut pinned);
-        }
+        collect_ref_funcs(&func.body, &mut pinned);
     }
 
     // Also check global initializers for RefFunc
@@ -266,12 +264,8 @@ impl CalleeWrites {
         for func in &module.functions {
             let mut own = Some(IndexSet::default());
             let mut calls = Vec::new();
-            if let Some(body) = &func.body {
-                for instr in body {
-                    direct_writes(module, instr, &mut own, &mut calls);
-                }
-            } else {
-                own = None;
+            for instr in &func.body {
+                direct_writes(module, instr, &mut own, &mut calls);
             }
             fields.push(own);
             callees.push(calls);
@@ -712,7 +706,7 @@ pub(super) fn for_each_function_type_id_slot(
     for local in func.locals.iter_mut() {
         for_each_type_id_in_wir_type(&mut local.ty, f);
     }
-    for instr in func.body.iter_mut().flatten() {
+    for instr in &mut func.body {
         for_each_type_id_slot(instr, f);
     }
 }

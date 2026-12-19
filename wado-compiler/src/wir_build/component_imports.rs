@@ -212,7 +212,7 @@ pub fn resolve_import_plan(
 
     // Phase 4: world-level function imports (Phase 9). Composed away by
     // `wasm-compose`, so they drop out of `imported_cm_interface_fqs`.
-    for func in registry.world_import_functions() {
+    for (_, func) in registry.world_import_functions() {
         push(
             &mut entries,
             func.cm_identifier(),

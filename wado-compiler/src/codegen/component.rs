@@ -301,7 +301,7 @@ pub fn build_component(
         }
     }
     // World functions (Phase 9) lower into the same `wasi` instance.
-    for func in project.cm_interface_registry.world_import_functions() {
+    for (_, func) in project.cm_interface_registry.world_import_functions() {
         let local_name = func.local_alias_name();
         if ctx.has_core_func(&local_name) {
             available_wasi_funcs.insert(local_name);
@@ -2293,11 +2293,13 @@ fn import_resource_defining_interface(
     // `types` interfaces have none; an interface that both defines a resource
     // and hands one out (`wasi:webgpu/webgpu#get-gpu`) does, and they are
     // imported exactly like any other interface function.
+    let of_resource = |f: &CmFunctionInfo| {
+        f.interface()
+            .is_some_and(|interface| resource_names.contains(interface.name.as_str()))
+    };
     let plain_funcs: Vec<&CmFunctionInfo> = all_funcs
         .iter()
-        .filter(|f| {
-            !resource_names.contains(f.interface_name.as_str()) && project.emits_cm_function(f)
-        })
+        .filter(|f| !of_resource(f) && project.emits_cm_function(f))
         .collect();
 
     let mut type_gen = import_type_gen(types_fq, project, ctx);
@@ -2358,10 +2360,9 @@ fn import_resource_defining_interface(
         let used_funcs: Vec<(String, String)> = all_funcs
             .iter()
             .filter(|f| {
-                if !resource_names.contains(f.interface_name.as_str()) {
-                    return false;
-                }
-                parse_resource_func(&f.wasi_func_name).is_some() && project.emits_cm_function(f)
+                of_resource(f)
+                    && parse_resource_func(&f.wasi_func_name).is_some()
+                    && project.emits_cm_function(f)
             })
             .chain(plain_funcs.iter().copied())
             .map(|f| (f.wasi_func_name.clone(), f.local_alias_name()))
@@ -2591,10 +2592,7 @@ fn compose_dependency_components(
     let world_funcs: Vec<(&WorldFunctionSite, &str)> = project
         .cm_interface_registry
         .world_import_functions()
-        .map(|func| {
-            let site = func.world.as_ref().expect("a world function has a site");
-            (site, func.wasi_func_name.as_str())
-        })
+        .map(|(site, func)| (site, func.wasi_func_name.as_str()))
         .collect();
     if dependency_fqs.is_empty() && world_funcs.is_empty() && providers.is_empty() {
         return Ok(program_bytes);
@@ -2774,9 +2772,9 @@ fn generate_cm_world_func_imports(
 ) {
     let no_resources = ResourceExports::default();
     let mut type_gen = CmTypeGen::new();
-    for func in project.cm_interface_registry.world_import_functions() {
+    for (site, func) in project.cm_interface_registry.world_import_functions() {
         let local_name = func.local_alias_name();
-        let label = func.cm_identifier();
+        let label = site.label.as_str();
         let func_type_name = format!("world-func-type-{label}");
 
         let mut val_type =
@@ -2811,7 +2809,7 @@ fn generate_cm_world_func_imports(
             .params(param_refs)
             .result(result_val);
 
-        let imported = builder.import(&label, wasm_encoder::ComponentTypeRef::Func(func_type));
+        let imported = builder.import(label, wasm_encoder::ComponentTypeRef::Func(func_type));
         ctx.bind_comp_func(&local_name, imported);
     }
 }
@@ -2839,7 +2837,7 @@ fn lower_wasi_functions(
     // World functions (Phase 9): canon-lower each like an interface method —
     // asynchronously when the dependency exports an `async func`, so the caller
     // drives the subtask through its `AsyncCall<T>`.
-    for func in project.cm_interface_registry.world_import_functions() {
+    for (_, func) in project.cm_interface_registry.world_import_functions() {
         let local_name = func.local_alias_name();
         if !ctx.has_comp_func(&local_name) {
             continue;

@@ -21,14 +21,7 @@ pub(super) fn relax_unset_nonnull_locals(module: &mut WirPackage) {
 
 /// [`relax_unset_nonnull_locals`] over one function.
 pub(super) fn relax_unset_nonnull_locals_in(func: &mut WirFunction) {
-    let WirFunction {
-        body: Some(body),
-        locals,
-        ..
-    } = func
-    else {
-        return;
-    };
+    let WirFunction { body, locals, .. } = func;
     // A parameter holds its argument from the entry.
     let mut candidates = Bits::new(locals.len());
     for (local, decl) in locals.declared() {

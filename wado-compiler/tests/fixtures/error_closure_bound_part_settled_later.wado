@@ -1,0 +1,14 @@
+// A closure bound whose part another argument settles is checked once it
+// settles: `F` is answered first, `T` by the second argument, and `fn(bool)`
+// does not fit under `fn(List<i32>)`, as with `consume::<i32, _>`.
+
+fn consume<T, F: fn(List<T>)>(f: F, x: T) { }
+
+fn wrong(x: bool) { }
+
+test {
+    consume(wrong, 1);
+}
+
+__DATA__
+{"compile_error": ":10:5: analysis error: type mismatch: expected 'fn(List<i32>) -> ()', found 'fn(bool) -> ()'"}

@@ -5,6 +5,7 @@
 //!     wado run -O2 --no-spectre-mitigation tools/cpu_expert_scaling.wado
 
 use { println, Stdout } from "core:cli";
+use { Command } from "wasi:cli";
 use { Benchmark } from "core:benchmark";
 use { Message, RequestError, Responder, encode, decode } from "core:message";
 use { spawn, Worker } from "core:worker";
@@ -31,7 +32,7 @@ fn computed(_request: Message) -> Message {
     return encode(&checksum).unwrap();
 }
 
-export fn run() with (Stdout, MonotonicClock, Worker, Responder) {
+export(Command::run) fn run() with (Stdout, MonotonicClock, Worker, Responder) {
     let mut workers: List<Responder> = [];
     for let _i of 0..<8 {
         workers.push(spawn(computed).unwrap());

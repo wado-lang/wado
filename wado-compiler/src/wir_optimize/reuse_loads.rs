@@ -435,14 +435,7 @@ pub(super) fn reuse_loads(module: &mut WirPackage, exec: &Executor) {
     let callees = CalleeWrites::of_module(module);
     let types = &module.types;
     exec.for_each_mut(&mut module.functions, |func| {
-        let WirFunction {
-            body: Some(body),
-            locals,
-            ..
-        } = func
-        else {
-            return;
-        };
+        let WirFunction { body, locals, .. } = func;
         let mut reuser = Reuser {
             types,
             callees: Some(&callees),

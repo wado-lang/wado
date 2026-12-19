@@ -1,5 +1,6 @@
-// A `&mut` subscript where only `IndexRef` answers would mint a `&mut` from the
-// `&Output` it hands out, on a type parameter as on a concrete container.
+// A `&mut` subscript where only `IndexRef` answers writes what it hands out,
+// and with no `IndexAssign` nothing stores that back, on a type parameter as on
+// a concrete container.
 
 fn first_len<B: IndexRef<i32, Output = String>>(names: &mut B) -> i32 {
     let name = &mut names[0];
@@ -12,4 +13,4 @@ export fn run() {
 }
 
 __DATA__
-{"compile_error": ":5:16: analysis error: cannot take &mut through immutable reference"}
+{"compile_error": ":6:21: analysis error: cannot write through an element of 'B': it has no IndexRefMut, and no IndexAssign to store the copy back"}

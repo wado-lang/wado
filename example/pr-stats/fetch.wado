@@ -1,0 +1,103 @@
+// Fetch every pull request of a GitHub repository into a JSON file, which
+// report.wado aggregates. Fetching is slow and aggregating is not, so the two
+// are separate: fetch once, then aggregate as often as you like.
+//
+// GITHUB_TOKEN in the environment authenticates the requests. Without it the
+// API allows 60 requests an hour, each page holding 100 pull requests.
+//
+// Usage:
+//   export GITHUB_TOKEN=$(gh auth token)
+//   wado run example/pr-stats/fetch.wado --repo wado-lang/wado --out prs.json
+
+use { eprintln, env, Stderr, Environment } from "core:cli";
+use { Client } from "wasi:http";
+use { Preopens } from "core:fs";
+use fs from "core:fs";
+use { to_bytes_pretty } from "core:json";
+use { from_env } from "core:args";
+use { HttpClient } from "core:http_client";
+use { PrRecord } from "./record.wado";
+
+struct Options {
+    repo: String = "wado-lang/wado",
+    out: String = "prs.json",
+}
+
+global PER_PAGE: i32 = 100;
+
+// What the API answers, as far as the record needs it. A deleted account's
+// pull request has a null `user`.
+
+struct User {
+    login: String,
+}
+
+struct PullRequest {
+    number: i32,
+    title: String,
+    state: String,
+    draft: bool = false,
+    user: Option<User> = null,
+    created_at: String,
+    closed_at: Option<String> = null,
+    merged_at: Option<String> = null,
+}
+
+export fn run() with (Stderr, Environment, Client, Preopens) {
+    let opts = from_env::<Options>().unwrap();
+
+    let mut headers: List<[String, String]> = [
+        ["accept", "application/vnd.github+json"],
+        ["x-github-api-version", "2022-11-28"],
+        ["user-agent", "wado-pr-stats"],
+    ];
+    if let Some(token) = env("GITHUB_TOKEN") {
+        headers.push(["authorization", `Bearer ${token}`]);
+    } else {
+        eprintln("GITHUB_TOKEN is not set: the API allows 60 requests an hour");
+    }
+    let client = HttpClient::new("https://api.github.com", { headers }).unwrap();
+
+    let mut records: List<PrRecord> = [];
+    let mut page = 1;
+    loop {
+        let mut res = client
+            .request(`/repos/${opts.repo}/pulls`, {
+                query: [
+                    ["state", "all"],
+                    ["sort", "created"],
+                    ["direction", "asc"],
+                    ["per_page", `${PER_PAGE}`],
+                    ["page", `${page}`],
+                ],
+            })
+            .unwrap();
+        if !res.ok() {
+            panic(`HTTP ${res.status}: ${res.text().unwrap()}`);
+        }
+        let prs = res.json::<List<PullRequest>>().unwrap();
+        for let pr of prs {
+            records.push(PrRecord {
+                number: pr.number,
+                title: pr.title,
+                author: match pr.user {
+                    Some(u) => u.login,
+                    null => "",
+                },
+                state: pr.state,
+                draft: pr.draft,
+                created_at: pr.created_at,
+                closed_at: pr.closed_at,
+                merged_at: pr.merged_at,
+            });
+        }
+        eprintln(`page ${page}: ${records.len()} pull requests`);
+        if prs.len() < PER_PAGE {
+            break;
+        }
+        page += 1;
+    }
+
+    fs::write(opts.out, &to_bytes_pretty(&records).unwrap()).unwrap();
+    eprintln(`wrote ${records.len()} pull requests to ${opts.out}`);
+}

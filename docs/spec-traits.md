@@ -42,6 +42,13 @@ An impl, with a trait or without one, is written for a type or for one
 reference to it (`impl Greet for &Person`, `impl &mut Person`). A reference to
 a reference (`&&Person`, `&mut &Person`) is a compile error there.
 
+An impl method takes and returns what its trait method declares, read at the
+impl. Its own type parameters require no more than the trait method's do: each
+bound the impl writes must follow from the trait's bounds on that parameter,
+directly or through a supertrait. A caller through the trait passes what the
+trait's bounds admit, so `fn call<T: Ord>` cannot implement `fn call<T: Eq>`,
+while `fn call<T: Eq>` implements `fn call<T: Ord>`, and so does `fn call<T>`.
+
 ### Supertraits
 
 A trait can require its implementors to implement other traits. `impl Ord for T`
@@ -1282,6 +1289,10 @@ export fn run() with Stdout {
     assert s.take(|| {}) == 1;
     assert s.take(|| { println("closure"); }) == 2;
     assert through_bound(&s) == 12;
+    // A subscript's element as the receiver waits for the closure too.
+    let xs: List<S> = [S {}];
+    assert xs[0].take(|| {}) == 1;
+    assert xs[0].take(|| { println("element"); }) == 2;
     // The candidates agree on the parameter types, which type `x`.
     assert s.apply(|x| x + 1) == 2;
     assert s.apply(|x| { println("printed"); return x; }) == 20;

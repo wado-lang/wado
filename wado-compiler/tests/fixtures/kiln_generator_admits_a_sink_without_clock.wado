@@ -1,0 +1,11 @@
+// The sink `wall_clock_generator.wado` installs, over the default `NoClock`:
+// its `C::now()` reads no clock, so the generator imports none.
+
+use { unstamped } from "./sub/kiln/value.schema"
+    with {
+        generator: { module: "./sub/kiln/no_clock_generator.wado" },
+    };
+
+test {
+    assert unstamped();
+}

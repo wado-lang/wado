@@ -6,8 +6,6 @@
 
 use std::borrow::Borrow;
 use std::cell::Cell;
-use std::cell::RefCell;
-use std::rc::Rc;
 use std::sync::Arc;
 
 use crate::ast::{self, AstVisitor, Item, Module, Type};
@@ -41,26 +39,19 @@ pub(super) fn namespace_imports_of(
     invocations: &InvocationIndex,
 ) -> NamespaceImports {
     let mut out = NamespaceImports::default();
-    for item in &module.items {
-        if let Item::Use(use_decl) = item {
-            let mut namespaces = use_decl.items.iter().filter_map(|use_item| match use_item {
-                ast::UseItem::Namespace { name: ns, .. } => Some(ns),
-                ast::UseItem::Simple { .. }
-                | ast::UseItem::InterfaceFunctions { .. }
-                | ast::UseItem::Wildcard => None,
-            });
-            if let Some(first) = namespaces.next()
-                && let Some(source) = resolve_use_decl_source(
-                    interner,
-                    from_module,
-                    use_decl,
-                    entry_module,
-                    invocations,
-                )
-            {
-                for ns in std::iter::once(first).chain(namespaces) {
-                    out.insert(ns.clone(), source.clone());
-                }
+    for use_decl in module.use_decls() {
+        let mut namespaces = use_decl.items.iter().filter_map(|use_item| match use_item {
+            ast::UseItem::Namespace { name: ns, .. } => Some(ns),
+            ast::UseItem::Simple { .. }
+            | ast::UseItem::InterfaceFunctions { .. }
+            | ast::UseItem::Wildcard => None,
+        });
+        if let Some(first) = namespaces.next()
+            && let Some(source) =
+                resolve_use_decl_source(interner, from_module, use_decl, entry_module, invocations)
+        {
+            for ns in std::iter::once(first).chain(namespaces) {
+                out.insert(ns.clone(), source.clone());
             }
         }
     }
@@ -68,7 +59,7 @@ pub(super) fn namespace_imports_of(
 }
 
 use super::scope::ParamRef;
-use super::solver_bridge::{Lowering, SolverBridge, lower_impls};
+use super::solver_bridge::{Lowering, lower_impls};
 use super::types::TypeError;
 use crate::trait_solver::{CoherenceError, ImplId, Program, coherence_errors};
 
@@ -582,8 +573,8 @@ pub(super) struct TraitDeclHeader {
 
 impl TraitDeclHeader {
     /// Report a reference to this trait writing more type arguments than it
-    /// declares parameters. An `fn`-bound parameter takes an argument though no
-    /// slot, an effect parameter takes neither, and a pack takes any surplus.
+    /// declares parameters. An effect parameter takes none, and a pack takes
+    /// any surplus.
     pub(super) fn surplus_type_args(&self, written: usize, span: Span) -> Option<TypeError> {
         if self.type_params.iter().any(|p| p.is_pack) {
             return None;
@@ -612,7 +603,7 @@ impl DeclaredDefaults {
         // One per argument a reference to the trait writes.
         let params: Vec<&ast::GenericParam> = params
             .iter()
-            .filter(|param| param.fills_impl_slot())
+            .filter(|param| param.is_real_type_param())
             .collect();
         Self {
             binders: params
@@ -934,9 +925,6 @@ pub struct TraitEnv {
     /// populated, the field is itself immutable; later phases either query
     /// it or replace the whole `TraitEnv` with a further-extended copy.
     pub(crate) synthesised: Option<SynthesisedImpls>,
-    /// The solver elaboration built, joined by [`Self::with_solver`] once
-    /// elaboration ends, so the phases after it ask what elaboration asked.
-    solver: Option<SolverBridge>,
 }
 
 /// Trait impls produced by the synthesis phase but not present in the AST.
@@ -1280,7 +1268,6 @@ impl TraitEnv {
             trait_impl_modules,
             concrete_trait_impl_modules,
             synthesised: None,
-            solver: None,
         });
         violations.extend(check_impl_coherence(&env, resolutions));
         violations.extend(variadic_targets);
@@ -1473,7 +1460,7 @@ impl TraitEnv {
     pub(super) fn trait_type_params(&self, trait_: DefId) -> Vec<&ast::GenericParam> {
         self.trait_decl_params(trait_)
             .iter()
-            .filter(|param| param.fills_impl_slot())
+            .filter(|param| param.is_real_type_param())
             .collect()
     }
 
@@ -2002,26 +1989,6 @@ impl TraitEnv {
         };
         env.synthesised = Some(synth_impls);
         Arc::new(env)
-    }
-
-    /// `prev` with the solver elaboration built. Each must be the unique
-    /// owner, as for [`Self::extend_with_synthesised`].
-    pub(crate) fn with_solver(prev: Arc<Self>, solver: Rc<RefCell<SolverBridge>>) -> Arc<Self> {
-        let Ok(mut env) = Arc::try_unwrap(prev) else {
-            panic!("with_solver: TraitEnv Arc must be uniquely owned")
-        };
-        let Ok(solver) = Rc::try_unwrap(solver) else {
-            panic!("with_solver: the solver must be uniquely owned")
-        };
-        env.solver = Some(solver.into_inner());
-        Arc::new(env)
-    }
-
-    /// The solver elaboration built.
-    pub(crate) fn solver(&self) -> &SolverBridge {
-        self.solver
-            .as_ref()
-            .expect("the solver joins the environment when elaboration ends")
     }
 }
 
@@ -2565,7 +2532,7 @@ fn check_variadic_impl_targets(
                 let beside = header
                     .type_params
                     .iter()
-                    .find(|param| param.fills_impl_slot() && !param.is_pack)?;
+                    .find(|param| param.is_real_type_param() && !param.is_pack)?;
                 TypeError::VariadicImplParamBesidePack {
                     param: beside.name.clone(),
                     span: header.span,
@@ -2583,7 +2550,7 @@ fn check_variadic_impl_targets(
 pub(super) fn inherent_impl_overlaps(
     defs: &DefTable,
     impl_headers: &IndexMap<DefId, ImplHeader>,
-    type_table: &TypeTable,
+    type_table: &mut TypeTable,
 ) -> Vec<(ModuleSource, TypeError)> {
     let mut by_target: IndexMap<name::Receiver, Vec<(&ImplHeader, TypeId)>> = IndexMap::default();
     for (def, header) in impl_headers {
@@ -2856,14 +2823,7 @@ pub(super) fn written_type_arg(ty: &ast::Type, resolutions: &Resolutions) -> nam
         _ => {
             let head = match head_site(ty).map(|site| resolutions.get(site)) {
                 Some(Resolution::Def(def)) => name::FqTypeName::of_head(resolutions.defs(), def),
-                // `<F: fn(...)>` is that signature, spelled as the type it is.
                 Some(Resolution::Binder(binder)) => {
-                    if let Some(sig) = resolutions.fn_bound_signature(binder) {
-                        return written_type_arg(
-                            &ast::Type::Function(Box::new(sig.clone())),
-                            resolutions,
-                        );
-                    }
                     written_binder(binder, &get_type_name_static(ty), resolutions)
                 }
                 // A projection names no type until its base is one, and the

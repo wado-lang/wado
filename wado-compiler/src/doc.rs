@@ -989,11 +989,8 @@ fn reexported_stdlib_module(module_name: &str, reexport_source: &str) -> &'stati
 /// Collect source paths from `pub use { ... } from "source"` declarations.
 fn collect_pub_use_sources(module: &Module) -> Vec<String> {
     let mut sources = IndexSet::default();
-    for item in &module.items {
-        if let Item::Use(u) = item
-            && u.visibility.is_public()
-            && !u.items.iter().any(|i| matches!(i, UseItem::Wildcard))
-        {
+    for u in module.use_decls() {
+        if u.visibility.is_public() && !u.items.iter().any(|i| matches!(i, UseItem::Wildcard)) {
             // A module re-exported by two statements is still one module, and
             // the names are collected across all of them; walking it twice
             // would publish every item it names twice.
@@ -1006,10 +1003,8 @@ fn collect_pub_use_sources(module: &Module) -> Vec<String> {
 /// Collect item names from `pub use { Name1, Name2 } from "..."` declarations.
 fn collect_pub_use_names(module: &Module) -> IndexSet<String> {
     let mut names = IndexSet::default();
-    for item in &module.items {
-        if let Item::Use(u) = item
-            && u.visibility.is_public()
-        {
+    for u in module.use_decls() {
+        if u.visibility.is_public() {
             for use_item in &u.items {
                 match use_item {
                     UseItem::Simple { name, alias, .. } => {
@@ -1144,10 +1139,8 @@ fn build_doc_const(c: &AssociatedConst) -> DocFunction {
 /// Collect `use _ from "..."` (side-effect import) source paths.
 fn collect_side_effect_import_sources(module: &Module) -> Vec<String> {
     let mut sources = Vec::new();
-    for item in &module.items {
-        if let Item::Use(u) = item
-            && u.items.iter().any(|i| matches!(i, UseItem::Wildcard))
-        {
+    for u in module.use_decls() {
+        if u.items.iter().any(|i| matches!(i, UseItem::Wildcard)) {
             sources.push(u.source.value.clone());
         }
     }

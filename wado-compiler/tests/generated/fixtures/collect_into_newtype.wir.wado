@@ -44,7 +44,7 @@ struct core:prelude/string.wado//StrSlice {  // TypeId(4)
     mut end: i32,
 }
 
-struct core:prelude/iter.wado//IterMap<core:prelude/string.wado/StrCharIter,fn mut(char)->u32> {  // TypeId(5)
+struct core:prelude/iter.wado//IterMap<core:prelude/string.wado/StrCharIter,fn(char)->u32> {  // TypeId(5)
     mut inner: ref "core:prelude/string.wado//StrCharIter",
     mut f: ref "canonical//CanonicalClosure_0",
 }
@@ -154,7 +154,7 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::char
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to" = fn(ref "core:prelude/string.wado//StrSlice", ref "core:prelude/string.wado//String");  // TypeId(53)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/string.wado/StrCharIter,fn mut(char)->u32>>with()" = fn(ref "core:prelude/iter.wado//IterMap<core:prelude/string.wado/StrCharIter,fn mut(char)->u32>") -> [ref Array<u32>, i32];  // TypeId(54)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/string.wado/StrCharIter,fn(char)->u32>>with()" = fn(ref "core:prelude/iter.wado//IterMap<core:prelude/string.wado/StrCharIter,fn(char)->u32>") -> [ref Array<u32>, i32];  // TypeId(54)
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/list.wado/$tmpl$59e16269228f9c88,[core:prelude/string.wado/String,i32,i32]>" = fn(ref "core:prelude/list.wado//$tmpl$59e16269228f9c88") -> ref "core:prelude/string.wado//String";  // TypeId(55)
 
@@ -364,7 +364,7 @@ fn "collect_into_newtype.wado/run"() with Stdout {
     }
     self_119 = struct.new "core:prelude/string.wado//StrCharIter" { repr: $sroa_s_repr_274, used: 2, byte_index: 0 };
     f_120 = global:core:builtin::$shared$collect_into_newtype.wado//$Closure_0$0;
-    multivalue_bind [$mv$codes$repr, $sroa_$temp_inline_core_prelude_string_wado_StrUtf8ByteIter_core_prelude_iter_wado_Iterator__collect_core_prelude_list_wado_List_u8___1_0_index_643] = "core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/string.wado/StrCharIter,fn mut(char)->u32>>with()"(struct.new "core:prelude/iter.wado//IterMap<core:prelude/string.wado/StrCharIter,fn mut(char)->u32>" { inner: self_119, f: struct.new "canonical//CanonicalClosure_0" { env: f_120, func: ref.func "closure/collect_into_newtype.wado/$closure_wrapper_0" } });
+    multivalue_bind [$mv$codes$repr, $sroa_$temp_inline_core_prelude_string_wado_StrUtf8ByteIter_core_prelude_iter_wado_Iterator__collect_core_prelude_list_wado_List_u8___1_0_index_643] = "core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/string.wado/StrCharIter,fn(char)->u32>>with()"(struct.new "core:prelude/iter.wado//IterMap<core:prelude/string.wado/StrCharIter,fn(char)->u32>" { inner: self_119, f: struct.new "canonical//CanonicalClosure_0" { env: f_120, func: ref.func "closure/collect_into_newtype.wado/$closure_wrapper_0" } });
     if @unlikely(0 >= $sroa_$temp_inline_core_prelude_string_wado_StrUtf8ByteIter_core_prelude_iter_wado_Iterator__collect_core_prelude_list_wado_List_u8___1_0_index_643) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(0, $sroa_$temp_inline_core_prelude_string_wado_StrUtf8ByteIter_core_prelude_iter_wado_Iterator__collect_core_prelude_list_wado_List_u8___1_0_index_643, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("collect_into_newtype.wado:20"), used: 28 });
@@ -946,7 +946,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/stri
     };
 }
 
-fn "core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/string.wado/StrCharIter,fn mut(char)->u32>>with()"(iter) {
+fn "core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/string.wado/StrCharIter,fn(char)->u32>>with()"(iter) {
     let b0: u32;
     let $hfs_byte_index_56: i32;
     let $sroa_slot_50: i32;
@@ -968,9 +968,9 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/iter.wa
     $hfs_byte_index_56 = $licm_inner_52.byte_index;
     b108: block {
         l109: loop {
-            $fused_$inline_core_prelude_iter_wado_IterMap_core_prelude_string_wado_StrCharIter_fn_mut_char___u32__core_prelude_iter_wado_Iterator__next_sroa_return__0: block {
-                $inline_core_prelude_iter_wado_IterMap_core_prelude_string_wado_StrCharIter_fn_mut_char___u32__core_prelude_iter_wado_Iterator__next_sroa_return__0__$fused_$inline_core_prelude_string_wado_StrCharIter_core_prelude_iter_wado_Iterator__next_sroa_return__0: block {
-                    break_if $inline_core_prelude_iter_wado_IterMap_core_prelude_string_wado_StrCharIter_fn_mut_char___u32__core_prelude_iter_wado_Iterator__next_sroa_return__0__$fused_$inline_core_prelude_string_wado_StrCharIter_core_prelude_iter_wado_Iterator__next_sroa_return__0 $hfs_byte_index_56 >= $licm_used_54;
+            $fused_$inline_core_prelude_iter_wado_IterMap_core_prelude_string_wado_StrCharIter_fn_char___u32__core_prelude_iter_wado_Iterator__next_sroa_return__0: block {
+                $inline_core_prelude_iter_wado_IterMap_core_prelude_string_wado_StrCharIter_fn_char___u32__core_prelude_iter_wado_Iterator__next_sroa_return__0__$fused_$inline_core_prelude_string_wado_StrCharIter_core_prelude_iter_wado_Iterator__next_sroa_return__0: block {
+                    break_if $inline_core_prelude_iter_wado_IterMap_core_prelude_string_wado_StrCharIter_fn_char___u32__core_prelude_iter_wado_Iterator__next_sroa_return__0__$fused_$inline_core_prelude_string_wado_StrCharIter_core_prelude_iter_wado_Iterator__next_sroa_return__0 $hfs_byte_index_56 >= $licm_used_54;
                     $inline_decode_char_at_1: block {
                         if local.tee b0(builtin::array_get_value<u8>($licm_repr_55, $hfs_byte_index_56)) <u 128 {
                             $sroa_slot_50 = 1;
@@ -1007,7 +1007,7 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/iter.wa
                     }
                     builtin::array_set<u32>($sroa_result_repr_13, $sroa_result_used_14, b0);
                     $sroa_result_used_14 = $sroa_result_used_14 + 1;
-                    break $fused_$inline_core_prelude_iter_wado_IterMap_core_prelude_string_wado_StrCharIter_fn_mut_char___u32__core_prelude_iter_wado_Iterator__next_sroa_return__0;
+                    break $fused_$inline_core_prelude_iter_wado_IterMap_core_prelude_string_wado_StrCharIter_fn_char___u32__core_prelude_iter_wado_Iterator__next_sroa_return__0;
                 };
                 $licm_inner_52.byte_index = $hfs_byte_index_56;
                 break b108;

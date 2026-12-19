@@ -14,6 +14,7 @@ use crate::escape::escape_string;
 use crate::hashmap::IndexMap;
 use crate::lexer::{LexError, WILDCARD};
 use crate::name::{UNIT_TYPE_NAME, repeated_element};
+use crate::path::is_cwd_relative;
 use crate::token::{Delimiter, Quote, Span};
 
 /// Identity of one `AstId` allocation space — one per parse. Each top-level
@@ -1364,6 +1365,33 @@ impl Module {
     /// Returns the inner attributes.
     pub fn inner_attributes(&self) -> &[InnerAttribute] {
         &self.inner_attributes
+    }
+
+    /// The functions it declares at its top level.
+    pub fn functions(&self) -> impl Iterator<Item = &Function> {
+        self.items.iter().filter_map(|item| {
+            let Item::Function(func) = item else {
+                return None;
+            };
+            Some(func)
+        })
+    }
+
+    /// The `use` declarations at its top level.
+    pub fn use_decls(&self) -> impl Iterator<Item = &UseDecl> {
+        self.items.iter().filter_map(|item| {
+            let Item::Use(use_decl) = item else {
+                return None;
+            };
+            Some(use_decl)
+        })
+    }
+
+    /// Whether it names its own world: a function of it maps to a world export
+    /// by `export(World::name)`.
+    #[must_use]
+    pub fn names_its_world(&self) -> bool {
+        self.functions().any(|func| !func.export_targets.is_empty())
     }
 
     /// Returns true if the module has the `#![no_prelude]` attribute.
@@ -2810,6 +2838,15 @@ impl ImportAttributes {
     #[must_use]
     pub fn is_generated(&self) -> bool {
         self.entries.contains_key(Self::GENERATOR)
+    }
+
+    /// The generator's `module`, where it names one by a relative path.
+    #[must_use]
+    pub fn generator_path(&self) -> Option<&str> {
+        let generator = self.get(Self::GENERATOR)?.as_object()?;
+        attr_value(generator, "module")
+            .and_then(AttrValue::as_str)
+            .filter(|module| is_cwd_relative(module))
     }
 
     /// Inline provider source (`with { provider: "./ext.wado" }`): a Wado file
@@ -5058,29 +5095,20 @@ impl GenericParam {
         !(self.is_effect && self.name == EFFECT_HOLE) && repeated_element(&self.name).is_none()
     }
 
-    /// Whether this param carries an `fn`-signature bound (`<F: fn(...)>`).
-    /// Such params are erased before codegen, so they occupy no positional
-    /// monomorphization slot.
-    pub fn has_fn_bound(&self) -> bool {
-        self.bounds.iter().any(|b| !b.names_a_trait())
+    /// The closure type bounding this param (`<F: fn(...)>`), the upper bound
+    /// its argument's own function type fits under. A pack takes none.
+    pub fn fn_bound(&self) -> Option<&FunctionType> {
+        if self.is_pack {
+            return None;
+        }
+        self.bounds.iter().find_map(|b| b.fn_signature.as_deref())
     }
 
     /// Whether this param occupies a dense, positional slot — the "real" type
     /// params monomorphization substitutes by index. Excludes effect params
-    /// (`effect E`) and `fn`-bound params (`<F: fn(...)>`), whose bound already
-    /// fixes them to a concrete function type. A *pack* consumes a slot
-    /// whatever it is bounded by, which is what registers it: both places that
-    /// assign slots resolve a pack's shape before they look at its bounds.
-    /// Single source for the projection rule shared by the annotate walk and
-    /// reify.
+    /// (`effect E`), which are no type. Single source for the projection rule
+    /// shared by the annotate walk and reify.
     pub fn is_real_type_param(&self) -> bool {
-        !self.is_effect && (self.is_pack || !self.has_fn_bound())
-    }
-
-    /// Whether this parameter of an `impl` head takes an argument position.
-    /// A `fn`-bound one can still be a target argument — `Holder<F>` puts `F`
-    /// at position 0 — so only an effect parameter, which is no type, is out.
-    pub fn fills_impl_slot(&self) -> bool {
         !self.is_effect
     }
 }
@@ -5397,6 +5425,18 @@ pub const EFFECT_HOLE: &str = WILDCARD;
 /// The params the source spells, skipping the one `with _` mints.
 pub fn written_params(params: &[GenericParam]) -> impl Iterator<Item = &GenericParam> {
     params.iter().filter(|p| p.is_written())
+}
+
+/// Whether `count` arguments, written flat, are a whole argument list for
+/// `params`: one per parameter, a pack taking any run of them.
+#[must_use]
+pub fn takes_written_args(params: &[GenericParam], count: usize) -> bool {
+    let written: Vec<&GenericParam> = written_params(params).collect();
+    if written.iter().any(|p| p.is_pack) {
+        count + 1 >= written.len()
+    } else {
+        count == written.len()
+    }
 }
 
 /// Trait declaration: `trait Foo { type Output; fn method(&self) -> Self::Output; }`

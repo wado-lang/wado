@@ -605,7 +605,7 @@ Three boundary invariants keep it that way:
   map sees the module's own walk with each tuple `for-of` element's entries
   already peeled out of it — not a stale answer but a missing one.
 - Single source for the projection rule. The "dense, real type params"
-  predicate (`!effect && !fn-bound`) that fixes positional monomorph slots
+  predicate (`!effect`) that fixes positional monomorph slots
   lives once, as `ast::GenericParam::is_real_type_param`, and the sites that
   filter call it rather than re-spell it.
 
@@ -1411,10 +1411,6 @@ Measured with
 `wado run -O2 package-windrow/src/main.wado -- --cache build/windrow [--min-tokens 100] wado-compiler/src/elaborator`,
 while Windrow lived in this repository. The installed binary reruns it as
 `windrow --cache build/windrow [--min-tokens 100] wado-compiler/src/elaborator`.
-
-An impl block's frame (`elaborator.rs`) re-spells `is_real_type_param` inline
-twice, as `is_pack || !has_fn_bound()` behind a `fills_impl_slot` filter.
-Everywhere else the projection rule has one source.
 
 Finishing it: each row is a mechanical merge, and none changes what the language
 accepts — the e2e corpus is the verification.

@@ -27,14 +27,7 @@ pub(super) fn coalesce_locals(module: &mut WirPackage, exec: &Executor) {
 /// any shares one.
 fn coalesce_function(func: &mut WirFunction) {
     relax_unset_nonnull_locals_in(func);
-    let WirFunction {
-        body: Some(body),
-        locals,
-        ..
-    } = func
-    else {
-        return;
-    };
+    let WirFunction { body, locals, .. } = func;
     let slot_of = plan_slots(body, locals);
     if slot_of
         .iter()

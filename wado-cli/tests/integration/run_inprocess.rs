@@ -8,6 +8,7 @@ use crate::common::project_root;
 use wado_cli::args::CliExit;
 use wado_cli::compile::{self, CompileOptions, OutputFormat};
 use wado_cli::knobs::{CompileKnobs, EmbedOptions, GraphKnobs, HostKnobs, OptLevel};
+use wado_compiler::world_registry::DEFAULT_WORLD;
 
 fn fixture(rel: &str) -> PathBuf {
     project_root().join(rel)
@@ -25,7 +26,7 @@ fn hello_compile_opts(output_path: &Path, format: Option<OutputFormat>) -> Compi
         host: HostKnobs::default(),
         graph: GraphKnobs::default(),
         embed: EmbedOptions::default(),
-        target_world: None,
+        target_world: Some(DEFAULT_WORLD.to_string()),
         lib_world: None,
         // Input is an explicit `.wado` file, so this is not manifest-driven.
         manifest_driven: false,

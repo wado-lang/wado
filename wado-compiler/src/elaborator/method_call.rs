@@ -18,14 +18,15 @@ use crate::tir::{
     FunctionRef, MonomorphInfo, ResolvedType, StructDef, TemplateId, TupleSlot, TypeArgMap, TypeId,
 };
 use crate::token::Span;
+use crate::trait_solver::param_runs;
 use crate::type_table::TypeTable;
 
 use super::call::{CallSolve, DefaultCallee, DefaultsAt, OwnSlots, SettledFrame, omits_a_default};
 use super::callee::StaticMethodRef;
 use super::coercion::ExpectedReturn;
-use super::expr::IndexAccess;
 use super::instantiate::{InstanceKind, Instantiation};
 use super::method_lookup::{MethodInferenceInput, settled_impl_args};
+use super::operators::receiver_subscripts_of;
 use super::pending_selection::{DispatchSite, PendingCall};
 use super::reflect::ReflectDispatch;
 use super::scope::{BoundsOf, ParamRef, ScopedBound};
@@ -48,6 +49,7 @@ use crate::elaborator::trait_env::BlanketReceiver;
 use crate::elaborator::types::{ImplMemberKind, RequiredTrait};
 use crate::name::FqTraitName;
 use crate::resolve::Resolution;
+use crate::source_place::Write;
 use crate::synthesis::template::{blanket_impl_args, ref_blanket_instance};
 use crate::unparse::unparse_type_into;
 
@@ -190,7 +192,6 @@ pub(super) struct MethodCallOutcome {
 /// trait-qualified static path, which file their own record.
 pub(super) struct DispatchedMethod {
     pub self_kind: ast::SelfKind,
-    pub is_ref_impl: bool,
     pub func: FunctionRef,
     /// The declaration dispatch chose. `None` for a builtin or an
     /// auto-derived method, which no declaration backs.
@@ -309,20 +310,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             owning_trait,
             trait_args,
             ..
-        } = tt.get(ty)
+        } = tt.get(ty).clone()
         else {
             return Vec::new();
         };
+        // Grouping a pack's run mints its tuple in the table.
+        drop(tt);
+        let declaring = self.declaring_space(owning_trait, &assoc_name, trait_args.as_deref());
+        let tt = self.tysys.type_table.borrow();
         let decl = self
             .tysys
             .trait_env
-            .assoc_type_decl(owning_trait, assoc_name)
+            .assoc_type_decl(&owning_trait, &assoc_name)
             .expect("a projection's trait declares its associated type");
         let written_self = Some(SelfBinding {
-            type_id: *param_id,
-            declaring_trait: Some(*owning_trait),
+            type_id: param_id,
+            declaring_trait: Some(owning_trait),
         });
-        let declaring = self.declaring_space(*owning_trait, assoc_name, trait_args.as_deref());
         let mut space = declaring.space.clone();
         let resolutions = &self.tysys.resolutions;
         space.extend(
@@ -332,7 +336,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .zip(args.iter().copied()),
         );
         let sig = tt
-            .assoc_type_sig(*owning_trait, assoc_name)
+            .assoc_type_sig(owning_trait, &assoc_name)
             .expect("a projection's signature is built before a method is looked up on it");
         // `sig.bounds` was read off these, one per bound naming a trait.
         let written: Vec<&ast::TraitBound> = decl
@@ -395,18 +399,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
         expected_type: Option<TypeId>,
     ) -> TypeId {
-        // Check for IndexMut desugaring: container[i].method() where method needs &mut self
-        // We need to detect this BEFORE resolving the receiver, because resolve_index
-        // would otherwise generate Index::index instead of IndexMut::index_mut
-        if let ast::Expr::Index(index_expr) = &method_call.receiver
-            && let Some(result) =
-                self.try_resolve_index_mut_method_call(index_expr, method_call, ctx, expected_type)
-        {
-            return result;
-        }
-
-        let mut dispatch = None;
-        let type_id = self.resolve_projection(
+        let subscripts: Vec<AstId> = receiver_subscripts_of(&method_call.receiver)
+            .iter()
+            .map(|index| index.id)
+            .collect();
+        let ctx = &mut ctx.marking_receiver(&subscripts);
+        self.resolve_projection(
             &method_call.receiver,
             ctx,
             expected_type,
@@ -415,7 +413,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             },
             |this, receiver, ctx| {
                 let type_args: Vec<TypeId> = this.resolve_turbofish_args(&method_call.type_args);
-                let outcome = this.resolve_method_call_with(
+                this.resolve_method_call_with(
                     MethodCallInput {
                         receiver,
                         receiver_ast: Some(&method_call.receiver),
@@ -430,28 +428,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         required_trait: None,
                     },
                     ctx,
-                );
-                dispatch = outcome.dispatch;
-                outcome.type_id
+                )
+                .type_id
             },
-        );
-
-        // A `&mut self` method mutates the element `xs[i]` names, so the
-        // receiver has to be that element. The desugar above owns every element
-        // a `&mut` writes through; for the rest a by-value copy would take the
-        // mutation and be thrown away. Record the aliasing subscript instead,
-        // which is the reference `&mut xs[i]` takes, and leave the write-back pass
-        // to write it back or refuse it.
-        if let ast::Expr::Index(index_expr) = &method_call.receiver
-            && dispatch.is_some_and(|dispatch| {
-                dispatch.self_kind == ast::SelfKind::MutRef && !dispatch.is_ref_impl
-            })
-            && self.index_element_denies_ref_mut(index_expr, ctx)
-        {
-            self.resolve_index_access(index_expr, ctx, IndexAccess::Mutable);
-        }
-
-        type_id
+        )
     }
 
     /// The `&mut T` a receiver that is a `Shared<T>`, a newtype over one or a
@@ -923,6 +903,22 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return MethodCallOutcome::no_dispatch(error);
         };
 
+        // Whether the receiver is read or written is the method's to say, so it
+        // is settled here, before the arguments. A `&mut self` method writes
+        // it, so a subscript the receiver place passes through is the `&mut`
+        // subscript an assignment takes: a copy would take the mutation and
+        // throw it away. The indexing traits a container implements at one key
+        // agree on the element, so the place written is of the type the
+        // method was found on.
+        if let Some(place) = receiver_ast {
+            if self_kind == ast::SelfKind::MutRef && !is_ref_impl {
+                self.resolve_written(Write::Receiver(place), ctx);
+            } else if self.refuse_unread_receiver(place, ctx) {
+                let error = self.resolve_args_without_callee(args_ast, ctx);
+                return MethodCallOutcome::no_dispatch(error);
+            }
+        }
+
         // An `#[unavailable]` reserves a name, not a signature, so checking the
         // arguments against its parameters would report on a shape that means
         // nothing.
@@ -1388,7 +1384,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // from leaking into the returned dispatch.
             Some(DispatchedMethod {
                 self_kind,
-                is_ref_impl,
                 func,
                 method_def: dispatched_method_def,
             })
@@ -1885,7 +1880,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return trait_args;
         }
         let written: Vec<&ast::GenericParam> = ast::written_params(trait_params).collect();
-        let names: Vec<String> = holding.iter().map(|&i| written[i].name.clone()).collect();
+        let pack = written.iter().position(|p| p.is_pack);
+        let runs = param_runs(trait_args.len(), written.len(), pack);
+        let param_at = |i: usize| {
+            let param = runs.iter().position(|run| run.contains(&i));
+            written[param.expect("a written argument fills a parameter")]
+        };
+        let names: Vec<String> = holding.iter().map(|&i| param_at(i).name.clone()).collect();
         let message = TypeError::cannot_infer_message(
             &names,
             &format!("trait `{head}`"),
@@ -1982,7 +1983,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         method_name: &str,
         reach: Reach,
     ) -> Option<(u32, Vec<DefId>)> {
-        let bridge = self.tysys.solver.as_ref()?.borrow();
+        let bridge = self.tysys.built_solver()?;
         let module = self.frame_module();
         nearest_link(
             [None, Some(false), Some(true)]
@@ -2193,9 +2194,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         inherent_link: u32,
     ) -> bool {
         inherent_link > 0
-            && self.tysys.solver.as_ref().is_some_and(|bridge| {
+            && self.tysys.built_solver().is_some_and(|bridge| {
                 bridge
-                    .borrow()
                     .answering_link(
                         &self.tysys,
                         &self.annotate_ctx,
@@ -2595,7 +2595,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let trait_arity = ast::written_params(&trait_params).count();
         // The turbofish is the trait's argument list, all of it or none;
         // `Self = T` beside it binds the receiver.
-        let writes_trait_args = trait_arity != 0 && trait_arity == head.args.len();
+        let writes_trait_args = trait_arity != 0
+            && !head.args.is_empty()
+            && ast::takes_written_args(&trait_params, head.args.len());
         let takes_receiver = self.is_trait_instance_method_at(head.site, &static_call.method);
         let self_type = static_call.self_type.as_ref();
         if self_type.is_some() && !head.args.is_empty() && !writes_trait_args {
@@ -2813,11 +2815,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             "a reference key is asked with the reference it keys"
         );
         let shaped = target.decl().is_none().then_some(receiver_type).flatten();
-        let table = self.tysys.type_table.borrow();
         keys.retain(|key| {
             !self.impl_at_other_instantiation(*key, receiver_args)
                 && shaped.is_none_or(|receiver| {
-                    table.binds_type_params(&[table.impl_target_whole(*key)], &[receiver])
+                    self.tysys
+                        .impl_reaches_whole(&self.annotate_ctx, *key, receiver)
                 })
         });
         keys

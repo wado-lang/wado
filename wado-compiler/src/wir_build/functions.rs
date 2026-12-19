@@ -279,7 +279,7 @@ fn register_wasi_imports(ctx: &mut WirContext<'_>) {
 
     // World-level function imports: register the raw core import under the same
     // lowered type as an interface method, so the adapter's `CmRawCall` resolves.
-    for func in cm_interface_registry.world_import_functions() {
+    for (_, func) in cm_interface_registry.world_import_functions() {
         let local_name = func.local_alias_name();
 
         let (params, results) = cm_import_core_func_type(func, cm_interface_registry);
@@ -501,7 +501,8 @@ fn register_single_function(
     let wir_func = WirFunction {
         name: WirName { fq },
         type_id,
-        body: None, // Filled later by translate phase
+        // `translate_function_bodies` fills it in before WIR build returns.
+        body: Vec::new(),
         locals,
         meta: WirMeta {
             module_source: Some(module_source.clone()),

@@ -18,9 +18,7 @@ const ALL: u64 = u64::MAX;
 pub(super) fn drop_undemanded_masks(module: &mut WirPackage, exec: &Executor) {
     let types = &module.types;
     exec.for_each_mut(&mut module.functions, |func| {
-        let Some(body) = &mut func.body else {
-            return;
-        };
+        let body = &mut func.body;
         let width = func.locals.len();
         let mut walk = Walk {
             types,

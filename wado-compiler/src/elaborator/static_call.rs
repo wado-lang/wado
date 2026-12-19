@@ -17,9 +17,10 @@ use super::callee::StaticMethodRef;
 use super::infer_hole::Obligation;
 use super::method_call::{MethodSignatureFacts, StaticReceiver, primitive_receiver_type};
 use super::method_lookup::narrow_to_reaching;
+use super::scope::Scope;
 use super::sem::types::CalleeParams;
 use super::sig::MethodSig;
-use super::solver_bridge::Ordered;
+use super::solver_bridge::{ImplAsk, Ordered};
 use super::synth::ArgClass;
 use super::trait_env::{ImplHeader, ImplMethodEntry, ImplTargetKey};
 use super::trait_query::DerivedAt;
@@ -652,8 +653,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             if !query.required_args.is_empty() {
                 candidates.retain(|c| {
                     let block = c.supply.as_ref().expect("kept by its trait").impl_def;
-                    self.tysys
-                        .impl_answers_trait_args(block, receiver.ty, query.required_args)
+                    self.tysys.impl_answers_trait_args(
+                        &self.annotate_ctx,
+                        block,
+                        receiver.ty,
+                        query.required_args,
+                    )
                 });
             }
             return (candidates, Vec::new());
@@ -1232,7 +1237,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let mut return_type = sig.decl.return_type.unwrap_or(TypeTable::UNIT);
         if receiver_type.is_some() || !method_args.is_empty() {
             let frame = receiver_type
-                .map(|receiver| self.tysys.trait_frame_at(impl_def, receiver))
+                .map(|receiver| {
+                    self.tysys
+                        .trait_frame_at(Some(&self.annotate_ctx), impl_def, receiver)
+                })
                 .unwrap_or_default();
             let instantiated = sig.instantiate_call(&self.tysys.type_table, &frame, method_args);
             params.param_types = instantiated.param_types;
@@ -1407,9 +1415,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         .and_then(|sig| sig.declaring_impl),
                 };
                 match (block, receiver_type) {
-                    (Some(block), Some(receiver)) => {
-                        self.tysys.at_receiver(block, receiver, c.return_type)
-                    }
+                    (Some(block), Some(receiver)) => self.tysys.at_receiver(
+                        Some(&self.annotate_ctx),
+                        block,
+                        receiver,
+                        c.return_type,
+                    ),
                     _ => c.return_type,
                 }
             });
@@ -1433,11 +1444,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 }
                 Some(Ordered::AmbiguousBlankets(tied)) => {
                     let blocks: Vec<DefId> = tied.into_iter().flatten().collect();
-                    let trait_args = {
-                        let mut table = self.tysys.type_table.borrow_mut();
-                        let slots = table.impl_slots(blocks[0], declaring_args);
-                        table.impl_trait_args_at(blocks[0], &slots)
-                    };
+                    let slots =
+                        self.tysys
+                            .impl_slots(&self.annotate_ctx, blocks[0], declaring_args);
+                    let trait_args = self
+                        .tysys
+                        .type_table
+                        .borrow_mut()
+                        .impl_trait_args_at(blocks[0], &slots);
                     return Selection::Tied { blocks, trait_args };
                 }
                 // The arguments and the count below decide these: the order
@@ -1496,7 +1510,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             _ => (receiver, None),
         };
         let method = self.tysys.resolutions.defs().name(candidates[0].method_id);
-        let bridge = self.tysys.solver.as_ref()?.borrow();
+        let bridge = self.tysys.built_solver()?;
         let (ordered, commitment) = bridge.select(
             &self.tysys,
             &self.annotate_ctx,
@@ -1558,10 +1572,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .iter()
             .zip(&blocks)
             .map(|(c, &block)| {
-                let mut table = self.tysys.type_table.borrow_mut();
-                let mut slots = table.impl_slots(block, declaring_args);
+                let mut slots = self
+                    .tysys
+                    .impl_slots(&self.annotate_ctx, block, declaring_args);
                 if let Selector::Params(params) = &c.selector {
-                    table.bind_each_into(params, arg_types, &mut slots);
+                    self.tysys
+                        .type_table
+                        .borrow_mut()
+                        .bind_each_into(params, arg_types, &mut slots);
                 }
                 slots
             })
@@ -1795,11 +1813,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Vec::new()
         };
         if !args.is_empty() || !method_args.is_empty() {
-            let declaring = sig
-                .declaring_impl
-                .map(|impl_def| self.tysys.signatures.impl_sig(impl_def));
             let instantiated =
-                sig.instantiate_call_with(&self.tysys.type_table, declaring, &args, method_args);
+                self.tysys
+                    .instantiate_declared_call(&self.annotate_ctx, &sig, &args, method_args);
             params.param_types = instantiated.param_types;
             return_type = instantiated.return_type;
         }
@@ -1916,80 +1932,74 @@ impl TypeSystem {
     /// The trait's frame as block `impl_def` fills it for `receiver`: `Self`,
     /// then the block's trait arguments at the receiver's own. Without those,
     /// a default leaves them open and every argument reaches every block.
-    pub(super) fn trait_frame_at(&self, impl_def: DefId, receiver: TypeId) -> Vec<TypeId> {
+    pub(super) fn trait_frame_at(
+        &self,
+        ctx: Option<&Scope>,
+        impl_def: DefId,
+        receiver: TypeId,
+    ) -> Vec<TypeId> {
         std::iter::once(receiver)
             .chain(
                 self.signatures
                     .impl_sig(impl_def)
                     .trait_type_args
                     .iter()
-                    .map(|&arg| self.at_receiver(impl_def, receiver, arg)),
+                    .map(|&arg| self.at_receiver(ctx, impl_def, receiver, arg)),
             )
             .collect()
     }
 
     /// Whether block `impl_def` implements its trait at `asked` for
-    /// `receiver`: its parameters bound from those arguments and the receiver,
-    /// as a method call's qualified spelling binds them, its trait arguments
-    /// are `asked`, a `_` in them standing for any type.
+    /// `receiver`, any receiver where `None`, as the solver matches the block
+    /// in `ctx`: a `_` in `asked` stands for any type.
     pub(super) fn impl_answers_trait_args(
         &self,
+        ctx: &Scope,
         impl_def: DefId,
         receiver: Option<TypeId>,
         asked: &[TypeId],
     ) -> bool {
-        let mut table = self.type_table.borrow_mut();
-        let written = table.impl_trait_args(impl_def).to_vec();
-        if written.len() != asked.len() {
-            return false;
-        }
-        let mut slots = TypeArgMap::default();
-        match receiver {
-            Some(receiver) => table.bind_impl_slots_asked(impl_def, asked, receiver, &mut slots),
-            None => table.bind_each_into(&written, asked, &mut slots),
-        }
-        // A parameter `asked` settles is the receiver's too wherever the
-        // target places it: `impl<T> Mark<T> for W<List<T>>` answers
-        // `Mark<String>` for `W<List<String>>` alone.
-        if let Some(receiver) = receiver
-            && let Some(decl) = table.impl_target_decl(impl_def)
-            && let Some(held) = table.args_at_decl(receiver, decl)
-            && !held.iter().any(|&arg| table.awaits_inference(arg))
-        {
-            let placed: Vec<TypeId> = table
-                .impl_target_args(impl_def)
-                .to_vec()
-                .into_iter()
-                .map(|arg| table.substitute_type_params(arg, &slots))
-                .collect();
-            if table.bind_type_params(&placed, &held).is_none() {
-                return false;
-            }
-        }
-        written.iter().zip(asked).all(|(&arg, &want)| {
-            let held = table.substitute_type_params(arg, &slots);
-            table.fits_written(held, want)
-        })
+        let written = self.type_table.borrow().impl_trait_args(impl_def).len();
+        written == asked.len()
+            && self.impl_reaches_at(
+                ctx,
+                impl_def,
+                ImplAsk::Whole {
+                    receiver,
+                    trait_args: asked,
+                },
+            )
     }
 
     /// `ty`, written in block `impl_def`, with each slot the block's target
     /// places taking `receiver`'s argument there. A slot the target does not
-    /// place stays open.
-    pub(super) fn at_receiver(&self, impl_def: DefId, receiver: TypeId, ty: TypeId) -> TypeId {
-        let mut table = self.type_table.borrow_mut();
-        let receiver_args = table
-            .impl_target_decl(impl_def)
-            .and_then(|decl| table.args_at_decl(receiver, decl))
-            .unwrap_or_default();
-        let slots = table.impl_slots(impl_def, &receiver_args);
-        table.substitute_type_params(ty, &slots)
+    /// place stays open. `ctx` is the frame `receiver` is spelled in, where
+    /// it names one's binders.
+    pub(super) fn at_receiver(
+        &self,
+        ctx: Option<&Scope>,
+        impl_def: DefId,
+        receiver: TypeId,
+        ty: TypeId,
+    ) -> TypeId {
+        let receiver_args = {
+            let table = self.type_table.borrow();
+            table
+                .impl_target_decl(impl_def)
+                .and_then(|decl| table.args_at_decl(receiver, decl))
+                .unwrap_or_default()
+        };
+        let slots = self.impl_slots_in(ctx, impl_def, &receiver_args);
+        self.type_table
+            .borrow_mut()
+            .substitute_type_params(ty, &slots)
     }
 
     /// [`Self::trait_frame_at`] the block's own target, its parameters open as
     /// a body the block wrote leaves them.
     fn inherited_frame(&self, impl_def: DefId) -> Vec<TypeId> {
         let target = self.type_table.borrow().impl_target_whole(impl_def);
-        self.trait_frame_at(impl_def, target)
+        self.trait_frame_at(None, impl_def, target)
     }
 
     /// The receiver's type arguments: the ones a call carries, else the ones its
