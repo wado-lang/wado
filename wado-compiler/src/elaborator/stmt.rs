@@ -19,6 +19,7 @@ use crate::unparse::{case_pattern_head, unparse_instance_pattern, unparse_patter
 use super::held_mut_ref::Holder;
 use super::method_call::MethodCallInput;
 use super::method_lookup::REPLACE_ON_ASSIGN_TYPE;
+use super::orchestration::CircularNewtypes;
 use super::pending_selection::{ElementHome, Undecided};
 use super::type_resolution::slot_type_ids;
 use super::types::{BindingSite, FunctionContext, MustBind, TypeError};
@@ -166,6 +167,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 _ => None,
             })
             .collect();
+        let circular = CircularNewtypes::of(items.iter().copied(), &self.tysys.resolutions);
+        if !circular.members.is_empty() {
+            Rc::make_mut(&mut self.tysys.data)
+                .circular_newtypes
+                .extend(circular.members);
+        }
+        for (_, error) in circular.errors {
+            let _ = self.emit(error);
+        }
         // A local may name one declared after it, or itself, so what the
         // types owe is asked once every local is stated to the solver.
         let ((), held) = self.holding_bounds(|this| this.resolve_local_items(&items));
@@ -529,19 +539,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // base AST with its arguments substituted, so what is recorded is the
         // declaration — the same entry a module-level generic newtype makes.
         let def = self.tysys.def_at(newtype_decl.id);
+        let base = self.tysys.data.newtype_base(def, newtype_decl);
         if !newtype_decl.type_params.is_empty() {
             self.sem
                 .decls
                 .local
                 .generic_newtypes
-                .insert(def, GenericNewtypeInfo::of_decl(newtype_decl));
+                .insert(def, GenericNewtypeInfo::of_decl(newtype_decl, base));
             self.sem
                 .decls
                 .fn_local_items
                 .insert(newtype_decl.name.clone(), def);
             return true;
         }
-        let base_type_id = self.resolve_type(&newtype_decl.ty);
+        let base_type_id = self.resolve_type(&base);
         if base_type_id == TypeTable::UNKNOWN {
             return false;
         }

@@ -960,18 +960,15 @@ impl TypeSystem {
     /// a block's local items stays among them.
     pub(crate) fn expanding_decls(&self, among: impl Fn(DefId) -> bool) -> IndexSet<DefId> {
         let table = self.type_table.borrow();
-        let members = self
-            .data
-            .struct_fields
-            .iter()
-            .map(|(def, info)| (*def, info.fields.iter().map(|(_, ty, _)| *ty).collect()))
-            .chain(
-                self.data
-                    .variant_cases
-                    .iter()
-                    .map(|(def, info)| (*def, info.cases.iter().map(|case| case.payload).collect())),
-            )
-            .filter(|(def, _)| among(*def));
+        let members =
+            self.data
+                .struct_fields
+                .iter()
+                .map(|(def, info)| (*def, info.fields.iter().map(|(_, ty, _)| *ty).collect()))
+                .chain(self.data.variant_cases.iter().map(|(def, info)| {
+                    (*def, info.cases.iter().map(|case| case.payload).collect())
+                }))
+                .filter(|(def, _)| among(*def));
         let mut steps = ExpandingSteps::default();
         for (def, member_types) in members {
             let member_types: Vec<TypeId> = member_types;

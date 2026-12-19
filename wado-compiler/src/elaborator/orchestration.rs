@@ -391,59 +391,102 @@ fn reject_misnumbered_classes<H: CompilerHost>(
     }
 }
 
-/// Each newtype whose base chain returns to it, reported once per cycle at its
-/// first-declared member.
-fn newtype_cycles(
-    modules: &IndexMap<ModuleSource, Module>,
-    resolutions: &Resolutions,
-) -> Vec<(ModuleSource, TypeError)> {
-    let newtypes: IndexMap<DefId, (&ModuleSource, &ast::Newtype)> = modules
-        .iter()
-        .flat_map(|(source, module)| {
-            module.items.iter().filter_map(move |item| {
-                let Item::Newtype(decl) = item else {
-                    return None;
-                };
-                Some((source, decl))
+/// The newtypes of `newtypes` whose base names them again, directly or
+/// through other newtypes of it. A newtype is erased to its base, so one its
+/// own base names anywhere, as `Option<N>` does for `N`, erases to a type
+/// without end. Every member of a cycle is in `members`, and each cycle is in
+/// `errors` once, at its first-declared member.
+#[derive(Default)]
+pub(super) struct CircularNewtypes {
+    pub(super) members: IndexSet<DefId>,
+    pub(super) errors: Vec<(DefId, TypeError)>,
+}
+
+impl CircularNewtypes {
+    /// Judged among the newtypes of `items`.
+    pub(super) fn of<'i>(
+        items: impl IntoIterator<Item = &'i Item>,
+        resolutions: &Resolutions,
+    ) -> Self {
+        let newtypes: IndexMap<DefId, &ast::Newtype> = items
+            .into_iter()
+            .filter_map(|item| match item {
+                Item::Newtype(decl) => Some((resolutions.defs().def_at(decl.id), decl)),
+                _ => None,
             })
-        })
-        .map(|(source, decl)| (resolutions.defs().def_at(decl.id), (source, decl)))
-        .collect();
-    let base = |def: &DefId| {
-        let (_, decl) = newtypes.get(def)?;
-        resolutions
-            .head_decl(&decl.ty)
-            .filter(|base| newtypes.contains_key(base))
-    };
-    let mut cycles = Vec::new();
-    for (index, (start, (source, decl))) in newtypes.iter().enumerate() {
-        let mut chain = vec![*start];
-        while let Some(next) = base(chain.last().expect("seeded"))
-            && !chain.contains(&next)
-        {
-            chain.push(next);
+            .collect();
+        struct Named<'r> {
+            resolutions: &'r Resolutions,
+            found: Vec<DefId>,
         }
-        let closes_here = base(chain.last().expect("seeded")) == Some(*start);
-        let first_on_it = chain
+        impl AstVisitor<'_> for Named<'_> {
+            fn visit_id(&mut self, id: AstId, _span: Span) {
+                self.found.extend(self.resolutions.declared(id));
+            }
+        }
+        let named: IndexMap<DefId, Vec<DefId>> = newtypes
             .iter()
-            .all(|def| newtypes.get_index_of(def).is_some_and(|i| i >= index));
-        if closes_here && first_on_it {
-            let names = chain
+            .map(|(def, decl)| {
+                let mut walk = Named {
+                    resolutions,
+                    found: Vec::new(),
+                };
+                walk.visit_type(&decl.ty);
+                walk.found.retain(|named| newtypes.contains_key(named));
+                (*def, walk.found)
+            })
+            .collect();
+        let mut circular = Self::default();
+        for (index, (start, decl)) in newtypes.iter().enumerate() {
+            let Some(path) = cycle_through(&named, *start) else {
+                continue;
+            };
+            circular.members.insert(*start);
+            let first_on_it = path
                 .iter()
-                .chain([start])
-                .map(|def| newtypes[def].1.name.clone())
-                .collect();
-            cycles.push((
-                (*source).clone(),
-                TypeError::CircularNewtype {
-                    name: decl.name.clone(),
-                    chain: names,
-                    span: decl.name_span,
-                },
-            ));
+                .all(|def| newtypes.get_index_of(def).is_some_and(|i| i >= index));
+            if first_on_it {
+                let chain = path
+                    .iter()
+                    .chain([start])
+                    .map(|def| newtypes[def].name.clone())
+                    .collect();
+                circular.errors.push((
+                    *start,
+                    TypeError::CircularNewtype {
+                        name: decl.name.clone(),
+                        chain,
+                        span: decl.name_span,
+                    },
+                ));
+            }
+        }
+        circular
+    }
+}
+
+/// The shortest path from `start` through what each newtype names back to
+/// `start`, from `start` to the last newtype before it returns.
+fn cycle_through(named: &IndexMap<DefId, Vec<DefId>>, start: DefId) -> Option<Vec<DefId>> {
+    let mut reached_from: IndexMap<DefId, DefId> = IndexMap::default();
+    let mut queue = std::collections::VecDeque::from([start]);
+    while let Some(at) = queue.pop_front() {
+        for &next in &named[&at] {
+            if next == start {
+                let mut path = vec![at];
+                while let Some(&from) = reached_from.get(path.last().expect("seeded")) {
+                    path.push(from);
+                }
+                path.reverse();
+                return Some(path);
+            }
+            if !reached_from.contains_key(&next) {
+                reached_from.insert(next, at);
+                queue.push_back(next);
+            }
         }
     }
-    cycles
+    None
 }
 
 /// A child may not redeclare a method an ancestor declares: one name must
@@ -848,6 +891,7 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                     // progress it had not recorded, which is a loop that never
                     // converges rather than a missing entry.
                     let def = resolutions.defs().def_at(newtype_decl.id);
+                    let base = data.newtype_base(def, newtype_decl);
                     if newtype_decl.type_params.is_empty() {
                         // Skip if already resolved (fixpoint convergence).
                         if data.newtypes.contains_key(&def) {
@@ -860,13 +904,12 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                             walk: &no_walk,
                             decls: trait_env,
                         };
-                        let base_type_id =
-                            lookup.resolve(&newtype_decl.ty, &mut type_table.borrow_mut());
+                        let base_type_id = lookup.resolve(&base, &mut type_table.borrow_mut());
                         data.declare_newtype(type_table, def, newtype_decl.id, base_type_id);
                         newly_resolved = true;
                     } else if !data.generic_newtypes.contains_key(&def) {
                         data.generic_newtypes
-                            .insert(def, GenericNewtypeInfo::of_decl(newtype_decl));
+                            .insert(def, GenericNewtypeInfo::of_decl(newtype_decl, base));
                         newly_resolved = true;
                     }
                 }
@@ -950,9 +993,11 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                     }
                     // The pre-pass already recorded every generic newtype whole.
                     Item::Newtype(newtype_decl) if newtype_decl.type_params.is_empty() => {
-                        let base_type_id =
-                            lookup.resolve(&newtype_decl.ty, &mut type_table.borrow_mut());
                         let def = resolutions.defs().def_at(newtype_decl.id);
+                        let base_type_id = lookup.resolve(
+                            &lookup.program.newtype_base(def, newtype_decl),
+                            &mut type_table.borrow_mut(),
+                        );
                         data.declare_newtype(type_table, def, newtype_decl.id, base_type_id);
                     }
                     Item::Variant(variant_decl) => {
@@ -1323,10 +1368,15 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             logger,
         };
         let (pending_extends, resource_method_names) = passes.declare_nominal_types(&mut data);
+        let circular = CircularNewtypes::of(
+            modules.values().flat_map(|module| &module.items),
+            &resolutions,
+        );
+        data.circular_newtypes.extend(circular.members);
         passes.resolve_newtype_bases_to_fixpoint(&mut data);
         passes.resolve_declared_members(&mut data)?;
-        for (module, error) in newtype_cycles(modules, &resolutions) {
-            logger.error_in(&module, error)?;
+        for (def, error) in circular.errors {
+            logger.error_in(resolutions.defs().module(def), error)?;
         }
 
         let sorted_sources = Self::sorted_module_sources(modules);

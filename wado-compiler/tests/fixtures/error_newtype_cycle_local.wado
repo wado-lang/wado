@@ -1,0 +1,19 @@
+// A newtype declared in a function body is refused as a module-level one is
+// when its base names it again, here through another local newtype.
+
+fn probe() -> i32 {
+    type Ring<T> = &Link<&T>;
+    type Link<T> = [Ring<T>, i32];
+    let _f = |_r: &Ring<i32>| -> i32 { return 1; };
+    return 0;
+}
+
+test {
+    assert probe() == 0;
+}
+
+__DATA__
+{
+    "compile_error": ":5:10: analysis error: circular newtype: 'Ring' names itself in its own base via Ring -> Link -> Ring",
+    "compile_error_count": 1
+}
