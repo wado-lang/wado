@@ -1,11 +1,10 @@
 //! Cleanup and normalization pass for WIR.
 //!
-//! Removes nops, redundant `ref.as_non_null`, and dead code after an
-//! instruction that always diverges. Leaves unnarrowed what an instruction
-//! traps on when null, which turns a non-null read of a nullable slot into a
-//! nullable one. Called multiple
-//! times throughout the pipeline as an interpass utility rather than a
-//! standalone optimization.
+//! Removes nops, a sequence of one instruction, redundant `ref.as_non_null`,
+//! and dead code after an instruction that always diverges. Leaves unnarrowed
+//! what an instruction traps on when null, which turns a non-null read of a
+//! nullable slot into a nullable one. Called multiple times throughout the
+//! pipeline as an interpass utility rather than a standalone optimization.
 
 use crate::hashmap::IndexSet;
 use crate::parallel::Executor;
@@ -100,6 +99,13 @@ impl WirMutVisitor for CleanupVisitor<'_> {
 
     fn visit_instr(&mut self, instr: &mut WirInstr) {
         self.walk_instr(instr);
+        // A sequence its `Nop`s left with one instruction is that instruction,
+        // the form every fold matches.
+        if let WirInstr::Seq(items) = instr
+            && let [_] = items.as_slice()
+        {
+            *instr = items.pop().expect("one item");
+        }
         if let WirInstr::RefAsNonNull(inner) = instr
             && self.is_nonnull(inner)
         {

@@ -771,12 +771,29 @@ fn try_narrow_widened_comparison(instr: &mut WirInstr) -> bool {
     true
 }
 
+/// Fold an integer conversion of a constant to the converted constant.
+fn try_fold_const_conversion(instr: &mut WirInstr) -> bool {
+    *instr = match instr {
+        WirInstr::I64ExtendI32S(x) if let WirInstr::I32Const(c) = **x => {
+            WirInstr::I64Const(i64::from(c))
+        }
+        WirInstr::I64ExtendI32U(x) if let WirInstr::I32Const(c) = **x => {
+            WirInstr::I64Const(i64::from(c.cast_unsigned()))
+        }
+        WirInstr::I32WrapI64(x) if let WirInstr::I64Const(c) = **x => WirInstr::I32Const(c as i32),
+        _ => return false,
+    };
+    true
+}
+
 /// The comparison folds that read only the comparison itself: `== 0` as an
-/// `eqz`, a widened comparison narrowed, an `eqz` of a comparison negated.
+/// `eqz`, a widened comparison narrowed, an `eqz` of a comparison negated. An
+/// operand converted from a constant is that constant first.
 fn fold_comparison_forms(instr: &mut WirInstr) -> bool {
+    let converted = try_fold_const_conversion(instr);
     let eqz = try_fold_eqz(instr);
     let narrowed = try_narrow_widened_comparison(instr);
-    try_negate_eqz_comparison(instr) || narrowed || eqz
+    try_negate_eqz_comparison(instr) || narrowed || eqz || converted
 }
 
 /// Replace `I32Eq(expr, I32Const(0))`, either way round, with `I32Eqz(expr)`
@@ -1527,7 +1544,8 @@ fn static_ref_type(instr: &WirInstr) -> Option<(WirTypeId, bool)> {
     }
 }
 
-/// Eliminate a `ref.cast` / `ref.test` made redundant by the WIR static type. A
+/// Eliminate a `ref.cast` / `ref.test` made redundant by the WIR static type,
+/// and fold a `ref.is_null` of a `ref.null` to `1`. A
 /// cast to a type the operand already has is the identity, collapsing to the
 /// operand or to `ref.as_non_null` over a nullable source; a test that cannot
 /// fail folds to `1`, if dropping the operand is observably safe. Only exact
@@ -1554,6 +1572,10 @@ fn try_simplify_ref_op(instr: &mut WirInstr, null: &Nullability) -> bool {
             } else {
                 *instr = inner;
             }
+            true
+        }
+        WirInstr::RefIsNull(expr) if matches!(**expr, WirInstr::RefNull { .. }) => {
+            *instr = WirInstr::I32Const(1);
             true
         }
         WirInstr::RefTest {
@@ -1617,7 +1639,8 @@ pub(super) fn fuse_remaining_local_tees(module: &mut WirPackage, exec: &Executor
 
 /// Fold the comparisons a forwarded or dropped local left: an `eqz(comparison)`,
 /// as a `!cond` over a CSE'd condition does once the condition lands in it, and
-/// a 64-bit comparison of a local that held a widened 32-bit value.
+/// a 64-bit comparison of a local that held a widened 32-bit value, and a
+/// constant a later pass widened, as the unroller does a constant bound.
 pub(super) fn fold_forwarded_comparisons(module: &mut WirPackage, exec: &Executor) {
     exec.for_each_mut(&mut module.functions, |func| {
         rewrite_everywhere(&mut func.body, &mut fold_comparison_forms);

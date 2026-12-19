@@ -1,0 +1,30 @@
+// What a pass after the folds writes is folded too. A fill loop collapsed to
+// one `array_fill` enters at a constant, so the fill starts there and the guard
+// that keeps its zero-trip case decides at compile time. An unrolled loop's
+// exit widens its bound, a constant here. A handle the guest owns outright
+// reads its null backing, which decides the borrow checks `println` makes.
+use { println, Stdout } from "core:cli";
+
+#[inline(never)]
+fn reset(xs: &mut Array<bool>, limit: i32) -> i32 {
+    for let mut i = 0; i <= limit; i += 1 {
+        xs[i] = true;
+    }
+    let mut n = 0;
+    for let mut i = 0; i <= limit; i += 1 {
+        if xs[i] { n += 1; }
+    }
+    return n;
+}
+
+export fn run() with Stdout {
+    let mut xs = Array::<bool>::filled(101, false);
+    println(`${reset(&mut xs, 100)}`);
+}
+
+__DATA__
+{
+    "stdout": "101\n",
+    "wir_expect:O2": ["builtin::array_fill<bool>(xs, 0, 1, 101);"],
+    "wir_not_expect:O2": ["builtin::i64_extend_i32_s(100)", "ref.is_null(ref.null"]
+}

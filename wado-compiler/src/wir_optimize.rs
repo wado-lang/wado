@@ -271,6 +271,14 @@ fn optimize_scoped(
         wir_pass(scope, "cleanup", module, profiler, |m| {
             cleanup(m, exec);
         });
+        // The folds again, over what phase 5 left after the first run: a handle
+        // `unbox_handles` unboxed reads its backing as a `ref.null`, which
+        // decides the null tests on it once `cleanup` drops the handle's read.
+        wir_pass(scope, "run_peephole_post_cleanup", module, profiler, |m| {
+            exec.for_each_mut(&mut m.functions, |func| {
+                run_peephole(&mut func.body, &nullability::Nullability::new(&func.locals));
+            });
+        });
         // Drop data segments `register_literal_data` registered speculatively
         // but no surviving `array.new_data` ended up reading (a bounded
         // force-eager global promoted to `array.new_fixed` instead).
