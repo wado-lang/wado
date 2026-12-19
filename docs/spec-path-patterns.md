@@ -65,6 +65,14 @@ A pattern is malformed, and an error where it is read, when it:
 - has a `\` that is last in its component or precedes a character other than
   `*`, `?`, `[` and `\`.
 
+## Cost
+
+Matching a path takes time at most proportional to the path's length times the
+pattern's, whatever either holds: no pattern makes a match backtrack
+exponentially. A walk that matches each entry it reaches, as `glob` does,
+spends that on the entry's own name, not on the path above it, so for a given
+pattern a whole walk is linear in the tree it lists.
+
 ## Relation to POSIX
 
 A well-formed pattern without `**` is a POSIX pattern used for filename

@@ -475,13 +475,21 @@ test "a malformed path pattern says what is wrong with it" {
     assert `${PathPattern::parse("a\\.b").unwrap_err()}` == "a `\\` must precede `*`, `?`, `[` or `\\`, in `a\\.b`";
 }
 
+fn may_hold(pattern: String, names: List<String>) -> bool {
+    let pattern = PathPattern::parse(pattern).unwrap();
+    let mut at = pattern.start();
+    for let name of names {
+        at = pattern.step(&at, &name.as_str_slice());
+    }
+    return pattern.may_hold(&at);
+}
+
 test "a path pattern enters only a directory that may hold a match" {
-    let pattern = PathPattern::parse("src/**/*_test.wado").unwrap();
-    assert pattern.may_hold("src");
-    assert pattern.may_hold("src/a/b");
-    assert !pattern.may_hold("lib");
-    assert !PathPattern::parse("src/*.wado").unwrap().may_hold("src/a");
-    assert PathPattern::parse("*/x").unwrap().may_hold("a");
+    assert may_hold("src/**/*_test.wado", ["src"]);
+    assert may_hold("src/**/*_test.wado", ["src", "a", "b"]);
+    assert !may_hold("src/**/*_test.wado", ["lib"]);
+    assert !may_hold("src/*.wado", ["src", "a"]);
+    assert may_hold("*/x", ["a"]);
 }
 
 test "glob yields every entry the pattern matches, and nothing else" {
