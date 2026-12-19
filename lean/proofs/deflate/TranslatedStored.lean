@@ -215,15 +215,4 @@ theorem deflate_stored_ok (input : Bytes) (x : List UInt8) (hin : TranslatedInfl
   · rintro ⟨e, out, pos⟩ hq
     exact ⟨out, hq, Yields.pure _ _ _⟩
 
-/-- info: 'TranslatedStored.deflate_stored_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms deflate_stored_ok
-/-- info: 'TranslatedStored.stored_stream' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms stored_stream
-/-- info: 'TranslatedStored.storedBytes_length' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in #print axioms storedBytes_length
-/-- info: 'TranslatedStored.chunks_short' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in #print axioms chunks_short
-/-- info: 'TranslatedStored.chunks_flatten' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in #print axioms chunks_flatten
-
 end TranslatedStored

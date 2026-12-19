@@ -24,9 +24,10 @@ use super::scope::ScopedBound;
 use super::synth::KeyedAccess;
 use super::trait_query::primitive_has_operator;
 use super::transposition::{Clean, Path, Reading, Step, Transposition, field_path, target_reads};
-use super::typecheck::{Settles, widens};
+use super::typecheck::{Dereference, Settles, TypeCheckResult, check_assignable, widens};
 use super::types::{
-    FunctionContext, MethodInfo, OperatorImpl, ResolvedTraitMethod, TypeError, append_reason_chain,
+    DEREFERENCE_HINT, FunctionContext, MethodInfo, OperatorImpl, ResolvedTraitMethod, TypeError,
+    append_reason_chain,
 };
 use super::tysys::TypeSystem;
 use super::util::bound_param_name;
@@ -398,8 +399,13 @@ impl TypeSystem {
                 return false;
             }
         };
-        !self
-            .type_table
+        !self.primitive_carries(type_id, item)
+    }
+
+    /// Whether the primitive `type_id` bottoms out in, if any, has the
+    /// compiler-supplied operator of `item`.
+    fn primitive_carries(&self, type_id: TypeId, item: CompilerItem) -> bool {
+        self.type_table
             .borrow()
             .primitive_head(type_id)
             .is_some_and(|prim| primitive_has_operator(prim.as_str(), item))
@@ -448,6 +454,9 @@ impl TypeSystem {
             ResolvedType::BuiltinArray(_) => true,
             // `==` on a cell is its `Eq`, which asks whether two cells are one.
             ResolvedType::Shared(_) => true,
+            // A reference has only the operators an impl for references
+            // writes, as `Eq for &T` does; the value behind it is not read.
+            ResolvedType::Ref(_) | ResolvedType::MutRef(_) => true,
             // No Wasm instruction: `i32.eq` on a `v128` is invalid, and a half's
             // `u16` would add bit patterns. Their `core:prelude` impls answer.
             ResolvedType::Primitive(
@@ -460,6 +469,33 @@ impl TypeSystem {
             ResolvedType::Unit => true,
             _ => false,
         }
+    }
+
+    /// What an operator refused with a reference operand tells the reader:
+    /// to write `*r` where the values the operands then read are one type
+    /// whose operator a Wasm instruction carries. An operator a trait answers
+    /// reached here because the values lack the impl too.
+    fn dereference_note(&self, op: BinaryOp, left: TypeId, right: TypeId) -> Option<String> {
+        let (read_left, read_right) = (self.dereferenced(left), self.dereferenced(right));
+        if read_left.is_none() && read_right.is_none() {
+            return None;
+        }
+        let (left, right) = (read_left.unwrap_or(left), read_right.unwrap_or(right));
+        let one_type = {
+            let tt = self.type_table.borrow();
+            check_assignable(left, right, &tt) == TypeCheckResult::Compatible
+                && check_assignable(right, left, &tt) == TypeCheckResult::Compatible
+        };
+        (one_type && self.binop_is_native(op, left)).then(|| DEREFERENCE_HINT.to_string())
+    }
+
+    /// Whether a Wasm instruction carries `op` on two operands of `type_id`.
+    fn binop_is_native(&self, op: BinaryOp, type_id: TypeId) -> bool {
+        if self.binop_operand_requires_trait(type_id) {
+            return false;
+        }
+        op.is_comparison()
+            || operator_compiler_item(&op).is_some_and(|item| self.primitive_carries(type_id, item))
     }
 
     /// The one method an operator trait declares.
@@ -583,7 +619,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let _ = self.emit(TypeError::OperatorNotApplicable {
                 op: binary_op_str(op).to_string(),
                 operands: vec![type_name],
-                note: None,
+                note: self.tysys.dereference_note(op, left, right),
                 span,
             });
             return TypeTable::ERROR;
@@ -943,11 +979,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 && left != TypeTable::ERROR
                 && right != TypeTable::ERROR
             {
-                let type_table = self.tysys.type_table.borrow();
-                let left_name = type_table.name(left);
-                let right_name = type_table.name(right);
+                let (left_name, right_name) = self
+                    .tysys
+                    .type_table
+                    .borrow()
+                    .names_for_mismatch(left, right);
                 let op_char = binary_op_str(op);
-                drop(type_table);
                 if left_name == right_name {
                     // Both operands share a type that lacks the operator's
                     // trait impl (e.g. `Point - Point` with no `Sub`).
@@ -964,7 +1001,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let _ = self.emit(TypeError::OperatorNotApplicable {
                     op: op_char.to_string(),
                     operands: vec![left_name, right_name],
-                    note: None,
+                    note: self.tysys.dereference_note(op, left, right),
                     span,
                 });
                 return TypeTable::ERROR;
@@ -984,14 +1021,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             && !self.tysys.type_table.borrow().contains_undecided(left)
             && !self.tysys.type_table.borrow().contains_undecided(right)
         {
-            let type_table = self.tysys.type_table.borrow();
-            let (left_name, right_name) = type_table.names_for_mismatch(left, right);
-            if left_name != right_name {
-                let _ = self.emit(TypeError::TypeMismatch {
-                    expected: left_name,
-                    found: right_name,
-                    span,
-                });
+            let mismatch = self.tysys.mismatch_payload(left, right);
+            if mismatch.expected != mismatch.found {
+                let _ = self.emit(mismatch.at(span));
             }
         }
 
@@ -1126,24 +1158,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             UnaryOp::Not => TypeTable::BOOL,
             UnaryOp::Ref => self.tysys.type_table.borrow_mut().make_ref(expr_type),
             UnaryOp::MutRef => self.tysys.type_table.borrow_mut().make_mut_ref(expr_type),
-            UnaryOp::Deref => {
-                let outer = {
-                    let tt = self.tysys.type_table.borrow();
-                    tt.get(tt.representation_head(expr_type)).clone()
-                };
-                match outer {
-                    ResolvedType::MutRef(inner) | ResolvedType::Shared(inner) => inner,
-                    ResolvedType::Ref(inner) => self.tysys.shared_view(inner),
-                    _ => {
-                        let _ = self.emit(TypeError::TypeMismatch {
-                            expected: "reference type".to_string(),
-                            found: self.tysys.type_table.borrow().name(expr_type),
-                            span: unary.span,
-                        });
-                        TypeTable::ERROR
-                    }
-                }
-            }
+            UnaryOp::Deref => self.tysys.dereferenced(expr_type).unwrap_or_else(|| {
+                let _ = self.emit(TypeError::TypeMismatch {
+                    expected: "reference type".to_string(),
+                    found: self.tysys.type_table.borrow().name(expr_type),
+                    dereference: Dereference::UNKNOWN,
+                    span: unary.span,
+                });
+                TypeTable::ERROR
+            }),
             _ => expr_type,
         };
 

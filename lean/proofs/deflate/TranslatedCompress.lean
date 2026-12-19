@@ -5,7 +5,7 @@ open Wado Translated Zlib Encode BlockWrite TranslatedStep TranslatedAllocator T
   TranslatedZlibCompress
 
 /-!
-# `compress`, from a fresh instance, writes what `decompress` reads back
+# `compress`, from a fresh instance, writes a stream the spec's `decodeAt` reads back whole
 
 Each `compress_*_ok` runs `init` and then `compress` from a fresh instance, as
 an export of the Wasm build does, at every level from 0 to 9 and any strategy,
@@ -50,6 +50,14 @@ theorem after_init {α : Type} (f : M α) (F : Nat) (hF : 256 < F) : (init *> f)
   show (init >>= fun _ => _) default F = _
   rw [bind_ok _ _ _ _ _ _ (init_yields F hF default trivial)]
 
+/-- A level from 0 to 9 meets `compress`'s contract. -/
+theorem compress_checked (input : «core:prelude/list.wado/List<u8>») (format : «core:zlib/Format») (k : Nat)
+    (hk : k ≤ 9) (strategy : Int32) (w : «core:zlib/GzipHeader») (mem : Mem) (F : Nat) :
+    «core:zlib/compress» input format (Int32.ofNat k) strategy w mem F =
+      «core:zlib/compress$unchecked» input format (Int32.ofNat k) strategy w mem F := by
+  simp (disch := omega) only [«core:zlib/compress», i32_lit, i32_le, Nat.zero_le, decide_true, Bool.true_and,
+    show k ≤ 9 from hk, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+
 /-- The input fits in what `started` leaves free. -/
 theorem started_room (x : List UInt8) (hx : x.length < 2 ^ 26) :
     152 + wide (x.length + 16) + 2 * wide 131072 < 2 ^ 31 := by
@@ -66,7 +74,7 @@ theorem compress_raw_ok (input : «core:prelude/list.wado/List<u8>») (x : List 
     deflate_raw_ok default started F (realloc_first F) input x hin hx started_heap (started_room x hx) k hk
       strategy hF
   refine ⟨out, mem', ?_, ⟨_, hfill, Zlib.ContainerWrite.rawAt_whole bs hne hok x hex⟩, hm⟩
-  rw [after_init _ F (by omega)]
+  rw [after_init _ F (by omega), compress_checked _ _ k hk]
   exact e
 
 /-- `compress` to a zlib stream writes one stream, the whole of its output,
@@ -80,7 +88,7 @@ theorem compress_zlib_ok (input : «core:prelude/list.wado/List<u8>») (x : List
     zlib_compress_ok default started F (realloc_first F) input x hin hx started_heap (started_room x hx) k hk
       strategy hF
   refine ⟨out, mem', ?_, hD, hm⟩
-  rw [after_init _ F (by omega)]
+  rw [after_init _ F (by omega), compress_checked _ _ k hk]
   exact e
 
 /-- `compress` to a gzip member writes one member, the whole of its output,
@@ -101,19 +109,7 @@ theorem compress_gzip_ok (input : «core:prelude/list.wado/List<u8>») (x : List
     gzip_compress_ok default started F (realloc_first F) input x hin hx started_heap (started_room x hx) k hk
       strategy hF w os e n c hos hos8 he hn hc he16 hn0 hc0 hsz
   refine ⟨out, mem', ?_, hD, hm⟩
-  rw [after_init _ F (by omega)]
+  rw [after_init _ F (by omega), compress_checked _ _ k hk]
   exact ec
-
-/-- info: 'TranslatedCompress.deflate_raw_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms deflate_raw_ok
-
-/-- info: 'TranslatedCompress.compress_raw_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms compress_raw_ok
-
-/-- info: 'TranslatedCompress.compress_zlib_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms compress_zlib_ok
-
-/-- info: 'TranslatedCompress.compress_gzip_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms compress_gzip_ok
 
 end TranslatedCompress

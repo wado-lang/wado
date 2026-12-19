@@ -268,9 +268,6 @@ theorem match_len_ok (self : Matcher) (P : Nat) (data : ByteArray) (lo hi a b m 
     · exact ⟨_, ⟨m, rfl, hr⟩, by simp only; exact Yields.pure _ _ _⟩
     · exact ⟨_, ⟨k, rfl, hr⟩, by simp only; exact Yields.pure _ _ _⟩
 
-/-- info: 'TranslatedMatcher.match_len_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms match_len_ok
-
 /-! ## `longest_match` -/
 
 theorem i32_nonneg (x : Int32) (h : 0 ≤ x) : ∃ c, c < 2 ^ 31 ∧ x = Int32.ofNat c := by
@@ -415,8 +412,5 @@ theorem longest_match_ok (self : Matcher) (P Qh Qp : Nat) (data : ByteArray) (fh
   · rintro ⟨e, b1, b2, b3, b4⟩ ⟨bL, bD, h1, h2, hf⟩
     simp only at h1 h2; subst h1 h2
     exact ⟨_, ⟨bL, bD, rfl, hf⟩, by simp only; exact Yields.pure _ _ _⟩
-
-/-- info: 'TranslatedMatcher.longest_match_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms longest_match_ok
 
 end TranslatedMatcher

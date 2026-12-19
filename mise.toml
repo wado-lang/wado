@@ -2,18 +2,20 @@
 # https://mise.jdx.dev/
 # Schema: https://mise.jdx.dev/schema/mise.json
 
-min_version = "2026.11.12"
+min_version = "2026.12.11"
 
+# Only what every session or a plain shell needs is here; a tool some tasks need
+# is in their `tools`, so neither `mise install` nor CI fetches it for the rest.
 [tools]
 # Rust is absent because mise reads rust-toolchain.toml.
 #
-# Node 26 (V8 14.6) ships stable JSPI, so `WebAssembly.Suspending` works.
+# Node 26 (V8 14.6) ships stable JSPI, so `WebAssembly.Suspending` works. The
+# Claude Code hooks are TypeScript it runs.
 node = "26"
-# Node 26 bundles npm 11, and the package.json files require 12.
+# Node 26 bundles npm 11, and the package.json files whose `.npmrc` sets
+# `engine-strict` require 12. A plain `npm install` there must find it, and a
+# task's `tools` reaches only that task.
 npm = "12"
-# `/distill` sweeps the branch for repeated shapes with it. A release of our own
-# needs no cooldown.
-"github:wado-lang/windrow" = { version = "latest", minimum_release_age = "0s" }
 
 [settings]
 auto_install = true
@@ -22,6 +24,14 @@ verbose = false
 
 [env]
 _.path = ["tools/bin", "vendor/wasmtime/target/release"]
+
+# The versions of the tools tasks take. mise re-resolves a task's `tools` on
+# every `mise install`, ignoring mise.lock, so one that must not move is exact.
+[vars]
+# The oracle tasks run the ANTLR4 jar. A child the guest spawns reaches Java
+# only where `[process] read` in ~/.config/wado/config.toml names mise's
+# installs (~/.local/share/mise/installs). `mise ls-remote java` gives the name.
+java = "temurin-25.0.5.1+2.0.LTS"
 
 [tasks.on-task-started]
 description = "Install project development tools"
@@ -92,6 +102,14 @@ mise run check-wadopoet-vocabulary
 mise run check-review-filters
 mise run check-minted-names
 """
+
+# `/distill` sweeps the branch for repeated shapes with it. A release of our own
+# needs no cooldown.
+[tasks.windrow]
+description = "Run Windrow, which reports code alike up to renamed names and changed literals"
+tools = { "github:wado-lang/windrow" = { version = "latest", minimum_release_age = "0s" } }
+quiet = true
+run = "windrow"
 
 [tasks.check-grammar]
 description = "Fail if Wado.g4 and the compiler's parser disagree on the stdlib + fixture corpus"
@@ -533,15 +551,6 @@ esac
 PATH="/usr/bin:$PATH" exec "$@"
 """
 
-# The oracle tasks run the ANTLR4 jar, so Java is installed for them alone. A
-# child the guest spawns reaches it only where `[process] read` in
-# ~/.config/wado/config.toml names mise's installs (~/.local/share/mise/installs).
-#
-# It is an exact version: mise re-resolves a task's `tools` on every
-# `mise install`, ignoring mise.lock. `mise ls-remote java` gives the name.
-[vars]
-java = "temurin-25.0.5.1+2.0.LTS"
-
 [tasks.oracle-gale]
 description = "Run the ANTLR4 jar on a grammar and the input on stdin (package-gale/tools/antlr4_oracle.wado)"
 tools = { java = "{{vars.java}}" }
@@ -905,16 +914,7 @@ run = "cargo run --quiet --manifest-path package-loam/oracle/Cargo.toml --bin se
 
 [tasks.loam-onnx-node]
 description = "Write ONNX's backend node tests into package-loam/build/onnx, each answered by onnxruntime"
-tools = { uv = "0.13.0" }
-run = """
-#!/usr/bin/env bash
-set -euo pipefail
-out=package-loam/build/onnx
-rm -rf "$out"
-mkdir -p "$out"
-uv run --no-project --with onnx==1.23.2 --with onnxruntime==1.32.0 \
-  package-loam/oracle/onnx_node.py "$out"
-"""
+run = "mise run -C package-loam onnx-node"
 
 [tasks.sync-proto-corpus]
 description = "Copy the .proto files Grog's tests name out of the vendor/protobuf and vendor/onnx submodules"
@@ -1324,7 +1324,6 @@ set -e -o pipefail
 example/web-browser/build.sh
 tools/dev-bin.sh wado serve --addr 127.0.0.1:8089 --dir example/web-browser example/static_server.wado
 """
-
 
 [tasks.cloudflare-build]
 description = "Compile a Wado service and transpile it for the Cloudflare Worker"

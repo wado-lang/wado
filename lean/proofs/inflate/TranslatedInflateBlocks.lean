@@ -963,7 +963,4 @@ theorem raw_runs (input : Input) (data : ByteArray) (Pi mi start : Nat) (o : Out
     exact ⟨_, m2, rfl, herr, bytes', out', rfl, hO'⟩
   · exact hD.elim
 
-/-- info: 'TranslatedInflateBlocks.raw_runs' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms raw_runs
-
 end TranslatedInflateBlocks

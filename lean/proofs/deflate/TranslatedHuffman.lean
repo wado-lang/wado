@@ -133,7 +133,4 @@ theorem sort_ranked_ok (l : Rows) (vs : List Row) (h : RowsHold l vs) (F : Nat) 
   · rintro ⟨e, l', i'⟩ ⟨L, hL, hp⟩
     exact ⟨_, ⟨l', L, rfl, hL, hp⟩, Yields.pure _ _ _⟩
 
-/-- info: 'TranslatedHuffman.sort_ranked_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms sort_ranked_ok
-
 end TranslatedHuffman

@@ -221,7 +221,4 @@ theorem gzipHeader_headerBytes (h : GzipHeader) (hw : WellFormed h) (rest : Byte
   simp only [headerBytes, fieldsBytes]
   split <;> simp [ByteArray.size_append, hP4, hL4, hQ2, le16_size] <;> omega
 
-/-- info: 'Zlib.gzipHeader_headerBytes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms gzipHeader_headerBytes
-
 end Zlib

@@ -239,13 +239,4 @@ theorem huffman_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
   simp only [hst, List.length_append, hhdr] at hfl ⊢
   omega
 
-/-- info: 'TranslatedHuffmanLowered.end_block' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms end_block
-
-/-- info: 'TranslatedHuffmanLowered.lit_emit' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms lit_emit
-
-/-- info: 'TranslatedHuffmanLowered.huffman_lowered_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms huffman_lowered_ok
-
 end TranslatedHuffmanLowered

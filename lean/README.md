@@ -36,7 +36,8 @@ the RFCs are the standard instead:
   `Translated/Deflate.lean`, so a proof of a function covers the one its
   callers call.
 - `checks/` runs the translations of `harness/` and compares them with what
-  the Wado tests assert.
+  the Wado tests assert. `checks/axioms/` holds what `check-axioms` must flag,
+  for its own test.
 - `proofs/` proves the translated `core:zlib` does what `Zlib/` says.
   `TranslatedRoundTrip.lean` puts the directories below together.
   - `runtime/`: what `core:zlib` runs on: `core:allocator`, `String`,
@@ -47,7 +48,8 @@ the RFCs are the standard instead:
   - `deflate/`: `compress`, in each format.
 
 A file under `checks/` or `proofs/` is the module of its own name, which
-`lakefile.toml` lists in its directory's library.
+`lakefile.toml` lists in its directory's library, except those of
+`checks/axioms/`, which no library holds.
 `ReservedWords.lean` prints the words Lean reads as tokens.
 
 ### Running
@@ -105,7 +107,7 @@ toolchain that the libraries the task builds import, those included.
   with the two above fixes every row. `Canonical.rfc_example`,
   `Canonical.fixed_lit_codes` and `Canonical.fixed_dist_codes`: the code
   assignment reproduces the example of section 3.2.2, and the decoder's fixed
-  codes are those section 3.2.6 lists. These use no axioms beyond `propext`.
+  codes are those section 3.2.6 lists.
 - `Lz77.expand_of_explains`: tokens whose back-references are genuine expand to
   the input they explain. A back-reference is genuine when it reaches no further
   back than the start and copies bytes equal to the ones it replaces.
@@ -214,10 +216,10 @@ toolchain that the libraries the task builds import, those included.
   length fits the root, the model's table, after the main loop's last pass,
   holds, for any bits, the entry of the code they start with. A short code's
   entry is in the root table. A long code's root entry points to a sub-table,
-  which holds the code's entry. How the decoder reads the entries is open
-  work. `Codes.enough_lens` and `Codes.enough_dists` bound the entries used by
-  852 and 598 under roots of 9 and 6 bits, the `ENOUGH_LENS` and
-  `ENOUGH_DISTS` of `core:zlib`.
+  which holds the code's entry. `TranslatedInflateDecode.decode_yields`, below,
+  states how the decoder reads the entries. `Codes.enough_lens` and
+  `Codes.enough_dists` bound the entries used by 852 and 598 under roots of 9
+  and 6 bits, the `ENOUGH_LENS` and `ENOUGH_DISTS` of `core:zlib`.
   `TranslatedInflateTableRun.pass_runs`: one pass of `passBody`, the
   translated loop body, moves its locals and the table in linear memory as
   `step` does. `TranslatedInflateTableLoop.main_loop_runs`: the whole loop
@@ -240,7 +242,7 @@ toolchain that the libraries the task builds import, those included.
   `Huffman.decode` of `Huffman.ofLengths` return the symbol.
   `TranslatedInflateTableMain.tables_rows` pins every entry of the base and
   extra-bits tables `symEnt` reads to section 3.2.5's rows, `lengthRows` and
-  `distanceRows`. It uses no axiom.
+  `distanceRows`.
 - `TranslatedInflateTableEdge`: what `inflate_table` does with lengths that
   form no complete code, and what the spec does with them.
   `inflate_table_empty`: with no lengths, both entries of a one-bit root table

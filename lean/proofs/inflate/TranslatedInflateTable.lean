@@ -1176,8 +1176,8 @@ theorem Codes.cover {p : Params} {m : Nat} (h : Codes p m) (hfull : seqCode p.l 
 
 /-- The finished table holds, at the root index of each bit string's first `R`
 bits, the entry of the code the string starts with, or for a code longer than
-the root a pointer to the sub-table entry that holds it. How the decoder reads
-these entries is not stated here. -/
+the root a pointer to the sub-table entry that holds it.
+`TranslatedInflateDecode.decode_yields` states how the decoder reads them. -/
 theorem run_decode {p : Params} {m : Nat} (h : Codes p m) (hfull : seqCode p.l (m - 1) + 1 = 2 ^ p.M)
     (hR0 : p.l 0 ≤ p.R) (hR32 : p.R < 32) (cnt : Nat → Nat)
     (hcnt : ∀ k, 1 ≤ k → cnt k = rem p.l m 0 k) (b : Nat) :
@@ -1606,14 +1606,5 @@ theorem Codes.enough_dists {p : Params} {m : Nat} (h : Codes p m) (hfull : seqCo
     (ceil_le t11 K10 16 _ (by decide) r11) (ceil_le t12 K11 32 _ (by decide) r12)
     (ceil_le t13 K12 64 _ (by decide) r13) (ceil_le t14 K13 128 _ (by decide) r14)
     (ceil_le t15 K14 256 _ (by decide) r15)
-
-/-- info: 'TranslatedInflateTable.run_decode' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms run_decode
-
-/-- info: 'TranslatedInflateTable.Codes.enough_lens' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms Codes.enough_lens
-
-/-- info: 'TranslatedInflateTable.Codes.enough_dists' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms Codes.enough_dists
 
 end TranslatedInflateTable

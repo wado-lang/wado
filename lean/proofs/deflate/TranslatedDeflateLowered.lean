@@ -112,10 +112,4 @@ theorem deflate_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
     htl hex (by omega)
   exact ⟨out, mem2, e, hi, bs', bins', fr', hh2, hfr'⟩
 
-/-- info: 'TranslatedDeflateLowered.deflate_config_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms deflate_config_ok
-
-/-- info: 'TranslatedDeflateLowered.deflate_lowered_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms deflate_lowered_ok
-
 end TranslatedDeflateLowered

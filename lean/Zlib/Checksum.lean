@@ -137,15 +137,6 @@ theorem crc32_eq_spec (data : ByteArray) : crc32 data = crc32Spec data := by
   have : crcByte = crcByteSpec := by funext c b; exact crcByte_eq_spec c b
   simp [crc32, crc32Spec, this]
 
-/-- info: 'Zlib.crc32_eq_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms crc32_eq_spec
-
-/-- info: 'Zlib.crcBit8_split' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms crcBit8_split
-
-/-- info: 'Zlib.crcBit_xor' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms crcBit_xor
-
 /-! Known answers. The proofs tie the translations to these definitions, so a
 definition that misreads its RFC would pass them all; these do not. Each value
 is zlib's, run as a black box. `0xCBF43926` is also the check value the CRC

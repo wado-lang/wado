@@ -773,13 +773,4 @@ theorem lazy_tokens_ok (m : Matcher) (config : Config) (P Qh Qp : Nat) (data : B
     simp only [hc, Bool.false_eq_true, ↓reduceIte]
     exact ⟨_, mem, rfl, hz⟩
 
-/-- info: 'TranslatedTokens.literal_tokens_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms literal_tokens_ok
-/-- info: 'TranslatedTokens.rle_tokens_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms rle_tokens_ok
-/-- info: 'TranslatedTokens.fast_tokens_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms fast_tokens_ok
-/-- info: 'TranslatedTokens.lazy_tokens_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms lazy_tokens_ok
-
 end TranslatedTokens
