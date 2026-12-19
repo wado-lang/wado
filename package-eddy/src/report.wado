@@ -252,7 +252,7 @@ fn run_alone(w: &Workspace, repro: &Repro) -> Result<Ran, String> with (Preopens
 
 fn apply(w: &Workspace, patch: &String) -> Result<(), String> with (Preopens, Process) {
     // Beside the tree, where no tool lists it.
-    let name = `${fs::file_name(&w.root).unwrap()}.patch`;
+    let name = `${fs::Path::parse(&w.root).unwrap().file_name().unwrap()}.patch`;
     let path = `${w.root}.patch`;
     fs::write(&path, patch).map_err(|e| `${e}`)?;
     let applied = try_git(Worktree::of(&w.repo, &w.root).args(["apply", `../${name}`]));

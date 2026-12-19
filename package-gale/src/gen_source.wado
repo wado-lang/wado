@@ -5,10 +5,9 @@
 
 use { Preopens, Descriptor, Filesize, PathFlags, OpenFlags, DescriptorFlags, ErrorCode } from "wasi:filesystem";
 
-// Only the path functions, which perform no I/O: this file opens its own files
-// because it searches every grant, which `core:fs` does not.
+// This file opens its own files rather than through `core:fs`, because it
+// searches every grant, and `core:fs` reads only the first.
 
-use fs from "core:fs";
 use { assemble_grammar } from "./g4/parser.wado";
 use { Grammar } from "./ir.wado";
 use { generate, GenerateOptions } from "./codegen.wado";
@@ -129,11 +128,12 @@ internal fn absolute_path_hint<S: AsStrSlice>(path: S) -> String
     contract path.starts_with("/"), "open_granted and create_granted ask only for an absolute path"
 {
     let because = "gale: a path opens inside a granted directory, so an absolute path never does";
-    let Some(name) = fs::file_name(path) else {
+    // A host path, which a `core:fs` `Path` refuses: split it by its last `/`.
+    let [dir, name] = path.as_str_slice().rsplit_once("/").unwrap();
+    if name == "" || name == "." || name == ".." {
         return `${because}: wado run --dir ${path} ...`;
-    };
+    }
     // A file at the filesystem root has an empty directory part.
-    let dir = fs::parent(path).unwrap();
     let holder = if dir.is_empty() { "/" } else { dir.to_string() };
     return `${because}: wado run --dir ${holder} ... ${name}`;
 }

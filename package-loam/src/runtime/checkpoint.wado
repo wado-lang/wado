@@ -34,19 +34,25 @@ pub struct FileSource {
 
 impl WeightSource for FileSource {
     fn read(&self, file: &String, start: i32, end: i32) -> Result<LinearArray<u8>, LoadError> with Preopens {
-        return fs::read_linear_range(fs::join(&self.dir, file), start as u64, end - start).map_err(failed);
+        return fs::read_linear_range(self.path(file)?, start as u64, end - start).map_err(failed);
     }
 
     fn len(&self, file: &String) -> Result<i64, LoadError> with Preopens {
-        return fs::metadata(fs::join(&self.dir, file)).map(|meta| meta.size as i64).map_err(failed);
+        return fs::metadata(self.path(file)?).map(|meta| meta.size as i64).map_err(failed);
     }
 
     fn read_many(&self, ranges: &List<[String, i32, i32]>) -> Result<List<LinearArray<u8>>, LoadError> with Preopens {
-        let files: List<FileRange> = ranges
-            .into_iter()
-            .map(|r| FileRange { path: fs::join(&self.dir, &r.0), start: r.1 as u64, len: r.2 - r.1 })
-            .collect();
+        let mut files: List<FileRange> = [];
+        for let [file, start, end] of ranges {
+            files.push(FileRange { path: self.path(file)?.to_string(), start: *start as u64, len: *end - *start });
+        }
         return fs::read_linear_ranges(&files).map_err(failed);
+    }
+}
+
+impl FileSource {
+    fn path(&self, file: &String) -> Result<fs::Path, LoadError> {
+        return fs::Path::parse(&self.dir).map_err(failed)?.join(file).map_err(failed);
     }
 }
 

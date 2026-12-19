@@ -364,8 +364,8 @@ impl Workspace {
 
     fn write(&self, input: &WriteInput) -> Result<String, String> with Preopens {
         let path = self.resolve(&input.file_path)?;
-        if let Some(parent) = fs::parent(&path) {
-            fs::create_dir_all(parent).map_err(|e| `${e}`)?;
+        if let Some(parent) = fs::Path::parse(&path).unwrap().parent() {
+            fs::create_dir_all(&parent).map_err(|e| `${e}`)?;
         }
         fs::write(&path, &input.content).map_err(|e| `${e}`)?;
         return Ok(`Wrote ${input.file_path}`);
@@ -462,16 +462,21 @@ ${tail(String::from_utf8_lossy(out.stdout))}</stdout>` });
     internal fn package_manifests(&self, paths: &List<String>) -> List<String> with Preopens {
         let mut out: List<String> = [];
         for let path of paths {
-            let mut dir = fs::parent(path);
-            while let Some(d) = dir && !d.is_empty() {
-                let manifest = fs::join(&d, "Cargo.toml");
-                if fs::exists(fs::join(&self.root, &manifest)) {
+            // A changed name that reads as a drive, such as `C:x`, has no
+            // directory a manifest could sit in.
+            let Ok(changed) = fs::Path::parse(path) else {
+                continue;
+            };
+            let mut dir = changed.parent();
+            while let Some(d) = dir && !d.is_preopen() {
+                let manifest = `${d}/Cargo.toml`;
+                if fs::exists(`${self.root}/${manifest}`) {
                     if !out.contains_str(&manifest) {
                         out.push(manifest);
                     }
                     break;
                 }
-                dir = fs::parent(&d);
+                dir = d.parent();
             }
         }
         return out;
@@ -607,13 +612,14 @@ ${tail(String::from_utf8_lossy(out.stdout))}</stdout>` });
 
     /// `path` inside the root, or an error when it leaves the root.
     pub fn resolve(&self, path: &String) -> Result<String, String> {
+        let root = fs::Path::parse(&self.root).unwrap();
         // Or no path would compare as inside it.
-        assert fs::normalize(self.root).unwrap() == self.root, "a workspace's root must be normalized";
-        let full = fs::normalize(fs::join(self.root, unrooted(path))).map_err(|e| `${e}`)?;
+        assert root == self.root, "a workspace's root must be spelled as a Path spells it";
+        let full = root.join(unrooted(path)).map_err(|e| `${e}`)?;
         if full != self.root && !full.starts_with(`${self.root}/`) {
             return Err(`${*path} is outside the repository`);
         }
-        return Ok(full);
+        return Ok(full.to_string());
     }
 
     /// ripgrep matches a glob with a `/` against the path from the current

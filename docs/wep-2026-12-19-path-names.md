@@ -41,8 +41,6 @@ handle rather than a silent `false`. Each source then decides:
   not. A path without `..` keeps its spelling, so a symbolic link the user
   walked through keeps the name the user wrote.
 
-## Known gaps
-
-`fs::normalize` resolves `..` by text, which the spec of path patterns calls
-wrong where the step before it is a symbolic link. Its answer is the path
-`..`'s text describes, not necessarily the place the filesystem reaches.
+[WEP: Paths Are Defined by Their Spelling](./wep-2026-12-19-path-spelling.md)
+later settled `..` by text everywhere, so a `..` that cancels a name is folded
+away before a match. `core:fs` merged `PathNames` into its `Path` there.
