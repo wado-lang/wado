@@ -5,7 +5,7 @@ open Wado Translated Zlib Encode BlockWrite TranslatedStep TranslatedAllocator T
   TranslatedZlibCompress
 
 /-!
-# `compress`, from a fresh instance, writes what `decompress` reads back
+# `compress`, from a fresh instance, writes a stream the spec's `decodeAt` reads back whole
 
 Each `compress_*_ok` runs `init` and then `compress` from a fresh instance, as
 an export of the Wasm build does, at every level from 0 to 9 and any strategy,
